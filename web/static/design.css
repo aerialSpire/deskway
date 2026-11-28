@@ -2,6 +2,15 @@
    host's windows alike (the host embeds this file). docs/design.md is the standard;
    tests/unit/design.test.mjs keeps every other stylesheet to these names. */
 
+@font-face {
+  font-family: Inter;
+  src: url("fonts/InterVariable-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   /* Colour: page */
   --ground: #F6F7F8;
@@ -49,6 +58,7 @@
   --font-zh-hant: Inter, "PingFang TC", "Microsoft JhengHei Light", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
   --font-en: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --w-text: 350;
   --fs-mini: 11px;
   --fs-caption: 12px;
   --fs-small: 13px;
@@ -93,12 +103,13 @@
 html, body { margin: 0; }
 body {
   color: var(--ink);
-  font: 300 var(--fs-body)/var(--lh-body) var(--font-zh-hans);
+  font: var(--w-text) var(--fs-body)/var(--lh-body) var(--font-zh-hans);
   -webkit-font-smoothing: antialiased;
 }
 html:lang(en) body { font-family: var(--font-en); }
 html:lang(zh-Hant) body { font-family: var(--font-zh-hant); }
-h1, h2, h3, p { margin: 0; font-weight: 300; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-weight: 300; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -115,7 +126,7 @@ button { cursor: pointer; }
 .btn:hover { background: var(--hover); }
 .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-button); }
 .btn.primary:hover { background: var(--accent); filter: brightness(1.08); }
-.btn.text { border-color: transparent; background: transparent; color: var(--quiet); font-weight: 300; }
+.btn.text { border-color: transparent; background: transparent; color: var(--quiet); font-weight: var(--w-text); }
 .btn.text:hover { background: var(--hover); }
 .btn.danger { color: var(--danger); }
 .btn.danger.primary { background: var(--danger); color: var(--on-accent); }
@@ -192,6 +203,9 @@ button { cursor: pointer; }
 .gauge.high .g-fill { background: var(--danger); }
 .gauge.warn .g-value { color: var(--warn); }
 .gauge.high .g-value { color: var(--danger); }
+.gauge.unavailable .g-value { color: var(--faint); }
+.gauge.unavailable .g-track { background: var(--line); }
+.g-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---- Tags ---- */
 .tag {
@@ -252,7 +266,7 @@ button { cursor: pointer; }
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
 }
 .menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
-.menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: 300; }
+.menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }
 .menu-item {
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-control);
   background: transparent; color: inherit; text-align: left; line-height: var(--lh-tight);
@@ -264,17 +278,26 @@ button { cursor: pointer; }
 .menu-item[aria-checked="true"] { font-weight: 400; }
 .menu-item[aria-checked="true"] svg { color: var(--accent); }
 
+/* ---- Tips ---- */
+.tip-surface { border-radius: var(--r-box); background: var(--surface); color: var(--ink); font-size: var(--fs-caption); box-shadow: var(--shadow-float); }
+.tip-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tip-text[aria-describedby] { cursor: pointer; }
+.text-tip {
+  position: fixed; z-index: 21; inset: 0 auto auto 0; width: max-content;
+  max-width: min(320px, var(--tip-viewport-width)); max-height: var(--tip-viewport-height);
+  padding: var(--s1) var(--s2); line-height: var(--lh-tight); white-space: normal; overflow: auto; overflow-wrap: anywhere;
+}
+
 /* ---- A bar's menus (the language, the account): text buttons in the ink ---- */
 .bar-btn { min-width: 0; max-width: 100%; padding: 0 var(--s3); color: var(--ink); }
 .bar-btn[aria-expanded="true"] { background: var(--hover); }
 .bar-btn > .bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name-btn > svg { flex: none; }
-.lang-btn > svg:first-child { color: var(--quiet); }
-/* In a narrow window or on a phone the language is its globe alone, as square as the buttons
-   beside it (compact in a window's bar, beside its close). */
+.bar-btn.lang-btn > svg:first-child { color: var(--quiet); }
+/* The host's text language button shows just its globe in a narrow window. */
 @media (max-width: 600px) {
-  .lang-btn { width: var(--h-control); padding: 0; }
-  .lang-btn.compact { width: var(--h-compact); padding: 0; }
-  .lang-btn .lang-name, .lang-btn > svg:last-child { display: none; }
+  .bar-btn.lang-btn { width: var(--h-control); padding: 0; }
+  .bar-btn.lang-btn.compact { width: var(--h-compact); padding: 0; }
+  .bar-btn.lang-btn .lang-name, .bar-btn.lang-btn > svg:last-child { display: none; }
 }
 .menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }

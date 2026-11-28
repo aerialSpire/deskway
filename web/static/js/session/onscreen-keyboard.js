@@ -123,7 +123,7 @@ export class OnscreenKeyboard {
     const grip = h('div', { class: 'kb-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span'));
     const hide = h('button', { class: 'kb-hide', type: 'button', 'aria-label': t('kb.hide'), title: t('kb.hide'), tabindex: '-1', onclick: () => this.toggle(false) });
     hide.innerHTML = ICONS.hideKeyboard;
-    const tip = h('div', { class: 'kb-tip', id: 'kb-ime-tip', role: 'tooltip', hidden: true }, t('kb.imeTip'));
+    const tip = h('div', { class: 'kb-tip tip-surface', id: 'kb-ime-tip', role: 'tooltip', hidden: true }, t('kb.imeTip'));
     this.imeKey = h('button', { class: 'kb-ime', type: 'button', 'aria-pressed': 'false', 'aria-describedby': 'kb-ime-tip', tabindex: '-1', onclick: () => {
       tip.hidden = true;
       this.setIme(!this.ime);

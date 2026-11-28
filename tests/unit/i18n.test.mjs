@@ -56,6 +56,29 @@ function checkCatalogs(side, dir) {
 checkCatalogs('web', join(web, 'i18n'));
 checkCatalogs('host', join(host, 'i18n'));
 
+test('the latest language wins when an earlier catalog fetch finishes last', async (test) => {
+  globalThis.matchMedia = () => ({ matches: false });
+  globalThis.document = { documentElement: {} };
+  const saved = new Map();
+  globalThis.localStorage = { setItem: (key, value) => saved.set(key, value) };
+  const response = (text) => ({ ok: true, json: async () => ({ 'test.label': text }) });
+  let finishFetch;
+  const pending = new Promise((resolve) => { finishFetch = resolve; });
+  test.mock.method(globalThis, 'fetch', async (url) =>
+    url === 'i18n/en.json' ? response('English') : pending);
+  const { currentLang, setLanguage, t } = await import('../../web/static/js/i18n.js');
+  await setLanguage('en');
+
+  const earlier = setLanguage('zh-Hans', { save: true });
+  assert.equal(await setLanguage('en', { save: true }), true);
+  finishFetch(response('Earlier choice'));
+  assert.equal(await earlier, false);
+  assert.equal(currentLang(), 'en');
+  assert.equal(document.documentElement.lang, 'en');
+  assert.equal(saved.get('deskway.lang'), 'en');
+  assert.equal(t('test.label'), 'English');
+});
+
 // JS with its comments taken out. Strings, template literals and regular expressions are
 // kept, so a comment marker inside one is not taken for a comment.
 function stripJs(src) {

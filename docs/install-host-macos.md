@@ -19,7 +19,7 @@ You need:
    **`DeskwayHost-macos-universal.dmg`** from its **Assets** list. (The `deskway-macos-arm64` and
    `deskway-macos-x64` files there are the AI client programs, not the host.)
 2. Open the DMG and drag **Deskway.app** into **Applications**.
-3. Open Deskway from Applications.
+3. Open Deskway from Applications. The Host app icon is a white tile with a three-colour D.
 
 The release app is ad-hoc signed, not notarized by Apple. If macOS says it can't verify the app,
 open **System Settings → Privacy & Security**, find the message about Deskway near the bottom, and
@@ -29,8 +29,8 @@ To build it yourself instead, see [Building from source](#building-from-source).
 
 ## 2. Grant permissions
 
-Click the Deskway Host icon in the menu bar to open its panel. While a required permission is
-missing, the status shows **macOS permissions needed**.
+Click the monochrome Deskway Host icon in the menu bar to open its panel. While a required
+permission is missing, the status shows **macOS permissions needed**.
 
 1. Click **Allow Screen Recording**, and turn on Deskway Host in the System Settings page that
    opens. When macOS offers to quit and reopen the app, accept, or click **Restart Deskway** in the
@@ -44,7 +44,8 @@ As you grant the required permissions, the panel shows **Screen Recording allowe
 
 To skip folder-by-folder prompts during file transfers or AI file operations, click
 **Open Full Disk Access settings** in the panel and turn on this optional permission for Deskway
-Host. Quit and reopen Deskway if macOS asks.
+Host. Choose **Quit & Reopen** when macOS offers it, or click **Restart Deskway** in the panel to
+bring the Host back.
 
 The ad-hoc signature identifies one specific build, so macOS may ask for these permissions again
 after an update.

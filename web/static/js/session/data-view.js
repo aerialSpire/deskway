@@ -74,13 +74,18 @@ export class DataView {
     this.files.show(files);
     this.s.updateRemoteControls();
     if (files) {
-      if (this.s.caps && !canBrowse) this.files.showNotice(t('files.unavailable'));
+      if (this.s.caps && !canBrowse) {
+        this.files.showNotice(t('files.unavailable'));
+        this.s.firstContent();
+      }
+      if (this.files.listed) this.s.firstContent();
       if (this.s.connected && this.s.caps) this.s.ready();
     } else {
       if (target !== undefined) this.terminal.select(target);
       if (this.s.connected && !this.terminal.stream?.attached && this.terminal.stream?.phase !== 'done') {
         this.s.setWaiting(t(this.terminal.waiting));
       }
+      if (this.terminal.opened) this.s.firstContent();
       this.s.stage.focus({ preventScroll: true });
     }
     this.terminal.active();
@@ -115,10 +120,12 @@ export class DataView {
   }
 
   terminalTaken(id) {
+    if (this.s.closed) return;
     this.takenId = id;
     const { toolbar } = this.s;
     if (toolbar.panelKind !== 'terminals') toolbar.togglePanel('terminals');
     toolbar.show();
+    if (!this.filesVisible) this.s.firstContent();
   }
 
   refreshTerminalList() { this.updateControls(); }

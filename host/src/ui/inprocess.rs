@@ -54,6 +54,7 @@ pub struct InProcess {
     /// Why the last Mac setting could not be changed.
     settings_error: String,
     permission_request: Option<&'static str>,
+    full_disk_access_settings_opened: bool,
     local: super::local::Panel,
     local_handle: Option<Handle>,
     after_leave: Option<Preferences>,
@@ -61,7 +62,7 @@ pub struct InProcess {
 
 impl InProcess {
     pub fn new(proxy: EventLoopProxy<UiEvent>, _at_login: bool, _dev: bool) -> InProcess {
-        InProcess { proxy, cfg: Config::load().ok(), signal: Arc::default(), settings: None, workspace_watch: None, busy: false, error: String::new(), root_problem: None, settings_error: String::new(), permission_request: None, local: super::local::Panel::default(), local_handle: None, after_leave: None }
+        InProcess { proxy, cfg: Config::load().ok(), signal: Arc::default(), settings: None, workspace_watch: None, busy: false, error: String::new(), root_problem: None, settings_error: String::new(), permission_request: None, full_disk_access_settings_opened: false, local: super::local::Panel::default(), local_handle: None, after_leave: None }
     }
 
     fn local_request(&mut self, action: Request) {
@@ -261,6 +262,7 @@ impl Backend for InProcess {
                 "screen": permissions.screen,
                 "accessibility": permissions.accessibility,
                 "full_disk_access": platform::full_disk_access(),
+                "full_disk_access_settings_opened": self.full_disk_access_settings_opened,
                 "permission_request": self.permission_request,
                 "login": login,
                 "error": self.settings_error,
@@ -316,7 +318,9 @@ impl Backend for InProcess {
             }
             PageMessage::ScreenSettings => platform::ui::open_permission_settings(true),
             PageMessage::AccessibilitySettings => platform::ui::open_permission_settings(false),
-            PageMessage::FullDiskAccessSettings => platform::ui::open_full_disk_access_settings(),
+            PageMessage::FullDiskAccessSettings => platform::ui::open_full_disk_access_settings().map(|()| {
+                self.full_disk_access_settings_opened = true;
+            }),
             PageMessage::ReopenForPermissions => platform::ui::reopen_after_exit().map(|()| {
                 let _ = self.proxy.send_event(UiEvent::Backend(BackendEvent::Reopen));
             }),

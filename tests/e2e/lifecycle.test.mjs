@@ -35,12 +35,17 @@ export const area = {
     await b.eval(`history.back()`);
     h.check('lifecycle: the back gesture ends the session', await freeAgain() && await b.v(`d.view() === 'detail' && !s`));
 
-    // The test computer is view-only: without the caps double, its hello has no input or files,
-    // and the page offers neither.
+    // Compare the real desktop hello and its controls with what the computer advertised.
+    const computer = await h.computer(b);
+    const advertised = computer.caps ?? [];
+    const input = computer.workspace_access !== 'view_only' && advertised.includes('input');
     await b.v(`d.hostCaps(null)`);
     await startB();
     const caps = await b.v(`s.info().caps`);
-    h.check('the page takes the computer\'s caps from its hello: a view-only computer gets no input controls', !caps.includes('input') && !caps.includes('files') && caps.includes('displays') && await b.v(`s.el.kbdBtn.hidden && s.el.modeBtn.hidden`), caps.join(','));
+    h.check('the desktop hello agrees with the advertised input, files and displays capabilities',
+      caps.includes('input') === input && ['files', 'displays'].every((cap) => caps.includes(cap) === advertised.includes(cap)), caps.join(','));
+    h.check('the desktop shows input controls according to the computer’s access and input capability',
+      await b.v(`s.el.kbdBtn.hidden === ${!input} && (!s.el.modeBtn || s.el.modeBtn.hidden === ${!input})`));
     await b.v(`s.leave()`);
     await b.v(`d.hostCaps(${JSON.stringify(ALL_CAPS)})`);
     await freeAgain();
@@ -110,15 +115,21 @@ export const area = {
     h.check('…and it does not come back by itself', await b.v(`!s && !d.devices()[0].controller`));
 
     // After a restart, the person at the computer ends it from the panel: told once, no reconnect.
-    await startB();
-    await restart('server back before the panel ends it');
-    const panel = h.panelPipe();
-    await sleep(300);
-    panel.send('Disconnect');
-    const endedOk = await endedOnce(b, t('session.endedTitle'), 'told the computer ended it');
-    panel.close();
-    h.check('after a server restart, Disconnect at the computer ends the session once, says so, and it does not reconnect', endedOk && await freeAgain());
-    await closeDialog(b);
+    // The test drives the panel through the Windows service's UI pipe; elsewhere the panel is in-process.
+    const panelEnds = 'after a server restart, Disconnect at the computer ends the session once, says so, and it does not reconnect';
+    if (computer.os === 'windows') {
+      await startB();
+      await restart('server back before the panel ends it');
+      const panel = h.panelPipe();
+      await sleep(300);
+      panel.send('Disconnect');
+      const endedOk = await endedOnce(b, t('session.endedTitle'), 'told the computer ended it');
+      panel.close();
+      h.check(panelEnds, endedOk && await freeAgain());
+      await closeDialog(b);
+    } else {
+      h.skip(panelEnds, 'the panel is reached through the Windows service pipe');
+    }
 
     // After a restart, another browser takes over: the first is told once and stays off.
     await startB();

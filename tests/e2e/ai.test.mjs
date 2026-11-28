@@ -13,7 +13,7 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { sleep, clipboardStub, t, q, fixed } from './harness.mjs';
 
 const exeOf = (h) => join(dirname(h.opts.hostExe), process.platform === 'win32' ? 'deskway.exe' : 'deskway');
@@ -22,9 +22,9 @@ const exeOf = (h) => join(dirname(h.opts.hostExe), process.platform === 'win32' 
 // takes longer than `ms` is ended, and says so.
 function deskway(h, home, args, input = '', ms = 120000) {
   const p = spawn(exeOf(h), args, { env: { ...process.env, DESKWAY_CLI_HOME: home }, windowsHide: true });
-  const out = { text: '', code: null };
-  p.stdout.on('data', (d) => { out.text += d; });
-  p.stderr.on('data', (d) => { out.text += d; });
+  const out = { stdout: '', text: '', code: null };
+  p.stdout.setEncoding('utf8').on('data', (d) => { out.stdout += d; out.text += d; });
+  p.stderr.setEncoding('utf8').on('data', (d) => { out.text += d; });
   const timer = setTimeout(() => { out.text += `
 (ended after ${ms} ms)`; p.kill(); }, ms);
   out.done = new Promise((res) => p.on('close', (code) => { clearTimeout(timer); out.code = code; res(out); }));
@@ -65,7 +65,9 @@ export const area = {
   async run(h) {
     const a = h.a;
     const home = mkdtempSync(join(tmpdir(), 'deskway-ai-'));
-    const computer = await a.v(`d.devices().find((x) => x.id === ${JSON.stringify(h.hostId)}).name`);
+    const host = await h.computer(a);
+    const computer = host.name;
+    const win = host.os === 'windows';
 
     const signIn = () => deskway(h, home, ['login', '--server', h.opts.url, '--user', h.opts.user, '--name', 'Claude E2E']);
 
@@ -154,20 +156,28 @@ export const area = {
     await sleep(500);
     r = await call();
     h.check('once on, the computer answers the AI client', r.code === 0 && r.text.includes(`"name": ${JSON.stringify(computer)}`), r.text.slice(0, 160));
-    r = await deskway(h, home, ['call', computer, 'screenshot', '{"max_width": 640}']).done;
-    h.check('a screenshot comes back as a picture of the display', r.code === 0 && r.text.includes('"mimeType": "image/jpeg"') && r.text.includes('"width": 640'), r.text.slice(0, 120));
+    const display = host.displays?.find((d) => d.primary) ?? host.displays?.[0];
+    r = await deskway(h, home, ['call', computer, 'screenshot', JSON.stringify({ max_width: 640, display: display?.id })]).done;
+    const shot = r.code === 0 ? JSON.parse(r.stdout) : null;
+    const picture = shot?.structuredContent;
+    h.check('a screenshot comes back as a JPEG of the reported display, up to 640 pixels wide',
+      !!display && shot?.content?.[0]?.mimeType === 'image/jpeg' && picture?.display === display.id &&
+      picture.width > 0 && picture.width === Math.min(640, display.w) && picture.height > 0, r.text.slice(0, 120));
     // The workspace: a command and its output, a program that runs on past its call, and a file
     // written, read back and deleted in this test's own folder.
     const tool = async (name, args) => {
       const o = await deskway(h, home, ['call', computer, name, JSON.stringify(args)]).done;
-      try { return { ok: o.code === 0, v: JSON.parse(JSON.parse(o.text).content[0].text), text: o.text }; } catch { return { ok: false, v: {}, text: o.text }; }
+      try {
+        const answer = JSON.parse(o.stdout);
+        if (answer.isError === true) return { ok: false, v: {}, error: answer.structuredContent?.error, text: o.text };
+        return { ok: o.code === 0, v: JSON.parse(answer.content[0].text), text: o.text };
+      } catch { return { ok: false, v: {}, text: o.text }; }
     };
-    const win = process.platform === 'win32';
     // Administrator rights: refused until a person allows them (asked first); then a run as an
     // administrator runs with them, or says there are none to use here (a host not elevated).
     const elevatedRun = { command: win ? 'Write-Output x' : 'echo x', elevated: true };
     let res = await tool('run', elevatedRun);
-    h.check('elevated is refused until administrator rights are allowed', !res.ok && res.text.includes('elevation_off'), res.text.slice(0, 160));
+    h.check('elevated is refused until administrator rights are allowed', res.error === 'elevation_off', res.text.slice(0, 160));
     const adm = `document.querySelector('[data-ai-admin=${JSON.stringify(h.hostId)}]')`;
     await a.until(`!!${adm}`, 'the administrator rights switch, once AI is allowed');
     await a.eval(`${adm}.click()`);
@@ -176,9 +186,14 @@ export const area = {
     await a.clickText('.dialog button', t('devices.allow'));
     await a.until(`${adm}?.getAttribute('aria-checked') === 'true'`, 'administrator rights on');
     await a.shot('web-devices-admin-on', 1440, 900);
-    await sleep(500);
-    res = await tool('run', elevatedRun);
-    h.check('allowed, a run as an administrator runs, or says there are no administrator rights here', (res.ok && res.v.exit_code === 0) || res.text.includes('elevation_unavailable'), res.text.slice(0, 160));
+    const allowedRun = 'allowed, a run as an administrator runs, or says there are no administrator rights here';
+    if (host.os === 'macos') {
+      h.skip(allowedRun, 'macOS waits for a password in a system prompt');
+    } else {
+      await sleep(500);
+      res = await tool('run', elevatedRun);
+      h.check(allowedRun, (res.ok && res.v.exit_code === 0) || res.error === 'elevation_unavailable', res.text.slice(0, 160));
+    }
     res = await tool('run', { command: win ? 'Write-Output deskway-e2e' : 'echo deskway-e2e' });
     h.check('run answers with what the command printed', res.ok && res.v.exit_code === 0 && res.v.output.includes('deskway-e2e'), res.text.slice(0, 160));
     res = await tool('run', { command: win ? 'Start-Sleep 600' : 'sleep 600', wait_ms: 200 });
@@ -244,11 +259,19 @@ export const area = {
     }
     res = await tool('app_list', {});
     h.check('app_list names the apps the person can open', res.ok && res.v.length > 0 && res.v.every((a) => a.name && a.path), res.text.slice(0, 160));
-    // The test computer is view-only: input and what changes the screen are refused before they
-    // could reach this machine.
-    for (const [name, args] of [['click', { x: 10, y: 10 }], ['app_open', { name: 'notepad' }], ['window_act', { id: 1, action: 'minimize' }], ['app_quit', { name: 'notepad' }], ['ui_act', { window: 1, element: '1', action: 'invoke' }]]) {
-      r = await deskway(h, home, ['call', computer, name, JSON.stringify(args)]).done;
-      h.check(`a view-only computer refuses the AI client's ${name}`, r.code !== 0 && r.text.includes('view_only'), r.text.slice(0, 120));
+    // Use out-of-bounds coordinates and absent targets so a controllable desktop stays undisturbed.
+    const viewOnly = host.workspace_access === 'view_only' || !host.caps?.includes('input');
+    for (const [name, args] of [
+      ['click', { x: -1, y: -1 }],
+      ['app_open', { name: join(home, 'missing-app') }],
+      ['window_act', { id: 0, action: 'minimize' }],
+      ['app_quit', { name: basename(home) }],
+      ['ui_act', { window: 0, element: '1', action: 'invoke' }],
+    ]) {
+      res = await tool(name, args);
+      const answered = res.ok || typeof res.error === 'string';
+      const refused = !res.ok && res.error === 'view_only';
+      h.check(`AI ${name} ${viewOnly ? 'is refused as view_only' : 'gets an answer other than view_only'}`, answered && refused === viewOnly, res.text.slice(0, 120));
     }
 
     // The computer's record of what AI clients did, read back: this client's runs, newest first,

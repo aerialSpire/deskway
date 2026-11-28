@@ -12,7 +12,7 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 .tab {
   flex: none; height: var(--h-compact); padding: 0 var(--s3); display: inline-flex; align-items: center; gap: var(--s2);
   border: 0; border-radius: var(--r-control); background: transparent; color: var(--ink); font-size: var(--fs-small);
-  font-weight: 300; white-space: nowrap; cursor: pointer;
+  font-weight: var(--w-text); white-space: nowrap; cursor: pointer;
 }
 .tab:hover { background: var(--hover); }
 .tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 400; }

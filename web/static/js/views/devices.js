@@ -2,7 +2,7 @@
 // a laptop) and the computers being controlled, each group one card. A device's actions are
 // under its ⋯, whatever the language or the width; a computer's AI settings sit in its card.
 // Then the account's security setting and this device's own settings.
-import { $app, h, svg, ICONS, loading } from '../dom.js';
+import { $app, h, svg, ICONS, loading, emptyState } from '../dom.js';
 import { store } from '../env.js';
 import { t, agoText, currentLang } from '../i18n.js';
 import { api, signedOut } from '../net.js';
@@ -146,9 +146,10 @@ export async function renderDevices() {
     h('h2', { class: 'section-title' }, t('devices.controllers'), h('span', {}, t('devices.controllersSub'))),
     h('div', { class: 'device-list grouped' }, controllers, addAi),
     h('p', { class: 'hint add-hint' }, t('devices.addController', { host: location.host })),
-    h('h2', { class: 'section-title' }, t('devices.computers'), h('span', {}, t('devices.computersSub'))),
-    computers.length ? h('div', { class: 'device-list grouped' }, computers) : h('p', { class: 'hint' }, t('devices.noComputers')),
-    h('p', { class: 'hint add-hint' }, t('devices.addComputer')),
+    h('section', {},
+      h('h2', { class: 'section-title' }, t('devices.computers'), h('span', {}, t('devices.computersSub'))),
+      computers.length ? h('div', { class: 'device-list grouped' }, computers) : emptyState(t('devices.noComputers')),
+      h('p', { class: 'hint add-hint' }, t('devices.addComputer'))),
     h('h2', { class: 'section-title' }, t('devices.security')),
     settingRow(t('devices.checks'), policy.keys ? t('devices.checksOn') : t('devices.checksOff'), toggle),
     h('h2', { class: 'section-title' }, t('devices.thisDevice')),

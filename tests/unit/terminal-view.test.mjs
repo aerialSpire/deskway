@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Element } from './dom.mjs';
 
-globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag) };
+globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.getComputedStyle = () => ({ fontSize: '14px', getPropertyValue: () => '' });
 const { DataView } = await import('../../web/static/js/session/data-view.js');
@@ -13,6 +13,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
     stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {}, osk: { toggle() {} },
     ready() { this.waiting = null; },
+    firstContent() {},
     setWaiting(notice) { this.waiting = notice; },
   };
   const data = Object.assign(Object.create(DataView.prototype), {
@@ -154,6 +155,18 @@ test('terminal switch progress follows stage visibility and clears on open', () 
     next.receive({ t: 'opened', id: 9 });
     assert.equal(s.waiting, null);
   }
+});
+
+test('a terminal reports its first content when the attachment replay is ready', () => {
+  const { s, connect, flushWrites } = setup('terminal', { queueWrites: true });
+  let firstContent = false;
+  s.firstContent = () => { firstContent = true; };
+  const stream = connect();
+  stream.receive({ t: 'opened', id: 7, replay: 4 });
+  stream.receive('data');
+  assert.equal(firstContent, false);
+  flushWrites();
+  assert.equal(firstContent, true);
 });
 
 test('opened refreshes the toolbar and a picker drawn before attachment', () => {

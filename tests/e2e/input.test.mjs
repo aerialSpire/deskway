@@ -1,5 +1,4 @@
-// Input as the browser sends it, on the first device's session (the test host is view only, so
-// what reaches the computer is checked in the host's unit tests): lock and modifier sync, keys
+// Input as the browser sends it, recorded on the first device's session: lock and modifier sync, keys
 // let go under Command on a Mac, characters with modifiers (kc), the computer's key labels on
 // the on-screen keyboard, pointer reports in move order, and Pointer Lock.
 import { sleep, keyboardOf, click, centre } from './harness.mjs';
@@ -66,9 +65,10 @@ export const area = {
 
     // ---- the computer's layout on the on-screen keyboard ----
     await fresh();
+    await a.v(`s.fromHost({ t: 'layout', name: '', labels: {}, shift: {} })`);
     await a.v(`s.keyboard(true)`);
     const face = (code) => a.eval(`(() => { const k = document.querySelector('.kb-key[data-code="${code}"]'); return [k.querySelector('.kb-main').textContent, k.querySelector('.kb-alt')?.textContent || ''].join('|'); })()`);
-    h.check('before the computer says, the keys show a US keyboard', await face('KeyQ') === 'Q|' && await face('Digit2') === '2|@', await face('Digit2'));
+    h.check('without reported key labels, the keys show the default US layout', await face('KeyQ') === 'Q|' && await face('Digit2') === '2|@', await face('Digit2'));
     await a.v(`s.fromHost({ t: 'layout', name: 'fr-FR', labels: { KeyQ: 'a', KeyA: 'q', Digit2: 'é', KeyM: ',' }, shift: { KeyQ: 'A', KeyA: 'Q', Digit2: '2', KeyM: '?' } })`);
     h.check('the computer\'s layout (French): the keys show what they type there', await face('KeyQ') === 'A|' && await face('KeyA') === 'Q|' && await face('Digit2') === 'é|2' && await face('KeyM') === ',|?' && await face('KeyW') === 'W|', [await face('KeyQ'), await face('Digit2'), await face('KeyM')].join(' '));
     h.check('…and are named so', await a.eval(`document.querySelector('.kb-key[data-code="KeyM"]').getAttribute('aria-label') === ','`));

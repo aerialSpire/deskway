@@ -49,6 +49,9 @@ mod unix;
 #[cfg(unix)]
 pub use unix::without_echo;
 
+#[cfg(any(target_os = "macos", test))]
+mod lock_wait;
+
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
