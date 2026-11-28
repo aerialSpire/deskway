@@ -156,8 +156,17 @@ To try the whole system on one Windows computer, run `scripts/try-local.ps1`.
 ## Releases
 
 Releases are published by the **Release** workflow. It is started by hand from
-**Actions → Release → Run workflow** with a tag such as `v0.1.0`. For a test build, enable
-**Mark the GitHub Release as a prerelease**. Each release contains these files:
+**Actions → Release → Run workflow** with a tag such as `v0.1.3` or `v0.1.3-rc1`. The tag sets
+the release version. The workflow stamps the Rust workspace and lockfile with the tag minus
+the leading `v`. Rust source builds use the base version in `[workspace.package]` in `Cargo.toml`.
+`scripts/set-version.sh vX.Y.Z` stamps a checkout the same way; use a separate checkout for it.
+For a test build, enable **Mark the GitHub Release as a prerelease**.
+
+The Mac bundle and the Windows version resource take only numbers, so they use
+`MAJOR.MINOR.PATCH` (a prerelease such as `0.1.3-rc1` appears there as `0.1.3`); the Windows
+file and product version strings keep the full version.
+
+Each release contains these files:
 
 | File | What it is |
 |---|---|

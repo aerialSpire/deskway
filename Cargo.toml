@@ -5,6 +5,7 @@ resolver = "2"
 members = ["crates/wire", "crates/peer", "crates/server", "host", "cli"]
 
 [workspace.package]
+version = "0.1.2"
 license = "AGPL-3.0-only"
 
 [workspace.dependencies]
