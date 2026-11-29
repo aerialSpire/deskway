@@ -1,6 +1,6 @@
 [package]
 name = "deskway-server-connection"
-version = "0.1.2"
+version.workspace = true
 edition = "2021"
 license.workspace = true
 publish = false

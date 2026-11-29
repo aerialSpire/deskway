@@ -1,4 +1,4 @@
-//! Writes the app bundle's product name and localized permission texts from the host sources.
+//! Writes the app bundle's version, product name and localized permission texts.
 
 use std::path::PathBuf;
 
@@ -19,6 +19,13 @@ const CATALOGS: [(&str, &str); 3] = [
     ("zh-Hant", include_str!("../i18n/zh-Hant.json")),
 ];
 
+// macOS takes only numbers in both bundle versions: a pre-release such as 0.1.3-rc1 is 0.1.3.
+const BUNDLE_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION_MAJOR"), ".",
+    env!("CARGO_PKG_VERSION_MINOR"), ".",
+    env!("CARGO_PKG_VERSION_PATCH"),
+);
+
 fn quoted(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"))
 }
@@ -26,7 +33,9 @@ fn quoted(s: &str) -> String {
 fn main() -> Result<()> {
     let contents = std::env::args_os().nth(1).map(PathBuf::from).context("specify the bundle's Contents directory")?;
     let name = product::NAME.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    let plist = include_str!("../macos/Info.plist").replace("@PRODUCT_NAME@", &name);
+    let plist = include_str!("../macos/Info.plist")
+        .replace("@PRODUCT_NAME@", &name)
+        .replace("@VERSION@", BUNDLE_VERSION);
     std::fs::write(contents.join("Info.plist"), plist)?;
     let resources = contents.join("Resources");
     for (lang, source) in CATALOGS {
