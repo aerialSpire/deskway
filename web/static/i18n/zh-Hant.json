@@ -91,6 +91,7 @@
   "list.emptyText": "在要控制的電腦上安裝 Deskway 受控端並登入，它會自動出現在這裡。",
   "thumb.none": "暫無畫面",
   "thumb.loading": "正在取得預覽",
+  "thumb.noDesktop": "無桌面",
   "computer.menu": "管理「{name}」",
   "detail.takeOver": "開始接管",
   "detail.takeOverLabel": "接管 {name}",
