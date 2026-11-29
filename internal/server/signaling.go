@@ -133,8 +133,9 @@ func (s *Server) sendICE(ctx context.Context, c *conn) {
 	t := time.NewTicker(iceRenew)
 	defer t.Stop()
 	for {
+		ice := s.iceServers(c.user, s.turn)
 		m := proto.Msg{Type: proto.TypeICE}
-		if ice := s.iceServers(c.user, s.turn); s.multiRelay || len(ice) > 0 {
+		if len(ice) > 0 {
 			m.ICE = &ice
 		}
 		c.send(m)
@@ -233,7 +234,7 @@ func (s *Server) pump(ctx context.Context, c *conn, handle func(*conn, proto.Msg
 // fromClient takes what a browser sends. Identity (account, display name) comes from its
 // login, never from the message. A browser reaches only computers its account may use.
 func (s *Server) fromClient(c *conn, m proto.Msg) {
-	if c.ai && !aiMay(m) && !(s.multiRelay && m.Type == proto.TypeICE) {
+	if c.ai && !aiMay(m) {
 		if m.Session != "" && len(m.Session) <= 64 {
 			c.send(proto.Msg{Type: proto.TypeBye, Session: m.Session, Reason: "forbidden"})
 		}
@@ -288,9 +289,7 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	case proto.TypeOffer, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye:
 		s.sessions.FromBrowser(c, m)
 	case proto.TypeICE:
-		if s.multiRelay {
-			s.sessions.RefreshICE(c, m)
-		}
+		s.sessions.RefreshICE(c, m)
 	}
 }
 
@@ -301,7 +300,7 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 // even with device checks off (docs/architecture.md, "Rules the server enforces").
 func aiMay(m proto.Msg) bool {
 	switch m.Type {
-	case proto.TypeHello, proto.TypeChallenge, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye, proto.TypeAttach, proto.TypeLocate:
+	case proto.TypeHello, proto.TypeChallenge, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye, proto.TypeAttach, proto.TypeLocate, proto.TypeICE:
 		return true
 	case proto.TypeOffer:
 		var a struct {

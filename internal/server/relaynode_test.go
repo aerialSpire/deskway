@@ -18,7 +18,7 @@ import (
 )
 
 func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
-	f, _ := relayFixture(t, false)
+	f, _ := relayFixture(t)
 	f.s.turn.PublicIP, f.s.turn.Port = "203.0.113.10", 3478
 	f.s.turn.Secret, f.s.turn.TLSAddr = f.s.store.TURNSecret, "desk.example:443"
 	f.s.stun = []string{"stun:stun.example:3478"}
@@ -149,7 +149,8 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 }
 
 func TestSessionICEUsesTheMainAndOnlineRegionalRelay(t *testing.T) {
-	f, now := relayFixture(t, true)
+	f, now := relayFixture(t)
+	f.s.multiRelay = true
 	f.s.turn.PublicIP, f.s.turn.Port = "203.0.113.10", 3478
 	f.s.turn.Secret, f.s.turn.TLSAddr = f.s.store.TURNSecret, "desk.example:443"
 	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), TokenHash: hashToken("tok-pc1")})

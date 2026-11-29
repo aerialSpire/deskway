@@ -317,7 +317,6 @@ impl Link {
         if !matches!(self.machine.state(), peer::state::State::Recovering) {
             if !matches!(self.refresh, Refresh::Disabled) {
                 self.refresh = Refresh::Idle;
-                self.restarted = None;
             }
             return Ok(None);
         }

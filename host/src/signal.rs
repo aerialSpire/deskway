@@ -1877,13 +1877,14 @@ mod tests {
         ] {
             let mut t = Test::with_features(case, true, true, features);
             let Wire::Hello { caps, tools, .. } = t.host.hello() else { panic!("expected hello") };
-            assert!(caps.iter().any(|cap| cap == wire::caps::MULTI_RELAY));
-            assert_eq!(caps.iter().any(|c| c == wire::caps::DESK), refusal.is_none());
-            assert!(caps.iter().any(|cap| cap == wire::caps::RELAY_RTT));
+            let mut expected = if refusal.is_some() { Vec::new() } else { (desktop.caps)(features.view_only) };
+            expected.push(wire::caps::RELAY_RTT.into());
+            expected.push(wire::caps::MULTI_RELAY.into());
+            if t.host.machine.is_some() {
+                expected.push(wire::caps::VITALS.into());
+            }
+            assert_eq!(caps, expected);
             assert_eq!(tools.unwrap(), features.tools().collect::<Vec<_>>());
-            let desk_caps = if refusal.is_some() { Vec::new() } else { (desktop.caps)(features.view_only) };
-            assert!(desk_caps.iter().all(|cap| caps.contains(cap)));
-            assert_eq!(caps.len(), desk_caps.len() + 2 + usize::from(t.host.machine.is_some()));
             let phone = t.pair_phone();
             let sent = t.signed_offer(&phone, "desk", false);
             if let Some(reason) = refusal {
