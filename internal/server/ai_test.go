@@ -196,6 +196,7 @@ func TestAnAIClientSendsOnlyWhatASessionNeeds(t *testing.T) {
 		{offer("rs"), false},
 		{proto.Msg{Type: proto.TypeOffer}, false},
 		{proto.Msg{Type: proto.TypeRestart}, true},
+		{proto.Msg{Type: proto.TypeICE}, true},
 		{proto.Msg{Type: proto.TypeCandidate}, true},
 		{proto.Msg{Type: proto.TypeBye}, true},
 		{proto.Msg{Type: proto.TypeAttach}, true},
