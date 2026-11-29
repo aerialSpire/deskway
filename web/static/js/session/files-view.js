@@ -1,5 +1,5 @@
 // A paged directory in the data-only session.
-import { h } from '../dom.js';
+import { h, emptyState } from '../dom.js';
 import { dialog, formDialog, shownError } from '../dialogs.js';
 import { t } from '../i18n.js';
 import { CAPS, BrowseMsg as Msg, BROWSE_MAX_BYTES, validate } from '../proto.js';
@@ -33,7 +33,9 @@ export class FilesView {
     ]);
     this.rows = h('div', { role: 'list' });
     this.tail = h('div', { 'aria-hidden': 'true' });
-    this.list = h('div', { class: 'files-list' }, this.rows, this.tail);
+    this.empty = emptyState(t('files.empty'));
+    this.empty.setAttribute('role', 'status');
+    this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
     this.el = h('section', { class: 'files-surface', tabindex: '-1', 'aria-label': t('files.label'), hidden: true },
       h('div', { class: 'files-bar' }, this.breadcrumbs, this.upload, this.refresh, this.menu.el, this.picker),
       this.notice, this.list);
@@ -58,7 +60,9 @@ export class FilesView {
       if (this.channel === channel) this.receive(data);
     });
     channel.addEventListener('close', () => {
-      if (this.channel === channel) this.fail();
+      if (this.channel !== channel) return;
+      this.fail();
+      if (!this.el.hidden) this.s.firstContent();
     });
   }
 
@@ -165,11 +169,12 @@ export class FilesView {
       }
       this.cursor = result.cursor;
       this.rows.append(...result.entries.map((entry) => this.row(entry)));
-      this.showNotice(!this.cursor && !this.rows.childElementCount ? t('files.empty') : '');
+      this.showNotice('', { empty: !this.cursor && !this.rows.childElementCount });
     } catch (error) {
       this.cursor = undefined;
       this.showNotice(error.message);
     }
+    if (!this.el.hidden) this.s.firstContent();
   }
 
   row(entry) {
@@ -279,9 +284,10 @@ export class FilesView {
     else pending.reject(shownError('files.error.io'));
   }
 
-  showNotice(text) {
+  showNotice(text, { empty = false } = {}) {
     this.notice.textContent = text;
     this.notice.hidden = !text;
+    this.empty.hidden = !empty;
   }
 
   fail() {

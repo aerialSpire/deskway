@@ -10,11 +10,29 @@ export const area = {
     const a = h.a;
     await h.sessionOn(a);
     await a.metrics(1440, 900);
-    // The real path first: the test host is view only, so it says it does not take files.
+    // The real host either refuses the offer or asks for bytes. Hold the read until we cancel.
+    const computer = await h.computer(a);
+    const refusal = computer.workspace_access === 'view_only' || !computer.caps?.includes('files') ? 'unsupported'
+      : ['locked', 'no_user_session'].includes(computer.workspace_access) ? 'locked' : null;
     await a.until(`s.info().files === 'open'`, 'file channel open');
-    await a.v(`s.sendFiles([new File(['hello'], 'a.txt')])`);
-    await a.until(`s.el.xferCard && s.el.xferCard.textContent.includes(${q('xfer.why.unsupported')})`, 'unsupported answer from the host', 8000);
-    h.check('files: the host answers on the file channel (this view-only host takes none)', true);
+    await a.v(`(() => {
+      const file = new File(['hello'], 'deskway-e2e-offer.txt');
+      file.slice = (...args) => ({ arrayBuffer: () => new Promise((resolve) => {
+        window.releaseOfferRead = () => resolve(Blob.prototype.slice.apply(file, args).arrayBuffer());
+      }) });
+      s.sendFiles([file]);
+    })()`);
+    try {
+      if (refusal) {
+        await a.until(`s.el.xferCard?.textContent.includes(${q(`xfer.why.${refusal}`)})`, `file offer refused as ${refusal}`, 8000);
+        h.check(`files: the host refuses an upload as ${refusal}`, true);
+      } else {
+        await a.until(`!!window.releaseOfferRead`, 'host accepts the file offer and asks for bytes', 8000);
+        h.check('files: the host accepts an upload from the desktop', true);
+      }
+    } finally {
+      await a.v(`(s.cancelTransfer(), window.releaseOfferRead?.(), delete window.releaseOfferRead)`);
+    }
     await a.v(`s.dismissTransfer()`);
     await a.v(`s.sendFiles([new File([new Uint8Array(26 << 20)], 'big.bin')])`);
     h.check('files: more than 25 MB is refused at once, nothing sent', await a.v(`s.el.xferCard.textContent.includes(${q('xfer.tooBig')}) && !s.info().transferring`));

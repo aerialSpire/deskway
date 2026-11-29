@@ -127,6 +127,8 @@ pub fn set_autostart(_on: bool) -> anyhow::Result<()> {
 }
 
 pub fn first_instance() -> bool {
+    // Tao's event loop can end while signaling, sessions or a sign-in still use the profile.
+    // Keep the descriptor open until the OS terminates those threads with the process.
     static LOCK: OnceLock<File> = OnceLock::new();
     match super::unix::lock_host() {
         Ok(file) => LOCK.set(file).is_ok(),

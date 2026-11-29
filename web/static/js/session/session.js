@@ -20,6 +20,8 @@ import { terminalDisconnectActions } from '../terminal-ui.js';
 
 // What the stage says while the session is not active, by why.
 const AWAY_TEXT = { network: 'session.reconnecting', host: 'session.hostAway', server: 'session.serverAway' };
+// Like connection and recovery, the launch cover can wait up to 30 s.
+const FIRST_CONTENT_TIMEOUT_MS = 30_000;
 
 // Whether the computer's answer is signed by it, and by the computer this browser met before:
 // 'ok', 'first' (no key kept yet: it is kept now), 'changed' or 'bad'.
@@ -34,8 +36,9 @@ async function verifyAnswer({ hostId, session, offerSdp, answerSdp, auth }) {
 }
 
 export class Session {
-  constructor(device, { force = false, view = 'desktop', target, deviceStatus = () => device, full = true, onEnd = () => {} } = {}) {
+  constructor(device, { force = false, view = 'desktop', target, deviceStatus = () => device, full = true, onFirstContent, onEnd = () => {} } = {}) {
     this.device = device;
+    this.onFirstContent = onFirstContent;
     this.onEnd = onEnd;
     this.closed = false;
     this.id = randomId();
@@ -102,7 +105,9 @@ export class Session {
       .on('state', (s) => this.onState(s))
       .on('pinned', () => this.flash(t('session.firstTime')))
       .on('ended', (end) => this.onEnded(end));
-    this.connection.start();
+    const connection = this.connection;
+    const starting = connection.start();
+    if (this.onFirstContent) starting.catch(() => connection.end('failed'));
   }
 
   // The page around the session: resizing, leaving, hiding.
@@ -185,6 +190,9 @@ export class Session {
     if (was !== state) this.updateRemoteControls();
     if (state === 'active') {
       if (was === state) return;
+      if (this.onFirstContent && this.firstContentTimer === undefined) {
+        this.firstContentTimer = setTimeout(() => this.firstContent(), FIRST_CONTENT_TIMEOUT_MS);
+      }
       if (this.waiting) this.setWaiting(t(this.content.waiting));
       else this.showNotice(null);
       this.toolbar.route('connected');
@@ -254,6 +262,14 @@ export class Session {
     if (this.waiting) { this.waiting = null; this.showNotice(null); }
   }
 
+  firstContent() {
+    if (this.closed || !this.onFirstContent) return;
+    clearTimeout(this.firstContentTimer);
+    const notify = this.onFirstContent;
+    this.onFirstContent = null;
+    notify();
+  }
+
   showNotice(text) {
     // The waiting message stays until the view is ready.
     if (!text && this.waiting) return;
@@ -313,6 +329,7 @@ export class Session {
       return;
     }
     this.closed = true;
+    clearTimeout(this.firstContentTimer);
     this.osk.toggle(false);
     this.connectionStats.stop();
     clearTimeout(this.flashTimer);

@@ -3,7 +3,7 @@
 import { store } from './env.js';
 import { pickLanguage, setLanguage } from './i18n.js';
 import { api, onUnauthorized, socket, setIce } from './net.js';
-import { state, registerPage, render, renderFromServer, updateWatch, currentSession, followsServer } from './state.js';
+import { state, device, registerPage, render, renderFromServer, updateWatch, currentSession, followsServer } from './state.js';
 import { onDialogClosed } from './dialogs.js';
 import { start, showLogin, showUnreachable } from './views/login.js';
 import { captureSetupLink, showSetup } from './views/setup.js';
@@ -23,6 +23,7 @@ import { locate } from './here.js';
 import { onAudit } from './views/audit.js';
 import { installAppFeel } from './app-feel.js';
 import { PROTOCOL_VERSION, Signal } from './proto.js';
+import { finishOwnLaunch, startOwnLaunch } from './own-launch.js';
 
 const setupLink = captureSetupLink();
 installAppFeel();
@@ -52,7 +53,8 @@ socket.onUp = () => {
 socket.onDown = () => {
   state.socketDown = true;
   currentSession()?.connection.onSocketDown();
-  if (followsServer()) render();
+  if (state.view === 'launch') showUnreachable();
+  else if (followsServer()) render();
   // The server may have closed it because this browser was signed out (removed, or its account
   // removed): asking who is signed in shows the sign-in page then (api's 401), which also ends
   // a session. Unreachable, it stays as it is.
@@ -69,14 +71,16 @@ socket.onMessage = (m) => {
         if (!currentSession()) render();
       }
       break;
-    case Signal.DEVICES:
+    case Signal.DEVICES: {
+      const previous = state.view === 'detail' && device();
       state.devices = m.devices || [];
       state.devicesLoaded = true;
       currentSession()?.toolbar?.showAi(state.devices.find((d) => d.id === currentSession().device.id));
       offerQrPair((d) => openSession(d, false));
-      renderFromServer();
+      renderFromServer(previous);
       startOwnWindow();
       break;
+    }
     case Signal.APPROVALS:
       state.approvals = m.approvals || [];
       // Add an AI client shows an AI client's request itself.
@@ -130,4 +134,10 @@ window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload();
 if (store.get('deskway.test') === '1') (await import('./test-api.js')).installTestApi();
 takePairLink();
 // The texts first, so the first screen is already in the right language.
-setLanguage(pickLanguage()).then(() => setupLink ? showSetup(setupLink, () => start(true)) : start()).catch(() => showUnreachable());
+const texts = setLanguage(pickLanguage());
+startOwnLaunch(texts);
+texts.then(() => {
+  if (!setupLink) return start();
+  finishOwnLaunch();
+  return showSetup(setupLink, () => start(true));
+}).catch(showUnreachable);

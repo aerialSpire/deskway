@@ -5,11 +5,59 @@
 // (A6, A8, D2, D3) from the device list's controller; pressing while the server is unreachable
 // (A2); the computer this browser runs on;
 // disconnecting; each computer in a window of its own.
-import { sleep, SCREENS, TAKE_OVER, click, centre, t, q, fixed } from './harness.mjs';
+import { sleep, SCREEN_SELECTOR, SCREENS, TAKE_OVER, click, centre, t, q, fixed } from './harness.mjs';
 import { MIN_VERSION } from '../../web/static/js/proto.js';
 
 const dialogTitle = `document.querySelector('.dialog h2')?.textContent || ''`;
 const hasButton = (label) => `[...document.querySelectorAll('.dialog button')].some((x) => x.textContent === ${JSON.stringify(label)})`;
+const coverVisible = `document.querySelector('#own-launch')?.getClientRects().length > 0`;
+
+async function checkOwnLaunch(h, url, { offline = false } = {}) {
+  const page = await h.newPage(null, {
+    url,
+    beforeNavigate: (p) => p.send('Page.addScriptToEvaluateOnNewDocument', { source: offline ? `{
+      Object.defineProperty(window, '__deskway', { configurable: true, set(api) {
+        Object.defineProperty(window, '__deskway', { value: api });
+        api.interceptSignals((m) => m.type === 'devices'
+          ? { ...m, devices: m.devices.map((d) => ({ ...d, online: false })) } : m);
+      } });
+    }` : `{
+      const nativeFrame = HTMLVideoElement.prototype.requestVideoFrameCallback;
+      HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+        return nativeFrame.call(this, (...args) => { window.__releaseFirstFrame = () => callback(...args); });
+      };
+      // Record even a page inserted and replaced during startup.
+      const pages = window.__launchPages = [];
+      new MutationObserver((records) => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          const page = node.matches('.page') ? node : node.querySelector('.page');
+          if (page) pages.push(page.dataset.page || page.className);
+        }
+      }).observe(document, { childList: true, subtree: true });
+    }` }),
+  });
+  try {
+    if (offline) {
+      await page.until(`document.querySelector('[data-page="detail"]') && (${dialogTitle}) === ${q('session.offlineTitle')} && !(${coverVisible})`, 'detail page and offline notice');
+      h.check('an offline own window shows the computer detail page and notice', true);
+      await page.clickText('.dialog button', t('common.back'));
+      h.check('cancelling the offline notice leaves the detail page', await page.v(`!s && !document.querySelector('.dialog') && d.view() === 'detail'`));
+      return;
+    }
+    await page.until(`typeof window.__releaseFirstFrame === 'function'`, 'first desktop frame behind launch', 30000);
+    h.check('the own window is covered while its first desktop frame is held', await page.eval(`${coverVisible} && document.querySelector('#app').inert`));
+    await page.eval('window.__releaseFirstFrame()');
+    await page.until(`!!s && s.info().w > 0 && !(${coverVisible}) && !document.querySelector('#app').inert`, 'visible desktop session');
+    h.check('the own window shows the desktop session after its first frame is released', true);
+    const pages = await page.eval('window.__launchPages');
+    h.check('the own window draws no list or detail during startup', pages.length === 0, JSON.stringify(pages));
+    await page.v('s.leave()');
+    await h.b.until(`!d.devices()[0].controller`, 'the own window leaves the computer free', 30000);
+  } finally {
+    await h.closePage(page);
+  }
+}
 
 export const area = {
   name: 'takeover',
@@ -169,15 +217,20 @@ export const area = {
     const windows = async () => (await (await fetch(`${h.devtools}/json/list`)).json()).filter((x) => x.type === 'page' && x.url.includes('?computer='));
     const id = await b.v(`d.devices()[0].id`);
     await b.eval(`localStorage.setItem('deskway.windows', '1')`);
-    await click(b, await centre(b, '.display-tile, .preview.clickable'));
+    await click(b, await centre(b, SCREEN_SELECTOR));
     for (let i = 0; i < 30 && !(await windows()).length; i++) await sleep(200);
     const opened = await windows();
     h.check('with each computer in its own window, pressing it opens its window, and this page stays', opened.length === 1 && opened[0].url.endsWith(`?computer=${id}`) && await b.v(`!s && !document.querySelector('.session')`), JSON.stringify(opened.map((x) => x.url)));
-    await click(b, await centre(b, '.display-tile, .preview.clickable'));
+    await click(b, await centre(b, SCREEN_SELECTOR));
     await sleep(1000);
     h.check('pressing it again brings that window back instead of opening another', (await windows()).length === 1 && await b.v(`!s`));
     for (const w of await windows()) await fetch(`${h.devtools}/json/close/${w.id}`);
     await b.eval(`localStorage.removeItem('deskway.windows')`);
     await b.until(`!d.devices()[0].controller`, 'the computer is free again', 30000);
+
+    const ownUrl = new URL(h.opts.url);
+    ownUrl.searchParams.set('computer', id);
+    await checkOwnLaunch(h, ownUrl.href);
+    await checkOwnLaunch(h, ownUrl.href, { offline: true });
   },
 };

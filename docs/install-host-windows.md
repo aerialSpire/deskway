@@ -30,7 +30,8 @@ To build it yourself instead, see [Building from source](#building-from-source).
 3. The installer installs and starts the system service, then shows **Installation complete**.
    Click **Done**.
 
-Deskway Host now starts with Windows. Its icon is in the notification area (system tray).
+Deskway Host now starts with Windows. Look for the white tile with the three-colour D in the
+notification area (system tray).
 
 ## 3. Sign in this computer
 

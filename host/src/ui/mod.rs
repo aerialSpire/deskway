@@ -12,13 +12,14 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 use tao::window::{Window, WindowBuilder};
-use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem};
+use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, TrayIconBuilder, TrayIconEvent};
 use wry::{WebContext, WebView, WebViewBuilder};
 
@@ -52,6 +53,9 @@ static PANEL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 /// Deskway's design (tokens and shared components): the file the browser client loads, built
 /// into every window here (docs/design.md).
 const DESIGN_CSS: &str = include_str!("../../../web/static/design.css");
+const INTER_LATIN: &[u8] = include_bytes!("../../../web/static/fonts/InterVariable-latin.woff2");
+const INTER_OFL: &str = include_str!("../../../web/static/fonts/Inter-OFL.txt");
+static DESIGN_STYLE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 const DESIGN_MARK: &str = "<!--design-->";
 /// What every page shares (page.js), in place of its marker, with the host's languages.
 const PAGE_JS: &str = include_str!("page.js");
@@ -64,8 +68,14 @@ const LANG_MARK: &str = "<!--lang-menu-->";
 /// menu) in place of their markers, made once per page.
 pub(crate) fn designed(page: &'static std::sync::OnceLock<String>, html: &str) -> &'static str {
     page.get_or_init(|| {
+        // The shared CSS is inline so it needs a font URL that works without a document base.
+        let design = DESIGN_STYLE.get_or_init(|| {
+            let font = format!("data:font/woff2;base64,{}", STANDARD.encode(INTER_LATIN));
+            let css = DESIGN_CSS.replace("fonts/InterVariable-latin.woff2", &font);
+            format!("<style>\n/*\n{INTER_OFL}\n*/\n{css}</style>")
+        });
         let languages: Vec<&str> = i18n::Lang::ALL.iter().map(|l| l.code()).collect();
-        html.replacen(DESIGN_MARK, &format!("<style>\n{DESIGN_CSS}</style>"), 1)
+        html.replacen(DESIGN_MARK, design, 1)
             .replacen(PAGE_MARK, &format!("<script>\nconst LANGUAGES = {};\n{PAGE_JS}</script>", json!(languages)), 1)
             .replacen(LANG_MARK, &format!("<script>\n{LANG_JS}</script>"), 1)
     })
@@ -508,6 +518,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     let open_item = MenuItem::new(t("tray.open"), true, None);
     let quit_item = MenuItem::new(t("tray.quit"), true, None);
     let menu = Menu::new();
+    // The installed build, shown as the web client shows it on a computer's card.
+    menu.append(&MenuItem::new(format!("v{}", env!("CARGO_PKG_VERSION")), false, None))?;
+    menu.append(&PredefinedMenuItem::separator())?;
     #[cfg(target_os = "macos")]
     let tray_status = MenuItem::new(crate::product::NAME, false, None);
     #[cfg(target_os = "macos")]
@@ -545,6 +558,11 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     let mut tray_tooltip = String::new();
 
     event_loop.run(move |event, target, flow| {
+        #[cfg(target_os = "macos")]
+        if matches!(event, Event::LoopDestroyed) || matches!(*flow, ControlFlow::ExitWithCode(_)) {
+            // AppKit can terminate the loop directly, and Tao still delivers queued events on exit.
+            return;
+        }
         if panel.close_at.is_some_and(|deadline| Instant::now() >= deadline) {
             panel.release();
         }
@@ -837,6 +855,9 @@ mod tests {
 
     #[test]
     fn every_window_takes_the_design_and_page_code_from_their_one_file() {
+        let font = format!("data:font/woff2;base64,{}", STANDARD.encode(INTER_LATIN));
+        let panel = designed(&PANEL, PANEL_HTML);
+        assert!(panel.contains(&font) && panel.contains(INTER_OFL));
         for (name, html, lang) in [("panel", PANEL_HTML, true), ("setup", include_str!("setup.html"), true), ("overlay", include_str!("overlay.html"), false)] {
             assert_eq!(html.matches(DESIGN_MARK).count(), 1, "{name}.html has one design marker");
             assert_eq!(html.matches(PAGE_MARK).count(), 1, "{name}.html has one page marker");

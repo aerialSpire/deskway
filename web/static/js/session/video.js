@@ -29,13 +29,22 @@ export class Video {
     this.resizes = null;
     // The first picture clears the progress message, whichever event shows it first.
     const pictured = () => { if (this.el.videoWidth > 0) this.s.ready(); };
-    this.el.onplaying = pictured;
-    this.el.onloadeddata = pictured;
+    const available = () => {
+      pictured();
+      if (!this.el.requestVideoFrameCallback && this.el.readyState >= this.el.HAVE_CURRENT_DATA) this.s.firstContent();
+    };
+    this.el.onplaying = available;
+    this.el.onloadeddata = available;
     this.el.addEventListener('resize', () => { this.refit(); pictured(); });
   }
 
   show(stream) {
     this.el.srcObject = stream;
+    if (this.s.onFirstContent) this.el.requestVideoFrameCallback?.(() => {
+      if (this.s.closed || this.el.srcObject !== stream) return;
+      this.s.ready();
+      this.s.firstContent();
+    });
     this.el.play().catch(() => {});
   }
 
@@ -230,6 +239,7 @@ export class Video {
       this.note.textContent = t('session.noDisplay');
       this.note.hidden = false;
       s.pointer.draw();
+      s.firstContent();
       return;
     }
     if (status !== 'ready' || this.captureState !== 'no-display' || s.closed) return;

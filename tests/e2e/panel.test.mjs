@@ -1,4 +1,4 @@
-// The host's panel (host/src/ui/panel.html, with design.css, lang.js and page.js built in as the host does), in the
+// The host's panel (host/src/ui/panel.html, with design.css, Inter, lang.js and page.js built in), in the
 // test browser at its window size (380 × 700) and in a short window: every state in each
 // language, its layout, and what it sends to the host. Only the panel page is captured.
 import { readFileSync, readdirSync } from 'node:fs';
@@ -6,12 +6,14 @@ import { sleep, lit, LANGS, HOST_TEXTS, words } from './harness.mjs';
 
 const root = new URL('../../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
+const font = readFileSync(new URL('web/static/fonts/InterVariable-latin.woff2', root)).toString('base64');
+const design = `<style>${read('web/static/design.css').replace('fonts/InterVariable-latin.woff2', `data:font/woff2;base64,${font}`)}</style>`;
 
 // The page as the host builds it (its languages are the catalogs'), and its texts as the host's page script gives them.
-const page = () => read('host/src/ui/panel.html').replace('<!--design-->', `<style>${read('web/static/design.css')}</style>`).replace('<!--lang-menu-->', `<script>${read('host/src/ui/lang.js')}</script>`)
+const page = () => read('host/src/ui/panel.html').replace('<!--design-->', design).replace('<!--lang-menu-->', `<script>${read('host/src/ui/lang.js')}</script>`)
   .replace('<!--page-->', `<script>const LANGUAGES = ${JSON.stringify(readdirSync(new URL('host/i18n/', root)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort())};\n${read('host/src/ui/page.js')}</script>`);
 // The on-screen strip, built the same way.
-const overlay = () => read('host/src/ui/overlay.html').replace('<!--design-->', `<style>${read('web/static/design.css')}</style>`)
+const overlay = () => read('host/src/ui/overlay.html').replace('<!--design-->', design)
   .replace('<!--page-->', `<script>const LANGUAGES = [];\n${read('host/src/ui/page.js')}</script>`);
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -46,6 +48,8 @@ export const area = {
       await p.metrics(380, 700, false, 1);
       await p.send('Page.navigate', { url: `data:text/html;charset=utf-8;base64,${Buffer.from(page()).toString('base64')}` });
       await p.until(`typeof window.render === 'function'`, `${lang}: panel page`);
+      h.check(`panel ${lang}: the embedded Latin font loads at weight 350`,
+        await p.eval(`document.fonts.load('350 14px Inter', 'Deskway 123').then((faces) => faces.length === 1 && getComputedStyle(document.body).fontWeight === '350')`));
       const render = (s) => p.eval(`(() => { window.render(${lit({ keep_awake_min_battery: 15, ...s })}); return true; })()`);
       const sent = () => p.eval(`JSON.stringify(window.__sent || [])`).then(JSON.parse);
       const clearSent = () => p.eval(`window.__sent = []`);
@@ -432,10 +436,23 @@ export const area = {
           && document.querySelector('#full-disk-access-status').textContent === ${lit(access)}`));
       }
       await clearSent();
-      await render(base({ service: false, mac: { ...mac, screen: true, accessibility: true } }));
+      const fullDiskAccess = { ...mac, screen: true, accessibility: true };
+      await render(base({ service: false, mac: fullDiskAccess }));
+      h.check(`panel ${lang}: Full Disk Access restart is hidden before opening settings`,
+        await p.eval(`$('reopen-for-full-disk-access').hidden`));
       await p.eval(`document.querySelector('#full-disk-access-settings').click()`);
       h.check(`panel ${lang}: Full Disk Access opens its settings`, (await sent()).some((m) => m.cmd === 'full-disk-access-settings'));
+      const openedFullDiskAccess = { ...fullDiskAccess, full_disk_access_settings_opened: true };
+      await render(base({ service: false, mac: openedFullDiskAccess }));
+      await clearSent();
+      h.check(`panel ${lang}: missing Full Disk Access offers the localized restart after opening settings`,
+        await p.eval(`!$('reopen-for-full-disk-access').hidden && $('reopen-for-full-disk-access').textContent === ${lit(t['mac.reopen'])}`));
+      await p.eval(`$('reopen-for-full-disk-access').click()`);
+      h.check(`panel ${lang}: Full Disk Access restart asks the host to reopen`, (await sent()).at(-1)?.cmd === 'reopen-for-permissions');
       await layout('optional Full Disk Access');
+      await render(base({ service: false, mac: { ...openedFullDiskAccess, full_disk_access: true } }));
+      h.check(`panel ${lang}: Full Disk Access restart is hidden once access is granted`,
+        await p.eval(`$('reopen-for-full-disk-access').hidden`));
 
       await render(base({ mac }));
       h.check(`panel ${lang}: restart appears after requesting Screen Recording`,

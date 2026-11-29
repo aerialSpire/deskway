@@ -1,5 +1,5 @@
 // Members and their account links. A new link is shown once with a message to copy.
-import { $app, h, svg, ICONS, loading } from '../dom.js';
+import { $app, h, svg, ICONS, loading, emptyState } from '../dom.js';
 import { t, agoText, dateText } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { state, setView } from '../state.js';
@@ -31,7 +31,7 @@ export async function renderMembers() {
   page(
     h('p', { class: 'lead' }, t('members.intro')),
     h('div', { class: 'actions-row' }, h('button', { class: 'btn primary', onclick: showCreate }, t('members.create'))),
-    list.length ? h('div', { class: 'device-list' }, list.map(row)) : h('p', { class: 'hint members-empty' }, t('members.empty')));
+    list.length ? h('div', { class: 'device-list' }, list.map(row)) : emptyState(t('members.empty')));
 }
 
 function linkStatus(m) {

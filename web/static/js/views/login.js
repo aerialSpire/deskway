@@ -9,7 +9,8 @@ import { browserSignIn } from '../browser-sign-in.js';
 import { state, setView, currentSession } from '../state.js';
 import { closeDialogs } from '../dialogs.js';
 import { ownComputer } from '../windows.js';
-import { languagePicker, topbar, heading, codeBox } from './common.js';
+import { finishOwnLaunch, ownLaunchActive } from '../own-launch.js';
+import { topbar, heading, codeBox } from './common.js';
 import { mcpRequest } from '../mcp-approval.js';
 import { mcpSignInNotice } from './mcp-approval.js';
 
@@ -30,11 +31,11 @@ export async function start(afterSetup = false) {
   if (res.status === 401) { showLogin(); return; }
   if (!res.ok) { showUnreachable(); return; }
   state.me = await res.json();
-  if (mcpRequest(location)) { setView('mcp-approval'); return; }
+  if (mcpRequest(location)) { setView('mcp-approval'); finishOwnLaunch(); return; }
   state.devicesLoaded = false;
   socket.connect();
-  // A computer's own window shows that computer (windows.js).
-  if (ownComputer) setView('detail', ownComputer);
+  // The first device report takes over in an own window. Detail is drawn if that falls back.
+  if (ownComputer) setView(ownLaunchActive() ? 'launch' : 'detail', ownComputer);
   else setView('list');
 }
 
@@ -88,8 +89,8 @@ export function showLogin() {
     const again = $app.querySelector('.login input');
     if (again) again.value = typed;
   };
-  $app.replaceChildren(h('div', { class: 'page single' }, topbar(languagePicker(redraw)), heading(t('login.title')), form));
-  user.focus();
+  $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw }), heading(t('login.title')), form));
+  finishOwnLaunch(() => user.focus());
   return error;
 }
 
@@ -100,11 +101,16 @@ let waitTimer = null;
 function showWaiting(serverCode) {
   clearInterval(waitTimer);
   setView('waiting');
-  const stop = () => clearInterval(waitTimer);
-  waitTimer = setInterval(async () => {
+  const current = () => state.view === 'waiting' && waitTimer === timer;
+  const stop = () => {
+    clearInterval(timer);
+    if (waitTimer === timer) waitTimer = null;
+  };
+  const timer = setInterval(async () => {
     try {
       // Not through api(): this device is not signed in yet, so a 401 is no sign-out.
       const res = await fetch('/api/login/status');
+      if (!current()) return;
       if (res.status === 204) {
         stop();
         await start();
@@ -114,38 +120,52 @@ function showWaiting(serverCode) {
       }
     } catch { /* keep waiting through a network blip */ }
   }, 2000);
+  waitTimer = timer;
 
-  const step = h('div', { class: 'wait-step' });
-  const showCode = (code, note) => step.replaceChildren(
-    h('p', { class: 'hint' }, t('wait.hint')),
-    codeBox(code, t('wait.codeLabel', { code })),
-    loading(t('wait.waiting')),
-    note ? h('p', { class: 'hint' }, note) : null);
-  const prepare = (name) => {
-    step.replaceChildren(loading(t('wait.preparing')));
-    signIn.waiting(name, serverCode).then(({ code, noKey }) => showCode(code, noKey ? t('wait.noKey') : undefined));
-  };
   // A device with no key yet is named first, with the name its kind gives it filled in: the
   // one approving it, and its computers, see that name.
-  if (storedPasskey()) prepare();
-  else {
-    const name = h('input', { class: 'input', value: deviceLabel(), maxlength: 40, required: true });
-    step.replaceChildren(h('form', { class: 'name-step', onsubmit: (e) => { e.preventDefault(); prepare(name.value.trim() || deviceLabel()); } },
-      h('div', { class: 'fields' }, h('label', {}, t('wait.name'), name)),
-      h('button', { class: 'btn primary block', type: 'submit' }, t('common.continue'))));
-    name.select();
+  const name = storedPasskey() ? null : h('input', { class: 'input', value: deviceLabel(), maxlength: 40, required: true });
+  let naming = !!name;
+  let result;
+  const back = () => h('button', { class: 'btn text', type: 'button', onclick: () => { stop(); showLogin(); } }, t('wait.back'));
+  const redraw = () => {
+    if (!current()) return;
+    const focused = naming && document.activeElement === name;
+    const form = naming
+      ? h('form', { class: 'form name-step', onsubmit: (e) => { e.preventDefault(); prepare(name.value.trim() || deviceLabel()); } },
+        mcpSignInNotice(),
+        h('div', { class: 'fields' }, h('label', {}, t('wait.name'), name)),
+        h('button', { class: 'btn primary block', type: 'submit' }, t('common.continue')), back())
+      : h('div', { class: 'form' }, mcpSignInNotice(), h('div', { class: 'wait-step' },
+        result ? [
+          h('p', { class: 'hint' }, t('wait.hint')),
+          codeBox(result.code, t('wait.codeLabel', { code: result.code })),
+          loading(t('wait.waiting')),
+          result.noKey ? h('p', { class: 'hint' }, t('wait.noKey')) : null,
+        ] : loading(t('wait.preparing'))), back());
+    $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw }), heading(t('wait.title')), form));
+    if (focused) name.focus();
+  };
+  async function prepare(label) {
+    naming = false;
+    redraw();
+    result = await signIn.waiting(label, serverCode);
+    redraw();
   }
-
-  $app.replaceChildren(h('div', { class: 'page single' }, topbar(), heading(t('wait.title')), h('div', { class: 'form' },
-    mcpSignInNotice(),
-    step,
-    h('button', { class: 'btn text', type: 'button', onclick: () => { stop(); showLogin(); } }, t('wait.back')))));
+  if (naming) {
+    redraw();
+    name.select();
+  } else prepare();
 }
 
 export function showUnreachable() {
-  $app.replaceChildren(h('div', { class: 'page single' }, topbar(), heading(t('unreach.title')),
+  setView('unreachable');
+  const redraw = () => $app.replaceChildren(h('div', { class: 'page single' },
+    topbar(null, { redraw }), heading(t('unreach.title')),
     h('p', { class: 'lead' }, t('unreach.text')),
     h('div', { class: 'actions-row' }, h('button', { class: 'btn primary', onclick: () => location.reload() }, t('common.retry')))));
+  redraw();
+  finishOwnLaunch();
   // The texts too, should they not have arrived the first time.
-  setTimeout(() => { if (!state.me) setLanguage(currentLang()).then(start).catch(showUnreachable); }, 5000);
+  setTimeout(() => { if (state.view === 'unreachable' && !state.me) setLanguage(currentLang()).then(start).catch(showUnreachable); }, 5000);
 }

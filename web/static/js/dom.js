@@ -46,6 +46,10 @@ export const spinner = () => h('span', { class: 'spinner', 'aria-hidden': 'true'
 
 export const loading = (text, cls = '') => h('div', { class: `loading ${cls}`, role: 'status' }, spinner(), text);
 
+export const emptyState = (text, { title } = {}) => h('div', { class: 'empty' },
+  title ? h('h2', {}, title) : null,
+  h('p', {}, text));
+
 // Floating controls over the remote screen keep their events: the screen must not see them.
 export function keepEvents(el, kinds) {
   for (const k of kinds) el.addEventListener(k, (e) => e.stopPropagation());
