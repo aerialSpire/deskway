@@ -25,10 +25,15 @@ env:
 jobs:
   windows:
     runs-on: windows-2025
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Stamp Rust versions from the release tag
+        shell: bash
+        run: sh scripts/set-version.sh "$RELEASE_TAG"
       - name: Build Windows host and CLI (x64)
         shell: pwsh
         run: |
@@ -46,6 +51,19 @@ jobs:
           New-Item -ItemType Directory -Path $out | Out-Null
           Copy-Item target/x86_64-pc-windows-msvc/release/deskway-host.exe "$out/DeskwayHost-Setup-windows-x64.exe"
           Copy-Item target/x86_64-pc-windows-msvc/release/deskway.exe "$out/deskway-windows-x64.exe"
+      - name: Verify the Windows release version
+        shell: pwsh
+        run: |
+          $version = $env:RELEASE_TAG.Substring(1)
+          $exe = "$env:RUNNER_TEMP/desktop-windows/DeskwayHost-Setup-windows-x64.exe"
+          $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+          $numeric = ($version -split '-', 2)[0] + '.0'
+          $file = "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart).$($info.FilePrivatePart)"
+          $product = "$($info.ProductMajorPart).$($info.ProductMinorPart).$($info.ProductBuildPart).$($info.ProductPrivatePart)"
+          if ($info.FileVersion -cne $version -or $info.ProductVersion -cne $version -or
+              $file -ne $numeric -or $product -ne $numeric) {
+            throw "Expected Windows FileVersion and ProductVersion $version ($numeric), got $($info.FileVersion) ($file) and $($info.ProductVersion) ($product)."
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows
@@ -55,10 +73,15 @@ jobs:
 
   macos:
     runs-on: macos-15
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Stamp Rust versions from the release tag
+        shell: bash
+        run: sh scripts/set-version.sh "$RELEASE_TAG"
       # The macOS runner has no Go on PATH; the app bundles the local server (build-mac-host.sh).
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -83,6 +106,21 @@ jobs:
             codesign --force --sign - --timestamp=none "$cli"
             codesign --verify --strict "$cli"
           done
+      - name: Verify the macOS release version
+        shell: bash
+        run: |
+          version=${RELEASE_TAG#v}
+          mount=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$RUNNER_TEMP/desktop-macos/DeskwayHost-macos-universal.dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          plist="$mount/Deskway.app/Contents/Info.plist"
+          short=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")
+          build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")
+          expected=${version%%-*}
+          if [[ "$short" != "$expected" || "$build" != "$expected" ]]; then
+            echo "Expected macOS bundle versions $expected for $RELEASE_TAG, got $short and $build." >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-macos
@@ -100,10 +138,15 @@ jobs:
           - arch: arm64
             runner: ubuntu-22.04-arm
     runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Stamp Rust versions from the release tag
+        shell: bash
+        run: sh scripts/set-version.sh "$RELEASE_TAG"
       - name: Build the Linux host and CLI
         run: |
           rustup default stable

@@ -82,13 +82,17 @@ fn main() {
     let rc = out.join("deskway.rc");
     let path = ico.display().to_string().replace('\\', "\\\\");
     let name = product::NAME;
-    let version = std::env::var("CARGO_PKG_VERSION").unwrap();
-    let numbers = version.replace('.', ",");
+    let version = env!("CARGO_PKG_VERSION");
+    let numbers = concat!(
+        env!("CARGO_PKG_VERSION_MAJOR"), ",",
+        env!("CARGO_PKG_VERSION_MINOR"), ",",
+        env!("CARGO_PKG_VERSION_PATCH"), ",0",
+    );
     std::fs::write(
         &rc,
         format!(
             "1 ICON \"{path}\"\n\
-             1 VERSIONINFO\nFILEVERSION {numbers},0\nPRODUCTVERSION {numbers},0\nBEGIN\n\
+             1 VERSIONINFO\nFILEVERSION {numbers}\nPRODUCTVERSION {numbers}\nBEGIN\n\
              BLOCK \"StringFileInfo\"\nBEGIN\nBLOCK \"040904B0\"\nBEGIN\n\
              VALUE \"FileDescription\", \"{name}\"\nVALUE \"ProductName\", \"{name}\"\n\
              VALUE \"FileVersion\", \"{version}\"\nVALUE \"ProductVersion\", \"{version}\"\nEND\nEND\n\
