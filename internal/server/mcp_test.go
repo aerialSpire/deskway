@@ -79,7 +79,7 @@ func testMCPFixture(t *testing.T) (*fixture, *testMCPGateway) {
 		}
 		m.finish = func(context.Context, string) error { return nil }
 		s.mcp = m
-	}, httptest.NewTLSServer)
+	}, httptest.NewTLSServer, false)
 	return f, gateway
 }
 

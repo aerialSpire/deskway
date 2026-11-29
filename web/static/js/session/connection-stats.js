@@ -38,13 +38,6 @@ export function describePath(pair, local, remote) {
   return { route: 'direct', sameNetwork: localType === 'host' && remoteType === 'host' };
 }
 
-export function selectedPath(report) {
-  const pair = selectedPair(report);
-  const local = report.get(pair?.localCandidateId);
-  const remote = report.get(pair?.remoteCandidateId);
-  return { ...describePath(pair, local, remote), localType: local?.candidateType, remoteType: remote?.candidateType };
-}
-
 const valid = (value) => Number.isFinite(value) && value >= 0;
 const delta = (first, last) => valid(first) && valid(last) && last >= first ? last - first : null;
 

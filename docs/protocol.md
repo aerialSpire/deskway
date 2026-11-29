@@ -72,7 +72,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `file-transfer` | Files has browsing and folder operations only |
   | `ai` | no AI seat: AI clients cannot use the computer |
   | `relay-rtt` | the host's signaling socket does not receive `relay-list` |
-  | `multi-relay` | the peers receive their existing unscoped browser and host ICE configurations |
+  | `multi-relay` | the server, controller (browser or CLI), and host all declare this capability. If any lack it, the controller and host use their legacy ICE configurations |
   | `vitals` | the server omits `vitals` on preview requests |
 - A newer peer sends a new message or field only when the other side's version or capabilities
   show that it is understood. Receivers ignore unknown fields.
@@ -270,10 +270,16 @@ host                       server (restarted)                 browser
 - The ICE servers sent to a browser, and those given to a host with an offer, carry TURN
   credentials that name the account (the browser's account, or the session's), which the relay
   uses to limit each account's traffic.
-- With `multi-relay` on all signaling peers, the server includes session ICE in the browser's
-  `nonce` and the host's `offer`. The controlling socket of a live session may send
-  `ice{session,epoch}` before a restart. The server replies with `ice{session,epoch,ice}` and
-  includes current ICE settings in the `restart` it forwards to the host.
+- When the server, controller (browser or CLI), and host declare `multi-relay`, the server
+  sends `ice{session,epoch:0,ice}` to the controller before forwarding its `challenge` to the
+  host. The server includes session ICE in the offer it forwards to the host.
+- Before an ICE restart, the controlling socket of a live session may request fresh settings
+  with `ice{session,epoch}` for a positive epoch. The server replies with
+  `ice{session,epoch,ice}` and rate-limits refresh requests to one per second per session.
+  Refresh is best effort. Controllers wait up to one second, then restart with their current
+  configuration if no reply arrives. The server includes current ICE settings in the `restart`
+  it forwards to the host. In either message, a present `ice` list replaces the configuration,
+  including when the list is empty. An absent list leaves it unchanged.
 
 ## Clipboard (RDP CLIPRDR model)
 

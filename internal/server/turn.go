@@ -96,28 +96,33 @@ func publicPeersOnly(_ net.Addr, ip net.IP) bool {
 	return !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified())
 }
 
-func (s *Server) hostICE(account string, host *conn) []proto.ICEServer {
+func (s *Server) relayMeasurements(host *conn) ([]RelayRecord, map[string]int) {
 	s.mu.Lock()
 	rtts := host.relayRTTs
 	s.mu.Unlock()
 	nodes, _ := s.onlineRelays()
+	return nodes, rtts
+}
+
+// hostICE is the legacy path for peers without multi-relay support.
+func (s *Server) hostICE(account string, host *conn) []proto.ICEServer {
+	nodes, rtts := s.relayMeasurements(host)
 	return s.iceServers(account, nearestRelay(s.turn, nodes, rtts))
 }
 
 // sessionICE is shared by both peers. Keep the main TLS path when there is one,
-// and let the existing Host measurements pick the regional alternative.
-func (s *Server) sessionICE(client, host *conn) *[]proto.ICEServer {
-	if !s.multiRelay || client == nil || !s.store.CanAccess(client.user, host.deviceID) {
+// and let the existing host measurements pick the regional node.
+func (s *Server) sessionICE(account string, client, host *conn) *[]proto.ICEServer {
+	if !s.multiRelay {
 		return nil
 	}
 	s.mu.Lock()
 	supported := slices.Contains(client.caps, proto.CapMultiRelay) && slices.Contains(host.caps, proto.CapMultiRelay)
-	rtts := host.relayRTTs
 	s.mu.Unlock()
 	if !supported {
 		return nil
 	}
-	nodes, _ := s.onlineRelays()
+	nodes, rtts := s.relayMeasurements(host)
 	first := s.turn
 	if first.PublicIP == "" {
 		first = nearestRelay(TURNConfig{}, nodes, rtts)
@@ -125,7 +130,7 @@ func (s *Server) sessionICE(client, host *conn) *[]proto.ICEServer {
 	nodes = slices.DeleteFunc(nodes, func(node RelayRecord) bool {
 		return node.PublicIP == first.PublicIP && node.Port == first.Port
 	})
-	ice := s.iceServers(client.user, first, nearestRelay(TURNConfig{}, nodes, rtts))
+	ice := s.iceServers(account, first, nearestRelay(TURNConfig{}, nodes, rtts))
 	return &ice
 }
 

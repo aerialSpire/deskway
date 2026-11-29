@@ -14,14 +14,14 @@ import (
 	"github.com/pion/turn/v5"
 )
 
-func relayFixture(t *testing.T) (*fixture, *atomic.Int64) {
+func relayFixture(t *testing.T, multiRelay bool) (*fixture, *atomic.Int64) {
 	t.Helper()
 	var now atomic.Int64
 	now.Store(time.Now().Unix())
 	f := newHTTPFixture(t, func(s *Server) {
 		s.relays.now = func() time.Time { return time.Unix(now.Load(), 0) }
 		s.turn.AccountMbps = 17
-	}, httptest.NewTLSServer)
+	}, httptest.NewTLSServer, multiRelay)
 	return f, &now
 }
 
@@ -47,7 +47,7 @@ func joinRelay(f *fixture, token string) relayJoined {
 }
 
 func TestRelayJoinTokens(t *testing.T) {
-	f, now := relayFixture(t)
+	f, now := relayFixture(t, false)
 	admin := f.signedIn("me")
 	live, expiring := relayToken(f, admin), relayToken(f, admin)
 	handler := f.s.Handler()
@@ -92,7 +92,7 @@ func TestRelayJoinTokens(t *testing.T) {
 }
 
 func TestRelayReportAuthenticationAndPresence(t *testing.T) {
-	f, now := relayFixture(t)
+	f, now := relayFixture(t, false)
 	admin := f.signedIn("me")
 	r := joinRelay(f, relayToken(f, admin))
 	checkPresence := func(online bool, seen int64) {
@@ -138,7 +138,7 @@ func TestOnlyTheAdminManagesRelays(t *testing.T) {
 }
 
 func TestRelayCheck(t *testing.T) {
-	f, now := relayFixture(t)
+	f, now := relayFixture(t, false)
 	f.s.turn.PublicIP, f.s.turn.Port = "203.0.113.10", 3478
 	f.s.turn.Secret, f.s.turn.TLSAddr = f.s.store.TURNSecret, "desk.example:443"
 	admin := f.signedIn("me")
@@ -195,7 +195,7 @@ func TestRelayCheckWithoutConfiguredRelays(t *testing.T) {
 }
 
 func TestAdminRenamesAndRemovesARelay(t *testing.T) {
-	f, now := relayFixture(t)
+	f, now := relayFixture(t, false)
 	admin := f.signedIn("me")
 	r := joinRelay(f, relayToken(f, admin))
 	path := "/api/relays/" + r.ID

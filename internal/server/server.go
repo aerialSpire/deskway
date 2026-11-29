@@ -114,33 +114,30 @@ func (c *conn) send(m any) {
 }
 
 // New creates a Server.
-func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
+func New(store *Store, turn TURNConfig, stun []string, web fs.FS, multiRelay bool) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{
-		store:    store,
-		turn:     turn,
-		stun:     stun,
-		relays:   newRelayState(),
-		web:      web,
-		build:    buildOf(web),
-		login:    newLoginLimiter(),
-		ai:       newAIState(),
-		ctx:      ctx,
-		cancel:   cancel,
-		hosts:    map[string]*conn{},
-		clients:  map[*conn]bool{},
-		displays: map[string]json.RawMessage{},
-		previews: map[string]map[string]preview{},
-		asked:    map[string]time.Time{},
+		store:      store,
+		turn:       turn,
+		stun:       stun,
+		relays:     newRelayState(),
+		web:        web,
+		build:      buildOf(web),
+		login:      newLoginLimiter(),
+		ai:         newAIState(),
+		ctx:        ctx,
+		cancel:     cancel,
+		multiRelay: multiRelay,
+		hosts:      map[string]*conn{},
+		clients:    map[*conn]bool{},
+		displays:   map[string]json.RawMessage{},
+		previews:   map[string]map[string]preview{},
+		asked:      map[string]time.Time{},
 	}
-	s.sessions = newSessions(time.Now, s.hostOf, s.hostICE, s.controllerFor, store.BrowserCred)
-	s.sessions.sessionICE = s.sessionICE
+	s.sessions = newSessions(time.Now, s.hostOf, s.hostICE, s.sessionICE, s.controllerFor, store.BrowserCred)
 	go s.sessions.run()
 	return s
 }
-
-// EnableMultiRelay enables session-scoped relay failover. Call before serving requests.
-func (s *Server) EnableMultiRelay() { s.multiRelay = true }
 
 // Shutdown cancels program fetching, ends every WebSocket and waits for them to finish.
 // Call it after the HTTP server stops accepting connections.

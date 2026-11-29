@@ -60,7 +60,7 @@ func TestLocalGuideRoutes(t *testing.T) {
 
 func TestLocalHTTPSCertificateRoute(t *testing.T) {
 	ca := testLocalCA(t)
-	f := emptyFixture(t, func(s *Server) { s.EnableLocalMode(ca, 18498, nil) }, httptest.NewTLSServer)
+	f := emptyFixture(t, func(s *Server) { s.EnableLocalMode(ca, 18498, nil) }, httptest.NewTLSServer, false)
 	res := f.do(f.browser(), "GET", "/local/ca.crt", nil)
 	want(t, "HTTPS CA download", res.StatusCode, http.StatusOK)
 	if res.Header.Get("Content-Type") != "application/x-x509-ca-cert" {
@@ -81,7 +81,7 @@ func TestMeReportsLocalMode(t *testing.T) {
 				s.EnableLocalMode(ca, 18498, nil)
 				fingerprint = ca.Fingerprint()
 			}
-		}, httptest.NewTLSServer)
+		}, httptest.NewTLSServer, false)
 		res := f.do(f.signedIn("me"), "GET", "/api/me", nil)
 		want(t, "account payload", res.StatusCode, http.StatusOK)
 		var me map[string]any

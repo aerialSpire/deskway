@@ -158,7 +158,7 @@ func TestResetKeepsDevicesAndApprovesOnlyTheRedeemingBrowser(t *testing.T) {
 }
 
 func TestAdminLinksWithOpenStore(t *testing.T) {
-	f := emptyFixture(t, nil, httptest.NewServer)
+	f := emptyFixture(t, nil, httptest.NewServer, false)
 	if err := os.WriteFile(f.data, []byte("unreadable as account state"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestAdminLoginLink(t *testing.T) {
 }
 
 func TestAdminLoginLinkRequiresAdmin(t *testing.T) {
-	f := emptyFixture(t, nil, httptest.NewServer)
+	f := emptyFixture(t, nil, httptest.NewServer, false)
 	f.addAccount("member")
 	for _, path := range []string{f.data, filepath.Join(t.TempDir(), "missing.json")} {
 		link, err := IssueAdminLoginLink(path)

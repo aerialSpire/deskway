@@ -56,7 +56,6 @@ class Signaling {
     const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${scheme}//${location.host}/ws/client`);
     this.ws = ws;
-    this.serverCaps = [];
     ws.onopen = () => {
       this.delay = 1000;
       clearTimeout(this.staleTimer);

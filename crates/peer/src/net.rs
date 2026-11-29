@@ -114,7 +114,7 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
         let all = Arc::new(AtomicBool::new(false));
         let direct = forced_relay.is_none();
         let sockets = if direct { bind(&local_ips(), &tx, &all)? } else { Vec::new() };
-        let turn: Vec<TurnServer> = turn.into_iter().filter(|t| forced_relay.as_deref().is_none_or(|f| f == "tls" || f == t.transport.name())).collect();
+        let turn = filter_relays(turn, forced_relay.as_deref());
         anyhow::ensure!(!sockets.is_empty() || !turn.is_empty(), "no usable network interface");
         for c in sockets.iter().flat_map(|b| b.candidates.iter().cloned()) {
             rtc.add_local_candidate(c);
@@ -214,9 +214,7 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
                 self.stun = None;
                 self.probes.clear();
             }
-            self.turn = crate::turn::servers(ice).into_iter().filter(|t| {
-                self.forced_relay.as_deref().is_none_or(|f| f == "tls" || f == t.transport.name())
-            }).collect();
+            self.turn = filter_relays(crate::turn::servers(ice), self.forced_relay.as_deref());
             self.relays.retain(|(relay, candidate)| {
                 if self.turn.iter().any(|server| server.endpoint == relay.server && server.transport == relay.transport) {
                     return true;
@@ -319,6 +317,11 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
         }
         self.relays.push((r, c));
     }
+}
+
+fn filter_relays(mut servers: Vec<TurnServer>, forced: Option<&str>) -> Vec<TurnServer> {
+    servers.retain(|server| forced.is_none_or(|f| f == "tls" || f == server.transport.name()));
+    servers
 }
 
 fn relay_candidate(relay: &Relay) -> Result<Candidate> {

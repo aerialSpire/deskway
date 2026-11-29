@@ -47,11 +47,9 @@ class FakePeer {
   restartIce() { this.restarts += 1; }
   getConfiguration() { return { ...this.config }; }
   setConfiguration(config) { this.config = config; }
-  async getStats() { return this.stats ?? new Map(); }
   async addIceCandidate({ candidate }) { this.remoteCandidates.push(candidate); }
   close() { this.closed = true; }
   set(state) { this.connectionState = state; this.onconnectionstatechange(); }
-  setIce(state) { this.iceConnectionState = state; this.oniceconnectionstatechange(); }
   candidate(c) { this.onicecandidate({ candidate: { toJSON: () => ({ candidate: c }) } }); }
 }
 
@@ -75,12 +73,12 @@ const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) 
 let ids = 0;
 // A connection to computer `pc1` and everything it talks to; `verdict` is what checking an
 // answer says.
-function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = false, device = { id: 'pc1' }, ice } = {}) {
+function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = false, device = { id: 'pc1' }, serverMultiRelay = false, defaultIce = [] } = {}) {
   const socket = { open: socketOpen, sent: [], isOpen() { return this.open; }, send(m) { this.sent.push(m); },
-    hasCap: (cap) => !!ice && cap === CAPS.MULTI_RELAY };
+    hasCap: (cap) => serverMultiRelay && cap === CAPS.MULTI_RELAY };
   const timers = fakeTimers();
   let peer = null;
-  const env = { socket, timers, verdict, signed: [], logs: [] };
+  const env = { socket, timers, verdict, signed: [] };
   const c = new Connection({
     id: `S${++ids}`,
     device,
@@ -89,9 +87,7 @@ function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = fa
     deps: {
       socket,
       timers,
-      iceServers: async () => [],
-      newId: () => `S${++ids}`,
-      log: (event) => env.logs.push(event),
+      iceServers: async () => defaultIce,
       Peer: class extends FakePeer { constructor(config) { super(config); peer = this; } },
       sign: async ({ nonce, resume }) => {
         env.signed.push(resume ? 'rs' : 'dk');
@@ -117,7 +113,8 @@ async function offered(opts) {
   const env = setup(opts);
   env.c.start();
   await settle();
-  env.signal({ type: 'nonce', nonce: 'N', ice: opts?.ice });
+  if (opts?.ice) env.signal({ type: 'ice', epoch: 0, ice: opts.ice });
+  env.signal({ type: 'nonce', nonce: 'N' });
   await settle();
   return env;
 }
@@ -267,77 +264,47 @@ test('the channel opening is active, and the connect deadline is gone', async ()
 
 const mainRelay = { urls: ['turns:desk.example:443?transport=tcp'], username: 'main', credential: 'one' };
 const regionalRelay = { urls: ['turn:203.0.113.9:3478?transport=tcp'], username: 'region', credential: 'two' };
-const scoped = { device: { id: 'multi-relay-test', caps: [CAPS.MULTI_RELAY] }, ice: [mainRelay, regionalRelay] };
+const scoped = {
+  device: { id: 'multi-relay-test', caps: [CAPS.MULTI_RELAY] }, serverMultiRelay: true,
+  defaultIce: [mainRelay], ice: [mainRelay, regionalRelay],
+};
 
-async function iceConnected(env) {
-  env.signal({ type: 'answer', epoch: 0, sdp: 'answer0' });
-  await settle();
-  env.peer.stats = new Map([
-    ['transport', { type: 'transport', selectedCandidatePairId: 'pair' }],
-    ['pair', { localCandidateId: 'local', remoteCandidateId: 'remote' }],
-    ['local', { candidateType: 'relay', url: regionalRelay.urls[0], relayProtocol: 'tcp' }],
-    ['remote', { candidateType: 'relay' }],
-  ]);
-  env.peer.setIce('connected');
-  await settle();
-}
-
-for (const stage of ['dtls', 'control']) {
-  test(`a stalled ${stage} handshake gets one fresh admission on the other relay`, async () => {
-    const env = await offered({ ...scoped, force: true });
-    const first = env.peer;
-    const firstId = env.c.id;
-    assert.deepEqual(first.config.iceServers, scoped.ice);
-    await iceConnected(env);
-    if (stage === 'control') first.set('connected');
-    else first.set('failed');
-    first.stats.clear(); // The selected pair can disappear as the first connection fails.
-    env.timers.advance(4999);
-    assert.equal(env.sent('challenge').length, 1);
-    env.timers.advance(1);
-    await settle();
-    assert.ok(first.closed);
-    assert.equal(env.logs.find((event) => event.stage === `${stage}-stalled`).relayProtocol, 'tcp');
-    assert.equal(env.sent('bye')[0].session, firstId);
-    const secondId = env.sent('challenge')[1].session;
-    assert.notEqual(secondId, firstId);
-    first.channels.input.open();
-    assert.equal(env.c.state, 'connecting');
-    // The regional relay can also have gone offline by the time we get the new nonce.
-    env.signal({ type: 'nonce', nonce: 'fresh', ice: stage === 'dtls' ? [mainRelay] : scoped.ice });
-    await settle();
-    assert.deepEqual(env.peer.config, { iceServers: [mainRelay], iceTransportPolicy: 'relay' });
-    const [, offer] = env.sent('offer');
-    assert.equal(offer.session, secondId);
-    assert.equal(offer.force, false);
-    assert.equal(offer.auth.nonce, 'fresh');
-    assert.equal(env.logs.find((event) => event.stage === 'alternate').attempt, firstId);
-
-    if (stage === 'control') {
-      env.signal({ type: 'answer', epoch: 0, sdp: 'answer1' });
+test('the initial peer uses the first session ICE or falls back to global ICE', async (t) => {
+  for (const [name, opts, waits, pushed] of [
+    ['session ICE arrives first', scoped, true, scoped.ice],
+    ['an empty session list replaces global ICE', scoped, true, []],
+    ['nonce arrives first', scoped, true, null],
+    ['the device lacks the cap', { ...scoped, device: { id: 'legacy' } }, false, null],
+    ['the server lacks the cap', { ...scoped, serverMultiRelay: false }, false, null],
+  ]) {
+    await t.test(name, async () => {
+      const env = setup(opts);
+      const started = env.c.start();
       await settle();
-      env.peer.channels.input.open();
-      env.timers.advance(DEADLINE_MS);
-      assert.equal(env.c.state, 'active');
-    } else {
-      env.timers.advance(DEADLINE_MS - 5000);
-      assert.equal(env.events.ended.reason, 'failed');
-    }
-    assert.equal(env.sent('challenge').length, 2);
-  });
-}
+      assert.equal(env.peer === null, waits);
+      if (pushed) {
+        env.signal({ type: 'ice', session: 'another-session', epoch: 0, ice: [regionalRelay] });
+        env.signal({ type: 'ice', epoch: 1, ice: [regionalRelay] });
+        env.signal({ type: 'ice', epoch: 0, ice: pushed });
+        await settle();
+        assert.ok(env.peer, 'the peer gathers candidates while the nonce is pending');
+        assert.equal(env.sent('offer').length, 0);
+      }
+      env.signal({ type: 'nonce', nonce: 'N' });
+      env.signal({ type: 'ice', epoch: 0, ice: [regionalRelay] }); // Late or repeated.
+      await started;
+      assert.deepEqual(env.peer.config.iceServers, pushed ?? scoped.defaultIce);
+    });
+  }
+});
 
-test('a late opening of the first control channel cancels the alternate admission', async () => {
-  const env = await offered(scoped);
-  await iceConnected(env);
-  const report = Promise.withResolvers();
-  env.peer.getStats = () => report.promise;
-  env.timers.advance(5000);
-  env.peer.channels.input.open();
-  report.resolve(env.peer.stats);
-  await settle();
-  assert.equal(env.c.state, 'active');
-  assert.equal(env.sent('challenge').length, 1);
+test('the connect deadline settles the initial ICE wait', async () => {
+  const env = setup(scoped);
+  const started = env.c.start();
+  env.timers.advance(DEADLINE_MS);
+  await started;
+  assert.equal(env.events.ended.reason, 'failed');
+  assert.equal(env.peer, null);
 });
 
 test('an established connection refreshes the matching ICE epoch on the existing peer', async () => {
@@ -347,6 +314,7 @@ test('an established connection refreshes the matching ICE epoch on the existing
   peer.set('disconnected');
   assert.deepEqual(env.sent('ice'), [{ type: 'ice', session: env.c.id, epoch: 1 }]);
   env.signal({ type: 'ice', epoch: 2, ice: [] });
+  env.signal({ type: 'ice', epoch: 1, ice: {} });
   await settle();
   assert.equal(env.sent('restart').length, 0);
   const fresh = [{ ...mainRelay, credential: 'fresh' }];
@@ -357,6 +325,19 @@ test('an established connection refreshes the matching ICE epoch on the existing
   assert.equal(env.c.channels, channels);
   assert.equal(env.peer, peer);
   assert.equal(env.sent('challenge').length, 1);
+});
+
+test('a refresh timeout restarts with the current ICE configuration', async () => {
+  const env = await active(scoped);
+  env.peer.set('disconnected');
+  env.timers.advance(999);
+  await settle();
+  assert.equal(env.sent('restart').length, 0);
+  env.timers.advance(1);
+  env.signal({ type: 'ice', epoch: 1, ice: [] });
+  await settle();
+  assert.equal(env.sent('restart')[0].epoch, 1);
+  assert.deepEqual(env.peer.config.iceServers, scoped.ice);
 });
 
 test('B3 recovering: a new restart replaces the outstanding restart and discards its pending candidates', async () => {

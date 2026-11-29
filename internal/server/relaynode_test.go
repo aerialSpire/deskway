@@ -18,8 +18,7 @@ import (
 )
 
 func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
-	f, _ := relayFixture(t)
-	f.s.EnableMultiRelay()
+	f, _ := relayFixture(t, false)
 	f.s.turn.PublicIP, f.s.turn.Port = "203.0.113.10", 3478
 	f.s.turn.Secret, f.s.turn.TLSAddr = f.s.store.TURNSecret, "desk.example:443"
 	f.s.stun = []string{"stun:stun.example:3478"}
@@ -27,7 +26,7 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), TokenHash: hashToken("tok-pc1")})
 	admin := f.signedIn("me")
 	host := f.hostSocket(f.srv.URL, "pc1")
-	host.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapRelayRTT, proto.CapMultiRelay}})
+	host.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapRelayRTT}})
 	initial := host.next(proto.TypeRelayList)
 	if got := initial.Relays; got == nil || len(*got) != 1 || (*got)[mainRelayID] != mainAddr {
 		t.Fatalf("initial relay list = %v", got)
@@ -147,22 +146,50 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("relay state permissions = %o", info.Mode().Perm())
 	}
+}
 
-	// A client supporting session ICE gets both nodes, while the legacy offer above gets one.
+func TestSessionICEUsesTheMainAndOnlineRegionalRelay(t *testing.T) {
+	f, now := relayFixture(t, true)
+	f.s.turn.PublicIP, f.s.turn.Port = "203.0.113.10", 3478
+	f.s.turn.Secret, f.s.turn.TLSAddr = f.s.store.TURNSecret, "desk.example:443"
+	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), TokenHash: hashToken("tok-pc1")})
+	admin := f.signedIn("me")
+	relay := joinRelay(f, relayToken(f, admin))
+	at := now.Load()
+	report := relayReport{ID: relay.ID, TS: at, MAC: relayReportMAC(relay.Secret, relay.ID, at)}
+	want(t, "online relay", f.status(f.srv.Client(), "POST", "/api/relays/report", report), 204)
+	host := f.hostSocket(f.srv.URL, "pc1")
+	host.send(proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapRelayRTT, proto.CapMultiRelay}})
+	host.next(proto.TypeRelayList) // The host's caps have been recorded.
+	browser := f.browserSocket(f.srv.URL, admin)
+	if m := browser.next(proto.TypeHello); !slices.Contains(m.Caps, proto.CapMultiRelay) {
+		t.Fatal("server did not advertise multi-relay")
+	}
+	browser.next(proto.TypeICE) // Global ICE precedes the session setup.
 	browser.send(proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapMultiRelay}})
 	const sid = "dual-relay"
-	browser.send(proto.Msg{Type: proto.TypeChallenge, Session: sid, Device: "pc1"})
-	host.next(proto.TypeChallenge)
-	host.send(proto.Msg{Type: proto.TypeNonce, Session: sid, Nonce: "N"})
-	check := func(m proto.Msg) {
+	const mainTLS = "turns:desk.example:443?transport=tcp"
+	regionalTCP := "turn:" + relay.PublicIP + ":3478?transport=tcp"
+	check := func(m proto.Msg, wantEpoch int, urls ...string) {
 		t.Helper()
-		if m.ICE == nil || len(*m.ICE) != 3 || !slices.Equal((*m.ICE)[1].URLs, mainURLs) || !slices.Equal((*m.ICE)[2].URLs, nodeURLs) {
-			t.Fatalf("%s: want STUN, main TURN with TLS, and the regional relay, got %+v", m.Type, m.ICE)
+		if m.Session != sid || m.Epoch == nil || *m.Epoch != wantEpoch || m.ICE == nil || len(*m.ICE) != len(urls) {
+			t.Fatalf("%s: want epoch %d and %d ICE servers, got %+v", m.Type, wantEpoch, len(urls), m)
+		}
+		for i, server := range *m.ICE {
+			if !slices.Contains(server.URLs, urls[i]) {
+				t.Fatalf("%s: relay %d should include %s, got %v", m.Type, i, urls[i], server.URLs)
+			}
 		}
 	}
-	check(browser.next(proto.TypeNonce))
+	browser.send(proto.Msg{Type: proto.TypeChallenge, Session: sid, Device: "pc1"})
+	check(browser.next(proto.TypeICE), 0, mainTLS, regionalTCP)
+	host.next(proto.TypeChallenge)
+	host.send(proto.Msg{Type: proto.TypeNonce, Session: sid, Nonce: "N"})
+	if m := browser.next(proto.TypeNonce); m.Nonce != "N" || m.ICE != nil {
+		t.Fatalf("unexpected nonce: %+v", m)
+	}
 	browser.send(proto.Msg{Type: proto.TypeOffer, Session: sid, Device: "pc1", Epoch: epoch(0), SDP: "offer"})
-	check(host.next(proto.TypeOffer))
+	check(host.next(proto.TypeOffer), 0, mainTLS, regionalTCP)
 	holder := holding(sid, f.id("me"))
 	holder.Holder.Name = "Dual relay"
 	host.send(holder)
@@ -172,14 +199,11 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 			break
 		}
 	}
+	now.Add(int64(relayOnlineTTL / time.Second))
 	browser.send(proto.Msg{Type: proto.TypeICE, Session: sid, Epoch: epoch(1)})
-	refreshed := browser.next(proto.TypeICE)
-	if refreshed.Session != sid || refreshed.Epoch == nil || *refreshed.Epoch != 1 {
-		t.Fatalf("refresh: %+v", refreshed)
-	}
-	check(refreshed)
+	check(browser.next(proto.TypeICE), 1, mainTLS)
 	browser.send(proto.Msg{Type: proto.TypeRestart, Session: sid, Epoch: epoch(1), SDP: "restart"})
-	check(host.next(proto.TypeRestart))
+	check(host.next(proto.TypeRestart), 1, mainTLS)
 }
 
 // UDP and TCP can have different excluded port ranges on Windows.

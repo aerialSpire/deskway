@@ -56,17 +56,17 @@ func newFixture(t *testing.T) *fixture {
 
 func newFixtureWithServer(t *testing.T, configure func(*Server)) *fixture {
 	t.Helper()
-	return newHTTPFixture(t, configure, httptest.NewServer)
+	return newHTTPFixture(t, configure, httptest.NewServer, false)
 }
 
-func newHTTPFixture(t *testing.T, configure func(*Server), listen func(http.Handler) *httptest.Server) *fixture {
+func newHTTPFixture(t *testing.T, configure func(*Server), listen func(http.Handler) *httptest.Server, multiRelay bool) *fixture {
 	t.Helper()
-	f := emptyFixture(t, configure, listen)
+	f := emptyFixture(t, configure, listen, multiRelay)
 	f.seedAccount("me", true)
 	return f
 }
 
-func emptyFixture(t *testing.T, configure func(*Server), listen func(http.Handler) *httptest.Server) *fixture {
+func emptyFixture(t *testing.T, configure func(*Server), listen func(http.Handler) *httptest.Server, multiRelay bool) *fixture {
 	t.Helper()
 	data := filepath.Join(t.TempDir(), "state.json")
 	store, err := OpenStore(data)
@@ -76,7 +76,7 @@ func emptyFixture(t *testing.T, configure func(*Server), listen func(http.Handle
 	// Cleanups run last-registered first: the server stops (its WebSocket handlers still save
 	// state as they end), then the store lets go of the file, then the folder is removed.
 	t.Cleanup(func() { store.Close() })
-	s := New(store, TURNConfig{}, nil, fstest.MapFS{})
+	s := New(store, TURNConfig{}, nil, fstest.MapFS{}, multiRelay)
 	if configure != nil {
 		configure(s)
 	}

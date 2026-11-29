@@ -93,7 +93,7 @@ export const CHANNELS = Object.freeze({
       audit: msg(S2B, { device: 's', page: 'AuditPage' }),
       thumb: msg(S2B, { device: 's', screen: 's?', data: 's' }),
       challenge: msg(B2S, { session: 's', device: 's' }),
-      nonce: msg(S2B, { session: 's', nonce: 's', ice: '[ICEServer]?' }),
+      nonce: msg(S2B, { session: 's', nonce: 's' }),
       offer: msg(B2S, { session: 's', device: 's', epoch: 'i', sdp: 's', view: 'View', display: 's?', force: 'b?', auth: 'OfferAuth?' }),
       answer: msg(S2B, { session: 's', epoch: 'i', sdp: 's', auth: 'AnswerAuth' }),
       restart: msg(B2S, { session: 's', epoch: 'i', sdp: 's' }),

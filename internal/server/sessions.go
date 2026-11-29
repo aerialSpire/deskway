@@ -28,7 +28,7 @@ type Sessions struct {
 	now        func() time.Time
 	hostOf     func(device string) *conn
 	ice        func(user string, host *conn) []proto.ICEServer
-	sessionICE func(client, host *conn) *[]proto.ICEServer
+	sessionICE func(user string, client, host *conn) *[]proto.ICEServer
 	describe   func(c *conn, h *proto.Holder) *proto.Controller
 	// credOf is the credential of a browser's device key ("" without one).
 	credOf func(browser string) string
@@ -78,8 +78,8 @@ const (
 	sweepEvery = 5 * time.Second
 )
 
-func newSessions(now func() time.Time, hostOf func(string) *conn, ice func(string, *conn) []proto.ICEServer, describe func(*conn, *proto.Holder) *proto.Controller, credOf func(string) string) *Sessions {
-	return &Sessions{now: now, hostOf: hostOf, ice: ice, describe: describe, credOf: credOf, records: map[string]*record{}, reported: map[string]bool{}, down: map[string]bool{}, stop: make(chan struct{})}
+func newSessions(now func() time.Time, hostOf func(string) *conn, ice func(string, *conn) []proto.ICEServer, sessionICE func(string, *conn, *conn) *[]proto.ICEServer, describe func(*conn, *proto.Holder) *proto.Controller, credOf func(string) string) *Sessions {
+	return &Sessions{now: now, hostOf: hostOf, ice: ice, sessionICE: sessionICE, describe: describe, credOf: credOf, records: map[string]*record{}, reported: map[string]bool{}, down: map[string]bool{}, stop: make(chan struct{})}
 }
 
 // belongsLocked says whether socket c is of the browser the record belongs to. A record known
@@ -133,7 +133,7 @@ func (ss *Sessions) Open(c *conn, m proto.Msg) {
 		if m.Type == proto.TypeChallenge && !r.pairing && r.device == m.Device && ss.belongsLocked(r, c) {
 			r.client = c
 			if host != nil {
-				host.send(proto.Msg{Type: proto.TypeChallenge, Session: m.Session})
+				ss.challenge(c, host, m.Session, r.user)
 			}
 		}
 		return
@@ -147,14 +147,23 @@ func (ss *Sessions) Open(c *conn, m proto.Msg) {
 	if pairing {
 		life = pairExpiry
 	}
-	ss.records[m.Session] = &record{device: m.Device, user: m.User, browser: c.browser, client: c, pairing: pairing, expires: ss.now().Add(life)}
+	r := &record{device: m.Device, user: m.User, browser: c.browser, client: c, pairing: pairing, expires: ss.now().Add(life)}
+	ss.records[m.Session] = r
 	if host == nil {
 		c.send(proto.Msg{Type: proto.TypePresence, Session: m.Session, Host: "away"})
 	} else if pairing {
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Auth: m.Auth, User: m.User, From: m.From})
 	} else {
-		host.send(proto.Msg{Type: proto.TypeChallenge, Session: m.Session})
+		ss.challenge(c, host, m.Session, r.user)
 	}
+}
+
+func (ss *Sessions) challenge(c, host *conn, session, user string) {
+	if ice := ss.sessionICE(user, c, host); ice != nil {
+		initial := 0
+		c.send(proto.Msg{Type: proto.TypeICE, Session: session, Epoch: &initial, ICE: ice})
+	}
+	host.send(proto.Msg{Type: proto.TypeChallenge, Session: session})
 }
 
 // FromBrowser passes offers, ICE restarts, candidates and byes of the browser's own records to
@@ -178,14 +187,15 @@ func (ss *Sessions) FromBrowser(c *conn, m proto.Msg) {
 	}
 	switch m.Type {
 	case proto.TypeOffer:
-		ice := ss.relayConfig(c, host)
+		ice := ss.sessionICE(r.user, c, host)
 		if ice == nil {
-			legacy := ss.ice(r.user, host)
-			ice = &legacy
+			if legacy := ss.ice(r.user, host); len(legacy) > 0 {
+				ice = &legacy
+			}
 		}
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ice, View: m.View, Display: m.Display, Force: m.Force, User: r.user, Auth: m.Auth})
 	case proto.TypeRestart:
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ss.relayConfig(c, host)})
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ss.sessionICE(r.user, c, host)})
 	case proto.TypeCandidate:
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Candidate: m.Candidate})
 	case proto.TypeBye:
@@ -193,16 +203,9 @@ func (ss *Sessions) FromBrowser(c *conn, m proto.Msg) {
 	}
 }
 
-func (ss *Sessions) relayConfig(client, host *conn) *[]proto.ICEServer {
-	if ss.sessionICE == nil {
-		return nil
-	}
-	return ss.sessionICE(client, host)
-}
-
 // RefreshICE answers only the controlling socket of a live session. It never moves the session.
 func (ss *Sessions) RefreshICE(c *conn, m proto.Msg) {
-	if m.Epoch == nil || *m.Epoch <= 0 || uint64(*m.Epoch) > 1<<32-1 {
+	if m.ICE != nil || m.Epoch == nil || *m.Epoch <= 0 || uint64(*m.Epoch) > 1<<32-1 {
 		return
 	}
 	ss.mu.Lock()
@@ -213,7 +216,7 @@ func (ss *Sessions) RefreshICE(c *conn, m proto.Msg) {
 		return
 	}
 	if host := ss.hostOf(r.device); host != nil {
-		if ice := ss.relayConfig(c, host); ice != nil {
+		if ice := ss.sessionICE(r.user, c, host); ice != nil {
 			r.lastICE = now
 			c.send(proto.Msg{Type: proto.TypeICE, Session: m.Session, Epoch: m.Epoch, ICE: ice})
 		}
@@ -385,9 +388,7 @@ func (ss *Sessions) FromHost(host *conn, m proto.Msg) {
 	}
 	switch m.Type {
 	case proto.TypeNonce:
-		if !r.pairing {
-			c.send(proto.Msg{Type: m.Type, Session: m.Session, Nonce: m.Nonce, ICE: ss.relayConfig(c, host)})
-		}
+		c.send(proto.Msg{Type: m.Type, Session: m.Session, Nonce: m.Nonce})
 	case proto.TypeAnswer:
 		c.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, Auth: m.Auth})
 	case proto.TypeCandidate:
