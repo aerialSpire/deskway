@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"slices"
 	"strconv"
 	"time"
 
@@ -95,22 +96,54 @@ func publicPeersOnly(_ net.Addr, ip net.IP) bool {
 	return !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified())
 }
 
-func (s *Server) hostICE(account string, host *conn) []proto.ICEServer {
+func (s *Server) relayMeasurements(host *conn) ([]RelayRecord, map[string]int) {
 	s.mu.Lock()
 	rtts := host.relayRTTs
 	s.mu.Unlock()
 	nodes, _ := s.onlineRelays()
+	return nodes, rtts
+}
+
+// hostICE is the legacy path for peers without multi-relay support.
+func (s *Server) hostICE(account string, host *conn) []proto.ICEServer {
+	nodes, rtts := s.relayMeasurements(host)
 	return s.iceServers(account, nearestRelay(s.turn, nodes, rtts))
 }
 
+// sessionICE is shared by both peers. Keep the main TLS path when there is one,
+// and let the existing host measurements pick the regional node.
+func (s *Server) sessionICE(account string, client, host *conn) *[]proto.ICEServer {
+	if !s.multiRelay {
+		return nil
+	}
+	s.mu.Lock()
+	supported := slices.Contains(client.caps, proto.CapMultiRelay) && slices.Contains(host.caps, proto.CapMultiRelay)
+	s.mu.Unlock()
+	if !supported {
+		return nil
+	}
+	nodes, rtts := s.relayMeasurements(host)
+	first := s.turn
+	if first.PublicIP == "" {
+		first = nearestRelay(TURNConfig{}, nodes, rtts)
+	}
+	nodes = slices.DeleteFunc(nodes, func(node RelayRecord) bool {
+		return node.PublicIP == first.PublicIP && node.Port == first.Port
+	})
+	ice := s.iceServers(account, first, nearestRelay(TURNConfig{}, nodes, rtts))
+	return &ice
+}
+
 // Credentials name the account so the relay counts its traffic against it (relaylimit.go).
-func (s *Server) iceServers(account string, relay TURNConfig) []proto.ICEServer {
+func (s *Server) iceServers(account string, relays ...TURNConfig) []proto.ICEServer {
 	out := []proto.ICEServer{}
 	if len(s.stun) > 0 {
 		out = append(out, proto.ICEServer{URLs: s.stun})
 	}
-	if relay.PublicIP != "" {
-		out = appendTURN(out, relay, account)
+	for _, relay := range relays {
+		if relay.PublicIP != "" {
+			out = appendTURN(out, relay, account)
+		}
 	}
 	return out
 }

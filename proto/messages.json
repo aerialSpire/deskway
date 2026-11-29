@@ -26,6 +26,7 @@
     { "name": "file-transfer", "who": "host", "since": 4, "meaning": "The data-only browser session can upload and download regular files." },
     { "name": "ai", "who": "host", "since": 4, "meaning": "The host takes AI clients on its AI seat, beside a person's session (docs/architecture.md, \"AI control\"); its status reports that seat and the AI state." },
     { "name": "relay-rtt", "who": "host", "since": 4, "meaning": "The host accepts relay-list on its signaling socket and reports UDP round-trip times." },
+    { "name": "multi-relay", "who": "host", "since": 5, "meaning": "The server, controller (browser or CLI), and host each announce support. When all three support it, the server pushes session ICE after the challenge and answers refresh requests before ICE restarts." },
     { "name": "vitals", "who": "host", "since": 5, "meaning": "The host reports load and signaling latency when requested in thumbs." }
   ],
   "types": {
@@ -381,10 +382,12 @@
           }
         },
         {
-          "type": "ice", "status": "new", "since": 2, "directions": ["server->browser"],
-          "meaning": "STUN and TURN servers with fresh credentials: when the socket opens and again well before they expire, so a session never waits for them.",
+          "type": "ice", "status": "new", "since": 2, "directions": ["server->browser", "browser->server"],
+          "meaning": "Default STUN/TURN configuration on the socket, initial session configuration after a challenge, or a refresh request and response for a live multi-relay session.",
           "fields": {
-            "ice": { "type": "array", "items": "ICEServer", "optional": false, "meaning": "the servers, as an RTCConfiguration's iceServers" }
+            "ice": { "type": "array", "items": "ICEServer", "optional": true, "meaning": "present (even an empty list) replaces the configuration; absent keeps it. Refresh requests omit this field" },
+            "session": { "type": "string", "optional": true, "since": 5, "meaning": "the session receiving initial or refreshed configuration, absent for the default configuration" },
+            "epoch": { "type": "integer", "optional": true, "since": 5, "meaning": "0 for the server's initial push after a challenge; positive for a refresh request and the matching response before that ICE restart" }
           }
         },
         {
@@ -710,7 +713,8 @@
           "fields": {
             "session": { "type": "string", "optional": false, "meaning": "the running session" },
             "epoch": { "type": "integer", "optional": false, "meaning": "the restart's number, as the browser gave it" },
-            "sdp": { "type": "string", "optional": false, "meaning": "SDP offer; its DTLS fingerprint must equal the session's" }
+            "sdp": { "type": "string", "optional": false, "meaning": "SDP offer; its DTLS fingerprint must equal the session's" },
+            "ice": { "type": "array", "items": "ICEServer", "optional": true, "since": 5, "meaning": "present (even an empty list) replaces the host configuration; absent keeps it" }
           }
         },
         {

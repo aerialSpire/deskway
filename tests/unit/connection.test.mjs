@@ -25,7 +25,8 @@ class FakeChannel extends EventTarget {
 }
 
 class FakePeer {
-  constructor() {
+  constructor(config) {
+    this.config = config;
     this.channels = {};
     this.signalingState = 'stable';
     this.connectionState = 'new';
@@ -44,6 +45,8 @@ class FakePeer {
     this.signalingState = 'stable';
   }
   restartIce() { this.restarts += 1; }
+  getConfiguration() { return { ...this.config }; }
+  setConfiguration(config) { this.config = config; }
   async addIceCandidate({ candidate }) { this.remoteCandidates.push(candidate); }
   close() { this.closed = true; }
   set(state) { this.connectionState = state; this.onconnectionstatechange(); }
@@ -70,8 +73,9 @@ const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) 
 let ids = 0;
 // A connection to computer `pc1` and everything it talks to; `verdict` is what checking an
 // answer says.
-function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = false, device = { id: 'pc1' } } = {}) {
-  const socket = { open: socketOpen, sent: [], isOpen() { return this.open; }, send(m) { this.sent.push(m); } };
+function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = false, device = { id: 'pc1' }, serverMultiRelay = false, defaultIce = [] } = {}) {
+  const socket = { open: socketOpen, sent: [], isOpen() { return this.open; }, send(m) { this.sent.push(m); },
+    hasCap: (cap) => serverMultiRelay && cap === CAPS.MULTI_RELAY };
   const timers = fakeTimers();
   let peer = null;
   const env = { socket, timers, verdict, signed: [] };
@@ -83,8 +87,8 @@ function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = fa
     deps: {
       socket,
       timers,
-      iceServers: async () => [],
-      Peer: class extends FakePeer { constructor() { super(); peer = this; } },
+      iceServers: async () => defaultIce,
+      Peer: class extends FakePeer { constructor(config) { super(config); peer = this; } },
       sign: async ({ nonce, resume }) => {
         env.signed.push(resume ? 'rs' : 'dk');
         return resume ? { k: 'rs', nonce, id: resume.id, mac: 'm' } : { k: 'dk', nonce, cred: 'c', sig: 's' };
@@ -109,6 +113,7 @@ async function offered(opts) {
   const env = setup(opts);
   env.c.start();
   await settle();
+  if (opts?.ice) env.signal({ type: 'ice', epoch: 0, ice: opts.ice });
   env.signal({ type: 'nonce', nonce: 'N' });
   await settle();
   return env;
@@ -255,6 +260,84 @@ test('the channel opening is active, and the connect deadline is gone', async ()
   assert.equal(env.c.state, 'active');
   env.timers.advance(DEADLINE_MS * 2);
   assert.equal(env.events.ended, null);
+});
+
+const mainRelay = { urls: ['turns:desk.example:443?transport=tcp'], username: 'main', credential: 'one' };
+const regionalRelay = { urls: ['turn:203.0.113.9:3478?transport=tcp'], username: 'region', credential: 'two' };
+const scoped = {
+  device: { id: 'multi-relay-test', caps: [CAPS.MULTI_RELAY] }, serverMultiRelay: true,
+  defaultIce: [mainRelay], ice: [mainRelay, regionalRelay],
+};
+
+test('the initial peer uses the first session ICE or falls back to global ICE', async (t) => {
+  for (const [name, opts, waits, pushed] of [
+    ['session ICE arrives first', scoped, true, scoped.ice],
+    ['an empty session list replaces global ICE', scoped, true, []],
+    ['nonce arrives first', scoped, true, null],
+    ['the device lacks the cap', { ...scoped, device: { id: 'legacy' } }, false, null],
+    ['the server lacks the cap', { ...scoped, serverMultiRelay: false }, false, null],
+  ]) {
+    await t.test(name, async () => {
+      const env = setup(opts);
+      const started = env.c.start();
+      await settle();
+      assert.equal(env.peer === null, waits);
+      if (pushed) {
+        env.signal({ type: 'ice', session: 'another-session', epoch: 0, ice: [regionalRelay] });
+        env.signal({ type: 'ice', epoch: 1, ice: [regionalRelay] });
+        env.signal({ type: 'ice', epoch: 0, ice: pushed });
+        await settle();
+        assert.ok(env.peer, 'the peer gathers candidates while the nonce is pending');
+        assert.equal(env.sent('offer').length, 0);
+      }
+      env.signal({ type: 'nonce', nonce: 'N' });
+      env.signal({ type: 'ice', epoch: 0, ice: [regionalRelay] }); // Late or repeated.
+      await started;
+      assert.deepEqual(env.peer.config.iceServers, pushed ?? scoped.defaultIce);
+    });
+  }
+});
+
+test('the connect deadline settles the initial ICE wait', async () => {
+  const env = setup(scoped);
+  const started = env.c.start();
+  env.timers.advance(DEADLINE_MS);
+  await started;
+  assert.equal(env.events.ended.reason, 'failed');
+  assert.equal(env.peer, null);
+});
+
+test('an established connection refreshes the matching ICE epoch on the existing peer', async () => {
+  const env = await active(scoped);
+  const peer = env.peer;
+  const channels = env.c.channels;
+  peer.set('disconnected');
+  assert.deepEqual(env.sent('ice'), [{ type: 'ice', session: env.c.id, epoch: 1 }]);
+  env.signal({ type: 'ice', epoch: 2, ice: [] });
+  env.signal({ type: 'ice', epoch: 1, ice: {} });
+  await settle();
+  assert.equal(env.sent('restart').length, 0);
+  const fresh = [{ ...mainRelay, credential: 'fresh' }];
+  env.signal({ type: 'ice', epoch: 1, ice: fresh });
+  await settle();
+  assert.equal(env.sent('restart')[0].epoch, 1);
+  assert.deepEqual(peer.config.iceServers, fresh);
+  assert.equal(env.c.channels, channels);
+  assert.equal(env.peer, peer);
+  assert.equal(env.sent('challenge').length, 1);
+});
+
+test('a refresh timeout restarts with the current ICE configuration', async () => {
+  const env = await active(scoped);
+  env.peer.set('disconnected');
+  env.timers.advance(999);
+  await settle();
+  assert.equal(env.sent('restart').length, 0);
+  env.timers.advance(1);
+  env.signal({ type: 'ice', epoch: 1, ice: [] });
+  await settle();
+  assert.equal(env.sent('restart')[0].epoch, 1);
+  assert.deepEqual(env.peer.config.iceServers, scoped.ice);
 });
 
 test('B3 recovering: a new restart replaces the outstanding restart and discards its pending candidates', async () => {

@@ -16,7 +16,7 @@
 //                                                  answer from this computer: its key is kept),
 //                                                  'ended' { reason, by, same, controller, via,
 //                                                  established, cause }
-//   connection.onSignal(m)                         nonce, attached, presence, answer, candidate, bye
+//   connection.onSignal(m)                         ice, nonce, attached, presence, answer, candidate, bye
 //   connection.onSocketUp(), onSocketDown()        the signaling socket came back or is gone
 //   connection.restart()                           an ICE restart (the next epoch)
 //   connection.authKind, connection.resumable, connection.epoch
@@ -31,6 +31,7 @@ import { unb64 } from '../auth-messages.js';
 // 30 s to connect (from the challenge) and 30 s to recover (from entering recovering), the same
 // on both ends.
 export const DEADLINE_MS = 30000;
+const ICE_REFRESH_MS = 1000;
 
 // Resume tokens from the computers, by computer: this page's memory only, so a reload (which
 // is leaving) signs with the device key again.
@@ -44,6 +45,7 @@ export class Connection {
   constructor({ id, device, force = false, dataOnly = false, deps }) {
     this.id = id;
     this.device = device.id;
+    this.canScope = device.caps?.includes(CAPS.MULTI_RELAY) && deps.socket.hasCap?.(CAPS.MULTI_RELAY);
     if (device.caps?.includes(CAPS.START_DISPLAY) && !dataOnly) {
       const wanted = deps.chosenDisplay(device.id);
       if (wanted && device.displays?.some((d) => d.id === wanted)) this.display = wanted;
@@ -78,6 +80,9 @@ export class Connection {
     this.hostAway = false;
     this.serverDown = false;
     this.timer = null;
+    this.sessionIce = null;
+    this.waitInitialIce = null;
+    this.refresh = null;
   }
 
   on(event, fn) { (this.handlers[event] ||= []).push(fn); return this; }
@@ -108,8 +113,18 @@ export class Connection {
   async start() {
     this.setState('connecting');
     this.arm();
+    const initialIce = this.canScope ? new Promise((resolve) => {
+      this.waitInitialIce = (ice) => {
+        this.waitInitialIce = null;
+        this.sessionIce = ice;
+        resolve(ice);
+      };
+    }) : null;
     this.challenge();
-    const ice = await this.deps.iceServers();
+    // The server sends session ICE before forwarding the challenge to the host.
+    const scoped = initialIce ? await initialIce : null;
+    if (this.ended) return;
+    const ice = scoped ?? await this.deps.iceServers();
     if (this.ended) return;
     const pc = new this.deps.Peer({ iceServers: ice });
     this.pc = pc;
@@ -184,8 +199,26 @@ export class Connection {
   async restart() {
     const pc = this.pc;
     if (!pc || (this.state !== 'active' && this.state !== 'recovering')) return;
-    if (this.hostAway || !this.deps.socket.isOpen()) return;
+    if (this.hostAway || !this.deps.socket.isOpen() || this.refresh) return;
     const epoch = ++this.epoch;
+    const recovering = this.state === 'recovering';
+    if (this.sessionIce && this.deps.socket.hasCap?.(CAPS.MULTI_RELAY)) {
+      const ice = await new Promise((resolve) => {
+        const done = (ice) => {
+          this.deps.timers.clear(timeout);
+          this.refresh = null;
+          resolve(ice);
+        };
+        const timeout = this.deps.timers.set(() => done(null), ICE_REFRESH_MS);
+        this.refresh = { epoch, done };
+        this.send({ type: Signal.ICE, session: this.id, epoch });
+      });
+      if (this.ended || epoch !== this.epoch || this.hostAway || !this.deps.socket.isOpen() || (recovering && this.state !== 'recovering')) return;
+      if (ice) {
+        try { pc.setConfiguration({ ...pc.getConfiguration(), iceServers: ice }); }
+        catch { /* restart with the current configuration */ }
+      }
+    }
     this.answered = false;
     this.described = false;
     this.candidates = [];
@@ -238,7 +271,13 @@ export class Connection {
       case Signal.NONCE:
         this.heard = true;
         this.nonce = m.nonce;
+        this.waitInitialIce?.(null);
         if (this.waitNonce) { this.waitNonce(m.nonce); this.waitNonce = null; }
+        break;
+      case Signal.ICE:
+        if (m.session !== this.id || !Array.isArray(m.ice)) break;
+        if (m.epoch === 0) this.waitInitialIce?.(m.ice);
+        else if (this.refresh?.epoch === m.epoch) this.refresh.done(m.ice);
         break;
       case Signal.ATTACHED:
       case Signal.PRESENCE:
@@ -346,6 +385,9 @@ export class Connection {
     if (this.ended) return;
     if (DROPS_TOKEN.has(reason)) resumes.delete(this.device);
     this.deps.timers.clear(this.timer);
+    this.refresh?.done(null);
+    this.waitInitialIce?.(null);
+    if (this.waitNonce) { this.waitNonce(null); this.waitNonce = null; }
     const cause = this.cause;
     this.state = 'ended';
     if (this.pc) {

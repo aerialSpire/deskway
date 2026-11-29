@@ -96,6 +96,7 @@ impl Features {
         let mut caps = self.desk_caps();
         caps.extend(self.data_caps());
         caps.push(wire::caps::RELAY_RTT.into());
+        caps.push(wire::caps::MULTI_RELAY.into());
         caps
     }
 

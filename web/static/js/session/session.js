@@ -106,8 +106,7 @@ export class Session {
       .on('pinned', () => this.flash(t('session.firstTime')))
       .on('ended', (end) => this.onEnded(end));
     const connection = this.connection;
-    const starting = connection.start();
-    if (this.onFirstContent) starting.catch(() => connection.end('failed'));
+    void connection.start().catch(() => connection.end('failed'));
   }
 
   // The page around the session: resizing, leaving, hiding.

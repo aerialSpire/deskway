@@ -47,7 +47,7 @@ pub enum SessionEvent {
     Platform(PlatformEvent),
     RemoteCandidate(String),
     /// An offer for this session again (epoch 0) or an ICE restart (a higher epoch).
-    Negotiate { sdp: String, epoch: u32 },
+    Negotiate { sdp: String, epoch: u32, ice: Option<serde_json::Value> },
     /// The other end's signaling `bye`, with its reason.
     PeerBye(Reason),
     /// This computer ends the session, telling the other end why.
@@ -276,7 +276,7 @@ impl Peer {
         }
         let after = format!("{:?}", self.machine.state());
         if after != before {
-            self.log(format_args!("session {before} -> {after}"));
+            self.log(format_args!("session {before} -> {after} ({})", self.session));
         }
         if self.machine.active() && !self.established {
             self.established = true;
@@ -357,19 +357,19 @@ impl<R: Role> Session<R> {
     fn on_rtc(&mut self, rtc: &mut Rtc, e: Event) -> bool {
         match e {
             Event::IceConnectionStateChange(st) => {
-                self.peer.log(format_args!("ice {st:?}"));
+                self.peer.log(format_args!("ice {st:?} ({})", self.id));
                 match ice_signal(st) {
                     Some(s) => self.peer.signal(rtc, s),
                     None => false,
                 }
             }
             Event::Connected => {
-                self.peer.log(format_args!("dtls connected"));
+                self.peer.log(format_args!("dtls connected ({})", self.id));
                 self.role.rtc_event(cx!(self, rtc), Event::Connected);
                 false
             }
             Event::ChannelOpen(id, label) => {
-                self.peer.log(format_args!("channel {label} open"));
+                self.peer.log(format_args!("channel {label} open ({})", self.id));
                 if self.role.channel_open(cx!(self, rtc), id, &label) {
                     self.peer.control = Some(id);
                     for g in &self.greeting {
@@ -392,26 +392,33 @@ impl<R: Role> Session<R> {
 
     /// An offer or ICE restart of `epoch`: each epoch is answered once (the same answer again
     /// for a repeat), and an older one is not this negotiation's.
-    fn negotiate(&mut self, rtc: &mut Rtc, net: &mut Net<SessionEvent>, offer: String, epoch: u32) -> Result<()> {
+    fn negotiate(&mut self, rtc: &mut Rtc, net: &mut Net<SessionEvent>, offer: String, epoch: u32, ice: Option<&serde_json::Value>) -> Result<()> {
         match self.answered.meet(epoch) {
             Negotiation::Repeat => {
                 let _ = self.out.send(self.answered.text.clone());
                 Ok(())
             }
             Negotiation::Stale => Ok(()),
-            Negotiation::New => self.restart(rtc, net, offer, epoch),
+            Negotiation::New => self.restart(rtc, net, offer, epoch, ice),
         }
     }
 
     /// An ICE restart on the same peer connection: new ICE credentials, the same DTLS. This
     /// computer's addresses are found again first, as its network may have changed too.
-    fn restart(&mut self, rtc: &mut Rtc, net: &mut Net<SessionEvent>, offer: String, epoch: u32) -> Result<()> {
+    fn restart(&mut self, rtc: &mut Rtc, net: &mut Net<SessionEvent>, offer: String, epoch: u32, ice: Option<&serde_json::Value>) -> Result<()> {
         if !self.peer.machine.accepts_restart() || !same_connection(&self.offer, &offer) || !self.role.accepts(&offer) {
             self.peer.log(format_args!("ICE restart refused"));
             return Ok(());
         }
-        let fresh = net.rebind(rtc, Instant::now())?;
-        match SdpOffer::from_sdp_string(&offer).map_err(anyhow::Error::from).and_then(|o| rtc.sdp_api().accept_offer(o).map_err(anyhow::Error::from)) {
+        let parsed = match SdpOffer::from_sdp_string(&offer) {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                self.peer.log(format_args!("ICE restart {epoch} refused: {e}"));
+                return Ok(());
+            }
+        };
+        let fresh = net.rebind(rtc, Instant::now(), ice)?;
+        match rtc.sdp_api().accept_offer(parsed) {
             Ok(a) => {
                 self.peer.log(format_args!("ICE restart {epoch}"));
                 self.send_answer(&offer, a.to_sdp_string(), epoch);
@@ -441,7 +448,7 @@ impl<R: Role> Session<R> {
                     rtc.add_remote_candidate(c);
                 }
             }
-            SessionEvent::Negotiate { sdp, epoch } => self.negotiate(rtc, net, sdp, epoch)?,
+            SessionEvent::Negotiate { sdp, epoch, ice } => self.negotiate(rtc, net, sdp, epoch, ice.as_ref())?,
             SessionEvent::PeerBye(reason) => return Ok(self.peer.signal(rtc, Signal::PeerBye(reason))),
             SessionEvent::End(end) => {
                 self.peer.signal(rtc, Signal::LocalEnd(end));
@@ -508,6 +515,7 @@ fn start<R: Role>(p: Params, role: R, tx: &Sender<SessionEvent>) -> Result<(Sess
     let mut s = Session { id: session, offer: sdp, answered: Answered { epoch: 0, text: String::new() }, out, sign, greeting, peer, role };
     let offer = SdpOffer::from_sdp_string(&s.offer).context("parse offer")?;
     let answer = rtc.sdp_api().accept_offer(offer).context("accept offer")?.to_sdp_string();
+    s.peer.log(format_args!("answering session {}", s.id));
     let first = s.offer.clone();
     s.send_answer(&first, answer, 0);
     Ok((s, rtc, net))
