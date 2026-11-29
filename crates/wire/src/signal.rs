@@ -77,7 +77,11 @@ wire_enum! {
             "auth" auth: Option<OfferAuth>,
         },
         "answer" => Answer { "session" session: String, "epoch" epoch: u32, "sdp" sdp: String, "auth" auth: AnswerAuth },
-        "restart" => Restart { "session" session: String, "epoch" epoch: u32, "sdp" sdp: String },
+        "restart" => Restart {
+            "session" session: String, "epoch" epoch: u32, "sdp" sdp: String,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "ice" ice: Option<Vec<IceServer>>,
+        },
         "candidate" => Candidate { "session" session: String, "candidate" candidate: IceCandidate },
         "bye" => Bye {
             "session" session: String,

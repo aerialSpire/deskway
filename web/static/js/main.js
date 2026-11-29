@@ -88,7 +88,10 @@ socket.onMessage = (m) => {
       showNextApproval();
       break;
     case Signal.ICE:
-      setIce(m.ice || []);
+      if (m.session) {
+        const connection = currentSession()?.connection;
+        if (connection?.id === m.session) connection.onSignal(m);
+      } else setIce(m.ice || []);
       break;
     case Signal.THUMB:
       onThumb(m);

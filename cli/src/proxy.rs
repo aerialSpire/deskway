@@ -128,7 +128,7 @@ fn connect(a: &Account) -> Result<WebSocket<MaybeTlsStream<TcpStream>>> {
         MaybeTlsStream::NativeTls(s) => s.get_ref().set_read_timeout(timeout)?,
         _ => {}
     }
-    ws.send(Message::text(json!({ "type": "hello", "version": wire::PROTOCOL_VERSION, "caps": [] }).to_string()))?;
+    ws.send(Message::text(json!({ "type": "hello", "version": wire::PROTOCOL_VERSION, "caps": [wire::caps::MULTI_RELAY] }).to_string()))?;
     // Where this AI client runs, so the computer that is this machine says so (peer::here).
     if let Some(me) = peer::here::machine() {
         ws.send(Message::text(json!({ "type": "locate", "where": [me] }).to_string()))?;
@@ -154,7 +154,7 @@ impl Hub {
         match m["type"].as_str().unwrap_or_default() {
             "devices" => self.list = m.get("devices").cloned().unwrap_or_else(|| json!([])),
             // No relays configured: the list is left out, which is an empty one.
-            "ice" => self.ice = m.get("ice").cloned().unwrap_or_else(|| json!([])),
+            "ice" if m["session"].is_null() => self.ice = m.get("ice").cloned().unwrap_or_else(|| json!([])),
             _ => {
                 let session = m["session"].as_str().unwrap_or_default();
                 if let Some((_, tx)) = self.links.values().find(|(s, _)| s == session) {

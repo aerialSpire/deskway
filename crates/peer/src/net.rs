@@ -90,10 +90,13 @@ pub struct Net<E> {
     probes: Vec<Probe>,
     /// The STUN server, once resolved.
     stun: Option<SocketAddr>,
+    stun_urls: Vec<String>,
     /// The relays offered to this connection, as the test switch leaves them.
     turn: Vec<TurnServer>,
+    generation: u64,
     /// Local sockets are used (the relay-only test switch turns them off).
     direct: bool,
+    forced_relay: Option<String>,
     tx: Sender<E>,
     all: Arc<AtomicBool>,
     send_guard: Option<SendGuard>,
@@ -111,17 +114,13 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
         let all = Arc::new(AtomicBool::new(false));
         let direct = forced_relay.is_none();
         let sockets = if direct { bind(&local_ips(), &tx, &all)? } else { Vec::new() };
-        let turn: Vec<TurnServer> = turn.into_iter().filter(|t| forced_relay.as_deref().is_none_or(|f| f == "tls" || f == t.transport.name())).collect();
+        let turn = filter_relays(turn, forced_relay.as_deref());
         anyhow::ensure!(!sockets.is_empty() || !turn.is_empty(), "no usable network interface");
         for c in sockets.iter().flat_map(|b| b.candidates.iter().cloned()) {
             rtc.add_local_candidate(c);
         }
-        let net = Net { sockets, relays: Vec::new(), probes: Vec::new(), stun: None, turn, direct, tx, all, send_guard: None };
-        if !net.sockets.is_empty() && !stun_urls.is_empty() {
-            net.spawn_path("stun-resolve", move |_| {
-                stun_urls.iter().find_map(|u| stun::resolve(u)).map(NetEvent::StunServer)
-            })?;
-        }
+        let net = Net { sockets, relays: Vec::new(), probes: Vec::new(), stun: None, stun_urls, turn, generation: 0, direct, forced_relay, tx, all, send_guard: None };
+        net.resolve_stun()?;
         net.spawn_relays()?;
         Ok(net)
     }
@@ -173,17 +172,22 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
                     }
                 }
             }
-            NetEvent::RelayReady(r) => {
+            NetEvent::RelayReady(generation, r) => {
+                if generation != self.generation {
+                    r.close();
+                    return Ok(());
+                }
                 eprintln!("relay ready over {}: {}", r.transport.name(), r.addr);
                 match relay_candidate(&r) {
                     Ok(c) if offer(rtc, c.clone()) => self.add_relay(rtc, r, c),
                     _ => r.close(),
                 }
             }
-            NetEvent::StunServer(server) => {
+            NetEvent::StunServer(generation, server) if generation == self.generation => {
                 self.stun = Some(server);
                 self.probe(Instant::now());
             }
+            NetEvent::StunServer(..) => {}
         }
         Ok(())
     }
@@ -201,7 +205,25 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
     /// ICE restarts: this computer's own network may have changed too. Addresses that are gone
     /// lose their sockets and candidates; new ones are bound; STUN and the relays are asked
     /// again. Returns the new host candidates, to be trickled.
-    pub fn rebind(&mut self, rtc: &mut Rtc, now: Instant) -> Result<Vec<Candidate>> {
+    pub fn rebind(&mut self, rtc: &mut Rtc, now: Instant, ice: Option<&serde_json::Value>) -> Result<Vec<Candidate>> {
+        self.generation += 1;
+        if let Some(ice) = ice {
+            let urls = stun::urls(ice);
+            if urls != self.stun_urls {
+                self.stun_urls = urls;
+                self.stun = None;
+                self.probes.clear();
+            }
+            self.turn = filter_relays(crate::turn::servers(ice), self.forced_relay.as_deref());
+            self.relays.retain(|(relay, candidate)| {
+                if self.turn.iter().any(|server| server.endpoint == relay.server && server.transport == relay.transport) {
+                    return true;
+                }
+                relay.close();
+                rtc.direct_api().invalidate_candidate(candidate);
+                false
+            });
+        }
         let mut fresh = Vec::new();
         if self.direct {
             let bound: Vec<IpAddr> = self.sockets.iter().map(|b| b.addr.ip()).collect();
@@ -218,7 +240,11 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
                 fresh.extend(b.candidates.iter().cloned());
                 self.sockets.push(b);
             }
-            self.probe(now);
+            if self.stun.is_some() {
+                self.probe(now);
+            } else {
+                self.resolve_stun()?;
+            }
         }
         self.spawn_relays()?;
         Ok(fresh)
@@ -243,12 +269,24 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
         self.probes = self.sockets.iter().filter(|b| b.addr.is_ipv4() == server.is_ipv4()).map(|b| Probe::new(b.addr, server, now)).collect();
     }
 
+    fn resolve_stun(&self) -> Result<()> {
+        if self.sockets.is_empty() || self.stun_urls.is_empty() {
+            return Ok(());
+        }
+        let urls = self.stun_urls.clone();
+        let generation = self.generation;
+        self.spawn_path("stun-resolve", move |_| {
+            urls.iter().find_map(|url| stun::resolve(url)).map(|addr| NetEvent::StunServer(generation, addr))
+        })
+    }
+
     /// Resolves and sets up each allocation on its own worker, which reports it when ready.
     fn spawn_relays(&self) -> Result<()> {
+        let generation = self.generation;
         for server in self.turn.clone() {
             let stop = Stop::new(&self.all);
             self.spawn_path("turn-setup", move |tx| match Relay::start(&server, tx, stop) {
-                Ok(r) => Some(NetEvent::RelayReady(r)),
+                Ok(r) => Some(NetEvent::RelayReady(generation, r)),
                 Err(e) => {
                     eprintln!("relay {}:{} ({}) unavailable: {e:#}", server.endpoint.0, server.endpoint.1, server.transport.name());
                     None
@@ -279,6 +317,11 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
         }
         self.relays.push((r, c));
     }
+}
+
+fn filter_relays(mut servers: Vec<TurnServer>, forced: Option<&str>) -> Vec<TurnServer> {
+    servers.retain(|server| forced.is_none_or(|f| f == "tls" || f == server.transport.name()));
+    servers
 }
 
 fn relay_candidate(relay: &Relay) -> Result<Candidate> {

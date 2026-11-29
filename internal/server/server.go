@@ -37,11 +37,12 @@ type Server struct {
 	login  *loginLimiter
 	ai     *aiState // AI sign-ins (aiclients.go)
 
-	ctx      context.Context
-	cancel   context.CancelFunc
-	programs *clientPrograms
-	mcp      *remoteMCP
-	sessions *Sessions
+	ctx        context.Context
+	cancel     context.CancelFunc
+	programs   *clientPrograms
+	mcp        *remoteMCP
+	sessions   *Sessions
+	multiRelay bool
 
 	local          *LocalCA
 	localGuidePort uint16
@@ -113,26 +114,27 @@ func (c *conn) send(m any) {
 }
 
 // New creates a Server.
-func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
+func New(store *Store, turn TURNConfig, stun []string, web fs.FS, multiRelay bool) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{
-		store:    store,
-		turn:     turn,
-		stun:     stun,
-		relays:   newRelayState(),
-		web:      web,
-		build:    buildOf(web),
-		login:    newLoginLimiter(),
-		ai:       newAIState(),
-		ctx:      ctx,
-		cancel:   cancel,
-		hosts:    map[string]*conn{},
-		clients:  map[*conn]bool{},
-		displays: map[string]json.RawMessage{},
-		previews: map[string]map[string]preview{},
-		asked:    map[string]time.Time{},
+		store:      store,
+		turn:       turn,
+		stun:       stun,
+		relays:     newRelayState(),
+		web:        web,
+		build:      buildOf(web),
+		login:      newLoginLimiter(),
+		ai:         newAIState(),
+		ctx:        ctx,
+		cancel:     cancel,
+		multiRelay: multiRelay,
+		hosts:      map[string]*conn{},
+		clients:    map[*conn]bool{},
+		displays:   map[string]json.RawMessage{},
+		previews:   map[string]map[string]preview{},
+		asked:      map[string]time.Time{},
 	}
-	s.sessions = newSessions(time.Now, s.hostOf, s.hostICE, s.controllerFor, store.BrowserCred)
+	s.sessions = newSessions(time.Now, s.hostOf, s.hostICE, s.sessionICE, s.controllerFor, store.BrowserCred)
 	go s.sessions.run()
 	return s
 }

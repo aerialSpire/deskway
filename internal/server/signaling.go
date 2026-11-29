@@ -110,7 +110,11 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.clients[c] = true
 	s.mu.Unlock()
-	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapTerminals, proto.CapTerminalTakeover}, Build: s.build})
+	caps := []string{proto.CapTerminals, proto.CapTerminalTakeover}
+	if s.multiRelay {
+		caps = append(caps, proto.CapMultiRelay)
+	}
+	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: caps, Build: s.build})
 	c.send(proto.Msg{Type: proto.TypeDevices, Devices: s.deviceList(c)})
 	c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: s.store.Approvals(c.user, pendingBrowserTTL)})
 	go s.sendICE(ctx, c)
@@ -129,7 +133,12 @@ func (s *Server) sendICE(ctx context.Context, c *conn) {
 	t := time.NewTicker(iceRenew)
 	defer t.Stop()
 	for {
-		c.send(proto.Msg{Type: proto.TypeICE, ICE: s.iceServers(c.user, s.turn)})
+		ice := s.iceServers(c.user, s.turn)
+		m := proto.Msg{Type: proto.TypeICE}
+		if len(ice) > 0 {
+			m.ICE = &ice
+		}
+		c.send(m)
 		select {
 		case <-ctx.Done():
 			return
@@ -279,6 +288,8 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 		s.sessions.Attach(c, m.Session, m.Device)
 	case proto.TypeOffer, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye:
 		s.sessions.FromBrowser(c, m)
+	case proto.TypeICE:
+		s.sessions.RefreshICE(c, m)
 	}
 }
 
@@ -289,7 +300,7 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 // even with device checks off (docs/architecture.md, "Rules the server enforces").
 func aiMay(m proto.Msg) bool {
 	switch m.Type {
-	case proto.TypeHello, proto.TypeChallenge, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye, proto.TypeAttach, proto.TypeLocate:
+	case proto.TypeHello, proto.TypeChallenge, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye, proto.TypeAttach, proto.TypeLocate, proto.TypeICE:
 		return true
 	case proto.TypeOffer:
 		var a struct {

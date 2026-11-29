@@ -7,6 +7,11 @@ use std::time::{Duration, Instant};
 
 use crate::net::resolve_ipv4;
 
+pub fn urls(ice: &serde_json::Value) -> Vec<String> {
+    ice.as_array().into_iter().flatten().flat_map(|server| server["urls"].as_array().into_iter().flatten())
+        .filter_map(serde_json::Value::as_str).filter(|url| url.starts_with("stun:")).map(String::from).collect()
+}
+
 const MAGIC: [u8; 4] = [0x21, 0x12, 0xA4, 0x42];
 const XOR_MAPPED_ADDRESS: u16 = 0x0020;
 
