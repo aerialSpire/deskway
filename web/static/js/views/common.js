@@ -124,8 +124,8 @@ export const codeBox = (code, label) => h('div', { class: 'code', 'aria-label': 
 export function thumbFor(d) {
   const src = state.thumbs[d.id];
   const inner = h('div', { class: 'thumb-inner' });
-  if (!d.online) {
-    inner.append(t('thumb.none'));
+  if (!d.online || noDesktop(d)) {
+    inner.append(t(d.online ? 'thumb.noDesktop' : 'thumb.none'));
     return inner;
   }
   const img = h('img', { alt: '', 'data-thumb': d.id, hidden: !src });

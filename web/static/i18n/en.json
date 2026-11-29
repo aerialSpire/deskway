@@ -91,6 +91,7 @@
   "list.emptyText": "Install the Deskway host on a computer you want to control and sign in there. It will show up here by itself.",
   "thumb.none": "No picture",
   "thumb.loading": "Getting a preview",
+  "thumb.noDesktop": "No desktop",
   "computer.menu": "Manage {name}",
   "detail.takeOver": "Take control",
   "detail.takeOverLabel": "Take control of {name}",

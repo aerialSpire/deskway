@@ -1,6 +1,6 @@
 // A terminal in the shared session stage and toolbar.
 import { h } from '../dom.js';
-import { CONTROLLER_MAC } from '../env.js';
+import { CONTROLLER_MAC, orientation, store } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg } from '../proto.js';
 import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
@@ -204,7 +204,10 @@ export class TerminalView {
       this.opened = true;
       this.fit();
       if (m.dropped) this.showStatus(t('terminal.dropped'));
-      if (!this.s.stage.hidden) this.s.firstContent();
+      if (!this.s.stage.hidden) {
+        this.s.firstContent();
+        this.openKeyboard();
+      }
     } else if (m.t === Msg.DETACHED) {
       const id = this.stream.id;
       this.opened = false;
@@ -227,6 +230,14 @@ export class TerminalView {
       if (!this.s.stage.hidden) this.s.firstContent();
     }
     if (!this.s.closed) this.s.updateRemoteControls();
+  }
+
+  // A portrait screen has room for the on-screen keyboard: it comes up once, with the first shell,
+  // unless this device is known to have a physical keyboard.
+  openKeyboard() {
+    if (this.keyboardOpened) return;
+    this.keyboardOpened = true;
+    if (orientation() === 'portrait' && store.get('deskway.hwkbd') !== '1') this.s.osk.toggle(true, { auto: true });
   }
 
   showStatus(text) {
