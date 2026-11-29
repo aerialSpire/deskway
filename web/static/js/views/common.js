@@ -1,12 +1,12 @@
 // Pieces every page shows (docs/design.md, Page structure): the top bar, the title, the way back,
 // a notice line, a computer's status and thumbnail, the language switcher, a setting's row, the
 // six digits two devices compare.
-import { h, svg, spinner, ICONS } from '../dom.js';
+import { $app, h, svg, spinner, ICONS } from '../dom.js';
 import { dropdown } from './menu.js';
 import { gotIt, scanOpenDialog } from '../dialogs.js';
 import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
 import { CAPS, MIN_VERSION, PROTOCOL_VERSION } from '../proto.js';
-import { state, setView } from '../state.js';
+import { state, setView, render } from '../state.js';
 import { latency } from './vitals.js';
 
 const computerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION
@@ -58,15 +58,16 @@ export const statusLine = (d) => {
     update ? h('div', { class: 'computer-update' }, update) : null);
 };
 
-// The top bar of every page: Deskway at the left; Scan to open, then the page's menus at the right.
-export const topbar = (...end) => h('header', { class: 'topbar' },
+// The top bar of every page: Deskway, Scan to open, Language, and the page's own menu.
+export const topbar = (end, { redraw = render } = {}) => h('header', { class: 'topbar' },
   h('div', { class: 'brand' }, 'Deskway'),
   h('div', { class: 'topbar-end' },
     h('button', {
       class: 'btn icon', type: 'button', 'aria-label': t('scanOpen.title'), 'aria-haspopup': 'dialog',
       onclick: () => scanOpenDialog(state.me),
     }, svg(ICONS.qr)),
-    ...end));
+    languagePicker(redraw),
+    end));
 
 // The page's title, at the same place on every page. `back`: a page under My computers starts its
 // title with the way back, a mark in the title's own type; only the mark goes back (to My computers,
@@ -81,6 +82,28 @@ export const heading = (title, { back = false, beside = null, end = null, sub = 
       beside,
       end ? h('div', { class: 'heading-end' }, end) : null),
     sub);
+
+export function redrawSinglePage(name, title, redraw, drawBody, fallbackFocus) {
+  const active = document.activeElement;
+  const body = drawBody();
+  const page = h('div', { class: 'page single', 'data-page': name }, topbar(null, { redraw }), heading(t(title)), body);
+  $app.replaceChildren(page);
+  if (body.contains(active)) active.focus();
+  else if (fallbackFocus) fallbackFocus.focus();
+  else if (active?.closest('.topbar .dropdown')) page.querySelector('.lang-btn').focus();
+  return page;
+}
+
+export function translatedError() {
+  const el = h('div', { class: 'error', role: 'alert' });
+  let key = '';
+  const translate = () => { el.textContent = key ? t(key) : ''; };
+  const say = (message) => {
+    key = message;
+    translate();
+  };
+  return { el, say, translate };
+}
 
 // A newer Deskway is on the server: reloading takes it.
 export const updateNote = () => (state.updateReady ? h('div', { class: 'notice', role: 'status' },
@@ -112,15 +135,15 @@ export function thumbFor(d) {
   return inner;
 }
 
-// The language, in the top bar of a top-level page: a menu like the account's. Each language is
-// listed in its own name, whatever the page's language; switching shows it at once (`redraw`
-// draws the open page again).
-export function languagePicker(redraw) {
+// Each language is listed in its own name. Pages with local state supply their own redraw.
+function languagePicker(redraw) {
   const now = currentLang();
-  const button = h('button', { class: 'btn text bar-btn lang-btn', 'data-lang': now, 'aria-label': `${t('lang.label')}: ${t(`lang.${now}`)}` },
-    svg(ICONS.globe), h('span', { class: 'lang-name' }, t(`lang.${now}`)), svg(ICONS.chevron));
+  const button = h('button', { class: 'btn icon lang-btn', type: 'button', 'data-lang': now, 'aria-label': `${t('lang.label')}: ${t(`lang.${now}`)}` },
+    svg(ICONS.globe));
   return dropdown('lang', button, (item) => LANGS.map((l) => item(t(`lang.${l}`), async () => {
-    await setLanguage(l, { save: true });
-    redraw();
+    const view = state.view;
+    if (!await setLanguage(l, { save: true })) return;
+    if (state.view === view) redraw();
+    else render();
   }, { checked: l === now, lang: l }))).el;
 }

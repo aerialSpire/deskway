@@ -63,7 +63,7 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
 /* Devices: a header, at most three, the way to all of them */
 .dh { margin-top: var(--s5); padding-bottom: var(--s2); display: flex; align-items: center; justify-content: space-between; gap: var(--s2); border-bottom: 1px solid var(--line-strong); }
 .dh h2, .head h1 .n { font-size: var(--fs-body); font-weight: 400; line-height: var(--lh-tight); }
-.n { color: var(--quiet); font-weight: 300; }
+.n { color: var(--quiet); font-weight: var(--w-text); }
 .dev { min-height: 52px; padding: var(--s1) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); border-bottom: 1px solid var(--line); }
 .dev.new { background: var(--accent-soft); }
 .dn { min-width: 0; display: flex; flex-direction: column; line-height: var(--lh-tight); }
@@ -233,6 +233,7 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
             <div id="full-disk-access-offer">
               <p class="note" data-i18n="mac.full_disk_access_hint"></p>
               <button class="btn text compact" id="full-disk-access-settings" type="button" data-i18n="mac.full_disk_access_settings"></button>
+              <button class="btn text compact" id="reopen-for-full-disk-access" type="button" hidden data-i18n="mac.reopen"></button>
             </div>
           </div>
         </div>
@@ -661,6 +662,7 @@ window.render = (s) => {
     $('permissions').hidden = s.mac.screen && s.mac.accessibility;
     $('full-disk-access-status').textContent = s.mac.full_disk_access ? t('mac.full_disk_access_on') : t('mac.full_disk_access_off');
     $('full-disk-access-offer').hidden = s.mac.full_disk_access;
+    $('reopen-for-full-disk-access').hidden = s.mac.full_disk_access || !s.mac.full_disk_access_settings_opened;
     $('screen-request').hidden = s.mac.screen;
     $('screen-granted').hidden = !s.mac.screen;
     $('accessibility-request').hidden = s.mac.accessibility;
@@ -866,6 +868,7 @@ $('unpair-confirm').addEventListener('click', () => { $('unpair-overlay').hidden
 for (const cmd of ['screen-request', 'accessibility-request', 'screen-settings', 'accessibility-settings', 'full-disk-access-settings', 'login-settings', 'reopen-for-permissions']) {
   $(cmd).addEventListener('click', () => send({ cmd }));
 }
+$('reopen-for-full-disk-access').addEventListener('click', () => send({ cmd: 'reopen-for-permissions' }));
 $('login-cleanup-retry').addEventListener('click', () => send({ cmd: 'autostart', on: false }));
 send({ cmd: 'ready' });
 </script>

@@ -3,6 +3,15 @@
 // kept copy only when the network fails, and then the page says it cannot reach the server.
 // Nothing of the API or the signaling socket is kept.
 const CACHE = 'deskway-shell';
+const SHELL_DEPENDENCIES = {
+  '/': '/js/own-window-head.js',
+  '/setup': '/js/own-window-head.js',
+  '/js/dialogs.js': '/vendor/qrcode.mjs',
+  '/js/main.js': '/js/own-launch.js',
+  '/js/views/login.js': '/js/own-launch.js',
+  '/js/views/takeover.js': '/js/own-launch.js',
+  '/js/views/vitals.js': '/js/views/tip.js',
+};
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -16,11 +25,12 @@ self.addEventListener('fetch', (e) => {
     try {
       const res = await fetch(e.request);
       if (res.ok) {
-        if (url.pathname.endsWith('/js/dialogs.js')) {
-          // Keep the static import available before updating the offline copy of dialogs.js.
-          const qr = new URL('../vendor/qrcode.mjs', url);
+        const path = SHELL_DEPENDENCIES[url.pathname];
+        if (path) {
+          // Keep the new dependency available before updating the offline copy of its importer.
+          const dependency = new URL(path, url);
           try {
-            if (!await cache.match(qr)) await cache.add(qr);
+            if (!await cache.match(dependency)) await cache.add(dependency);
           } catch {
             return res;
           }

@@ -1,16 +1,16 @@
 // My computers: the account's computers, with their previews and vitals.
-import { $app, h, loading } from '../dom.js';
+import { $app, h, loading, emptyState } from '../dom.js';
 import { buzz } from '../env.js';
 import { t } from '../i18n.js';
-import { state, setView, render } from '../state.js';
-import { statusOf, statusLine, staleNote, thumbFor, topbar, heading, languagePicker, updateNote, hereTag } from './common.js';
+import { state, setView } from '../state.js';
+import { statusOf, statusLine, staleNote, thumbFor, topbar, heading, updateNote, hereTag } from './common.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { vitalsBars } from './vitals.js';
 
 export function renderList() {
   const online = state.devices.filter((d) => d.online).length;
-  const header = topbar(languagePicker(() => render()), accountMenu());
+  const header = topbar(accountMenu());
   const title = heading(t('nav.myComputers'), {
     beside: state.devices.length ? h('div', { class: 'count' }, t('list.count', { online, total: state.devices.length })) : null,
   });
@@ -19,7 +19,7 @@ export function renderList() {
     ? loading(state.socketDown ? t('list.connecting') : t('list.loading'))
     : state.devices.length
     ? h('div', { class: 'grid' }, state.devices.map(card))
-    : h('div', { class: 'empty' }, h('h2', {}, t('list.emptyTitle')), h('p', {}, t('list.emptyText')));
+    : emptyState(t('list.emptyText'), { title: t('list.emptyTitle') });
   $app.replaceChildren(h('div', { class: 'page' }, header, updateNote(), title, stale, body));
 }
 

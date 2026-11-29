@@ -54,9 +54,25 @@ const processIdentity = (pid) => spawnSync('/bin/ps', ['-p', String(pid), '-o', 
 
 // A computer's page: pressing a screen takes over (the first display, or the only picture).
 // SCREENS is true once it shows; TAKE_OVER presses it.
-const SCREEN = `document.querySelector('.display-tile, .preview.clickable')`;
+const DISPLAY_TILE = '.display-tile';
+const SINGLE_PREVIEW = '.preview.clickable';
+export const SCREEN_SELECTOR = `${DISPLAY_TILE}, ${SINGLE_PREVIEW}`;
+const SCREEN = `document.querySelector(${lit(SCREEN_SELECTOR)})`;
 export const SCREENS = `!!${SCREEN}`;
 export const TAKE_OVER = `${SCREEN}.click()`;
+
+// The detail page has either one preview button or a map with a button for each display.
+export function detailPreview(displays) {
+  const buttons = displays.length > 1 ? `.display-map button${DISPLAY_TILE}` : `button${SINGLE_PREVIEW}`;
+  const ready = `(() => {
+    const buttons = [...document.querySelectorAll(${lit(buttons)})];
+    return buttons.length === ${Math.max(1, displays.length)} && buttons.every((button) => {
+      const image = button.querySelector('img');
+      return !button.disabled && image && !image.hidden && image.naturalWidth > 0;
+    });
+  })()`;
+  return { buttons, ready };
+}
 
 // Options from the command line (see run.mjs). Ports are parameters, so several runs can go
 // side by side: --devtools-port for the browser, --url for the server.
@@ -183,8 +199,8 @@ export class Page {
 
 // Pages start in a known language (English unless asked) with the test API on, both
 // set before the client loads: most checks read the page's words. Set again on every load.
-// The test host runs view-only; sessions take every cap from its hello so the input and file
-// interfaces are tested (the lifecycle area checks the real caps).
+// Sessions use a caps double so the input and file interfaces are exercised on any desktop
+// host. The lifecycle area also checks the real desktop hello against the advertised caps.
 export const ALL_CAPS = JSON.parse(readFileSync(new URL('../../proto/messages.json', import.meta.url), 'utf8')).capabilities.filter((c) => c.who === 'host').map((c) => c.name);
 const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); localStorage.setItem('deskway.test.caps', ${JSON.stringify(JSON.stringify(ALL_CAPS))}); ${lang ? `localStorage.setItem('deskway.lang', ${JSON.stringify(lang)});` : ''} } catch {}`;
 
@@ -269,6 +285,13 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PAIR_CODE = new RegExp(`(?:${LANGS.map((l) => escapeRe(HOST_TEXTS[l]['cli.pair_code'].split('{code}')[0])).join('|')})(\\S+)`);
 
 // ---- signing in ----
+
+// Picks a language from the top bar's language menu, as a person would: open it, choose.
+export const pickLang = (p, lang, scope = '') => p.eval(`(() => {
+  const b = document.querySelector(${JSON.stringify(`${scope} .lang-btn`.trim())});
+  b.click();
+  b.parentElement.querySelector('.menu-item[lang=${JSON.stringify(lang)}]').click();
+})()`);
 
 // The sign-in page of `p`: the account name and password typed, then "Sign in".
 export const signIn = (p, { user, password }) => p.eval(`(() => {
@@ -392,6 +415,7 @@ export class Harness {
   constructor(opts) {
     this.opts = opts;
     this.results = [];
+    this.skips = [];
     this.pages = [];
     this.devtools = `http://127.0.0.1:${opts.port}`;
   }
@@ -399,6 +423,11 @@ export class Harness {
   check(name, ok, detail = '') {
     this.results.push({ name, ok: !!ok });
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+  }
+
+  skip(name, reason) {
+    this.skips.push({ name, reason });
+    console.log(`SKIP  ${name}  (${reason})`);
   }
 
   // Every process the tests start runs without a window (windowsHide): no console pops up on
@@ -476,14 +505,15 @@ export class Harness {
   }
 
   // A tab of the client in this browser's profile (signed in once a device is), in `lang`.
-  async newPage(lang = 'en') {
+  async newPage(lang = 'en', { url = this.opts.url, beforeNavigate } = {}) {
     const res = await fetch(`${this.devtools}/json/new?about:blank`, { method: 'PUT' });
     const target = await res.json();
     const p = await Page.open(target, this);
     p.targetId = target.id;
     this.pages.push(p);
     await p.send('Page.addScriptToEvaluateOnNewDocument', { source: startScript(lang) });
-    await p.send('Page.navigate', { url: this.opts.url });
+    await beforeNavigate?.(p);
+    await p.send('Page.navigate', { url });
     // A tab navigated after it opened is not focused by itself, and full screen needs the focus.
     await p.send('Page.bringToFront');
     return p;
@@ -537,6 +567,10 @@ export class Harness {
   }
 
   // ---- the test computer ----
+
+  computer(p = this.a) {
+    return p.v(`d.devices().find((x) => x.id === ${lit(this.hostId)})`);
+  }
 
   // The pairing code an owner would read off the host's screen, in whichever language the host
   // speaks (its own setting, else the system's).
@@ -611,9 +645,14 @@ export class Harness {
   // starts it again from --server-exe with --server-state. The new one is stopped at the end.
   async restartServer() {
     const port = new URL(this.opts.url).port;
-    const listening = spawnSync('netstat', ['-ano', '-p', 'TCP'], { encoding: 'utf8', windowsHide: true }).stdout
-      .split('\n').map((l) => l.trim().split(/\s+/)).filter((f) => f[3] === 'LISTENING' && f[1].endsWith(`:${port}`)).map((f) => f[4]);
-    for (const pid of new Set(listening)) spawnSync('taskkill', ['/F', '/PID', pid], { windowsHide: true });
+    if (process.platform === 'win32') {
+      const listening = spawnSync('netstat', ['-ano', '-p', 'TCP'], { encoding: 'utf8', windowsHide: true }).stdout
+        .split('\n').map((l) => l.trim().split(/\s+/)).filter((f) => f[3] === 'LISTENING' && f[1].endsWith(`:${port}`)).map((f) => f[4]);
+      for (const pid of new Set(listening)) spawnSync('taskkill', ['/F', '/PID', pid], { windowsHide: true });
+    } else {
+      const listening = spawnSync('lsof', ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
+      for (const pid of new Set(listening)) process.kill(Number(pid), 'SIGKILL');
+    }
     await sleep(500);
     this.server = spawn(this.opts.serverExe, ['-listen', `127.0.0.1:${port}`, '-data', this.opts.serverState], { stdio: 'ignore', windowsHide: true });
   }

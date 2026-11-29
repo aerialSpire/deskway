@@ -23,6 +23,9 @@ touch the screen directly or switch to trackpad mode, and type with your own key
 method or dictation. If the computer has several displays, switch between them from the
 toolbar.
 
+The browser app has a blue tile icon with a white D, and the Deskway Host app has a white tile
+icon with a three-colour D.
+
 Deskway Host stays in the Windows system tray or the Mac menu bar, so an approved device can
 connect whenever the computer is on, with nobody sitting at it. On Windows that includes the
 lock screen and the sign-in screen.

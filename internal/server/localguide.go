@@ -36,15 +36,24 @@ func (ca *LocalCA) GuideHandler(web fs.FS, httpsPort uint16) (http.Handler, erro
 	if err != nil {
 		return nil, err
 	}
+	// These URLs contain only embedded assets. The guide needs no extra HTTP routes.
+	encodeDataURL := func(body []byte, mime string) template.URL {
+		return template.URL("data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(body))
+	}
 	dataURL := func(path, mime string) (template.URL, error) {
 		body, err := fs.ReadFile(web, path)
-		// These URLs contain only embedded assets. The guide needs no extra HTTP routes.
-		return template.URL("data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(body)), err
+		return encodeDataURL(body, mime), err
 	}
-	design, err := dataURL("design.css", "text/css")
+	const fontPath = "fonts/InterVariable-latin.woff2"
+	font, err := dataURL(fontPath, "font/woff2")
 	if err != nil {
 		return nil, err
 	}
+	css, err := fs.ReadFile(web, "design.css")
+	if err != nil {
+		return nil, err
+	}
+	design := encodeDataURL(bytes.ReplaceAll(css, []byte(fontPath), []byte(font)), "text/css")
 	language, err := dataURL("js/language.js", "text/javascript")
 	if err != nil {
 		return nil, err
@@ -85,7 +94,7 @@ func (ca *LocalCA) GuideHandler(web fs.FS, httpsPort uint16) (http.Handler, erro
 	_, tail, _ := strings.Cut(html.String(), `<script type="module">`)
 	bootstrap, _, _ := strings.Cut(tail, "</script>")
 	hash := sha256.Sum256([]byte(strings.ReplaceAll(bootstrap, "\r\n", "\n")))
-	csp := "default-src 'none'; style-src 'unsafe-inline' data:; script-src data: 'sha256-" +
+	csp := "default-src 'none'; font-src data:; style-src 'unsafe-inline' data:; script-src data: 'sha256-" +
 		base64.StdEncoding.EncodeToString(hash[:]) + "'; frame-ancestors 'none'; base-uri 'none'"
 
 	profile := ca.mobileconfig()

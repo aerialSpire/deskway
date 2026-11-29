@@ -18,6 +18,7 @@ import { noDesktop, showNoDesktop } from './common.js';
 import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
 import { CAPS, MIN_VERSION } from '../proto.js';
 import { ownComputer, openWindow, onWindowView } from '../windows.js';
+import { finishOwnLaunch, nameOwnLaunch, ownLaunchActive } from '../own-launch.js';
 
 // Pressing a computer's picture (and every Retry / reconnect after an end, `again`: chosen
 // already). Must run inside the tap: the session goes full screen at once.
@@ -63,14 +64,22 @@ export function openSession(d, force, view = 'desktop', target) {
   const live = deviceStatus();
   if (live?.online && live.version && live.version < MIN_VERSION) { show(d, { reason: 'old' }, view); return; }
   if (!offered(live || d, view)) return;
+  const launching = ownLaunchActive();
+  // An offer can replace a session still starting under the cover. It uses the same back entry.
+  const replacesLaunch = launching && state.view === 'session' && history.state?.deskway === 'session';
   setView('session', d.id);
   // Full screen needs a tap; a computer's own window takes it over as it opens, without one:
   // there “Full screen” is pressed by hand.
   const full = !ownComputer || (navigator.userActivation?.isActive ?? true);
-  const s = new Session(live || d, { force, view, target, deviceStatus, full, onEnd: (end) => ended(s, end) });
+  const onFirstContent = launching ? () => finishOwnLaunch(() => {
+    if (currentSession() === s && !s.stage.hidden && !dialogOpen()) s.stage.focus({ preventScroll: true });
+  }) : null;
+  const s = new Session(live || d, { force, view, target, deviceStatus, full, onFirstContent, onEnd: (end) => ended(s, end) });
   setCurrentSession(s);
   // The phone's back gesture (or the browser's back button) ends this session, like “Disconnect”.
-  history.pushState({ deskway: 'session', id: s.id }, '');
+  const entry = { deskway: 'session', id: s.id };
+  if (replacesLaunch) history.replaceState(entry, '');
+  else history.pushState(entry, '');
   shown = history.state;
 }
 
@@ -87,13 +96,20 @@ window.addEventListener('popstate', () => {
 // Back on the computer's page, saying why when it was not the person's own choice.
 function ended(s, end) {
   if (!endCurrentSession(s)) return;
+  const launching = ownLaunchActive();
   // Ended by the person in the computer's own window: the window goes (only a window opened by
   // the page can be closed; another stays, on the computer's page).
   if (end.reason === 'left' && s.device.id === ownComputer) window.close();
-  setView('detail', s.device.id);
-  // Its history entry goes too, unless going back is what ended it.
-  if (history.state && history.state.deskway === 'session' && history.state.id === s.id) history.back();
+  const backToDetail = () => {
+    setView('detail', s.device.id);
+    // Its history entry goes too, unless going back is what ended it.
+    if (history.state?.deskway === 'session' && history.state.id === s.id) history.back();
+  };
+  if (!launching) backToDetail();
   show(device() || s.device, end, s.content.currentView || 'desktop', s.content.terminal?.selection);
+  if (launching && currentSession()) return;
+  if (launching) backToDetail();
+  finishOwnLaunch();
 }
 
 onWindowView((view, target) => {
@@ -112,15 +128,21 @@ let ownStarted = false;
 export function startOwnWindow() {
   if (!ownComputer || ownStarted) return;
   const d = state.devices.find((x) => x.id === ownComputer);
-  if (!d) return;
-  ownStarted = true;
-  document.title = `${d.name} · Deskway`;
-  const params = new URLSearchParams(location.search);
-  const view = params.get('view');
-  const terminal = params.get('terminal');
-  const id = Number(terminal);
-  const target = terminal === 'new' ? null : id > 0 && Number.isSafeInteger(id) ? id : undefined;
-  press(d, false, ['terminal', 'files'].includes(view) ? view : 'desktop', target);
+  if (d) {
+    ownStarted = true;
+    document.title = `${d.name} · Deskway`;
+    nameOwnLaunch(d.name);
+    const params = new URLSearchParams(location.search);
+    const view = params.get('view');
+    const terminal = params.get('terminal');
+    const id = Number(terminal);
+    const target = terminal === 'new' ? null : id > 0 && Number.isSafeInteger(id) ? id : undefined;
+    press(d, false, ['terminal', 'files'].includes(view) ? view : 'desktop', target);
+  }
+  if (state.view === 'launch' || state.view === 'unreachable') {
+    setView('detail', ownComputer);
+    finishOwnLaunch();
+  }
 }
 
 function showOfferMessage(d, view, { action, title, text, go }, target) {

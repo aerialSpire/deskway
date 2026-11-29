@@ -1,6 +1,6 @@
 // The admin creates a member and copies the invitation. The member opens it in a separate
 // browser and chooses a password. Removing the member signs out that browser.
-import { openSetup, submitSetup, t, q, fixed } from './harness.mjs';
+import { openSetup, submitSetup, pickLang, t, q, fixed, lit, words } from './harness.mjs';
 
 // The admin's menu under its name, opened; true if it lists `label`.
 const menuHas = async (p, label) => {
@@ -16,6 +16,7 @@ export const area = {
   async run(h) {
     const a = h.a;
     const member = `e2e-${Date.now().toString(36)}`;
+    const display = '小成员';
 
     // ---- the admin creates a member ----
     await a.v(`d.show('list')`);
@@ -27,7 +28,7 @@ export const area = {
     await a.shot('members', 1440, 900);
     await a.clickText('.page button', t('members.create'), { exact: true });
     await a.until(`document.querySelector('.dialog h2')?.textContent === ${q('members.createTitle')}`, 'create dialog');
-    await a.eval(`(() => { const [n, d] = document.querySelectorAll('.dialog input'); n.value = ${JSON.stringify(member)}; d.value = '小成员'; document.querySelector('.dialog button[type="submit"]').click(); })()`);
+    await a.eval(`(() => { const [n, d] = document.querySelectorAll('.dialog input'); n.value = ${JSON.stringify(member)}; d.value = ${lit(display)}; document.querySelector('.dialog button[type="submit"]').click(); })()`);
     await a.until(`document.querySelector('.dialog h2')?.textContent === ${q('members.createdTitle')}`, 'created: invitation dialog');
     // The one "Copy", with this device's clipboard watched instead of written.
     await a.eval(`(() => { window.__copied = []; navigator.clipboard.writeText = async (t) => { window.__copied.push(t); }; })()`);
@@ -38,7 +39,7 @@ export const area = {
     h.check('the message includes the invitation and account name', Boolean(link?.includes('/setup#c=') && copied === t('members.message', { link, name: member })));
     await a.clickText('.dialog button', t('common.gotIt'));
     await a.until(`!!document.querySelector('[data-member="${member}"]')`, 'the member is listed');
-    h.check('the member is listed with its display name and no computers', await a.eval(`document.querySelector('[data-member="${member}"]').textContent.includes('小成员') && document.querySelector('[data-member="${member}"]').textContent.includes(${q('members.computers', { n: 0 })})`));
+    h.check('the member is listed with its display name and no computers', await a.eval(`document.querySelector('[data-member="${member}"]').textContent.includes(${lit(display)}) && document.querySelector('[data-member="${member}"]').textContent.includes(${q('members.computers', { n: 0 })})`));
 
     // ---- the member signs in on a device of its own ----
     const m = await h.contextPage();
@@ -46,11 +47,42 @@ export const area = {
     h.check('the setup page shows the account and removes the code from the address', await m.eval(`!location.hash && document.querySelector('input[autocomplete=username]').value === ${JSON.stringify(member)}`));
     await m.shot('account-setup', 390, 844);
     const password = 'member own password';
-    await submitSetup(m, { password, again: 'not the same' });
+    const again = 'not the same';
+    const title = `document.querySelector('[data-page="setup"] h1')?.textContent`;
+    h.check('the setup page has a language picker in its top bar', await m.eval(`!!document.querySelector('[data-page="setup"] .topbar .lang-btn')`));
+    await m.eval(`(() => {
+      const form = document.querySelector('form.setup');
+      form.querySelector('input[autocomplete=nickname]').value = ${lit(display)};
+      const [pass, again] = form.querySelectorAll('input[type=password]');
+      pass.value = ${lit(password)};
+      again.value = ${lit(again)};
+    })()`);
+    await pickLang(m, 'zh-Hant', '.topbar');
+    await m.until(`${title} === ${lit(words('setup.title', undefined, { lang: 'zh-Hant' }))}`, 'account setup switched to zh-Hant');
+    h.check('switching the setup language preserves the account and typed values', await m.eval(`(() => {
+      const form = document.querySelector('form.setup');
+      const [pass, again] = form.querySelectorAll('input[type=password]');
+      return form.querySelector('input[autocomplete=username]').value === ${lit(member)}
+        && form.querySelector('input[autocomplete=nickname]').value === ${lit(display)}
+        && pass.value === ${lit(password)} && again.value === ${lit(again)};
+    })()`));
+    await pickLang(m, 'en', '.topbar');
+    await m.until(`${title} === ${q('setup.title')}`, 'account setup back in English');
+    await submitSetup(m, { password, again });
     await m.until(`document.querySelector('.setup .error')?.textContent.includes(${q('pw.mismatch')})`, 'mismatch refused');
     await submitSetup(m, { password });
-    await m.until(`!!document.querySelector('.empty')`, 'the member\'s empty computer list');
-    h.check('after choosing, the member sees an empty computer list', await m.eval(`!document.querySelector('.card')`));
+    await m.until(`document.querySelector('.page > .empty h2')?.textContent === ${q('list.emptyTitle')}`, 'the member\'s empty computer list');
+    h.check('after choosing, the member sees the empty state centred below the heading', await m.eval(`(() => {
+      const empty = document.querySelector('.page > .empty');
+      const title = empty.querySelector('h2').getBoundingClientRect();
+      const text = empty.querySelector('p').getBoundingClientRect();
+      const controls = empty.previousElementSibling.getBoundingClientRect();
+      const page = empty.parentElement;
+      const bottom = page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom);
+      return !document.querySelector('.card') && empty.querySelector('p').textContent === ${q('list.emptyText')}
+        && Math.abs(text.left + text.width / 2 - innerWidth / 2) < 1
+        && Math.abs((title.top + text.bottom) / 2 - (controls.bottom + bottom) / 2) < 1;
+    })()`));
     h.check('a member\'s menu has no Members', !(await menuHas(m, t('members.title'))));
     await m.v(`d.show('members')`);
     h.check('a member cannot open Members', await m.v(`d.view() === 'list'`));

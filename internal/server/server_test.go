@@ -4,7 +4,21 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"deskway/web"
 )
+
+func TestInterStaticFont(t *testing.T) {
+	s := &Server{web: web.Files()}
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/fonts/InterVariable-latin.woff2", nil))
+	if got := w.Header().Get("Content-Type"); w.Code != http.StatusOK || got != "font/woff2" {
+		t.Fatalf("font response = %d %q, want 200 font/woff2", w.Code, got)
+	}
+	if got := w.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Fatalf("font Cache-Control = %q, want no-cache", got)
+	}
+}
 
 func TestContentSecurityPolicy(t *testing.T) {
 	w := httptest.NewRecorder()

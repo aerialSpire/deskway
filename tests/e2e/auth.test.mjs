@@ -2,7 +2,7 @@
 // approving the new computer; then the list with its thumbnail. Every other area
 // needs what it leaves: `h.a`, the account's first device, signed in on the list, and
 // `h.hostId`, the test computer.
-import { sleep, signIn, issueAdminLink, redeemSetup, nameThisDevice, t, q } from './harness.mjs';
+import { sleep, signIn, issueAdminLink, redeemSetup, nameThisDevice, pickLang, t, q, words, lit } from './harness.mjs';
 
 export const area = {
   name: 'auth',
@@ -23,9 +23,27 @@ export const area = {
     await signIn(a, { user, password });
     await a.until(`!!document.querySelector('.name-step input')`, 'the new device asks for its name');
     h.check('a new device is named first, the name of its kind filled in, before any code', await a.eval(`document.querySelector('.name-step input').value.length > 0 && !document.querySelector('.code')`));
+    h.check('the name field and Continue have space between them', await a.eval(`(() => {
+      const form = document.querySelector('.name-step');
+      return form.querySelector('button[type=submit]').getBoundingClientRect().top > form.querySelector('input').getBoundingClientRect().bottom;
+    })()`));
+    const defaultName = await a.eval(`document.querySelector('.name-step input').value`);
+    await a.eval(`document.querySelector('.name-step input').value = 'My browser'`);
+    await pickLang(a, 'zh-Hant');
+    await a.until(`document.querySelector('.name-step button[type=submit]')?.textContent === ${lit(words('common.continue', undefined, { lang: 'zh-Hant' }))}`, 'the naming step switched to zh-Hant');
+    h.check('switching language keeps the device name already typed', await a.eval(`document.querySelector('.name-step input').value === 'My browser'`));
+    await pickLang(a, 'en');
+    await a.until(`document.querySelector('.name-step button[type=submit]')?.textContent === ${q('common.continue')}`, 'the naming step is back in English');
+    await a.eval(`document.querySelector('.name-step input').value = ${lit(defaultName)}`);
     await nameThisDevice(a);
     await a.until(`!!document.querySelector('.wait-step .code')`, 'waiting screen with its code');
     h.check('a new device shows its six digits at once: no passkey, no fingerprint, no button', await a.eval(`!document.querySelector('.wait-step button') && /^\\d{3} \\d{3}$/.test(document.querySelector('.code').textContent)`));
+    const code = await a.eval(`document.querySelector('.wait-step .code').textContent`);
+    await pickLang(a, 'zh-Hant');
+    await a.until(`document.querySelector('.wait-step .hint')?.textContent === ${lit(words('wait.hint', undefined, { lang: 'zh-Hant' }))}`, 'the waiting step switched to zh-Hant');
+    h.check('switching language keeps the same approval code', await a.eval(`document.querySelector('.wait-step .code').textContent === ${lit(code)}`));
+    await pickLang(a, 'en');
+    await a.until(`document.querySelector('.wait-step .hint')?.textContent === ${q('wait.hint')}`, 'the waiting step is back in English');
     await a.shot('waiting-wide', 1440, 900);
     await a.shot('waiting-portrait', 390, 844);
     await a.metrics(1440, 900);

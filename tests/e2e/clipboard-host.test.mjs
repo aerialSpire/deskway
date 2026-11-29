@@ -27,6 +27,15 @@ export const area = {
   name: 'clipboard-host',
   needs: ['auth'],
   async run(h) {
+    const computer = await h.computer();
+    if (computer.os !== 'windows' || process.platform !== 'win32') {
+      h.skip('real host clipboard exchange', 'the clipboard fixture uses local Windows PowerShell and Windows Forms');
+      return;
+    }
+    if (!computer.caps?.includes('clipboard')) {
+      h.skip('real host clipboard exchange', 'the computer does not announce the clipboard capability');
+      return;
+    }
     const dir = mkdtempSync(join(tmpdir(), 'deskway-clip-'));
     const keep = mkdtempSync(join(tmpdir(), 'deskway-clip-saved-'));
     saveClipboard(keep);

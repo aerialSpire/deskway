@@ -1,4 +1,4 @@
-import { $app, h, svg, ICONS, loading, copyableCode } from '../dom.js';
+import { $app, h, svg, ICONS, loading, copyableCode, emptyState } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { probeRelay } from '../relay-check.js';
@@ -38,7 +38,7 @@ export async function renderRelays() {
     if (!res.ok) throw new Error(String(res.status));
     const list = await res.json();
     if (!current()) return;
-    page(list.length ? h('div', { class: 'device-list' }, list.map(row)) : h('p', { class: 'hint' }, t('relays.empty')));
+    page(list.length ? h('div', { class: 'device-list' }, list.map(row)) : emptyState(t('relays.empty')));
   } catch (e) {
     if (current() && !signedOut(e)) page(h('p', { class: 'hint' }, t('relays.loadFailed')));
   }
@@ -87,7 +87,7 @@ async function checkRelays(section, results, current) {
     }
     if (current()) results.replaceChildren(renderRows.length
       ? h('div', { class: 'device-list' }, renderRows.map((render) => render()))
-      : h('p', { class: 'hint' }, t('relays.checkEmpty')));
+      : emptyState(t('relays.checkEmpty')));
   } catch (e) {
     if (current() && !signedOut(e)) results.replaceChildren(h('p', { class: 'hint' }, t('relays.checkFailed')));
   }

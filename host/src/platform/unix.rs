@@ -10,9 +10,12 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 /// Hold this file open for as long as the host owns its state directory.
+#[cfg(target_os = "macos")]
 pub(super) fn lock_host() -> anyhow::Result<File> {
+    const RELAUNCH_LOCK_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
     let file = open_host_lock(&crate::config::dir()?, false)?;
-    try_lock_host(&file)?;
+    // A relaunch can arrive while the previous process is still exiting.
+    super::lock_wait::wait_for_lock(|| try_lock_host(&file), RELAUNCH_LOCK_BUDGET)?;
     Ok(file)
 }
 

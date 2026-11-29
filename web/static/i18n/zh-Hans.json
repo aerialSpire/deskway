@@ -38,6 +38,7 @@
   "vitals.memory": "内存",
   "vitals.disk": "磁盘",
   "vitals.diskName": "磁盘 {name}",
+  "vitals.unavailable": "暂无数据",
   "vitals.cores.one": "{n} 核",
   "vitals.cores.other": "{n} 核",
   "vitals.threads.one": "{n} 线程",

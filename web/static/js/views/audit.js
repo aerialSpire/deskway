@@ -13,7 +13,7 @@
 // to My devices to allow it). A computer too old for AI control says so instead.
 //
 // Public surface: auditSection(d), onAudit(m).
-import { h, svg, ICONS } from '../dom.js';
+import { h, svg, ICONS, emptyState } from '../dom.js';
 import { t } from '../i18n.js';
 import { socket } from '../net.js';
 import { Signal } from '../proto.js';
@@ -180,7 +180,7 @@ export function auditSection(d) {
   const listed = k.page && k.page.calls.length;
   const columns = listed ? h('div', { class: 'audit-line columns', 'aria-hidden': 'true' }, ...['when', 'client', 'tool', 'args', 'result', 'took'].map((x) => h('span', { class: `col-${x}` }, t(`audit.${x}`)))) : null;
   const body = !k.page ? h('p', { class: 'audit-note' }, t(d.online ? 'audit.loading' : 'audit.offline'))
-    : !listed ? h('p', { class: 'audit-note' }, t('audit.none'))
+    : !listed ? emptyState(t('audit.none'))
     : [h('div', { class: 'audit-list' }, ...k.page.calls.map((c) => call(k, c))), pager(d, k)];
   const mark = h('div', { class: 'audit-mark', 'aria-hidden': 'true' });
   stuck.observe(mark);

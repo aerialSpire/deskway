@@ -38,6 +38,7 @@
   "vitals.memory": "Memory",
   "vitals.disk": "Disk",
   "vitals.diskName": "Disk {name}",
+  "vitals.unavailable": "Not available",
   "vitals.cores.one": "{n} core",
   "vitals.cores.other": "{n} cores",
   "vitals.threads.one": "{n} thread",

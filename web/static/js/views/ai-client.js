@@ -7,7 +7,7 @@
 // page is open, not in a dialog (approvals.js).
 //
 // Public surface: openAiClient(), renderAiClient().
-import { $app, h, copyableCode } from '../dom.js';
+import { $app, h, copyableCode, emptyState } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { keyCode } from '../auth-messages.js';
@@ -128,7 +128,7 @@ function stepApprove() {
 
 // Each computer: whether AI may control it, and the way to My devices to change that.
 function stepComputers() {
-  if (!state.devices.length) return h('p', { class: 'hint' }, t('aiclient.none'));
+  if (!state.devices.length) return emptyState(t('aiclient.none'));
   const turnOn = () => h('button', { class: 'btn text compact', type: 'button', onclick: () => setView('devices') }, t('aiclient.turnOn'));
   return h('div', { class: 'ai-computers' }, state.devices.map((d) => {
     const ai = d.ai && d.ai.state;

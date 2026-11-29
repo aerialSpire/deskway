@@ -1,7 +1,7 @@
 // Languages: English, Simplified Chinese, Traditional Chinese (docs/i18n.md). The first visit's
 // choice from the browser's languages, the switchers, and every main screen in each language:
 // no keys shown, no words in the other script. Screenshots of each.
-import { sleep, LANGS, WEB_TEXTS, clipboardStub, transferCard, endTransferCard } from './harness.mjs';
+import { sleep, LANGS, WEB_TEXTS, pickLang, clipboardStub, transferCard, endTransferCard, detailPreview } from './harness.mjs';
 
 const CJK = /[⺀-⿿　-ヿ㐀-䶿一-鿿豈-﫿︰-﹏＀-￯]/g;
 // Characters written differently in the two scripts: one script's never belong on the other's page.
@@ -77,13 +77,6 @@ const pageWords = `(() => {
   return parts.join('\\n');
 })()`;
 
-// Picks a language from the top bar's language menu, as a person would: open it, choose.
-const pickLang = (p, lang, scope = '') => p.eval(`(() => {
-  const b = document.querySelector(${JSON.stringify(`${scope} .lang-btn`.trim())});
-  b.click();
-  b.parentElement.querySelector('.menu-item[lang=${JSON.stringify(lang)}]').click();
-})()`);
-
 export const area = {
   name: 'i18n',
   needs: ['auth'],
@@ -113,8 +106,22 @@ export const area = {
       h.check(`${lang}: ${where} shows its own words only, in the right script`, !problems.length, problems.join('; ').slice(0, 400));
     };
 
-    // The switcher of a top-level page: in the top bar, at its right end.
-    const TOP_RIGHT = `(() => { const s = document.querySelector('.lang-btn'), bar = s && s.closest('.topbar'); if (!bar) return false; const r = s.getBoundingClientRect(), b = bar.getBoundingClientRect(), page = bar.parentElement.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom && r.left > b.left + b.width / 2 && b.right <= page.right + 1; })()`;
+    const checkSwitcher = async (p, lang, where) => {
+      const label = `${tr(lang, 'lang.label')}: ${tr(lang, `lang.${lang}`)}`;
+      h.check(`${lang}: ${where} has one language icon beside Scan to open, named for the current language`, await p.eval(`(() => {
+        const buttons = document.querySelector('.topbar .topbar-end');
+        const scan = buttons?.firstElementChild;
+        const globe = scan?.nextElementSibling?.firstElementChild;
+        const icon = globe?.firstElementChild;
+        if (!scan?.matches('button.btn.icon') || !globe?.matches('button.btn.icon.lang-btn') || !icon?.matches('svg')) return false;
+        const a = scan.getBoundingClientRect(), b = globe.getBoundingClientRect();
+        return document.querySelectorAll('.lang-btn').length === 1
+          && scan.getAttribute('aria-label') === ${JSON.stringify(tr(lang, 'scanOpen.title'))}
+          && globe.getAttribute('aria-label') === ${JSON.stringify(label)} && globe.dataset.lang === ${JSON.stringify(lang)}
+          && globe.children.length === 1 && !globe.textContent.trim() && icon.getBoundingClientRect().width > 0
+          && a.right <= b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+      })()`));
+    };
 
     // A browser seen for the first time picks from its languages; nothing is stored yet.
     const freshPage = async (languages) => {
@@ -147,10 +154,26 @@ export const area = {
         await p.until(`document.documentElement.lang === ${JSON.stringify(lang)}`, `sign-in page in ${lang}`, 3000);
         const expect = ['login.title', 'login.user', 'login.password'].map((k) => tr(lang, k));
         await checkWords(p, lang, 'the sign-in page', expect);
-        h.check(`${lang}: the switcher sits at the top right of the sign-in page, in the top bar`, await p.eval(TOP_RIGHT));
         await p.shot(`i18n-${lang}-login-wide`, 1440, 900);
+        await checkSwitcher(p, lang, 'sign-in on desktop');
         await p.shot(`i18n-${lang}-login-phone`, 390, 844);
+        await checkSwitcher(p, lang, 'sign-in on a phone');
       }
+      await h.dropContext(p);
+    }
+    {
+      const p = await h.contextPage();
+      await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+        const fetchPage = window.fetch.bind(window);
+        window.fetch = (path, ...args) => path === '/api/me' ? Promise.reject(new Error('unreachable')) : fetchPage(path, ...args);
+      }` });
+      await p.send('Page.navigate', { url: h.opts.url });
+      const title = `document.querySelector('.heading h1')?.textContent`;
+      await p.until(`${title} === ${JSON.stringify(tr('en', 'unreach.title'))}`, 'unreachable page');
+      await checkSwitcher(p, 'en', 'the unreachable page');
+      await pickLang(p, 'zh-Hant');
+      await p.until(`${title} === ${JSON.stringify(tr('zh-Hant', 'unreach.title'))}`, 'unreachable page switched to zh-Hant');
+      await checkSwitcher(p, 'zh-Hant', 'the unreachable page after switching');
       await h.dropContext(p);
     }
 
@@ -165,7 +188,7 @@ export const area = {
       await L.shot(`i18n-${lang}-list-phone`, 390, 844);
       await L.metrics(1440, 900);
 
-      h.check(`${lang}: on my computers the switcher sits at the top right, in the top bar, beside the account`, await L.eval(TOP_RIGHT) && await L.eval(`!!document.querySelector('.topbar .name-btn') && document.querySelector('.lang-btn').dataset.lang === ${JSON.stringify(lang)}`));
+      await checkSwitcher(L, lang, 'My computers');
       const listed = JSON.stringify(LANGS.map((l) => `${l}:${tr(lang, `lang.${l}`)}`));
       h.check(`${lang}: the language menu is the page's own menu: every language in its own words, the current one checked`, await L.eval(`(() => {
         const b = document.querySelector('.lang-btn');
@@ -188,6 +211,14 @@ export const area = {
         await L.until(`document.querySelector('.heading h1')?.textContent === ${JSON.stringify(tr('en', 'nav.myComputers'))}`, 'my computers back in English', 3000);
       }
 
+      const subpages = [['account', 'account.title'], ['members', 'members.title'], ['aiclient', 'aiclient.title'], ['mcp-approval', 'mcp.title']];
+      if (!await L.v(`d.me().local_mode`)) subpages.push(['relays', 'relays.title']);
+      for (const [view, key] of subpages) {
+        await L.v(`d.show(${JSON.stringify(view)})`);
+        await L.until(`document.querySelector('.heading .title-text')?.textContent === ${JSON.stringify(tr(lang, key))}`, `${lang}: ${view}`);
+        await checkSwitcher(L, lang, view);
+      }
+
       await L.v(`d.show('devices')`);
       await L.until(`document.querySelectorAll('.device-row').length >= 2`, `${lang}: my devices`);
       // The hardest row: a computer with a very long name, AI and administrator rights on (both
@@ -204,7 +235,14 @@ export const area = {
       }
       await L.metrics(1440, 900);
       await checkWords(L, lang, 'my devices', [tr(lang, 'devices.title')]);
-      h.check(`${lang}: a sub-page (my devices) has the same top bar, without the switcher`, await L.eval(`!!document.querySelector('.topbar .brand') && !document.querySelector('.lang-btn')`));
+      await checkSwitcher(L, lang, 'My devices');
+      if (lang === 'en') {
+        await pickLang(L, 'zh-Hant');
+        await L.until(`document.querySelector('.heading .title-text')?.textContent === ${JSON.stringify(tr('zh-Hant', 'devices.title'))}`, 'My devices switched to zh-Hant');
+        await checkSwitcher(L, 'zh-Hant', 'My devices after switching');
+        await pickLang(L, 'en');
+        await L.until(`document.querySelector('.heading .title-text')?.textContent === ${JSON.stringify(tr('en', 'devices.title'))}`, 'My devices back in English');
+      }
       await L.shot(`i18n-${lang}-devices-wide`, 1440, 900);
       await L.metrics(390, 844, false, 1);
       await L.eval(`scrollTo(0, document.documentElement.scrollHeight)`);
@@ -212,8 +250,10 @@ export const area = {
       await L.eval(`scrollTo(0, 0)`);
       await L.metrics(1440, 900);
 
-      await L.v(`d.show('detail', d.devices()[0].id)`);
-      await L.until(`document.querySelectorAll('.display-tile').length === 2`, `${lang}: a computer`);
+      const computer = await h.computer(L);
+      await L.v(`d.show('detail', ${JSON.stringify(computer.id)})`);
+      await L.until(detailPreview(computer.displays ?? []).ready, `${lang}: the computer's preview`);
+      await checkSwitcher(L, lang, 'a computer’s detail page');
       await checkWords(L, lang, 'a computer', [tr(lang, 'detail.hint')]);
       await L.shot(`i18n-${lang}-detail-wide`, 1440, 900);
       // The AI activity below the screens, opened, with a page of calls as a computer answers one.
@@ -241,6 +281,7 @@ export const area = {
       await clipboardStub(L, { deny: true });
       await L.v(`d.open(d.devices()[0].id, { force: true })`);
       await L.until(`!!s && s.info().connection === 'connected' && s.info().w > 0 && s.el.routeDot.className === 'dot ok'`, `${lang}: session`);
+      h.check(`${lang}: a remote session has no top bar or language switcher`, await L.eval(`!document.querySelector('.topbar, .lang-btn')`));
       await L.v(`(s.fromHost({ t: 'clipshare', on: true }), s.fromHost({ t: 'cb', gen: 1, owner: 'host', formats: [{ kind: 'files', items: [{ n: 'Q3 Report.PDF', s: 40000 }, { n: 'Notes.TXT', s: 10 }] }] }))`);
       await L.v(`(s.showToolbar(true), s.togglePanel('clip'))`);
       await sleep(350);

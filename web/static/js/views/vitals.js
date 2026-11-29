@@ -1,6 +1,10 @@
 // Components shared by the computer list and detail page.
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
+import { CAPS } from '../proto.js';
+import { tipText } from './tip.js';
+
+const VITALS_SINCE = 5;
 
 export function latency(d) {
   const rtt = d.online ? d.vitals?.rtt : undefined;
@@ -12,26 +16,32 @@ export function latency(d) {
     t(rtt ? 'vitals.ms' : 'vitals.subMs', { rtt }));
 }
 
-function gauge(label, usage, sub) {
-  if (!Number.isFinite(usage)) return null;
-  const percent = Math.round(usage);
-  const level = usage >= 95 ? ' high' : usage >= 80 ? ' warn' : '';
+function gauge(label, usage, sub, key, unavailable) {
+  if (!unavailable && !Number.isFinite(usage)) return null;
+  const percent = unavailable ? null : Math.round(usage);
+  const level = unavailable ? ' unavailable' : usage >= 95 ? ' high' : usage >= 80 ? ' warn' : '';
   return h('div', { class: `gauge${level}` },
     h('span', { class: 'g-label' }, label),
-    h('span', { class: 'g-value' }, `${percent}%`),
+    h('span', { class: 'g-value' }, unavailable ? [
+      h('span', { 'aria-hidden': 'true' }, '—'),
+      h('span', { class: 'g-status' }, t('vitals.unavailable')),
+    ] : `${percent}%`),
     h('span', { class: 'g-track', 'aria-hidden': 'true' },
-      h('span', { class: 'g-fill', style: `width: ${percent}%` })),
-    sub ? h('span', { class: 'g-sub' }, sub) : null);
+      unavailable ? null : h('span', { class: 'g-fill', style: `width: ${percent}%` })),
+    sub ? tipText(key, sub, 'g-sub') : null);
 }
 
 const usedPercent = (usage) => usage?.total > 0 ? 100 * usage.used / usage.total : undefined;
 
-function capacity({ used, total }) {
+function capacity({ used, total } = {}, unavailable) {
+  if (!(total > 0)) return '';
   const terabyte = 1024 ** 4;
   const unit = total >= terabyte ? 'TB' : 'GB';
   const divisor = unit === 'TB' ? terabyte : 1024 ** 3;
+  const format = (value) => value.toFixed(value < 10 ? 1 : 0);
+  if (unavailable) return `${format(total / divisor)} ${unit}`;
   const values = [used / divisor, total / divisor];
-  let sizes = values.map((value) => value.toFixed(value < 10 ? 1 : 0));
+  let sizes = values.map(format);
   for (let decimals = 2; used !== total && Number(sizes[0]) === Number(sizes[1]); decimals++) {
     sizes = values.map((value) => value.toFixed(decimals));
   }
@@ -49,18 +59,21 @@ function cpuModel(machine) {
 }
 
 export function vitalsBars(d, { detail = false } = {}) {
-  if (!d.online || !d.vitals) return null;
-  const { cpu, memory, disks } = d.vitals;
-  const systemDisk = disks.find((disk) => disk.system === true);
-  const shownDisks = detail ? disks : systemDisk ? [systemDisk] : [];
+  const unavailable = !d.online;
+  // The server saves the version. Capabilities are only sent for the live connection.
+  const supportsVitals = d.caps?.includes(CAPS.VITALS) ?? (d.version >= VITALS_SINCE);
+  if (unavailable ? !supportsVitals : !d.vitals) return null;
+  const { cpu, memory = { total: d.machine?.memory }, disks = [] } = d.vitals ?? {};
+  const shownDisks = detail && disks.length ? disks : [disks.find((disk) => disk.system === true)];
+  const key = `vitals:${d.id}`;
   const gauges = [
-    gauge(t('vitals.cpu'), cpu, detail ? cpuModel(d.machine) : ''),
-    gauge(t('vitals.memory'), usedPercent(memory), detail ? capacity(memory) : ''),
+    gauge(t('vitals.cpu'), cpu, detail ? cpuModel(d.machine) : '', `${key}:cpu`, unavailable),
+    gauge(t('vitals.memory'), usedPercent(memory), detail ? capacity(memory, unavailable) : '', `${key}:memory`, unavailable),
     ...shownDisks.map((disk) => gauge(
-      detail ? t('vitals.diskName', { name: disk.name }) : t('vitals.disk'),
-      usedPercent(disk), detail ? capacity(disk) : '')),
+      detail && disk ? t('vitals.diskName', { name: disk.name }) : t('vitals.disk'),
+      usedPercent(disk), detail ? capacity(disk, unavailable) : '', `${key}:disk:${disk?.name ?? ''}`, unavailable)),
   ].filter(Boolean);
   if (!gauges.length) return null;
-  const bars = h('div', { class: detail ? 'vitals large' : 'vitals' }, gauges);
+  const bars = h('div', { class: detail ? 'vitals large' : 'vitals', style: detail ? `--gauge-count: ${gauges.length}` : null }, gauges);
   return detail ? h('section', { class: 'vitals-card', 'aria-label': t('vitals.title') }, bars) : bars;
 }

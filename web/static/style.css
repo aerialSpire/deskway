@@ -5,6 +5,23 @@
 
 html, body { height: 100%; }
 body { background: var(--ground); }
+
+/* A computer's window paints this background while its session is getting ready. */
+html[data-own-launch]:not([data-own-revealing]),
+html[data-own-launch]:not([data-own-revealing]) body { background: var(--screen); }
+html[data-own-launch] .page-loading, #own-launch { display: none; }
+html[data-own-launch] #own-launch {
+  position: fixed; inset: 0; z-index: 41; display: grid; place-items: center;
+  padding: var(--s4); background: var(--screen); color: var(--dark-ink);
+}
+.own-launch-message { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 100%; justify-items: center; gap: var(--s2); text-align: center; }
+.own-launch-message img { width: var(--s12); height: var(--s12); margin-bottom: var(--s2); }
+.own-launch-name {
+  max-width: 100%; min-height: 1lh; font-size: var(--fs-subtitle); font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.own-launch-status { color: var(--dark-quiet); font-size: var(--fs-small); }
+
 /* An app, not a document (with js/app-feel.js): nothing selected, dragged or offered a
    long-press menu outside fields and copyable code, no tap flash, no double-tap zoom (pinching still
    zooms), no pull to refresh or bounce at the edges, text not resized by the browser on turning. */
@@ -73,8 +90,10 @@ img, svg { -webkit-user-drag: none; }
   background: var(--surface); box-shadow: var(--shadow-card); transition: box-shadow .18s ease;
 }
 .card:hover { box-shadow: var(--shadow-card-hover); }
-.thumb { aspect-ratio: 16 / 10; background: var(--frame); padding: var(--s3); }
-.card .thumb { border-radius: var(--r-box) var(--r-box) 0 0; }
+.card .thumb {
+  aspect-ratio: 16 / 10; background: var(--surface); padding: var(--s3) var(--s3) 0;
+  border-radius: var(--r-box) var(--r-box) 0 0;
+}
 .thumb.offline { opacity: .6; }
 .thumb-inner {
   width: 100%; height: 100%; border-radius: var(--r-control); background: var(--screen); overflow: hidden;
@@ -86,12 +105,25 @@ img, svg { -webkit-user-drag: none; }
 .card-head { display: flex; align-items: center; gap: var(--s1); }
 .card-head > .card-name { flex: 1; }
 .vitals { margin-top: var(--s3); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
+.card-body .vitals { container-type: inline-size; }
+@container (max-width: 16em) {
+  .card-body .gauge { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "value" "track"; }
+  .card-body .g-value { text-align: start; }
+}
 .audit, .vitals-card { margin-top: var(--s5); padding: var(--s4) var(--s5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-box); }
-.vitals.large { margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: var(--s4) var(--s6); }
-.vitals.large .gauge { grid-template-areas: "label value" "track track" "sub sub"; align-content: start; row-gap: var(--s2); font-size: var(--fs-small); }
+.vitals.large { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); }
+.vitals.large .gauge { flex: 1 1 100%; grid-template-areas: "label value" "track track" "sub sub"; align-content: start; row-gap: var(--s2); font-size: var(--fs-small); }
+@supports (flex-basis: round(up, 1px, 100%)) {
+  .vitals.large {
+    --gauge-min: 145px;
+    --gauge-row-min: calc(var(--gauge-count) * var(--gauge-min) + (var(--gauge-count) - 1) * var(--s6));
+  }
+  /* A positive shortfall rounds up to a full row. When the row fits, each gauge starts at its minimum. */
+  .vitals.large .gauge { flex-basis: min(100%, max(var(--gauge-min), round(up, var(--gauge-row-min) - 100%, 100%))); }
+}
 .vitals.large .g-value { font-size: var(--fs-subtitle); }
 .vitals.large .g-track { height: 6px; }
-.g-sub { grid-area: sub; font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.g-sub { grid-area: sub; font-size: var(--fs-caption); }
 /* AI activity, below a computer's screens (views/audit.js). The page's own scroll only: a call
    is one line on a wide screen and a card on a narrow one, and opens in place to its details. */
 .audit { display: flex; flex-direction: column; gap: var(--s3); scroll-margin-top: var(--s4); }
@@ -163,16 +195,22 @@ img, svg { -webkit-user-drag: none; }
 .card-body .dropdown { z-index: 1; margin: calc(-1 * var(--s2)) 0; }
 .card-body .computer-status { font-size: var(--fs-small); }
 .computer-status .presence { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.computer-status .ver { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
+.computer-status .ver { margin-left: auto; flex: none; }
 .computer-update { color: var(--quiet); overflow-wrap: anywhere; }
 
 /* Loading (design.css .loading): shown until the first real answer, so nothing claims "none"
    or "failed" early. */
 .page-loading { min-height: 60vh; justify-content: center; }
 .page > .loading { margin-top: var(--s8); }
-.empty { margin-top: var(--s8); max-width: 520px; }
+/* A page-level empty state fills the space after its header and controls. */
+.page:has(> .empty) { min-height: 100dvh; display: flex; flex-direction: column; }
+.page > .empty { flex: 1 0 auto; }
+.empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--s2); padding-block: var(--s6); text-align: center; overflow-wrap: anywhere;
+}
 .empty h2 { font-size: var(--fs-title); line-height: var(--lh-tight); }
-.empty p { margin-top: var(--s2); color: var(--quiet); }
+.empty p { max-width: 520px; color: var(--quiet); }
 
 /* ---- A computer ---- */
 .computer-actions { margin-top: var(--s3); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
@@ -205,7 +243,7 @@ img, svg { -webkit-user-drag: none; }
 
 /* ---- My devices ---- */
 .section-title { margin-top: var(--s8); display: flex; flex-direction: column; font-size: var(--fs-subtitle); font-weight: 400; line-height: var(--lh-tight); }
-.section-title span { margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-small); font-weight: 300; }
+.section-title span { margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-small); font-weight: var(--w-text); }
 .heading + .section-title { margin-top: var(--s5); }
 .device-list { margin-top: var(--s3); border-top: 1px solid var(--line); }
 /* A device: its icon, its name and the line under it, and its ⋯ at the end. */
@@ -287,7 +325,7 @@ img, svg { -webkit-user-drag: none; }
 .section-title + .setting-row, .hint + .setting-row { margin-top: var(--s3); border-top: 1px solid var(--line); }
 
 /* ---- Members: the members, and one-time account links ---- */
-.actions-row + .device-list, .actions-row + .members-empty { margin-top: var(--s6); }
+.actions-row + .device-list { margin-top: var(--s6); }
 .credentials { margin-top: var(--s4); border-top: 1px solid var(--line); }
 .credentials .setting-row { padding: var(--s2) 0; }
 .credentials .setting-row > :last-child { min-width: 0; }
@@ -310,7 +348,7 @@ img, svg { -webkit-user-drag: none; }
 .files-session > .toolbar-tab, .files-session .terminal-status, .tool[hidden] { display: none; }
 .files-surface {
   display: flex; flex-direction: column; flex: 1; min-height: 0; width: calc(100% - var(--s3));
-  max-width: 960px; margin: var(--s2) auto; border-radius: var(--r-box); background: var(--surface);
+  margin: var(--s2) auto; border-radius: var(--r-box); background: var(--surface);
 }
 .files-surface[hidden] { display: none; }
 .file-transfer-strip {
@@ -335,6 +373,7 @@ img, svg { -webkit-user-drag: none; }
 .files-path .btn, .files-name, .files-target, .files-mode { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-surface > .notice { margin: var(--s2) var(--s3); }
 .files-list { flex: 1; min-height: 0; overflow: auto; }
+.files-list > .empty { min-height: 100%; padding-inline: var(--s3); }
 .files-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center;
   gap: var(--s2); min-height: var(--h-control); padding: var(--s1) var(--s3); border-bottom: 1px solid var(--line);
@@ -411,7 +450,7 @@ img, svg { -webkit-user-drag: none; }
 .tool-ai > .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool {
   height: var(--tool-h); min-width: var(--tool-h); padding: 0 var(--s3); display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: var(--r-control); background: transparent; color: inherit; font-size: var(--fs-small); line-height: 1; font-weight: 300; white-space: nowrap;
+  border: 0; border-radius: var(--r-control); background: transparent; color: inherit; font-size: var(--fs-small); line-height: 1; font-weight: var(--w-text); white-space: nowrap;
 }
 .tool:hover { background: var(--hover); }
 .tool[aria-pressed="true"] { background: var(--accent-soft); }
@@ -565,7 +604,7 @@ img, svg { -webkit-user-drag: none; }
 .kb-ime-wrap { position: relative; flex: none; }
 .kb-ime { height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-box); background: var(--accent); color: var(--on-accent); font-size: var(--fs-small); cursor: pointer; }
 .kb-ime[aria-pressed="true"] { background: var(--surface); color: var(--ink); }
-.kb-tip { position: absolute; left: 0; bottom: calc(100% + 8px); padding: 6px 10px; border-radius: var(--r-box); background: var(--surface); color: var(--ink); font-size: var(--fs-caption); white-space: nowrap; box-shadow: var(--shadow-float); pointer-events: none; }
+.kb-tip { position: absolute; left: 0; bottom: calc(100% + 8px); padding: 6px 10px; white-space: nowrap; pointer-events: none; }
 .kb-tip[hidden] { display: none; }
 .kb-preview { flex: 1; min-width: 0; padding: 0 4px; overflow: hidden; color: var(--dark-ink); text-overflow: ellipsis; white-space: nowrap; }
 .kb-preview[hidden] { display: block; visibility: hidden; }
@@ -610,7 +649,7 @@ img, svg { -webkit-user-drag: none; }
   .page { padding: var(--s4) var(--s4) var(--s8); }
   .heading { margin-top: var(--s5); }
   .grid { margin-top: var(--s5); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
-  .thumb { padding: var(--s2); }
+  .card .thumb { padding: var(--s2) var(--s2) 0; }
   .card-body { padding: var(--s2) var(--s3) var(--s3); }
   .card-open { font-size: var(--fs-small); }
   .card-body .computer-status { font-size: var(--fs-caption); }

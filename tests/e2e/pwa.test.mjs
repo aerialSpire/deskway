@@ -18,15 +18,26 @@ export const area = {
     h.check('the manifest reads without errors: standalone, scoped, with any and maskable icons', !manifest.errors?.length && m.display === 'standalone' && m.icons?.some((i) => i.purpose === 'maskable') && m.icons?.some((i) => i.sizes === '512x512' && i.purpose === 'any'), JSON.stringify({ errors: manifest.errors, display: m.display, icons: m.icons }));
     const icons = await p.eval(`Promise.all(['icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'].map((u) => fetch(u).then((r) => r.status + ' ' + r.headers.get('content-type'))))`);
     h.check('every icon is served as a PNG', icons.every((x) => x === '200 image/png'), JSON.stringify(icons));
+    const type = await p.eval(`(async () => ({
+      inter: (await document.fonts.load('350 14px Inter', 'Deskway 123')).length,
+      body: getComputedStyle(document.body).fontWeight,
+      title: getComputedStyle(document.querySelector('.heading h1')).fontWeight,
+      button: getComputedStyle(document.querySelector('.card-open')).fontWeight,
+    }))()`);
+    h.check('Inter loads with weight 350 for text, 300 for titles and 400 for standard buttons',
+      type.inter === 1 && type.body === '350' && type.title === '300' && type.button === '400', JSON.stringify(type));
     await p.until(`navigator.serviceWorker && navigator.serviceWorker.controller !== undefined && (navigator.serviceWorker.ready, true)`, 'service worker API');
     const sw = await p.eval(`navigator.serviceWorker.ready.then((r) => !!r.active && r.active.scriptURL.endsWith('/sw.js'))`);
     h.check('the shell is kept by a service worker', sw);
     await p.eval(`location.reload()`);
     await p.until(`!!document.querySelector('.card')`, 'my computers, reloaded under the worker');
+    await p.eval(`document.fonts.ready.then(() => true)`);
     const errors = (await p.send('Page.getInstallabilityErrors')).result?.installabilityErrors || [];
     h.check('Chrome finds nothing in the way of installing it', !errors.length, JSON.stringify(errors));
     const kept = await p.eval(`caches.open('deskway-shell').then((c) => c.keys()).then((ks) => ks.map((k) => new URL(k.url).pathname))`);
-    h.check('the shell keeps the page and its files, never the API', kept.some((x) => x.endsWith('/style.css')) && !kept.some((x) => x.startsWith('/api/') || x.startsWith('/ws/')), JSON.stringify(kept));
+    h.check('the shell keeps styles and Inter, and excludes the API', kept.includes('/style.css') && kept.includes('/fonts/InterVariable-latin.woff2') && !kept.some((x) => x.startsWith('/api/') || x.startsWith('/ws/')), JSON.stringify(kept));
+    h.check('the shell keeps the QR, own window and tip dependencies',
+      ['/vendor/qrcode.mjs', '/js/own-window-head.js', '/js/own-launch.js', '/js/views/tip.js'].every((path) => kept.includes(path)), JSON.stringify(kept));
 
     // A new version: a notice with "Reload" on the pages; never during a session.
     const newer = `d.serverSays({ type: 'hello', version: ${PROTOCOL_VERSION}, caps: [], build: 'newer-build' })`;

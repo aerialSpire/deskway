@@ -12,6 +12,7 @@ let catalog = {};
 let fallback = {};
 const catalogs = {};
 let plurals = null;
+let latestRequest = 0;
 
 export const currentLang = () => lang;
 
@@ -30,16 +31,19 @@ async function loadCatalog(l) {
   return catalogs[l];
 }
 
-// Loads `l` (and English) and makes it the page's language; `save` remembers it here.
+// Loads `l` (and English). Returns true if this is still the latest choice and was applied.
 export async function setLanguage(l, { save = false } = {}) {
+  const request = ++latestRequest;
   if (!LANGS.includes(l)) l = 'en';
   const [en, cur] = await Promise.all([loadCatalog('en').catch(() => null), loadCatalog(l).catch(() => null)]);
+  if (request !== latestRequest) return false;
   lang = cur ? l : 'en';
   fallback = en || {};
   catalog = cur || fallback;
   plurals = null;
   document.documentElement.lang = lang;
   if (save) store.set('deskway.lang', lang);
+  return true;
 }
 
 // The text for `key`, with {name} placeholders filled from `params`. A numeric `n` picks the

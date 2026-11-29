@@ -5,7 +5,8 @@
 //   node tests/e2e/run.mjs --browser PATH --url URL --user NAME --password-file FILE
 //     --host-exe PATH --home DIR --out DIR
 //     [--devtools-port 9333] [--areas auth,session,...] [--server-exe PATH --server-state FILE]
-// --user and --password-file identify an account with a password and an enrolled host.
+// --user and --password-file identify an account with a password and an enrolled desktop host.
+// The areas adapt to the computer's reported displays, capabilities, workspace access and OS.
 // Auth and devices issue admin recovery links using --server-exe and --server-state.
 // To run auth with a member account or without local access to the server, pass a fresh reset
 // link in --setup-link-file. The relay area also uses --setup-link-file.
@@ -14,7 +15,8 @@
 // On macOS, --areas host-restart starts and restarts a host with that separate test profile.
 // --server-exe and --server-state add the check that a server restart keeps the session.
 // --areas previous-protocol uses a fresh account with a previous-version host.
-// --areas vitals uses a desktop host with workspace access and saves list and detail screenshots.
+// --areas vitals saves list and detail screenshots when the computer reports vitals.
+// --areas clipboard-host uses the real clipboard through a local Windows fixture.
 // Run --areas scan-open against fresh public-mode and local-mode test servers, each with its own
 // --url, --server-exe and --server-state. Use a local-mode server with a private IPv4 address.
 // --areas relay --relay-tls uses only TURN over the HTTPS port. Start the host with
@@ -54,9 +56,14 @@ const h = new Harness(opts);
 let code = 1;
 try {
   await h.launch();
-  if (wanted.has('host-restart')) h.startTestHost();
+  const restartHost = wanted.has('host-restart') && process.platform === 'darwin';
+  if (restartHost) h.startTestHost();
   for (const name of [...AREAS, ...OPT_IN].filter((n) => wanted.has(n))) {
     console.log(`---- ${name}`);
+    if (name === 'host-restart' && !restartHost) {
+      h.skip('restart an isolated test host', 'the local host launcher uses macOS Launch Services');
+      continue;
+    }
     await modules[name].run(h);
   }
   const errors = h.pages.flatMap((p) => p.errors);
@@ -65,7 +72,10 @@ try {
 } catch (e) {
   console.log(`FAIL  ${e.message}`);
 } finally {
-  console.log(`\n${h.results.filter((r) => r.ok).length} PASS / ${h.results.filter((r) => !r.ok).length + (code && h.results.every((r) => r.ok) ? 1 : 0)} FAIL`);
+  const passed = h.results.filter((r) => r.ok).length;
+  const failed = h.results.length - passed || code;
+  const skipped = h.skips.map(({ name, reason }) => `${name} (${reason})`).join(' | ');
+  console.log(`\n${passed} PASS / ${failed} FAIL / ${h.skips.length} SKIP${skipped ? `  ${skipped}` : ''}`);
   await h.shutdown();
   process.exit(code);
 }

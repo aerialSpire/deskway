@@ -57,10 +57,64 @@ test('offline status keeps the version and version 4 still shows the update hint
   assert.equal(update.className, 'computer-update');
   assert.equal(update.textContent, 'Update available');
   assert.equal(statusLine(device).children[0].children.some((node) => node.className === 'lat'), false);
-  for (const input of [offline, legacy, { ...device, vitals: undefined }]) {
+});
+
+test('gauges stay hidden without vitals support or while waiting for an online sample', () => {
+  for (const input of [
+    { online: false },
+    { online: false, version: 4 },
+    { online: true, version: 4, caps: ['input'] },
+    { online: false, version: 5, caps: ['input'] },
+    { online: true, version: 5, caps: ['input'] },
+    { online: true, version: 5, caps: ['vitals'] },
+  ]) {
     assert.equal(vitalsBars(input), null);
     assert.equal(vitalsBars(input, { detail: true }), null);
   }
+});
+
+test('the saved offline record shows three unavailable gauges in the list and detail', () => {
+  const offline = { id: 'pc', online: false, version: 5, app: '0.1.3' };
+  const compact = vitalsBars(offline);
+  const detail = vitalsBars(offline, { detail: true }).children[0];
+  assert.equal(detail.attrs.style, '--gauge-count: 3');
+  for (const bars of [compact, detail]) {
+    assert.deepEqual(bars.children.map((gauge) => gauge.children[0].textContent), ['CPU', 'Memory', 'Disk']);
+    for (const gauge of bars.children) {
+      assert.equal(gauge.className, 'gauge unavailable');
+      assert.equal(gauge.children.length, 3);
+      const [, value, track] = gauge.children;
+      const [dash, status] = value.children;
+      assert.equal(dash.textContent, '—');
+      assert.equal(dash.attrs['aria-hidden'], 'true');
+      assert.equal(status.textContent, 'Not available');
+      assert.equal(status.className, 'g-status');
+      assert.equal(status.attrs['aria-hidden'], undefined);
+      assert.equal(track.attrs['aria-hidden'], 'true');
+      assert.equal(track.children.length, 0);
+    }
+  }
+});
+
+test('offline detail preserves known hardware and disk totals as sub-line tips', () => {
+  const offline = { ...device, online: false, version: undefined, caps: ['vitals'] };
+  const compact = vitalsBars(offline);
+  const detail = vitalsBars(offline, { detail: true }).children[0];
+  assert.deepEqual(compact.children.map((gauge) => gauge.children[0].textContent), ['CPU', 'Memory', 'Disk']);
+  assert.equal(detail.attrs.style, '--gauge-count: 4');
+  assert.deepEqual(detail.children.map((gauge) => gauge.children[0].textContent), ['CPU', 'Memory', 'Disk C:', 'Disk D:']);
+  for (const [i, sub] of ['Intel Core i7 · 12 cores 20 threads', '32 GB', '2.0 TB', '512 GB'].entries()) {
+    const gauge = detail.children[i];
+    assert.equal(gauge.className, 'gauge unavailable');
+    assert.equal(gauge.children[1].textContent, '—Not available');
+    assert.equal(gauge.children[2].children.length, 0);
+    assert.equal(gauge.children[3].className, 'tip-text g-sub');
+    assert.equal(gauge.children[3].textContent, sub);
+  }
+  const hardwareOnly = vitalsBars({ ...offline, vitals: undefined }, { detail: true }).children[0];
+  assert.deepEqual(hardwareOnly.children.map((gauge) => gauge.children[3]?.textContent), [
+    'Intel Core i7 · 12 cores 20 threads', '32 GB', undefined,
+  ]);
 });
 
 test('list shows CPU, memory and the system disk with usage thresholds', () => {
@@ -104,13 +158,20 @@ test('binary capacities keep used and total distinguishable at small differences
   }
 });
 
-test('the list and detail use the same memory label in every language', async () => {
-  for (const [lang, label] of [['en', 'Memory'], ['zh-Hans', '内存'], ['zh-Hant', '記憶體']]) {
+test('the memory label and unavailable text are localized on both views', async () => {
+  for (const [lang, label, unavailable] of [
+    ['en', 'Memory', 'Not available'], ['zh-Hans', '内存', '暂无数据'], ['zh-Hant', '記憶體', '暫無資料'],
+  ]) {
     await setLanguage(lang);
-    const compact = vitalsBars(device);
-    const detail = vitalsBars(device, { detail: true }).children[0];
-    for (const bars of [compact, detail]) {
-      assert.equal(bars.children[1].children[0].textContent, label);
+    const offline = { online: false, version: 5 };
+    for (const detail of [false, true]) {
+      const bars = vitalsBars(device, { detail });
+      const offlineBars = vitalsBars(offline, { detail });
+      const getMemory = (node) => (detail ? node.children[0] : node).children[1].children;
+      assert.equal(getMemory(bars)[0].textContent, label);
+      const [name, value] = getMemory(offlineBars);
+      assert.equal(name.textContent, label);
+      assert.equal(value.children[1].textContent, unavailable);
     }
   }
 });

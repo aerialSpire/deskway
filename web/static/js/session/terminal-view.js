@@ -204,6 +204,7 @@ export class TerminalView {
       this.opened = true;
       this.fit();
       if (m.dropped) this.showStatus(t('terminal.dropped'));
+      if (!this.s.stage.hidden) this.s.firstContent();
     } else if (m.t === Msg.DETACHED) {
       const id = this.stream.id;
       this.opened = false;
@@ -219,11 +220,13 @@ export class TerminalView {
         this.target = this.stream.id = undefined;
       }
       if (m.why !== 'close') this.s.osk.toggle(false);
-      this.showStatus(m.t === Msg.EXIT
+      const text = m.t === Msg.EXIT
         ? t(m.code < 0 ? 'terminal.signal' : 'terminal.exit', { code: Math.abs(m.code) })
-        : t(`terminal.error.${why}`));
+        : t(`terminal.error.${why}`);
+      this.showStatus(text);
+      if (!this.s.stage.hidden) this.s.firstContent();
     }
-    this.s.updateRemoteControls();
+    if (!this.s.closed) this.s.updateRemoteControls();
   }
 
   showStatus(text) {

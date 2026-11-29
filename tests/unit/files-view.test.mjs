@@ -4,13 +4,14 @@ import { crumbs, decodeName, displayName, entryActions, permissions } from '../.
 
 const key = (name) => Buffer.from(name).toString('base64url');
 
-globalThis.document = { getElementById: () => null };
+globalThis.document = { getElementById: () => null, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 const { FilesView } = await import('../../web/static/js/session/files-view.js');
 
 function filesView() {
   const entries = [];
   const view = Object.assign(Object.create(FilesView.prototype), {
+    s: { firstContent() {} },
     el: { hidden: false },
     list: {},
     upload: {},
@@ -32,6 +33,8 @@ test('a listing keeps the returned path and appends the next page using its curs
   const path = [key('home')];
   const messages = [];
   const { view, entries } = filesView();
+  let firstContent = false;
+  view.s.firstContent = () => { firstContent = true; };
   view.request = async (message, reply) => {
     assert.equal(reply, 'listing');
     messages.push(message);
@@ -39,7 +42,9 @@ test('a listing keeps the returned path and appends the next page using its curs
       : { path, entries: [{ name: key('a') }], cursor: 'next' };
   };
 
+  assert.equal(firstContent, false);
   await view.load();
+  assert.equal(firstContent, true);
   await view.load(view.cursor);
   assert.deepEqual(messages, [
     { t: 'list', path: undefined, cursor: undefined },
@@ -53,7 +58,7 @@ test('Delete submitted during an automatic page waits for it and refreshes befor
   const { view } = filesView();
   const path = [key('home')];
   const messages = [];
-  view.s = { connected: true };
+  view.s.connected = true;
   view.path = path;
   view.cursor = 'next';
   view.channel = { readyState: 'open', send: (data) => messages.push(JSON.parse(data)) };
@@ -85,7 +90,7 @@ test('Delete submitted during an automatic page waits for it and refreshes befor
 test('navigation drops an automatic page that has yet to start', async () => {
   const { view } = filesView();
   const messages = [];
-  view.s = { connected: true };
+  view.s.connected = true;
   view.channel = { readyState: 'open' };
   view.cursor = 'next';
   view.request = async (message) => {

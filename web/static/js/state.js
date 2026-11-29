@@ -87,7 +87,9 @@ for (const k of ['pointerup', 'pointercancel']) {
 
 // Redraws the open page with what the server just sent; My devices and Add an AI client (its list of
 // computers) not while a dialog is open on them.
-export function renderFromServer() {
+export function renderFromServer(previousDetail) {
+  // A device report can change just the other computers. Detail uses only its own report.
+  if (state.view === 'detail' && previousDetail && JSON.stringify(previousDetail) === JSON.stringify(device())) return;
   if (down.size) {
     if (!renderWaiting) {
       renderWaiting = true;

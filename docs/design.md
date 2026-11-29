@@ -17,7 +17,7 @@ or shadow is written as a literal anywhere else.
 | Colour, lines | `--line` dividers, `--line-strong` control borders, `--hover` hover and pressed fill, `--scrim` behind dialogs |
 | Colour, meaning | `--accent` (+ `--accent-soft` fill, `--accent-line` border), `--ok` (+ `--ok-soft`), `--warn` (+ `--warn-soft`), `--danger` (+ `--danger-soft`, `--danger-line`), `--on-accent` text on filled colours, `--switch-off` |
 | Colour, over the remote picture | `--dark` panels, `--dark-solid` the keyboard, `--dark-ink`, `--dark-quiet`, `--dark-key`, `--dark-key-quiet`, `--dark-key-down`, `--dark-hover` |
-| Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28; `--lh-body` 1.6, `--lh-tight` 1.4, `--lh-title` 1.25; weights 300 (text) and 400 (emphasis, buttons) |
+| Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28. `--lh-body` 1.6, `--lh-tight` 1.4, `--lh-title` 1.25. Weights 300 (light titles and display type), `--w-text` 350 (body and secondary text), and 400 (emphasis and standard buttons). |
 | Spacing | `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 20, `--s6` 24, `--s8` 32, `--s12` 48 |
 | Radius | `--r-inline-icon` 3 (inline icon buttons), `--r-control` 4 (buttons, inputs, switches, tags), `--r-box` 6 (cards, dialogs, menus, notices, panels); circles use `50%` |
 | Height | `--h-inline-icon` 18 (inline icon buttons), `--h-control` 44 (actions and inputs, touch-sized), `--h-compact` 32 (in-row actions, selects, the toolbar with a mouse) |
@@ -26,18 +26,34 @@ or shadow is written as a literal anywhere else.
 There is one font stack per language (`--font-zh-hans`, `--font-zh-hant`, `--font-en`), selected
 by the document's `lang` attribute, and `--font-mono` for codes.
 
+The web client and Host bundle the upright variable font from [Inter v4.1](https://github.com/rsms/inter/releases/tag/v4.1).
+`web/static/fonts/InterVariable-latin.woff2` was subset with fontTools to the Google Fonts
+Latin range listed below. It retains the variable weight axis (100–900) and OpenType layout
+features. The Simplified and Traditional Chinese stacks keep their existing fallback fonts.
+On Windows, both stacks still use a Light face for Chinese body text. Inter is distributed under
+the [SIL Open Font License 1.1](../web/static/fonts/Inter-OFL.txt).
+
+```text
+U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD
+```
+
 ## Deskway mark
 
-`host/src/icon.rs` draws the shared D formed by a screen and a circle. The browser favicon,
-standard manifest icons and README use the three-colour mark on a transparent background.
-The Windows app and tray icons and the macOS app icon use the white mark on a rounded blue
-gradient tile. The macOS menu bar uses a monochrome template with one opacity per region.
+`host/src/icon.rs` draws the shared D formed by a screen and a circle. The README uses the
+three-colour mark on a transparent background. The macOS menu bar uses a monochrome template
+with one opacity per region.
+
+The controller favicon and standard PWA icons use the white mark on a rounded blue gradient
+tile, with full-bleed variants for Android's centre crop and iOS's own corner rounding.
+The Windows app and tray icons and the macOS app icon use the three-colour mark on a rounded
+white tile with a thin neutral outline.
+
 The tray and menu bar show the local service at the bottom right. A transparent cut-out
 separates the badge from the mark. Windows uses the notification area's small icon size
 at its DPI, with green for running and amber for failure. The macOS template uses a solid
 dot for running and a ring for failure, with the state named in the menu and tooltip.
 Stopped service uses the plain icon.
-The maskable and Apple touch icons use the gradient to the edges for system cropping.
 
 ## Components (`design.css`)
 
@@ -63,8 +79,9 @@ On the computer list, the name, tags and menu share the first row of the card bo
 status line and the three-column CPU, memory and system disk gauges use the full card width.
 On a computer's page, the same status line sits under the title. A heading-free vitals card
 between the computer actions and AI activity uses the AI activity frame, with wider gauges and
-hardware or capacity details in an auto-fitting grid. Latency and gauges appear as measurements
-arrive and disappear when the computer goes offline.
+hardware or capacity details. All gauges share a row when they fit. On a narrower card, each
+gauge gets its own row. Latency and gauges appear as measurements arrive and disappear when the
+computer goes offline.
 
 ## Page structure
 
@@ -72,10 +89,10 @@ Every page has the same shape: a top bar, then the page title, then the content,
 top on the page ground. Content is not wrapped in a card; a card is used only for one item of a
 list, such as a computer.
 
-The browser's top bar (`.topbar`) shows `Deskway` on the left. On the right, **Scan to open**
-comes first, followed by the language and account menus where shown. The dialog shows a QR code
-and copyable address for the site's root. When the local hub provides a guide address, the
-dialog uses it and mentions the one-time certificate install. The title (`.heading h1`,
+The browser's top bar (`.topbar`) shows `Deskway` on the left. On the right, the **Scan to open**
+and language icons come first, followed by the account menu on signed-in pages that have one.
+**Scan to open** shows a QR code and copyable address for the site's root. When the local hub
+provides a guide address, the dialog uses it and mentions the one-time certificate install. The title (`.heading h1`,
 `--fs-display`) is in the same place on every page. Forms are at most 360 wide and pages at most 1280.
 
 On the browser's sub-pages (a computer, **My devices**), the title begins with a back control: a
@@ -99,10 +116,10 @@ device in warning colour while in use by a browser. The strip ends with a plus b
 inset terminal area uses the screen colour and shows a notice after takeover or shell exit.
 Taking over or closing a terminal asks for confirmation.
 
-The language is chosen with a single component, the language menu: a globe, the current
-language's name in that language, and a menu (`.lang-btn`). It is the same in the browser and in
-the host's windows, where it comes from `host/src/ui/lang.js`. It appears only on top-level
-pages, always at the top right. Sub-pages, dialogs and error pages do not show it.
+The globe on every browser top bar opens the language menu. Its accessible name includes the
+current language, and the menu lists each language in its own name. The host's windows use
+their own picker from `host/src/ui/lang.js`, with the current language shown beside the globe
+when space allows.
 
 ## Words
 
@@ -110,9 +127,12 @@ Every element that holds text must accept text of any length: nothing that holds
 fixed height, wrapping is allowed, and every view is checked in Simplified Chinese, Traditional
 Chinese and English.
 
-The exception is a title in a bar or a section heading, which stays on one line. A name too long
+A title in a bar or a section heading stays on one line. A name too long
 to fit ends in …, while a count after it (· 12) is always shown in full. Titles should be written
 short enough not to need truncation.
+
+Gauge sub-lines on a computer's detail page also stay on one line and end in an ellipsis when
+truncated. Hover, click, tap, or use keyboard focus to show the full text in a tip. Escape closes it.
 
 Each thing has one name across both apps, as listed in the glossary in `docs/i18n.md`.
 

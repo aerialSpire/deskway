@@ -195,6 +195,10 @@ computer over, asking its question there. When the person ends the session in th
 window closes. If the window takes over as it opens, outside any tap, it does not enter full
 screen on its own.
 
+The launch cover lifts when the first session content is ready or after a bounded wait for content
+on an open connection. If the session fails to start, the window shows the computer's detail page
+and the applicable notice.
+
 ## The computer you are using
 
 A browser or AI client may be running on one of the account's own computers. That computer is
