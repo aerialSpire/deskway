@@ -174,7 +174,7 @@ fn parse_xor_addr(v: &[u8]) -> Option<SocketAddr> {
 
 struct Message<'a> {
     typ: u16,
-    id: &'a [u8],
+    id: &'a [u8; 12],
     attrs: Vec<(u16, &'a [u8])>,
 }
 
@@ -193,7 +193,7 @@ impl<'a> Message<'a> {
             attrs.push((t, body.get(p + 4..p + 4 + l)?));
             p += 4 + l.div_ceil(4) * 4;
         }
-        Some(Message { typ: u16::from_be_bytes([b[0], b[1]]), id: &b[8..20], attrs })
+        Some(Message { typ: u16::from_be_bytes([b[0], b[1]]), id: b[8..20].try_into().ok()?, attrs })
     }
 
     fn attr(&self, t: u16) -> Option<&'a [u8]> {
@@ -373,21 +373,52 @@ fn open_tcp(mut writer: impl Write + Send + 'static, reader: impl Read + Send + 
     Ok((Writer::Tcp { queue: tx, queued }, Reader::Tcp(Box::new(reader), Vec::new())))
 }
 
-/// Sends a request until its answer arrives, skipping anything else.
+/// A request keeps its ID across UDP retransmissions. TCP already retransmits on the wire.
 fn exchange(w: &Writer, r: &mut Reader, make: impl Fn(&[u8; 12]) -> Vec<u8>) -> Result<Vec<u8>> {
-    for _ in 0..6 {
-        let id = transaction_id();
-        w.send(make(&id));
+    let id = transaction_id();
+    let request = make(&id);
+    w.send(request.clone());
+    for attempt in 0..6 {
+        if attempt > 0 && matches!(w, Writer::Udp(_)) {
+            w.send(request.clone());
+        }
         let until = Instant::now() + Duration::from_millis(300);
         while Instant::now() < until {
             if let Some(raw) = r.next()? {
-                if Message::parse(&raw).is_some_and(|m| m.id == id) {
+                if Message::parse(&raw).is_some_and(|m| m.id == &id) {
                     return Ok(raw);
                 }
             }
         }
     }
     bail!("no answer")
+}
+
+/// A 437 means the server already has an allocation for this transport address.
+fn allocate(server: &TurnServer, writer: &Writer, reader: &mut Reader) -> Result<Option<(Auth, SocketAddr)>> {
+    let transport = [17u8, 0, 0, 0]; // relay over UDP, whatever reaches the server
+    let raw = exchange(writer, reader, |id| build(ALLOCATE, id, &[(A_TRANSPORT, &transport)], None))?;
+    let first = Message::parse(&raw).context("bad response")?;
+    if first.error_code() == Some(437) {
+        return Ok(None);
+    }
+    let (realm, nonce) = (first.text(A_REALM).context("no realm")?, first.text(A_NONCE).context("no nonce")?);
+    let auth = Auth {
+        key: long_term_key(&server.username, &realm, &server.credential),
+        username: server.username.clone(),
+        realm,
+        nonce,
+    };
+    let raw = exchange(writer, reader, |id| build(ALLOCATE, id, &[(A_TRANSPORT, &transport)], Some(&auth)))?;
+    let reply = Message::parse(&raw).context("bad response")?;
+    match reply.typ {
+        ALLOCATE_OK => {}
+        ALLOCATE_ERR if reply.error_code() == Some(437) => return Ok(None),
+        ALLOCATE_ERR => return Err(anyhow!("allocate refused: {:?}", reply.error_code())),
+        t => return Err(anyhow!("unexpected reply {t:#x}")),
+    }
+    let addr = reply.attr(A_RELAYED).and_then(parse_xor_addr).context("no relayed address")?;
+    Ok(Some((auth, addr)))
 }
 
 /// A live allocation on a relay.
@@ -407,25 +438,15 @@ impl Relay {
     /// Allocates a relayed address and starts forwarding what arrives on it to the connection's
     /// owner, as `NetEvent::Udp`.
     pub fn start<E: From<NetEvent> + Send + 'static>(server: &TurnServer, owner: Sender<E>, stop: Stop) -> Result<Relay> {
-        let (writer, mut reader, local) = open(server)?;
-        let transport = [17u8, 0, 0, 0]; // relay over UDP, whatever reaches the server
-        let raw = exchange(&writer, &mut reader, |id| build(ALLOCATE, id, &[(A_TRANSPORT, &transport)], None))?;
-        let first = Message::parse(&raw).context("bad response")?;
-        let (realm, nonce) = (first.text(A_REALM).context("no realm")?, first.text(A_NONCE).context("no nonce")?);
-        let auth = Auth {
-            key: long_term_key(&server.username, &realm, &server.credential),
-            username: server.username.clone(),
-            realm,
-            nonce,
+        let (mut writer, mut reader, mut local) = open(server)?;
+        let (auth, addr) = match allocate(server, &writer, &mut reader)? {
+            Some(a) => a,
+            None => {
+                // Open before releasing the old transport so the local address cannot be reused.
+                (writer, reader, local) = open(server)?;
+                allocate(server, &writer, &mut reader)?.context("allocate refused: 437 on a new transport")?
+            }
         };
-        let raw = exchange(&writer, &mut reader, |id| build(ALLOCATE, id, &[(A_TRANSPORT, &transport)], Some(&auth)))?;
-        let reply = Message::parse(&raw).context("bad response")?;
-        match reply.typ {
-            ALLOCATE_OK => {}
-            ALLOCATE_ERR => return Err(anyhow!("allocate refused: {:?}", reply.error_code())),
-            t => return Err(anyhow!("unexpected reply {t:#x}")),
-        }
-        let addr = reply.attr(A_RELAYED).and_then(parse_xor_addr).context("no relayed address")?;
 
         let auth = Arc::new(Mutex::new(auth));
         let permissions = Arc::new(Mutex::new(HashMap::new()));
@@ -529,6 +550,86 @@ fn run_reader<E: From<NetEvent>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_delayed_stream_response_uses_only_one_request() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = TurnServer { endpoint: ("127.0.0.1".into(), listener.local_addr().unwrap().port()),
+            transport: Transport::Tcp, username: String::new(), credential: String::new() };
+        let (writer, mut reader, _) = open(&server).unwrap();
+        let peer = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut request = [0; 20];
+            stream.read_exact(&mut request).unwrap();
+            let id = Message::parse(&request).unwrap().id;
+            std::thread::sleep(Duration::from_millis(500));
+            stream.write_all(&build(ALLOCATE_OK, id, &[], None)).unwrap();
+            stream.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+            match stream.read(&mut request) {
+                Ok(0) => {}
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+                other => panic!("another request arrived: {other:?}"),
+            }
+        });
+        let raw = exchange(&writer, &mut reader, |id| build(ALLOCATE, id, &[], None)).unwrap();
+        assert_eq!(Message::parse(&raw).unwrap().typ, ALLOCATE_OK);
+        peer.join().unwrap();
+    }
+
+    #[test]
+    fn udp_resends_the_same_request() {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let server = TurnServer { endpoint: ("127.0.0.1".into(), socket.local_addr().unwrap().port()),
+            transport: Transport::Udp, username: String::new(), credential: String::new() };
+        let peer = std::thread::spawn(move || {
+            let mut first = [0; 32];
+            let mut second = [0; 32];
+            let (len, addr) = socket.recv_from(&mut first).unwrap();
+            let (len2, addr2) = socket.recv_from(&mut second).unwrap();
+            assert_eq!((addr, &first[..len]), (addr2, &second[..len2]));
+            let id = Message::parse(&first[..len]).unwrap().id;
+            socket.send_to(&build(ALLOCATE_OK, id, &[], None), addr).unwrap();
+        });
+        let (writer, mut reader, _) = open(&server).unwrap();
+        let raw = exchange(&writer, &mut reader, |id| build(ALLOCATE, id, &[], None)).unwrap();
+        assert_eq!(Message::parse(&raw).unwrap().typ, ALLOCATE_OK);
+        peer.join().unwrap();
+    }
+
+    #[test]
+    fn allocation_mismatch_retries_on_a_new_transport() {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let server = TurnServer { endpoint: ("127.0.0.1".into(), socket.local_addr().unwrap().port()),
+            transport: Transport::Udp, username: "u".into(), credential: "p".into() };
+        let relayed = "203.0.113.9:5000".parse().unwrap();
+        let peer = std::thread::spawn(move || {
+            let mut request = [0; 256];
+            let mut previous_addr = None;
+            let relayed = xor_addr(relayed).unwrap();
+            for authenticated_reply in [ALLOCATE_ERR, ALLOCATE_OK] {
+                let (len, addr) = socket.recv_from(&mut request).unwrap();
+                assert_ne!(Some(addr), previous_addr);
+                previous_addr = Some(addr);
+                let id = Message::parse(&request[..len]).unwrap().id;
+                socket.send_to(&build(ALLOCATE_ERR, id, &[(A_ERROR, &[0, 0, 4, 1]), (A_REALM, b"realm"), (A_NONCE, b"nonce")], None), addr).unwrap();
+                let (len, source) = socket.recv_from(&mut request).unwrap();
+                assert_eq!(addr, source);
+                let msg = Message::parse(&request[..len]).unwrap();
+                assert_eq!(msg.text(A_USERNAME).as_deref(), Some("u"));
+                let attr = if authenticated_reply == ALLOCATE_OK { (A_RELAYED, &relayed[..]) } else { (A_ERROR, &[0, 0, 4, 37][..]) };
+                socket.send_to(&build(authenticated_reply, msg.id, &[attr], None), addr).unwrap();
+            }
+        });
+        let (tx, _rx) = channel::<NetEvent>();
+        let stop = Stop::new(&Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        let relay = Relay::start(&server, tx, stop).unwrap();
+        assert_eq!(relay.addr, relayed);
+        relay.close();
+        peer.join().unwrap();
+    }
 
     #[test]
     fn tcp_relay_drops_queued_packets_after_access_is_revoked() {

@@ -25,10 +25,11 @@ import (
 //
 // Every method takes its own lock; callers hold no server lock while calling them.
 type Sessions struct {
-	now      func() time.Time
-	hostOf   func(device string) *conn
-	ice      func(user string, host *conn) []proto.ICEServer
-	describe func(c *conn, h *proto.Holder) *proto.Controller
+	now        func() time.Time
+	hostOf     func(device string) *conn
+	ice        func(user string, host *conn) []proto.ICEServer
+	sessionICE func(client, host *conn) *[]proto.ICEServer
+	describe   func(c *conn, h *proto.Holder) *proto.Controller
 	// credOf is the credential of a browser's device key ("" without one).
 	credOf func(browser string) string
 
@@ -60,6 +61,7 @@ type record struct {
 	pairing bool
 	// When a record that never became live is given up.
 	expires time.Time
+	lastICE time.Time
 }
 
 type pendingAttach struct {
@@ -176,13 +178,45 @@ func (ss *Sessions) FromBrowser(c *conn, m proto.Msg) {
 	}
 	switch m.Type {
 	case proto.TypeOffer:
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ss.ice(r.user, host), View: m.View, Display: m.Display, Force: m.Force, User: r.user, Auth: m.Auth})
+		ice := ss.relayConfig(c, host)
+		if ice == nil {
+			legacy := ss.ice(r.user, host)
+			ice = &legacy
+		}
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ice, View: m.View, Display: m.Display, Force: m.Force, User: r.user, Auth: m.Auth})
 	case proto.TypeRestart:
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP})
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ss.relayConfig(c, host)})
 	case proto.TypeCandidate:
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Candidate: m.Candidate})
 	case proto.TypeBye:
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Reason: m.Reason})
+	}
+}
+
+func (ss *Sessions) relayConfig(client, host *conn) *[]proto.ICEServer {
+	if ss.sessionICE == nil {
+		return nil
+	}
+	return ss.sessionICE(client, host)
+}
+
+// RefreshICE answers only the controlling socket of a live session. It never moves the session.
+func (ss *Sessions) RefreshICE(c *conn, m proto.Msg) {
+	if m.Epoch == nil || *m.Epoch <= 0 || uint64(*m.Epoch) > 1<<32-1 {
+		return
+	}
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	r := ss.records[m.Session]
+	now := ss.now()
+	if r == nil || !r.live || r.client != c || now.Sub(r.lastICE) < time.Second {
+		return
+	}
+	if host := ss.hostOf(r.device); host != nil {
+		if ice := ss.relayConfig(c, host); ice != nil {
+			r.lastICE = now
+			c.send(proto.Msg{Type: proto.TypeICE, Session: m.Session, Epoch: m.Epoch, ICE: ice})
+		}
 	}
 }
 
@@ -351,7 +385,9 @@ func (ss *Sessions) FromHost(host *conn, m proto.Msg) {
 	}
 	switch m.Type {
 	case proto.TypeNonce:
-		c.send(proto.Msg{Type: m.Type, Session: m.Session, Nonce: m.Nonce})
+		if !r.pairing {
+			c.send(proto.Msg{Type: m.Type, Session: m.Session, Nonce: m.Nonce, ICE: ss.relayConfig(c, host)})
+		}
 	case proto.TypeAnswer:
 		c.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, Auth: m.Auth})
 	case proto.TypeCandidate:

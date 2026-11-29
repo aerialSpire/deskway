@@ -83,6 +83,7 @@ export class Session {
   }
 
   connect(id, dataOnly, force = false) {
+    this.loggedContent = false;
     this.connection = new Connection({
       id,
       device: this.device,
@@ -91,6 +92,8 @@ export class Session {
       deps: {
         socket,
         iceServers,
+        newId: randomId,
+        log: (event) => console.info('Deskway connection', event),
         Peer: RTCPeerConnection,
         sign: connectAuth,
         verify: verifyAnswer,
@@ -106,8 +109,7 @@ export class Session {
       .on('pinned', () => this.flash(t('session.firstTime')))
       .on('ended', (end) => this.onEnded(end));
     const connection = this.connection;
-    const starting = connection.start();
-    if (this.onFirstContent) starting.catch(() => connection.end('failed'));
+    void connection.start().catch(() => connection.end('failed'));
   }
 
   // The page around the session: resizing, leaving, hiding.
@@ -178,7 +180,7 @@ export class Session {
   // The connection's data channels, as soon as they exist.
   useChannels(channels) {
     this.inputChannel = channels.input;
-    channels.input.onmessage = (e) => this.onHostMessage(e.data);
+    channels.input.onmessage = (e) => { if (this.connection.channels?.input === channels.input) this.onHostMessage(e.data); };
     this.content.useChannels(channels);
   }
 
@@ -191,7 +193,7 @@ export class Session {
     if (state === 'active') {
       if (was === state) return;
       if (this.onFirstContent && this.firstContentTimer === undefined) {
-        this.firstContentTimer = setTimeout(() => this.firstContent(), FIRST_CONTENT_TIMEOUT_MS);
+        this.firstContentTimer = setTimeout(() => this.firstContent(false), FIRST_CONTENT_TIMEOUT_MS);
       }
       if (this.waiting) this.setWaiting(t(this.content.waiting));
       else this.showNotice(null);
@@ -262,8 +264,13 @@ export class Session {
     if (this.waiting) { this.waiting = null; this.showNotice(null); }
   }
 
-  firstContent() {
-    if (this.closed || !this.onFirstContent) return;
+  firstContent(received = true) {
+    if (this.closed) return;
+    if (received && !this.loggedContent) {
+      this.loggedContent = true;
+      this.connection.log('first-content');
+    }
+    if (!this.onFirstContent) return;
     clearTimeout(this.firstContentTimer);
     const notify = this.onFirstContent;
     this.onFirstContent = null;

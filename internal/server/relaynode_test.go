@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 
 func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 	f, _ := relayFixture(t)
+	f.s.EnableMultiRelay()
 	f.s.turn.PublicIP, f.s.turn.Port = "203.0.113.10", 3478
 	f.s.turn.Secret, f.s.turn.TLSAddr = f.s.store.TURNSecret, "desk.example:443"
 	f.s.stun = []string{"stun:stun.example:3478"}
@@ -25,18 +27,13 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), TokenHash: hashToken("tok-pc1")})
 	admin := f.signedIn("me")
 	host := f.hostSocket(f.srv.URL, "pc1")
-	host.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapRelayRTT}})
+	host.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapRelayRTT, proto.CapMultiRelay}})
 	initial := host.next(proto.TypeRelayList)
 	if got := initial.Relays; got == nil || len(*got) != 1 || (*got)[mainRelayID] != mainAddr {
 		t.Fatalf("initial relay list = %v", got)
 	}
 
-	tcp, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := tcp.Addr().(*net.TCPAddr).Port
-	tcp.Close()
+	port := testRelayPort(t)
 	cfg := TURNConfig{Port: port, MinPort: 49160, MaxPort: 49359, AllowPrivatePeers: true}
 	token := relayToken(f, admin)
 	data := t.TempDir()
@@ -77,10 +74,10 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 
 	browser := f.browserSocket(f.srv.URL, admin)
 	mainURLs := []string{"stun:" + mainAddr, "turn:" + mainAddr + "?transport=udp", "turn:" + mainAddr + "?transport=tcp", "turns:desk.example:443?transport=tcp"}
-	if ice := browser.next(proto.TypeICE).ICE; len(ice) != 2 || !slices.Equal(ice[0].URLs, f.s.stun) || !slices.Equal(ice[1].URLs, mainURLs) {
+	if ice := *browser.next(proto.TypeICE).ICE; len(ice) != 2 || !slices.Equal(ice[0].URLs, f.s.stun) || !slices.Equal(ice[1].URLs, mainURLs) {
 		t.Fatal("browser ICE should contain only the main server's STUN and TURN entries")
 	}
-	servers := f.connect(t, browser, host, "relayed").ICE
+	servers := *f.connect(t, browser, host, "relayed").ICE
 	nodeURLs := []string{"stun:" + addr, "turn:" + addr + "?transport=udp", "turn:" + addr + "?transport=tcp"}
 	if len(servers) != 2 || !slices.Equal(servers[0].URLs, f.s.stun) || !slices.Equal(servers[1].URLs, nodeURLs) {
 		t.Fatal("host offer should contain the main STUN entry and only the chosen TURN relay")
@@ -150,4 +147,57 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("relay state permissions = %o", info.Mode().Perm())
 	}
+
+	// A client supporting session ICE gets both nodes, while the legacy offer above gets one.
+	browser.send(proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapMultiRelay}})
+	const sid = "dual-relay"
+	browser.send(proto.Msg{Type: proto.TypeChallenge, Session: sid, Device: "pc1"})
+	host.next(proto.TypeChallenge)
+	host.send(proto.Msg{Type: proto.TypeNonce, Session: sid, Nonce: "N"})
+	check := func(m proto.Msg) {
+		t.Helper()
+		if m.ICE == nil || len(*m.ICE) != 3 || !slices.Equal((*m.ICE)[1].URLs, mainURLs) || !slices.Equal((*m.ICE)[2].URLs, nodeURLs) {
+			t.Fatalf("%s: want STUN, main TURN with TLS, and the regional relay, got %+v", m.Type, m.ICE)
+		}
+	}
+	check(browser.next(proto.TypeNonce))
+	browser.send(proto.Msg{Type: proto.TypeOffer, Session: sid, Device: "pc1", Epoch: epoch(0), SDP: "offer"})
+	check(host.next(proto.TypeOffer))
+	holder := holding(sid, f.id("me"))
+	holder.Holder.Name = "Dual relay"
+	host.send(holder)
+	for {
+		m := browser.next(proto.TypeDevices)
+		if len(m.Devices) > 0 && m.Devices[0].Controller != nil && m.Devices[0].Controller.Name == holder.Holder.Name {
+			break
+		}
+	}
+	browser.send(proto.Msg{Type: proto.TypeICE, Session: sid, Epoch: epoch(1)})
+	refreshed := browser.next(proto.TypeICE)
+	if refreshed.Session != sid || refreshed.Epoch == nil || *refreshed.Epoch != 1 {
+		t.Fatalf("refresh: %+v", refreshed)
+	}
+	check(refreshed)
+	browser.send(proto.Msg{Type: proto.TypeRestart, Session: sid, Epoch: epoch(1), SDP: "restart"})
+	check(host.next(proto.TypeRestart))
+}
+
+// UDP and TCP can have different excluded port ranges on Windows.
+func testRelayPort(t *testing.T) int {
+	t.Helper()
+	for range 20 {
+		udp, err := net.ListenPacket("udp4", "0.0.0.0:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := udp.LocalAddr().(*net.UDPAddr).Port
+		tcp, err := net.Listen("tcp4", ":"+strconv.Itoa(port))
+		udp.Close()
+		if err == nil {
+			tcp.Close()
+			return port
+		}
+	}
+	t.Fatal("no port available for both TURN transports")
+	return 0
 }

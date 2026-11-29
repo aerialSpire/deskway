@@ -18,7 +18,7 @@ const (
 	TypeHello     = "hello"     // every side, first message: version and capabilities
 	TypeDevices   = "devices"   // server -> browser: device list
 	TypeApprovals = "approvals" // server -> browser: browsers and computers waiting to be let in
-	TypeICE       = "ice"       // server -> browser: STUN and TURN servers, fresh credentials
+	TypeICE       = "ice"       // STUN/TURN configuration, or a request to refresh it for a session
 	TypeWatch     = "watch"     // browser -> server: overview open or closed
 	TypeThumbs    = "thumbs"    // server -> host: capture previews and optionally sample vitals
 	TypeVitals    = "vitals"    // host -> server: requested load and latency
@@ -50,6 +50,7 @@ const (
 
 const (
 	CapRelayRTT         = "relay-rtt"
+	CapMultiRelay       = "multi-relay"
 	CapVitals           = "vitals"
 	CapTerminals        = "terminals"
 	CapTerminalTakeover = "terminal-takeover"
@@ -224,7 +225,7 @@ type Msg struct {
 	Epoch      *int            `json:"epoch,omitempty"` // offer, restart, answer: a pointer, so 0 is sent
 	SDP        string          `json:"sdp,omitempty"`
 	Candidate  json.RawMessage `json:"candidate,omitempty"`
-	ICE        []ICEServer     `json:"ice,omitempty"`
+	ICE        *[]ICEServer    `json:"ice,omitempty"`  // a present empty list clears an old configuration
 	View       *View           `json:"view,omitempty"` // offer
 	Devices    []Device        `json:"devices,omitempty"`
 	Approvals  []Approval      `json:"approvals,omitempty"`

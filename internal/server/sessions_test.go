@@ -80,6 +80,29 @@ func (st *sessionsTest) live(c *conn, sid string) {
 	got(st.hosts["pc1"])
 }
 
+func TestRefreshICERequiresTheLiveControllingSocket(t *testing.T) {
+	st := newSessionsTest(t)
+	st.ss.sessionICE = func(_, _ *conn) *[]proto.ICEServer {
+		ice := []proto.ICEServer{}
+		return &ice
+	}
+	page, other := fakeConn("u1", "b1"), fakeConn("u1", "b2")
+	req := proto.Msg{Session: "S1", Epoch: epoch(1)}
+	st.challenge(page, req.Session)
+	st.ss.RefreshICE(page, req)
+	nothing(t, page)
+
+	st.live(page, req.Session)
+	st.ss.RefreshICE(other, req)
+	nothing(t, other)
+	st.ss.RefreshICE(page, req)
+	if m := one(t, page); m.Type != proto.TypeICE || m.Session != req.Session || m.Epoch == nil || *m.Epoch != 1 || m.ICE == nil {
+		t.Fatalf("scoped empty ICE configuration: %+v", m)
+	}
+	st.ss.RefreshICE(page, req)
+	nothing(t, page)
+}
+
 func TestSessionsOpenOnAChallengeAndTheHostIsAskedAgainOnlyByItsBrowser(t *testing.T) {
 	st := newSessionsTest(t)
 	host, page, other := st.hosts["pc1"], fakeConn("u1", "b1"), fakeConn("u1", "b2")
@@ -150,7 +173,7 @@ func TestSessionsRouteOnlyTheOwnBrowsersMessagesAndDropThemWhileTheHostIsAway(t 
 	const display = "secondary"
 	st.ss.FromBrowser(page, proto.Msg{Type: proto.TypeOffer, Session: "S1", Epoch: epoch(0), SDP: "o", Display: display, User: "forged"})
 	m := one(t, host)
-	if m.Type != proto.TypeOffer || *m.Epoch != 0 || m.User != "u1" || len(m.ICE) != 1 || m.ICE[0].Username != "u1" {
+	if m.Type != proto.TypeOffer || *m.Epoch != 0 || m.User != "u1" || m.ICE == nil || len(*m.ICE) != 1 || (*m.ICE)[0].Username != "u1" {
 		t.Fatalf("%+v", m)
 	}
 	if m.Display != display {

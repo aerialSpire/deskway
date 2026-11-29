@@ -373,6 +373,7 @@ impl Host {
     fn hello(&self) -> Wire {
         let features = self.features();
         let mut caps = features.signaling_caps();
+        caps.insert(0, wire::caps::MULTI_RELAY.into());
         if self.machine.is_some() {
             caps.push(wire::caps::VITALS.into());
         }
@@ -530,7 +531,7 @@ impl Host {
         // (the server routes by session), and nothing new is admitted.
         if let Some((_, cur)) = self.sessions.find(&session) {
             let epoch = m["epoch"].as_u64().unwrap_or_default() as u32;
-            let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch });
+            let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice: None });
             return;
         }
         let force = m["force"].as_bool().unwrap_or(false);
@@ -629,15 +630,7 @@ impl Host {
             None => vec![session::ai::hello()],
         };
         let sign = trust.answer_signer(&session);
-        let stun: Vec<String> = m["ice"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|s| s["urls"].as_array().into_iter().flatten())
-            .filter_map(|u| u.as_str())
-            .filter(|u| u.starts_with("stun:"))
-            .map(String::from)
-            .collect();
+        let stun = peer::stun::urls(&m["ice"]);
         let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun, turn: peer::turn::servers(&m["ice"]), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
         let tx = match browser {
             Some(BrowserSession::Desktop(features)) => {
@@ -716,7 +709,8 @@ impl Host {
             "restart" => {
                 if let (Some((_, cur)), Some(sdp)) = (self.sessions.find(session), m["sdp"].as_str()) {
                     let epoch = m["epoch"].as_u64().unwrap_or_default() as u32;
-                    let _ = cur.handle.send(SessionEvent::Negotiate { sdp: sdp.to_string(), epoch });
+                    let ice = m.get("ice").filter(|ice| ice.is_array()).cloned();
+                    let _ = cur.handle.send(SessionEvent::Negotiate { sdp: sdp.to_string(), epoch, ice });
                 }
             }
             "pair" if self.desktop.is_some() => self.on_pair(&m),
@@ -1884,7 +1878,8 @@ mod tests {
         ] {
             let mut t = Test::with_features(case, true, true, features);
             let Wire::Hello { mut caps, tools, .. } = t.host.hello() else { panic!("expected hello") };
-            caps.retain(|cap| cap != wire::caps::VITALS);
+            assert!(caps.iter().any(|cap| cap == wire::caps::MULTI_RELAY));
+            caps.retain(|cap| cap != wire::caps::VITALS && cap != wire::caps::MULTI_RELAY);
             assert_eq!(caps.iter().any(|c| c == wire::caps::DESK), refusal.is_none());
             assert_eq!(caps.last().map(String::as_str), Some(wire::caps::RELAY_RTT));
             assert_eq!(tools.unwrap(), features.tools().collect::<Vec<_>>());

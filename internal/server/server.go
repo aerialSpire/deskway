@@ -37,11 +37,12 @@ type Server struct {
 	login  *loginLimiter
 	ai     *aiState // AI sign-ins (aiclients.go)
 
-	ctx      context.Context
-	cancel   context.CancelFunc
-	programs *clientPrograms
-	mcp      *remoteMCP
-	sessions *Sessions
+	ctx        context.Context
+	cancel     context.CancelFunc
+	programs   *clientPrograms
+	mcp        *remoteMCP
+	sessions   *Sessions
+	multiRelay bool
 
 	local          *LocalCA
 	localGuidePort uint16
@@ -133,9 +134,13 @@ func New(store *Store, turn TURNConfig, stun []string, web fs.FS) *Server {
 		asked:    map[string]time.Time{},
 	}
 	s.sessions = newSessions(time.Now, s.hostOf, s.hostICE, s.controllerFor, store.BrowserCred)
+	s.sessions.sessionICE = s.sessionICE
 	go s.sessions.run()
 	return s
 }
+
+// EnableMultiRelay enables session-scoped relay failover. Call before serving requests.
+func (s *Server) EnableMultiRelay() { s.multiRelay = true }
 
 // Shutdown cancels program fetching, ends every WebSocket and waits for them to finish.
 // Call it after the HTTP server stops accepting connections.

@@ -341,6 +341,11 @@ first online node otherwise. The connection decides whether to use a relay and p
 direct path. Removing a node stops the main server from offering it and renewing its credentials.
 Stop the process on the node to end any remaining traffic.
 
+On the main server, `-multi-relay` lets new browsers and hosts gather candidates from the
+main relay and one online regional node for the same connection. The browser can try a
+different relay path once if ICE connects but its control channel stays closed for five
+seconds. The existing 30-second connection deadline still applies. The flag is off by default.
+
 ## Running in Docker
 
 The server is also published as a container image, `ghcr.io/aerialspire/deskway-server`, for

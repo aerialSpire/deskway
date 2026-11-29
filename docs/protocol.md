@@ -72,6 +72,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `file-transfer` | Files has browsing and folder operations only |
   | `ai` | no AI seat: AI clients cannot use the computer |
   | `relay-rtt` | the host's signaling socket does not receive `relay-list` |
+  | `multi-relay` | the peers receive their existing unscoped browser and host ICE configurations |
   | `vitals` | the server omits `vitals` on preview requests |
 - A newer peer sends a new message or field only when the other side's version or capabilities
   show that it is understood. Receivers ignore unknown fields.
@@ -269,6 +270,10 @@ host                       server (restarted)                 browser
 - The ICE servers sent to a browser, and those given to a host with an offer, carry TURN
   credentials that name the account (the browser's account, or the session's), which the relay
   uses to limit each account's traffic.
+- With `multi-relay` on all signaling peers, the server includes session ICE in the browser's
+  `nonce` and the host's `offer`. The controlling socket of a live session may send
+  `ice{session,epoch}` before a restart. The server replies with `ice{session,epoch,ice}` and
+  includes current ICE settings in the `restart` it forwards to the host.
 
 ## Clipboard (RDP CLIPRDR model)
 

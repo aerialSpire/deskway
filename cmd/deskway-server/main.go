@@ -73,6 +73,7 @@ func main() {
 		turnMax    = flag.Int("turn-max-port", turnDefaultMax, "highest TURN relay port")
 		turnPriv   = flag.Bool("turn-allow-private-for-tests", false, "let TURN reach private addresses; for tests on one machine only")
 		stun       = flag.String("stun", "", "comma-separated STUN URLs when TURN is off")
+		multiRelay = flag.Bool("multi-relay", false, "offer a second relay and retry stalled first connections on another path")
 		relayMbps  = flag.Int("relay-account-mbps", 30, "each account's share of the TURN relay, both directions together, in Mbit/s")
 	)
 	flag.Parse()
@@ -196,6 +197,9 @@ func main() {
 	}
 
 	s := server.New(store, turnCfg, stunURLs, web.Files())
+	if *multiRelay && !*local {
+		s.EnableMultiRelay()
+	}
 	var mdns *server.MDNS
 	if ca != nil {
 		fingerprint := ca.Fingerprint()

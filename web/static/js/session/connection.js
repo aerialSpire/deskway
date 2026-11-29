@@ -27,10 +27,33 @@
 // computer is told those two as `auth` (OWN_REASONS).
 import { CAPS, Control, Signal, REASONS } from '../proto.js';
 import { unb64 } from '../auth-messages.js';
+import { selectedPath } from './connection-stats.js';
 
 // 30 s to connect (from the challenge) and 30 s to recover (from entering recovering), the same
 // on both ends.
 export const DEADLINE_MS = 30000;
+const HANDSHAKE_MS = 5000;
+const ICE_REFRESH_MS = 1000;
+
+const relayAddress = (url) => url.match(/^turns?:([^?]+)/)?.[1];
+
+// Choose a route the browser did not use on the first attempt. Each ICE entry
+// from Deskway groups one node's addresses and credentials.
+function alternateRelays(ice, path) {
+  const groups = ice.map((server) => ({ ...server, urls: server.urls.filter(relayAddress) }))
+    .filter((server) => server.urls.length);
+  if (path.route === 'direct' || (path.localType && path.localType !== 'relay')) return groups;
+  if (!path.browserRelay) return [];
+  const used = (url) => relayAddress(url) === path.browserRelay;
+  const current = groups.find((server) => server.urls.some(used));
+  const other = groups.filter((server) => server !== current);
+  if (!current || other.length) return other;
+  const urls = current.urls.filter((url) => {
+    const protocol = url.startsWith('turns:') ? 'tls' : url.endsWith('transport=tcp') ? 'tcp' : 'udp';
+    return !used(url) || (path.relayProtocol && protocol !== path.relayProtocol);
+  });
+  return urls.length ? [{ ...current, urls }] : [];
+}
 
 // Resume tokens from the computers, by computer: this page's memory only, so a reload (which
 // is leaving) signs with the device key again.
@@ -43,7 +66,9 @@ const OWN_REASONS = { keyChanged: 'auth', forged: 'auth' };
 export class Connection {
   constructor({ id, device, force = false, dataOnly = false, deps }) {
     this.id = id;
+    this.attempt = id;
     this.device = device.id;
+    this.canScope = device.caps?.includes(CAPS.MULTI_RELAY);
     if (device.caps?.includes(CAPS.START_DISPLAY) && !dataOnly) {
       const wanted = deps.chosenDisplay(device.id);
       if (wanted && device.displays?.some((d) => d.id === wanted)) this.display = wanted;
@@ -78,6 +103,12 @@ export class Connection {
     this.hostAway = false;
     this.serverDown = false;
     this.timer = null;
+    this.sessionIce = null;
+    this.iceReady = false;
+    this.icePath = null;
+    this.handshakeTimer = null;
+    this.retried = false;
+    this.refresh = null;
   }
 
   on(event, fn) { (this.handlers[event] ||= []).push(fn); return this; }
@@ -103,39 +134,116 @@ export class Connection {
 
   send(m) { this.deps.socket.send(m); }
 
+  log(stage, path) {
+    this.deps.log?.({ attempt: this.attempt, session: this.id, epoch: this.epoch, stage,
+      ms: Math.round(performance.now() - this.started), ...path });
+  }
+
   // ---- negotiation ----
 
   async start() {
+    this.started = performance.now();
     this.setState('connecting');
     this.arm();
+    this.log('challenge');
+    await this.openPeer();
+  }
+
+  async openPeer(alternate) {
     this.challenge();
-    const ice = await this.deps.iceServers();
+    if (alternate || (this.canScope && this.deps.socket.hasCap?.(CAPS.MULTI_RELAY))) await this.nextNonce();
     if (this.ended) return;
-    const pc = new this.deps.Peer({ iceServers: ice });
+    const configured = this.sessionIce ?? await this.deps.iceServers();
+    if (this.ended) return;
+    const iceServers = alternate ? alternateRelays(configured, alternate) : configured;
+    if (alternate && !iceServers.length) { this.end('failed'); return; }
+    const pc = new this.deps.Peer(alternate ? { iceServers, iceTransportPolicy: 'relay' } : { iceServers });
     this.pc = pc;
+    this.icePath = null;
+    this.dtlsLogged = false;
     const input = pc.createDataChannel(this.dataOnly ? 'control' : 'input');
     this.channels = this.dataOnly
       ? { input, terminal: pc.createDataChannel('terminal') }
       : { input, move: pc.createDataChannel('move', { ordered: false, maxRetransmits: 0 }), file: pc.createDataChannel('file') };
     this.emit('channels', this.channels);
-    input.addEventListener('open', () => this.onChannelOpen());
-    input.addEventListener('message', (e) => this.onControl(e.data));
+    input.addEventListener('open', () => { if (this.pc === pc) this.onChannelOpen(); });
+    input.addEventListener('message', (e) => { if (this.pc === pc) this.onControl(e.data); });
     // A closed control channel ends the session at once (an `end` before it said why); the
     // computer is told, as for every end.
-    input.addEventListener('close', () => this.end('failed'));
-    pc.ontrack = (e) => this.emit('track', e);
+    input.addEventListener('close', () => { if (this.pc === pc && this.handshakeTimer === null) this.end('failed'); });
+    pc.ontrack = (e) => { if (this.pc === pc) this.emit('track', e); };
     pc.onicecandidate = (e) => {
-      if (!e.candidate) return;
+      if (this.pc !== pc || !e.candidate) return;
       const m = { type: Signal.CANDIDATE, session: this.id, candidate: e.candidate.toJSON() };
       this.candidates.push(m);
       if (this.described) this.send(m);
     };
     pc.onconnectionstatechange = () => this.onPeerState();
+    pc.oniceconnectionstatechange = () => this.onIceState();
     const offer = await pc.createOffer();
+    if (this.ended || this.pc !== pc) return;
     await pc.setLocalDescription(offer);
+    if (this.ended || this.pc !== pc) return;
     this.offerSdp = pc.localDescription.sdp;
     this.view = await this.deps.view();
+    if (this.ended || this.pc !== pc) return;
     await this.offer();
+  }
+
+  onIceState() {
+    if (this.state !== 'connecting' || this.pendingRemoteCandidates !== null || this.iceReady) return;
+    if (!['connected', 'completed'].includes(this.pc.iceConnectionState)) return;
+    this.iceReady = true;
+    this.log('ice');
+    if (this.sessionIce && !this.retried && this.deps.newId) {
+      this.icePath = this.readPath();
+      this.handshakeTimer = this.deps.timers.set(() => { void this.tryAlternate(); }, HANDSHAKE_MS);
+    }
+  }
+
+  async readPath() {
+    try {
+      const path = selectedPath(await this.pc.getStats());
+      return path.route === 'connected' ? null : path;
+    } catch { return null; }
+  }
+
+  logPath(stage, path) {
+    const ice = (this.pc.getConfiguration?.().iceServers ?? []).filter((server) => server.urls.some(relayAddress));
+    const index = path?.browserRelay ? ice.findIndex((server) => server.urls.some((url) => relayAddress(url) === path.browserRelay)) : -1;
+    this.log(stage, path && { route: path.route, relayProtocol: path.relayProtocol,
+      relay: index < 0 ? undefined : index + 1, relayPort: path.browserRelay?.match(/:(\d+)$/)?.[1],
+      localType: path.localType, remoteType: path.remoteType });
+  }
+
+  async tryAlternate() {
+    const pc = this.pc;
+    const firstPath = this.icePath;
+    const path = await this.readPath() ?? await firstPath;
+    this.handshakeTimer = null;
+    if (this.state !== 'connecting' || this.pc !== pc || this.channels.input.readyState === 'open') return;
+    this.logPath(this.dtlsLogged ? 'control-stalled' : 'dtls-stalled', path);
+    if (!this.deps.socket.isOpen() || this.hostAway || !path || !alternateRelays(this.sessionIce, path).length) {
+      if (pc.connectionState === 'failed' || this.channels.input.readyState === 'closed') this.end('failed');
+      return;
+    }
+    this.send({ type: Signal.BYE, session: this.id, reason: 'failed' });
+    this.pc = null;
+    this.channels = null;
+    this.closePeer(pc);
+    this.retried = true;
+    this.id = this.deps.newId();
+    this.force = false;
+    this.heard = false;
+    this.answered = false;
+    this.offerSdp = null;
+    this.described = false;
+    this.candidates = [];
+    this.pendingRemoteCandidates = [];
+    this.sessionIce = null;
+    this.iceReady = false;
+    this.log('alternate');
+    try { await this.openPeer(path); } catch { this.end('failed'); }
   }
 
   // Asks the computer for its nonce (again, when the first may not have arrived: the computer
@@ -184,8 +292,29 @@ export class Connection {
   async restart() {
     const pc = this.pc;
     if (!pc || (this.state !== 'active' && this.state !== 'recovering')) return;
-    if (this.hostAway || !this.deps.socket.isOpen()) return;
+    if (this.hostAway || !this.deps.socket.isOpen() || this.refresh) return;
     const epoch = ++this.epoch;
+    const recovering = this.state === 'recovering';
+    if (this.sessionIce && this.deps.socket.hasCap?.(CAPS.MULTI_RELAY)) {
+      const ice = await new Promise((resolve) => {
+        const done = (ice) => {
+          this.deps.timers.clear(timeout);
+          this.refresh = null;
+          resolve(ice);
+        };
+        const timeout = this.deps.timers.set(() => done(null), ICE_REFRESH_MS);
+        this.refresh = { epoch, done };
+        this.send({ type: Signal.ICE, session: this.id, epoch });
+      });
+      if (this.ended || epoch !== this.epoch || this.hostAway || !this.deps.socket.isOpen() || (recovering && this.state !== 'recovering')) return;
+      if (ice) {
+        try {
+          const config = pc.getConfiguration();
+          if (this.retried) config.iceTransportPolicy = 'all';
+          pc.setConfiguration({ ...config, iceServers: ice });
+        } catch { this.log('ice-config-refused'); }
+      }
+    }
     this.answered = false;
     this.described = false;
     this.candidates = [];
@@ -210,20 +339,22 @@ export class Connection {
   }
 
   async onAnswer(m) {
-    if (m.epoch !== this.epoch || this.answered) return;
-    this.answered = true;
     const pc = this.pc;
+    if (!pc || !this.offerSdp || m.epoch !== this.epoch || this.answered) return;
+    this.answered = true;
     const verdict = await this.deps.verify({ hostId: this.device, session: this.id, offerSdp: this.offerSdp, answerSdp: m.sdp, auth: m.auth || {} });
-    if (this.ended || m.epoch !== this.epoch) return;
+    if (this.ended || this.pc !== pc || m.epoch !== this.epoch) return;
     if (verdict === 'bad') { this.end('forged'); return; }
     if (verdict === 'changed') { this.end('keyChanged'); return; }
     if (verdict === 'first') this.emit('pinned');
     if (pc.signalingState !== 'have-local-offer') return;
     await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
-    if (this.ended || m.epoch !== this.epoch) return;
+    if (this.ended || this.pc !== pc || m.epoch !== this.epoch) return;
     const pending = this.pendingRemoteCandidates;
     this.pendingRemoteCandidates = null;
     for (const candidate of pending) this.addRemoteCandidate(candidate);
+    this.log('answer');
+    this.onIceState();
   }
 
   addRemoteCandidate(candidate) {
@@ -238,7 +369,11 @@ export class Connection {
       case Signal.NONCE:
         this.heard = true;
         this.nonce = m.nonce;
+        this.sessionIce = Array.isArray(m.ice) ? m.ice : null;
         if (this.waitNonce) { this.waitNonce(m.nonce); this.waitNonce = null; }
+        break;
+      case Signal.ICE:
+        if (this.refresh?.epoch === m.epoch && Array.isArray(m.ice)) this.refresh.done(m.ice);
         break;
       case Signal.ATTACHED:
       case Signal.PRESENCE:
@@ -281,8 +416,16 @@ export class Connection {
 
   onChannelOpen() {
     if (this.ended) return;
+    this.onIceState();
     this.established = true;
+    this.deps.timers.clear(this.handshakeTimer);
+    this.handshakeTimer = null;
     this.deps.timers.clear(this.timer);
+    this.log('control');
+    const pc = this.pc;
+    if (this.deps.log) void this.readPath().then((path) => {
+      if (path && this.pc === pc && !this.ended) this.logPath('path', path);
+    });
     this.setState('active');
   }
 
@@ -294,6 +437,10 @@ export class Connection {
   onPeerState() {
     if (this.ended) return;
     const st = this.pc.connectionState;
+    if (st === 'connected' && !this.dtlsLogged) {
+      this.dtlsLogged = true;
+      this.log('dtls');
+    }
     if (st === 'connected' && this.state === 'recovering') {
       this.deps.timers.clear(this.timer);
       this.setState('active');
@@ -303,7 +450,7 @@ export class Connection {
       this.restart();
     } else if (st === 'failed' && this.state === 'recovering') {
       if (this.answered) this.restart();
-    } else if (st === 'failed') {
+    } else if (st === 'failed' && this.handshakeTimer === null) {
       this.end('failed');
     }
   }
@@ -346,13 +493,22 @@ export class Connection {
     if (this.ended) return;
     if (DROPS_TOKEN.has(reason)) resumes.delete(this.device);
     this.deps.timers.clear(this.timer);
+    this.deps.timers.clear(this.handshakeTimer);
+    this.refresh?.done(null);
+    if (this.waitNonce) { this.waitNonce(null); this.waitNonce = null; }
     const cause = this.cause;
     this.state = 'ended';
-    if (this.pc) {
-      this.pc.onconnectionstatechange = null;
-      this.pc.onicecandidate = null;
-      this.pc.close();
-    }
+    this.log(`end-${reason}`);
+    this.closePeer();
     this.emit('ended', { reason, by, same: !!same, controller, via, established: this.established, cause });
+  }
+
+  closePeer(pc = this.pc) {
+    if (!pc) return;
+    pc.onconnectionstatechange = null;
+    pc.oniceconnectionstatechange = null;
+    pc.onicecandidate = null;
+    pc.ontrack = null;
+    pc.close();
   }
 }

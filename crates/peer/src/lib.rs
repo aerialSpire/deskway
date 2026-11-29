@@ -23,9 +23,9 @@ pub enum NetEvent {
     /// A packet arrived, on a local socket or through a relay (`destination` is the relayed address).
     Udp { data: Vec<u8>, source: SocketAddr, destination: SocketAddr },
     /// A relay was allocated and can be offered.
-    RelayReady(turn::Relay),
+    RelayReady(u64, turn::Relay),
     /// The STUN server's address, resolved off the owner's thread.
-    StunServer(SocketAddr),
+    StunServer(u64, SocketAddr),
 }
 
 /// Stops one reader thread (a socket's or a relay's): by itself, or with the whole connection.

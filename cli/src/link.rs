@@ -149,6 +149,8 @@ struct Link {
     pipes: Pipes,
     next_id: u64,
     restarted: Option<Instant>,
+    scoped_ice: bool,
+    ice_until: Option<Instant>,
     started: Instant,
 }
 
@@ -281,20 +283,21 @@ impl Link {
 
     /// The path is lost: a new negotiation on the same connection, after finding this machine's
     /// addresses again.
-    fn restart(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>) -> Result<()> {
-        let fresh = net.rebind(rtc, Instant::now())?;
-        for c in fresh {
-            self.offer_candidate(rtc, c);
-        }
+    fn restart(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, ice: Option<&Value>) -> Result<()> {
+        self.ice_until = None;
+        self.restarted = Some(Instant::now());
+        let fresh = net.rebind(rtc, Instant::now(), ice)?;
         let mut api = rtc.sdp_api();
         api.ice_restart(true);
         let Some((offer, pending)) = api.apply() else { return Ok(()) };
         self.epoch += 1;
         let sdp = offer.to_sdp_string();
         self.pending = Some((pending, sdp.clone()));
-        self.restarted = Some(Instant::now());
         self.log(format_args!("ICE restart {}", self.epoch));
         send(&self.p.out, json!({ "type": "restart", "session": self.p.session, "epoch": self.epoch, "sdp": sdp }));
+        for candidate in fresh {
+            self.offer_candidate(rtc, candidate);
+        }
         Ok(())
     }
 
@@ -359,12 +362,12 @@ pub fn run(p: Params, rx: Receiver<LinkEvent>, tx: Sender<LinkEvent>) {
 }
 
 /// Waits for this session's nonce: a challenge, answered through the server.
-fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Result<std::result::Result<String, Reason>> {
+fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Result<std::result::Result<Value, Reason>> {
     send(&p.out, json!({ "type": "challenge", "session": p.session, "device": p.computer }));
     let until = Instant::now() + peer::state::DEADLINE;
     loop {
         match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
-            Ok(LinkEvent::Signal(m)) if m["type"] == "nonce" => return Ok(Ok(m["nonce"].as_str().unwrap_or_default().to_string())),
+            Ok(LinkEvent::Signal(m)) if m["type"] == "nonce" => return Ok(Ok(m)),
             Ok(LinkEvent::Signal(m)) if m["type"] == "bye" => return Ok(Err(serde_json::from_value(m["reason"].clone()).unwrap_or(Reason::Failed))),
             Ok(LinkEvent::Leave) => return Ok(Err(Reason::Left)),
             Ok(e) => early.push(e),
@@ -376,24 +379,26 @@ fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Re
 
 fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<Option<Reason>> {
     let mut early = Vec::new();
-    let nonce = match nonce(&p, rx, &mut early)? {
+    let challenge_reply = match nonce(&p, rx, &mut early)? {
         Ok(n) => n,
         Err(Reason::Left) => return Ok(None),
         Err(r) => return Ok(Some(r)),
     };
     let own = tx.clone();
     let mut rtc = Rtc::builder().build(Instant::now());
-    let stun: Vec<String> = p.ice.as_array().into_iter().flatten().flat_map(|s| s["urls"].as_array().into_iter().flatten()).filter_map(Value::as_str).filter(|u| u.starts_with("stun:")).map(String::from).collect();
-    let mut net = Net::start(&mut rtc, stun, peer::turn::servers(&p.ice), tx)?;
+    let scoped_ice = challenge_reply["ice"].is_array();
+    let ice = if scoped_ice { &challenge_reply["ice"] } else { &p.ice };
+    let mut net = Net::start(&mut rtc, peer::stun::urls(ice), peer::turn::servers(ice), tx)?;
     let mut api = rtc.sdp_api();
     let control = api.add_channel("control".into());
     let ai = api.add_channel("ai".into());
     let (offer, pending) = api.apply().context("an offer")?;
     let sdp = offer.to_sdp_string();
-    let challenge = wire::crypto::sha256(wire::challenge::connect_v3(&p.computer, &p.session, &nonce, false, &sdp).as_bytes());
+    let nonce = challenge_reply["nonce"].as_str().context("missing challenge nonce")?;
+    let challenge = wire::crypto::sha256(wire::challenge::connect_v3(&p.computer, &p.session, nonce, false, &sdp).as_bytes());
     let auth = json!({ "k": "dk", "nonce": nonce, "cred": p.key.cred, "sig": p.key.sign(&challenge) });
     send(&p.out, json!({ "type": "offer", "session": p.session, "device": p.computer, "epoch": 0, "sdp": sdp, "auth": auth }));
-    let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, started: Instant::now() };
+    let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, scoped_ice, ice_until: None, started: Instant::now() };
     for e in early {
         if let LinkEvent::Call { request, reply, deadline } = e {
             l.queued.push_back((request, reply, deadline));
@@ -481,10 +486,20 @@ fn drive(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>, rx: &Receiver<Li
             }
         };
         // Recovering: this end restarts ICE, again every 10 s while it lasts.
-        if matches!(l.machine.state(), peer::state::State::Recovering) && l.restarted.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
-            l.restart(rtc, net)?;
+        if !matches!(l.machine.state(), peer::state::State::Recovering) {
+            l.ice_until = None;
+            l.restarted = None;
+        } else if l.restarted.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
+            match l.ice_until {
+                None if l.scoped_ice => {
+                    l.ice_until = Some(Instant::now() + Duration::from_secs(1));
+                    send(&l.p.out, json!({ "type": "ice", "session": l.p.session, "epoch": l.epoch + 1 }));
+                }
+                Some(until) if Instant::now() < until => {}
+                _ => l.restart(rtc, net, None)?,
+            }
         }
-        let next = net.poll(Instant::now()).into_iter().chain(l.machine.deadline()).fold(deadline, Instant::min);
+        let next = net.poll(Instant::now()).into_iter().chain(l.machine.deadline()).chain(l.ice_until).fold(deadline, Instant::min);
         let wait = next.saturating_duration_since(Instant::now()).min(Duration::from_millis(500));
         match rx.recv_timeout(wait) {
             Ok(LinkEvent::Net(e)) => {
@@ -492,7 +507,9 @@ fn drive(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>, rx: &Receiver<Li
                 net.handle(rtc, e, |rtc, c| l2.offer_candidate(rtc, c))?;
             }
             Ok(LinkEvent::Signal(m)) => {
-                if l.on_signal(rtc, m)? {
+                if m["type"] == "ice" && l.ice_until.is_some_and(|until| Instant::now() < until) && m["epoch"].as_u64() == Some(u64::from(l.epoch) + 1) && m["ice"].is_array() {
+                    l.restart(rtc, net, Some(&m["ice"]))?;
+                } else if l.on_signal(rtc, m)? {
                     return Ok(reason(l));
                 }
             }
