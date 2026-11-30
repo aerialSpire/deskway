@@ -185,6 +185,13 @@ fn main() -> Result<()> {
     #[cfg(desktop_host)]
     platform::attach_console();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "licenses") {
+        use std::io::{self, Write};
+        return match io::stdout().lock().write_all(RELEASE_NOTICES.as_bytes()) {
+            Err(err) if err.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+            result => result.map_err(Into::into),
+        };
+    }
     #[cfg(target_os = "macos")]
     if matches!(args.first().map(String::as_str), None | Some("--at-login")) && platform::ui::redirect_to_installed()? {
         return Ok(());
@@ -358,6 +365,8 @@ fn main() -> Result<()> {
         Some(other) => bail!(tf("err.unknown_command", &[("cmd", other.to_string())])),
     }
 }
+
+const RELEASE_NOTICES: &str = include_str!("../../web/static/legal/THIRD-PARTY-NOTICES.txt");
 
 /// Runs `f` against the machine-wide data when the service is installed (elevating first if
 /// needed), or against this user's data otherwise. `f` gets whether to answer in a dialog.

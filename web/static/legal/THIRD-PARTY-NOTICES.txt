@@ -1,0 +1,11 @@
+Deskway source and licenses
+
+Deskway is licensed under the GNU Affero General Public License, version 3.
+This source checkout includes the full license in LICENSE and the library versions
+in go.mod and Cargo.lock. The browser asset notices are in web/static/vendor and
+web/static/fonts.
+
+https://github.com/aerialSpire/deskway
+
+Official release builds replace this file with the full notices and a link to
+the corresponding source for that exact release.

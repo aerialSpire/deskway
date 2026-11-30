@@ -162,6 +162,7 @@
   "computer.removeText": "It disappears from the computer list on all your devices and can no longer be controlled remotely. Deskway stays installed on it; to use it again, sign in again on that computer.",
   "computer.renameTitle": "Rename this computer",
   "computer.nameLabel": "Computer name",
+  "menu.licenses": "Source and licenses",
   "menu.signOut": "Sign out",
   "devices.title": "My devices",
   "devices.loadFailed": "Couldn’t load the device list. Check the network and try again.",

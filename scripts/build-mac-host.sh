@@ -70,6 +70,7 @@ lipo "$server" -verify_arch arm64 x86_64
 codesign --force --sign - --timestamp=none "$server"
 "$arm64_release/examples/mac-icon" "$iconset"
 iconutil -c icns "$iconset" -o "$bundle/Contents/Resources/Deskway.icns"
+install -m 644 "$root/LICENSE" "$root/web/static/legal/THIRD-PARTY-NOTICES.txt" "$bundle/Contents/Resources/"
 # The host product name and permission prompts in the Mac's language.
 "$arm64_release/examples/mac-plist-strings" "$bundle/Contents"
 codesign --force --sign - --timestamp=none "$bundle"

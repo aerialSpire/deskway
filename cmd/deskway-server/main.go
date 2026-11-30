@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -30,6 +31,15 @@ import (
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "licenses":
+			notices, err := fs.ReadFile(web.Files(), "legal/THIRD-PARTY-NOTICES.txt")
+			if err != nil {
+				log.Fatal(err)
+			}
+			if _, err := os.Stdout.Write(notices); err != nil {
+				log.Fatal(err)
+			}
+			return
 		case "admin-link":
 			os.Exit(adminLinkCommand(os.Args[2:], os.Stdout))
 		case "-supports-upgrade":
@@ -49,6 +59,7 @@ func main() {
 		fmt.Fprintln(flag.CommandLine.Output(), "Usage: deskway-server [flags]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server admin-link [-if-needed [-check] | -login | -enroll] [-data FILE] -url ORIGIN")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server upgrade-check [-data FILE]")
+		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server licenses")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server remote-mcp-check [-data FILE] [-clients DIR]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       "+upgradeUsage)
 		fmt.Fprintln(flag.CommandLine.Output(), "       "+relayUsage)

@@ -24,6 +24,7 @@ English · [简体中文](zh-Hans/README.md) · [繁體中文](zh-Hant/README.md
 ## Development (English only)
 
 - [Development](development.md)
+- [Release source and licenses](release-licenses.md)
 - [Architecture](architecture.md)
 - [Protocol](protocol.md)
 - [Design](design.md)

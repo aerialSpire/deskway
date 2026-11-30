@@ -676,6 +676,9 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
         crate::config::write_private(&exe, &std::fs::read(&src)?).context("copy program")?;
         protect(&exe, PROGRAM_FILE_SDDL)?;
     }
+    let notices = dir.join("THIRD-PARTY-NOTICES.txt");
+    crate::config::write_private(&notices, crate::RELEASE_NOTICES.as_bytes()).context("write license notices")?;
+    protect(&notices, PROGRAM_FILE_SDDL)?;
     let server = dir.join(crate::local_server::SERVER_EXE);
     if !SERVER.is_empty() {
         crate::config::write_private(&server, SERVER).context("write the bundled local server")?;

@@ -1,5 +1,5 @@
 # The Deskway server image. The build context is a folder holding prebuilt binaries at
-# linux-<arch>/deskway-server (see .github/workflows/release.yml); nothing is compiled
+# linux-<arch>/deskway-server and the release notices (see .github/workflows/release.yml); nothing is compiled
 # here, so one build produces every architecture without emulation.
 
 # Runs on the build machine's own architecture for every target: it only sets file attributes.
@@ -15,6 +15,7 @@ LABEL org.opencontainers.image.source="https://github.com/aerialSpire/deskway" \
       org.opencontainers.image.description="Deskway server: accounts, signaling, TURN relay and the web client" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY --from=prepare /out/deskway-server /usr/local/bin/deskway-server
+COPY LICENSE THIRD-PARTY-NOTICES.txt /usr/share/doc/deskway/
 COPY --from=prepare --chown=65532:65532 /out/data /data
 VOLUME /data
 ENTRYPOINT ["/usr/local/bin/deskway-server"]

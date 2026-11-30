@@ -64,3 +64,13 @@ See [Contributing](CONTRIBUTING.md) and [Development](docs/development.md) for b
 ## License
 
 Deskway is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). If you run a modified version for other people over a network, you must offer them its source code.
+
+See [Release source and licenses](docs/release-licenses.md) for each download channel.
+
+### WebView2 Loader additional permission
+
+As an additional permission under section 7 of the GNU Affero General Public License, version 3,
+you may link Deskway with the unmodified Microsoft WebView2 Loader from the official Microsoft
+WebView2 SDK and distribute the resulting work without including the Loader's source code in the
+Corresponding Source. The AGPL's source requirements still apply to the rest of the covered work.
+The Loader remains subject to its own license.

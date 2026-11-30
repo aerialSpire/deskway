@@ -64,3 +64,5 @@ Deskway 内置 MCP，网页端由你自己的服务器提供。RustDesk 支持�
 ## 许可证
 
 Deskway 采用 [GNU Affero 通用公共许可证 v3.0](LICENSE)（AGPL-3.0）。如果你通过网络向他人提供修改版，必须向这些用户提供其源代码。
+
+各发布渠道的许可证声明和对应源码见[发布源码与许可证](docs/release-licenses.md)。
