@@ -120,7 +120,7 @@ an `invalid_request` can report that `resource` was sent more than once.
   `claude mcp add --transport http deskway https://desk.example.net/mcp`.
 - **ChatGPT on the web.** Add a custom connector or app with the MCP address and OAuth. If
   asked how to register the client, choose dynamic client registration (DCR). Deskway does not
-  yet work with ChatGPT's client metadata document (CIMD). ChatGPT has not been tested end to end yet.
+  yet work with ChatGPT's client metadata document (CIMD).
 
 ## Manual setup
 
