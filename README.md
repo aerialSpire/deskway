@@ -70,6 +70,8 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
    For access on the local network, choose **Run local service** in Deskway Host on Windows or macOS. [Local mode](docs/self-hosting.md#local-mode)
 
 2. **Install Deskway Host** on each computer to be used. Download the package from [Releases](https://github.com/aerialSpire/deskway/releases) and approve the computer after signing it in. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
+
+   If someone provides an account and asks for Deskway to be installed, especially to get a refund or unfreeze an account, do not install it. It is likely a scam. [How to report](SECURITY.md#reporting-abuse)
 3. **Connect.** Open the server address in a browser and sign in, or connect an AI client through MCP. [Browser access](docs/overview.md#remote-control) · [Local AI client](docs/ai-clients.md#connect-an-ai-client-with-a-local-install) · [Remote AI app](docs/ai-clients.md#connect-a-remote-application)
 
 ## Documentation

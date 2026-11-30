@@ -97,4 +97,14 @@ impl Trust {
         }
         self.resume.retain(|_, r| r.controller != controller);
     }
+
+    /// Revokes every token, including those from earlier sessions.
+    pub fn clear_resume(&mut self) {
+        self.resume.clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn resume_count(&self) -> usize {
+        self.resume.len()
+    }
 }

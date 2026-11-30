@@ -56,10 +56,13 @@ after an update.
 
 1. Under **Sign in this computer**, enter the **Server address**, the **Account** and the
    **Password**, then click **Sign in**.
-2. The panel shows **Waiting for approval on a signed-in device** with a six-digit code. Approve
+2. Check the account and server shown in the confirmation. Choose **Allow** only for your own
+   account, or **Not now** to sign in with remote access off. To enable access later, choose
+   **Allow remote connections** in the panel.
+3. The panel shows **Waiting for approval on a signed-in device** with a six-digit code. Approve
    the request "A new computer wants to join" in your approved browser, or on its **My devices**
    page, only if it shows the same code.
-3. The panel shows **Online**. The Mac appears in the browser's list of computers.
+4. The panel shows **Online**. The Mac appears in the browser's list of computers.
 
 For a [local server](self-hosting.md#local-mode), choose it under **Found on this network**
 to fill **Server address**. A single result is selected automatically. You can also paste the
@@ -122,7 +125,9 @@ cannot change this macOS behavior.
   and are also put on the clipboard. macOS may ask for access to Downloads the first time.
 - The Mac can be controlled without a monitor attached when macOS provides a display to capture.
 - During a session, the Deskway Host menu and panel appear in the video. The notice with the
-  disconnect button and the border remain visible on the Mac itself.
+  disconnect button and the border remain visible on the Mac itself. Hover over the notice or
+  click its warning icon, then choose **Disable remote access** and **Confirm** to end remote
+  sessions, close Deskway terminals and stop programs started by AI clients.
 
 Settings and the sign-in token are stored in `~/Library/Application Support/Deskway/host.json`.
 

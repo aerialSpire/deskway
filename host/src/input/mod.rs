@@ -167,6 +167,10 @@ pub trait Backend {
     fn secure_desktop(&self) -> bool {
         false
     }
+    /// Whether an injected button or wheel event would land on the local indicator.
+    fn over_indicator(&self) -> bool {
+        false
+    }
 }
 
 pub enum Command {
@@ -302,6 +306,8 @@ pub enum Hand {
 struct Held {
     keys: HashSet<String>,
     buttons: HashSet<u8>,
+    /// Buttons whose down events were dropped over the indicator.
+    dropped_buttons: HashSet<u8>,
     /// The display its moves refer to.
     display: Option<DisplayInfo>,
 }
@@ -371,8 +377,18 @@ impl<B: Backend> Injector<B> {
                     self.applied.set_move(seq);
                 }
             }
-            Command::Button(b, d) => self.button(hand, b, d),
-            Command::Wheel(dx, dy) => self.backend.wheel(dx, dy),
+            Command::Button(b, d) => {
+                if d && self.backend.over_indicator() {
+                    self.held(hand).dropped_buttons.insert(b);
+                } else if d || !self.held(hand).dropped_buttons.remove(&b) {
+                    self.button(hand, b, d);
+                }
+            }
+            Command::Wheel(dx, dy) => {
+                if !self.backend.over_indicator() {
+                    self.backend.wheel(dx, dy);
+                }
+            }
             Command::Key(c, d) => {
                 self.check_layout();
                 self.key(hand, &c, d);
@@ -499,6 +515,7 @@ impl<B: Backend> Injector<B> {
 
     /// Lifts what `hand` holds; what the other hand holds stays down.
     pub fn release(&mut self, hand: Hand) {
+        self.held(hand).dropped_buttons.clear();
         let mut keys: Vec<String> = std::mem::take(&mut self.held(hand).keys).into_iter().collect();
         keys.sort();
         for c in keys {

@@ -34,11 +34,13 @@ pub struct Indicator {
     pub note_ready: bool,
     /// The strip's height, which the note window sits under.
     height: f64,
+    /// The note's last measured size, for moving it when the strip changes height.
+    note_size: Option<(f64, f64)>,
 }
 
 impl Indicator {
     pub fn new(target: &EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext, proxy: EventLoopProxy<UiEvent>) -> Result<Indicator> {
-        let build_window = |title: &str| -> Result<Window> {
+        let build_window = |title: &str, strip| -> Result<Window> {
             let window = native::indicator_builder(WindowBuilder::new())
                 .with_title(title)
                 .with_decorations(false)
@@ -48,7 +50,7 @@ impl Indicator {
                 .with_resizable(false)
                 .with_inner_size(LogicalSize::new(240.0, 28.0))
                 .build(target)?;
-            native::prepare_indicator(&window);
+            native::prepare_indicator(&window, strip)?;
             Ok(window)
         };
         let ipc = |proxy: EventLoopProxy<UiEvent>| {
@@ -56,11 +58,11 @@ impl Indicator {
                 let _ = proxy.send_event(UiEvent::Ipc(r.body().to_string()));
             }
         };
-        let window = build_window(&t("ui.indicator_title"))?;
+        let window = build_window(&t("ui.indicator_title"), true)?;
         let view = page_builder(ctx, "deskway-indicator", super::designed(&OVERLAY, OVERLAY_HTML)).with_ipc_handler(ipc(proxy.clone())).build(&window)?;
         let note_window = if native::NOTE_WINDOW {
             // The transfer notice is ordinary UI and stays visible in the remote stream.
-            let window = build_window(&t("ui.transfer_title"))?;
+            let window = build_window(&t("ui.transfer_title"), false)?;
             let view = page_builder(ctx, "deskway-transfer", super::designed(&OVERLAY, OVERLAY_HTML))
                 .with_initialization_script("window.deskwayTransfer = true;")
                 .with_ipc_handler(ipc(proxy))
@@ -71,7 +73,7 @@ impl Indicator {
         };
         let border = Border::new()?;
         border.exclude_from_capture(&window);
-        Ok(Indicator { window, view, border, ready: false, name: None, ai: None, display: None, note: None, note_window, note_ready: false, height: 28.0 })
+        Ok(Indicator { window, view, border, ready: false, name: None, ai: None, display: None, note: None, note_window, note_ready: false, height: 28.0, note_size: None })
     }
 
     /// Someone or something controls this computer: the strip shows.
@@ -87,6 +89,9 @@ impl Indicator {
             let _ = self.view.evaluate_script(&format!("{in_strip}setState({})", json!({ "person": self.name, "ai": self.ai })));
         } else if !self.shown() {
             self.window.set_visible(false);
+            #[cfg(target_os = "macos")]
+            native::set_indicator_frame(None);
+            let _ = self.view.evaluate_script("hideTip()");
         }
         // The border marks the display a person sees; an AI client is shown by the strip alone.
         if self.name.is_none() {
@@ -97,7 +102,10 @@ impl Indicator {
                 (Some(_), Some(note), true) => {
                     let _ = view.evaluate_script(&format!("setNote({note})"));
                 }
-                _ => window.set_visible(false),
+                _ => {
+                    window.set_visible(false);
+                    self.note_size = None;
+                }
             }
         }
     }
@@ -130,6 +138,8 @@ impl Indicator {
         }
         self.height = h;
         native::place_indicator(&self.window, w, h, self.display.as_ref(), 0.0);
+        #[cfg(target_os = "macos")]
+        native::set_indicator_frame(Some(&self.window));
         self.fill();
         if self.name.is_some() {
             if let Some(display) = &self.display {
@@ -138,11 +148,15 @@ impl Indicator {
             self.border.show(true);
         }
         self.border.exclude_from_capture(&self.window);
+        if let Some((w, h)) = self.note_size {
+            self.fit_note(w, h);
+        }
     }
 
     /// Places the note window under the strip.
-    pub fn fit_note(&self, w: f64, h: f64) {
+    pub fn fit_note(&mut self, w: f64, h: f64) {
         if let (Some((window, _)), Some(_), Some(_)) = (&self.note_window, &self.name, &self.note) {
+            self.note_size = Some((w, h));
             native::place_indicator(window, w, h, self.display.as_ref(), self.height + 4.0);
         }
     }

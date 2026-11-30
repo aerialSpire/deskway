@@ -59,6 +59,11 @@ directory, `$XDG_STATE_HOME/deskway` or `~/.local/state/deskway` under the host 
 here use the home-directory default. If you set `XDG_STATE_HOME`, use the same absolute value
 for enrollment, the service and local commands.
 
+After entering the password, check the account and server and answer `y` to allow remote
+connections. For unattended enrollment, pass `--allow-remote` to enable access. Without a terminal
+or that flag, enrollment leaves access off. To enable it later, run
+`sudo -H -u deskway-host /usr/local/bin/deskway-host remote-access on` on the Host computer.
+
 ## 3. Start and approve
 
 ```sh

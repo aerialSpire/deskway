@@ -26,7 +26,8 @@ export function onPairReply(m) {
 const PAIR_ERRORS = new Set(['format', 'pair', 'denied', 'full', 'mac', 'timeout', 'offline', 'forbidden', 'nokey']);
 // The message for a failure, or the general one when its code is unknown.
 const pairError = (...codes) => {
-  const code = codes.find((c) => PAIR_ERRORS.has(c));
+  const code = codes.find((c) => c === 'remote_off' || PAIR_ERRORS.has(c));
+  if (code === 'remote_off') return t('session.remoteOff');
   return code ? t(`pair.${code}`) : t('common.tryAgain');
 };
 

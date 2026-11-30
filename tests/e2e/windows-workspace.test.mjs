@@ -137,6 +137,7 @@ export const area = {
       const computer = 'Windows workspace';
       await exec(hostExe, ['enroll', '--server', h.opts.url, '--user', user, '--name', computer],
         { ...env, DESKWAY_PASSWORD: password });
+      await exec(hostExe, ['remote-access', 'on'], env);
       const { id } = JSON.parse(readFileSync(join(home, 'host.json'), 'utf8'));
       const device = `d.devices().find(x => x.id === ${lit(id)})`;
       host = start(hostExe, ['net', '--dev'], env);

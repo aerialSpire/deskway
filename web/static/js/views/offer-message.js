@@ -34,6 +34,7 @@ export function offerMessage({ reason, by, same, controller, established, cause,
       return { action: 'reconnect', title: t('session.failedTitle'), text: endedText('session.failedText') };
     case 'offline':
       return { action: 'reconnect', title: t('session.offlineTitle'), text: t(view === 'terminal' ? 'terminal.offline' : view === 'files' ? 'files.offline' : 'session.offlineText') };
+    case 'remote_off': return { title: t('session.endedTitle'), text: t('session.remoteOff') };
     case 'ended':
       // A server bye after establishment means the restarted computer no longer names the session.
       if (via === 'bye' && established) return { action: 'reconnect', title: t('session.restartedTitle'), text: endedText('session.restartedText') };

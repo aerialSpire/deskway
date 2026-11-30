@@ -181,6 +181,8 @@ struct Log {
     layout: Arc<Mutex<Option<u64>>>,
     /// A secure desktop has input.
     secure: Arc<Mutex<bool>>,
+    /// The pointer is over the indicator window.
+    indicator: Arc<Mutex<bool>>,
 }
 
 const P: Hand = Hand::Person;
@@ -205,7 +207,7 @@ impl Backend for Log {
     fn mouse_button(&mut self, b: u8, d: bool) {
         self.push(format!("button {b} {d}"));
     }
-    fn wheel(&mut self, _: f64, _: f64) {}
+    fn wheel(&mut self, dx: f64, dy: f64) { self.push(format!("wheel {dx} {dy}")); }
     fn key(&mut self, k: &Key, d: bool, repeat: bool) -> bool {
         // A platform without this key.
         if k.code == "F24" {
@@ -237,6 +239,44 @@ impl Backend for Log {
     }
     fn secure_desktop(&self) -> bool {
         *self.secure.lock().unwrap()
+    }
+    fn over_indicator(&self) -> bool {
+        *self.indicator.lock().unwrap()
+    }
+}
+
+#[test]
+fn the_indicator_drops_remote_buttons_and_wheels_for_either_hand() {
+    for hand in [P, A] {
+        let log = Log::default();
+        let (mut injector, _, _) = injector(&log);
+        for over in [true, false] {
+            *log.indicator.lock().unwrap() = over;
+            injector.apply(hand, Command::Button(0, true), none);
+            injector.apply(hand, Command::Button(0, false), none);
+            injector.apply(hand, Command::Wheel(0.0, 1.0), none);
+            injector.apply(hand, Command::Move(0.25, 0.5, 1), none);
+            let want: &[_] = if over { &["move 0.25 0.5"] }
+                else { &["button 0 true", "button 0 false", "wheel 0 1", "move 0.25 0.5"] };
+            assert_eq!(log.take(), want, "{hand:?}, over={over}");
+        }
+        *log.indicator.lock().unwrap() = true;
+        injector.apply(hand, Command::Button(0, true), none);
+        *log.indicator.lock().unwrap() = false;
+        injector.apply(hand, Command::Button(0, false), none);
+        assert!(log.take().is_empty(), "the matching up is dropped outside the strip too");
+
+        injector.apply(hand, Command::Button(0, true), none);
+        *log.indicator.lock().unwrap() = true;
+        injector.apply(hand, Command::Button(0, false), none);
+        assert_eq!(log.take(), ["button 0 true", "button 0 false"], "a drag gets its release over the strip");
+
+        injector.apply(hand, Command::Button(0, true), none);
+        injector.release(hand);
+        *log.indicator.lock().unwrap() = false;
+        injector.apply(hand, Command::Button(0, true), none);
+        injector.apply(hand, Command::Button(0, false), none);
+        assert_eq!(log.take(), ["button 0 true", "button 0 false"], "releasing the hand clears dropped buttons");
     }
 }
 
