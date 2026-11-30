@@ -89,6 +89,8 @@ pub(crate) fn page_builder<'a>(ctx: &'a mut WebContext, scheme: &str, html: &'st
 pub enum UiEvent {
     /// The host's status; None while it cannot be reached (the Windows network service).
     Status(Option<Status>),
+    /// An enrollment has succeeded and is waiting for the person's confirmation.
+    ConfirmRemote(RemoteConfirmation),
     /// A message from the indicator or transfer notice.
     Ipc(String),
     /// Panel messages belong to one instance of the page.
@@ -121,6 +123,12 @@ pub enum PageMessage {
     Close,
     Minimize,
     Disconnect,
+    /// The strip's confirmed request to turn off remote access.
+    DisableRemote,
+    /// Opens the panel's remote access confirmation for the current account.
+    AllowRemote,
+    /// The person's answer to the panel's confirmation.
+    RemoteAnswer { allow: bool },
     OpenTerminal,
     /// Stop AI control here (the indicator's and the panel's Stop AI control).
     StopAi,
@@ -153,6 +161,7 @@ impl PageMessage {
     fn request(&self) -> Option<PanelRequest> {
         Some(match self {
             PageMessage::Disconnect => PanelRequest::Disconnect,
+            PageMessage::DisableRemote => PanelRequest::DisableRemoteAccess,
             PageMessage::StopAi => PanelRequest::StopAi,
             PageMessage::Lock { on } => PanelRequest::AutoLock(*on),
             PageMessage::Autostart { on } => PanelRequest::AutoStart(*on),
@@ -169,6 +178,21 @@ impl PageMessage {
     }
 }
 
+/// The account shown in the dialog, and where the enrollment answer goes, if any.
+pub struct RemoteConfirmation {
+    account: String,
+    server: String,
+    enrollment: Option<std::sync::mpsc::Sender<bool>>,
+}
+
+/// Asks the person before settling an enrollment. Dismissing the panel means Not now.
+fn confirm_remote(proxy: &EventLoopProxy<UiEvent>, cfg: &crate::config::Config) -> bool {
+    let (reply, answer) = std::sync::mpsc::channel();
+    let account = cfg.account.as_ref().map(|a| a.user.clone()).unwrap_or_default();
+    let confirmation = RemoteConfirmation { account, server: cfg.server.clone(), enrollment: Some(reply) };
+    proxy.send_event(UiEvent::ConfirmRemote(confirmation)).is_ok() && answer.recv().unwrap_or(false)
+}
+
 /// What runs the host behind the panel.
 trait Backend {
     /// Runs or reaches the host; its status arrives as `UiEvent::Status`. True if the panel
@@ -179,6 +203,8 @@ trait Backend {
     fn extras(&self) -> Value;
     fn local(&self) -> &local::Panel;
     fn terminal(&self) -> Result<crate::session::terminal::local::Connection>;
+    /// Enables remote access after confirmation at the computer.
+    fn allow_remote_access(&mut self);
     /// A request for the host. True if the panel should be drawn again now.
     fn request(&mut self, r: PanelRequest) -> bool;
     /// A page message that is the backend's own. True if the panel should be drawn again now.
@@ -219,6 +245,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
     let s = status.unwrap_or(&none);
     let mut state = json!({
         "name": crate::shown_name(&s.name), "auto_lock": s.auto_lock,
+        "remote_access": status.map(|s| s.remote_access),
         "online": s.online, "waiting": s.waiting, "approval_code": s.approval_code, "controller": s.controller, "paired": s.paired,
         "ai_client": s.ai_client, "ai_state": s.ai_state,
         "terminal_count": s.terminals.as_ref().map(Vec::len),
@@ -319,11 +346,26 @@ struct App {
     status: Option<Status>,
     /// The language the windows show now.
     shown: i18n::Lang,
+    /// The remote access confirmation currently shown in the panel.
+    remote: Option<RemoteConfirmation>,
 }
 
 impl App {
     fn state(&self) -> Value {
-        panel_state(self.status.as_ref(), self.backend.extras())
+        let mut state = panel_state(self.status.as_ref(), self.backend.extras());
+        state["remote_confirmation"] = json!(self.remote.as_ref().map(|r| json!({ "account": r.account, "server": r.server })));
+        state
+    }
+
+    /// Answers the current confirmation, if the account on the panel is still the one asked.
+    fn remote_answer(&mut self, allow: bool) {
+        let Some(confirm) = self.remote.take() else { return };
+        if let Some(enrollment) = confirm.enrollment {
+            let _ = enrollment.send(allow);
+        } else if allow && self.status.as_ref().is_some_and(|s| !s.remote_access && s.server == confirm.server
+            && s.account.as_ref().is_some_and(|account| account.user == confirm.account)) {
+            self.backend.allow_remote_access();
+        }
     }
 }
 
@@ -546,7 +588,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let _ = p.send_event(UiEvent::Menu(e.id));
     }));
 
-    let mut app = App { backend: HostBackend::new(proxy.clone(), at_login, dev), status: None, shown: i18n::current() };
+    let mut app = App { backend: HostBackend::new(proxy.clone(), at_login, dev), status: None, shown: i18n::current(), remote: None };
     // Started with the system, the host stays in the tray until someone opens it.
     if app.backend.start() && !at_login {
         let _ = proxy.send_event(UiEvent::TrayOpen);
@@ -601,6 +643,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                 }
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, window_id, .. } if panel.window().is_some_and(|window| window.id() == window_id) => {
+                app.remote_answer(false);
                 // Closing the panel never stops the host: it keeps running in the tray.
                 panel.hide(terminal.is_some());
             }
@@ -660,6 +703,14 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                 show_controller(&app, &mut indicator, target, &mut ctx);
                 panel.render(&app);
             }
+            Event::UserEvent(UiEvent::ConfirmRemote(confirm)) => {
+                app.remote = Some(confirm);
+                panel.show(target, &mut ctx, &proxy);
+                if panel.page.is_none() {
+                    app.remote_answer(false);
+                }
+                panel.render(&app);
+            }
             Event::UserEvent(UiEvent::Backend(e)) => {
                 if app.backend.event(e) {
                     panel.render(&app);
@@ -705,7 +756,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                         }
                     }
                     PageMessage::TransferSize { w, h } => {
-                        if let Some(i) = &indicator {
+                        if let Some(i) = &mut indicator {
                             i.fit_note(w, h);
                         }
                     }
@@ -715,7 +766,22 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     PageMessage::DragRegion { rect } => {
                         if let Some(frame) = &panel.frame { frame.native.set_region(rect); }
                     }
-                    PageMessage::Close => panel.hide(terminal.is_some()),
+                    PageMessage::Close => {
+                        app.remote_answer(false);
+                        panel.hide(terminal.is_some());
+                    }
+                    PageMessage::AllowRemote if app.remote.is_none() => {
+                        if let Some(s) = app.status.as_ref().filter(|s| !s.remote_access) {
+                            if let Some(account) = &s.account {
+                                app.remote = Some(RemoteConfirmation { account: account.user.clone(), server: s.server.clone(), enrollment: None });
+                                panel.render(&app);
+                            }
+                        }
+                    }
+                    PageMessage::RemoteAnswer { allow } => {
+                        app.remote_answer(allow);
+                        panel.render(&app);
+                    }
                     PageMessage::OpenTerminal => {
                         if let Some(window) = &terminal {
                             window.focus();
@@ -890,6 +956,8 @@ mod tests {
         assert_eq!(m(r#"{"cmd":"ask","session":"s1","on":false}"#).request(), Some(PanelRequest::AnswerAsk("s1".into(), false)));
         assert_eq!(m(r#"{"cmd":"remove-device","id":"d1"}"#).request(), Some(PanelRequest::RemoveDevices(Some(vec!["d1".into()]))));
         assert_eq!(m(r#"{"cmd":"stop-ai"}"#).request(), Some(PanelRequest::StopAi));
+        assert_eq!(m(r#"{"cmd":"disable-remote"}"#).request(), Some(PanelRequest::DisableRemoteAccess));
+        assert_eq!(m(r#"{"cmd":"allow-remote"}"#).request(), None);
         assert_eq!(m(r#"{"cmd":"lock","on":true}"#).request(), Some(PanelRequest::AutoLock(true)));
         assert_eq!(m(r#"{"cmd":"drag-region","rect":null}"#), PageMessage::DragRegion { rect: None });
         assert_eq!(m(r#"{"cmd":"overlay-size","w":200,"h":28}"#).request(), None);

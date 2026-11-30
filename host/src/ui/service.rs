@@ -190,13 +190,17 @@ impl Service {
         let (proxy, kept, dev) = (self.proxy.clone(), self.kept.clone(), self.dev);
         std::thread::spawn(move || {
             let done = (|| -> Result<(), String> {
-                let cfg = crate::enroll_with(&server, &user, &password, "", kept.as_ref()).map_err(|e| e.to_string())?;
+                let mut cfg = crate::enroll_with(&server, &user, &password, "", kept.as_ref()).map_err(|e| e.to_string())?;
+                let allow = super::confirm_remote(&proxy, &cfg);
                 let mine = crate::config::dir().map_err(|e| e.to_string())?;
                 if dev {
+                    cfg.remote_access = allow;
                     return Config::settle(cfg).map(drop).map_err(|e| format!("{e:#}"));
                 }
                 cfg.save().map_err(|e| e.to_string())?;
-                let ok = install::elevate(&format!("sign-in --from \"{}\"", mine.display())).map(|code| code == 0).unwrap_or(false);
+                let from = install::quote_arg(&mine.to_string_lossy());
+                let access = if allow { "on" } else { "off" };
+                let ok = install::elevate(&format!("sign-in --from {from} --remote-access {access}")).map(|code| code == 0).unwrap_or(false);
                 // A computer given back has no new token: there is nothing to withdraw.
                 if !ok && !cfg.token.is_empty() {
                     let _ = crate::withdraw(&cfg);
@@ -213,6 +217,20 @@ impl Service {
 impl Backend for Service {
     fn terminal(&self) -> anyhow::Result<crate::session::terminal::local::Connection> {
         UiClient::terminal(self.dev)
+    }
+
+    fn allow_remote_access(&mut self) {
+        if !self.busy {
+            self.error.clear();
+            if self.dev {
+                if let Err(error) = Config::update(|cfg| cfg.remote_access = true) {
+                    self.error = format!("{error:#}");
+                }
+            } else {
+                self.busy = true;
+                self.admin("remote-access", "remote-access on");
+            }
+        }
     }
 
     /// Keeps a connection to the network service and reports its status.
@@ -331,7 +349,7 @@ impl Backend for Service {
                 if (what, ok) == ("start", false) {
                     self.starting = false;
                 }
-                if what == "sign-out" {
+                if matches!(what, "sign-out" | "remote-access") {
                     self.busy = false;
                     if !ok {
                         self.error = t("err.not_done");

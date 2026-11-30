@@ -48,6 +48,7 @@ const grow = () => h('div', { class: 'grow' });
 const page = (s) => {
   if (s.page === 'welcome') {
     return [picture('logo'), h('h1', null, t('setup.title_install')), h('p', null, t('setup.welcome_body')),
+      h('p', null, t('setup.scam_warning')),
       s.enrolled ? h('div', { class: 'info' }, t('setup.this_computer'), h('b', null, s.name), h('br'), t('setup.server'), s.server) : null,
       h('div', { class: 'error', id: 'err', role: 'alert' }, s.error), grow(),
       actions(btn('go', t('setup.install'), true)), h('div', { class: 'note' }, t('setup.install_note'))];

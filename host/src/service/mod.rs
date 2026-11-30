@@ -173,7 +173,8 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
         agent.keep(session, || launch_agent(&exe, session, &job));
         worker.keep(session, || launch_worker(&exe, session, &job, worker::Kind::User));
         // The switch is the network service's to take; it keeps it beside the trusted devices.
-        if crate::auth::admin_allowed(&machine_dir()) {
+        let machine = machine_dir();
+        if crate::auth::admin_allowed(&machine) && crate::config::Config::load_from(&machine).is_ok_and(|cfg| cfg.remote_access) {
             admin.keep(session, || launch_worker(&exe, session, &job, worker::Kind::Admin));
         } else {
             admin.stop();

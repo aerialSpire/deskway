@@ -14,9 +14,9 @@ fn read_pid(file: impl Read) -> io::Result<libc::pid_t> {
         .ok_or_else(|| io::ErrorKind::InvalidData.into())
 }
 
-/// Ask the host that holds the lock on `file` to stop AI control.
-pub(super) fn signal_stop(file: &File) -> io::Result<()> {
-    if unsafe { libc::kill(read_pid(file)?, libc::SIGUSR1) } != 0 {
+/// Signals the host that holds the lock on `file`.
+pub(super) fn signal_host(file: &File, signal: libc::c_int) -> io::Result<()> {
+    if unsafe { libc::kill(read_pid(file)?, signal) } != 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(())

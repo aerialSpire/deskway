@@ -34,6 +34,8 @@ Deskway is open-source, self-hosted remote access with built-in MCP. You and you
    For access on your local network, choose **Run local service** in Deskway Host on Windows or macOS. [Local mode](docs/self-hosting.md#local-mode)
 
 2. **Install Deskway Host** on each computer you want to use. Download the package from [Releases](https://github.com/aerialSpire/deskway/releases) and approve the computer after signing it in. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
+
+   If someone gives you an account and asks you to install Deskway, especially for a refund or to unfreeze an account, don't install it. It is likely a scam. [How to report](SECURITY.md#reporting-abuse)
 3. **Connect.** Open your server address in a browser and sign in, or connect an AI client through MCP. [Browser access](docs/overview.md#remote-control) · [Local AI client](docs/ai-clients.md#connect-an-ai-client-with-a-local-install) · [Remote AI app](docs/ai-clients.md#connect-a-remote-application)
 
 ## Documentation

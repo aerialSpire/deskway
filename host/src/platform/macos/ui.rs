@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::ptr::{self, NonNull};
 use std::rc::Rc;
+use std::sync::Mutex;
 
 use anyhow::{bail, Context, Result};
 use block2::RcBlock;
@@ -14,7 +15,8 @@ use objc2_app_kit::{
     NSBackingStoreType, NSColor, NSEvent, NSEventMask, NSScreen, NSStatusWindowLevel, NSWindow,
     NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
 };
-use objc2_core_graphics::CGPreflightScreenCaptureAccess;
+use objc2_core_foundation::{CGPoint, CGRect};
+use objc2_core_graphics::{CGDisplayBounds, CGMainDisplayID, CGPreflightScreenCaptureAccess};
 use objc2_foundation::{
     NSBundle, NSNotification, NSNotificationCenter, NSNumber, NSPoint, NSRect, NSSize, NSString, NSURL,
 };
@@ -259,12 +261,35 @@ pub fn indicator_builder(builder: WindowBuilder) -> WindowBuilder {
     builder.with_focusable(false)
 }
 
-pub fn prepare_indicator(window: &Window) {
+pub fn prepare_indicator(window: &Window, _: bool) -> Result<()> {
     let window = native(window);
     window.setCollectionBehavior(OVERLAY_BEHAVIOR);
     window.setHidesOnDeactivate(false);
     window.setExcludedFromWindowsMenu(true);
     window.setLevel(NSStatusWindowLevel + 1);
+    Ok(())
+}
+
+/// The visible strip's frame in Quartz coordinates.
+static INDICATOR_FRAME: Mutex<Option<CGRect>> = Mutex::new(None);
+
+/// Records the strip's frame on the main thread whenever it is shown, placed or hidden.
+pub fn set_indicator_frame(window: Option<&Window>) {
+    let frame = window.map(native).filter(|window| window.isVisible()).map(|window| {
+        let mut frame = window.frame();
+        // Quartz starts at the top of the main display, AppKit at its bottom.
+        frame.origin.y = CGDisplayBounds(CGMainDisplayID()).size.height - frame.origin.y - frame.size.height;
+        frame
+    });
+    *INDICATOR_FRAME.lock().unwrap() = frame;
+}
+
+/// Checks the last frame without accessing AppKit from the input thread.
+pub(super) fn over_indicator(point: CGPoint) -> bool {
+    INDICATOR_FRAME.lock().unwrap().is_some_and(|frame| {
+        point.x >= frame.origin.x && point.x < frame.origin.x + frame.size.width
+            && point.y >= frame.origin.y && point.y < frame.origin.y + frame.size.height
+    })
 }
 
 fn screen_for(mtm: MainThreadMarker, id: Option<u32>) -> Option<Retained<NSScreen>> {

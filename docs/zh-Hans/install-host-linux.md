@@ -49,6 +49,8 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host enroll \
 
 注册程序保存电脑的登录信息后退出。注册程序和主机服务使用同一个状态目录，即主机用户的 `$XDG_STATE_HOME/deskway` 或 `~/.local/state/deskway`。示例使用默认的主目录路径。如果设置 `XDG_STATE_HOME`，注册、服务以及本机命令都要使用同一个绝对路径。
 
+输入密码后，核对账号和服务器，输入 `y` 以允许远程连接。无人值守注册时，可传入 `--allow-remote` 以开启远程访问。没有终端且未传入此参数时，远程访问保持关闭。以后可在主机电脑上运行 `sudo -H -u deskway-host /usr/local/bin/deskway-host remote-access on` 开启。
+
 <a name="3-start-and-approve"></a>
 
 ## 3. 启动并批准

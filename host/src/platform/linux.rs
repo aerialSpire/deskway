@@ -72,7 +72,7 @@ fn stop() -> Result<bool> {
     }
     // The running host is asked whatever the saved state says: its memory is what counts.
     let before = saved_ai_state(&dir);
-    lock::signal_stop(&file)?;
+    lock::signal_host(&file, libc::SIGUSR1)?;
     let was_on = matches!(before?, AiState::On { .. });
     let deadline = Instant::now() + Duration::from_secs(2);
     while was_on && matches!(saved_ai_state(&dir)?, AiState::On { .. }) {
@@ -84,16 +84,30 @@ fn stop() -> Result<bool> {
     Ok(was_on)
 }
 
+/// Saves the switch and asks a running host to reload it.
+pub fn remote_access(on: bool) -> Result<()> {
+    let dir = config::dir()?;
+    Config::update_in(&dir, |c| c.remote_access = on)?;
+    let file = open_host_lock(&dir, true)?;
+    match try_lock_host(&file) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => lock::signal_host(&file, libc::SIGHUP).map_err(Into::into),
+        Err(e) => Err(e.into()),
+    }
+}
+
 pub fn run() -> Result<()> {
     let (control, requests) = signal::control_channel();
     // Whoever finds this process through the lock file may signal it at once.
-    receive_signals(control.clone())?;
+    let signals = block_signals()?;
     let mut lock = lock()?;
     lock::record_pid(&mut lock)?;
     let cfg = Config::load()?;
     crate::workspace::sweep_home(&|| true);
-    let (settings, awake) = Settings::start(config::dir()?, &cfg, None, control);
+    let (settings, awake) = Settings::start(config::dir()?, &cfg, None, control.clone());
     awake?;
+    let settings = Arc::new(settings);
+    receive_signals(signals, control, settings.clone())?;
     let waiting = Cell::new(false);
     signal::run(signal::Params {
         cfg, view_only: false, desktop: None, browser: Some(crate::workspace::local_browser(Arc::new(programs::open_pty), Arc::new(|| super::WorkspaceState::READY))),
@@ -102,7 +116,7 @@ pub fn run() -> Result<()> {
                 let _ = writeln!(io::stdout(), "{}", tf("cli.approve_computer", &[("server", status.server), ("code", code)]));
             }
         }),
-        settings: Arc::new(settings), workspace: Some(Arc::new(Local::default())), admin: None,
+        settings, workspace: Some(Arc::new(Local::default())), admin: None,
     }, requests);
     Ok(())
 }
@@ -115,18 +129,24 @@ fn host_signals() -> libc::sigset_t {
         libc::sigaddset(signals.as_mut_ptr(), libc::SIGINT);
         libc::sigaddset(signals.as_mut_ptr(), libc::SIGTERM);
         libc::sigaddset(signals.as_mut_ptr(), libc::SIGUSR1);
+        libc::sigaddset(signals.as_mut_ptr(), libc::SIGHUP);
         signals.assume_init()
     }
 }
 
-/// Block these signals before starting any host threads, then receive them synchronously.
-fn receive_signals(control: Wake<Control>) -> io::Result<()> {
+/// Blocks the host signals before starting any threads. They inherit this mask.
+fn block_signals() -> io::Result<libc::sigset_t> {
     let signals = host_signals();
     // Spawned threads inherit this mask. The wait below is the only consumer of these signals.
     let error = unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &signals, std::ptr::null_mut()) };
     if error != 0 {
         return Err(io::Error::from_raw_os_error(error));
     }
+    Ok(signals)
+}
+
+/// Receives the host's blocked signals synchronously.
+fn receive_signals(signals: libc::sigset_t, control: Wake<Control>, settings: Arc<Settings>) -> io::Result<()> {
     std::thread::Builder::new().name("signals".into()).spawn(move || {
         let mut received = 0;
         loop {
@@ -135,8 +155,14 @@ fn receive_signals(control: Wake<Control>) -> io::Result<()> {
                 eprintln!("signal wait: {}", io::Error::from_raw_os_error(error));
                 break;
             }
-            if received != libc::SIGUSR1 || control.send(Control::StopAi).is_err() {
-                break;
+            match received {
+                libc::SIGUSR1 if control.send(Control::StopAi).is_ok() => {}
+                libc::SIGHUP => {
+                    if let Err(e) = settings.apply_saved() {
+                        eprintln!("{e:#}");
+                    }
+                }
+                _ => break,
             }
         }
         let _ = control.send(Control::Quit);
