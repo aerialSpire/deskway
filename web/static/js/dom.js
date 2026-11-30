@@ -25,6 +25,15 @@ export const svg = (markup) => {
 
 export const copyableCode = (text) => h('code', { class: 'copyable-code' }, text);
 
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const ICONS = {
   // The way back, drawn in the title's own type: sized by the title (style.css .title-back).
   titleBack: '<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 1.5 2 10l8 8.5"/></svg>',

@@ -1,0 +1,83 @@
+# Deskway development
+
+Read [Architecture](architecture.md) before changing code. See the [contribution guide](../CONTRIBUTING.md) for pull request requirements.
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `cmd/deskway-server`, `internal/` | Go server for accounts, device approval, WebSocket signaling and the TURN relay. It also serves the web client |
+| `web/static` | Web client (plain JavaScript), embedded into the server at build time |
+| `host/` | Deskway Host (Rust) for Windows, macOS and Linux |
+| `cli/` | `deskway`, the command-line program that connects AI clients over MCP (Rust) |
+| `crates/` | Wire types and the WebRTC peer, shared by the Rust Host and `deskway` |
+| `proto/` | Protocol definition, tool list and test vectors that every side is tested against |
+| `tests/` | Browser unit, contract and end-to-end tests |
+| `deploy/systemd` | systemd unit templates for the server and Linux host |
+| `scripts/` | Build scripts for the macOS app and the AI client programs, and a local trial script |
+
+## Build from source
+
+Install Go 1.26 or later and stable Rust. The browser tests require Node.js 22 or later.
+
+```sh
+# Server (any OS supported by Go, with the web client embedded)
+go build -o bin/deskway-server ./cmd/deskway-server
+
+# Host and the deskway CLI (Windows, macOS and Linux)
+cargo build --locked --release -p deskway-host -p deskway
+
+# macOS app bundle and DMG (on an Apple silicon Mac)
+./scripts/build-mac-host.sh --universal-dmg
+```
+
+On Linux, install the system OpenSSL development libraries before building the Host or CLI.
+On an Apple silicon Mac, run `scripts/build-mac-host.sh --install` to build and install the app locally.
+See the Host guides for [Windows](install-host-windows.md), [macOS](install-host-macos.md), and [Linux](install-host-linux.md) for platform-specific steps.
+
+Run the local tests with these commands.
+
+```sh
+go test ./internal/...
+cargo test --workspace --locked
+node --test tests/unit/*.test.mjs tests/contract/*.test.mjs
+```
+
+The [Tests workflow](../.github/workflows/test.yml) runs on every pull request. It runs the Go and browser tests on Linux, runs Rust tests on Windows, macOS and Linux, and checks the Intel macOS Host and CLI builds.
+The [end-to-end tests](../tests/e2e/run.mjs) drive a real browser against a running server and host.
+To try the whole system on one Windows computer, run [`scripts/try-local.ps1`](../scripts/try-local.ps1).
+
+## Releases
+
+Releases are published by the **Release** workflow. It is started by hand from
+**Actions → Release → Run workflow** with a tag such as `v0.1.3` or `v0.1.3-rc1`. The tag sets
+the release version. The workflow stamps the Rust workspace and lockfile with the tag minus
+the leading `v`. Rust source builds use the base version in `[workspace.package]` in `Cargo.toml`.
+`scripts/set-version.sh vX.Y.Z` stamps a checkout the same way. Use a separate checkout for it.
+For a test build, enable **Mark the GitHub Release as a prerelease**.
+
+The Mac bundle and the Windows version resource take only numbers, so they use
+`MAJOR.MINOR.PATCH`. A prerelease such as `0.1.3-rc1` appears there as `0.1.3`. The Windows
+file and product version strings keep the full version.
+
+Each release contains the following files.
+
+| File | What it is |
+|---|---|
+| `install-server.sh` | Server installer for Debian and Ubuntu with systemd |
+| `deskway-server-linux-amd64.tar.gz`, `deskway-server-linux-arm64.tar.gz` | The server for Linux on x86-64 and ARM64, with the license and the systemd unit template |
+| `DeskwayHost-Setup-windows-x64.exe` | Deskway Host installer for Windows (x64) |
+| `DeskwayHost-macos-universal.dmg` | Deskway Host for macOS (Apple silicon and Intel) |
+| `deskway-host-linux-amd64.tar.gz`, `deskway-host-linux-arm64.tar.gz` | Deskway Host for Linux on x86-64 and ARM64, with the license and the systemd unit template |
+| `deskway-windows-x64.exe` | AI client program for Windows |
+| `deskway-macos-arm64`, `deskway-macos-x64` | AI client programs for macOS |
+| `deskway-linux-x64`, `deskway-linux-arm64` | AI client programs for Linux |
+| `THIRD-PARTY-NOTICES.txt`, `deskway-source-<tag>.tar.gz` | [License notices and corresponding source](release-licenses.md) for the release |
+| `SHA256SUMS` | SHA-256 checksums of the files above |
+
+The same server is published as a container image, `ghcr.io/aerialspire/deskway-server`, for
+`linux/amd64` and `linux/arm64`, tagged with the version (for example `0.1.0`) and, for
+releases that are not prereleases, `latest`.
+
+The AI client files have the exact names the server expects, so a self-hosted server can use
+them unchanged ([Self-hosting, step 5](self-hosting.md#5-ai-client-programs-automatic-for-releases)).

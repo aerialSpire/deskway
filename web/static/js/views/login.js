@@ -77,11 +77,12 @@ export function showLogin() {
   },
   // Opened from the Home Screen: signed in apart from Safari, and a new device.
   separateHomeScreenApp() ? h('div', { class: 'note-box', role: 'note' }, h('div', {}, h('b', {}, t('login.homeAppTitle')), t('login.homeAppText'))) : null,
+  mcpSignInNotice(),
   h('div', { class: 'fields' },
     h('label', {}, t('login.user'), user),
     h('label', {}, t('login.password'), pass)),
   error,
-  submit, mcpSignInNotice());
+  submit);
   // A new language redraws the page, keeping the account name already typed.
   const redraw = () => {
     const typed = user.value;
