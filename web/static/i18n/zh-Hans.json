@@ -162,6 +162,7 @@
   "computer.removeText": "它会从你所有设备的电脑列表里消失，也不能再被远程控制。电脑上的 Deskway 不会被卸载；以后想再用，在那台电脑上重新登录即可。",
   "computer.renameTitle": "重命名这台电脑",
   "computer.nameLabel": "电脑名称",
+  "menu.licenses": "源码与许可证",
   "menu.signOut": "退出登录",
   "devices.title": "我的设备",
   "devices.loadFailed": "无法加载设备列表，请检查网络后重试。",

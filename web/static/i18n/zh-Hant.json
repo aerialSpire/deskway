@@ -162,6 +162,7 @@
   "computer.removeText": "它會從你所有裝置的電腦清單裡消失，也不能再被遠端控制。電腦上的 Deskway 不會被解除安裝；以後想再用，在那台電腦上重新登入即可。",
   "computer.renameTitle": "重新命名這台電腦",
   "computer.nameLabel": "電腦名稱",
+  "menu.licenses": "原始碼與授權條款",
   "menu.signOut": "登出",
   "devices.title": "我的裝置",
   "devices.loadFailed": "無法載入裝置清單，請檢查網路後重試。",

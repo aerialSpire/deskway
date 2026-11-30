@@ -32,6 +32,7 @@
 ## 開發（英文）
 
 - [開發指南](../development.md)
+- [發行原始碼與授權條款](../release-licenses.md)
 - [架構](../architecture.md)
 - [協定](../protocol.md)
 - [介面設計](../design.md)

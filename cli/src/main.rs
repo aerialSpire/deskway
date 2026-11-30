@@ -8,6 +8,7 @@
 //!   deskway call COMPUTER TOOL [JSON] one tool call, as an AI client would make it
 //!   deskway proxy                     the shared local proxy (started by `mcp` itself)
 //!   deskway update                    replaces this program with the server's now (deskway mcp does it by itself)
+//!   deskway licenses                  third-party notices and corresponding source
 
 mod account;
 mod copy;
@@ -88,6 +89,14 @@ fn main() {
         Some("gateway") => gateway::run(&args[1..]),
         Some("proxy") => proxy::run(),
         Some("update") => update::run(),
+        Some("licenses") => {
+            use std::io::{self, Write};
+            let notices = include_bytes!("../../web/static/legal/THIRD-PARTY-NOTICES.txt");
+            match io::stdout().lock().write_all(notices) {
+                Err(err) if err.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+                result => result.map_err(Into::into),
+            }
+        }
         Some("computers") => through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "computers", "arguments": {} } })),
         Some("call") if args.len() >= 3 => call(&args),
         _ => {
