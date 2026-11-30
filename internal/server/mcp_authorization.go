@@ -243,7 +243,8 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 		status, code = http.StatusConflict, "busy"
 	}
 	if code != "" {
-		if err == nil && a != nil && (a.Browser == "" || a.Browser == browser) {
+		// A busy request is being answered elsewhere: its progress is not this request's to change.
+		if err == nil && a != nil && code != "busy" && (a.Browser == "" || a.Browser == browser) {
 			m.approvalProgress(user, a, "failed", code, "", now)
 		}
 		m.mu.Unlock()

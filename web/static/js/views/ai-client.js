@@ -186,7 +186,8 @@ export function renderAiClient() {
   if (!state.me || !remote) return;
   clearInterval(timer);
   const pending = pendingRequest();
-  if (page.mode === null && pending) page.mode = 'local';
+  // A local AI client waiting for its digits can be answered only in the local steps.
+  if (pending) page.mode = 'local';
   const local = page.mode === 'local';
   const online = page.mode === 'remote';
   const canCopy = !!page.files?.length;

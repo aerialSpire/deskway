@@ -69,8 +69,9 @@ export function openAiRemote(me, onRecent) {
       drawProgress();
     } finally {
       pending = false;
-      if (!closed && state.view === 'aiclient' && active && !document.hidden && remotePending(progress?.stage)) {
-        timer = setTimeout(refresh, 3000);
+      // Quickly while an attempt is under way, slowly otherwise: approval may happen elsewhere.
+      if (!closed && state.view === 'aiclient' && active && !document.hidden) {
+        timer = setTimeout(refresh, remotePending(progress?.stage) ? 3000 : 10000);
       }
     }
   }
@@ -99,7 +100,7 @@ export function openAiRemote(me, onRecent) {
   function drawProgress() {
     if (!target) return;
     const p = progress;
-    target.replaceChildren(
+    target.replaceChildren(...[
       p ? h('dl', {},
         h('dt', {}, t('mcp.name')), h('dd', {}, h('bdi', {}, p.name)),
         h('dt', {}, t('mcp.redirect')), h('dd', {}, h('bdi', {}, p.callback)),
@@ -108,7 +109,7 @@ export function openAiRemote(me, onRecent) {
       p?.error ? h('p', { class: 'hint' }, `${p.error} · ${t(mcpErrorKey(p.error))}`) : null,
       p?.loopback ? h('p', { class: 'hint' }, t('remote.loopback', { host: p.callback })) : null,
       failed ? h('p', { class: 'error' }, t('remote.refreshFailed'))
-        : progress === undefined ? h('p', { class: 'hint' }, t('common.loading')) : null);
+        : progress === undefined ? h('p', { class: 'hint' }, t('common.loading')) : null].filter(Boolean));
   }
 
   function detail() {
