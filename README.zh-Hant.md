@@ -2,7 +2,7 @@
 
 <h1 align="center">Deskway</h1>
 
-<p align="center"><b>隨時隨地，使用你的每一台電腦</b></p>
+<p align="center"><b>隨時隨地，方便地使用每一台裝置</b></p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-Hans.md">简体中文</a> · <b>繁體中文</b></p>
 
@@ -12,20 +12,56 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway 是可自行架設的開放原始碼遠端存取工具，內建 MCP。你和你的 AI 助理可以使用同一批電腦工作。
+Deskway 是開源、可自行架設的 AI 原生遠端控制工具。
 
-<p align="center"><img src="docs/images/interface-zh-hant-desktop.png" width="760" alt="Deskway 網頁版的電腦清單，其中一台正由 AI 控制"></p>
+<p align="center"><img src="docs/images/overview-zh-hant.png" width="860" alt="Deskway 的電腦清單：各台電腦的即時狀態，其中一台正由 AI 控制，手機上同步顯示"></p>
+
+## 使用情境
+
+**跨平台開發測試**
+
+> 在公司開發機上完成程式實作，到 Windows 和 Mac 上完成全面測試並截圖確認，最後發布到 Linux 測試伺服器。
+
+<p align="center"><img src="docs/images/use-case-build-zh-hant.png" width="760" alt="跨平台開發測試"></p>
+
+開發機提交並打包，Windows 與 Mac 完成測試並截圖，Linux 測試伺服器完成發布。
+
+**跨電腦搬檔案**
+
+> 把我這個月的調研檔案從所有電腦桌面收集到本機。
+
+<p align="center"><img src="docs/images/use-case-files-zh-hant.png" width="760" alt="跨電腦搬檔案"></p>
+
+逐台篩選桌面上的本月檔案，彙整到本機並驗證完整性。
+
+**人機接力**
+
+> 在 Windows 上裝好新版本，完成後截圖給我。
+
+<p align="center"><img src="docs/images/use-case-handoff-zh-hant.png" width="760" alt="人機接力"></p>
+
+AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手操作。
+
+**遠端排障與維運**
+
+> 每天早上檢查測試服務叢集的異常日誌和執行狀態，產出巡檢報告。
+
+<p align="center"><img src="docs/images/use-case-operations-zh-hant.png" width="760" alt="遠端排障與維運"></p>
+
+逐台檢查服務狀態、資源占用與錯誤日誌，彙整產出巡檢報告。定時執行由 AI 用戶端提供。
+
+支援 Claude Code、Codex、ChatGPT 及其他支援 MCP 的 AI 用戶端。
 
 ## 功能特色
 
-- **AI 遠端操作**　透過 MCP 連接 AI 用戶端。你和 AI 可以透過各自的工作階段同時使用同一台電腦。
+- **AI 遠端操作**　透過 MCP 連接 AI 用戶端，人與 AI 可同時使用同一台電腦。
 - **遠端辦公**　用手機、平板或電腦的瀏覽器開啟遠端桌面、終端機或檔案。
 - **跨平台遠端控制**　Windows 和 macOS 支援完整的遠端桌面。Linux 支援終端機、檔案和 AI 操作。電腦在線上時，即使無人值守，已核准的裝置也能連線。
-- **自行架設與權限控管**　你自己的伺服器提供帳號、網頁版與中繼。你可以核准裝置，逐台開啟 AI 控制權限，並查看各台電腦的 AI 操作紀錄。
+- **自行架設與權限控管**　帳號、網頁版與中繼在自行架設的伺服器上執行。裝置接入需核准，AI 按電腦逐台授權，AI 操作留有紀錄。
 
 ## 快速開始
 
-1. **架設服務。** 若要開放外網連線，請將網域指向採用 systemd 的 Debian 或 Ubuntu 伺服器的公開 IPv4 位址，開放所需連接埠，並在執行前將下列指令的網域換成自己的網域。[公開網路架設](docs/zh-Hant/self-hosting.md#quick-install)
+1. **架設服務。** 若要開放外網連線，請將網域指向採用 systemd 的 Debian 或 Ubuntu 伺服器的公開 IPv4 位址，開放所需連接埠，並將下列指令中的網域替換為實際網域後執行。[公開網路架設](docs/zh-Hant/self-hosting.md#quick-install)
 
    ```sh
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
@@ -35,7 +71,7 @@ Deskway 是可自行架設的開放原始碼遠端存取工具，內建 MCP。�
 
 2. **安裝 Deskway Host。** 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載，安裝到每台要使用的電腦。讓電腦登入後，在已登入並獲核准的瀏覽器中核准這台電腦。[Windows](docs/zh-Hant/install-host-windows.md) · [macOS](docs/zh-Hant/install-host-macos.md) · [Linux](docs/zh-Hant/install-host-linux.md)
 
-   如果有人提供帳號並要求你安裝 Deskway，尤其是以退款、解除帳戶凍結為由，請勿安裝，小心詐騙。[如何通報](SECURITY.md#reporting-abuse)
+   如有他人提供帳號並要求安裝 Deskway，尤其以退款、解凍帳戶等為由，請勿安裝，謹防詐騙。[如何檢舉](SECURITY.md#reporting-abuse)
 3. **連線。** 用瀏覽器開啟伺服器位址並登入，或透過 MCP 連接 AI 用戶端。[瀏覽器存取](docs/zh-Hant/overview.md#remote-control) · [本機安裝 AI 用戶端](docs/zh-Hant/ai-clients.md#connect-an-ai-client-with-a-local-install) · [連接遠端 AI 應用程式](docs/zh-Hant/ai-clients.md#connect-a-remote-application)
 
 ## 文件
@@ -57,14 +93,20 @@ Deskway 是可自行架設的開放原始碼遠端存取工具，內建 MCP。�
 
 ## 產品比較
 
-Deskway 內建 MCP，網頁版由你自己的伺服器提供。RustDesk 支援自行架設訊號與中繼服務，Chrome 遠端桌面則使用 Google 的服務。[完整比較](docs/zh-Hant/comparison.md)
+Deskway 內建 MCP，網頁版由自行架設的伺服器提供。RustDesk 支援自行架設訊號與中繼服務，Chrome 遠端桌面則使用 Google 的服務。[完整比較](docs/zh-Hant/comparison.md)
 
 ## 參與貢獻與安全
 
 參與專案請閱讀[貢獻指南](CONTRIBUTING.md)。建置、測試和發布流程見[開發指南](docs/development.md)。請依[安全政策](SECURITY.md)私下回報漏洞。
 
+專案討論見 [GitHub Discussions](https://github.com/aerialSpire/deskway/discussions)。
+
 ## 授權條款
 
-Deskway 採用 [GNU Affero 通用公共授權條款 v3.0](LICENSE)（AGPL-3.0）。如果你透過網路提供修改版給其他人使用，就必須向這些使用者提供其原始碼。
+Deskway 採用 [GNU Affero 通用公共授權條款 v3.0](LICENSE)（AGPL-3.0）。透過網路提供修改版給其他人使用時，必須向這些使用者提供其原始碼。
 
 各發行管道的授權聲明與對應原始碼請見[發行原始碼與授權條款](docs/release-licenses.md)。
+
+### WebView2 Loader 附加授權
+
+依據 GNU Affero 通用公共授權條款第 3 版第 7 條授予的附加授權，可將 Deskway 與 Microsoft 官方 WebView2 SDK 中未經修改的 Microsoft WebView2 Loader 連結，並可在不將該載入器的原始碼納入對應原始碼的情況下散布所得的著作。AGPL 的原始碼要求仍適用於受該授權條款約束的其餘部分。該載入器仍受其自身授權條款約束。
