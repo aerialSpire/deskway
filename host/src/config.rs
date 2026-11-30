@@ -13,6 +13,9 @@ pub struct Config {
     pub id: String,
     pub token: String,
     pub name: String,
+    /// When off, the Host takes no connection. Only someone at this computer turns it on.
+    #[serde(default = "remote_access_default")]
+    pub remote_access: bool,
     /// Locks the computer when a remote session ends.
     #[serde(default)]
     pub auto_lock: bool,
@@ -36,6 +39,11 @@ pub struct Config {
     #[cfg(target_os = "macos")]
     #[serde(default)]
     pub login_item_setup_pending: bool,
+}
+
+/// Configs saved before the switch was introduced keep their remote access.
+fn remote_access_default() -> bool {
+    true
 }
 
 /// An account's sign-in name and the name others see ("" until the server has said).
@@ -297,6 +305,7 @@ impl Config {
             Some(mut k) => {
                 k.account = new.account;
                 k.server_root = new.server_root;
+                k.remote_access = new.remote_access;
                 // Signing out took the login item away; signing in sets it up again.
                 #[cfg(target_os = "macos")]
                 {
@@ -441,6 +450,7 @@ mod tests {
         std::fs::write(d.join(FILE), r#"{"server":"https://s.example","id":"H1","token":"t","name":""}"#).unwrap();
         let c = Config::load_from(&d).unwrap();
         assert!(!c.auto_lock && !c.clip_share && !c.prevent_sleep && c.lang.is_none());
+        assert!(c.remote_access);
     }
 
     #[cfg(unix)]
@@ -528,6 +538,23 @@ mod tests {
 
     fn sign_in(id: &str, token: &str, user: &str) -> Config {
         serde_json::from_value(serde_json::json!({"server": "https://s.example", "id": id, "token": token, "name": "", "account": {"user": user}})).unwrap()
+    }
+
+    #[test]
+    fn a_sign_in_uses_its_own_remote_access_answer() {
+        for allow in [false, true] {
+            let dir = temp(if allow { "remote-allow" } else { "remote-decline" });
+            let mut first = sign_in("H1", "t", "me");
+            first.remote_access = allow;
+            Config::settle_in(&dir, first).unwrap();
+            assert_eq!(Config::load_from(&dir).unwrap().remote_access, allow);
+            Config::sign_out_in(&dir).unwrap();
+            let mut back = sign_in("H1", "", "me");
+            back.remote_access = !allow;
+            let back = Config::settle_in(&dir, back).unwrap();
+            assert_eq!((back.token.as_str(), back.remote_access), ("t", !allow));
+            assert_eq!(Config::load_from(&dir).unwrap().remote_access, !allow);
+        }
     }
 
     #[test]

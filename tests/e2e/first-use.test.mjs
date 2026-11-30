@@ -158,6 +158,7 @@ export const area = {
         const home = join(dir, `host-${i}`);
         const env = { ...process.env, DESKWAY_HOME: home };
         await command(hostExe, ['enroll', '--server', url, '--user', user, '--name', computer], { ...env, DESKWAY_PASSWORD: password });
+        await command(hostExe, ['remote-access', 'on'], env);
         const { id } = JSON.parse(readFileSync(join(home, 'host.json'), 'utf8'));
         const host = start(hostExe, ['net', '--dev'], env);
         start(hostExe, ['agent', '--dev'], env);

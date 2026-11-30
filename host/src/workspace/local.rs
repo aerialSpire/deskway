@@ -25,6 +25,7 @@ impl Workspace for Local {
             Op::ProcRead { id, from, wait_ms } => self.procs.read(id, from, wait_ms),
             Op::ProcKill { id } => self.procs.kill(id),
             Op::ProcList => Ok(self.procs.list()),
+            Op::StopAll => self.procs.stop_all(),
             Op::FsList { path } => files::list(&path),
             Op::FsStat { path } => files::stat(&path),
             Op::FsRead { path, offset, length } => files::read(&path, offset, length),

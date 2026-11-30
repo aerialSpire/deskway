@@ -46,6 +46,11 @@ impl Trust {
         self.asks.iter().filter(|a| a.at.elapsed() < ASK_FOR).cloned().collect()
     }
 
+    /// Drops every pending request, returning their session ids for the refusals.
+    pub fn clear_asks(&mut self) -> Vec<String> {
+        self.asks.drain(..).map(|a| a.session).collect()
+    }
+
     /// The person's answer. Some(reply) for the browser if the request was still open.
     pub fn answer(&mut self, session: &str, allow: bool) -> Result<Option<Signal>> {
         let Some(i) = self.asks.iter().position(|a| a.session == session) else { return Ok(None) };

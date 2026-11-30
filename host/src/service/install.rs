@@ -46,6 +46,27 @@ pub fn is_elevated() -> bool {
 /// A process started by `elevate_start`, kept as an integer so it can cross threads.
 pub struct Elevated(isize);
 
+/// Quotes one Windows command-line argument, including backslashes before a quote.
+pub(crate) fn quote_arg(arg: &str) -> String {
+    let mut quoted = String::from("\"");
+    let mut slashes = 0;
+    for ch in arg.chars() {
+        if ch == '\\' {
+            slashes += 1;
+            continue;
+        }
+        if ch == '"' {
+            slashes = slashes * 2 + 1;
+        }
+        quoted.extend(std::iter::repeat_n('\\', slashes));
+        quoted.push(ch);
+        slashes = 0;
+    }
+    quoted.extend(std::iter::repeat_n('\\', slashes * 2));
+    quoted.push('"');
+    quoted
+}
+
 /// The elevated copy answers in the same language as the window that asked.
 fn elevated_args(args: &str) -> HSTRING {
     HSTRING::from(format!("{args} --lang {}", crate::i18n::current().code()))
@@ -754,11 +775,12 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
 /// own folder (`from`): it is settled in the service's folder, which the service is waiting on
 /// (`Config::settle_in`: the computer signed out there comes back, or a new one starts clean).
 /// Administrator.
-pub fn sign_in(from: &Path) -> Result<()> {
+pub fn sign_in(from: &Path, remote_access: bool) -> Result<()> {
     if !is_elevated() {
         bail!(t("err.need_admin"));
     }
-    let new = crate::config::Config::load_from(from).context("read the sign-in")?;
+    let mut new = crate::config::Config::load_from(from).context("read the sign-in")?;
+    new.remote_access = remote_access;
     new.connection().context("verify the sign-in's server root")?;
     crate::config::Config::settle_in(&crate::service::machine_dir(), new).map(drop)
 }

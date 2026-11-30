@@ -346,6 +346,10 @@ impl Backend for MacInput {
         self.display_id = super::displays::cg_id(&display.id);
     }
 
+    fn over_indicator(&self) -> bool {
+        super::ui::over_indicator(self.position)
+    }
+
     fn mouse_button(&mut self, button: u8, down: bool) {
         let index = usize::from(button);
         let Some(button) = BUTTONS.get(index) else {

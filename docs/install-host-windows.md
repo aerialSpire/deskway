@@ -42,10 +42,17 @@ The Deskway Host panel opens when installation finishes. To open it later, choos
 
 1. Under **Sign in this computer**, enter the **Server address**, the **Account** and the
    **Password**, then click **Sign in**.
-2. The panel shows **Waiting for approval on a signed-in device** with a six-digit code. Your
+2. Check the account and server shown in the confirmation. Choose **Allow** only for your own
+   account, or **Not now** to sign in with remote access off. Windows then asks for administrator
+   approval. To enable access later, choose **Allow remote connections** in the panel.
+3. The panel shows **Waiting for approval on a signed-in device** with a six-digit code. Your
    approved browser shows the request "A new computer wants to join" with the computer's name,
    address and code. Approve it there, or on the **My devices** page, only if the codes match.
-3. The panel shows **Online**. The computer now appears in the browser's list of computers.
+4. The panel shows **Online**. The computer now appears in the browser's list of computers.
+
+When the on-screen strip shows remote control, hover over it or click its warning icon. Choose
+**Disable remote access**, then **Confirm**, to end remote sessions, close Deskway terminals and
+stop programs started by AI clients.
 
 For a [local server](self-hosting.md#local-mode), choose it under **Found on this network**
 to fill **Server address**. A single result is selected automatically. You can also paste the
@@ -157,6 +164,8 @@ to the absolute path of the resulting `deskway-server.exe` before building the H
 To try Deskway without installing the service, run `scripts\try-local.ps1`. It builds and starts
 a server and the host on one Windows computer. On the first run, open the link it prints and
 set up the admin account, then use that account to enroll the trial host.
+In the same PowerShell session, run `.\target\release\deskway-host.exe remote-access on` to
+allow connections to the trial host.
 
 ## Troubleshooting
 

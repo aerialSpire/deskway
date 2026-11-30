@@ -37,6 +37,18 @@ impl Registry {
         Self::guarded(Arc::new(move |_, rows, cols| open(rows, cols)), Arc::new(|| WorkspaceState::READY), WorkspaceState::READY, false, updates)
     }
 
+    /// A registry holding a browser terminal and one open at the computer.
+    #[cfg(test)]
+    pub(crate) fn with_test_terminals(session: &str, updates: Wake<SessionUpdate>) -> Self {
+        let registry = Self::new(|_, _| Ok(fake_pty()), updates);
+        let desk = registry.admit(session.into(), "Phone".into(), "phone".into());
+        let local = registry.local_handle().lease(WorkspaceState::READY.user.unwrap()).unwrap();
+        for lease in [desk, local] {
+            assert!(lease.attach(Selection::New, 24, 80, Arc::new(|| {})).unwrap().is_some());
+        }
+        registry
+    }
+
     pub fn guarded(open: Arc<Open>, access: Arc<BrowserState>, initial: WorkspaceState, view_only: bool, updates: Wake<SessionUpdate>) -> Self {
         let (wake, ready) = mpsc::sync_channel(1);
         let state = Mutex::new(State { user: initial.user, ..State::default() });
@@ -96,6 +108,12 @@ impl Registry {
 
     pub fn status(&self) -> Vec<TerminalStatus> {
         self.shared.state.lock().unwrap().status()
+    }
+
+    /// Closes every terminal while leaving the registry available to the local panel.
+    pub fn close_all(&self) {
+        self.shared.state.lock().unwrap().close_all(Closed::RemoteOff);
+        self.shared.changed();
     }
 
     pub fn stop(&mut self) {
@@ -394,6 +412,7 @@ pub enum Closed {
     Stop,
     Io,
     UserChanged,
+    RemoteOff,
 }
 
 impl State {
@@ -552,7 +571,11 @@ impl State {
     }
 
     fn close_all(&mut self, why: Closed) {
-        let reason = if matches!(why, Closed::UserChanged) { Reason::UserChanged } else { Reason::Failed };
+        let reason = match why {
+            Closed::UserChanged => Reason::UserChanged,
+            Closed::RemoteOff => Reason::RemoteOff,
+            _ => Reason::Failed,
+        };
         for (_, kept) in std::mem::take(&mut self.terminals) {
             kept.revoke(reason);
             why.log();
@@ -592,6 +615,7 @@ impl Closed {
         let reason = match self {
             Self::Exit(code) => tf("terminal.exit", &[("code", code.to_string())]),
             Self::Person => t("terminal.person"),
+            Self::RemoteOff => t("panel.remote_off"),
             Self::Idle => t("terminal.idle"),
             Self::Stop => t("terminal.stop"),
             Self::Io => t("terminal.io"),
@@ -1136,7 +1160,7 @@ mod tests {
                     state.drain_left(now);
                 }
                 Closed::Stop => state.stop(),
-                Closed::UserChanged => unreachable!(),
+                Closed::UserChanged | Closed::RemoteOff => unreachable!(),
             }
             assert!(!state.terminals.contains_key(&id), "{why:?}, detached={detached}");
             assert_eq!(other.lock().unwrap().drops, usize::from(matches!(why, Closed::Stop)));

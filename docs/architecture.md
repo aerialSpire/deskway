@@ -369,6 +369,18 @@ When the state stops being on, the computer ends the AI seat (with `ai_off`, or 
 removed client). The host reports `ai_state` (`off | on | stopped`) in its status, for display
 only.
 
+### The remote access switch
+
+The Host keeps `remote_access` in its `host.json`. On Windows the service's copy is machine-wide and
+enabling requires administrator approval. On macOS the switch is in the Host panel. On Linux the
+user running the Host can run `deskway-host remote-access on` from the computer. The confirmation
+at sign-in sets the switch, and existing sign-ins without the field keep remote access enabled.
+
+Turning the switch off refuses new connections, pairing and device requests with `remote_off`. It
+cancels pairing and waiting requests, revokes resume tokens, ends both seats with `remote_off`,
+closes all Deskway terminals and stops programs started by AI clients. The Windows admin worker
+runs only while both remote access and the AI administrator setting allow it.
+
 ### Rules the server enforces
 
 An AI client's login may use only `GET /api/me`, `GET /api/devices`, `GET /api/ai/clients`,

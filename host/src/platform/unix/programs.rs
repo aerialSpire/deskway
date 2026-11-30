@@ -814,6 +814,25 @@ mod tests {
     }
 
     #[test]
+    fn stop_all_ends_the_group_of_an_exited_launcher() {
+        let table = Table::default();
+        let starter = crate::auth::ClientIdentity { device: "c1".into(), name: "Claude".into() };
+        let started = table.run("/bin/sh -c '/bin/sleep 30 & echo $!'", None, 3000, false, starter).unwrap();
+        assert_eq!(started["running"], false, "the launcher must already have exited");
+        let job: libc::pid_t = started["output"].as_str().unwrap().trim().parse().unwrap();
+        let group = table.list()[0]["pid"].as_i64().unwrap() as libc::pid_t;
+        let session = unsafe { libc::getsid(job) };
+        assert_eq!(unsafe { libc::getpgid(job) }, group);
+        assert!(still_running(job, session));
+        table.stop_all().unwrap();
+        let until = Instant::now() + Duration::from_secs(2);
+        while still_running(job, session) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!still_running(job, session), "the background job survived stop_all");
+    }
+
+    #[test]
     fn killing_a_program_ends_its_background_jobs() {
         const JOB: &str = "/bin/sleep 30 & printf '\\ndeskway_job=%s\\n' $!";
         for terminal in [false, true] {

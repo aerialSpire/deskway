@@ -14,7 +14,10 @@ body { font-size: var(--fs-caption); font-weight: 400; line-height: 1; user-sele
 .who { height: 32px; display: flex; align-items: center; gap: var(--s2); min-width: 0; padding: 0 var(--s1) 0 var(--s3); }
 .who[hidden] { display: none; }
 .who + .who { border-top: 1px solid var(--line); }
-.dot { background: var(--warn); }
+.warning { color: var(--warn); background: transparent; padding: 0 var(--s1); }
+.warning svg { display: block; }
+#tip { contain: inline-size; padding: var(--s2) var(--s3); border-top: 1px solid var(--line); white-space: normal; line-height: var(--lh-body); }
+#disable-remote { height: auto; background: transparent; color: var(--ink); padding: 0; text-decoration: underline; }
 .tag { flex: none; height: 18px; padding: 0 var(--s1); }
 #text, #ai { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .who > button { flex: none; }
@@ -28,30 +31,68 @@ button.quiet { background: var(--frame); color: var(--ink); }
 <body>
 <div class="bar" id="bar" role="status">
   <div class="who" id="person">
-    <span class="dot" aria-hidden="true"></span>
+    <button class="warning" type="button" aria-controls="tip" aria-expanded="false" data-i18n-attr="aria-label=overlay.warning"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 9v5m0 3v1"/></svg></button>
     <span id="text"></span>
     <span id="note" hidden></span>
     <button id="folder" class="quiet" hidden data-i18n="overlay.open_folder"></button>
     <button id="end" data-i18n="overlay.disconnect"></button>
   </div>
   <div class="who" id="ai-row" hidden>
-    <span class="dot" aria-hidden="true"></span>
+    <button class="warning" type="button" aria-controls="tip" aria-expanded="false" data-i18n-attr="aria-label=overlay.warning"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3zM12 9v5m0 3v1"/></svg></button>
     <span class="tag accent">AI</span>
     <span id="ai"></span>
     <button id="stop-ai" data-i18n="overlay.disconnect"></button>
   </div>
+  <div id="tip" hidden><span data-i18n="overlay.tip_before"></span><button id="disable-remote" type="button"></button><span data-i18n="overlay.tip_after"></span></div>
 </div>
 <script>
 const noteOnly = window.deskwayTransfer === true;
 if (noteOnly) {
   document.body.classList.add('note-only');
-  for (const el of document.querySelectorAll('.dot, #text, #end, #ai-row')) el.hidden = true;
+  for (const el of document.querySelectorAll('.warning, #text, #end, #ai-row')) el.hidden = true;
 }
 // The window takes the size of the strip, so nothing extra covers the screen.
 const fit = () => {
   const r = $('bar').getBoundingClientRect();
   send({ cmd: noteOnly ? 'transfer-size' : 'overlay-size', w: Math.ceil(r.width), h: Math.ceil(r.height) });
 };
+
+// Hover shows the warning after a pause. Clicking a warning button toggles it.
+const bar = $('bar');
+const tip = $('tip');
+const action = $('disable-remote');
+const warningButtons = [...document.querySelectorAll('.warning')];
+let timer;
+let confirming = false;
+const labelAction = () => { action.textContent = t(confirming ? 'overlay.confirm_disable' : 'overlay.disable_remote'); };
+const showTip = (open) => {
+  clearTimeout(timer);
+  if (!open) confirming = false;
+  tip.hidden = !open;
+  for (const button of warningButtons) button.setAttribute('aria-expanded', String(open));
+  labelAction();
+  fit();
+};
+const closeTipSoon = () => {
+  clearTimeout(timer);
+  timer = setTimeout(() => { if (!bar.matches(':hover')) showTip(false); }, 300);
+};
+if (!noteOnly) {
+  bar.addEventListener('pointerenter', () => {
+    clearTimeout(timer);
+    if (tip.hidden) timer = setTimeout(() => showTip(true), 300);
+  });
+  bar.addEventListener('pointerleave', closeTipSoon);
+  for (const button of warningButtons) button.addEventListener('click', () => showTip(tip.hidden));
+  action.addEventListener('click', () => {
+    if (confirming) send({ cmd: 'disable-remote' });
+    else {
+      confirming = true;
+      labelAction();
+      fit();
+    }
+  });
+}
 // Who controls this computer: a person, an AI client, or both, a row each with its Disconnect.
 let shown = null;
 window.setState = (s) => {
@@ -64,6 +105,7 @@ window.setState = (s) => {
   $('ai').title = $('ai').textContent;
   fit();
 };
+window.hideTip = () => showTip(false);
 // Files arriving from the controller: "Receiving 2 files · 40%", then "Received 2 files".
 window.setNote = (note) => {
   const n = $('note');
@@ -74,9 +116,11 @@ window.setNote = (note) => {
 };
 // Another language: the strip changes width, so it is measured again.
 followLanguage(() => {
+  labelAction();
   if (shown !== null && !noteOnly) window.setState(shown);
   else if (noteOnly) fit();
 });
+labelAction();
 $('folder').addEventListener('click', () => send({ cmd: 'open-folder' }));
 $('end').addEventListener('click', () => send({ cmd: 'disconnect' }));
 $('stop-ai').addEventListener('click', () => send({ cmd: 'stop-ai' }));

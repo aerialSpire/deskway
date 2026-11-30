@@ -34,6 +34,8 @@ pub enum PanelRequest {
     AutoStart(bool),
     /// End the session in progress.
     Disconnect,
+    /// Turn off remote access at this computer.
+    DisableRemoteAccess,
     /// Show a QR code that adds a phone or computer.
     StartPairing,
     StopPairing,
@@ -58,6 +60,7 @@ pub enum PanelRequest {
 /// The settings as last applied. Only what differs from them is applied, once.
 #[derive(Clone, PartialEq, Debug)]
 struct Applied {
+    remote_access: bool,
     auto_lock: bool,
     clip_share: bool,
     lang: Option<String>,
@@ -66,7 +69,7 @@ struct Applied {
 
 impl Applied {
     fn of(c: &Config) -> Applied {
-        Applied { auto_lock: c.auto_lock, clip_share: c.clip_share, lang: c.lang.clone(), prevent_sleep: c.prevent_sleep }
+        Applied { remote_access: c.remote_access, auto_lock: c.auto_lock, clip_share: c.clip_share, lang: c.lang.clone(), prevent_sleep: c.prevent_sleep }
     }
 }
 
@@ -109,6 +112,7 @@ impl Settings {
                 Control::SetAutoStart(on)
             }
             PanelRequest::Disconnect => Control::Disconnect,
+            PanelRequest::DisableRemoteAccess => return self.change(|c| c.remote_access = false),
             PanelRequest::StartPairing => Control::StartPairing,
             PanelRequest::StopPairing => Control::StopPairing,
             PanelRequest::AnswerAsk(session, allow) => Control::AnswerAsk(session, allow),
@@ -121,6 +125,12 @@ impl Settings {
         };
         let _ = self.control.send(control);
         Ok(())
+    }
+
+    /// Applies the switch from the in-process panel.
+    #[cfg(target_os = "macos")]
+    pub fn set_remote_access(&self, on: bool) -> Result<()> {
+        self.change(|c| c.remote_access = on)
     }
 
     /// What the server says of the account (`account`), kept for the panel while offline.
@@ -141,12 +151,12 @@ impl Settings {
     /// The config file changed (the installer's language).
     #[cfg(any(target_os = "macos", test))]
     pub fn reload(&self) -> Result<()> {
-        self.apply_saved(&self.load()?)
+        self.apply_saved()
     }
 
-    #[cfg(any(desktop_host, test))]
-    pub(crate) fn apply_saved(&self, config: &Config) -> Result<()> {
-        self.apply(Applied::of(config))
+    #[cfg(any(desktop_host, target_os = "linux", test))]
+    pub(crate) fn apply_saved(&self) -> Result<()> {
+        self.apply(Applied::of(&self.load()?))
     }
 
     fn change(&self, f: impl FnOnce(&mut Config)) -> Result<()> {
@@ -160,6 +170,9 @@ impl Settings {
             return Ok(());
         }
         let mut awake = Ok(());
+        if was.remote_access != now.remote_access {
+            let _ = self.control.send(Control::SetRemoteAccess(now.remote_access));
+        }
         if was.auto_lock != now.auto_lock {
             let _ = self.control.send(Control::SetAutoLock(now.auto_lock));
         }
@@ -267,5 +280,21 @@ mod tests {
         std::fs::remove_file(dir.join("host.json")).unwrap();
         assert!(s.reload().is_err());
         assert!(s.handle(PanelRequest::ClipShare(true)).is_err(), "nothing to save into");
+    }
+
+    #[test]
+    fn the_panel_can_disable_remote_access_and_the_saved_config_can_enable_it() {
+        let (settings, _, rx, dir) = settings("remote");
+        settings.handle(PanelRequest::DisableRemoteAccess).unwrap();
+        assert!(!Config::load_from(&dir).unwrap().remote_access);
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Control::SetRemoteAccess(false), Control::Report]);
+        settings.handle(PanelRequest::DisableRemoteAccess).unwrap();
+        assert!(rx.try_recv().is_err());
+        assert!(serde_json::from_value::<PanelRequest>(serde_json::json!({ "SetRemoteAccess": true })).is_err());
+        assert!(serde_json::from_value::<PanelRequest>(serde_json::json!("AllowRemoteAccess")).is_err());
+
+        Config::update_in(&dir, |cfg| cfg.remote_access = true).unwrap();
+        settings.apply_saved().unwrap();
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Control::SetRemoteAccess(true), Control::Report]);
     }
 }

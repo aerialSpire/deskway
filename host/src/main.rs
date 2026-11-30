@@ -140,6 +140,7 @@ fn enroll(server: &str, name: &str, back: Option<&config::Kept>, credential: Enr
         // Given back, the computer keeps the token it has.
         token: body["token"].as_str().unwrap_or_default().into(),
         name: name.to_string(),
+        remote_access: false,
         auto_lock: false,
         clip_share: false,
         lang: None,
@@ -174,11 +175,60 @@ fn enroll_command(args: &[String]) -> Result<()> {
     let name = flag(args, "--name").unwrap_or_default();
     #[cfg(target_os = "linux")]
     let _lock = platform::lock()?;
-    let cfg = config::Config::settle(enroll_with(&server, &user, &read_password()?, &name, config::Config::kept().as_ref())?)?;
+    let cfg = enroll_with(&server, &user, &read_password()?, &name, config::Config::kept().as_ref())?;
+    #[cfg(target_os = "linux")]
+    let cfg = {
+        let mut cfg = cfg;
+        cfg.remote_access = args.iter().any(|arg| arg == "--allow-remote") || ask_remote_access(&cfg)?;
+        cfg
+    };
+    let cfg = config::Config::settle(cfg)?;
     // A host with no window says how to start it and where its approval code appears.
     let done = if cfg!(desktop_host) { "cli.enrolled" } else { "cli.enrolled_linux" };
     println!("{}", tf(done, &[("name", shown_name(&cfg.name))]));
+    #[cfg(target_os = "linux")]
+    if !cfg.remote_access {
+        println!("{}", t("cli.remote_access_later"));
+    }
     Ok(())
+}
+
+/// Asks at the terminal. A missing answer leaves remote access off.
+#[cfg(target_os = "linux")]
+fn ask_remote_access(cfg: &config::Config) -> Result<bool> {
+    let stdin = std::io::stdin();
+    if !stdin.is_terminal() {
+        return Ok(false);
+    }
+    let account = cfg.account.as_ref().map(|a| a.user.clone()).unwrap_or_default();
+    print!("{} ", tf("cli.remote_access_question", &[("account", account), ("server", cfg.server.clone())]));
+    std::io::stdout().flush()?;
+    let mut answer = String::new();
+    stdin.lock().read_line(&mut answer)?;
+    Ok(answer.trim().eq_ignore_ascii_case("y"))
+}
+
+/// Changes remote access in the config this computer runs with.
+#[cfg(any(windows, target_os = "linux"))]
+fn remote_access_command(args: &[String]) -> Result<()> {
+    let on = match args.get(1).map(String::as_str) {
+        Some("on") => true,
+        Some("off") => false,
+        _ => bail!(t("cli.remote_access_usage")),
+    };
+    let result = || t(if on { "cli.remote_access_on" } else { "cli.remote_access_off" });
+    #[cfg(target_os = "linux")]
+    {
+        platform::remote_access(on).with_context(|| t("cli.remote_access_unconfirmed"))?;
+        println!("{}", result());
+        Ok(())
+    }
+    #[cfg(windows)]
+    admin_command(args, |dialog| {
+        config::Config::update(|cfg| cfg.remote_access = on)?;
+        if dialog { platform::message(product::NAME, &result()) } else { println!("{}", result()) }
+        Ok(())
+    })
 }
 
 fn main() -> Result<()> {
@@ -212,12 +262,15 @@ fn main() -> Result<()> {
     }
     match args.first().map(String::as_str) {
         Some("enroll") => enroll_command(&args),
+        #[cfg(any(windows, target_os = "linux"))]
+        Some("remote-access") => remote_access_command(&args),
         #[cfg(target_os = "linux")]
         Some("stop-ai") => platform::stop_ai(),
         // Opens a ten-minute window for pairing one passkey, and prints its code. With the
         // service installed this needs an administrator.
         #[cfg(desktop_host)]
         Some("pair") => admin_command(&args, |dialog| {
+            anyhow::ensure!(config::Config::load()?.remote_access, t("cli.remote_access_off"));
             let code = auth::Trust::start_pairing(&config::dir()?)?;
             let text = tf("cli.pair_code", &[("code", code.to_string())]);
             if dialog { platform::message(&t("cli.pair_title"), &text) } else { println!("{text}") }
@@ -258,7 +311,11 @@ fn main() -> Result<()> {
         #[cfg(windows)]
         Some("sign-in") => {
             let from = flag(&args, "--from").with_context(|| tf("cli.need_flag", &[("flag", "--from".to_string())]))?;
-            let r = install::sign_in(std::path::Path::new(&from));
+            let r = match flag(&args, "--remote-access").as_deref() {
+                Some("on") => install::sign_in(std::path::Path::new(&from), true),
+                Some("off") => install::sign_in(std::path::Path::new(&from), false),
+                _ => Err(anyhow::anyhow!(tf("cli.need_flag", &[("flag", "--remote-access on|off".to_string())]))),
+            };
             write_result(&args, &r);
             r
         }
@@ -377,7 +434,8 @@ fn admin_command(args: &[String], f: impl FnOnce(bool) -> Result<()>) -> Result<
     #[cfg(windows)]
     if net::installed() && std::env::var_os("DESKWAY_HOME").is_none() {
         if !install::is_elevated() {
-            let code = install::elevate(&format!("{} --dialog", args[0]))?;
+            let quoted = args.iter().map(|arg| install::quote_arg(arg)).collect::<Vec<_>>().join(" ");
+            let code = install::elevate(&format!("{quoted} --dialog"))?;
             anyhow::ensure!(code == 0, t("err.not_done"));
             return Ok(());
         }

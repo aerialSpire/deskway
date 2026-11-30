@@ -49,6 +49,8 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host enroll \
 
 註冊程式儲存電腦的登入資訊後退出。註冊程式和主機服務使用同一個狀態目錄，即主機使用者的 `$XDG_STATE_HOME/deskway` 或 `~/.local/state/deskway`。範例使用預設的主目錄路徑。如果設定 `XDG_STATE_HOME`，註冊、服務以及本機指令都要使用同一個絕對路徑。
 
+輸入密碼後，核對帳號與伺服器，輸入 `y` 以允許遠端連線。無人值守註冊時，可傳入 `--allow-remote` 以開啟遠端存取。沒有終端機且未傳入此參數時，遠端存取會保持關閉。日後可在主機電腦上執行 `sudo -H -u deskway-host /usr/local/bin/deskway-host remote-access on` 開啟。
+
 <a name="3-start-and-approve"></a>
 
 ## 3. 啟動並核准

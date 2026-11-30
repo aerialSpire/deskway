@@ -902,12 +902,13 @@ impl Server {
             .strip_prefix(&format!("{origin}/api/computers/enroll#c="))
             .filter(|token| !token.is_empty())
             .context("invalid local enrollment link")?;
-        let cfg = crate::enroll(
+        let mut cfg = crate::enroll(
             &ready.address.saved(),
             "",
             None,
             crate::Enrollment::Link(token),
         )?;
+        cfg.remote_access = true;
         let cfg = match Config::settle_in(&self.dir, cfg.clone()) {
             Ok(cfg) => cfg,
             Err(e) => {

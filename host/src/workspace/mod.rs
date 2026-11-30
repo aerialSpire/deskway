@@ -97,6 +97,8 @@ pub enum Op {
     },
     ProcKill { id: u64 },
     ProcList,
+    /// End every program in the workspace when remote access is disabled.
+    StopAll,
     FsList { path: String },
     FsStat { path: String },
     /// `length` bytes from `offset`; text when they are UTF-8, else base64.

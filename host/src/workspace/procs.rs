@@ -316,7 +316,7 @@ impl Table {
         {
             let mut program = p.program.lock().unwrap();
             if program.exit().is_none() {
-                program.kill().map_err(|e| WorkError::new(Code::Failed, format!("cannot end program {id}: {e}"), "Call proc_list to check what is still running."))?;
+                Self::stop(id, program.as_mut())?;
             }
         }
         let until = Instant::now() + Duration::from_secs(5);
@@ -325,6 +325,27 @@ impl Table {
         }
         let end = p.output.lock().unwrap().total;
         Ok(self.answer(id, &p, end))
+    }
+
+    /// Ends programs and their children. Unix groups can outlive their leader.
+    pub fn stop_all(&self) -> Answer {
+        let all = self.procs.lock().unwrap();
+        let mut result = Ok(Value::Null);
+        for (&id, p) in all.iter() {
+            let mut program = p.program.lock().unwrap();
+            if cfg!(windows) && program.exit().is_some() {
+                continue;
+            }
+            if let Err(error) = Self::stop(id, program.as_mut()) {
+                result = Err(error);
+            }
+        }
+        result
+    }
+
+    /// Sends termination to a program and its children.
+    fn stop(id: u64, program: &mut dyn Program) -> Result<(), WorkError> {
+        program.kill().map_err(|e| WorkError::new(Code::Failed, format!("cannot end program {id}: {e}"), "Call proc_list to check what is still running."))
     }
 
     pub fn list(&self) -> Value {
@@ -444,6 +465,24 @@ mod tests {
         let killed = t.kill(id).unwrap();
         assert_eq!(killed["running"], false, "{killed}");
         assert_eq!(t.read(99, 0, 0).unwrap_err().code, Code::NotFound);
+    }
+
+    #[test]
+    fn stop_all_ends_piped_and_terminal_programs() {
+        let table = Table::default();
+        let starter = ClientIdentity { device: "c1".into(), name: "AI client".into() };
+        let piped = table.run(SLOW, None, 0, false, starter.clone()).unwrap();
+        let terminal = table.start(Some(SLOW), None, 100, 30, false, starter).unwrap();
+        assert_eq!((&piped["running"], &terminal["running"]), (&Value::Bool(true), &Value::Bool(true)));
+        table.stop_all().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        for started in [piped, terminal] {
+            let program = table.get(started["id"].as_u64().unwrap()).unwrap();
+            while program.exit().is_none() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            assert!(program.exit().is_some(), "program was still running: {started}");
+        }
     }
 
     /// A shell in a terminal: it shows a prompt, takes a line, answers it, and leaves on exit.

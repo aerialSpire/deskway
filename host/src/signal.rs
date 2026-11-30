@@ -39,6 +39,7 @@ use crate::session::terminal::local::LocalSlot;
 use crate::settings::{PanelRequest, Settings};
 use crate::vitals::{self, Sample};
 use crate::wake::{Wake, Waker, WeakWake};
+use crate::workspace::Op;
 
 mod alive;
 mod registry;
@@ -52,6 +53,8 @@ use seats::{Seat, Seats};
 #[serde(default)]
 pub struct Status {
     pub online: bool,
+    /// Whether this computer accepts remote connections.
+    pub remote_access: bool,
     /// Signed in, but an approved browser has not let this computer in yet.
     pub waiting: bool,
     /// While waiting: the six digits the approval shows too (`challenge::computer_code`).
@@ -124,7 +127,7 @@ impl Status {
 
     /// Before the first connection attempt.
     pub fn offline(cfg: &Config) -> Status {
-        Status { name: cfg.name.clone(), server: cfg.server.clone(), account: cfg.account.clone(), auto_lock: cfg.auto_lock, lang: cfg.lang.clone(), prevent_sleep: cfg.prevent_sleep, ..Status::default() }
+        Status { name: cfg.name.clone(), server: cfg.server.clone(), account: cfg.account.clone(), auto_lock: cfg.auto_lock, lang: cfg.lang.clone(), prevent_sleep: cfg.prevent_sleep, remote_access: cfg.remote_access, ..Status::default() }
     }
 }
 
@@ -155,6 +158,8 @@ pub enum Control {
     SetAutoLock(bool),
     /// The shared clipboard on or off (already saved).
     SetClipShare(bool),
+    /// The computer's remote access switch (already saved).
+    SetRemoteAccess(bool),
     /// Shows a QR code that adds a phone or computer.
     StartPairing,
     StopPairing,
@@ -285,6 +290,8 @@ struct Host {
     view_only: bool,
     auto_lock: bool,
     clip_share: bool,
+    /// Whether this computer accepts remote connections.
+    remote_access: bool,
     /// The session's browser asks to switch the shared clipboard.
     share_tx: Wake<bool>,
     online: bool,
@@ -397,6 +404,7 @@ impl Host {
         self.update_facts(&cfg.name);
         (self.notify)(Status {
             online: self.online,
+            remote_access: self.remote_access,
             waiting: self.waiting,
             approval_code: self.waiting.then(|| wire::challenge::computer_code(&self.cfg.id)),
             controller: self.sessions.of(Seat::Desk).controller(),
@@ -518,12 +526,18 @@ impl Host {
         if session.is_empty() || session.len() > 64 {
             return;
         }
+        if !self.remote_access {
+            return self.bye(session, Reason::RemoteOff);
+        }
         let nonce = self.nonces.issue(session, Instant::now());
         self.send(&Wire::Nonce { session: session.to_string(), nonce });
     }
 
     fn on_offer(&mut self, m: &Value) {
         let session = m["session"].as_str().unwrap_or_default().to_string();
+        if !self.remote_access {
+            return self.bye(&session, Reason::RemoteOff);
+        }
         let sdp = m["sdp"].as_str().unwrap_or_default().to_string();
         // The offer of a session holding a seat, again (its answer may not have arrived): the
         // session answers that epoch again. Only the end that started it can send on its id
@@ -712,9 +726,8 @@ impl Host {
                     let _ = cur.handle.send(SessionEvent::Negotiate { sdp: sdp.to_string(), epoch, ice });
                 }
             }
-            "pair" if self.desktop.is_some() => self.on_pair(&m),
-            "pairask" if self.desktop.is_some() => self.on_ask(&m),
-            "pair" | "pairask" => self.bye(session, Reason::NoDesktop),
+            "pair" => self.on_pair(&m),
+            "pairask" => self.on_ask(&m),
             // The account's signed device log: who else may control this computer.
             "devlog" => {
                 if let Some(t) = self.trust.as_mut() {
@@ -738,7 +751,7 @@ impl Host {
                     let _ = cur.handle.send(SessionEvent::PeerBye(reason));
                 }
             }
-            "thumbs" => {
+            "thumbs" if self.remote_access => {
                 if let Ok(Wire::Thumbs { on, vitals }) = serde_json::from_value(m) {
                     if let Some(desk) = &self.desktop {
                         desk.platform.thumbnails(on);
@@ -756,7 +769,7 @@ impl Host {
             "locate" => self.on_locate(&m),
             "relay-list" => self.on_relay_list(m),
             // A browser of the account reads what AI clients did here, a page at a time.
-            "auditreq" => {
+            "auditreq" if self.remote_access => {
                 if let Ok(Wire::AuditRequest { probe, query }) = serde_json::from_value::<Wire>(m.clone()) {
                     let mut q: crate::audit::Query = serde_json::from_value(query).unwrap_or_default();
                     q.limit = q.limit.clamp(1, 200);
@@ -795,6 +808,12 @@ impl Host {
     /// A device asks the person at this computer to let it in: the panel shows who and a code.
     fn on_ask(&mut self, m: &Value) {
         let session = m["session"].as_str().unwrap_or_default();
+        if !self.remote_access {
+            return self.bye(session, Reason::RemoteOff);
+        }
+        if self.desktop.is_none() {
+            return self.bye(session, Reason::NoDesktop);
+        }
         let from = m["from"].as_str().unwrap_or_default();
         let r = match self.trust.as_mut() {
             Some(t) => t.ask(session, &m["auth"], from),
@@ -810,6 +829,12 @@ impl Host {
     /// A browser proving it knows the pairing code shown on this computer.
     fn on_pair(&mut self, m: &Value) {
         let session = m["session"].as_str().unwrap_or_default();
+        if !self.remote_access {
+            return self.bye(session, Reason::RemoteOff);
+        }
+        if self.desktop.is_none() {
+            return self.bye(session, Reason::NoDesktop);
+        }
         match self.trust.as_mut().map(|t| t.pair(&m["auth"])) {
             Some(Ok(auth)) => self.send(&Wire::Paired { session: session.to_string(), auth }),
             Some(Err(e)) => {
@@ -870,6 +895,12 @@ impl Host {
             self.status_changed();
         }
         let Some((seat, _)) = self.sessions.find(session) else { return };
+        self.release_seat(seat, session);
+        self.status_changed();
+    }
+
+    /// Frees a seat and its desktop resources after its session has been asked to end.
+    fn release_seat(&mut self, seat: Seat, session: &str) {
         // An attempt that never got established controlled nothing: nothing to lock.
         let was_controller = self.sessions.of(seat).controller().is_some();
         if self.sessions.of_mut(seat).ended(session) {
@@ -883,7 +914,6 @@ impl Host {
                     Seat::Ai => desk.platform.ai_session(None),
                 }
             }
-            self.status_changed();
             // Locking follows the person's session only.
             if seat == Seat::Desk && was_controller && self.auto_lock && !self.quit {
                 if let Some(desk) = &self.desktop {
@@ -896,7 +926,7 @@ impl Host {
     /// Events from the platform for the host itself. Thumbnails go out on `ws` when connected.
     fn on_platform(&mut self, e: PlatformEvent, ws: Option<&mut Socket>) -> Result<()> {
         match e {
-            PlatformEvent::Thumbnail { display, jpeg } => {
+            PlatformEvent::Thumbnail { display, jpeg } if self.remote_access => {
                 if let Some(ws) = ws {
                     use base64::Engine;
                     let data = base64::engine::general_purpose::STANDARD.encode(&jpeg.0);
@@ -943,12 +973,14 @@ impl Host {
                 }
             }
             Control::SetClipShare(on) => self.set_clip_share(on),
+            Control::SetRemoteAccess(on) => self.set_remote_access(on),
             Control::SetAutoStart(on) => {
                 if let Some(desk) = &self.desktop {
                     desk.platform.autostart(on);
                 }
             }
             Control::StartPairing => {
+                if !self.remote_access { return; }
                 if let Ok(d) = crate::config::dir() {
                     if let Err(e) = crate::auth::Trust::start_pairing(&d) {
                         eprintln!("cannot open pairing: {e:#}");
@@ -1003,6 +1035,46 @@ impl Host {
                 }
             }
         }
+    }
+
+    /// Applies the computer's switch and revokes everything a remote connection can keep.
+    fn set_remote_access(&mut self, on: bool) {
+        self.remote_access = on;
+        if !on {
+            let asks = self.trust.as_mut().map_or_else(Vec::new, |trust| {
+                trust.cancel_pairing();
+                let asks = trust.clear_asks();
+                trust.clear_resume();
+                asks
+            });
+            for session in asks {
+                self.bye(&session, Reason::RemoteOff);
+            }
+            self.nonces = Nonces::default();
+            for seat in Seat::BOTH {
+                self.end_seat(seat, End::plain(Reason::RemoteOff));
+                if let Some(id) = self.sessions.of(seat).current().map(|entry| entry.id.clone()) {
+                    self.release_seat(seat, &id);
+                    self.replaced.push(id);
+                }
+            }
+            if let Some(terminal) = &self.terminal {
+                terminal.close_all();
+            }
+            self.transfers.clear();
+            if let Some(desk) = &self.desktop {
+                desk.platform.thumbnails(false);
+            }
+            for workspace in [&self.workspace, &self.admin].into_iter().flatten() {
+                let workspace = workspace.clone();
+                std::thread::spawn(move || {
+                    if let Err(e) = workspace.call(Op::StopAll) {
+                        eprintln!("cannot stop programs: {}", e.message);
+                    }
+                });
+            }
+        }
+        self.status_changed();
     }
 
     /// The shared clipboard switched: the session in progress follows at once, the panel shows it.
@@ -1267,7 +1339,7 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
             if !matches!(result, Err(TryRecvError::Empty)) {
                 host.sampling = None;
                 // A sample from an old connection must never be sent on its replacement.
-                if std::mem::take(&mut sampling_here) {
+                if std::mem::take(&mut sampling_here) && host.remote_access {
                     if let Ok(Some(sample)) = result {
                         ws.send(WsMessage::text(serde_json::to_string(&sample.message(alive.rtt()))?))?;
                     }
@@ -1275,6 +1347,9 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
             }
         }
         // If a worker survived a reconnect, wait for it before sampling for this socket.
+        if sample_requested && !host.remote_access {
+            sample_requested = false;
+        }
         if sample_requested && host.sampling.is_none() {
             sample_requested = false;
             let (tx, rx) = q.wake.channel();
@@ -1346,6 +1421,7 @@ impl Host {
             view_only,
             auto_lock: cfg.auto_lock,
             clip_share: cfg.clip_share,
+            remote_access: cfg.remote_access,
             cfg,
             share_tx,
             online: false,
@@ -1542,10 +1618,15 @@ mod tests {
         }
 
         fn with_features(name: &str, can_host: bool, trust: bool, features: Features) -> Test {
+            Self::with_remote_access(name, can_host, trust, features, true)
+        }
+
+        /// Builds a test host with the switch already saved in its config.
+        fn with_remote_access(name: &str, can_host: bool, trust: bool, features: Features, remote_access: bool) -> Test {
             let dir = std::env::temp_dir().join(format!("deskway-signal-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("host.json"), r#"{"server":"https://s.example","id":"H1","token":"t","name":"Desk"}"#).unwrap();
+            std::fs::write(dir.join("host.json"), json!({ "server": "https://s.example", "id": "H1", "token": "t", "name": "Desk", "remote_access": remote_access }).to_string()).unwrap();
             let cfg = Config::load_from(&dir).unwrap();
             let calls = Arc::new(Calls::default());
             let platform: Arc<dyn Platform> = calls.clone();
@@ -2133,6 +2214,83 @@ mod tests {
         let rx = t.holding("c1");
         t.host.on_control(Control::RemoveDevices(None));
         assert_eq!(reason(&rx), Some(Reason::Unpaired));
+    }
+
+    #[test]
+    fn an_off_host_refuses_every_new_connection_and_pairing_request_before_trust() {
+        for desktop in [None, Some(crate::platform::TEST_DESKTOP)] {
+            let mut t = Test::with_remote_access("remote-off", false, true, Features { desktop, ..Features::default() }, false);
+            let code = Trust::start_pairing(&t.dir).unwrap();
+            let before = std::fs::read(t.dir.join("pairing.json")).unwrap();
+            for kind in ["challenge", "offer", "pairask", "pair"] {
+                let message = json!({ "type": kind, "session": kind, "auth": { "cred": PHONE, "mac": code } });
+                t.host.on_message(&message.to_string());
+                assert_eq!(t.sent(), [json!({ "type": "bye", "session": kind, "reason": "remote_off" })]);
+            }
+            let trust = t.host.trust.as_ref().unwrap();
+            assert!(trust.asks().is_empty() && trust.controllers().is_empty());
+            assert_eq!(std::fs::read(t.dir.join("pairing.json")).unwrap(), before);
+        }
+    }
+
+    /// Records host requests to the user or administrator workspace.
+    struct WorkspaceCalls(Sender<Op>);
+
+    impl crate::workspace::Workspace for WorkspaceCalls {
+        fn call(&self, op: Op) -> crate::workspace::Answer {
+            self.0.send(op).unwrap();
+            Ok(Value::Null)
+        }
+
+        #[cfg(desktop_host)]
+        fn desktop(&self, _: crate::workspace::DesktopOp) -> crate::workspace::Answer { unreachable!() }
+    }
+
+    #[test]
+    fn turning_remote_access_off_revokes_both_seats_and_their_resources() {
+        use base64::Engine;
+        use p256::pkcs8::EncodePublicKey;
+        use wire::types::Role;
+
+        let mut t = Test::new("remote-cleanup", true, true);
+        let phone = t.pair_phone();
+        let key = base64::engine::general_purpose::STANDARD.encode(phone.verifying_key().to_public_key_der().unwrap().as_bytes());
+        let trust = t.host.trust.as_mut().unwrap();
+        Trust::start_pairing(&t.dir).unwrap();
+        trust.ask("ask", &json!({ "cred": PHONE, "alg": -7, "key": key }), "Alex").unwrap();
+        for controller in [PHONE, "someone else", ""] {
+            trust.issue_resume(&crate::auth::offers::Verified {
+                controller: controller.into(), name: "Phone".into(), role: Role::Browser, since: Instant::now(), page: String::new(),
+            });
+        }
+        let desk = t.seated(Seat::Desk, "desk", PHONE);
+        let ai = t.seated(Seat::Ai, "ai", CLAUDE);
+        t.host.terminal = Some(Terminals::with_test_terminals("desk", t.host.updates_tx.clone()));
+        let (user, user_ops) = std::sync::mpsc::channel();
+        let (admin, admin_ops) = std::sync::mpsc::channel();
+        t.host.workspace = Some(Arc::new(WorkspaceCalls(user)));
+        t.host.admin = Some(Arc::new(WorkspaceCalls(admin)));
+
+        t.host.on_control(Control::SetRemoteAccess(false));
+        for seat in [&desk, &ai] {
+            assert_eq!(reason(seat), Some(Reason::RemoteOff));
+        }
+        assert!(Seat::BOTH.into_iter().all(|seat| t.host.sessions.of(seat).current().is_none()));
+        let trust = t.host.trust.as_ref().unwrap();
+        assert_eq!(trust.resume_count(), 0);
+        assert!(trust.pairing_url().is_none() && trust.asks().is_empty());
+        assert!(t.host.terminal.as_ref().unwrap().status().is_empty());
+        for ops in [user_ops, admin_ops] {
+            assert_eq!(ops.recv_timeout(Duration::from_secs(1)).unwrap(), Op::StopAll);
+            assert!(ops.try_recv().is_err());
+        }
+        assert_eq!(t.sent(), [json!({ "type": "bye", "session": "ask", "reason": "remote_off" })]);
+        assert!(!t.shown.lock().unwrap().last().unwrap().remote_access);
+
+        t.host.on_control(Control::SetRemoteAccess(true));
+        assert!(t.shown.lock().unwrap().last().unwrap().remote_access);
+        t.host.on_message(r#"{"type":"challenge","session":"new"}"#);
+        assert_eq!(t.sent()[0]["type"], "nonce");
     }
 
     #[test]

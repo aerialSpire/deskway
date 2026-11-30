@@ -1,4 +1,4 @@
-use windows::core::{w, HSTRING};
+use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::CreateSolidBrush;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -208,14 +208,22 @@ pub fn border_capture_test() -> Result<()> {
     })
 }
 
-pub fn prepare_indicator(window: &Window) {
+/// Marks the strip's native window for the input agent in the same desktop.
+pub(super) const INDICATOR_PROPERTY: PCWSTR = w!("Deskway.RemoteAccessIndicator");
+
+/// Excludes the indicator from capture and marks the strip's root window for hit-testing.
+pub fn prepare_indicator(window: &Window, strip: bool) -> Result<()> {
     let hwnd = HWND(window.hwnd() as _);
     exclude_from_capture(hwnd);
     unsafe {
         // Clicking the bar must not pull focus away from what the local user is doing.
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize);
+        if strip {
+            SetPropW(hwnd, INDICATOR_PROPERTY, Some(windows::Win32::Foundation::HANDLE(hwnd.0)))?;
+        }
     }
+    Ok(())
 }
 
 pub fn indicator_builder(builder: WindowBuilder) -> WindowBuilder {

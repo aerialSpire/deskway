@@ -102,8 +102,8 @@ pub fn run(dev: bool, view_only: bool) -> Result<()> {
         |_| {},
         dev_clear_sign_in,
         move |cfg| {
-            if let (Some(settings), Some(cfg)) = (apply_settings.lock().unwrap().clone(), cfg) {
-                if let Err(e) = settings.apply_saved(cfg) {
+            if let (Some(settings), Some(_)) = (apply_settings.lock().unwrap().clone(), cfg) {
+                if let Err(e) = settings.apply_saved() {
                     eprintln!("{e:#}");
                 }
             }

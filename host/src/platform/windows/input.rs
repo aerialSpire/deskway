@@ -108,6 +108,16 @@ impl Backend for WinInput {
         super::desktop::input() == crate::platform::Desk::Other
     }
 
+    fn over_indicator(&self) -> bool {
+        let mut point = windows::Win32::Foundation::POINT::default();
+        unsafe {
+            if GetCursorPos(&mut point).is_err() { return false; }
+            let window = WindowFromPoint(point);
+            let root = GetAncestor(window, GA_ROOT);
+            !root.is_invalid() && !GetPropW(root, super::ui::INDICATOR_PROPERTY).is_invalid()
+        }
+    }
+
     fn follow_input_desktop(&mut self) {
         // Input lands on the lock screen and UAC prompts only from a thread attached there.
         if self.followed.is_none_or(|t| t.elapsed() >= Duration::from_millis(200)) {
