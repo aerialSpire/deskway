@@ -360,9 +360,11 @@ img, svg { -webkit-user-drag: none; }
 .file-transfer-strip > button[aria-expanded="true"] svg { transform: rotate(180deg); }
 .file-transfer-items { display: grid; gap: var(--s1); overflow-y: auto; max-height: 35dvh; }
 .file-transfer-items:empty { display: none; }
-.file-transfer-strip .xfer { flex-wrap: wrap; max-width: none; }
+/* One row that never wraps, so the buttons keep their place on the right; when space runs
+   short the texts shrink and wrap inside their own boxes instead. */
+.file-transfer-strip .xfer { max-width: none; }
 .file-transfer-strip .x-name { flex: 1 1 12ch; }
-.file-transfer-strip .x-detail { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.file-transfer-strip .x-detail { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .files-bar {
   display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s3);
   border-bottom: 1px solid var(--line);
