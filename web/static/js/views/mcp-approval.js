@@ -1,12 +1,14 @@
-import { h, loading } from '../dom.js';
+import { h, loading, copyText } from '../dom.js';
 import { t } from '../i18n.js';
 import { hasDeviceKey, signWith } from '../auth.js';
 import { endorseChallenge } from '../auth-messages.js';
 import { state } from '../state.js';
-import { mcpRequest, mcpDecision } from '../mcp-approval.js';
+import { mcpRequest, mcpDecision, mcpErrorKey } from '../mcp-approval.js';
 import { redrawSinglePage, translatedError } from './common.js';
 
 const endpoint = '/api/mcp/approval';
+const recovery = () => h('p', { class: 'hint' }, t('mcp.progressLocation'));
+const canRetry = (code) => ['busy', 'server_error', 'network_error'].includes(code);
 
 function answer(request, approve) {
   return mcpDecision(request, approve, (body) => fetch(endpoint, {
@@ -16,15 +18,52 @@ function answer(request, approve) {
   }), (device, least) => signWith((ts) => endorseChallenge(device, ts), least));
 }
 
+async function getApproval(request, bind) {
+  const query = new URLSearchParams({ request });
+  // A browser without its key can read the page and pass the link to a trusted browser.
+  if (!bind) query.set('bind', '0');
+  const res = await fetch(endpoint + '?' + query)
+    .catch(() => { throw new Error('network_error'); });
+  const app = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(app.error || 'server_error');
+  return app;
+}
+
+function copyPageLink() {
+  const error = h('div', { class: 'error', role: 'alert' });
+  const button = h('button', { class: 'btn compact', type: 'button' }, t('mcp.copyPageLink'));
+  button.addEventListener('click', async () => {
+    const ok = await copyText(location.href);
+    button.textContent = t(ok ? 'aiclient.copied' : 'mcp.copyPageLink');
+    error.textContent = ok ? '' : t('mcp.copyPageLinkFailed');
+  });
+  return [button, error];
+}
+
+const signInText = (name) => t('mcp.signIn', { name: name || t('mcp.anApp') });
+
 export function mcpSignInNotice() {
-  return mcpRequest(location) ? h('p', { class: 'hint' }, t('mcp.trusted')) : null;
+  const request = mcpRequest(location);
+  if (!request) return null;
+  const text = h('p', { class: 'hint' }, signInText());
+  const notice = h('div', {}, text, ...copyPageLink());
+  getApproval(request).then((app) => {
+    text.textContent = signInText(app.name);
+  }).catch((err) => {
+    if (err.message === 'request_expired' || err.message === 'other_browser') notice.replaceChildren(...problem(err.message));
+  });
+  return notice;
+}
+
+function problem(code) {
+  return [h('p', { class: 'hint', role: 'alert' }, t(mcpErrorKey(code))),
+    code === 'request_expired' || code === 'restart_required' ? recovery() : null].filter(Boolean);
 }
 
 let current;
 
 export async function renderMcpApproval() {
-  const request = mcpRequest(location);
-  if (current?.request === request && current.page?.isConnected) return current.redraw();
+  if (current?.page?.isConnected) return current.redraw();
 
   let drawBody = () => loading(t('common.loading'));
   const visible = () => current === view && state.view === 'mcp-approval';
@@ -32,49 +71,62 @@ export async function renderMcpApproval() {
     if (!visible()) return;
     view.page = redrawSinglePage('mcp-approval', 'mcp.title', redraw, () => h('div', { class: 'form' }, drawBody()));
   };
-  const view = { request, redraw };
+  const view = { redraw };
   current = view;
   redraw();
   try {
-    const [res, key] = await Promise.all([fetch(endpoint + '?' + new URLSearchParams({ request })), hasDeviceKey()]);
-    if (!res.ok) throw new Error('authorization request');
-    const app = await res.json();
+    const key = await hasDeviceKey();
+    const app = await getApproval(mcpRequest(location), key);
     if (!visible()) return;
-    // Keep the controls across redraws so a pending decision and its error stay with the form.
     const { el: error, say, translate: translateError } = translatedError();
+    let problemCode;
     const decide = (approve) => async () => {
       if (accept.disabled) return;
       accept.disabled = cancel.disabled = true;
       say('');
-      try { location.assign(await answer(request, approve)); }
+      let redirect;
+      try { redirect = await answer(mcpRequest(location), approve); }
       catch (e) {
-        const message = {
-          restart_required: 'mcp.expired', grant_limit: 'mcp.grantLimit', family_limit: 'mcp.familyLimit',
-        }[e.message];
-        say(message || 'mcp.failed');
-        accept.disabled = cancel.disabled = !!message;
+        if (!visible()) return;
+        problemCode = e.message;
+        if (problemCode !== 'nokey' && mcpErrorKey(problemCode) === 'mcp.serverError') problemCode = 'server_error';
+        if (canRetry(problemCode)) {
+          say(mcpErrorKey(problemCode));
+          accept.disabled = cancel.disabled = false;
+        } else redraw();
+        return;
       }
+      if (!visible()) return;
+      if (approve) {
+        drawBody = () => [h('p', { role: 'status' }, t('mcp.approved', { name: app.name, host: app.callback })),
+          h('p', { class: 'hint' }, t('mcp.approvedHelp', { name: app.name }))];
+        redraw();
+      }
+      location.assign(redirect);
     };
-    const canApprove = app.canApprove && key;
-    const accept = h('button', { class: 'btn primary block', type: 'button', disabled: !canApprove, onclick: decide(true) });
-    const cancel = h('button', { class: 'btn text', type: 'button', disabled: !canApprove, onclick: decide(false) });
+
+    const accept = h('button', { class: 'btn primary block', type: 'button', onclick: decide(true) });
+    const cancel = h('button', { class: 'btn text', type: 'button', onclick: decide(false) });
     drawBody = () => {
       accept.textContent = t('common.approve');
       cancel.textContent = t('common.cancel');
       translateError();
+      const blocked = !app.signedIn ? signInText(app.name)
+        : !app.canApprove || problemCode === 'untrusted_browser' ? t('mcp.untrusted')
+        : !key || problemCode === 'nokey' ? t('mcp.noDeviceKey') : null;
       return [h('p', { class: 'hint' }, t('mcp.supplied')),
         h('dl', {},
           h('dt', {}, t('mcp.name')), h('dd', {}, h('bdi', {}, app.name)),
-          h('dt', {}, t('mcp.redirect')), h('dd', {}, h('bdi', {}, app.redirectHost)),
+          h('dt', {}, t('mcp.redirect')), h('dd', {}, h('bdi', {}, app.callback)),
           app.clientHost ? h('dt', {}, t('mcp.clientHost')) : null,
           app.clientHost ? h('dd', {}, h('bdi', {}, app.clientHost)) : null),
         h('p', {}, t('mcp.access')),
-        app.loopback ? h('p', { class: 'hint' }, t('mcp.loopback')) : null,
-        canApprove ? null : h('p', { class: 'hint' }, t('mcp.trusted')),
-        error, accept, cancel];
+        app.loopback ? h('p', { class: 'hint' }, t('mcp.loopback', { name: app.name, host: app.callback })) : null,
+        ...(blocked ? [h('p', { class: 'hint' }, blocked), ...copyPageLink()]
+          : problemCode && !canRetry(problemCode) ? problem(problemCode) : [error, accept, cancel])];
     };
-  } catch {
-    drawBody = () => h('p', { class: 'hint' }, t('mcp.expired'));
+  } catch (e) {
+    drawBody = () => problem(e.message);
   }
   redraw();
 }

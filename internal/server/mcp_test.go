@@ -114,6 +114,13 @@ func mcpJSON[T any](t *testing.T, res *http.Response, status int) T {
 	return v
 }
 
+func wantMCPError(t *testing.T, res *http.Response, status int, code string) {
+	t.Helper()
+	if body := mcpJSON[map[string]string](t, res, status); body["error"] != code {
+		t.Fatalf("want error %s, got %v", code, body)
+	}
+}
+
 func mcpRegistrationBody(method string) string {
 	b, _ := json.Marshal(mcpClient{Name: "Example application", Redirects: []string{testMCPRedirect},
 		Method: method, Grants: []string{"authorization_code", "refresh_token"}})
@@ -192,32 +199,51 @@ func TestMCPDisabled(t *testing.T) {
 			t.Errorf("%s %s: got %d", route.method, route.path, status)
 		}
 	}
+	want(t, "remote progress needs a session", f.status(c, "GET", "/api/ai/remote", nil), 401)
+	doc := mcpJSON[map[string]*mcpProgress](t, f.do(f.signedIn("me"), "GET", "/api/ai/remote", nil), 200)
+	if p, ok := doc["progress"]; !ok || p != nil {
+		t.Fatal(doc)
+	}
 }
 
 func TestMCPAuthorizationErrors(t *testing.T) {
 	f, _ := testMCPFixture(t)
 	c := f.browser()
 	reg := f.registerMCPForTest("none")
-	for _, test := range []struct{ field, value, code string }{
-		{"client_id", "unknown", "invalid_client"},
-		{"redirect_uri", "https://another.example/callback", "invalid_request"},
-		{"response_type", "token", "unsupported_response_type"},
-		{"response_type", "", "invalid_request"},
-		{"code_challenge_method", "plain", "invalid_request"},
-		{"code_challenge", "short", "invalid_request"},
-		{"resource", "", "invalid_target"},
-		{"resource", "https://other.example/mcp", "invalid_target"},
-		{"scope", "other", "invalid_scope"},
-		{"state", "invalid\nstate", "invalid_request"},
+	for _, test := range []struct{ field, value, code, description string }{
+		{"client_id", "unknown", "invalid_client", "client_id is unknown or expired. Register the client again."},
+		{"client_id", "https://app.example/client.json", "invalid_client", mcpUnusableDocument},
+		{"redirect_uri", "https://another.example/callback", "invalid_request", "redirect_uri is not registered for this client"},
+		{"response_type", "token", "unsupported_response_type", "response_type must be code"},
+		{"response_type", "", "invalid_request", "response_type must be code"},
+		{"code_challenge_method", "plain", "invalid_request", "code_challenge must be an S256 challenge"},
+		{"code_challenge", "short", "invalid_request", "code_challenge must be an S256 challenge"},
+		{"resource", "", "invalid_target", "resource must be " + f.s.mcp.resource},
+		{"resource", "https://other.example/mcp", "invalid_target", "resource must be " + f.s.mcp.resource},
+		{"scope", "other", "invalid_scope", "omit the scope parameter"},
+		{"state", "invalid\nstate", "invalid_request", ""},
 	} {
 		t.Run(test.field+" "+test.value, func(t *testing.T) {
 			q := mcpAuthorizationQuery(reg["client_id"].(string), f.s.mcp.resource)
 			q.Set(test.field, test.value)
 			r := f.do(c, "GET", mcpAuthorizePath+"?"+q.Encode(), nil)
-			if body := mcpJSON[map[string]string](t, r, 400); body["error"] != test.code || r.Header.Get("Location") != "" {
+			if body := mcpJSON[map[string]string](t, r, 400); body["error"] != test.code ||
+				body["error_description"] != test.description || r.Header.Get("Location") != "" {
 				t.Fatal(body, r.Header.Get("Location"))
 			}
 		})
+	}
+	for _, field := range []string{"resource", "unrecognized"} {
+		q := mcpAuthorizationQuery(reg["client_id"].(string), f.s.mcp.resource)
+		q[field] = []string{"one", "two"}
+		body := mcpJSON[map[string]string](t, f.do(c, "GET", mcpAuthorizePath+"?"+q.Encode(), nil), 400)
+		description := ""
+		if field == "resource" {
+			description = `parameter "resource" is sent more than once`
+		}
+		if body["error"] != "invalid_request" || body["error_description"] != description {
+			t.Fatal(body)
+		}
 	}
 }
 
@@ -236,7 +262,7 @@ func (f *fixture) mcpApprover(user string) mcpTestApprover {
 	return mcpTestApprover{f, owner, signer}
 }
 
-func (a mcpTestApprover) open(id string) string {
+func (a mcpTestApprover) request(id string) string {
 	a.t.Helper()
 	r := a.do(a.browser(), "GET", mcpAuthorizePath+"?"+mcpAuthorizationQuery(id, a.s.mcp.resource).Encode(), nil)
 	want(a.t, "authorization request", r.StatusCode, 303)
@@ -245,11 +271,27 @@ func (a mcpTestApprover) open(id string) string {
 	if root.Path != "/" || request == "" {
 		a.t.Fatalf("approval did not open at the web root: %s", root)
 	}
+	return request
+}
+
+func (a mcpTestApprover) open(id string) string {
+	a.t.Helper()
+	request := a.request(id)
 	doc := mcpJSON[map[string]any](a.t, a.do(a.owner, "GET", mcpApprovalPath+"?request="+request, nil), 200)
-	if doc["redirectHost"] != "127.0.0.1:3000" || doc["canApprove"] != true {
+	if doc["callback"] != "127.0.0.1:3000" || doc["canApprove"] != true || doc["signedIn"] != true {
 		a.t.Fatal(doc)
 	}
 	return request
+}
+
+func (a mcpTestApprover) progress(stage, code string) mcpProgress {
+	a.t.Helper()
+	doc := mcpJSON[map[string]*mcpProgress](a.t, a.do(a.owner, "GET", "/api/ai/remote", nil), 200)
+	p := doc["progress"]
+	if p == nil || p.Stage != stage || p.Error != code {
+		a.t.Fatalf("want progress %s (%s), got %+v", stage, code, p)
+	}
+	return *p
 }
 
 func (a mcpTestApprover) approval(c *http.Client, request, action string, proof *proto.Proof) *http.Response {
@@ -290,7 +332,8 @@ func TestMCPApprovalAndRevocation(t *testing.T) {
 	a := f.mcpApprover("me")
 	owner, public := a.owner, f.browser()
 	exchange := func(q url.Values) *http.Response {
-		return f.mcpRequest(public, "POST", mcpTokenPath, "application/x-www-form-urlencoded", q.Encode(), nil)
+		return f.mcpRequest(public, "POST", mcpTokenPath, "application/x-www-form-urlencoded", q.Encode(),
+			map[string]string{"User-Agent": "Test\t  MCP " + strings.Repeat("a", 140)})
 	}
 	redeem := func(id, code, verifier string) *http.Response {
 		return exchange(url.Values{"grant_type": {"authorization_code"}, "client_id": {id}, "resource": {f.s.mcp.resource},
@@ -304,17 +347,49 @@ func TestMCPApprovalAndRevocation(t *testing.T) {
 	}
 	id := f.registerMCPForTest("none")["client_id"].(string)
 	other := f.registerMCPForTest("none")["client_id"].(string)
-	request := a.open(id)
-	want(t, "untrusted prepare", a.approval(public, request, "prepare", nil).StatusCode, 403)
-	want(t, "untrusted cancel", a.approval(public, request, "cancel", nil).StatusCode, 403)
+	request := a.request(id)
+	approval := mcpApprovalPath + "?request=" + request
+	doc := mcpJSON[map[string]any](t, f.do(public, "GET", approval, nil), 200)
+	if doc["signedIn"] != false || doc["canApprove"] != false ||
+		mcpJSON[map[string]*mcpProgress](t, f.do(owner, "GET", "/api/ai/remote", nil), 200)["progress"] != nil {
+		t.Fatal("unsigned approval visit recorded progress", doc)
+	}
+	untrusted := f.signedIn("me")
+	doc = mcpJSON[map[string]any](t, f.do(untrusted, "GET", approval, nil), 200)
+	if doc["signedIn"] != true || doc["canApprove"] != false {
+		t.Fatal(doc)
+	}
+	waiting := a.progress("waiting_approval", "")
+	if p := f.s.mcp.readProgress(f.id("me"), time.Unix(waiting.RequestUntil, 0)); p.Stage != "request_expired" {
+		t.Fatal(p)
+	}
+	wantMCPError(t, a.approval(untrusted, request, "prepare", nil), 403, "untrusted_browser")
+	a.progress("failed", "untrusted_browser")
+	// A trusted browser without its local key can read the page without binding the approval.
+	withoutKey := f.mcpApprover("me")
+	mcpJSON[map[string]any](t, f.do(withoutKey.owner, "GET", approval+"&bind=0", nil), 200)
+	mcpJSON[map[string]any](t, f.do(owner, "GET", approval, nil), 200)
+	wantMCPError(t, f.do(untrusted, "GET", approval, nil), 404, "other_browser")
+	wantMCPError(t, f.mcpRequest(owner, "POST", mcpApprovalPath, "application/json",
+		fmt.Sprintf(`{"request":%q,"action":"cancel"}`, request), nil), 403, "invalid_origin")
+	a.progress("failed", "invalid_origin")
 	cancel := mcpJSON[map[string]string](t, a.approval(owner, request, "cancel", nil), 200)
 	if callback := mustURL(cancel["redirect"]).Query(); callback.Get("error") != "access_denied" || callback.Get("iss") != testMCPIssuer {
 		t.Fatal(callback)
 	}
+	a.progress("cancelled", "")
+	wantMCPError(t, f.do(owner, "GET", approval, nil), 404, "request_expired")
 	firstRequest := a.open(id)
 	firstDevice := a.prepare(firstRequest)
 	replayed := a.proof(firstDevice, time.Now().Unix())
 	code := a.code(firstRequest, replayed)
+	approved := a.progress("approved", "")
+	if approved.CodeUntil-approved.Updated != 120 {
+		t.Fatal(approved)
+	}
+	if p := f.s.mcp.readProgress(f.id("me"), time.Unix(approved.CodeUntil, 0)); p.Stage != "code_expired" {
+		t.Fatal(p)
+	}
 	key := firstDevice.Device
 	secondRequest := a.open(id)
 	same := a.prepare(secondRequest)
@@ -323,9 +398,38 @@ func TestMCPApprovalAndRevocation(t *testing.T) {
 	}
 	want(t, "replayed endorsement", a.approval(owner, secondRequest, "approve", replayed).StatusCode, 403)
 	anotherCode, _ := a.issue(id)
-	want(t, "PKCE", redeem(id, code, strings.Repeat("a", 43)).StatusCode, 400)
+	invalidGrant := mcpJSON[map[string]string](t, redeem(id, code, strings.Repeat("a", 43)), 400)
+	if invalidGrant["error"] != "invalid_grant" || invalidGrant["error_description"] == "" {
+		t.Fatal(invalidGrant)
+	}
+	a.progress("approved", "invalid_grant")
 	first := mcpJSON[mcpTokenResponse](t, redeem(id, code, testMCPVerifier), 200)
+	issued := a.progress("token_issued", "")
+	if issued.ClientAgent != "Test MCP "+strings.Repeat("a", 111) {
+		t.Fatal(issued)
+	}
 	use(first.Access, 200)
+	a.progress("connected", "")
+	progressJSON := mcpJSON[map[string]map[string]any](t, f.do(owner, "GET", "/api/ai/remote", nil), 200)["progress"]
+	fields := map[string]bool{"name": true, "callback": true, "loopback": true, "stage": true, "client_agent": true,
+		"started": true, "updated": true, "code_until": true, "request_until": true}
+	if len(progressJSON) != len(fields) || progressJSON["callback"] != "127.0.0.1:3000" || progressJSON["loopback"] != true {
+		t.Fatal(progressJSON)
+	}
+	for key := range progressJSON {
+		if !fields[key] {
+			t.Fatal(key)
+		}
+	}
+	raw, _ := json.Marshal(progressJSON)
+	for _, secret := range []string{firstRequest, code, first.Access, first.Refresh, "caller state", "/callback", "application-key"} {
+		if strings.Contains(string(raw), secret) {
+			t.Fatal("secret in progress response")
+		}
+	}
+	if mcpJSON[map[string]*mcpProgress](t, f.do(f.signedIn("other"), "GET", "/api/ai/remote", nil), 200)["progress"] != nil {
+		t.Fatal("remote progress visible to another account")
+	}
 	for _, test := range []struct {
 		resource string
 		now      time.Time
@@ -537,6 +641,7 @@ func TestMCPApprovalCleanup(t *testing.T) {
 					t.Error("the endorsed key must be available for CLI sign-in only")
 				}
 				if test == "CLI sign-in fails" {
+					wantMCPError(t, a.approval(a.owner, request, "prepare", nil), 409, "busy")
 					return errors.New("CLI could not sign in")
 				}
 				return nil
@@ -550,9 +655,17 @@ func TestMCPApprovalCleanup(t *testing.T) {
 				want(t, test, a.approval(a.owner, request, "approve", proof).StatusCode, 403)
 			case "CLI sign-in fails":
 				body := mcpJSON[map[string]string](t, a.approval(a.owner, request, "approve", proof), 503)
-				if body["error"] != "restart_required" {
+				if body["error"] != "server_error" {
 					t.Fatal(body)
 				}
+				a.progress("failed", "server_error")
+				if _, err := os.Stat(f.s.mcpProfilePath(prepared.Profile)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("failed sign-in left a prepared profile", err)
+				}
+				if again := a.prepare(request); again.Device == d.Device {
+					t.Fatal("retry kept the failed device")
+				}
+				want(t, "cancel retry", a.approval(a.owner, request, "cancel", nil).StatusCode, 200)
 			case "request expires":
 				m.mu.Lock()
 				m.requests[request].Expires = time.Now()

@@ -717,6 +717,7 @@ The source of truth is the viewer's constraints.
   | `clientprograms.go` | AI client program lookup, cache and HTTP responses |
   | `mcp.go`, `mcp_start_linux.go` | opt-in MCP routes, public origin, Linux client preflight and profile lifecycle |
   | `mcp_authorization.go`, `mcp_clients.go` | OAuth request validation, registration, metadata fetching and browser approval |
+  | `mcp_progress.go` | the latest remote connection attempt per account, kept in `remoteMCP` memory and indexed by profile |
   | `mcp_store.go` | registrations and grants bound to approved device records, resource and token validation |
   | `mcp_gateways_linux.go` | private gateway processes for approved profiles, idle and shutdown handling, bounded HTTP forwarding |
   | `release.go` | release stamp, checksum parsing and verified downloads shared by AI client distribution and server upgrades |
@@ -933,7 +934,8 @@ js/windows.js        each computer in a window of its own, when the device chose
                      <id>; the windows find each other over a BroadcastChannel)
 js/views/            login, setup (one-time account links), list, detail,
                      devices, menu, account (with installing), members (**Members**), relays
-                     (**Relays**), computer, vitals (gauges and latency), approvals, pairing, takeover (opening a browser
+                     (**Relays**), AI client setup (ai-client.js, with remote progress polling in ai-remote.js),
+                     computer, vitals (gauges and latency), approvals, pairing, takeover (opening a browser
                      session and mapping end reasons to messages); common.js holds shared pieces
 js/session/          connection.js (the session's lifecycle: peer connection, negotiation,
                      state, deadlines, attaching again, the end), session.js (the session's

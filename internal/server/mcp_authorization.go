@@ -2,7 +2,9 @@ package server
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"mime"
 	"net/http"
 	"net/url"
@@ -20,13 +22,14 @@ const (
 )
 
 type mcpAuthorization struct {
-	Client, Name, ClientHost, RedirectHost, Redirect, State, Challenge string
-	Address, Browser                                                   string
-	Loopback, Refresh                                                  bool
-	Expires                                                            time.Time
-	Prepared                                                           mcpPrepared
-	timer                                                              *time.Timer
-	busy                                                               bool
+	Client, Name, ClientHost, Callback, Redirect, State, Challenge string
+	Address, Browser                                               string
+	Loopback, Refresh                                              bool
+	Expires                                                        time.Time
+	Prepared                                                       mcpPrepared
+	timer                                                          *time.Timer
+	attempt                                                        uint64
+	busy                                                           bool
 }
 
 type mcpPrepared struct {
@@ -48,8 +51,8 @@ func (s *Server) authorizeMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := s.mcp
-	if code := mcpAuthorizationError(q, m.resource); code != "" {
-		mcpError(w, http.StatusBadRequest, code)
+	if code, description := mcpAuthorizationError(q, m.resource); code != "" {
+		mcpError(w, http.StatusBadRequest, code, description)
 		return
 	}
 	if len(q["client_id"]) != 1 || len(q["redirect_uri"]) != 1 {
@@ -68,18 +71,23 @@ func (s *Server) authorizeMCP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !ok {
-		mcpError(w, http.StatusBadRequest, "invalid_client")
+		description := mcpUnknownClient
+		if _, document := mcpMetadataURL(clientID); document {
+			description = mcpUnusableDocument
+		}
+		mcpError(w, http.StatusBadRequest, "invalid_client", description)
 		return
 	}
 	callback, ok := client.allowsRedirect(redirect)
 	if !ok {
-		mcpError(w, http.StatusBadRequest, "invalid_request")
+		mcpError(w, http.StatusBadRequest, "invalid_request", "redirect_uri is not registered for this client")
 		return
 	}
 	a := &mcpAuthorization{Client: clientID, Name: client.Name, ClientHost: clientHost,
-		RedirectHost: callback.Host, Redirect: redirect, State: q.Get("state"), Challenge: q.Get("code_challenge"),
-		Loopback: mcpLoopback(callback), Refresh: slices.Contains(client.Grants, "refresh_token"),
-		Address: clientIP(r), Expires: time.Now().Add(mcpRequestTTL)}
+		Callback: callback.Host, Redirect: redirect, State: q.Get("state"), Challenge: q.Get("code_challenge"),
+		Loopback: mcpLoopback(callback),
+		Refresh:  slices.Contains(client.Grants, "refresh_token"),
+		Address:  clientIP(r), Expires: time.Now().Add(mcpRequestTTL)}
 	key := randomHex(32)
 	if !s.rememberMCPRequest(key, a) {
 		mcpError(w, http.StatusServiceUnavailable, "temporarily_unavailable")
@@ -95,33 +103,53 @@ func (s *Server) authorizeMCP(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/?mcp="+key, http.StatusSeeOther)
 }
 
-func mcpAuthorizationError(q url.Values, resource string) string {
+func mcpAuthorizationError(q url.Values, resource string) (string, string) {
+	if duplicate, description := mcpDuplicate(q); duplicate {
+		return "invalid_request", description
+	}
+	if len(q.Get("state")) > 1024 || strings.ContainsAny(q.Get("state"), "\r\n") {
+		return "invalid_request", ""
+	}
 	challenge, err := base64.RawURLEncoding.Strict().DecodeString(q.Get("code_challenge"))
-	if mcpDuplicate(q) || len(q.Get("state")) > 1024 || strings.ContainsAny(q.Get("state"), "\r\n") ||
-		q.Get("response_type") == "" || q.Get("code_challenge_method") != "S256" ||
-		len(q.Get("code_challenge")) != 43 || len(challenge) != 32 || err != nil {
-		return "invalid_request"
+	if q.Get("code_challenge_method") != "S256" || len(q.Get("code_challenge")) != 43 || len(challenge) != 32 || err != nil {
+		return "invalid_request", "code_challenge must be an S256 challenge"
+	}
+	if q.Get("response_type") == "" {
+		return "invalid_request", "response_type must be code"
 	}
 	if q.Get("response_type") != "code" {
-		return "unsupported_response_type"
+		return "unsupported_response_type", "response_type must be code"
 	}
 	if q.Get("resource") != resource {
-		return "invalid_target"
+		return "invalid_target", "resource must be " + resource
 	}
 	if q.Get("scope") != "" {
-		return "invalid_scope"
+		return "invalid_scope", "omit the scope parameter"
 	}
-	return ""
+	return "", ""
 }
 
-func mcpDuplicate(values url.Values) bool {
-	for _, vs := range values {
-		if len(vs) != 1 {
-			return true
+func mcpDuplicate(values url.Values) (bool, string) {
+	for _, name := range []string{"client_id", "client_secret", "code", "code_challenge", "code_challenge_method",
+		"code_verifier", "grant_type", "redirect_uri", "refresh_token", "resource", "response_type", "scope", "state"} {
+		if len(values[name]) > 1 {
+			return true, fmt.Sprintf("parameter %q is sent more than once", name)
 		}
 	}
-	return false
+	for _, vs := range values {
+		if len(vs) != 1 {
+			return true, ""
+		}
+	}
+	return false, ""
 }
+
+const mcpUnknownClient = "client_id is unknown or expired. Register the client again."
+
+// A metadata document is refused as a whole, for example when one of its redirect_uris is on
+// localhost: Deskway accepts only https and http://127.0.0.1 or http://[::1] callbacks.
+const mcpUnusableDocument = "Deskway could not fetch or accept the client metadata document named by client_id " +
+	"(redirect_uris must be https, http://127.0.0.1 or http://[::1]). Use dynamic client registration instead."
 
 func mcpPKCE(s string) bool {
 	if len(s) < 43 || len(s) > 128 {
@@ -156,6 +184,8 @@ func (s *Server) rememberMCPRequest(id string, a *mcpAuthorization) bool {
 	if len(m.requests) >= mcpMaxRequests || count >= mcpRequestsPerIP {
 		return false
 	}
+	m.nextAttempt++
+	a.attempt = m.nextAttempt
 	m.requests[id] = a
 	a.timer = time.AfterFunc(time.Until(a.Expires), func() { s.dropMCPRequest(id) })
 	return true
@@ -183,24 +213,8 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 	user, browser := s.sessionOf(r)
 	trusted := s.store.mcpCanApprove(user, browser)
 	if r.Method == http.MethodGet {
-		m.mu.Lock()
-		a := m.requests[r.URL.Query().Get("request")]
-		if a == nil || !time.Now().Before(a.Expires) || a.Browser != "" && a.Browser != browser {
-			m.mu.Unlock()
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		if trusted && a.Browser == "" {
-			a.Browser = browser
-		}
-		name, callback, client, loopback := a.Name, a.RedirectHost, a.ClientHost, a.Loopback
-		m.mu.Unlock()
-		writeJSON(w, map[string]any{"name": name, "redirectHost": callback, "clientHost": client, "loopback": loopback,
-			"canApprove": trusted})
-		return
-	}
-	if !trusted || r.Header.Get("Origin") != m.issuer {
-		w.WriteHeader(http.StatusForbidden)
+		q := r.URL.Query()
+		m.showApproval(w, q.Get("request"), user, browser, trusted, q.Get("bind") != "0")
 		return
 	}
 	var body struct {
@@ -209,27 +223,42 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	deadline := http.NewResponseController(w)
 	_ = deadline.SetReadDeadline(time.Now().Add(5 * time.Second))
-	valid := decodeBody(w, r, 16<<10, &body)
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&body)
 	_ = deadline.SetReadDeadline(time.Time{})
-	if !valid {
-		return
-	}
+
 	m.mu.Lock()
 	a := m.requests[body.Request]
-	if a == nil || !time.Now().Before(a.Expires) || a.Browser != browser {
-		m.mu.Unlock()
-		mcpError(w, http.StatusNotFound, "restart_required")
-		return
+	now := time.Now()
+	status, code := 0, ""
+	switch {
+	case !trusted:
+		status, code = http.StatusForbidden, "untrusted_browser"
+	case r.Header.Get("Origin") != m.issuer:
+		status, code = http.StatusForbidden, "invalid_origin"
+	case err != nil:
+		status, code = http.StatusBadRequest, "invalid_request"
+	case a == nil || !now.Before(a.Expires) || a.Browser != browser:
+		status, code = http.StatusNotFound, "restart_required"
+	case a.busy:
+		status, code = http.StatusConflict, "busy"
 	}
-	if a.busy {
+	if code != "" {
+		if err == nil && a != nil && (a.Browser == "" || a.Browser == browser) {
+			m.approvalProgress(user, a, "failed", code, "", now)
+		}
 		m.mu.Unlock()
-		w.WriteHeader(http.StatusConflict)
+		mcpError(w, status, code)
 		return
 	}
 	a.busy = true
 	m.mu.Unlock()
-	complete := false
+	complete, retry := false, false
 	defer func() {
+		// Keep the request busy until a retry can safely prepare a new profile.
+		if retry {
+			s.discardMCPPreparation(a.Prepared)
+			a.Prepared = mcpPrepared{}
+		}
 		m.mu.Lock()
 		a.busy = false
 		remove := complete || !time.Now().Before(a.Expires)
@@ -239,14 +268,26 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 			delete(m.requests, body.Request)
 		}
 		m.mu.Unlock()
-		if remove && !d.Existing {
-			s.store.mcpDiscardPending(d.Profile, time.Now())
-			s.discardMCPProfile(d.Profile)
+		if remove {
+			s.discardMCPPreparation(d)
 		}
 	}()
+	progress := func(stage, code, profile string, now time.Time) {
+		m.mu.Lock()
+		m.approvalProgress(user, a, stage, code, profile, now)
+		m.mu.Unlock()
+	}
+	fail := func(err error) {
+		status, code := mcpApprovalError(err)
+		retry = code == "server_error"
+		complete = !retry
+		progress("failed", code, "", time.Now())
+		mcpError(w, status, code)
+	}
 	switch body.Action {
 	case "cancel":
 		complete = true
+		progress("cancelled", "", "", time.Now())
 		writeJSON(w, map[string]string{"redirect": m.callback(a, "error", "access_denied")})
 	case "prepare":
 		if a.Prepared.Profile == "" {
@@ -256,43 +297,78 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 				d, err = m.prepare(r.Context(), randomHex(12), s.store.Name(user), string(name[:min(60, len(name))]))
 			}
 			if err != nil {
-				complete = true
-				mcpApprovalError(w, err)
+				fail(err)
 				return
 			}
 			a.Prepared = d
 		}
+		progress("waiting_approval", "", "", time.Now())
 		writeJSON(w, map[string]any{"device": a.Prepared.Device, "endorsed": a.Prepared.Endorsed})
 	case "approve":
 		complete = true
 		d := a.Prepared
 		if d.Profile == "" {
-			mcpApprovalError(w, errMCPEndorse)
+			fail(errMCPEndorse)
 			return
 		}
 		if err := s.store.mcpEndorse(user, browser, m.resource, a, d, body.Proof, time.Now()); err != nil {
-			mcpApprovalError(w, err)
+			fail(err)
 			return
 		}
 		if !d.Existing {
 			if err := m.finish(r.Context(), d.Profile); err != nil {
-				mcpApprovalError(w, err)
+				fail(err)
 				return
 			}
 		}
 		now := time.Now()
 		code, pendingUntil, err := s.store.mcpIssueCode(d.Profile, user, browser, a, body.Proof.TS, now)
 		if err != nil {
-			mcpApprovalError(w, err)
+			fail(err)
 			return
 		}
 		a.Prepared = mcpPrepared{} // The profile now belongs to the grant or its unredeemed codes.
+		progress("approved", "", d.Profile, now)
 		if !pendingUntil.IsZero() {
 			time.AfterFunc(time.Until(pendingUntil), func() { s.expireMCPPending(d.Profile, time.Now()) })
 		}
 		writeJSON(w, map[string]string{"redirect": m.callback(a, "code", code)})
 	default:
-		w.WriteHeader(http.StatusBadRequest)
+		progress("failed", "invalid_request", "", time.Now())
+		mcpError(w, http.StatusBadRequest, "invalid_request")
+	}
+}
+
+func (m *remoteMCP) showApproval(w http.ResponseWriter, request, user, browser string, trusted, bind bool) {
+	m.mu.Lock()
+	a := m.requests[request]
+	now := time.Now()
+	if a == nil || !now.Before(a.Expires) {
+		m.mu.Unlock()
+		mcpError(w, http.StatusNotFound, "request_expired")
+		return
+	}
+	if a.Browser != "" && a.Browser != browser {
+		m.mu.Unlock()
+		mcpError(w, http.StatusNotFound, "other_browser")
+		return
+	}
+	if trusted && bind && a.Browser == "" {
+		a.Browser = browser
+	}
+	if !a.busy {
+		m.approvalProgress(user, a, "waiting_approval", "", "", now)
+	}
+	result := map[string]any{"name": a.Name, "callback": a.Callback, "clientHost": a.ClientHost, "loopback": a.Loopback,
+		"canApprove": trusted, "signedIn": user != ""}
+	m.mu.Unlock()
+	writeJSON(w, result)
+}
+
+func (s *Server) discardMCPPreparation(d mcpPrepared) {
+	if d.Profile != "" && !d.Existing {
+		s.store.mcpDiscardPending(d.Profile, time.Now())
+		s.discardMCPProfile(d.Profile)
 	}
 }
 
@@ -302,22 +378,22 @@ func (s *Server) expireMCPPending(profile string, now time.Time) {
 	}
 }
 
-func mcpApprovalError(w http.ResponseWriter, err error) {
+func mcpApprovalError(err error) (int, string) {
 	switch {
 	case errors.Is(err, errMCPGrantLimit):
-		mcpError(w, http.StatusConflict, "grant_limit")
+		return http.StatusConflict, "grant_limit"
 	case errors.Is(err, errMCPFamilyLimit):
-		mcpError(w, http.StatusConflict, "family_limit")
+		return http.StatusConflict, "family_limit"
 	case errors.Is(err, errMCPEndorse):
-		mcpError(w, http.StatusForbidden, "restart_required")
+		return http.StatusForbidden, "restart_required"
 	default:
-		mcpError(w, http.StatusServiceUnavailable, "restart_required")
+		return http.StatusServiceUnavailable, "server_error"
 	}
 }
 
 func (s *Server) tokenMCP(w http.ResponseWriter, r *http.Request) {
 	if content, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); content != "application/x-www-form-urlencoded" {
-		mcpError(w, http.StatusBadRequest, "invalid_request")
+		mcpError(w, http.StatusBadRequest, "invalid_request", "Content-Type must be application/x-www-form-urlencoded")
 		return
 	}
 	deadline := http.NewResponseController(w)
@@ -325,8 +401,9 @@ func (s *Server) tokenMCP(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	err := r.ParseForm()
 	_ = deadline.SetReadDeadline(time.Time{})
-	if err != nil || mcpDuplicate(r.PostForm) || r.URL.RawQuery != "" {
-		mcpError(w, http.StatusBadRequest, "invalid_request")
+	duplicate, description := mcpDuplicate(r.PostForm)
+	if err != nil || duplicate || r.URL.RawQuery != "" {
+		mcpError(w, http.StatusBadRequest, "invalid_request", description)
 		return
 	}
 	q := r.PostForm
@@ -359,15 +436,19 @@ func (s *Server) tokenMCP(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("WWW-Authenticate", `Basic realm="Deskway OAuth"`)
 			status = http.StatusUnauthorized
 		}
-		mcpError(w, status, "invalid_client")
+		if !registered {
+			mcpError(w, status, "invalid_client", mcpUnknownClient)
+		} else {
+			mcpError(w, status, "invalid_client")
+		}
 		return
 	}
 	if q.Get("resource") != s.mcp.resource {
-		mcpError(w, http.StatusBadRequest, "invalid_target")
+		mcpError(w, http.StatusBadRequest, "invalid_target", "resource must be "+s.mcp.resource)
 		return
 	}
 	if q.Get("scope") != "" {
-		mcpError(w, http.StatusBadRequest, "invalid_scope")
+		mcpError(w, http.StatusBadRequest, "invalid_scope", "omit the scope parameter")
 		return
 	}
 	x := mcpExchange{Client: id, Resource: q.Get("resource")}
@@ -378,7 +459,7 @@ func (s *Server) tokenMCP(w http.ResponseWriter, r *http.Request) {
 	case "authorization_code":
 		x.Token, x.Redirect, x.Verifier = q.Get("code"), q.Get("redirect_uri"), q.Get("code_verifier")
 		if x.Token == "" || x.Redirect == "" || !mcpPKCE(x.Verifier) {
-			mcpError(w, http.StatusBadRequest, "invalid_request")
+			mcpError(w, http.StatusBadRequest, "invalid_request", "an authorization_code exchange requires code, redirect_uri and a valid code_verifier")
 			return
 		}
 	case "refresh_token":
@@ -393,11 +474,18 @@ func (s *Server) tokenMCP(w http.ResponseWriter, r *http.Request) {
 	}
 	result, user, err := s.store.mcpExchange(x, now)
 	if errors.Is(err, errMCPInvalidGrant) {
-		mcpError(w, http.StatusBadRequest, "invalid_grant")
+		if !x.Refresh {
+			s.mcp.tokenProgress(mcpTokenProfile(x.Token), "", true, now)
+		}
+		mcpError(w, http.StatusBadRequest, "invalid_grant",
+			"the code or refresh token is invalid, expired or already used, or redirect_uri/code_verifier do not match")
 	} else if err != nil {
 		s.discardMCPProfile(mcpTokenProfile(x.Token))
 		mcpError(w, http.StatusInternalServerError, "server_error")
 	} else {
+		if !x.Refresh {
+			s.mcp.tokenProgress(mcpTokenProfile(x.Token), r.UserAgent(), false, now)
+		}
 		if user != "" {
 			s.sendDeviceLog(user)
 		}

@@ -419,6 +419,11 @@ Remote MCP is off by default. It requires a Linux x64 or ARM64 server and a publ
 address. The published server container cannot run the required AI client program because
 it lacks the program's shared libraries. Use a native Linux install.
 
+When it is off, **My devices → Add an AI client** still shows **Remote connection**.
+Administrators see the `-remote-mcp` startup option and members see a note to ask their
+server's administrator. In LAN mode, everyone sees that remote MCP needs a public HTTPS
+server and is unavailable in LAN mode.
+
 Install the matching current Deskway AI client from the same release as your server,
 using the [file names and download directory in step 5](#5-ai-client-programs-automatic-for-releases).
 Verify the file against the release's `SHA256SUMS` and install it with mode `755`. The program
