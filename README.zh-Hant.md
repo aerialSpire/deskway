@@ -14,7 +14,7 @@
 
 Deskway 是開源、可自行架設的 AI 原生遠端控制工具。
 
-<p align="center"><img src="docs/images/interface-zh-hant-desktop.png" width="760" alt="Deskway 網頁版的電腦清單，其中一台正由 AI 控制"></p>
+<p align="center"><img src="docs/images/overview-zh-hant.png" width="860" alt="Deskway 的電腦清單：各台電腦的即時狀態，其中一台正由 AI 控制，手機上同步顯示"></p>
 
 ## 使用情境
 
@@ -22,11 +22,15 @@ Deskway 是開源、可自行架設的 AI 原生遠端控制工具。
 
 > 在公司開發機上完成程式實作，到 Windows 和 Mac 上完成全面測試並截圖確認，最後發布到 Linux 測試伺服器。
 
+<p align="center"><img src="docs/images/use-case-build-zh-hant.png" width="760" alt="跨平台開發測試"></p>
+
 開發機提交並打包，Windows 與 Mac 完成測試並截圖，Linux 測試伺服器完成發布。
 
 **跨電腦搬檔案**
 
 > 把我這個月的調研檔案從所有電腦桌面收集到本機。
+
+<p align="center"><img src="docs/images/use-case-files-zh-hant.png" width="760" alt="跨電腦搬檔案"></p>
 
 逐台篩選桌面上的本月檔案，彙整到本機並驗證完整性。
 
@@ -34,11 +38,15 @@ Deskway 是開源、可自行架設的 AI 原生遠端控制工具。
 
 > 在 Windows 上裝好新版本，完成後截圖給我。
 
+<p align="center"><img src="docs/images/use-case-handoff-zh-hant.png" width="760" alt="人機接力"></p>
+
 AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手操作。
 
 **遠端排障與維運**
 
 > 每天早上檢查測試服務叢集的異常日誌和執行狀態，產出巡檢報告。
+
+<p align="center"><img src="docs/images/use-case-operations-zh-hant.png" width="760" alt="遠端排障與維運"></p>
 
 逐台檢查服務狀態、資源占用與錯誤日誌，彙整產出巡檢報告。定時執行由 AI 用戶端提供。
 

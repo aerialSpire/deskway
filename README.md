@@ -14,7 +14,7 @@
 
 Deskway is open-source, self-hosted, AI-native remote control.
 
-<p align="center"><img src="docs/images/interface-en-desktop.png" width="760" alt="The Deskway web app listing computers, including one under AI control"></p>
+<p align="center"><img src="docs/images/overview-en.png" width="860" alt="Deskway: computers with live status, one under AI control, and the same list on a phone"></p>
 
 ## Use cases
 
@@ -22,11 +22,15 @@ Deskway is open-source, self-hosted, AI-native remote control.
 
 > Finish the code on the office dev machine, run the full tests on Windows and Mac with screenshots, then release to the Linux test server.
 
+<p align="center"><img src="docs/images/use-case-build-en.png" width="760" alt="Cross-platform build and test"></p>
+
 Built on the dev machine, tested with screenshots on Windows and Mac, released on the Linux test server.
 
 **Files across computers**
 
 > Collect this month's research files from the desktops of all my computers onto this one.
+
+<p align="center"><img src="docs/images/use-case-files-en.png" width="760" alt="Files across computers"></p>
 
 This month's files found on each desktop, copied here and verified.
 
@@ -34,11 +38,15 @@ This month's files found on each desktop, copied here and verified.
 
 > Install the new version on Windows and send me a screenshot when it's done.
 
+<p align="center"><img src="docs/images/use-case-handoff-en.png" width="760" alt="Human handoff"></p>
+
 The AI installs it and returns a screenshot; the remote desktop then opens on a phone for hands-on checks.
 
 **Remote troubleshooting and operations**
 
 > Every morning, check the test cluster's error logs and service status and write an inspection report.
+
+<p align="center"><img src="docs/images/use-case-operations-en.png" width="760" alt="Remote troubleshooting and operations"></p>
 
 Service status, resource use and error logs checked on each server and summarised in a report. Scheduling comes from the AI client.
 

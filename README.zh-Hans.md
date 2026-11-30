@@ -14,7 +14,7 @@
 
 Deskway 是开源、可私有化部署的 AI 原生远程控制工具。
 
-<p align="center"><img src="docs/images/interface-zh-hans-desktop.png" width="760" alt="Deskway 网页端的电脑列表，其中一台正由 AI 控制"></p>
+<p align="center"><img src="docs/images/overview-zh-hans.png" width="860" alt="Deskway 的电脑列表：各台电脑的实时状态，其中一台正由 AI 控制，手机上同步显示"></p>
 
 ## 使用场景
 
@@ -22,11 +22,15 @@ Deskway 是开源、可私有化部署的 AI 原生远程控制工具。
 
 > 在公司开发机上完成代码实现，到 Windows 和 Mac 上完成全量测试并截图确认，最终发布到 Linux 测试服务器。
 
+<p align="center"><img src="docs/images/use-case-build-zh-hans.png" width="760" alt="跨平台开发测试"></p>
+
 开发机提交并打包，Windows 与 Mac 完成测试并截图，Linux 测试服务器完成发布。
 
 **跨电脑搬文件**
 
 > 把我这个月的调研文件从所有电脑桌面收集到本地。
+
+<p align="center"><img src="docs/images/use-case-files-zh-hans.png" width="760" alt="跨电脑搬文件"></p>
 
 逐台筛选桌面上的本月文件，汇总到本机并校验完整性。
 
@@ -34,11 +38,15 @@ Deskway 是开源、可私有化部署的 AI 原生远程控制工具。
 
 > 在 Windows 上装好新版本，完成后截图给我。
 
+<p align="center"><img src="docs/images/use-case-handoff-zh-hans.png" width="760" alt="人机接力"></p>
+
 AI 完成安装后回传截图，随后可在手机上打开远程桌面接手操作。
 
 **远程排障和运营**
 
 > 每天早上检查测试服务集群的异常日志和运行状态，形成巡检报告。
+
+<p align="center"><img src="docs/images/use-case-operations-zh-hans.png" width="760" alt="远程排障和运营"></p>
 
 逐台检查服务状态、资源占用与错误日志，汇总生成巡检报告。定时执行由 AI 客户端提供。
 
