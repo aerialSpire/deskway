@@ -1,5 +1,7 @@
 # Self-hosting the Deskway server
 
+English · [简体中文](zh-Hans/self-hosting.md) · [繁體中文](zh-Hant/self-hosting.md)
+
 ## Local mode
 
 Run the server on a computer on your home or office network. Local mode uses direct
@@ -61,10 +63,11 @@ fingerprint from the hub's startup log. Paste it into **Server address**, pass i
 `deskway-host enroll --server`, or run `deskway login '<address>' --user me`. Confirm the usual
 six-digit approval in a signed-in browser.
 
-Host and CLI verify and keep the pinned root automatically. Host also adds the root for
-browsers on Windows and macOS. On macOS, approve the system prompt to enable browser
-trust. Host removes that certificate from the store on sign-out. Linux Host and the CLI
-keep trust within their own state.
+Host and CLI verify and keep the pinned root for their own connections. When the Host runs
+the local service itself on Windows or macOS, it can also add that service’s root to the browser
+trust store. Approve the system prompt when opening its setup or account link. Host removes
+the root it added when you sign out. To open a different local server in the browser, follow
+that server’s certificate guide.
 
 ## Quick install
 
@@ -95,7 +98,7 @@ The examples use the following values. Replace them with your own:
 ## 1. What you need
 
 - A Linux server with systemd and a public IPv4 address. The commands below are for Debian 12
-  or Ubuntu 22.04 and later, on x86-64 (`amd64`) or ARM (`arm64`). 1 vCPU and 512 MB of RAM are
+  or Ubuntu 22.04 and later, on x86-64 (`amd64`) or ARM64 (`arm64`). 1 vCPU and 512 MB of RAM are
   enough for a few people. The bandwidth available to the TURN relay matters more than CPU.
 - A domain name with a DNS `A` record pointing to that address.
 - TCP port 443 reachable directly on the server (not through a load balancer or another
@@ -227,9 +230,10 @@ The server reads the folder on each request, so it does not need a restart. When
 files with a newer version, AI clients that are already set up update themselves within an hour
 (see [AI clients](ai-clients.md)).
 
-After you sign in (step 7), **Add an AI client** lists the available programs and shows any
-download, verification or storage errors. The server logs fetch failures and retries them
-in the background after a one-minute delay. Reopen the page to see the latest status.
+After you sign in (step 7), open **Add an AI client → Local install** to see any download,
+verification or storage errors. Open **Connect by hand, without the prompt** for the available
+downloads. The server logs fetch failures and retries them in the background after a one-minute
+delay. Reopen the page to see the latest status.
 
 ### 6. Start the service
 
@@ -285,15 +289,13 @@ Install Deskway Host on the computer you want to control and sign it in to
 
 - Windows: [Install Deskway Host on Windows](install-host-windows.md)
 - macOS: [Install Deskway Host on macOS](install-host-macos.md)
+- Linux: [Install Deskway Host on Linux](install-host-linux.md)
 
 An account can have at most 10 computers, including those still waiting for approval.
 
 ## 9. Verify from another network
 
-On a phone, turn off Wi-Fi and open `https://desk.example.net` over mobile data. Sign in, approve
-the phone from your first browser when asked, then open the computer and check that you can see
-and control it. The session toolbar shows whether the connection is direct or goes through the
-relay. If the session works over mobile data, the TURN relay is working.
+On a phone, turn off Wi-Fi and open `https://desk.example.net` over mobile data. Sign in and approve the phone from your first browser when asked. Open the computer and test its desktop, terminal or files. The session toolbar shows **Direct** or **Relay**. A working session marked **Relay** confirms that it uses TURN. To test relay reachability separately, open **Relays** as the admin and choose **Check**.
 
 ## Relay nodes
 
@@ -451,18 +453,18 @@ CA certificates. Keep this executable current when you upgrade the server.
 If a reverse proxy terminates HTTPS, or the server cannot infer its public origin from its
 domain or certificate, set `-mcp-public-url https://desk.example.net` on the server command.
 Forward `/mcp`, `/.well-known/oauth-*`, `/oauth/` and the usual web client routes, including
-`/api/mcp/approval`, to Deskway. Preserve the `Authorization` and MCP headers and set
-`X-Forwarded-Proto: https`. The server's AI client must be able to reach and verify that public
-HTTPS origin for sign-in and signaling.
+`/api/mcp/approval` and `/api/ai/remote`, to Deskway. Preserve the `Authorization` and MCP
+headers and set `X-Forwarded-Proto: https`. The server's AI client must be able to reach and
+verify that public HTTPS origin for sign-in and signaling.
 
 The server holds keys for approved remote applications in the `mcp/` folder beside the state
 file. Turning remote MCP off takes its routes offline and keeps the approved applications'
-records and profiles. Remove an application from **My devices** to end all its sign-ins. See
-[Security](security.md#remote-applications-through-the-deskway-server).
+records and profiles. In **My devices**, choose **Remove** from the menu of the **Remote app · HTTPS**
+entry to end all its sign-ins. See [Security](security.md#remote-applications-through-the-deskway-server).
 
-Copy the server's MCP address from **Add an AI client** in the web client. From a Deskway
-checkout, run this on the same machine as the browser, using Node.js 20 or later and
-substituting the copied address.
+In the web client, open **Add an AI client → Remote connection** and click **Copy MCP address**.
+From a Deskway checkout, run this on the same machine as the browser, using Node.js 20 or later
+and substituting the copied address.
 
 ```sh
 node scripts/check-mcp.mjs https://desk.example.net/mcp
@@ -564,7 +566,8 @@ service, install the binary as in step 4, then start the service again.
 
 Update Deskway Host on each computer. On Windows, run the new
 `DeskwayHost-Setup-windows-x64.exe` and choose **Update**. On macOS, quit Deskway Host and
-replace `Deskway.app` in Applications. See the [compatibility window](protocol.md#versions-and-capabilities).
+replace `Deskway.app` in Applications. For Linux, follow [Updating](install-host-linux.md#updating).
+See the [compatibility window](protocol.md#versions-and-capabilities).
 
 The released server fetches the new release's AI client programs at startup. Update any
 manually supplied programs you want to keep serving. AI clients check for updates within an
@@ -597,5 +600,5 @@ Read the log with `sudo journalctl -u deskway -n 100 --no-pager`.
 | Sessions work on the same network but not from mobile data | `-public-ip` is the server's public address; TCP/UDP 3478 and UDP 49160–49359 are open in both firewalls |
 | Can sign in but cannot connect on a network that only allows TCP 443 | Enable `-public-ip` and terminate TLS in Deskway on port 443. Check that the log shows `TURN over TLS at` with the public hostname and that the browser and host trust its certificate |
 | A computer stays "Waiting for approval on a signed-in device" | Approve it from an approved browser, on **My devices** |
-| **Add an AI client** says the server has no programs | Check the reason on the page and the server log. For manually supplied programs, check the exact names in step 5 |
+| **Add an AI client → Local install** says the server has no programs | Check the reason on the page and the server log. For manually supplied programs, check the exact names in step 5 |
 | The browser shows "This computer needs an update" | Update Deskway Host on that computer to the server's version |

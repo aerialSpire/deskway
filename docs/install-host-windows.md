@@ -1,5 +1,7 @@
 # Install Deskway Host on Windows
 
+English · [简体中文](zh-Hans/install-host-windows.md) · [繁體中文](zh-Hant/install-host-windows.md)
+
 Deskway Host runs on the computer you want to control. On Windows it installs as a system service,
 so the computer can be reached even at the lock screen and the sign-in screen.
 
@@ -68,9 +70,7 @@ Host out of the hub.
 
 ## 4. Allow the devices you control from
 
-A computer accepts control only from devices that were added to it at the computer itself. The
-first time you open the computer from another device's browser, you are asked to add that
-device.
+A newly approved computer adopts the account’s approved devices. When you open it from a browser the computer does not yet trust, add that browser at the computer.
 
 - To add a device that can scan a QR code, click **Add a device** in the Deskway Host
   panel, scan the code with that device, and choose **Add** on it.
