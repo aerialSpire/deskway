@@ -2,7 +2,7 @@
 
 <h1 align="center">Deskway</h1>
 
-<p align="center"><b>Your computers, from anywhere. For you and your AI.</b></p>
+<p align="center"><b>Use every device from anywhere, with ease.</b></p>
 
 <p align="center"><b>English</b> · <a href="README.zh-Hans.md">简体中文</a> · <a href="README.zh-Hant.md">繁體中文</a></p>
 
@@ -12,29 +12,57 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway is open-source, self-hosted remote access with built-in MCP. You and your AI agents can work on the same computers.
+Deskway is open-source, self-hosted, AI-native remote control.
 
 <p align="center"><img src="docs/images/interface-en-desktop.png" width="760" alt="The Deskway web app listing computers, including one under AI control"></p>
 
+## Use cases
+
+**Cross-platform build and test**
+
+> Finish the code on the office dev machine, run the full tests on Windows and Mac with screenshots, then release to the Linux test server.
+
+Built on the dev machine, tested with screenshots on Windows and Mac, released on the Linux test server.
+
+**Files across computers**
+
+> Collect this month's research files from the desktops of all my computers onto this one.
+
+This month's files found on each desktop, copied here and verified.
+
+**Human handoff**
+
+> Install the new version on Windows and send me a screenshot when it's done.
+
+The AI installs it and returns a screenshot; the remote desktop then opens on a phone for hands-on checks.
+
+**Remote troubleshooting and operations**
+
+> Every morning, check the test cluster's error logs and service status and write an inspection report.
+
+Service status, resource use and error logs checked on each server and summarised in a report. Scheduling comes from the AI client.
+
+Works with Claude Code, Codex, ChatGPT and other MCP clients.
+
 ## Highlights
 
-- **Remote control for AI.** Connect an AI client through MCP. You and your AI can work on the same computer in separate sessions.
-- **Remote work.** Open a desktop, terminal or files in a browser on your phone, tablet or computer.
+- **Remote control for AI.** Connect an AI client through MCP. People and AI can use the same computer at the same time.
+- **Remote work.** Open a desktop, terminal or files in a browser on a phone, tablet or computer.
 - **Cross-platform hosts.** Windows and macOS offer full desktop control. Linux offers terminal, files and AI tools. Approved devices can connect to online hosts unattended.
-- **Self-hosting and access control.** Your server runs the accounts, web app and relay. Approve devices, allow AI control per computer, and review each host’s AI audit log.
+- **Self-hosting and access control.** Accounts, the web app and the relay run on a self-hosted server. Devices require approval, AI access is granted per computer, and AI activity is logged.
 
 ## Quick start
 
-1. **Set up the server.** For public access, point your domain to the public IPv4 address of a Debian or Ubuntu server running systemd, open the required ports, and run this command with your domain. [Public setup](docs/self-hosting.md#quick-install)
+1. **Set up the server.** For public access, point the domain to the public IPv4 address of a Debian or Ubuntu server running systemd, open the required ports, replace the example domain in the command below, and run it. [Public setup](docs/self-hosting.md#quick-install)
 
    ```sh
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
-   For access on your local network, choose **Run local service** in Deskway Host on Windows or macOS. [Local mode](docs/self-hosting.md#local-mode)
+   For access on the local network, choose **Run local service** in Deskway Host on Windows or macOS. [Local mode](docs/self-hosting.md#local-mode)
 
-2. **Install Deskway Host** on each computer you want to use. Download the package from [Releases](https://github.com/aerialSpire/deskway/releases) and approve the computer after signing it in. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
-3. **Connect.** Open your server address in a browser and sign in, or connect an AI client through MCP. [Browser access](docs/overview.md#remote-control) · [Local AI client](docs/ai-clients.md#connect-an-ai-client-with-a-local-install) · [Remote AI app](docs/ai-clients.md#connect-a-remote-application)
+2. **Install Deskway Host** on each computer to be used. Download the package from [Releases](https://github.com/aerialSpire/deskway/releases) and approve the computer after signing it in. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
+3. **Connect.** Open the server address in a browser and sign in, or connect an AI client through MCP. [Browser access](docs/overview.md#remote-control) · [Local AI client](docs/ai-clients.md#connect-an-ai-client-with-a-local-install) · [Remote AI app](docs/ai-clients.md#connect-a-remote-application)
 
 ## Documentation
 
@@ -55,22 +83,24 @@ Deskway is open-source, self-hosted remote access with built-in MCP. You and you
 
 ## How it compares
 
-Deskway combines built-in MCP with a web client served by your own instance. RustDesk offers self-hosted signaling and relay servers, and Chrome Remote Desktop uses Google’s service. [Full comparison](docs/comparison.md)
+Deskway has built-in MCP, and the self-hosted server provides the web app. RustDesk offers self-hosted signaling and relay servers, and Chrome Remote Desktop uses Google’s service. [Full comparison](docs/comparison.md)
 
 ## Contributing and security
 
 See [Contributing](CONTRIBUTING.md) and [Development](docs/development.md) for builds, tests and releases. Report vulnerabilities privately using [SECURITY.md](SECURITY.md).
 
+Project discussion happens in [GitHub Discussions](https://github.com/aerialSpire/deskway/discussions).
+
 ## License
 
-Deskway is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). If you run a modified version for other people over a network, you must offer them its source code.
+Deskway is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). Running a modified version for other people over a network requires offering them its source code.
 
 See [Release source and licenses](docs/release-licenses.md) for each download channel.
 
 ### WebView2 Loader additional permission
 
 As an additional permission under section 7 of the GNU Affero General Public License, version 3,
-you may link Deskway with the unmodified Microsoft WebView2 Loader from the official Microsoft
-WebView2 SDK and distribute the resulting work without including the Loader's source code in the
-Corresponding Source. The AGPL's source requirements still apply to the rest of the covered work.
+Deskway may be linked with the unmodified Microsoft WebView2 Loader from the official Microsoft
+WebView2 SDK. The resulting work may be distributed without including the Loader's source code in
+the Corresponding Source. The AGPL's source requirements still apply to the rest of the covered work.
 The Loader remains subject to its own license.
