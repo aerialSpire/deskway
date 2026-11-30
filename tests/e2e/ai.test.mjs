@@ -87,19 +87,36 @@ export const area = {
     await a.v(`d.show('devices')`);
     await a.until(`!!document.querySelector('.device-add')`, 'Add an AI client in My devices');
     await a.eval(`document.querySelector('.device-add').click()`);
+    await a.until(`!!document.querySelector('[data-ai-mode="remote"]')`, 'the two connection choices');
+    const me = await a.eval(`fetch('/api/me').then((r) => r.json())`);
+    const windowUntil = () => a.eval(`fetch('/api/ai/window').then((r) => r.json()).then((w) => w.until)`);
+    const before = await windowUntil();
+    await clipboardStub(a);
+    const remote = '[data-ai-mode="remote"]';
+    if (me.remote_mcp) {
+      await a.clickText(`${remote} button`, t('remote.copyAddress'), { exact: true });
+      await a.until(`document.querySelector('${remote} .btn.primary').textContent === ${q('aiclient.copied')}`, 'the remote address copied');
+      h.check('the copied remote address is the one in My devices', await a.eval(`window.__clip.writes.at(-1)?.[1] === ${JSON.stringify(me.remote_mcp)}`));
+    } else {
+      const reason = me.local_mode ? 'remote.disabledLan' : me.admin ? 'remote.disabledAdmin' : 'remote.disabledMember';
+      h.check('the unavailable remote option explains why and has no copy button',
+        await a.eval(`document.querySelector('${remote}').textContent.includes(${q(reason)}) && !document.querySelector('${remote} .btn.primary')`));
+    }
+    h.check('the remote option leaves the local sign-in window unchanged', await windowUntil() === before);
+    await a.shot('web-ai-client', 1440, 900);
+    await a.shot('web-ai-client-phone', 390, 844);
+    await a.metrics(1440, 900);
+    await a.clickText('[data-ai-mode="local"] .card-open', t('aiclient.local'), { exact: true });
     await a.until(`!!document.querySelector('.ai-prompt-text')`, 'the prompt');
     const promptText = await a.eval(`document.querySelector('.ai-prompt-text').textContent`);
     h.check('the prompt names the server, the account, the program and its SHA-256, and no password',
       promptText.includes(`--server ${h.opts.url}`) && promptText.includes(`--user ${h.opts.user}`) && promptText.includes(`${h.opts.url}/download/deskway-windows-x64.exe`) && promptText.includes(sha) && !promptText.includes(h.opts.password), promptText.slice(0, 200));
     h.check('before copying, the page says the 10 minutes start with it', await a.eval(`!document.querySelector('.ai-wait')`));
-    await a.shot('web-ai-client', 1440, 900);
-    await a.shot('web-ai-client-phone', 390, 844);
-    await a.metrics(1440, 900);
     const served = await (await fetch(`${h.opts.url}/download/deskway-windows-x64.exe`)).arrayBuffer();
     h.check('the program downloads as it is listed', createHash('sha256').update(Buffer.from(served)).digest('hex') === sha);
-    await clipboardStub(a);
-    await a.clickText('.ai-prompt-bar button', t('aiclient.copy'), { exact: true });
+    await a.clickText('[data-ai-mode="local"] .btn.primary', t('aiclient.copy'), { exact: true });
     await a.until(`!!document.querySelector('.ai-wait')`, 'waiting for the AI to sign in');
+    h.check('copying the install prompt opens the local sign-in window', await windowUntil() > before);
     h.check('copying puts the prompt on the clipboard and starts the 10 minutes', await a.eval(`window.__clip.writes.some(([k, t]) => k === 'text' && t === document.querySelector('.ai-prompt-text').textContent) && /9:5\\d|10:00/.test(document.querySelector('.ai-wait').textContent)`));
 
     // Signing in: the client shows six digits and waits; the page asks with the same digits, in
@@ -125,8 +142,8 @@ export const area = {
 
     // "My devices": the AI client tagged, the computer's switch off.
     await a.v(`d.show('devices')`);
-    await a.until(`[...document.querySelectorAll('.device-row')].some((r) => r.textContent.includes('Claude E2E') && r.textContent.includes('AI'))`, 'the AI client in Controllers');
-    h.check('My devices lists the AI client, tagged AI', true);
+    await a.until(`[...document.querySelectorAll('.device-row')].some((r) => r.textContent.includes('Claude E2E') && r.textContent.includes(${q('devices.tagAI')}))`, 'the AI client in Controllers');
+    h.check('My devices lists the client with the local AI client tag', true);
     await a.shot('web-devices-ai-off', 1440, 900);
     const sw = `document.querySelector('[data-ai=${JSON.stringify(h.hostId)}]')`;
     h.check('the computer has an Allow AI control switch, off', await a.eval(`${sw}?.getAttribute('aria-checked') === 'false'`));

@@ -35,6 +35,17 @@ func (c *mcpClient) validate(document bool) string {
 	if len(c.Redirects) == 0 || len(c.Redirects) > 16 {
 		return "invalid_redirect_uri"
 	}
+	if document {
+		// A published document serves many servers, so a callback Deskway does not accept (such as
+		// http://localhost) is left out rather than refusing the client. Only the rest can be used.
+		c.Redirects = slices.DeleteFunc(slices.Clone(c.Redirects), func(r string) bool {
+			_, ok := mcpRedirectURI(r)
+			return !ok
+		})
+		if len(c.Redirects) == 0 {
+			return "invalid_redirect_uri"
+		}
+	}
 	for _, redirect := range c.Redirects {
 		if _, ok := mcpRedirectURI(redirect); !ok {
 			return "invalid_redirect_uri"

@@ -4,8 +4,14 @@ Deskway lets AI clients that speak the [Model Context Protocol](https://modelcon
 use your computers as tools. They can look at the screen, use the mouse and keyboard,
 run commands, read and write files, and open and quit apps.
 
-For a local connection, `deskway` runs on the AI client's machine. It signs in to your server
-as one of your account's devices and connects to your computers the same way a browser does.
+Open **My devices → Add an AI client** and choose how the AI app connects.
+
+| Choice | Where Deskway runs | What to copy |
+|---|---|---|
+| **Local install** · MCP over stdio | Install `deskway` on the computer running your AI client. It signs in as one of your account's devices. | **Copy install prompt** |
+| **Remote connection** · MCP over HTTPS | Your Deskway server runs the client profile. An AI app that supports remote MCP connects directly over HTTPS. | **Copy MCP address** |
+
+Codex supports both choices.
 
 ## Safeguards
 
@@ -39,10 +45,10 @@ resets PATH, as Debian's does, drops them.
 - The computers to be controlled run a current version of Deskway Host. A computer with an older
   version shows "This computer's Deskway is too old for AI control".
 
-## Connect an AI client
+## Connect an AI client with a local install
 
 1. In the browser, open **My devices** and choose **Add an AI client**.
-2. Click **Copy prompt** and paste the prompt into your AI client. Copying starts the 10-minute
+2. Click **Copy install prompt** and paste the prompt into your AI client. Copying starts the 10-minute
    window for new AI sign-ins.
 3. The AI client follows the prompt on its own. It downloads the `deskway` program for its
    system from your server, checks its SHA-256 hash and runs `deskway login`, which shows six
@@ -51,30 +57,75 @@ resets PATH, as Debian's does, drops them.
    the ones the AI client gave you. Approve the request only if they match.
 5. On **My devices**, turn on **Allow AI control** for each computer it may use.
 
-To set up the client by hand instead, open **Connect by hand, without the prompt** in the same
-window. It lists the download for each system and the commands described below.
+The connected client appears in **My devices** as **Local AI client**. For manual setup, choose
+**Local install** and open **Connect by hand, without the prompt**. It lists the download for each
+system and the commands described below.
 
 ## Connect a remote application
 
-1. In Deskway, open **My devices** and choose **Add an AI client**. If your server has remote
-   MCP enabled, it shows an HTTPS address ending in `/mcp`.
-2. Enter that address where the application asks for its MCP server URL, and start the
-   connection. The application sends you to Deskway in your browser to authorize it.
-3. Sign in on a trusted browser and check the application name and the callback host before
-   approving. Use **Cancel** to refuse access. The approved application can use the computers
-   on your account where AI control is allowed.
+1. Open **My devices → Add an AI client → Remote connection** and click **Copy MCP address**.
+   The HTTPS address ending in `/mcp` is the address to keep for future connections.
+2. Enter that address in your AI app and start the connection there. The app opens a Deskway
+   approval page in your browser for this sign-in only.
+3. On the computer where you started the connection, use a trusted browser where you're signed
+   in to Deskway. Check the application name and callback address before clicking **Approve**.
+   If the page opens in a signed-out browser, use **Copy page link** to open it in a trusted
+   browser on the same computer. Use **Cancel** to refuse access.
 
-An application appears in **My devices** as **Remote application**, even if you sign in to it
+When the callback is a loopback address such as `127.0.0.1:3123` or `[::1]:3123`,
+the browser sends the approval back to a program on the same computer as
+the browser. Approve there only if you started the connection from that computer.
+
+An application appears in **My devices** as **Remote app · HTTPS**, even if you sign in to it
 on several devices. Open its menu and choose **Remove** to end all its sign-ins. An account
 can connect up to 32 remote applications. For server setup, see
 [Self-hosting](self-hosting.md#remote-mcp).
+
+### Connection progress and diagnostics
+
+Open **My devices → Add an AI client → Remote connection** to see the latest attempt Deskway
+recorded for your account. A signed-in browser visit to a live approval page starts the record.
+
+| Progress | What Deskway recorded |
+|---|---|
+| Waiting for approval | A signed-in browser opened the approval page. |
+| Approved | Deskway issued a sign-in code valid for two minutes. |
+| Code expired | Deskway issued the code and the app did not exchange it in time. |
+| Signed in | The app exchanged the code for a token. |
+| Connected | Deskway received the app's first authenticated request to `/mcp`. |
+| Cancelled, failed or request expired | Approval was cancelled, returned an error, or the approval request expired. |
+
+Deskway cannot tell which computer opened the browser, whether a callback listener was running,
+or whether the app discovered any tools. Progress lives in server memory and starts empty
+after the server restarts.
+
+**Copy diagnostics** includes the Deskway origin and MCP address, the stage, application name,
+client and browser user agents, error code and explanation when available, callback host and
+port, whether it is loopback, and timestamps in UTC. It excludes the approval link, request key,
+callback path and query, authorization code, OAuth state, tokens, cookies, device keys, and
+account password.
+
+OAuth errors can include an `error_description` with the cause and what to check. For example,
+an `invalid_request` can report that `resource` was sent more than once.
+
+### Client setup notes
+
+- **Codex, local.** After installing and signing in to Deskway, run
+  `codex mcp add deskway -- /full/path/to/deskway mcp`.
+- **Codex, remote.** Run `codex mcp add deskway --url https://desk.example.net/mcp`.
+  To start sign-in again, run `codex mcp login deskway`.
+- **Claude Code, remote.** Run
+  `claude mcp add --transport http deskway https://desk.example.net/mcp`.
+- **ChatGPT on the web.** Add a custom connector or app with the MCP address and OAuth. If
+  asked how to register the client, choose dynamic client registration (DCR). Deskway does not
+  yet work with ChatGPT's client metadata document (CIMD). ChatGPT has not been tested end to end yet.
 
 ## Manual setup
 
 Download the file for your system from the server (the **Add an AI client** window lists the
 links) and verify its SHA-256. Save it in your user folder as `deskway` (`deskway.exe` on
 Windows). On macOS and Linux, make it executable with `chmod +x /full/path/to/deskway`.
-Copy the setup prompt to open the 10-minute sign-in window, then sign in using the full path:
+Click **Copy install prompt** to open the 10-minute sign-in window, then sign in using the full path:
 
 ```sh
 /full/path/to/deskway login --server https://desk.example.net --user me --name "Local AI client"
@@ -251,7 +302,10 @@ returns empty text and the current end offset.
 
 | Symptom | Check |
 |---|---|
-| Login is refused right away | Copy the prompt again in **Add an AI client**: new sign-ins are accepted only for 10 minutes after copying |
+| Local login is refused right away | Click **Copy install prompt** again in **Add an AI client**. New local sign-ins are accepted for ten minutes after copying. |
+| `timed out waiting for OAuth callback` | Check **Remote connection**. If approval succeeded and the code expired, start again from the app and approve on that computer in a trusted browser. |
+| `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deskway couldn't fetch it, or it lists no callback Deskway accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
+| `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |
 | `computers` lists a computer but calls are refused | Turn on **Allow AI control** for it on **My devices**, and check the person at the computer didn't stop AI control |
 | A tool is reported as unsupported | That computer does not offer the tool. Call `computers` to see which tools it lacks. |

@@ -2,8 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -85,13 +85,16 @@ func (s *Server) retireMCPProfiles(ids []string) {
 }
 
 type remoteMCP struct {
-	issuer, resource string
-	prepare          func(context.Context, string, string, string) (mcpPrepared, error)
-	finish           func(context.Context, string) error
-	gateways         mcpBackend
-	metadata         *mcpMetadata
-	mu               sync.Mutex
-	requests         map[string]*mcpAuthorization
+	issuer, resource  string
+	prepare           func(context.Context, string, string, string) (mcpPrepared, error)
+	finish            func(context.Context, string) error
+	gateways          mcpBackend
+	metadata          *mcpMetadata
+	mu                sync.Mutex
+	requests          map[string]*mcpAuthorization
+	nextAttempt       uint64
+	progress          map[string]*mcpProgress
+	progressByProfile map[string]*mcpProgress
 }
 
 func newRemoteMCP(origin string) (*remoteMCP, error) {
@@ -107,7 +110,8 @@ func newRemoteMCP(origin string) (*remoteMCP, error) {
 		host = "[" + host + "]"
 	}
 	origin = "https://" + host
-	return &remoteMCP{issuer: origin, resource: origin + mcpResourcePath, requests: make(map[string]*mcpAuthorization)}, nil
+	return &remoteMCP{issuer: origin, resource: origin + mcpResourcePath, requests: make(map[string]*mcpAuthorization),
+		progress: make(map[string]*mcpProgress), progressByProfile: make(map[string]*mcpProgress)}, nil
 }
 
 func (s *Server) registerMCP(mux *http.ServeMux) {
@@ -159,10 +163,17 @@ func (s *Server) mcpRate(w http.ResponseWriter, key, endpoint string, limit int)
 	return false
 }
 
-func mcpError(w http.ResponseWriter, status int, code string) {
+func mcpError(w http.ResponseWriter, status int, code string, description ...string) {
+	result := struct {
+		Error       string `json:"error"`
+		Description string `json:"error_description,omitempty"`
+	}{Error: code}
+	if len(description) != 0 {
+		result.Description = description[0]
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_, _ = io.WriteString(w, `{"error":"`+code+`"}`)
+	_ = json.NewEncoder(w).Encode(result)
 }
 
 func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
@@ -190,6 +201,7 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
+	s.mcp.connectProgress(profile)
 	s.mcp.gateways.forward(w, r, s.mcpProfilePath(profile), func() bool {
 		if s.store.mcpAccess(token, s.mcp.resource, time.Now()) != "" {
 			return true
