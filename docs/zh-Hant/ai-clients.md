@@ -83,7 +83,7 @@ OAuth 錯誤可能附有 `error_description`，說明原因和需要檢查的項
 - **Codex（本機安裝）**。安裝 `deskway` 並登入 Deskway 後，執行 `codex mcp add deskway -- /full/path/to/deskway mcp`。
 - **Codex（遠端連線）**。執行 `codex mcp add deskway --url https://desk.example.net/mcp`。若要重新發起登入，執行 `codex mcp login deskway`。
 - **Claude Code（遠端連線）**。執行 `claude mcp add --transport http deskway https://desk.example.net/mcp`。
-- **ChatGPT 網頁版**。使用 MCP 位址和 OAuth 新增自訂連接器或應用程式。如果需要選擇註冊方式，請選擇動態用戶端註冊（DCR）。Deskway 目前尚未支援 ChatGPT 的用戶端中繼資料文件（CIMD）。目前尚未對 ChatGPT 進行端對端測試。
+- **ChatGPT 網頁版**。使用 MCP 位址和 OAuth 新增自訂連接器或應用程式。如果需要選擇註冊方式，請選擇動態用戶端註冊（DCR）。Deskway 目前尚未支援 ChatGPT 的用戶端中繼資料文件（CIMD）。
 
 <a name="manual-setup"></a>
 
