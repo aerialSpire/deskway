@@ -547,7 +547,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     }));
 
     let mut app = App { backend: HostBackend::new(proxy.clone(), at_login, dev), status: None, shown: i18n::current() };
-    if app.backend.start() {
+    // Started with the system, the host stays in the tray until someone opens it.
+    if app.backend.start() && !at_login {
         let _ = proxy.send_event(UiEvent::TrayOpen);
     }
 
