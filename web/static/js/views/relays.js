@@ -1,4 +1,4 @@
-import { $app, h, svg, ICONS, loading, copyableCode, emptyState } from '../dom.js';
+import { $app, h, svg, ICONS, loading, copyableCode, copyText, emptyState } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { probeRelay } from '../relay-check.js';
@@ -133,11 +133,7 @@ function showCommand(command, copyFailed = false) {
     copyFailed ? h('div', { class: 'error', role: 'alert' }, t('relays.copyFailed')) : null), [
     { label: t('common.close') },
     { label: t('relays.copy'), primary: true, run: async () => {
-      try {
-        await navigator.clipboard.writeText(command);
-      } catch {
-        if (state.view === 'relays') showCommand(command, true);
-      }
+      if (!await copyText(command) && state.view === 'relays') showCommand(command, true);
     } },
   ]);
 }

@@ -277,9 +277,25 @@ img, svg { -webkit-user-drag: none; }
   .audit-ai { margin-left: 0; width: 100%; }
 }
 
-/* ---- Add an AI client: three numbered steps in a card, then the way to connect by hand ---- */
+/* ---- Add an AI client ---- */
 .page[data-page="aiclient"] { max-width: 880px; }
-.ai-lead { margin-top: var(--s2); max-width: 40em; font-size: var(--fs-small); }
+.ai-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); margin-top: var(--s5); }
+.ai-choice.selected { border-color: var(--accent); }
+.ai-choice .card-body, .ai-progress .card-body, .ai-progress-status { display: grid; gap: var(--s2); }
+.ai-choice h2, .ai-progress h2 { font-size: var(--fs-subtitle); font-weight: 600; }
+.ai-choice .card-open { font: inherit; white-space: normal; }
+.ai-choice .tag, .ai-choice .btn, .ai-progress .btn { justify-self: start; }
+.ai-choice .hint { font-size: var(--fs-small); }
+.ai-choice .btn, .ai-choice code { position: relative; z-index: 1; }
+.ai-choice code { -webkit-user-select: all; user-select: all; }
+.ai-choice .error:empty, .ai-progress .error:empty { display: none; }
+.ai-progress { margin-top: var(--s5); overflow-wrap: anywhere; }
+.ai-progress dl { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s3); font-size: var(--fs-small); }
+.ai-progress dt { color: var(--quiet); }
+.ai-progress dd { margin: 0; }
+@media (orientation: portrait) {
+  .ai-choices { grid-template-columns: 1fr; }
+}
 .ai-steps { margin-top: var(--s5); padding: 0 var(--s6); list-style: none; counter-reset: step; border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); }
 .ai-step { position: relative; padding: var(--s5) 0 var(--s5) calc(var(--s8) + var(--s3)); counter-increment: step; }
 .ai-step + .ai-step { border-top: 1px solid var(--line); }

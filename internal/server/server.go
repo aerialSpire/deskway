@@ -198,6 +198,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/login/ai", s.handleAILogin)
 	mux.HandleFunc("GET /api/ai/window", s.requireLogin(s.handleAIWindow))
 	mux.HandleFunc("POST /api/ai/window", s.requireLogin(s.handleAIWindow))
+	mux.HandleFunc("GET /api/ai/remote", s.requireLogin(s.handleAIRemote))
 	mux.HandleFunc("GET /api/ai/clients", s.requireClient(s.handleClients))
 	mux.HandleFunc("GET /download/{file}", s.handleDownload)
 	mux.HandleFunc("GET /api/me", s.requireClient(s.handleMe))
