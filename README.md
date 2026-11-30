@@ -181,6 +181,7 @@ Each release contains these files:
 | `deskway-windows-x64.exe` | AI client program for Windows |
 | `deskway-macos-arm64`, `deskway-macos-x64` | AI client programs for macOS |
 | `deskway-linux-x64`, `deskway-linux-arm64` | AI client programs for Linux |
+| `THIRD-PARTY-NOTICES.txt`, `deskway-source-<tag>.tar.gz` | Release license notices and corresponding source, including dependency sources |
 | `SHA256SUMS` | SHA-256 checksums of the files above |
 
 The same server is published as a container image, `ghcr.io/aerialspire/deskway-server`, for
@@ -208,3 +209,4 @@ privately as described in [SECURITY.md](SECURITY.md), not in public issues.
 
 Deskway is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a
 modified version for other people over a network, you must offer them its source code.
+See [Release source and licenses](docs/release-licenses.md) for each download channel.

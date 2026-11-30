@@ -133,6 +133,7 @@ node --test tests/unit/*.test.mjs tests/contract/*.test.mjs
 | `deskway-windows-x64.exe` | Windows 版 AI 用戶端程式 |
 | `deskway-macos-arm64`、`deskway-macos-x64` | macOS 版 AI 用戶端程式 |
 | `deskway-linux-x64`、`deskway-linux-arm64` | Linux 版 AI 用戶端程式 |
+| `THIRD-PARTY-NOTICES.txt`、`deskway-source-<標籤>.tar.gz` | 該版本的第三方授權聲明與對應原始碼，包含相依套件原始碼 |
 | `SHA256SUMS` | 以上檔案的 SHA-256 校驗值 |
 
 伺服器同時以容器映像檔 `ghcr.io/aerialspire/deskway-server` 發布，支援 `linux/amd64` 和 `linux/arm64`，標籤為版本號（例如 `0.1.0`）；正式版（非預先發布版）同時標記為 `latest`。

@@ -26,6 +26,7 @@ export function accountMenu() {
       state.me.admin && !state.me.local_mode && item(t('relays.title'), () => setView('relays')),
       install && menuSeparator(), install,
       menuSeparator(),
+      item(t('menu.licenses'), () => window.open('/legal/THIRD-PARTY-NOTICES.txt', '_blank', 'noopener')),
       item(t('menu.signOut'), async () => { await api('POST', '/api/logout').catch(() => {}); showLogin(); }),
     ];
   }).el;

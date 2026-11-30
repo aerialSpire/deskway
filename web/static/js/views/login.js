@@ -89,7 +89,8 @@ export function showLogin() {
     const again = $app.querySelector('.login input');
     if (again) again.value = typed;
   };
-  $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw }), heading(t('login.title')), form));
+  const licenses = h('a', { href: '/legal/THIRD-PARTY-NOTICES.txt', target: '_blank', rel: 'noopener' }, t('menu.licenses'));
+  $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw }), heading(t('login.title')), form, licenses));
   finishOwnLaunch(() => user.focus());
   return error;
 }
