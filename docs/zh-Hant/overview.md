@@ -1,6 +1,6 @@
 # Deskway 概覽
 
-[English](overview.md) · [简体中文](overview.zh-Hans.md) · 繁體中文
+[English](../overview.md) · [简体中文](../zh-Hans/overview.md) · 繁體中文
 
 Deskway 是可自行架設的遠端存取工具，內建 MCP。你和 AI 助理可以用同一批電腦工作。伺服器可以架設在有公開位址的 Linux 主機上，也可以在自己的區域網路內以本機模式執行。在每台要存取的電腦上安裝 Deskway Host。
 
@@ -15,7 +15,7 @@ Deskway 是可自行架設的遠端存取工具，內建 MCP。你和 AI 助理�
 | Deskway Host | Windows、macOS 和 Linux 電腦 | Windows 和 macOS 支援桌面存取，三個平台均支援終端機、檔案及 AI 工具 |
 | `deskway` | 執行 AI 用戶端的電腦 | 讓 Claude Code 等 MCP 用戶端連到你的電腦，支援 Windows、macOS 和 Linux |
 
-網路條件允許時，瀏覽器透過 WebRTC 直接與電腦傳輸畫面和輸入。否則，經由你架設的 TURN 中繼轉發加密流量。伺服器內建中繼，公開網路模式下還可設定[其他中繼節點](self-hosting.zh-Hant.md#relay-nodes)。連線或重新連線時，瀏覽器在驗證電腦回應的同時保留電腦回報的連線路徑，採用回應後即可嘗試這些路徑。
+網路條件允許時，瀏覽器透過 WebRTC 直接與電腦傳輸畫面和輸入。否則，經由你架設的 TURN 中繼轉發加密流量。伺服器內建中繼，公開網路模式下還可設定[其他中繼節點](self-hosting.md#relay-nodes)。連線或重新連線時，瀏覽器在驗證電腦回應的同時保留電腦回報的連線路徑，採用回應後即可嘗試這些路徑。
 
 <a name="features"></a>
 
@@ -34,7 +34,7 @@ Deskway 是可自行架設的遠端存取工具，內建 MCP。你和 AI 助理�
 - 只要 macOS 提供可擷取的顯示畫面，沒接螢幕的 Mac 也能遠端控制。
 - 共享剪貼簿可在兩端傳遞文字和 HTML。在遠端電腦上複製的圖片和檔案會在「剪貼簿」中等你取回。你發出的檔案會存入遠端使用者的 `Downloads/Deskway` 資料夾，並放到遠端電腦的剪貼簿中。
 
-  ![剪貼簿面板顯示待取回的檔案及傳送檔案的按鈕](images/clipboard-zh-hant.png)
+  ![剪貼簿面板顯示待取回的檔案及傳送檔案的按鈕](../images/clipboard-zh-hant.png)
 
 - 主機線上且系統和設定允許時，已核准的裝置即使無人值守也能連線。Deskway Host 常駐 Windows 通知區域或 macOS 選單列。
 - 在 Windows 和 macOS 上，瀏覽器和主機面板可以使用同一組 Deskway 終端機。離開後 shell 會繼續執行，也可以從瀏覽器或電腦本機接管。Linux 的「終端」開啟主機上的登入 shell。所有支援的平台都能用「檔案」管理遠端檔案。
@@ -47,15 +47,15 @@ Deskway 是可自行架設的遠端存取工具，內建 MCP。你和 AI 助理�
 - 一台伺服器可以多人共用。管理員在「成員管理」中建立帳號，每個人只能看到和控制自己的電腦。
 - 在新瀏覽器中用密碼登入，或新增電腦、AI 用戶端時，先核對確認碼，再用已核准的裝置核准請求。
 - 每台電腦維護自己的受信任裝置清單。新核准的電腦會信任帳號中已核准的裝置。若電腦尚未信任某台裝置，可掃描電腦顯示的 QR 碼，或在電腦上確認控制請求。手機遺失後，可在「我的裝置」中移除。
-- 帳號由你自己的服務管理，不需要第三方帳號。設定和復原帳號使用一次性連結。詳見[帳號](accounts.zh-Hant.md)。
+- 帳號由你自己的服務管理，不需要第三方帳號。設定和復原帳號使用一次性連結。詳見[帳號](accounts.md)。
 
 <a name="ai-control"></a>
 
 ### AI 控制
 
-- 本機 AI 用戶端透過 `deskway mcp` 連線，不需要帳號密碼。在瀏覽器中核對六位確認碼後核准。伺服器[開啟遠端 MCP](self-hosting.zh-Hant.md#remote-mcp)後，遠端應用可以使用伺服器的 HTTPS 端點。
+- 本機 AI 用戶端透過 `deskway mcp` 連線，不需要帳號密碼。在瀏覽器中核對六位確認碼後核准。伺服器[開啟遠端 MCP](self-hosting.md#remote-mcp)後，遠端應用可以使用伺服器的 HTTPS 端點。
 - 每台電腦預設關閉 AI 控制。AI 用戶端正在控制桌面主機時，主機會顯示提示。你和 AI 用戶端可以透過各自的工作階段使用同一個桌面。如果 AI 遇到需要你確認的對話框，可以開啟桌面處理，再讓 AI 繼續。你可以在瀏覽器或電腦本機單獨結束 AI 工作階段，自己的連線可以繼續。主機會記錄每次 AI 工具呼叫及其結果。
-- 工具涵蓋螢幕、滑鼠和鍵盤、指令和程式、檔案、剪貼簿、視窗和應用、輔助使用樹及連接埠隧道。詳見 [AI 用戶端](ai-clients.zh-Hant.md)。
+- 工具涵蓋螢幕、滑鼠和鍵盤、指令和程式、檔案、剪貼簿、視窗和應用、輔助使用樹及連接埠隧道。詳見 [AI 用戶端](ai-clients.md)。
 
 <a name="operation"></a>
 
@@ -72,7 +72,7 @@ Deskway 是可自行架設的遠端存取工具，內建 MCP。你和 AI 助理�
 - WebRTC 對畫面和輸入進行端對端加密，中繼無法讀取。
 - 網頁端程式碼由伺服器提供。控制伺服器的人可以變更瀏覽器執行的程式碼。請在你信任的電腦上執行伺服器。
 
-完整的信任模型見[安全](security.zh-Hant.md)。
+完整的信任模型見[安全](security.md)。
 
 <a name="supported-platforms"></a>
 
@@ -91,8 +91,8 @@ Linux 支援終端機、檔案和 AI 工具。遠端查看和控制桌面需要 
 
 ## 相關指南
 
-- [自行架設](self-hosting.zh-Hant.md)介紹如何架設伺服器。
-- 按系統安裝 Deskway Host：[Windows](install-host-windows.zh-Hant.md)、[macOS](install-host-macos.zh-Hant.md) 或 [Linux](install-host-linux.zh-Hant.md)。
-- [AI 用戶端](ai-clients.zh-Hant.md)介紹如何連線 AI 用戶端。
-- [帳號](accounts.zh-Hant.md)說明帳號和核准流程。
-- [架構](architecture.md)、[協議](protocol.md)和[工作階段生命週期](session-lifecycle.md)說明 Deskway 的實現。
+- [自行架設](self-hosting.md)介紹如何架設伺服器。
+- 按系統安裝 Deskway Host：[Windows](install-host-windows.md)、[macOS](install-host-macos.md) 或 [Linux](install-host-linux.md)。
+- [AI 用戶端](ai-clients.md)介紹如何連線 AI 用戶端。
+- [帳號](accounts.md)說明帳號和核准流程。
+- [架構](../architecture.md)、[協議](../protocol.md)和[工作階段生命週期](../session-lifecycle.md)說明 Deskway 的實現。

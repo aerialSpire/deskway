@@ -1,6 +1,6 @@
 # 在 Linux 上安裝 Deskway Host
 
-[English](install-host-linux.md) · [简体中文](install-host-linux.zh-Hans.md) · 繁體中文
+[English](../install-host-linux.md) · [简体中文](../zh-Hans/install-host-linux.md) · 繁體中文
 
 Deskway Host 在 Linux 上作為無桌面服務執行。你可以用瀏覽器操作終端機和檔案，也可以讓已核准的 AI 用戶端執行指令、處理檔案和開啟隧道。
 
@@ -9,7 +9,7 @@ Deskway Host 在 Linux 上作為無桌面服務執行。你可以用瀏覽器操
 ## 事前準備
 
 - 採用 systemd 的 Debian 12 或 Ubuntu 22.04 及更新版本，支援 x86-64（`amd64`）及 ARM64（`arm64`）。發行版的程式使用 glibc 2.35，並動態連結 OpenSSL 3.0（`libssl.so.3` 和 `libcrypto.so.3`）。請安裝發行版提供的 OpenSSL 執行階段程式庫和 CA 憑證。
-- Deskway 伺服器位址、帳號和密碼，以及已登入該帳號並獲核准的瀏覽器。架設方式請參閱[自行架設](self-hosting.zh-Hant.md)。
+- Deskway 伺服器位址、帳號和密碼，以及已登入該帳號並獲核准的瀏覽器。架設方式請參閱[自行架設](self-hosting.md)。
 - 安裝服務需要管理員權限。執行服務需要一個帶主目錄的專用一般使用者。已核准的瀏覽器或 AI 用戶端擁有該使用者的操作權限。請使用非特權帳號，只有打算授予對應權限時才設定 sudo 權限。
 
 <a name="1-download-and-verify"></a>
@@ -45,7 +45,7 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host enroll \
   --server https://desk.example.net --user me --name "Build server"
 ```
 
-連線[本機伺服器](self-hosting.zh-Hant.md#local-mode)時，將完整的 `https://name.local:port#ca=<64 hex digits>` 位址傳給 `--server`。指紋來自本機伺服器的啟動記錄。註冊時會將驗證過的根憑證存到 Host 的狀態目錄，供它連線時使用。要在這台電腦的瀏覽器中開啟伺服器，請按[憑證指南](self-hosting.zh-Hant.md#local-mode)操作。
+連線[本機伺服器](self-hosting.md#local-mode)時，將完整的 `https://name.local:port#ca=<64 hex digits>` 位址傳給 `--server`。指紋來自本機伺服器的啟動記錄。註冊時會將驗證過的根憑證存到 Host 的狀態目錄，供它連線時使用。要在這台電腦的瀏覽器中開啟伺服器，請按[憑證指南](self-hosting.md#local-mode)操作。
 
 註冊程式儲存電腦的登入資訊後退出。註冊程式和主機服務使用同一個狀態目錄，即主機使用者的 `$XDG_STATE_HOME/deskway` 或 `~/.local/state/deskway`。範例使用預設的主目錄路徑。如果設定 `XDG_STATE_HOME`，註冊、服務以及本機指令都要使用同一個絕對路徑。
 
@@ -62,7 +62,7 @@ sudo journalctl -u deskway-host.service -f
 
 等待核准時，主機會在記錄中輸出六位確認碼。在已核准的瀏覽器中開啟「我的裝置」，核對確認碼後再核准。按 Ctrl+C 退出記錄。如需在前台執行，可先停止服務，再以主機使用者的身分執行不加參數的 `deskway-host`。確認碼會顯示在終端機。
 
-要讓已核准的 [AI 用戶端](ai-clients.zh-Hant.md)使用這台電腦，在「我的裝置」中為它開啟「允許 AI 控制」。
+要讓已核准的 [AI 用戶端](ai-clients.md)使用這台電腦，在「我的裝置」中為它開啟「允許 AI 控制」。
 
 <a name="terminal-and-files"></a>
 
@@ -84,7 +84,7 @@ Deskway 不限制上傳大小。若同名專案是一般檔案，比較兩份檔
 
 在終端機的斷開對話框中，選擇「關閉終端機並中斷連線」可結束 shell 和它的作業。關閉失敗時，Deskway 會在仍連線的終端機中顯示錯誤。也可輸入 `exit`。終端機無人使用滿 24 小時後，Deskway 會將其關閉。停止、更新或重新啟動主機都會結束終端機及其作業。主機會將終端機的開啟、離開、傳回及關閉寫入標準輸出，由 systemd 寫入記錄。
 
-要使用另一款瀏覽器，請先在那裡登入，然後用 Linux 電腦已信任的瀏覽器核對六位確認碼並核准請求。詳見[新增裝置](security.zh-Hant.md#adding-a-device)。
+要使用另一款瀏覽器，請先在那裡登入，然後用 Linux 電腦已信任的瀏覽器核對六位確認碼並核准請求。詳見[新增裝置](security.md#adding-a-device)。
 
 已核准的 AI 用戶端也可執行指令、處理檔案和開啟隧道。在瀏覽器中核准電腦並管理 AI 權限。
 

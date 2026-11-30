@@ -1,6 +1,6 @@
 # Deskway 安全設計
 
-[English](security.md) · [简体中文](security.zh-Hans.md) · 繁體中文
+[English](../security.md) · [简体中文](../zh-Hans/security.md) · 繁體中文
 
 本文規定主機、瀏覽器和伺服器之間的安全約定，說明保護範圍和邊界。修改程式碼時，如果變更影響這些約定，也要同步更新本文。
 
@@ -38,7 +38,7 @@
 
 ### 誰可以建立帳號
 
-伺服器管理者以執行服務的使用者身分執行 `deskway-server admin-link` 來簽發連結。使用首個連結會建立管理員。管理員在網站中建立成員並管理其連結（`/api/members`）。詳見[帳號](accounts.zh-Hant.md)。
+伺服器管理者以執行服務的使用者身分執行 `deskway-server admin-link` 來簽發連結。使用首個連結會建立管理員。管理員在網站中建立成員並管理其連結（`/api/members`）。詳見[帳號](accounts.md)。
 
 <a name="one-time-account-links"></a>
 
@@ -231,7 +231,7 @@ TURN 中繼憑證資料標明帳號，使用者名稱為 REST 風格的 `expiry:
 
 `deskway gateway` 透過 HTTP 提供 MCP。任何本機程序都可以存取它的回送 TCP 監聽介面。`Host` 及 `Origin` 檢查可防止瀏覽器對該介面實施 DNS 重繫結。在 Linux 和 macOS 上，`--listen unix:PATH` 會在私有目錄中的 Unix 套接字上提供 HTTP。檔案系統權限只允許以閘道器使用者身分執行的程序存取。此監聽介面由上述權限控制，不檢查 `Host` 或 `Origin`。Windows 提供 TCP 監聽介面。
 
-能夠存取任一監聽介面的人，可作為該程序的 Deskway 設定中獲核准的 AI 裝置操作。向遠端使用者提供存取時，需要在閘道器前架設驗證呼叫方身分和權限的 HTTPS 伺服器。遠端電腦依照 AI 開關及工作環境規則處理呼叫，並將操作紀錄到設定中已核准的裝置名下。參閱[透過 HTTP 提供 MCP](ai-clients.zh-Hant.md#serve-mcp-over-http)。
+能夠存取任一監聽介面的人，可作為該程序的 Deskway 設定中獲核准的 AI 裝置操作。向遠端使用者提供存取時，需要在閘道器前架設驗證呼叫方身分和權限的 HTTPS 伺服器。遠端電腦依照 AI 開關及工作環境規則處理呼叫，並將操作紀錄到設定中已核准的裝置名下。參閱[透過 HTTP 提供 MCP](ai-clients.md#serve-mcp-over-http)。
 
 即使閘道器拒絕請求，能存取監聽介面的本機程序仍可使 HTTP 庫為未讀取的請求體分配記憶體。前端伺服器必須在轉發前把請求體限制為 2 MiB。
 
@@ -249,11 +249,11 @@ Deskway 會顯示授權錯誤。在授權頁選擇「核准」或「取消」，
 
 簽發或使用密碼重設連結後，已核准的本機 AI 用戶端和遠端應用仍可保持連線，也能建立新的訊號連線。
 
-下面說明電腦允許 AI 用戶端連線後，它能執行哪些操作。實現方式見[架構](architecture.md)的「AI control」一節。
+下面說明電腦允許 AI 用戶端連線後，它能執行哪些操作。實現方式見[架構](../architecture.md)的「AI control」一節。
 
 - **統一的檢查入口。** 所有工具呼叫都經過 `mcp::gate`。它檢查 AI 是否開啟、工具是否受支援、引數是否符合 `proto/tools.json`，以及需要工作環境使用者的工具能否使用該使用者，並禁止向僅查看模式的電腦傳送輸入。它也會在稽核紀錄中寫入開始和結束記錄。`audit.rs` 使用逐行 JSON，只追加且有大小限制。在 Windows 上，記錄位於服務目錄。注入輸入前還會再次檢查安全桌面（鎖定畫面或 UAC）。即使前一刻透過入口檢查，此時也會丟棄 AI 輸入。
 - **在 Windows 上使用目前使用者權限。** 網路服務不借用使用者身分。AI 用戶端的工作環境由使用者工作程序 `deskway-host worker` 提供。有人在控制檯登入時，`Deskway` 服務使用 `WTSQueryUserToken` 及其環境，以目前使用者身分啟動程序，將其放在控制代碼關閉時終止的作業物件中。該程序從標準輸入收到新的 32 位元組金鑰，這是它唯一繼承的控制代碼。服務把同一個金鑰寫到自己的受保護目錄（`service\worker.key`），由網路服務讀取。兩端透過 `\\.\pipe\deskway-worker` 連線。只有 SYSTEM 和網路服務可提供此管道，互動式使用者只能開啟。兩端互相證明持有金鑰（`handshake_*`，與代理管道相同），因此該使用者的其他程序無法冒充任何一端。指令和檔案操作以該使用者本人的權限執行。
-- **在 Linux 和 macOS 上使用主機使用者權限。** 可執行指令的 AI 用戶端擁有執行 Deskway Host 的使用者權限，包括該使用者的檔案和主機自己的狀態。在 Linux 上，服務以單元中指定的一般使用者執行。請使用專用帳號，並且只在已核准的 AI 用戶端確實需要時才授予該帳號 sudo 權限。參閱[在 Linux 上安裝 Deskway Host](install-host-linux.zh-Hant.md)。
+- **在 Linux 和 macOS 上使用主機使用者權限。** 可執行指令的 AI 用戶端擁有執行 Deskway Host 的使用者權限，包括該使用者的檔案和主機自己的狀態。在 Linux 上，服務以單元中指定的一般使用者執行。請使用專用帳號，並且只在已核准的 AI 用戶端確實需要時才授予該帳號 sudo 權限。參閱[在 Linux 上安裝 Deskway Host](install-host-linux.md)。
 - **管理員權限需要單獨授權，且僅限目前使用者已有的權限。** 管理員權限是 AI 開關一併簽章的第 2 部分，預設關閉，由瀏覽器開啟。Linux 遇到 `elevated` 時傳回 `elevation_unavailable`。Windows 和 macOS 在開關關閉時傳回 `elevation_off`。在 Windows 上，只有受信任裝置旁儲存的開關允許，且已登入的人是管理員時，`Deskway` 服務才會啟動管理員工作程序。該程序使用此人的提升權杖（UAC 連結權杖），並有自己的金鑰和管道（`\\.\pipe\deskway-worker-admin`）。程序啟動的程式單獨編號，程式 ID 可辨認其所屬的工作程序。關閉開關、點選停止或登出會結束管理員工作程序，但它啟動的程式仍會執行。非管理員的權限不會提高（`elevation_unavailable`）。在 Mac 上，每次提權執行 `run` 都會觸發系統的管理員提示，由 Mac 前的人逐次確認。終端機始終以一般權限執行。
 - **程式在 AI 工作階段結束後繼續執行。** AI 用戶端啟動的程式是工作環境使用者的普通程式。結束工作階段、閒置超時或點選停止後，程式仍會執行。在 Windows 上，程式可以卸離服務的作業物件（`CREATE_BREAKAWAY_FROM_JOB`），工作程序重新啟動後也能繼續執行。任何獲准連線的 AI 用戶端，都能用 `proc_list` 列出保留的程式記錄、用 `proc_read` 讀取輸出，或用 `proc_kill` 結束程式。
 

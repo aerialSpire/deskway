@@ -1,6 +1,6 @@
 # Install Deskway Host on macOS
 
-English · [简体中文](install-host-macos.zh-Hans.md) · [繁體中文](install-host-macos.zh-Hant.md)
+English · [简体中文](zh-Hans/install-host-macos.md) · [繁體中文](zh-Hant/install-host-macos.md)
 
 Deskway Host runs on the Mac you want to control and lives in the menu bar. In the browser,
 open the Mac’s desktop to use its screen, keyboard, clipboard and desktop file transfer.

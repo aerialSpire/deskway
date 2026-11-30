@@ -1,6 +1,6 @@
 # AI clients
 
-English · [简体中文](ai-clients.zh-Hans.md) · [繁體中文](ai-clients.zh-Hant.md)
+English · [简体中文](zh-Hans/ai-clients.md) · [繁體中文](zh-Hant/ai-clients.md)
 
 Deskway lets AI clients that speak the [Model Context Protocol](https://modelcontextprotocol.io)
 use your computers as tools. They can look at the screen, use the mouse and keyboard,

@@ -1,6 +1,6 @@
 # 账号
 
-[English](accounts.md) · 简体中文 · [繁體中文](accounts.zh-Hant.md)
+[English](../accounts.md) · 简体中文 · [繁體中文](../zh-Hant/accounts.md)
 
 一台 Deskway 服务器供管理员和管理员创建的成员账号使用。每个账号只能看到和控制自己的电脑，每台电脑也只信任本账号的设备。
 
@@ -8,7 +8,7 @@
 
 ## 创建账号
 
-服务器运维人员以运行服务的用户身份执行 `admin-link`，例如 `sudo -u deskway deskway-server admin-link -data FILE -url https://YOUR_DOMAIN`，然后打开生成的链接。若服务器还没有管理员，页面会要求填写登录账号、可选的显示名称和密码。一台服务器只有一个管理员，管理员身份不能转让。详见[私有化部署](self-hosting.zh-Hans.md#7-first-sign-in-and-adding-people)。
+服务器运维人员以运行服务的用户身份执行 `admin-link`，例如 `sudo -u deskway deskway-server admin-link -data FILE -url https://YOUR_DOMAIN`，然后打开生成的链接。若服务器还没有管理员，页面会要求填写登录账号、可选的显示名称和密码。一台服务器只有一个管理员，管理员身份不能转让。详见[私有化部署](self-hosting.md#7-first-sign-in-and-adding-people)。
 
 管理员在姓名下方的菜单中打开「成员管理」，选择「创建用户」，然后填写「登录账号」和「显示名称（可不填）」。未填写显示名称时，使用登录账号。Deskway 会在对话框中显示一次性邀请链接和账号。选择「复制」，即可复制用管理员当前界面语言写成的消息，其中包含链接和账号。请私下发给受邀人。
 
@@ -35,7 +35,7 @@
 - **成员**请管理员生成新链接。管理员在「成员管理」中操作。
 - **管理员**以运行服务的用户身份执行同一个 `admin-link` 命令。服务运行时也能执行，生成的链接有效期为 1 小时。
 
-打开重设链接后可以设置新密码并登录浏览器。原密码在链接使用之前仍然有效。账号的电脑、已批准的浏览器和数据会保留。通过链接批准的浏览器可能仍需在已经信任其他设备的电脑上单独添加。详见[添加设备](security.zh-Hans.md#adding-a-device)。
+打开重设链接后可以设置新密码并登录浏览器。原密码在链接使用之前仍然有效。账号的电脑、已批准的浏览器和数据会保留。通过链接批准的浏览器可能仍需在已经信任其他设备的电脑上单独添加。详见[添加设备](security.md#adding-a-device)。
 
 <a name="limits"></a>
 

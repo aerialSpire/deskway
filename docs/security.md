@@ -1,6 +1,6 @@
 # Deskway security design
 
-English · [简体中文](security.zh-Hans.md) · [繁體中文](security.zh-Hant.md)
+English · [简体中文](zh-Hans/security.md) · [繁體中文](zh-Hant/security.md)
 
 This document is the security contract between the host, the browser and the server. It also
 states what is protected and what is not. Any change to the code that affects it must update

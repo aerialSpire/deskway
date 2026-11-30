@@ -1,6 +1,6 @@
 # Accounts
 
-English · [简体中文](accounts.zh-Hans.md) · [繁體中文](accounts.zh-Hant.md)
+English · [简体中文](zh-Hans/accounts.md) · [繁體中文](zh-Hant/accounts.md)
 
 A Deskway server serves its admin and the members the admin creates. Each account sees and
 controls its own computers, and each computer trusts devices of its own account.

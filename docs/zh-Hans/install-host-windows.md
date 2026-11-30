@@ -1,6 +1,6 @@
 # 在 Windows 上安装 Deskway Host
 
-[English](install-host-windows.md) · 简体中文 · [繁體中文](install-host-windows.zh-Hant.md)
+[English](../install-host-windows.md) · 简体中文 · [繁體中文](../zh-Hant/install-host-windows.md)
 
 在需要远程控制的电脑上安装 Deskway Host。它在 Windows 上作为系统服务运行，因此在锁屏和登录界面也能连接。
 
@@ -8,7 +8,7 @@
 
 - 配有 x64 处理器的 64 位 Windows 10 或 Windows 11。
 - 这台电脑的管理员账户，用于安装。
-- Deskway 服务器地址（例如 `https://desk.example.net`）和这台电脑所属的 Deskway 账号。自行架设请参阅[私有化部署](self-hosting.zh-Hans.md)。
+- Deskway 服务器地址（例如 `https://desk.example.net`）和这台电脑所属的 Deskway 账号。自行架设请参阅[私有化部署](self-hosting.md)。
 - 已登录该账号并获批的浏览器，用于批准这台电脑。
 
 <a name="1-download"></a>
@@ -41,7 +41,7 @@ Deskway Host 随 Windows 启动。可在通知区域（系统托盘）找到白�
 2. 面板提示等待已登录的设备批准，并显示六位确认码。已批准的浏览器会显示「有新的电脑请求加入」请求，其中包含电脑名称、地址和确认码。确认码一致时才批准，可直接处理提示，也可前往「我的设备」。
 3. 面板显示「在线」后，电脑会出现在浏览器的电脑列表中。
 
-如需连接[本地服务器](self-hosting.zh-Hans.md#local-mode)，在「在这个网络中找到」中选择服务器，即可填入「服务器地址」。只有一个结果时会自动选中。也可以从本地服务器的启动日志取得指纹，粘贴完整的 `https://name.local:port#ca=<64 hex digits>` 地址。Host 会在自己的连接中使用验证过的根证书。如需在本机浏览器中打开该服务器，请按[证书指南](self-hosting.zh-Hans.md#local-mode)操作。
+如需连接[本地服务器](self-hosting.md#local-mode)，在「在这个网络中找到」中选择服务器，即可填入「服务器地址」。只有一个结果时会自动选中。也可以从本地服务器的启动日志取得指纹，粘贴完整的 `https://name.local:port#ca=<64 hex digits>` 地址。Host 会在自己的连接中使用验证过的根证书。如需在本机浏览器中打开该服务器，请按[证书指南](self-hosting.md#local-mode)操作。
 
 要在本机为局域网提供服务，选择「运行本地服务」，然后选择「完成设置」。Windows 会请求管理员批准。只有发起启动请求的面板所属 Windows 账户，以及 Administrators 组成员，才能打开「完成设置」或「查看」的链接。Windows 会请求将本地服务器的根证书添加为整台电脑上的浏览器信任。退出登录或卸载时会移除 Host 添加的根证书。在浏览器设置管理员密码后，Host 会自动加入。安装程序允许专用网络中的设备连入随附的服务器。
 

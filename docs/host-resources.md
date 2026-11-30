@@ -1,6 +1,6 @@
 # Host resource use
 
-English · [简体中文](host-resources.zh-Hans.md) · [繁體中文](host-resources.zh-Hant.md)
+English · [简体中文](zh-Hans/host-resources.md) · [繁體中文](zh-Hant/host-resources.md)
 
 What the host costs on each system, measured on 2026-11-27 at commit `c3c6867` (release
 builds). Only the host is measured: the server and the browser ran beside it and are not

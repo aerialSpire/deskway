@@ -1,6 +1,6 @@
 # Documentation index
 
-English · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
+English · [简体中文](zh-Hans/README.md) · [繁體中文](zh-Hant/README.md)
 
 ## Get started
 

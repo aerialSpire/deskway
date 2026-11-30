@@ -1,6 +1,6 @@
 # 主機資源占用
 
-[English](host-resources.md) · [简体中文](host-resources.zh-Hans.md) · 繁體中文
+[English](../host-resources.md) · [简体中文](../zh-Hans/host-resources.md) · 繁體中文
 
 資料採集於 2026-11-27，使用提交 `c3c6867` 的發布建置，只統計主機端。伺服器和瀏覽器同時執行，其資源占用未計入。
 

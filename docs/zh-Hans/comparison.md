@@ -1,8 +1,8 @@
 # Deskway 与其他工具对比
 
-[English](comparison.md) · 简体中文 · [繁體中文](comparison.zh-Hant.md)
+[English](../comparison.md) · 简体中文 · [繁體中文](../zh-Hant/comparison.md)
 
-本页对比 Deskway、RustDesk 和 Chrome 远程桌面，依据各项目截至 2026 年 11 月的公开文档和代码仓库。Deskway 的功能见[概览](overview.zh-Hans.md)。其他两款工具的出处列在表格下方。如有过时或有误之处，请提交 issue 并附上出处链接。
+本页对比 Deskway、RustDesk 和 Chrome 远程桌面，依据各项目截至 2026 年 11 月的公开文档和代码仓库。Deskway 的功能见[概览](overview.md)。其他两款工具的出处列在表格下方。如有过时或有误之处，请提交 issue 并附上出处链接。
 
 | | Deskway | RustDesk | Chrome 远程桌面 |
 |---|---|---|---|

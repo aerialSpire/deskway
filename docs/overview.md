@@ -1,6 +1,6 @@
 # Deskway overview
 
-English · [简体中文](overview.zh-Hans.md) · [繁體中文](overview.zh-Hant.md)
+English · [简体中文](zh-Hans/overview.md) · [繁體中文](zh-Hant/overview.md)
 
 Deskway is self-hosted remote access with built-in MCP. You and your AI agents can work on the same computers. Run the server on a public Linux machine or on your own network in local mode. Install Deskway Host on each computer you want to reach.
 

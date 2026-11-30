@@ -1,6 +1,6 @@
 # 帳號
 
-[English](accounts.md) · [简体中文](accounts.zh-Hans.md) · 繁體中文
+[English](../accounts.md) · [简体中文](../zh-Hans/accounts.md) · 繁體中文
 
 一台 Deskway 伺服器供管理員和管理員建立的成員帳號使用。每個帳號只能看到和控制自己的電腦，每台電腦也只信任本帳號的裝置。
 
@@ -8,7 +8,7 @@
 
 ## 建立帳號
 
-伺服器管理者以執行服務的使用者身分執行 `admin-link`，例如 `sudo -u deskway deskway-server admin-link -data FILE -url https://YOUR_DOMAIN`，然後開啟產生的連結。若伺服器還沒有管理員，頁面會要求填寫登入帳號、可選的顯示名稱和密碼。一台伺服器只有一個管理員，管理員身分不能轉讓。詳見[自行架設](self-hosting.zh-Hant.md#7-first-sign-in-and-adding-people)。
+伺服器管理者以執行服務的使用者身分執行 `admin-link`，例如 `sudo -u deskway deskway-server admin-link -data FILE -url https://YOUR_DOMAIN`，然後開啟產生的連結。若伺服器還沒有管理員，頁面會要求填寫登入帳號、可選的顯示名稱和密碼。一台伺服器只有一個管理員，管理員身分不能轉讓。詳見[自行架設](self-hosting.md#7-first-sign-in-and-adding-people)。
 
 管理員在姓名下方的選單中開啟「成員管理」，選擇「建立使用者」，然後填寫「登入帳號」和「顯示名稱（可不填）」。未填寫顯示名稱時，使用登入帳號。Deskway 會在對話框中顯示一次性邀請連結和帳號。選擇「複製」，即可複製用管理員目前介面語言寫成的訊息，其中包含連結和帳號。請私下發給受邀人。
 
@@ -35,7 +35,7 @@
 - **成員**請管理員產生新連結。管理員在「成員管理」中操作。
 - **管理員**以執行服務的使用者身分執行同一個 `admin-link` 指令。服務執行時也能執行，產生的連結有效期為 1 小時。
 
-開啟重設連結後可以設定新密碼並登入瀏覽器。原密碼在連結使用之前仍然有效。帳號的電腦、已核准的瀏覽器和資料會保留。透過連結核准的瀏覽器可能仍需在已經信任其他裝置的電腦上單獨新增。詳見[新增裝置](security.zh-Hant.md#adding-a-device)。
+開啟重設連結後可以設定新密碼並登入瀏覽器。原密碼在連結使用之前仍然有效。帳號的電腦、已核准的瀏覽器和資料會保留。透過連結核准的瀏覽器可能仍需在已經信任其他裝置的電腦上單獨新增。詳見[新增裝置](security.md#adding-a-device)。
 
 <a name="limits"></a>
 

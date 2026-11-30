@@ -1,6 +1,6 @@
 # How Deskway compares
 
-English · [简体中文](comparison.zh-Hans.md) · [繁體中文](comparison.zh-Hant.md)
+English · [简体中文](zh-Hans/comparison.md) · [繁體中文](zh-Hant/comparison.md)
 
 This page compares Deskway, RustDesk and Chrome Remote Desktop. It is based on each project's public documentation and repositories as of
 November 2026. See the [Deskway overview](overview.md) for Deskway features and the sources below for RustDesk and Chrome Remote Desktop. If something here is

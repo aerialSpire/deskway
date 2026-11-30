@@ -1,6 +1,6 @@
 # Self-hosting the Deskway server
 
-English · [简体中文](self-hosting.zh-Hans.md) · [繁體中文](self-hosting.zh-Hant.md)
+English · [简体中文](zh-Hans/self-hosting.md) · [繁體中文](zh-Hant/self-hosting.md)
 
 ## Local mode
 

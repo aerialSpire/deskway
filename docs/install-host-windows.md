@@ -1,6 +1,6 @@
 # Install Deskway Host on Windows
 
-English · [简体中文](install-host-windows.zh-Hans.md) · [繁體中文](install-host-windows.zh-Hant.md)
+English · [简体中文](zh-Hans/install-host-windows.md) · [繁體中文](zh-Hant/install-host-windows.md)
 
 Deskway Host runs on the computer you want to control. On Windows it installs as a system service,
 so the computer can be reached even at the lock screen and the sign-in screen.

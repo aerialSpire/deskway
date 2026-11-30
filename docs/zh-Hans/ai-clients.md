@@ -1,6 +1,6 @@
 # AI 客户端
 
-[English](ai-clients.md) · 简体中文 · [繁體中文](ai-clients.zh-Hant.md)
+[English](../ai-clients.md) · 简体中文 · [繁體中文](../zh-Hant/ai-clients.md)
 
 Deskway 通过[模型上下文协议](https://modelcontextprotocol.io)（MCP）向 AI 客户端提供操作电脑的工具。AI 可以查看屏幕、操作鼠标和键盘、运行命令、读写文件，以及打开或退出应用。
 
@@ -21,7 +21,7 @@ Deskway 通过[模型上下文协议](https://modelcontextprotocol.io)（MCP）�
 ## 使用条件
 
 - 本地连接时，运行 AI 的电脑须使用 Windows（x64 或 ARM64）、macOS（Apple 芯片或 Intel）或 Linux（x64 或 ARM64）。Linux 发布版程序需要 glibc 2.35 或更新版本、OpenSSL 3.0 和 CA 证书。Debian 12 和 Ubuntu 22.04 及更新版本可提供这些依赖。请用自己的用户账号运行 `deskway`。
-- 服务器可提供与 AI 所在电脑匹配的 `deskway` 程序。发布版服务器会在启动时于后台下载这些程序。管理员也可按[私有化部署第 5 步](self-hosting.zh-Hans.md#5-ai-client-programs-automatic-for-releases)手动提供。
+- 服务器可提供与 AI 所在电脑匹配的 `deskway` 程序。发布版服务器会在启动时于后台下载这些程序。管理员也可按[私有化部署第 5 步](self-hosting.md#5-ai-client-programs-automatic-for-releases)手动提供。
 - 受控电脑须运行当前版本的 Deskway Host。版本过旧时会显示「这台电脑的 Deskway 版本较旧，不支持 AI 控制。在那台电脑上更新后可用。」。
 
 <a name="connect-an-ai-client"></a>
@@ -44,7 +44,7 @@ Deskway 通过[模型上下文协议](https://modelcontextprotocol.io)（MCP）�
 2. 将地址填入应用的 MCP 服务器 URL 字段，发起连接。应用会在浏览器中打开 Deskway 的授权页面。
 3. 在受信任的浏览器中登录，检查应用名称和回调地址中的主机名后再批准。选择「取消」可拒绝授权。获批的应用可以使用账号中已允许 AI 控制的电脑。
 
-即使你在多台设备上登录同一个应用，「我的设备」中也只有一个「远程应用」条目。在该条目的菜单中选择「移除」，即可结束该应用的所有登录。每个账号最多可连接 32 个远程应用。服务器设置见[私有化部署](self-hosting.zh-Hans.md#remote-mcp)。
+即使你在多台设备上登录同一个应用，「我的设备」中也只有一个「远程应用」条目。在该条目的菜单中选择「移除」，即可结束该应用的所有登录。每个账号最多可连接 32 个远程应用。服务器设置见[私有化部署](self-hosting.md#remote-mcp)。
 
 <a name="manual-setup"></a>
 
@@ -70,7 +70,7 @@ Deskway 通过[模型上下文协议](https://modelcontextprotocol.io)（MCP）�
 
 | 命令 | 用途 |
 |---|---|
-| `deskway login URL --user NAME [--name NAME]` | 登录此电脑。使用[本地服务器](self-hosting.zh-Hans.md#local-mode)时请传入含证书指纹的完整地址。登录需在浏览器中批准。 |
+| `deskway login URL --user NAME [--name NAME]` | 登录此电脑。使用[本地服务器](self-hosting.md#local-mode)时请传入含证书指纹的完整地址。登录需在浏览器中批准。 |
 | `deskway logout [--forget]` | 退出登录。`--forget` 也会删除设备密钥。 |
 | `deskway mcp` | 由 AI 客户端启动的 MCP 服务器，使用 stdio。 |
 | `deskway gateway --listen IP:PORT` | 在回环地址上通过 HTTP 向远程 AI 客户端提供 MCP。 |
@@ -159,7 +159,7 @@ CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文
 - 在公司工作站上打开图像应用，生成一张蓝色山景。
 - 如果你的 AI 客户端支持定时任务，可以让它每天上午 9 点整理 MacBook 上前一天的工作笔记。
 
-工具在 [`proto/tools.json`](../proto/tools.json) 中定义。每台电脑会报告自己支持的工具。Linux 主机提供下表的电脑、命令与程序、文件及网络工具。Linux 的 `computer_info` 会为运行主机的用户报告 `os: "linux"`、空屏幕列表及 `signed_in: true`。AI 客户端也可以对 Linux 主机使用 `copy_to` 和 `copy_from`。
+工具在 [`proto/tools.json`](../../proto/tools.json) 中定义。每台电脑会报告自己支持的工具。Linux 主机提供下表的电脑、命令与程序、文件及网络工具。Linux 的 `computer_info` 会为运行主机的用户报告 `os: "linux"`、空屏幕列表及 `signed_in: true`。AI 客户端也可以对 Linux 主机使用 `copy_to` 和 `copy_from`。
 
 | 类别 | 工具 |
 |---|---|

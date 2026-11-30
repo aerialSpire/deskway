@@ -1,13 +1,13 @@
 # 在 macOS 上安装 Deskway Host
 
-[English](install-host-macos.md) · 简体中文 · [繁體中文](install-host-macos.zh-Hant.md)
+[English](../install-host-macos.md) · 简体中文 · [繁體中文](../zh-Hant/install-host-macos.md)
 
 在需要远程控制的 Mac 上安装 Deskway Host。它在菜单栏运行。在浏览器中打开这台 Mac 的桌面，即可查看画面、使用键盘和剪贴板，并在桌面会话中传送文件。桌面控制需要屏幕录制及辅助功能权限。也可以在电脑详情页打开「终端」或「文件」。登录 macOS 前，这台 Mac 会显示为离线。
 
 安装前请准备：
 
 - 配有 Apple 芯片或 Intel 处理器的 Mac，运行 macOS 15 或更新版本。发布的应用是通用二进制程序，两种 Mac 使用同一安装文件。
-- Deskway 服务器地址（例如 `https://desk.example.net`）和这台 Mac 所属的 Deskway 账号。自行架设请参阅[私有化部署](self-hosting.zh-Hans.md)。
+- Deskway 服务器地址（例如 `https://desk.example.net`）和这台 Mac 所属的 Deskway 账号。自行架设请参阅[私有化部署](self-hosting.md)。
 - 已登录该账号并获批的浏览器，用于批准这台 Mac。
 
 <a name="1-download-and-install"></a>
@@ -45,7 +45,7 @@
 2. 面板提示等待已登录的设备批准，并显示六位确认码。在已批准的浏览器中处理「有新的电脑请求加入」请求，或在「我的设备」中批准。确认码一致时才批准。
 3. 面板显示「在线」后，这台 Mac 会出现在浏览器的电脑列表中。
 
-如需连接[本地服务器](self-hosting.zh-Hans.md#local-mode)，在「在这个网络中找到」中选择服务器，即可填入「服务器地址」。只有一个结果时会自动选中。也可以从本地服务器的启动日志取得指纹，粘贴完整的 `https://name.local:port#ca=<64 hex digits>` 地址。Host 会在自己的连接中使用验证过的根证书。如需在这台 Mac 的浏览器中打开该服务器，请按[证书指南](self-hosting.zh-Hans.md#local-mode)操作。
+如需连接[本地服务器](self-hosting.md#local-mode)，在「在这个网络中找到」中选择服务器，即可填入「服务器地址」。只有一个结果时会自动选中。也可以从本地服务器的启动日志取得指纹，粘贴完整的 `https://name.local:port#ca=<64 hex digits>` 地址。Host 会在自己的连接中使用验证过的根证书。如需在这台 Mac 的浏览器中打开该服务器，请按[证书指南](self-hosting.md#local-mode)操作。
 
 要在这台 Mac 上为局域网提供服务，选择「运行本地服务」，然后选择「完成设置」。按提示在登录钥匙串中将本地服务器的根证书设为 SSL 信任，在浏览器中设置管理员密码。Host 会自动加入。运行本地服务时，「开机自动启动」和「防止电脑睡眠」会保持开启。
 

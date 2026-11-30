@@ -25,37 +25,37 @@ Deskway 是一款支持私有化部署的开源远程访问工具，内置 MCP�
 
 ## 快速开始
 
-1. **部署服务。** 如需从公网访问，把域名指向采用 systemd 的 Debian 或 Ubuntu 服务器的公网 IPv4 地址，开放所需端口，并将下列命令中的域名换成你自己的域名后运行。[公网部署](docs/self-hosting.zh-Hans.md#quick-install)
+1. **部署服务。** 如需从公网访问，把域名指向采用 systemd 的 Debian 或 Ubuntu 服务器的公网 IPv4 地址，开放所需端口，并将下列命令中的域名换成你自己的域名后运行。[公网部署](docs/zh-Hans/self-hosting.md#quick-install)
 
    ```sh
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
-   如需在局域网内使用，在 Windows 或 macOS 的 Deskway Host 中选择「运行本地服务」。[本地模式](docs/self-hosting.zh-Hans.md#local-mode)
+   如需在局域网内使用，在 Windows 或 macOS 的 Deskway Host 中选择「运行本地服务」。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
 
-2. **安装 Deskway Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。登录后，在已登录并获批的浏览器中批准这台电脑。[Windows](docs/install-host-windows.zh-Hans.md) · [macOS](docs/install-host-macos.zh-Hans.md) · [Linux](docs/install-host-linux.zh-Hans.md)
-3. **连接电脑。** 在浏览器中打开服务器地址并登录，或通过 MCP 接入 AI 客户端。[浏览器访问](docs/overview.zh-Hans.md#remote-control) · [AI 客户端](docs/ai-clients.zh-Hans.md#connect-an-ai-client)
+2. **安装 Deskway Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。登录后，在已登录并获批的浏览器中批准这台电脑。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
+3. **连接电脑。** 在浏览器中打开服务器地址并登录，或通过 MCP 接入 AI 客户端。[浏览器访问](docs/zh-Hans/overview.md#remote-control) · [AI 客户端](docs/zh-Hans/ai-clients.md#connect-an-ai-client)
 
 ## 文档
 
 | 指南 | 内容 |
 |---|---|
-| [概览](docs/overview.zh-Hans.md) | 系统组成、功能和支持的平台。 |
-| [私有化部署](docs/self-hosting.zh-Hans.md) | 公网和本地部署、Docker、中继节点及升级。 |
-| [Windows 主机端](docs/install-host-windows.zh-Hans.md) | 安装系统服务并批准电脑。 |
-| [macOS 主机端](docs/install-host-macos.zh-Hans.md) | 安装应用并授予 macOS 权限。 |
-| [Linux 主机端](docs/install-host-linux.zh-Hans.md) | 注册无桌面主机并用 systemd 运行。 |
-| [AI 客户端](docs/ai-clients.zh-Hans.md) | 接入本地 MCP 客户端或远程应用。 |
-| [账号](docs/accounts.zh-Hans.md) | 邀请成员、批准浏览器及恢复账号。 |
-| [主机资源占用](docs/host-resources.zh-Hans.md) | Windows、macOS 和 Linux 上实测的内存与 CPU 占用。 |
-| [安全](docs/security.zh-Hans.md) | 设备密钥、会话加密及信任边界。 |
-| [产品对比](docs/comparison.zh-Hans.md) | Deskway、RustDesk 和 Chrome 远程桌面的功能对比。 |
+| [概览](docs/zh-Hans/overview.md) | 系统组成、功能和支持的平台。 |
+| [私有化部署](docs/zh-Hans/self-hosting.md) | 公网和本地部署、Docker、中继节点及升级。 |
+| [Windows 主机端](docs/zh-Hans/install-host-windows.md) | 安装系统服务并批准电脑。 |
+| [macOS 主机端](docs/zh-Hans/install-host-macos.md) | 安装应用并授予 macOS 权限。 |
+| [Linux 主机端](docs/zh-Hans/install-host-linux.md) | 注册无桌面主机并用 systemd 运行。 |
+| [AI 客户端](docs/zh-Hans/ai-clients.md) | 接入本地 MCP 客户端或远程应用。 |
+| [账号](docs/zh-Hans/accounts.md) | 邀请成员、批准浏览器及恢复账号。 |
+| [主机资源占用](docs/zh-Hans/host-resources.md) | Windows、macOS 和 Linux 上实测的内存与 CPU 占用。 |
+| [安全](docs/zh-Hans/security.md) | 设备密钥、会话加密及信任边界。 |
+| [产品对比](docs/zh-Hans/comparison.md) | Deskway、RustDesk 和 Chrome 远程桌面的功能对比。 |
 
-[文档索引](docs/README.zh-Hans.md)
+[文档索引](docs/zh-Hans/README.md)
 
 ## 产品对比
 
-Deskway 内置 MCP，网页端由你自己的服务器提供。RustDesk 支持自行部署信令和中继服务，Chrome 远程桌面使用 Google 的服务。[完整对比](docs/comparison.zh-Hans.md)
+Deskway 内置 MCP，网页端由你自己的服务器提供。RustDesk 支持自行部署信令和中继服务，Chrome 远程桌面使用 Google 的服务。[完整对比](docs/zh-Hans/comparison.md)
 
 ## 参与贡献与安全
 

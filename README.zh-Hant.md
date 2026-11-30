@@ -25,37 +25,37 @@ Deskway 是可自行架設的開放原始碼遠端存取工具，內建 MCP。�
 
 ## 快速開始
 
-1. **架設服務。** 若要開放外網連線，請將網域指向採用 systemd 的 Debian 或 Ubuntu 伺服器的公開 IPv4 位址，開放所需連接埠，並在執行前將下列指令的網域換成自己的網域。[公開網路架設](docs/self-hosting.zh-Hant.md#quick-install)
+1. **架設服務。** 若要開放外網連線，請將網域指向採用 systemd 的 Debian 或 Ubuntu 伺服器的公開 IPv4 位址，開放所需連接埠，並在執行前將下列指令的網域換成自己的網域。[公開網路架設](docs/zh-Hant/self-hosting.md#quick-install)
 
    ```sh
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
-   若只在區域網路內使用，可在 Windows 或 macOS 的 Deskway Host 選擇「執行本機服務」。[本機模式](docs/self-hosting.zh-Hant.md#local-mode)
+   若只在區域網路內使用，可在 Windows 或 macOS 的 Deskway Host 選擇「執行本機服務」。[本機模式](docs/zh-Hant/self-hosting.md#local-mode)
 
-2. **安裝 Deskway Host。** 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載，安裝到每台要使用的電腦。讓電腦登入後，在已登入並獲核准的瀏覽器中核准這台電腦。[Windows](docs/install-host-windows.zh-Hant.md) · [macOS](docs/install-host-macos.zh-Hant.md) · [Linux](docs/install-host-linux.zh-Hant.md)
-3. **連線。** 用瀏覽器開啟伺服器位址並登入，或透過 MCP 連接 AI 用戶端。[瀏覽器存取](docs/overview.zh-Hant.md#remote-control) · [AI 用戶端](docs/ai-clients.zh-Hant.md#connect-an-ai-client)
+2. **安裝 Deskway Host。** 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載，安裝到每台要使用的電腦。讓電腦登入後，在已登入並獲核准的瀏覽器中核准這台電腦。[Windows](docs/zh-Hant/install-host-windows.md) · [macOS](docs/zh-Hant/install-host-macos.md) · [Linux](docs/zh-Hant/install-host-linux.md)
+3. **連線。** 用瀏覽器開啟伺服器位址並登入，或透過 MCP 連接 AI 用戶端。[瀏覽器存取](docs/zh-Hant/overview.md#remote-control) · [AI 用戶端](docs/zh-Hant/ai-clients.md#connect-an-ai-client)
 
 ## 文件
 
 | 指南 | 內容 |
 |---|---|
-| [概覽](docs/overview.zh-Hant.md) | 系統組成、功能與支援的平台。 |
-| [自行架設](docs/self-hosting.zh-Hant.md) | 公開網路與區域網路架設、Docker、中繼節點及升級。 |
-| [Windows 主機端](docs/install-host-windows.zh-Hant.md) | 安裝系統服務並核准電腦。 |
-| [macOS 主機端](docs/install-host-macos.zh-Hant.md) | 安裝應用程式並授予 macOS 權限。 |
-| [Linux 主機端](docs/install-host-linux.zh-Hant.md) | 註冊無桌面的主機，並以 systemd 啟動。 |
-| [AI 用戶端](docs/ai-clients.zh-Hant.md) | 連接本機 MCP 用戶端或遠端應用程式。 |
-| [帳號](docs/accounts.zh-Hant.md) | 邀請成員、核准瀏覽器及復原帳號。 |
-| [主機資源用量](docs/host-resources.zh-Hant.md) | Windows、macOS 和 Linux 的實測記憶體與 CPU 用量。 |
-| [安全性](docs/security.zh-Hant.md) | 裝置金鑰、工作階段加密及信任邊界。 |
-| [產品比較](docs/comparison.zh-Hant.md) | Deskway、RustDesk 和 Chrome 遠端桌面的功能比較。 |
+| [概覽](docs/zh-Hant/overview.md) | 系統組成、功能與支援的平台。 |
+| [自行架設](docs/zh-Hant/self-hosting.md) | 公開網路與區域網路架設、Docker、中繼節點及升級。 |
+| [Windows 主機端](docs/zh-Hant/install-host-windows.md) | 安裝系統服務並核准電腦。 |
+| [macOS 主機端](docs/zh-Hant/install-host-macos.md) | 安裝應用程式並授予 macOS 權限。 |
+| [Linux 主機端](docs/zh-Hant/install-host-linux.md) | 註冊無桌面的主機，並以 systemd 啟動。 |
+| [AI 用戶端](docs/zh-Hant/ai-clients.md) | 連接本機 MCP 用戶端或遠端應用程式。 |
+| [帳號](docs/zh-Hant/accounts.md) | 邀請成員、核准瀏覽器及復原帳號。 |
+| [主機資源用量](docs/zh-Hant/host-resources.md) | Windows、macOS 和 Linux 的實測記憶體與 CPU 用量。 |
+| [安全性](docs/zh-Hant/security.md) | 裝置金鑰、工作階段加密及信任邊界。 |
+| [產品比較](docs/zh-Hant/comparison.md) | Deskway、RustDesk 和 Chrome 遠端桌面的功能比較。 |
 
-[文件索引](docs/README.zh-Hant.md)
+[文件索引](docs/zh-Hant/README.md)
 
 ## 產品比較
 
-Deskway 內建 MCP，網頁版由你自己的伺服器提供。RustDesk 支援自行架設訊號與中繼服務，Chrome 遠端桌面則使用 Google 的服務。[完整比較](docs/comparison.zh-Hant.md)
+Deskway 內建 MCP，網頁版由你自己的伺服器提供。RustDesk 支援自行架設訊號與中繼服務，Chrome 遠端桌面則使用 Google 的服務。[完整比較](docs/zh-Hant/comparison.md)
 
 ## 參與貢獻與安全
 

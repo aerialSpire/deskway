@@ -1,6 +1,6 @@
 # 在 Linux 上安装 Deskway Host
 
-[English](install-host-linux.md) · 简体中文 · [繁體中文](install-host-linux.zh-Hant.md)
+[English](../install-host-linux.md) · 简体中文 · [繁體中文](../zh-Hant/install-host-linux.md)
 
 Deskway Host 在 Linux 上作为无桌面服务运行。你可以用浏览器操作终端和文件，也可以让已批准的 AI 客户端执行命令、处理文件和打开隧道。
 
@@ -9,7 +9,7 @@ Deskway Host 在 Linux 上作为无桌面服务运行。你可以用浏览器操
 ## 安装前的准备
 
 - 采用 systemd 的 Debian 12 或 Ubuntu 22.04 及更新版本，支持 x86-64（`amd64`）及 ARM64（`arm64`）。发布的程序使用 glibc 2.35，并动态链接 OpenSSL 3.0（`libssl.so.3` 和 `libcrypto.so.3`）。请安装发行版提供的 OpenSSL 运行库和 CA 证书。
-- Deskway 服务器地址、账号和密码，以及已登录该账号并获批的浏览器。自行架设请参阅[私有化部署](self-hosting.zh-Hans.md)。
+- Deskway 服务器地址、账号和密码，以及已登录该账号并获批的浏览器。自行架设请参阅[私有化部署](self-hosting.md)。
 - 安装服务需要管理员权限。运行服务需要一个带主目录的专用普通用户。已获准的浏览器或 AI 客户端拥有该用户的操作权限。请使用非特权账号，只有打算授予对应权限时才配置 sudo 权限。
 
 <a name="1-download-and-verify"></a>
@@ -45,7 +45,7 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host enroll \
   --server https://desk.example.net --user me --name "Build server"
 ```
 
-连接[本地服务器](self-hosting.zh-Hans.md#local-mode)时，将完整的 `https://name.local:port#ca=<64 hex digits>` 地址传给 `--server`。指纹来自本地服务器的启动日志。注册时会将验证过的根证书存到 Host 的状态目录，供它连接时使用。要在这台电脑的浏览器中打开服务器，请按[证书指南](self-hosting.zh-Hans.md#local-mode)操作。
+连接[本地服务器](self-hosting.md#local-mode)时，将完整的 `https://name.local:port#ca=<64 hex digits>` 地址传给 `--server`。指纹来自本地服务器的启动日志。注册时会将验证过的根证书存到 Host 的状态目录，供它连接时使用。要在这台电脑的浏览器中打开服务器，请按[证书指南](self-hosting.md#local-mode)操作。
 
 注册程序保存电脑的登录信息后退出。注册程序和主机服务使用同一个状态目录，即主机用户的 `$XDG_STATE_HOME/deskway` 或 `~/.local/state/deskway`。示例使用默认的主目录路径。如果设置 `XDG_STATE_HOME`，注册、服务以及本机命令都要使用同一个绝对路径。
 
@@ -62,7 +62,7 @@ sudo journalctl -u deskway-host.service -f
 
 等待批准时，主机会在日志中打印六位确认码。在已批准的浏览器中打开「我的设备」，核对确认码后再批准。按 Ctrl+C 退出日志。如需在前台运行，可先停止服务，再以主机用户的身份执行不带参数的 `deskway-host`。确认码会显示在终端。
 
-要让已批准的 [AI 客户端](ai-clients.zh-Hans.md)使用这台电脑，在「我的设备」中为它打开「允许 AI 控制」。
+要让已批准的 [AI 客户端](ai-clients.md)使用这台电脑，在「我的设备」中为它打开「允许 AI 控制」。
 
 <a name="terminal-and-files"></a>
 
@@ -84,7 +84,7 @@ Deskway 不限制上传大小。若同名项目是普通文件，比较两份文
 
 在终端的断开对话框中，选择「关闭终端并断开连接」可结束 shell 和它的作业。关闭失败时，Deskway 会在仍连接的终端中显示错误。也可输入 `exit`。终端无人使用满 24 小时后，Deskway 会将其关闭。停止、更新或重启主机都会结束终端及其作业。主机会将终端的打开、离开、返回及关闭写到输出，由 systemd 写入日志。
 
-要使用另一款浏览器，请先在那里登录，然后用 Linux 电脑已信任的浏览器核对六位确认码并批准请求。详见[添加设备](security.zh-Hans.md#adding-a-device)。
+要使用另一款浏览器，请先在那里登录，然后用 Linux 电脑已信任的浏览器核对六位确认码并批准请求。详见[添加设备](security.md#adding-a-device)。
 
 已批准的 AI 客户端也可运行命令、处理文件和打开隧道。在浏览器中批准电脑并管理 AI 权限。
 

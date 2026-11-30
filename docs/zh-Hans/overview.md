@@ -1,6 +1,6 @@
 # Deskway 概览
 
-[English](overview.md) · 简体中文 · [繁體中文](overview.zh-Hant.md)
+[English](../overview.md) · 简体中文 · [繁體中文](../zh-Hant/overview.md)
 
 Deskway 是一款支持私有化部署的远程访问工具，内置 MCP。你和 AI 助手可以使用同一批电脑。服务器可以部署在公网 Linux 主机上，也可以在自己的网络里以本地模式运行。在每台要访问的电脑上安装 Deskway Host。
 
@@ -15,7 +15,7 @@ Deskway 是一款支持私有化部署的远程访问工具，内置 MCP。你�
 | Deskway Host | Windows、macOS 和 Linux 电脑 | Windows 和 macOS 支持桌面访问，三个平台均支持终端、文件及 AI 工具 |
 | `deskway` | 运行 AI 客户端的电脑 | 将 Claude Code 等 MCP 客户端接入你的电脑，支持 Windows、macOS 和 Linux |
 
-网络条件允许时，浏览器通过 WebRTC 直接与电脑传输画面和输入。否则，经由你架设的 TURN 中继转发加密流量。服务器内置中继，公网模式下还可配置[其他中继节点](self-hosting.zh-Hans.md#relay-nodes)。连接或重连时，浏览器在验证电脑应答的同时保留电脑上报的连接路径，应答生效后即可尝试这些路径。
+网络条件允许时，浏览器通过 WebRTC 直接与电脑传输画面和输入。否则，经由你架设的 TURN 中继转发加密流量。服务器内置中继，公网模式下还可配置[其他中继节点](self-hosting.md#relay-nodes)。连接或重连时，浏览器在验证电脑应答的同时保留电脑上报的连接路径，应答生效后即可尝试这些路径。
 
 <a name="features"></a>
 
@@ -34,7 +34,7 @@ Deskway 是一款支持私有化部署的远程访问工具，内置 MCP。你�
 - 只要 macOS 提供可捕获的显示画面，没接显示器的 Mac 也能远程控制。
 - 共享剪贴板可在两端传递文字和 HTML。在远程电脑上复制的图片和文件会在「剪贴板」中等你取回。你发出的文件会存入远程用户的 `Downloads/Deskway` 文件夹，并放到远程电脑的剪贴板中。
 
-  ![剪贴板面板中有等待取回的文件以及发送文件的按钮](images/clipboard-zh-hans.png)
+  ![剪贴板面板中有等待取回的文件以及发送文件的按钮](../images/clipboard-zh-hans.png)
 
 - 主机在线且系统和设置允许时，已批准的设备可在无人值守的情况下连接。Deskway Host 常驻 Windows 通知区域或 macOS 菜单栏。
 - 在 Windows 和 macOS 上，浏览器和主机面板可以使用同一组 Deskway 终端。离开后 shell 会继续运行，也可以从浏览器或电脑本机接管。Linux 的「终端」打开主机上的登录 shell。所有支持的平台都能用「文件」管理远程文件。
@@ -47,15 +47,15 @@ Deskway 是一款支持私有化部署的远程访问工具，内置 MCP。你�
 - 一台服务器可以多人共用。管理员在「成员管理」中创建账号，每个人只能看到和控制自己的电脑。
 - 在新浏览器中用密码登录，或添加电脑、AI 客户端时，先核对确认码，再用已批准的设备批准请求。
 - 每台电脑维护自己的受信任设备清单。新获批的电脑会信任账号中已批准的设备。若电脑尚未信任某台设备，可扫描电脑显示的二维码，或在电脑上确认控制请求。手机丢失后，可在「我的设备」中移除。
-- 账号由你自己的服务管理，无需第三方账号。设置和恢复账号使用一次性链接。详见[账号](accounts.zh-Hans.md)。
+- 账号由你自己的服务管理，无需第三方账号。设置和恢复账号使用一次性链接。详见[账号](accounts.md)。
 
 <a name="ai-control"></a>
 
 ### AI 控制
 
-- 本地 AI 客户端通过 `deskway mcp` 连接，无需账号密码。在浏览器中核对六位确认码后批准。服务器[启用远程 MCP](self-hosting.zh-Hans.md#remote-mcp)后，远程应用可以使用服务器的 HTTPS 端点。
+- 本地 AI 客户端通过 `deskway mcp` 连接，无需账号密码。在浏览器中核对六位确认码后批准。服务器[启用远程 MCP](self-hosting.md#remote-mcp)后，远程应用可以使用服务器的 HTTPS 端点。
 - 每台电脑默认关闭 AI 控制。AI 客户端正在控制桌面主机时，主机会显示提示。你和 AI 客户端可以通过各自的会话使用同一个桌面。如果 AI 遇到需要你确认的对话框，可以打开桌面处理，再让 AI 继续。你可以在浏览器或电脑本机单独结束 AI 会话，自己的连接可以继续。主机会记录每次 AI 工具调用及其结果。
-- 工具涵盖屏幕、鼠标和键盘、命令和程序、文件、剪贴板、窗口和应用、辅助功能树及端口隧道。详见 [AI 客户端](ai-clients.zh-Hans.md)。
+- 工具涵盖屏幕、鼠标和键盘、命令和程序、文件、剪贴板、窗口和应用、辅助功能树及端口隧道。详见 [AI 客户端](ai-clients.md)。
 
 <a name="operation"></a>
 
@@ -72,7 +72,7 @@ Deskway 是一款支持私有化部署的远程访问工具，内置 MCP。你�
 - WebRTC 对画面和输入进行端到端加密，中继无法读取。
 - 网页端代码由服务器提供。控制服务器的人可以更改浏览器运行的代码。请在你信任的电脑上运行服务器。
 
-完整的信任模型见[安全](security.zh-Hans.md)。
+完整的信任模型见[安全](security.md)。
 
 <a name="supported-platforms"></a>
 
@@ -91,8 +91,8 @@ Linux 支持终端、文件和 AI 工具。远程查看和控制桌面需要 Win
 
 ## 相关指南
 
-- [私有化部署](self-hosting.zh-Hans.md)介绍如何架设服务器。
-- 按系统安装 Deskway Host：[Windows](install-host-windows.zh-Hans.md)、[macOS](install-host-macos.zh-Hans.md) 或 [Linux](install-host-linux.zh-Hans.md)。
-- [AI 客户端](ai-clients.zh-Hans.md)介绍如何连接 AI 客户端。
-- [账号](accounts.zh-Hans.md)说明账号和批准流程。
-- [架构](architecture.md)、[协议](protocol.md)和[会话生命周期](session-lifecycle.md)说明 Deskway 的实现。
+- [私有化部署](self-hosting.md)介绍如何架设服务器。
+- 按系统安装 Deskway Host：[Windows](install-host-windows.md)、[macOS](install-host-macos.md) 或 [Linux](install-host-linux.md)。
+- [AI 客户端](ai-clients.md)介绍如何连接 AI 客户端。
+- [账号](accounts.md)说明账号和批准流程。
+- [架构](../architecture.md)、[协议](../protocol.md)和[会话生命周期](../session-lifecycle.md)说明 Deskway 的实现。

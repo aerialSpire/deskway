@@ -1,6 +1,6 @@
 # 自行架設 Deskway 伺服器
 
-[English](self-hosting.md) · [简体中文](self-hosting.zh-Hans.md) · 繁體中文
+[English](../self-hosting.md) · [简体中文](../zh-Hans/self-hosting.md) · 繁體中文
 
 <a name="local-mode"></a>
 
@@ -173,7 +173,7 @@ sudo install -d -m 700 -o deskway -g deskway /var/lib/deskway
 
 離線安裝發行版時，使用對應版本的發布檔案。自行建置時，在 Windows 上執行 `scripts\build-ai-clients.ps1 <folder>`，指令稿會建置 x64 版。如果已安裝 `aarch64-pc-windows-msvc` Rust 目標，也會建置 ARM64 版。`scripts/build-ai-clients.sh <folder>` 在 Mac 上建置兩個 macOS 版本，在 Linux 上則按本機架構建置。在 Debian 或 Ubuntu 上建置 Linux 版本，需要安裝 `libssl-dev` 和 `pkg-config`。將產生的檔案複製到 `/var/lib/deskway/clients`，並使用上表中的檔名。
 
-伺服器每次請求時都會讀取此資料夾，不需要重新啟動。替換為更新版本後，已設定好的 AI 用戶端會在 1 小時內自行更新，參閱 [AI 用戶端](ai-clients.zh-Hant.md)。
+伺服器每次請求時都會讀取此資料夾，不需要重新啟動。替換為更新版本後，已設定好的 AI 用戶端會在 1 小時內自行更新，參閱 [AI 用戶端](ai-clients.md)。
 
 登入後（第 7 步），「新增 AI 用戶端」會列出可用的程式，並顯示下載、驗證或儲存錯誤。伺服器會把下載失敗寫入記錄，並在 1 分鐘後在背景重試。重新開啟頁面可查看最新狀態。
 
@@ -209,7 +209,7 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 
 `-url` 填公開的 HTTPS 來源位址，若使用非預設連接埠也要填上。`-data` 使用與服務相同的路徑。連結只可用一次，1 小時後過期。若尚無管理員，頁面會要求設定登入帳號（例如 `me`）和密碼。已有管理員時，可用該連結重設密碼。兩種情況都會核准目前瀏覽器並登入。
 
-要為其他人新增帳號，開啟姓名下方的選單，選擇「成員管理」，再選擇「建立使用者」。複製包含邀請連結和帳號的訊息，私下傳送給對方。成員可在 7 天內用連結設定密碼並登入。在新瀏覽器上使用密碼登入，需要已核准的裝置核准。詳見[帳號](accounts.zh-Hant.md)。
+要為其他人新增帳號，開啟姓名下方的選單，選擇「成員管理」，再選擇「建立使用者」。複製包含邀請連結和帳號的訊息，私下傳送給對方。成員可在 7 天內用連結設定密碼並登入。在新瀏覽器上使用密碼登入，需要已核准的裝置核准。詳見[帳號](accounts.md)。
 
 <a name="8-add-your-first-computer"></a>
 
@@ -217,9 +217,9 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 
 在需要控制的電腦上安裝 Deskway Host，並用該電腦所屬的帳號登入 `https://desk.example.net`。
 
-- Windows：[在 Windows 上安裝 Deskway Host](install-host-windows.zh-Hant.md)
-- macOS：[在 macOS 上安裝 Deskway Host](install-host-macos.zh-Hant.md)
-- Linux：[在 Linux 上安裝 Deskway Host](install-host-linux.zh-Hant.md)
+- Windows：[在 Windows 上安裝 Deskway Host](install-host-windows.md)
+- macOS：[在 macOS 上安裝 Deskway Host](install-host-macos.md)
+- Linux：[在 Linux 上安裝 Deskway Host](install-host-linux.md)
 
 每個帳號最多可以新增 10 台電腦，包括等待核准的電腦。
 
@@ -336,7 +336,7 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 
 如果 HTTPS 由反向 Proxy 終止，或伺服器無法從網域或憑證推斷公開的來源位址，請在伺服器指令中設定 `-mcp-public-url https://desk.example.net`。把 `/mcp`、`/.well-known/oauth-*`、`/oauth/` 和常規網頁端路由（包括 `/api/mcp/approval`）轉發給 Deskway。保留 `Authorization` 及 MCP 標頭，設定 `X-Forwarded-Proto: https`。伺服器的 AI 用戶端必須能存取和驗證該公開 HTTPS 來源位址，才能登入並使用訊號。
 
-伺服器把已核准遠端應用的金鑰保存在狀態檔案旁的 `mcp/` 資料夾。關閉遠端 MCP 會讓相關路由無法存取，但保留已核准應用的記錄和設定。若要結束某個應用的全部登入，請在「我的裝置」中移除它。詳見[安全](security.zh-Hant.md#remote-applications-through-the-deskway-server)。
+伺服器把已核准遠端應用的金鑰保存在狀態檔案旁的 `mcp/` 資料夾。關閉遠端 MCP 會讓相關路由無法存取，但保留已核准應用的記錄和設定。若要結束某個應用的全部登入，請在「我的裝置」中移除它。詳見[安全](security.md#remote-applications-through-the-deskway-server)。
 
 在網頁端的「新增 AI 用戶端」中複製伺服器的 MCP 位址。在瀏覽器所在的電腦上進入 Deskway 原始碼目錄，用 Node.js 20 或更新版本執行下列指令，並填入複製的位址。
 
@@ -344,7 +344,7 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 node scripts/check-mcp.mjs https://desk.example.net/mcp
 ```
 
-用受信任的瀏覽器開啟指令輸出的授權 URL，並核准「Deskway MCP check」。檢查會回報發現、授權、初始化、工具和該應用可見的電腦。加上 `--refresh` 可檢查重新整理權杖輪換和舊權杖被拒絕的行為。重用舊權杖會使這次登入失效。檢查完成後，在「我的裝置」中移除「Deskway MCP check」。按 [AI 用戶端指南](ai-clients.zh-Hant.md#connect-a-remote-application)把同一 HTTPS 位址填入應用。
+用受信任的瀏覽器開啟指令輸出的授權 URL，並核准「Deskway MCP check」。檢查會回報發現、授權、初始化、工具和該應用可見的電腦。加上 `--refresh` 可檢查重新整理權杖輪換和舊權杖被拒絕的行為。重用舊權杖會使這次登入失效。檢查完成後，在「我的裝置」中移除「Deskway MCP check」。按 [AI 用戶端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 位址填入應用。
 
 伺服器允許每個位址有 16 項待核准的授權，總計 256 項。每個位址可有 32 個未使用的用戶端註冊，總計可有 1,024 個註冊。每個帳號可有 32 份授權。沒有有效授權的註冊在 24 小時未使用後會過期。MCP 端點每分鐘最多接受每份已認證授權 240 個請求。未認證請求按位址計算，上限也是每分鐘 240 個。
 
@@ -418,7 +418,7 @@ sudo /usr/local/bin/deskway-server upgrade && sudo systemctl restart deskway
 
 ### 升級後
 
-更新每台電腦上的 Deskway Host。Windows 上執行新版 `DeskwayHost-Setup-windows-x64.exe`，選擇「更新」。macOS 上退出 Deskway Host，在「應用程式」中替換 `Deskway.app`。Linux 請按[更新指南](install-host-linux.zh-Hant.md#updating)操作。詳見[相容版本範圍](protocol.md#versions-and-capabilities)。
+更新每台電腦上的 Deskway Host。Windows 上執行新版 `DeskwayHost-Setup-windows-x64.exe`，選擇「更新」。macOS 上退出 Deskway Host，在「應用程式」中替換 `Deskway.app`。Linux 請按[更新指南](install-host-linux.md#updating)操作。詳見[相容版本範圍](../protocol.md#versions-and-capabilities)。
 
 發行版伺服器會在啟動時獲取新版本的 AI 用戶端程式。請更新你仍想繼續提供的手動安裝檔。AI 用戶端會在 1 小時內檢查更新。瀏覽器會獲取新版網頁端，並顯示「Deskway 有新版本，重新載入後生效。」。
 

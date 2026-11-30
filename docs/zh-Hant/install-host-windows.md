@@ -1,6 +1,6 @@
 # 在 Windows 上安裝 Deskway Host
 
-[English](install-host-windows.md) · [简体中文](install-host-windows.zh-Hans.md) · 繁體中文
+[English](../install-host-windows.md) · [简体中文](../zh-Hans/install-host-windows.md) · 繁體中文
 
 在需要遠端控制的電腦上安裝 Deskway Host。它在 Windows 上作為系統服務執行，因此在鎖定畫面和登入畫面也能連線。
 
@@ -8,7 +8,7 @@
 
 - 配有 x64 處理器的 64 位 Windows 10 或 Windows 11。
 - 這台電腦的管理員帳號，用於安裝。
-- Deskway 伺服器位址（例如 `https://desk.example.net`）和這台電腦所屬的 Deskway 帳號。架設方式請參閱[自行架設](self-hosting.zh-Hant.md)。
+- Deskway 伺服器位址（例如 `https://desk.example.net`）和這台電腦所屬的 Deskway 帳號。架設方式請參閱[自行架設](self-hosting.md)。
 - 已登入該帳號並獲核准的瀏覽器，用於核准這台電腦。
 
 <a name="1-download"></a>
@@ -41,7 +41,7 @@ Deskway Host 隨 Windows 啟動。可在通知區域（系統匣）找到白底�
 2. 面板提示等待已登入的裝置核准，並顯示六位確認碼。已核准的瀏覽器會顯示「有新的電腦請求加入」請求，其中包含電腦名稱、位址和確認碼。確認碼一致時才核准，可直接處理提示，也可前往「我的裝置」。
 3. 面板顯示「線上」後，電腦會出現在瀏覽器的電腦清單中。
 
-如需連線[本機伺服器](self-hosting.zh-Hant.md#local-mode)，在「在這個網路中找到」中選擇伺服器，即可填入「伺服器位址」。只有一個結果時會自動選取。也可以從本機伺服器的啟動記錄取得指紋，貼上完整的 `https://name.local:port#ca=<64 hex digits>` 位址。Host 會在自己的連線中使用驗證過的根憑證。如需在本機瀏覽器中開啟該伺服器，請按[憑證指南](self-hosting.zh-Hant.md#local-mode)操作。
+如需連線[本機伺服器](self-hosting.md#local-mode)，在「在這個網路中找到」中選擇伺服器，即可填入「伺服器位址」。只有一個結果時會自動選取。也可以從本機伺服器的啟動記錄取得指紋，貼上完整的 `https://name.local:port#ca=<64 hex digits>` 位址。Host 會在自己的連線中使用驗證過的根憑證。如需在本機瀏覽器中開啟該伺服器，請按[憑證指南](self-hosting.md#local-mode)操作。
 
 要在本機為區域網路提供服務，選擇「執行本機服務」，然後選擇「完成設定」。Windows 會請求管理員核准。只有提出啟動請求的面板所屬 Windows 帳號，以及 Administrators 組成員，才能開啟「完成設定」或「查看」的連結。Windows 會請求將本機伺服器的根憑證新增為整台電腦上的瀏覽器信任。登出或解除安裝時會移除 Host 新增的根憑證。在瀏覽器設定管理員密碼後，Host 會自動加入。安裝程式允許專用網路中的裝置連入隨附的伺服器。
 
