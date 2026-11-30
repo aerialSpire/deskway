@@ -339,12 +339,12 @@ connects and after every change.
     on the socket only what a session needs. Its offers are always signed with its device key,
     so a computer with device checks off still recognizes it as an AI client. The server
     enforces both rules;
-  - a new client requests access by account name while a browser of the account has opened
-    AI sign-ins, for 10 minutes after the prompt on **Add an
-    AI client** is copied. At any other time the request is refused, and the refusal is the same
-    for an unknown name. The client then waits for a browser's approval like any new device. An
-    approved client signs in again with its device key over `deskway-ai-login-v1`, with a time
-    within 5 minutes of the server's, and each signature is accepted only once.
+  - a new local client requests access by account name. It has 10 minutes to do so after a browser
+    on the account uses **Copy install prompt** under **Add an AI client → Local install**.
+    At any other time the request is refused, and the refusal is the same for an unknown name.
+    The client then waits for a browser's approval like any new device. An approved client signs
+    in again with its device key over `deskway-ai-login-v1`, with a time within 5 minutes of the
+    server's, and each signature is accepted only once.
 - **The AI switch.** AI clients can control a computer only while a browser of the account allows
   it for that computer, with `{host, ai, admin, ts, by, sig}` signed over `deskway-ai-v1`. The
   server sends the switch together with the log (`devlog.ai`, the latest switch per computer). It
@@ -412,10 +412,10 @@ having the same AI access. The browser signs the existing AI device endorsement.
 still verifies the device, applies its AI and administrator switches, and records the
 device's actions. Browser and local AI client keys stay on their own devices.
 
-Authorization errors are shown by Deskway. Approve and Cancel on the approval page send the
-browser to the callback host shown there. For a repeat approval, the endorsement must be
-strictly newer than the application's last accepted endorsement and within the five-minute
-clock-skew allowance.
+Deskway shows authorization errors. The approval page shows the callback host and port.
+**Approve** and **Cancel** redirect the browser to the callback. For a repeat approval, the
+endorsement must be strictly newer than the application's last accepted endorsement and within
+the five-minute clock-skew allowance.
 
 The application receives an OAuth credential for this server's MCP endpoint. It can list the
 computers available to the approved AI client and see the results of its MCP calls, including
@@ -425,9 +425,10 @@ password, browser session, or device key.
 Access tokens last ten minutes. An issued refresh token rotates on use within its original
 30-day lifetime. Each sign-in has its own family, and reuse invalidates only that family's
 credentials. The grant holds up to eight families. A new approval drops the oldest unredeemed
-code at capacity and is refused when all eight families are active. Removing the remote
-application in **My devices** invalidates all its credentials, stops its gateway and deletes
-its server-side profile. The signed removal also tells computers to stop trusting the key.
+code at capacity and is refused when all eight families are active. Choosing **Remove** from an
+entry marked **Remote app · HTTPS** in **My devices** invalidates all its credentials, stops its
+gateway and deletes its server-side profile. The signed removal also tells computers to stop
+trusting the key.
 Signing out of the website leaves approved applications connected.
 
 Issuing or redeeming a password reset link leaves approved local AI clients and remote

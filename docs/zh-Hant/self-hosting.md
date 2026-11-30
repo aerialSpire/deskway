@@ -175,7 +175,7 @@ sudo install -d -m 700 -o deskway -g deskway /var/lib/deskway
 
 伺服器每次請求時都會讀取此資料夾，不需要重新啟動。替換為更新版本後，已設定好的 AI 用戶端會在 1 小時內自行更新，參閱 [AI 用戶端](ai-clients.md)。
 
-登入後（第 7 步），「新增 AI 用戶端」會列出可用的程式，並顯示下載、驗證或儲存錯誤。伺服器會把下載失敗寫入記錄，並在 1 分鐘後在背景重試。重新開啟頁面可查看最新狀態。
+登入後（第 7 步），開啟「新增 AI 用戶端」→「本機安裝」，查看下載、驗證或儲存錯誤。展開「不用提示詞，手動接入」可查看可下載的程式。伺服器會記錄下載失敗，並在 1 分鐘後於背景重試。重新開啟頁面可查看最新狀態。
 
 <a name="6-start-the-service"></a>
 
@@ -329,16 +329,18 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 
 遠端 MCP 預設關閉。開啟需要 Linux x64 或 ARM64 伺服器和公開的 HTTPS 位址。發布的伺服器容器缺少 AI 用戶端程式所需的共享庫，無法執行該程式。請在 Linux 上直接安裝伺服器。
 
+未啟用遠端 MCP 時，「我的裝置」→「新增 AI 用戶端」仍會顯示「遠端連線」。系統管理員會看到啟動選項 `-remote-mcp`，成員會看到聯絡伺服器系統管理員的提示。在區域網路模式下，所有人都會看到提示，說明遠端 MCP 需要公開的 HTTPS 伺服器，因此在目前的模式下無法使用。
+
 安裝與伺服器同一發行版的 Deskway AI 用戶端，使用[第 5 步列出的檔名和下載目錄](#5-ai-client-programs-automatic-for-releases)。用發行版的 `SHA256SUMS` 驗證檔案，再以 `755` 權限安裝。該程式需要 glibc 2.35 或更新版本、OpenSSL 3（Debian 12 和 Ubuntu 22.04 上為 `libssl3`）及系統 CA 憑證。升級伺服器時一併更新該程式。
 
 - **使用安裝程式。** 執行帶 `--remote-mcp` 的[快速安裝指令](#quick-install)前，先把可執行檔案放到 `/var/lib/deskway/clients`。例如在 x64 上執行 `sudo install -D -m 755 deskway-linux-x64 /var/lib/deskway/clients/deskway-linux-x64`。已有用安裝程式架設的伺服器，可用相同引數和網域開啟，用 `--no-remote-mcp` 關閉。重新執行安裝程式時若兩個選項都省略，或執行 `deskway-server upgrade`，都會保留原設定。安裝程式只能修改保留原始空格格式、帶或不帶 `-remote-mcp` 的隨附 `ExecStart` 指令。自訂了指令或使用 `ExecStart` 覆蓋設定時，請按下文手動操作。安裝程式開啟 MCP 之前，新伺服器程式會檢查 AI 用戶端程式。如果切換後服務無法啟動，安裝程式會顯示近期記錄，恢復之前的服務單元並重新啟動。
 - **手動開啟。** 在單元的 `ExecStart` 行加入 `-remote-mcp`，再執行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart deskway`。移除引數並重復兩條指令即可關閉。要事先檢查 AI 用戶端程式，請以執行服務的使用者身分執行 `deskway-server remote-mcp-check -data /var/lib/deskway/state.json`。如果服務設定了 `-clients` 目錄，執行檢查時也要傳入。檢查使用磁碟上的程式，可在服務執行時執行。
 
-如果 HTTPS 由反向 Proxy 終止，或伺服器無法從網域或憑證推斷公開的來源位址，請在伺服器指令中設定 `-mcp-public-url https://desk.example.net`。把 `/mcp`、`/.well-known/oauth-*`、`/oauth/` 和常規網頁端路由（包括 `/api/mcp/approval`）轉發給 Deskway。保留 `Authorization` 及 MCP 標頭，設定 `X-Forwarded-Proto: https`。伺服器的 AI 用戶端必須能存取和驗證該公開 HTTPS 來源位址，才能登入並使用訊號。
+如果 HTTPS 由反向 Proxy 終止，或伺服器無法從網域或憑證推斷公開的來源位址，請在伺服器指令中設定 `-mcp-public-url https://desk.example.net`。把 `/mcp`、`/.well-known/oauth-*`、`/oauth/` 和常規網頁端路由（包括 `/api/mcp/approval` 和 `/api/ai/remote`）轉發給 Deskway。保留 `Authorization` 及 MCP 標頭，設定 `X-Forwarded-Proto: https`。伺服器的 AI 用戶端必須能存取和驗證該公開 HTTPS 來源位址，才能登入並使用訊號。
 
-伺服器把已核准遠端應用的金鑰保存在狀態檔案旁的 `mcp/` 資料夾。關閉遠端 MCP 會讓相關路由無法存取，但保留已核准應用的記錄和設定。若要結束某個應用的全部登入，請在「我的裝置」中移除它。詳見[安全](security.md#remote-applications-through-the-deskway-server)。
+伺服器把已核准的遠端應用程式金鑰存放在狀態檔案旁的 `mcp/` 資料夾。關閉遠端 MCP 會讓相關路由無法存取，但保留已核准應用程式的紀錄和設定檔。若要結束某個應用程式的全部登入，請在「我的裝置」中開啟「遠端應用程式 · HTTPS」項目的選單，選擇「移除」。詳見[安全](security.md#remote-applications-through-the-deskway-server)。
 
-在網頁端的「新增 AI 用戶端」中複製伺服器的 MCP 位址。在瀏覽器所在的電腦上進入 Deskway 原始碼目錄，用 Node.js 20 或更新版本執行下列指令，並填入複製的位址。
+在網頁端開啟「新增 AI 用戶端」→「遠端連線」，點選「複製 MCP 位址」。在瀏覽器所在的電腦上進入 Deskway 原始碼目錄，用 Node.js 20 或更新版本執行下列指令，並填入複製的位址。
 
 ```sh
 node scripts/check-mcp.mjs https://desk.example.net/mcp
@@ -450,5 +452,5 @@ sudo systemctl start deskway
 | 在同一個網路能連線，使用行動數據則失敗 | `-public-ip` 須為伺服器的公開網路位址，兩處防火牆均須開放 TCP/UDP 3478 和 UDP 49160–49359 |
 | 網路只允許 TCP 443，能登入但連不上電腦 | 開啟 `-public-ip`，由 Deskway 在連接埠 443 終止 TLS。確認記錄顯示 `TURN over TLS at` 及公開網路主機名，並且瀏覽器和主機均信任憑證 |
 | 電腦一直等待已登入的裝置核准 | 在已核准的瀏覽器中開啟「我的裝置」核准電腦 |
-| 「新增 AI 用戶端」提示伺服器沒有用戶端程式 | 檢查頁面提示及伺服器記錄。使用手動放置的程式時，按第 5 步核對檔名 |
+| 「新增 AI 用戶端」→「本機安裝」提示伺服器沒有用戶端程式 | 檢查頁面提示及伺服器記錄。使用手動放置的程式時，按第 5 步核對檔名 |
 | 瀏覽器顯示「這台電腦需要更新」 | 把該電腦的 Deskway Host 更新到伺服器所用的版本 |

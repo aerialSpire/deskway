@@ -34,7 +34,7 @@ Deskway 是一款支持私有化部署的开源远程访问工具，内置 MCP�
    如需在局域网内使用，在 Windows 或 macOS 的 Deskway Host 中选择「运行本地服务」。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
 
 2. **安装 Deskway Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。登录后，在已登录并获批的浏览器中批准这台电脑。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
-3. **连接电脑。** 在浏览器中打开服务器地址并登录，或通过 MCP 接入 AI 客户端。[浏览器访问](docs/zh-Hans/overview.md#remote-control) · [AI 客户端](docs/zh-Hans/ai-clients.md#connect-an-ai-client)
+3. **连接电脑。** 在浏览器中打开服务器地址并登录，或通过 MCP 接入 AI 客户端。[浏览器访问](docs/zh-Hans/overview.md#remote-control) · [本地安装 AI 客户端](docs/zh-Hans/ai-clients.md#connect-an-ai-client-with-a-local-install) · [连接远程 AI 应用](docs/zh-Hans/ai-clients.md#connect-a-remote-application)
 
 ## 文档
 

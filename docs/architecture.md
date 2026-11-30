@@ -344,10 +344,10 @@ DeskwayNet (Windows) / the app (macOS) / deskway-host (Linux)
 - `deskway login` signs in with the account name only, never with the account password. A new
   client is accepted only while a browser of the account has opened AI sign-ins
   (`POST /api/ai/window`, for 10 minutes, `aiWindowTTL`, held in server memory). A browser opens
-  them by copying the prompt on **Add an AI client**. The client then waits for approval like any
-  new device: `deskway` shows six digits (`deskway-code-v2`, which includes the role), and a
-  browser compares them and signs `deskway-endorse-v2`. At any other time, and for an unknown
-  name, the answer is the same 403.
+  them with **Copy install prompt** under **Add an AI client → Local install**. The client then
+  waits for approval like any new device: `deskway` shows six digits (`deskway-code-v2`, which
+  includes the role), and a browser compares them and signs `deskway-endorse-v2`. At any other
+  time, and for an unknown name, the answer is the same 403.
 - An approved client signs in again with its key (`deskway-ai-login-v1`, with a time within 5
   minutes of the server's, and each signature accepted once). The proxy does this on its own
   when the server answers 401.

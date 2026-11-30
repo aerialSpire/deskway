@@ -19,7 +19,7 @@ Codex supports both choices.
 
 A local AI client signs in with its own device key. You approve it from a trusted browser
 after comparing a six-digit code. The server accepts new local AI sign-ins only within 10 minutes
-after you copy the setup prompt. Remote applications use the browser approval described below.
+after you click **Copy install prompt**. Remote applications use the browser approval described below.
 
 Approval alone does not give access to any computer. AI control is off for every computer until
 you turn on **Allow AI control** for it on the **My devices** page. While an AI client is in
@@ -124,10 +124,11 @@ an `invalid_request` can report that `resource` was sent more than once.
 
 ## Manual setup
 
-Download the file for your system from the server (the **Add an AI client** window lists the
-links) and verify its SHA-256. Save it in your user folder as `deskway` (`deskway.exe` on
-Windows). On macOS and Linux, make it executable with `chmod +x /full/path/to/deskway`.
-Click **Copy install prompt** to open the 10-minute sign-in window, then sign in using the full path:
+In **Add an AI client → Local install**, open **Connect by hand, without the prompt**.
+Download the file for your system from the server and verify its SHA-256. Save it in your user
+folder as `deskway` (`deskway.exe` on Windows). On macOS and Linux, make it executable with
+`chmod +x /full/path/to/deskway`. Click **Copy install prompt**, then use the full path to sign in
+within 10 minutes:
 
 ```sh
 /full/path/to/deskway login --server https://desk.example.net --user me --name "Local AI client"

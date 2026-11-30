@@ -34,7 +34,7 @@ Deskway 是可自行架設的開放原始碼遠端存取工具，內建 MCP。�
    若只在區域網路內使用，可在 Windows 或 macOS 的 Deskway Host 選擇「執行本機服務」。[本機模式](docs/zh-Hant/self-hosting.md#local-mode)
 
 2. **安裝 Deskway Host。** 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載，安裝到每台要使用的電腦。讓電腦登入後，在已登入並獲核准的瀏覽器中核准這台電腦。[Windows](docs/zh-Hant/install-host-windows.md) · [macOS](docs/zh-Hant/install-host-macos.md) · [Linux](docs/zh-Hant/install-host-linux.md)
-3. **連線。** 用瀏覽器開啟伺服器位址並登入，或透過 MCP 連接 AI 用戶端。[瀏覽器存取](docs/zh-Hant/overview.md#remote-control) · [AI 用戶端](docs/zh-Hant/ai-clients.md#connect-an-ai-client)
+3. **連線。** 用瀏覽器開啟伺服器位址並登入，或透過 MCP 連接 AI 用戶端。[瀏覽器存取](docs/zh-Hant/overview.md#remote-control) · [本機安裝 AI 用戶端](docs/zh-Hant/ai-clients.md#connect-an-ai-client-with-a-local-install) · [連接遠端 AI 應用程式](docs/zh-Hant/ai-clients.md#connect-a-remote-application)
 
 ## 文件
 
