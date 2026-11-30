@@ -1,0 +1,190 @@
+# AI 客户端
+
+[English](ai-clients.md) · 简体中文 · [繁體中文](ai-clients.zh-Hant.md)
+
+Deskway 通过[模型上下文协议](https://modelcontextprotocol.io)（MCP）向 AI 客户端提供操作电脑的工具。AI 可以查看屏幕、操作鼠标和键盘、运行命令、读写文件，以及打开或退出应用。
+
+本地连接时，`deskway` 在运行 AI 客户端的电脑上执行。它作为账号中的一个设备登录服务器，连接受控电脑的方式和浏览器相同。
+
+<a name="safeguards"></a>
+
+## 权限管控
+
+本地 AI 客户端用自己的设备密钥登录。在受信任的浏览器中核对六位确认码后批准。复制设置提示词后，服务器只在 10 分钟内接受新的本地 AI 登录。远程应用使用下文所述的浏览器授权流程。
+
+每台电脑默认关闭 AI 控制。批准 AI 客户端后，还需要在「我的设备」中为每台电脑打开「允许 AI 控制」。AI 客户端正在控制时，浏览器会话会显示提示。使用桌面主机的人员可以在电脑本机点击「停止 AI 控制」结束 AI 控制。各台电脑保留 AI 操作记录，可在浏览器的「AI 操作记录」查看，也可用 `audit_read` 工具读取。
+
+管理员权限可通过「允许使用管理员权限」单独设置。在 Windows 上，已登录的系统用户必须是管理员。在 Mac 上，每次使用时都需要有人在 Mac 上确认。Linux 主机以运行主机服务的用户身份执行命令和文件操作，不允许提权。Linux 上的 `run` 和带命令的 `proc_start` 使用 `$SHELL -lc`。交互式 `proc_start` 使用 `$SHELL -l`。未设置 `SHELL` 时默认使用 `/bin/sh`。执行命令时，Deskway 会将主机用户的交互式 shell 添加的目录追加到 PATH。Debian 等系统的登录配置若重设 PATH，这些目录会被清除。
+
+<a name="requirements"></a>
+
+## 使用条件
+
+- 本地连接时，运行 AI 的电脑须使用 Windows（x64 或 ARM64）、macOS（Apple 芯片或 Intel）或 Linux（x64 或 ARM64）。Linux 发布版程序需要 glibc 2.35 或更新版本、OpenSSL 3.0 和 CA 证书。Debian 12 和 Ubuntu 22.04 及更新版本可提供这些依赖。请用自己的用户账号运行 `deskway`。
+- 服务器可提供与 AI 所在电脑匹配的 `deskway` 程序。发布版服务器会在启动时于后台下载这些程序。管理员也可按[私有化部署第 5 步](self-hosting.zh-Hans.md#5-ai-client-programs-automatic-for-releases)手动提供。
+- 受控电脑须运行当前版本的 Deskway Host。版本过旧时会显示「这台电脑的 Deskway 版本较旧，不支持 AI 控制。在那台电脑上更新后可用。」。
+
+<a name="connect-an-ai-client"></a>
+
+## 接入 AI 客户端
+
+1. 在浏览器中打开「我的设备」，选择「添加 AI 客户端」。
+2. 点击「复制提示词」，把提示词粘贴给 AI 客户端。复制后即开始计算 10 分钟的新 AI 登录期限。
+3. AI 客户端按提示词操作。它从你的服务器下载适用系统的 `deskway` 程序，验证 SHA-256 后运行 `deskway login`。该命令会显示六位确认码。随后，客户端将 `deskway mcp` 添加为 MCP 服务器。
+4. 浏览器显示「AI 客户端「Claude Code」请求加入」等加入请求时，核对浏览器和 AI 客户端给出的数字。一致时才批准。
+5. 在「我的设备」中为 AI 可以使用的每台电脑打开「允许 AI 控制」。
+
+如需手动设置，在同一个窗口中打开「不用提示词，手动接入」。其中列有各平台的下载项及下文所述的命令。
+
+<a name="connect-a-remote-application"></a>
+
+## 接入远程应用
+
+1. 在 Deskway 中打开「我的设备」，选择「添加 AI 客户端」。服务器已开启远程 MCP 时，页面显示一个以 `/mcp` 结尾的 HTTPS 地址。
+2. 将地址填入应用的 MCP 服务器 URL 字段，发起连接。应用会在浏览器中打开 Deskway 的授权页面。
+3. 在受信任的浏览器中登录，检查应用名称和回调地址中的主机名后再批准。选择「取消」可拒绝授权。获批的应用可以使用账号中已允许 AI 控制的电脑。
+
+即使你在多台设备上登录同一个应用，「我的设备」中也只有一个「远程应用」条目。在该条目的菜单中选择「移除」，即可结束该应用的所有登录。每个账号最多可连接 32 个远程应用。服务器设置见[私有化部署](self-hosting.zh-Hans.md#remote-mcp)。
+
+<a name="manual-setup"></a>
+
+## 手动设置
+
+从服务器下载适用系统的文件（链接见「添加 AI 客户端」），并验证 SHA-256。将文件保存在用户目录中，命名为 `deskway`（Windows 上为 `deskway.exe`）。在 macOS 和 Linux 上，执行 `chmod +x /full/path/to/deskway` 将文件设为可执行。复制设置提示词以开启 10 分钟的登录时限，然后用完整路径执行登录命令。
+
+```sh
+/full/path/to/deskway login --server https://desk.example.net --user me --name "Local AI client"
+```
+
+如果数字一致，在浏览器中批准请求。然后在应用的 MCP 配置中加入 `deskway mcp`，使用完整路径。
+
+```json
+{ "command": "/full/path/to/deskway", "args": ["mcp"] }
+```
+
+运行 `deskway computers` 检查设置。它会列出该账号的电脑，以及其中哪些已允许 AI 控制。
+
+<a name="commands"></a>
+
+## 命令
+
+| 命令 | 用途 |
+|---|---|
+| `deskway login URL --user NAME [--name NAME]` | 登录此电脑。使用[本地服务器](self-hosting.zh-Hans.md#local-mode)时请传入含证书指纹的完整地址。登录需在浏览器中批准。 |
+| `deskway logout [--forget]` | 退出登录。`--forget` 也会删除设备密钥。 |
+| `deskway mcp` | 由 AI 客户端启动的 MCP 服务器，使用 stdio。 |
+| `deskway gateway --listen IP:PORT` | 在回环地址上通过 HTTP 向远程 AI 客户端提供 MCP。 |
+| `deskway gateway --listen unix:PATH` | 在 Linux 和 macOS 上通过私有 Unix 套接字提供 HTTP MCP。 |
+| `deskway computers` | 列出账号的电脑及其 AI 控制权限。 |
+| `deskway call COMPUTER TOOL [JSON]` | 以 AI 客户端的方式调用一次工具。 |
+| `deskway update` | 立即换成服务器提供的程序版本。 |
+
+默认情况下，使用同一个 Deskway 配置的 AI 客户端会共用一个代理，并对每台正在使用的电脑共用一条连接。以 `--own-proxy` 启动的网关使用自己的代理和连接。
+
+`deskway` 在 Windows 上将登录信息保存在 `%LOCALAPPDATA%\Deskway\cli`，在 macOS 上保存在 `~/Library/Application Support/Deskway/cli`。在 Linux 上，若 `XDG_STATE_HOME` 是绝对路径，则使用 `$XDG_STATE_HOME/deskway/cli`，否则使用 `~/.local/state/deskway/cli`。可通过 `DESKWAY_CLI_HOME` 指定其他目录。在 Linux 上，状态目录权限为 `0700`，保存未封装设备密钥的 `device.json` 权限为 `0600`。
+
+<a name="serve-mcp-over-http"></a>
+
+## 通过 HTTP 提供 MCP
+
+需要让远程 MCP 客户端通过 HTTPS 连接时，可运行网关。先让 `deskway` 登录并获批，再用同一用户和同一配置启动网关。
+
+```sh
+deskway gateway --listen 127.0.0.1:8765
+```
+
+网关在 `http://127.0.0.1:8765/mcp` 提供 Streamable HTTP，也可监听 `[::1]`。任何本机进程都可访问监听地址。开放远程访问前，在网关前面部署提供身份验证的 HTTPS 服务器，在转发前把请求体限制为 2 MiB。任何能访问网关的人都能以该已批准的 Deskway AI 客户端身份操作。如果前置服务器会保留公开的 Host 标头，请设置 `--public-host mcp.example.net`，若 HTTPS 使用非默认端口也要写上。请求若带 Origin 标头，其来源必须与请求的本地 HTTP 地址或所配置的公开 HTTPS 地址匹配。
+
+在 Linux 和 macOS 上，同一用户运行的监督程序可通过 Unix 套接字连接。
+
+```sh
+mkdir -m 700 "$HOME/deskway-gateway"
+deskway gateway --listen "unix:$HOME/deskway-gateway/mcp.sock" --own-proxy
+```
+
+套接字应使用绝对路径。上级目录须已存在、属于网关用户，且没有授予组或其他用户权限。在 macOS 上，该目录也不能有扩展访问控制列表。网关以 `0600` 权限创建套接字。通过套接字向 `/mcp` 发送 HTTP 请求。访问由 Unix 权限控制，该监听接口不检查 `Host` 和 `Origin`。Windows 不支持 `unix:` 形式。
+
+指定 `--own-proxy` 后，网关在同一进程内运行自己的代理。监督程序必须通过 stdin 管道启动网关，并在网关需要运行期间保持唯一的写入端打开。关闭管道或退出会停止网关。在 Unix 上，`SIGTERM` 和 `SIGINT` 也会停止网关。正常退出时网关会移除套接字。套接字路径已存在时启动失败。遇到 `SIGKILL` 等强制退出，监督程序必须先确认网关进程已经停止，删除套接字文件后再重启。其他 Deskway 客户端若需同时使用共享代理，请为网关配置单独的配置目录。
+
+网关开始提供 HTTP 服务时会在 stderr 写入一行就绪消息。TCP 使用 `Gateway listening at http://IP:PORT/mcp`，显示实际绑定的地址与端口。Unix 套接字使用 `Gateway listening at unix:PATH`。启动失败会在 stderr 报错并以非零状态退出。`deskway logout` 清除配置的登录状态，或网关的代理无法续期时，网关会释放连接并在 stderr 报错。登录失效时以状态码 3 退出。强制退出后，受控电脑检测到连接丢失时会释放 AI 控制。
+
+网关支持使用初始化握手的 MCP `2025-06-18` 和 `2025-11-25`，也支持使用逐请求元数据与 `server/discover` 的 `2026-07-28`。请求彼此独立，不依赖 HTTP 连接，响应使用 JSON。客户端在初始化时请求网关不支持的 `2025-03-26`，网关会改为提供 `2025-11-25`。如果客户端支持，可以使用该版本。每个网关进程只对应一个获批身份。不同身份需要各自的 `DESKWAY_CLI_HOME` 目录及进程。
+
+工具调用等待返回时，电脑保留 AI 控制会话。连续 10 分钟没有工具调用、工具应答或隧道流量时，电脑会释放它。共享代理也会在最后一个客户端断开连接，或调用 `release` 时释放会话。网关提供与 `deskway mcp` 相同的工具注解。`copy_to`、`copy_from` 及 `tunnel` 使用运行 Deskway 的电脑上的路径或端口，请通过 stdio 调用。
+
+CLI 的用法、诊断信息、网关的 JSON-RPC 错误及工具错误以英文显示。
+
+<a name="remote-call-limits"></a>
+
+### 远程调用限制
+
+- `--call-timeout-seconds` 默认为 240 秒，包含连接到电脑所需的时间。到达截止时间时，代理会丢弃仍在排队的调用。已发出的调用在超时后仍可能生效，请在重试前核实结果。连接关闭时，网关不会重发调用。
+- `--max-result-chars` 默认将工具结果 JSON 序列化后的长度限制为 150,000 个字符。最小值为 512 个字符，预留返回限制错误的空间。超限时会拒绝全部结果。工具支持时可请求较少的输出，或请网关运维人员提高上限。与受控电脑之间的连接仍有 1 MiB 的消息限制。
+
+每个 HTTP POST 最多可携带 2 MiB JSON，包含 MCP 请求元数据。网关同时处理最多 32 个请求，占满时返回 HTTP `503`。
+
+所有转发调用都可能需要等待连接建立或恢复。下表只列连接就绪后各工具本身的等待时间和输出。
+
+| 工具 | 时间及结果大小 |
+|---|---|
+| `computers`、`computer_info` | 列表和电脑信息不等待指定时间。结果大小随电脑或屏幕数量增加。 |
+| `release` | 代理释放连接并返回一条简短确认。 |
+| `audit_read` | 读取有大小上限的审计记录。单页可能超过结果限制。减小 `limit`，用 `offset` 继续读取。 |
+| `screenshot` | 捕获最多等待 15 秒。Base64 在添加 JSON 字段前就会比 JPEG 大约多三分之一。细节多的截图可能超限，可减小 `max_width`。 |
+| `wait_for` | 最多等待 60 秒，另加一次轮询与捕获。返回少量状态和计时信息。 |
+| `click`、`move`、`drag`、`scroll`、`key`、`type` | 发送输入并返回简短确认。 |
+| `run`、`proc_read`、`proc_start` | `run` 最多等 600 秒，`proc_read` 最多等 30 秒。可缩短 `wait_ms`。`proc_start` 会短暂等待初始输出。三者都可能返回大量数据，可将输出重定向到文件，再用 `fs_read` 分段读取。 |
+| `proc_write`、`proc_kill` | 向程序发送输入或停止程序。写入可能需要等程序读取，停止时最多等 5 秒供程序退出。两者的返回结果都很小。 |
+| `proc_list`、`fs_list` | 程序记录和目录条目可能超过结果限制。可改为列出内容较少的文件夹。 |
+| `fs_read` | 每次最多读 256 KiB。文本或 Base64 可能超过限制。可减小 `length`，用 `next` 继续。 |
+| `fs_stat`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` | 一般返回较小的结果。耗时取决于文件、目录及存储设备。计算哈希值要读取整个文件，递归删除要遍历目录树。 |
+| `clipboard_get`、`clipboard_set` | 读取会返回剪贴板文本，可能超限。写入只返回简短确认。 |
+| `windows`、`app_list`、`ui_tree` | 窗口、应用和辅助功能的列表可能超限。调用 `ui_tree` 时可减少层数或节点数。 |
+| `window_act`、`app_open`、`app_quit`、`ui_act` | 执行操作，一般返回较小的结果。`app_quit` 最多等待 5 秒。 |
+| `copy_to`、`copy_from`、`tunnel` | 通过 stdio 提供。 |
+
+<a name="updates"></a>
+
+## 更新
+
+`deskway mcp` 会在启动时及之后每隔 1 小时检查一次服务器提供的程序。如有不同，会替换自身。下次 AI 客户端启动 `deskway mcp` 时才运行新版本。发布版服务器启动时自动获取自己版本对应的程序。只在 `clients` 中直接替换手动提供的程序。这些文件优先于自动下载的发布版文件。
+
+<a name="tools"></a>
+
+## 工具
+
+例如，可以让 AI 客户端完成这些操作：
+
+- 把公司工作站上的 Design.pdf 复制到我的 MacBook 的下载文件夹。
+- 在公司工作站上打开图像应用，生成一张蓝色山景。
+- 如果你的 AI 客户端支持定时任务，可以让它每天上午 9 点整理 MacBook 上前一天的工作笔记。
+
+工具在 [`proto/tools.json`](../proto/tools.json) 中定义。每台电脑会报告自己支持的工具。Linux 主机提供下表的电脑、命令与程序、文件及网络工具。Linux 的 `computer_info` 会为运行主机的用户报告 `os: "linux"`、空屏幕列表及 `signed_in: true`。AI 客户端也可以对 Linux 主机使用 `copy_to` 和 `copy_from`。
+
+| 类别 | 工具 |
+|---|---|
+| 电脑 | `computer_info`、`audit_read` |
+| 屏幕 | `screenshot`、`wait_for` |
+| 鼠标与键盘 | `click`、`move`、`drag`、`scroll`、`key`、`type` |
+| 命令与程序 | `run`、`proc_start`、`proc_write`、`proc_read`、`proc_kill`、`proc_list` |
+| 文件 | `fs_list`、`fs_stat`、`fs_read`、`fs_write`、`fs_hash`、`fs_move`、`fs_delete` |
+| 剪贴板 | `clipboard_get`、`clipboard_set` |
+| 窗口与应用 | `windows`、`window_act`、`app_list`、`app_open`、`app_quit` |
+| 辅助功能树 | `ui_tree`、`ui_act` |
+| 网络 | `tunnel`（从运行 AI 的电脑访问受控电脑回环地址上的端口） |
+
+`proc_list` 只列仍有记录的 AI 客户端所启动的程序。每条记录含 `started_by`（启动者名称）和 `mine`（是否由当前使用的同一个 AI 客户端设备启动）。仍在执行的程序还会以秒为单位报告 `running_for`。所有 AI 客户端都可读取或停止其中任意程序。
+
+释放 AI 控制会话后，程序仍会运行。调用发出后，如果在收到应答前断开，结果可能不明。重连后先用 `proc_list` 查找已经启动的程序，再决定是否重试。用 `proc_read` 读取输出与退出代码。如果偏移超出末尾，工具会返回空文本及当前的末尾偏移。
+
+<a name="troubleshooting"></a>
+
+## 故障排查
+
+| 现象 | 检查方法 |
+|---|---|
+| 登录立即被拒绝 | 在「添加 AI 客户端」中重新复制提示词。只在复制后的 10 分钟内接受新登录。 |
+| SHA-256 不匹配 | 先不要运行文件。从服务器重新下载一次。如果还是不一致，请联系服务器管理员。 |
+| `computers` 能列出电脑，但拒绝工具调用 | 在「我的设备」中开启该电脑的「允许 AI 控制」。如果有人在电脑前停止了 AI 控制，在此处重新打开开关。 |
+| 工具不受支持 | 这台电脑不提供该工具。调用 `computers` 查看这台电脑缺少哪些工具。 |
+| 文件操作被拒绝 | 确认工作区用户对该路径有相应权限。 |

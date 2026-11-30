@@ -1,5 +1,7 @@
 # Deskway security design
 
+English · [简体中文](security.zh-Hans.md) · [繁體中文](security.zh-Hant.md)
+
 This document is the security contract between the host, the browser and the server. It also
 states what is protected and what is not. Any change to the code that affects it must update
 this document at the same time.
@@ -708,8 +710,7 @@ drop the privilege.
 ### Files
 
 - Only administrators can write the Host and its bundled server in `C:\Program Files\Deskway\`.
-- Both folders are located through the system's known-folder paths, never through environment
-  variables. The installer creates the data folders with their final permissions. If either
+- The installation folder and data folder use system known-folder paths. The installer does not read those paths from environment variables. The installer creates the data folders with their final permissions. If either
   folder already exists and is owned by anyone other than SYSTEM or Administrators (for example,
   a normal user created it in advance and put files in it), the installer moves it aside instead
   of adopting it. No sign-in is carried over: the computer is signed in from the panel afterwards
@@ -801,7 +802,7 @@ connection, so the server never sees them. The flow is implemented in `host/src/
   `put`.
 - **Indicator.** While files arrive, and afterwards, the on-screen indicator says so.
   **Open folder** opens only the folder the service named.
-- **View-only hosts** answer `unsupported` and accept nothing.
+- **View-only hosts** answer `unsupported` to unsolicited file and image transfers. A clipboard answer with `gen` can still satisfy a local paste, as described above.
 
 ### Shared clipboard
 

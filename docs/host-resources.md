@@ -1,5 +1,7 @@
 # Host resource use
 
+English · [简体中文](host-resources.zh-Hans.md) · [繁體中文](host-resources.zh-Hant.md)
+
 What the host costs on each system, measured on 2026-11-27 at commit `c3c6867` (release
 builds). Only the host is measured: the server and the browser ran beside it and are not
 counted.
@@ -11,8 +13,8 @@ server on the same computer, and a headless Chrome on a Windows computer drove o
 through fixed phases:
 
 1. online and idle, 60 s;
-2. the desktop, Sharp picture (2 frames a second asked), 60 s, then Smooth (24), 60 s, in a
-   1440×900 window; the screen itself was mostly still;
+2. the desktop, **Sharper** (2 frames a second requested), 60 s, then **Smoother** (24), 60 s, in a
+   1440×900 window; the screen itself was mostly still.
 3. 30 s idle after leaving the desktop;
 4. the terminal printing 400,000 lines as fast as the shell can, then 20 s idle;
 5. Files: upload a 32 MiB file, then download it (SHA-256 checked on arrival);
@@ -40,11 +42,12 @@ network process, the desktop agent and the file worker); macOS and Linux run one
 | Download 32 MiB | 46 MB (10 MB), 20 % | 92 MB (17 MB), 23 % | 14 MB, 40 % |
 | Idle after | 55 MB (15 MB), 0.9 % | 92 MB (17 MB), 0.4 % | 14 MB, 0.2 % |
 
-Memory returned to its idle level after each desktop session; nothing grew across phases.
-The terminal phase measures how fast each shell prints: PowerShell took 109 s for the
-400,000 lines, zsh 23 s and bash 30 s.
+Memory dropped after the desktop phase. End-of-run idle memory remained above the initial idle reading on all three hosts.
+The terminal phase measures how fast each shell prints. PowerShell took 109 s for the 400,000 lines, zsh 23 s and bash 30 s.
 
-## Known
+<a name="known"></a>
+
+## Measurement limits
 
 - Transfer times are left out: they follow the network path between the browser and the
   computer, not the host.

@@ -1,5 +1,7 @@
 # Accounts
 
+English · [简体中文](accounts.zh-Hans.md) · [繁體中文](accounts.zh-Hant.md)
+
 A Deskway server serves its admin and the members the admin creates. Each account sees and
 controls its own computers, and each computer trusts devices of its own account.
 
@@ -34,7 +36,7 @@ and marks expired links. All member links expire after seven days.
 
 From the member’s **⋯** menu, choose **New link** to replace a pending or expired invitation or
 to issue a reset link for a member with a password. Choose **Revoke link** to invalidate an unused
-link. Deskway shows each new link only when it is issued. **Remove** asks for confirmation and
+link. Deskway shows each new link only when it is issued. **Remove user** asks for confirmation and
 removes the member and its devices, signs out its browsers and ends its sessions.
 
 ## Recovery

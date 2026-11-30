@@ -1,5 +1,7 @@
 # AI clients
 
+English · [简体中文](ai-clients.zh-Hans.md) · [繁體中文](ai-clients.zh-Hant.md)
+
 Deskway lets AI clients that speak the [Model Context Protocol](https://modelcontextprotocol.io)
 use your computers as tools. They can look at the screen, use the mouse and keyboard,
 run commands, read and write files, and open and quit apps.
@@ -76,8 +78,8 @@ When the callback is a loopback address such as `127.0.0.1:3123` or `[::1]:3123`
 the browser sends the approval back to a program on the same computer as
 the browser. Approve there only if you started the connection from that computer.
 
-An application appears in **My devices** as **Remote app · HTTPS**, even if you sign in to it
-on several devices. Open its menu and choose **Remove** to end all its sign-ins. An account
+An approved application has one **Remote app · HTTPS** entry in **My devices**, even if you sign
+in to it on several devices. Open its menu and choose **Remove** to end all its sign-ins. An account
 can connect up to 32 remote applications. For server setup, see
 [Self-hosting](self-hosting.md#remote-mcp).
 
@@ -270,6 +272,12 @@ programs you supply by hand. Those files take priority over the release download
 
 ## Tools
 
+For example, you can ask your AI client to:
+
+- Copy Design.pdf from the office workstation to the Downloads folder on my MacBook.
+- Open the image app on the office workstation and generate a blue mountain landscape.
+- If your AI client supports scheduled tasks, ask it to tidy up yesterday's work notes on your MacBook every morning at 9.
+
 The tools are defined in [`proto/tools.json`](../proto/tools.json). Each computer reports which
 of them it supports. Linux hosts offer Computer, Commands and programs, Files, and Network
 from the table below. On Linux, `computer_info` reports `os: "linux"`, an empty display list
@@ -307,6 +315,6 @@ returns empty text and the current end offset.
 | `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deskway couldn't fetch it, or it lists no callback Deskway accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
 | `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |
-| `computers` lists a computer but calls are refused | Turn on **Allow AI control** for it on **My devices**, and check the person at the computer didn't stop AI control |
+| `computers` lists a computer but calls are refused | Turn on **Allow AI control** for it on **My devices**. If someone stopped AI control at the computer, re-enable it on that page |
 | A tool is reported as unsupported | That computer does not offer the tool. Call `computers` to see which tools it lacks. |
 | A file operation is denied | Check the workspace user's permissions on the path. |

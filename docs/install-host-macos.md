@@ -1,5 +1,7 @@
 # Install Deskway Host on macOS
 
+English · [简体中文](install-host-macos.zh-Hans.md) · [繁體中文](install-host-macos.zh-Hant.md)
+
 Deskway Host runs on the Mac you want to control and lives in the menu bar. In the browser,
 open the Mac’s desktop to use its screen, keyboard, clipboard and desktop file transfer.
 Desktop control requires Screen Recording and Accessibility. You can also use **Terminal**
@@ -74,7 +76,7 @@ The files are in `~/Library/Application Support/Deskway/local-server/`.
 
 ## 4. Allow the devices you control from
 
-A Mac accepts control only from devices that were added to it at the Mac itself.
+A newly approved Mac adopts the account’s approved devices. When you open it from a browser the Mac does not yet trust, add that browser at the Mac.
 
 - To add a device that can scan a QR code, click **Add a device** in the panel, scan the
   code with that device, and choose **Add** on it.

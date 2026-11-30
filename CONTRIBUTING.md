@@ -9,19 +9,7 @@
 
 ## Setting up
 
-You need Go 1.26 or later, Rust (stable) and Node.js 22 or later. The host and the `deskway` CLI
-build only on Windows and macOS. The server and the web client build anywhere. To run the tests:
-
-```sh
-go test ./internal/...
-cargo test --workspace --locked
-node --test tests/unit/*.test.mjs tests/contract/*.test.mjs
-```
-
-`scripts/try-local.ps1` runs a server and a host on one Windows computer. The macOS app is built
-with `scripts/build-mac-host.sh --install`. The end-to-end tests are described at the top of
-`tests/e2e/run.mjs`.
-
+See [Development](docs/development.md) for prerequisites, builds, local trials, and tests.
 Read [Architecture](docs/architecture.md) before changing code. It names the module that owns
 each piece of state and sets out the rules every change follows.
 
@@ -37,9 +25,9 @@ each piece of state and sets out the rules every change follows.
   version when a change breaks compatibility. The contract tests check every side against these
   files.
 - Add interface text to all three catalogs (`en`, `zh-Hans`, `zh-Hant`) in `web/static/i18n/` or
-  `host/i18n/`, using the terms in [Translations](docs/i18n.md). Code, comments and docs are
-  written in English, and `tests/unit/i18n.test.mjs` checks the web and host code for Chinese
-  text.
+  `host/i18n/`, using the terms in [Translations](docs/i18n.md). Write code, comments and source documentation
+  in English. User guides also have Simplified and Traditional Chinese editions.
+  `tests/unit/i18n.test.mjs` checks the web and host code for Chinese text.
 - If the change affects behavior that users or self-hosters see, update the docs in the same pull
   request.
 
@@ -48,9 +36,7 @@ each piece of state and sets out the rules every change follows.
 - Keep each pull request to one change, with a title that says what it does.
 - Fill in the pull request template, including how you tested the change and on which platforms.
   Changes to `host/src/platform/` must be tested on the platform they touch.
-- The **Tests** workflow runs on every pull request. It runs the Go and browser tests on Linux and
-  the Rust tests on Windows and macOS, and checks that the host and the `deskway` CLI build for
-  Intel macOS. It must pass before a pull request is merged.
+- The **Tests** workflow runs on every pull request. It must pass before a pull request is merged.
 
 ## Contributor License Agreement
 

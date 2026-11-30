@@ -1,5 +1,7 @@
 # Self-hosting the Deskway server
 
+English · [简体中文](self-hosting.zh-Hans.md) · [繁體中文](self-hosting.zh-Hant.md)
+
 ## Local mode
 
 Run the server on a computer on your home or office network. Local mode uses direct
@@ -61,10 +63,11 @@ fingerprint from the hub's startup log. Paste it into **Server address**, pass i
 `deskway-host enroll --server`, or run `deskway login '<address>' --user me`. Confirm the usual
 six-digit approval in a signed-in browser.
 
-Host and CLI verify and keep the pinned root automatically. Host also adds the root for
-browsers on Windows and macOS. On macOS, approve the system prompt to enable browser
-trust. Host removes that certificate from the store on sign-out. Linux Host and the CLI
-keep trust within their own state.
+Host and CLI verify and keep the pinned root for their own connections. When the Host runs
+the local service itself on Windows or macOS, it can also add that service’s root to the browser
+trust store. Approve the system prompt when opening its setup or account link. Host removes
+the root it added when you sign out. To open a different local server in the browser, follow
+that server’s certificate guide.
 
 ## Quick install
 
@@ -95,7 +98,7 @@ The examples use the following values. Replace them with your own:
 ## 1. What you need
 
 - A Linux server with systemd and a public IPv4 address. The commands below are for Debian 12
-  or Ubuntu 22.04 and later, on x86-64 (`amd64`) or ARM (`arm64`). 1 vCPU and 512 MB of RAM are
+  or Ubuntu 22.04 and later, on x86-64 (`amd64`) or ARM64 (`arm64`). 1 vCPU and 512 MB of RAM are
   enough for a few people. The bandwidth available to the TURN relay matters more than CPU.
 - A domain name with a DNS `A` record pointing to that address.
 - TCP port 443 reachable directly on the server (not through a load balancer or another
@@ -285,15 +288,13 @@ Install Deskway Host on the computer you want to control and sign it in to
 
 - Windows: [Install Deskway Host on Windows](install-host-windows.md)
 - macOS: [Install Deskway Host on macOS](install-host-macos.md)
+- Linux: [Install Deskway Host on Linux](install-host-linux.md)
 
 An account can have at most 10 computers, including those still waiting for approval.
 
 ## 9. Verify from another network
 
-On a phone, turn off Wi-Fi and open `https://desk.example.net` over mobile data. Sign in, approve
-the phone from your first browser when asked, then open the computer and check that you can see
-and control it. The session toolbar shows whether the connection is direct or goes through the
-relay. If the session works over mobile data, the TURN relay is working.
+On a phone, turn off Wi-Fi and open `https://desk.example.net` over mobile data. Sign in and approve the phone from your first browser when asked. Open the computer and test its desktop, terminal or files. The session toolbar shows **Direct** or **Relay**. A working session marked **Relay** confirms that it uses TURN. To test relay reachability separately, open **Relays** as the admin and choose **Check**.
 
 ## Relay nodes
 
@@ -564,7 +565,8 @@ service, install the binary as in step 4, then start the service again.
 
 Update Deskway Host on each computer. On Windows, run the new
 `DeskwayHost-Setup-windows-x64.exe` and choose **Update**. On macOS, quit Deskway Host and
-replace `Deskway.app` in Applications. See the [compatibility window](protocol.md#versions-and-capabilities).
+replace `Deskway.app` in Applications. For Linux, follow [Updating](install-host-linux.md#updating).
+See the [compatibility window](protocol.md#versions-and-capabilities).
 
 The released server fetches the new release's AI client programs at startup. Update any
 manually supplied programs you want to keep serving. AI clients check for updates within an
