@@ -29,7 +29,6 @@ git archive --format=tar --prefix="$name/" "$revision" | tar -xf - -C "$stage"
 
 python3 scripts/release-notices.py --output "$out/THIRD-PARTY-NOTICES.txt" \
     --source-archive "$src" \
-    --browser-sources "$src/third_party/browser" \
     --source-url "https://github.com/$repo/releases/download/$tag/$name.tar.gz" \
     --commit "$revision"
 test -s "$src/VENDORED-RUST-NOTICES.txt"

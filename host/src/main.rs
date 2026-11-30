@@ -186,8 +186,11 @@ fn main() -> Result<()> {
     platform::attach_console();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|arg| arg == "licenses") {
-        print!("{RELEASE_NOTICES}");
-        return Ok(());
+        use std::io::{self, Write};
+        return match io::stdout().lock().write_all(RELEASE_NOTICES.as_bytes()) {
+            Err(err) if err.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+            result => result.map_err(Into::into),
+        };
     }
     #[cfg(target_os = "macos")]
     if matches!(args.first().map(String::as_str), None | Some("--at-login")) && platform::ui::redirect_to_installed()? {

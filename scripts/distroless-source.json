@@ -3,36 +3,51 @@
   "packages": {
     "base-files": {
       "version": "12.4+deb12u15",
-      "dsc": ["a2dfca2be471e1e28f49da7b6ce756e9e32c888c", "e531274d0c3916dacfe55bbd27148d775b004e1836bc2fbb01549f142d524e8c"],
-      "files": {
+      "dsc": {
+        "snapshot_sha1": "a2dfca2be471e1e28f49da7b6ce756e9e32c888c",
+        "sha256": "e531274d0c3916dacfe55bbd27148d775b004e1836bc2fbb01549f142d524e8c"
+      },
+      "file_snapshot_sha1": {
         "base-files_12.4+deb12u15.tar.xz": "487829abce4c6694e40b97bfbabe57d8ebed2aeb"
       }
     },
     "ca-certificates": {
       "version": "20250419~deb12u1",
-      "dsc": ["6c83f0c83f6589e5137f5000e2108c9a0f7912b3", "72339e810ef8237a4c346540b52baf49607172cc849c2680328a608ce0f6a34b"],
-      "files": {
+      "dsc": {
+        "snapshot_sha1": "6c83f0c83f6589e5137f5000e2108c9a0f7912b3",
+        "sha256": "72339e810ef8237a4c346540b52baf49607172cc849c2680328a608ce0f6a34b"
+      },
+      "file_snapshot_sha1": {
         "ca-certificates_20250419~deb12u1.tar.xz": "ab7ed787f56c6ca86d0022213279936ddd2af735"
       }
     },
     "media-types": {
       "version": "10.0.0",
-      "dsc": ["f55601ca3571e0bfdba994f69a5c651ce0818e2c", "d2e34e90508ac2c21c3cc6c01e2cf186093a8d2edcdc279e7d280a0a4ffe132d"],
-      "files": {
+      "dsc": {
+        "snapshot_sha1": "f55601ca3571e0bfdba994f69a5c651ce0818e2c",
+        "sha256": "d2e34e90508ac2c21c3cc6c01e2cf186093a8d2edcdc279e7d280a0a4ffe132d"
+      },
+      "file_snapshot_sha1": {
         "media-types_10.0.0.tar.xz": "54b22ef1ab7117a7881b2e4cbdda0de27a3d2c0b"
       }
     },
     "netbase": {
       "version": "6.4",
-      "dsc": ["66c74bb2deb9285d044701e86fa37123d4e03c1d", "dc26cfcaa49fd874cc27c65216b2f8b6d3ad62845b78da4bdf0aea55592af756"],
-      "files": {
+      "dsc": {
+        "snapshot_sha1": "66c74bb2deb9285d044701e86fa37123d4e03c1d",
+        "sha256": "dc26cfcaa49fd874cc27c65216b2f8b6d3ad62845b78da4bdf0aea55592af756"
+      },
+      "file_snapshot_sha1": {
         "netbase_6.4.tar.xz": "b0eab45df5c3f31b1e454957f21beba3d3d93d61"
       }
     },
     "tzdata": {
       "version": "2026b-0+deb12u1",
-      "dsc": ["942d8453813f3d9d869802794c97cea1582c067c", "1a6e7b80823607130b79a12e5dff0d03ed81feb14faf5fffad94841e54cfe988"],
-      "files": {
+      "dsc": {
+        "snapshot_sha1": "942d8453813f3d9d869802794c97cea1582c067c",
+        "sha256": "1a6e7b80823607130b79a12e5dff0d03ed81feb14faf5fffad94841e54cfe988"
+      },
+      "file_snapshot_sha1": {
         "tzdata_2026b.orig.tar.gz": "35296933a6e1eb3e1fc2e53bdca217e9876dc578",
         "tzdata_2026b.orig.tar.gz.asc": "79760359e3ac03c15a70dc394f6f01ac08ca782e",
         "tzdata_2026b-0+deb12u1.debian.tar.xz": "eef7ddd93cd589469dfc44a4632eb2113734e828"

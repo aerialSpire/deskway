@@ -248,7 +248,7 @@ jobs:
           pattern: release-linux-*
           path: ${{ runner.temp }}/server-clients
           merge-multiple: true
-      # The runner's Go downloads the toolchain go.mod asks for (GOTOOLCHAIN=auto).
+      # Use the same Go toolchain as the legal job that prepares the release notices.
       - name: Build the Linux server (x86-64 and ARM64)
         shell: bash
         env:

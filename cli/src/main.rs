@@ -90,8 +90,12 @@ fn main() {
         Some("proxy") => proxy::run(),
         Some("update") => update::run(),
         Some("licenses") => {
-            print!("{}", include_str!("../../web/static/legal/THIRD-PARTY-NOTICES.txt"));
-            Ok(())
+            use std::io::{self, Write};
+            let notices = include_bytes!("../../web/static/legal/THIRD-PARTY-NOTICES.txt");
+            match io::stdout().lock().write_all(notices) {
+                Err(err) if err.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+                result => result.map_err(Into::into),
+            }
         }
         Some("computers") => through_mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "computers", "arguments": {} } })),
         Some("call") if args.len() >= 3 => call(&args),
