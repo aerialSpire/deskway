@@ -3,7 +3,8 @@
 Official releases publish **Corresponding source** and **License notices** next to the
 downloads. SHA256SUMS covers both files. The source archive contains the released commit
 with its Rust version stamped, the build and installation scripts, the locked Go and Rust
-dependency sources, and the upstream archives for the JavaScript bundles. RELEASE-BUILD.txt
+dependency sources, and the upstream archives for the JavaScript bundles. The source archive's
+VENDORED-RUST-NOTICES.txt covers every crate in vendor-rust. RELEASE-BUILD.txt
 records the commit, tag and toolchain versions. The platforms still need their normal SDKs,
 system libraries and build tools.
 
@@ -26,15 +27,16 @@ The [AGPLv3 section 7 additional permission](../README.md#webview2-loader-additi
 allows distribution with the official WebView2 Loader without supplying the Loader's source code.
 
 The container retains the pinned Distroless base's copyright files in `/usr/share/doc`.
-Debian provides these versions of the source packages
+The release source archive contains the Debian source packages in `third_party/debian`,
+including the `.dsc` descriptors and all files they list. Debian's archive records their provenance
 [base-files](https://snapshot.debian.org/package/base-files/12.4%2Bdeb12u15/),
 [ca-certificates](https://snapshot.debian.org/package/ca-certificates/20250419%7Edeb12u1/),
 [media-types](https://snapshot.debian.org/package/media-types/10.0.0/),
 [netbase](https://snapshot.debian.org/package/netbase/6.4/) and
 [tzdata](https://snapshot.debian.org/package/tzdata/2026b-0%2Bdeb12u1/).
 The [Distroless build source](https://github.com/GoogleContainerTools/distroless) describes the
-assembly. Recheck the package names, versions and available source on both architectures when
-updating the base digest in the Dockerfile.
+assembly. When updating the base digest in the Dockerfile, check both architectures and update
+the exact packages and checksums in scripts/distroless-source.json.
 
 For a downstream distribution, generate notices for the actual dependencies and replace the
 development copy at web/static/legal/THIRD-PARTY-NOTICES.txt with the version-specific notice

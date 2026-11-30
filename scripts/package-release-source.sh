@@ -17,13 +17,6 @@ name="deskway-source-$tag"
 src="$stage/$name"
 git archive --format=tar --prefix="$name/" "$revision" | tar -xf - -C "$stage"
 
-python3 scripts/release-notices.py --output "$out/THIRD-PARTY-NOTICES.txt" \
-    --browser-sources "$src/third_party/browser" \
-    --source-url "https://github.com/$repo/releases/download/$tag/$name.tar.gz" \
-    --commit "$revision"
-install -m 644 "$out/THIRD-PARTY-NOTICES.txt" "$src/web/static/legal/THIRD-PARTY-NOTICES.txt"
-install -m 644 "$out/THIRD-PARTY-NOTICES.txt" "$src/"
-
 (
     cd -- "$src"
     sh scripts/set-version.sh "$tag"
@@ -33,6 +26,16 @@ install -m 644 "$out/THIRD-PARTY-NOTICES.txt" "$src/"
     cargo vendor --locked --versioned-dirs vendor-rust > .cargo/config.toml
     cargo metadata --offline --locked --format-version 1 >/dev/null
 )
+
+python3 scripts/release-notices.py --output "$out/THIRD-PARTY-NOTICES.txt" \
+    --source-archive "$src" \
+    --browser-sources "$src/third_party/browser" \
+    --source-url "https://github.com/$repo/releases/download/$tag/$name.tar.gz" \
+    --commit "$revision"
+test -s "$src/VENDORED-RUST-NOTICES.txt"
+test -s "$src/third_party/debian/SOURCE-INDEX.txt"
+install -m 644 "$out/THIRD-PARTY-NOTICES.txt" "$src/web/static/legal/THIRD-PARTY-NOTICES.txt"
+install -m 644 "$out/THIRD-PARTY-NOTICES.txt" "$src/"
 
 tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime="@$stamp" -cf - -C "$stage" "$name" |
     gzip -n > "$out/$name.tar.gz"
