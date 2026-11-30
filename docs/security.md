@@ -359,6 +359,14 @@ connects and after every change.
   "off". On Windows, `ai.json` is in the service's protected folder. On macOS and Linux it is
   in the host user's state directory. On Linux that user can run `deskway-host stop-ai`, which
   signals the running host or applies the stop to the saved switch while the host is down.
+- **The remote access switch.** `host.json` holds the computer's decision. Someone at the computer
+  can enable it in the Windows panel with administrator approval, the macOS panel, or the Linux
+  Host user's `deskway-host remote-access on` command. Windows also supports that command with
+  administrator approval. While off, the Host refuses new connections, pairing and device requests
+  with `remote_off`. Turning it off cancels pairing and waiting requests, revokes all resume
+  tokens, ends the browser and AI seats, closes Deskway terminals and stops AI-started programs.
+  The indicator's warning offers **Disable remote access** at the computer. Remote mouse buttons
+  and wheel events are blocked over the indicator.
 
 A computer works out whom it trusts as follows:
 

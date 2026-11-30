@@ -187,7 +187,10 @@ impl InProcess {
         self.root_problem = None;
         let proxy = self.proxy.clone();
         std::thread::spawn(move || {
-            let res = crate::enroll_with(&server, &user, &password, "", Config::kept().as_ref()).and_then(Config::settle).map_err(|e| format!("{e:#}"));
+            let res = crate::enroll_with(&server, &user, &password, "", Config::kept().as_ref()).and_then(|mut cfg| {
+                cfg.remote_access = super::confirm_remote(&proxy, &cfg);
+                Config::settle(cfg)
+            }).map_err(|e| format!("{e:#}"));
             let _ = proxy.send_event(UiEvent::Backend(BackendEvent::Enrolled(res, false)));
         });
     }
@@ -293,6 +296,12 @@ impl Backend for InProcess {
         }
         self.settings_error = result.err().map(|e| format!("{e:#}")).unwrap_or_default();
         true
+    }
+
+    fn allow_remote_access(&mut self) {
+        if let Some(settings) = &self.settings {
+            self.settings_error = settings.set_remote_access(true).err().map(|e| format!("{e:#}")).unwrap_or_default();
+        }
     }
 
     fn page(&mut self, m: PageMessage) -> bool {
