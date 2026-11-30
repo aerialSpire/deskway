@@ -22,6 +22,8 @@ The common notice covers the Go server, the Rust Host and CLI, their toolchain l
 and the vendored browser assets. It includes the Microsoft WebView2 Loader notices from the
 matching SDK. The Windows installer uses the system's WebView2 Runtime. Linux Host and CLI
 use the distribution's OpenSSL, and macOS Host uses the platform frameworks.
+The [AGPLv3 section 7 additional permission](../README.md#webview2-loader-additional-permission)
+allows distribution with the official WebView2 Loader without supplying the Loader's source code.
 
 The container retains the pinned Distroless base's copyright files in `/usr/share/doc`.
 Debian provides these versions of the source packages
