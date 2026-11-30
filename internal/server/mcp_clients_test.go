@@ -29,6 +29,8 @@ func TestMCPMetadataClient(t *testing.T) {
 		{"malformed", 200, "application/json", `{"client_id":`, false},
 		{"wrong client ID", 200, "application/json", `{"client_id":"https://client.example/other"}`, false},
 		{"wrong content type", 200, "text/html", "", false},
+		{"localhost callback left out", 200, "application/json", `{"client_id":%q,"client_name":"Example","redirect_uris":["http://127.0.0.1/callback","http://localhost/callback"],"token_endpoint_auth_method":"none"}`, true},
+		{"only localhost callback", 200, "application/json", `{"client_id":%q,"client_name":"Example","redirect_uris":["http://localhost/callback"]}`, false},
 		{"shared secret", 200, "application/json", `{"client_id":%q,"client_name":"Example","redirect_uris":["https://client.example/callback"],"client_secret":null}`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -67,7 +69,7 @@ func TestMCPMetadataClient(t *testing.T) {
 				id = strings.Replace(id, "https:", "http:", 1)
 			}
 			c, ok := m.get(context.Background(), id)
-			if ok != test.valid || ok && (c.Name != "Example" || c.Method != "none") {
+			if ok != test.valid || ok && (c.Name != "Example" || c.Method != "none" || len(c.Redirects) != 1) {
 				t.Fatalf("got %+v, valid=%v", c, ok)
 			}
 			if ok {

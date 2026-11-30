@@ -146,10 +146,9 @@ func mcpDuplicate(values url.Values) (bool, string) {
 
 const mcpUnknownClient = "client_id is unknown or expired. Register the client again."
 
-// A metadata document is refused as a whole, for example when one of its redirect_uris is on
-// localhost: Deskway accepts only https and http://127.0.0.1 or http://[::1] callbacks.
+// A metadata document that cannot be fetched or has no callback Deskway accepts.
 const mcpUnusableDocument = "Deskway could not fetch or accept the client metadata document named by client_id " +
-	"(redirect_uris must be https, http://127.0.0.1 or http://[::1]). Use dynamic client registration instead."
+	"(it needs at least one https, http://127.0.0.1 or http://[::1] redirect_uri). Use dynamic client registration instead."
 
 func mcpPKCE(s string) bool {
 	if len(s) < 43 || len(s) > 128 {

@@ -304,7 +304,7 @@ returns empty text and the current end offset.
 |---|---|
 | Local login is refused right away | Click **Copy install prompt** again in **Add an AI client**. New local sign-ins are accepted for ten minutes after copying. |
 | `timed out waiting for OAuth callback` | Check **Remote connection**. If approval succeeded and the code expired, start again from the app and approve on that computer in a trusted browser. |
-| `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD) that Deskway can't accept, for example because it lists a `localhost` callback. Codex 0.172 and ChatGPT do this by default. Use an app that registers dynamically (DCR) until Deskway supports these documents. |
+| `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deskway couldn't fetch it, or it lists no callback Deskway accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
 | `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |
 | `computers` lists a computer but calls are refused | Turn on **Allow AI control** for it on **My devices**, and check the person at the computer didn't stop AI control |
