@@ -1,7 +1,7 @@
 // Pressing a computer's picture and what a session's end says (docs/session-lifecycle.md):
 // the one question asked when someone holds the computer (from the device list's `controller`),
 // and the one mapping from every reason a session ends or does not start (the wire's, and this
-// page's own: `unreachable`, `nokey`, `keyChanged`, `forged`, `old`) to what is shown and what
+// page's own: `unreachable`, `nokey`, `forged`, `old`) to what is shown and what
 // can be done.
 //
 // A computer's own window (windows.js) takes it over as it opens, and closes when the person
@@ -190,12 +190,6 @@ function show(d, end, view, target) {
     case 'nokey': gotIt(t('session.cantConnect'), t('session.signInAgain')); break;
     case 'no_desktop': showNoDesktop(); break;
     case 'forbidden': gotIt(t('session.forbiddenTitle'), t('session.forbiddenText')); break;
-    // The computer's identity is not confirmed: someone may be posing as it. Adding it again is
-    // offered only for a changed key (Deskway reinstalled there), never for a forged answer.
-    case 'keyChanged':
-      gotIt(t('session.impostorTitle'), t('session.keyChanged'),
-        { also: { label: t('session.addAgain'), run: () => showNotAdded(d, (x) => openSession(x, false, view, target)) } });
-      break;
     case 'forged': gotIt(t('session.impostorTitle'), t('session.forged')); break;
     default: gotIt(t('session.cantConnect'), t('common.tryAgain'));
   }

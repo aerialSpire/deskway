@@ -115,7 +115,7 @@ export const CHANNELS = Object.freeze({
       attach: msg(B2S, { session: 's', device: 's' }),
       attached: msg(S2B, { session: 's', host: HOST }),
       presence: msg(S2B, { session: 's', host: HOST }),
-      bye: msg(`${B2S},${S2B}`, { session: 's', reason: REASON, by: 's?', same: 'b?', controller: 'Controller?' }),
+      bye: msg(`${B2S},${S2B}`, { session: 's', reason: REASON, by: 's?', same: 'b?', controller: 'Controller?', host_ended: 'b?' }),
     }),
   },
   control: {

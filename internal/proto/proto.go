@@ -230,6 +230,7 @@ type Msg struct {
 	Mode       string          `json:"mode,omitempty"` // offer: unified desktop and workspace
 	Devices    []Device        `json:"devices,omitempty"`
 	Approvals  []Approval      `json:"approvals,omitempty"`
+	HostEnded  bool            `json:"host_ended,omitempty"`
 	Reason     string          `json:"reason,omitempty"`     // why a bye
 	By         string          `json:"by,omitempty"`         // taken: the taker's device name
 	Same       bool            `json:"same,omitempty"`       // taken: the taker is the same device

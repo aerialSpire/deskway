@@ -396,7 +396,7 @@ func (ss *Sessions) FromHost(host *conn, m proto.Msg) {
 	case proto.TypeCandidate:
 		c.send(proto.Msg{Type: m.Type, Session: m.Session, Candidate: m.Candidate})
 	case proto.TypeBye:
-		out := proto.Msg{Type: m.Type, Session: m.Session, Reason: m.Reason, By: m.By, Same: m.Same}
+		out := proto.Msg{Type: m.Type, Session: m.Session, Reason: m.Reason, By: m.By, Same: m.Same, HostEnded: m.Reason == "ended"}
 		if m.Holder != nil {
 			out.Controller = ss.describe(c, m.Holder)
 		}

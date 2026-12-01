@@ -353,7 +353,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | C1 | `failed` / `gone` / `offline` | **Retry** / **Reconnect** (offline: once the computer is online) | `connection.test.mjs::"A12 bye gone…"` (gone ends it at once); e2e `host-restart.test.mjs` (**Reconnect**) |
 | C2 | `taken` | **Take back** | e2e `takeover.test.mjs::"B13 Take back takes the computer back…"` |
 | C3 | `ended` / `forbidden` / `permissions` | the reason only | e2e `lifecycle.test.mjs::"after a server restart, Disconnect at the computer…"` |
-| C4 | `unpaired` / `auth` | pair where the computer can prompt, or sign in again and get approval from a trusted device | e2e `devices.test.mjs::"a device removed at the computer can no longer control it"` |
+| C4 | Computer-key authentication failed | Show “Sign in again on this computer” | Host admission tests |
 | C5 | `keyChanged` / `forged` (the page's own: the computer's identity not confirmed) | "Connection stopped", someone may be posing as it; add again only for `keyChanged` | `connection.test.mjs::"a bad signature on the current epoch ends the session as forged, told to the computer as auth"`; e2e `security.test.mjs` (changed key, forged signature) |
 
 ### Several devices and pages

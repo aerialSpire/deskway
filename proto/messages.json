@@ -546,6 +546,7 @@
           "meaning": "An end or refusal through the server: before the control channel opened, while it cannot carry it (recovering), and for attach.",
           "fields": {
             "session": { "type": "string", "optional": false, "meaning": "session id" },
+            "host_ended": { "type": "boolean", "optional": true, "meaning": "the computer explicitly ended this session" },
             "reason": { "type": "string", "enum": ["left", "taken", "ended", "busy", "failed", "gone", "offline", "auth", "unpaired", "forbidden", "permissions", "no_desktop", "no_terminal", "locked", "no_user_session", "user_changed", "view_only", "pair", "denied", "full", "ai_off", "idle", "remote_off"], "optional": false, "meaning": "why: the one reason list, shared with the control channel's end" },
             "by": { "type": "string", "optional": true, "meaning": "taken: the taker's device name" },
             "same": { "type": "boolean", "optional": true, "meaning": "taken: the taker is this same device (another page of this browser)" },

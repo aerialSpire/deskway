@@ -318,7 +318,7 @@ export class Connection {
   }
 
   onBye(m) {
-    this.finish(m.reason, { by: m.by, same: m.same, controller: m.controller, via: 'bye' });
+    this.finish(m.reason, { by: m.by, same: m.same, controller: m.controller, via: m.host_ended ? 'end' : 'bye' });
   }
 
   onControl(data) {
