@@ -1,4 +1,5 @@
 import { $app, h } from '../dom.js';
+import { separateHomeScreenApp } from '../env.js';
 import { t, currentLang, setLanguage } from '../i18n.js';
 import { socket } from '../net.js';
 import { bindLogin, currentRoots, signInWithPassword } from '../controller-login.js';
@@ -101,6 +102,7 @@ export function showLogin(message) {
       submit.disabled = false;
     },
   },
+  separateHomeScreenApp() ? h('div', { class: 'note-box', role: 'note' }, t('home.newDeviceText')) : null,
   mcpSignInNotice(),
   h('div', { class: 'fields' },
     h('label', {}, t('login.user'), user),

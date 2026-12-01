@@ -1,8 +1,8 @@
 // The client as an app: installable (manifest, icons, the offline shell), the shell never keeping
 // the API, the offline page, a new version said on the pages but never in a session, the account
 // menu's way to install (the browser's prompt, or Safari's steps), and the Home Screen app's
-// first sign-in and device name.
-import { sleep, t, q } from './harness.mjs';
+// first sign-in and account menu.
+import { sleep, signIn, t, q } from './harness.mjs';
 import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 export const area = {
@@ -21,9 +21,12 @@ export const area = {
     const type = await p.eval(`(async () => ({
       inter: (await document.fonts.load('350 14px Inter', 'Deskway 123')).length,
       body: getComputedStyle(document.body).fontWeight,
-      title: getComputedStyle(document.querySelector('.heading h1')).fontWeight,
       button: getComputedStyle(document.querySelector('.card-open')).fontWeight,
     }))()`);
+    await p.eval(`document.querySelector('.card-open').click()`);
+    await p.until(`!!document.querySelector('.heading h1')`, 'the computer detail heading');
+    type.title = await p.eval(`getComputedStyle(document.querySelector('.heading h1')).fontWeight`);
+    await p.v(`d.show('list')`);
     h.check('Inter loads with weight 350 for text, 300 for titles and 400 for standard buttons',
       type.inter === 1 && type.body === '350' && type.title === '300' && type.button === '400', JSON.stringify(type));
     await p.until(`navigator.serviceWorker && navigator.serviceWorker.controller !== undefined && (navigator.serviceWorker.ready, true)`, 'service worker API');
@@ -86,15 +89,19 @@ export const area = {
     await s.shot('pwa-home-steps-phone', 390, 844);
     await h.closePage(s);
 
-    // Opened from the Home Screen: signed in apart from Safari, said on the sign-in page; the
-    // device is named as the app.
+    // The Home Screen app has its own login and omits installation actions.
     const a = await h.contextPage();
     await a.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });` });
     await a.send('Page.navigate', { url: h.opts.url });
     await a.until(`!!document.querySelector('form.login')`, 'Home Screen app: sign in');
     h.check('the Home Screen app says on its sign-in page that it signs in apart from Safari', await a.eval(`(() => { const n = document.querySelector('form.login .note-box'); return !!n && n.textContent.includes('Safari'); })()`));
-    h.check('its menu has no way to install it again', await a.eval(`!document.querySelector('[data-install]')`));
     await a.shot('pwa-home-app-login-phone', 390, 844);
+    await signIn(a, h.opts);
+    await a.until(`!!document.querySelector('.card')`, 'Home Screen app signed in');
+    await a.eval(`document.querySelector('.name-btn').click()`);
+    const standaloneItems = await a.eval(`[...document.querySelectorAll('.menu-item')].map((item) => item.textContent)`);
+    h.check('the Home Screen app omits both installation actions',
+      standaloneItems.length > 0 && !standaloneItems.includes(t('menu.install')) && !standaloneItems.includes(t('menu.addToHome')));
     await h.dropContext(a);
   },
 };

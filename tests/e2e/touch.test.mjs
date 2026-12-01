@@ -48,9 +48,13 @@ export const area = {
     // ---- the mouse panel: left, right and a scroll strip at the edge of the screen ----
     await m.v(`s.el.padBtn.click()`);
     await m.until(`!!document.querySelector('.mousepad')`, 'mouse panel');
-    h.check('mouse panel: in portrait it is a row low on the screen, not over the picture', await m.v(`(() => {
-      const p = document.querySelector('.mousepad').getBoundingClientRect(), v = s.videoRect();
-      return document.querySelector('.mousepad').classList.contains('row') && p.top >= v.top + v.h - 1;
+    h.check('mouse panel: in portrait it sits low and below the picture when there is room', await m.v(`(() => {
+      const pad = document.querySelector('.mousepad');
+      const p = pad.getBoundingClientRect(), v = s.videoRect(), stage = s.el.stage.getBoundingClientRect();
+      const inset = parseFloat(getComputedStyle(pad).bottom);
+      const roomBelow = stage.bottom - (v.top + v.h);
+      return pad.classList.contains('row') && Math.abs(stage.bottom - p.bottom - inset) < 1 &&
+        (roomBelow < p.height + inset || p.top >= v.top + v.h - 1);
     })()`), await m.v(`(() => { const p = document.querySelector('.mousepad').getBoundingClientRect(), v = s.videoRect(), k = document.querySelector('.keypad')?.getBoundingClientRect(); return 'pad ' + Math.round(p.top) + '-' + Math.round(p.bottom) + ' video ' + Math.round(v.top) + '-' + Math.round(v.top + v.h) + ' keyboard ' + (k ? Math.round(k.top) + '-' + Math.round(k.bottom) : 'none') + ' window ' + innerHeight; })()`));
     // Dragged to another place, it stays there.
     await swipe(m, await centre(m, '.pad-grip'), [0, -30], 5);
@@ -231,7 +235,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await clearSent();
   // The controller waits for the viewport to give up room before collapsing its keys.
   const keysShown = `!!document.querySelector('.kb-row').offsetParent`;
-  h.check('"Input method" requested: without a viewport change the keys are still visible', await m.v(`${keysShown} && !s.el.stage.classList.contains('ime-stage')`));
+  h.check('"Input method" requested: without a viewport change the keys are still visible', await m.v(`${keysShown} && !s.el.stage.querySelector('.desktop-surface').classList.contains('ime-stage')`));
   // The phone keyboard folded away by the phone's own button: the text box keeps the focus, only
   // the visible area grows back. (A stand-in visual viewport: this browser shows no keyboard.)
   await m.v(`(() => {
@@ -244,7 +248,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   h.check('"Input method": while the phone keyboard shows, the keys stay aside', await m.v(`!(${keysShown}) && document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'true'`));
   h.check('the picture stage ends at the keyboard bar, and the bar ends at the visible viewport', await m.v(`(() => {
     const bar = document.querySelector('.keypad').getBoundingClientRect();
-    const stage = s.el.stage.getBoundingClientRect();
+    const stage = s.el.stage.querySelector('.desktop-surface').getBoundingClientRect();
     return Math.abs(stage.bottom - bar.top) < 2 && Math.abs(bar.bottom - visualViewport.height) < 2;
   })()`));
   await fakeFileChannel(m);
