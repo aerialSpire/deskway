@@ -45,7 +45,7 @@ func (s *Server) handleDeviceRemoval(w http.ResponseWriter, r *http.Request) {
 			storeError(w, err)
 			return
 		}
-		s.pushHostRevocation(account, nil, []string{grant}, false)
+		s.pushHostRevocation(account, nil, []string{grant}, nil)
 		s.dropBrowsers(map[string]bool{id: true}, profiles)
 	} else {
 		ended, err := s.store.revokeLogin(account, id)

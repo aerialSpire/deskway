@@ -108,25 +108,27 @@ func (s *Server) hostOf(device string) *conn {
 
 // A host fetches a fresh synchronization snapshot when this notification arrives.
 func (s *Server) pushKeyState(account string) {
-	s.pushToHosts(account, proto.Msg{Type: proto.TypeKeyState})
+	s.pushToHosts(account, proto.Msg{Type: proto.TypeKeyState}, nil)
 }
 
-func (s *Server) pushHostRevocation(account string, logins, grants []string, reset bool) {
+func (s *Server) pushHostRevocation(account string, logins, grants []string, reset map[string]bool) {
 	s.pushToHosts(account, proto.Msg{
-		Type: proto.TypeHostRevocation, Logins: logins, Grants: grants, Reset: reset,
-	})
+		Type: proto.TypeHostRevocation, Logins: logins, Grants: grants,
+	}, reset)
 }
 
 func (s *Server) endControllerLogin(account, login string) {
-	s.pushHostRevocation(account, []string{login}, nil, false)
+	s.pushHostRevocation(account, []string{login}, nil, nil)
 	s.dropBrowsers(map[string]bool{login: true}, nil)
 }
 
-func (s *Server) pushToHosts(account string, msg any) {
+func (s *Server) pushToHosts(account string, msg proto.Msg, reset map[string]bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, host := range s.hosts {
+	for id, host := range s.hosts {
 		if host.user == account {
+			// Reset targets the enrollments in the commit. A computer may have signed in since.
+			msg.Reset = reset[id]
 			host.send(msg)
 		}
 	}

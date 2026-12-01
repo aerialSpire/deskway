@@ -110,9 +110,10 @@ func (s *Store) redeemKeyLink(request keySetupRequest, label, address string, no
 		s.Users[account] = &next
 		if details.Kind == linkReset {
 			ended = s.withdrawLoginsLocked(account)
-			ended.reset = true
+			ended.reset = make(map[string]bool)
 			for id, d := range s.Devices {
 				if d.Owner == account {
+					ended.reset[id] = true
 					replacement := *d
 					replacement.KeyStatus, replacement.KeyUpdates = hostReset, nil
 					replacement.Granted = nil

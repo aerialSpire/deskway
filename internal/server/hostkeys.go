@@ -315,7 +315,7 @@ type loginRevocation struct {
 	logins   map[string]bool
 	profiles []string
 	grants   []string
-	reset    bool
+	reset    map[string]bool
 }
 
 func (s *Store) liveControllerLocked(account, login string) bool {

@@ -288,8 +288,16 @@ func TestResetLinkIsBoundToEpochAndClearsPendingUpdates(t *testing.T) {
 		t.Fatalf("issuing a link affected the computer: %+v", state)
 	}
 	binding, _, revoked, err := s.redeemKeyLink(keySetupRequest{Code: setupCode(link), Login: proto.EncodeKey(bytes.Repeat([]byte{3}, 32))}, "", "", now, loginBinding{})
-	if err != nil || binding.Epoch != 3 || !revoked.logins[login.Login] {
+	if err != nil || binding.Epoch != 3 || !revoked.logins[login.Login] || !revoked.reset[host] {
 		t.Fatalf("reset: %+v, %+v, %v", binding, revoked, err)
+	}
+	fresh := randomHex(16)
+	credential.Login = proto.EncodeKey(bytes.Repeat([]byte{3}, 32))
+	if _, _, err := s.enrollHost(hostEnrollment{loginCredential: credential, ID: fresh, TokenHash: hashToken(token)}, "", now, false); err != nil {
+		t.Fatal(err)
+	}
+	if revoked.reset[fresh] {
+		t.Fatal("a reset notification would latch a computer enrolled after the commit")
 	}
 	if state, _ := s.syncHost(host, token); state.Status != hostReset || len(state.Queue) != 0 {
 		t.Fatalf("reset was not applied before the queue: %+v", state)
