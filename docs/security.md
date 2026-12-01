@@ -10,13 +10,13 @@ this document at the same time.
 
 | Attacker | Goal | What stops it |
 |---|---|---|
-| Someone who learns the account password | Control a computer | A new browser must be approved by an approved browser, and every session needs a signature by a device key the computer trusts. An account that turned device checks off has only the password and the approval |
+| Someone who learns the account password | Control a computer | A new browser must be approved by an approved browser, and every session needs a signature by a device key the computer trusts |
 | The signaling server, or whoever takes it over | Start a session, or sit in the middle of one | Hosts accept only offers signed by a trusted device key or a resume token they issued over an authenticated connection. Signatures bind both ends to their DTLS fingerprints. The server needs an existing browser's endorsement to add a trusted device. If remote MCP is enabled, it holds approved remote applications' AI device keys and can act as those devices |
 | The network between any two parties | Read or change traffic | TLS for signaling, and DTLS/SRTP for media and input, with fingerprints bound by the signatures above |
 | A bug in the network code (WebRTC, TURN, JSON) | Run code as SYSTEM | In service mode the network code runs as a low-privilege virtual account. Only a small SYSTEM agent touches the screen and input |
 | A program running as a normal user on the host | Become SYSTEM through Deskway | Admin-only install folder, private data folder, authenticated pipes, a SYSTEM side that reads no user-controlled files, and process mitigations |
 | Another account on the same server | Reach, watch or slow down another account's computers | Nothing is shared between accounts: a computer is listed, watched and reached only by the account that owns it, and trusts only that account's devices. The relay limits each account's traffic (below) |
-| The admin, who made the account | Use the member's account | The admin can issue and redeem one-time links. Each redemption approves one browser. The member chooses their own password, and computers with device checks on enforce their own device trust |
+| The admin, who made the account | Use the member's account | The admin can issue and redeem one-time links. Each redemption approves one browser. The member chooses their own password, and computers enforce their own device trust |
 | A thief with an unlocked phone | Control a computer | Nothing on the phone: a device key signs without a prompt. **My devices** on another device, or the computer itself, removes the phone; it is signed out of the website at once and computers stop trusting it when they receive the log |
 
 The page's Content Security Policy limits scripts to the server's own files. It allows inline
@@ -190,7 +190,7 @@ credentials can work until they expire, and stopping the node closes active allo
   WebAuthn passkey assertion (`ad`, `cd`, `sig`) the way a relying party would, but browsers do
   not create such assertions.
 - A connection offer carries `{k:"dk", nonce, cred, sig}`.
-- Proofs for approve, remove, rename, vouch and policy are `{ts, by, sig}`.
+- Proofs for approve, remove, rename and vouch are `{ts, by, sig}`.
 - A rename (`deskway-rename-v1`) changes only the name a computer shows for a device it already
   trusts, and only when the rename is signed by a device it trusts. The server keeps the newest
   rename for each device. Names are displayed, never trusted: a new device is identified by its
@@ -243,28 +243,16 @@ computer of their own under the same name; the digits tell the person's own comp
 it. A computer says at enrollment that it shows the digits (`shows_code`); for an older one that
 does not, the approval shows none.
 
-### Device checks can be turned off
-
-A trusted device can turn device checks off. The computer then accepts the account password, as
-checked by the server, without a device signature. The policy entry is
-`{op:"policy", keys:false, ts, by, sig}`, signed over
-`SHA-256("deskway-policy-v1\n{0|1}\n{ts}")`.
-
-Device checks are on by default. The switch is on **My devices**, and the corresponding checkbox
-is in the approve and add dialogs. The server cannot turn checks off on its own, because the
-entry must be signed by a device the computer trusts. With checks off, the account password
-alone reaches a shell on Linux or an unlocked macOS or Windows workspace. The picture and the terminal inherit the same
-policy. The host treats the server as the authority for an unsigned browser offer under
-that policy.
-
 ### Cost
 
 Without a face or fingerprint step, an unlocked phone in someone else's hands can control the
 computers until it is removed.
 
 Clearing browser data, or Safari deleting a site's data after 7 days without use, means the
-device has to sign in and be approved again. Adding the site to the home screen avoids the 7-day
-rule. When the key is created, the browser is asked to keep the site's storage
+browser has to sign in and be approved as a new device. If the browser still has a valid
+session, it can use that session to request approval for its new key. The previous device
+stays in **My devices**, where it can be removed. Adding the site to the home screen avoids
+the 7-day rule. When the key is created, the browser is asked to keep the site's storage
 (`navigator.storage.persist()`), and **My devices** shows a note on any device whose browser
 refused.
 
@@ -293,9 +281,9 @@ digits. When someone presses **Approve** there, that device signs an endorsement
 The server records the endorsement in the account's device log, and every computer that trusts
 the approving device then trusts the new one as well. No visit to each computer is needed.
 
-Headless computers use this signed approval path. A browser signed in through a link can
-request signed approval by signing out from **My devices** and signing in again with its
-password. Approve the request on a device the computer already trusts.
+Headless computers use this signed approval path. If a computer refuses a browser signed in
+through a link, the browser can choose **Request approval** while staying signed in. Compare
+the code and approve the request on a browser the computer already trusts.
 
 ### The pairing message (QR path)
 
@@ -320,7 +308,8 @@ password. Approve the request on a device the computer already trusts.
 ### The device log
 
 The server sends the device log to each computer (`{"type":"devlog","auth":[entries]}`) when it
-connects and after every change.
+connects and after every change. When loading saved state, the server discards retired
+`policy` entries from every account's log. The next save removes those entries from disk.
 
 - An add entry is `{op:"add", cred, alg, key, name, ts, by, sig}`, signed by `by` over
   `SHA-256("deskway-endorse-v1\n{cred}\n{alg}\n{key}\n{name}\n{ts}")`.
@@ -329,16 +318,14 @@ connects and after every change.
 - An AI client's `deskway` is also a device. Its add entry has `role:"ai"` and is signed over
   `deskway-endorse-v2`, so the role is part of the signed string (its six digits come from
   `deskway-code-v2`). A server that strips or adds the role breaks the signature. An AI client:
-  - signs for nobody: add, remove and policy entries, vouches and AI switches count only when
+  - signs for nobody: add and remove entries, vouches and AI switches count only when
     they come from a browser;
   - is never adopted, vouched for or added at a computer (by QR code or `pairask`): only a
     browser's endorsement lets it in, and the server accepts no pairing message from an AI
     client's login;
   - may use, with its login, only `GET /api/me`, `GET /api/devices`, `GET /api/ai/clients`, `POST /api/logout` and the
-    signaling socket, and
-    on the socket only what a session needs. Its offers are always signed with its device key,
-    so a computer with device checks off still recognizes it as an AI client. The server
-    enforces both rules;
+    signaling socket, and on the socket only what a session needs. The server also requires its offers to be signed
+    with its device key;
   - a new local client requests access by account name. It has 10 minutes to do so after a browser
     on the account uses **Copy install prompt** under **Add an AI client → Local install**.
     At any other time the request is refused, and the refusal is the same for an unknown name.
@@ -618,7 +605,7 @@ equals the fingerprint in the session's authenticated offer, and signs its answe
 below.
 
 A browser that has never created a device key sends its offer without `auth`. The host answers
-`unpaired` when device checks are on, and the page opens pairing instead.
+`unpaired`, and the page offers approval.
 
 The host refuses with these `bye` errors:
 

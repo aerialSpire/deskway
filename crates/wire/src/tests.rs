@@ -292,9 +292,6 @@ fn challenge_produces_the_signed_formats() {
     let v = vector(&all, "deskway-rename-v1");
     assert_eq!(sha_hex(&challenge::rename_v1(s(v, "cred"), s(v, "name"), v["inputs"]["ts"].as_i64().unwrap())), v["sha256"].as_str().unwrap(), "rename-v1");
 
-    let v = vector(&all, "deskway-policy-v1");
-    assert_eq!(sha_hex(&challenge::policy_v1(v["inputs"]["keys"].as_bool().unwrap(), v["inputs"]["ts"].as_i64().unwrap())), v["sha256"].as_str().unwrap(), "policy-v1");
-
     let v = vector(&all, "deskway-vouch-v1");
     let list: Vec<(&str, i64, &str)> = v["inputs"]["list"].as_array().unwrap().iter().map(|c| (c["cred"].as_str().unwrap(), c["alg"].as_i64().unwrap(), c["key"].as_str().unwrap())).collect();
     assert_eq!(sha_hex(&challenge::vouch_v1(s(v, "host"), &list)), v["sha256"].as_str().unwrap(), "vouch-v1");

@@ -110,13 +110,24 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.clients[c] = true
 	s.mu.Unlock()
+	// Removing the browser may have ended this login during the upgrade.
+	if user, browser := s.sessionOf(r); user != c.user || browser != c.browser {
+		s.mu.Lock()
+		delete(s.clients, c)
+		s.mu.Unlock()
+		c.cancel()
+		ws.CloseNow()
+		return
+	}
 	caps := []string{proto.CapTerminals, proto.CapTerminalTakeover}
 	if s.multiRelay {
 		caps = append(caps, proto.CapMultiRelay)
 	}
 	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: caps, Build: s.build})
 	c.send(proto.Msg{Type: proto.TypeDevices, Devices: s.deviceList(c)})
-	c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: s.store.Approvals(c.user, pendingBrowserTTL)})
+	if !c.ai {
+		c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: approvalsFor(s.store.Approvals(c.user, pendingBrowserTTL), c.browser)})
+	}
 	go s.sendICE(ctx, c)
 
 	s.pump(ctx, c, s.fromClient)

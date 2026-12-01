@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::webauthn::{check_assertion, raw_ok, AssertionCheck};
 use super::{b64u, device_name, Controller, Trust, MAX_CONTROLLERS};
 use wire::crypto::sha256;
-use wire::challenge::{endorse_v1, endorse_v2, policy_v1, remove_v1, rename_v1};
+use wire::challenge::{endorse_v1, endorse_v2, remove_v1, rename_v1};
 use wire::types::Role;
 
 impl Trust {
@@ -79,11 +79,10 @@ impl Trust {
     }
 
     /// Who is trusted: the devices added here (less those removed here), then the log's
-    /// signed additions, removals, renames and device-check policy, in order.
+    /// signed additions, removals and renames, in order.
     pub(super) fn recompute(&mut self) {
         let mut set: Vec<Controller> = self.controllers.iter().filter(|c| !self.blocked.contains(&c.id)).cloned().collect();
         let mut removed_roots = Vec::new();
-        let mut keys = true;
         for e in self.log.clone() {
             let cred = e["cred"].as_str().unwrap_or_default().to_string();
             let ts = e["ts"].as_i64().unwrap_or_default();
@@ -102,12 +101,6 @@ impl Trust {
                     let challenge = sha256(signed.as_bytes());
                     if c.usable() && !self.blocked.contains(&cred) && !set.iter().any(|x| x.id == cred) && self.signed_by(&set, &e, &challenge) {
                         set.push(c);
-                    }
-                }
-                Some("policy") => {
-                    let on = e["keys"].as_bool().unwrap_or(true);
-                    if self.signed_by(&set, &e, &sha256(policy_v1(on, ts).as_bytes())) {
-                        keys = on;
                     }
                 }
                 // A trusted device names a trusted device (itself or another): shown from then on.
@@ -137,7 +130,6 @@ impl Trust {
         }
         self.resume.retain(|_, r| set.iter().any(|c| c.id == r.controller));
         self.trusted = set;
-        self.keys_required = keys;
         self.retry_switch();
     }
 }

@@ -1,9 +1,29 @@
 // A new device (`c`, its own browser storage): approved and denied on a signed-in device,
 // controlling the computer; my devices; renaming and removing a device; changing the password; a removed device let
-// in again at the computer, by asking there and by its QR code; device checks off and on;
+// in again with browser approval, by asking at the computer and by its QR code;
 // removing a device at the computer. Changes the account's password and names and puts each
 // back, so the areas after it sign in as before.
 import { sleep, SCREENS, TAKE_OVER, signIn, issueAdminLink, redeemSetup, nameThisDevice, t, q, fixed } from './harness.mjs';
+
+// Clear the device key while keeping the browser cookie.
+function clearDeviceKey(p) {
+  return p.eval(`(async () => {
+    const value = (req) => new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const db = await value(indexedDB.open('deskway', 1));
+    const tx = db.transaction('keys', 'readwrite');
+    const done = new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = reject;
+    });
+    tx.objectStore('keys').delete('device');
+    localStorage.removeItem('deskway.passkey');
+    await done;
+    db.close();
+  })()`);
+}
 
 export const area = {
   name: 'devices',
@@ -60,6 +80,51 @@ export const area = {
     h.check('a device approved on another device controls the computer with no extra step', true);
     await c.v(`s.leave()`);
 
+    await b.until(`document.querySelector('.dialog h2')?.textContent === ${q('approve.addedTitle')}`, 'initial approval finished');
+    await b.clickText('.dialog button', t('common.ok'), { exact: true });
+    await h.freeComputer(c);
+    const oldCred = await c.eval(`JSON.parse(localStorage.getItem('deskway.passkey')).cred`);
+    await clearDeviceKey(c);
+    await c.eval(`(async () => { await fetch('/api/logout', { method: 'POST' }); location.reload(); })()`);
+    await c.until(`!!document.querySelector('form.login')`, 'sign-in after losing the key');
+    await c.eval(`(() => {
+      const seen = () => { window.__sawAccount ||= !!document.querySelector('.name-btn, .dialog'); };
+      new MutationObserver(seen).observe(document.body, { childList: true, subtree: true });
+    })()`);
+    await signIn(c, { user, password });
+    await c.until(`!!document.querySelector('.wait-step .code')`, 'a new key goes to Add this device');
+    h.check('a browser that lost its key sees Add this device before any signed-in page or dialog',
+      await c.eval(`document.querySelector('h1')?.textContent === ${q('wait.title')} && !window.__sawAccount`));
+    const newKey = await c.eval(`JSON.parse(localStorage.getItem('deskway.passkey'))`);
+    h.check('the waiting browser has a different key', newKey.cred !== oldCred);
+    const newCode = await c.eval(`document.querySelector('.wait-step .code').textContent`);
+    await b.until(`document.querySelector('[data-approval] .code')?.textContent === ${JSON.stringify(newCode)}`, 'the approver sees the new device code');
+    await b.clickText('.dialog button', t('common.approve'), { exact: true });
+    await b.until(`document.querySelector('.dialog h2')?.textContent === ${q('approve.addedTitle')}`, 'new device approved');
+    await b.clickText('.dialog button', t('common.ok'), { exact: true });
+    await c.until(`!!document.querySelector('.card')`, 'the new browser signed in');
+    await h.sessionOn(c);
+    h.check('the new device can open the computer after approval', true);
+    await h.freeComputer(c);
+    const controllerRows = `[...document.querySelector('.device-list.grouped').querySelectorAll('.device-row')]`;
+    const oldRow = `${controllerRows}.find((r) => r.querySelector('.name').textContent === ${JSON.stringify(cName)})`;
+    const removeDevice = async (row, before, after) => {
+      await b.v(`d.show('devices')`);
+      await b.until(`document.querySelectorAll('.device-row').length === ${before}`, 'device list');
+      await b.eval(`(${row}).querySelector('.device-actions .more').click()`);
+      await b.clickText('.device-actions .menu-item', t('common.remove'), { exact: true });
+      await b.until(`document.querySelector('.dialog h2')?.textContent.includes(${JSON.stringify(fixed('devices.removeTitle'))})`, 'remove asks first');
+      await b.clickText('.dialog button', t('common.remove'), { exact: true });
+      await b.until(`document.querySelectorAll('.device-row').length === ${after}`, 'row removed');
+    };
+    await b.send('Page.bringToFront');
+    await b.v(`d.show('devices')`);
+    await b.until(`document.querySelectorAll('.device-row').length === 4`, 'both devices listed');
+    h.check('My devices still lists the previous device and when it was last used',
+      await b.eval(`!!(${oldRow})?.querySelector('.device-sub')?.textContent.includes(${JSON.stringify(fixed('devices.lastUsed'))})`));
+    await removeDevice(oldRow, 4, 3);
+    h.check('the previous device can be removed in My devices', await b.eval(`!(${oldRow})`));
+
     // A laptop driven by its touchpad that also has a touch screen: the touch buttons show.
     await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 10 });` });
     await c.eval(`location.reload()`);
@@ -111,11 +176,11 @@ export const area = {
     await b.until(`document.querySelectorAll('.device-row').length === 2`, 'back to My devices');
     // Renaming another device, under its ⋯ with its name filled in: the list shows the new name
     // at once, and the computer, which checks the signature, shows it too.
-    const otherMenu = `[...document.querySelector('.device-list.grouped').querySelectorAll('.device-row')].find((r) => !r.textContent.includes(${q('devices.tagThis')})).querySelector('.device-actions .more')`;
+    const otherRow = `${controllerRows}.find((r) => !r.textContent.includes(${q('devices.tagThis')}))`;
     const hostPanel = h.panelPipe();
-    await b.eval(`${otherMenu}.click()`);
+    await b.eval(`(${otherRow}).querySelector('.device-actions .more').click()`);
     await b.clickText('.device-actions .menu-item', t('common.rename'), { exact: true });
-    await b.until(`document.querySelector('.dialog.form input')?.value === ${JSON.stringify(cName)}`, 'rename form with the name filled in');
+    await b.until(`document.querySelector('.dialog.form input')?.value === ${JSON.stringify(newKey.name)}`, 'rename form with the name filled in');
     await b.eval(`(() => { document.querySelector('.dialog.form input').value = '新加坡办公室 PC'; document.querySelector('.dialog.form button[type=submit]').click(); })()`);
     await b.until(`[...document.querySelectorAll('.device-row .name')].some((n) => n.textContent === '新加坡办公室 PC')`, 'renamed in the list');
     let onHost = false;
@@ -124,13 +189,7 @@ export const area = {
     h.check('renaming another device: the list and the computer show the new name', onHost, JSON.stringify(hostPanel.statuses.at(-1)?.devices?.map((x) => x.name)));
     h.check('the computer knows the account it belongs to, for its panel', hostPanel.statuses.at(-1)?.account?.user === user, JSON.stringify(hostPanel.statuses.at(-1)?.account));
     const removeOther = async () => {
-      await b.v(`d.show('devices')`);
-      await b.until(`document.querySelectorAll('.device-row').length === 2`, 'device list');
-      await b.eval(`[...document.querySelector('.device-list.grouped').querySelectorAll('.device-row')].find((r) => !r.textContent.includes(${q('devices.tagThis')})).querySelector('.device-actions .more').click()`);
-      await b.clickText('.device-actions .menu-item', t('common.remove'), { exact: true });
-      await b.until(`document.querySelector('.dialog h2')?.textContent.includes(${JSON.stringify(fixed('devices.removeTitle'))})`, 'remove asks first');
-      await b.clickText('.dialog button', t('common.remove'), { exact: true });
-      await b.until(`document.querySelectorAll('.device-row').length === 1`, 'row removed');
+      await removeDevice(otherRow, 3, 2);
       await b.v(`d.show('list')`);
     };
     await removeOther();
@@ -209,12 +268,14 @@ export const area = {
     await b.until(`document.querySelector('.dialog h2')?.textContent.includes(${JSON.stringify(fixed('approve.deviceTitle'))})`, 'asked after removal');
     await b.clickText('.dialog button', t('common.deny'));
 
-    const recover = async () => {
+    const recover = async ({ freshKey = false } = {}) => {
+      if (freshKey) await clearDeviceKey(c);
       if (await b.v(`d.me().admin`)) {
         return redeemSetup(c, await issueAdminLink(serverExe, serverState, url), { password });
       }
       // Approve the member's browser without endorsing its key so it still needs the computer's approval.
       await signIn(c, { user, password });
+      if (freshKey) await nameThisDevice(c);
       await b.until(`!!document.querySelector('[data-approval] .code')`, 'member browser approval');
       const approved = await b.eval(`(async () => {
         const id = document.querySelector('[data-approval]').dataset.approval;
@@ -228,6 +289,27 @@ export const area = {
       await c.until(`!!document.querySelector('.card')`, 'member browser signed in');
     };
     await c.until(`document.querySelector('.error')?.textContent.includes(${q('wait.rejected')})`, 'removed browser denied');
+    // The removed key already has a signed add entry. Use a new key to test its first endorsement.
+    await recover({ freshKey: true });
+    await c.until(`!!document.querySelector('.card')`, 'list after recovery');
+    await c.eval(`localStorage.setItem('deskway.autofull', '0')`);
+    await c.v(`d.open(d.devices()[0].id, { force: true })`);
+    await c.until(`document.querySelector('.dialog h2')?.textContent.includes(${JSON.stringify(fixed('notAdded.title'))})`, 'the computer refuses the unsigned account key');
+    await c.clickText('.dialog button', t('notAdded.requestApproval'), { exact: true });
+    await c.until(`!!document.querySelector('.dialog .code')`, 'Request approval shows the browser code');
+    const approvalCode = await c.eval(`document.querySelector('.dialog .code').textContent`);
+    h.check('the browser asking for approval stays signed in', await c.v(`(await fetch('/api/me')).ok`));
+    await b.until(`document.querySelector('[data-approval] .code')?.textContent === ${JSON.stringify(approvalCode)}`, 'the trusted browser sees the same code');
+    await b.clickText('.dialog button', t('common.approve'), { exact: true });
+    await b.until(`document.querySelector('.dialog h2')?.textContent === ${q('approve.addedTitle')}`, 'signed endorsement accepted');
+    await b.clickText('.dialog button', t('common.ok'), { exact: true });
+    await c.clickText('.dialog button', t('common.retry'), { exact: true });
+    await c.until(`!!s && s.info().connection === 'connected' && s.info().w > 0`, 'the browser connects after requesting approval');
+    h.check('a browser requesting signed approval can open the computer that refused it', true);
+    await h.freeComputer(c);
+    await removeOther();
+    await c.eval(`location.reload()`);
+    await c.until(`!!document.querySelector('form.login')`, 'signed out before recovering for local approval');
     await recover();
     await c.until(`!!document.querySelector('.card')`, 'list after recovery');
     await c.eval(`document.querySelector('.card-open').click()`);
@@ -284,22 +366,6 @@ export const area = {
     await c.until(`!!s && s.info().connection === 'connected' && s.info().w > 0`, 'connected after the QR code');
     h.check('scanning the computer\'s QR code adds the device, with no typing', true);
     await c.v(`s.leave()`);
-
-    // Device checks can be turned off (account password only), and on again, from settings.
-    // Find the switch by its label.
-    const checks = `[...document.querySelectorAll('.setting-row')].find((r) => r.firstElementChild.firstElementChild.textContent === ${q('devices.checks')})?.querySelector('.switch')`;
-    await b.v(`d.show('devices')`);
-    await b.until(`!!(${checks})`, 'device check switch');
-    h.check('device checks are on by default', await b.eval(`(${checks}).getAttribute('aria-checked') === 'true'`));
-    await b.eval(`(${checks}).click()`);
-    await b.until(`document.querySelector('.dialog h2')?.textContent.includes(${q('devices.offTitle')})`, 'turning off asks first');
-    await b.clickText('.dialog button', t('devices.turnOff'), { exact: true });
-    await b.until(`(${checks})?.getAttribute('aria-checked') === 'false'`, 'checks off');
-    h.check('device checks can be turned off in settings', true);
-    await b.eval(`(${checks}).click()`);
-    await b.until(`(${checks})?.getAttribute('aria-checked') === 'true'`, 'checks on again');
-    h.check('and turned back on', true);
-    await b.v(`d.show('list')`);
 
     // At the computer: remove one device. The count drops at once and that device is refused.
     const panel2 = h.panelPipe();

@@ -55,11 +55,6 @@ impl Trust {
         let t = Instant::now();
         self.resume.retain(|_, r| r.expires > t);
         ensure!(!session.is_empty() && session.len() <= 64, "bad session id");
-        if !self.keys_required && !matches!(auth["k"].as_str(), Some("rs" | "dk")) {
-            // Device checks are off: the server has checked the account password.
-            // An AI client always signs (the server lets no other offer of one through).
-            return Ok(Verified { controller: String::new(), name: crate::i18n::t("device.password"), role: Role::Browser, since: t, page: hex(&random::<16>()) });
-        }
         ensure!(!nonce.is_empty() && auth["nonce"].as_str() == Some(nonce), "offer does not cover this host's nonce");
         match auth["k"].as_str() {
             Some("dk") => {
@@ -90,11 +85,8 @@ impl Trust {
     }
 
     /// A session ended `taken` or `ended`: the controller that held it does not come back by
-    /// itself. An empty controller (device checks off) names no device, so nothing is revoked.
+    /// itself.
     pub fn revoke_resume(&mut self, controller: &str) {
-        if controller.is_empty() {
-            return;
-        }
         self.resume.retain(|_, r| r.controller != controller);
     }
 

@@ -174,7 +174,7 @@
       "meaning": "The session holding a computer (established or still connecting), as its host reports it.",
       "fields": {
         "session": { "type": "string", "optional": false, "meaning": "session id" },
-        "cred": { "type": "string", "optional": true, "meaning": "the controller's device credential, as the host verified it; absent with device checks off" },
+        "cred": { "type": "string", "optional": true, "meaning": "the controller's device credential, as the host verified it" },
         "name": { "type": "string", "optional": false, "meaning": "the controller's device name, as the host knows it" },
         "user": { "type": "string", "optional": false, "meaning": "the controller's account id, as the server gave it in the offer" },
         "established": { "type": "boolean", "optional": false, "meaning": "the control channel opened; false: still connecting" },
@@ -216,7 +216,7 @@
       }
     },
     "Approval": {
-      "meaning": "A new browser or computer waiting for an approved browser to let it in.",
+      "meaning": "A computer or a browser key waiting for approval.",
       "fields": {
         "kind": { "type": "string", "enum": ["browser", "device"], "optional": false, "meaning": "what is waiting" },
         "id": { "type": "string", "optional": false, "meaning": "record id" },
@@ -224,7 +224,7 @@
         "ip": { "type": "string", "optional": false, "meaning": "where the request came from" },
         "code": { "type": "string", "optional": true, "meaning": "six digits shown on both browsers" },
         "created": { "type": "integer", "optional": false, "meaning": "unix seconds" },
-        "device": { "type": "any", "optional": true, "meaning": "the new browser's device key {cred, alg, key, name}, for the approver to endorse" }
+        "device": { "type": "any", "optional": true, "meaning": "the browser's device key {cred, alg, key, name}, for the approver to endorse" }
       }
     },
     "IceCandidate": {
@@ -291,7 +291,7 @@
     "LogEntry": {
       "meaning": "One entry of the account's signed device log.",
       "fields": {
-        "op": { "type": "string", "enum": ["add", "remove", "policy", "rename"], "optional": false, "meaning": "what the entry does" },
+        "op": { "type": "string", "enum": ["add", "remove", "rename"], "optional": false, "meaning": "what the entry does" },
         "cred": { "type": "string", "optional": false, "meaning": "the device it is about" },
         "alg": { "type": "integer", "optional": true, "meaning": "add: COSE algorithm" },
         "key": { "type": "string", "optional": true, "meaning": "add: SPKI base64" },
@@ -301,7 +301,6 @@
         "ad": { "type": "string", "optional": true, "meaning": "passkey authenticator data, base64url" },
         "cd": { "type": "string", "optional": true, "meaning": "passkey client data, base64url" },
         "sig": { "type": "string", "optional": true, "meaning": "signature, base64url" },
-        "keys": { "type": "boolean", "optional": true, "meaning": "policy: device checks required" },
         "role": { "type": "string", "enum": ["browser", "ai"], "optional": true, "meaning": "add: what the device is; ai is signed as deskway-endorse-v2, absent is a browser (deskway-endorse-v1)" }
       }
     },
@@ -376,7 +375,7 @@
         },
         {
           "type": "approvals", "status": "current", "since": 1, "directions": ["server->browser"],
-          "meaning": "Browsers and computers waiting to be let in.",
+          "meaning": "Devices waiting for the account's approval. Sent only to browser sockets.",
           "fields": {
             "approvals": { "type": "array", "items": "Approval", "optional": false, "meaning": "the waiting requests, oldest first" }
           }

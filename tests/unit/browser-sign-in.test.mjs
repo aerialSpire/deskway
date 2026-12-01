@@ -16,14 +16,25 @@ test('the signed-in page waits for its device key to be reported', async () => {
   const current = signIn.current().then((res) => { ready = true; return res; });
   assert.equal(await started, key);
   assert.equal(ready, false);
-  finish(true);
-  assert.equal(await current, response);
+  finish({ code: '123456', waiting: false });
+  assert.deepEqual(await current, { res: response, waiting: null });
+});
+
+test('a new key can send the browser to approval before the signed-in page opens', async () => {
+  const res = { status: 200, ok: true };
+  const signIn = browserSignIn({
+    getSession: async () => res,
+    ensurePasskey: async () => ({ key: 'new key' }),
+    reportPasskey: async () => ({ waiting: true }),
+    keyCode: async (pub) => { assert.equal(pub, 'new key'); return '123456'; },
+  });
+  assert.deepEqual(await signIn.current(), { res, waiting: { code: '123456', noKey: false } });
 });
 
 test('a signed-out browser does not prepare a key', async () => {
   const response = { status: 401, ok: false };
   const signIn = browserSignIn({ getSession: async () => response });
-  assert.equal(await signIn.current(), response);
+  assert.deepEqual(await signIn.current(), { res: response, waiting: null });
 });
 
 test('a waiting browser reports the named key before showing its code', async () => {
@@ -31,7 +42,7 @@ test('a waiting browser reports the named key before showing its code', async ()
   const steps = [];
   const signIn = browserSignIn({
     ensurePasskey: async (name) => { steps.push(name); return key; },
-    reportPasskey: async (rec) => { steps.push(rec); return true; },
+    reportPasskey: async (rec) => { steps.push(rec); return { code: '123456', waiting: false }; },
     keyCode: async (pub) => { steps.push(pub); return '123456'; },
   });
   assert.deepEqual(await signIn.waiting('New device', '000000'), { code: '123456', noKey: false });
@@ -41,7 +52,7 @@ test('a waiting browser reports the named key before showing its code', async ()
 test('an unreported key cannot supply the waiting browser’s code', async () => {
   const signIn = browserSignIn({
     ensurePasskey: async () => ({ key: 'public' }),
-    reportPasskey: async () => false,
+    reportPasskey: async () => null,
   });
   assert.deepEqual(await signIn.waiting('New device', '000000'), { code: '000000', noKey: true });
 });

@@ -96,7 +96,6 @@
   "device.this_computer": "这台电脑",
   "device.default": "设备",
   "device.browser": "浏览器",
-  "device.password": "账号密码",
   "login.title": "登录这台电脑",
   "login.help": "登录后将显示在电脑列表中",
   "login.found_title": "在这个网络中找到",

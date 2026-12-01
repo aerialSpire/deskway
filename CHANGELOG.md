@@ -32,6 +32,10 @@ Notable changes to Deskway are recorded here. The format follows
 
 ### Changed
 
+- Device checks are always on. A browser that could reach computers only while checks were off asks for approval once.
+  On upgrade, the server removes old device-check policy entries from every account's device log.
+  Update Deskway Host on each computer. An older Host keeps a session opened without device checks until that session ends.
+- A browser that loses its device key signs in as a new device. The previous device can be removed in My devices.
 - Browser terminals on Linux, macOS and Windows keep running after disconnect, with recent output available on return.
 - Locking a macOS or Windows computer ends browser access to Terminal and Files. Kept terminals continue running, and interrupted transfers can resume after unlock.
 - Computers measure relay latency so the server can offer them the nearest responding relay for their sessions.

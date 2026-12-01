@@ -67,7 +67,7 @@ export const TYPES = Object.freeze({
   Vouch: { list: '[VouchEntry]', sig: 's' },
   PairAuth: { cred: 's', alg: 'i', key: 's', name: 's', mac: 's?', vouch: 'Vouch?' },
   PairedAuth: { hk: 's', mac: 's?' },
-  LogEntry: { op: 's:add|remove|policy|rename', cred: 's', alg: 'i?', key: 's?', name: 's?', ts: 'i', by: 's?', ad: 's?', cd: 's?', sig: 's?', keys: 'b?', role: 's:browser|ai?' },
+  LogEntry: { op: 's:add|remove|rename', cred: 's', alg: 'i?', key: 's?', name: 's?', ts: 'i', by: 's?', ad: 's?', cd: 's?', sig: 's?', role: 's:browser|ai?' },
   AiSwitch: { host: 's', ai: 'b', admin: 'b', ts: 'i', by: 's', ad: 's?', cd: 's?', sig: 's' },
   Mods: { shift: 'b', ctrl: 'b', alt: 'b', meta: 'b' },
   Locks: { caps: 'b', num: 'b', scroll: 'b' },

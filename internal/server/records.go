@@ -17,9 +17,11 @@ import (
 // HTTP answers.
 
 var (
-	errTooMany   = errors.New("too many computers waiting for approval")
-	errComputers = errors.New("this account has as many computers as it may have")
-	errStale     = errors.New("a newer AI switch is already set for this computer")
+	errTooMany       = errors.New("too many computers waiting for approval")
+	errComputers     = errors.New("this account has as many computers as it may have")
+	errStale         = errors.New("a newer AI switch is already set for this computer")
+	errNoBrowser     = errors.New("no such browser")
+	errApprovalProof = errors.New("approval requires signed device changes")
 )
 
 // ---- accounts ----
@@ -255,7 +257,7 @@ func (s *Store) saveRelaysLocked(next []RelayRecord) error {
 
 // ---- the device log ----
 
-// maxLog is how many entries of an account's device log are kept; older ones go first.
+// maxLog caps an account's device log. Older entries go first.
 const maxLog = 500
 
 func (s *Store) appendLogLocked(user string, e proto.LogEntry) {
@@ -263,18 +265,15 @@ func (s *Store) appendLogLocked(user string, e proto.LogEntry) {
 	if u == nil {
 		return
 	}
-	u.DeviceLog = append(u.DeviceLog, e)
+	switch e.Op {
+	case proto.OpAdd, proto.OpRemove, proto.OpRename:
+		u.DeviceLog = append(u.DeviceLog, e)
+	default:
+		return
+	}
 	if len(u.DeviceLog) > maxLog {
 		u.DeviceLog = u.DeviceLog[len(u.DeviceLog)-maxLog:]
 	}
-}
-
-// AppendLog adds a signed entry to the account's device log.
-func (s *Store) AppendLog(user string, e proto.LogEntry) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.appendLogLocked(user, e)
-	return s.saveLocked()
 }
 
 // DeviceLog is the account's log and the computers it owns, each with its latest AI switch
@@ -310,21 +309,6 @@ func (s *Store) SetSwitch(user string, sw proto.AiSwitch) (bool, error) {
 	}
 	d.AI = &sw
 	return true, s.saveLocked()
-}
-
-// Policy is the latest device-check choice in the account's log (true: checks required).
-func (s *Store) Policy(user string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	keys := true
-	if u := s.Users[user]; u != nil {
-		for _, e := range u.DeviceLog {
-			if e.Op == proto.OpPolicy && e.Keys != nil {
-				keys = *e.Keys
-			}
-		}
-	}
-	return keys
 }
 
 // ---- computers ----
@@ -584,33 +568,110 @@ func (s *Store) letInLocked(rec *BrowserRecord, newKey bool, now int64) {
 	if !rec.Approved || newKey {
 		s.appendLogLocked(rec.Owner, rec.Key.AddEntry(proto.Proof{TS: now}))
 	}
-	rec.Approved, rec.Pickup, rec.Code, rec.LastSeen = true, false, "", now
+	rec.Approved, rec.Pickup, rec.Reapproval, rec.Code, rec.LastSeen = true, false, false, "", now
+}
+
+// waitingBrowser reports whether the browser has an open approval request.
+func waitingBrowser(b *BrowserRecord) bool {
+	return b.Created != 0 && (!b.Approved || b.Reapproval)
+}
+
+// cancelBrowserApprovalLocked clears the request, keeping the browser if it is signed in.
+func (s *Store) cancelBrowserApprovalLocked(id string, b *BrowserRecord) {
+	if b.Reapproval {
+		cleared := *b
+		cleared.Reapproval, cleared.Code = false, ""
+		s.Browsers[id] = &cleared
+	} else {
+		delete(s.Browsers, id)
+	}
+}
+
+// fullApprovalsLocked clears expired requests and finds the oldest remaining request if full.
+func (s *Store) fullApprovalsLocked(user, except string, now time.Time, ttl time.Duration, before map[string]*BrowserRecord) string {
+	count := 0
+	oldest := ""
+	for id, b := range s.Browsers {
+		if b.Owner != user || !waitingBrowser(b) {
+			continue
+		}
+		if now.Sub(time.Unix(b.Created, 0)) > ttl {
+			before[id] = b
+			s.cancelBrowserApprovalLocked(id, b)
+			continue
+		}
+		if id == except {
+			continue
+		}
+		count++
+		if oldest == "" || b.Created < s.Browsers[oldest].Created {
+			oldest = id
+		}
+	}
+	if count < maxPendingPerUser {
+		return ""
+	}
+	return oldest
+}
+
+// saveApprovalsLocked saves a request and its cleanup together, restoring records on failure.
+func (s *Store) saveApprovalsLocked(before map[string]*BrowserRecord) error {
+	if len(before) == 0 {
+		return nil
+	}
+	if err := s.saveLocked(); err != nil {
+		for id, b := range before {
+			if b == nil {
+				delete(s.Browsers, id)
+			} else {
+				s.Browsers[id] = b
+			}
+		}
+		return err
+	}
+	return nil
 }
 
 // AskApproval records that the browser (an AI client for RoleAI) waits for approval and returns
-// its code. Someone holding the password cannot flood the list: past max waiting, the oldest
-// goes.
-func (s *Store) AskApproval(id, user, role, label, ip, code string, now int64, max int) (string, error) {
+// its code. When the list is full, a new device request replaces the oldest request.
+func (s *Store) AskApproval(id string, waiting BrowserRecord) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rec := s.Browsers[id]
-	if rec == nil || rec.Owner != user {
-		var pending []string
-		for bid, b := range s.Browsers {
-			if b.Owner == user && !b.Approved {
-				pending = append(pending, bid)
-			}
-		}
-		if len(pending) >= max {
-			sort.Slice(pending, func(i, j int) bool { return s.Browsers[pending[i]].Created < s.Browsers[pending[j]].Created })
-			delete(s.Browsers, pending[0])
-		}
-		rec = &BrowserRecord{Owner: user, Label: label, IP: ip, Code: code, Created: now, Role: role}
-		s.Browsers[id] = rec
-	} else {
-		rec.Created = now // asking again keeps the same code and restarts the wait
+
+	return s.askApprovalLocked(id, waiting)
+}
+
+func (s *Store) askApprovalLocked(id string, waiting BrowserRecord) (string, error) {
+	current := s.Browsers[id]
+	if current != nil && current.Approved {
+		// Another browser may have approved it since the login checked.
+		return "", nil
 	}
-	return rec.Code, s.saveLocked()
+	before := make(map[string]*BrowserRecord)
+	oldest := s.fullApprovalsLocked(waiting.Owner, id, time.Now(), pendingBrowserTTL, before)
+	if current != nil && current.Owner == waiting.Owner && current.Role == waiting.Role {
+		if current.Created != 0 {
+			// Asking again keeps the key and code and restarts the wait.
+			created := waiting.Created
+			waiting = *current
+			waiting.Created = created
+		} else if oldest != "" {
+			if err := s.saveApprovalsLocked(before); err != nil {
+				return "", err
+			}
+			return "", errTooMany
+		}
+	}
+	if oldest != "" {
+		before[oldest] = s.Browsers[oldest]
+		s.cancelBrowserApprovalLocked(oldest, before[oldest])
+	}
+	before[id] = current
+	s.Browsers[id] = &waiting
+	if err := s.saveApprovalsLocked(before); err != nil {
+		return "", err
+	}
+	return waiting.Code, nil
 }
 
 // Pickup is what a waiting browser finds when it checks.
@@ -630,8 +691,10 @@ func (s *Store) CollectApproval(id string, ttl time.Duration) (Pickup, error) {
 	switch {
 	case rec == nil:
 		return PickupGone, nil
+	case !rec.Approved && rec.Created == 0:
+		return PickupGone, nil
 	case !rec.Approved && time.Since(time.Unix(rec.Created, 0)) > ttl:
-		delete(s.Browsers, id)
+		s.cancelBrowserApprovalLocked(id, rec)
 		return PickupGone, s.saveLocked()
 	case !rec.Approved:
 		return PickupWaiting, nil
@@ -650,7 +713,7 @@ func (s *Store) Approvals(user string, ttl time.Duration) []proto.Approval {
 	defer s.mu.Unlock()
 	list := []proto.Approval{}
 	for id, b := range s.Browsers {
-		if b.Owner == user && !b.Approved && time.Since(time.Unix(b.Created, 0)) <= ttl {
+		if b.Owner == user && waitingBrowser(b) && time.Since(time.Unix(b.Created, 0)) <= ttl {
 			list = append(list, proto.Approval{Kind: "browser", ID: id, Label: b.Label, IP: b.IP, Code: b.Code, Created: b.Created, Device: approvalKey(b)})
 		}
 	}
@@ -678,62 +741,146 @@ func approvalKey(b *BrowserRecord) json.RawMessage {
 
 // Approve answers a waiting browser or computer of the account. An approved browser with a
 // key and the approver's signature joins the device log. False if there was no such request.
-func (s *Store) Approve(user, kind, id string, allow bool, endorse *proto.Proof, ttl time.Duration) (bool, error) {
+func (s *Store) Approve(user, approver, kind, id string, allow bool, endorse *proto.Proof, ttl time.Duration) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	found := false
 	switch kind {
 	case "browser":
-		if b := s.Browsers[id]; b != nil && b.Owner == user && !b.Approved {
-			found = time.Since(time.Unix(b.Created, 0)) <= ttl
-			if found && allow {
-				b.Approved, b.Pickup, b.Code = true, true, ""
-				if b.Key != nil && endorse.Valid() {
-					s.appendLogLocked(user, b.Key.AddEntry(*endorse))
-				}
-			} else {
-				delete(s.Browsers, id)
-			}
+		b := s.Browsers[id]
+		if b == nil || s.Users[user] == nil || b.Owner != user || id == approver || !waitingBrowser(b) || time.Since(time.Unix(b.Created, 0)) > ttl {
+			return false, nil
 		}
+		return true, s.approveBrowserLocked(user, approver, id, b, allow, endorse)
 	case "device":
 		if d := s.Devices[id]; d != nil && d.Owner == user && d.Pending {
-			found = true
 			if allow {
 				d.Pending = false
 			} else {
 				delete(s.Devices, id)
 			}
+			return true, s.saveLocked()
 		}
 	}
-	if !found {
-		return false, nil
-	}
-	return true, s.saveLocked()
+	return false, nil
 }
 
-// AttachKey gives a browser its key, once: while it waits (its code comes from the
-// key) or after approval without one (then it joins the log, unsigned). Returns its account.
-func (s *Store) AttachKey(id, signedIn string, k proto.BrowserKey, now int64) (string, bool) {
+func (s *Store) approveBrowserLocked(user, approver, id string, b *BrowserRecord, allow bool, endorse *proto.Proof) error {
+	u := s.Users[user]
+	before, log := *b, u.DeviceLog
+	if !allow {
+		s.cancelBrowserApprovalLocked(id, b)
+	} else {
+		if b.Reapproval {
+			// Bind the endorsement to the displayed key and a different approved browser.
+			a := s.Browsers[approver]
+			if a == nil || a.Owner != user || !a.Approved || a.Role != "" || a.Key == nil ||
+				b.Key == nil || !browserProof(a.Key, endorse, b.Key.Endorsement) {
+				return errApprovalProof
+			}
+		}
+		if b.Key != nil && endorse.Valid() {
+			s.appendLogLocked(user, b.Key.AddEntry(*endorse))
+		}
+		b.Approved, b.Pickup, b.Code = true, !b.Reapproval, ""
+		b.Reapproval = false
+	}
+	if err := s.saveLocked(); err != nil {
+		s.Browsers[id] = b
+		*b, u.DeviceLog = before, log
+		return err
+	}
+	return nil
+}
+
+func browserProof(k *proto.BrowserKey, p *proto.Proof, message func(int64) string) bool {
+	return p.Valid() && p.By == k.Cred && p.AD == "" && p.CD == "" && k.Verify(message(p.TS), p.Sig)
+}
+
+// RequestBrowserApproval asks for a signed endorsement of the signed-in browser's own key.
+func (s *Store) RequestBrowserApproval(user, id string, now int64, ttl time.Duration) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b := s.Browsers[id]
+	u := s.Users[user]
+	if b == nil || b.Owner != user || !b.Approved || b.Role != "" || b.Key == nil || u == nil {
+		return "", errNoBrowser
+	}
+	for _, e := range u.DeviceLog {
+		if e.Op == proto.OpAdd && e.Cred == b.Key.Cred && e.Alg == b.Key.Alg && e.Key == b.Key.Key &&
+			e.Role == b.Key.Role && e.By != "" && e.Sig != "" {
+			return "", nil
+		}
+	}
+	clock := time.Now()
+	if b.Reapproval && clock.Sub(time.Unix(b.Created, 0)) <= ttl {
+		return b.Code, nil
+	}
+	before := make(map[string]*BrowserRecord)
+	if s.fullApprovalsLocked(user, id, clock, ttl, before) != "" {
+		if err := s.saveApprovalsLocked(before); err != nil {
+			return "", err
+		}
+		return "", errTooMany
+	}
+	request := *b
+	request.Reapproval, request.Created, request.Code = true, now, b.Key.Code()
+	before[id] = b
+	s.Browsers[id] = &request
+	if err := s.saveApprovalsLocked(before); err != nil {
+		return "", err
+	}
+	return request.Code, nil
+}
+
+// AttachKey gives a browser its key while it waits, or after approval without one. An approved
+// browser with a new credential starts a fresh approval and gets a new cookie token.
+func (s *Store) AttachKey(id, signedIn, label, ip string, k proto.BrowserKey, now int64) (owner, token string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rec := s.Browsers[id]
-	if rec == nil || (rec.Approved && rec.Owner != signedIn) || (rec.Key != nil && rec.Key.Cred != k.Cred) || k.Role != rec.Role {
-		return "", false
+	if rec == nil || (rec.Approved && id != signedIn) || k.Role != rec.Role ||
+		(!rec.Approved && rec.Created == 0) || s.Users[rec.Owner] == nil {
+		return "", "", errNoBrowser
 	}
-	first := rec.Key == nil
-	// The name is the account's once set (renamed on another device, perhaps): a browser
-	// telling its key again does not undo that.
-	if !first {
-		k.Name = rec.Key.Name
+	before := *rec
+	u := s.Users[rec.Owner]
+	log := u.DeviceLog
+	switch {
+	case rec.Key == nil:
+		if rec.Approved {
+			s.appendLogLocked(rec.Owner, k.AddEntry(proto.Proof{TS: now}))
+		}
+	case rec.Key.Cred == k.Cred:
+		if rec.Key.Alg != k.Alg || rec.Key.Key != k.Key {
+			return "", "", errNoBrowser
+		}
+		return rec.Owner, "", nil
+	default:
+		if !rec.Approved || rec.Role != "" || (k.Alg == rec.Key.Alg && k.Key == rec.Key.Key) {
+			return "", "", errNoBrowser
+		}
+		for _, b := range s.Browsers {
+			if b.Owner == rec.Owner && b.Key != nil && b.Key.Cred == k.Cred {
+				return "", "", errNoBrowser
+			}
+		}
+		token := randomHex(32)
+		if _, err := s.askApprovalLocked(hashToken(token), BrowserRecord{
+			Owner: rec.Owner, Label: label, IP: ip, Code: k.Code(), Created: now, Key: &k,
+		}); err != nil {
+			return "", "", err
+		}
+		return rec.Owner, token, nil
 	}
 	rec.Key = &k
 	if !rec.Approved {
 		rec.Code = k.Code()
-	} else if first {
-		s.appendLogLocked(rec.Owner, k.AddEntry(proto.Proof{TS: now}))
 	}
-	_ = s.saveLocked()
-	return rec.Owner, true
+	if err := s.saveLocked(); err != nil {
+		*rec, u.DeviceLog = before, log
+		return "", "", err
+	}
+	return rec.Owner, "", nil
 }
 
 // RemoveBrowser removes one of the account's browsers; with a proof from another of its

@@ -1,14 +1,14 @@
 // My devices: every device on the account, in two groups: the ones used to control (this phone,
 // a laptop) and the computers being controlled, each group one card. A device's actions are
-// under its ⋯. Each computer row opens its page. The account's security follows both groups.
+// under its ⋯. Each computer row opens its page.
 import { $app, h, svg, ICONS, loading, emptyState } from '../dom.js';
 import { t, agoText, currentLang } from '../i18n.js';
 import { api, signedOut } from '../net.js';
-import { signWith, setPolicy, storedPasskey, keyPersisted, renameDevice } from '../auth.js';
+import { signWith, storedPasskey, keyPersisted, renameDevice } from '../auth.js';
 import { removeChallenge } from '../auth-messages.js';
 import { state, navigate } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../dialogs.js';
-import { statusOf, pageHead, updateNote, settingRow, deviceLink } from './common.js';
+import { statusOf, pageHead, updateNote, deviceLink } from './common.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown, moreButton } from './menu.js';
 import { accountMenu } from './account.js';
@@ -31,14 +31,12 @@ export async function renderDevices() {
   };
   if (!showing) { shown = ''; page(loading(t('common.loading'))); }
   let rows;
-  let policy = { keys: true };
   let kept = null;
   try {
-    const [res, pol, persisted] = await Promise.all([api('GET', '/api/devices'), api('GET', '/api/policy'), keyPersisted()]);
+    const [res, persisted] = await Promise.all([api('GET', '/api/devices'), keyPersisted()]);
     kept = persisted;
     if (!res.ok) throw new Error(String(res.status));
     rows = await res.json();
-    if (pol.ok) policy = await pol.json();
   } catch (e) {
     if (mine !== seq || state.view !== 'devices' || signedOut(e)) return;
     shown = '';
@@ -47,7 +45,7 @@ export async function renderDevices() {
   }
   // A newer call is under way, or the person has left the page.
   if (mine !== seq || state.view !== 'devices') return;
-  const now = JSON.stringify([rows, policy, state.devices.map((d) => [d.id, d.name, statusOf(d), d.ai?.state]), currentLang(), kept, state.me.display, state.updateReady]);
+  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, statusOf(d), d.ai?.state]), currentLang(), kept, state.me.display, state.updateReady]);
   if (now === shown && $app.querySelector('.page[data-page="devices"]')) return;
   shown = now;
   // A device: its name alone on the first line (… when long), then its tags and its state, which
@@ -84,27 +82,6 @@ export async function renderDevices() {
     return deviceLink(ICONS.screen, d.name, [tag, status], () => navigate('detail', d.id));
   });
 
-  const toggle = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(policy.keys), 'aria-label': t('devices.checks') }, h('span'));
-  toggle.addEventListener('click', () => {
-    const turnOff = policy.keys;
-    const go = async () => {
-      try {
-        await setPolicy(!turnOff);
-        renderDevices();
-      } catch (e) {
-        if (!signedOut(e)) gotIt(t('devices.notChanged'), t('devices.onlyAdded'));
-      }
-    };
-    if (turnOff) {
-      dialog(t('devices.offTitle'), t('devices.offText'), [
-        { label: t('common.cancel') },
-        { label: t('devices.turnOff'), primary: true, run: go },
-      ]);
-    } else {
-      go();
-    }
-  });
-
   page(
     h('h2', { class: 'section-title' }, t('devices.controllers'), h('span', {}, t('devices.controllersSub'))),
     h('div', { class: 'device-list grouped' }, controllers, addAiClientRow('devices.addAISub')),
@@ -113,8 +90,6 @@ export async function renderDevices() {
       h('h2', { class: 'section-title' }, t('devices.computers'), h('span', {}, t('devices.computersSub'))),
       computers.length ? h('div', { class: 'device-list grouped' }, computers) : emptyState(t('devices.noComputers')),
       h('p', { class: 'hint add-hint' }, t('devices.addComputer'))),
-    h('h2', { class: 'section-title' }, t('devices.security')),
-    settingRow(t('devices.checks'), policy.keys ? t('devices.checksOn') : t('devices.checksOff'), toggle),
     // The browser refused to keep this site's storage: its device key may be deleted.
     kept === false && storedPasskey() ? h('p', { class: 'hint key-hint' }, t('devices.keyNotKept')) : null);
 }

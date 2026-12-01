@@ -103,7 +103,7 @@ func TestAnAIClientsLoginReachesOnlyWhatItNeeds(t *testing.T) {
 		{"GET", "/api/devices", nil, http.StatusOK},
 		{"GET", "/api/ai/clients", nil, http.StatusOK},
 		{"POST", "/api/approvals", map[string]any{"kind": "browser", "id": "x", "allow": true}, http.StatusForbidden},
-		{"POST", "/api/policy", map[string]any{"keys": false, "proof": testProof}, http.StatusForbidden},
+		{"POST", "/api/approvals/request", nil, http.StatusForbidden},
 		{"POST", "/api/computers/pc1/ai", map[string]any{"ai": true, "proof": testProof}, http.StatusForbidden},
 		{"DELETE", "/api/browsers/x", nil, http.StatusForbidden},
 		{"PATCH", "/api/browsers/x", map[string]any{"name": "x"}, http.StatusForbidden},

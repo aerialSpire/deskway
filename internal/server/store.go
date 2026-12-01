@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"golang.org/x/crypto/bcrypt"
@@ -68,6 +69,8 @@ type BrowserRecord struct {
 	LastSeen int64  `json:"last_seen,omitempty"`
 	// Key is the key this browser signs with, once it has told the server.
 	Key *proto.BrowserKey `json:"device,omitempty"`
+	// Reapproval asks for an endorsement without ending this browser's session.
+	Reapproval bool `json:"reapproval,omitempty"`
 	// Role is proto.RoleAI for an AI client's deskway command, which signs in like a browser
 	// and is approved like one, but reaches only what an AI client needs (auth.go).
 	Role string `json:"role,omitempty"`
@@ -150,6 +153,9 @@ func (s *Store) load() error {
 		if u.Unused {
 			u.Hash = ""
 		}
+		u.DeviceLog = slices.DeleteFunc(u.DeviceLog, func(e proto.LogEntry) bool {
+			return e.Op == "policy"
+		})
 		s.Users[id] = &u.User
 	}
 	for id, b := range s.Browsers {

@@ -96,7 +96,6 @@
   "device.this_computer": "這台電腦",
   "device.default": "裝置",
   "device.browser": "瀏覽器",
-  "device.password": "帳號密碼",
   "login.title": "登入這台電腦",
   "login.help": "登入後會顯示在電腦清單中",
   "login.found_title": "在這個網路中找到",

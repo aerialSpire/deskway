@@ -101,17 +101,6 @@
       "sha256": "5e85d3def6ec5fd0644b97b4cb91c8705cb4a66041ae6298fbbf2a7ac16ebf20"
     },
     {
-      "format": "deskway-policy-v1",
-      "status": "current",
-      "inputs": {
-        "keys": false,
-        "ts": 1767225602
-      },
-      "string": "deskway-policy-v1\n0\n1767225602",
-      "signed": "device key over sha256(string)",
-      "sha256": "a809be27026b50845f9d075737e213e21c4e25ddf785d0266b8340623c0e96b5"
-    },
-    {
       "format": "deskway-vouch-v1",
       "status": "current",
       "inputs": {

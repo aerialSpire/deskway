@@ -25,7 +25,6 @@ const BUILDERS = {
   'deskway-endorse-v1': (i) => auth.endorseChallenge({ cred: i.cred, alg: i.alg, key: i.key, name: i.name }, i.ts),
   'deskway-remove-v1': (i) => auth.removeChallenge(i.cred, i.ts),
   'deskway-rename-v1': (i) => auth.renameChallenge(i.cred, i.name, i.ts),
-  'deskway-policy-v1': (i) => auth.policyChallenge(i.keys, i.ts),
   'deskway-vouch-v1': (i) => auth.vouchChallenge(i.host, i.list),
   'deskway-code-v1': (i) => auth.keyCodeMessage(i.key),
   'deskway-code-v2': (i) => auth.keyCodeMessage(i.key, i.role),

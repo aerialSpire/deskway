@@ -335,16 +335,27 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 // and answers 202 with the code to compare; token is a new browser's cookie, "" for one that
 // has asked before.
 func (s *Server) askApproval(w http.ResponseWriter, r *http.Request, id, token, user, role string, now int64) {
-	code, err := s.store.AskApproval(id, user, role, browserLabel(r.UserAgent()), clientIP(r), compareCode(), now, maxPendingPerUser)
+	code, err := s.store.AskApproval(id, BrowserRecord{
+		Owner: user, Role: role, Label: browserLabel(r.UserAgent()), IP: clientIP(r), Code: compareCode(), Created: now,
+	})
 	if err != nil {
 		storeError(w, err)
 		return
 	}
+	s.replyBrowserWaiting(w, r, user, token, code)
+}
+
+func (s *Server) replyBrowserWaiting(w http.ResponseWriter, r *http.Request, user, token, code string) {
 	log.Printf("server: browser waiting for approval for %s from %s", user, clientIP(r))
 	if token != "" {
 		s.setBrowserCookie(w, r, token)
 	}
 	s.sendApprovals(user)
+	writeApprovalCode(w, code)
+}
+
+func writeApprovalCode(w http.ResponseWriter, code string) {
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
 	_ = json.NewEncoder(w).Encode(map[string]string{"code": code})
@@ -369,7 +380,11 @@ func (s *Server) handleLoginStatus(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+func clearSession(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	clearSession(w, r)
 	w.WriteHeader(http.StatusNoContent)
 }

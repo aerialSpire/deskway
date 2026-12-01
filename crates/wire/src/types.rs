@@ -205,7 +205,7 @@ wire_struct! {
 }
 
 wire_values! {
-    pub enum LogOp { "add" => Add, "remove" => Remove, "policy" => Policy, "rename" => Rename }
+    pub enum LogOp { "add" => Add, "remove" => Remove, "rename" => Rename }
 }
 
 wire_values! {
@@ -265,8 +265,6 @@ wire_struct! {
         "cd" cd: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         "sig" sig: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "keys" keys: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
         "role" role: Option<Role>,
     }
