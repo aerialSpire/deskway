@@ -108,7 +108,7 @@ Deskway Host 隨 Windows 啟動。可在通知區域（系統匣）找到白底�
 
 ## 從原始碼建置
 
-在 Windows 上安裝 [Rust](https://rustup.rs/)（stable，使用 MSVC 工具鏈）及 Visual Studio C++ 建置工具，執行：
+在 Windows 上安裝 [Rust](https://rustup.rs/)（stable，使用 MSVC 工具鏈）、Visual Studio C++ 建置工具和 CMake，再執行：
 
 ```powershell
 cargo build --locked --release -p deskway-host

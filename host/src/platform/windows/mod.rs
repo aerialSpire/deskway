@@ -1,4 +1,6 @@
 pub mod apps;
+mod audio;
+pub(super) use audio::spawn_audio;
 mod capture;
 pub mod elements;
 mod clipboard;

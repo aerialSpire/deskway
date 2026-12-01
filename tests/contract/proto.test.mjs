@@ -51,6 +51,12 @@ test('version and capabilities', () => {
   assert.deepEqual(Object.values(proto.CAPS), def.capabilities.filter((c) => c.who === 'host').map((c) => c.name));
 });
 
+test('audio control vectors carry the browser setting', () => {
+  const vectors = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8'));
+  assert.deepEqual(vectors.control, [true, false].map((on) => ({ t: proto.Control.AUDIO, on })));
+  for (const m of vectors.control) assert.equal(proto.validate('control', m, { strict: true }), null);
+});
+
 test('shared types', () => {
   for (const name of Object.keys(proto.TYPES)) assert.ok(def.types[name], `${name} is not in messages.json`);
   for (const [name, t] of Object.entries(def.types)) assert.deepEqual(proto.TYPES[name], specsOf(t.fields), `type ${name}`);

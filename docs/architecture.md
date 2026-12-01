@@ -15,7 +15,7 @@ Every change follows these rules:
   keyboard state is synchronized (the RDP sync event). Where a signal exists, no heuristic is
   used instead.
 - Every piece of state has a single source of truth, named below.
-- Core modules (`session`, `clipboard`, `video`, `input`, `transfer`, `power`, `signal`)
+- Core modules (`session`, `clipboard`, `video`, `audio`, `input`, `transfer`, `power`, `signal`)
   contain no `#[cfg(target_os)]`. Platform differences live behind `platform::Platform`.
 - There is a single protocol definition (`proto/`), with a version and capabilities. Tests check
   every side against it.
@@ -87,7 +87,7 @@ platform/
   macos/file_metadata.rs Darwin file handles, stored names and no-replace rename
   mod.rs           trait Platform + PlatformEvent (and Call, what crosses the agent pipe);
                    Local (in this process); Remote (agent pipe proxy, Windows)
-  windows/         capture (DXGI), encoder (MF), input (SendInput), clipboard (owner window,
+  windows/         capture (DXGI), encoder (MF), system sound (WASAPI loopback), input (SendInput), clipboard (owner window,
                    delayed rendering) and dib (its bitmaps), power (PowerCreateRequest),
                    displays (WM_DISPLAYCHANGE, QueryDisplayConfig ids), desktop (input
                    desktop, lock), ui (window glue, the border), known folders, system language
@@ -104,7 +104,8 @@ session/
                    on the browser's channels (input, move, file)
   desk/            channels.rs: those channels' messages, read once and routed; pace.rs:
                    real time over a congested path, encoding waits while the queue is full;
-                   media.rs: the picture's track (payload, mid, keyframes)
+                   media.rs: the picture's track (payload, mid, keyframes); audio.rs:
+                   the sound track (payload, mid, sample clock) and the capture decision
   data.rs          the desk seat's data-only role, routing control, terminal, browse and transfers
   file_transfer.rs admitted page's transfer record and resumable channel, with the same worker limit as browsing
   credit.rs        byte credit shared by terminal and file transfers
@@ -125,6 +126,7 @@ workspace/         commands and files as the workspace user: mod.rs (Op, Workspa
 audit.rs           what AI clients did here: JSON lines, appended only, bounded
 video/             capture loop (Pipeline: commands, capture, encode step), encoder choice,
                    size from viewer constraints
+audio/             command-driven system sound capture, stereo PCM resampling and Opus encoding
 input/             injector, key state, lock/modifier sync, key maps (full USB HID tables)
 clipboard/         shared clipboard state machine (pure logic), format model, PNG (image.rs)
 transfer/          file transfer (ids, offers, chunks) on the file channel
@@ -239,6 +241,12 @@ The trait offers the capabilities a session needs, at the level at which a sessi
 
 - `video`: start and stop, keyframe, bitrate, viewer constraints, display choice. It produces
   encoded frames, the cursor shape and position, and `CaptureAvailable(bool)`.
+- `audio` starts and stops system sound capture for the session holding the computer.
+  `video_stop` stops audio as well. The capture thread emits Opus packets timestamped in
+  48 kHz samples. Silence sends no packets and the sample clock advances with elapsed time.
+  On Windows the SYSTEM agent opens the console session's default render endpoint and
+  follows default-device changes. On macOS the host updates the existing ScreenCaptureKit
+  stream's configuration and encodes its audio output on the audio thread.
 - `input`: key (by position), button, move (absolute or relative), wheel, text, character with
   layout, synchronizing locks and modifiers, releasing everything. It reports the layout's labels
   (`LayoutChanged`).

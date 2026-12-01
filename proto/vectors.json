@@ -5,6 +5,10 @@
     "keys: P-256 test keys; scalar is the private key (tests only), spki the public key as the wire carries it (SubjectPublicKeyInfo, base64).",
     "js: the export of web/static/js/auth.js that builds the string from inputs (see docs/protocol.md)."
   ],
+  "control": [
+    { "t": "audio", "on": true },
+    { "t": "audio", "on": false }
+  ],
   "keys": {
     "device_key": {
       "scalar": "1111111111111111111111111111111111111111111111111111111111111111",

@@ -39,7 +39,7 @@ export const area = {
       await sleep(350);
       const layout = await b.v(toolbarLayout);
       const narrow = w <= 860;
-      h.check(`toolbar at ${w}×${hgt}: inside the window, name and route readable, every button's words on one line, nothing overlapping or cut off, ${narrow ? 'the buttons in a second row' : 'one row'}, who else controls it in a line under it`, toolbarFits(layout, narrow), JSON.stringify(layout));
+      h.check(`toolbar at ${w}×${hgt}: inside the window, name and route readable, every button's words on one line, nothing overlapping or cut off, ${narrow ? 'the buttons wrapped below the name' : 'one row'}, who else controls it in a line under it`, toolbarFits(layout, narrow), JSON.stringify(layout));
       h.check(`toolbar at ${w}×${hgt}: the AI client named in its line, on one line`, await b.eval(AI_LINE));
       await b.shot(`toolbar-${w}x${hgt}`, w, hgt);
       await b.v(`s.togglePanel('clip')`);
@@ -51,10 +51,54 @@ export const area = {
     await b.v(`s.leave()`);
 
     // English is the longest: everything must still fit.
-    const L = await h.newPage('en');
+    const L = await h.newPage('en', { beforeNavigate: (page) => page.metrics(390, 844, true) });
     await L.until(`!!document.querySelector('.card')`, 'en: computer list');
     await h.freeComputer(L);
+    await L.eval(`(() => {
+      const play = HTMLMediaElement.prototype.play;
+      window.soundPlayback = { blocked: true, attempts: 0 };
+      HTMLMediaElement.prototype.play = function () {
+        if (this.tagName !== 'AUDIO') return play.call(this);
+        window.soundPlayback.attempts++;
+        return window.soundPlayback.blocked
+          ? Promise.reject(new DOMException('Playback blocked', 'NotAllowedError')) : Promise.resolve();
+      };
+    })()`);
     await h.sessionOn(L);
+    const sound = `s.el.clipBtn.nextElementSibling`;
+    const paused = `${sound}.getAttribute('aria-label') === ${q('tb.soundPaused')}`;
+    const playing = `${sound}.getAttribute('aria-label') === ${q('tb.soundOn')} && !!${sound}.querySelector('.dot.ok')`;
+    const card = `[...s.el.stack.querySelectorAll('.xfer')].find((e) => e.querySelector('.x-name')?.textContent === ${q('sound.paused')})`;
+    if (await L.v(`s.info().caps.includes('audio')`)) {
+      await L.until(`(${paused}) && !!(${card})`, 'autoplay rejection shows the sound card');
+      h.check('sound follows Clipboard and stays on when autoplay is blocked', await L.v(`
+        ${sound}.textContent === ${q('tb.sound')} && !${sound}.hidden
+        && ${sound}.getAttribute('aria-pressed') === 'true' && !!${sound}.querySelector('.dot.warn')`));
+      await L.v(`(${card}).querySelector('.x-btn[aria-label]').click()`);
+      await sleep(150);
+      h.check('closing the autoplay card keeps the warning and does not retry', await L.v(`
+        !(${card}) && (${paused}) && window.soundPlayback.attempts === 1`));
+      await L.v(`(window.soundPlayback.blocked = false, ${sound}.click())`);
+      await L.until(playing, 'toolbar gesture resumes blocked sound');
+      for (const gesture of [
+        `s.el.stage.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))`,
+        `s.el.stage.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }))`,
+        `(${card}).querySelector('.x-btn.accent').click()`,
+      ]) {
+        await L.v(`${sound}.click()`);
+        h.check('toolbar turns sound off and saves the browser setting', await L.v(`
+          localStorage.getItem('deskway.sound') === '0' && ${sound}.getAttribute('aria-pressed') === 'false'
+          && !${sound}.querySelector('.dot.ok, .dot.warn')`));
+        await L.v(`(window.soundPlayback.blocked = true, ${sound}.click())`);
+        await L.until(`(${paused}) && !!(${card})`, 'autoplay remains blocked until a gesture');
+        await L.v(`window.soundPlayback.blocked = false`);
+        await L.v(gesture);
+        await L.until(`(${playing}) && !(${card})`, 'gesture starts sound and clears the card');
+      }
+      h.check('toolbar, screen press and Play each retry blocked autoplay', true);
+    } else {
+      h.skip('autoplay sound card', 'host did not offer desktop audio');
+    }
     await L.v(AI_ON);
     await L.v(`(s.fromHost({ t: 'clipshare', on: true }), s.fromHost({ t: 'cb', gen: 1, owner: 'host', formats: [{ kind: 'files', items: [{ n: 'Q3 Report.PDF', s: 40000 }, { n: 'Notes.TXT', s: 10 }] }] }))`);
     for (const [w, hgt, mobile] of SIZES) {
@@ -62,8 +106,13 @@ export const area = {
       await L.v(`s.showToolbar(true)`);
       await sleep(350);
       const layout = await L.v(toolbarLayout);
-      h.check(`en, toolbar at ${w}×${hgt}: inside the window, every button's words on one line, nothing overlapping or cut off, ${w <= 860 ? 'the buttons in a second row, sliding when they do not fit' : 'one row'}`, toolbarFits(layout, w <= 860), JSON.stringify(layout));
+      h.check(`en, toolbar at ${w}×${hgt}: inside the window, every button's words on one line, nothing overlapping or cut off, ${w <= 860 ? 'the buttons wrapped below the name' : 'one row'}`, toolbarFits(layout, w <= 860), JSON.stringify(layout));
       h.check(`en, toolbar at ${w}×${hgt}: the AI client named in its line, on one line`, await L.eval(AI_LINE));
+      if (w === 390) {
+        h.check('390 px English touch toolbar wraps with every button visible and no horizontal scroll',
+          layout.rows > 2 && layout.allVisible && await L.eval('document.scrollingElement.scrollWidth <= innerWidth'),
+          JSON.stringify(layout));
+      }
       await L.shot(`i18n-en-toolbar-${w}`, w, hgt);
       await L.metrics(w, hgt, mobile);
       await L.v(`s.togglePanel('clip')`);

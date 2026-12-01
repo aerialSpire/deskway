@@ -13,6 +13,7 @@ export const CAPS = Object.freeze({
   INPUT: 'input',
   FILES: 'files',
   CLIPBOARD: 'clipboard',
+  AUDIO: 'audio',
   CURSOR: 'cursor',
   DISPLAYS: 'displays',
   START_DISPLAY: 'start-display',
@@ -130,6 +131,7 @@ export const CHANNELS = Object.freeze({
       desk: msg(H2B, { v: 's' }),
       cs: msg(H2B, { w: 'i', h: 'i', hx: 'i', hy: 'i', d: 's' }),
       layout: msg(H2B, { name: 's', labels: '{s}', shift: '{s}' }),
+      audio: msg(B2H, { on: 'b' }),
       clipshare: msg(`${B2H},${H2B}`, { on: 'b' }),
       cb: msg(`${B2H},${H2B}`, { gen: 'i?', owner: 's:host|browser?', formats: '[Format]', text: 's?', id: 's?' }),
       cbreq: msg(`${H2B},${B2H}`, { gen: 'i', format: FORMAT, id: 's', i: 'i?' }),
@@ -214,7 +216,7 @@ export const Control = Object.freeze({
   HELLO: 'hello', RESUME: 'resume', END: 'end', KEY: 'k', CHAR: 'kc', TEXT: 'x', SYNC: 'sync',
   BUTTON: 'b', WHEEL: 'w', MOVE: 'm', MOVE_BY: 'mr', LOCAL_CURSOR: 'lc', VIEW: 'view', DISPLAY: 'display',
   CAPTURE_KEYFRAME: 'capture-keyframe', DISPLAYS: 'displays', CAPTURE: 'capture', DESK: 'desk',
-  CURSOR_SHAPE: 'cs', LAYOUT: 'layout', CLIP_SHARE: 'clipshare', CLIPBOARD: 'cb',
+  CURSOR_SHAPE: 'cs', LAYOUT: 'layout', CLIP_SHARE: 'clipshare', AUDIO: 'audio', CLIPBOARD: 'cb',
   CLIPBOARD_REQUEST: 'cbreq', CLIPBOARD_DATA: 'cbdata', CLIPBOARD_ERROR: 'cberr',
 });
 export const Move = Object.freeze({ TO: 'm', BY: 'mr', CURSOR_POS: 'cp' });

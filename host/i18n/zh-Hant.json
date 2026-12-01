@@ -119,6 +119,8 @@
   "panel.prevent_sleep": "防止電腦睡眠",
   "panel.prevent_sleep_note": "電池電量低於 {percent}% 時暫停",
   "mac.autostart": "開機自動啟動",
+  "panel.sound": "遠端時傳送聲音",
+  "panel.sound_note": "控制這台電腦時，在控制端聽到它的聲音",
   "panel.lock": "中斷連線後自動鎖定畫面",
   "panel.pair": "新增裝置",
   "panel.qr_title": "用要新增的裝置掃描這個 QR 碼",

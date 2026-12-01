@@ -29,7 +29,8 @@ use objc2_foundation::{NSArray, NSError, NSObject, NSObjectProtocol};
 use objc2_screen_capture_kit::*;
 use objc2_video_toolbox::VTPixelTransferSession;
 
-use super::encoder::check;
+use super::{audio, encoder::check};
+use crate::audio::{Pcm, RATE};
 use crate::display::{self, DisplayInfo};
 use crate::video::{fit, CaptureChanges, Capturer, CursorShape, Done, NoDisplay, Still, CURSOR_MAX, FPS};
 
@@ -76,6 +77,7 @@ struct Frames {
 struct OutputState {
     frames: Arc<Frames>,
     cursor_enabled: bool,
+    audio: Mutex<Option<mpsc::SyncSender<Pcm>>>,
 }
 
 define_class!(
@@ -95,6 +97,12 @@ define_class!(
         ) {
             if kind == SCStreamOutputType::Screen {
                 self.handle_frame(sample);
+            } else if kind == SCStreamOutputType::Audio {
+                if let Some(output) = self.ivars().audio.lock().unwrap().as_ref() {
+                    if let Some(pcm) = audio::pcm(sample) {
+                        let _ = output.try_send(pcm);
+                    }
+                }
             }
         }
     }
@@ -115,7 +123,8 @@ impl Output {
             msg_send![
                 super(Self::alloc().set_ivars(OutputState {
                     frames,
-                    cursor_enabled
+                    cursor_enabled,
+                    audio: Mutex::default(),
                 })),
                 init
             ]
@@ -318,7 +327,8 @@ fn straight_rgba(rgba: &mut [u8]) {
 
 pub struct ScreenCapture {
     stream: Retained<SCStream>,
-    _output: Retained<Output>,
+    output: Retained<Output>,
+    _audio_queue: DispatchRetained<DispatchQueue>,
     _queue: DispatchRetained<DispatchQueue>,
     frames: Arc<Frames>,
     latest: Option<ScreenFrame>,
@@ -367,17 +377,9 @@ impl ScreenCapture {
             let width = (rect.size.width * scale).round() as usize;
             let height = (rect.size.height * scale).round() as usize;
             ensure!(width >= 2 && height >= 2, "invalid display size");
-            let config = SCStreamConfiguration::new();
-            config.setWidth(width);
-            config.setHeight(height);
-            config.setMinimumFrameInterval(CMTime::new(1, FPS as i32));
-            config.setQueueDepth(4);
-            config.setPixelFormat(NV12);
-            config.setColorMatrix(kCGDisplayStreamYCbCrMatrix_ITU_R_709_2);
-            config.setColorSpaceName(kCGColorSpaceITUR_709);
             let cursor_enabled = draw_cursor
                 && std::env::var_os("DESKWAY_CAPTURE_CURSOR").as_deref() != Some("0".as_ref());
-            config.setShowsCursor(cursor_enabled);
+            let config = Self::configuration((width, height), cursor_enabled, false);
 
             let mut transfer = null_mut();
             check(
@@ -403,9 +405,18 @@ impl ScreenCapture {
                     Some(&queue),
                 )
                 .map_err(|e| anyhow::anyhow!("{}", e.localizedDescription()))?;
+            let audio_queue = DispatchQueue::new("deskway.audio", None);
+            if let Err(e) = stream.addStreamOutput_type_sampleHandlerQueue_error(
+                ProtocolObject::from_ref(&*output),
+                SCStreamOutputType::Audio,
+                Some(&audio_queue),
+            ) {
+                eprintln!("add screen stream audio: {}", e.localizedDescription());
+            }
             let capture = Self {
                 stream,
-                _output: output,
+                output,
+                _audio_queue: audio_queue,
                 _queue: queue,
                 frames,
                 latest: None,
@@ -433,6 +444,25 @@ impl ScreenCapture {
                 bail!("start screen capture: {error}");
             }
             Ok(capture)
+        }
+    }
+
+    fn configuration(size: (usize, usize), cursor: bool, sound: bool) -> Retained<SCStreamConfiguration> {
+        unsafe {
+            let config = SCStreamConfiguration::new();
+            config.setWidth(size.0);
+            config.setHeight(size.1);
+            config.setMinimumFrameInterval(CMTime::new(1, FPS as i32));
+            config.setQueueDepth(4);
+            config.setPixelFormat(NV12);
+            config.setColorMatrix(kCGDisplayStreamYCbCrMatrix_ITU_R_709_2);
+            config.setColorSpaceName(kCGColorSpaceITUR_709);
+            config.setShowsCursor(cursor);
+            config.setCapturesAudio(sound);
+            config.setExcludesCurrentProcessAudio(true);
+            config.setSampleRate(RATE as isize);
+            config.setChannelCount(2);
+            config
         }
     }
 
@@ -509,6 +539,23 @@ impl Capturer for ScreenCapture {
 
     fn pixel_size(&self) -> (usize, usize) {
         self.size
+    }
+
+    fn audio(&mut self, output: Option<mpsc::SyncSender<Pcm>>) {
+        let on = output.is_some();
+        let state = self.output.ivars();
+        let was_on = std::mem::replace(&mut *state.audio.lock().unwrap(), output).is_some();
+        if was_on != on {
+            autoreleasepool(|_| {
+                let config = Self::configuration(self.size, state.cursor_enabled, on);
+                let done = RcBlock::new(move |error: *mut NSError| {
+                    if let Some(error) = unsafe { error.as_ref() } {
+                        eprintln!("update screen stream audio: {}", error.localizedDescription());
+                    }
+                });
+                unsafe { self.stream.updateConfiguration_completionHandler(&config, Some(&done)) };
+            });
+        }
     }
 
     fn wait(&mut self, cursor: &mut Cursor, timeout: Duration) -> Result<CaptureChanges> {

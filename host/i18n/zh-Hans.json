@@ -119,6 +119,8 @@
   "panel.prevent_sleep": "防止电脑睡眠",
   "panel.prevent_sleep_note": "电池电量低于 {percent}% 时暂停生效",
   "mac.autostart": "开机自动启动",
+  "panel.sound": "远程时传送声音",
+  "panel.sound_note": "控制这台电脑时，在控制端听到它的声音",
   "panel.lock": "断开后自动锁屏",
   "panel.pair": "添加设备",
   "panel.qr_title": "用要添加的设备扫描这个二维码",

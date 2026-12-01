@@ -625,6 +625,13 @@ The host signs its answer, which carries the host's DTLS fingerprint:
   If no key is pinned yet (a device that never paired with this computer), it pins `hk` and
   tells the person.
 
+## Desktop sound
+
+A Windows or macOS desk session can carry the computer's system sound to the controller
+over the encrypted WebRTC connection. Microphones are excluded. The computer's
+**Send sound when controlled** setting (on by default) can stop capture immediately and
+withdraw the capability from an open session. The controller's browser can also stop capture.
+
 ## Lock screen state
 
 Whichever process captures the screen reports the input desktop on the reliable channel at the
@@ -656,7 +663,7 @@ The desktop panel and the tray icon run as the signed-in user and talk to `Deskw
 `host/src/settings.rs`):
 
 - show the status;
-- change a panel setting: auto-lock, clipboard sharing, language, keep awake, start with Windows;
+- change a panel setting: auto-lock, sound, clipboard sharing, language, keep awake, start with Windows;
 - disconnect;
 - start or stop showing the QR code for adding a device;
 - answer a device's request to be let in;

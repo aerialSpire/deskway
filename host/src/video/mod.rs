@@ -67,6 +67,8 @@ pub trait Capturer: Sized {
     fn pixel_size(&self) -> (usize, usize);
     fn wait(&mut self, context: &mut Self::Context, timeout: Duration) -> anyhow::Result<CaptureChanges>;
     fn has_frame(&self) -> bool;
+    /// Some native streams also own the system audio output.
+    fn audio(&mut self, _output: Option<std::sync::mpsc::SyncSender<crate::audio::Pcm>>) {}
     /// A still of `display` (this capture's or another), at most `max_width` wide, given to
     /// `done` now or from a thread of its own; `None` when there is nothing to see (a secure
     /// desktop through a path that cannot read it). Previews and AI clients' screenshots.
@@ -116,6 +118,9 @@ pub enum Command {
     /// A session takes the computer, with its initial constraints and display selection.
     Start { view: Constraints, display: Option<String> },
     Stop,
+    /// Changes the audio output of a native screen stream.
+    #[allow(dead_code, reason = "constructed by platforms whose screen stream delivers audio")]
+    Audio(Option<std::sync::mpsc::SyncSender<crate::audio::Pcm>>),
     Keyframe,
     Bitrate(u32),
     /// The network is behind: encoding waits (the screen's changes are kept, not encoded) until
@@ -290,6 +295,7 @@ struct Pipeline<C: Capturer, E: Encoder<Frame = C::Frame>> {
     /// Screenshots asked for: id, display (`None`: the primary), most width.
     snapshots: Vec<(String, Option<String>, usize)>,
     dup: Option<C>,
+    audio: Option<std::sync::mpsc::SyncSender<crate::audio::Pcm>>,
     enc: Option<E>,
     selected: Option<String>,
     announce: bool,
@@ -332,6 +338,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
             want_thumbs: false,
             snapshots: Vec::new(),
             dup: None,
+            audio: None,
             enc: None,
             selected: None,
             announce: false,
@@ -370,6 +377,16 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
         }
     }
 
+    fn audio(&mut self, output: Option<std::sync::mpsc::SyncSender<crate::audio::Pcm>>) {
+        if self.audio.is_none() && output.is_none() {
+            return;
+        }
+        self.audio = output;
+        if let Some(dup) = &mut self.dup {
+            dup.audio(self.audio.clone());
+        }
+    }
+
     fn command(&mut self, cmd: Command) {
         match cmd {
             Command::Start { view, display } => {
@@ -397,6 +414,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
             }
             Command::Stop => {
                 self.active = false;
+                self.audio(None);
                 self.enc = None;
                 // Constraints belong to the session that set them.
                 self.constraints = Constraints::default();
@@ -406,6 +424,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
                 }
                 self.cursor.on = false;
             }
+            Command::Audio(output) => self.audio(output),
             Command::Keyframe => {
                 if self.last_key.elapsed() >= KEYFRAME_GAP {
                     self.force_key = true;
@@ -505,7 +524,10 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
         }
         C::follow_input_desktop();
         match C::open(self.selected.as_deref(), !self.cursor.on) {
-            Ok(d) => {
+            Ok(mut d) => {
+                if self.audio.is_some() {
+                    d.audio(self.audio.clone());
+                }
                 let info = d.display();
                 eprintln!("capture: {} {}x{} at {},{}", info.id, info.w, info.h, info.x, info.y);
                 self.displays_changed(C::displays());

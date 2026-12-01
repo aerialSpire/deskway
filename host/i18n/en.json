@@ -118,6 +118,8 @@
   "panel.prevent_sleep": "Keep this computer awake",
   "panel.prevent_sleep_note": "Paused on battery below {percent}%",
   "mac.autostart": "Open at login",
+  "panel.sound": "Send sound when controlled",
+  "panel.sound_note": "While someone controls this computer, they hear its sound.",
   "panel.lock": "Lock when disconnected",
   "panel.pair": "Add a device",
   "panel.qr_title": "Scan this QR code with the device to add",

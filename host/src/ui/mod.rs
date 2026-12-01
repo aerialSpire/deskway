@@ -136,6 +136,7 @@ pub enum PageMessage {
     StopAi,
     OpenFolder,
     Lock { on: bool },
+    Sound { on: bool },
     Autostart { on: bool },
     PreventSleep { on: bool },
     Pair,
@@ -166,6 +167,7 @@ impl PageMessage {
             PageMessage::DisableRemote => PanelRequest::DisableRemoteAccess,
             PageMessage::StopAi => PanelRequest::StopAi,
             PageMessage::Lock { on } => PanelRequest::AutoLock(*on),
+            PageMessage::Sound { on } => PanelRequest::Sound(*on),
             PageMessage::Autostart { on } => PanelRequest::AutoStart(*on),
             PageMessage::PreventSleep { on } => PanelRequest::PreventSleep(*on),
             PageMessage::Lang { lang } => PanelRequest::Lang(lang.clone()),
@@ -247,7 +249,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
     let none = Status::default();
     let s = status.unwrap_or(&none);
     let mut state = json!({
-        "name": crate::shown_name(&s.name), "auto_lock": s.auto_lock,
+        "name": crate::shown_name(&s.name), "auto_lock": s.auto_lock, "sound": s.sound,
         "remote_access": status.map(|s| s.remote_access),
         "online": s.online, "waiting": s.waiting, "approval_code": s.approval_code, "controller": s.controller, "paired": s.paired,
         "latency": s.rtt.map(|ms| json!({ "bars": latency_bars(ms), "text": latency_text(ms) })), "version": env!("CARGO_PKG_VERSION"),
