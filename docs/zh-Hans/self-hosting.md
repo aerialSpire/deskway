@@ -8,7 +8,7 @@
 
 在家庭或办公室网络内的一台电脑上运行服务器。本地模式在同一网络内直连，无需域名、公网服务器、STUN 或 TURN。
 
-在 Windows 或 macOS 上，打开 Deskway Host，选择「运行本地服务」。选择「完成设置」，在浏览器里设置管理员密码。Host 会自动加入自己的服务器，「查看」会在默认浏览器中打开账号页面。系统提示时，请接受证书。启动本地服务也会开启自动启动和防止睡眠。选择「停止」或关闭设置中的开关，会打开同一个确认对话框。默认不勾选删除选项，所以下次启动时仍可使用原账号、电脑和本地地址。要清除账号、电脑和已批准的设备，并让这台 Host 退出本地服务器，请勾选「同时删除本地服务的数据」，再选择「停止并删除」。再次启动时需要重新设置。
+在 Windows 或 macOS 上，打开 Deskway Host，选择「运行本地服务」。选择「完成设置」，在浏览器里设置管理员密码。在 Deskway Host 中选择「输入本机服务密码」，让这台电脑登录；选择「打开」可在默认浏览器中访问本地服务。系统提示时，请接受证书。启动本地服务也会开启自动启动和防止睡眠。选择「停止」或关闭设置中的开关，会打开同一个确认对话框。默认不勾选删除选项，所以下次启动时仍可使用原账号、电脑和本地地址。要清除账号、电脑和登录记录，并让这台 Host 退出本地服务器，请勾选「同时删除本地服务的数据」，再选择「停止并删除」。再次启动时需要重新设置。
 
 应用更改之前，Host 会先移走数据目录。移动失败时，数据和设置会保持原样。Host 会在启动时重试清理残留文件。
 
@@ -207,9 +207,9 @@ sudo systemctl enable --now deskway
 sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/state.json -url https://desk.example.net
 ```
 
-`-url` 填公开的 HTTPS 来源地址，若使用非默认端口也要填上。`-data` 使用与服务相同的路径。链接只可用一次，1 小时后过期。若尚无管理员，页面会要求设置登录账号（例如 `me`）和密码。已有管理员时，可用该链接重设密码。两种情况都会批准当前浏览器并登录。
+`-url` 填公开的 HTTPS 来源地址，若使用非默认端口也要填上。`-data` 使用与服务相同的路径。链接只可用一次，1 小时后过期。若尚无管理员，页面会要求设置登录账号（例如 `me`）和密码。已有管理员时，可用该链接重设密码。两种情况都会登录当前浏览器。
 
-要为其他人添加账号，打开姓名下方的菜单，选择「成员管理」，再选择「创建用户」。复制包含邀请链接和账号的消息，私下发送给对方。成员可在 7 天内用链接设置密码并登录。在新浏览器上使用密码登录，需要已批准的设备批准。详见[账号](accounts.md)。
+要为其他人添加账号，打开姓名下方的菜单，选择「成员管理」，再选择「创建用户」。复制包含邀请链接和账号的消息，私下发送给对方。成员可在 7 天内用链接设置密码并登录。在新浏览器中使用账号密码登录。详见[账号](accounts.md)。
 
 <a name="8-add-your-first-computer"></a>
 
@@ -221,13 +221,13 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 - macOS：[在 macOS 上安装 Deskway Host](install-host-macos.md)
 - Linux：[在 Linux 上安装 Deskway Host](install-host-linux.md)
 
-每个账号最多可以添加 10 台电脑，包括等待批准的电脑。
+每个账号最多可以添加 10 台电脑。
 
 <a name="9-verify-from-another-network"></a>
 
 ## 9. 从其他网络验证连接
 
-在手机上关闭 Wi-Fi，通过移动数据网络打开 `https://desk.example.net`。登录，并按提示用第一个浏览器批准手机。打开电脑，测试桌面、终端或文件。会话工具栏显示「直连」或「中转」。会话可用且显示「中转」时，就能确认正在使用 TURN。如需单独测试中继是否可达，以管理员身份打开「中继」，选择「检查」。
+在手机上关闭 Wi-Fi，通过移动数据网络打开 `https://desk.example.net`。使用账号密码登录。打开电脑，测试桌面、终端或文件。会话工具栏显示「直连」或「中转」。会话可用且显示「中转」时，就能确认正在使用 TURN。如需单独测试中继是否可达，以管理员身份打开「中继」，选择「检查」。
 
 <a name="relay-nodes"></a>
 
@@ -381,6 +381,10 @@ desk.example.net {
 
 ## 升级
 
+<a name="fresh-state-cutover"></a>
+
+### 切换到全新状态目录
+
 此版本使用新的状态格式和信令协议。停止服务器并保留备份，使用新的状态目录启动。重新生成账号链接，逐台更新 Host 并在本机登录。输入新密码前，先清除旧站点数据，包括 Service Worker 和缓存，再联网打开新版网页。
 
 先查看发布说明并[备份服务器数据](#backup-and-restore)。当前安装的二进制程序支持 `upgrade-check` 时，可以在服务运行期间执行此命令，读取最近一次保存的状态并检查协议兼容情况。
@@ -395,28 +399,16 @@ sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskw
 
 ### 自动升级
 
-systemd 安装从第一个包含 `upgrade` 的发布版二进制程序起支持自动升级。更早的版本或源码构建需要先[手动升级](#upgrade-by-hand)一次，更新到受支持的版本。
-
-再次运行安装程序可以验证并替换可执行文件，启用服务后重启。可加 `--version TAG` 指定发布版本。
+重新运行安装程序可升级 systemd 安装。安装程序会验证下载，并用新版程序检查服务当前的状态文件，然后替换程序并重启服务。如果状态格式不兼容，请[切换到全新状态目录](#fresh-state-cutover)。如果安装程序无法识别状态文件路径，请[手动升级](#upgrade-by-hand)。可加 `--version TAG` 指定发布版本。
 
 ```sh
 installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 
-也可以单独替换可执行文件，再重启服务。
-
-```sh
-sudo /usr/local/bin/deskway-server upgrade && sudo systemctl restart deskway
-```
-
-用 `deskway-server upgrade -to TAG` 指定发布版本。
-
 <a name="upgrade-by-hand"></a>
 
-### 手动升级
-
-按第 2 步获取新版，或按第 3 步继续从源码构建。停止服务，按第 4 步安装二进制程序，再启动服务。
+按第 2 步获取新版，或按第 3 步从源码构建。停止服务后，用新版程序运行 `upgrade-check -state-only -data FILE`，指定服务当前的状态文件。检查通过后，按第 4 步安装并启动服务。状态格式不兼容时，请[切换到全新状态目录](#fresh-state-cutover)。
 
 <a name="after-upgrading"></a>
 
@@ -457,6 +449,6 @@ sudo systemctl start deskway
 | 管理员链接过期或已使用 | 按第 7 步生成新链接 |
 | 在同一网络能连接，使用移动数据则失败 | `-public-ip` 须为服务器的公网地址，两处防火墙均须开放 TCP/UDP 3478 和 UDP 49160–49359 |
 | 网络只允许 TCP 443，能登录但连不上电脑 | 启用 `-public-ip`，由 Deskway 在端口 443 终止 TLS。确认日志显示 `TURN over TLS at` 及公网主机名，并且浏览器和主机均信任证书 |
-| 电脑一直等待已登录的设备批准 | 在已批准的浏览器中打开「我的设备」批准电脑 |
+| 电脑显示需要重新登录 | 在这台电脑的 Deskway Host 中输入账号密码 |
 | 「添加 AI 客户端」→「本地安装」提示服务器没有客户端程序 | 检查页面提示及服务器日志。使用手动放置的程序时，按第 5 步核对文件名 |
 | 浏览器显示「这台电脑需要更新」 | 把该电脑的 Deskway Host 更新到服务器所用的版本 |

@@ -8,7 +8,7 @@
 
 在家庭或辦公室網路內的一台電腦上執行伺服器。本機模式在同一個網路內直連，不需要網域、對外開放的伺服器、STUN 或 TURN。
 
-在 Windows 或 macOS 上，開啟 Deskway Host，選擇「執行本機服務」。選擇「完成設定」，在瀏覽器裡設定管理員密碼。Host 會自動加入自己的伺服器，「查看」會在預設瀏覽器中開啟帳號頁面。系統提示時，請接受憑證。啟動本機服務也會開啟自動啟動和防止睡眠。選擇「停止」或關閉設定中的開關，會開啟同一個確認對話框。預設不勾選刪除選項，所以下次啟動時仍可使用原帳號、電腦和本機位址。要清除帳號、電腦和已核准的裝置，並讓這台 Host 退出本機伺服器，請勾選「同時刪除本機服務的資料」，再選擇「停止並刪除」。再次啟動時需要重新設定。
+在 Windows 或 macOS 上，開啟 Deskway Host，選擇「執行本機服務」。選擇「完成設定」，在瀏覽器裡設定管理員密碼。在 Deskway Host 中選擇「輸入本機服務密碼」讓這台電腦登入。選擇「開啟」可在預設瀏覽器中瀏覽本機服務。系統提示時，請接受憑證。啟動本機服務也會開啟自動啟動和防止睡眠。選擇「停止」或關閉設定中的開關，會開啟同一個確認對話框。預設不勾選刪除選項，所以下次啟動時仍可使用原帳號、電腦和本機位址。要清除帳號、電腦和登入記錄，並讓這台 Host 退出本機伺服器，請勾選「同時刪除本機服務的資料」，再選擇「停止並刪除」。再次啟動時需要重新設定。
 
 套用變更之前，Host 會先移走資料目錄。移動失敗時，資料和設定會保持原樣。Host 會在啟動時重試清除殘留檔案。
 
@@ -207,9 +207,9 @@ sudo systemctl enable --now deskway
 sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/state.json -url https://desk.example.net
 ```
 
-`-url` 填公開的 HTTPS 來源位址，若使用非預設連接埠也要填上。`-data` 使用與服務相同的路徑。連結只可用一次，1 小時後過期。若尚無管理員，頁面會要求設定登入帳號（例如 `me`）和密碼。已有管理員時，可用該連結重設密碼。兩種情況都會核准目前瀏覽器並登入。
+`-url` 填公開的 HTTPS 來源位址，若使用非預設連接埠也要填上。`-data` 使用與服務相同的路徑。連結只可用一次，1 小時後過期。若尚無管理員，頁面會要求設定登入帳號（例如 `me`）和密碼。已有管理員時，可用該連結重設密碼。兩種情況都會登入目前的瀏覽器。
 
-要為其他人新增帳號，開啟姓名下方的選單，選擇「成員管理」，再選擇「建立使用者」。複製包含邀請連結和帳號的訊息，私下傳送給對方。成員可在 7 天內用連結設定密碼並登入。在新瀏覽器上使用密碼登入，需要已核准的裝置核准。詳見[帳號](accounts.md)。
+要為其他人新增帳號，開啟姓名下方的選單，選擇「成員管理」，再選擇「建立使用者」。複製包含邀請連結和帳號的訊息，私下傳送給對方。成員可在 7 天內用連結設定密碼並登入。在新瀏覽器中使用帳號密碼登入。詳見[帳號](accounts.md)。
 
 <a name="8-add-your-first-computer"></a>
 
@@ -221,13 +221,13 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 - macOS：[在 macOS 上安裝 Deskway Host](install-host-macos.md)
 - Linux：[在 Linux 上安裝 Deskway Host](install-host-linux.md)
 
-每個帳號最多可以新增 10 台電腦，包括等待核准的電腦。
+每個帳號最多可以新增 10 台電腦。
 
 <a name="9-verify-from-another-network"></a>
 
 ## 9. 從其他網路驗證連線
 
-在手機上關閉 Wi-Fi，透過行動網路開啟 `https://desk.example.net`。登入，並依照提示用第一個瀏覽器核准手機。開啟電腦，測試桌面、終端機或檔案。工作階段工具列顯示「直連」或「中繼」。工作階段可用且顯示「中繼」時，就能確認正在使用 TURN。如需單獨測試中繼是否可達，以管理員身分開啟「中繼」，選擇「檢查」。
+在手機上關閉 Wi-Fi，透過行動網路開啟 `https://desk.example.net`。使用帳號密碼登入。開啟電腦，測試桌面、終端機或檔案。工作階段工具列顯示「直連」或「中繼」。工作階段可用且顯示「中繼」時，就能確認正在使用 TURN。如需單獨測試中繼是否可達，以管理員身分開啟「中繼」，選擇「檢查」。
 
 <a name="relay-nodes"></a>
 
@@ -381,6 +381,10 @@ desk.example.net {
 
 ## 升級
 
+<a name="fresh-state-cutover"></a>
+
+### 切換至全新狀態目錄
+
 此版本採用新的狀態格式和信令協定。停止伺服器並保留備份，以新的狀態目錄啟動。重新產生帳號連結，逐台更新 Host 並在本機登入。輸入新密碼前，先清除舊網站資料，包括 Service Worker 和快取，再連上網路開啟新版網頁。
 
 先查看版本說明並[備份伺服器資料](#backup-and-restore)。目前安裝的二進位程式支援 `upgrade-check` 時，可以在服務執行期間執行此指令，讀取最近一次儲存的狀態並檢查協議相容情況。
@@ -395,28 +399,16 @@ sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskw
 
 ### 自動升級
 
-systemd 安裝從第一個包含 `upgrade` 的發行版二進位程式起支援自動升級。更早的版本或原始碼建置需要先[手動升級](#upgrade-by-hand)一次，更新到受支援的版本。
-
-再次執行安裝程式可以驗證並替換可執行檔案，開啟服務後重新啟動。可加 `--version TAG` 指定發行版本。
+重新執行安裝程式即可升級 systemd 安裝。安裝程式會驗證下載的檔案，並用新版程式檢查服務目前的狀態檔案，接著替換程式並重新啟動服務。如果狀態格式不相容，請[切換至全新狀態目錄](#fresh-state-cutover)。如果安裝程式無法判斷狀態檔案路徑，請[手動升級](#upgrade-by-hand)。加上 `--version TAG` 可指定發行版本。
 
 ```sh
 installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 
-也可以單獨替換可執行檔案，再重新啟動服務。
-
-```sh
-sudo /usr/local/bin/deskway-server upgrade && sudo systemctl restart deskway
-```
-
-用 `deskway-server upgrade -to TAG` 指定發行版本。
-
 <a name="upgrade-by-hand"></a>
 
-### 手動升級
-
-按第 2 步獲取新版，或按第 3 步繼續從原始碼建置。停止服務，按第 4 步安裝二進位程式，再啟動服務。
+按第 2 步取得新版，或按第 3 步從原始碼建置。停止服務後，用新版程式執行 `upgrade-check -state-only -data FILE`，並指定服務目前的狀態檔案。檢查通過後，按第 4 步安裝並啟動服務。如果狀態格式不相容，請[切換至全新狀態目錄](#fresh-state-cutover)。
 
 <a name="after-upgrading"></a>
 
@@ -455,6 +447,6 @@ sudo systemctl start deskway
 | 管理員連結過期或已使用 | 按第 7 步產生新連結 |
 | 在同一個網路能連線，使用行動數據則失敗 | `-public-ip` 須為伺服器的公開網路位址，兩處防火牆均須開放 TCP/UDP 3478 和 UDP 49160–49359 |
 | 網路只允許 TCP 443，能登入但連不上電腦 | 開啟 `-public-ip`，由 Deskway 在連接埠 443 終止 TLS。確認記錄顯示 `TURN over TLS at` 及公開網路主機名，並且瀏覽器和主機均信任憑證 |
-| 電腦一直等待已登入的裝置核准 | 在已核准的瀏覽器中開啟「我的裝置」核准電腦 |
+| 電腦顯示需要重新登入 | 在這台電腦的 Deskway Host 中輸入帳號密碼 |
 | 「新增 AI 用戶端」→「本機安裝」提示伺服器沒有用戶端程式 | 檢查頁面提示及伺服器記錄。使用手動放置的程式時，按第 5 步核對檔名 |
 | 瀏覽器顯示「這台電腦需要更新」 | 把該電腦的 Deskway Host 更新到伺服器所用的版本 |

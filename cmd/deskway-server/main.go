@@ -58,7 +58,7 @@ func main() {
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "Usage: deskway-server [flags]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server admin-link [-if-needed [-check]] [-data FILE] -url ORIGIN")
-		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server upgrade-check [-data FILE]")
+		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server upgrade-check [-data FILE] [-state-only]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server licenses")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server remote-mcp-check [-data FILE] [-clients DIR]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       "+upgradeUsage)
@@ -337,10 +337,18 @@ func turnTLSHost(pair tls.Certificate, host string) (string, error) {
 func upgradeCheckCommand(args []string) int {
 	flags := flag.NewFlagSet("upgrade-check", flag.ExitOnError)
 	dataPath := flags.String("data", "deskway-data/state.json", "state file")
+	stateOnly := flags.Bool("state-only", false, "check the state format without checking computers")
 	flags.Parse(args)
 	if flags.NArg() != 0 {
 		flags.Usage()
 		return 2
+	}
+	if *stateOnly {
+		if err := server.CheckStateFormat(*dataPath); err != nil {
+			log.Print(err)
+			return 2
+		}
+		return 0
 	}
 	ready, err := server.UpgradeCheck(*dataPath, os.Stdout)
 	if err != nil {

@@ -10,6 +10,11 @@ import (
 	"deskway/internal/proto"
 )
 
+// CheckStateFormat checks the saved state without acquiring the running server's lock.
+func CheckStateFormat(path string) error {
+	return (&Store{path: path}).load()
+}
+
 // UpgradeCheck reports the computers in an atomically written state snapshot. The next
 // protocol's minimum is this release's current version. Only approved computers affect readiness.
 func UpgradeCheck(path string, out io.Writer) (ready bool, err error) {

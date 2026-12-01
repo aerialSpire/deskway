@@ -8,13 +8,13 @@ Run the server on a computer on your home or office network. Local mode uses dir
 connections on that network, with no domain, public server, STUN or TURN.
 
 On Windows and macOS, open Deskway Host and choose **Run local service**. Select
-**Complete setup** and set the admin password in your browser. The Host joins its own
-server automatically, and **View** opens the account in your default browser. Accept the
+**Complete setup** and set the admin password in your browser. In Deskway Host, select
+**Enter hub password** to sign this computer in. **Open** opens the hub in your default browser. Accept the
 system's certificate prompt when asked. Starting also turns on automatic startup and
 sleep prevention. **Stop** and turning off the Settings switch open the same confirmation.
 The checkbox is off by default, so the account, computers and local address are available
 the next time you start the service. Choose **Also delete the local service data** and
-**Stop and delete** to erase the accounts, computers and approved devices and sign this
+**Stop and delete** to erase the accounts, computers and sign-ins and sign this
 Host out of its hub. Starting again requires setup.
 The Host moves the data folder aside before applying these changes. If the move fails, the
 data and settings stay intact. The Host retries any leftover file cleanup at startup.
@@ -268,13 +268,12 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 Pass the public HTTPS origin in `-url`, including any non-default port. Use the same `-data`
 path as the service. The link works once and expires after one hour. When there is no admin,
 the page asks you to choose the admin’s sign-in name (for example, `me`) and password. When
-there is an admin, it resets that account’s password. In either case, the browser you used is
-approved and signed in.
+there is an admin, it resets that account’s password. In either case, the browser signs in.
 
 To give someone an account, open the menu under your name, choose **Members**, then **Create
 user**. Copy the message with the invitation link and account name and send it privately. The
-member has seven days to choose a password and sign in through the link. Password sign-in on
-a new browser requires approval from an approved device. See [Accounts](accounts.md).
+member has seven days to choose a password and sign in through the link. Use the account
+password to sign in on a new browser. See [Accounts](accounts.md).
 
 ## 8. Add your first computer
 
@@ -285,11 +284,11 @@ Install Deskway Host on the computer you want to control and sign it in to
 - macOS: [Install Deskway Host on macOS](install-host-macos.md)
 - Linux: [Install Deskway Host on Linux](install-host-linux.md)
 
-An account can have at most 10 computers, including those still waiting for approval.
+An account can have at most 10 computers.
 
 ## 9. Verify from another network
 
-On a phone, turn off Wi-Fi and open `https://desk.example.net` over mobile data. Sign in and approve the phone from your first browser when asked. Open the computer and test its desktop, terminal or files. The session toolbar shows **Direct** or **Relay**. A working session marked **Relay** confirms that it uses TURN. To test relay reachability separately, open **Relays** as the admin and choose **Check**.
+On a phone, turn off Wi-Fi and open `https://desk.example.net` over mobile data. Sign in with your account password. Open the computer and test its desktop, terminal or files. The session toolbar shows **Direct** or **Relay**. A working session marked **Relay** confirms that it uses TURN. To test relay reachability separately, open **Relays** as the admin and choose **Check**.
 
 ## Relay nodes
 
@@ -517,6 +516,8 @@ server bind port 443.
 
 ## Upgrading
 
+### Fresh-state cutover
+
 This release uses a new state format and signaling protocol. Stop the server, keep a backup, and start with a fresh state directory. Issue new account links, update each Host and sign in locally on each computer. Clear the old site data, including the service worker and cache, then open the new build online before entering the new password.
 
 Read the release notes and [back up the server's data](#backup-and-restore) first. If the
@@ -535,11 +536,10 @@ check failed.
 
 ### Automated upgrade
 
-For systemd installations, automated upgrades are available starting with the first released
-binary that includes `upgrade`. If you are on an earlier release or a source build,
-[upgrade by hand](#upgrade-by-hand) once to move to a supported release.
-
-Rerun the installer to verify and replace the executable, enable the service, and restart it.
+Rerun the installer for a systemd installation. It verifies the download and runs the new
+binary against the configured state file before replacing the installed binary and restarting.
+If the check reports incompatible state, follow the [fresh-state cutover](#fresh-state-cutover).
+For units whose state path the installer cannot resolve, [upgrade by hand](#upgrade-by-hand).
 Add `--version TAG` to pick a release.
 
 ```sh
@@ -547,18 +547,12 @@ installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/do
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 
-You can also replace the executable and restart the service separately.
-
-```sh
-sudo /usr/local/bin/deskway-server upgrade && sudo systemctl restart deskway
-```
-
-Use `deskway-server upgrade -to TAG` to select a release.
-
 ### Upgrade by hand
 
 Use step 2 to get the new release or step 3 to continue building from source. Stop the
-service, install the binary as in step 4, then start the service again.
+service and run the candidate binary’s `upgrade-check -state-only -data FILE` with the configured
+state path. After a successful check, install the binary as in step 4 and start the service.
+For incompatible state, follow the [fresh-state cutover](#fresh-state-cutover).
 
 ### After upgrading
 
