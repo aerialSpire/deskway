@@ -39,14 +39,17 @@ test('rekey encrypts with a fresh nonce and authenticates the enrollment and epo
   const other = await rekeyUpdate(account, host, epoch, previous, next);
   assert.notEqual(update.nonce, other.nonce);
   const base = await crypto.subtle.importKey('raw', previous, 'HKDF', false, ['deriveKey']);
-  const key = await crypto.subtle.deriveKey({
-    name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: new TextEncoder().encode('rekey'),
+  const wrapKey = (sourceEpoch) => crypto.subtle.deriveKey({
+    name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: fields('rekey', account, host, String(sourceEpoch)),
   }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const key = await wrapKey(epoch);
+  const reusedPasswordKey = await wrapKey(epoch + 2);
   for (const entry of [v.rekey, update, other]) {
     const iv = decodeKey(entry.nonce, 12);
     const aad = (target) => fields('rekey', account, target, String(epoch), entry.id, String(epoch + 1));
     const ciphertext = decodeKey(entry.wrapped, 48);
     assert.equal(b64url(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: aad(host) }, key, ciphertext)), v.next_key);
+    await assert.rejects(crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: aad(host) }, reusedPasswordKey, ciphertext));
     await assert.rejects(crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: aad('other') }, key, ciphertext));
   }
 });

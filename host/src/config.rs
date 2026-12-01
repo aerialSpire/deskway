@@ -343,7 +343,7 @@ impl Config {
     }
 
     pub fn same_account(&self, other: &Self) -> bool {
-        let identity = |text: &str| Address::parse(text).and_then(|address| address.password_identity()).ok();
+        let identity = |text: &str| Address::parse(text).and_then(|address| address.trust_identity()).ok();
         identity(&self.server).is_some_and(|server| Some(server) == identity(&other.server))
             && self.enrollment.as_ref().zip(other.enrollment.as_ref())
                 .is_some_and(|(first, second)| first.account == second.account)

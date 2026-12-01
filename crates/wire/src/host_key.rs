@@ -267,7 +267,13 @@ impl KeyUpdate {
         };
         let nonce = aead::Nonce::assume_unique_for_key(decode(nonce)?);
         let mut wrapped = decode::<48>(wrapped)?;
-        let derived = expand(key, &[b"rekey"]);
+        let info = fields(&[
+            b"rekey",
+            account.as_bytes(),
+            host.as_bytes(),
+            self.epoch.to_string().as_bytes(),
+        ]);
+        let derived = expand(key, &[&info]);
         let cipher =
             aead::LessSafeKey::new(aead::UnboundKey::new(&aead::AES_256_GCM, &derived).ok()?);
         let aad = self.transcript(account, host, b"rekey", &[next.to_string().as_bytes()]);

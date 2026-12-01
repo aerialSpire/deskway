@@ -6,13 +6,28 @@ globalThis.document = { getElementById: () => null, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 Object.defineProperty(navigator, 'locks', { value: { request: (_name, action) => action() }, configurable: true });
 
-const { signInWithPassword } = await import('../../web/static/js/controller-login.js');
+const { serverIdentity, signInWithPassword } = await import('../../web/static/js/controller-login.js');
 const { captureSetupLink } = await import('../../web/static/js/views/setup.js');
 
 const code = 'a'.repeat(43);
 const password = 'my new password';
 const fields = { name: 'owner' };
 const keys = { login: 'login-proof' };
+
+test('hub identity uses the authenticated LAN origin and only maps the matching HTTPS loopback port', () => {
+  const hub = new URL('https://first.local:8443');
+  const other = new URL('https://second.local:8443');
+  const claim = { local_ca: 'a'.repeat(64), local_origin: hub.origin };
+  assert.equal(serverIdentity(claim, hub), hub.origin);
+  assert.equal(serverIdentity(claim, other), other.origin);
+  assert.equal(serverIdentity(claim, new URL('https://localhost:8443')), hub.origin);
+  for (const origin of ['https://localhost:8444', 'http://localhost:8443', 'https://desk.example:8443']) {
+    assert.equal(serverIdentity(claim, new URL(origin)), origin);
+  }
+  const loopback = new URL('https://localhost:8443');
+  assert.equal(serverIdentity({ local_ca: claim.local_ca }, loopback), loopback.origin);
+  assert.equal(serverIdentity({ local_origin: hub.origin + '/login' }, loopback), loopback.origin);
+});
 
 function openLink(derive = async () => keys, save = async (response) => response) {
   globalThis.location = new URL('https://desk.example/setup#c=' + code);
@@ -131,7 +146,7 @@ test('setup redemption waits for the previous sign-in to finish saving its keys'
   const redeeming = link.redeem(password, fields);
   await deriving.promise;
   assert.deepEqual(steps, ['password cookie']);
-  responseBody.resolve({ account: 'original account', login_id: 'first login', epoch: 1 });
+  responseBody.resolve({ account: 'original account', login_id: 'first login', epoch: 1, logout_token: 'a'.repeat(64) });
   await Promise.all([signingIn, redeeming]);
   assert.deepEqual(steps, ['password cookie', 'password keys saved', 'setup cookie', 'setup keys saved']);
 });

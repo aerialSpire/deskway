@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -32,9 +33,10 @@ var (
 )
 
 type loginBinding struct {
-	Account string `json:"account"`
-	Login   string `json:"login_id,omitempty"`
-	Epoch   uint64 `json:"epoch"`
+	Account     string `json:"account"`
+	Login       string `json:"login_id,omitempty"`
+	Epoch       uint64 `json:"epoch"`
+	LogoutToken string `json:"logout_token,omitempty"`
 }
 
 type loginCredential struct {
@@ -91,9 +93,11 @@ func (s *Store) passwordParameters(name string) (salt, account string) {
 	if record := s.Users[id]; record != nil && record.Salt != "" {
 		return record.Salt, id
 	}
-	mac := hmac.New(sha256.New, []byte(s.CookieKey))
-	mac.Write([]byte(strings.ToLower(name)))
-	digest := mac.Sum(nil)
+	key, err := hkdf.Key(sha256.New, []byte(s.CookieKey), nil, "deskway-fake-salt-v1", sha256.Size)
+	if err != nil {
+		panic(err)
+	}
+	digest := proto.KeyMAC(key, []byte(strings.ToLower(name)))
 	return proto.EncodeKey(digest[:16]), hex.EncodeToString(digest[16:])
 }
 
@@ -106,10 +110,11 @@ func (s *Server) handleLoginSalt(w http.ResponseWriter, r *http.Request) {
 	}
 	salt, account := s.store.passwordParameters(name)
 	writeJSON(w, struct {
-		Salt    string `json:"salt"`
-		Account string `json:"account"`
-		Local   string `json:"local_ca,omitempty"`
-	}{salt, account, s.localFingerprint()})
+		Salt        string `json:"salt"`
+		Account     string `json:"account"`
+		LocalCA     string `json:"local_ca,omitempty"`
+		LocalOrigin string `json:"local_origin,omitempty"`
+	}{salt, account, s.localFingerprint(), s.localPasswordOrigin(r)})
 }
 
 func (s *Server) localFingerprint() string {
@@ -127,14 +132,15 @@ func (s *Store) createLogin(credential loginCredential, label, address string, n
 	if !matchesLogin(u, credential.Login) {
 		return loginBinding{}, "", errLoginProof
 	}
-	var id, secret string
+	var binding loginBinding
+	var secret string
 	if err := s.saveKeyChangesLocked(func() {
 		s.displaceLoginLocked(displaced)
-		id, secret = s.newLoginLocked(account, label, address, now)
+		binding, secret = s.newLoginLocked(account, label, address, u.Epoch, now)
 	}); err != nil {
 		return loginBinding{}, "", err
 	}
-	return loginBinding{Account: account, Login: id, Epoch: u.Epoch}, secret, nil
+	return binding, secret, nil
 }
 
 func (s *Store) displaceLoginLocked(binding loginBinding) {
@@ -143,14 +149,14 @@ func (s *Store) displaceLoginLocked(binding loginBinding) {
 	}
 }
 
-func (s *Store) newLoginLocked(account, label, address string, now time.Time) (string, string) {
-	id, secret := randomHex(16), randomHex(32)
+func (s *Store) newLoginLocked(account, label, address string, epoch uint64, now time.Time) (loginBinding, string) {
+	id, secret, logout := randomHex(16), randomHex(32), randomHex(32)
 	s.Browsers[id] = &BrowserRecord{
 		Owner: account, Label: label, IP: address, Approved: true,
 		Created: now.Unix(), LastSeen: now.Unix(),
-		SessionHash: hashToken(secret), SessionExpires: now.Add(sessionTTL).Unix(),
+		SessionHash: hashToken(secret), SessionExpires: now.Add(sessionTTL).Unix(), LogoutHash: hashToken(logout),
 	}
-	return id, secret
+	return loginBinding{Account: account, Login: id, Epoch: epoch, LogoutToken: logout}, secret
 }
 
 func (s *Store) loginOwner(id, secret string, now int64) string {
@@ -171,6 +177,23 @@ func (s *Store) revokeLogin(account, id string) (bool, error) {
 	if b == nil || b.Owner != account || b.Role != "" {
 		return false, nil
 	}
+	return s.removeLoginLocked(id, b)
+}
+
+func (s *Store) logout(id, token string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b := s.Browsers[id]
+	if b == nil || b.Role != "" || !hmac.Equal([]byte(b.LogoutHash), []byte(hashToken(token))) {
+		return "", nil
+	}
+	if _, err := s.removeLoginLocked(id, b); err != nil {
+		return "", err
+	}
+	return b.Owner, nil
+}
+
+func (s *Store) removeLoginLocked(id string, b *BrowserRecord) (bool, error) {
 	delete(s.Browsers, id)
 	if err := s.saveLocked(); err != nil {
 		s.Browsers[id] = b
@@ -181,6 +204,7 @@ func (s *Store) revokeLogin(account, id string) (bool, error) {
 
 type hostEnrollment struct {
 	loginCredential
+	Epoch        uint64 `json:"epoch"`
 	ID           string `json:"id"`
 	TokenHash    string `json:"token_hash"`
 	Name         string `json:"name"`
@@ -206,6 +230,9 @@ func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time
 	if !matchesLogin(u, body.Login) {
 		return loginBinding{}, "", errLoginProof
 	}
+	if body.Epoch != 0 && body.Epoch != u.Epoch {
+		return loginBinding{}, "", errKeyConflict
+	}
 	binding := loginBinding{Account: account, Epoch: u.Epoch}
 	if existing := s.Devices[body.ID]; existing != nil {
 		if existing.Owner != account || !hmac.Equal([]byte(existing.TokenHash), []byte(body.TokenHash)) ||
@@ -220,7 +247,9 @@ func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time
 	if s.RetiredHosts[body.ID] {
 		return loginBinding{}, "", errStaleEnrollment
 	}
-	if check {
+	// The early credential check cannot see the old service's token. The elevated
+	// recheck carries the epoch and replacement, so it can validate the full request.
+	if check && body.Epoch == 0 {
 		return binding, "", nil
 	}
 	var replaced *DeviceRecord
@@ -239,6 +268,9 @@ func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time
 	}
 	if count >= maxComputersPerUser && replaced == nil {
 		return loginBinding{}, "", errComputers
+	}
+	if check {
+		return binding, "", nil
 	}
 	s.Devices[body.ID] = &DeviceRecord{
 		Owner: account, TokenHash: body.TokenHash, Name: body.Name, OS: body.OS, LastSeen: now.Unix(),

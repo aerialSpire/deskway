@@ -122,8 +122,7 @@ func (s *Store) redeemKeyLink(request keySetupRequest, label, address string, no
 			}
 		}
 		s.displaceLoginLocked(displaced)
-		id, credential := s.newLoginLocked(account, label, address, now)
-		binding, secret = loginBinding{Account: account, Login: id, Epoch: next.Epoch}, credential
+		binding, secret = s.newLoginLocked(account, label, address, next.Epoch, now)
 	})
 	if err != nil {
 		f.records[record] = link

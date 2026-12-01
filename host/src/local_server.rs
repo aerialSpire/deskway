@@ -382,6 +382,15 @@ pub fn is_own_with_setting(dir: &Path, address: &str, setting: Option<&Setting>)
     .is_ok_and(|own| own.saved() == address)
 }
 
+#[cfg(windows)]
+pub fn own_hub_pin(dir: &Path, address: &Address) -> Result<Option<String>> {
+    let Some(setting) = Config::local_service(dir)?.filter(|setting| setting.enabled) else { return Ok(None) };
+    let Some(port) = setting.https else { return Ok(None) };
+    let pin = setting.fingerprint.or_else(|| root_address(dir, port).ok()
+        .and_then(|own| own.fingerprint().map(str::to_owned)));
+    Ok(pin.filter(|pin| Some(pin.as_str()) == address.fingerprint()))
+}
+
 pub fn own_root_path(dir: &Path) -> PathBuf {
     data_dir(dir).join("local-ca").join("ca.crt")
 }

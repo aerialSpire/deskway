@@ -43,6 +43,31 @@ export const area = {
       await b.until(`!d?.devices().find(x => x.id === ${lit(h.hostId)})?.controller`, 'the Host releases the signed-out seat');
       await a.until("fetch('/api/me').then(r => r.status === 401)", 'the server revokes the signed-out login');
       h.check('storage loss revokes the active login', true);
+
+      // Hold the roots in the signing-in page while a new tab sees its cookie.
+      const provisional = await a.eval(`(async () => {
+        const user = ${lit(h.opts.user)};
+        const { passwordKeys } = await import('/js/host-key.js');
+        const { serverIdentity } = await import('/js/controller-login.js');
+        const params = await fetch('/api/login/salt?' + new URLSearchParams({ user })).then(r => r.json());
+        const keys = await passwordKeys(${lit(h.opts.password)}, params.salt, serverIdentity(params));
+        const response = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user, login: keys.login }) });
+        const binding = await response.json();
+        window.finishKeySave = async () => (await import('/js/login-keys.js')).loginKeys().save(binding, keys);
+        return binding.login_id;
+      })()`);
+      const waiting = await h.newPage();
+      try {
+        await waiting.until("!!document.querySelector('form.login')", 'tab with a cookie but no saved roots stays at sign-in');
+        h.check('a tab without its keys leaves the provisional login alive', await waiting.eval(
+          `fetch('/api/me').then(r => r.json()).then(me => me.login_id === ${lit(provisional)})`));
+        await a.eval('window.finishKeySave()');
+        await waiting.send('Page.reload');
+        await waiting.until("!!document.querySelector('.card-open')", 'tab can resume once the matching keys have been saved');
+      } finally {
+        await h.closePage(waiting);
+      }
     } finally {
       await h.dropContext(b);
     }

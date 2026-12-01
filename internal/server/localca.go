@@ -14,10 +14,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -268,6 +270,22 @@ func (ca *LocalCA) Hostname() string {
 func (ca *LocalCA) Fingerprint() string {
 	digest := sha256.Sum256(ca.root.Raw)
 	return hex.EncodeToString(digest[:])
+}
+
+// Only the authenticated loopback alias needs a mapping. Its canonical name is fixed by
+// the same CA that serves TLS for localhost, and the actual listener supplies the port.
+func (s *Server) localPasswordOrigin(r *http.Request) string {
+	if s.local == nil || r.TLS == nil || r.TLS.ServerName != "localhost" {
+		return ""
+	}
+	addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	if !ok || !addr.IP.IsLoopback() {
+		return ""
+	}
+	if addr.Port == 443 {
+		return "https://" + s.local.dnsName
+	}
+	return "https://" + net.JoinHostPort(s.local.dnsName, strconv.Itoa(addr.Port))
 }
 
 // TLSConfig serves leaves for the server's local names and addresses, followed by the intermediate.

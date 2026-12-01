@@ -2,8 +2,11 @@ package server
 
 import (
 	"bytes"
+	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/xml"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -95,6 +98,32 @@ func TestMeReportsLocalMode(t *testing.T) {
 		if _, present := me["local_guide_url"]; present {
 			t.Fatalf("local_guide_url should be omitted: %v", me)
 		}
+	}
+}
+
+func TestLocalPasswordOriginComesFromTheLoopbackTLSListener(t *testing.T) {
+	ca := testLocalCA(t)
+	s := &Server{local: ca}
+	for _, test := range []struct {
+		name, sni, ip, want string
+		port                int
+	}{
+		{"default port", "localhost", "127.0.0.1", "https://" + ca.dnsName, 443},
+		{"custom port", "localhost", "::1", "https://" + ca.dnsName + ":8443", 8443},
+		{"LAN name", ca.dnsName, "127.0.0.1", "", 8443},
+		{"non-loopback listener", "localhost", "192.168.0.1", "", 8443},
+		{"no TLS server name", "", "127.0.0.1", "", 8443},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "https://localhost:4443/api/login/salt", nil)
+			r.TLS = &tls.ConnectionState{ServerName: test.sni}
+			r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{
+				IP: net.ParseIP(test.ip), Port: test.port,
+			}))
+			if got := s.localPasswordOrigin(r); got != test.want {
+				t.Fatalf("password origin = %q, want %q", got, test.want)
+			}
+		})
 	}
 }
 

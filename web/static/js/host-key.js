@@ -29,7 +29,7 @@ export function validPassword(password) {
 }
 
 const derive = (key, info) => crypto.subtle.deriveBits({
-  name: 'HKDF', hash: 'SHA-256', salt: empty, info: encoder.encode(info),
+  name: 'HKDF', hash: 'SHA-256', salt: empty, info,
 }, key, 256);
 
 export async function passwordKeys(password, salt, serverID) {
@@ -39,9 +39,9 @@ export async function passwordKeys(password, salt, serverID) {
   }, input, 256);
   const key = await crypto.subtle.importKey('raw', master, 'HKDF', false, ['deriveBits']);
   const [login, hostRoot, aiRoot] = await Promise.all([
-    derive(key, 'deskway-login-v1' + serverID),
-    derive(key, 'deskway-host-v1').then(importMAC),
-    derive(key, 'deskway-ai-v1').then(importMAC),
+    derive(key, encoder.encode('deskway-login-v1' + serverID)),
+    derive(key, encoder.encode('deskway-host-v1')).then(importMAC),
+    derive(key, encoder.encode('deskway-ai-v1')).then(importMAC),
   ]);
   return { login: b64url(login), hostRoot, aiRoot };
 }
@@ -92,7 +92,8 @@ export async function rekeyUpdate(account, host, epoch, previous, nextKey) {
   const update = { kind: 'rekey', epoch, next: epoch + 1, id: updateID() };
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   const key = await crypto.subtle.importKey('raw', previous, 'HKDF', false, ['deriveBits']);
-  const encryption = await crypto.subtle.importKey('raw', await derive(key, 'rekey'), 'AES-GCM', false, ['encrypt']);
+  const info = fields('rekey', account, host, String(epoch));
+  const encryption = await crypto.subtle.importKey('raw', await derive(key, info), 'AES-GCM', false, ['encrypt']);
   const wrapped = await crypto.subtle.encrypt({
     name: 'AES-GCM', iv: nonce, additionalData: updateTranscript(account, host, update),
   }, encryption, nextKey);

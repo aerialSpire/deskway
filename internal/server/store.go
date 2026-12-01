@@ -69,6 +69,7 @@ type BrowserRecord struct {
 	LastSeen       int64             `json:"last_seen,omitempty"`
 	SessionHash    string            `json:"session_hash,omitempty"`
 	SessionExpires int64             `json:"session_expires,omitempty"`
+	LogoutHash     string            `json:"logout_hash,omitempty"`
 	Approval       *proto.AIApproval `json:"approval,omitempty"`
 	// Key is the key this browser signs with, once it has told the server.
 	Key *proto.BrowserKey `json:"device,omitempty"`

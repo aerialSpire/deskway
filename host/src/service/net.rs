@@ -86,8 +86,14 @@ pub fn run(dev: bool, view_only: bool) -> Result<()> {
     let dir = crate::config::dir()?;
     let agent = platform.clone();
     let apply_settings = for_panels.clone();
+    let (hub_states, from_hub) = channel();
     let local = Arc::new(local_server::Handle::start(
-        dir.clone(), |state| PANELS.local(state),
+        dir.clone(), move |state| {
+            if !dev {
+                let _ = hub_states.send(state.clone());
+            }
+            PANELS.local(state);
+        },
         move |on| {
             if !dev && super::install::autostart() != Some(on) {
                 agent.autostart(on);
@@ -117,7 +123,7 @@ pub fn run(dev: bool, view_only: bool) -> Result<()> {
     })?;
     serve_ui(dev, for_panels.clone(), Arc::downgrade(&local), platform.clone())?;
     if !dev {
-        finish_enrollment(&dir);
+        finish_enrollment(&dir, from_hub);
     }
     while let Some(cfg) = signed_in() {
         let (to_host, platform_events) = channel();
@@ -203,7 +209,36 @@ fn run_host(
     Ok(())
 }
 
-fn finish_enrollment(dir: &std::path::Path) {
+fn wait_for_hub(states: &Receiver<local_server::State>, pin: &str) -> Result<()> {
+    use deskway_server_connection::Address;
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let state = states.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+            .map_err(|_| anyhow::anyhow!(crate::i18n::t("local.failed")))?;
+        if let Some(address) = state.address {
+            anyhow::ensure!(Address::parse(&address)?.fingerprint() == Some(pin), crate::i18n::t("local.failed"));
+            return Ok(());
+        }
+        anyhow::ensure!(state.enabled && state.phase != local_server::Phase::Failed, crate::i18n::t("local.failed"));
+    }
+}
+
+#[test]
+fn enrollment_waits_for_the_ready_address_of_its_hub() {
+    let pin = "ab".repeat(32);
+    let (states, receiver) = channel();
+    let mut state = local_server::State::default();
+    state.enabled = true;
+    state.phase = local_server::Phase::Starting;
+    states.send(state.clone()).unwrap();
+    state.address = Some(format!("https://localhost:8443#ca={pin}"));
+    states.send(state.clone()).unwrap();
+    wait_for_hub(&receiver, &pin).unwrap();
+    states.send(state).unwrap();
+    assert!(wait_for_hub(&receiver, &"cd".repeat(32)).is_err());
+}
+
+fn finish_enrollment(dir: &std::path::Path, hub_states: Receiver<local_server::State>) {
     use super::install::{ENROLLMENT_HANDOFF, ENROLLMENT_RESULT};
     let path = dir.join(ENROLLMENT_HANDOFF);
     let bytes = match std::fs::read(&path) {
@@ -217,6 +252,10 @@ fn finish_enrollment(dir: &std::path::Path) {
     let result = (|| -> Result<()> {
         let handoff: super::install::EnrollmentHandoff = serde_json::from_slice(&bytes)?;
         handoff.require_cleanup(dir)?;
+        let address = deskway_server_connection::Address::parse(&handoff.draft.config.server)?;
+        if let Some(pin) = local_server::own_hub_pin(dir, &address)? {
+            wait_for_hub(&hub_states, &pin)?;
+        }
         let previous = Config::previous_in(dir).filter(|current| !handoff.draft.config.same_account(current));
         Config::settle_in(dir, handoff.draft.commit(dir)?)?;
         if let Some(previous) = previous {

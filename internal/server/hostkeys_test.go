@@ -2,8 +2,10 @@ package server
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -27,6 +29,20 @@ func keyAccount(t *testing.T) (*Store, loginCredential, []byte) {
 	credential := loginCredential{User: "owner", Login: proto.EncodeKey(key)}
 	store.Users["account"] = &User{Name: credential.User, Salt: newSalt(), Epoch: 1, Hash: loginHash(credential.Login)}
 	return store, credential, key
+}
+
+func TestFakeSaltUsesASeparateKeyFromAICookieTags(t *testing.T) {
+	store, _, _ := keyAccount(t)
+	s := &Server{store: store}
+	const ai, expiry = "fixture-ai", int64(2_000_000_000)
+	salt, account := store.passwordParameters(fmt.Sprintf("%s|%d", ai, expiry))
+	first, err := proto.DecodeKey(salt, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hex.EncodeToString(first)+account == s.sign(ai, expiry) {
+		t.Fatal("fake salt and AI cookie tag share a MAC key")
+	}
 }
 
 func TestPasswordKeyRoutes(t *testing.T) {
@@ -122,6 +138,27 @@ func TestEnrollmentRetryAndReplacementAtLimit(t *testing.T) {
 	}
 }
 
+func TestEnrollmentChecksCredentialAndEpochBeforeCommitting(t *testing.T) {
+	s, proof, _ := keyAccount(t)
+	now := time.Now()
+	request := hostEnrollment{loginCredential: proof, ID: randomHex(16), TokenHash: hashToken("token")}
+	request.Login = proto.EncodeKey(make([]byte, 32))
+	if _, _, err := s.enrollHost(request, "token", now, true); !errors.Is(err, errLoginProof) {
+		t.Fatalf("bad credential passed the preflight: %v", err)
+	}
+	request.Login = proof.Login
+	binding, _, err := s.enrollHost(request, "token", now, true)
+	if err != nil || s.Devices[request.ID] != nil {
+		t.Fatalf("valid preflight wrote enrollment or failed: %v", err)
+	}
+	request.Epoch = binding.Epoch
+	// The same password can be current again at a later epoch.
+	s.Users[binding.Account].Epoch += 2
+	if _, _, err := s.enrollHost(request, "token", now, false); !errors.Is(err, errKeyConflict) {
+		t.Fatalf("the checked proof was accepted across epochs: %v", err)
+	}
+}
+
 func TestOfflineComputerQueuesSeveralPasswordChanges(t *testing.T) {
 	s, login, key := keyAccount(t)
 	now := time.Now()
@@ -144,7 +181,7 @@ func TestOfflineComputerQueuesSeveralPasswordChanges(t *testing.T) {
 			Nonce: proto.EncodeKey(nonce),
 		}
 		entry.ID = proto.EncodeKey(append([]byte{byte(epoch)}, make([]byte, 15)...))
-		cipher, err := entry.RekeyCipher(key)
+		cipher, err := entry.RekeyCipher(key, "account", id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,7 +205,7 @@ func TestOfflineComputerQueuesSeveralPasswordChanges(t *testing.T) {
 	}
 	key, _ = proto.DecodeKey(first.Login, 32)
 	for _, entry := range status.Queue {
-		cipher, err := entry.RekeyCipher(key)
+		cipher, err := entry.RekeyCipher(key, "account", id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -315,18 +352,20 @@ func TestScopedLogoutLeavesTheSharedCookieAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	store.Users["other"] = &User{Name: "other", Epoch: 1, Hash: loginHash(credential.Login)}
+	credential.User = "other"
 	newer, newSecret, err := store.createLogin(credential, "New", "", time.Now(), loginBinding{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, session := range []struct{ id, secret string }{{newer.Login, newSecret}, {old.Login, oldSecret}} {
-		body, err := json.Marshal(map[string]string{"login_id": old.Login})
+	for _, token := range []string{"", oldSecret, newer.LogoutToken, old.LogoutToken, old.LogoutToken} {
+		body, err := json.Marshal(map[string]string{"login_id": old.Login, "logout_token": token})
 		if err != nil {
 			t.Fatal(err)
 		}
 		r := httptest.NewRequest(http.MethodPost, "https://deskway.example/api/logout", bytes.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
-		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: session.id + "." + session.secret})
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: newer.Login + "." + newSecret})
 		w := httptest.NewRecorder()
 		s.handleScopedLogout(w, r)
 		if w.Code != http.StatusNoContent || w.Header().Get("Set-Cookie") != "" {
@@ -334,6 +373,9 @@ func TestScopedLogoutLeavesTheSharedCookieAlone(t *testing.T) {
 		}
 		if store.loginOwner(newer.Login, newSecret, time.Now().Unix()) == "" {
 			t.Fatal("logout revoked the newer login")
+		}
+		if live := store.loginOwner(old.Login, oldSecret, time.Now().Unix()) != ""; live == (token == old.LogoutToken) {
+			t.Fatal("logout did not require the old page's revocation handle")
 		}
 	}
 	if store.loginOwner(old.Login, oldSecret, time.Now().Unix()) != "" {

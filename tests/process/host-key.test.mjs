@@ -129,10 +129,13 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
 
   let server = await runServer();
   const original = await redeem(password, user);
+  const badPassword = enroll('incorrect password 31');
+  assert.notEqual(await badPassword.closed, 0);
+  assert.equal(existsSync(staged), false, 'an invalid first attempt never stages an enrollment');
   for (let i = 0; i < 9; i++) {
     const token = randomBytes(32).toString('hex');
     const result = await post('/api/host/enroll', {
-      user, login: original.login, id: randomBytes(16).toString('hex'), token_hash: hash(token), name: 'Other computer ' + i,
+      user, login: original.login, epoch: 1, id: randomBytes(16).toString('hex'), token_hash: hash(token), name: 'Other computer ' + i,
     });
     assert.equal(result.status, 200);
   }

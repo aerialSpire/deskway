@@ -137,8 +137,9 @@ func (u KeyUpdate) Transcript(account, host string) []byte {
 	return Fields(fields...)
 }
 
-func (u KeyUpdate) RekeyCipher(key []byte) (cipher.AEAD, error) {
-	block, err := aes.NewCipher(deriveKey(key, "rekey"))
+func (u KeyUpdate) RekeyCipher(key []byte, account, host string) (cipher.AEAD, error) {
+	info := Fields(UpdateRekey, account, host, strconv.FormatUint(u.Epoch, 10))
+	block, err := aes.NewCipher(deriveKey(key, string(info)))
 	if err != nil {
 		return nil, err
 	}

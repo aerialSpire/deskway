@@ -2,6 +2,7 @@
 // across tabs. The IndexedDB transaction is authoritative for the presence of both keys.
 const marker = 'deskway.login';
 const slot = 'current';
+const usableLogout = (token) => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token);
 
 export function sameLogin(first, second) {
   return !!first?.account && !!first.login_id && Number.isSafeInteger(first.epoch) && first.epoch > 0 &&
@@ -43,7 +44,8 @@ export function loginKeys({
     try {
       if (!expected?.login_id || storage.getItem(marker) !== expected.login_id) return null;
       const record = await transaction('readonly', (keys) => keys.get(slot));
-      if (!sameLogin(record, expected) || !usableRoot(record.hostRoot) || !usableRoot(record.aiRoot) ||
+      if (!sameLogin(record, expected) || !usableLogout(record.logout_token) ||
+          !usableRoot(record.hostRoot) || !usableRoot(record.aiRoot) ||
           storage.getItem(marker) !== expected.login_id) return null;
       return record;
     } catch {
@@ -52,11 +54,11 @@ export function loginKeys({
   }
 
   async function save(binding, { hostRoot, aiRoot }) {
-    if (!sameLogin(binding, binding) || !usableRoot(hostRoot) || !usableRoot(aiRoot)) {
+    if (!sameLogin(binding, binding) || !usableLogout(binding.logout_token) || !usableRoot(hostRoot) || !usableRoot(aiRoot)) {
       throw new Error('invalid login keys');
     }
-    const { account, login_id, epoch } = binding;
-    await transaction('readwrite', (keys) => keys.put({ account, login_id, epoch, hostRoot, aiRoot }, slot));
+    const { account, login_id, epoch, logout_token } = binding;
+    await transaction('readwrite', (keys) => keys.put({ account, login_id, epoch, logout_token, hostRoot, aiRoot }, slot));
     storage.setItem(marker, login_id);
   }
 
@@ -78,10 +80,12 @@ export function loginKeys({
 }
 
 export async function scopedLogout(binding, request = fetch) {
-  if (!binding?.login_id) return;
+  if (!binding?.login_id || !usableLogout(binding.logout_token)) return;
+  const { login_id, logout_token } = binding;
   await request('/api/logout', {
     method: 'POST',
+    credentials: 'omit',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ login_id: binding.login_id }),
+    body: JSON.stringify({ login_id, logout_token }),
   });
 }

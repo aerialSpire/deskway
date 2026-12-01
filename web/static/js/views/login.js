@@ -51,13 +51,9 @@ export async function start() {
     showUnreachable();
     return;
   }
-  if (!keys) {
-    pageLogin = me;
-    await signOut();
-    return;
-  }
-  const { account, login_id, epoch } = me;
-  pageLogin = { account, login_id, epoch };
+  if (!keys) { showLogin(); return; }
+  const { account, login_id, epoch, logout_token } = keys;
+  pageLogin = { account, login_id, epoch, logout_token };
   bindLogin(pageLogin, signOut);
   state.me = me;
   clearInterval(bindingTimer);

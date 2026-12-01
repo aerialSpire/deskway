@@ -37,6 +37,9 @@ func (s *Server) meFor(r *http.Request) map[string]any {
 	me := s.me(userOf(r), r.Host)
 	binding := s.store.accountBinding(userOf(r), browserOf(r))
 	me["account"], me["login_id"], me["epoch"] = binding.Account, binding.Login, binding.Epoch
+	if origin := s.localPasswordOrigin(r); origin != "" {
+		me["local_origin"] = origin
+	}
 	if approval := s.store.approvalForLogin(binding.Account, binding.Login); approval != nil {
 		me["grant_id"] = approval.ID
 	}

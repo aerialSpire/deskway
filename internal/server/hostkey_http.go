@@ -62,18 +62,18 @@ func (s *Server) handleScopedLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Login string `json:"login_id"`
+		Token string `json:"logout_token"`
 	}
 	if !decodeBody(w, r, 1024, &body) {
 		return
 	}
-	account, login := s.sessionOf(r)
-	if account != "" && s.store.BrowserRole(login) != "ai" {
-		ended, err := s.store.revokeLogin(account, body.Login)
+	if canonicalHex(body.Login, 16) && canonicalHex(body.Token, 32) {
+		account, err := s.store.logout(body.Login, body.Token)
 		if err != nil {
 			storeError(w, err)
 			return
 		}
-		if ended {
+		if account != "" {
 			s.endControllerLogin(account, body.Login)
 		}
 	}
@@ -98,8 +98,8 @@ func (s *Server) handleKeySetupDetails(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, struct {
 		keySetupDetails
-		LocalCA string `json:"local_ca,omitempty"`
-	}{details, s.localFingerprint()})
+		LocalOrigin string `json:"local_origin,omitempty"`
+	}{details, s.localPasswordOrigin(r)})
 }
 
 func (s *Server) handleKeySetup(w http.ResponseWriter, r *http.Request) {
@@ -170,6 +170,10 @@ func (s *Server) handleHostEnrollment(w http.ResponseWriter, r *http.Request) {
 	var replaced string
 	var err error
 	check := r.URL.Query().Get("check") == "1"
+	if !check && body.Epoch == 0 {
+		storeError(w, errKeyUpdate)
+		return
+	}
 	if !s.attempt(w, r, http.StatusUnauthorized, errLoginProof.Error(), func() bool {
 		binding, replaced, err = s.store.enrollHost(body, bearer(r), time.Now(), check)
 		return !errors.Is(err, errLoginProof)

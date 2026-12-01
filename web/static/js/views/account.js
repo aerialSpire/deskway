@@ -145,7 +145,7 @@ function showChangePassword() {
     });
 }
 
-const accountServerID = () => serverIdentity({ local_ca: state.me?.local_ca_fingerprint });
+const accountServerID = () => serverIdentity(state.me ?? {});
 
 async function rekeyPlan() {
   const response = await api('GET', '/api/password');

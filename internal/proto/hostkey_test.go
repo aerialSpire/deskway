@@ -53,7 +53,7 @@ func TestHostKeyVectors(t *testing.T) {
 			t.Errorf("%s does not match the vector", c.name)
 		}
 	}
-	gcm, err := v.Rekey.RekeyCipher(key)
+	gcm, err := v.Rekey.RekeyCipher(key, v.Context.Account, v.Context.Host)
 	if err != nil {
 		t.Fatal(err)
 	}

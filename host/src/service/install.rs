@@ -825,6 +825,7 @@ pub fn sign_in(from: &Path, remote_access: bool) -> Result<()> {
         .context("read the sign-in")?;
     draft.config.remote_access = remote_access;
     let dir = crate::service::machine_dir();
+    draft.validate(&dir)?;
     let services = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
     let result = dir.join(ENROLLMENT_RESULT);
     let request = dir.join(ENROLLMENT_HANDOFF);
@@ -843,7 +844,7 @@ pub fn sign_in(from: &Path, remote_access: bool) -> Result<()> {
         .and_then(|()| handoff.require_cleanup(&dir))
         .and_then(|()| stop_and_wait(&services, AGENT_SERVICE));
     restart_after_cleanup(&services, stop)?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         match std::fs::read(&result) {
             Ok(bytes) => {
