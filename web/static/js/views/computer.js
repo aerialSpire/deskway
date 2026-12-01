@@ -1,6 +1,6 @@
 // A computer's own menu under its ⋯ (on its card in the list, beside its name on its page):
 // rename it, or take it off the account (also when it is offline for good). Holding its card
-// opens the same menu. My devices renames and removes with the same two actions.
+// opens the same menu.
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { state, setView, render } from '../state.js';
@@ -16,7 +16,7 @@ export function computerMenu(d) {
   ]);
 }
 
-export function renameComputer(d) {
+function renameComputer(d) {
   nameDialog(t('computer.renameTitle'), t('computer.nameLabel'), d.name, async (name) => {
     const res = await api('PATCH', `/api/computers/${d.id}`, { name });
     if (res.ok) render();
@@ -24,7 +24,7 @@ export function renameComputer(d) {
   });
 }
 
-export function confirmRemoveComputer(d) {
+function confirmRemoveComputer(d) {
   dialog(t('computer.removeTitle', { name: d.name }), t('computer.removeText'), [
     { label: t('common.cancel') },
     { label: t('common.remove'), primary: true, run: async () => {

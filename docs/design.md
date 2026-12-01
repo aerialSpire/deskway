@@ -79,28 +79,35 @@ Each component is defined once, and both apps use the same classes.
 On the computer list, the name, tags and menu share the first row of the card body. The
 status line and the three-column CPU, memory and system disk gauges use the full card width.
 On a computer's page, the same status line sits under the title. A heading-free vitals card
-between the computer actions and AI activity uses the AI activity frame, with wider gauges and
+between the computer actions and AI control uses the AI activity frame, with wider gauges and
 hardware or capacity details. All gauges share a row when they fit. On a narrower card, each
 gauge gets its own row. Latency and gauges appear as measurements arrive and disappear when the
 computer goes offline.
 
 ## Page structure
 
-Every page has the same shape: a top bar, then the page title, then the content, aligned to the
-top on the page ground. Content is not wrapped in a card; a card is used only for one item of a
-list, such as a computer.
+Pages place the top bar, title and content in order on the page ground. The home page has a quiet
+computer count below the top bar in place of a title. Content sits directly on the page, with cards
+for individual items or related controls.
 
 The browser's top bar (`.topbar`) shows `Deskway` on the left. On the right, the **Scan to open**
 and language icons come first, followed by the account menu on signed-in pages that have one.
 **Scan to open** shows a QR code and copyable address for the site's root. When the local hub
-provides a guide address, the dialog uses it and mentions the one-time certificate install. The title (`.heading h1`,
-`--fs-display`) is in the same place on every page. Forms are at most 360 wide and pages at most 1280.
+provides a guide address, the dialog uses it and mentions the one-time certificate install. The
+title (`.heading h1`, `--fs-display`) has a `--s5` top margin. Forms are at most 360 wide and
+pages at most 1280.
+
+Signed-in pages share a sticky head (`.page-head`) that holds the top bar and title row. The
+document scrolls. Once the head sticks, it gains a bottom border and shadow and the title uses
+`--fs-title`. On a computer's page the status scrolls with the body. On wide screens the AI
+activity head sticks below the page head, whose measured height sets the offset.
 
 On the browser's sub-pages (a computer, **My devices**), the title begins with a back control: a
 `‹` drawn in the title's own typeface (`.title-back`, sized in `em`, on the baseline). Its
 full-size touch target extends into the margin and never covers the title. Only the mark
-navigates back; the title itself remains plain text. Anything that belongs to the title sits on
-the same row (a count after it, a ⋯ at the far end). A line below the title, such as a status,
+navigates back. It uses browser history when the previous entry is a Deskway page, and replaces
+the current entry with its fallback page otherwise. The title remains plain text. Its tag or ⋯
+sits on the same row. A line below the title, such as a status,
 starts where the title row starts and wraps without shifting anything on the row.
 
 The client suppresses tap highlights. Text selection, dragging and the browser's callout menu

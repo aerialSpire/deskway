@@ -82,7 +82,7 @@ async function showDeviceRequest(a, deny) {
   if (!state.approvals.some((x) => x.id === a.id) || dialogOpen()) return;
   const off = h('input', { type: 'checkbox' });
   dialog(t(ai ? 'approve.aiTitle' : 'approve.deviceTitle', { name: dev.name }), h('div', {},
-    h('p', {}, t('approve.deviceFrom', { ip: a.ip })),
+    h('p', {}, t(ai ? 'approve.aiFrom' : 'approve.deviceFrom', { ip: a.ip })),
     codeBox(code),
     h('p', {}, t(ai ? 'approve.aiWarn' : 'approve.deviceWarn')),
     ai ? null : h('label', { class: 'check' }, off, t('approve.alsoOff'))), [

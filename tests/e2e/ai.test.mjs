@@ -2,8 +2,8 @@
 // (docs/architecture.md, "AI control"): `deskway login`, without the password, is refused until "Add an AI
 // client" has copied its prompt (the program to download, with its SHA-256, as the server has it);
 // then it waits, and that page asks for it by name with the digits the client shows; signed out,
-// it signs in again with its key alone; "My devices" tags it AI and
-// gives the computer an "Allow AI control" switch, off until the person turns it on; a call
+// it signs in again with its key alone; "My devices" tags it AI, and the computer's page
+// has an "Allow AI control" switch, off until the person turns it on. A call
 // before that is refused (ai_off) and after it is answered; the page says the AI client is
 // working; turning the switch off ends it again. What each side decides is tested where it
 // is decided (auth, signal, the server's tests); this area checks only what a person sees and
@@ -140,13 +140,15 @@ export const area = {
     const again = await signIn().done;
     h.check('an approved AI client signs in again with its key alone', again.code === 0 && !again.text.includes('numbers'), again.text.trim());
 
-    // "My devices": the AI client tagged, the computer's switch off.
+    // "My devices" tags the AI client. The computer row opens its page.
     await a.v(`d.show('devices')`);
     await a.until(`[...document.querySelectorAll('.device-row')].some((r) => r.textContent.includes('Claude E2E') && r.textContent.includes(${q('devices.tagAI')}))`, 'the AI client in Controllers');
     h.check('My devices lists the client with the local AI client tag', true);
-    await a.shot('web-devices-ai-off', 1440, 900);
+    await a.clickText('section .device-list.grouped .device-add', computer);
     const sw = `document.querySelector('[data-ai=${JSON.stringify(h.hostId)}]')`;
+    await a.until(`!!${sw}`, 'AI control on the computer page');
     h.check('the computer has an Allow AI control switch, off', await a.eval(`${sw}?.getAttribute('aria-checked') === 'false'`));
+    await a.shot('web-detail-ai-off', 1440, 900);
 
     // This AI client runs on the test computer, and its list of computers says which one that is.
     const mine = await waitFor(async () => {
@@ -167,8 +169,8 @@ export const area = {
     await a.clickText('.dialog button', t('devices.allow'));
     await a.until(`${sw}?.getAttribute('aria-checked') === 'true'`, 'the switch on');
     h.check('the switch turns on once confirmed', true);
-    await a.shot('web-devices-ai-on', 1440, 900);
-    await a.shot('web-devices-ai-on-phone', 390, 844);
+    await a.shot('web-detail-ai-on', 1440, 900);
+    await a.shot('web-detail-ai-on-phone', 390, 844);
     await a.metrics(1440, 900);
     await sleep(500);
     r = await call();
@@ -202,7 +204,7 @@ export const area = {
     await a.shot('web-admin-confirm', 1440, 900);
     await a.clickText('.dialog button', t('devices.allow'));
     await a.until(`${adm}?.getAttribute('aria-checked') === 'true'`, 'administrator rights on');
-    await a.shot('web-devices-admin-on', 1440, 900);
+    await a.shot('web-detail-admin-on', 1440, 900);
     const allowedRun = 'allowed, a run as an administrator runs, or says there are no administrator rights here';
     if (host.os === 'macos') {
       h.skip(allowedRun, 'macOS waits for a password in a system prompt');
@@ -305,7 +307,7 @@ export const area = {
     await a.eval(`document.querySelector('.audit-toggle').click()`);
     await a.until(`${rows}.length > 3`, "the AI activity on the computer's page", 20000);
     h.check("the computer's page lists the AI calls made there", true, await a.eval(`${rows}.length`));
-    h.check("beside the title: AI control allowed, and the way to add an AI client", await a.eval(`(() => { const s = document.querySelector('.audit-ai'); return !!s && s.textContent.includes(${q('audit.allowed')}) && [...s.querySelectorAll('button')].some((b) => b.textContent.includes(${q('devices.addAI')})); })()`));
+    h.check('the AI control card shows the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && document.querySelector('.ai-control .device-add')?.textContent.includes(${q('devices.addAI')})`));
     await a.shot('ai-activity-wide', 1440, 900);
     await a.eval(`document.querySelector('.audit').scrollIntoView()`);
     await a.shot('ai-activity-records', 1440, 900);
@@ -330,7 +332,6 @@ export const area = {
     // Its title, pressed again, closes it.
     await a.eval(`document.querySelector('.audit-toggle').click()`);
     h.check('pressing the title again closes the AI activity', await a.eval(`!!document.querySelector('.audit.closed') && ${rows}.length === 0`));
-    await a.v(`d.show('devices')`);
     // An AI client at work holds the computer: its MCP server stays open.
     const held = mcpOpen(h, home);
     const info = await held.call('computer_info', { computer });
@@ -359,7 +360,7 @@ export const area = {
     h.check('an AI client that closes gives the computer up at once', true);
 
     // Off again: the AI client's session ends and the next call is refused.
-    await a.v(`d.show('devices')`);
+    await a.v(`d.show('detail', ${JSON.stringify(h.hostId)})`);
     await a.until(`${sw}?.getAttribute('aria-checked') === 'true'`, 'the switch shown on');
     // The list may be drawn again under the press (the computer was just given up), which then
     // reaches a switch no longer shown: pressed once more if nothing came of it.

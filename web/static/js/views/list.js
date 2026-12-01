@@ -1,26 +1,24 @@
-// My computers: the account's computers, with their previews and vitals.
+// Home: the account's computers, with their previews and vitals.
 import { $app, h, loading, emptyState } from '../dom.js';
 import { buzz } from '../env.js';
 import { t } from '../i18n.js';
-import { state, setView } from '../state.js';
-import { statusOf, statusLine, staleNote, thumbFor, topbar, heading, updateNote, hereTag } from './common.js';
+import { state, navigate } from '../state.js';
+import { statusOf, statusLine, staleNote, thumbFor, pageHead, updateNote, hereTag } from './common.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { vitalsBars } from './vitals.js';
 
 export function renderList() {
   const online = state.devices.filter((d) => d.online).length;
-  const header = topbar(accountMenu());
-  const title = heading(t('nav.myComputers'), {
-    beside: state.devices.length ? h('div', { class: 'count' }, t('list.count', { online, total: state.devices.length })) : null,
-  });
+  const count = state.devices.length ? h('div', { class: 'home-count' }, t('list.count', { online, total: state.devices.length })) : null;
   const stale = state.socketDown ? staleNote('list.stale') : null;
   const body = !state.devicesLoaded
     ? loading(state.socketDown ? t('list.connecting') : t('list.loading'))
     : state.devices.length
     ? h('div', { class: 'grid' }, state.devices.map(card))
     : emptyState(t('list.emptyText'), { title: t('list.emptyTitle') });
-  $app.replaceChildren(h('div', { class: 'page' }, header, updateNote(), title, stale, body));
+  $app.replaceChildren(h('div', { class: 'page', 'data-page': 'list' },
+    pageHead(accountMenu()), h('h1', { class: 'visually-hidden' }, t('nav.myComputers')), updateNote(), stale, count, body));
 }
 
 // A computer: anywhere on its card opens it (its name is the button, stretched over the card);
@@ -32,7 +30,7 @@ function card(d) {
     h('div', { class: 'card-body' },
       h('div', { class: 'card-head' },
         h('div', { class: 'card-name' },
-          h('button', { class: 'card-open', 'aria-label': t('list.card', { name: d.name, status: statusOf(d).text }), onclick: () => setView('detail', d.id) }, d.name),
+          h('button', { class: 'card-open', 'aria-label': t('list.card', { name: d.name, status: statusOf(d).text }), onclick: () => navigate('detail', d.id) }, d.name),
           hereTag(d)),
         menu.el),
       statusLine(d),
