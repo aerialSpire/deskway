@@ -197,13 +197,14 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
             admin.stop();
         }
     }
+    let previous = install::previous_enrollment(&machine);
     if let Some((old, account)) = workspace {
         account.terminate_and_wait()?;
-        let current = crate::config::Config::previous_in(&machine)
-            .filter(|cfg| cfg.same_account(&old)).unwrap_or(old);
-        install::record_cleanup(&machine, &current)?;
-    } else if let Ok(old) = crate::config::Config::load_from(&machine) {
-        install::record_unused_workspace(&machine, &old)?;
+        // A restart may have refreshed this enrollment, or its saved identity may be gone.
+        let drained = previous.as_ref().map(|cfg| if cfg.same_account(&old) { cfg } else { &old });
+        install::record_cleanup(&machine, drained)?;
+    } else {
+        install::record_unused_workspace(&machine, previous.as_ref())?;
     }
     Ok(())
 }
