@@ -49,9 +49,9 @@ export function offerMessage({ reason, by, same, controller, established, cause,
     case 'unpaired':
       if (!headless) return { action: 'pair' };
       return {
-        action: 'devices',
+        action: 'approveDevice',
         title: t('notAdded.untrustedTitle'),
-        text: t('notAdded.browserApproval', { devices: t('devices.title'), current: t('devices.tagThis'), signOut: t('devices.signOut') }),
+        text: t('notAdded.browserApproval'),
       };
     case 'auth':
       return { action: headless ? 'devices' : 'addAgain', title: t('session.authTitle'), text: t('session.authText') };

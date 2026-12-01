@@ -22,25 +22,35 @@ const (
 	maxPendingPerUser = 5
 )
 
-// sendApprovals gives the account's open pages what waits for their approval.
+// sendApprovals gives the account's browser sockets what waits for their approval.
 func (s *Server) sendApprovals(user string) {
 	list := s.store.Approvals(user, pendingBrowserTTL)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for c := range s.clients {
-		if c.user == user {
-			c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: list})
+		if c.user == user && !c.ai {
+			c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: approvalsFor(list, c.browser)})
 		}
 	}
+}
+
+// approvalsFor keeps the request on the account's other browsers.
+func approvalsFor(list []proto.Approval, browser string) []proto.Approval {
+	for i, a := range list {
+		if a.ID == browser {
+			return append(append([]proto.Approval{}, list[:i]...), list[i+1:]...)
+		}
+	}
+	return list
 }
 
 // sendDeviceLog gives the account's computers its device log, each with its own AI switch, now
 // and after every change.
 func (s *Server) sendDeviceLog(user string) {
-	entries, owned := s.store.DeviceLog(user)
-	raw, _ := json.Marshal(entries)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	entries, owned := s.store.DeviceLog(user)
+	raw, _ := json.Marshal(entries)
 	for id, c := range s.hosts {
 		if sw, ok := owned[id]; ok {
 			c.send(proto.Msg{Type: proto.TypeDeviceLog, Auth: raw, AI: sw})
@@ -88,7 +98,7 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, 16384, &body) {
 		return
 	}
-	found, err := s.store.Approve(user, body.Kind, body.ID, body.Allow, body.Endorse, pendingBrowserTTL)
+	found, err := s.store.Approve(user, browserOf(r), body.Kind, body.ID, body.Allow, body.Endorse, pendingBrowserTTL)
 	if !found {
 		http.Error(w, "no such request", http.StatusNotFound)
 		s.sendApprovals(user)
@@ -106,9 +116,12 @@ func (s *Server) handleApprove(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleBrowserKeyAttach: a browser gives its key, either while it waits for approval (shown to
-// the approving browser with a code made from it) or once signed in, if it was approved before
-// it had one. A key is set once; a new key means a new browser.
+// the approving browser with a code made from it) or once signed in. A different key on
+// a signed-in browser starts a new device approval with its own cookie.
 func (s *Server) handleBrowserKeyAttach(w http.ResponseWriter, r *http.Request) {
+	if !sameOriginJSON(w, r) {
+		return
+	}
 	var k proto.BrowserKey
 	if !decodeBody(w, r, 8192, &k) {
 		return
@@ -117,15 +130,35 @@ func (s *Server) handleBrowserKeyAttach(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	user, _ := s.sessionOf(r)
-	owner, ok := s.store.AttachKey(browserFromCookie(r), user, k, time.Now().Unix())
-	if !ok {
-		http.Error(w, "no such browser", http.StatusNotFound)
+	_, signedIn := s.sessionOf(r)
+	owner, token, err := s.store.AttachKey(browserFromCookie(r), signedIn, browserLabel(r.UserAgent()), clientIP(r), k, time.Now().Unix())
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	if token != "" {
+		clearSession(w, r)
+		s.replyBrowserWaiting(w, r, owner, token, k.Code())
 		return
 	}
 	s.sendApprovals(owner)
 	s.sendDeviceLog(owner)
 	writeJSON(w, map[string]string{"code": k.Code()})
+}
+
+// handleBrowserApprovalRequest asks for a signed endorsement while staying signed in.
+func (s *Server) handleBrowserApprovalRequest(w http.ResponseWriter, r *http.Request) {
+	if !sameOriginJSON(w, r) {
+		return
+	}
+	user := userOf(r)
+	code, err := s.store.RequestBrowserApproval(user, browserOf(r), time.Now().Unix(), pendingBrowserTTL)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	s.sendApprovals(user)
+	writeApprovalCode(w, code)
 }
 
 // handleBrowserKeys lists the account's approved browsers with their keys, newest use first.
@@ -170,6 +203,7 @@ func (s *Server) handleBrowserRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	s.dropBrowsers(map[string]bool{id: true}, profiles)
 	log.Printf("server: %s removed browser %.8s", user, id)
+	s.sendApprovals(user)
 	s.sendDeviceLog(user)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -208,31 +242,6 @@ func (s *Server) handleBrowserRename(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handlePolicy records a browser's signed choice to turn device checks off or on.
-func (s *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
-	user := userOf(r)
-	var body struct {
-		Keys  bool         `json:"keys"`
-		Proof *proto.Proof `json:"proof"`
-	}
-	if !decodeBody(w, r, 16384, &body) {
-		return
-	}
-	if !body.Proof.Valid() {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	e := body.Proof.Entry(proto.OpPolicy)
-	e.Keys = &body.Keys
-	if err := s.store.AppendLog(user, e); err != nil {
-		storeError(w, err)
-		return
-	}
-	log.Printf("server: %s set device checks to %v", user, body.Keys)
-	s.sendDeviceLog(user)
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // handleAISwitch records a browser's signed choice for one computer: whether AI clients may
 // control it, and with administrator rights or not. The computer checks the signature, and
 // that it is newer than the one it has.
@@ -263,10 +272,4 @@ func (s *Server) handleAISwitch(w http.ResponseWriter, r *http.Request) {
 	s.sendDeviceLog(user)
 	s.broadcastDevices()
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// handleGetPolicy reports the latest choice, for display. Computers check the signatures.
-func (s *Server) handleGetPolicy(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, map[string]bool{"keys": s.store.Policy(userOf(r))})
 }

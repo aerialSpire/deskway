@@ -65,12 +65,6 @@ pub fn rename_v1(cred: &str, name: &str, ts: i64) -> String {
     format!("deskway-rename-v1\n{cred}\n{name}\n{ts}")
 }
 
-/// What a trusted device signs (as SHA-256) to turn device checks off (account password only)
-/// or on again.
-pub fn policy_v1(keys: bool, ts: i64) -> String {
-    format!("deskway-policy-v1\n{}\n{ts}", keys as u8)
-}
-
 /// What a device signs (as SHA-256) when it is added at a computer: "trust these devices of mine
 /// as well". `list` holds (credential id, algorithm, key) in any order; the string has them
 /// sorted by id.

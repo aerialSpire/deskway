@@ -6,7 +6,7 @@
 import { store, standalone } from './env.js';
 import { t } from './i18n.js';
 import { api } from './net.js';
-import { b64, b64url, unb64, hexOf, sha256, hmac, policyChallenge, renameChallenge, aiChallenge, vouchChallenge, pairMessage, pairedMessage, connectChallenge, resumeMac, answerMessage } from './auth-messages.js';
+import { b64, b64url, unb64, hexOf, sha256, hmac, renameChallenge, aiChallenge, vouchChallenge, pairMessage, pairedMessage, connectChallenge, resumeMac, answerMessage } from './auth-messages.js';
 
 const enc = new TextEncoder();
 
@@ -61,9 +61,9 @@ export function deviceLabel() {
 // where a 401 is no sign-out.
 export async function reportPasskey(rec) {
   const res = await fetch('/api/login/device', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cred: rec.cred, alg: rec.alg, key: rec.key, name: rec.name || deviceLabel() }) });
-  // The browser cookie can outlive its key. The server keeps the key it already knows.
-  if (!res.ok && res.status !== 404) throw new Error('device key registration failed');
-  return res.ok;
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('device key registration failed');
+  return { waiting: res.status === 202 };
 }
 
 // This device's key is made once, silently. A new key takes the chosen name. Tabs share
@@ -120,8 +120,8 @@ export const pinnedHostKey = (id) => store.get(hostKeyName(id));
 export const pinHostKey = (id, hk) => store.set(hostKeyName(id), hk);
 
 // The auth for a session offer, over the computer's single-use `nonce`: a resume token if the
-// computer gave one, else the device key. A browser with no key sends nothing, and the
-// computer decides (device checks may be off).
+// computer gave one, else the device key. A browser with no key sends an unsigned offer
+// so the computer can tell it that device approval is needed.
 export async function connectAuth({ hostId, session, nonce, sdp, force, resume }) {
   const sdpHash = hexOf(await sha256(sdp));
   if (resume) {
@@ -144,14 +144,6 @@ export async function answerSigned({ hostId, session, offerSdp, answerSdp, hk, s
 }
 
 // ---- the account ----
-
-// Turns device checks off (the account password is enough) or back on. Signed by this device,
-// so the server cannot do it on its own.
-export async function setPolicy(keys) {
-  const proof = await signWith((ts) => policyChallenge(keys, ts));
-  const res = await api('POST', '/api/policy', { keys, proof });
-  if (!res.ok) throw new Error('policy');
-}
 
 // Names one of the account's devices (`id`, its key `device`): this one or another. Signed, so
 // the computers show the name too; a device without a key is named on the website only. False

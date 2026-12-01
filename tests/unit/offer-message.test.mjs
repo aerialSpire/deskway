@@ -14,7 +14,7 @@ const offline = { action: 'reconnect', title: 'session.offlineTitle' };
 const ended = { title: 'session.endedTitle' };
 const restarted = { action: 'reconnect', title: 'session.restartedTitle' };
 
-const needsDevice = { action: 'devices', title: 'notAdded.untrustedTitle', text: 'notAdded.browserApproval' };
+const needsDevice = { action: 'approveDevice', title: 'notAdded.untrustedTitle', text: 'notAdded.browserApproval' };
 const takeover = { ...busy, text: 'force.accountText' };
 const takenData = { ...taken, text: 'session.dataTakenText' };
 

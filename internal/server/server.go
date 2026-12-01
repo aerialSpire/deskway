@@ -227,11 +227,14 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /api/relays/report", s.handleRelayReport)
 	}
 	mux.HandleFunc("POST /api/approvals", s.requireLogin(s.handleApprove))
+	mux.HandleFunc("POST /api/approvals/request", s.requireLogin(s.handleBrowserApprovalRequest))
 	mux.HandleFunc("GET /api/devices", s.requireClient(s.handleBrowserKeys))
 	mux.HandleFunc("DELETE /api/browsers/{id}", s.requireLogin(s.handleBrowserRemove))
 	mux.HandleFunc("PATCH /api/browsers/{id}", s.requireLogin(s.handleBrowserRename))
-	mux.HandleFunc("GET /api/policy", s.requireLogin(s.handleGetPolicy))
-	mux.HandleFunc("POST /api/policy", s.requireLogin(s.handlePolicy))
+	// A page served before device checks became mandatory may still submit this.
+	mux.HandleFunc("POST /api/policy", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusGone)
+	})
 	mux.HandleFunc("PATCH /api/computers/{id}", s.requireLogin(s.handleComputerRename))
 	mux.HandleFunc("DELETE /api/computers/{id}", s.requireLogin(s.handleComputerRemove))
 	mux.HandleFunc("POST /api/computers/{id}/ai", s.requireLogin(s.handleAISwitch))
@@ -303,11 +306,11 @@ func writeJSON(w http.ResponseWriter, v any) {
 // else as a failed save.
 func storeError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errBadName), errors.Is(err, errBadSecret):
+	case errors.Is(err, errBadName), errors.Is(err, errBadSecret), errors.Is(err, errApprovalProof):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, errNameTaken), errors.Is(err, errStale):
 		http.Error(w, err.Error(), http.StatusConflict)
-	case errors.Is(err, errNoUser), errors.Is(err, errNoRelay):
+	case errors.Is(err, errNoUser), errors.Is(err, errNoRelay), errors.Is(err, errNoBrowser):
 		http.Error(w, err.Error(), http.StatusNotFound)
 	case errors.Is(err, errTooMany):
 		http.Error(w, err.Error(), http.StatusTooManyRequests)

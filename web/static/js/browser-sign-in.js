@@ -3,19 +3,22 @@
 export function browserSignIn({ getSession, ensurePasskey, reportPasskey, keyCode }) {
   async function prepare(name) {
     const key = await ensurePasskey(name).catch(() => null);
-    return key && await reportPasskey(key) ? key : null;
+    if (!key) return null;
+    const report = await reportPasskey(key);
+    return report ? { key, waiting: report.waiting } : null;
   }
 
   return {
     async current() {
       const res = await getSession();
-      if (res.ok) await prepare();
-      return res;
+      const reported = res.ok ? await prepare() : null;
+      const waiting = reported?.waiting ? { code: await keyCode(reported.key.key), noKey: false } : null;
+      return { res, waiting };
     },
     async waiting(name, fallback) {
       try {
-        const key = await prepare(name);
-        if (key) return { code: await keyCode(key.key), noKey: false };
+        const reported = await prepare(name);
+        if (reported) return { code: await keyCode(reported.key.key), noKey: false };
       } catch { /* the approver has not received a key to compare */ }
       return { code: fallback, noKey: true };
     },

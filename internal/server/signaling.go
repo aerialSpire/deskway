@@ -110,13 +110,24 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.clients[c] = true
 	s.mu.Unlock()
+	// Removing the browser may have ended this login during the upgrade.
+	if user, browser := s.sessionOf(r); user != c.user || browser != c.browser {
+		s.mu.Lock()
+		delete(s.clients, c)
+		s.mu.Unlock()
+		c.cancel()
+		ws.CloseNow()
+		return
+	}
 	caps := []string{proto.CapTerminals, proto.CapTerminalTakeover}
 	if s.multiRelay {
 		caps = append(caps, proto.CapMultiRelay)
 	}
 	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: caps, Build: s.build})
 	c.send(proto.Msg{Type: proto.TypeDevices, Devices: s.deviceList(c)})
-	c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: s.store.Approvals(c.user, pendingBrowserTTL)})
+	if !c.ai {
+		c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: approvalsFor(s.store.Approvals(c.user, pendingBrowserTTL), c.browser)})
+	}
 	go s.sendICE(ctx, c)
 
 	s.pump(ctx, c, s.fromClient)
@@ -293,11 +304,9 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	}
 }
 
-// aiMay is what an AI client's login may send: only what a session needs, and where it runs
-// (locate). Pairing at a
-// computer is not among it, so an AI client cannot let a key of its own in as a browser, and
-// its offers are always signed with its device key, which the computer knows as an AI client's
-// even with device checks off (docs/architecture.md, "Rules the server enforces").
+// aiMay allows an AI client's login to send session and locate messages. Offers require a
+// signature from its device key, which the computer recognizes as an AI client's key.
+// Pairing is reserved for browsers (docs/architecture.md, "Rules the server enforces").
 func aiMay(m proto.Msg) bool {
 	switch m.Type {
 	case proto.TypeHello, proto.TypeChallenge, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye, proto.TypeAttach, proto.TypeLocate, proto.TypeICE:

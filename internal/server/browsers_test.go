@@ -149,22 +149,101 @@ func TestOtherAccountsCannotActOnRequests(t *testing.T) {
 	want(t, "still waiting", f.status(second, "GET", "/api/login/status", nil), http.StatusAccepted)
 }
 
-func TestPolicyIsLoggedAndReported(t *testing.T) {
+func TestRetiredPolicyRoutes(t *testing.T) {
 	f := newFixture(t)
 	a := f.signedIn("me")
-	get := func() bool {
-		res := f.do(a, "GET", "/api/policy", nil)
-		var v struct{ Keys bool }
-		_ = json.NewDecoder(res.Body).Decode(&v)
-		return v.Keys
-	}
-	if !get() {
-		t.Fatal("checks should be on by default")
-	}
-	want(t, "no proof", f.status(a, "POST", "/api/policy", map[string]any{"keys": false}), http.StatusBadRequest)
-	want(t, "off", f.status(a, "POST", "/api/policy", map[string]any{"keys": false, "proof": map[string]any{"ts": 1, "by": "ZA", "sig": "cw"}}), http.StatusNoContent)
-	if get() {
-		t.Fatal("still on")
+	want(t, "old endpoint removed", f.status(a, "GET", "/api/policy", nil), http.StatusNotFound)
+	want(t, "stale page cannot write a policy", f.status(a, "POST", "/api/policy", map[string]any{"keys": true, "proof": testProof}), http.StatusGone)
+	want(t, "stale signed-out page sees the same retired route", f.status(f.browser(), "POST", "/api/policy", nil), http.StatusGone)
+}
+
+func TestBrowserKeyApprovals(t *testing.T) {
+	for _, lostKey := range []bool{true, false} {
+		name := "signed-in request"
+		if lostKey {
+			name = "a new device after key loss"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			approver := f.mcpApprover("me")
+			browser := f.signedIn("me")
+			oldKey := proto.BrowserKey{Cred: "b2xk", Alg: -7, Key: "b2xkcGs=", Name: "First browser"}
+			want(t, "original key", f.status(browser, "POST", "/api/login/device", oldKey), http.StatusOK)
+			url := mustURL(f.srv.URL)
+			oldBrowser := f.browser()
+			oldBrowser.Jar.SetCookies(url, browser.Jar.Cookies(url))
+			var oldID string
+			for _, cookie := range oldBrowser.Jar.Cookies(url) {
+				if cookie.Name == browserCookie {
+					oldID = hashToken(cookie.Value)
+				}
+			}
+			key := oldKey
+			path, body := "/api/approvals/request", any(map[string]any{})
+			if lostKey {
+				key.Cred, key.Key, key.Name = "bmV3", "bmV3cGs=", "New browser"
+				path, body = "/api/login/device", key
+				withoutSession := f.browser()
+				for _, cookie := range oldBrowser.Jar.Cookies(url) {
+					if cookie.Name == browserCookie {
+						withoutSession.Jar.SetCookies(url, []*http.Cookie{cookie})
+					}
+				}
+				want(t, "key loss needs a signed-in session", f.status(withoutSession, "POST", path, body), http.StatusNotFound)
+			}
+
+			ask := func() proto.Approval {
+				t.Helper()
+				var waiting struct{ Code string }
+				res := f.do(browser, "POST", path, body)
+				want(t, "request", res.StatusCode, http.StatusAccepted)
+				if err := json.NewDecoder(res.Body).Decode(&waiting); err != nil {
+					t.Fatal(err)
+				}
+				list := f.pending()
+				if len(list) != 1 || list[0].Code != key.Code() || waiting.Code != key.Code() {
+					t.Fatalf("unexpected approval: %+v, code %q", list, waiting.Code)
+				}
+				return list[0]
+			}
+			request := ask()
+			answer := map[string]any{"kind": "browser", "id": request.ID, "allow": true}
+			if lostKey {
+				var pendingKey proto.BrowserKey
+				if err := json.Unmarshal(request.Device, &pendingKey); err != nil || pendingKey != key || request.ID == oldID {
+					t.Fatalf("expected a separate device with the new key: %+v (%v)", request, err)
+				}
+				want(t, "session cookie cleared", f.status(browser, "GET", "/api/me", nil), http.StatusUnauthorized)
+				want(t, "new cookie points to the waiting browser", f.status(browser, "GET", "/api/login/status", nil), http.StatusAccepted)
+				want(t, "old browser still signed in", f.status(oldBrowser, "GET", "/api/me", nil), http.StatusOK)
+			} else {
+				want(t, "requester stays signed in", f.status(browser, "GET", "/api/me", nil), http.StatusOK)
+				want(t, "request cannot approve itself", f.status(browser, "POST", "/api/approvals", answer), http.StatusNotFound)
+				if len(approvalsFor(f.pending(), request.ID)) != 0 || ask().ID != request.ID {
+					t.Fatal("the requester should not see its own request or create duplicates")
+				}
+				want(t, "unsigned approval refused", f.status(approver.owner, "POST", "/api/approvals", answer), http.StatusBadRequest)
+			}
+			ts := time.Now().Unix()
+			answer["endorse"] = &proto.Proof{
+				TS: ts, By: approver.signer.key["cred"].(string), Sig: approver.signer.sign(t, key.Endorsement(ts)),
+			}
+			want(t, "signed approval", f.status(approver.owner, "POST", "/api/approvals", answer), http.StatusNoContent)
+			log, _ := f.s.store.DeviceLog(f.id("me"))
+			if len(log) != 3 || log[2].Op != proto.OpAdd || log[2].Cred != key.Cred || log[2].By == "" {
+				t.Fatalf("approval should append just the endorsement: %+v", log)
+			}
+			if lostKey {
+				approved := f.s.store.ApprovedBrowsers(f.id("me"))
+				if len(approved) != 3 || f.s.store.BrowserCred(oldID) != oldKey.Cred {
+					t.Fatalf("the old browser should keep its approved device and key: %+v", approved)
+				}
+				want(t, "new browser collects its own session", f.status(browser, "GET", "/api/login/status", nil), http.StatusNoContent)
+			} else {
+				want(t, "reapproval issues no login", f.status(browser, "GET", "/api/login/status", nil), http.StatusGone)
+			}
+			want(t, "browser is signed in", f.status(browser, "GET", "/api/me", nil), http.StatusOK)
+		})
 	}
 }
 

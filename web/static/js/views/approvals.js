@@ -2,11 +2,11 @@
 // client's request is answered on the Add an AI client page while it is open (ai-client.js), with
 // the same answers (answerDevice).
 //
-// Public surface: showNextApproval(), deviceOf(a), answerDevice(a, dev, allow, alsoOff).
+// Public surface: showNextApproval(), deviceOf(a), answerDevice(a, dev, allow).
 import { $dialogs, h } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
-import { signWith, setPolicy } from '../auth.js';
+import { signWith } from '../auth.js';
 import { keyCode, endorseChallenge } from '../auth-messages.js';
 import { state } from '../state.js';
 import { dialog, gotIt, closeDialogs, dialogOpen } from '../dialogs.js';
@@ -44,9 +44,8 @@ export function showNextApproval() {
 }
 
 // Answers a waiting browser, AI client or computer. A device with a key is approved with this
-// device's signature over it (and, if asked, device checks turned off after); then the person is
-// told it was added.
-export async function answerDevice(a, dev, allow, alsoOff = false) {
+// device's signature over it.
+export async function answerDevice(a, dev, allow) {
   state.approvals = state.approvals.filter((x) => x.id !== a.id);
   if (!allow || !dev) {
     api('POST', '/api/approvals', { kind: a.kind, id: a.id, allow }).catch(() => {});
@@ -56,7 +55,6 @@ export async function answerDevice(a, dev, allow, alsoOff = false) {
     const proof = await signWith((ts) => endorseChallenge(dev, ts));
     const res = await api('POST', '/api/approvals', { kind: 'browser', id: a.id, allow: true, endorse: proof });
     if (!res.ok) throw new Error('approve');
-    if (alsoOff) await setPolicy(false);
     dialog(t('approve.addedTitle'), t(dev.role === 'ai' ? 'approve.aiAddedText' : 'approve.addedText', { name: dev.name }), [{ label: t('common.ok') }]);
   } catch (e) {
     if (!signedOut(e)) gotIt(t('approve.failedTitle'), t('approve.failedText'));
@@ -66,7 +64,7 @@ export async function answerDevice(a, dev, allow, alsoOff = false) {
 // A new phone or computer asking to join, or an AI client's deskway. The digits come from its key
 // (and an AI client's role), computed here, so they match only if this is really the device the
 // person is holding. An AI client is said to be one: it reaches only the computers the person
-// allows AI on, and turning device checks off is not offered with it.
+// allows AI on.
 async function showDeviceRequest(a, deny) {
   const dev = deviceOf(a);
   if (!dev) {
@@ -80,13 +78,11 @@ async function showDeviceRequest(a, deny) {
   const ai = dev.role === 'ai';
   const code = await keyCode(dev.key, dev.role);
   if (!state.approvals.some((x) => x.id === a.id) || dialogOpen()) return;
-  const off = h('input', { type: 'checkbox' });
   dialog(t(ai ? 'approve.aiTitle' : 'approve.deviceTitle', { name: dev.name }), h('div', {},
     h('p', {}, t(ai ? 'approve.aiFrom' : 'approve.deviceFrom', { ip: a.ip })),
     codeBox(code),
-    h('p', {}, t(ai ? 'approve.aiWarn' : 'approve.deviceWarn')),
-    ai ? null : h('label', { class: 'check' }, off, t('approve.alsoOff'))), [
+    h('p', {}, t(ai ? 'approve.aiWarn' : 'approve.deviceWarn'))), [
     { label: t('common.deny'), run: deny },
-    { label: t('common.approve'), primary: true, run: () => answerDevice(a, dev, true, off.checked) },
+    { label: t('common.approve'), primary: true, run: () => answerDevice(a, dev, true) },
   ]).dataset.approval = a.id;
 }

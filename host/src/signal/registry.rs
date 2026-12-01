@@ -60,7 +60,7 @@ pub struct Entry<T> {
     pub name: String,
     /// The controller's account, as the server gave it.
     pub user: String,
-    /// The device in control (its credential id; empty with device checks off).
+    /// The device in control (its credential id).
     pub controller: String,
     /// Unix seconds: when it was admitted.
     pub since: u64,
@@ -76,7 +76,7 @@ struct Current<T> {
 impl<T> Current<T> {
     fn holder(&self) -> Holder {
         let e = &self.entry;
-        Holder { session: e.id.clone(), cred: Some(e.controller.clone()).filter(|c| !c.is_empty()), name: e.name.clone(), user: e.user.clone(), established: self.established, since: Some(e.since) }
+        Holder { session: e.id.clone(), cred: Some(e.controller.clone()), name: e.name.clone(), user: e.user.clone(), established: self.established, since: Some(e.since) }
     }
 }
 
@@ -113,11 +113,11 @@ impl<T> Registry<T> {
         Registry { current: None, rejoin: true }
     }
 
-    /// Admission of an offer from the device `cred` (empty: no device, never the same one).
+    /// Admission of an offer from the device `cred`.
     pub fn admit(&self, cred: &str, force: bool) -> Admit {
         match &self.current {
             None => Admit::Free,
-            Some(c) if (!c.established || self.rejoin) && !cred.is_empty() && c.entry.controller == cred => Admit::Replace,
+            Some(c) if (!c.established || self.rejoin) && c.entry.controller == cred => Admit::Replace,
             Some(_) if force => Admit::TakeOver,
             Some(c) => Admit::Busy { holder: c.holder() },
         }
@@ -169,7 +169,7 @@ impl<T> Registry<T> {
     /// The device (credential id) in control, if a session is established with one.
     pub fn controlling_device(&self) -> Option<&str> {
         match &self.current {
-            Some(Current { entry: c, established: true }) if !c.controller.is_empty() => Some(c.controller.as_str()),
+            Some(Current { entry: c, established: true }) => Some(c.controller.as_str()),
             _ => None,
         }
     }
@@ -256,11 +256,6 @@ mod tests {
         assert!(holder.established);
         assert_eq!(r.admit("A", true), Admit::TakeOver);
         assert!(matches!(r.admit("B", false), Admit::Busy { .. }));
-        // Without a device (checks off) nobody is "the same device".
-        let mut r: Registry<u32> = Registry::default();
-        r.start(entry("s1", ""));
-        assert!(matches!(r.admit("", false), Admit::Busy { .. }), "an empty credential is never the same device");
-        assert_eq!(r.admit("", true), Admit::TakeOver);
     }
 
     #[test]
@@ -284,8 +279,6 @@ mod tests {
         assert!(r.holder().unwrap().established);
         assert_eq!(r.controller(), Some("A-name".into()));
         assert_eq!(r.controlling_device(), Some("A"));
-        r.start(entry("s2", ""));
-        assert_eq!(r.holder().unwrap().cred, None, "no device: no credential on the wire");
     }
 
     #[test]

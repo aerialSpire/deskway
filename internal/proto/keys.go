@@ -17,7 +17,6 @@ import (
 const (
 	OpAdd    = "add"
 	OpRemove = "remove"
-	OpPolicy = "policy"
 	OpRename = "rename"
 )
 
@@ -74,6 +73,14 @@ func (k BrowserKey) AIEndorsement(ts int64) string {
 	return fmt.Sprintf("deskway-endorse-v2\n%s\n%d\n%s\n%s\n%s\n%d", k.Cred, k.Alg, k.Key, k.Name, RoleAI, ts)
 }
 
+// Endorsement is what a browser signs to add this device.
+func (k BrowserKey) Endorsement(ts int64) string {
+	if k.Role == RoleAI {
+		return k.AIEndorsement(ts)
+	}
+	return fmt.Sprintf("deskway-endorse-v1\n%s\n%d\n%s\n%s\n%d", k.Cred, k.Alg, k.Key, k.Name, ts)
+}
+
 // Verify checks sig on message as browsers and deskway sign: ECDSA P-256 with SHA-256 over the
 // SHA-256 of the message, r||s, base64url.
 func (k BrowserKey) Verify(message, sig string) bool {
@@ -109,7 +116,7 @@ func (k BrowserKey) AddEntry(p Proof) LogEntry {
 // LogEntry is one signed change to an account's device list. Computers replay the log and
 // accept an entry only if a device they already trust signed it.
 type LogEntry struct {
-	Op   string `json:"op"` // OpAdd, OpRemove, OpPolicy or OpRename
+	Op   string `json:"op"` // OpAdd, OpRemove or OpRename
 	Cred string `json:"cred"`
 	Alg  int64  `json:"alg,omitempty"`
 	Key  string `json:"key,omitempty"`
@@ -119,9 +126,6 @@ type LogEntry struct {
 	AD   string `json:"ad,omitempty"`
 	CD   string `json:"cd,omitempty"`
 	Sig  string `json:"sig,omitempty"`
-	// Keys, for OpPolicy: whether computers require a device signature (default) or accept
-	// the account password alone.
-	Keys *bool `json:"keys,omitempty"`
 	// Role, for OpAdd: RoleAI for an AI client, signed as deskway-endorse-v2.
 	Role string `json:"role,omitempty"`
 }

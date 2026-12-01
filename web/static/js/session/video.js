@@ -201,7 +201,7 @@ export class Video {
   }
 
   // Sharp / Smooth in the toolbar: switches this browser's picture at once (the host hears a new
-  // view), and is remembered like the setting on My devices.
+  // view), and saves the same setting as the Picture menu in Preferences.
   pictureButton() {
     const label = () => {
       const now = picture();

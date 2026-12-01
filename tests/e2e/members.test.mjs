@@ -5,7 +5,7 @@ import { openSetup, submitSetup, pickLang, t, q, fixed, lit, words } from './har
 // The admin's menu under its name, opened; true if it lists `label`.
 const menuHas = async (p, label) => {
   await p.eval(`document.querySelector('.name-btn').click()`);
-  const has = await p.eval(`[...document.querySelectorAll('.menu-item')].some((e) => e.textContent === ${JSON.stringify(label)})`);
+  const has = await p.eval(`[...document.querySelectorAll('.menu-item')].some((e) => e.textContent === ${lit(label)})`);
   await p.eval(`document.querySelector('.name-btn').click()`);
   return has;
 };
@@ -17,6 +17,7 @@ export const area = {
     const a = h.a;
     const member = `e2e-${Date.now().toString(36)}`;
     const display = '小成员';
+    const memberRow = `document.querySelector(${lit(`[data-member="${member}"]`)})`;
 
     // ---- the admin creates a member ----
     await a.v(`d.show('list')`);
@@ -28,7 +29,7 @@ export const area = {
     await a.shot('members', 1440, 900);
     await a.clickText('.page button', t('members.create'), { exact: true });
     await a.until(`document.querySelector('.dialog h2')?.textContent === ${q('members.createTitle')}`, 'create dialog');
-    await a.eval(`(() => { const [n, d] = document.querySelectorAll('.dialog input'); n.value = ${JSON.stringify(member)}; d.value = ${lit(display)}; document.querySelector('.dialog button[type="submit"]').click(); })()`);
+    await a.eval(`(() => { const [n, d] = document.querySelectorAll('.dialog input'); n.value = ${lit(member)}; d.value = ${lit(display)}; document.querySelector('.dialog button[type="submit"]').click(); })()`);
     await a.until(`document.querySelector('.dialog h2')?.textContent === ${q('members.createdTitle')}`, 'created: invitation dialog');
     // The one "Copy", with this device's clipboard watched instead of written.
     await a.eval(`(() => { window.__copied = []; navigator.clipboard.writeText = async (t) => { window.__copied.push(t); }; })()`);
@@ -38,13 +39,13 @@ export const area = {
     const link = copied.match(/https?:\/\/\S+/)?.[0];
     h.check('the message includes the invitation and account name', Boolean(link?.includes('/setup#c=') && copied === t('members.message', { link, name: member })));
     await a.clickText('.dialog button', t('common.gotIt'));
-    await a.until(`!!document.querySelector('[data-member="${member}"]')`, 'the member is listed');
-    h.check('the member is listed with its display name and no computers', await a.eval(`document.querySelector('[data-member="${member}"]').textContent.includes(${lit(display)}) && document.querySelector('[data-member="${member}"]').textContent.includes(${q('members.computers', { n: 0 })})`));
+    await a.until(`!!${memberRow}`, 'the member is listed');
+    h.check('the member is listed with its display name and no computers', await a.eval(`${memberRow}.textContent.includes(${lit(display)}) && ${memberRow}.textContent.includes(${q('members.computers', { n: 0 })})`));
 
     // ---- the member signs in on a device of its own ----
     const m = await h.contextPage();
     await openSetup(m, link);
-    h.check('the setup page shows the account and removes the code from the address', await m.eval(`!location.hash && document.querySelector('input[autocomplete=username]').value === ${JSON.stringify(member)}`));
+    h.check('the setup page shows the account and removes the code from the address', await m.eval(`!location.hash && document.querySelector('input[autocomplete=username]').value === ${lit(member)}`));
     await m.shot('account-setup', 390, 844);
     const password = 'member own password';
     const again = 'not the same';
@@ -76,8 +77,8 @@ export const area = {
       const empty = document.querySelector('.page > .empty');
       const title = empty.querySelector('h2').getBoundingClientRect();
       const text = empty.querySelector('p').getBoundingClientRect();
-      const controls = empty.previousElementSibling.getBoundingClientRect();
       const page = empty.parentElement;
+      const controls = page.querySelector('.page-head').getBoundingClientRect();
       const bottom = page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom);
       return !document.querySelector('.card') && empty.querySelector('p').textContent === ${q('list.emptyText')}
         && Math.abs(text.left + text.width / 2 - innerWidth / 2) < 1
@@ -89,13 +90,13 @@ export const area = {
 
     // ---- the admin removes the member: its page is signed out ----
     await a.v(`d.show('members')`);
-    await a.until(`!!document.querySelector('[data-member="${member}"] .more')`, 'the member\'s ⋯');
-    await a.eval(`document.querySelector('[data-member="${member}"] .more').click()`);
+    await a.until(`!!${memberRow}?.querySelector('.more')`, 'the member\'s ⋯');
+    await a.eval(`${memberRow}.querySelector('.more').click()`);
     await a.clickText('.menu-item', t('members.remove'), { exact: true });
-    await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${JSON.stringify(fixed('members.removeTitle'))})`, 'remove confirmation');
+    await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('members.removeTitle'))})`, 'remove confirmation');
     h.check('the confirmation says what goes', await a.eval(`document.querySelector('.dialog p').textContent === ${q('members.removeText', { n: 0 })}`));
     await a.clickText('.dialog button', t('common.remove'), { exact: true });
-    await a.until(`!document.querySelector('[data-member="${member}"]')`, 'the member is gone from the list');
+    await a.until(`!${memberRow}`, 'the member is gone from the list');
     await m.until(`!!document.querySelector('form.login')`, 'the member\'s page is signed out', 20000);
     h.check('removing a member signs its page out', true);
     await h.dropContext(m);

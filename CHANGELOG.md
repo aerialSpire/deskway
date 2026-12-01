@@ -32,6 +32,10 @@ Notable changes to Deskway are recorded here. The format follows
 
 ### Changed
 
+- Device checks are always on. A browser that could reach computers only while checks were off asks for approval once.
+  On upgrade, the server removes old device-check policy entries from every account's device log.
+  Update Deskway Host on each computer. An older Host keeps a session opened without device checks until that session ends.
+- A browser that loses its device key signs in as a new device. The previous device can be removed in My devices.
 - Browser terminals on Linux, macOS and Windows keep running after disconnect, with recent output available on return.
 - Locking a macOS or Windows computer ends browser access to Terminal and Files. Kept terminals continue running, and interrupted transfers can resume after unlock.
 - Computers measure relay latency so the server can offer them the nearest responding relay for their sessions.
@@ -39,8 +43,8 @@ Notable changes to Deskway are recorded here. The format follows
 - Server upgrades keep the previous host protocol working, show which computers need updates, and include an `upgrade-check` command.
 - Deskway Host and the web client now share a D mark formed by a screen and a circle.
 - Signing out of Deskway Host keeps the computer on the account. Signing in again with the same
-  account brings it back approved, with its trusted devices and AI setting; only removing it on
-  **My devices** takes it off.
+  account brings it back approved, with its trusted devices and AI setting. To take it off the
+  account, open its page and choose **Remove from account** from the computer's menu.
 
 ### Fixed
 
@@ -68,5 +72,5 @@ Notable changes to Deskway are recorded here. The format follows
   example a router dropping the mapping), instead of staying offline until it is signed in again.
 - A computer waiting for approval shows a six-digit code, and the approval shows the same code, so
   a computer signed in by someone else under the same name can be told apart.
-- **My devices** says why a computer did not take the AI setting (it does not trust the device
-  that signed it yet), and the computer takes it by itself once it does.
+- The computer's **AI control** section says when the computer has yet to trust the device
+  that signed the setting. The computer applies the setting once it trusts that device.
