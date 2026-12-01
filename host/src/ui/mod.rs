@@ -25,6 +25,8 @@ use wry::{WebContext, WebView, WebViewBuilder};
 
 use crate::discovery::{Browse, Change};
 use crate::i18n::{self, t};
+use crate::icon::TrayBadge;
+use crate::local_server::{Phase, State as LocalState};
 use crate::platform::ui as native;
 use crate::settings::PanelRequest;
 use crate::signal::Status;
@@ -247,6 +249,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
         "name": crate::shown_name(&s.name), "auto_lock": s.auto_lock,
         "remote_access": status.map(|s| s.remote_access),
         "online": s.online, "waiting": s.waiting, "approval_code": s.approval_code, "controller": s.controller, "paired": s.paired,
+        "latency": s.rtt.map(|ms| json!({ "ms": ms, "text": latency_text(ms) })), "version": env!("CARGO_PKG_VERSION"),
         "ai_client": s.ai_client, "ai_state": s.ai_state,
         "terminal_count": s.terminals.as_ref().map(Vec::len),
         "pair_qr": s.pair_url.as_deref().map(qr_svg), "devices": s.devices, "max_devices": crate::auth::MAX_CONTROLLERS,
@@ -258,6 +261,10 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
         state.extend(extras);
     }
     state
+}
+
+fn latency_text(ms: u64) -> String {
+    if ms == 0 { "<1 ms".into() } else { format!("{ms} ms") }
 }
 
 fn root_problem(error: Option<&str>) -> Option<String> {
@@ -539,7 +546,66 @@ fn follow_language(app: &mut App, panel: &Panel, terminal: Option<&TerminalWindo
     }
 }
 
-fn tray_icon(badge: Option<bool>) -> Result<Icon> {
+const TRAY_NAME: &str = "Deskway";
+const TRAY_ATTENTION_DELAY: Duration = Duration::from_secs(5);
+
+#[derive(Default)]
+struct TrayAttention {
+    server: Option<Instant>,
+    local: Option<Instant>,
+}
+
+impl TrayAttention {
+    /// Returns the badge and the next wake-up needed to change it.
+    fn update(&mut self, now: Instant, controlled: bool, server_unreachable: bool, local_failed: bool) -> (Option<TrayBadge>, Option<Instant>) {
+        for (deadline, active) in [(&mut self.server, server_unreachable), (&mut self.local, local_failed)] {
+            if active {
+                deadline.get_or_insert(now + TRAY_ATTENTION_DELAY);
+            } else {
+                *deadline = None;
+            }
+        }
+        if controlled {
+            return (Some(TrayBadge::Controlled), None);
+        }
+        match self.server.into_iter().chain(self.local).min() {
+            Some(deadline) if deadline <= now => (Some(TrayBadge::Attention), None),
+            deadline => (None, deadline),
+        }
+    }
+}
+
+fn tray_text(status: Option<&Status>, local: Option<&LocalState>, server_unreachable: bool) -> String {
+    if let Some(name) = status.and_then(|s| s.controller.as_ref()) {
+        return i18n::tf("status.controlled", &[("name", name.clone())]);
+    }
+    if let Some(name) = status.and_then(|s| s.ai_client.as_ref()) {
+        return i18n::tf("panel.ai_using", &[("name", name.clone())]);
+    }
+    let local_key = match local.map(|s| s.phase) {
+        Some(Phase::Failed) => Some("local.failed"),
+        _ if server_unreachable => Some("status.no_server"),
+        Some(Phase::Starting) => Some("local.starting"),
+        Some(Phase::Setup) => Some("local.setup"),
+        Some(Phase::Running) => Some("local.running"),
+        Some(Phase::Off) if local.is_some_and(|s| s.own) => Some("local.stopped"),
+        _ => None,
+    };
+    if let Some(key) = local_key {
+        return t(key);
+    }
+    match status {
+        Some(s) if s.online => {
+            let online = t("status.online");
+            if let Some(ms) = s.rtt { format!("{online} · {}", latency_text(ms)) } else { online }
+        }
+        Some(s) if s.waiting => i18n::tf("status.waiting", &[("code", s.approval_code.clone().unwrap_or_default())]),
+        Some(_) => t("status.connecting"),
+        None => t("login.title"),
+    }
+}
+
+fn tray_icon(badge: Option<TrayBadge>) -> Result<Icon> {
     let size = native::tray_size();
     let pixels = crate::icon::rgba_with_badge(size, native::TRAY_TEMPLATE, badge);
     Ok(Icon::from_rgba(pixels, size, size)?)
@@ -564,14 +630,14 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     menu.append(&MenuItem::new(format!("v{}", env!("CARGO_PKG_VERSION")), false, None))?;
     menu.append(&PredefinedMenuItem::separator())?;
     #[cfg(target_os = "macos")]
-    let tray_status = MenuItem::new(crate::product::NAME, false, None);
+    let tray_status = MenuItem::new(TRAY_NAME, false, None);
     #[cfg(target_os = "macos")]
     menu.append(&tray_status)?;
     menu.append(&open_item)?;
     menu.append(&quit_item)?;
     let tray = TrayIconBuilder::new()
         .with_icon(tray_icon(None)?)
-        .with_tooltip(crate::product::NAME)
+        .with_tooltip(TRAY_NAME)
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
         .with_icon_as_template(native::TRAY_TEMPLATE)
@@ -598,7 +664,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     let mut terminal: Option<TerminalWindow> = None;
     let mut terminal_generation = 0;
     let mut tray_badge = None;
-    let mut tray_tooltip = String::new();
+    let mut tray_state = String::new();
+    let mut attention = TrayAttention::default();
 
     event_loop.run(move |event, target, flow| {
         #[cfg(target_os = "macos")]
@@ -609,7 +676,6 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         if panel.close_at.is_some_and(|deadline| Instant::now() >= deadline) {
             panel.release();
         }
-        *flow = panel.close_at.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         let event = match event {
             Event::UserEvent(UiEvent::PanelIpc(generation, text)) => {
                 if panel.page.is_none() || generation != panel.generation { return; }
@@ -831,7 +897,13 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
             _ => {}
         }
-        let badge = app.backend.local().state.as_ref().and_then(crate::local_server::State::badge);
+        let status = app.status.as_ref();
+        let local = app.backend.local().state.as_ref();
+        let local_stopped = local.is_some_and(|s| s.own && s.phase == Phase::Off);
+        let server_unreachable = !local_stopped && status.is_some_and(|s| !s.online && !s.waiting && s.problem.is_some());
+        let controlled = status.is_some_and(|s| s.controller.is_some() || s.ai_client.is_some());
+        let now = Instant::now();
+        let (badge, tray_wake) = attention.update(now, controlled, server_unreachable, local.is_some_and(|s| s.phase == Phase::Failed));
         if badge != tray_badge {
             if let Ok(icon) = tray_icon(badge) {
                 #[cfg(windows)]
@@ -841,26 +913,17 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
             tray_badge = badge;
         }
-        let local = app.backend.local().state.as_ref();
-        let tooltip_key = match badge {
-            Some(true) => Some("local.running"),
-            Some(false) => Some("local.failed"),
-            None if local.is_some_and(|s| s.own && !s.enabled) => Some("local.stopped"),
-            None if app.status.as_ref().is_some_and(|s| s.online) => Some("status.online"),
-            None => None,
-        };
-        let tooltip = tooltip_key.map_or_else(|| crate::product::NAME.to_owned(), |key| {
-            format!("{} · {}", crate::product::NAME, t(key))
-        });
-        if tooltip != tray_tooltip {
-            let _ = tray.set_tooltip(Some(tooltip.clone()));
+        let state = tray_text(status, local, server_unreachable);
+        if state != tray_state {
+            let _ = tray.set_tooltip(Some(format!("{TRAY_NAME} · {state}")));
             #[cfg(target_os = "macos")]
-            tray_status.set_text(tooltip_key.map_or_else(|| crate::product::NAME.to_owned(), t));
-            tray_tooltip = tooltip;
+            tray_status.set_text(&state);
+            tray_state = state;
         }
         if *flow != ControlFlow::Exit {
             panel.sync_discovery(&proxy);
-            *flow = panel.close_at.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
+            let next = panel.close_at.into_iter().chain(tray_wake).min();
+            *flow = next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         }
     })
 }
@@ -892,6 +955,28 @@ pub fn indicator_test() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_attention_waits_for_each_failure_and_control_is_immediate() {
+        use TrayBadge::{Attention, Controlled};
+        let now = Instant::now();
+        let at = |secs| now + Duration::from_secs(secs);
+        let mut tray = TrayAttention::default();
+        for (secs, controlled, server, local, badge, wake) in [
+            (0, false, false, false, None, None),
+            (1, false, true, false, None, Some(6)),
+            (3, true, true, false, Some(Controlled), None),
+            (4, false, false, false, None, None),
+            (5, false, true, false, None, Some(10)),
+            (9, false, true, true, None, Some(10)),
+            (10, false, true, true, Some(Attention), None),
+            (11, false, false, true, None, Some(14)),
+            (14, false, false, true, Some(Attention), None),
+            (15, false, false, false, None, None),
+        ] {
+            assert_eq!(tray.update(at(secs), controlled, server, local), (badge, wake.map(at)), "at {secs}s");
+        }
+    }
 
     #[test]
     fn local_server_updates_keep_one_pending_snapshot_sorted_and_capped() {
@@ -939,14 +1024,17 @@ mod tests {
     #[test]
     fn the_panel_state_is_the_status_with_the_backend_facts() {
         let account = Some(crate::config::Account { user: "me".into(), display: "Alex".into() });
-        let s = Status { online: true, name: "Desk".into(), server: "https://s.example".into(), account, paired: 2, pair_url: Some("https://s.example/#pair=H1.ABCD".into()), prevent_sleep: true, ..Status::default() };
+        let s = Status { online: true, rtt: Some(0), name: "Desk".into(), server: "https://s.example".into(), account, paired: 2, pair_url: Some("https://s.example/#pair=H1.ABCD".into()), prevent_sleep: true, ..Status::default() };
         let state = panel_state(Some(&s), json!({ "enrolled": true, "autostart": false }));
         assert_eq!((state["account"]["user"].as_str(), state["account"]["display"].as_str(), state["server"].as_str()), (Some("me"), Some("Alex"), Some("https://s.example")), "the account and its server, for the footer");
         assert_eq!((state["name"].as_str(), state["online"].as_bool(), state["paired"].as_u64(), state["enrolled"].as_bool()), (Some("Desk"), Some(true), Some(2), Some(true)));
+        assert_eq!(state["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(state["latency"], json!({ "ms": 0, "text": "<1 ms" }));
         assert!(state["pair_qr"].as_str().is_some_and(|svg| svg.starts_with("<svg")), "the pairing link becomes its QR code");
         assert_eq!((state["max_devices"].as_u64(), state["autostart"].as_bool(), state["prevent_sleep"].as_bool()), (Some(crate::auth::MAX_CONTROLLERS as u64), Some(false), Some(true)));
         // Before any status: nothing is claimed, and the backend's facts still show.
         let none = panel_state(None, json!({ "enrolled": false }));
+        assert!(none["latency"].is_null());
         assert_eq!((none["online"].as_bool(), none["controller"].is_null(), none["pair_qr"].is_null(), none["enrolled"].as_bool()), (Some(false), true, true, Some(false)));
     }
 

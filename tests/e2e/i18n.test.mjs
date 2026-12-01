@@ -214,7 +214,13 @@ export const area = {
       const subpages = [['account', 'account.title'], ['members', 'members.title'], ['aiclient', 'aiclient.title'], ['mcp-approval', 'mcp.title']];
       if (!await L.v(`d.me().local_mode`)) subpages.push(['relays', 'relays.title']);
       for (const [view, key] of subpages) {
-        await L.v(`d.show(${JSON.stringify(view)})`);
+        if (view === 'aiclient') {
+          await L.v(`d.show('devices')`);
+          await L.until(`!!document.querySelector('.device-add')`, `${lang}: Add an AI client`);
+          await L.eval(`document.querySelector('.device-add').click()`);
+        } else {
+          await L.v(`d.show(${JSON.stringify(view)})`);
+        }
         await L.until(`document.querySelector('.heading .title-text')?.textContent === ${JSON.stringify(tr(lang, key))}`, `${lang}: ${view}`);
         await checkSwitcher(L, lang, view);
       }

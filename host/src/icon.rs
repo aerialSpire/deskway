@@ -2,8 +2,8 @@
 // Plain Rust with no dependencies, so build.rs can include it too.
 
 const ACCENT: [u8; 3] = [0x25, 0x63, 0xEB]; // design.css --accent
-const BADGE_RUNNING: [u8; 3] = [0x22, 0xA0, 0x60]; // --ok is too dark on a dark taskbar.
-const BADGE_FAILED: [u8; 3] = [0xD9, 0x8A, 0x1C];
+const BADGE_CONTROLLED: [u8; 3] = [0x3B, 0x82, 0xF6]; // Lighter than --accent for a dark taskbar.
+const BADGE_ATTENTION: [u8; 3] = [0xD9, 0x8A, 0x1C];
 const WHITE: [f32; 3] = [255.0; 3];
 const APP_SCALE: f32 = 1.12;
 const RADIUS: f32 = 0.225;
@@ -110,10 +110,17 @@ pub fn rgba(size: u32, template: bool) -> Vec<u8> {
     rgba_with_badge(size, template, None)
 }
 
-/// The running (true) or failed (false) service badge, in the same samples as the mark.
-pub fn rgba_with_badge(size: u32, template: bool, badge: Option<bool>) -> Vec<u8> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // The build script and iconset example draw only the unbadged mark.
+pub enum TrayBadge {
+    Controlled,
+    Attention,
+}
+
+/// Draws the tray badge in the same samples as the mark.
+pub fn rgba_with_badge(size: u32, template: bool, badge: Option<TrayBadge>) -> Vec<u8> {
     draw(size, |x, y| {
-        if let Some(running) = badge {
+        if let Some(badge) = badge {
             const CENTRE: f32 = 0.79;
             const DOT: f32 = 0.21;
             const CUTOUT: f32 = 0.30;
@@ -121,10 +128,11 @@ pub fn rgba_with_badge(size: u32, template: bool, badge: Option<bool>) -> Vec<u8
             let distance = (x - CENTRE).powi(2) + (y - CENTRE).powi(2);
             if distance <= CUTOUT.powi(2) {
                 let dot = distance <= DOT.powi(2);
+                let controlled = badge == TrayBadge::Controlled;
                 if template {
-                    return (dot && (running || distance >= RING_HOLE.powi(2))).then_some((WHITE, 1.0));
+                    return (dot && (controlled || distance >= RING_HOLE.powi(2))).then_some((WHITE, 1.0));
                 }
-                let rgb = if running { BADGE_RUNNING } else { BADGE_FAILED };
+                let rgb = if controlled { BADGE_CONTROLLED } else { BADGE_ATTENTION };
                 return dot.then_some((rgb.map(f32::from), 1.0));
             }
         }
@@ -202,20 +210,20 @@ mod tests {
     }
 
     #[test]
-    fn tray_badges_cut_out_the_mark_and_show_the_service_state() {
+    fn tray_badges_cut_out_the_mark_and_show_control_or_attention() {
         for size in [16, 20, 24, 32] {
             let pixel = |pixels: &[u8], x: f32, y: f32| -> [u8; 4] {
                 let offset = ((y * size as f32) as usize * size as usize + (x * size as f32) as usize) * 4;
                 pixels[offset..offset + 4].try_into().unwrap()
             };
-            for (template, running, centre, edge) in [
-                (false, true, [0x22, 0xA0, 0x60, 255], [0x22, 0xA0, 0x60, 255]),
-                (false, false, [0xD9, 0x8A, 0x1C, 255], [0xD9, 0x8A, 0x1C, 255]),
-                (true, true, [255; 4], [255; 4]),
-                (true, false, [0; 4], [255; 4]),
+            for (template, badge, centre, edge) in [
+                (false, TrayBadge::Controlled, [0x3B, 0x82, 0xF6, 255], [0x3B, 0x82, 0xF6, 255]),
+                (false, TrayBadge::Attention, [0xD9, 0x8A, 0x1C, 255], [0xD9, 0x8A, 0x1C, 255]),
+                (true, TrayBadge::Controlled, [255; 4], [255; 4]),
+                (true, TrayBadge::Attention, [0; 4], [255; 4]),
             ] {
                 let unbadged = rgba(size, template);
-                let badged = rgba_with_badge(size, template, Some(running));
+                let badged = rgba_with_badge(size, template, Some(badge));
                 assert_eq!(pixel(&badged, 0.79, 0.79), centre);
                 assert_eq!(pixel(&badged, 0.64, 0.74), edge);
                 assert_eq!(pixel(&badged, 0.54, 0.79), [0; 4]);

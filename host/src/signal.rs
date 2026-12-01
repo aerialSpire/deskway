@@ -53,6 +53,9 @@ use seats::{Seat, Seats};
 #[serde(default)]
 pub struct Status {
     pub online: bool,
+    /// The latest signaling round trip in milliseconds, for this connection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtt: Option<u64>,
     /// Whether this computer accepts remote connections.
     pub remote_access: bool,
     /// Signed in, but an approved browser has not let this computer in yet.
@@ -295,6 +298,7 @@ struct Host {
     /// The session's browser asks to switch the shared clipboard.
     share_tx: Wake<bool>,
     online: bool,
+    rtt: Option<u64>,
     waiting: bool,
     /// Why the last attempt to reach the server failed, in words for the panel.
     problem: Option<String>,
@@ -404,6 +408,7 @@ impl Host {
         self.update_facts(&cfg.name);
         (self.notify)(Status {
             online: self.online,
+            rtt: self.rtt,
             remote_access: self.remote_access,
             waiting: self.waiting,
             approval_code: self.waiting.then(|| wire::challenge::computer_code(&self.cfg.id)),
@@ -1316,7 +1321,13 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
                     WsMessage::Text(t) => {
                         sample_requested |= q.on_message(host, t.as_str()) && !sampling_here;
                     }
-                    WsMessage::Pong(payload) => alive.pong(&payload, now),
+                    WsMessage::Pong(payload) => {
+                        alive.pong(&payload, now);
+                        if host.rtt != alive.rtt() {
+                            host.rtt = alive.rtt();
+                            host.report();
+                        }
+                    }
                     _ => {}
                 }
                 true
@@ -1425,6 +1436,7 @@ impl Host {
             cfg,
             share_tx,
             online: false,
+            rtt: None,
             waiting: false,
             problem: None,
             quit: false,
@@ -1508,8 +1520,10 @@ pub fn run(p: Params, control: Controls) {
                 delay = Duration::from_secs(1);
                 if let Err(e) = serve(&mut ws, &mut host, &q) {
                     eprintln!("connection lost: {e}");
+                    host.problem = Some(describe(&e));
                 }
                 host.online = false;
+                host.rtt = None;
                 host.report();
                 // Thumbnails resume only if the server asks again after reconnecting.
                 if let Some(desk) = &host.desktop {
@@ -1811,6 +1825,7 @@ mod tests {
             assert_eq!(app.as_deref(), Some(env!("CARGO_PKG_VERSION")));
             assert_eq!(machine.is_some(), cap);
 
+            let shown = test.shown.clone();
             let (mut server, control, done) = test.serve();
             let mut request = json!({ "type": "thumbs", "on": true });
             if let Some(flag) = flag {
@@ -1821,7 +1836,8 @@ mod tests {
                 let report = read_signal(&mut server);
                 assert_eq!(report["type"], "vitals");
                 assert!(report["cpu"].is_number() && report["memory"].is_object() && report["disks"].is_array());
-                assert!(report["rtt"].is_u64());
+                let rtt = report["rtt"].as_u64().expect("measured signaling round trip");
+                assert_eq!(shown.lock().unwrap().last().and_then(|s| s.rtt), Some(rtt));
             } else {
                 server.get_mut().set_read_timeout(Some(Duration::from_millis(500))).unwrap();
                 assert!(matches!(server.read(), Err(tungstenite::Error::Io(e))
