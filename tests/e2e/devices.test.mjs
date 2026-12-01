@@ -172,6 +172,18 @@ export const area = {
     await b.until(`(${pictureRow})?.querySelector('.btn').textContent === ${q('picture.smooth')} && localStorage.getItem('deskway.picture') === 'smooth'`, 'smoother chosen');
     h.check('preferences: Smoother is chosen from the menu and kept in this browser', true);
     await b.eval(`localStorage.removeItem('deskway.picture')`);
+    const soundRow = `(${pictureRow}).nextElementSibling`;
+    const soundSwitch = `${soundRow}.querySelector('[role="switch"]')`;
+    h.check('preferences: sound follows Picture and is on by default', await b.eval(`
+      ${soundSwitch}.getAttribute('aria-label') === ${q('devices.sound')}
+      && ${soundSwitch}.getAttribute('aria-checked') === 'true'
+      && ${soundRow}.textContent.includes(${q('devices.soundOn')})`));
+    await b.eval(`${soundSwitch}.click()`);
+    h.check('preferences: turning sound off saves the setting and updates the note', await b.eval(`
+      localStorage.getItem('deskway.sound') === '0'
+      && ${soundSwitch}.getAttribute('aria-checked') === 'false'
+      && ${soundRow}.textContent.includes(${q('devices.soundOff')})`));
+    await b.eval(`${soundSwitch}.click()`);
     await b.eval(`document.querySelector('.title-back').click()`);
     await b.until(`${controllerRows}.length === 2 && !!document.querySelector('[data-page="devices"] section .device-add')`, 'back to My devices');
     // Renaming another device, under its ⋯ with its name filled in: the list shows the new name

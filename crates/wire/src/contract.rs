@@ -2,7 +2,7 @@
 //! contract tests read them: this crate's own (`tests.rs`) and those of the crates that build on
 //! these types, which check their own messages and signing against the same files.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -40,7 +40,7 @@ pub fn mac_b64(key: &[u8], s: &str) -> String {
 
 /// The messages of a channel the definition marks current, by name and fields. Channels whose
 /// messages are Rust types of another crate (the agent pipe) are checked against this there.
-pub fn current(channel: &str) -> BTreeMap<String, BTreeSet<String>> {
+pub fn current(channel: &str) -> BTreeSet<(String, BTreeSet<String>)> {
     messages()["channels"][channel]["messages"]
         .as_array()
         .unwrap_or_else(|| panic!("no channel {channel}"))

@@ -24,6 +24,8 @@ use crate::wake::Wake;
 pub enum PanelRequest {
     /// Lock the computer when a session ends.
     AutoLock(bool),
+    /// Send the computer sound to the controller.
+    Sound(bool),
     /// The shared clipboard: the person at the computer decides, as the controller can.
     ClipShare(bool),
     /// The language the host shows text in: one of the catalog codes.
@@ -62,6 +64,7 @@ pub enum PanelRequest {
 struct Applied {
     remote_access: bool,
     auto_lock: bool,
+    sound: bool,
     clip_share: bool,
     lang: Option<String>,
     prevent_sleep: bool,
@@ -69,7 +72,7 @@ struct Applied {
 
 impl Applied {
     fn of(c: &Config) -> Applied {
-        Applied { remote_access: c.remote_access, auto_lock: c.auto_lock, clip_share: c.clip_share, lang: c.lang.clone(), prevent_sleep: c.prevent_sleep }
+        Applied { remote_access: c.remote_access, auto_lock: c.auto_lock, sound: c.sound, clip_share: c.clip_share, lang: c.lang.clone(), prevent_sleep: c.prevent_sleep }
     }
 }
 
@@ -98,6 +101,7 @@ impl Settings {
     pub fn handle(&self, r: PanelRequest) -> Result<()> {
         let control = match r {
             PanelRequest::AutoLock(on) => return self.change(|c| c.auto_lock = on),
+            PanelRequest::Sound(on) => return self.change(|c| c.sound = on),
             PanelRequest::ClipShare(on) => return self.change(|c| c.clip_share = on),
             PanelRequest::PreventSleep(on) => return self.change(|c| c.prevent_sleep = on),
             PanelRequest::Lang(code) => {
@@ -175,6 +179,9 @@ impl Settings {
         }
         if was.auto_lock != now.auto_lock {
             let _ = self.control.send(Control::SetAutoLock(now.auto_lock));
+        }
+        if was.sound != now.sound {
+            let _ = self.control.send(Control::SetSound(now.sound));
         }
         if was.clip_share != now.clip_share {
             let _ = self.control.send(Control::SetClipShare(now.clip_share));
@@ -280,6 +287,20 @@ mod tests {
         std::fs::remove_file(dir.join("host.json")).unwrap();
         assert!(s.reload().is_err());
         assert!(s.handle(PanelRequest::ClipShare(true)).is_err(), "nothing to save into");
+    }
+
+    #[test]
+    fn sound_defaults_on_and_is_saved_before_it_is_applied() {
+        let (s, _, rx, dir) = settings("sound");
+        assert!(Config::load_from(&dir).unwrap().sound);
+        s.handle(PanelRequest::Sound(false)).unwrap();
+        assert!(!Config::load_from(&dir).unwrap().sound);
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Control::SetSound(false), Control::Report]);
+        s.handle(PanelRequest::Sound(false)).unwrap();
+        assert!(rx.try_recv().is_err());
+        Config::update_in(&dir, |cfg| cfg.sound = true).unwrap();
+        s.reload().unwrap();
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Control::SetSound(true), Control::Report]);
     }
 
     #[test]

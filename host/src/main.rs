@@ -37,6 +37,8 @@ mod transfer;
 #[cfg(desktop_host)]
 mod ui;
 #[cfg(desktop_host)]
+mod audio;
+#[cfg(desktop_host)]
 mod video;
 mod vitals;
 mod wake;
@@ -142,6 +144,7 @@ fn enroll(server: &str, name: &str, back: Option<&config::Kept>, credential: Enr
         name: name.to_string(),
         remote_access: false,
         auto_lock: false,
+        sound: true,
         clip_share: false,
         lang: None,
         prevent_sleep: cfg!(target_os = "macos"),

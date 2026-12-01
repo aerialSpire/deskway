@@ -207,14 +207,11 @@ const startScript = (lang) => `try { localStorage.setItem('deskway.test', '1'); 
 // The toolbar's layout, in the session open on the page: everything inside the window, nothing
 // overlapping or cut off; how many rows; whether the buttons share their row evenly.
 // The toolbar's buttons are words on one line, never wrapped; a narrow window's row of them
-// slides sideways when they do not fit, the cut side fading (style.css, Toolbar).
+// wraps when the controls need more room (style.css, Toolbar).
 export const toolbarLayout = `(() => {
   const bar = s.el.toolbar, main = bar.querySelector('.tool-main'), group = bar.querySelector('.tool-group');
   const items = [...main.children, ...group.children].filter((e) => e.offsetParent && e.getBoundingClientRect().width > 0 && !e.classList.contains('tool-sep') && !e.classList.contains('tool-group'));
-  // Buttons slid out of their row's sight are not laid over anything.
-  const rowOf = getComputedStyle(group).display === 'contents' ? null : group.getBoundingClientRect();
-  const seen = items.filter((e) => { const x = e.getBoundingClientRect(); return !rowOf || !group.contains(e) || (x.right > rowOf.left + 0.5 && x.left < rowOf.right - 0.5); });
-  const r = seen.map((e) => e.getBoundingClientRect());
+  const r = items.map((e) => e.getBoundingClientRect());
   const t = bar.getBoundingClientRect();
   const inside = t.left >= 0 && t.right <= innerWidth && t.top >= 0;
   const overlap = r.some((a, i) => r.some((b, j) => j > i && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
@@ -224,17 +221,23 @@ export const toolbarLayout = `(() => {
   // Each button's words on one line.
   const tools = [...group.children].filter((e) => e.offsetParent);
   const oneLine = tools.every((e) => { const g = document.createRange(); g.selectNodeContents(e); const m = [...g.getClientRects()].filter((x) => x.width > 0).map((x) => x.top + x.height / 2); return Math.max(...m) - Math.min(...m) < 8; });
-  // More buttons than their row holds: it slides, and says so by fading where they go on.
-  const slides = !rowOf || group.scrollWidth <= group.clientWidth + 1 || group.classList.contains('fade-end') || group.classList.contains('fade-start');
+  const grouped = getComputedStyle(group).display !== 'contents';
+  const bounds = group.getBoundingClientRect();
+  const allVisible = !grouped || (group.scrollWidth <= group.clientWidth + 1
+    && tools.every((e) => {
+      const x = e.getBoundingClientRect();
+      return x.left >= bounds.left - 0.5 && x.right <= bounds.right + 0.5
+        && x.top >= bounds.top - 0.5 && x.bottom <= bounds.bottom + 0.5;
+    }));
   // An AI client controlling too: said in a line of its own, under everything else, inside the bar.
   const a = bar.querySelector('.tool-ai'), ar = a.getBoundingClientRect();
   const aiLine = a.hidden || (ar.top >= Math.max(...r.map((x) => x.bottom)) - 0.5 && ar.left >= t.left - 0.5 && ar.right <= t.right + 0.5);
   // The computer's name and how it is connected are readable, not squeezed away or hidden.
   const shown = (e) => { const r = e.getBoundingClientRect(); return r.width >= 12 && getComputedStyle(e).clipPath === 'none' && e.scrollWidth <= e.clientWidth + 1; };
   const named = shown(bar.querySelector('.tool-name')) && shown(s.el.route);
-  return { inside, overlap, fits, rows, oneLine, slides, aiLine, named, cut: cut.map((e) => e.textContent.trim() + ' ' + e.scrollWidth + 'x' + e.scrollHeight + ' in ' + e.clientWidth + 'x' + e.clientHeight) };
+  return { inside, overlap, fits, rows, oneLine, allVisible, aiLine, named, cut: cut.map((e) => e.textContent.trim() + ' ' + e.scrollWidth + 'x' + e.scrollHeight + ' in ' + e.clientWidth + 'x' + e.clientHeight) };
 })()`;
-export const toolbarFits = (l, narrow) => l.inside && !l.overlap && l.fits && l.named && l.oneLine && l.slides && l.aiLine && l.rows === (narrow ? 2 : 1);
+export const toolbarFits = (l, narrow) => l.inside && !l.overlap && l.fits && l.named && l.oneLine && l.allVisible && l.aiLine && (narrow ? l.rows >= 2 : l.rows === 1);
 
 // Real key events on page `p`, each with the modifiers of the keys held so far.
 const MODS = { ControlLeft: 2, ControlRight: 2, MetaLeft: 4, AltLeft: 1, ShiftLeft: 8 };

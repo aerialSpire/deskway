@@ -83,6 +83,7 @@ pub struct Status {
     /// The account this computer belongs to, as the server last said.
     pub account: Option<crate::config::Account>,
     pub auto_lock: bool,
+    pub sound: bool,
     /// How many devices may control this computer.
     pub paired: usize,
     pub pairing: bool,
@@ -139,7 +140,7 @@ impl Status {
 
     /// Before the first connection attempt.
     pub fn offline(cfg: &Config) -> Status {
-        Status { name: cfg.name.clone(), server: cfg.server.clone(), account: cfg.account.clone(), auto_lock: cfg.auto_lock, lang: cfg.lang.clone(), prevent_sleep: cfg.prevent_sleep, remote_access: cfg.remote_access, ..Status::default() }
+        Status { name: cfg.name.clone(), server: cfg.server.clone(), account: cfg.account.clone(), auto_lock: cfg.auto_lock, sound: cfg.sound, lang: cfg.lang.clone(), prevent_sleep: cfg.prevent_sleep, remote_access: cfg.remote_access, ..Status::default() }
     }
 }
 
@@ -168,6 +169,7 @@ pub enum Control {
     WorkspaceChanged(WorkspaceState),
     Disconnect,
     SetAutoLock(bool),
+    SetSound(bool),
     /// The shared clipboard on or off (already saved).
     SetClipShare(bool),
     /// The computer's remote access switch (already saved).
@@ -206,6 +208,7 @@ impl Router {
     fn targets(e: &PlatformEvent) -> (bool, bool) {
         match e {
             PlatformEvent::Frame(_)
+            | PlatformEvent::Audio { .. }
             | PlatformEvent::CaptureAvailable(_)
             | PlatformEvent::EncodedSize { .. }
             | PlatformEvent::CursorShape(_)
@@ -301,6 +304,7 @@ struct Host {
     cfg: Config,
     view_only: bool,
     auto_lock: bool,
+    sound: bool,
     clip_share: bool,
     /// Whether this computer accepts remote connections.
     remote_access: bool,
@@ -317,6 +321,7 @@ struct Host {
     server_terminals: bool,
     server_terminal_takeover: bool,
     status_pending: bool,
+    hello_pending: bool,
     browser: Option<crate::workspace::Browser>,
     workspace_state: WorkspaceState,
     transfers: session::file_transfer::Registry,
@@ -392,7 +397,7 @@ impl Host {
 
     fn hello(&self) -> Wire {
         let features = self.features();
-        let mut caps = features.signaling_caps();
+        let mut caps = features.signaling_caps(self.sound);
         if self.machine.is_some() {
             caps.push(wire::caps::VITALS.into());
         }
@@ -436,6 +441,7 @@ impl Host {
             server: cfg.server,
             account: cfg.account,
             auto_lock: cfg.auto_lock,
+            sound: cfg.sound,
             paired: devices.len(),
             pairing: pair_url.is_some(),
             pair_url,
@@ -488,9 +494,14 @@ impl Host {
     }
 
     fn start_signaling(&mut self) {
+        self.hello_pending = false;
         self.server_terminals = false;
         self.server_terminal_takeover = false;
         self.status_changed();
+    }
+
+    fn take_hello(&mut self) -> Option<Wire> {
+        std::mem::take(&mut self.hello_pending).then(|| self.hello())
     }
 
     /// Build status for this socket with the capabilities it has announced. Wait for replaced
@@ -656,7 +667,7 @@ impl Host {
         let greeting = match browser {
             Some(mode) => {
                 let caps = match mode {
-                    BrowserSession::Desktop(_) => features.desk_caps(),
+                    BrowserSession::Desktop(_) => features.desk_caps(self.sound),
                     BrowserSession::Data => features.data_caps(),
                 };
                 vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }, trust.issue_resume(&verified)]
@@ -677,6 +688,7 @@ impl Host {
                     platform: desktop.platform.clone(),
                     view_only: self.view_only,
                     clip_share: self.clip_share,
+                    sound: self.sound,
                     share: self.share_tx.clone(),
                 });
                 *desktop.router.desk.lock().unwrap() = Some(tx.clone());
@@ -991,6 +1003,15 @@ impl Host {
                 self.auto_lock = on;
                 if let Some(desk) = &self.desktop {
                     desk.platform.auto_lock(on);
+                }
+            }
+            Control::SetSound(on) => {
+                self.sound = on;
+                if let Some(desk) = &self.desktop {
+                    if let Some(tx) = desk.router.desk.lock().unwrap().as_ref() {
+                        let _ = tx.send(SessionEvent::Sound(on));
+                    }
+                    self.hello_pending = true;
                 }
             }
             Control::SetClipShare(on) => self.set_clip_share(on),
@@ -1388,6 +1409,9 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
         while let Ok(m) = q.out.try_recv() {
             ws.send(WsMessage::text(m))?;
         }
+        if let Some(hello) = host.take_hello() {
+            ws.send(WsMessage::text(serde_json::to_string(&hello)?))?;
+        }
         if let Some(status) = host.take_status() {
             ws.send(WsMessage::text(serde_json::to_string(&status)?))?;
         }
@@ -1444,6 +1468,7 @@ impl Host {
         let host = Host {
             view_only,
             auto_lock: cfg.auto_lock,
+            sound: cfg.sound,
             clip_share: cfg.clip_share,
             remote_access: cfg.remote_access,
             cfg,
@@ -1458,6 +1483,7 @@ impl Host {
             server_terminals: false,
             server_terminal_takeover: false,
             status_pending: false,
+            hello_pending: false,
             workspace_state,
             browser,
             transfers: Default::default(),
@@ -1710,6 +1736,7 @@ mod tests {
         /// What went to the server since the last call.
         fn sent(&mut self) -> Vec<Value> {
             let mut sent: Vec<_> = self.q.out.try_iter().map(|m| serde_json::from_str(&m).unwrap()).collect();
+            sent.extend(self.host.take_hello().map(|hello| serde_json::to_value(hello).unwrap()));
             sent.extend(self.host.take_status().map(|status| serde_json::to_value(status).unwrap()));
             sent
         }
@@ -1998,6 +2025,9 @@ mod tests {
             let mut t = Test::with_features(case, true, true, features);
             let Wire::Hello { caps, tools, .. } = t.host.hello() else { panic!("expected hello") };
             let mut expected = if refusal.is_some() { Vec::new() } else { (desktop.caps)(features.view_only) };
+            if features.desktop.is_some() {
+                expected.push(wire::caps::AUDIO.into());
+            }
             expected.push(wire::caps::RELAY_RTT.into());
             expected.push(wire::caps::MULTI_RELAY.into());
             if t.host.machine.is_some() {
@@ -2095,6 +2125,26 @@ mod tests {
             assert!(!t.calls.0.lock().unwrap().contains(&Call::Lock {}));
             assert!(t.host.terminal.as_ref().unwrap().holds("next"));
         }
+    }
+
+    #[test]
+    fn sound_capability_follows_the_desktop_switch() {
+        let mut t = Test::new("sound-cap", false, false);
+        let (tx, rx) = channel();
+        *t.host.desktop.as_ref().unwrap().router.desk.lock().unwrap() = Some(tx);
+        let advertises_sound = |m: &Value| m["caps"].as_array().unwrap().iter().any(|c| c == wire::caps::AUDIO);
+        assert!(advertises_sound(&serde_json::to_value(t.host.hello()).unwrap()));
+        for on in [false, true] {
+            t.host.on_control(Control::SetSound(on));
+            assert!(matches!(rx.try_recv(), Ok(SessionEvent::Sound(value)) if value == on));
+            let hello = t.sent().into_iter().find(|m| m["type"] == "hello").unwrap();
+            assert_eq!(advertises_sound(&hello), on);
+            let features = t.host.features();
+            assert_eq!(features.desk_caps(on).iter().any(|c| c == wire::caps::AUDIO), on);
+            assert!(!features.data_caps().iter().any(|c| c == wire::caps::AUDIO));
+        }
+        let headless = Test::with_features("sound-headless", false, false, Features::default());
+        assert!(!advertises_sound(&serde_json::to_value(headless.host.hello()).unwrap()));
     }
 
     #[test]

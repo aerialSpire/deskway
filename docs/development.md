@@ -18,7 +18,8 @@ Read [Architecture](architecture.md) before changing code. See the [contribution
 
 ## Build from source
 
-Install Go 1.26 or later and stable Rust. The browser tests require Node.js 22 or later.
+Install Go 1.26 or later and stable Rust. Building the Host on Windows or macOS also requires
+CMake. The browser tests require Node.js 22 or later.
 
 ```sh
 # Server (any OS supported by Go, with the web client embedded)

@@ -209,6 +209,7 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
       <!-- Directly under starting with the computer, on every platform. -->
       <div id="prevent-sleep-row" class="row" hidden><span><span data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
       <div id="lock-row" class="row"><span data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
+      <div id="sound-row" class="row" hidden><span><span data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
 
       <button class="row nav-row" id="device-settings" type="button" hidden>
         <span><span data-i18n="panel.devices_title"></span><span class="note" id="devices-count"></span></span>
@@ -743,6 +744,8 @@ window.render = (s) => {
     $('login-cleanup').hidden = true;
   }
   $('lock-row').hidden = !!s.mac || !s.enrolled;
+  $('sound-row').hidden = !s.enrolled;
+  $('sound').setAttribute('aria-checked', s.sound);
   if (!s.enrolled) {
     ui.page = 'home';
     $('unpair-overlay').hidden = true;
@@ -914,6 +917,7 @@ $('remote-no').onclick = () => send({ cmd: 'remote-answer', allow: false });
 $('remote-yes').onclick = () => send({ cmd: 'remote-answer', allow: true });
 $('remote-dialog').oncancel = (e) => { e.preventDefault(); $('remote-no').click(); };
 $('stop-ai').addEventListener('click', () => send({ cmd: 'stop-ai' }));
+$('sound').addEventListener('click', () => send({ cmd: 'sound', on: $('sound').getAttribute('aria-checked') !== 'true' }));
 $('lock').addEventListener('click', () => send({ cmd: 'lock', on: $('lock').getAttribute('aria-checked') !== 'true' }));
 // On Windows turning it off is asked first, in the panel; turning it back on is not.
 $('autostart').addEventListener('click', () => {

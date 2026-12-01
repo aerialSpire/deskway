@@ -54,6 +54,8 @@ pub enum SessionEvent {
     End(End),
     /// The shared clipboard was switched (at the computer, or as this browser asked).
     ClipShare(bool),
+    /// The host switched its sound sharing.
+    Sound(bool),
     /// An answer to an AI client's MCP request (`crate::mcp`), to send it.
     Mcp(String),
     /// A completed filesystem operation on the data-only browser session.
@@ -139,6 +141,8 @@ pub trait Role: Send + 'static {
     fn platform(&mut self, _cx: &mut Cx, _e: PlatformEvent) {}
     /// The shared clipboard was switched.
     fn clip_share(&mut self, _cx: &mut Cx, _on: bool) {}
+    /// The computer changed whether it shares sound.
+    fn sound(&mut self, _cx: &mut Cx, _on: bool) {}
     /// An answer to an MCP request, to send.
     fn mcp_reply(&mut self, _cx: &mut Cx, _text: String) {}
     fn file_reply(&mut self, _text: Vec<u8>) {}
@@ -437,6 +441,21 @@ impl<R: Role> Session<R> {
             SessionEvent::Net(e) => net.handle(rtc, e, |rtc, c| self.offer_candidate(rtc, c))?,
             SessionEvent::Platform(e) => self.role.platform(cx!(self, rtc), e),
             SessionEvent::ClipShare(on) => self.role.clip_share(cx!(self, rtc), on),
+            SessionEvent::Sound(on) => {
+                self.role.sound(cx!(self, rtc), on);
+                if !on {
+                    // An offer can enable audio only at the start of a new connection.
+                    for hello in &mut self.greeting {
+                        if let Control::Hello { caps, .. } = hello {
+                            let before = caps.len();
+                            caps.retain(|cap| cap != wire::caps::AUDIO);
+                            if caps.len() != before {
+                                send_message(rtc, self.peer.control, hello);
+                            }
+                        }
+                    }
+                }
+            }
             SessionEvent::Mcp(text) => self.role.mcp_reply(cx!(self, rtc), text),
             SessionEvent::Browse(text) => self.role.file_reply(text),
             SessionEvent::TransferReady | SessionEvent::TerminalReady => {}

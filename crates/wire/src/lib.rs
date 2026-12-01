@@ -44,6 +44,7 @@ pub mod caps {
     pub const INPUT: &str = "input";
     pub const FILES: &str = "files";
     pub const CLIPBOARD: &str = "clipboard";
+    pub const AUDIO: &str = "audio";
     pub const CURSOR: &str = "cursor";
     pub const DISPLAYS: &str = "displays";
     pub const START_DISPLAY: &str = "start-display";
@@ -64,7 +65,7 @@ pub mod caps {
     pub const MULTI_RELAY: &str = "multi-relay";
     pub const VITALS: &str = "vitals";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, FILES, CLIPBOARD, CURSOR, DISPLAYS, START_DISPLAY, RELMOUSE, LAYOUT, CHARS, CAPTURE, DESK, TERMINAL, TERMINAL_KEEP, TERMINALS, TERMINAL_TAKEOVER, BROWSE, FILE_TRANSFER, AI, RELAY_RTT, MULTI_RELAY, VITALS];
+    pub const ALL: &[&str] = &[INPUT, FILES, CLIPBOARD, AUDIO, CURSOR, DISPLAYS, START_DISPLAY, RELMOUSE, LAYOUT, CHARS, CAPTURE, DESK, TERMINAL, TERMINAL_KEEP, TERMINALS, TERMINAL_TAKEOVER, BROWSE, FILE_TRANSFER, AI, RELAY_RTT, MULTI_RELAY, VITALS];
 }
 
 /// Declares one channel's messages as an internally tagged serde enum and its table of
