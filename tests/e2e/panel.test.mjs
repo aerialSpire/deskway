@@ -183,14 +183,20 @@ export const area = {
       h.check(`panel ${lang}: starting shows its row and the dialog spinner`, await localLine('starting') && await p.eval(`$('advanced').hidden`));
       await localShot('starting');
       await hubPanel('failed', { port: 443 }, { id: 6, action: 'start' });
-      h.check(`panel ${lang}: an occupied port closes the dialog and offers Retry`, await localLine('port_taken', { port: 443 }) &&
-        await p.eval(`$('local-overlay').hidden && $('local-status').classList.contains('bad') && $('advanced').hidden`));
+      h.check(`panel ${lang}: an occupied port closes the dialog and offers Retry and Stop`, await localLine('port_taken', { port: 443 }) &&
+        await p.eval(`$('local-overlay').hidden && $('local-status').classList.contains('bad') && $('advanced').hidden &&
+          !$('local-open').hidden && !$('local-stop').hidden`));
       await localShot('port-error');
       await hubPanel('failed');
       h.check(`panel ${lang}: repeated exits have their own error`, await localLine('exited'));
       await localShot('exits');
       await p.eval(`$('local-open').click()`);
       h.check(`panel ${lang}: Retry goes to the Host`, (await sent()).at(-1)?.action === 'retry');
+      await p.eval(`$('local-stop').click()`);
+      h.check(`panel ${lang}: Stop after failure opens the stop dialog and requests live counts`,
+        (await sent()).at(-1)?.action === 'usage' && await p.eval(`!$('local-overlay').hidden &&
+          $('local-title').textContent === ${lit(localText('stop_title'))}`));
+      await p.eval(`$('local-cancel').click()`);
       await render(base({ local: local('off', { own: false, has_data: false }), server: 'https://desk.example.net' }));
       h.check(`panel ${lang}: Advanced offers to run the service with its note`, await p.eval(`
         !$('advanced').hidden && $('local-status').hidden &&
@@ -265,21 +271,21 @@ export const area = {
       h.check(`panel ${lang}: choosing another language tells the host and closes the menu`, JSON.stringify(await sent()) === JSON.stringify([{ cmd: 'lang', lang: other }]) && await p.eval(`document.querySelector('#lang .menu').hidden`), JSON.stringify(await sent()));
 
       // Signed in: the shared status line and the row that opens device access.
-      for (const [ms, bars, text] of [[0, 4, '<1 ms'], [30, 3, '30 ms'], [80, 2, '80 ms'], [150, 1, '150 ms']]) {
-        await render(base({ latency: { ms, text } }));
+      for (const [bars, text] of [[4, '<1 ms'], [3, '30 ms'], [2, '80 ms'], [1, '150 ms']]) {
+        await render(base({ latency: { bars, text } }));
         h.check(`panel ${lang}: ${text} shows ${bars} signal bars`, await p.eval(`
           !$('latency').hidden && !$('lat-sep').hidden && $('latency-text').textContent === ${lit(text)} &&
           $('latency').querySelectorAll('.signal .on').length === ${bars} &&
           $('latency').classList.contains('warn') === ${bars === 1}`));
       }
-      await render(base({ online: false, latency: { ms: 23, text: '23 ms' } }));
+      await render(base({ online: false, latency: { bars: 4, text: '23 ms' } }));
       h.check(`panel ${lang}: offline hides latency and keeps the version`, await p.eval(`
         $('latency').hidden && $('lat-sep').hidden && $('version').textContent === 'v0.9.3'`));
       await render(base());
       h.check(`panel ${lang}: online without a measurement hides latency`, await p.eval(`$('latency').hidden && $('lat-sep').hidden`));
       await render(base({
         devices: [...devices(11), device(12, { controlling: true, name: 'Windows PC · Chrome' })],
-        latency: { ms: 23, text: '23 ms' }, local: local('off', { own: false }),
+        latency: { bars: 4, text: '23 ms' }, local: local('off', { own: false }),
         account: { user: 'me', display: 'Alex' }, server: 'https://deskway.example',
       }));
       h.check(`panel ${lang}: keep-awake shows the 15% battery threshold`, await p.eval(`document.querySelector('#prevent-sleep-note').textContent === ${lit(t['panel.prevent_sleep_note'].replace('{percent}', '15'))}`));

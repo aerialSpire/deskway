@@ -521,7 +521,7 @@ function renderLocal(s) {
   $('local-open').disabled = restricted;
   $('local-link-note').hidden = !restricted;
   $('local-open').textContent = t(failed ? 'local.retry' : (setup && !state.admin_ready) ? 'local.complete_setup' : 'local.view');
-  $('local-stop').hidden = !visible || starting || failed;
+  $('local-stop').hidden = !visible || starting;
   $('advanced').hidden = !s.enrolled || !state?.available || visible;
   $('local-start').disabled = !!localUi.dialog?.request || !!s.busy;
   $('local-start').textContent = `${t('local.run_here')}…`;
@@ -810,7 +810,7 @@ window.render = (s) => {
   const latency = s.online ? s.latency : null;
   $('lat-sep').hidden = $('latency').hidden = !latency;
   if (latency) {
-    const bars = latency.ms < 30 ? 4 : latency.ms < 80 ? 3 : latency.ms < 150 ? 2 : 1;
+    const bars = latency.bars;
     $('latency').classList.toggle('warn', bars === 1);
     [...$('latency').querySelectorAll('.signal i')].forEach((bar, i) => bar.classList.toggle('on', i < bars));
     $('latency-text').textContent = latency.text;

@@ -48,6 +48,15 @@ mod seats;
 use registry::{Admit, Entry, Nonces};
 use seats::{Seat, Seats};
 
+pub(crate) fn latency_bars(ms: u64) -> u8 {
+    match ms {
+        0..=29 => 4,
+        30..=79 => 3,
+        80..=149 => 2,
+        _ => 1,
+    }
+}
+
 /// What the panel shows, wherever the host runs.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
@@ -391,6 +400,13 @@ impl Host {
         Wire::Hello {
             version: wire::PROTOCOL_VERSION, caps, tools: Some(tools),
             app: Some(env!("CARGO_PKG_VERSION").into()), machine: self.machine.clone(),
+        }
+    }
+
+    fn update_rtt(&mut self, rtt: Option<u64>) {
+        let previous = std::mem::replace(&mut self.rtt, rtt);
+        if previous.map(latency_bars) != rtt.map(latency_bars) {
+            self.report();
         }
     }
 
@@ -1323,10 +1339,7 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
                     }
                     WsMessage::Pong(payload) => {
                         alive.pong(&payload, now);
-                        if host.rtt != alive.rtt() {
-                            host.rtt = alive.rtt();
-                            host.report();
-                        }
+                        host.update_rtt(alive.rtt());
                     }
                     _ => {}
                 }
@@ -1810,6 +1823,17 @@ mod tests {
         assert!(matches!(t.q.control.try_recv(), Err(TryRecvError::Empty)));
         wake.on_change(announce("renamed-hub", &pin), now + MAX_RETRY_DELAY);
         assert_eq!(t.q.control.try_recv().unwrap(), Control::ServerAnnounced);
+    }
+
+    #[test]
+    fn the_first_round_trip_and_changes_in_signal_bars_are_reported() {
+        let mut test = Test::with_features("latency", false, false, Features::default());
+        for ms in [0, 29, 30, 79, 80, 149, 150, 151, 20] {
+            test.host.update_rtt(Some(ms));
+            assert_eq!(test.host.rtt, Some(ms));
+        }
+        let reported: Vec<_> = test.shown.lock().unwrap().iter().filter_map(|s| s.rtt).collect();
+        assert_eq!(reported, [0, 30, 80, 150, 20]);
     }
 
     #[test]
