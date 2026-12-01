@@ -3,7 +3,7 @@ package proto
 
 import "embed"
 
-// Files contains the version definition used by Go and served to browsers.
+// Files contains the version definition and authentication vectors.
 //
-//go:embed version.json
+//go:embed version.json host-key-vectors.json
 var Files embed.FS

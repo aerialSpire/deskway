@@ -18,6 +18,7 @@ pub mod file;
 pub mod file_content;
 pub mod file_manager;
 pub mod file_transfer;
+pub mod host_key;
 pub mod mcp;
 pub mod moves;
 pub mod signal;

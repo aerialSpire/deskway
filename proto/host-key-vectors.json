@@ -1,0 +1,33 @@
+{
+  "password": "Cafe\u0301\u5bc6\u78bc42",
+  "salt": "AAECAwQFBgcICQoLDA0ODw",
+  "server_id": "https://deskway.example",
+  "login": "TU_9zmez9CvIUdtMhUPJ3umn8hUYYpuZsPYDJxJym34",
+  "host_root": "nzDSJAjITTR_ZfmvcN4SSpEJOFnCwj5r9qx-I3Hhoik",
+  "ai_root": "NePA2ehtAwMSIcCRl2m1N_iUrXuhiv1uQDkHhpbaf98",
+  "key": "vGMyosOX7IIuogh_WdXOILGl5Bab-xSYKichzYLhsBE",
+  "context": {
+    "account": "0123456789abcdef0123456789abcdef",
+    "host": "89abcdef0123456789abcdef01234567",
+    "epoch": 7,
+    "login": "login-id",
+    "session": "session-id",
+    "nonce": "host-nonce",
+    "takeover": true,
+    "page": "page-id",
+    "mode": "unified"
+  },
+  "offer": "v=0\r\na=fingerprint:sha-256 11:22\r\n",
+  "answer": "v=0\r\na=fingerprint:sha-256 33:44\r\n",
+  "offer_tag": "CuuQ7_E51Dqs1iBktVZ2hMZ_apcf1-JEB7bGeBgJZ9k",
+  "answer_tag": "L01NWzvGCH7UVrcLj4rNKS07ZLX1E41WyolIfZwybGQ",
+  "rekey": {
+    "kind": "rekey",
+    "id": "EBESExQVFhcYGRobHB0eHw",
+    "epoch": 7,
+    "next": 8,
+    "nonce": "AAECAwQFBgcICQoL",
+    "wrapped": "K0Q_sfiB4TxoHzqU4tXJPh8jX4yOnAI8aErP7zfVajVshJPN7OQEIeqA17aui8iI"
+  },
+  "next_key": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8"
+}

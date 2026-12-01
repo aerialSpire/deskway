@@ -1,0 +1,72 @@
+package proto
+
+import (
+	"encoding/json"
+	"testing"
+
+	spec "deskway/proto"
+)
+
+func TestHostKeyVectors(t *testing.T) {
+	var v struct {
+		Password  string
+		Salt      string
+		ServerID  string `json:"server_id"`
+		Login     string
+		HostRoot  string `json:"host_root"`
+		AIRoot    string `json:"ai_root"`
+		Key       string
+		Context   OfferContext
+		Offer     string
+		Answer    string
+		OfferTag  string `json:"offer_tag"`
+		AnswerTag string `json:"answer_tag"`
+		Rekey     KeyUpdate
+		NextKey   string `json:"next_key"`
+	}
+	data, err := spec.Files.ReadFile("host-key-vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(data, &v); err != nil {
+		t.Fatal(err)
+	}
+	salt, err := DecodeKey(v.Salt, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, hostRoot, aiRoot := PasswordKeys(v.Password, salt, v.ServerID)
+	key := ComputerKey(hostRoot, v.Context.Account, v.Context.Host)
+	for _, c := range []struct {
+		name string
+		got  []byte
+		want string
+	}{
+		{"login", login, v.Login},
+		{"host root", hostRoot, v.HostRoot},
+		{"AI root", aiRoot, v.AIRoot},
+		{"computer key", key, v.Key},
+		{"offer", KeyMAC(key, v.Context.Offer(v.Offer)), v.OfferTag},
+		{"answer", KeyMAC(key, v.Context.Answer(v.Offer, v.Answer)), v.AnswerTag},
+	} {
+		if EncodeKey(c.got) != c.want {
+			t.Errorf("%s does not match the vector", c.name)
+		}
+	}
+	gcm, err := v.Rekey.RekeyCipher(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonce, err := DecodeKey(v.Rekey.Nonce, gcm.NonceSize())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapped, err := DecodeKey(v.Rekey.Wrapped, 32+gcm.Overhead())
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := gcm.Open(nil, nonce, wrapped, v.Rekey.Transcript(v.Context.Account, v.Context.Host))
+	if err != nil || EncodeKey(next) != v.NextKey {
+		t.Fatalf("rekey does not match the vector: %v", err)
+	}
+}
