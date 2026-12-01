@@ -14,7 +14,7 @@ const ROWS = `(() => {
   const bad = [];
   const page = document.scrollingElement.scrollWidth <= innerWidth + 1;
   if (!page) bad.push('the page scrolls sideways');
-  for (const row of document.querySelectorAll('.device-row')) {
+  for (const row of document.querySelectorAll('.device-row, .device-add')) {
     const r = row.getBoundingClientRect();
     const name = row.querySelector('.device-name .name');
     const text = row.querySelector('.device-text');
@@ -27,12 +27,16 @@ const ROWS = `(() => {
       if (b.width && (b.right > r.right + 0.5 || b.left < r.left - 0.5)) bad.push('out of its row: ' + (e.textContent || e.className).trim().slice(0, 30));
     }
   }
-  // A computer's AI settings, in its card: the words beside the switch, the switch whole and inside.
-  for (const row of document.querySelectorAll('.device-settings .setting-row')) {
-    const r = row.getBoundingClientRect(), sw = row.querySelector('.switch').getBoundingClientRect();
-    if (sw.right > r.right + 0.5 || sw.width < 30) bad.push('a switch squeezed or out of its row');
-  }
   return { ok: !bad.length, bad };
+})()`;
+
+const OVERFLOW = `(() => {
+  const bad = [];
+  if (document.scrollingElement.scrollWidth > innerWidth + 1) bad.push('the page scrolls sideways');
+  for (const el of document.querySelectorAll('.lead, .setting-row, .device-sub, .ai-now, .ai-computer, .note-box, .menu-item')) {
+    if (el.getClientRects().length && el.scrollWidth > el.clientWidth + 1) bad.push(el.className + ': ' + el.textContent);
+  }
+  return bad;
 })()`;
 
 // The AI activity as laid out now: what is wrong with it, if anything.
@@ -186,16 +190,26 @@ export const area = {
       await h.dropContext(p);
     }
 
-    // Signed in, in each language: the computer list, my devices, a computer, and a session.
+    // Signed in: check the pages in each language, at both wide and phone widths.
+    const checkLayout = async (p, lang, view) => {
+      for (const [width, height] of [[1440, 900], [390, 844]]) {
+        await p.metrics(width, height);
+        const bad = await p.eval(OVERFLOW);
+        h.check(`${lang} ${width}px: ${view} fits and wraps`, !bad.length, bad.join(' | '));
+        await p.shot(`i18n-${lang}-${view}-${width}`, width, height);
+      }
+      await p.metrics(1440, 900);
+    };
     await h.freeComputer();
     for (const lang of ['en', 'zh-Hant', 'zh-Hans']) {
       const L = await h.newPage(lang);
       await L.until(`!!document.querySelector('.card')`, `${lang}: computer list`);
       h.check(`${lang}: the page says its language (<html lang="${lang}">)`, await L.eval(`document.documentElement.lang`) === lang);
-      await checkWords(L, lang, 'the computer list', [tr(lang, 'nav.myComputers')]);
-      await L.shot(`i18n-${lang}-list-wide`, 1440, 900);
-      await L.shot(`i18n-${lang}-list-phone`, 390, 844);
-      await L.metrics(1440, 900);
+      const counts = await L.v(`({ online: d.devices().filter((x) => x.online).length, total: d.devices().length })`);
+      const countIn = (l) => words('list.count', counts, { lang: l });
+      const countIs = (l) => `document.querySelector('.home-count')?.textContent === ${JSON.stringify(countIn(l))}`;
+      await checkWords(L, lang, 'the computer list', [countIn(lang)]);
+      await checkLayout(L, lang, 'home');
 
       await checkSwitcher(L, lang, 'My computers');
       const listed = JSON.stringify(LANGS.map((l) => `${l}:${tr(lang, `lang.${l}`)}`));
@@ -213,33 +227,44 @@ export const area = {
         // Switched on my computers: shown at once in the new language, and back.
         const before = await L.eval(`performance.timeOrigin`);
         await pickLang(L, 'zh-Hant', '.topbar');
-        await L.until(`document.querySelector('.heading h1')?.textContent === ${JSON.stringify(tr('zh-Hant', 'nav.myComputers'))}`, 'my computers switched to zh-Hant', 3000);
+        await L.until(countIs('zh-Hant'), 'the computer count switched to zh-Hant', 3000);
         h.check('the switcher on my computers changes the language at once, without reloading', await L.eval(`document.documentElement.lang === 'zh-Hant' && document.querySelectorAll('.card').length >= 1`) && await L.eval(`performance.timeOrigin`) === before);
-        await checkWords(L, 'zh-Hant', 'my computers, just switched', [tr('zh-Hant', 'nav.myComputers')]);
+        await checkWords(L, 'zh-Hant', 'the computer list, just switched', [countIn('zh-Hant')]);
         await pickLang(L, 'en', '.topbar');
-        await L.until(`document.querySelector('.heading h1')?.textContent === ${JSON.stringify(tr('en', 'nav.myComputers'))}`, 'my computers back in English', 3000);
+        await L.until(countIs('en'), 'the computer count back in English', 3000);
       }
 
-      const subpages = [['account', 'account.title'], ['members', 'members.title'], ['aiclient', 'aiclient.title'], ['mcp-approval', 'mcp.title']];
+      await L.eval(`document.querySelector('.topbar .name-btn').click()`);
+      await checkWords(L, lang, 'account menu', ['account.title', 'devices.title', 'prefs.title', 'menu.admin', 'members.title'].map((key) => tr(lang, key)));
+      await checkLayout(L, lang, 'account-menu');
+      await L.eval(`document.querySelector('.topbar .name-btn').click()`);
+
+      const subpages = [['account', 'account.title'], ['members', 'members.title'], ['preferences', 'prefs.title'], ['mcp-approval', 'mcp.title']];
       if (!await L.v(`d.me().local_mode`)) subpages.push(['relays', 'relays.title']);
       for (const [view, key] of subpages) {
-        await L.v(`d.show(${JSON.stringify(view)})`);
+        if (view === 'aiclient') {
+          await L.v(`d.show('devices')`);
+          await L.until(`!!document.querySelector('.device-add')`, `${lang}: Add an AI client`);
+          await L.eval(`document.querySelector('.device-add').click()`);
+        } else {
+          await L.v(`d.show(${JSON.stringify(view)})`);
+        }
         await L.until(`document.querySelector('.heading .title-text')?.textContent === ${JSON.stringify(tr(lang, key))}`, `${lang}: ${view}`);
         await checkSwitcher(L, lang, view);
+        await checkWords(L, lang, view, [tr(lang, key)]);
+        await checkLayout(L, lang, view);
       }
 
       await L.v(`d.show('devices')`);
-      await L.until(`document.querySelectorAll('.device-row').length >= 2`, `${lang}: my devices`);
-      // The hardest row: a computer with a very long name, AI and administrator rights on (both
-      // switches showing), at every width: the name on one line ended with …, nothing out of
-      // its row, no sideways scrolling.
+      await L.until(`document.querySelectorAll('.device-list.grouped').length === 2`, `${lang}: my devices`);
+      // A computer with a long name and AI enabled keeps its name on one line and its tag in bounds.
       await L.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, name: 'Upstairs study room computer with a very long name', ai: { state: 'on', admin: true, ts: 1 } })) })`);
-      await L.until(`!!document.querySelector('[data-ai-admin]')`, `${lang}: both AI switches`);
+      await L.until(`document.querySelector('section .device-add .tag')?.textContent === ${JSON.stringify(tr(lang, 'devices.aiTag'))}`, `${lang}: AI tag`);
       for (const [w, hgt] of [[1440, 900], [768, 1024], [390, 844], [320, 640]]) {
         await L.metrics(w, hgt, false, 1);
         await sleep(100);
         const l = await L.eval(ROWS);
-        h.check(`${lang} ${w}px: my devices: names on one line ended with …, ⋯ and switches inside their rows, nothing scrolls sideways`, l.ok, JSON.stringify(l));
+        h.check(`${lang} ${w}px: my devices: names on one line ended with …, actions inside their rows, nothing scrolls sideways`, l.ok, JSON.stringify(l));
         if (w === 390 || w === 320) await L.shot(`i18n-${lang}-devices-ai-${w}`, w, hgt);
       }
       await L.metrics(1440, 900);
@@ -259,12 +284,19 @@ export const area = {
       await L.eval(`scrollTo(0, 0)`);
       await L.metrics(1440, 900);
 
+      await L.eval(`document.querySelector('.device-list.grouped .device-add').click()`);
+      await L.until(`!!document.querySelector('[data-ai-mode="local"] .card-open')`, `${lang}: Add an AI client`);
+      await checkSwitcher(L, lang, 'Add an AI client');
+      await checkWords(L, lang, 'Add an AI client', [tr(lang, 'aiclient.scopeTitle'), tr(lang, 'aiclient.scopeText')]);
+      await L.eval(`document.querySelector('[data-ai-mode="local"] .card-open').click()`);
+      await checkLayout(L, lang, 'add-ai-client');
+
       const computer = await h.computer(L);
       await L.v(`d.show('detail', ${JSON.stringify(computer.id)})`);
       await L.until(detailPreview(computer.displays ?? []).ready, `${lang}: the computer's preview`);
       await checkSwitcher(L, lang, 'a computer’s detail page');
-      await checkWords(L, lang, 'a computer', [tr(lang, 'detail.hint')]);
-      await L.shot(`i18n-${lang}-detail-wide`, 1440, 900);
+      await checkWords(L, lang, 'a computer', [tr(lang, 'detail.hint'), tr(lang, 'aiControl.title')]);
+      await checkLayout(L, lang, 'detail');
       // The AI activity below the screens, opened, with a page of calls as a computer answers one.
       await L.eval(`document.querySelector('.audit-toggle').click()`);
       const call = (i, result) => ({ at: 1795000000 - i * 60, client: 'Claude Code', device: 'c', session: 's', tool: ['run', 'screenshot', 'fs_write'][i % 3], args: '{"command":"npm test -- --watch=false --reporter=verbose"}', result, detail: '', ms: 1200 });
@@ -360,7 +392,7 @@ export const area = {
       await clipCard('gesture-only offer', inLang('clip.content'), paste);
       await L.v(`s.el.clipNote.querySelector('.x-btn.accent').click()`);
       await L.until(`s.el.clipNote?.matches('.bad')`, 'clipboard retry offer');
-      await clipCard('clipboard retry', inLang('clip.notRead'), inLang('clip.tryAgain'));
+      await clipCard('clipboard retry', inLang('clip.notRead'), inLang('common.retry'));
       await L.v(`(s.fromHost({ t: 'clipshare', on: false }), s.useFileChannel(null), s.stopRecording())`);
 
       await L.v(`s.leave()`);

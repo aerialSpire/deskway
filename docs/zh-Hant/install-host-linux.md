@@ -64,7 +64,7 @@ sudo journalctl -u deskway-host.service -f
 
 等待核准時，主機會在記錄中輸出六位確認碼。在已核准的瀏覽器中開啟「我的裝置」，核對確認碼後再核准。按 Ctrl+C 退出記錄。如需在前台執行，可先停止服務，再以主機使用者的身分執行不加參數的 `deskway-host`。確認碼會顯示在終端機。
 
-要讓已核准的 [AI 用戶端](ai-clients.md)使用這台電腦，在「我的裝置」中為它開啟「允許 AI 控制」。
+要讓已核准的 [AI 用戶端](ai-clients.md)使用這台電腦，在該電腦的頁面開啟「允許 AI 控制」。
 
 <a name="terminal-and-files"></a>
 
@@ -86,7 +86,7 @@ Deskway 不限制上傳大小。若同名專案是一般檔案，比較兩份檔
 
 在終端機的斷開對話框中，選擇「關閉終端機並中斷連線」可結束 shell 和它的作業。關閉失敗時，Deskway 會在仍連線的終端機中顯示錯誤。也可輸入 `exit`。終端機無人使用滿 24 小時後，Deskway 會將其關閉。停止、更新或重新啟動主機都會結束終端機及其作業。主機會將終端機的開啟、離開、傳回及關閉寫入標準輸出，由 systemd 寫入記錄。
 
-要使用另一款瀏覽器，請先在那裡登入，然後用 Linux 電腦已信任的瀏覽器核對六位確認碼並核准請求。詳見[新增裝置](security.md#adding-a-device)。
+要使用另一款瀏覽器，請先在那裡登入。在 Linux 電腦已信任的瀏覽器中確認兩邊的六位確認碼一致，再選擇「核准」。詳見[新增裝置](security.md#adding-a-device)。
 
 已核准的 AI 用戶端也可執行指令、處理檔案和開啟隧道。在瀏覽器中核准電腦並管理 AI 權限。
 
@@ -102,7 +102,7 @@ AI 指令使用 `$SHELL -lc`，未設定 `SHELL` 時用 `/bin/sh -lc`。Deskway 
 sudo -H -u deskway-host /usr/local/bin/deskway-host stop-ai
 ```
 
-此指令結束正在進行的 AI 工作階段，直到已核准的瀏覽器在「我的裝置」中重新允許 AI 控制。服務未執行時也可以執行，此時使用電腦儲存的 AI 設定。指令會回報已經停止 AI 控制，或 AI 控制本來就未開啟。無法確認結果時傳回非零退出狀態。
+此指令結束正在進行的 AI 工作階段，直到已核准的瀏覽器在該電腦的頁面重新允許 AI 控制。服務未執行時也可以執行，此時使用電腦儲存的 AI 設定。指令會回報已經停止 AI 控制，或 AI 控制本來就未開啟。無法確認結果時傳回非零退出狀態。
 
 能執行指令的 AI 用戶端和主機使用同一個系統使用者。要確保中斷行為異常的用戶端，請停止服務。這也會結束 AI 用戶端啟動的所有程式。指令為 `sudo systemctl stop deskway-host.service`。
 
@@ -126,7 +126,7 @@ sudo systemctl start deskway-host.service
 
 ## 解除安裝
 
-在「我的裝置」中移除 Linux 電腦，再停用並移除服務。
+開啟 Linux 電腦的頁面，從選單中選擇「從帳號中移除」，再停用並移除服務。
 
 ```sh
 sudo systemctl disable --now deskway-host.service

@@ -98,7 +98,7 @@ export class ClipboardUi {
       tone: failed ? 'bad' : null,
       thumbnail: thumbnail && h('img', { class: 'x-thumb', src: thumbnail, alt: '' }),
       label,
-      actions: [{ text: t(failed ? 'clip.tryAgain' : 'clip.paste'), accent: true, run: () => this.clip.paste(offer) }],
+      actions: [{ text: t(failed ? 'common.retry' : 'clip.paste'), accent: true, run: () => this.clip.paste(offer) }],
       close: { label: t('common.close'), run: () => this.clip.dismissOffer() },
     });
   }

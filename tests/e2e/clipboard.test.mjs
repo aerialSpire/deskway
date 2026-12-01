@@ -298,7 +298,7 @@ export const area = {
     await a.until(generic, 'generic offer on the next return');
     const reads = await a.v(`window.__clip.reads`);
     await a.v(`s.el.clipNote.querySelector('.x-btn.accent').click()`);
-    await a.until(`s.el.clipNote?.classList.contains('bad') && s.el.clipNote.textContent.includes(${q('clip.notRead')}) && s.el.clipNote.textContent.includes(${q('clip.tryAgain')})`, 'retry offer after dismissing the browser prompt');
+    await a.until(`s.el.clipNote?.classList.contains('bad') && s.el.clipNote.textContent.includes(${q('clip.notRead')}) && s.el.clipNote.textContent.includes(${q('common.retry')})`, 'retry offer after dismissing the browser prompt');
     h.check('a refused Paste reads once and sends neither an announcement nor keys', await a.v(`window.__clip.reads`) === reads + 1 && (await sent('cb')).length === 0 && (await sent('k')).length === 0);
     await a.v(`(window.__clip.deny = false, window.__clip.items = [['text/plain', 'tap copy']], s.el.clipNote.querySelector('.x-btn.accent').click())`);
     await a.until(`s.recorded().some((e) => e.t === 'cb')`, 'gesture read announced');

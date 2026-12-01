@@ -20,7 +20,8 @@ or shadow is written as a literal anywhere else.
 | Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28. `--lh-body` 1.6, `--lh-tight` 1.4, `--lh-title` 1.25. Weights 300 (light titles and display type), `--w-text` 350 (body and secondary text), and 400 (emphasis and standard buttons). |
 | Spacing | `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 20, `--s6` 24, `--s8` 32, `--s12` 48 |
 | Radius | `--r-inline-icon` 3 (inline icon buttons), `--r-control` 4 (buttons, inputs, switches, tags), `--r-box` 6 (cards, dialogs, menus, notices, panels); circles use `50%` |
-| Height | `--h-inline-icon` 18 (inline icon buttons), `--h-control` 44 (actions and inputs, touch-sized), `--h-compact` 32 (in-row actions, selects, the toolbar with a mouse) |
+| Height | `--h-inline-icon` 18 (inline icon buttons), `--h-control` 44 (actions and inputs, touch-sized), `--h-compact` 32 (in-row actions, selects, the toolbar with a mouse), `--h-session-note` 28 (the session's note cards) |
+| Width | `--w-session-note` 300 (the session's note cards, in every language and state) |
 | Shadow | `--shadow-card`, `--shadow-card-hover`, `--shadow-pop` (menus, dialogs, the toolbar), `--shadow-float` (anything over the remote picture) |
 
 There is one font stack per language (`--font-zh-hans`, `--font-zh-hant`, `--font-en`), selected
@@ -49,11 +50,12 @@ tile, with full-bleed variants for Android's centre crop and iOS's own corner ro
 The Windows app and tray icons and the macOS app icon use the three-colour mark on a rounded
 white tile with a thin neutral outline.
 
-The tray and menu bar show the local service at the bottom right. A transparent cut-out
-separates the badge from the mark. Windows uses the notification area's small icon size
-at its DPI, with green for running and amber for failure. The macOS template uses a solid
-dot for running and a ring for failure, with the state named in the menu and tooltip.
-Stopped service uses the plain icon.
+The tray and menu bar use the plain mark in normal use, including while the local service runs.
+A transparent cut-out separates the badge from the mark. Windows uses the notification area's
+small icon size at its DPI, with blue while a person or AI client controls the computer and
+amber after five seconds of an unreachable server or failed local service. The macOS template
+uses a solid dot for control and a ring for attention. The tooltip names the current state,
+and macOS also shows it in the menu.
 
 ## Components (`design.css`)
 
@@ -78,36 +80,47 @@ Each component is defined once, and both apps use the same classes.
 On the computer list, the name, tags and menu share the first row of the card body. The
 status line and the three-column CPU, memory and system disk gauges use the full card width.
 On a computer's page, the same status line sits under the title. A heading-free vitals card
-between the computer actions and AI activity uses the AI activity frame, with wider gauges and
+between the computer actions and AI control uses the AI activity frame, with wider gauges and
 hardware or capacity details. All gauges share a row when they fit. On a narrower card, each
 gauge gets its own row. Latency and gauges appear as measurements arrive and disappear when the
 computer goes offline.
 
 ## Page structure
 
-Every page has the same shape: a top bar, then the page title, then the content, aligned to the
-top on the page ground. Content is not wrapped in a card; a card is used only for one item of a
-list, such as a computer.
+Pages place the top bar, title and content in order on the page ground. The home page has a quiet
+computer count below the top bar in place of a title. Content sits directly on the page, with cards
+for individual items or related controls.
 
 The browser's top bar (`.topbar`) shows `Deskway` on the left. On the right, the **Scan to open**
 and language icons come first, followed by the account menu on signed-in pages that have one.
 **Scan to open** shows a QR code and copyable address for the site's root. When the local hub
-provides a guide address, the dialog uses it and mentions the one-time certificate install. The title (`.heading h1`,
-`--fs-display`) is in the same place on every page. Forms are at most 360 wide and pages at most 1280.
+provides a guide address, the dialog uses it and mentions the one-time certificate install. The
+title (`.heading h1`, `--fs-display`) has a `--s5` top margin. Forms are at most 360 wide and
+pages at most 1280.
+
+Signed-in pages share a sticky head (`.page-head`) that holds the top bar and title row. The
+document scrolls. Once the head sticks, it gains a bottom border and shadow and the title uses
+`--fs-title`. On a computer's page the status scrolls with the body. On wide screens the AI
+activity head sticks below the page head, whose measured height sets the offset.
 
 On the browser's sub-pages (a computer, **My devices**), the title begins with a back control: a
 `‹` drawn in the title's own typeface (`.title-back`, sized in `em`, on the baseline). Its
 full-size touch target extends into the margin and never covers the title. Only the mark
-navigates back; the title itself remains plain text. Anything that belongs to the title sits on
-the same row (a count after it, a ⋯ at the far end). A line below the title, such as a status,
+navigates back. It uses browser history when the previous entry is a Deskway page, and replaces
+the current entry with its fallback page otherwise. The title remains plain text. Its tag or ⋯
+sits on the same row. A line below the title, such as a status,
 starts where the title row starts and wraps without shifting anything on the row.
 
 The client suppresses tap highlights. Text selection, dragging and the browser's callout menu
 are available only in editable fields and `.copyable-code`.
 
-The host panel shows the computer's name and status at the top left and the language menu and
-the window's close button at the top right. Below them come the settings, then the devices, and
-signing out is at the bottom.
+The host panel puts the computer's name, language menu and window buttons on the top row.
+The status line beneath them shows presence and measured signaling latency, with the installed
+version aligned to the content's right edge. The footer shows the account and server host,
+with the full text on hover, alongside **Sign out**. Below Settings, a **Device access** row
+shows the device count and opens the page for searching, adding and removing devices. At the
+bottom of the home view, **Advanced** offers to run the local service when available and off.
+An active or failed service shows its status and actions at the top of the content.
 
 The host panel puts **Terminal** last among its activity rows. The terminal window uses a
 native title bar and a surface with a strip of tabs in terminal ID order. The attached tab

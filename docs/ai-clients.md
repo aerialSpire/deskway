@@ -22,7 +22,7 @@ after comparing a six-digit code. The server accepts new local AI sign-ins only 
 after you click **Copy install prompt**. Remote applications use the browser approval described below.
 
 Approval alone does not give access to any computer. AI control is off for every computer until
-you turn on **Allow AI control** for it on the **My devices** page. While an AI client is in
+you turn on **Allow AI control** in the **AI control** card on its page. While an AI client is in
 control, your browser sessions show it. On desktop hosts the person at the computer can end it
 with **Stop AI control**. Each computer keeps its own record of what AI clients did there,
 which you can read in the browser's audit view or with the `audit_read` tool.
@@ -57,7 +57,7 @@ resets PATH, as Debian's does, drops them.
    digits. It then adds `deskway mcp` as an MCP server.
 4. When the request "AI client “…” wants to join" appears in the browser, compare its digits with
    the ones the AI client gave you. Approve the request only if they match.
-5. On **My devices**, turn on **Allow AI control** for each computer it may use.
+5. Open the page of each computer the AI may use and turn on **Allow AI control**.
 
 The connected client appears in **My devices** as **Local AI client**. For manual setup, choose
 **Local install** and open **Connect by hand, without the prompt**. It lists the download for each
@@ -316,6 +316,6 @@ returns empty text and the current end offset.
 | `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deskway couldn't fetch it, or it lists no callback Deskway accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
 | `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |
-| `computers` lists a computer but calls are refused | Turn on **Allow AI control** for it on **My devices**. If someone stopped AI control at the computer, re-enable it on that page |
+| `computers` lists a computer but calls are refused | Turn on **Allow AI control** on the computer's page. If someone stopped AI control at the computer, re-enable it on that page |
 | A tool is reported as unsupported | That computer does not offer the tool. Call `computers` to see which tools it lacks. |
 | A file operation is denied | Check the workspace user's permissions on the path. |

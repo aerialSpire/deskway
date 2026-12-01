@@ -10,7 +10,7 @@
 // Public surface: press(d, again), openSession(d, force), startOwnWindow().
 import { t, timeText } from '../i18n.js';
 import { socket } from '../net.js';
-import { state, setView, currentSession, setCurrentSession, endCurrentSession, device } from '../state.js';
+import { state, setView, navigate, currentSession, setCurrentSession, endCurrentSession, device } from '../state.js';
 import { Session } from '../session/session.js';
 import { dialog, dialogOpen, gotIt } from '../dialogs.js';
 import { showNotAdded } from './pairing.js';
@@ -77,7 +77,7 @@ export function openSession(d, force, view = 'desktop', target) {
   const s = new Session(live || d, { force, view, target, deviceStatus, full, onFirstContent, onEnd: (end) => ended(s, end) });
   setCurrentSession(s);
   // The phone's back gesture (or the browser's back button) ends this session, like “Disconnect”.
-  const entry = { deskway: 'session', id: s.id };
+  const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: true };
   if (replacesLaunch) history.replaceState(entry, '');
   else history.pushState(entry, '');
   shown = history.state;
@@ -170,13 +170,13 @@ function showOfferMessage(d, view, { action, title, text, go }, target) {
       break;
     case 'takeBack':
       dialog(title, text, [
-        { label: t('session.backToList'), run: () => setView('list') },
+        { label: t('session.backToList'), run: () => navigate('list') },
         { label: t('session.takeBack'), primary: true, run: () => openSession(device() || d, true, view, target) },
       ]);
       break;
     case 'pair': pair(); break;
     case 'addAgain': gotIt(title, text, { also: { label: t('session.addAgain'), run: pair } }); break;
-    case 'devices': gotIt(title, text, { also: { label: t('devices.title'), primary: true, run: () => setView('devices') } }); break;
+    case 'devices': gotIt(title, text, { also: { label: t('devices.title'), primary: true, run: () => navigate('devices') } }); break;
     default: gotIt(title, text);
   }
 }

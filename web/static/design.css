@@ -207,7 +207,7 @@ button { cursor: pointer; }
 .gauge.high .g-value { color: var(--danger); }
 .gauge.unavailable .g-value { color: var(--faint); }
 .gauge.unavailable .g-track { background: var(--line); }
-.g-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.g-status, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---- Tags ---- */
 .tag {
