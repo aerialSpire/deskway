@@ -51,6 +51,13 @@ export const area = {
     await change(rotated, password);
     await signIn(owner, { user, password });
     await owner.until("!!document.querySelector('.card')", 'original fixture password restored');
+    // Later areas need a tab using the replacement login. A tab that existed before
+    // the password changed must stay signed out even after the first tab signs back in.
+    if (h.b) {
+      await h.b.until("!!document.querySelector('form.login')", 'the existing second tab stays signed out');
+      await h.closePage(h.b);
+      h.b = null;
+    }
     await h.closePage(other);
   },
 };
