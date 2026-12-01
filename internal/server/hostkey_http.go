@@ -36,6 +36,7 @@ func (s *Server) handlePasswordLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeLoginCookie(w, r, binding.Login, secret)
+	s.pushKeyState(binding.Account)
 	writeJSON(w, binding)
 }
 
@@ -50,15 +51,15 @@ func (s *Server) handleScopedLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	account, login := s.sessionOf(r)
-	if account != "" && login == body.Login {
-		ended, err := s.store.revokeLogin(account, login)
+	if account != "" && s.store.BrowserRole(login) != "ai" {
+		ended, err := s.store.revokeLogin(account, body.Login)
 		if err != nil {
 			storeError(w, err)
 			return
 		}
 		if ended {
 			s.pushKeyState(account)
-			s.dropBrowsers(map[string]bool{login: true}, nil)
+			s.dropBrowsers(map[string]bool{body.Login: true}, nil)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

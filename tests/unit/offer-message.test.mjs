@@ -4,7 +4,7 @@ import { offerMessage, workspaceActions } from '../../web/static/js/views/offer-
 
 const t = (key) => key;
 const time = () => '12:00';
-const auth = { title: 'session.authTitle', text: 'session.authText' };
+const auth = { title: 'session.authTitle', text: 'session.signInAgain' };
 const busy = { action: 'takeover', title: 'force.account', go: 'force.accountGo' };
 const taken = { action: 'takeBack', title: 'session.takenTitle' };
 const unavailable = { title: 'terminal.unavailable' };
@@ -14,13 +14,12 @@ const offline = { action: 'reconnect', title: 'session.offlineTitle' };
 const ended = { title: 'session.endedTitle' };
 const restarted = { action: 'reconnect', title: 'session.restartedTitle' };
 
-const needsDevice = { action: 'approveDevice', title: 'notAdded.untrustedTitle', text: 'notAdded.browserApproval' };
 const takeover = { ...busy, text: 'force.accountText' };
 const takenData = { ...taken, text: 'session.dataTakenText' };
 
 for (const [reason, details, desktop, terminal, files = terminal] of [
-  ['unpaired', {}, { action: 'pair' }, needsDevice],
-  ['auth', {}, { ...auth, action: 'addAgain' }, { ...auth, action: 'devices' }],
+  ['unpaired', {}, auth, auth],
+  ['auth', {}, auth, auth],
   ['busy', { controller: { name: 'Phone' } }, takeover, takeover],
   ['taken', { by: 'Phone' }, { ...taken, text: 'session.takenText' }, takenData],
   ['failed', { established: true }, { ...failed, text: 'session.failedText' }, { ...failed, text: 'terminal.ended' }, { ...failed, text: 'files.ended' }],

@@ -14,7 +14,6 @@
 // --host-exe and --home let the tests open pairing windows on the test host, as its owner would.
 // On macOS, --areas host-restart starts and restarts a host with that separate test profile.
 // --server-exe and --server-state add the check that a server restart keeps the session.
-// --areas previous-protocol uses a fresh account with a previous-version host.
 // --areas vitals saves list and detail screenshots when the computer reports vitals.
 // --areas clipboard-host uses the real clipboard through a local Windows fixture.
 // Run --areas scan-open against fresh public-mode and local-mode test servers, each with its own
@@ -40,7 +39,7 @@ const AREAS = ['auth', 'session', 'transfer', 'clipboard', 'keyboard', 'input', 
 // Run only when named. clipboard-host uses the real clipboard of the computer running the
 // tests; relay needs a fresh member account and a host started for it; first-use runs its
 // own local server and Windows hosts.
-const OPT_IN = ['clipboard-host', 'relay', 'host-restart', 'first-use', 'previous-protocol', 'windows-workspace', 'vitals', 'scan-open', 'file-stream'];
+const OPT_IN = ['admission', 'clipboard-host', 'relay', 'host-restart', 'first-use', 'windows-workspace', 'vitals', 'scan-open', 'file-stream'];
 const opts = options();
 const modules = Object.fromEntries(await Promise.all([...AREAS, ...OPT_IN].map(async (name) => [name, (await import(`./${name}.test.mjs`)).area])));
 const wanted = new Set();

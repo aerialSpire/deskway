@@ -2,18 +2,23 @@
 import { CAPS, PROTOCOL_VERSION, Signal } from './proto.js';
 
 let unauthorized = () => {};
+let loginId;
 
 // What happens when the server says this browser is no longer signed in.
 export function onUnauthorized(fn) { unauthorized = fn; }
+export function setClientLogin(id) { loginId = id; }
 
 // The sign-in page is already showing, so callers say nothing about this error.
 const signedOutError = () => Object.assign(new Error('unauthorized'), { signedOut: true });
 export const signedOut = (err) => !!(err && err.signedOut);
 
 export async function api(method, path, body) {
+  const headers = new Headers();
+  if (body) headers.set('Content-Type', 'application/json');
+  if (loginId) headers.set('X-Deskway-Login', loginId);
   const res = await fetch(path, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401 && path !== '/api/login') {
@@ -54,7 +59,9 @@ class Signaling {
     this.wanted = true;
     clearTimeout(this.retryTimer);
     const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${scheme}//${location.host}/ws/client`);
+    const query = new URLSearchParams({ v: PROTOCOL_VERSION });
+    if (loginId) query.set('login_id', loginId);
+    const ws = new WebSocket(`${scheme}//${location.host}/ws/client?${query}`);
     this.ws = ws;
     ws.onopen = () => {
       this.delay = 1000;
@@ -96,7 +103,11 @@ class Signaling {
     this.wanted = false;
     clearTimeout(this.retryTimer);
     clearTimeout(this.staleTimer);
-    if (this.ws) this.ws.close();
+    this.pending.length = 0;
+    this.serverCaps = [];
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) ws.close();
   }
 
   isOpen() { return !!this.ws && this.ws.readyState === WebSocket.OPEN; }

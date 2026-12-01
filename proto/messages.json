@@ -68,6 +68,7 @@
     "Device": {
       "meaning": "A computer as shown to the account that owns it.",
       "fields": {
+        "key_status": { "type": "string", "enum": ["ready", "sign_in_again"], "optional": true, "meaning": "current computer enrollment status" },
         "id": { "type": "string", "optional": false, "meaning": "device id" },
         "name": { "type": "string", "optional": false, "meaning": "computer name" },
         "os": { "type": "string", "optional": false, "meaning": "windows, macos or linux" },

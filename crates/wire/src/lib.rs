@@ -32,11 +32,11 @@ pub mod contract;
 mod tests;
 
 /// The protocol version this build speaks. Version 1 is everything before `hello` existed.
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 6;
 
 /// The oldest host protocol supported by this release.
 #[cfg(any(test, feature = "contract"))]
-pub const MIN_VERSION: u32 = PROTOCOL_VERSION - 1;
+pub const MIN_VERSION: u32 = PROTOCOL_VERSION;
 
 /// Shared maximum frame size for terminal and file data.
 pub const DATA_CHUNK: usize = 16 * 1024;

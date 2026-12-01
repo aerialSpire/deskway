@@ -119,7 +119,7 @@ func (s *Server) requireClient(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) signedIn(next http.HandlerFunc, ai bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, browser := s.sessionOf(r)
-		if user == "" {
+		if expected := r.Header.Get("X-Deskway-Login"); user == "" || expected != "" && browser != expected {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -173,25 +173,6 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, status int, msg
 	}
 	s.login.reset(ip)
 	return true
-}
-
-// checkCredentials checks a sign-in name and password and returns the account's id, or ""
-// after writing the error.
-func (s *Server) checkCredentials(w http.ResponseWriter, r *http.Request, name, password string) string {
-	user := ""
-	s.attempt(w, r, http.StatusUnauthorized, "wrong account or password", func() bool {
-		user = s.store.SignIn(name, password)
-		return user != ""
-	})
-	return user
-}
-
-// checkCurrent checks the password of a signed-in account (by its id) before a change. A wrong
-// one is refused with 403, since 401 would mean the session itself ended.
-func (s *Server) checkCurrent(w http.ResponseWriter, r *http.Request, user, password string) bool {
-	return s.attempt(w, r, http.StatusForbidden, "wrong password", func() bool {
-		return s.store.PasswordOK(user, password)
-	})
 }
 
 // loginLimiter applies a doubling lockout per source address after repeated failures.
@@ -302,42 +283,6 @@ func browserLabel(ua string) string {
 	return browser + " · " + osName
 }
 
-// handleLogin signs an approved browser in with the account password. A new browser waits for
-// approval and gets the code to compare. An AI client signs in through aiclients.go.
-func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		User     string `json:"user"`
-		Password string `json:"password"`
-	}
-	if !decodeBody(w, r, 4096, &body) {
-		return
-	}
-	user := s.checkCredentials(w, r, body.User, body.Password)
-	if user == "" {
-		return
-	}
-	id := browserFromCookie(r)
-	now := time.Now().Unix()
-
-	known, err := s.store.LoginBrowser(id, user, "", now)
-	if err != nil {
-		storeError(w, err)
-		return
-	}
-	if known == LoginApproved {
-		s.issueSession(w, r, id)
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-
-	token := ""
-	if known == LoginNew {
-		token = randomHex(32)
-		id = hashToken(token)
-	}
-	s.askApproval(w, r, id, token, user, "", now)
-}
-
 // askApproval puts the browser (an AI client's, for RoleAI) on the account's list to approve
 // and answers 202 with the code to compare; token is a new browser's cookie, "" for one that
 // has asked before.
@@ -389,9 +334,4 @@ func (s *Server) handleLoginStatus(w http.ResponseWriter, r *http.Request) {
 
 func clearSession(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteStrictMode})
-}
-
-func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	clearSession(w, r)
-	w.WriteHeader(http.StatusNoContent)
 }

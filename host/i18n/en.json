@@ -1,4 +1,6 @@
 {
+  "problem.sign_in_again": "Sign in again on this computer",
+  "local.enter_password": "Enter hub password",
   "local.run": "Run local service",
   "local.run_here": "Run a local service here",
   "local.note": "Run the service on this computer, with no server to set up (local network only)",

@@ -6,8 +6,8 @@
 import { $dialogs, h } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
-import { signWith } from '../auth.js';
-import { keyCode, endorseChallenge } from '../auth-messages.js';
+import { grantAI } from '../ai-grants.js';
+import { keyCode } from '../auth-messages.js';
 import { state } from '../state.js';
 import { dialog, gotIt, closeDialogs, dialogOpen } from '../dialogs.js';
 import { codeBox } from './common.js';
@@ -52,8 +52,8 @@ export async function answerDevice(a, dev, allow) {
     return;
   }
   try {
-    const proof = await signWith((ts) => endorseChallenge(dev, ts));
-    const res = await api('POST', '/api/approvals', { kind: 'browser', id: a.id, allow: true, endorse: proof });
+    const grants = await grantAI(dev);
+    const res = await api('POST', '/api/approvals', { id: a.id, allow: true, ...grants });
     if (!res.ok) throw new Error('approve');
     dialog(t('approve.addedTitle'), t(dev.role === 'ai' ? 'approve.aiAddedText' : 'approve.addedText', { name: dev.name }), [{ label: t('common.ok') }]);
   } catch (e) {

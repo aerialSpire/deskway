@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -54,21 +53,21 @@ func TestMemberLinks(t *testing.T) {
 			}
 			checkStatus(linkSetup, true, true)
 			browser := f.browser()
-			body := setupRequest{Code: code, Password: testPassword, Device: &setupTestKey}
+			body := keySetupRequest{Code: code, Login: testLogin}
 			info := "/api/setup?c=" + hashToken(code)
 			switch action {
 			case "redeem":
-				want(t, "account has no password", f.status(browser, "POST", "/api/login", map[string]string{"user": "friend", "password": testPassword}), http.StatusUnauthorized)
-				var details setupDetails
+				want(t, "account has no password", f.status(browser, "POST", "/api/login", map[string]string{"user": "friend", "login": testLogin}), http.StatusUnauthorized)
+				var details keySetupDetails
 				res := f.do(browser, "GET", info, nil)
 				want(t, "inspect", res.StatusCode, http.StatusOK)
 				f.decode(res, &details)
-				if details != (setupDetails{Kind: linkSetup, Name: "friend"}) {
+				if details.Kind != linkSetup || details.Name != "friend" || details.Account != id || details.Salt == "" {
 					t.Fatalf("details: %+v", details)
 				}
-				want(t, "redeem", f.status(browser, "POST", "/api/setup", body), http.StatusNoContent)
+				want(t, "redeem", f.status(browser, "POST", "/api/setup", body), http.StatusOK)
 				want(t, "signed in", f.status(browser, "GET", "/api/me", nil), http.StatusOK)
-				want(t, "a separate browser waits", f.status(f.browser(), "POST", "/api/login", map[string]string{"user": "friend", "password": testPassword}), http.StatusAccepted)
+				want(t, "a separate browser can sign in", f.status(f.browser(), "POST", "/api/login", map[string]string{"user": "friend", "login": testLogin}), http.StatusOK)
 				checkStatus("", false, false)
 			case "expire":
 				links, err := openLinks(f.data)
@@ -92,7 +91,7 @@ func TestMemberLinks(t *testing.T) {
 					t.Fatal("the new link must differ")
 				}
 				checkStatus(linkSetup, true, true)
-				want(t, "replacement works", f.status(browser, "POST", "/api/setup", setupRequest{Code: setupCode(replacement), Password: testPassword, Device: &setupTestKey}), http.StatusNoContent)
+				want(t, "replacement works", f.status(browser, "POST", "/api/setup", keySetupRequest{Code: setupCode(replacement), Login: testLogin}), http.StatusOK)
 			}
 			want(t, "invalid link", f.status(f.browser(), "POST", "/api/setup", body), http.StatusGone)
 			want(t, "invalid link details", f.status(f.browser(), "GET", info, nil), http.StatusGone)
@@ -104,56 +103,6 @@ func TestMemberLinks(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestResetKeepsDevicesAndApprovesOnlyTheRedeemingBrowser(t *testing.T) {
-	f := newFixture(t)
-	admin := f.signedIn("me")
-	existing := f.signedIn("friend")
-	id := f.id("friend")
-	f.s.store.putDevice("pc", &DeviceRecord{Owner: id, Name: "Friend's PC", TokenHash: hashToken("pc-token")})
-
-	redeem, other := f.browser(), f.browser()
-	for _, c := range []*http.Client{redeem, other} {
-		want(t, "waiting", f.status(c, "POST", "/api/login", map[string]string{"user": "friend", "password": testPassword}), http.StatusAccepted)
-	}
-	key := setupTestKey
-	code := setupCode(f.newMemberLink(admin, id))
-	info := f.do(redeem, "GET", "/api/setup?c="+hashToken(code), nil)
-	var details setupDetails
-	f.decode(info, &details)
-	if details.Kind != linkReset || details.Name != "friend" {
-		t.Fatalf("reset details: %+v", details)
-	}
-	const newPassword = "new password"
-	if !f.s.store.PasswordOK(id, testPassword) {
-		t.Fatal("issuing the reset changed the password")
-	}
-	want(t, "reset redeems", f.status(redeem, "POST", "/api/setup", setupRequest{Code: code, Password: newPassword, Device: &key}), http.StatusNoContent)
-	want(t, "existing session kept", f.status(existing, "GET", "/api/me", nil), http.StatusOK)
-	want(t, "redeeming browser signed in", f.status(redeem, "GET", "/api/me", nil), http.StatusOK)
-	want(t, "other browser still pending", f.status(other, "GET", "/api/login/status", nil), http.StatusAccepted)
-	want(t, "other browser has no session", f.status(other, "GET", "/api/me", nil), http.StatusUnauthorized)
-	want(t, "approved browsers", len(f.s.store.ApprovedBrowsers(id)), 2)
-	if !f.s.store.DeviceTokenOK("pc", "pc-token") || !f.s.store.PasswordOK(id, newPassword) || f.s.store.PasswordOK(id, testPassword) {
-		t.Fatal("reset should change the password and keep the computer")
-	}
-	var saved Store
-	if err := readState(f.data, &saved); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range redeem.Jar.Cookies(mustURL(f.srv.URL)) {
-		if c.Name == browserCookie {
-			b := saved.Browsers[hashToken(c.Value)]
-			if b == nil || !b.Approved || b.Key == nil || *b.Key != key {
-				t.Fatalf("expected an approved browser with the submitted key: %+v", b)
-			}
-		}
-	}
-	log := saved.Users[id].DeviceLog
-	if len(log) != 1 || log[0].Op != proto.OpAdd || log[0].Cred != key.Cred || log[0].By != "" {
-		t.Fatalf("expected one unsigned add: %+v", log)
 	}
 }
 
@@ -171,9 +120,9 @@ func TestAdminLinksWithOpenStore(t *testing.T) {
 	first := code()
 	second := code()
 	res := f.do(c, "GET", "/api/setup?c="+hashToken(second), nil)
-	var details setupDetails
+	var details keySetupDetails
 	f.decode(res, &details)
-	if details != (setupDetails{Kind: linkSetup}) {
+	if details.Kind != linkSetup || details.Name != "" || details.Salt == "" {
 		t.Fatalf("admin setup details: %+v", details)
 	}
 	links, err := openLinks(f.data)
@@ -187,17 +136,15 @@ func TestAdminLinksWithOpenStore(t *testing.T) {
 	}
 	for _, trial := range []struct {
 		name    string
-		request setupRequest
+		request keySetupRequest
 		status  int
 	}{
-		{"superseded", setupRequest{Code: first, Password: testPassword, Name: "me"}, http.StatusGone},
-		{"missing device", setupRequest{Code: second, Password: testPassword, Name: "me"}, http.StatusUnprocessableEntity},
-		{"invalid device", setupRequest{Code: second, Password: testPassword, Name: "me", Device: &proto.BrowserKey{}}, http.StatusUnprocessableEntity},
-		{"missing name", setupRequest{Code: second, Password: testPassword, Device: &setupTestKey}, http.StatusBadRequest},
-		{"short password", setupRequest{Code: second, Password: "short", Name: "me", Device: &setupTestKey}, http.StatusBadRequest},
-		{"long password", setupRequest{Code: second, Password: strings.Repeat("界", 25), Name: "me", Device: &setupTestKey}, http.StatusBadRequest},
-		{"create admin", setupRequest{Code: second, Password: strings.Repeat("界", 24), Name: "me", Display: "Admin", Device: &setupTestKey}, http.StatusNoContent},
-		{"used", setupRequest{Code: second, Password: testPassword, Name: "me2"}, http.StatusGone},
+		{"superseded", keySetupRequest{Code: first, Login: testLogin, Name: "me"}, http.StatusGone},
+		{"missing name", keySetupRequest{Code: second, Login: testLogin}, http.StatusBadRequest},
+		{"short credential", keySetupRequest{Code: second, Login: "short", Name: "me"}, http.StatusBadRequest},
+		{"noncanonical credential", keySetupRequest{Code: second, Login: strings.Repeat("界", 25), Name: "me"}, http.StatusBadRequest},
+		{"create admin", keySetupRequest{Code: second, Login: testLogin, Name: "me", Display: "Admin"}, http.StatusOK},
+		{"used", keySetupRequest{Code: second, Login: testLogin, Name: "me2"}, http.StatusGone},
 	} {
 		want(t, trial.name, f.status(c, "POST", "/api/setup", trial.request), trial.status)
 	}
@@ -208,11 +155,11 @@ func TestAdminLinksWithOpenStore(t *testing.T) {
 	want(t, "admin signed in", f.status(c, "GET", "/api/members", nil), http.StatusOK)
 	reset := code()
 	f.decode(f.do(c, "GET", "/api/setup?c="+hashToken(reset), nil), &details)
-	if details != (setupDetails{Kind: linkReset, Name: "me"}) {
+	if details.Kind != linkReset || details.Name != "me" || details.Account != id || details.Epoch != 1 {
 		t.Fatalf("admin reset details: %+v", details)
 	}
-	want(t, "admin reset", f.status(f.browser(), "POST", "/api/setup", setupRequest{Code: reset, Password: "new password", Device: &setupTestKey}), http.StatusNoContent)
-	if f.s.store.ID("me") != id || !f.s.store.PasswordOK(id, "new password") {
+	want(t, "admin reset", f.status(f.browser(), "POST", "/api/setup", keySetupRequest{Code: reset, Login: proto.EncodeKey(bytes.Repeat([]byte{2}, 32))}), http.StatusOK)
+	if f.s.store.ID("me") != id || !matchesLogin(f.s.store.Users[id], proto.EncodeKey(bytes.Repeat([]byte{2}, 32))) {
 		t.Fatal("reset must keep the admin account")
 	}
 }
@@ -223,7 +170,7 @@ func TestSetupRequiresSameOriginJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := json.Marshal(setupRequest{Code: setupCode(link), Password: testPassword, Device: &setupTestKey})
+	body, err := json.Marshal(keySetupRequest{Code: setupCode(link), Login: testLogin})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +181,7 @@ func TestSetupRequiresSameOriginJSON(t *testing.T) {
 		{"cross-site", "application/json", http.StatusForbidden},
 		{"same-site", "application/json", http.StatusForbidden},
 		{"same-origin", "text/plain", http.StatusUnsupportedMediaType},
-		{"", "application/json; charset=utf-8", http.StatusNoContent},
+		{"", "application/json; charset=utf-8", http.StatusOK},
 	} {
 		req := httptest.NewRequest("POST", "/api/setup", bytes.NewReader(body))
 		if trial.site != "" {
@@ -244,91 +191,6 @@ func TestSetupRequiresSameOriginJSON(t *testing.T) {
 		res := httptest.NewRecorder()
 		f.s.Handler().ServeHTTP(res, req)
 		want(t, trial.site+" "+trial.content, res.Code, trial.status)
-	}
-}
-
-func TestAdminLoginLink(t *testing.T) {
-	f := newFixture(t)
-	id := f.id("me")
-	before := f.s.store.Users[id].Hash
-	c := f.browser()
-	for _, tt := range []struct {
-		name       string
-		password   string
-		expired    bool
-		wantRedeem int
-	}{
-		{"expired", "", true, http.StatusGone},
-		{"password change", "another password", false, http.StatusBadRequest},
-		{"sign in", "", false, http.StatusNoContent},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			start := time.Now()
-			link, err := IssueAdminLoginLink(f.data)
-			if err != nil {
-				t.Fatal(err)
-			}
-			code := setupCode(link)
-			details := "/api/setup?c=" + hashToken(code)
-			links, err := openLinks(f.data)
-			if err != nil {
-				t.Fatal(err)
-			}
-			record := links.records[adminLinkID]
-			if record.Kind != linkLogin || record.Expires < start.Add(2*time.Minute).Unix() ||
-				record.Expires > time.Now().Add(2*time.Minute).Unix() {
-				links.Close()
-				t.Fatalf("wrong login link kind or expiry: %+v", record)
-			}
-			if tt.expired {
-				record.Expires = time.Now().Unix()
-				links.records[adminLinkID] = record
-				if err := links.save(); err != nil {
-					links.Close()
-					t.Fatal(err)
-				}
-			}
-			links.Close()
-			if tt.expired {
-				want(t, "expired lookup", f.status(c, "GET", details, nil), http.StatusGone)
-			} else {
-				var result setupDetails
-				f.decode(f.do(c, "GET", details, nil), &result)
-				if result != (setupDetails{Kind: linkLogin, Name: "me"}) {
-					t.Fatalf("login link details: %+v", result)
-				}
-			}
-			body := setupRequest{Code: code, Password: tt.password, Device: &setupTestKey}
-			want(t, "redeem", f.status(c, "POST", "/api/setup", body), tt.wantRedeem)
-			var saved Store
-			if err := readState(f.data, &saved); err != nil {
-				t.Fatal(err)
-			}
-			if saved.Users[id].Hash != before {
-				t.Fatal("the admin password hash changed")
-			}
-			if tt.wantRedeem == http.StatusNoContent {
-				want(t, "admin session", f.status(c, "GET", "/api/members", nil), http.StatusOK)
-				want(t, "one-time link", f.status(c, "POST", "/api/setup", body), http.StatusGone)
-				approved := f.s.store.ApprovedBrowsers(id)
-				if len(approved) != 1 || approved[0].Key == nil || *approved[0].Key != setupTestKey {
-					t.Fatalf("missing approved browser with submitted key: %+v", approved)
-				}
-			} else {
-				want(t, "no admin session", f.status(c, "GET", "/api/members", nil), http.StatusUnauthorized)
-			}
-		})
-	}
-}
-
-func TestAdminLoginLinkRequiresAdmin(t *testing.T) {
-	f := emptyFixture(t, nil, httptest.NewServer)
-	f.addAccount("member")
-	for _, path := range []string{f.data, filepath.Join(t.TempDir(), "missing.json")} {
-		link, err := IssueAdminLoginLink(path)
-		if link != "" || err == nil || !strings.Contains(err.Error(), "no admin yet") {
-			t.Fatalf("issued %q, error %v", link, err)
-		}
 	}
 }
 
@@ -344,9 +206,9 @@ func TestLinkRedemptionIsRateLimited(t *testing.T) {
 	}
 	info := "/api/setup?c=" + hashToken(setupCode(link))
 	want(t, "lookup before lockout", f.status(c, "GET", info, nil), http.StatusOK)
-	want(t, "bad code", f.status(c, "POST", "/api/setup", setupRequest{Code: "nope", Password: testPassword}), http.StatusGone)
+	want(t, "bad code", f.status(c, "POST", "/api/setup", keySetupRequest{Code: "nope", Login: testLogin}), http.StatusGone)
 	want(t, "lookup during lockout", f.status(c, "GET", info, nil), http.StatusOK)
-	res := f.do(c, "POST", "/api/setup", setupRequest{Code: setupCode(link), Password: testPassword})
+	res := f.do(c, "POST", "/api/setup", keySetupRequest{Code: setupCode(link), Login: testLogin})
 	want(t, "valid code at locked address", res.StatusCode, http.StatusTooManyRequests)
 	if res.Header.Get("Retry-After") == "" || len(f.s.store.ApprovedBrowsers(f.id("me"))) != 0 {
 		t.Fatal("a blocked request must have no effect and say when to retry")

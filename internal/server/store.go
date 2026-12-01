@@ -9,10 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
-
-	"golang.org/x/crypto/bcrypt"
 
 	"deskway/internal/proto"
 )
@@ -30,8 +27,6 @@ type User struct {
 	Created int64  `json:"created"`
 	// Admin: the server's first account, which makes, resets and removes the others.
 	Admin bool `json:"admin,omitempty"`
-	// DeviceLog is the signed history of the account's browser keys, replayed by its computers.
-	DeviceLog []proto.LogEntry `json:"device_log,omitempty"`
 }
 
 // DeviceRecord is one enrolled computer. Only a hash of its token is stored.
@@ -48,14 +43,8 @@ type DeviceRecord struct {
 	KeyUpdates      []proto.KeyUpdate `json:"key_updates,omitempty"`
 	Granted         map[string]bool   `json:"granted,omitempty"`
 	SwitchCounter   uint64            `json:"switch_counter,omitempty"`
-	Pending         bool              `json:"pending,omitempty"` // enrolled, not yet let in by an approved browser
-	EnrollIP        string            `json:"enroll_ip,omitempty"`
-	// ShowsCode: it said at enrollment that it shows its six digits while waiting
-	// (proto.ComputerCode); an older one does not, and its approval shows none.
-	ShowsCode bool `json:"shows_code,omitempty"`
-	// AI is the latest signed AI switch for this computer: kept apart from the account's
-	// log, whose oldest entries go once it is full, and passed on with it.
-	AI *proto.AiSwitch `json:"ai,omitempty"`
+	SwitchAllow     bool              `json:"switch_allow,omitempty"`
+	SwitchAdmin     bool              `json:"switch_admin,omitempty"`
 	// Tools are the AI tools it carried out when it last connected: whether it takes AI
 	// control shows while it is offline too.
 	Tools []string `json:"tools,omitempty"`
@@ -81,8 +70,6 @@ type BrowserRecord struct {
 	Approval       *proto.AIApproval `json:"approval,omitempty"`
 	// Key is the key this browser signs with, once it has told the server.
 	Key *proto.BrowserKey `json:"device,omitempty"`
-	// Reapproval asks for an endorsement without ending this browser's session.
-	Reapproval bool `json:"reapproval,omitempty"`
 	// Role is proto.RoleAI for an AI client's deskway command, which signs in like a browser
 	// and is approved like one, but reaches only what an AI client needs (auth.go).
 	Role string `json:"role,omitempty"`
@@ -103,6 +90,7 @@ type Store struct {
 	path       string
 	lock       *os.File
 	mcpPending map[string]*mcpPendingGrant
+	Format     int `json:"format"`
 
 	CookieKey  string                     `json:"cookie_key"`
 	TURNSecret string                     `json:"turn_secret"`
@@ -121,24 +109,16 @@ func OpenStore(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{path: path, lock: lock, Users: map[string]*User{}, Devices: map[string]*DeviceRecord{}, Browsers: map[string]*BrowserRecord{}}
+	s := &Store{path: path, lock: lock}
 	if err := s.load(); err != nil {
 		lock.Close()
 		return nil, err
-	}
-	if s.Browsers == nil {
-		s.Browsers = map[string]*BrowserRecord{} // state written before browser approval existed
 	}
 	if s.CookieKey == "" {
 		s.CookieKey = randomHex(32)
 	}
 	if s.TURNSecret == "" {
 		s.TURNSecret = randomHex(32)
-	}
-	// Remove the retired super password file so its hashes do not remain on disk.
-	if err := os.Remove(path + ".super"); err != nil && !errors.Is(err, os.ErrNotExist) {
-		s.Close()
-		return nil, err
 	}
 	if err := s.saveLocked(); err != nil {
 		s.Close()
@@ -148,32 +128,17 @@ func OpenStore(path string) (*Store, error) {
 }
 
 func (s *Store) load() error {
-	state := struct {
-		*Store
-		Users map[string]struct {
-			User
-			Unused bool `json:"must_change"`
-		} `json:"users"`
-	}{Store: s}
-	if err := readState(s.path, &state); errors.Is(err, os.ErrNotExist) {
+	if err := readState(s.path, s); errors.Is(err, os.ErrNotExist) {
+		s.Format = stateVersion
+		s.Users = map[string]*User{}
+		s.Devices = map[string]*DeviceRecord{}
+		s.Browsers = map[string]*BrowserRecord{}
 		return nil
 	} else if err != nil {
 		return err
 	}
-	// Discard unused initial passwords and the browsers they let in before setup finished.
-	for id, u := range state.Users {
-		if u.Unused {
-			u.Hash = ""
-		}
-		u.DeviceLog = slices.DeleteFunc(u.DeviceLog, func(e proto.LogEntry) bool {
-			return e.Op == "policy"
-		})
-		s.Users[id] = &u.User
-	}
-	for id, b := range s.Browsers {
-		if b.Role == "" && state.Users[b.Owner].Unused {
-			delete(s.Browsers, id)
-		}
+	if s.Format != stateVersion || s.Users == nil || s.Devices == nil || s.Browsers == nil {
+		return fmt.Errorf("unsupported state format in %s: start with a new state file", s.path)
 	}
 	return nil
 }
@@ -226,25 +191,6 @@ func (s *Store) saveLocked() error {
 	return writeFileWithRename(s.path, b, replaceStateFile)
 }
 
-// SetPassword sets a password the account chose.
-func (s *Store) SetPassword(user, password string) error {
-	if !validSecret(password) {
-		return errBadSecret
-	}
-	h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	u := s.Users[user]
-	if u == nil {
-		return errNoUser
-	}
-	u.Hash = string(h)
-	return s.saveLocked()
-}
-
 // RemoveMember deletes a member and its account link, browsers and computers. It returns the
 // browsers and computers that went, for their connections to end.
 func (s *Store) RemoveMember(member string) (browsers, computers map[string]bool, profiles []string, err error) {
@@ -272,32 +218,6 @@ func (s *Store) RemoveMember(member string) (browsers, computers map[string]bool
 	}
 	profiles = s.mcpRemoveLocked(browsers)
 	return browsers, computers, profiles, s.saveLocked()
-}
-
-// A hash for no account, so a check against an unknown account takes as long as a real one.
-const noHash = "$2a$10$7EqJtq98hPqEX7fNZaFWoOa2h3h0w6j9s3gkp1tq9Mz0m7v1Q0Y1a"
-
-// SignIn checks a sign-in name and password and returns the account's id, or "" (spending the
-// same time for unknown names).
-func (s *Store) SignIn(name, password string) string {
-	s.mu.Lock()
-	id := idOf(s.Users, name)
-	s.mu.Unlock()
-	if !s.PasswordOK(id, password) {
-		return ""
-	}
-	return id
-}
-
-// PasswordOK checks an account's password, by its id.
-func (s *Store) PasswordOK(user, password string) bool {
-	s.mu.Lock()
-	hash, ok := noHash, false
-	if u := s.Users[user]; u != nil && u.Hash != "" {
-		hash, ok = u.Hash, true
-	}
-	s.mu.Unlock()
-	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil && ok
 }
 
 func randomHex(n int) string {

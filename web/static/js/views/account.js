@@ -7,7 +7,9 @@ import { api } from '../net.js';
 import { state, navigate, render } from '../state.js';
 import { formDialog, gotIt, shownError } from '../dialogs.js';
 import { canPromptInstall, promptInstall } from '../pwa.js';
-import { showLogin } from './login.js';
+import { signOut } from './login.js';
+import { computerKey, passwordKeys, rekeyUpdate, validPassword } from '../host-key.js';
+import { currentRoots, serverIdentity } from '../controller-login.js';
 import { dropdown, menuSeparator } from './menu.js';
 import { pageHead, updateNote, settingRow } from './common.js';
 
@@ -30,7 +32,7 @@ export function accountMenu() {
       install && menuSeparator(), install,
       menuSeparator(),
       item(t('menu.licenses'), () => window.open('/legal/THIRD-PARTY-NOTICES.txt', '_blank', 'noopener')),
-      item(t('menu.signOut'), async () => { await api('POST', '/api/logout').catch(() => {}); showLogin(); }),
+      item(t('menu.signOut'), () => signOut()),
     ];
   }).el;
 }
@@ -90,7 +92,9 @@ function showChangeName() {
   formDialog(t('signin.title'), t('signin.intro'), [name, h('div', { class: 'hint' }, t('signin.rule')), password], t('common.save'), async () => {
     const value = name.value.trim();
     if (!/^[A-Za-z0-9._-]{2,32}$/.test(value)) throw shownError('signin.rule');
-    const res = await api('POST', '/api/me/name', { name: value, password: password.value });
+    const plan = await rekeyPlan();
+    const { login } = await passwordKeys(password.value, plan.salt, accountServerID());
+    const res = await api('POST', '/api/me/name', { name: value, login });
     if (res.status === 409) throw shownError('signin.taken');
     await secretResult(res, 'pw.wrongCurrent');
     await took(res);
@@ -113,13 +117,38 @@ function showChangePassword() {
   const current = secretInput(t('pw.current'), 'current-password');
   const next = secretInput(t('pw.new'), 'new-password');
   const again = secretInput(t('pw.again'), 'new-password');
-  const others = h('input', { type: 'checkbox' });
   formDialog(t('pw.title'), t('pw.intro'),
-    [current, next, again, h('label', { class: 'check' }, others, t('pw.signOutOthers'))], t('common.save'), async () => {
-      if (next.value.length < 8) throw shownError('pw.tooShort');
-      if (new TextEncoder().encode(next.value).length > 72) throw shownError('pw.tooLong');
-      if (next.value !== again.value) throw shownError('pw.mismatch');
-      await secretResult(await api('POST', '/api/password', { current: current.value, new: next.value, sign_out_others: others.checked }), 'pw.wrongCurrent');
-      return { title: t('pw.doneTitle'), text: others.checked ? t('pw.doneOthers') : t('pw.doneNext') };
+    [current, next, again], t('common.save'), async () => {
+      if (!validPassword(next.value)) throw shownError('pw.rule');
+      if (next.value.normalize('NFC') !== again.value.normalize('NFC')) throw shownError('pw.mismatch');
+      if (current.value.normalize('NFC') === next.value.normalize('NFC')) throw shownError('pw.same');
+      const roots = await currentRoots();
+      if (!roots) return null;
+      const { epoch, salt, computers } = await rekeyPlan();
+      if (epoch !== roots.epoch) { await signOut('pw.signedOut'); return null; }
+      const server = accountServerID();
+      const [before, after] = await Promise.all([
+        passwordKeys(current.value, salt, server), passwordKeys(next.value, salt, server),
+      ]);
+      const updates = Object.fromEntries(await Promise.all(computers.filter(({ status }) => status === 'ready').map(async ({ id }) => {
+        const oldKey = await computerKey(before.hostRoot, roots.account, id);
+        const newKey = await computerKey(after.hostRoot, roots.account, id);
+        return [id, await rekeyUpdate(roots.account, id, epoch, oldKey, newKey)];
+      })));
+      const response = await api('POST', '/api/password', {
+        current_login: before.login, new_login: after.login, epoch, computers, updates,
+      });
+      if (response.status === 409) { location.reload(); return null; }
+      await secretResult(response, 'pw.wrongCurrent');
+      await signOut('pw.signedOut');
+      return null;
     });
+}
+
+const accountServerID = () => serverIdentity({ local_ca: state.me?.local_ca_fingerprint });
+
+async function rekeyPlan() {
+  const response = await api('GET', '/api/password');
+  if (!response.ok) throw shownError('err.noServer');
+  return response.json();
 }

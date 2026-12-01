@@ -1,4 +1,4 @@
-//! Owns the saved local-service switch, server child and automatic hub enrollment.
+//! Owns the saved local-service switch and server child.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -156,6 +156,7 @@ pub struct State {
     error: Option<String>,
     setup_error: Option<String>,
     admin_ready: bool,
+    pub address: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -185,7 +186,7 @@ impl Handle {
         publish: impl Fn(State) + Send + 'static,
         autostart: impl Fn(bool) -> Result<()> + Send + 'static,
         read_autostart: impl Fn() -> bool + Send + 'static,
-        enrolled: impl Fn(Config) + Send + 'static,
+        _enrolled: impl Fn(Config) + Send + 'static,
         sign_out: impl Fn(&Path) -> Result<()> + Send + 'static,
         settings_changed: impl Fn(Option<&Config>) + Send + 'static,
     ) -> Result<Self> {
@@ -229,7 +230,7 @@ impl Handle {
                         Some(Message::Shutdown) => break,
                         _ => None,
                     };
-                    server.tick(&autostart, &enrolled, &child_wake);
+                    server.tick(&autostart, &child_wake);
                     let state = server.state();
                     if last.as_ref() != Some(&state) {
                         publish(state.clone());
@@ -539,6 +540,7 @@ impl Server {
                 .or_else(|| self.kept.last_error().map(str::to_owned)),
             setup_error: self.setup_error.clone(),
             admin_ready: self.admin_ready,
+            address: self.ready.as_ref().map(|ready| ready.address.saved()),
         }
     }
 
@@ -689,11 +691,6 @@ impl Server {
             .ready
             .as_ref()
             .context(crate::i18n::t("local.failed"))?;
-        let mode = if request == Request::Setup && !self.admin_ready {
-            "-if-needed"
-        } else {
-            "-login"
-        };
         let port = self
             .setting
             .as_ref()
@@ -704,14 +701,17 @@ impl Server {
                 .to_socket_addrs()
                 .is_ok_and(|mut addrs| addrs.next().is_some())
         });
-        let url = self.admin_link(&origin, &[mode])?;
-        if url.is_empty() {
-            return Ok(Reply::Done);
-        }
-        ensure!(
-            url.starts_with(&format!("{origin}/setup#c=")),
-            "invalid local browser link"
-        );
+        let url = if request == Request::Setup && !self.admin_ready {
+            let setup = self.admin_link(&origin, &["-if-needed"])?;
+            if setup.is_empty() {
+                origin
+            } else {
+                ensure!(setup.starts_with(&format!("{origin}/setup#c=")), "invalid local setup link");
+                setup
+            }
+        } else {
+            origin
+        };
         Ok(Reply::Browser {
             url,
             address: ready.address.saved(),
@@ -732,7 +732,6 @@ impl Server {
     fn tick(
         &mut self,
         autostart: &impl Fn(bool) -> Result<()>,
-        enrolled: &impl Fn(Config),
         wake: &Sender<Message>,
     ) {
         if !self.setting.as_ref().is_some_and(|s| s.enabled) {
@@ -746,7 +745,7 @@ impl Server {
             self.error = Some(format!("{e:#}"));
             self.phase = Phase::Failed;
         }
-        self.poll_setup(Instant::now(), |server| server.check_setup(enrolled));
+        self.poll_setup(Instant::now(), |server| server.check_setup());
         if self
             .usage
             .as_ref()
@@ -863,7 +862,7 @@ impl Server {
         Ok(())
     }
 
-    fn check_setup(&mut self, enrolled: &impl Fn(Config)) -> Result<()> {
+    fn check_setup(&mut self) -> Result<()> {
         let ready = self.ready.as_ref().unwrap();
         if let Some(cfg) = &self.config {
             ensure!(
@@ -887,27 +886,6 @@ impl Server {
             self.next_setup = Some(Instant::now() + Duration::from_secs(2));
             return Ok(());
         }
-        let link = self.admin_link(&origin, &["-enroll"])?;
-        let token = link
-            .strip_prefix(&format!("{origin}/api/computers/enroll#c="))
-            .filter(|token| !token.is_empty())
-            .context("invalid local enrollment link")?;
-        let mut cfg = crate::enroll(
-            &ready.address.saved(),
-            "",
-            None,
-            crate::Enrollment::Link(token),
-        )?;
-        cfg.remote_access = true;
-        let cfg = match Config::settle_in(&self.dir, cfg.clone()) {
-            Ok(cfg) => cfg,
-            Err(e) => {
-                let _ = crate::withdraw(&cfg);
-                return Err(e);
-            }
-        };
-        self.config = Some(cfg.clone());
-        enrolled(cfg);
         self.phase = Phase::Running;
         Ok(())
     }

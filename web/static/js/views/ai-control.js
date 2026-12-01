@@ -2,7 +2,7 @@
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { signedOut } from '../net.js';
-import { setAi } from '../auth.js';
+import { setAi } from '../ai-grants.js';
 import { dialog, gotIt } from '../dialogs.js';
 import { aiSupported, aiUsing, settingRow } from './common.js';
 import { addAiClientRow } from './ai-client.js';
@@ -24,7 +24,7 @@ function aiSettings(d) {
   const admin = on && !!d.ai.admin;
   const set = async (ai, withAdmin) => {
     try {
-      await setAi(d.id, ai, withAdmin, d.ai?.ts || 0);
+      await setAi(d.id, ai, withAdmin);
     } catch (e) {
       if (!signedOut(e)) gotIt(t('devices.notChanged'), t('devices.onlyAdded'));
     }

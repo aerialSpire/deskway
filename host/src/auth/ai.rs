@@ -103,7 +103,7 @@ pub fn stop_saved_ai(dir: &Path) -> Result<bool> {
 
 /// Whether AI clients may use administrator rights here now, as the switch kept in `dir` says:
 /// for the Windows service, which starts the admin worker only then.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub fn admin_allowed(dir: &Path) -> bool {
     Ai::load(dir).state() == AiState::On { admin: true }
 }

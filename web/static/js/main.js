@@ -3,10 +3,11 @@ import { relayConnections } from './session/file-relay.js';
 // loads the language and finds out who is signed in.
 import { store } from './env.js';
 import { pickLanguage, setLanguage } from './i18n.js';
-import { api, onUnauthorized, socket, setIce } from './net.js';
+import { onUnauthorized, socket, setIce } from './net.js';
 import { state, device, registerPage, restorePage, render, renderFromServer, updateWatch, currentSession, followsServer } from './state.js';
 import { onDialogClosed } from './dialogs.js';
-import { start, showLogin, showUnreachable } from './views/login.js';
+import { start, signOut, checkSession, showUnreachable } from './views/login.js';
+import { currentRoots } from './controller-login.js';
 import { captureSetupLink, showSetup } from './views/setup.js';
 import { renderList, onThumb } from './views/list.js';
 import { renderDetail } from './views/detail.js';
@@ -18,8 +19,7 @@ import { renderRelays } from './views/relays.js';
 import { closeAiClient, renderAiClient } from './views/ai-client.js';
 import { renderMcpApproval } from './views/mcp-approval.js';
 import { showNextApproval } from './views/approvals.js';
-import { onPairReply, offerQrPair, takePairLink } from './views/pairing.js';
-import { openSession, startOwnWindow } from './views/takeover.js';
+import { startOwnWindow } from './views/takeover.js';
 import { startPwa } from './pwa.js';
 import { locate } from './here.js';
 import { onAudit } from './views/audit.js';
@@ -40,11 +40,12 @@ registerPage('relays', renderRelays);
 registerPage('aiclient', renderAiClient, closeAiClient);
 registerPage('mcp-approval', renderMcpApproval);
 window.addEventListener('popstate', restorePage);
-onUnauthorized(showLogin);
+onUnauthorized(() => signOut());
 // A request to approve waits while another dialog is open.
 onDialogClosed(showNextApproval);
 
-socket.onUp = () => {
+socket.onUp = async () => {
+  if (!await checkSession().catch(() => false)) return;
   if (state.socketDown) {
     state.socketDown = false;
     if (followsServer()) render();
@@ -64,12 +65,15 @@ socket.onDown = () => {
   // The server may have closed it because this browser was signed out (removed, or its account
   // removed): asking who is signed in shows the sign-in page then (api's 401), which also ends
   // a session. Unreachable, it stays as it is.
-  api('GET', '/api/me').catch(() => {});
+  checkSession().catch(() => {});
 };
 socket.onMessage = (m) => {
   const relay = relayConnections.get(m.session);
   if (relay) { relay.onSignal(m); return; }
   switch (m.type) {
+    case 'password-changed':
+      signOut('pw.signedOut');
+      break;
     case Signal.HELLO:
       // A server newer than this page (another protocol, or another build after a deploy): the
       // pages say so, and reloading takes the new one. Never in the middle of a session.
@@ -84,7 +88,6 @@ socket.onMessage = (m) => {
       state.devices = m.devices || [];
       state.devicesLoaded = true;
       currentSession()?.toolbar?.showAi(state.devices.find((d) => d.id === currentSession().device.id));
-      offerQrPair((d) => openSession(d, false));
       renderFromServer(previous);
       startOwnWindow();
       break;
@@ -107,14 +110,12 @@ socket.onMessage = (m) => {
     case Signal.AUDIT:
       onAudit(m);
       break;
-    case Signal.PAIRED:
     case Signal.NONCE:
     case Signal.ATTACHED:
     case Signal.PRESENCE:
     case Signal.ANSWER:
     case Signal.CANDIDATE:
     case Signal.BYE: {
-      if (onPairReply(m)) break;
       const s = currentSession();
       if (s && m.session === s.connection.id) s.connection.onSignal(m);
       break;
@@ -129,7 +130,12 @@ const AWAY_MS = 10000;
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hiddenAt = Date.now();
-  else if (hiddenAt && Date.now() - hiddenAt >= AWAY_MS) socket.renew();
+  else currentRoots().then((keys) => {
+    if (keys && hiddenAt && Date.now() - hiddenAt >= AWAY_MS) socket.renew();
+  });
+});
+window.addEventListener('storage', (event) => {
+  if (event.key === 'deskway.login' || event.key === null) currentRoots();
 });
 window.addEventListener('online', () => socket.renew());
 // Leaving the page (closing it, or reloading it) ends the session, telling the computer; a
@@ -143,12 +149,11 @@ window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload();
 
 // The e2e tests' surface, loaded only when they ask for it (test-api.js).
 if (store.get('deskway.test') === '1') (await import('./test-api.js')).installTestApi();
-takePairLink();
 // The texts first, so the first screen is already in the right language.
 const texts = setLanguage(pickLanguage());
 startOwnLaunch(texts);
 texts.then(() => {
   if (!setupLink) return start();
   finishOwnLaunch();
-  return showSetup(setupLink, () => start(true));
+  return showSetup(setupLink, start);
 }).catch(showUnreachable);

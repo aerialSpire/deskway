@@ -10,30 +10,19 @@ import (
 	"io"
 	"os"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
-
-	"deskway/internal/proto"
 )
 
 const (
 	linkSetup     = "setup"
 	linkReset     = "reset"
-	linkLogin     = "login"
-	linkEnroll    = "enroll"
 	memberLinkTTL = 7 * 24 * time.Hour
 	adminLinkTTL  = time.Hour
-	loginLinkTTL  = 2 * time.Minute
-	enrollLinkTTL = 10 * time.Minute
 	adminLinkID   = "admin"
-	enrollLinkID  = "admin-enroll"
 	localIssuer   = "admin-link"
 )
 
 var (
 	errAccountLink = errors.New("invalid or expired account link")
-	errSetupKey    = errors.New("a valid browser key is required")
-	errLoginFields = errors.New("a login link accepts only a browser key")
 )
 
 type accountLink struct {
@@ -138,11 +127,7 @@ func (f *linksFile) issue(id, kind, issuer string, ttl time.Duration, binding ac
 	code := base64.RawURLEncoding.EncodeToString(codeBytes[:])
 	binding.Hash, binding.Kind, binding.Issuer, binding.Expires = hashToken(code), kind, issuer, time.Now().Add(ttl).Unix()
 	f.records[id] = binding
-	path := "/setup#c=" + code
-	if kind == linkEnroll {
-		path = "/api/computers/enroll#c=" + code
-	}
-	return path, f.save()
+	return "/setup#c=" + code, f.save()
 }
 
 func adminID(users map[string]*User) string {
@@ -156,22 +141,12 @@ func adminID(users map[string]*User) string {
 
 // IssueAdminLink creates the one-time admin link without opening the Store.
 func IssueAdminLink(path string) (string, error) {
-	return issueAdminLink(path, false, "")
+	return issueAdminLink(path, false)
 }
 
 // IssueAdminLinkIfNeeded returns an empty link if the admin already has a password.
 func IssueAdminLinkIfNeeded(path string) (string, error) {
-	return issueAdminLink(path, true, "")
-}
-
-// IssueAdminLoginLink creates a two-minute sign-in link for an existing admin.
-func IssueAdminLoginLink(path string) (string, error) {
-	return issueAdminLink(path, false, linkLogin)
-}
-
-// IssueAdminEnrollLink creates a one-time credential for an approved computer.
-func IssueAdminEnrollLink(path string) (string, error) {
-	return issueAdminLink(path, false, linkEnroll)
+	return issueAdminLink(path, true)
 }
 
 // AdminNeedsSetup checks the password without replacing a link open in a browser.
@@ -180,79 +155,31 @@ func AdminNeedsSetup(path string) (bool, error) {
 	return err == nil && (admin == nil || admin.Hash == ""), err
 }
 
-func issueAdminLink(path string, ifNeeded bool, kind string) (string, error) {
+func issueAdminLink(path string, ifNeeded bool) (string, error) {
 	f, err := lockLinks(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	ttl := adminLinkTTL
-	record := adminLinkID
-	if ifNeeded || kind == linkLogin || kind == linkEnroll {
-		// Redeeming the initial link also holds this lock through the state save.
-		admin, err := stateAdmin(path)
-		if kind == linkLogin {
-			if errors.Is(err, os.ErrNotExist) || err == nil && admin == nil {
-				return "", errors.New("no admin yet. Run admin-link without -login to set one up")
-			}
-			ttl = loginLinkTTL
-		}
-		if kind == linkEnroll {
-			if err == nil && (admin == nil || admin.Hash == "") {
-				return "", errors.New("set up the admin before enrolling a computer")
-			}
-			record, ttl = enrollLinkID, enrollLinkTTL
-		}
-		if err != nil || ifNeeded && admin != nil && admin.Hash != "" {
-			return "", err
-		}
+	admin, err := stateAdmin(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if ifNeeded && admin != nil && admin.Hash != "" {
+		return "", nil
 	}
 	if err := f.load(); err != nil {
 		return "", err
 	}
-	binding := accountLink{}
-	if kind == "" {
-		admin, err := stateAdmin(path)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return "", err
-		}
-		if admin == nil {
-			binding.Account, binding.Salt = randomHex(16), newSalt()
-		} else {
-			binding.Account, binding.Salt, binding.Epoch = admin.ID, admin.Salt, admin.Epoch
+	kind := linkSetup
+	binding := accountLink{Account: randomHex(16), Salt: newSalt()}
+	if admin != nil {
+		binding.Account, binding.Salt, binding.Epoch = admin.ID, admin.Salt, admin.Epoch
+		if admin.Epoch > 0 {
+			kind = linkReset
 		}
 	}
-	return f.issue(record, kind, localIssuer, ttl, binding)
-}
-
-// enrollAdmin consumes the credential before saving. If saving fails, the old
-// link is restored. A crash between the writes leaves the token spent.
-func (s *Store) enrollAdmin(code, id string, rec *DeviceRecord, most int) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	user := adminID(s.Users)
-	if user == "" || s.Users[user].Hash == "" {
-		return "", errAccountLink
-	}
-	f, err := openLinks(s.path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	record, link, ok := f.find(hashToken(code))
-	if !ok || record != enrollLinkID || link.Kind != linkEnroll || link.Issuer != localIssuer {
-		return "", errAccountLink
-	}
-	rec.Owner = user
-	delete(f.records, record)
-	if err := f.save(); err != nil {
-		return "", err
-	}
-	if err := s.enrollLocked(id, rec, 0, most); err != nil {
-		f.records[record] = link
-		return "", errors.Join(err, f.save())
-	}
-	return s.Users[user].Name, nil
+	return f.issue(adminLinkID, kind, localIssuer, adminLinkTTL, binding)
 }
 
 type adminLinkAccount struct {
@@ -274,10 +201,14 @@ func stateAdmin(path string) (*adminLinkAccount, error) {
 		return nil, err
 	}
 	var state struct {
-		Users map[string]*adminLinkAccount `json:"users"`
+		Format int                          `json:"format"`
+		Users  map[string]*adminLinkAccount `json:"users"`
 	}
 	if err := json.Unmarshal(raw, &state); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	if state.Format != stateVersion {
+		return nil, fmt.Errorf("unsupported state format in %s", path)
 	}
 	for id, user := range state.Users {
 		if user != nil && user.Admin {
@@ -357,156 +288,4 @@ func (s *Store) revokeMemberLinkLocked(id string) error {
 	}
 	delete(f.records, id)
 	return f.save()
-}
-
-type setupDetails struct {
-	Kind string `json:"kind"`
-	Name string `json:"name,omitempty"`
-}
-
-// setupTargetLocked verifies a link's account still exists, or can still be created.
-func (s *Store) setupTargetLocked(f *linksFile, hash string) (record, user, kind string, err error) {
-	record, link, ok := f.find(hash)
-	if ok && record == adminLinkID {
-		id := adminID(s.Users)
-		if link.Kind == linkLogin {
-			if id == "" {
-				return "", "", "", errAccountLink
-			}
-			return record, id, linkLogin, nil
-		}
-		if id != "" {
-			return record, id, linkReset, nil
-		}
-		return record, "", linkSetup, nil
-	}
-	if !ok || s.Users[record] == nil || s.Users[record].Admin {
-		return "", "", "", errAccountLink
-	}
-	return record, record, link.Kind, nil
-}
-
-func (s *Store) setupDetails(hash string) (setupDetails, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	f, err := openLinks(s.path)
-	if err != nil {
-		return setupDetails{}, err
-	}
-	defer f.Close()
-	_, id, kind, err := s.setupTargetLocked(f, hash)
-	if err != nil {
-		return setupDetails{}, err
-	}
-	details := setupDetails{Kind: kind}
-	if id != "" {
-		details.Name = s.Users[id].Name
-	}
-	return details, nil
-}
-
-type setupRequest struct {
-	Code     string            `json:"code"`
-	Password string            `json:"password"`
-	Name     string            `json:"name"`
-	Display  string            `json:"display"`
-	Device   *proto.BrowserKey `json:"device"`
-}
-
-// redeemLink consumes the link under its file lock, then commits the browser and any password
-// change together. If the state write fails, the old records and link can be used again. A process
-// interrupted between writes fails closed: the operator can issue another link.
-func (s *Store) redeemLink(body setupRequest, current, label, ip string) (user, browser, token string, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	f, err := openLinks(s.path)
-	if err != nil {
-		return "", "", "", err
-	}
-	defer f.Close()
-	record, id, kind, err := s.setupTargetLocked(f, hashToken(body.Code))
-	if err != nil {
-		return "", "", "", err
-	}
-	if !body.Device.Valid() || body.Device.Role != "" {
-		return "", "", "", errSetupKey
-	}
-	var password []byte
-	if kind == linkLogin {
-		if body.Name != "" || body.Display != "" || body.Password != "" {
-			return "", "", "", errLoginFields
-		}
-	} else {
-		if !validSecret(body.Password) {
-			return "", "", "", errBadSecret
-		}
-		if (id == "" && !ValidAccountName(body.Name)) || (id != "" && body.Name != "") || len([]rune(body.Display)) > 20 {
-			return "", "", "", errBadName
-		}
-		if id == "" && idOf(s.Users, body.Name) != "" {
-			return "", "", "", errNameTaken
-		}
-		password, err = bcrypt.GenerateFromPassword([]byte(body.Password), bcrypt.DefaultCost)
-		if err != nil {
-			return "", "", "", err
-		}
-	}
-
-	link := f.records[record]
-	delete(f.records, record)
-	if err := f.save(); err != nil {
-		return "", "", "", err
-	}
-
-	user = id
-	previousUser := s.Users[id]
-	if previousUser == nil {
-		user = randomHex(16)
-		now := time.Now().Unix()
-		s.Users[user] = &User{Name: body.Name, Display: body.Name, Admin: true, Created: now}
-	} else {
-		next := *previousUser
-		s.Users[user] = &next
-	}
-	if password != nil {
-		u := s.Users[user]
-		u.Hash = string(password)
-		if body.Display != "" {
-			u.Display = body.Display
-		}
-	}
-
-	browser = current
-	previousBrowser := s.Browsers[current]
-	now := time.Now().Unix()
-	rec := BrowserRecord{Owner: user, Label: label, IP: ip, Created: now}
-	if previousBrowser == nil || previousBrowser.Owner != user || previousBrowser.Role != "" ||
-		(previousBrowser.Key != nil && (previousBrowser.Key.Cred != body.Device.Cred || previousBrowser.Key.Alg != body.Device.Alg || previousBrowser.Key.Key != body.Device.Key)) {
-		token = randomHex(32)
-		browser = hashToken(token)
-		previousBrowser = nil
-	} else {
-		rec = *previousBrowser
-	}
-	newKey := rec.Key == nil
-	if newKey {
-		rec.Key = body.Device
-	}
-	s.Browsers[browser] = &rec
-	s.letInLocked(&rec, newKey, now)
-	if err := s.saveLocked(); err != nil {
-		if previousUser == nil {
-			delete(s.Users, user)
-		} else {
-			s.Users[user] = previousUser
-		}
-		if previousBrowser == nil {
-			delete(s.Browsers, browser)
-		} else {
-			s.Browsers[browser] = previousBrowser
-		}
-		f.records[record] = link
-		return "", "", "", errors.Join(err, f.save())
-	}
-	return user, browser, token, nil
 }

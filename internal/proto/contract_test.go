@@ -211,7 +211,10 @@ func TestVersionMatchesDefinition(t *testing.T) {
 	if err := json.Unmarshal(raw, &d); err != nil {
 		t.Fatal(err)
 	}
-	if d["protocol_version"] != proto.Version || proto.MinVersion != d["protocol_version"]-1 {
+	if d["protocol_version"] != proto.Version {
 		t.Errorf("definition %v, Go %d/%d", d, proto.Version, proto.MinVersion)
+	}
+	if proto.MinVersion != proto.Version {
+		t.Errorf("admission allows protocol %d as well as %d", proto.MinVersion, proto.Version)
 	}
 }

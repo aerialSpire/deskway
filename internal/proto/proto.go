@@ -9,8 +9,8 @@ import "encoding/json"
 // browser accepts; the server refuses no one for it and only passes a host's version on
 // (docs/protocol.md, "Versions and capabilities").
 const (
-	Version    = 5
-	MinVersion = Version - 1
+	Version    = 6
+	MinVersion = Version
 )
 
 // Signaling message types.
@@ -91,6 +91,7 @@ type ICEServer struct {
 
 // Device is a computer as shown to the account that owns it.
 type Device struct {
+	KeyStatus  string      `json:"key_status,omitempty"`
 	ID         string      `json:"id"`
 	Name       string      `json:"name"`
 	OS         string      `json:"os"`

@@ -310,7 +310,7 @@ impl Backend for InProcess {
 
     fn page(&mut self, m: PageMessage) -> bool {
         let result = match m {
-            PageMessage::Login { server, user, password } if !self.busy && !self.local.state.as_ref().is_some_and(|s| s.enabled) => {
+            PageMessage::Login { server, user, password } if !self.busy && self.local.state.as_ref().is_none_or(|s| !s.enabled || s.address.as_deref() == Some(&server)) => {
                 self.enroll(server, user, password);
                 return true;
             }

@@ -64,15 +64,16 @@ type Server struct {
 // conn serializes writes to one WebSocket through a queue, so a slow peer
 // cannot stall message routing for everyone else.
 type conn struct {
-	ws       *websocket.Conn
-	out      chan []byte
-	last     chan []byte // optional final notification before disconnect
-	cancel   context.CancelFunc
-	deviceID string // hosts
-	user     string // browsers
-	browser  string // browsers
-	ai       bool   // browsers: an AI client's login (aiMay)
-	watching bool
+	ws         *websocket.Conn
+	out        chan []byte
+	last       chan []byte // optional final notification before disconnect
+	cancel     context.CancelFunc
+	deviceID   string // hosts
+	user       string // browsers
+	browser    string // browsers
+	ai         bool   // browsers: an AI client's login (aiMay)
+	aiApproval *proto.AIApproval
+	watching   bool
 	// Protocol version, capabilities and hardware from this connection's hello.
 	version int
 	caps    []string
@@ -204,9 +205,10 @@ func (s *Server) LocalUsage(hub string) (computers, browsers int) {
 // Handler returns the HTTP routes.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/login", s.handleLogin)
+	mux.HandleFunc("GET /api/login/salt", s.handleLoginSalt)
+	mux.HandleFunc("POST /api/login", s.handlePasswordLogin)
 	mux.HandleFunc("GET /api/login/status", s.handleLoginStatus)
-	mux.HandleFunc("POST /api/logout", s.handleLogout)
+	mux.HandleFunc("POST /api/logout", s.handleScopedLogout)
 	mux.HandleFunc("POST /api/login/device", s.handleBrowserKeyAttach)
 	mux.HandleFunc("POST /api/login/ai", s.handleAILogin)
 	mux.HandleFunc("GET /api/ai/window", s.requireLogin(s.handleAIWindow))
@@ -217,9 +219,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/me", s.requireClient(s.handleMe))
 	mux.HandleFunc("PATCH /api/me", s.requireLogin(s.handleDisplay))
 	mux.HandleFunc("POST /api/me/name", s.requireLogin(s.handleAccountName))
-	mux.HandleFunc("POST /api/password", s.requireLogin(s.handlePassword))
-	mux.HandleFunc("GET /api/setup", s.handleSetupDetails)
-	mux.HandleFunc("POST /api/setup", s.handleSetup)
+	mux.HandleFunc("GET /api/password", s.requireLogin(s.handleRekeyPlan))
+	mux.HandleFunc("POST /api/password", s.requireLogin(s.handleKeyPasswordChange))
+	mux.HandleFunc("GET /api/setup", s.handleKeySetupDetails)
+	mux.HandleFunc("POST /api/setup", s.handleKeySetup)
 	mux.HandleFunc("GET /setup", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, s.web, "index.html")
 	})
@@ -239,20 +242,17 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /api/relays/join", s.handleRelayJoin)
 		mux.HandleFunc("POST /api/relays/report", s.handleRelayReport)
 	}
-	mux.HandleFunc("POST /api/approvals", s.requireLogin(s.handleApprove))
-	mux.HandleFunc("POST /api/approvals/request", s.requireLogin(s.handleBrowserApprovalRequest))
+	mux.HandleFunc("POST /api/approvals", s.requireLogin(s.handleKeyApproval))
 	mux.HandleFunc("GET /api/devices", s.requireClient(s.handleBrowserKeys))
-	mux.HandleFunc("DELETE /api/browsers/{id}", s.requireLogin(s.handleBrowserRemove))
+	mux.HandleFunc("DELETE /api/browsers/{id}", s.requireLogin(s.handleDeviceRemoval))
 	mux.HandleFunc("PATCH /api/browsers/{id}", s.requireLogin(s.handleBrowserRename))
-	// A page served before device checks became mandatory may still submit this.
-	mux.HandleFunc("POST /api/policy", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusGone)
-	})
 	mux.HandleFunc("PATCH /api/computers/{id}", s.requireLogin(s.handleComputerRename))
 	mux.HandleFunc("DELETE /api/computers/{id}", s.requireLogin(s.handleComputerRemove))
-	mux.HandleFunc("POST /api/computers/{id}/ai", s.requireLogin(s.handleAISwitch))
-	mux.HandleFunc("POST /api/host/enroll", s.handleEnroll)
-	mux.HandleFunc("POST /api/computers/enroll", s.handleEnroll)
+	mux.HandleFunc("GET /api/computers/{id}/ai", s.requireLogin(s.handleSwitchPlan))
+	mux.HandleFunc("POST /api/computers/{id}/ai", s.requireLogin(s.handleKeySwitch))
+	mux.HandleFunc("POST /api/host/enroll", s.handleHostEnrollment)
+	mux.HandleFunc("GET /api/host/sync", s.handleHostSync)
+	mux.HandleFunc("POST /api/host/ack", s.handleHostAck)
 	mux.HandleFunc("POST /api/host/leave", s.handleLeave)
 	mux.HandleFunc("GET /ws/client", s.requireClient(s.handleClientWS))
 	mux.HandleFunc("GET /ws/host", s.handleHostWS)

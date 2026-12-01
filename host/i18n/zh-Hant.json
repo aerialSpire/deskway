@@ -1,4 +1,6 @@
 {
+  "problem.sign_in_again": "在這台電腦上重新登入",
+  "local.enter_password": "輸入本機服務密碼",
   "local.run": "執行本機服務",
   "local.run_here": "在這台電腦上執行本機服務",
   "local.note": "在這台電腦上執行本機服務，無需架設伺服器（僅限區域網路連線）",

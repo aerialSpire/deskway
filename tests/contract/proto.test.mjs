@@ -47,7 +47,7 @@ function object(fields, full) {
 test('version and capabilities', () => {
   const version = JSON.parse(fs.readFileSync(new URL('../../proto/version.json', import.meta.url), 'utf8'));
   assert.equal(proto.PROTOCOL_VERSION, version.protocol_version);
-  assert.equal(proto.MIN_VERSION, version.protocol_version - 1);
+  assert.equal(proto.MIN_VERSION, version.protocol_version);
   assert.deepEqual(Object.values(proto.CAPS), def.capabilities.filter((c) => c.who === 'host').map((c) => c.name));
 });
 

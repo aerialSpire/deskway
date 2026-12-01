@@ -149,6 +149,7 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
       <span class="dot ok" id="local-dot" aria-hidden="true"></span><span class="spinner" id="local-spinner" aria-hidden="true"></span>
       <span class="text" id="local-line"></span>
       <button class="btn compact" type="button" id="local-open" aria-describedby="local-link-note"></button>
+      <button class="btn compact" type="button" id="hub-sign-in" data-i18n="local.enter_password" hidden></button>
       <button class="btn compact" type="button" id="local-stop" data-i18n="local.stop"></button>
     </div>
     <p class="note" id="local-link-note" data-i18n="local.link_restricted" hidden></p>
@@ -520,6 +521,8 @@ function renderLocal(s) {
     : t(failed ? 'local.exited' : starting ? 'local.starting' : setup ? 'local.setup' : 'local.running')) : '';
   $('local-open').hidden = !visible || starting;
   $('local-open').disabled = restricted;
+  $('hub-sign-in').hidden = !state?.address || state.phase !== 'running';
+  $('hub-sign-in').disabled = !!s.busy;
   $('local-link-note').hidden = !restricted;
   $('local-open').textContent = t(failed ? 'local.retry' : (setup && !state.admin_ready) ? 'local.complete_setup' : 'local.view');
   $('local-stop').hidden = !visible || starting;
@@ -750,7 +753,9 @@ window.render = (s) => {
     ui.page = 'home';
     $('unpair-overlay').hidden = true;
   }
-  $('login').hidden = !!s.enrolled || localOn;
+  if (!localOn) ui.hubSignIn = false;
+  $('login').hidden = !ui.hubSignIn && (!!s.enrolled || localOn);
+  $('server').readOnly = !!ui.hubSignIn;
   $('running').hidden = !s.enrolled && !localOn;
   $('device-settings').hidden = !s.enrolled;
   $('status-line').hidden = !s.enrolled;
@@ -772,6 +777,10 @@ window.render = (s) => {
     $('submit').disabled = !!s.busy;
   }
   if (s.enrolled) $('title').textContent = s.name;
+  if (ui.hubSignIn) {
+    $('error').textContent = s.error || '';
+    $('submit').disabled = !!s.busy;
+  }
   if (!s.mac) $('lock').setAttribute('aria-checked', s.auto_lock);
   let text = t('status.online'), dot = 'ok';
   if (s.mac && (!s.mac.screen || !s.mac.accessibility)) { text = t('status.mac_permissions'); dot = 'warn'; }
@@ -883,6 +892,16 @@ $('find-again').addEventListener('click', () => send({ cmd: 'find-local-servers'
 $('local-signed-out').onclick = () => localDialog('start');
 $('local-start').onclick = () => localDialog('start');
 $('local-stop').onclick = () => localDialog('stop');
+$('hub-sign-in').onclick = () => {
+  const s = window.last;
+  ui.hubSignIn = !ui.hubSignIn;
+  if (ui.hubSignIn) {
+    $('server').value = s.local.state.address;
+    $('user').value = s.account?.user || '';
+  }
+  window.render(s);
+  if (ui.hubSignIn) (s.account?.user ? $('password') : $('user')).focus();
+};
 $('local-stop-delete').onchange = () => renderLocal(window.last);
 $('local-open').onclick = () => {
   const { phase, admin_ready } = window.last.local.state;

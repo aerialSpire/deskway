@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -247,19 +248,18 @@ func TestMCPAuthorizationErrors(t *testing.T) {
 	}
 }
 
+type mcpTestGrant struct {
+	Approval proto.AIApproval
+	grantChanges
+}
+
 type mcpTestApprover struct {
 	*fixture
-	owner  *http.Client
-	signer aiDevice
+	owner *http.Client
 }
 
 func (f *fixture) mcpApprover(user string) mcpTestApprover {
-	signer := newAIDevice(f.t)
-	delete(signer.key, "role")
-	signer.key["name"] = "Test browser"
-	owner := f.signedIn(user)
-	want(f.t, "attach browser key", f.status(owner, "POST", "/api/login/device", signer.key), 200)
-	return mcpTestApprover{f, owner, signer}
+	return mcpTestApprover{f, f.signedIn(user)}
 }
 
 func (a mcpTestApprover) request(id string) string {
@@ -294,9 +294,9 @@ func (a mcpTestApprover) progress(stage, code string) mcpProgress {
 	return *p
 }
 
-func (a mcpTestApprover) approval(c *http.Client, request, action string, proof *proto.Proof) *http.Response {
+func (a mcpTestApprover) approval(c *http.Client, request, action string, proof *mcpTestGrant) *http.Response {
 	a.t.Helper()
-	b, _ := json.Marshal(map[string]any{"request": request, "action": action, "proof": proof})
+	b, _ := json.Marshal(map[string]any{"request": request, "action": action, "grant": proof})
 	return a.mcpRequest(c, "POST", mcpApprovalPath, "application/json", string(b), map[string]string{"Origin": a.s.mcp.issuer})
 }
 
@@ -305,12 +305,17 @@ func (a mcpTestApprover) prepare(request string) mcpPrepared {
 	return mcpJSON[mcpPrepared](a.t, a.approval(a.owner, request, "prepare", nil), 200)
 }
 
-func (a mcpTestApprover) proof(d mcpPrepared, ts int64) *proto.Proof {
+func (a mcpTestApprover) proof(d mcpPrepared, _ int64) *mcpTestGrant {
 	a.t.Helper()
-	return &proto.Proof{TS: ts, By: a.signer.key["cred"].(string), Sig: a.signer.sign(a.t, d.Device.AIEndorsement(ts))}
+	id, _ := hex.DecodeString(randomHex(16))
+	return &mcpTestGrant{
+		Approval: proto.AIApproval{ID: proto.EncodeKey(id), AI: d.Device.Cred, Key: d.Device.Key,
+			Epoch: 1, MAC: proto.EncodeKey(make([]byte, 32))},
+		grantChanges: grantChanges{Epoch: 1, Updates: map[string]proto.KeyUpdate{}},
+	}
 }
 
-func (a mcpTestApprover) code(request string, proof *proto.Proof) string {
+func (a mcpTestApprover) code(request string, proof *mcpTestGrant) string {
 	a.t.Helper()
 	result := mcpJSON[map[string]string](a.t, a.approval(a.owner, request, "approve", proof), 200)
 	callback := mustURL(result["redirect"]).Query()
@@ -354,22 +359,22 @@ func TestMCPApprovalAndRevocation(t *testing.T) {
 		mcpJSON[map[string]*mcpProgress](t, f.do(owner, "GET", "/api/ai/remote", nil), 200)["progress"] != nil {
 		t.Fatal("unsigned approval visit recorded progress", doc)
 	}
-	untrusted := f.signedIn("me")
+	untrusted := f.browser()
 	doc = mcpJSON[map[string]any](t, f.do(untrusted, "GET", approval, nil), 200)
-	if doc["signedIn"] != true || doc["canApprove"] != false {
+	if doc["signedIn"] != false || doc["canApprove"] != false {
 		t.Fatal(doc)
 	}
+	mcpJSON[map[string]any](t, f.do(owner, "GET", approval+"&bind=0", nil), 200)
 	waiting := a.progress("waiting_approval", "")
 	if p := f.s.mcp.readProgress(f.id("me"), time.Unix(waiting.RequestUntil, 0)); p.Stage != "request_expired" {
 		t.Fatal(p)
 	}
 	wantMCPError(t, a.approval(untrusted, request, "prepare", nil), 403, "untrusted_browser")
-	a.progress("failed", "untrusted_browser")
 	// A trusted browser without its local key can read the page without binding the approval.
 	withoutKey := f.mcpApprover("me")
 	mcpJSON[map[string]any](t, f.do(withoutKey.owner, "GET", approval+"&bind=0", nil), 200)
 	mcpJSON[map[string]any](t, f.do(owner, "GET", approval, nil), 200)
-	wantMCPError(t, f.do(untrusted, "GET", approval, nil), 404, "other_browser")
+	wantMCPError(t, f.do(withoutKey.owner, "GET", approval, nil), 404, "other_browser")
 	wantMCPError(t, f.mcpRequest(owner, "POST", mcpApprovalPath, "application/json",
 		fmt.Sprintf(`{"request":%q,"action":"cancel"}`, request), nil), 403, "invalid_origin")
 	a.progress("failed", "invalid_origin")
@@ -479,7 +484,7 @@ func TestMCPApprovalAndRevocation(t *testing.T) {
 	if deviceID == "" {
 		t.Fatal("remote AI client missing from My devices")
 	}
-	want(t, "remove", f.status(owner, "DELETE", "/api/browsers/"+deviceID, nil), 204)
+	want(t, "remove", f.status(owner, "DELETE", "/api/browsers/"+deviceID, grantChanges{Epoch: 1, Updates: map[string]proto.KeyUpdate{}}), 204)
 	use(first.Access, 401)
 	use(another.Access, 401)
 	use(otherTokens.Access, 200)
@@ -651,7 +656,7 @@ func TestMCPApprovalCleanup(t *testing.T) {
 			case "cancel":
 				want(t, test, a.approval(a.owner, request, "cancel", nil).StatusCode, 200)
 			case "invalid signature":
-				proof.Sig = "bad"
+				proof.Approval.MAC = "bad"
 				want(t, test, a.approval(a.owner, request, "approve", proof).StatusCode, 403)
 			case "CLI sign-in fails":
 				body := mcpJSON[map[string]string](t, a.approval(a.owner, request, "approve", proof), 503)
@@ -683,10 +688,10 @@ func TestMCPApprovalCleanup(t *testing.T) {
 				t.Fatal(body)
 			}
 			dirs, err := os.ReadDir(root)
-			log, _ := store.DeviceLog(f.id("me"))
+			approvals := store.keyApprovals(f.id("me"))
 			if err != nil || len(dirs) != 0 || store.mcpHasProfile(prepared.Profile) || len(gateway.calls) != 0 ||
-				len(store.ApprovedBrowsers(f.id("me"))) != 1 || len(log) != 1 {
-				t.Fatalf("approval left profiles %v, log %v, or a device/grant/gateway: %v", dirs, log, err)
+				len(store.ApprovedBrowsers(f.id("me"))) != 1 || len(approvals) != 0 {
+				t.Fatalf("approval left profiles %v, approvals %v, or a device/grant/gateway: %v", dirs, approvals, err)
 			}
 		})
 	}
@@ -763,7 +768,7 @@ func TestMCPGrantAndFamilyLimits(t *testing.T) {
 	for i := range mcpGrantsPerAccount - 1 {
 		key := fmt.Sprint(i)
 		store.Browsers[key] = &BrowserRecord{Owner: f.id("me"), Approved: true, Role: proto.RoleAI, Key: &proto.BrowserKey{}}
-		store.MCPGrants[key] = &mcpGrant{User: f.id("me"), Browser: key, Client: "https://app.example/" + key, Resource: x.Resource}
+		store.MCPGrants[key] = &mcpGrant{User: f.id("me"), Browser: key, Epoch: 1, Client: "https://app.example/" + key, Resource: x.Resource}
 	}
 	store.mu.Unlock()
 	a.issue(id)
@@ -799,7 +804,7 @@ func TestMCPResourceRateLimitUsesGrant(t *testing.T) {
 		profile := randomHex(12)
 		token := profile + "." + randomHex(32)
 		tokens = append(tokens, token)
-		f.s.store.MCPGrants[profile] = &mcpGrant{User: user, Resource: resource,
+		f.s.store.MCPGrants[profile] = &mcpGrant{User: user, Epoch: 1, Resource: resource,
 			Families: []mcpFamily{{Access: hashToken(token), AccessUntil: time.Now().Add(time.Minute).Unix()}}}
 	}
 	send := func(token, addr string, status int) {

@@ -220,7 +220,10 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Request, Action string
-		Proof           *proto.Proof
+		Grant           struct {
+			Approval proto.AIApproval `json:"approval"`
+			grantChanges
+		}
 	}
 	deadline := http.NewResponseController(w)
 	_ = deadline.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -313,7 +316,7 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 			fail(errMCPEndorse)
 			return
 		}
-		if err := s.store.mcpEndorse(user, browser, m.resource, a, d, body.Proof, time.Now()); err != nil {
+		if err := s.store.mcpAuthorizeKeys(user, browser, m.resource, a, d, body.Grant.Approval, body.Grant.grantChanges); err != nil {
 			fail(err)
 			return
 		}
@@ -324,7 +327,7 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		now := time.Now()
-		code, pendingUntil, err := s.store.mcpIssueCode(d.Profile, user, browser, a, body.Proof.TS, now)
+		code, pendingUntil, err := s.store.mcpIssueCode(d.Profile, user, browser, a, max(now.Unix(), d.Endorsed+1), now)
 		if err != nil {
 			fail(err)
 			return
@@ -489,7 +492,7 @@ func (s *Server) tokenMCP(w http.ResponseWriter, r *http.Request) {
 			s.mcp.tokenProgress(mcpTokenProfile(x.Token), r.UserAgent(), false, now)
 		}
 		if user != "" {
-			s.sendDeviceLog(user)
+			s.pushKeyState(user)
 		}
 		w.Header().Set("Pragma", "no-cache")
 		writeJSON(w, result)

@@ -13,6 +13,51 @@ type grantChanges struct {
 	Updates map[string]proto.KeyUpdate `json:"updates"`
 }
 
+type keySwitchPlan struct {
+	Epoch   uint64             `json:"epoch"`
+	Counter uint64             `json:"counter"`
+	Missing []proto.AIApproval `json:"missing"`
+}
+
+func (s *Store) keySwitchPlan(account, host string) (keySwitchPlan, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, u := s.Devices[host], s.Users[account]
+	if d == nil || d.Owner != account || u == nil {
+		return keySwitchPlan{}, errNoUser
+	}
+	if d.KeyStatus != hostReady || queueTail(d) != u.Epoch {
+		return keySwitchPlan{}, errKeyConflict
+	}
+	plan := keySwitchPlan{Epoch: u.Epoch, Counter: d.SwitchCounter, Missing: []proto.AIApproval{}}
+	for _, b := range s.Browsers {
+		if a := b.Approval; b.Owner == account && b.Approved && a != nil && a.Epoch == u.Epoch && !d.Granted[a.ID] {
+			plan.Missing = append(plan.Missing, *a)
+		}
+	}
+	return plan, nil
+}
+
+func (s *Store) rejectKeyClient(account, approver, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b := s.Browsers[id]
+	if !s.liveControllerLocked(account, approver) || b == nil || b.Owner != account || b.Approved || b.Role != proto.RoleAI {
+		return errNoBrowser
+	}
+	return s.saveKeyChangesLocked(func() { delete(s.Browsers, id) })
+}
+
+func (s *Store) approvalForLogin(account, login string) *proto.AIApproval {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, u := s.Browsers[login], s.Users[account]
+	if b == nil || u == nil || !b.Approved || b.Owner != account || b.Approval == nil || b.Approval.Epoch != u.Epoch {
+		return nil
+	}
+	return b.Approval
+}
+
 func validUpdateMAC(update proto.KeyUpdate, epoch uint64, kind string) bool {
 	if update.Epoch != epoch || update.Kind != kind {
 		return false
@@ -165,6 +210,7 @@ func (s *Store) setKeySwitch(account, approver, host string, grantUpdates []prot
 		next := *s.Devices[host]
 		next.KeyUpdates = append(slices.Clone(next.KeyUpdates), sw)
 		next.SwitchCounter = sw.Counter
+		next.SwitchAllow, next.SwitchAdmin = sw.Allow, sw.Admin
 		s.Devices[host] = &next
 	})
 }

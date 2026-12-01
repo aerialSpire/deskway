@@ -782,7 +782,16 @@ pub fn sign_in(from: &Path, remote_access: bool) -> Result<()> {
     let mut new = crate::config::Config::load_from(from).context("read the sign-in")?;
     new.remote_access = remote_access;
     new.connection().context("verify the sign-in's server root")?;
-    crate::config::Config::settle_in(&crate::service::machine_dir(), new).map(drop)
+    let dir = crate::service::machine_dir();
+    let previous = crate::config::Config::load_from(&dir).ok().filter(|current| {
+        current.server != new.server || current.enrollment.as_ref().map(|key| &key.account) != new.enrollment.as_ref().map(|key| &key.account)
+    });
+    let services = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
+    let cleanup = stop_services(&services).and_then(|()| crate::config::Config::settle_in(&dir, new).map(drop));
+    if cleanup.is_ok() {
+        if let Some(previous) = previous { let _ = crate::withdraw(&previous); }
+    }
+    restart_after_cleanup(&services, cleanup)
 }
 
 /// The consent prompt authorizes exactly the local server root shown by this panel.

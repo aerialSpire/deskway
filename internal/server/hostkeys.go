@@ -71,6 +71,18 @@ func (s *Store) accountBinding(account, login string) loginBinding {
 	return loginBinding{}
 }
 
+func (s *Store) renameWithKey(account, login, name, proof string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.liveControllerLocked(account, login) {
+		return errKeyConflict
+	}
+	if !matchesLogin(s.Users[account], proof) {
+		return errLoginProof
+	}
+	return s.renameLocked(account, name)
+}
+
 func (s *Store) passwordSalt(name string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -1,7 +1,7 @@
 import { h, loading, copyText } from '../dom.js';
 import { t } from '../i18n.js';
-import { hasDeviceKey, signWith } from '../auth.js';
-import { endorseChallenge } from '../auth-messages.js';
+import { currentRoots } from '../controller-login.js';
+import { grantAI } from '../ai-grants.js';
 import { state } from '../state.js';
 import { mcpRequest, mcpDecision, mcpErrorKey } from '../mcp-approval.js';
 import { redrawSinglePage, translatedError } from './common.js';
@@ -15,7 +15,7 @@ function answer(request, approve) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  }), (device, least) => signWith((ts) => endorseChallenge(device, ts), least));
+  }), grantAI);
 }
 
 async function getApproval(request, bind) {
@@ -75,7 +75,7 @@ export async function renderMcpApproval() {
   current = view;
   redraw();
   try {
-    const key = await hasDeviceKey();
+    const key = !!await currentRoots();
     const app = await getApproval(mcpRequest(location), key);
     if (!visible()) return;
     const { el: error, say, translate: translateError } = translatedError();

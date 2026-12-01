@@ -41,8 +41,7 @@ use wire::types::{AnswerAuth, Role};
 pub mod ai;
 pub mod asks;
 mod log;
-#[cfg(test)]
-mod enrollment;
+pub(crate) mod enrollment;
 pub mod offers;
 pub mod pairing;
 mod webauthn;
@@ -50,8 +49,6 @@ mod webauthn;
 #[cfg(test)]
 mod tests;
 
-#[cfg(windows)]
-pub use ai::admin_allowed;
 pub use ai::AiState;
 use asks::Ask;
 
@@ -314,4 +311,8 @@ impl Trust {
     pub fn remove(&mut self, id: &str) -> Result<bool> {
         Ok(self.remove_here(&[id.to_string()])? > 0)
     }
+}
+
+pub fn verify_ai_signature(key: &str, transcript: &[u8], signature: &str) -> bool {
+    webauthn::raw_ok(-7, key, transcript, signature)
 }

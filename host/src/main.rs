@@ -87,60 +87,94 @@ pub fn shown_name(name: &str) -> String {
     platform::computer_name().unwrap_or_else(|| t("device.this_computer"))
 }
 
-/// Signs this computer in. `name` is the one chosen, or "" for none: the server is told the name
-/// shown for it. `back` is the computer signed out here (`Config::kept`): when the same account
-/// signs in at the same server, the server answers with its id and no token, and `Config::settle`
-/// gives it back as it was. Otherwise the answer is a new computer, waiting for approval. Nothing
-/// is saved here: the caller settles it where the computer keeps its sign-in.
+/// Stage new credentials before asking the server to commit, so an interrupted request
+/// can prove possession of the same token on retry.
 pub fn enroll_with(server: &str, user: &str, password: &str, name: &str, back: Option<&config::Kept>) -> Result<config::Config> {
-    enroll(server, name, back, Enrollment::Password(user, password))
-}
+    use serde::{Deserialize, Serialize};
+    use wire::{crypto::{hex, random, sha256}, host_key};
 
-enum Enrollment<'a> {
-    Password(&'a str, &'a str),
-    #[cfg(desktop_host)]
-    Link(&'a str),
-}
+    #[derive(Deserialize, Serialize)]
+    struct Staged {
+        server: String,
+        user: String,
+        host: String,
+        token: String,
+    }
 
-fn enroll(server: &str, name: &str, back: Option<&config::Kept>, credential: Enrollment<'_>) -> Result<config::Config> {
+    #[derive(Deserialize)]
+    struct Salt {
+        salt: String,
+        local_ca: Option<String>,
+    }
+
+    #[derive(Deserialize)]
+    struct Binding {
+        account: String,
+        epoch: u64,
+    }
+
     let address = Address::parse(server).map_err(server_error)?;
+    let identity = address.password_identity().map_err(server_error)?;
     let server = address.saved();
     let server_root = address.fetch_root().map_err(server_error)?;
     let connection = address.connection(server_root.as_deref()).map_err(server_error)?;
-    let back = back.filter(|k| k.server == server).map(|k| k.id.as_str());
-    let (path, data, user) = match credential {
-        Enrollment::Password(user, password) => ("/api/host/enroll",
-            serde_json::json!({ "user": user, "password": password, "name": shown_name(name), "os": std::env::consts::OS, "back": back, "shows_code": true }), user),
-        #[cfg(desktop_host)]
-        Enrollment::Link(token) => ("/api/computers/enroll",
-            serde_json::json!({ "enroll_token": token, "name": shown_name(name), "os": std::env::consts::OS }), ""),
+    let http = connection.http(ureq::builder().redirects(0))?;
+    let user = user.trim();
+    let salt: Salt = http.get(&connection.url("/api/login/salt")).query("user", user)
+        .call().map_err(server_error)?.into_json()?;
+    anyhow::ensure!(salt.local_ca.as_deref() == address.fingerprint(), t("err.bad_response"));
+    let salt = host_key::decode(&salt.salt).with_context(|| t("err.bad_response"))?;
+    let keys = host_key::PasswordKeys::derive(password, &salt, &identity);
+
+    let dir = config::dir()?;
+    let stage = dir.join(config::ENROLLMENT_STAGE);
+    let staged = match std::fs::read(&stage) {
+        Ok(bytes) => serde_json::from_slice::<Staged>(&bytes).ok()
+            .filter(|entry| entry.server == identity && entry.user == user),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
     };
-    let res = connection.http(ureq::builder())?.post(&connection.url(path)).send_json(data);
-    let body: serde_json::Value = match res {
+    let staged = if let Some(entry) = staged {
+        entry
+    } else {
+        let entry = Staged { server: identity, user: user.into(), host: hex(&random::<16>()), token: hex(&random::<32>()) };
+        config::write_private(&stage, &serde_json::to_vec(&entry)?)?;
+        entry
+    };
+    let mut data = serde_json::json!({
+        "user": user, "login": host_key::encode(&keys.login), "id": staged.host,
+        "token_hash": hex(&sha256(staged.token.as_bytes())), "name": shown_name(name),
+        "os": std::env::consts::OS,
+    });
+    let active = config::Config::load_from(&dir).ok().map(|current| config::Kept {
+        server: current.server, id: current.id, user: current.account.map(|account| account.user),
+    });
+    if let Some(kept) = active.as_ref().or(back).filter(|kept| kept.server == server && kept.user.as_deref() == Some(user)) {
+        if let Some(token) = config::Config::replacement_token(&dir, kept) {
+            data["replace"] = serde_json::json!(kept.id);
+            data["replace_token"] = serde_json::json!(token);
+        }
+    }
+    let response = http.post(&connection.url("/api/host/enroll"))
+        .set("Authorization", &format!("Bearer {}", staged.token)).send_json(data);
+    let binding: Binding = match response {
         Ok(r) => r.into_json()?,
-        Err(ureq::Error::Status(401, _)) if matches!(credential, Enrollment::Password(..)) => bail!(t("err.wrong_password")),
-        // The account has as many computers as the server allows.
+        Err(ureq::Error::Status(401, _)) => bail!(t("err.wrong_password")),
         Err(ureq::Error::Status(403, _)) => bail!(t("err.computer_limit")),
         Err(ureq::Error::Status(429, _)) => bail!(t("err.too_many")),
-        #[cfg(desktop_host)]
-        Err(ureq::Error::Status(code, response)) if matches!(credential, Enrollment::Link(_)) => {
-            use std::io::Read;
-            let mut detail = String::new();
-            if response.into_reader().take(512).read_to_string(&mut detail).is_ok()
-                && !detail.trim().is_empty()
-            {
-                bail!("{}", detail.trim());
-            }
-            return Err(server_error(code));
-        }
         Err(e) => return Err(server_error(e)),
     };
+    anyhow::ensure!(!binding.account.is_empty() && binding.epoch != 0, t("err.bad_response"));
+    let key = host_key::computer_key(&keys.host_root, &binding.account, &staged.host);
+    let enrollment = auth::enrollment::Enrollment::new(
+        binding.account, staged.host.clone(), staged.token.clone(), binding.epoch, &key,
+    );
     Ok(config::Config {
         server,
         server_root,
-        id: body["id"].as_str().with_context(|| t("err.bad_response"))?.into(),
-        // Given back, the computer keeps the token it has.
-        token: body["token"].as_str().unwrap_or_default().into(),
+        id: staged.host,
+        token: staged.token,
+        enrollment: Some(enrollment),
         name: name.to_string(),
         remote_access: false,
         auto_lock: false,
@@ -148,7 +182,7 @@ fn enroll(server: &str, name: &str, back: Option<&config::Kept>, credential: Enr
         clip_share: false,
         lang: None,
         prevent_sleep: cfg!(target_os = "macos"),
-        account: Some(config::Account { user: body["user"].as_str().unwrap_or(user.trim()).to_string(), display: String::new() }),
+        account: Some(config::Account { user: user.to_string(), display: String::new() }),
         #[cfg(target_os = "macos")]
         login_item_setup_pending: true,
     })
@@ -164,7 +198,7 @@ fn server_error(e: impl std::fmt::Display) -> anyhow::Error {
 #[cfg(desktop_host)]
 pub fn withdraw(cfg: &config::Config) -> Result<()> {
     let server = cfg.connection()?;
-    server.http(ureq::builder())?
+    server.http(ureq::builder().redirects(0).timeout(std::time::Duration::from_secs(3)))?
         .post(&server.url(&format!("/api/host/leave?id={}", cfg.id)))
         .set("Authorization", &format!("Bearer {}", cfg.token))
         .call()?;
@@ -186,7 +220,7 @@ fn enroll_command(args: &[String]) -> Result<()> {
         cfg
     };
     let cfg = config::Config::settle(cfg)?;
-    // A host with no window says how to start it and where its approval code appears.
+    // A host with no window prints the service startup instructions.
     let done = if cfg!(desktop_host) { "cli.enrolled" } else { "cli.enrolled_linux" };
     println!("{}", tf(done, &[("name", shown_name(&cfg.name))]));
     #[cfg(target_os = "linux")]
@@ -269,40 +303,6 @@ fn main() -> Result<()> {
         Some("remote-access") => remote_access_command(&args),
         #[cfg(target_os = "linux")]
         Some("stop-ai") => platform::stop_ai(),
-        // Opens a ten-minute window for pairing one passkey, and prints its code. With the
-        // service installed this needs an administrator.
-        #[cfg(desktop_host)]
-        Some("pair") => admin_command(&args, |dialog| {
-            anyhow::ensure!(config::Config::load()?.remote_access, t("cli.remote_access_off"));
-            let code = auth::Trust::start_pairing(&config::dir()?)?;
-            let text = tf("cli.pair_code", &[("code", code.to_string())]);
-            if dialog { platform::message(&t("cli.pair_title"), &text) } else { println!("{text}") }
-            Ok(())
-        }),
-        // Lists the paired passkeys, or removes one (`unpair ID`) or all (`unpair --all`).
-        #[cfg(desktop_host)]
-        Some("passkeys") => admin_command(&args, |dialog| {
-            let cfg = config::Config::load()?;
-            let t = auth::Trust::open(config::dir()?, &cfg.id, &cfg.server)?;
-            let text = t.controllers().iter().map(|c| format!("{}  {}", c.id, c.name)).collect::<Vec<_>>().join("\n");
-            if dialog { platform::message(product::NAME, &text) } else if !text.is_empty() { println!("{text}") }
-            Ok(())
-        }),
-        #[cfg(desktop_host)]
-        Some("unpair") => admin_command(&args, |dialog| {
-            let cfg = config::Config::load()?;
-            let mut t = auth::Trust::open(config::dir()?, &cfg.id, &cfg.server)?;
-            t.cancel_pairing();
-            let text = if args.iter().any(|a| a == "--all") {
-                i18n::tn("cli.unpaired_all", t.remove_all()?, &[])
-            } else {
-                let id = args.get(1).filter(|a| !a.starts_with("--")).with_context(|| i18n::t("cli.need_passkey_id"))?;
-                anyhow::ensure!(t.remove(id)?, i18n::t("cli.no_such_passkey"));
-                i18n::t("cli.unpaired")
-            };
-            if dialog { platform::message(product::NAME, &text) } else { println!("{text}") }
-            Ok(())
-        }),
         #[cfg(windows)]
         Some("install") => {
             let keep = flag(&args, "--keep").and_then(|k| k.parse().ok());

@@ -1,4 +1,6 @@
 {
+  "problem.sign_in_again": "在这台电脑上重新登录",
+  "local.enter_password": "输入本机服务密码",
   "local.run": "运行本地服务",
   "local.run_here": "在这台电脑上运行本地服务",
   "local.note": "在当前电脑上运行本地服务，无需部署后台（仅支持局域网连接）",

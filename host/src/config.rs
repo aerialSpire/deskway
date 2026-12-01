@@ -12,9 +12,11 @@ pub struct Config {
     pub server_root: Option<String>,
     pub id: String,
     pub token: String,
+    #[serde(default)]
+    pub enrollment: Option<crate::auth::enrollment::Enrollment>,
     pub name: String,
     /// When off, the Host takes no connection. Only someone at this computer turns it on.
-    #[serde(default = "remote_access_default")]
+    #[serde(default)]
     pub remote_access: bool,
     /// Locks the computer when a remote session ends.
     #[serde(default)]
@@ -42,11 +44,6 @@ pub struct Config {
     #[cfg(target_os = "macos")]
     #[serde(default)]
     pub login_item_setup_pending: bool,
-}
-
-/// Configs saved before the switch was introduced keep their remote access.
-fn remote_access_default() -> bool {
-    true
 }
 
 fn sound_default() -> bool {
@@ -98,6 +95,10 @@ pub fn write_private(path: &std::path::Path, data: &[u8]) -> Result<()> {
     f.sync_all()?;
     drop(f);
     std::fs::rename(&tmp, path)?;
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        std::fs::File::open(parent)?.sync_all()?;
+    }
     Ok(())
 }
 
@@ -132,6 +133,7 @@ pub fn dir() -> Result<PathBuf> {
 
 /// The config's file name, in its folder.
 const FILE: &str = "host.json";
+pub const ENROLLMENT_STAGE: &str = "enrollment.pending.json";
 pub const ROOT_FILE: &str = "host-ca.pem";
 
 impl Config {
@@ -298,8 +300,15 @@ impl Config {
     }
 
     pub fn kept_in(dir: &Path) -> Option<Kept> {
-        let c = Config::load_from_file(&dir.join(KEPT)).ok()?;
+        let c = Self::load_from_file(&dir.join(KEPT)).ok()?;
         Some(Kept { server: c.server, id: c.id, user: c.account.map(|a| a.user) })
+    }
+
+    pub fn replacement_token(dir: &Path, previous: &Kept) -> Option<String> {
+        [FILE, KEPT].iter().find_map(|file| {
+            let config = Self::load_from_file(&dir.join(file)).ok()?;
+            (config.id == previous.id && config.server == previous.server && config.enrollment.is_some()).then_some(config.token)
+        })
     }
 
     /// Takes a sign-in `enroll_with` made, in `dir`. When the server answered with the id of the
@@ -335,6 +344,7 @@ impl Config {
         };
         cfg.write_sign_in(dir)?;
         let _ = std::fs::remove_file(dir.join(KEPT));
+        let _ = std::fs::remove_file(dir.join(ENROLLMENT_STAGE));
         Ok(cfg)
     }
 
@@ -452,12 +462,12 @@ mod tests {
     }
 
     #[test]
-    fn a_config_from_an_older_version_takes_the_defaults() {
+    fn missing_local_access_setting_defaults_to_off() {
         let d = temp("defaults");
         std::fs::write(d.join(FILE), r#"{"server":"https://s.example","id":"H1","token":"t","name":""}"#).unwrap();
         let c = Config::load_from(&d).unwrap();
         assert!(!c.auto_lock && !c.clip_share && !c.prevent_sleep && c.lang.is_none());
-        assert!(c.remote_access);
+        assert!(!c.remote_access);
     }
 
     #[cfg(unix)]

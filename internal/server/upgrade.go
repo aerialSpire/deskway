@@ -17,6 +17,9 @@ func UpgradeCheck(path string, out io.Writer) (ready bool, err error) {
 	if err := readState(path, &state); err != nil {
 		return false, err
 	}
+	if state.Format != stateVersion {
+		return false, fmt.Errorf("unsupported state format in %s: use a fresh state directory before installing this release", path)
+	}
 	ready = true
 	rows := make([]string, 0, len(state.Devices))
 	for _, d := range state.Devices {
@@ -26,20 +29,16 @@ func UpgradeCheck(path string, out io.Writer) (ready bool, err error) {
 		}
 		var status string
 		switch {
-		case d.Pending:
-			status = "pending"
 		case d.Version <= 0:
 			status = "unknown"
 		case d.Version < proto.MinVersion:
 			status = "older"
-		case d.Version == proto.MinVersion:
-			status = "previous"
 		case d.Version == proto.Version:
 			status = "current"
 		default:
 			status = "newer"
 		}
-		ready = ready && (d.Pending || d.Version >= proto.Version)
+		ready = ready && d.Version == proto.Version
 		rows = append(rows, fmt.Sprintf("%s\t%q\t%s\t%s\n", state.Name(d.Owner), d.Name, version, status))
 	}
 	slices.Sort(rows)

@@ -1,12 +1,10 @@
 package server
 
 import (
-	"errors"
 	"log"
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"deskway/internal/proto"
 )
@@ -22,77 +20,6 @@ const maxComputersPerUser = 10
 
 func (s *Server) deviceTokenOK(id string, r *http.Request) bool {
 	return s.store.DeviceTokenOK(id, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-}
-
-// handleEnroll signs a computer in with the account password or a one-time admin token.
-// The token enrolls it already approved. With a password, a new computer gets its id and
-// token, and waits until an approved browser lets it in. One that signed out of this account
-// names itself (`back`, its id) and is taken back as it is: approved, with its AI switch and
-// the token it already holds. The answer then carries only the id, so the password and an id
-// give nothing a new computer would not; only removing a computer makes it new.
-func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		User        string `json:"user"`
-		Password    string `json:"password"`
-		Name        string `json:"name"`
-		OS          string `json:"os"`
-		Back        string `json:"back"`
-		EnrollToken string `json:"enroll_token"`
-		// It shows its six digits while waiting, so its approval may ask to compare them.
-		ShowsCode bool `json:"shows_code"`
-	}
-	if !decodeBody(w, r, 4096, &body) {
-		return
-	}
-	body.Name = strings.TrimSpace(body.Name)
-	if body.Name == "" || len(body.Name) > 128 || len(body.OS) > 16 {
-		http.Error(w, "bad device", http.StatusBadRequest)
-		return
-	}
-	id, token := randomHex(16), randomHex(32)
-	rec := &DeviceRecord{Name: body.Name, OS: body.OS, TokenHash: hashToken(token), LastSeen: time.Now().Unix(), EnrollIP: clientIP(r)}
-	if r.URL.Path == "/api/computers/enroll" || body.EnrollToken != "" {
-		if r.URL.Path != "/api/computers/enroll" || body.EnrollToken == "" || body.User != "" || body.Password != "" || body.Back != "" {
-			http.Error(w, "use one enrollment credential", http.StatusBadRequest)
-			return
-		}
-		var user string
-		var err error
-		if !s.attempt(w, r, http.StatusUnauthorized, errAccountLink.Error(), func() bool {
-			user, err = s.store.enrollAdmin(body.EnrollToken, id, rec, maxComputersPerUser)
-			return !errors.Is(err, errAccountLink)
-		}) {
-			return
-		}
-		if err != nil {
-			storeError(w, err)
-			return
-		}
-		log.Printf("server: %q enrolled by admin-link for %s", body.Name, user)
-		s.broadcastDevices()
-		writeJSON(w, map[string]string{"id": id, "token": token, "user": user})
-		return
-	}
-	user := s.checkCredentials(w, r, body.User, body.Password)
-	if user == "" {
-		return
-	}
-	if owner, _ := s.store.DeviceOwner(body.Back); body.Back != "" && owner == user {
-		log.Printf("server: computer %.8s signed in again for %s", body.Back, user)
-		writeJSON(w, map[string]string{"id": body.Back})
-		return
-	}
-	// It stays invisible until an approved browser lets it in, so a stolen password
-	// cannot plant a fake computer in the list for the owner to type into.
-	rec.Owner, rec.Pending, rec.ShowsCode = user, true, body.ShowsCode
-	err := s.store.Enroll(id, rec, maxPendingPerUser, maxComputersPerUser)
-	if err != nil {
-		storeError(w, err)
-		return
-	}
-	log.Printf("server: %q waiting for approval for %s", body.Name, user)
-	s.sendApprovals(user)
-	writeJSON(w, map[string]string{"id": id, "token": token})
 }
 
 // handleLeave withdraws a computer's sign-in that was never put to use (its elevated step was
@@ -177,7 +104,7 @@ func (s *Server) dropComputer(id string) {
 	s.forgetHostLocked(id)
 	s.mu.Unlock()
 	if host != nil {
-		host.cancel()
+		host.finish(proto.Msg{Type: "host-removed"})
 	}
 	s.broadcastDevices()
 }
@@ -263,7 +190,7 @@ func aiView(sw *proto.AiView, state string, refused int64, holder *proto.Holder)
 // name. Only the computer's account reaches it, so the holder is always of c's account.
 func (s *Server) controllerFor(c *conn, h *proto.Holder) *proto.Controller {
 	return &proto.Controller{
-		Device:     h.Cred != "" && h.Cred == s.store.BrowserCred(c.browser),
+		Device:     h.Cred != "" && (h.Cred == c.browser || h.Cred == s.store.BrowserCred(c.browser)),
 		Name:       h.Name,
 		Connecting: !h.Established,
 	}

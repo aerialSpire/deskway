@@ -53,6 +53,19 @@ func (d aiDevice) sign(t *testing.T, message string) string {
 
 // aiSignedIn is an AI client of "me" with the key of d, approved by its browser `by` with a
 // proof, after `by` opened the account to AI sign-ins.
+func (f *fixture) keyApproval(c *http.Client, id string, d aiDevice) {
+	f.t.Helper()
+	var device proto.BrowserKey
+	raw, _ := json.Marshal(d.key)
+	_ = json.Unmarshal(raw, &device)
+	a := proto.AIApproval{ID: proto.EncodeKey(make([]byte, 16)), AI: device.Cred, Key: device.Key,
+		Epoch: 1, MAC: proto.EncodeKey(make([]byte, 32))}
+	want(f.t, "approved", f.status(c, "POST", "/api/approvals", map[string]any{
+		"id": id, "allow": true, "approval": a, "epoch": 1,
+		"updates": map[string]proto.KeyUpdate{},
+	}), http.StatusNoContent)
+}
+
 func (f *fixture) aiSignedIn(by *http.Client, d aiDevice) *http.Client {
 	f.t.Helper()
 	c := f.browser()
@@ -63,12 +76,12 @@ func (f *fixture) aiSignedIn(by *http.Client, d aiDevice) *http.Client {
 	if len(reqs) != 1 {
 		f.t.Fatalf("waiting: %+v", reqs)
 	}
-	want(f.t, "approved", f.status(by, "POST", "/api/approvals", map[string]any{"kind": "browser", "id": reqs[0].ID, "allow": true, "endorse": testProof}), http.StatusNoContent)
+	f.keyApproval(by, reqs[0].ID, d)
 	want(f.t, "collects its session", f.status(c, "GET", "/api/login/status", nil), http.StatusNoContent)
 	return c
 }
 
-func TestAnAIClientIsApprovedByABrowserWithItsRoleInTheLog(t *testing.T) {
+func TestAnAIClientRegistersAndIsApproved(t *testing.T) {
 	f := newFixture(t)
 	me := f.signedIn("me")
 	d := newAIDevice(t)
@@ -76,17 +89,18 @@ func TestAnAIClientIsApprovedByABrowserWithItsRoleInTheLog(t *testing.T) {
 	want(t, "the account takes AI sign-ins", f.status(me, "POST", "/api/ai/window", nil), http.StatusOK)
 	want(t, "an AI client asks", f.status(c, "POST", "/api/login/ai", map[string]any{"user": "me"}), http.StatusAccepted)
 	asBrowser := map[string]any{"cred": "YWkx", "alg": -7, "key": d.key["key"], "name": "x"}
-	want(t, "an AI client's record takes no browser key", f.status(c, "POST", "/api/login/device", asBrowser), http.StatusNotFound)
+	want(t, "an AI client's record takes no browser key", f.status(c, "POST", "/api/login/device", asBrowser), http.StatusBadRequest)
 	var got struct{ Code string }
 	_ = json.NewDecoder(f.do(c, "POST", "/api/login/device", d.key).Body).Decode(&got)
 	if want := (proto.BrowserKey{Key: d.key["key"].(string), Role: proto.RoleAI}).Code(); got.Code != want || f.pending()[0].Code != want {
 		t.Fatalf("code %s, approval %s: want the AI client's code-v2 %s", got.Code, f.pending()[0].Code, want)
 	}
-	want(t, "approved", f.status(me, "POST", "/api/approvals", map[string]any{"kind": "browser", "id": f.pending()[0].ID, "allow": true, "endorse": testProof}), http.StatusNoContent)
-	l, _ := f.s.store.DeviceLog(f.id("me"))
-	if e := l[len(l)-1]; e.Op != proto.OpAdd || e.Cred != "YWkx" || e.Role != proto.RoleAI || e.By != "Y3JlZDE" {
-		t.Fatalf("log: %+v", e)
+	f.keyApproval(me, f.pending()[0].ID, d)
+	approved := f.s.store.keyApprovals(f.id("me"))
+	if len(approved) != 1 || approved[0].AI != d.key["cred"] {
+		t.Fatalf("approved identities: %+v", approved)
 	}
+
 }
 
 func TestAnAIClientsLoginReachesOnlyWhatItNeeds(t *testing.T) {
@@ -103,7 +117,7 @@ func TestAnAIClientsLoginReachesOnlyWhatItNeeds(t *testing.T) {
 		{"GET", "/api/devices", nil, http.StatusOK},
 		{"GET", "/api/ai/clients", nil, http.StatusOK},
 		{"POST", "/api/approvals", map[string]any{"kind": "browser", "id": "x", "allow": true}, http.StatusForbidden},
-		{"POST", "/api/approvals/request", nil, http.StatusForbidden},
+		{"POST", "/api/approvals/request", nil, http.StatusMethodNotAllowed},
 		{"POST", "/api/computers/pc1/ai", map[string]any{"ai": true, "proof": testProof}, http.StatusForbidden},
 		{"DELETE", "/api/browsers/x", nil, http.StatusForbidden},
 		{"PATCH", "/api/browsers/x", map[string]any{"name": "x"}, http.StatusForbidden},
@@ -192,7 +206,7 @@ func TestAnAIClientSendsOnlyWhatASessionNeeds(t *testing.T) {
 	}{
 		{proto.Msg{Type: proto.TypeHello}, true},
 		{proto.Msg{Type: proto.TypeChallenge}, true},
-		{offer("dk"), true},
+		{offer("ai-v3"), true},
 		{offer("rs"), false},
 		{proto.Msg{Type: proto.TypeOffer}, false},
 		{proto.Msg{Type: proto.TypeRestart}, true},
@@ -207,28 +221,6 @@ func TestAnAIClientSendsOnlyWhatASessionNeeds(t *testing.T) {
 		if got := aiMay(c.m); got != c.ok {
 			t.Errorf("%s %s: %v, want %v", c.m.Type, c.m.Auth, got, c.ok)
 		}
-	}
-}
-
-func TestTheAISwitchIsKeptPerComputerAndOnlyANewerOneReplacesIt(t *testing.T) {
-	f := newFixture(t)
-	me := f.signedIn("me")
-	other := f.signedIn("other")
-	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), Name: "PC"})
-	at := func(ts int64, ai, admin bool) map[string]any {
-		return map[string]any{"ai": ai, "admin": admin, "proof": map[string]any{"ts": ts, "by": "Y3JlZDE", "sig": "cw"}}
-	}
-	want(t, "no proof", f.status(me, "POST", "/api/computers/pc1/ai", map[string]any{"ai": true}), http.StatusBadRequest)
-	want(t, "another account's computer", f.status(other, "POST", "/api/computers/pc1/ai", at(5, true, false)), http.StatusNotFound)
-	want(t, "on", f.status(me, "POST", "/api/computers/pc1/ai", at(5, true, true)), http.StatusNoContent)
-	want(t, "an older one", f.status(me, "POST", "/api/computers/pc1/ai", at(4, false, false)), http.StatusConflict)
-	_, owned := f.s.store.DeviceLog(f.id("me"))
-	if sw := owned["pc1"]; sw == nil || sw.Host != "pc1" || !sw.AI || !sw.Admin || sw.TS != 5 || sw.By != "Y3JlZDE" {
-		t.Fatalf("the computer would get %+v", sw)
-	}
-	list := f.s.store.DevicesFor(f.id("me"))
-	if v := list[0].AI; v == nil || *v != (proto.AiView{State: proto.AIOn, Admin: true, TS: 5}) {
-		t.Fatalf("the account sees %+v", v)
 	}
 }
 

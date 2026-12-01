@@ -29,6 +29,42 @@ func keyAccount(t *testing.T) (*Store, loginCredential, []byte) {
 	return store, credential, key
 }
 
+func TestPasswordKeyRoutes(t *testing.T) {
+	f := emptyFixture(t, nil, httptest.NewServer)
+	a := f.browser()
+	link, err := IssueAdminLink(f.data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := setupCode(link)
+	var setup keySetupDetails
+	f.decode(f.do(a, http.MethodGet, "/api/setup?c="+hashToken(code), nil), &setup)
+	salt, err := proto.DecodeKey(setup.Salt, 16)
+	if err != nil || setup.Kind != linkSetup || setup.Epoch != 0 {
+		t.Fatalf("setup details: %+v, %v", setup, err)
+	}
+	value, _, _ := proto.PasswordKeys("fixture-password1", salt, f.srv.URL)
+	login := proto.EncodeKey(value)
+	want(t, "setup", f.status(a, http.MethodPost, "/api/setup", keySetupRequest{Code: code, Name: "owner", Login: login}), http.StatusOK)
+	b := f.browser()
+	var binding loginBinding
+	f.decode(f.do(b, http.MethodPost, "/api/login", loginCredential{User: "owner", Login: login}), &binding)
+	if binding.Account != setup.Account || binding.Login == "" || binding.Epoch != 1 {
+		t.Fatalf("login binding: %+v", binding)
+	}
+	want(t, "old protocol", f.status(b, http.MethodGet, "/ws/client?v=5", nil), http.StatusUpgradeRequired)
+	want(t, "new login", f.status(b, http.MethodGet, "/api/me", nil), http.StatusOK)
+	plan := f.s.store.rekeyPlan(binding.Account)
+	newLogin := proto.EncodeKey(bytes.Repeat([]byte{3}, 32))
+	want(t, "change password", f.status(b, http.MethodPost, "/api/password", passwordChange{
+		Current: login, New: newLogin, Epoch: plan.Epoch, Computers: plan.Computers, Updates: map[string]proto.KeyUpdate{},
+	}), http.StatusNoContent)
+	want(t, "first login revoked", f.status(a, http.MethodGet, "/api/me", nil), http.StatusUnauthorized)
+	want(t, "initiating login revoked", f.status(b, http.MethodGet, "/api/me", nil), http.StatusUnauthorized)
+	want(t, "old credential rejected", f.status(b, http.MethodPost, "/api/login", loginCredential{User: "owner", Login: login}), http.StatusUnauthorized)
+	want(t, "new credential accepted", f.status(b, http.MethodPost, "/api/login", loginCredential{User: "owner", Login: newLogin}), http.StatusOK)
+}
+
 func TestEnrollmentRetryAndReplacementAtLimit(t *testing.T) {
 	s, login, _ := keyAccount(t)
 	now := time.Now()

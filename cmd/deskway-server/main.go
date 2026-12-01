@@ -57,7 +57,7 @@ func main() {
 	}
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "Usage: deskway-server [flags]")
-		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server admin-link [-if-needed [-check] | -login | -enroll] [-data FILE] -url ORIGIN")
+		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server admin-link [-if-needed [-check]] [-data FILE] -url ORIGIN")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server upgrade-check [-data FILE]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server licenses")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server remote-mcp-check [-data FILE] [-clients DIR]")
@@ -391,11 +391,9 @@ func adminLinkCommand(args []string, out io.Writer) int {
 	origin := flags.String("url", "", "Deskway HTTPS origin (HTTP is allowed on loopback)")
 	ifNeeded := flags.Bool("if-needed", false, "issue a link only when the admin needs a password")
 	check := flags.Bool("check", false, "with -if-needed, report setup without issuing a link")
-	login := flags.Bool("login", false, "issue a two-minute sign-in link for the existing admin")
-	enroll := flags.Bool("enroll", false, "issue a ten-minute computer enrollment link for the existing admin")
 	flags.Parse(args)
 	u, err := url.Parse(*origin)
-	if flags.NArg() != 0 || *ifNeeded && (*login || *enroll) || *login && *enroll || *check && !*ifNeeded || err != nil || u.Hostname() == "" || u.User != nil ||
+	if flags.NArg() != 0 || *check && !*ifNeeded || err != nil || u.Hostname() == "" || u.User != nil ||
 		(u.Path != "" && u.Path != "/") || u.ForceQuery || u.RawQuery != "" || strings.Contains(*origin, "#") {
 		flags.Usage()
 		return 2
@@ -419,10 +417,6 @@ func adminLinkCommand(args []string, out io.Writer) int {
 	issue := server.IssueAdminLink
 	if *ifNeeded {
 		issue = server.IssueAdminLinkIfNeeded
-	} else if *login {
-		issue = server.IssueAdminLoginLink
-	} else if *enroll {
-		issue = server.IssueAdminEnrollLink
 	}
 	link, err := issue(*dataPath)
 	if err != nil {

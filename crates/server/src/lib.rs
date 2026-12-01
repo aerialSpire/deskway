@@ -73,6 +73,19 @@ impl Address {
         self.pin.as_deref()
     }
 
+    pub fn password_identity(&self) -> Result<String> {
+        if let Some(pin) = &self.pin {
+            return Ok(format!("local:{pin}"));
+        }
+        let url = url::Url::parse(&self.base).context("invalid server address")?;
+        ensure!(url.host().is_some() && url.path() == "/" && url.query().is_none() &&
+            url.username().is_empty() && url.password().is_none(), "the server address must be an origin");
+        ensure!(url.scheme() == "https" || url.scheme() == "http" &&
+            matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")),
+            "the server address must use HTTPS");
+        Ok(url.origin().ascii_serialization())
+    }
+
     /// The only unverified request. It carries no credentials and does not follow redirects.
     /// The root endpoint serves DER even though the saved certificate is PEM.
     pub fn fetch_root(&self) -> Result<Option<String>> {

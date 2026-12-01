@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -28,27 +29,45 @@ func (s *Server) me(user, host string) map[string]any {
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.me(userOf(r), r.Host))
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, s.meFor(r))
+}
+
+func (s *Server) meFor(r *http.Request) map[string]any {
+	me := s.me(userOf(r), r.Host)
+	binding := s.store.accountBinding(userOf(r), browserOf(r))
+	me["account"], me["login_id"], me["epoch"] = binding.Account, binding.Login, binding.Epoch
+	if approval := s.store.approvalForLogin(binding.Account, binding.Login); approval != nil {
+		me["grant_id"] = approval.ID
+	}
+	return me
 }
 
 // handleAccountName changes what the account signs in with, after its password.
 func (s *Server) handleAccountName(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	var body struct {
-		Name     string `json:"name"`
-		Password string `json:"password"`
+		Name  string `json:"name"`
+		Login string `json:"login"`
 	}
-	if !decodeBody(w, r, 1024, &body) || !s.checkCurrent(w, r, user, body.Password) {
+	if !sameOriginJSON(w, r) || !decodeBody(w, r, 1024, &body) {
 		return
 	}
 	name := strings.TrimSpace(body.Name)
-	if err := s.store.Rename(user, name); err != nil {
+	var err error
+	if !s.attempt(w, r, http.StatusForbidden, "wrong password", func() bool {
+		err = s.store.renameWithKey(user, browserOf(r), name, body.Login)
+		return !errors.Is(err, errLoginProof)
+	}) {
+		return
+	}
+	if err != nil {
 		storeError(w, err)
 		return
 	}
 	log.Printf("server: account %s now signs in as %q", user, name)
 	s.sendAccount(user)
-	writeJSON(w, s.me(user, r.Host))
+	writeJSON(w, s.meFor(r))
 }
 
 // handleDisplay changes the name others see.
@@ -70,34 +89,5 @@ func (s *Server) handleDisplay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.sendAccount(user)
-	writeJSON(w, s.me(user, r.Host))
-}
-
-// handlePassword changes the account password. Computers keep working: they sign in with their
-// own tokens. Optionally every other browser is signed out at once.
-func (s *Server) handlePassword(w http.ResponseWriter, r *http.Request) {
-	user := userOf(r)
-	var body struct {
-		Current string `json:"current"`
-		New     string `json:"new"`
-		Others  bool   `json:"sign_out_others"`
-	}
-	if !decodeBody(w, r, 4096, &body) || !s.checkCurrent(w, r, user, body.Current) {
-		return
-	}
-	if err := s.store.SetPassword(user, body.New); err != nil {
-		storeError(w, err)
-		return
-	}
-	log.Printf("server: %s changed the password from %s", user, clientIP(r))
-	if body.Others {
-		removed, profiles, err := s.store.RemoveBrowsersExcept(user, browserOf(r))
-		s.dropBrowsers(removed, profiles)
-		if err != nil {
-			storeError(w, err)
-			return
-		}
-		log.Printf("server: %s signed out %d other browsers", user, len(removed))
-	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, s.meFor(r))
 }

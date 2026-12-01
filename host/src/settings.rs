@@ -230,7 +230,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("deskway-settings-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("host.json"), r#"{"server":"https://s.example","id":"H1","token":"t","name":""}"#).unwrap();
+        std::fs::write(dir.join("host.json"), r#"{"server":"https://s.example","id":"H1","token":"t","name":"","remote_access":true}"#).unwrap();
         let calls = Arc::new(Calls::default());
         let (tx, rx) = Waker::default().channel();
         let (s, awake) = Settings::start(dir.clone(), &Config::load_from(&dir).unwrap(), Some(calls.clone()), tx);

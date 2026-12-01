@@ -13,23 +13,20 @@ import (
 func TestUpgradeCheck(t *testing.T) {
 	for _, tc := range []struct {
 		version int
-		pending bool
 		row     string
 		ready   bool
 	}{
-		{proto.Version, false, fmt.Sprintf("%d\tcurrent", proto.Version), true},
-		{proto.MinVersion, false, fmt.Sprintf("%d\tprevious", proto.MinVersion), false},
-		{proto.MinVersion - 1, false, fmt.Sprintf("%d\tolder", proto.MinVersion-1), false},
-		{0, false, "-\tunknown", false},
-		{0, true, "-\tpending", true},
-		{proto.Version + 1, false, fmt.Sprintf("%d\tnewer", proto.Version+1), true},
+		{proto.Version, fmt.Sprintf("%d\tcurrent", proto.Version), true},
+		{proto.MinVersion - 1, fmt.Sprintf("%d\tolder", proto.MinVersion-1), false},
+		{0, "-\tunknown", false},
+		{proto.Version + 1, fmt.Sprintf("%d\tnewer", proto.Version+1), false},
 	} {
 		t.Run(tc.row, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "state.json")
-			raw := fmt.Appendf(nil, `{"users":{"a":{"name":"owner"},"b":{"name":"admin"}},
-				"devices":{"pc1":{"owner":"a","name":"Laptop","version":%d,"pending":%t},
-				"pc2":{"owner":"b","name":"Desktop","version":%d}}}`, tc.version, tc.pending, proto.Version)
+			raw := fmt.Appendf(nil, `{"format":%d,"users":{"a":{"name":"owner"},"b":{"name":"admin"}},
+				"devices":{"pc1":{"owner":"a","name":"Laptop","version":%d},
+				"pc2":{"owner":"b","name":"Desktop","version":%d}}}`, stateVersion, tc.version, proto.Version)
 			if err := os.WriteFile(path, raw, 0o600); err != nil {
 				t.Fatal(err)
 			}

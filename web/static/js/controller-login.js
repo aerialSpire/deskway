@@ -1,0 +1,63 @@
+import { answerTranscript, checkMAC, computerKey, importMAC, keyMAC, offerTranscript, passwordKeys } from './host-key.js';
+import { loginKeys, scopedLogout } from './login-keys.js';
+import { api, setClientLogin } from './net.js';
+
+let current;
+
+export function bindLogin(binding, onLost) {
+  current = binding ? { binding, onLost } : null;
+  setClientLogin(binding?.login_id);
+}
+
+export async function currentRoots() {
+  const expected = current;
+  if (!expected) return null;
+  const keys = await loginKeys().read(expected.binding);
+  if (current !== expected) return null;
+  if (!keys) await expected.onLost();
+  return keys;
+}
+
+export function serverIdentity({ local_ca }, address = location) {
+  // Both names of a local hub are served under the hub's installed root.
+  const local = address.hostname === 'localhost' || address.hostname.endsWith('.local');
+  if (local && address.protocol === 'https:' && /^[a-f0-9]{64}$/.test(local_ca)) return `local:${local_ca}`;
+  return address.origin;
+}
+
+export async function signInWithPassword(user, password) {
+  const result = await api('GET', `/api/login/salt?${new URLSearchParams({ user })}`);
+  if (!result.ok) return result;
+  const details = await result.json();
+  const keys = await passwordKeys(password, details.salt, serverIdentity(details));
+  return saveLogin(await api('POST', '/api/login', { user, login: keys.login }), keys);
+}
+
+export async function saveLogin(response, keys) {
+  if (!response.ok) return response;
+  const binding = await response.json();
+  try {
+    await loginKeys().save(binding, keys);
+  } catch (error) {
+    await scopedLogout(binding).catch(() => {});
+    throw error;
+  }
+  return response;
+}
+
+export async function proveOffer(roots, { hostId, session, nonce, force, mode, page, sdp }) {
+  const context = { account: roots.account, host: hostId, session, nonce, takeover: force,
+    mode, page, epoch: roots.epoch, login: roots.login_id };
+  const key = await importMAC(await computerKey(roots.hostRoot, roots.account, hostId));
+  const mac = await keyMAC(key, await offerTranscript(context, sdp));
+  return { k: 'host-mac', key_epoch: roots.epoch, nonce, page, mac };
+}
+
+export async function checkAnswer(roots, details) {
+  const { hostId, session, force, mode, proof, offerSdp, answerSdp, auth } = details;
+  if (proof?.key_epoch !== roots.epoch || !auth.sig || auth.hk) return 'bad';
+  const context = { account: roots.account, host: hostId, session, nonce: proof.nonce,
+    takeover: force, mode, page: proof.page, epoch: roots.epoch, login: roots.login_id };
+  const key = await importMAC(await computerKey(roots.hostRoot, roots.account, hostId));
+  return await checkMAC(key, await answerTranscript(context, offerSdp, answerSdp), auth.sig) ? 'ok' : 'bad';
+}

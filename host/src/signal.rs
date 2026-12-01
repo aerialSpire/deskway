@@ -7,6 +7,7 @@
 //! next attempt in any state and by nothing else. Losing the server ends no session: after
 //! reconnecting, the status names the holders again so the server can route them.
 
+use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -23,6 +24,8 @@ use tungstenite::{Message as WsMessage, WebSocket};
 
 use crate::audit::Audit;
 use crate::auth::{AiState, ClientIdentity, Trust};
+use crate::auth::enrollment::{AiAccess, LiveAuthority, Snapshot};
+use wire::host_key::OfferContext;
 use crate::config::Config;
 use crate::discovery::{Browse, Change};
 use crate::display::DisplayInfo;
@@ -358,6 +361,11 @@ struct Host {
     notify: Notifier,
     /// None if the trust store could not be opened: then every offer is refused.
     trust: Option<Trust>,
+    key_ready: bool,
+    key_retry_at: Option<Instant>,
+    authority: LiveAuthority,
+    pages: HashMap<(String, String), Instant>,
+    session_logins: HashMap<String, String>,
     settings: Arc<Settings>,
 }
 
@@ -452,7 +460,7 @@ impl Host {
             pair_url,
             asks: asks.into_iter().map(|a| AskView { session: a.session, name: a.name, from: a.from, code: a.code }).collect(),
             devices,
-            problem: if self.online { None } else { self.problem.clone() },
+            problem: if self.online && self.key_ready { None } else { self.problem.clone() },
             note: self.note.clone(),
             lang: cfg.lang,
             prevent_sleep: cfg.prevent_sleep,
@@ -464,6 +472,13 @@ impl Host {
 
     /// What AI clients may do here now (off with no trust store: every offer is refused then).
     fn ai_state(&self) -> types::AiState {
+        if let Some(enrollment) = &self.cfg.enrollment {
+            return match enrollment.ai_access() {
+                AiAccess::On { .. } => types::AiState::On,
+                AiAccess::Stopped => types::AiState::Stopped,
+                AiAccess::Off => types::AiState::Off,
+            };
+        }
         match self.trust.as_ref().map(Trust::ai_state) {
             Some(AiState::On { .. }) => types::AiState::On,
             Some(AiState::Stopped) => types::AiState::Stopped,
@@ -473,6 +488,9 @@ impl Host {
 
     /// The facts AI sessions read, brought up to date (`name`: the computer's, as configured).
     fn update_facts(&self, name: &str) {
+        let admin = self.cfg.enrollment.as_ref().map_or_else(
+            || matches!(self.trust.as_ref().map(Trust::ai_state), Some(AiState::On { admin: true })),
+            |enrollment| matches!(enrollment.ai_access(), AiAccess::On { admin: true }));
         let facts = Facts {
             name: crate::platform::facts_name(name),
             os: std::env::consts::OS.to_string(),
@@ -480,7 +498,7 @@ impl Host {
             displays: self.displays.clone(),
             desk: self.desk,
             person: self.sessions.of(Seat::Desk).controller(),
-            admin: self.desktop.as_ref().map(|_| matches!(self.trust.as_ref().map(Trust::ai_state), Some(AiState::On { admin: true }))),
+            admin: self.desktop.as_ref().map(|_| admin),
             view_only: self.view_only,
             // Asked of the workspace when read (`tools::Ctx::facts`).
             user_session: false,
@@ -547,6 +565,8 @@ impl Host {
         }
         if matches!(end.reason, Reason::Taken | Reason::Ended) {
             let controller = cur.controller.clone();
+            self.pages.retain(|(login, _), _| login != &controller);
+            self.transfers.forget_session(&cur.id);
             if let Some(t) = self.trust.as_mut() {
                 t.revoke_resume(&controller);
             }
@@ -562,6 +582,60 @@ impl Host {
         self.send(&Wire::bye(session, reason));
     }
 
+    fn reconcile_authority(&mut self, authority: LiveAuthority) {
+        self.transfers.forget_untrusted(|login| authority.logins.contains(login));
+        self.pages.retain(|(login, _), _| authority.logins.contains(login));
+        for seat in Seat::BOTH {
+            let live = match seat {
+                Seat::Desk => &authority.logins,
+                Seat::Ai => &authority.grants,
+            };
+            if self.sessions.of(seat).current().is_some_and(|entry| !live.contains(&entry.controller)) {
+                self.end_seat(seat, End::plain(Reason::Ended));
+            }
+        }
+        self.authority = authority;
+    }
+
+    fn sync_key_state(&mut self) -> Result<()> {
+        use crate::auth::enrollment::Status as KeyStatus;
+        self.key_ready = false;
+        let cfg = self.cfg.clone();
+        let connection = cfg.connection()?;
+        let mut enrollment = cfg.enrollment.context("missing computer key")?;
+        let http = connection.http(ureq::builder().redirects(0).timeout(Duration::from_secs(3)))?;
+        let authorization = format!("Bearer {}", cfg.token);
+        let snapshot: Snapshot = http.get(&connection.url("/api/host/sync"))
+            .query("id", &cfg.id).set("Authorization", &authorization).call()?.into_json()?;
+        self.reconcile_authority(enrollment.live_authority(&snapshot));
+        let result = enrollment.synchronize(&snapshot, |next| {
+            Config::update(|current| {
+                if current.id == cfg.id && current.token == cfg.token {
+                    current.enrollment = Some(next.clone());
+                }
+            }).and_then(|current| {
+                anyhow::ensure!(current.enrollment.as_ref() == Some(next), "computer was signed in again");
+                Ok(())
+            })
+        }, |id, epoch| {
+            http.post(&connection.url("/api/host/ack"))
+                .query("id", &cfg.id).set("Authorization", &authorization)
+                .send_json(serde_json::json!({ "id": id, "epoch": epoch }))?;
+            Ok(())
+        });
+        self.cfg.enrollment = Some(enrollment);
+        match result? {
+            KeyStatus::Ready => {
+                self.authority = LiveAuthority { logins: snapshot.logins, grants: snapshot.grants };
+                self.key_ready = true;
+            }
+            KeyStatus::SignInAgain => self.problem = Some(crate::i18n::t("problem.sign_in_again")),
+            KeyStatus::Removed => self.problem = Some(crate::i18n::t("problem.revoked")),
+        }
+        self.status_changed();
+        Ok(())
+    }
+
     /// A browser asks for a connect nonce for a new session.
     fn on_challenge(&mut self, m: &Value) {
         let session = m["session"].as_str().unwrap_or_default();
@@ -570,6 +644,9 @@ impl Host {
         }
         if !self.remote_access {
             return self.bye(session, Reason::RemoteOff);
+        }
+        if self.cfg.enrollment.is_some() && !self.key_ready {
+            return self.bye(session, Reason::Auth);
         }
         let nonce = self.nonces.issue(session, Instant::now());
         self.send(&Wire::Nonce { session: session.to_string(), nonce });
@@ -585,6 +662,9 @@ impl Host {
         // session answers that epoch again. Only the end that started it can send on its id
         // (the server routes by session), and nothing new is admitted.
         if let Some((_, cur)) = self.sessions.find(&session) {
+            if self.session_logins.get(&session).is_some_and(|login| m["login_id"] != login.as_str()) {
+                return self.bye(&session, Reason::Auth);
+            }
             let epoch = m["epoch"].as_u64().unwrap_or_default() as u32;
             let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice: None });
             return;
@@ -606,18 +686,86 @@ impl Host {
         }
         let features = self.features();
         let workspace_access = self.workspace_access();
-        let Some(trust) = self.trust.as_mut() else { return self.bye(&session, Reason::Auth) };
-        trust.reload();
-        if trust.controllers().is_empty() {
-            return self.bye(&session, Reason::Unpaired);
-        }
-        let verify = if unified { Trust::verify_unified_offer } else { Trust::verify_offer };
-        let verified = match verify(trust, &session, if nonce_ok { &nonce } else { "" }, &sdp, force, &m["auth"]) {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("refused offer: {e:#}");
-                let known = trust.controllers().iter().any(|c| Some(c.id.as_str()) == m["auth"]["cred"].as_str()) || m["auth"]["k"] == "rs";
-                return self.bye(&session, if known { Reason::Auth } else { Reason::Unpaired });
+        let key_offer = self.cfg.enrollment.is_some();
+        let mut answer_mac: Option<Box<dyn Fn(&str, &str) -> types::AnswerAuth + Send>> = None;
+        let verified = if let Some(enrollment) = self.cfg.enrollment.clone() {
+            if !self.key_ready || !nonce_ok || m["user"] != enrollment.account {
+                return self.bye(&session, Reason::Auth);
+            }
+            let auth = &m["auth"];
+            let login = m["login_id"].as_str().unwrap_or_default().to_string();
+            let page = auth["page"].as_str().unwrap_or_default().to_string();
+            let mode = if unified { "unified" } else if data_only { "data" } else { "desktop" };
+            let epoch = auth["key_epoch"].as_u64().unwrap_or_default();
+            let auth_session = session.clone();
+            let (account, host) = (enrollment.account.clone(), enrollment.host.clone());
+            let ai = auth["ai_id"].as_str().unwrap_or_default();
+            let grant = auth["grant"].as_str().unwrap_or_default();
+            let context = OfferContext {
+                account: &account, host: &host, epoch, login: &login, session: &auth_session,
+                nonce: &nonce, takeover: force, page: &page, mode, ai, grant,
+            };
+            let now = Instant::now();
+            match auth["k"].as_str() {
+                Some("host-mac") => {
+                    let (continued, id) = page.split_at_checked(1).unwrap_or_default();
+                    if !matches!(continued, "+" | "=") || wire::host_key::decode::<16>(id).is_none()
+                        || !self.authority.logins.contains(&login)
+                        || !enrollment.controller_offer(&context, &sdp, auth["mac"].as_str().unwrap_or_default()) {
+                        return self.bye(&session, Reason::Auth);
+                    }
+                    let page_key = (login.clone(), id.to_string());
+                    self.pages.retain(|_, until| *until > now);
+                    if continued == "=" && !self.pages.contains_key(&page_key) {
+                        return self.bye(&session, Reason::Ended);
+                    }
+                    let nonce = nonce.clone();
+                    let (answer_login, answer_page) = (login.clone(), page.clone());
+                    answer_mac = Some(Box::new(move |offer, answer| {
+                        let context = OfferContext {
+                            account: &account, host: &host, epoch, login: &answer_login, session: &auth_session,
+                            nonce: &nonce, takeover: force, page: &answer_page, mode, ai: "", grant: "",
+                        };
+                        types::AnswerAuth {
+                            sig: enrollment.controller_answer(&context, offer, answer).unwrap_or_default(),
+                            hk: String::new(),
+                        }
+                    }));
+                    crate::auth::offers::Verified {
+                        controller: login, name: m["from"].as_str().unwrap_or("Browser").into(),
+                        role: types::Role::Browser, since: now, page: id.to_string(),
+                    }
+                }
+                Some("ai-v3") => {
+                    if !matches!(enrollment.ai_access(), AiAccess::On { .. }) {
+                        return self.bye(&session, Reason::AiOff);
+                    }
+                    let Some(key) = enrollment.grant(ai, grant) else { return self.bye(&session, Reason::Auth) };
+                    if !self.authority.grants.contains(grant) || epoch != enrollment.epoch ||
+                        !crate::auth::verify_ai_signature(&key.key, &context.offer(&sdp), auth["sig"].as_str().unwrap_or_default()) {
+                        return self.bye(&session, Reason::Auth);
+                    }
+                    crate::auth::offers::Verified {
+                        controller: grant.into(), name: m["from"].as_str().unwrap_or("AI").into(),
+                        role: types::Role::Ai, since: now, page: String::new(),
+                    }
+                }
+                _ => return self.bye(&session, Reason::Auth),
+            }
+        } else {
+            let Some(trust) = self.trust.as_mut() else { return self.bye(&session, Reason::Auth) };
+            trust.reload();
+            if trust.controllers().is_empty() {
+                return self.bye(&session, Reason::Unpaired);
+            }
+            let verify = if unified { Trust::verify_unified_offer } else { Trust::verify_offer };
+            match verify(trust, &session, if nonce_ok { &nonce } else { "" }, &sdp, force, &m["auth"]) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("refused offer: {e:#}");
+                    let known = trust.controllers().iter().any(|c| Some(c.id.as_str()) == m["auth"]["cred"].as_str()) || m["auth"]["k"] == "rs";
+                    return self.bye(&session, if known { Reason::Auth } else { Reason::Unpaired });
+                }
             }
         };
         let seat = Seat::of(verified.role);
@@ -650,7 +798,7 @@ impl Host {
             }
             // An AI client only while a browser of the account allows AI here, and not stopped;
             // never taking over, and never with media.
-            if !matches!(trust.ai_state(), AiState::On { .. }) {
+            if self.ai_state() != types::AiState::On {
                 return self.bye(&session, Reason::AiOff);
             }
             if force || session::ai::has_media(&sdp) {
@@ -681,9 +829,9 @@ impl Host {
             Admit::Free => {}
         }
         let Some(trust) = self.trust.as_mut() else { return };
-        // Issued after a takeover revoked the previous controller's tokens: the same device
-        // taking over from itself keeps this one. An AI client signs without asking anyone, so
-        // it gets no resume token.
+        if key_offer && seat == Seat::Desk {
+            self.pages.insert((verified.controller.clone(), verified.page.clone()), verified.resume_until());
+        }
         let greeting = match browser {
             Some(mode) => {
                 let mut caps = match mode {
@@ -694,11 +842,13 @@ impl Host {
                     caps.extend(features.data_caps());
                     caps.push(wire::caps::UNIFIED_SESSION.into());
                 }
-                vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }, trust.issue_resume(&verified)]
+                let mut greeting = vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }];
+                if !key_offer { greeting.push(trust.issue_resume(&verified)); }
+                greeting
             }
             None => vec![session::ai::hello()],
         };
-        let sign = trust.answer_signer(&session);
+        let sign = answer_mac.unwrap_or_else(|| trust.answer_signer(&session));
         let stun = peer::stun::urls(&m["ice"]);
         let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun, turn: peer::turn::servers(&m["ice"]), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
         let workspace = data_user.map(|(user, browser)| {
@@ -756,6 +906,9 @@ impl Host {
             eprintln!("session started by {name} ({seat:?} seat)");
         }
         let user = m["user"].as_str().unwrap_or_default().to_string();
+        if key_offer {
+            self.session_logins.insert(session.clone(), m["login_id"].as_str().unwrap_or_default().to_string());
+        }
         // Holding the seat, still connecting: the status names it so from now on.
         self.sessions.of_mut(seat).start(Entry { id: session, name, user, controller: verified.controller.clone(), since: crate::auth::unix_now(), handle: tx });
         self.status_changed();
@@ -778,9 +931,24 @@ impl Host {
                     }
                 }
             }
+            "key-state" if self.cfg.enrollment.is_some() => {
+                if let Err(error) = self.sync_key_state() {
+                    eprintln!("cannot synchronize the computer key: {error:#}");
+                    self.key_retry_at = Some(Instant::now() + Duration::from_secs(1));
+                }
+            }
+            "host-removed" if self.cfg.enrollment.is_some() => {
+                self.key_ready = false;
+                self.reconcile_authority(LiveAuthority::default());
+                let _ = self.sync_key_state();
+            }
             "challenge" => self.on_challenge(&m),
             "offer" => self.on_offer(&m),
             "restart" => {
+                if self.session_logins.get(session).is_some_and(|login| m["login_id"] != login.as_str()) {
+                    self.bye(session, Reason::Auth);
+                    return false;
+                }
                 if let (Some((_, cur)), Some(sdp)) = (self.sessions.find(session), m["sdp"].as_str()) {
                     let epoch = m["epoch"].as_u64().unwrap_or_default() as u32;
                     let ice = m.get("ice").filter(|ice| ice.is_array()).cloned();
@@ -953,6 +1121,7 @@ impl Host {
     }
 
     fn on_ended(&mut self, session: &str) {
+        self.session_logins.remove(session);
         if let Some(terminal) = &self.terminal {
             terminal.end(session, TerminalRelease::Lost(Instant::now()));
         }
@@ -1077,10 +1246,17 @@ impl Host {
                 self.report();
             }
             Control::StopAi => {
-                if let Some(t) = self.trust.as_mut() {
+                if let Some(enrollment) = self.cfg.enrollment.as_mut() {
+                    if enrollment.stop_ai() {
+                        if let Err(error) = Config::update(|config| config.enrollment = Some(enrollment.clone())) {
+                            eprintln!("could not keep the AI switch: {error:#}");
+                        }
+                        self.end_seat(Seat::Ai, End::plain(Reason::AiOff));
+                    }
+                } else if let Some(t) = self.trust.as_mut() {
                     t.stop_ai();
+                    self.hold_to_trust();
                 }
-                self.hold_to_trust();
                 self.status_changed();
             }
             Control::RemoveDevices(ids) => {
@@ -1133,6 +1309,7 @@ impl Host {
                 self.bye(&session, Reason::RemoteOff);
             }
             self.nonces = Nonces::default();
+            self.pages.clear();
             for seat in Seat::BOTH {
                 self.end_seat(seat, End::plain(Reason::RemoteOff));
                 if let Some(id) = self.sessions.of(seat).current().map(|entry| entry.id.clone()) {
@@ -1205,7 +1382,7 @@ fn time_left(deadline: Instant) -> std::io::Result<Duration> {
 }
 
 fn connect(cfg: &Config, deadline: Instant, attempt: &Mutex<Connecting>) -> Result<Socket> {
-    let ws = cfg.connection()?.websocket_with_tcp(&format!("/ws/host?id={}", cfg.id), |req| {
+    let ws = cfg.connection()?.websocket_with_tcp(&format!("/ws/host?id={}&v={}", cfg.id, wire::PROTOCOL_VERSION), |req| {
         req.headers_mut().insert("Authorization", format!("Bearer {}", cfg.token).parse().context("token header")?);
         Ok(())
     }, |host, port| {
@@ -1389,6 +1566,13 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
     let mut sampling_here = false;
     let mut sample_requested = false;
     loop {
+        if host.key_retry_at.is_some_and(|when| when <= Instant::now()) {
+            host.key_retry_at = None;
+            if let Err(error) = host.sync_key_state() {
+                eprintln!("cannot synchronize the computer key: {error:#}");
+                host.key_retry_at = Some(Instant::now() + Duration::from_secs(2));
+            }
+        }
         tcp(ws).set_nonblocking(true)?;
         let read = match ws.read() {
             Ok(m) => {
@@ -1467,7 +1651,7 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
                 poller.modify(tcp(ws), READABLE)?;
                 events.clear();
             }
-            let deadline = alive.next_deadline();
+            let deadline = host.key_retry_at.map_or_else(|| alive.next_deadline(), |when| when.min(alive.next_deadline()));
             let deadline = host.transfers.next_deadline().map_or(deadline, |t| t.min(deadline));
             poller.wait(&mut events, Some(deadline.saturating_duration_since(Instant::now())))?;
         }
@@ -1544,6 +1728,11 @@ impl Host {
             note: None,
             notify,
             trust,
+            key_ready: false,
+            key_retry_at: None,
+            authority: LiveAuthority::default(),
+            pages: HashMap::new(),
+            session_logins: HashMap::new(),
             settings,
         };
         (host, Queues { wake, out, updates, platform: platform_events, control, share })
@@ -1589,6 +1778,20 @@ pub fn run(p: Params, control: Controls) {
     let mut browse = None;
     eprintln!("Deskway host: {} -> {}{}", cfg.name, cfg.server, if view_only { " (view only)" } else { "" });
     while !host.quit {
+        if host.cfg.enrollment.is_none() {
+            host.problem = Some(crate::i18n::t("problem.sign_in_again"));
+            host.report();
+            q.wait_for_retry(&mut host, Instant::now() + MAX_RETRY_DELAY);
+            continue;
+        } else {
+            if let Err(error) = host.sync_key_state() {
+                eprintln!("cannot synchronize the computer key: {error:#}");
+            }
+            if !host.key_ready {
+                q.wait_for_retry(&mut host, Instant::now() + Duration::from_secs(2));
+                continue;
+            }
+        }
         match await_connection(&mut host, &q, CONNECT_TIMEOUT) {
             Ok(Some(mut ws)) => {
                 browse = None;

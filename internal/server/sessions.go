@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"sync"
 	"time"
 
@@ -46,6 +47,11 @@ type Sessions struct {
 }
 
 // record is one signaling session: a connection being set up, a running one, or a pairing.
+type authenticatedSignal struct {
+	proto.Msg
+	Login string `json:"login_id"`
+}
+
 type record struct {
 	device string
 	// The browser's account: from its login, or from the host's status after a server restart.
@@ -90,7 +96,7 @@ func (ss *Sessions) belongsLocked(r *record, c *conn) bool {
 		return false
 	}
 	if r.browser == "" {
-		if r.cred != "" && r.cred != ss.credOf(c.browser) {
+		if r.cred != "" && r.cred != c.browser && r.cred != ss.credOf(c.browser) {
 			return false
 		}
 		r.browser = c.browser
@@ -193,9 +199,9 @@ func (ss *Sessions) FromBrowser(c *conn, m proto.Msg) {
 				ice = &legacy
 			}
 		}
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ice, View: m.View, Mode: m.Mode, Display: m.Display, Force: m.Force, User: r.user, Auth: m.Auth})
+		host.send(authenticatedSignal{Msg: proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ice, View: m.View, Mode: m.Mode, Display: m.Display, Force: m.Force, User: r.user, From: m.From, Auth: m.Auth}, Login: c.browser})
 	case proto.TypeRestart:
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ss.sessionICE(r.user, c, host)})
+		host.send(authenticatedSignal{Msg: proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ss.sessionICE(r.user, c, host)}, Login: c.browser})
 	case proto.TypeCandidate:
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Candidate: m.Candidate})
 	case proto.TypeBye:
@@ -388,7 +394,14 @@ func (ss *Sessions) FromHost(host *conn, m proto.Msg) {
 	}
 	switch m.Type {
 	case proto.TypeNonce:
-		c.send(proto.Msg{Type: m.Type, Session: m.Session, Nonce: m.Nonce})
+		out := proto.Msg{Type: m.Type, Session: m.Session, Nonce: m.Nonce}
+		if c.aiApproval != nil {
+			out.User = c.user
+			out.Auth, _ = json.Marshal(c.aiApproval)
+			c.send(authenticatedSignal{Msg: out, Login: c.browser})
+		} else {
+			c.send(out)
+		}
 	case proto.TypeAnswer:
 		c.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, Auth: m.Auth})
 	case proto.TypeCandidate:

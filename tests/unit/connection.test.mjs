@@ -92,17 +92,14 @@ function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = fa
       timers,
       iceServers: async () => defaultIce,
       Peer: class extends FakePeer { constructor(config) { super(config); peer = this; } },
-      sign: async ({ nonce, resume }) => {
-        env.signed.push(resume ? 'rs' : 'dk');
-        return resume ? { k: 'rs', nonce, id: resume.id, mac: 'm' } : { k: 'dk', nonce, cred: 'c', sig: 's' };
-      },
+      sign: async ({ nonce, page }) => ({ k: 'host-mac', nonce, page, mac: 'm' }),
       verify: async () => env.verdict,
       chosenDisplay,
       view: async () => ({ w: 1, h: 1, maxW: 1, maxH: 1, fps: 2 }),
     },
   });
-  const events = { states: [], ended: null, pinned: 0 };
-  c.on('state', (s) => events.states.push(s)).on('ended', (e) => { events.ended = e; }).on('pinned', () => { events.pinned += 1; });
+  const events = { states: [], ended: null };
+  c.on('state', (s) => events.states.push(s)).on('ended', (e) => { events.ended = e; });
   Object.assign(env, { c, events });
   Object.defineProperty(env, 'peer', { get: () => peer });
   // Messages of `type` the connection sent to the server.
@@ -212,7 +209,7 @@ test('the offer is epoch 0 over the nonce, its candidates follow it', async () =
 });
 
 test('an answer for another epoch is ignored; the current one is verified once and applied', async () => {
-  const env = await offered({ verdict: 'first' });
+  const env = await offered();
   env.signal({ type: 'answer', epoch: 3, sdp: 'stale', auth: {} });
   await settle();
   assert.deepEqual(env.peer.remote, []);
@@ -220,7 +217,6 @@ test('an answer for another epoch is ignored; the current one is verified once a
   env.signal({ type: 'answer', epoch: 0, sdp: 'again', auth: {} });
   await settle();
   assert.deepEqual(env.peer.remote, ['answer0']);
-  assert.equal(env.events.pinned, 1, 'the first answer from this computer keeps its key');
 });
 
 test('early candidates are added in order once the answer is applied, and later candidates are added immediately', async () => {
@@ -472,35 +468,9 @@ test('B13 D1 the computer ends it on the channel: taken, by whom, the same devic
   assert.equal(env.peer.channels.input.sent.length, 0, 'nothing goes back');
 });
 
-test('resume tokens: used by the next session of this page, dropped on taken; an unknown one signs again with the device key', async () => {
-  const first = await active();
-  first.peer.channels.input.message({ t: 'resume', id: 'R', k: 'AAAA' });
-  assert.ok(first.c.resumable);
-  first.c.end('left');
-  const second = await offered();
-  assert.deepEqual(second.signed, ['rs']);
-  // The computer restarted: it knows the token no more.
-  second.signal({ type: 'bye', reason: 'auth' });
-  assert.equal(second.events.ended, null);
-  assert.equal(second.sent('challenge').length, 2, 'the same session asks again');
-  second.signal({ type: 'nonce', nonce: 'N2' });
-  await settle();
-  assert.deepEqual(second.signed, ['rs', 'dk']);
-  assert.ok(!second.c.resumable);
-  assert.equal(second.sent('offer').at(-1).session, second.c.id);
-  // Taken over: the token goes.
-  second.signal({ type: 'answer', epoch: 0, sdp: 'a', auth: {} });
-  await settle();
-  second.peer.channels.input.open();
-  second.peer.channels.input.message({ t: 'resume', id: 'R2', k: 'AAAA' });
-  second.peer.channels.input.message({ t: 'end', reason: 'taken', by: 'X' });
-  assert.ok(!second.c.resumable);
-});
-
 test('a relay offers a fresh admission and a busy destination leaves the first relay active', async () => {
   const device = { id: 'relay-target' };
   const page = await active({ device, dataOnly: true });
-  page.c.channels.input.message({ t: 'resume', id: 'page-token', k: 'AAAA' });
   page.c.end('left');
   const admit = async (ended) => {
     const relay = openDestination(page.c, device, () => {}, ended);
@@ -509,9 +479,8 @@ test('a relay offers a fresh admission and a busy destination leaves the first r
     await settle();
     const offer = page.sent('offer').at(-1);
     assert.equal(offer.session, relay.id);
-    assert.equal(offer.auth.k, 'dk');
+    assert.equal(offer.auth.k, 'host-mac');
     assert.equal(offer.force, false);
-    assert.equal(relay.resumable, false);
     return relay;
   };
   const first = await admit(() => {});
@@ -520,7 +489,6 @@ test('a relay offers a fresh admission and a busy destination leaves the first r
   first.onSignal({ type: 'answer', session: first.id, epoch: 0, sdp: 'answer', auth: {} });
   await settle();
   first.channels.input.open();
-  first.channels.input.message({ t: 'resume', id: 'relay-token', k: 'AAAA' });
 
   let reason;
   const second = await admit((why) => { reason = why; });
@@ -537,8 +505,7 @@ test('a relay offers a fresh admission and a busy destination leaves the first r
   await settle();
   const offer = unifiedServer.sent('offer').at(-1);
   assert.equal(offer.mode, undefined, 'the destination uses a data offer even when unified is available');
-  assert.equal(offer.auth.k, 'dk');
-  assert.equal(unified.resumable, false);
+  assert.equal(offer.auth.k, 'host-mac');
   unified.onSignal({ type: 'answer', session: unified.id, epoch: 0, sdp: 'answer', auth: {} });
   await settle();
   unified.channels.input.open();
@@ -547,7 +514,6 @@ test('a relay offers a fresh admission and a busy destination leaves the first r
   unified.end('left');
 
   const returning = await offered({ device, dataOnly: true });
-  assert.equal(returning.sent('offer').at(-1).auth.id, 'page-token');
   returning.c.end('ended');
 });
 test('B6 failed recovers: restarted, again once answered, and only the deadline ends it, told to the computer', async () => {

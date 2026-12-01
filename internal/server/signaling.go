@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -20,6 +21,9 @@ import (
 // routes them. A dropped socket ends no session.
 
 func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
+	if !currentProtocol(w, r) {
+		return
+	}
 	id := r.URL.Query().Get("id")
 	if !s.deviceTokenOK(id, r) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -56,7 +60,7 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	log.Printf("server: host online: %.8s", id)
 	s.broadcastDevices()
 	if owner != "" {
-		s.sendDeviceLog(owner)
+		s.pushKeyState(owner)
 		s.sendAccount(owner)
 	}
 	s.locateOn(c)
@@ -123,6 +127,13 @@ func (s *Server) passwordChanged(account string, ended loginRevocation) {
 }
 
 func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
+	if !currentProtocol(w, r) {
+		return
+	}
+	if expected := r.URL.Query().Get("login_id"); expected != "" && expected != browserOf(r) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
 	// websocket.Accept enforces same-origin, which stops other sites from
 	// opening this socket with the user's cookie.
 	ws, err := websocket.Accept(w, r, nil)
@@ -135,6 +146,9 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	c.user = userOf(r)
 	c.browser = browserOf(r)
 	c.ai = s.store.BrowserRole(c.browser) == proto.RoleAI
+	if c.ai {
+		c.aiApproval = s.store.approvalForLogin(c.user, c.browser)
+	}
 	c.probe = randomHex(16)
 	s.mu.Lock()
 	s.clients[c] = true
@@ -166,6 +180,14 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	// Its sessions go on; their signaling waits until the browser attaches again.
 	s.sessions.Unbind(c)
+}
+
+func currentProtocol(w http.ResponseWriter, r *http.Request) bool {
+	if r.URL.Query().Get("v") == strconv.Itoa(proto.Version) {
+		return true
+	}
+	http.Error(w, "unsupported signaling protocol", http.StatusUpgradeRequired)
+	return false
 }
 
 // sendICE gives browsers and AI clients the main server's entries and renews their credentials.
@@ -288,6 +310,10 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	}
 	switch m.Type {
 	case proto.TypeHello:
+		if m.Version != proto.Version {
+			c.cancel()
+			return
+		}
 		s.mu.Lock()
 		hadTerminals := slices.Contains(c.caps, proto.CapTerminals)
 		hadTakeover := slices.Contains(c.caps, proto.CapTerminalTakeover)
@@ -320,7 +346,7 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	}
 	m.User, m.From = c.user, s.store.Display(c.user)
 	switch m.Type {
-	case proto.TypeChallenge, proto.TypePair, proto.TypePairAsk:
+	case proto.TypeChallenge:
 		if !s.store.CanAccess(c.user, m.Device) {
 			c.send(proto.Msg{Type: proto.TypeBye, Session: m.Session, Reason: "forbidden"})
 			return
@@ -350,7 +376,7 @@ func aiMay(m proto.Msg) bool {
 		var a struct {
 			K string `json:"k"`
 		}
-		return json.Unmarshal(m.Auth, &a) == nil && a.K == "dk"
+		return json.Unmarshal(m.Auth, &a) == nil && a.K == "ai-v3"
 	}
 	return false
 }
@@ -418,6 +444,10 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 func (s *Server) fromHost(c *conn, m proto.Msg, watchRelays func()) {
 	switch m.Type {
 	case proto.TypeHello:
+		if m.Version != proto.Version {
+			c.cancel()
+			return
+		}
 		var tools []string
 		for _, t := range m.Tools {
 			if len(tools) < 128 && t != "" && len(t) <= 64 {
