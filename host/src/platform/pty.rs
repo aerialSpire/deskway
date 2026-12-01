@@ -91,3 +91,12 @@ impl PtyInput {
         Ok(bytes.len().min(FRAME))
     }
 }
+
+#[cfg(windows)]
+impl Write for PtyInput {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        PtyInput::write(self, bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> { Ok(()) }
+}

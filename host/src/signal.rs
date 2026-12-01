@@ -1243,7 +1243,14 @@ impl Host {
             Control::ServerAnnounced => {}
             #[cfg(target_os = "macos")]
             Control::ClearAccount(reply) => {
-                let _ = reply.0.send(self.clear_account());
+                let workspaces = self.account_workspaces();
+                let done = reply.0.clone();
+                let worker = std::thread::Builder::new().name("account-cleanup".into()).spawn(move || {
+                    let _ = done.send(clear_workspaces(workspaces));
+                });
+                if let Err(error) = worker {
+                    let _ = reply.0.send(Err(error).context(crate::i18n::t("err.account_cleanup")));
+                }
             }
             #[cfg(desktop_host)]
             Control::ClearAccountAndQuit => {
@@ -1263,14 +1270,10 @@ impl Host {
     }
 
     #[cfg(desktop_host)]
-    fn clear_account(&mut self) -> Result<()> {
+    fn account_workspaces(&mut self) -> [Option<Arc<dyn crate::workspace::Workspace>>; 2] {
         self.transfers.clear();
         self.pages.clear();
-        let failures: Vec<_> = [&self.workspace, &self.admin].into_iter().flatten()
-            .filter_map(|workspace| workspace.clear_account().err().map(|error| error.message))
-            .collect();
-        anyhow::ensure!(failures.is_empty(), "{} ({})", crate::i18n::t("err.account_cleanup"), failures.join(", "));
-        Ok(())
+        [self.workspace.clone(), self.admin.clone()]
     }
 
     /// Applies the computer's switch and revokes everything a remote connection can keep.
@@ -1839,8 +1842,17 @@ pub fn run(p: Params, control: Controls) -> Result<()> {
     host.report();
     #[cfg(desktop_host)]
     if host.clear_account {
-        host.clear_account()?;
+        clear_workspaces(host.account_workspaces())?;
     }
+    Ok(())
+}
+
+#[cfg(desktop_host)]
+fn clear_workspaces(workspaces: [Option<Arc<dyn crate::workspace::Workspace>>; 2]) -> Result<()> {
+    let failures: Vec<_> = workspaces.into_iter().flatten()
+        .filter_map(|workspace| workspace.clear_account().err().map(|error| error.message))
+        .collect();
+    anyhow::ensure!(failures.is_empty(), "{} ({})", crate::i18n::t("err.account_cleanup"), failures.join(", "));
     Ok(())
 }
 

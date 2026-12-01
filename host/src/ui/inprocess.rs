@@ -3,6 +3,8 @@
 //! login item.
 
 use std::sync::{Arc, Mutex};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
@@ -35,6 +37,25 @@ struct RunningHost {
     local_terminals: LocalSlot,
     control: Wake<Control>,
     thread: std::thread::JoinHandle<Result<()>>,
+    workspace: Arc<crate::workspace::Local>,
+    cleanup: Option<Receiver<Result<()>>>,
+}
+
+impl RunningHost {
+    fn clear_account(&mut self) -> Result<()> {
+        if self.cleanup.is_none() {
+            let (reply, done) = mpsc::channel();
+            self.control.send(Control::ClearAccount(signal::AccountCleanupReply(Arc::new(reply))))
+                .map_err(|_| anyhow::anyhow!(t("err.account_cleanup")))?;
+            self.cleanup = Some(done);
+        }
+        let result = self.cleanup.as_ref().unwrap().recv_timeout(Duration::from_secs(8));
+        // After a timeout the worker may still be draining. A retry waits for that worker.
+        if !matches!(&result, Err(RecvTimeoutError::Timeout)) {
+            self.cleanup = None;
+        }
+        result.with_context(|| t("err.account_cleanup"))?
+    }
 }
 
 pub struct InProcess {
@@ -142,6 +163,7 @@ impl InProcess {
         let proxy = self.proxy.clone();
         let local_terminals = LocalSlot::default();
         let for_status = local_terminals.clone();
+        let workspace = Arc::new(crate::workspace::Local::default());
         let params = crate::signal::Params {
             // Locking when a session ends is a Windows setting: an old config's value is ignored.
             cfg: Config { auto_lock: false, ..cfg },
@@ -169,14 +191,14 @@ impl InProcess {
             local_terminals: local_terminals.clone(),
             settings: settings.clone(),
             // This app is the person signed in.
-            workspace: Some(std::sync::Arc::new(crate::workspace::Local::default())),
+            workspace: Some(workspace.clone()),
             // A Mac's own workspace asks the person there for administrator rights.
             admin: None,
         };
         let thread = std::thread::Builder::new().name("signal".into()).spawn(move || {
             signal::run(params, requests)
         }).expect("spawn signal thread");
-        *running = Some(RunningHost { local_terminals, control, thread });
+        *running = Some(RunningHost { local_terminals, control, thread, workspace, cleanup: None });
         self.settings = Some(settings);
     }
 
@@ -449,13 +471,15 @@ impl Backend for InProcess {
 fn sign_out(dir: &std::path::Path, signal: &Mutex<Option<RunningHost>>) -> Result<Option<String>> {
     let host = {
         let mut running = signal.lock().unwrap();
-        if let Some(host) = running.as_ref() {
-            let (reply, done) = std::sync::mpsc::channel();
-            host.control.send(Control::ClearAccount(signal::AccountCleanupReply(Arc::new(reply))))
-                .map_err(|_| anyhow::anyhow!(t("err.account_cleanup")))?;
-            done.recv().with_context(|| t("err.account_cleanup"))??;
+        if let Some(host) = running.as_mut() {
+            host.clear_account()?;
         }
-        Config::sign_out()?;
+        if let Err(error) = Config::sign_out() {
+            if let Some(host) = running.as_ref() {
+                host.workspace.reopen_account();
+            }
+            return Err(error);
+        }
         running.take()
     };
     stop_host(host);

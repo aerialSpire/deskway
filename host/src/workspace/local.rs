@@ -9,6 +9,11 @@ pub struct Local {
 }
 
 impl Local {
+    #[cfg(target_os = "macos")]
+    pub fn reopen_account(&self) {
+        self.procs.reopen_account();
+    }
+
     #[cfg(windows)]
     pub fn user_worker() -> Local {
         Local { procs: procs::Table::user_worker() }

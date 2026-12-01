@@ -9,7 +9,7 @@
 //! whose output is read without the terminal's control sequences.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::process::Child;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -28,6 +28,8 @@ const ANSWER: usize = 256 << 10;
 const MOST: usize = 64;
 /// How long `proc_read` may wait for output, at most.
 const READ_WAIT_MOST: u64 = 30_000;
+/// How long a single `proc_write` may hold the program lock.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 /// The administrator's programs (the Windows admin worker's) are numbered from here, so an id
 /// says whose table it is in.
 pub const ADMIN_FIRST: u64 = 1 << 32;
@@ -39,7 +41,7 @@ pub trait Program: Send {
     fn exit(&mut self) -> Option<i32>;
     /// Ends it and every program it started.
     fn kill(&mut self) -> std::io::Result<()>;
-    /// Its input: a terminal's; None for a program started without one.
+    /// Its nonblocking input: a terminal's; None for a program started without one.
     fn input(&mut self) -> Option<&mut dyn Write>;
 }
 
@@ -339,12 +341,13 @@ impl Table {
         for k in keys {
             bytes.push_str(key(k).ok_or_else(|| WorkError::new(Code::InvalidArgs, format!("no key {k}"), "Keys: enter, tab, backspace, escape, up, down, left, right, home, end, delete, ctrl+c, ctrl+d, ctrl+z, ctrl+l."))?);
         }
-        if p.exit().is_some() {
+        let mut program = p.program.lock().unwrap();
+        if program.exit().is_some() {
             return Err(WorkError::new(Code::Failed, format!("program {id} has ended"), "proc_read its last output, or proc_start another."));
         }
-        let mut program = p.program.lock().unwrap();
         let input = program.input().ok_or_else(|| WorkError::new(Code::InvalidArgs, format!("program {id} takes no input"), "Programs take input when started with proc_start."))?;
-        input.write_all(bytes.as_bytes()).and_then(|()| input.flush()).map_err(|e| WorkError::new(Code::Io, e.to_string(), "proc_read it: it may have ended."))?;
+        write_input(input, bytes.as_bytes()).map_err(|e| WorkError::new(Code::Io, e.to_string(), "Call proc_read before retrying. The terminal may have received some input."))?;
+        drop(program);
         Ok(json!({ "written": bytes.len(), "next": p.output.lock().unwrap().total }))
     }
 
@@ -390,6 +393,11 @@ impl Table {
         Ok(Value::Null)
     }
 
+    #[cfg(any(target_os = "macos", test))]
+    pub fn reopen_account(&self) {
+        self.state.lock().unwrap().closed = false;
+    }
+
     fn stop_programs(all: &BTreeMap<u64, Arc<Proc>>) -> Answer {
         let mut result = Ok(Value::Null);
         for (&id, p) in all {
@@ -427,6 +435,25 @@ impl Table {
         }).collect();
         json!(records)
     }
+}
+
+fn write_input(input: &mut dyn Write, mut bytes: &[u8]) -> io::Result<()> {
+    let deadline = Instant::now() + WRITE_TIMEOUT;
+    while !bytes.is_empty() {
+        if Instant::now() >= deadline {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        match input.write(bytes) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => bytes = &bytes[n..],
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    input.flush()
 }
 
 fn cannot_start(e: std::io::Error) -> WorkError {
@@ -498,6 +525,43 @@ mod tests {
     const PTY_LINE: &str = "Write-Output ('deskway' + '-pty')";
     #[cfg(unix)]
     const PTY_LINE: &str = "printf '%s-%s\\n' deskway pty";
+
+    #[cfg(unix)]
+    #[test]
+    fn terminal_write_times_out_when_the_program_stops_reading() {
+        let table = Table::default();
+        let starter = ClientIdentity { device: "c1".into(), name: "First".into() };
+        let started = table.start(Some("stty raw -echo && printf ready && exec sleep 30"), None, 100, 30, false, starter).unwrap();
+        let id = started["id"].as_u64().unwrap();
+        let deadline = Instant::now() + SHELL_START;
+        while !table.read(id, 0, 100).unwrap()["output"].as_str().unwrap().contains("ready") {
+            assert!(Instant::now() < deadline, "terminal did not enter raw mode");
+        }
+        let start = Instant::now();
+        let input = "x".repeat(128 * 1024);
+        let result = table.write(id, Some(&input), &[]);
+        let elapsed = start.elapsed();
+        table.clear_account().unwrap();
+        assert_eq!(result.unwrap_err().code, Code::Io);
+        assert!(elapsed < WRITE_TIMEOUT + Duration::from_secs(2), "terminal write took {elapsed:?}");
+    }
+
+    #[test]
+    fn a_drained_workspace_can_reopen_after_a_failed_sign_out() {
+        let table = Table::default();
+        let starter = ClientIdentity { device: "c1".into(), name: "First".into() };
+        table.run(SLOW, None, 0, false, starter.clone()).unwrap();
+        // On Windows the account job, outside this table, takes care of stopping programs.
+        #[cfg(windows)]
+        table.stop_all().unwrap();
+        table.clear_account().unwrap();
+        assert_eq!(table.run(SLOW, None, 0, false, starter.clone()).unwrap_err().code, Code::Denied);
+        table.reopen_account();
+        assert_eq!(table.list(), json!([]));
+        let (command, code, _) = RUN[0];
+        let done = table.run(command, None, SHELL_START.as_millis() as u64, false, starter).unwrap();
+        assert_eq!(done["exit_code"], code);
+    }
 
     #[test]
     fn a_program_runs_and_one_that_takes_longer_runs_on() {

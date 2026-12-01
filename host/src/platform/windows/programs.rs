@@ -136,11 +136,18 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
         let utf16: Vec<u8> = c.encode_utf16().flat_map(u16::to_le_bytes).collect();
         line.push(format!(" -EncodedCommand {}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, utf16)));
     }
-    let (program, output) = start_console(&line, cwd.map(OsStr::new), cols, rows, None)?;
+    let (mut program, mut input, output) = start_console(&line, cwd.map(OsStr::new), cols, rows, None)?;
+    program.input = Some(match PtyInput::start(move |bytes| input.write_all(bytes), Arc::new(|| {})) {
+        Ok(writer) => writer,
+        Err(error) => {
+            let _ = program.kill();
+            return Err(error);
+        }
+    });
     Ok(Started { program: Box::new(program), output: vec![Box::new(output)] })
 }
 
-fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browser: Option<(&Job, &dyn Fn() -> bool)>) -> io::Result<(Terminal, File)> {
+fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browser: Option<(&Job, &dyn Fn() -> bool)>) -> io::Result<(Terminal, File, File)> {
     use windows::Win32::System::Threading::{ResumeThread, CREATE_SUSPENDED};
     let (cols, rows) = (i16::try_from(cols).map_err(io::Error::other)?, i16::try_from(rows).map_err(io::Error::other)?);
     unsafe {
@@ -207,8 +214,8 @@ fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browse
             }
         };
         let _ = CloseHandle(pi.hThread);
-        let program = Terminal { process: pi.hProcess, pid: pi.dwProcessId, console: Some(console), input: Some(input) };
-        Ok((program, output))
+        let program = Terminal { process: pi.hProcess, pid: pi.dwProcessId, console: Some(console), input: None };
+        Ok((program, input, output))
     }
 }
 
@@ -218,7 +225,7 @@ struct Terminal {
     process: HANDLE,
     pid: u32,
     console: Option<HPCON>,
-    input: Option<File>,
+    input: Option<PtyInput>,
 }
 
 // The handles are this program's own, used under the table's lock.
@@ -323,9 +330,9 @@ pub(super) fn open_pty(command: Option<&str>, rows: u16, cols: u16, allowed: imp
 
 fn browser_pty(line: &OsStr, home: &Path, rows: u16, cols: u16, allowed: impl Fn() -> bool + Send + Sync + 'static) -> io::Result<Box<dyn Pty>> {
     let job = Job::new()?;
-    let (terminal, output) = start_console(line, Some(home.as_os_str()), cols, rows, Some((&job, &allowed)))?;
+    let (terminal, writer, output) = start_console(line, Some(home.as_os_str()), cols, rows, Some((&job, &allowed)))?;
     Ok(Box::new(BrowserPty {
-        terminal, output: Some(output), input: None, job: Arc::new(job),
+        terminal, writer: Some(writer), output: Some(output), input: None, job: Arc::new(job),
         console: Arc::default(), allowed: Arc::new(allowed), launch_directory: home.to_path_buf(),
     }))
 }
@@ -333,6 +340,7 @@ fn browser_pty(line: &OsStr, home: &Path, rows: u16, cols: u16, allowed: impl Fn
 struct BrowserPty {
     launch_directory: std::path::PathBuf,
     terminal: Terminal,
+    writer: Option<File>,
     output: Option<File>,
     input: Option<PtyInput>,
     job: Arc<Job>,
@@ -359,7 +367,7 @@ impl Pty for BrowserPty {
     fn launch_directory(&self) -> Option<&Path> { Some(&self.launch_directory) }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         let output = self.output.take().ok_or(io::ErrorKind::AlreadyExists)?;
-        let mut writer = self.terminal.input.take().expect("new terminal has input");
+        let mut writer = self.writer.take().expect("new terminal has input");
         let process = unsafe { BorrowedHandle::borrow_raw(self.terminal.process.0) }.try_clone_to_owned()?;
         let allowed = self.allowed.clone();
         self.input = Some(PtyInput::start(move |bytes| {
