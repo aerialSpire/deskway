@@ -9,7 +9,7 @@
 //! whose output is read without the terminal's control sequences.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::process::Child;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -41,8 +41,8 @@ pub trait Program: Send {
     fn exit(&mut self) -> Option<i32>;
     /// Ends it and every program it started.
     fn kill(&mut self) -> std::io::Result<()>;
-    /// Its nonblocking input: a terminal's; None for a program started without one.
-    fn input(&mut self) -> Option<&mut dyn Write>;
+    /// Writes to its terminal within the deadline. None for a program without input.
+    fn write_input(&mut self, bytes: &[u8], deadline: Instant) -> Option<io::Result<()>>;
 }
 
 /// A program just started, and where its output comes from.
@@ -73,7 +73,7 @@ impl Program for Piped {
             Ok(())
         }
     }
-    fn input(&mut self) -> Option<&mut dyn Write> {
+    fn write_input(&mut self, _bytes: &[u8], _deadline: Instant) -> Option<io::Result<()>> {
         None
     }
 }
@@ -345,8 +345,9 @@ impl Table {
         if program.exit().is_some() {
             return Err(WorkError::new(Code::Failed, format!("program {id} has ended"), "proc_read its last output, or proc_start another."));
         }
-        let input = program.input().ok_or_else(|| WorkError::new(Code::InvalidArgs, format!("program {id} takes no input"), "Programs take input when started with proc_start."))?;
-        write_input(input, bytes.as_bytes()).map_err(|e| WorkError::new(Code::Io, e.to_string(), "Call proc_read before retrying. The terminal may have received some input."))?;
+        program.write_input(bytes.as_bytes(), Instant::now() + WRITE_TIMEOUT)
+            .ok_or_else(|| WorkError::new(Code::InvalidArgs, format!("program {id} takes no input"), "Programs take input when started with proc_start."))?
+            .map_err(|e| WorkError::new(Code::Io, e.to_string(), "Call proc_read before retrying. The terminal may have received some input."))?;
         drop(program);
         Ok(json!({ "written": bytes.len(), "next": p.output.lock().unwrap().total }))
     }
@@ -435,25 +436,6 @@ impl Table {
         }).collect();
         json!(records)
     }
-}
-
-fn write_input(input: &mut dyn Write, mut bytes: &[u8]) -> io::Result<()> {
-    let deadline = Instant::now() + WRITE_TIMEOUT;
-    while !bytes.is_empty() {
-        if Instant::now() >= deadline {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        match input.write(bytes) {
-            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-            Ok(n) => bytes = &bytes[n..],
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    input.flush()
 }
 
 fn cannot_start(e: std::io::Error) -> WorkError {

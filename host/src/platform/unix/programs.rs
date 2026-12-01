@@ -269,9 +269,27 @@ impl Program for Terminal {
         kill_session(self.child.id() as libc::pid_t)
     }
 
-    fn input(&mut self) -> Option<&mut dyn Write> {
-        Some(&mut self.master)
+    fn write_input(&mut self, bytes: &[u8], deadline: Instant) -> Option<io::Result<()>> {
+        Some(write_input(&mut self.master, bytes, deadline))
     }
+}
+
+fn write_input(input: &mut File, mut bytes: &[u8], deadline: Instant) -> io::Result<()> {
+    while !bytes.is_empty() {
+        if Instant::now() >= deadline {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        match input.write(bytes) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => bytes = &bytes[n..],
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
 
 pub fn browser_pty(mut command: Command, rows: u16, cols: u16, allowed: impl Fn() -> bool + Send + Sync + 'static) -> io::Result<Box<dyn Pty>> {

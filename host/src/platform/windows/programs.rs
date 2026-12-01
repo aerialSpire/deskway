@@ -10,6 +10,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
+use std::time::Instant;
 
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, STILL_ACTIVE, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -258,8 +259,8 @@ impl Program for Terminal {
         kill_tree(self.pid)
     }
 
-    fn input(&mut self) -> Option<&mut dyn Write> {
-        self.input.as_mut().map(|input| input as &mut dyn Write)
+    fn write_input(&mut self, bytes: &[u8], deadline: Instant) -> Option<io::Result<()>> {
+        self.input.as_ref().map(|input| input.write_confirmed(bytes, deadline))
     }
 }
 
