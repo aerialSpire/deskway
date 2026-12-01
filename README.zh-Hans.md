@@ -56,7 +56,7 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 
 - **AI 远程操控**　通过 MCP 接入 AI 客户端，人与 AI 可同时使用同一台电脑。
 - **远程办公**　在手机、平板或电脑的浏览器中打开远程桌面、终端或文件。
-- **跨平台远程控制**　Windows 和 macOS 支持完整的远程桌面。Linux 支持终端、文件和 AI 操作。电脑在线时，已批准的设备可在无人值守的情况下连接。
+- **跨平台远程控制**　Windows 和 macOS 支持完整的远程桌面。Linux 支持终端、文件和 AI 操作。电脑在线时，已登录的浏览器可在无人值守的情况下连接。
 - **私有化部署与权限管理**　账号、网页端和中继运行在自建服务器上。电脑和浏览器使用账号密码登录，AI 按电脑逐台授权，AI 操作留有记录。
 
 ## 快速开始
@@ -69,7 +69,7 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 
    如需在局域网内使用，在 Windows 或 macOS 的 Deskway Host 中选择「运行本地服务」。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
 
-2. **安装 Deskway Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。登录后，在已登录并获批的浏览器中批准这台电脑。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
+2. **安装 Deskway Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。在电脑上输入账号密码登录。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
 
    如有他人提供账号并要求安装 Deskway，尤其以退款、解冻账户等为由，请勿安装，谨防诈骗。[如何举报](SECURITY.md#reporting-abuse)
 3. **连接电脑。** 在浏览器中打开服务器地址并登录，或通过 MCP 接入 AI 客户端。[浏览器访问](docs/zh-Hans/overview.md#remote-control) · [本地安装 AI 客户端](docs/zh-Hans/ai-clients.md#connect-an-ai-client-with-a-local-install) · [连接远程 AI 应用](docs/zh-Hans/ai-clients.md#connect-a-remote-application)
@@ -80,7 +80,7 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 |---|---|
 | [概览](docs/zh-Hans/overview.md) | 系统组成、功能和支持的平台。 |
 | [私有化部署](docs/zh-Hans/self-hosting.md) | 公网和本地部署、Docker、中继节点及升级。 |
-| [Windows 主机端](docs/zh-Hans/install-host-windows.md) | 安装系统服务并批准电脑。 |
+| [Windows 主机端](docs/zh-Hans/install-host-windows.md) | 安装系统服务并在电脑上登录。 |
 | [macOS 主机端](docs/zh-Hans/install-host-macos.md) | 安装应用并授予 macOS 权限。 |
 | [Linux 主机端](docs/zh-Hans/install-host-linux.md) | 注册无桌面主机并用 systemd 运行。 |
 | [AI 客户端](docs/zh-Hans/ai-clients.md) | 接入本地 MCP 客户端或远程应用。 |

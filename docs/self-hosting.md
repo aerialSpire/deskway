@@ -45,7 +45,7 @@ Compare the CA fingerprint shown by the guide with the one in the startup log on
 computer itself. Verify that the downloaded root certificate has the same SHA-256 fingerprint
 before installing it. For the DER certificate, you can use
 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256`. Follow the guide
-to install the certificate, then choose **Continue** to open Deskway over HTTPS. Keep
+to install the certificate, then choose **Continue** to open the hub's canonical `.local` HTTPS address, including when you opened the guide by IP. The browser verifies that hostname, and sign-in uses the same hub identity as HTTPS `localhost`. Keep
 `local-ca/` beside the state file when backing up the server so devices keep trusting it.
 
 In the hub panel, use **Complete setup** to create the administrator, then choose **Enter hub password** to enroll the computer. **Open** opens the ordinary browser sign-in page.
@@ -465,7 +465,7 @@ and substituting the copied address.
 node scripts/check-mcp.mjs https://desk.example.net/mcp
 ```
 
-Open the authorization URL it prints in a trusted browser and approve **Deskway MCP check**.
+Open the authorization URL it prints in a signed-in browser and approve **Deskway MCP check**.
 The check reports discovery, authorization, initialization, the tools and the computers
 visible to the application. Add `--refresh` to check rotation and refusal of the old refresh
 token. Reusing the old token invalidates that sign-in. When finished, remove **Deskway MCP check**
@@ -494,7 +494,7 @@ Running Deskway directly on port 443 is recommended. If another web server alrea
 Deskway can run behind it, with the following limitations:
 
 - The proxy must pass WebSocket upgrades and set `X-Forwarded-Proto: https`.
-- Deskway sees every request as coming from the proxy. Approval prompts show the proxy's address
+- Deskway sees every request as coming from the proxy. AI client approval prompts show the proxy's address
   instead of the device's, and the limit on failed password attempts applies to everyone
   together, so repeated wrong passwords from one person can lock others out for a while.
 - MCP limits based on caller addresses use the proxy's socket address because Deskway does
@@ -528,7 +528,7 @@ the last saved state while the service is running.
 sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskway/state.json
 ```
 
-Exit status 0 means all approved computers report the current protocol or newer. Exit status 1
+Exit status 0 means all enrolled computers report the current protocol or newer. Exit status 1
 flags `previous`, `older` and `unknown` computers. Bring computers with an unknown version
 online, update computers flagged by the check, and run it again before moving to the next
 protocol version. Computers marked `pending` do not affect readiness. Exit status 2 means the
@@ -569,7 +569,7 @@ hour. Browsers pick up the new web client and show “A new version of Deskway i
 
 Restoring puts all server data back to the time of the backup. Computers that used a later password change require local sign-in.
 
-Everything the service keeps is in `/var/lib/deskway`: `state.json` (accounts, devices, approvals),
+Everything the service keeps is in `/var/lib/deskway`: `state.json` (accounts, browser logins, computers and AI client approvals),
 `state.json.links` (account links), `certs/`, `clients/` and, with remote MCP, `mcp/`
 (approved applications' AI profiles and device keys). For a consistent copy, stop the service and issue links only after it is running again.
 

@@ -8,7 +8,7 @@ Deskway is self-hosted remote access with built-in MCP. You and your AI agents c
 
 | Part | Runs on | Role |
 |---|---|---|
-| Server (`deskway-server`) | A Linux server you run, or a computer on your local network | Accounts, device approval, signaling, the TURN relay and the web client, in one Go binary |
+| Server (`deskway-server`) | A Linux server you run, or a computer on your local network | Accounts, computer enrollment, signaling, the TURN relay and the web client, in one Go binary |
 | Web client | A supported browser | Where you sign in, manage devices and control computers. Can be installed as an app (PWA) |
 | Deskway Host | Windows, macOS and Linux computers | Desktop access on Windows and macOS. Terminal, files and AI tools on all three |
 | `deskway` | The machine running an AI client | Connects MCP clients such as Claude Code to your computers. Windows, macOS and Linux |
@@ -43,7 +43,7 @@ Select **Desktop**, **Terminal**, or **Files** from the same session toolbar whe
 
   ![The Clipboard panel with a file to retrieve and a button to send files](images/clipboard-en.png)
 
-- Approved devices can connect unattended while the host is online and the operating system and settings allow it. Deskway Host runs in the Windows notification area or the macOS menu bar.
+- Signed-in browsers can connect unattended while the host is online and the operating system and settings allow it. Deskway Host runs in the Windows notification area or the macOS menu bar.
 - Use the same Deskway terminals from the browser and the host panel on Windows and macOS.
   Shells keep running when you leave them, and you can take an attachment between the
   browser and the computer. On Linux, **Terminal** opens a login shell on the host. Use **Files** to manage files on any supported Host.
@@ -74,9 +74,8 @@ Select **Desktop**, **Terminal**, or **Files** from the same session toolbar whe
 
 - A server can be shared by several people. The admin creates their accounts in **Members**, and
   each person sees and controls only their own computers.
-- When you sign in to a new browser with a password, or add a computer or AI client, compare the
-  confirmation code and approve it from an approved device.
-- Each computer keeps its own list of trusted devices. A newly approved computer adopts approved devices on the account. To add a device that the computer does not yet trust, scan its QR code or confirm a control request at the computer. Remove a lost phone in **My devices**.
+- Sign in with your account password in each browser and on each computer you add.
+- To end a browser login on a lost device, remove that login in **My devices**.
 - Your instance manages accounts without a third-party login. One-time links set up an account and recover access. See [Accounts](accounts.md).
 
 ### AI control
@@ -119,6 +118,6 @@ Linux supports terminal, files and AI tools. For desktop viewing and control, us
 - To install the host, see [Windows](install-host-windows.md), [macOS](install-host-macos.md)
   or [Linux](install-host-linux.md).
 - To connect an AI client, see [AI clients](ai-clients.md).
-- [Accounts](accounts.md) explains how accounts and approvals work.
+- [Accounts](accounts.md) explains account sign-in and device management.
 - [Architecture](architecture.md), [Protocol](protocol.md) and
   [Session lifecycle](session-lifecycle.md) describe how Deskway is built.

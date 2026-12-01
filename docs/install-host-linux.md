@@ -10,8 +10,8 @@ Deskway Host runs as a headless service on Linux. Use the browser for terminal a
   The release builds use glibc 2.35 and dynamically link OpenSSL 3.0
   (`libssl.so.3` and `libcrypto.so.3`). Install your distribution's OpenSSL runtime and CA
   certificates.
-- A Deskway server address, the account's name and password, and a browser already signed in
-  and approved for that account. See [Self-hosting](self-hosting.md) to run your own server.
+- A Deskway server address, the account's name and password, and a browser signed in
+  to that account. See [Self-hosting](self-hosting.md) to run your own server.
 - Administrator access to install the service and a dedicated ordinary user with a home
   directory to run it. A signed-in browser or an approved AI client can do what this user can do. Use
   an unprivileged account and grant it sudo rights only if you intend to allow that access.

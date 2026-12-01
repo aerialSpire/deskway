@@ -209,7 +209,7 @@ unanswered publish fails the transfer as unconfirmed and releases the guard. The
 uses the same filesystem and ConPTY code in-process. On macOS and Linux the workspace uses
 the shared Unix PTY and filesystem metadata code.
 The host keeps the current transfer record and final reply in memory, keyed to the device and
-the authenticated page's resume chain. A new channel takes over the same record after the prior
+the authenticated login and page handle. A new channel takes over the same record after the prior
 worker returns it. The workspace owns the staged upload, its write position, and the pinned
 download source and original metadata. The browser's session view owns its list, local source
 and destination, and the offsets and incremental digests used to resume. The browser hashes
@@ -254,11 +254,11 @@ attached output, input and filesystem calls.
 
 The Linux host keeps its state in `$XDG_STATE_HOME/deskway` or `~/.local/state/deskway`.
 Starting or enrolling the host takes the same exclusive `host.lock` for that state directory.
-Enrollment saves the sign-in and exits. The running host prints the six approval digits to
-the terminal or systemd journal whenever it enters the waiting-for-approval state.
+Headless enrollment prompts for the account password, saves the sign-in and exits.
+A separate `host-config.lock` serializes config updates across the Host and settings commands.
 SIGTERM and SIGINT enter the signaling host's normal quit path. `deskway-host stop-ai` sends
 SIGUSR1 to the process recorded in the held lock file, whatever the saved switch says. The signal thread delivers `Control::StopAi` and the command
-checks the saved `ai.json`. When the command owns the lock itself, it stops the saved AI switch
+checks the saved enrollment in `host.json`. When the command owns the lock itself, it stops the saved AI switch
 through `auth`. Linux uses str0m's dimpl DTLS implementation with system OpenSSL for
 cryptography and the existing native-tls stack for HTTPS and WebSockets.
 
@@ -390,7 +390,7 @@ DeskwayNet (Windows) / the app (macOS) / deskway-host (Linux)
 
 ### Identity
 
-The server owns the account roster, controller logins, computer enrollment records and per-computer update queues. The browser derives its account keys from the password and keeps them bound to its login and epoch. Each computer stores only its own derived key. Controller sessions use mutual SDP proofs under that key. AI clients retain their own P-256 identities. The server routes by authenticated login and each computer enforces its grants and local switches.
+The server owns the account roster, controller logins, computer enrollment records and per-computer update queues. Browsers and computers sign in with the account password. The browser derives its account keys and binds them to its login and epoch. Removing a login in **My devices** closes its sessions. AI clients require approval in a signed-in browser. Each computer stores only its own derived key. Controller sessions use mutual SDP proofs under that key. AI clients retain their own P-256 identities. The server routes by authenticated login and each computer enforces its grants and local switches.
 
 ### The remote access switch
 
@@ -525,11 +525,12 @@ its job-control groups.
 
 Programs belong to the computer and can outlive the AI session. The computer keeps the last
 1 MiB of output per program, read by offset. Once a table exceeds 64 records, adding a program
-evicts the oldest ended records first. Restarting Deskway on the computer clears the records
-and buffered output. The host has no shutdown sweep for programs it started. On Linux,
+evicts the oldest ended records first. Restarting the workspace clears the records
+and buffered output. On Linux,
 stopping the systemd service ends them with it because systemd stops the unit's whole control
-group. On Windows programs can leave the service's job, and a terminal program loses its
-console if the user worker restarts.
+group. On Windows the account's job tracks both workspaces and their descendants across a
+network service restart. Stopping the admin worker drains its own job. Signing out or moving
+accounts closes both workspaces and drains the account job before recording cleanup.
 
 `proc_list` shows the retained programs started by AI clients. The tool merges the user and
 admin lists on Windows. It reports the starter's name as `started_by` and compares the starter's
@@ -540,7 +541,7 @@ to these programs.
 ### Audit
 
 `host/src/audit.rs` writes one JSON line at the start and one at the end of each call. The log
-is append-only and is kept next to the trusted devices (on Windows in the service's folder, which
+is append-only and is kept with the computer's enrollment (on Windows in the service's folder, which
 the person cannot write to). It is rotated to `audit.old.jsonl` once it exceeds 4 MB. It is read
 back by `audit_read` and by the account's browsers.
 
@@ -872,8 +873,8 @@ js/state.js          application state, views and their browser history, the cur
 js/proto.js          message types and constants (checked against proto/messages.json)
 js/auth-messages.js  the strings that are signed, MACed or hashed; pure, checked against
                      proto/vectors.json
-js/auth.js           device key, signing, host-key pinning
-js/browser-sign-in.js  device key registration for a waiting or signed-in browser
+js/host-key.js       password derivation and authenticated computer messages
+js/controller-login.js, js/login-keys.js  password sign-in and per-login key storage
 js/pwa.js            the offline shell's worker and the browser's install prompt
 js/windows.js        each computer in a window of its own, when the device chose so (?computer=
                      <id>; the windows find each other over a BroadcastChannel)

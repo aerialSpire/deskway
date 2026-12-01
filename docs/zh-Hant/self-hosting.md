@@ -24,7 +24,7 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 
 也可開啟規範化的 `.local` 主機名，例如電腦名為 `SEAN_ASUS` 時存取 `http://sean-asus.local:18498/`。規範化會把 ASCII 字母轉為小寫，並將連續的不支援字元替換為一個連字元。也可以用伺服器的區域網路 IP 加同一連接埠存取。mDNS 回應使用啟動時已加入介面的目前位址。要透過新介面發布位址，請重新啟動伺服器。
 
-在執行本機伺服器的電腦上查看啟動記錄，核對指南中的 CA 指紋。安裝前，確認下載的根憑證也有相同的 SHA-256 指紋。DER 憑證可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核對。按指南安裝憑證，再選擇「繼續」，透過 HTTPS 開啟 Deskway。備份伺服器時，把 `local-ca/` 和狀態檔案一起保留，裝置才能繼續信任該伺服器。
+在執行本機伺服器的電腦上查看啟動記錄，核對指南中的 CA 指紋。安裝前，確認下載的根憑證也有相同的 SHA-256 指紋。DER 憑證可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核對。按指南安裝憑證，再選擇「繼續」。即使透過區域網路 IP 開啟指南，瀏覽器也會前往伺服器的標準 `.local` HTTPS 位址並驗證主機名稱。登入使用與 HTTPS `localhost` 相同的伺服器身分。備份伺服器時，把 `local-ca/` 和狀態檔案一起保留，裝置才能繼續信任該伺服器。
 
 使用本機伺服器的主機名執行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，可產生管理員設定或重設連結。設定密碼後，開啟服務網址即可正常登入。
 
@@ -346,7 +346,7 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 node scripts/check-mcp.mjs https://desk.example.net/mcp
 ```
 
-用受信任的瀏覽器開啟指令輸出的授權 URL，並核准「Deskway MCP check」。檢查會回報發現、授權、初始化、工具和該應用可見的電腦。加上 `--refresh` 可檢查重新整理權杖輪換和舊權杖被拒絕的行為。重用舊權杖會使這次登入失效。檢查完成後，在「我的裝置」中移除「Deskway MCP check」。按 [AI 用戶端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 位址填入應用。
+在已登入的瀏覽器中開啟指令輸出的授權 URL，並核准「Deskway MCP check」。檢查會回報發現、授權、初始化、工具和該應用可見的電腦。加上 `--refresh` 可檢查重新整理權杖輪換和舊權杖被拒絕的行為。重用舊權杖會使這次登入失效。檢查完成後，在「我的裝置」中移除「Deskway MCP check」。按 [AI 用戶端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 位址填入應用。
 
 伺服器允許每個位址有 16 項待核准的授權，總計 256 項。每個位址可有 32 個未使用的用戶端註冊，總計可有 1,024 個註冊。每個帳號可有 32 份授權。沒有有效授權的註冊在 24 小時未使用後會過期。MCP 端點每分鐘最多接受每份已認證授權 240 個請求。未認證請求按位址計算，上限也是每分鐘 240 個。
 
@@ -363,7 +363,7 @@ node scripts/check-mcp.mjs https://desk.example.net/mcp
 建議讓 Deskway 直接監聽連接埠 443。如果另一台網頁伺服器已使用此連接埠，Deskway 可在它之後執行，並受以下限制。
 
 - 代理必須轉發 WebSocket 升級，並設定 `X-Forwarded-Proto: https`。
-- Deskway 會把所有請求視為來自代理。核准提示顯示的是代理位址。密碼失敗次數的限制也適用於所有使用者，所以一個人反覆輸錯密碼，可能暫時阻止其他人登入。
+- Deskway 會把所有請求視為來自代理。AI 用戶端的核准提示顯示代理位址。密碼失敗次數的限制也適用於所有使用者，所以一個人反覆輸錯密碼，可能暫時阻止其他人登入。
 - Deskway 不使用由代理轉發的用戶端位址標頭，因此按呼叫方位址計數的 MCP 上限使用代理的套接字位址。
 - 在代理後使用純 HTTP 監聽時，中繼仍直接使用連接埠 3478 和 49160–49359。要在 HTTPS 連接埠提供 TURN over TLS，TLS 必須由 Deskway 終止。
 
@@ -393,7 +393,7 @@ desk.example.net {
 sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskway/state.json
 ```
 
-退出狀態 0 表示所有已核准的電腦都回報目前或更新的協議版本。退出狀態 1 會列出 `previous`、`older` 和 `unknown` 的電腦。先讓版本未知的電腦上線，更新被檢查標出的電腦，然後再次執行檢查，再升級到下一個協議版本。標記為 `pending` 的電腦不影響檢查結果。退出狀態 2 表示檢查失敗。
+退出狀態 0 表示所有已註冊的電腦都回報目前或更新的協議版本。退出狀態 1 會列出 `previous`、`older` 和 `unknown` 的電腦。先讓版本未知的電腦上線，更新被檢查標出的電腦，然後再次執行檢查，再升級到下一個協議版本。標記為 `pending` 的電腦不影響檢查結果。退出狀態 2 表示檢查失敗。
 
 <a name="automated-upgrade"></a>
 

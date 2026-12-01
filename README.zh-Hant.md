@@ -56,7 +56,7 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 
 - **AI 遠端操作**　透過 MCP 連接 AI 用戶端，人與 AI 可同時使用同一台電腦。
 - **遠端辦公**　用手機、平板或電腦的瀏覽器開啟遠端桌面、終端機或檔案。
-- **跨平台遠端控制**　Windows 和 macOS 支援完整的遠端桌面。Linux 支援終端機、檔案和 AI 操作。電腦在線上時，即使無人值守，已核准的裝置也能連線。
+- **跨平台遠端控制**　Windows 和 macOS 支援完整的遠端桌面。Linux 支援終端機、檔案和 AI 操作。電腦在線上時，已登入的瀏覽器可在無人值守時連線。
 - **自行架設與權限控管**　帳號、網頁版與中繼在自行架設的伺服器上執行。電腦和瀏覽器使用帳號密碼登入，AI 按電腦逐台授權，AI 操作留有紀錄。
 
 ## 快速開始
@@ -69,7 +69,7 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 
    若只在區域網路內使用，可在 Windows 或 macOS 的 Deskway Host 選擇「執行本機服務」。[本機模式](docs/zh-Hant/self-hosting.md#local-mode)
 
-2. **安裝 Deskway Host。** 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載，安裝到每台要使用的電腦。讓電腦登入後，在已登入並獲核准的瀏覽器中核准這台電腦。[Windows](docs/zh-Hant/install-host-windows.md) · [macOS](docs/zh-Hant/install-host-macos.md) · [Linux](docs/zh-Hant/install-host-linux.md)
+2. **安裝 Deskway Host。** 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載，安裝到每台要使用的電腦。在電腦上輸入帳號密碼登入。[Windows](docs/zh-Hant/install-host-windows.md) · [macOS](docs/zh-Hant/install-host-macos.md) · [Linux](docs/zh-Hant/install-host-linux.md)
 
    如有他人提供帳號並要求安裝 Deskway，尤其以退款、解凍帳戶等為由，請勿安裝，謹防詐騙。[如何檢舉](SECURITY.md#reporting-abuse)
 3. **連線。** 用瀏覽器開啟伺服器位址並登入，或透過 MCP 連接 AI 用戶端。[瀏覽器存取](docs/zh-Hant/overview.md#remote-control) · [本機安裝 AI 用戶端](docs/zh-Hant/ai-clients.md#connect-an-ai-client-with-a-local-install) · [連接遠端 AI 應用程式](docs/zh-Hant/ai-clients.md#connect-a-remote-application)
@@ -80,7 +80,7 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 |---|---|
 | [概覽](docs/zh-Hant/overview.md) | 系統組成、功能與支援的平台。 |
 | [自行架設](docs/zh-Hant/self-hosting.md) | 公開網路與區域網路架設、Docker、中繼節點及升級。 |
-| [Windows 主機端](docs/zh-Hant/install-host-windows.md) | 安裝系統服務並核准電腦。 |
+| [Windows 主機端](docs/zh-Hant/install-host-windows.md) | 安裝系統服務並在電腦上登入。 |
 | [macOS 主機端](docs/zh-Hant/install-host-macos.md) | 安裝應用程式並授予 macOS 權限。 |
 | [Linux 主機端](docs/zh-Hant/install-host-linux.md) | 註冊無桌面的主機，並以 systemd 啟動。 |
 | [AI 用戶端](docs/zh-Hant/ai-clients.md) | 連接本機 MCP 用戶端或遠端應用程式。 |

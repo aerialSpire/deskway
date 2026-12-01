@@ -24,7 +24,7 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 
 也可打开规范化的 `.local` 主机名，例如电脑名为 `SEAN_ASUS` 时访问 `http://sean-asus.local:18498/`。规范化会把 ASCII 字母转为小写，并将连续的不支持字符替换为一个连字符。也可以用服务器的局域网 IP 加同一端口访问。mDNS 应答使用启动时已加入接口的当前地址。要通过新接口发布地址，请重启服务器。
 
-在运行本地服务器的电脑上查看启动日志，核对指南中的 CA 指纹。安装前，确认下载的根证书也有相同的 SHA-256 指纹。DER 证书可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核对。按指南安装证书，再选择「继续」，通过 HTTPS 打开 Deskway。备份服务器时，把 `local-ca/` 和状态文件一起保留，设备才能继续信任该服务器。
+在运行本地服务器的电脑上查看启动日志，核对指南中的 CA 指纹。安装前，确认下载的根证书也有相同的 SHA-256 指纹。DER 证书可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核对。按指南安装证书，再选择「继续」。即使通过局域网 IP 打开指南，浏览器也会前往服务器的标准 `.local` HTTPS 地址并验证主机名。登录使用与 HTTPS `localhost` 相同的服务器身份。备份服务器时，把 `local-ca/` 和状态文件一起保留，设备才能继续信任该服务器。
 
 使用本地服务器的主机名运行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，可生成管理员设置或重置链接。设置好密码后，打开服务地址即可正常登录。
 
@@ -346,7 +346,7 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 node scripts/check-mcp.mjs https://desk.example.net/mcp
 ```
 
-用受信任的浏览器打开命令打印的授权 URL，并批准「Deskway MCP check」。检查会报告发现、授权、初始化、工具和该应用可见的电脑。加上 `--refresh` 可检查刷新令牌轮换和旧令牌被拒绝的行为。重用旧令牌会使这次登录失效。检查完成后，在「我的设备」中移除「Deskway MCP check」。按 [AI 客户端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 地址填入应用。
+在已登录的浏览器中打开命令打印的授权 URL，并批准「Deskway MCP check」。检查会报告发现、授权、初始化、工具和该应用可见的电脑。加上 `--refresh` 可检查刷新令牌轮换和旧令牌被拒绝的行为。重用旧令牌会使这次登录失效。检查完成后，在「我的设备」中移除「Deskway MCP check」。按 [AI 客户端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 地址填入应用。
 
 服务器允许每个地址有 16 项待批准的授权，总计 256 项。每个地址可有 32 个未使用的客户端注册，总计可有 1,024 个注册。每个账号可有 32 份授权。没有有效授权的注册在 24 小时未使用后会过期。MCP 端点每分钟最多接受每份已认证授权 240 个请求。未认证请求按地址计算，限额也是每分钟 240 个。
 
@@ -363,7 +363,7 @@ node scripts/check-mcp.mjs https://desk.example.net/mcp
 建议让 Deskway 直接监听端口 443。如果另一台网页服务器已使用此端口，Deskway 可在它之后运行，并受以下限制。
 
 - 代理必须转发 WebSocket 升级，并设置 `X-Forwarded-Proto: https`。
-- Deskway 会把所有请求视为来自代理。批准提示显示的是代理地址。密码失败次数的限制也适用于所有用户，所以一个人反复输错密码，可能暂时阻止其他人登录。
+- Deskway 会把所有请求视为来自代理。AI 客户端的批准提示显示代理地址。密码失败次数的限制也适用于所有用户，所以一个人反复输错密码，可能暂时阻止其他人登录。
 - Deskway 不使用由代理转发的客户端地址标头，因此按调用方地址计数的 MCP 限额使用代理的套接字地址。
 - 在代理后使用纯 HTTP 监听时，中继仍直接使用端口 3478 和 49160–49359。要在 HTTPS 端口提供 TURN over TLS，TLS 必须由 Deskway 终止。
 
@@ -393,7 +393,7 @@ desk.example.net {
 sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskway/state.json
 ```
 
-退出状态 0 表示所有已批准的电脑都报告当前或更新的协议版本。退出状态 1 会列出 `previous`、`older` 和 `unknown` 的电脑。先让版本未知的电脑上线，更新被检查标出的电脑，然后再次运行检查，再升级到下一个协议版本。标记为 `pending` 的电脑不影响检查结果。退出状态 2 表示检查失败。
+退出状态 0 表示所有已注册的电脑都报告当前或更新的协议版本。退出状态 1 会列出 `previous`、`older` 和 `unknown` 的电脑。先让版本未知的电脑上线，更新被检查标出的电脑，然后再次运行检查，再升级到下一个协议版本。标记为 `pending` 的电脑不影响检查结果。退出状态 2 表示检查失败。
 
 <a name="automated-upgrade"></a>
 

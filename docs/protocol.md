@@ -4,7 +4,7 @@ This page is the readable companion to `proto/messages.json`, which defines ever
 and type, `proto/version.json`, which defines the current protocol version, and `proto/vectors.json`,
 which defines every signed or MACed string. The Go
 (`internal/proto`), Rust (`crates/wire`) and JS (`web/static/js/proto.js`,
-`web/static/js/auth.js`) implementations are checked against them by contract tests
+`web/static/js/host-key.js`) implementations are checked against them by contract tests
 (`go test ./internal/proto`, `cargo test -p deskway-wire`, `node --test "tests/contract/*.test.mjs"`).
 
 ## Channels
@@ -38,9 +38,11 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 - **Protocol 6.** The server requires the current version on both signaling sockets. The host requires the current version during session negotiation.
 
-- Every connection starts with `hello {version, caps}` in both directions: between browser and
-  server, between host and server, and between browser and host on the control channel once it
-  opens.
+- Each connection exchanges `hello {version, caps}`. On the host signaling socket, the server
+  first sends `host-authority` with the enrollment status, epoch and current login and AI grant IDs.
+  The host closes revoked seats and discards their staged transfers before fetching the HTTP key
+  queue. Admission remains closed until synchronization succeeds. Live `host-revocation` messages
+  apply immediately.
 - The host's signaling hello adds `app` (the installed host program version) and `machine`
   (CPU model, physical cores, logical threads and total memory in bytes). The server saves
   the reported protocol version and `app` for offline display. It uses the protocol version
@@ -80,8 +82,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   show that it is understood. Receivers ignore unknown fields.
 - To add a message or field, add it to `messages.json` with its `since` and update the
   implementations that use it. When a change requires a protocol bump, update `protocol_version`
-  in `version.json` and the constants checked against it. Preserve interoperability with the
-  previous host protocol.
+  in `version.json` and the constants checked against it.
 
 On the host signaling socket, `relay-list {probe, relays}` gives STUN addresses by relay ID
 on connect. When a node comes online or is removed, the server sends an update if the
@@ -386,9 +387,9 @@ data, credit or a reply times out after 30 seconds and interrupts the channel at
 ## Unified browser sessions
 
 A signaling server and host that advertise the `unified-session` capability accept
-`mode: "unified"` on the initial offer. The proof uses `deskway-connect-v4` or
-`deskway-resume-v4` with the v3 fields followed by the literal line `unified`. The host
-verifies this proof and checks desktop and workspace access before admission. ICE restart keeps
+`mode: "unified"` on the initial offer. The offer and answer bind this mode in their
+authenticated transcripts. Each fresh offer uses a fresh host nonce. The host checks desktop
+and workspace access before admission. ICE restart keeps
 the media shape and admitted mode. Either hop can omit the capability to keep the separate
 desktop and data-only session modes.
 
