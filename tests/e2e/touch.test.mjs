@@ -2,7 +2,7 @@
 // keyboard by itself, the mouse panel, the on-screen keyboard pressed with real fingers, the
 // "Input method", gestures, the clipboard ball, the lock note, a physical keyboard, full screen by
 // default, and every control on every page tapped with a real finger.
-import { sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, fixed } from './harness.mjs';
+import { sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed } from './harness.mjs';
 
 export const area = {
   name: 'touch',
@@ -454,7 +454,7 @@ async function phoneTaps(h, p) {
   const browserRow = `[...document.querySelectorAll('.device-row')].find((r) => r.textContent.includes(${q('devices.tagThis')}))`;
   const menus = { 'this device': browserRow, computer: `document.querySelector('.page-head .heading-end')` };
   const more = (kind) => `${menus[kind]}?.querySelector('.more')`;
-  const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;
+  const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${lit(text)})`;
   for (const [kind, text, title] of [['this device', t('devices.signOut'), t('devices.signOutTitle')], ['computer', t('common.rename'), ''], ['computer', t('computer.removeFromAccount'), fixed('computer.removeTitle')]]) {
     if (kind === 'computer' && await p.v(`d.view() === 'devices'`)) {
       await tapOn('computer row', `document.querySelector('section .device-list.grouped .device-add')`);
