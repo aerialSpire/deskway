@@ -1,18 +1,17 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
-
-	"golang.org/x/crypto/bcrypt"
 
 	"deskway/internal/proto"
 )
@@ -24,29 +23,30 @@ type User struct {
 	// Name is what the account signs in with; unique, and the account's own to change.
 	Name    string `json:"name"`
 	Hash    string `json:"hash"`
+	Salt    string `json:"salt"`
+	Epoch   uint64 `json:"epoch"`
 	Display string `json:"display"`
 	Created int64  `json:"created"`
 	// Admin: the server's first account, which makes, resets and removes the others.
 	Admin bool `json:"admin,omitempty"`
-	// DeviceLog is the signed history of the account's browser keys, replayed by its computers.
-	DeviceLog []proto.LogEntry `json:"device_log,omitempty"`
 }
 
 // DeviceRecord is one enrolled computer. Only a hash of its token is stored.
 type DeviceRecord struct {
-	Owner     string `json:"owner"`
-	Name      string `json:"name"`
-	OS        string `json:"os"`
-	TokenHash string `json:"token_hash"`
-	LastSeen  int64  `json:"last_seen,omitempty"`
-	Pending   bool   `json:"pending,omitempty"` // enrolled, not yet let in by an approved browser
-	EnrollIP  string `json:"enroll_ip,omitempty"`
-	// ShowsCode: it said at enrollment that it shows its six digits while waiting
-	// (proto.ComputerCode); an older one does not, and its approval shows none.
-	ShowsCode bool `json:"shows_code,omitempty"`
-	// AI is the latest signed AI switch for this computer: kept apart from the account's
-	// log, whose oldest entries go once it is full, and passed on with it.
-	AI *proto.AiSwitch `json:"ai,omitempty"`
+	Owner           string            `json:"owner"`
+	Name            string            `json:"name"`
+	OS              string            `json:"os"`
+	TokenHash       string            `json:"token_hash"`
+	LastSeen        int64             `json:"last_seen,omitempty"`
+	KeyStatus       string            `json:"key_status,omitempty"`
+	KeyEpoch        uint64            `json:"key_epoch,omitempty"`
+	EnrollmentEpoch uint64            `json:"enrollment_epoch,omitempty"`
+	AppliedUpdate   string            `json:"applied_update,omitempty"`
+	KeyUpdates      []proto.KeyUpdate `json:"key_updates,omitempty"`
+	Granted         map[string]bool   `json:"granted,omitempty"`
+	SwitchCounter   uint64            `json:"switch_counter,omitempty"`
+	SwitchAllow     bool              `json:"switch_allow,omitempty"`
+	SwitchAdmin     bool              `json:"switch_admin,omitempty"`
 	// Tools are the AI tools it carried out when it last connected: whether it takes AI
 	// control shows while it is offline too.
 	Tools []string `json:"tools,omitempty"`
@@ -59,18 +59,20 @@ type DeviceRecord struct {
 // BrowserRecord is one browser an account signs in from. Its key is the hash of the
 // long-lived cookie that only that browser holds.
 type BrowserRecord struct {
-	Owner    string `json:"owner"`
-	Label    string `json:"label"`
-	IP       string `json:"ip"`
-	Code     string `json:"code,omitempty"`
-	Approved bool   `json:"approved,omitempty"`
-	Pickup   bool   `json:"pickup,omitempty"` // approved, may collect one session without a new password check
-	Created  int64  `json:"created"`
-	LastSeen int64  `json:"last_seen,omitempty"`
+	Owner          string            `json:"owner"`
+	Label          string            `json:"label"`
+	IP             string            `json:"ip"`
+	Code           string            `json:"code,omitempty"`
+	Approved       bool              `json:"approved,omitempty"`
+	Pickup         bool              `json:"pickup,omitempty"` // approved, may collect one session without a new password check
+	Created        int64             `json:"created"`
+	LastSeen       int64             `json:"last_seen,omitempty"`
+	SessionHash    string            `json:"session_hash,omitempty"`
+	SessionExpires int64             `json:"session_expires,omitempty"`
+	LogoutHash     string            `json:"logout_hash,omitempty"`
+	Approval       *proto.AIApproval `json:"approval,omitempty"`
 	// Key is the key this browser signs with, once it has told the server.
 	Key *proto.BrowserKey `json:"device,omitempty"`
-	// Reapproval asks for an endorsement without ending this browser's session.
-	Reapproval bool `json:"reapproval,omitempty"`
 	// Role is proto.RoleAI for an AI client's deskway command, which signs in like a browser
 	// and is approved like one, but reaches only what an AI client needs (auth.go).
 	Role string `json:"role,omitempty"`
@@ -91,15 +93,17 @@ type Store struct {
 	path       string
 	lock       *os.File
 	mcpPending map[string]*mcpPendingGrant
+	Format     int `json:"format"`
 
-	CookieKey  string                     `json:"cookie_key"`
-	TURNSecret string                     `json:"turn_secret"`
-	Users      map[string]*User           `json:"users"` // by account id
-	Devices    map[string]*DeviceRecord   `json:"devices"`
-	Browsers   map[string]*BrowserRecord  `json:"browsers"`
-	Relays     []RelayRecord              `json:"relays,omitempty"` // in join order
-	MCPClients map[string]mcpRegistration `json:"mcp_clients,omitempty"`
-	MCPGrants  map[string]*mcpGrant       `json:"mcp_grants,omitempty"`
+	CookieKey    string                     `json:"cookie_key"`
+	TURNSecret   string                     `json:"turn_secret"`
+	Users        map[string]*User           `json:"users"` // by account id
+	Devices      map[string]*DeviceRecord   `json:"devices"`
+	RetiredHosts map[string]bool            `json:"retired_hosts,omitempty"`
+	Browsers     map[string]*BrowserRecord  `json:"browsers"`
+	Relays       []RelayRecord              `json:"relays,omitempty"` // in join order
+	MCPClients   map[string]mcpRegistration `json:"mcp_clients,omitempty"`
+	MCPGrants    map[string]*mcpGrant       `json:"mcp_grants,omitempty"`
 }
 
 // OpenStore takes the state file's lock, then loads path or creates it with fresh secrets. It
@@ -109,24 +113,16 @@ func OpenStore(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{path: path, lock: lock, Users: map[string]*User{}, Devices: map[string]*DeviceRecord{}, Browsers: map[string]*BrowserRecord{}}
+	s := &Store{path: path, lock: lock}
 	if err := s.load(); err != nil {
 		lock.Close()
 		return nil, err
-	}
-	if s.Browsers == nil {
-		s.Browsers = map[string]*BrowserRecord{} // state written before browser approval existed
 	}
 	if s.CookieKey == "" {
 		s.CookieKey = randomHex(32)
 	}
 	if s.TURNSecret == "" {
 		s.TURNSecret = randomHex(32)
-	}
-	// Remove the retired super password file so its hashes do not remain on disk.
-	if err := os.Remove(path + ".super"); err != nil && !errors.Is(err, os.ErrNotExist) {
-		s.Close()
-		return nil, err
 	}
 	if err := s.saveLocked(); err != nil {
 		s.Close()
@@ -136,32 +132,17 @@ func OpenStore(path string) (*Store, error) {
 }
 
 func (s *Store) load() error {
-	state := struct {
-		*Store
-		Users map[string]struct {
-			User
-			Unused bool `json:"must_change"`
-		} `json:"users"`
-	}{Store: s}
-	if err := readState(s.path, &state); errors.Is(err, os.ErrNotExist) {
+	if err := readState(s.path, s); errors.Is(err, os.ErrNotExist) {
+		s.Format = stateVersion
+		s.Users = map[string]*User{}
+		s.Devices = map[string]*DeviceRecord{}
+		s.Browsers = map[string]*BrowserRecord{}
 		return nil
 	} else if err != nil {
 		return err
 	}
-	// Discard unused initial passwords and the browsers they let in before setup finished.
-	for id, u := range state.Users {
-		if u.Unused {
-			u.Hash = ""
-		}
-		u.DeviceLog = slices.DeleteFunc(u.DeviceLog, func(e proto.LogEntry) bool {
-			return e.Op == "policy"
-		})
-		s.Users[id] = &u.User
-	}
-	for id, b := range s.Browsers {
-		if b.Role == "" && state.Users[b.Owner].Unused {
-			delete(s.Browsers, id)
-		}
+	if s.Format != stateVersion || s.Users == nil || s.Devices == nil || s.Browsers == nil {
+		return fmt.Errorf("unsupported state format in %s: start with a new state file", s.path)
 	}
 	return nil
 }
@@ -187,7 +168,7 @@ func (s *Store) Close() error {
 
 // writeFile replaces path with b: written next to it, then renamed over it.
 func writeFile(path string, b []byte) error {
-	return writeFileWithRename(path, b, os.Rename)
+	return writeFileWithRename(path, b, replaceStateFile)
 }
 
 func writeFileWithRename(path string, b []byte, rename func(string, string) error) error {
@@ -195,10 +176,36 @@ func writeFileWithRename(path string, b []byte, rename func(string, string) erro
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	if err := writeStateTemp(tmp, b); err != nil {
 		return err
 	}
-	return rename(tmp, path)
+	if err := rename(tmp, path); err != nil {
+		// A failure after replacement cannot be rolled back in memory. Restart from
+		// disk without acknowledging it if durability cannot be established.
+		actual, readErr := os.ReadFile(path)
+		if _, statErr := os.Stat(tmp); errors.Is(statErr, os.ErrNotExist) {
+			if readErr == nil && bytes.Equal(actual, b) {
+				if retry := writeStateTemp(tmp, b); retry == nil {
+					if retry := rename(tmp, path); retry == nil {
+						return nil
+					}
+				}
+				log.Fatalf("cannot confirm durable replacement of %s: %v", path, err)
+			}
+			log.Fatalf("cannot determine result of replacement of %s: %v", path, errors.Join(err, readErr))
+		}
+		return err
+	}
+	return nil
+}
+
+func writeStateTemp(path string, b []byte) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, writeErr := f.Write(b)
+	return errors.Join(writeErr, f.Sync(), f.Close())
 }
 
 func (s *Store) saveLocked() error {
@@ -207,25 +214,6 @@ func (s *Store) saveLocked() error {
 		return err
 	}
 	return writeFileWithRename(s.path, b, replaceStateFile)
-}
-
-// SetPassword sets a password the account chose.
-func (s *Store) SetPassword(user, password string) error {
-	if !validSecret(password) {
-		return errBadSecret
-	}
-	h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	u := s.Users[user]
-	if u == nil {
-		return errNoUser
-	}
-	u.Hash = string(h)
-	return s.saveLocked()
 }
 
 // RemoveMember deletes a member and its account link, browsers and computers. It returns the
@@ -255,32 +243,6 @@ func (s *Store) RemoveMember(member string) (browsers, computers map[string]bool
 	}
 	profiles = s.mcpRemoveLocked(browsers)
 	return browsers, computers, profiles, s.saveLocked()
-}
-
-// A hash for no account, so a check against an unknown account takes as long as a real one.
-const noHash = "$2a$10$7EqJtq98hPqEX7fNZaFWoOa2h3h0w6j9s3gkp1tq9Mz0m7v1Q0Y1a"
-
-// SignIn checks a sign-in name and password and returns the account's id, or "" (spending the
-// same time for unknown names).
-func (s *Store) SignIn(name, password string) string {
-	s.mu.Lock()
-	id := idOf(s.Users, name)
-	s.mu.Unlock()
-	if !s.PasswordOK(id, password) {
-		return ""
-	}
-	return id
-}
-
-// PasswordOK checks an account's password, by its id.
-func (s *Store) PasswordOK(user, password string) bool {
-	s.mu.Lock()
-	hash, ok := noHash, false
-	if u := s.Users[user]; u != nil && u.Hash != "" {
-		hash, ok = u.Hash, true
-	}
-	s.mu.Unlock()
-	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil && ok
 }
 
 func randomHex(n int) string {

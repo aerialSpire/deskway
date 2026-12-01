@@ -28,7 +28,10 @@ case "$1" in
       printf '%s\n' "$6/setup#c=test-link"
     fi
     ;;
-  upgrade) echo '# upgraded' >> "$0" ;;
+  upgrade-check)
+    [ "$2" = -state-only ] && [ "$3" = -data ] || exit 2
+    if [ -e "$4" ]; then grep -q '"format":2' "$4" || exit 2; fi
+    ;;
   remote-mcp-check)
     [ "$preflight" != fail ] || { echo 'remote MCP: preflight failed' >&2; exit 1; }
     ;;
@@ -81,6 +84,9 @@ case "$1" in
   show)
     case "$2" in
       --property=User) printf '%s\n' 'deskway' ;;
+      --property=ExecStart)
+        sed -n "s|^ExecStart=\(.*\)|{ argv[]=\1 ; }|; s|/var/lib/deskway/state.json|$fixture/data/$state_name|p" "$fixture/etc/deskway.service"
+        ;;
       *) printf '%s\n' "FragmentPath=$fixture/etc/deskway.service" 'NeedDaemonReload=no' 'User=deskway' ;;
     esac
     exit 0
@@ -105,7 +111,9 @@ export release
 (
   cd "$release"
   tar -czf deskway-server-linux-amd64.tar.gz deskway-server-linux-amd64
-  sha256sum deskway-server-linux-amd64.tar.gz > SHA256SUMS
+  cp -R deskway-server-linux-amd64 deskway-server-linux-arm64
+  tar -czf deskway-server-linux-arm64.tar.gz deskway-server-linux-arm64
+  sha256sum deskway-server-linux-*.tar.gz > SHA256SUMS
 )
 export PATH="$work/bin:$PATH"
 
@@ -114,7 +122,9 @@ while read -r case_name before option arch preflight locale fail_at expected; do
   trial_arch=$arch
   needs_admin=no
   case "$case_name" in new-*|rerun-unfinished-setup|rerun-proxy-setup) needs_admin=yes ;; esac
-  export fixture trial_arch preflight fail_at needs_admin
+  state_name=state.json
+  [ "$case_name" != rerun-custom-state ] || state_name=custom.json
+  export fixture trial_arch preflight fail_at needs_admin state_name
   mkdir -p "$fixture/run" "$fixture/etc" "$fixture/bin" "$fixture/data"
   sed -e 's/@DOMAIN@/desk.example.net/g' -e 's/@IP@/192.0.2.1/g' "$package/deskway.service" > "$fixture/base"
   if [ "$before" != none ]; then
@@ -140,7 +150,11 @@ while read -r case_name before option arch preflight locale fail_at expected; do
         ;;
     esac
     cp "$fixture/before" "$fixture/etc/deskway.service"
-    printf '%s\n' '{}' > "$fixture/data/state.json"
+    if [ "$expected" = cutover ]; then
+      printf '%s\n' '{}' > "$fixture/data/$state_name"
+    else
+      printf '%s\n' '{"format":2}' > "$fixture/data/$state_name"
+    fi
   fi
   domain=desk.example.net
   [ "$case_name" != rerun-unfinished-setup ] || domain=different.example.net
@@ -163,6 +177,14 @@ while read -r case_name before option arch preflight locale fail_at expected; do
       grep -F "$message" "$fixture/output" >/dev/null
       grep -F 'docs/self-hosting.md#remote-mcp' "$fixture/output" >/dev/null
       ;;
+    cutover)
+      [ "$status" -eq 1 ]
+      cmp "$fixture/before" "$fixture/etc/deskway.service"
+      cmp "$fixture/binary-before" "$fixture/bin/deskway-server"
+      [ ! -e "$fixture/systemctl.log" ]
+      grep -F '#fresh-state-cutover' "$fixture/output" >/dev/null
+      grep -Fx "upgrade-check -state-only -data $fixture/data/$state_name" "$fixture/server.log" >/dev/null
+      ;;
     preflight)
       [ "$status" -eq 1 ]
       if [ "$before" = none ]; then
@@ -176,7 +198,7 @@ while read -r case_name before option arch preflight locale fail_at expected; do
     rollback)
       [ "$status" -eq 1 ]
       cmp "$fixture/before" "$fixture/etc/deskway.service"
-      grep -Fx '# upgraded' "$fixture/bin/deskway-server" >/dev/null
+      cmp "$package/deskway-server" "$fixture/bin/deskway-server"
       {
         printf '%s\n' 'daemon-reload' 'enable --now deskway.service' 'restart deskway.service'
         if [ "$fail_at" = is-active ]; then printf '%s\n' 'is-active --quiet deskway.service'; fi
@@ -206,10 +228,11 @@ while read -r case_name before option arch preflight locale fail_at expected; do
       esac
       cmp "$fixture/expected" "$fixture/etc/deskway.service"
       if [ "$before" != none ]; then
-        grep -Fx 'upgrade -to local' "$fixture/server.log" >/dev/null
+        cmp "$package/deskway-server" "$fixture/bin/deskway-server"
         grep -Fx 'restart deskway.service' "$fixture/systemctl.log" >/dev/null
       fi
-      grep -Fx "admin-link -if-needed -data $fixture/data/state.json -url https://desk.example.net" "$fixture/server.log" >/dev/null
+      grep -Fx "upgrade-check -state-only -data $fixture/data/$state_name" "$fixture/server.log" >/dev/null
+      grep -Fx "admin-link -if-needed -data $fixture/data/$state_name -url https://desk.example.net" "$fixture/server.log" >/dev/null
       if grep -q '^journalctl ' "$fixture/systemctl.log"; then exit 1; fi
       if [ "$needs_admin" = yes ]; then
         grep -Fx 'https://desk.example.net/setup#c=test-link' "$fixture/output" >/dev/null
@@ -232,6 +255,8 @@ rerun-enable-on on --remote-mcp amd64 ok zh_TW no on
 rerun-disable on --no-remote-mcp amd64 ok C no off
 rerun-keep-on on keep amd64 ok C no keep
 rerun-keep-off off keep amd64 ok C no keep
+rerun-custom-state off keep amd64 ok C no keep
+rerun-incompatible off keep amd64 ok C no cutover
 rerun-unfinished-setup off keep amd64 ok C no keep
 rerun-proxy-setup proxy keep amd64 ok C no keep
 new-preflight-failure none --remote-mcp amd64 fail C no preflight

@@ -149,9 +149,9 @@ export const area = {
     h.check('A8 still connecting says so', question.title === t('force.accountConnecting', { name: '小林的手机' }), JSON.stringify(question));
     const versionAs = (version) => `d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, controller: undefined, version: ${version} })) })`;
     await b.v(`d.show('list')`);
-    await b.v(versionAs(MIN_VERSION));
-    await b.until(`document.querySelector('.card .status + .computer-update')?.textContent === ${q('update.available')}`, 'update available on its own line');
-    h.check('the card shows the update available note below the status', true);
+    await b.v(versionAs(MIN_VERSION - 1));
+    await b.until(`document.querySelector('.card .status + .computer-update')?.textContent === ${q('update.computerTitle')}`, 'the old protocol notice below the status');
+    h.check('the card shows the old protocol notice below the status', true);
     await b.eval(`document.querySelector('.card-open').click()`);
 
     // A3: a computer older than this page understands: the update notice, no session.

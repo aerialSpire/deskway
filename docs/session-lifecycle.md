@@ -35,23 +35,7 @@ out a session.
 
 ## Authority
 
-- The peer connection decides whether a session is alive, through ICE consent freshness
-  (RFC 7675) and the DTLS/SCTP state. There are no application-level keep-alives.
-- The host decides which session controls a computer. Its `status` names the session holding the
-  computer (established or still connecting) and that session's controller.
-- The server decides neither. It routes messages, remembers whom a session belongs to, and
-  passes on what the host reports. It keeps no timer on a live session.
-- Deadlines belong to the two ends and are the same on both: 30 s to connect (counted from the
-  challenge) and 30 s to recover (counted from entering `recovering`).
-- Identity is the device. The controller is identified by its device credential (the device key
-  the host verified), never by comparing names. All pages of one browser share its device key, so
-  they count as one device.
-- A session belongs to the browser that started it (its account and browser record), never to a
-  single socket. Any socket of that browser may act on the session, and the session's messages
-  to the page go to the socket that last spoke for it.
-- Only the session that holds the computer can act on it. Actions that affect the whole computer
-  (input, releasing held keys and buttons, capture and its pacing) belong to the holding session,
-  so the last actions of an ended or replaced session never reach its successor.
+Signaling associates each session with its authenticated login. A controller proves its authority by MACing the offer for the computer's current key and password epoch. AI clients prove possession of their own signing key and an active grant, and the computer checks its local AI switch. The local remote-access switch and enrollment status apply before admission.
 
 ## States
 
@@ -76,11 +60,8 @@ carries the epoch it answers. The browser's `Connection` waits for exactly one e
 - A restart issued while another is outstanding replaces it. The epoch moves on, and nothing is
   sent twice for the same epoch.
 - An answer for any other epoch does not belong to this negotiation and is ignored.
-- An answer for the current epoch is verified against the host's signature over it. A bad
-  signature (`forged`), or a key other than the one stored for the computer (`keyChanged`), ends
-  the session, because the computer's identity could not be confirmed. These are reasons of the
-  page's own; they are shown as a warning that someone may be impersonating the computer (with
-  an offer to add the device again only for a changed key), and the computer is told `auth`.
+- The browser verifies the computer's authentication of the current answer before applying it.
+  If verification fails, the browser stops the connection and sends `auth` to the computer.
 
 The challenge is idempotent: however often it is asked, the host gives a session the same nonce
 until the nonce is used or expires. The host answers each offer or restart once, with its epoch.
@@ -90,6 +71,9 @@ exist are closed.
 
 ## Admission (the host)
 
+- The host returns `auth` when the enrollment or proof fails validation and `sync_pending`
+  while it synchronizes its keys. The browser can retry during synchronization. AI admission
+  also checks the grant and the local AI switch, which can return `ai_off`.
 - If nobody holds the computer, the new session starts.
 - If a session of **the same device** holds it but is still connecting, the new session replaces
   it (this is the same person trying again).
@@ -98,7 +82,7 @@ exist are closed.
   the holder, unless the offer was signed with `force`. A forced offer takes over, and the old
   session ends with `taken`.
 - A browser device that owns a session with transfers may be admitted again with the same
-  page's authenticated resume token. Its own still-registered session ends with `failed`
+  page handle covered by the offer MAC. Its own still-registered session ends with `failed`
   and the offer can omit signed `force`.
 
 ## Who controls, as the browser sees it
@@ -140,7 +124,7 @@ waits. On return the page opens a fresh transfer channel and continues at the re
 or receives an outcome the host already recorded. If the Windows worker did not confirm an
 upload's publish result before the reply deadline, that transfer ends in failure.
 If the established connection ends with `failed` or `gone` with unfinished transfers, the page also
-makes one non-forced admission attempt with its resume token and retains the session view.
+makes one non-forced admission attempt with a fresh offer MAC and the same page handle and retains the session view.
 The new connection reattaches the same terminal at its last dimensions, including
 while Files is visible. Desk-seat takeover or leaving the view ends unfinished transfers and clears the
 list. The host unlinks a partial upload when its record is dropped, including when its resume
@@ -148,7 +132,7 @@ window expires.
 
 On Windows, a locked console or secure desktop ends the data session with the lock reason and
 offers the desktop. The computer page disables the terminal actions and Files. The browser retains
-unfinished transfers on that page and uses its existing resume token on the next data
+unfinished transfers on that page and uses the same page handle in the next data
 connection after unlocking. Kept shells and their jobs continue to run. Sign-out and fast user
 switching end the previous user's shells and discard their transfer record. While the console
 is temporarily detached, Deskway reports the retained sign-in as locked. When nobody is signed
@@ -234,11 +218,12 @@ computer: the mark is a hint, never a rule. This is a separate module (`peer::he
 
 The reasons on the wire form a single list in `proto/messages.json`, used by both `bye` and the
 control channel's `end`: `left`, `taken`, `ended`, `busy`, `failed`, `gone`, `offline`, `auth`,
-`unpaired`, `forbidden`, `permissions`, `no_desktop`, `no_terminal`, `locked`, `no_user_session`, `user_changed`, `view_only`, `pair`, `denied`, `full`, `ai_off`, `idle`.
+`sync_pending`, `forbidden`, `permissions`, `no_desktop`, `no_terminal`, `locked`,
+`no_user_session`, `user_changed`, `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
 The browser handles them in `views/takeover.js`, with offer and takeover messages in
 `views/offer-message.js`. The page also has its own reasons, which never travel on the wire:
-no device key, the server being unreachable, and the computer's identity not being confirmed
-(`keyChanged`, `forged`).
+missing sign-in keys, an unreachable server, an older Host, and failed answer verification
+(`forged`).
 
 - **An end always goes through the server (`bye`), in both directions, and is also sent on the
   control channel (`end`) while that channel is open.** Whichever arrives first ends the session,
@@ -291,14 +276,9 @@ A signaling socket dropping ends nothing.
   nothing for the session. It is reported only where it matters: when a picture is pressed, and
   while recovering.
 
-## Resume
+## Reconnection and page handles
 
-After the control channel opens, the host gives the page a resume token, valid for 8 h. A new
-session from the same page presents the token instead of signing with the device key. The page
-discards the token on `taken`, `ended`, `unpaired` and `auth`. On the host, the token is revoked
-only for the controller that held the session, and it is lost when the host restarts (the page
-then signs with its device key, without asking the person). Reloading the page counts as
-leaving: the page sends `end{left}` and does not keep the token.
+A page uses a fresh authenticated offer to create a connection. The host can recognize the same page handle when an automatic reconnect needs its staged transfers. Local Disconnect and takeover invalidate the handle. Attach and ICE restart retain the existing session and its authenticated login.
 
 ## Picture in picture
 
@@ -329,11 +309,11 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | A1 | The computer is offline | its picture shows it offline and cannot be pressed | e2e `manage.test.mjs::"a lift that never came holds the page at most a moment…"` (offline: no pressable picture) |
 | A2 | The server is unreachable (the page knows its socket is down) | at once: "Can’t reach the server right now. Try again once it is back."; no session starts | e2e `takeover.test.mjs::"A2 pressing while the server is unreachable…"` |
 | A3 | The computer's version is too old | the update notice; no session | e2e `takeover.test.mjs::"A3 a computer too old…"` |
-| A4 | This device has no key / is not paired | the pairing flow | e2e `devices.test.mjs::"a device removed at the computer can no longer control it"` |
+| A4 | Computer-key proof fails | show the sign-in-again message | e2e admission and security |
 | A5 | This device's own session holds it | the `device` question; confirmed: force, the old one ends `taken` | e2e `takeover.test.mjs::"A5 the same device holding it asks the device question"`; `signal::registry::tests::admission_by_device` |
 | A6 | Another device of this account holds it | the account question | e2e `takeover.test.mjs::"A6 another device of this account…"`; `computers_test.go::TestTheDeviceListSaysWhoHoldsAComputerAsEachBrowserSeesIt` |
 | A8 | Someone is still connecting to it | the same device: replaced without asking; another device: A6 with "Connecting" | `signal::registry::tests::admission_by_device`; e2e `takeover.test.mjs::"A8 still connecting says so"` |
-| A9 | The computer refuses (Mac permissions, device removed, signature, full) | the reason; no automatic retry | `signal::tests::offers_are_refused_with_the_reason_the_browser_shows`, `signal::tests::an_offer_from_a_device_paired_here_with_a_wrong_proof_is_auth_else_unpaired` |
+| A9 | The computer refuses (Mac permissions, failed authentication, full) | the reason | `signal::tests::offers_are_refused_with_the_reason_the_browser_shows` |
 | A10 | No network path (direct and relays fail) | `failed` within 30 s: "Didn’t connect" with **Retry** and a network hint | `connection.test.mjs::"A10 connect deadline…"`; `peer::state::tests::connecting_that_never_connects_ends_with_bye_failed` |
 | A11 | The computer goes away while connecting | "The computer is offline for now"; back within the deadline: carries on; otherwise "Didn’t connect" | `connection.test.mjs::"A11 connecting: the computer back asks again…"`; `signal::tests::a_repeated_offer_goes_to_the_session_that_holds_the_computer`; `session::tests::each_epoch_is_answered_once_and_older_ones_are_not_this_negotiation` |
 | A12 | The server restarts while connecting | no nonce came yet: the challenge again on the new server (the same nonce), and the session carries on; attached once one came; an attach the computer's status does not place is answered `bye{gone}`: "Didn’t connect" with **Retry** at once | e2e `lifecycle.test.mjs::"A12 a server restart while connecting…"`; `sessions_test.go::TestSessionsAChallengeForAComputerNotHeardFromSinceTheServerStartedWaitsForIt`, `TestSessionsAttachForAnUnknownSessionWaitsForTheHostsFirstStatus` |
@@ -347,7 +327,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | B2 | Tab closed / app killed | `end{left}` if it can; otherwise the host ends it when consent fails (about 30 s) | `peer::state::tests::no_recovery_by_the_deadline_ends_failed_on_the_channel_and_through_the_server` (the host's side; the page's `pagehide` is `leave()`, as B1) |
 | B3 | The browser's network drops briefly | "Network interrupted; reconnecting"; input paused, keys released; restarted on the same peer connection | `connection.test.mjs::"B3 recovering…"`; e2e `lifecycle.test.mjs::"an ICE restart keeps the same session and its picture"` |
 | B4 | The browser changes network (Wi-Fi to mobile data) | as B3; the restart gathers the new addresses | as B3 (the browser's restart gathers anew) |
-| B5 | The browser's network is gone longer than 30 s | both ends `failed`: "The connection was lost" with **Reconnect** (resume token) | `connection.test.mjs::"B5 recover deadline…"`; `peer::state::tests::no_recovery_by_the_deadline_ends_failed_on_the_channel_and_through_the_server` |
+| B5 | The browser's network is gone longer than 30 s | both ends `failed`: "The connection was lost" with **Reconnect** (fresh offer MAC) | `connection.test.mjs::"B5 recover deadline…"`; `peer::state::tests::no_recovery_by_the_deadline_ends_failed_on_the_channel_and_through_the_server` |
 | B6 | The phone locks / the page goes to the background | back within 30 s: carries on, `failed` included (restarted); later: as B5, and the computer is told at once | `connection.test.mjs::"B6 failed recovers…"`, `"B1 A13 ending here: through the server always…"`; `peer::state::tests::the_computer_ends_it_through_the_server_always_and_on_the_channel_while_open` |
 | B19 | Back from the background after the session ended there | the computer was told: pressing again connects without a question | `connection.test.mjs::"B19 an end while the socket renews goes through the server…"`; `sessions_test.go::TestSessionsBelongToTheBrowserNotToOneSocket` |
 | B20 | The socket renews while a session is connecting | the session carries on: its challenge again on the new socket, the same nonce, the offer answered | `connection.test.mjs::"B20 the signaling socket back…"`; `sessions_test.go::TestSessionsOpenOnAChallengeAndTheHostIsAskedAgainOnlyByItsBrowser`; `signal::registry::tests::asking_again_gives_the_same_nonce_until_it_is_used_or_expires` |
@@ -374,8 +354,8 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | C1 | `failed` / `gone` / `offline` | **Retry** / **Reconnect** (offline: once the computer is online) | `connection.test.mjs::"A12 bye gone…"` (gone ends it at once); e2e `host-restart.test.mjs` (**Reconnect**) |
 | C2 | `taken` | **Take back** | e2e `takeover.test.mjs::"B13 Take back takes the computer back…"` |
 | C3 | `ended` / `forbidden` / `permissions` | the reason only | e2e `lifecycle.test.mjs::"after a server restart, Disconnect at the computer…"` |
-| C4 | `unpaired` / `auth` | pair where the computer can prompt, or sign in again and get approval from a trusted device | e2e `devices.test.mjs::"a device removed at the computer can no longer control it"` |
-| C5 | `keyChanged` / `forged` (the page's own: the computer's identity not confirmed) | "Connection stopped", someone may be posing as it; add again only for `keyChanged` | `connection.test.mjs::"a bad signature on the current epoch ends the session as forged, told to the computer as auth"`; e2e `security.test.mjs` (changed key, forged signature) |
+| C4 | Computer-key authentication failed | Show “Sign in again on this computer” | Host admission tests |
+| C5 | The computer's answer fails verification (`forged`) | "Connection stopped", and the computer receives `auth` | `connection.test.mjs::"a bad signature on the current epoch ends the session as forged, told to the computer as auth"` |
 
 ### Several devices and pages
 
@@ -396,7 +376,7 @@ situations through a tool error that says what to do next (`cli/src/link.rs::ref
 | E1 | AI never allowed here, or stopped at the computer | `ai_off`; nothing starts | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person`; e2e `ai.test.mjs::"before it is turned on, a call is refused as ai_off"` |
 | E2 | Another AI client holds the AI seat | `busy`, naming it; never taken over (an offer with media or `force` is `forbidden`) | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person` |
 | E3 | No call awaiting a reply, and no tool call, reply or tunnel traffic for 10 minutes | the seat is given up (`idle`). The next call connects again without asking anyone | `session::ai::tests::an_ai_session_with_no_tool_call_for_its_idle_time_gives_the_seat_up`, `session::ai::tests::the_seat_waits_for_all_tool_replies_and_counts_tunnel_bytes` |
-| E4 | Stop at the computer, the switch turned off, the AI client removed | the AI seat ends (`ai_off`, `unpaired`); the person's session is untouched; the computer does not lock | `signal::tests::stop_switch_off_and_removal_end_the_ai_seat_and_only_it`; e2e `ai.test.mjs::"turned off, the next call is refused as ai_off"` |
+| E4 | Stop at the computer, the switch turned off, the AI client removed | the AI seat ends (`ai_off` for local Stop, `ended` for switch-off or removal) and the person's session continues | `signal::tests::stop_switch_off_and_removal_end_the_ai_seat_and_only_it`; e2e `ai.test.mjs::"turned off, the next call is refused as ai_off"` |
 | E5 | A person holds the desk seat | the AI client takes the AI seat beside them; each one's input is its own hand, and the AI's never stops the picture or touches the shared clipboard | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person`; `platform::local::tests::the_ai_clients_session_makes_input_and_nothing_else`; `input::tests::the_persons_sync_leaves_the_ai_clients_modifier_down` |
 | E6 | The same AI client again (its `deskway` started again) | it takes its own place, even established | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person`; `signal::registry::tests::on_the_ai_seat_the_same_device_always_takes_its_place_and_no_other_does` |
 | E7 | A lock screen, UAC or another secure desktop | the AI's input is dropped where it is injected; `act` tools say `secure_desktop` first | `input::tests::an_ai_clients_input_never_lands_on_a_secure_desktop`; `mcp::gate::tests::the_gate_lets_a_call_through_only_when_every_rule_holds` |

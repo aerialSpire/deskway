@@ -1,5 +1,5 @@
 // A session from the first device: the computer's page with its displays, connecting signed
-// with the device key, reconnecting with the resume token, switching displays, the pointer,
+// with a computer-key MAC, reconnecting with a fresh offer, switching displays, the pointer,
 // the "Keyboard" button, full screen and the toolbar there, and the video's numbers.
 // Leaves the session open on `h.a`.
 import { sleep, detailPreview, click, t, q, lit } from './harness.mjs';
@@ -209,11 +209,10 @@ export const area = {
     }
     await a.until(`s.info().input === 'open'`, 'input channel');
     h.check('input channel opens', true);
-    h.check('the session is signed with the browser\'s own device key, without any prompt', await a.v(`s.info().auth === 'dk'`));
+    h.check('the session uses a computer-key MAC', await a.v(`s.info().auth === 'host-mac'`));
     h.check('a new computer accepts the account\'s first device without scanning anything', true);
 
-    // A new session to the same computer uses the resume token, without the device key.
-    await a.until(`s.info().resumable`, 'resume token from the host');
+    // A new session to the same computer uses a fresh offer proof.
     await a.eval(`history.back()`);
     await a.until(`!s && ${detail} && d.devices().some((d) => d.id === ${lit(computer.id)} && !d.controller)`, 'back at the computer page with the computer free');
     h.check('browser Back ends the session and returns to its computer page', true);
@@ -227,8 +226,8 @@ export const area = {
     h.check('browser Back from the computer page returns to the list', true);
     await a.eval(`document.querySelector('.card-open').click()`);
     await a.v(`d.open(${lit(computer.id)})`);
-    await a.until(`s && s.info().connection === 'connected' && s.info().input === 'open' && s.info().auth === 'rs'`, 'reconnected');
-    h.check('connecting again uses the resume token', true);
+    await a.until(`s && s.info().connection === 'connected' && s.info().input === 'open' && s.info().auth === 'host-mac'`, 'reconnected');
+    h.check('connecting again uses a fresh proof', true);
     await a.until(`s.info().w > 0`, 'video after reconnecting');
 
     // Displays: the host lists them; switching changes the picture and is remembered.
@@ -262,6 +261,11 @@ export const area = {
     await viewSizes(h, a);
     // Pointer: the host stops drawing it into the video and reports it instead.
     if (caps.includes('cursor')) {
+      const point = await a.eval(`(() => {
+        const rectangle = document.querySelector('.desktop-surface video').getBoundingClientRect();
+        return { x: rectangle.x + rectangle.width / 2, y: rectangle.y + rectangle.height / 2 };
+      })()`);
+      await a.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
       await a.until(`s.info().pointer.active`, 'pointer reports from the host', 5000).then(
         () => h.check('the host reports the pointer to the browser', true),
         () => h.check('the host reports the pointer to the browser', false));

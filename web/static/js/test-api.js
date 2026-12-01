@@ -43,7 +43,6 @@ function sessionHandle(s) {
         w: v.videoWidth,
         h: v.videoHeight,
         auth: c.authKind,
-        resumable: c.resumable,
         displays: copy(s.displays.list),
         display: s.displays.current,
         pointer: { active: p.remote.active, shape: p.remote.shape ? `${p.remote.shape.w}x${p.remote.shape.h}` : null, x: p.cursor.x, y: p.cursor.y },

@@ -79,23 +79,25 @@ wire_struct! {
 }
 
 wire_values! {
-    pub enum AuthKind { "dk" => DeviceKey, "rs" => Resume }
+    pub enum AuthKind { "host-mac" => HostMac, "ai-v3" => AiV3 }
 }
 
 wire_struct! {
-    /// Proof that an offer comes from a trusted device: a device key signature over
-    /// `deskway-connect-v3` or a resume token MAC over `deskway-resume-v3`, both with the nonce.
+    /// Proof over the password epoch, session context and exact offer SDP hash.
     pub struct OfferAuth {
         "k" k: AuthKind,
         "nonce" nonce: String,
+        "key_epoch" key_epoch: u64,
         #[serde(skip_serializing_if = "Option::is_none")]
-        "cred" cred: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "sig" sig: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "id" id: Option<String>,
+        "page" page: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         "mac" mac: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "ai_id" ai_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "grant" grant: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "sig" sig: Option<String>,
     }
 }
 
@@ -104,11 +106,11 @@ wire_values! {
     /// control channel's `end`.
     pub enum Reason {
         "left" => Left, "taken" => Taken, "ended" => Ended, "busy" => Busy, "failed" => Failed,
-        "gone" => Gone, "offline" => Offline, "auth" => Auth, "unpaired" => Unpaired,
+        "gone" => Gone, "offline" => Offline, "auth" => Auth, "sync_pending" => SyncPending,
         "forbidden" => Forbidden, "permissions" => Permissions, "no_desktop" => NoDesktop,
         "no_terminal" => NoTerminal, "locked" => Locked, "no_user_session" => NoUserSession,
         "user_changed" => UserChanged, "view_only" => ViewOnly,
-        "pair" => Pair, "denied" => Denied, "full" => Full,
+        "denied" => Denied, "full" => Full,
         "ai_off" => AiOff, "idle" => Idle, "remote_off" => RemoteOff,
     }
 }
@@ -176,53 +178,9 @@ pub struct TerminalPresentation {
     pub bell: Option<bool>,
 }
 
-wire_struct! {
-    pub struct VouchEntry {
-        "cred" cred: String,
-        "alg" alg: i64,
-        "key" key: String,
-        "name" name: String,
-    }
-}
-
-wire_struct! {
-    /// A new device vouching for the person's other devices (`deskway-vouch-v1`).
-    pub struct Vouch {
-        "list" list: Vec<VouchEntry>,
-        "sig" sig: String,
-    }
-}
-
-wire_struct! {
-    /// A device asking to be added: `pair` carries the MAC, `pairask` does not.
-    pub struct PairAuth {
-        "cred" cred: String,
-        "alg" alg: i64,
-        "key" key: String,
-        "name" name: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "mac" mac: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "vouch" vouch: Option<Vouch>,
-    }
-}
-
-wire_struct! {
-    /// The host's key after pairing; the MAC only answers `pair`.
-    pub struct PairedAuth {
-        "hk" hk: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "mac" mac: Option<String>,
-    }
-}
-
-wire_values! {
-    pub enum LogOp { "add" => Add, "remove" => Remove, "rename" => Rename }
-}
-
 wire_values! {
     /// What a controlling device is: a person's browser, or an AI client's `deskway`
-    /// (docs/architecture.md, "Identity"). It is part of what its approver signs.
+    /// (docs/architecture.md, "Identity").
     pub enum Role { "browser" => Browser, "ai" => Ai }
 }
 
@@ -233,52 +191,8 @@ wire_values! {
 }
 
 impl Default for Role {
-    /// Every device from before roles existed is a browser.
     fn default() -> Role {
         Role::Browser
-    }
-}
-
-wire_struct! {
-    /// A browser's signed choice for one computer: whether an AI may control it, and whether
-    /// with administrator rights. Signed over `deskway-ai-v1`; the computer takes the newest it
-    /// has seen, from a browser it trusts.
-    pub struct AiSwitch {
-        "host" host: String,
-        "ai" ai: bool,
-        "admin" admin: bool,
-        "ts" ts: i64,
-        "by" by: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "ad" ad: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "cd" cd: Option<String>,
-        "sig" sig: String,
-    }
-}
-
-wire_struct! {
-    /// One entry of the account's signed device log.
-    pub struct LogEntry {
-        "op" op: LogOp,
-        "cred" cred: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "alg" alg: Option<i64>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "key" key: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "name" name: Option<String>,
-        "ts" ts: i64,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "by" by: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "ad" ad: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "cd" cd: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "sig" sig: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        "role" role: Option<Role>,
     }
 }
 

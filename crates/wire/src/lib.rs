@@ -8,7 +8,7 @@
 //! tests compare; the table cannot disagree with the enum because both come from one list.
 //! Those tables, and the readers of the definition and of `proto/vectors.json` (`contract`),
 //! are built for this crate's tests and, with the `contract` feature, for the contract tests of
-//! the crates that build on it (the host checks its agent pipe and its pairing against them).
+//! the crates that build on it (the host checks its agent pipe against them).
 
 pub mod browse;
 pub mod challenge;
@@ -18,6 +18,7 @@ pub mod file;
 pub mod file_content;
 pub mod file_manager;
 pub mod file_transfer;
+pub mod host_key;
 pub mod mcp;
 pub mod moves;
 pub mod signal;
@@ -31,11 +32,11 @@ pub mod contract;
 mod tests;
 
 /// The protocol version this build speaks. Version 1 is everything before `hello` existed.
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 6;
 
 /// The oldest host protocol supported by this release.
 #[cfg(any(test, feature = "contract"))]
-pub const MIN_VERSION: u32 = PROTOCOL_VERSION - 1;
+pub const MIN_VERSION: u32 = PROTOCOL_VERSION;
 
 /// Shared maximum frame size for terminal and file data.
 pub const DATA_CHUNK: usize = 16 * 1024;

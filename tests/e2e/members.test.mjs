@@ -47,8 +47,8 @@ export const area = {
     await openSetup(m, link);
     h.check('the setup page shows the account and removes the code from the address', await m.eval(`!location.hash && document.querySelector('input[autocomplete=username]').value === ${lit(member)}`));
     await m.shot('account-setup', 390, 844);
-    const password = 'member own password';
-    const again = 'not the same';
+    const password = 'member own password1';
+    const again = 'not the same2';
     const title = `document.querySelector('[data-page="setup"] h1')?.textContent`;
     h.check('the setup page has a language picker in its top bar', await m.eval(`!!document.querySelector('[data-page="setup"] .topbar .lang-btn')`));
     await m.eval(`(() => {

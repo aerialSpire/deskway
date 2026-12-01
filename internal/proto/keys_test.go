@@ -8,8 +8,7 @@ import (
 	"deskway/internal/proto"
 )
 
-// The six digits match the golden vectors, for a browser (code-v1), an AI client (code-v2) and
-// a computer waiting for approval (computer-code-v1).
+// The six digits match the golden vectors, for a browser (code-v1), an AI client (code-v2) .
 func TestCodesMatchTheVectors(t *testing.T) {
 	b, err := os.ReadFile("../../proto/vectors.json")
 	if err != nil {
@@ -29,13 +28,10 @@ func TestCodesMatchTheVectors(t *testing.T) {
 	for _, v := range all.Vectors {
 		key, _ := v.Inputs["key"].(string)
 		role, _ := v.Inputs["role"].(string)
-		id, _ := v.Inputs["id"].(string)
 		var got string
 		switch v.Format {
 		case "deskway-code-v1", "deskway-code-v2":
 			got = (proto.BrowserKey{Key: key, Role: role}).Code()
-		case "deskway-computer-code-v1":
-			got = proto.ComputerCode(id)
 		default:
 			continue
 		}
@@ -44,12 +40,12 @@ func TestCodesMatchTheVectors(t *testing.T) {
 		}
 		checked++
 	}
-	if checked != 3 {
-		t.Fatalf("checked %d code vectors, want 3", checked)
+	if checked != 2 {
+		t.Fatalf("checked %d code vectors, want 2", checked)
 	}
 }
 
-// AI sign-in and endorsement match their golden vectors.
+// AI sign-in matches their golden vectors.
 func TestAISignaturesMatchTheVectors(t *testing.T) {
 	b, err := os.ReadFile("../../proto/vectors.json")
 	if err != nil {
@@ -74,8 +70,6 @@ func TestAISignaturesMatchTheVectors(t *testing.T) {
 		switch v.Format {
 		case "deskway-ai-login-v1":
 			got = proto.AILogin(v.Inputs.Name, v.Inputs.TS)
-		case "deskway-endorse-v2":
-			got = v.Inputs.AIEndorsement(v.Inputs.TS)
 		default:
 			continue
 		}
@@ -84,7 +78,7 @@ func TestAISignaturesMatchTheVectors(t *testing.T) {
 		}
 		checked++
 	}
-	if checked != 2 {
-		t.Fatalf("checked %d AI signature vectors, want 2", checked)
+	if checked != 1 {
+		t.Fatalf("checked %d AI signature vectors, want 1", checked)
 	}
 }

@@ -5,8 +5,8 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 5;
-export const MIN_VERSION = PROTOCOL_VERSION - 1;
+export const PROTOCOL_VERSION = 6;
+export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities a host announces; the browser offers a feature only when its cap is there.
 export const CAPS = Object.freeze({
@@ -41,7 +41,7 @@ export const CAPS = Object.freeze({
 
 const FORMAT = 's:text|html|image|files';
 // The one list of reasons a session ends or is refused for, on bye and on the control channel's end.
-export const REASONS = Object.freeze(['left', 'taken', 'ended', 'busy', 'failed', 'gone', 'offline', 'auth', 'unpaired', 'forbidden', 'permissions', 'no_desktop', 'no_terminal', 'locked', 'no_user_session', 'user_changed', 'view_only', 'pair', 'denied', 'full', 'ai_off', 'idle', 'remote_off']);
+export const REASONS = Object.freeze(['left', 'taken', 'ended', 'busy', 'failed', 'gone', 'offline', 'auth', 'sync_pending', 'forbidden', 'permissions', 'no_desktop', 'no_terminal', 'locked', 'no_user_session', 'user_changed', 'view_only', 'denied', 'full', 'ai_off', 'idle', 'remote_off']);
 const REASON = `s:${REASONS.join('|')}`;
 const HOST = 's:online|away';
 const CBERR = 's:cancelled|gone|denied|big|unsupported|io';
@@ -62,7 +62,7 @@ export const TYPES = Object.freeze({
   View: { w: 'i', h: 'i', maxW: 'i', maxH: 'i', fps: 'i' },
   ICEServer: { urls: '[s]', username: 's?', credential: 's?' },
   Display: { id: 's', x: 'i', y: 'i', w: 'i', h: 'i', primary: 'b' },
-  Device: { id: 's', name: 's', os: 's', online: 'b', last_seen: 'i?', controller: 'Controller?', kept_terminal: 'KeptTerminal?', terminals: '[TerminalStatus]?', workspace_access: 's:locked|no_user_session|view_only?', displays: '[Display]?', version: 'i?', app: 's?', machine: 'Machine?', vitals: 'Vitals?', caps: '[s]?', ai: 'AiView?', here: 'b?', tools: '[s]?' },
+  Device: { key_status: 's:ready|sign_in_again?', id: 's', name: 's', os: 's', online: 'b', last_seen: 'i?', controller: 'Controller?', kept_terminal: 'KeptTerminal?', terminals: '[TerminalStatus]?', workspace_access: 's:locked|no_user_session|view_only?', displays: '[Display]?', version: 'i?', app: 's?', machine: 'Machine?', vitals: 'Vitals?', caps: '[s]?', ai: 'AiView?', here: 'b?', tools: '[s]?' },
   Machine: { cpu: 's', cores: 'i', threads: 'i', memory: 'i' },
   Usage: { used: 'i', total: 'i' },
   DiskUsage: { name: 's', used: 'i', total: 'i', system: 'b?' },
@@ -78,16 +78,10 @@ export const TYPES = Object.freeze({
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
   TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', last_output: 'i?', bell: 'b?' },
   Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },
-  Approval: { kind: 's:browser|device', id: 's', label: 's', ip: 's', code: 's?', created: 'i', device: 'a?' },
+  Approval: { kind: 's:browser', id: 's', label: 's', ip: 's', code: 's?', created: 'i', device: 'a?' },
   IceCandidate: { candidate: 's', sdpMid: 's?', sdpMLineIndex: 'i?', usernameFragment: 's?' },
-  OfferAuth: { k: 's:dk|rs', nonce: 's', cred: 's?', sig: 's?', id: 's?', mac: 's?' },
+  OfferAuth: { k: 's:host-mac|ai-v3', nonce: 's', key_epoch: 'i', page: 's?', mac: 's?', ai_id: 's?', grant: 's?', sig: 's?' },
   AnswerAuth: { sig: 's', hk: 's' },
-  VouchEntry: { cred: 's', alg: 'i', key: 's', name: 's' },
-  Vouch: { list: '[VouchEntry]', sig: 's' },
-  PairAuth: { cred: 's', alg: 'i', key: 's', name: 's', mac: 's?', vouch: 'Vouch?' },
-  PairedAuth: { hk: 's', mac: 's?' },
-  LogEntry: { op: 's:add|remove|rename', cred: 's', alg: 'i?', key: 's?', name: 's?', ts: 'i', by: 's?', ad: 's?', cd: 's?', sig: 's?', role: 's:browser|ai?' },
-  AiSwitch: { host: 's', ai: 'b', admin: 'b', ts: 'i', by: 's', ad: 's?', cd: 's?', sig: 's' },
   Mods: { shift: 'b', ctrl: 'b', alt: 'b', meta: 'b' },
   Locks: { caps: 'b', num: 'b', scroll: 'b' },
   Item: { n: 's', s: 'i' },
@@ -104,6 +98,7 @@ export const CHANNELS = Object.freeze({
     messages: Object.freeze({
       hello: msg(`${S2B},${B2S}`, { version: 'i', caps: '[s]', build: 's?' }),
       devices: msg(S2B, { devices: '[Device]' }),
+      'password-changed': msg(S2B, {}),
       approvals: msg(S2B, { approvals: '[Approval]' }),
       ice: msg(`${B2S},${S2B}`, { ice: '[ICEServer]?', session: 's?', epoch: 'i?' }),
       watch: msg(B2S, { on: 'b' }),
@@ -112,7 +107,7 @@ export const CHANNELS = Object.freeze({
       audit: msg(S2B, { device: 's', page: 'AuditPage' }),
       thumb: msg(S2B, { device: 's', screen: 's?', data: 's' }),
       challenge: msg(B2S, { session: 's', device: 's' }),
-      nonce: msg(S2B, { session: 's', nonce: 's' }),
+      nonce: msg(S2B, { session: 's', nonce: 's', user: 's?', login_id: 's?', auth: 'a?' }),
       offer: msg(B2S, { session: 's', device: 's', epoch: 'i', sdp: 's', mode: 's:unified?', view: 'View', display: 's?', force: 'b?', auth: 'OfferAuth?' }),
       answer: msg(S2B, { session: 's', epoch: 'i', sdp: 's', auth: 'AnswerAuth' }),
       restart: msg(B2S, { session: 's', epoch: 'i', sdp: 's' }),
@@ -120,17 +115,13 @@ export const CHANNELS = Object.freeze({
       attach: msg(B2S, { session: 's', device: 's' }),
       attached: msg(S2B, { session: 's', host: HOST }),
       presence: msg(S2B, { session: 's', host: HOST }),
-      bye: msg(`${B2S},${S2B}`, { session: 's', reason: REASON, by: 's?', same: 'b?', controller: 'Controller?' }),
-      pair: msg(B2S, { session: 's', device: 's', auth: 'PairAuth' }),
-      pairask: msg(B2S, { session: 's', device: 's', auth: 'PairAuth' }),
-      paired: msg(S2B, { session: 's', auth: 'PairedAuth' }),
+      bye: msg(`${B2S},${S2B}`, { session: 's', reason: REASON, by: 's?', same: 'b?', controller: 'Controller?', host_ended: 'b?' }),
     }),
   },
   control: {
     discriminator: 't',
     messages: Object.freeze({
       hello: msg(`${H2B},${B2H}`, { version: 'i', caps: '[s]' }),
-      resume: msg(H2B, { id: 's', k: 's' }),
       end: msg(`${B2H},${H2B}`, { reason: REASON, by: 's?', same: 'b?' }),
       k: msg(B2H, { c: 's', d: 'b' }),
       kc: msg(B2H, { ch: 's', mods: 'Mods' }),
@@ -281,13 +272,13 @@ export const CHANNELS = Object.freeze({
 
 // Type constants, so code names messages instead of spelling strings.
 export const Signal = Object.freeze({
-  HELLO: 'hello', DEVICES: 'devices', APPROVALS: 'approvals', ICE: 'ice', WATCH: 'watch', THUMB: 'thumb',
+  HELLO: 'hello', DEVICES: 'devices', APPROVALS: 'approvals', PASSWORD_CHANGED: 'password-changed', ICE: 'ice', WATCH: 'watch', THUMB: 'thumb',
   CHALLENGE: 'challenge', NONCE: 'nonce', OFFER: 'offer', ANSWER: 'answer', RESTART: 'restart',
-  CANDIDATE: 'candidate', ATTACH: 'attach', ATTACHED: 'attached', PRESENCE: 'presence', BYE: 'bye', PAIR: 'pair',
-  PAIR_ASK: 'pairask', PAIRED: 'paired', LOCATE: 'locate', AUDIT_REQ: 'auditreq', AUDIT: 'audit',
+  CANDIDATE: 'candidate', ATTACH: 'attach', ATTACHED: 'attached', PRESENCE: 'presence', BYE: 'bye',
+  LOCATE: 'locate', AUDIT_REQ: 'auditreq', AUDIT: 'audit',
 });
 export const Control = Object.freeze({
-  HELLO: 'hello', RESUME: 'resume', END: 'end', KEY: 'k', CHAR: 'kc', TEXT: 'x', SYNC: 'sync',
+  HELLO: 'hello', END: 'end', KEY: 'k', CHAR: 'kc', TEXT: 'x', SYNC: 'sync',
   BUTTON: 'b', WHEEL: 'w', MOVE: 'm', MOVE_BY: 'mr', LOCAL_CURSOR: 'lc', VIEW: 'view', DISPLAY: 'display',
   CAPTURE_KEYFRAME: 'capture-keyframe', DISPLAYS: 'displays', CAPTURE: 'capture', DESK: 'desk',
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',

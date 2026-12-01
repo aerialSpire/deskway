@@ -19,9 +19,9 @@ test('device tags distinguish a remote application from a local AI client', () =
   ]) assert.equal(aiDeviceTag(row), tag);
 });
 
-test('approval signs the prepared device and denial needs no signature', async () => {
+test('approval sends a grant for the prepared AI client', async () => {
   const device = { cred: 'application', role: 'ai' };
-  const proof = { by: 'browser', ts: 123, sig: 'signature' };
+  const grant = { approval: { id: 'grant' }, updates: {} };
   for (const approve of [true, false]) {
     const calls = [];
     const redirect = approve ? 'https://app.example/?code=1' : 'https://app.example/?error=access_denied';
@@ -29,14 +29,13 @@ test('approval signs the prepared device and denial needs no signature', async (
       calls.push(body);
       const result = body.action === 'prepare' ? { device, endorsed: 122 } : { redirect };
       return { ok: true, json: async () => result };
-    }, async (actual, least) => {
+    }, async (actual) => {
       assert(approve);
-      assert.equal(least, 123);
       assert.equal(actual, device);
-      return proof;
+      return grant;
     }), redirect);
-    assert.deepEqual(calls.map(({ request, action, proof }) => [request, action, proof]),
-      approve ? [['request-id', 'prepare', undefined], ['request-id', 'approve', proof]] : [['request-id', 'cancel', undefined]]);
+    assert.deepEqual(calls.map(({ request, action, grant }) => [request, action, grant]),
+      approve ? [['request-id', 'prepare', undefined], ['request-id', 'approve', grant]] : [['request-id', 'cancel', undefined]]);
   }
 });
 

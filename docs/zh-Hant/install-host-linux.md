@@ -9,8 +9,8 @@ Deskway Host 在 Linux 上作為無桌面服務執行。你可以用瀏覽器操
 ## 事前準備
 
 - 採用 systemd 的 Debian 12 或 Ubuntu 22.04 及更新版本，支援 x86-64（`amd64`）及 ARM64（`arm64`）。發行版的程式使用 glibc 2.35，並動態連結 OpenSSL 3.0（`libssl.so.3` 和 `libcrypto.so.3`）。請安裝發行版提供的 OpenSSL 執行階段程式庫和 CA 憑證。
-- Deskway 伺服器位址、帳號和密碼，以及已登入該帳號並獲核准的瀏覽器。架設方式請參閱[自行架設](self-hosting.md)。
-- 安裝服務需要管理員權限。執行服務需要一個帶主目錄的專用一般使用者。已核准的瀏覽器或 AI 用戶端擁有該使用者的操作權限。請使用非特權帳號，只有打算授予對應權限時才設定 sudo 權限。
+- Deskway 伺服器位址、帳號和密碼，以及已登入該帳號的瀏覽器。架設方式請參閱[自行架設](self-hosting.md)。
+- 安裝服務需要管理員權限。執行服務需要一個帶主目錄的專用一般使用者。已登入的瀏覽器或獲核准的 AI 用戶端擁有該使用者的操作權限。請使用非特權帳號，只有打算授予對應權限時才設定 sudo 權限。
 
 <a name="1-download-and-verify"></a>
 
@@ -51,9 +51,9 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host enroll \
 
 輸入密碼後，核對帳號與伺服器，輸入 `y` 以允許遠端連線。無人值守註冊時，可傳入 `--allow-remote` 以開啟遠端存取。沒有終端機且未傳入此參數時，遠端存取會保持關閉。日後可在主機電腦上執行 `sudo -H -u deskway-host /usr/local/bin/deskway-host remote-access on` 開啟。
 
-<a name="3-start-and-approve"></a>
+<a name="3-start-the-host"></a>
 
-## 3. 啟動並核准
+## 3. 啟動服務
 
 ```sh
 sed 's/@USER@/deskway-host/' deskway-host.service | sudo tee /etc/systemd/system/deskway-host.service >/dev/null
@@ -62,7 +62,7 @@ sudo systemctl enable --now deskway-host.service
 sudo journalctl -u deskway-host.service -f
 ```
 
-等待核准時，主機會在記錄中輸出六位確認碼。在已核准的瀏覽器中開啟「我的裝置」，核對確認碼後再核准。按 Ctrl+C 退出記錄。如需在前台執行，可先停止服務，再以主機使用者的身分執行不加參數的 `deskway-host`。確認碼會顯示在終端機。
+電腦登入後即可在網頁的電腦清單中看到。若需重新登入，請先停止服務，再以服務帳號在原有狀態目錄執行註冊指令，接著重新啟動服務。
 
 要讓已核准的 [AI 用戶端](ai-clients.md)使用這台電腦，在該電腦的頁面開啟「允許 AI 控制」。
 
@@ -88,9 +88,9 @@ Deskway 不限制上傳大小。若同名專案是一般檔案，比較兩份檔
 
 在終端機的斷開對話框中，選擇「關閉終端機並中斷連線」可結束 shell 和它的作業。關閉失敗時，Deskway 會在仍連線的終端機中顯示錯誤。也可輸入 `exit`。停止、更新或重新啟動主機都會結束終端機及其作業。主機會將終端機的開啟、離開、傳回及關閉寫入標準輸出，由 systemd 寫入記錄。
 
-要使用另一款瀏覽器，請先在那裡登入。在 Linux 電腦已信任的瀏覽器中確認兩邊的六位確認碼一致，再選擇「核准」。詳見[新增裝置](security.md#adding-a-device)。
+要從另一個瀏覽器連線，使用同一帳號的密碼登入。詳見[帳號](accounts.md)。
 
-已核准的 AI 用戶端也可執行指令、處理檔案和開啟隧道。在瀏覽器中核准電腦並管理 AI 權限。
+已核准的 AI 用戶端也可執行指令、處理檔案和開啟隧道。在已登入的瀏覽器中核准 AI 用戶端，並管理各台電腦的 AI 權限。
 
 AI 指令使用 `$SHELL -lc`，未設定 `SHELL` 時用 `/bin/sh -lc`。Deskway 會將主機使用者的互動式 shell 新增的目錄追加到 PATH。Debian 等系統的登入設定若重設 PATH，這些目錄會被清除。
 
@@ -104,7 +104,7 @@ AI 指令使用 `$SHELL -lc`，未設定 `SHELL` 時用 `/bin/sh -lc`。Deskway 
 sudo -H -u deskway-host /usr/local/bin/deskway-host stop-ai
 ```
 
-此指令結束正在進行的 AI 工作階段，直到已核准的瀏覽器在該電腦的頁面重新允許 AI 控制。服務未執行時也可以執行，此時使用電腦儲存的 AI 設定。指令會回報已經停止 AI 控制，或 AI 控制本來就未開啟。無法確認結果時傳回非零退出狀態。
+此指令結束正在進行的 AI 工作階段，直到已登入的瀏覽器在該電腦的頁面重新允許 AI 控制。服務未執行時也可以執行，此時使用電腦儲存的 AI 設定。指令會回報已經停止 AI 控制，或 AI 控制本來就未開啟。無法確認結果時傳回非零退出狀態。
 
 能執行指令的 AI 用戶端和主機使用同一個系統使用者。要確保中斷行為異常的用戶端，請停止服務。這也會結束 AI 用戶端啟動的所有程式。指令為 `sudo systemctl stop deskway-host.service`。
 
@@ -122,7 +122,7 @@ sudo systemctl daemon-reload
 sudo systemctl start deskway-host.service
 ```
 
-服務會沿用原有登入資訊、核准記錄和 AI 設定。停止服務會結束 AI 用戶端在這台電腦上啟動的指令和程式。
+服務會沿用原有電腦登入資訊及 AI 設定。停止服務會結束 AI 用戶端在這台電腦上啟動的指令和程式。
 
 <a name="uninstalling"></a>
 

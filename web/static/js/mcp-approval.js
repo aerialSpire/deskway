@@ -7,10 +7,10 @@ export function aiDeviceTag(row) {
   return row.device?.role === 'ai' ? 'devices.tagAI' : null;
 }
 
-export async function mcpDecision(request, approve, send, endorse) {
-  const answer = async (action, proof) => {
+export async function mcpDecision(request, approve, send, issue) {
+  const answer = async (action, grant) => {
     let res;
-    try { res = await send({ request, action, proof }); }
+    try { res = await send({ request, action, grant }); }
     catch { throw new Error('network_error'); }
     if (!res.ok) {
       const result = await res.json().catch(() => ({}));
@@ -19,8 +19,8 @@ export async function mcpDecision(request, approve, send, endorse) {
     return res.json();
   };
   if (!approve) return (await answer('cancel')).redirect;
-  const { device, endorsed } = await answer('prepare');
-  return (await answer('approve', await endorse(device, endorsed + 1))).redirect;
+  const { device } = await answer('prepare');
+  return (await answer('approve', await issue(device))).redirect;
 }
 
 const stageKeys = new Map([

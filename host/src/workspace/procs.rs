@@ -9,7 +9,7 @@
 //! whose output is read without the terminal's control sequences.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::io::{Read, Write};
+use std::io::{self, Read};
 use std::process::Child;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -28,6 +28,8 @@ const ANSWER: usize = 256 << 10;
 const MOST: usize = 64;
 /// How long `proc_read` may wait for output, at most.
 const READ_WAIT_MOST: u64 = 30_000;
+/// How long a single `proc_write` may hold the program lock.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 /// The administrator's programs (the Windows admin worker's) are numbered from here, so an id
 /// says whose table it is in.
 pub const ADMIN_FIRST: u64 = 1 << 32;
@@ -39,8 +41,8 @@ pub trait Program: Send {
     fn exit(&mut self) -> Option<i32>;
     /// Ends it and every program it started.
     fn kill(&mut self) -> std::io::Result<()>;
-    /// Its input: a terminal's; None for a program started without one.
-    fn input(&mut self) -> Option<&mut dyn Write>;
+    /// Writes to its terminal within the deadline. None for a program without input.
+    fn write_input(&mut self, bytes: &[u8], deadline: Instant) -> Option<io::Result<()>>;
 }
 
 /// A program just started, and where its output comes from.
@@ -60,11 +62,18 @@ impl Program for Piped {
         self.0.try_wait().ok().flatten().map(|s| s.code().unwrap_or(-1))
     }
     fn kill(&mut self) -> std::io::Result<()> {
-        crate::platform::kill_tree(self.0.id());
-        let _ = self.0.kill();
-        Ok(())
+        #[cfg(windows)]
+        {
+            crate::platform::kill_tree(self.0.id())
+        }
+        #[cfg(not(windows))]
+        {
+            crate::platform::kill_tree(self.0.id());
+            let _ = self.0.kill();
+            Ok(())
+        }
     }
-    fn input(&mut self) -> Option<&mut dyn Write> {
+    fn write_input(&mut self, _bytes: &[u8], _deadline: Instant) -> Option<io::Result<()>> {
         None
     }
 }
@@ -196,12 +205,34 @@ pub struct Info {
 
 #[derive(Default)]
 pub struct Table {
-    procs: Mutex<BTreeMap<u64, Arc<Proc>>>,
+    state: Mutex<Programs>,
     /// The id the last program got.
     next: Mutex<u64>,
+    #[cfg(windows)]
+    account_programs: bool,
+}
+
+#[derive(Default)]
+struct Programs {
+    closed: bool,
+    procs: BTreeMap<u64, Arc<Proc>>,
+}
+
+impl Programs {
+    fn check_open(&self) -> Result<(), WorkError> {
+        if self.closed {
+            return Err(WorkError::new(Code::Denied, "the account workspace is closed", ""));
+        }
+        Ok(())
+    }
 }
 
 impl Table {
+    #[cfg(windows)]
+    pub fn user_worker() -> Table {
+        Table { account_programs: true, ..Default::default() }
+    }
+
     /// A table whose first program is `first`.
     #[cfg(windows)]
     pub fn numbered_from(first: u64) -> Table {
@@ -211,9 +242,16 @@ impl Table {
     /// Starts `command` and waits for it, at most `wait_ms`: then it runs on, and its id reads
     /// on from where the answer stopped.
     pub fn run(&self, command: &str, cwd: Option<&str>, wait_ms: u64, elevated: bool, starter: ClientIdentity) -> Answer {
-        let mut child = crate::platform::start_program(command, cwd, elevated).map_err(cannot_start)?;
+        let mut state = self.state.lock().unwrap();
+        state.check_open()?;
+        let mut child = crate::platform::start_program(
+            command, cwd, elevated,
+            #[cfg(windows)]
+            self.account_programs,
+        ).map_err(cannot_start)?;
         let output: Vec<Box<dyn Read + Send>> = [child.stdout.take().map(|o| Box::new(o) as Box<dyn Read + Send>), child.stderr.take().map(|e| Box::new(e) as Box<dyn Read + Send>)].into_iter().flatten().collect();
-        let (id, p) = self.keep(command, false, Started { program: Box::new(Piped(child)), output }, starter);
+        let (id, p) = self.keep(&mut state.procs, command, false, Started { program: Box::new(Piped(child)), output }, starter);
+        drop(state);
         let until = Instant::now() + Duration::from_millis(wait_ms);
         while p.exit().is_none() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(30));
@@ -228,14 +266,17 @@ impl Table {
     /// Starts `command` (a shell, when there is none) in a terminal of `cols` × `rows`, and
     /// answers with what it shows after a moment.
     pub fn start(&self, command: Option<&str>, cwd: Option<&str>, cols: u16, rows: u16, elevated: bool, starter: ClientIdentity) -> Answer {
+        let mut state = self.state.lock().unwrap();
+        state.check_open()?;
         let started = crate::platform::start_terminal(command, cwd, cols.clamp(20, 500), rows.clamp(5, 200), elevated).map_err(cannot_start)?;
-        let (id, p) = self.keep(command.unwrap_or("(shell)"), true, started, starter);
+        let (id, p) = self.keep(&mut state.procs, command.unwrap_or("(shell)"), true, started, starter);
+        drop(state);
         self.wait_output(&p, 0, 1000);
         Ok(self.answer(id, &p, 0))
     }
 
     /// Keeps a program started: its output read as it comes, and room made for it.
-    fn keep(&self, command: &str, terminal: bool, started: Started, starter: ClientIdentity) -> (u64, Arc<Proc>) {
+    fn keep(&self, all: &mut BTreeMap<u64, Arc<Proc>>, command: &str, terminal: bool, started: Started, starter: ClientIdentity) -> (u64, Arc<Proc>) {
         let started_at = Instant::now();
         let started_unix = crate::auth::unix_now();
         let output = Arc::new(Mutex::new(Output::default()));
@@ -257,7 +298,6 @@ impl Table {
             *n
         };
         let p = Arc::new(Proc { command: command.to_string(), starter, started: started_unix, started_at, terminal, program: Mutex::new(started.program), output });
-        let mut all = self.procs.lock().unwrap();
         all.insert(id, p.clone());
         // Room for the next: programs that ended go, oldest first.
         while all.len() > MOST {
@@ -283,7 +323,7 @@ impl Table {
     }
 
     fn get(&self, id: u64) -> Result<Arc<Proc>, WorkError> {
-        self.procs.lock().unwrap().get(&id).cloned().ok_or_else(|| WorkError::new(Code::NotFound, format!("no program {id}"), "proc_list shows those kept."))
+        self.state.lock().unwrap().procs.get(&id).cloned().ok_or_else(|| WorkError::new(Code::NotFound, format!("no program {id}"), "proc_list shows those kept."))
     }
 
     /// What it printed from `from` on, once there is some (or it has ended), waiting at most
@@ -301,12 +341,14 @@ impl Table {
         for k in keys {
             bytes.push_str(key(k).ok_or_else(|| WorkError::new(Code::InvalidArgs, format!("no key {k}"), "Keys: enter, tab, backspace, escape, up, down, left, right, home, end, delete, ctrl+c, ctrl+d, ctrl+z, ctrl+l."))?);
         }
-        if p.exit().is_some() {
+        let mut program = p.program.lock().unwrap();
+        if program.exit().is_some() {
             return Err(WorkError::new(Code::Failed, format!("program {id} has ended"), "proc_read its last output, or proc_start another."));
         }
-        let mut program = p.program.lock().unwrap();
-        let input = program.input().ok_or_else(|| WorkError::new(Code::InvalidArgs, format!("program {id} takes no input"), "Programs take input when started with proc_start."))?;
-        input.write_all(bytes.as_bytes()).and_then(|()| input.flush()).map_err(|e| WorkError::new(Code::Io, e.to_string(), "proc_read it: it may have ended."))?;
+        program.write_input(bytes.as_bytes(), Instant::now() + WRITE_TIMEOUT)
+            .ok_or_else(|| WorkError::new(Code::InvalidArgs, format!("program {id} takes no input"), "Programs take input when started with proc_start."))?
+            .map_err(|e| WorkError::new(Code::Io, e.to_string(), "Call proc_read before retrying. The terminal may have received some input."))?;
+        drop(program);
         Ok(json!({ "written": bytes.len(), "next": p.output.lock().unwrap().total }))
     }
 
@@ -329,9 +371,37 @@ impl Table {
 
     /// Ends programs and their children. Unix groups can outlive their leader.
     pub fn stop_all(&self) -> Answer {
-        let all = self.procs.lock().unwrap();
+        Self::stop_programs(&self.state.lock().unwrap().procs)
+    }
+
+    pub fn clear_account(&self) -> Answer {
+        let mut state = self.state.lock().unwrap();
+        state.closed = true;
+        // The Windows service drains the account job, including trees whose original
+        // process is no longer in the table, before it records the cleanup.
+        #[cfg(not(windows))]
+        {
+            Self::stop_programs(&state.procs)?;
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while state.procs.values().any(|program| program.exit().is_none()) {
+                if Instant::now() >= deadline {
+                    return Err(WorkError::new(Code::Failed, "programs are still running", "Check proc_list."));
+                }
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        }
+        state.procs.clear();
+        Ok(Value::Null)
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub fn reopen_account(&self) {
+        self.state.lock().unwrap().closed = false;
+    }
+
+    fn stop_programs(all: &BTreeMap<u64, Arc<Proc>>) -> Answer {
         let mut result = Ok(Value::Null);
-        for (&id, p) in all.iter() {
+        for (&id, p) in all {
             let mut program = p.program.lock().unwrap();
             if cfg!(windows) && program.exit().is_some() {
                 continue;
@@ -349,7 +419,8 @@ impl Table {
     }
 
     pub fn list(&self) -> Value {
-        let all = self.procs.lock().unwrap();
+        let state = self.state.lock().unwrap();
+        let all = &state.procs;
         let records: Vec<_> = all.iter().map(|(&id, p)| {
             let (pid, exit_code) = {
                 let mut program = p.program.lock().unwrap();
@@ -437,6 +508,43 @@ mod tests {
     #[cfg(unix)]
     const PTY_LINE: &str = "printf '%s-%s\\n' deskway pty";
 
+    #[cfg(unix)]
+    #[test]
+    fn terminal_write_times_out_when_the_program_stops_reading() {
+        let table = Table::default();
+        let starter = ClientIdentity { device: "c1".into(), name: "First".into() };
+        let started = table.start(Some("stty raw -echo && printf ready && exec sleep 30"), None, 100, 30, false, starter).unwrap();
+        let id = started["id"].as_u64().unwrap();
+        let deadline = Instant::now() + SHELL_START;
+        while !table.read(id, 0, 100).unwrap()["output"].as_str().unwrap().contains("ready") {
+            assert!(Instant::now() < deadline, "terminal did not enter raw mode");
+        }
+        let start = Instant::now();
+        let input = "x".repeat(128 * 1024);
+        let result = table.write(id, Some(&input), &[]);
+        let elapsed = start.elapsed();
+        table.clear_account().unwrap();
+        assert_eq!(result.unwrap_err().code, Code::Io);
+        assert!(elapsed < WRITE_TIMEOUT + Duration::from_secs(2), "terminal write took {elapsed:?}");
+    }
+
+    #[test]
+    fn a_drained_workspace_can_reopen_after_a_failed_sign_out() {
+        let table = Table::default();
+        let starter = ClientIdentity { device: "c1".into(), name: "First".into() };
+        table.run(SLOW, None, 0, false, starter.clone()).unwrap();
+        // On Windows the account job, outside this table, takes care of stopping programs.
+        #[cfg(windows)]
+        table.stop_all().unwrap();
+        table.clear_account().unwrap();
+        assert_eq!(table.run(SLOW, None, 0, false, starter.clone()).unwrap_err().code, Code::Denied);
+        table.reopen_account();
+        assert_eq!(table.list(), json!([]));
+        let (command, code, _) = RUN[0];
+        let done = table.run(command, None, SHELL_START.as_millis() as u64, false, starter).unwrap();
+        assert_eq!(done["exit_code"], code);
+    }
+
     #[test]
     fn a_program_runs_and_one_that_takes_longer_runs_on() {
         let t = Table::default();
@@ -465,6 +573,15 @@ mod tests {
         let killed = t.kill(id).unwrap();
         assert_eq!(killed["running"], false, "{killed}");
         assert_eq!(t.read(99, 0, 0).unwrap_err().code, Code::NotFound);
+    }
+
+    #[test]
+    fn cleanup_rejects_a_queued_program_start() {
+        let table = Table::default();
+        let starter = ClientIdentity { device: "c1".into(), name: "AI client".into() };
+        table.clear_account().unwrap();
+        assert_eq!(table.run("exit", None, 0, false, starter.clone()).unwrap_err().code, Code::Denied);
+        assert_eq!(table.start(None, None, 80, 24, false, starter).unwrap_err().code, Code::Denied);
     }
 
     #[test]

@@ -162,7 +162,7 @@ mod lifetime {
             let mut gateway = process("gateway").env("DESKWAY_CLI_HOME", &dir.0).stderr(Stdio::piped()).spawn().unwrap();
 
             let signaling = request();
-            assert_eq!(signaling.url(), "/ws/client");
+            assert_eq!(signaling.url(), format!("/ws/client?v={}", wire::PROTOCOL_VERSION));
             signaling.respond(Response::empty(401)).unwrap();
             let renewal = request();
             assert_eq!(renewal.url(), "/api/login/ai");

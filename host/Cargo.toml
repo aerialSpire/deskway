@@ -37,7 +37,6 @@ jpeg-encoder = "0.6"
 tao = "0.34"
 tray-icon = "0.21"
 wry = "0.53"
-qrcode = { version = "0.14", default-features = false }
 png = "0.17"
 
 [target.'cfg(target_os = "linux")'.dependencies]

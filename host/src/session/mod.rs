@@ -113,7 +113,7 @@ pub struct Params {
     /// Told when the session is established and when it is over.
     pub updates: Wake<SessionUpdate>,
     pub sign: AnswerSigner,
-    /// Sent once the control channel opens, in order: hello, then the resume token.
+    /// Messages sent once the control channel opens.
     pub greeting: Vec<Control>,
 }
 

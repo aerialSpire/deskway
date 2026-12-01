@@ -46,15 +46,9 @@ export function offerMessage({ reason, by, same, controller, established, cause,
         title: same ? t('session.takenHereTitle') : t('session.takenTitle', { name: by || t('session.someone') }),
         text: t(view === 'desktop' ? 'session.takenText' : 'session.dataTakenText', { time: time() }),
       };
-    case 'unpaired':
-      if (!headless) return { action: 'pair' };
-      return {
-        action: 'approveDevice',
-        title: t('notAdded.untrustedTitle'),
-        text: t('notAdded.browserApproval'),
-      };
+    case 'sync_pending': return { action: 'retry', title: t('session.notConnected'), text: t('session.syncPending') };
     case 'auth':
-      return { action: headless ? 'devices' : 'addAgain', title: t('session.authTitle'), text: t('session.authText') };
+      return { title: t('session.authTitle'), text: t('session.signInAgain') };
     case 'locked':
     case 'no_user_session': return { action: 'desktop', title: t('session.endedTitle'), text: workspaceNotice(reason, t) };
     case 'user_changed': return { title: t('session.endedTitle'), text: t('detail.workspaceUserChanged') };

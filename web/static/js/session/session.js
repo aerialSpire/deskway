@@ -4,7 +4,8 @@ import { $app, h, spinner } from '../dom.js';
 import { store, randomId } from '../env.js';
 import { t } from '../i18n.js';
 import { socket, iceServers } from '../net.js';
-import { connectAuth, answerSigned, pinnedHostKey, pinHostKey } from '../auth.js';
+import { proveOffer, checkAnswer, currentRoots } from '../controller-login.js';
+import { updateID } from '../host-key.js';
 import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control } from '../proto.js';
 import { dialog } from '../dialogs.js';
 import { Connection, supportsUnified } from './connection.js';
@@ -23,18 +24,6 @@ const AWAY_TEXT = { network: 'session.reconnecting', host: 'session.hostAway', s
 // Like connection and recovery, the launch cover can wait up to 30 s.
 const FIRST_CONTENT_TIMEOUT_MS = 30_000;
 
-// Whether the computer's answer is signed by it, and by the computer this browser met before:
-// 'ok', 'first' (no key kept yet: it is kept now), 'changed' or 'bad'.
-async function verifyAnswer({ hostId, session, offerSdp, answerSdp, auth }) {
-  const ok = await answerSigned({ hostId, session, offerSdp, answerSdp, hk: auth.hk, sig: auth.sig });
-  if (!ok) return 'bad';
-  const pinned = pinnedHostKey(hostId);
-  if (pinned && pinned !== auth.hk) return 'changed';
-  if (pinned) return 'ok';
-  pinHostKey(hostId, auth.hk);
-  return 'first';
-}
-
 export class Session {
   constructor(device, { force = false, view = 'desktop', target, deviceStatus = () => device, full = true, onFirstContent, onEnd = () => {} } = {}) {
     this.device = device;
@@ -42,6 +31,7 @@ export class Session {
     this.onEnd = onEnd;
     this.closed = false;
     this.id = randomId();
+    this.pageHandle = updateID();
     // The computer's capabilities, from its hello on the control channel.
     this.caps = null;
     this.waiting = null;
@@ -96,12 +86,20 @@ export class Session {
       device: this.device,
       force,
       mode: this.mode,
+      page: `${this.readmitting ? '=' : '+'}${this.pageHandle}`,
       deps: {
         socket,
         iceServers,
         Peer: RTCPeerConnection,
-        sign: connectAuth,
-        verify: verifyAnswer,
+        sign: async (details) => {
+          const roots = await currentRoots();
+          if (!roots) throw new Error('nokey');
+          return proveOffer(roots, details);
+        },
+        verify: async (details) => {
+          const roots = await currentRoots();
+          return roots ? checkAnswer(roots, details) : 'bad';
+        },
         chosenDisplay,
         view: () => this.desktop?.view() || { w: 0, h: 0, maxW: 0, maxH: 0, fps: 0 },
         timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
@@ -111,7 +109,6 @@ export class Session {
       .on('channels', (c) => this.useChannels(c))
       .on('track', (e) => this.desktop?.track(e))
       .on('state', (s) => this.onState(s))
-      .on('pinned', () => this.flash(t('session.firstTime')))
       .on('ended', (end) => this.onEnded(end));
     const connection = this.connection;
     void connection.start().catch(() => connection.end('failed'));
@@ -385,7 +382,7 @@ export class Session {
   onEnded(end) {
     if (this.closed) return;
     this.releaseAll();
-    if (end.established && ['failed', 'gone'].includes(end.reason) && this.connection.resumable
+    if (end.established && ['failed', 'gone'].includes(end.reason)
         && (this.workspace?.transfers.unfinished || (this.mode === 'unified' && this.workspace?.hasTerminal)) && !this.readmitting) {
       this.readmitting = true;
       this.connectionStats.stop();
@@ -402,7 +399,7 @@ export class Session {
     this.osk.toggle(false);
     this.connectionStats.stop();
     clearTimeout(this.flashTimer);
-    this.workspace?.destroy(end.reason === 'locked' && this.connection.resumable);
+    this.workspace?.destroy();
     this.desktop?.destroy();
     this.keyboard.destroy();
     document.removeEventListener('visibilitychange', this.onFront);

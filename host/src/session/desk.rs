@@ -111,6 +111,7 @@ pub struct Desk {
     workspace: Option<Data>,
     video: Option<VideoState>,
     capture_generation: u32,
+    local_cursor: bool,
 }
 
 struct VideoState {
@@ -152,6 +153,7 @@ impl Desk {
             workspace: None,
             video: None,
             capture_generation: 0,
+            local_cursor: false,
         }
     }
 
@@ -171,6 +173,11 @@ impl Desk {
         self.capture_unavailable = false;
         self.capture_generation = self.capture_generation.wrapping_add(1);
         self.platform.video_start(self.id.clone(), self.capture_generation, crate::video::Constraints { w, h, max_w, max_h, fps, level: self.level }, self.display.clone());
+        // A browser can request its cursor before it starts unified video. Each new
+        // capture resets the platform cursor mode.
+        if self.local_cursor {
+            self.platform.local_cursor(&self.id, true);
+        }
         self.update_sound(cx);
     }
 
@@ -249,7 +256,12 @@ impl Desk {
                 self.display = Some(id.clone());
                 self.platform.choose_display(&self.id, id);
             }
-            Incoming::Control(Control::LocalCursor { on }) => self.platform.local_cursor(&self.id, on),
+            Incoming::Control(Control::LocalCursor { on }) => {
+                self.local_cursor = on;
+                if self.showing() {
+                    self.platform.local_cursor(&self.id, on);
+                }
+            }
             Incoming::Control(Control::View { w, h, max_w, max_h, fps }) => {
                 cx.log(format_args!("view {w}x{h}, decodes {max_w}x{max_h} at {fps}"));
                 self.view = (w, h, max_w, max_h, fps);

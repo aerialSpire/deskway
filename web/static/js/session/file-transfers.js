@@ -10,7 +10,7 @@ import { Sha256 } from './sha256.js';
 
 const CHUNK = FRAME - HEADER;
 const sizeOk = (size) => Number.isSafeInteger(size) && size >= 0;
-// A new session view can use the same page's resume token. Its new requests still need fresh IDs.
+// A new session view can use the same authenticated page handle. Its new requests still need fresh IDs.
 let lastId = 0;
 
 export class FileTransfers {

@@ -12,14 +12,14 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     storage_help='請檢查安裝路徑的權限與可用空間後重試。'
     architecture='架構'
     arch_help='請使用 amd64 或 arm64 架構的 Debian 或 Ubuntu。'
-    upgrade_help='請修正升級錯誤後重新執行安裝程式。'
+    state_help='無法確認目前的狀態檔案路徑。請依照自架指南手動升級（docs/zh-Hant/self-hosting.md#upgrade-by-hand）。'
+    cutover_help='此版本無法使用目前的狀態檔案。請依照自架指南改用全新狀態目錄（docs/zh-Hant/self-hosting.md#fresh-state-cutover）。'
     install_binary='安裝伺服器程式'
     install_user='準備 deskway 系統帳號與資料資料夾'
     link_once='此連結只能使用一次，一小時內有效。若需要新連結，請執行'
     link_help='請檢查伺服器狀態檔案的權限後重試。'
     install_unit='安裝、啟用並啟動 systemd 服務'
     enable_help='請執行 journalctl -u deskway.service 檢查錯誤，修正後執行 systemctl daemon-reload 與 systemctl enable --now deskway.service。'
-    legacy_help='請先依照自架指南手動安裝支援 upgrade 的發布版本。'
     upgrade='升級已安裝的伺服器'
     restart='重新啟動 Deskway 服務'
     restart_help='請執行 journalctl -u deskway.service 檢查錯誤，修正後執行 systemctl restart deskway.service。'
@@ -42,14 +42,14 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     storage_help='请检查安装路径的权限和可用空间后重试。'
     architecture='架构'
     arch_help='请使用 amd64 或 arm64 架构的 Debian 或 Ubuntu。'
-    upgrade_help='请修正升级错误后重新运行安装程序。'
+    state_help='无法确认当前的状态文件路径。请按自建指南手动升级（docs/zh-Hans/self-hosting.md#upgrade-by-hand）。'
+    cutover_help='此版本无法使用当前的状态文件。请按自建指南改用全新状态目录（docs/zh-Hans/self-hosting.md#fresh-state-cutover）。'
     install_binary='安装服务器程序'
     install_user='准备 deskway 系统账号和数据目录'
     link_once='此链接只能使用一次，一小时内有效。若需要新链接，请运行'
     link_help='请检查服务器状态文件的权限后重试。'
     install_unit='安装、启用并启动 systemd 服务'
     enable_help='请运行 journalctl -u deskway.service 检查错误，修正后运行 systemctl daemon-reload 和 systemctl enable --now deskway.service。'
-    legacy_help='请先按自建指南手动安装支持 upgrade 的发布版本。'
     upgrade='升级已安装的服务器'
     restart='重启 Deskway 服务'
     restart_help='请运行 journalctl -u deskway.service 检查错误，修正后运行 systemctl restart deskway.service。'
@@ -72,14 +72,14 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     storage_help='Check permissions and free space for the installation paths, then retry.'
     architecture='Architecture'
     arch_help='Use Debian or Ubuntu on amd64 or arm64.'
-    upgrade_help='Fix the upgrade error, then rerun the installer.'
+    state_help='Cannot determine the configured state path. Use the manual upgrade instructions (docs/self-hosting.md#upgrade-by-hand).'
+    cutover_help='The selected release cannot use the configured state. Follow the fresh-state cutover (docs/self-hosting.md#fresh-state-cutover).'
     install_binary='Install the server executable'
     install_user='Prepare the deskway system user and data directory'
     link_once='This link works once and expires in one hour. To get a new link, run'
     link_help='Check the server state file permissions, then retry.'
     install_unit='Install, enable and start the systemd service'
     enable_help='Check journalctl -u deskway.service, fix the error, then run systemctl daemon-reload and systemctl enable --now deskway.service.'
-    legacy_help='Use the by-hand route in the self-hosting guide to install a release that supports upgrade.'
     upgrade='Upgrade the installed server'
     restart='Restart the Deskway service'
     restart_help='Check journalctl -u deskway.service, fix the error, then run systemctl restart deskway.service.'
@@ -154,6 +154,7 @@ case "$domain" in ''|-*|*[!a-zA-Z0-9.-]*) die "$usage" ;; esac
 
 binary=/usr/local/bin/deskway-server
 data=/var/lib/deskway
+state_path="$data/state.json"
 unit=/etc/systemd/system/deskway.service
 
 # Match the shipped unit's command, allowing the domain and IP chosen at install time.
@@ -187,7 +188,7 @@ if [ "$remote_mcp" != keep ]; then
 fi
 
 check_mcp() {
-  run "$mcp_check_help" runuser -u "$1" -- "$binary" remote-mcp-check -data "$data/state.json"
+  run "$mcp_check_help" runuser -u "$1" -- "$binary" remote-mcp-check -data "$state_path"
 }
 
 announce_mcp() {
@@ -201,10 +202,66 @@ issue_initial_link() {
   link_origin="https://${link_domain:-$domain}"
   link_user=$(systemctl show --property=User --value deskway.service) || die "$link_help"
   link_user=${link_user:-root}
-  link=$(runuser -u "$link_user" -- "$binary" admin-link -if-needed -data "$data/state.json" -url "$link_origin") || die "$link_help"
+  link=$(runuser -u "$link_user" -- "$binary" admin-link -if-needed -data "$state_path" -url "$link_origin") || die "$link_help"
   if [ -n "$link" ]; then
-    printf '%s\n' "$link" "$link_once:" "sudo runuser -u $link_user -- $binary admin-link -data $data/state.json -url $link_origin"
+    printf '%s\n' "$link" "$link_once:" "sudo runuser -u $link_user -- $binary admin-link -data $state_path -url $link_origin"
   fi
+}
+
+download_release() {
+  command -v curl >/dev/null 2>&1 || die 'sudo apt-get update && sudo apt-get install -y curl ca-certificates'
+
+  arch=$(dpkg --print-architecture) || die "$root_help"
+  printf '%s\n' "$architecture $arch"
+  case "$arch" in amd64|arm64) ;; *) die "$arch_help" ;; esac
+
+  releases=https://github.com/aerialSpire/deskway/releases
+  if [ -n "$version" ]; then
+    tag=$version
+  else
+    # Resolve latest before downloading so both files come from the same release.
+    page=$(curl -q -fsS -o /dev/null -w '%{redirect_url}' "$releases/latest") || die "$release_help"
+    tag=${page#"$releases/tag/"}
+    [ "$tag" != "$page" ] && [ -n "$tag" ] || die "$release_help"
+  fi
+  base="$releases/download/$tag"
+  package="deskway-server-linux-$arch"
+  archive="$package.tar.gz"
+  work=$(mktemp -d) || die "$storage_help"
+  trap 'rm -rf -- "$work"' 0
+  trap 'die "$storage_help"' HUP INT TERM
+  cd "$work" || die "$storage_help"
+
+  printf '%s\n' "$download" "$base/$archive" "$base/SHA256SUMS"
+  run "$release_help" curl -q -fLsS --proto '=https' --proto-redir '=https' -o "$archive" "$base/$archive"
+  run "$release_help" curl -q -fLsS --proto '=https' --proto-redir '=https' -o SHA256SUMS "$base/SHA256SUMS"
+  awk -v asset="$archive" '$2 == asset || $2 == "*" asset' SHA256SUMS |
+    sha256sum --check --strict - || die "$verify_help"
+  run "$verify_help" tar -xzf "$archive" "$package/deskway-server" "$package/deskway.service"
+  candidate="$work/$package/deskway-server"
+}
+
+# Read the loaded command so a drop-in's state path is checked too. Only an unambiguous
+# absolute path is safe to resolve here; other units need the by-hand procedure.
+configured_state() {
+  systemctl show --property=ExecStart --value deskway.service |
+    awk -v binary="$binary" '
+      {
+        sub(/^.*argv\[\]=/, "")
+        sub(/ *; .*$/, "")
+        if ($1 != binary && $1 != "/usr/local/bin/deskway-server") exit 1
+        for (i = 2; i <= NF; i++) {
+          if ($i == "--") break
+          if ($i == "-data" || $i == "--data") data = $(++i)
+          else if ($i ~ /^--?data=/) { data = $i; sub(/^--?data=/, "", data) }
+        }
+        if (data ~ /^\/[a-zA-Z0-9_.\/-]+$/) print data
+      }
+    '
+}
+
+check_state() {
+  "$candidate" upgrade-check -state-only -data "$state_path" || die "$cutover_help"
 }
 
 if [ -f "$unit" ]; then
@@ -219,19 +276,20 @@ if [ -f "$unit" ]; then
     [ "$effective_start" = "$current_start" ] || die "$mcp_edit_help"
     service_user=$(printf '%s\n' "$properties" | sed -n 's/^User=//p')
   fi
-  "$binary" -supports-upgrade >/dev/null 2>&1 || die "$legacy_help"
+  state_path=$(configured_state) || die "$state_help"
+  [ -n "$state_path" ] || die "$state_help"
   printf '%s\n' "$upgrade"
-  set -- upgrade
-  if [ -n "$version" ]; then
-    set -- "$@" -to "$version"
-  fi
-  run "$upgrade_help" "$binary" "$@"
+  download_release
+  check_state
+  # Stage beside the installed binary so the replacement is an atomic rename.
+  next=$(mktemp "$binary.XXXXXX") || die "$storage_help"
+  trap 'rm -rf -- "$work"; rm -f -- "$next"' 0
+  run "$storage_help" install -m 755 "$candidate" "$next"
+  run "$storage_help" mv -f -- "$next" "$binary"
   if [ "$remote_mcp" = --remote-mcp ]; then
     check_mcp "${service_user:-root}"
   fi
   if [ "$remote_mcp" != keep ] && [ "$current_start" != "${current_start% -remote-mcp}$mcp_flag" ]; then
-    work=$(mktemp -d) || die "$storage_help"
-    trap 'rm -rf -- "$work"' 0
     run "$storage_help" cp -p "$unit" "$work/previous.service"
     sed -e "$mcp_edit" "$work/previous.service" > "$work/deskway.service" || die "$storage_help"
     previous_unit="$work/previous.service"
@@ -254,35 +312,7 @@ case "$public_ip" in
   127.*|10.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|192.168.*)
     die "$domain ($public_ip). $dns_help" ;;
 esac
-command -v curl >/dev/null 2>&1 || die 'sudo apt-get update && sudo apt-get install -y curl ca-certificates'
-
-arch=$(dpkg --print-architecture) || die "$root_help"
-printf '%s\n' "$architecture $arch"
-case "$arch" in amd64|arm64) ;; *) die "$arch_help" ;; esac
-
-releases=https://github.com/aerialSpire/deskway/releases
-if [ -n "$version" ]; then
-  tag=$version
-else
-  # Resolve latest before downloading so both files come from the same release.
-  page=$(curl -q -fsS -o /dev/null -w '%{redirect_url}' "$releases/latest") || die "$release_help"
-  tag=${page#"$releases/tag/"}
-  [ "$tag" != "$page" ] && [ -n "$tag" ] || die "$release_help"
-fi
-base="$releases/download/$tag"
-package="deskway-server-linux-$arch"
-archive="$package.tar.gz"
-work=$(mktemp -d) || die "$storage_help"
-trap 'rm -rf -- "$work"' 0
-trap 'die "$storage_help"' HUP INT TERM
-cd "$work" || die "$storage_help"
-
-printf '%s\n' "$download" "$base/$archive" "$base/SHA256SUMS"
-run "$release_help" curl -q -fLsS --proto '=https' --proto-redir '=https' -o "$archive" "$base/$archive"
-run "$release_help" curl -q -fLsS --proto '=https' --proto-redir '=https' -o SHA256SUMS "$base/SHA256SUMS"
-awk -v asset="$archive" '$2 == asset || $2 == "*" asset' SHA256SUMS |
-  sha256sum --check --strict - || die "$verify_help"
-run "$verify_help" tar -xzf "$archive" "$package/deskway-server" "$package/deskway.service"
+download_release
 sed -e "s/@DOMAIN@/$domain/g" -e "s/@IP@/$public_ip/g" -e "$mcp_edit" "$package/deskway.service" > deskway.service ||
   die "$storage_help"
 if [ "$remote_mcp" != keep ]; then
@@ -295,7 +325,8 @@ if ! getent passwd deskway >/dev/null; then
 fi
 run "$storage_help" install -d -m 700 -o deskway -g deskway "$data"
 printf '%s\n' "$install_binary"
-run "$storage_help" install -m 755 "$package/deskway-server" "$binary"
+check_state
+run "$storage_help" install -m 755 "$candidate" "$binary"
 if [ "$remote_mcp" = --remote-mcp ]; then
   check_mcp deskway
   run "$storage_help" install -d -m 755 -o deskway -g deskway "$data/clients"

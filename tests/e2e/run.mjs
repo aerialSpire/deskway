@@ -10,15 +10,14 @@
 // Auth and devices issue admin recovery links using --server-exe and --server-state.
 // To run auth with a member account or without local access to the server, pass a fresh reset
 // link in --setup-link-file. The relay area also uses --setup-link-file.
-// URL must use a host name such as localhost: device keys and passkeys need a secure context.
-// --host-exe and --home let the tests open pairing windows on the test host, as its owner would.
+// URL must use a host name such as localhost: Web Crypto needs a secure context.
 // On macOS, --areas host-restart starts and restarts a host with that separate test profile.
 // --server-exe and --server-state add the check that a server restart keeps the session.
-// --areas previous-protocol uses a fresh account with a previous-version host.
 // --areas vitals saves list and detail screenshots when the computer reports vitals.
 // --areas clipboard-host uses the real clipboard through a local Windows fixture.
 // Run --areas scan-open against fresh public-mode and local-mode test servers, each with its own
-// --url, --server-exe and --server-state. Use a local-mode server with a private IPv4 address.
+// --url, --server-exe and --server-state. Use the HTTPS localhost address for local-mode setup,
+// with the guide and HTTPS listeners also reachable at a private IPv4 address.
 // --areas relay --relay-tls uses only TURN over the HTTPS port. Start the host with
 // DESKWAY_TEST_RELAY=tls and give --url the HTTPS address advertised for TURN.
 // Silently drop the host's UDP and TCP traffic to the server's usual TURN port.
@@ -40,7 +39,7 @@ const AREAS = ['auth', 'session', 'transfer', 'clipboard', 'keyboard', 'input', 
 // Run only when named. clipboard-host uses the real clipboard of the computer running the
 // tests; relay needs a fresh member account and a host started for it; first-use runs its
 // own local server and Windows hosts.
-const OPT_IN = ['clipboard-host', 'relay', 'host-restart', 'first-use', 'previous-protocol', 'windows-workspace', 'vitals', 'scan-open', 'file-stream'];
+const OPT_IN = ['admission', 'clipboard-host', 'relay', 'host-restart', 'first-use', 'windows-workspace', 'vitals', 'scan-open', 'file-stream'];
 const opts = options();
 const modules = Object.fromEntries(await Promise.all([...AREAS, ...OPT_IN].map(async (name) => [name, (await import(`./${name}.test.mjs`)).area])));
 const wanted = new Set();
@@ -51,6 +50,7 @@ const add = (name) => {
   wanted.add(name);
 };
 for (const name of opts.areas || AREAS) add(name);
+if (wanted.has('scan-open')) opts.browserArgs.push('--host-resolver-rules=MAP *.local ~NOTFOUND');
 
 const h = new Harness(opts);
 let code = 1;

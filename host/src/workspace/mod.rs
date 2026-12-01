@@ -99,6 +99,7 @@ pub enum Op {
     ProcList,
     /// End every program in the workspace when remote access is disabled.
     StopAll,
+    ClearAccount,
     FsList { path: String },
     FsStat { path: String },
     /// `length` bytes from `offset`; text when they are UTF-8, else base64.
@@ -289,6 +290,8 @@ pub trait Workspace: Send + Sync {
     fn desktop(&self, op: DesktopOp) -> Answer;
 
     /// The workspace can carry requests out (the Windows worker is connected).
+    fn clear_account(&self) -> Answer { self.call(Op::ClearAccount) }
+
     fn available(&self) -> bool {
         true
     }

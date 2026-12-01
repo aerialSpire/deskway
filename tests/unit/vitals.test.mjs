@@ -48,14 +48,14 @@ test('status shows app version and measured latency, with four signal levels', (
   }
 });
 
-test('offline status keeps the version and version 4 still shows the update hint', () => {
+test('offline status keeps the version and version 5 requires an update', () => {
   const offline = { ...device, online: false, vitals: { ...device.vitals, rtt: 12 } };
   assert.deepEqual(statusLine(offline).children[0].children.map((node) => node.textContent), ['', 'Offline', 'v0.1.3']);
-  const legacy = { online: true, version: 4 };
+  const legacy = { online: true, version: 5 };
   const [row, update] = statusLine(legacy).children;
   assert.equal(row.textContent, 'Online');
   assert.equal(update.className, 'computer-update');
-  assert.equal(update.textContent, 'Update available');
+  assert.equal(update.textContent, 'This computer needs an update');
   assert.equal(statusLine(device).children[0].children.some((node) => node.className === 'lat'), false);
 });
 

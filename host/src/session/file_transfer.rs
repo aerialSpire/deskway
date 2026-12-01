@@ -89,6 +89,15 @@ impl Registry {
             page.lock().unwrap().record = None;
         }
     }
+
+    pub(crate) fn forget_session(&self, session: &str) {
+        if let Some(page) = &self.0 {
+            let mut page = page.lock().unwrap();
+            if page.session == session {
+                page.record = None;
+            }
+        }
+    }
 }
 
 impl Drop for Registry {

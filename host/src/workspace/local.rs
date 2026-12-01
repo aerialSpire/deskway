@@ -9,6 +9,16 @@ pub struct Local {
 }
 
 impl Local {
+    #[cfg(target_os = "macos")]
+    pub fn reopen_account(&self) {
+        self.procs.reopen_account();
+    }
+
+    #[cfg(windows)]
+    pub fn user_worker() -> Local {
+        Local { procs: procs::Table::user_worker() }
+    }
+
     /// One whose programs are numbered from `first` (the admin worker's, `procs::ADMIN_FIRST`).
     #[cfg(windows)]
     pub fn numbered_from(first: u64) -> Local {
@@ -26,6 +36,7 @@ impl Workspace for Local {
             Op::ProcKill { id } => self.procs.kill(id),
             Op::ProcList => Ok(self.procs.list()),
             Op::StopAll => self.procs.stop_all(),
+            Op::ClearAccount => self.procs.clear_account(),
             Op::FsList { path } => files::list(&path),
             Op::FsStat { path } => files::stat(&path),
             Op::FsRead { path, offset, length } => files::read(&path, offset, length),

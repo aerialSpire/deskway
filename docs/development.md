@@ -6,7 +6,7 @@ Read [Architecture](architecture.md) before changing code. See the [contribution
 
 | Path | What it is |
 |---|---|
-| `cmd/deskway-server`, `internal/` | Go server for accounts, device approval, WebSocket signaling and the TURN relay. It also serves the web client |
+| `cmd/deskway-server`, `internal/` | Go server for accounts, computer enrollment, WebSocket signaling and the TURN relay. It also serves the web client |
 | `web/static` | Web client (plain JavaScript), embedded into the server at build time |
 | `host/` | Deskway Host (Rust) for Windows, macOS and Linux |
 | `cli/` | `deskway`, the command-line program that connects AI clients over MCP (Rust) |

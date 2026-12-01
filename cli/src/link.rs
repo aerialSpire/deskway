@@ -88,7 +88,7 @@ pub fn refusal(reason: Option<Reason>, computer: &str) -> (&'static str, String,
     match reason {
         Some(Reason::AiOff) => ("ai_off", format!("AI control is not allowed on {computer} now: never turned on, turned off, or stopped there"), "A person turns on Allow AI control for it in My devices."),
         Some(Reason::Busy) => ("busy", format!("another AI client is using {computer}"), "Wait, or ask the person to stop the other AI client."),
-        Some(Reason::Unpaired) => ("unpaired", format!("{computer} does not know this AI client"), "A browser of the account approves this AI client again (deskway login)."),
+        Some(Reason::SyncPending) => ("sync_pending", format!("{computer} is syncing its access settings"), "Try connecting again in a moment."),
         Some(Reason::Auth) => ("auth", format!("{computer} did not accept this AI client's signature"), "Sign in again: deskway login."),
         Some(Reason::Offline) | Some(Reason::Gone) => ("offline", format!("{computer} is offline"), "Try again once it is online."),
         Some(Reason::Idle) => ("idle", format!("the seat on {computer} was given up after 10 minutes without a tool call. Programs started there keep running"), "Call any tool to connect again. Use proc_list to find programs and proc_read for their output and exit code."),
@@ -406,6 +406,10 @@ pub fn run(p: Params, rx: Receiver<LinkEvent>, tx: Sender<LinkEvent>) {
 struct Challenge {
     nonce: String,
     ice: Option<Value>,
+    account: String,
+    login: String,
+    grant: String,
+    epoch: u64,
 }
 
 /// Waits for the host's nonce, collecting session ICE the server sends before it.
@@ -421,7 +425,17 @@ fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Re
                 }
             }
             Ok(LinkEvent::Signal(m)) if m["type"] == "nonce" => {
-                return Ok(Ok(Challenge { nonce: m["nonce"].as_str().unwrap_or_default().to_string(), ice }));
+                let string = |v: &Value| v.as_str().unwrap_or_default().to_string();
+                let challenge = Challenge {
+                    nonce: string(&m["nonce"]), ice, account: string(&m["user"]),
+                    login: string(&m["login_id"]), grant: string(&m["auth"]["id"]),
+                    epoch: m["auth"]["epoch"].as_u64().unwrap_or_default(),
+                };
+                if challenge.account.is_empty() || challenge.login.is_empty() || challenge.epoch == 0 ||
+                    wire::host_key::decode::<16>(&challenge.grant).is_none() || m["auth"]["ai_id"] != p.key.cred {
+                    return Ok(Err(Reason::Auth));
+                }
+                return Ok(Ok(challenge));
             }
             Ok(LinkEvent::Signal(m)) if m["type"] == "bye" => return Ok(Err(serde_json::from_value(m["reason"].clone()).unwrap_or(Reason::Failed))),
             Ok(LinkEvent::Leave) => return Ok(Err(Reason::Left)),
@@ -434,7 +448,7 @@ fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Re
 
 fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<Option<Reason>> {
     let mut early = Vec::new();
-    let Challenge { nonce, ice } = match nonce(&p, rx, &mut early)? {
+    let Challenge { nonce, ice, account, login, grant, epoch } = match nonce(&p, rx, &mut early)? {
         Ok(n) => n,
         Err(Reason::Left) => return Ok(None),
         Err(r) => return Ok(Some(r)),
@@ -449,8 +463,12 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
     let ai = api.add_channel("ai".into());
     let (offer, pending) = api.apply().context("an offer")?;
     let sdp = offer.to_sdp_string();
-    let challenge = wire::crypto::sha256(wire::challenge::connect_v3(&p.computer, &p.session, &nonce, false, &sdp).as_bytes());
-    let auth = json!({ "k": "dk", "nonce": nonce, "cred": p.key.cred, "sig": p.key.sign(&challenge) });
+    let context = wire::host_key::OfferContext {
+        account: &account, host: &p.computer, epoch, login: &login, session: &p.session,
+        nonce: &nonce, takeover: false, page: "", mode: "data", ai: &p.key.cred, grant: &grant,
+    };
+    let auth = json!({ "k": "ai-v3", "nonce": nonce, "key_epoch": epoch, "ai_id": p.key.cred,
+        "grant": grant, "sig": p.key.sign(&context.offer(&sdp)) });
     send(&p.out, json!({ "type": "offer", "session": p.session, "device": p.computer, "epoch": 0, "sdp": sdp, "auth": auth }));
     let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh, started: Instant::now() };
     for e in early {
@@ -581,7 +599,7 @@ mod tests {
         for (r, want) in [
             (Some(Reason::AiOff), "ai_off"),
             (Some(Reason::Busy), "busy"),
-            (Some(Reason::Unpaired), "unpaired"),
+            (Some(Reason::SyncPending), "sync_pending"),
             (Some(Reason::Offline), "offline"),
             (Some(Reason::Idle), "idle"),
             (Some(Reason::Failed), "failed"),

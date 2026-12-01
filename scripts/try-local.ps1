@@ -103,6 +103,6 @@ if ($Lan) {
         ForEach-Object { Write-Output "On your network: http://$($_.IPAddress):$Port" }
 }
 if ($needsEnrollment) {
-    Write-Output 'Approve this computer when the browser asks.'
+    Write-Output 'Sign in with the account password to see this computer.'
 }
 Write-Output "Stop with: .\scripts\try-local.ps1 -Stop"

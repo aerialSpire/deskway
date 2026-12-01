@@ -19,6 +19,7 @@ export const statusOf = (d) => {
 };
 
 const presenceOf = (d) => {
+  if (d.key_status === 'sign_in_again') return { text: t('session.signInAgain'), dot: 'warn' };
   if (!d.online) return { text: d.last_seen ? t('status.offlineSince', { ago: agoText(d.last_seen) }) : t('status.offline'), dot: '' };
   // An AI client works beside whoever holds the computer: said too, never someone to take over from.
   const ai = aiUsing(d);

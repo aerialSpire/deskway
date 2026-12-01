@@ -17,10 +17,9 @@ func TestAdminLinkIfNeeded(t *testing.T) {
 		state    string
 		wantLink bool
 	}{
-		{"admin has a password", `{"users":{"operator":{"name":"me","admin":true,"hash":"password-hash"}}}`, false},
-		{"admin has no password", `{"users":{"operator":{"name":"me","admin":true}}}`, true},
-		{"old admin with an unused initial password", `{"users":{"operator":{"name":"me","admin":true,"hash":"initial-hash","must_change":true}}}`, true},
-		{"admin absent", `{"users":{"member":{"name":"friend","hash":"password-hash"}}}`, true},
+		{"admin has a password", `{"format":2,"devices":{},"browsers":{},"users":{"operator":{"name":"me","admin":true,"hash":"password-hash","salt":"test-salt","epoch":1}}}`, false},
+		{"admin has no password", `{"format":2,"devices":{},"browsers":{},"users":{"operator":{"name":"me","admin":true}}}`, true},
+		{"admin absent", `{"format":2,"devices":{},"browsers":{},"users":{"member":{"name":"friend","hash":"password-hash","salt":"test-salt","epoch":1}}}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "state.json")

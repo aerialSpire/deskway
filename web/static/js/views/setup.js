@@ -1,36 +1,36 @@
 import { h, loading } from '../dom.js';
-import { deviceLabel, ensurePasskey, storedPasskey } from '../auth.js';
+import { passwordCharacters, passwordKeys, validPassword } from '../host-key.js';
+import { LoginKeySaveError, saveLogin, serverIdentity, withLoginLock } from '../controller-login.js';
 import { hexOf, sha256 } from '../auth-messages.js';
 import { t } from '../i18n.js';
 import { api } from '../net.js';
 import { state, setView } from '../state.js';
 import { redrawSinglePage, translatedError } from './common.js';
 
-async function prepareDevice() {
-  const key = await ensurePasskey();
-  if (storedPasskey()?.cred === key.cred) return { ...key, name: key.name || deviceLabel() };
-}
-
-export function captureSetupLink(prepare = prepareDevice) {
+export function captureSetupLink(derive = passwordKeys, save = saveLogin) {
   if (location.pathname !== '/setup') return null;
   let code = new URLSearchParams(location.hash.slice(1)).get('c');
   history.replaceState(history.state, '', location.pathname + location.search);
   let submitting = false;
+  let setup;
   return {
     async details() {
       if (!code) return new Response(null, { status: 410 });
       const digest = hexOf(await sha256(code));
-      return api('GET', '/api/setup?c=' + digest);
+      const response = await api('GET', '/api/setup?c=' + digest);
+      if (response.ok) setup = await response.clone().json();
+      return response;
     },
-    async redeem(fields) {
-      if (!code || submitting) return;
+    async redeem(password, fields) {
+      if (!code || !setup || submitting) return;
       submitting = true;
       try {
-        const device = await prepare().catch(() => null);
-        if (!device) return new Response(null, { status: 422 });
-        const res = await api('POST', '/api/setup', { code, ...fields, device });
-        if (res.ok || res.status === 410) code = null;
-        return res;
+        const keys = await derive(password, setup.salt, serverIdentity(setup));
+        return await withLoginLock(async () => {
+          const res = await api('POST', '/api/setup', { code, ...fields, login: keys.login });
+          if (res.ok || res.status === 410) code = null;
+          return save(res, keys);
+        });
       } finally {
         submitting = false;
       }
@@ -38,7 +38,7 @@ export function captureSetupLink(prepare = prepareDevice) {
   };
 }
 
-export async function showSetup(link, signedIn) {
+export async function showSetup(link, signedIn, showLogin) {
   setView('setup');
   let title = 'setup.title';
   let drawBody = () => loading(t('common.loading'));
@@ -50,7 +50,6 @@ export async function showSetup(link, signedIn) {
   const back = () => h('a', { class: 'btn text', href: '/' }, t('wait.back'));
   const statusKey = (status) => {
     if (status === 410) return 'setup.invalid';
-    if (status === 422) return 'pair.nokey';
     if (status === 429) return 'err.tooMany';
     return 'err.notSaved';
   };
@@ -70,26 +69,14 @@ export async function showSetup(link, signedIn) {
     return failure('err.noServer');
   }
 
-  const redeem = async (fields) => {
-    const res = await link.redeem(fields);
+  const redeem = async (password, fields) => {
+    const res = await link.redeem(password, fields);
     if (res.ok) {
       history.replaceState(history.state, '', '/');
-      await signedIn();
+      await signedIn(res.binding);
     }
     return res;
   };
-  if (details.kind === 'login') {
-    title = 'setup.loginTitle';
-    redraw();
-    try {
-      const res = await redeem({});
-      if (!res.ok) failure(statusKey(res.status));
-    } catch {
-      failure('err.noServer');
-    }
-    return;
-  }
-
   title = details.kind === 'reset' ? 'setup.resetTitle' : 'setup.title';
   // Keep the controls across redraws so their values and the submit button's state survive.
   const name = details.name
@@ -106,20 +93,24 @@ export async function showSetup(link, signedIn) {
     if (submit.disabled) return;
     say('');
     if (!details.name && !/^[A-Za-z0-9._-]{2,32}$/.test(name.value.trim())) return say('signin.rule');
-    if (pass.value.length < 8) return say('pw.tooShort');
-    if (new TextEncoder().encode(pass.value).length > 72) return say('pw.tooLong');
-    if (pass.value !== again.value) return say('pw.mismatch');
+    if (!passwordCharacters(pass.value) || !passwordCharacters(again.value)) return say('pw.characters');
+    if (!validPassword(pass.value)) return say('pw.rule');
+    if (pass.value.normalize('NFC') !== again.value.normalize('NFC')) return say('pw.mismatch');
     submit.disabled = true;
     try {
-      const res = await redeem({
-        password: pass.value,
+      const res = await redeem(pass.value, {
         name: details.name ? undefined : name.value.trim(),
         display: display.value.trim(),
       });
       if (res.ok) return;
       if (res.status === 410) return failure('setup.invalid');
       say(res.status === 409 ? 'signin.taken' : statusKey(res.status));
-    } catch {
+    } catch (e) {
+      if (e instanceof LoginKeySaveError) {
+        history.replaceState(history.state, '', '/');
+        showLogin(details.kind === 'reset' ? 'setup.resetSaved' : 'setup.accountSaved');
+        return;
+      }
       say('err.noServer');
     }
     submit.disabled = false;

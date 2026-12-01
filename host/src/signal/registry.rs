@@ -166,14 +166,6 @@ impl<T> Registry<T> {
         self.current.as_ref().map(Current::holder)
     }
 
-    /// The device (credential id) in control, if a session is established with one.
-    pub fn controlling_device(&self) -> Option<&str> {
-        match &self.current {
-            Some(Current { entry: c, established: true }) => Some(c.controller.as_str()),
-            _ => None,
-        }
-    }
-
     /// The controller's device name, if a session is established (the panel and indicator).
     pub fn controller(&self) -> Option<String> {
         match &self.current {
@@ -278,7 +270,6 @@ mod tests {
         assert!(!r.established("s1"), "reported once");
         assert!(r.holder().unwrap().established);
         assert_eq!(r.controller(), Some("A-name".into()));
-        assert_eq!(r.controlling_device(), Some("A"));
     }
 
     #[test]

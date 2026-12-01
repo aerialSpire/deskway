@@ -24,6 +24,7 @@ const (
 type mcpAuthorization struct {
 	Client, Name, ClientHost, Callback, Redirect, State, Challenge string
 	Address, Browser                                               string
+	Epoch                                                          uint64
 	Loopback, Refresh                                              bool
 	Expires                                                        time.Time
 	Prepared                                                       mcpPrepared
@@ -211,14 +212,18 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 	m := s.mcp
 	user, browser := s.sessionOf(r)
 	trusted := s.store.mcpCanApprove(user, browser)
+	epoch := s.store.accountBinding(user, browser).Epoch
 	if r.Method == http.MethodGet {
 		q := r.URL.Query()
-		m.showApproval(w, q.Get("request"), user, browser, trusted, q.Get("bind") != "0")
+		m.showApproval(w, q.Get("request"), user, browser, epoch, trusted, q.Get("bind") != "0")
 		return
 	}
 	var body struct {
 		Request, Action string
-		Proof           *proto.Proof
+		Grant           struct {
+			Approval proto.AIApproval `json:"approval"`
+			grantChanges
+		}
 	}
 	deadline := http.NewResponseController(w)
 	_ = deadline.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -236,7 +241,7 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 		status, code = http.StatusForbidden, "invalid_origin"
 	case err != nil:
 		status, code = http.StatusBadRequest, "invalid_request"
-	case a == nil || !now.Before(a.Expires) || a.Browser != browser:
+	case a == nil || !now.Before(a.Expires) || a.Browser != browser || a.Epoch != epoch:
 		status, code = http.StatusNotFound, "restart_required"
 	case a.busy:
 		status, code = http.StatusConflict, "busy"
@@ -291,7 +296,8 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"redirect": m.callback(a, "error", "access_denied")})
 	case "prepare":
 		if a.Prepared.Profile == "" {
-			d, err := s.store.mcpExisting(user, a.Client, m.resource)
+			d, retired, err := s.store.mcpExisting(user, a.Client, m.resource)
+			s.retireMCPProfiles(retired)
 			if err == nil && d.Profile == "" {
 				name := []rune(a.Name)
 				d, err = m.prepare(r.Context(), randomHex(12), s.store.Name(user), string(name[:min(60, len(name))]))
@@ -311,7 +317,7 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 			fail(errMCPEndorse)
 			return
 		}
-		if err := s.store.mcpEndorse(user, browser, m.resource, a, d, body.Proof, time.Now()); err != nil {
+		if err := s.store.mcpAuthorizeKeys(user, browser, m.resource, a, d, body.Grant.Approval, body.Grant.grantChanges); err != nil {
 			fail(err)
 			return
 		}
@@ -322,7 +328,7 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		now := time.Now()
-		code, pendingUntil, err := s.store.mcpIssueCode(d.Profile, user, browser, a, body.Proof.TS, now)
+		code, pendingUntil, err := s.store.mcpIssueCode(d.Profile, user, browser, a, max(now.Unix(), d.Endorsed+1), now)
 		if err != nil {
 			fail(err)
 			return
@@ -339,7 +345,7 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (m *remoteMCP) showApproval(w http.ResponseWriter, request, user, browser string, trusted, bind bool) {
+func (m *remoteMCP) showApproval(w http.ResponseWriter, request, user, browser string, epoch uint64, trusted, bind bool) {
 	m.mu.Lock()
 	a := m.requests[request]
 	now := time.Now()
@@ -348,13 +354,13 @@ func (m *remoteMCP) showApproval(w http.ResponseWriter, request, user, browser s
 		mcpError(w, http.StatusNotFound, "request_expired")
 		return
 	}
-	if a.Browser != "" && a.Browser != browser {
+	if a.Browser != "" && (a.Browser != browser || a.Epoch != epoch) {
 		m.mu.Unlock()
 		mcpError(w, http.StatusNotFound, "other_browser")
 		return
 	}
 	if trusted && bind && a.Browser == "" {
-		a.Browser = browser
+		a.Browser, a.Epoch = browser, epoch
 	}
 	if !a.busy {
 		m.approvalProgress(user, a, "waiting_approval", "", "", now)
@@ -487,7 +493,7 @@ func (s *Server) tokenMCP(w http.ResponseWriter, r *http.Request) {
 			s.mcp.tokenProgress(mcpTokenProfile(x.Token), r.UserAgent(), false, now)
 		}
 		if user != "" {
-			s.sendDeviceLog(user)
+			s.pushKeyState(user)
 		}
 		w.Header().Set("Pragma", "no-cache")
 		writeJSON(w, result)

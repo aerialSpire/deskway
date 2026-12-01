@@ -180,21 +180,7 @@ export class Page {
   }
 
   // A platform authenticator that always passes user verification, like Touch ID that says yes.
-  async addAuthenticator() {
-    await this.send('WebAuthn.enable', { enableUI: false });
-    const r = await this.send('WebAuthn.addVirtualAuthenticator', { options: {
-      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
-      isUserVerified: true, automaticPresenceSimulation: true,
-    } });
-    this.authId = r.result.authenticatorId;
-  }
 
-  async passkeys() { return (await this.send('WebAuthn.getCredentials', { authenticatorId: this.authId })).result.credentials; }
-
-  // As if the passkey had synced to another device.
-  async copyPasskeysTo(to) {
-    for (const credential of await this.passkeys()) await to.send('WebAuthn.addCredential', { authenticatorId: to.authId, credential });
-  }
 }
 
 // Pages start in a known language (English unless asked) with the test API on, both
@@ -285,7 +271,6 @@ export async function swipe(p, at, step, steps) {
 
 // `deskway-host pair` prints cli.pair_code, in any language; the code follows its fixed start.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const PAIR_CODE = new RegExp(`(?:${LANGS.map((l) => escapeRe(HOST_TEXTS[l]['cli.pair_code'].split('{code}')[0])).join('|')})(\\S+)`);
 
 // ---- signing in ----
 
@@ -579,8 +564,6 @@ export class Harness {
     if (this.b) return this.b;
     const b = await this.newPage();
     this.b = b;
-    await b.addAuthenticator();
-    await this.a.copyPasskeysTo(b);
     await b.until(`!!document.querySelector('.card')`, 'second browser device card');
     return b;
   }
@@ -625,15 +608,6 @@ export class Harness {
 
   computer(p = this.a) {
     return p.v(`d.devices().find((x) => x.id === ${lit(this.hostId)})`);
-  }
-
-  // The pairing code an owner would read off the host's screen, in whichever language the host
-  // speaks (its own setting, else the system's).
-  pairCode() {
-    const r = spawnSync(this.opts.hostExe, ['pair'], { env: { ...process.env, DESKWAY_HOME: this.opts.hostHome }, encoding: 'utf8', windowsHide: true });
-    const m = PAIR_CODE.exec(r.stdout || '');
-    if (!m) throw new Error(`no pairing code from the host: ${r.stdout} ${r.stderr}`);
-    return m[1];
   }
 
   // The test host's panel pipe (dev mode names it after its config folder), used here the way

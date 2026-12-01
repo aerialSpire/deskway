@@ -1,6 +1,7 @@
 import { h } from '../dom.js';
 import { dialog, shownError } from '../dialogs.js';
 import { randomId } from '../env.js';
+import { updateID } from '../host-key.js';
 import { fmtSize, t } from '../i18n.js';
 import { CAPS, Control, PROTOCOL_VERSION } from '../proto.js';
 import { state } from '../state.js';
@@ -40,7 +41,7 @@ function computerPicker(source, signal) {
 
 export function openDestination(source, device, transfersReady, ended) {
   const connection = new Connection({
-    id: randomId(), device, mode: 'data', allowResume: false, deps: source.deps,
+    id: randomId(), device, mode: 'data', page: `+${updateID()}`, deps: source.deps,
   });
   let manager;
   const uploads = new FileTransfers(null, () => connection.state === 'active', () => {

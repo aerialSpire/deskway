@@ -4,11 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
-use hmac::{Hmac, Mac};
 use serde_json::Value;
-use sha2::Sha256;
 
 const MESSAGES: &str = include_str!("../../../proto/messages.json");
 const VECTORS: &str = include_str!("../../../proto/vectors.json");
@@ -29,13 +25,6 @@ pub fn vector<'a>(all: &'a Value, format: &str) -> &'a Value {
 /// One of a vector's string inputs.
 pub fn input<'a>(v: &'a Value, k: &str) -> &'a str {
     v["inputs"][k].as_str().unwrap_or_else(|| panic!("input {k}"))
-}
-
-/// HMAC-SHA256 of `s`, base64, as the vectors write MACs.
-pub fn mac_b64(key: &[u8], s: &str) -> String {
-    let mut m = Hmac::<Sha256>::new_from_slice(key).unwrap();
-    m.update(s.as_bytes());
-    STANDARD.encode(m.finalize().into_bytes())
 }
 
 /// The messages of a channel the definition marks current, by name and fields. Channels whose

@@ -116,7 +116,7 @@ fn ended(e: &anyhow::Error) -> bool {
 
 fn connect(a: &Account) -> Result<WebSocket<MaybeTlsStream<TcpStream>>> {
     let server = a.connection()?;
-    let mut ws = server.websocket("/ws/client", |req| {
+    let mut ws = server.websocket(&format!("/ws/client?v={}", wire::PROTOCOL_VERSION), |req| {
         req.headers_mut().insert("Cookie", a.cookies().parse().context("cookie header")?);
         // The server takes the socket only from its own origin.
         req.headers_mut().insert("Origin", server.url("").parse().context("origin header")?);

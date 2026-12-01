@@ -69,7 +69,7 @@ func TestTheAdminCreatesAndListsMembers(t *testing.T) {
 	f.create(admin, "li")
 	f.s.store.putDevice("pc9", &DeviceRecord{Owner: made.ID, Name: "Wang's PC", TokenHash: hashToken("t9")})
 	c := f.browser()
-	want(t, "wang sets up their account", f.status(c, "POST", "/api/setup", setupRequest{Code: setupCode(made.Link), Password: testPassword, Device: &setupTestKey}), http.StatusNoContent)
+	want(t, "wang sets up their account", f.status(c, "POST", "/api/setup", keySetupRequest{Code: setupCode(made.Link), Login: testLogin}), http.StatusOK)
 
 	var list []Member
 	f.decode(f.do(admin, "GET", "/api/members", nil), &list)
@@ -110,7 +110,7 @@ func TestRemovingAMemberTakesEverythingOfIt(t *testing.T) {
 	if _, approved := f.s.store.DeviceOwner("pc2"); approved || f.s.store.DeviceTokenOK("pc2", "tok-pc2") {
 		t.Fatal("its computer is still there")
 	}
-	want(t, "its link is revoked", f.status(f.browser(), "POST", "/api/setup", setupRequest{Code: setupCode(link), Password: testPassword}), http.StatusGone)
+	want(t, "its link is revoked", f.status(f.browser(), "POST", "/api/setup", keySetupRequest{Code: setupCode(link), Login: testLogin}), http.StatusGone)
 	want(t, "it cannot sign in", f.status(f.browser(), "POST", "/api/login", map[string]string{"user": "friend", "password": testPassword}), http.StatusUnauthorized)
 	if _, approved := f.s.store.DeviceOwner("pc1"); !approved {
 		t.Fatal("the admin's computer went too")

@@ -56,8 +56,8 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 
 - **Remote control for AI.** Connect an AI client through MCP. People and AI can use the same computer at the same time.
 - **Remote work.** Open a desktop, terminal or files in a browser on a phone, tablet or computer.
-- **Cross-platform hosts.** Windows and macOS offer full desktop control. Linux offers terminal, files and AI tools. Approved devices can connect to online hosts unattended.
-- **Self-hosting and access control.** Accounts, the web app and the relay run on a self-hosted server. Devices require approval, AI access is granted per computer, and AI activity is logged.
+- **Cross-platform hosts.** Windows and macOS offer full desktop control. Linux offers terminal, files and AI tools. Signed-in browsers can connect to online hosts when remote access is enabled.
+- **Self-hosting and access control.** Accounts, the web app and the relay run on a self-hosted server. Computers and browsers sign in with the account password. AI access is granted per computer and AI activity is logged.
 
 ## Quick start
 
@@ -69,7 +69,7 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 
    For access on the local network, choose **Run local service** in Deskway Host on Windows or macOS. [Local mode](docs/self-hosting.md#local-mode)
 
-2. **Install Deskway Host** on each computer to be used. Download the package from [Releases](https://github.com/aerialSpire/deskway/releases) and approve the computer after signing it in. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
+2. **Install Deskway Host** on each computer to be used. Download the package from [Releases](https://github.com/aerialSpire/deskway/releases) and sign in on the computer. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
 
    If someone provides an account and asks for Deskway to be installed, especially to get a refund or unfreeze an account, do not install it. It is likely a scam. [How to report](SECURITY.md#reporting-abuse)
 3. **Connect.** Open the server address in a browser and sign in, or connect an AI client through MCP. [Browser access](docs/overview.md#remote-control) · [Local AI client](docs/ai-clients.md#connect-an-ai-client-with-a-local-install) · [Remote AI app](docs/ai-clients.md#connect-a-remote-application)
@@ -80,13 +80,13 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 |---|---|
 | [Overview](docs/overview.md) | Components, features and supported platforms. |
 | [Self-hosting](docs/self-hosting.md) | Public and local setup, Docker, relay nodes and upgrades. |
-| [Host on Windows](docs/install-host-windows.md) | Install the system service and approve the computer. |
+| [Host on Windows](docs/install-host-windows.md) | Install the system service and sign in on the computer. |
 | [Host on macOS](docs/install-host-macos.md) | Install the app and grant macOS permissions. |
 | [Host on Linux](docs/install-host-linux.md) | Enroll a headless host and run it with systemd. |
 | [AI clients](docs/ai-clients.md) | Connect a local MCP client or a remote application. |
-| [Accounts](docs/accounts.md) | Invite members, approve browsers and recover access. |
+| [Accounts](docs/accounts.md) | Invite members, manage sign-ins and recover access. |
 | [Host resource use](docs/host-resources.md) | Measured memory and CPU use on Windows, macOS and Linux. |
-| [Security](docs/security.md) | Device keys, session encryption and trust boundaries. |
+| [Security](docs/security.md) | Computer keys, session encryption and access controls. |
 | [Comparison](docs/comparison.md) | Deskway, RustDesk and Chrome Remote Desktop. |
 
 [Documentation index](docs/README.md)

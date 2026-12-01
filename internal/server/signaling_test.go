@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -119,7 +121,7 @@ func (p *peer) closed() {
 func (p *peer) close() { p.ws.Close(websocket.StatusNormalClosure, "") }
 
 func (f *fixture) browserSocket(url string, c *http.Client) *peer {
-	return f.dialPeer(url+"/ws/client", &websocket.DialOptions{HTTPClient: c})
+	return f.dialPeer(url+"/ws/client?v="+strconv.Itoa(proto.Version), &websocket.DialOptions{HTTPClient: c})
 }
 
 func TestApprovalMessagesGoOnlyToBrowserSockets(t *testing.T) {
@@ -127,7 +129,7 @@ func TestApprovalMessagesGoOnlyToBrowserSockets(t *testing.T) {
 	browser := f.signedIn("me")
 	ai := f.aiSignedIn(browser, newAIDevice(t))
 	waiting := f.browser()
-	want(t, "first request", f.login(waiting).StatusCode, http.StatusAccepted)
+	want(t, "first request", f.do(waiting, "POST", "/api/login/ai", map[string]string{"user": "me"}).StatusCode, http.StatusAccepted)
 	b := f.browserSocket(f.srv.URL, browser)
 	a := f.browserSocket(f.srv.URL, ai)
 	a.next(proto.TypeHello)
@@ -136,7 +138,7 @@ func TestApprovalMessagesGoOnlyToBrowserSockets(t *testing.T) {
 	}
 	a.none(proto.TypeApprovals, "")
 
-	want(t, "second request", f.login(f.browser()).StatusCode, http.StatusAccepted)
+	want(t, "second request", f.do(f.browser(), "POST", "/api/login/ai", map[string]string{"user": "me"}).StatusCode, http.StatusAccepted)
 	if got := b.next(proto.TypeApprovals).Approvals; len(got) != 2 {
 		t.Fatalf("broadcast approvals: %+v", got)
 	}
@@ -144,12 +146,38 @@ func TestApprovalMessagesGoOnlyToBrowserSockets(t *testing.T) {
 }
 
 func (f *fixture) hostSocket(url, id string) *peer {
-	h := f.dialPeer(url+"/ws/host?id="+id, &websocket.DialOptions{
+	h := f.dialPeer(url+"/ws/host?id="+id+"&v="+strconv.Itoa(proto.Version), &websocket.DialOptions{
 		HTTPClient: f.srv.Client(),
 		HTTPHeader: http.Header{"Authorization": {"Bearer tok-" + id}},
 	})
 	h.next(proto.TypeHello)
 	return h
+}
+
+func TestHostReconnectStartsWithCurrentCloseOnlyAuthority(t *testing.T) {
+	f := signalingFixture(t)
+	account := f.id("me")
+	f.s.store.putDevice("pc1", &DeviceRecord{Owner: account, Name: "PC", TokenHash: hashToken("tok-pc1"), KeyStatus: hostReady})
+	b := f.signedIn("me")
+	login := mcpJSON[loginBinding](t, f.do(b, "GET", "/api/me", nil), http.StatusOK).Login
+	old := f.hostSocket(f.srv.URL, "pc1")
+	old.close()
+	before, ok := f.s.store.syncHost("pc1", "tok-pc1")
+	if !ok || !slices.Contains(before.Logins, login) {
+		t.Fatal("pre-connect snapshot did not contain the login", before)
+	}
+	want(t, "revoke login while offline", f.status(b, "DELETE", "/api/browsers/"+login, nil), 204)
+	next := f.dialPeer(f.srv.URL+"/ws/host?id=pc1&v="+strconv.Itoa(proto.Version), &websocket.DialOptions{
+		HTTPClient: f.srv.Client(), HTTPHeader: http.Header{"Authorization": {"Bearer tok-pc1"}},
+	})
+	select {
+	case first := <-next.raw:
+		if first["type"] != proto.TypeHostAuthority || first["status"] != hostReady || first["logins"] != nil || first["queue"] != nil {
+			t.Fatalf("first message on reconnect: %#v", first)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("host did not receive current authority on reconnect")
+	}
 }
 
 // signalingFixture: account "me" owns computer "pc1".
@@ -199,11 +227,11 @@ func TestHellosCarryVersionAndHostCaps(t *testing.T) {
 		t.Fatalf("first message: %v", m)
 	}
 	h := f.hostSocket(f.srv.URL, "pc1")
-	older := proto.MinVersion - 1
-	h.send(proto.Msg{Type: proto.TypeHello, Version: older, Caps: []string{"input", "files"}, Tools: []string{"run", "", strings.Repeat("x", 65), "screenshot"}})
+	current := proto.Version
+	h.send(proto.Msg{Type: proto.TypeHello, Version: current, Caps: []string{"input", "files"}, Tools: []string{"run", "", strings.Repeat("x", 65), "screenshot"}})
 	for {
 		d := b.next(proto.TypeDevices)
-		if len(d.Devices) == 1 && d.Devices[0].Online && d.Devices[0].Version == older && len(d.Devices[0].Caps) == 2 {
+		if len(d.Devices) == 1 && d.Devices[0].Online && d.Devices[0].Version == current && len(d.Devices[0].Caps) == 2 {
 			if got := d.Devices[0].Tools; len(got) != 2 || got[0] != "run" || got[1] != "screenshot" {
 				t.Fatalf("tools: %v (empty and too long names are dropped)", got)
 			}
@@ -214,7 +242,7 @@ func TestHellosCarryVersionAndHostCaps(t *testing.T) {
 	for {
 		m := b.next(proto.TypeDevices)
 		if d := m.Devices[0]; !d.Online {
-			if d.Version != older || len(d.Tools) != 2 || len(d.Caps) != 0 {
+			if d.Version != current || len(d.Tools) != 2 || len(d.Caps) != 0 {
 				t.Fatalf("offline computer: %+v", d)
 			}
 			break
@@ -224,8 +252,8 @@ func TestHellosCarryVersionAndHostCaps(t *testing.T) {
 	if err := readState(f.data, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if got := saved.Devices["pc1"].Version; got != older {
-		t.Fatalf("saved version: %d; want %d", got, older)
+	if got := saved.Devices["pc1"].Version; got != current {
+		t.Fatalf("saved version: %d; want %d", got, current)
 	}
 
 	// A freshly upgraded host is online before its new hello can arrive.
@@ -384,7 +412,14 @@ func TestAttachAfterAServerRestart(t *testing.T) {
 	b.send(proto.Msg{Type: proto.TypeAttach, Session: "S1", Device: "pc1"})
 	b.none(proto.TypeBye, "S1")
 	h := f.hostSocket(srv2.URL, "pc1")
-	h.send(holding("S1", f.id("me")))
+	r := httptest.NewRequest("GET", srv2.URL, nil)
+	for _, cookie := range me.Jar.Cookies(mustURL(srv2.URL)) {
+		r.AddCookie(cookie)
+	}
+	_, login := s2.sessionOf(r)
+	status := holding("S1", f.id("me"))
+	status.Holder.Cred = login
+	h.send(status)
 	if a := b.next(proto.TypeAttached); a.Session != "S1" || a.Host != "online" {
 		t.Fatalf("%+v", a)
 	}
@@ -398,18 +433,4 @@ func TestAttachAfterAServerRestart(t *testing.T) {
 	if bye := b.next(proto.TypeBye); bye.Session != "S9" || bye.Reason != "gone" {
 		t.Fatalf("%+v", bye)
 	}
-}
-
-func TestPairingRepliesEndTheirSession(t *testing.T) {
-	f := signalingFixture(t)
-	b := f.browserSocket(f.srv.URL, f.signedIn("me"))
-	h := f.hostSocket(f.srv.URL, "pc1")
-	b.send(proto.Msg{Type: proto.TypePairAsk, Session: "P1", Device: "pc1", Auth: json.RawMessage(`{"cred":"c"}`)})
-	if p := h.next(proto.TypePairAsk); p.User != f.id("me") || p.From != "me" {
-		t.Fatalf("%+v", p)
-	}
-	h.send(proto.Msg{Type: proto.TypePaired, Session: "P1", Auth: json.RawMessage(`{"hk":"k"}`)})
-	b.next(proto.TypePaired)
-	h.send(proto.Msg{Type: proto.TypePaired, Session: "P1", Auth: json.RawMessage(`{"hk":"again"}`)})
-	b.none(proto.TypePaired, "P1")
 }

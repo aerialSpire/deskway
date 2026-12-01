@@ -81,8 +81,8 @@ export const area = {
       await L.v(`(window.soundPlayback.blocked = false, ${sound}.click())`);
       await L.until(playing, 'toolbar gesture resumes blocked sound');
       for (const gesture of [
-        `s.el.stage.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))`,
-        `s.el.stage.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }))`,
+        `s.el.stage.querySelector('.desktop-surface').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))`,
+        `s.el.stage.querySelector('.desktop-surface').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }))`,
         `(${card}).querySelector('.x-btn.accent').click()`,
       ]) {
         await L.v(`${sound}.click()`);

@@ -69,6 +69,12 @@ jobs:
           rustup default stable
           cargo build --locked -p deskway-host -p deskway
           cargo test --workspace --locked --lib --bins
+      - name: Enrollment and rekey across process restarts
+        shell: bash
+        run: |
+          go build -o "$RUNNER_TEMP/deskway-server" ./cmd/deskway-server
+          DESKWAY_TEST_SERVER="$RUNNER_TEMP/deskway-server" DESKWAY_TEST_HOST=target/debug/deskway-host \
+            node --test tests/process/host-key.test.mjs
       - name: Test release version stamping
         shell: bash
         run: |

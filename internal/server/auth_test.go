@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -9,24 +8,10 @@ import (
 
 // Signing in: a password alone gets no session, the session cookie.
 
-func TestPasswordAloneGetsNoSession(t *testing.T) {
-	f := newFixture(t)
-	c := f.browser()
-	res := f.login(c)
-	want(t, "first login", res.StatusCode, http.StatusAccepted)
-	var body struct{ Code string }
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil || len(body.Code) != 6 {
-		t.Fatalf("no compare code: %v %q", err, body.Code)
-	}
-	want(t, "me while waiting", f.status(c, "GET", "/api/me", nil), http.StatusUnauthorized)
-	want(t, "status while waiting", f.status(c, "GET", "/api/login/status", nil), http.StatusAccepted)
-	want(t, "socket while waiting", f.status(c, "GET", "/ws/client", nil), http.StatusUnauthorized)
-}
-
 func TestWrongPasswordCreatesNoRequest(t *testing.T) {
 	f := newFixture(t)
 	c := f.browser()
-	want(t, "wrong password", f.status(c, "POST", "/api/login", map[string]string{"user": "me", "password": "nope"}), http.StatusUnauthorized)
+	want(t, "wrong password", f.status(c, "POST", "/api/login", loginCredential{User: "me", Login: "nope"}), http.StatusUnauthorized)
 	if n := len(f.pending()); n != 0 {
 		t.Errorf("%d requests after a wrong password", n)
 	}

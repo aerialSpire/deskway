@@ -194,9 +194,40 @@ fn set_size(fd: libc::c_int, size: libc::winsize) -> io::Result<()> {
 }
 
 pub fn terminal(c: Command, cols: u16, rows: u16) -> io::Result<Started> {
-    Terminal::start(c, cols, rows, |master| master.try_clone()).map(|(program, output)| {
+    Terminal::start(c, cols, rows, |master| {
+        nonblocking(master)?;
+        Ok(TerminalOutput(master.try_clone()?))
+    }).map(|(program, output)| {
         Started { program: Box::new(program), output: vec![Box::new(output)] }
     })
+}
+
+fn nonblocking(master: &File) -> io::Result<()> {
+    if unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// The input and output share the master descriptor's nonblocking mode. The output
+/// reader has its own thread and can wait for data there.
+struct TerminalOutput(File);
+
+impl Read for TerminalOutput {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        let mut fd = libc::pollfd { fd: self.0.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        loop {
+            match self.0.read(bytes) {
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                result => return result,
+            }
+            if unsafe { libc::poll(&mut fd, 1, -1) } < 0 {
+                let e = io::Error::last_os_error();
+                if e.kind() != io::ErrorKind::Interrupted { return Err(e); }
+            }
+        }
+    }
 }
 
 /// A program in a terminal and its master descriptor.
@@ -238,9 +269,27 @@ impl Program for Terminal {
         kill_session(self.child.id() as libc::pid_t)
     }
 
-    fn input(&mut self) -> Option<&mut dyn Write> {
-        Some(&mut self.master)
+    fn write_input(&mut self, bytes: &[u8], deadline: Instant) -> Option<io::Result<()>> {
+        Some(write_input(&mut self.master, bytes, deadline))
     }
+}
+
+fn write_input(input: &mut File, mut bytes: &[u8], deadline: Instant) -> io::Result<()> {
+    while !bytes.is_empty() {
+        if Instant::now() >= deadline {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        match input.write(bytes) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => bytes = &bytes[n..],
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
 
 pub fn browser_pty(mut command: Command, rows: u16, cols: u16, allowed: impl Fn() -> bool + Send + Sync + 'static) -> io::Result<Box<dyn Pty>> {
@@ -263,9 +312,7 @@ impl BrowserPty {
     fn start(command: Command, rows: u16, cols: u16, allowed: impl Fn() -> bool + Send + Sync + 'static) -> io::Result<Self> {
         let launch_directory = command.get_current_dir().map(std::path::Path::to_path_buf);
         let (Terminal { child, master }, ()) = Terminal::start(command, cols, rows, |master| {
-            if unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } == -1 {
-                return Err(io::Error::last_os_error());
-            }
+            nonblocking(master)?;
             if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
             Ok(())
         })?;

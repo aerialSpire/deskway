@@ -77,7 +77,7 @@ pub fn run(kind: Kind) -> Result<()> {
     }
     let activity = (kind == Kind::User).then(|| Arc::new(crate::platform::workspace::WorkspaceActivity::default()));
     let ws: Arc<dyn Workspace> = Arc::new(match kind {
-        Kind::User => Local::default(),
+        Kind::User => Local::user_worker(),
         Kind::Admin => Local::numbered_from(procs::ADMIN_FIRST),
     });
     let mut delay = Duration::from_secs(1);

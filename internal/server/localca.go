@@ -14,10 +14,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -268,6 +270,36 @@ func (ca *LocalCA) Hostname() string {
 func (ca *LocalCA) Fingerprint() string {
 	digest := sha256.Sum256(ca.root.Raw)
 	return hex.EncodeToString(digest[:])
+}
+
+// The hub serves its canonical name over the TLS aliases covered by its CA.
+func (s *Server) localPasswordOrigin(r *http.Request) string {
+	if s.local == nil || r.TLS == nil {
+		return ""
+	}
+	addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	if !ok {
+		return ""
+	}
+	host := r.Host
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	if host == "localhost" && r.TLS.ServerName == host && addr.IP.IsLoopback() {
+		return s.local.passwordOrigin(addr.Port)
+	}
+	ip, _ := netip.ParseAddr(strings.Trim(host, "[]"))
+	if r.TLS.ServerName != "" || !localIP(ip) || ip.Unmap().WithZone("") != tcpIP(addr).WithZone("") {
+		return ""
+	}
+	return s.local.passwordOrigin(addr.Port)
+}
+
+func (ca *LocalCA) passwordOrigin(port int) string {
+	if port == 443 {
+		return "https://" + ca.dnsName
+	}
+	return "https://" + net.JoinHostPort(ca.dnsName, strconv.Itoa(port))
 }
 
 // TLSConfig serves leaves for the server's local names and addresses, followed by the intermediate.

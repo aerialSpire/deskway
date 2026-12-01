@@ -13,7 +13,6 @@ You need:
   same download works on both.
 - A Deskway server address, such as `https://desk.example.net`, and the account the Mac belongs
   to. See [Self-hosting](self-hosting.md) to run your own.
-- A browser that is already signed in and approved for that account, to approve the Mac.
 
 ## 1. Download and install
 
@@ -59,10 +58,7 @@ after an update.
 2. Check the account and server shown in the confirmation. Choose **Allow** only for your own
    account, or **Not now** to sign in with remote access off. To enable access later, choose
    **Allow remote connections** in the panel.
-3. The panel shows **Waiting for approval on a signed-in device** with a six-digit code. Approve
-   the request "A new computer wants to join" in your approved browser, or on its **My devices**
-   page, only if it shows the same code.
-4. The panel shows **Online**. The Mac appears in the browser's list of computers.
+3. The panel shows **Online**. The Mac appears in the browser's list of computers.
 
 For a [local server](self-hosting.md#local-mode), choose it under **Found on this network**
 to fill **Server address**. A single result is selected automatically. You can also paste the
@@ -74,22 +70,14 @@ To serve your own network, choose **Run a local service here** on the sign-in sc
 already signed in, open **Advanced** and choose **Run a local service here…**.
 Confirm with **Run local service**, then choose **Complete setup**. Approve the prompt to trust
 this hub's root for SSL in your login keychain and set the admin password
-in the browser. The Host joins automatically. Local service keeps **Open at login** and **Keep this computer awake** on.
+in the browser. Choose **Enter hub password** to sign this computer in. Local service keeps **Open at login** and **Keep this computer awake** on.
 To remove the server's files and sign out of the hub, check **Also delete the local service data**
 in the stop dialog, then choose **Stop and delete**.
 The files are in `~/Library/Application Support/Deskway/local-server/`.
 
-## 4. Allow the devices you control from
+## Connect from a browser
 
-A newly approved Mac adopts the account’s approved devices. When you open it from a browser the Mac does not yet trust, add that browser at the Mac.
-
-- To add a device that can scan a QR code, open **Device access** in the panel. On the device
-  page, choose **Add** (or **Add a device** if the list is empty). Scan the code with that device
-  and choose **Add** on it.
-- To add a device that cannot scan, open Deskway in its browser, click this Mac and choose
-  **Request control**. Then choose **Allow** at the Mac.
-
-The **Device access** page lists every device that may control this Mac.
+Sign in on the Deskway website with the account password and open the computer from the list. Use **My devices** to remove a login. If the computer shows **Sign in again on this computer**, sign in from the Host panel with the current password.
 
 ## Starting at login and staying awake
 
@@ -154,7 +142,7 @@ Terminal or Files session. Kept terminals continue to run, and you can resume an
 same page after you return and unlock the Mac. Logging out ends the host and its terminals.
 A view-only host omits Terminal and Files.
 
-Open **Terminal** from the host panel to use Deskway Shell, even while the host awaits approval
+Open **Terminal** from the host panel to use Deskway Shell, from the local computer
 or cannot reach the server. Use **+** to open a tab and the split shortcuts in **Settings** to
 create panes. Drag a divider to resize panes. Settings also lists installed monospace fonts
 and lets you adjust text size, change shortcuts, and restore defaults.
@@ -205,4 +193,4 @@ and Apple's command-line developer tools (`xcode-select --install`), then run:
 | Video works but mouse and keyboard don't | Accessibility is allowed for Deskway Host |
 | Permissions are on but still reported missing after an update | Remove Deskway Host from both lists in System Settings, then allow it again |
 | **Can't reach the server** | The server address opens in Safari on this Mac |
-| Stays at **Waiting for approval on a signed-in device** | Approve the Mac from an approved browser, on **My devices** |
+| **Sign in again on this computer** | Sign in locally with the current account password |
