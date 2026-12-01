@@ -59,7 +59,7 @@ server/            the Host and CLI's server address, pinned root bootstrap and 
 ```
 main.rs            command line only
 product.rs         the program's name as people see it (Deskway Host), also for build.rs
-icon.rs            the shared Deskway D mark and local-service tray badge. build.rs
+icon.rs            the shared Deskway D mark and tray badges. build.rs
                    makes the Windows .ico, the mac-icon example draws the macOS iconset, and
                    the icon test writes and checks the browser and README PNGs
 config.rs          the host's config (host.json) and its local server root (host-ca.pem);

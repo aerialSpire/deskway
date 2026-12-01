@@ -143,8 +143,9 @@ You can also type `exit`. Deskway closes a terminal left unattended for
 24 hours. Stopping, updating or rebooting the host ends all its terminals and their jobs.
 The host writes terminal opens, departures, returns and closures to its output, which systemd
 sends to the journal.
-To use another browser, sign in there and approve its six-digit request from a browser the
-Linux computer already trusts. See [Adding a device](security.md#adding-a-device).
+To use another browser, sign in there. In a browser the Linux computer already trusts, check
+that the six-digit codes match and choose **Approve**.
+See [Adding a device](security.md#adding-a-device).
 
 Approved AI clients can also run commands, work with files and open tunnels. You approve
 the computer and manage its AI access in the browser.

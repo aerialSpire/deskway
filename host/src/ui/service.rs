@@ -271,9 +271,13 @@ impl Backend for Service {
         true
     }
 
+    fn enrolled(&self) -> bool {
+        !self.signed_out
+    }
+
     fn extras(&self) -> Value {
         json!({
-            "enrolled": !self.signed_out, "busy": self.busy, "error": self.error,
+            "enrolled": self.enrolled(), "busy": self.busy, "error": self.error,
             "root_problem": super::root_problem(self.root_problem.as_deref()),
             "service": true, "service_running": self.running, "service_checked": self.checked,
             "starting": self.starting, "autostart": install::autostart(),

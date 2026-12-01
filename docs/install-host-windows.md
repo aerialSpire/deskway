@@ -60,13 +60,16 @@ whole `https://name.local:port#ca=<64 hex digits>` address using the fingerprint
 hub's startup log. The Host uses the verified root for its own connections. To open that hub
 in a browser on this computer, follow the hub's [certificate guide](self-hosting.md#local-mode).
 
-To serve your own network, choose **Run local service** and then **Complete setup**.
+To serve your own network, choose **Run a local service here** on the sign-in screen. If you are
+already signed in, open **Advanced** and choose **Run a local service here…**.
+Confirm with **Run local service**, then choose **Complete setup**.
 Windows asks for administrator approval to start the local service. Only the Windows account
 whose panel requested the start and members of Administrators can open the **Complete setup** or
 **View** links. Windows asks for permission to add this hub's root to machine-wide browser
 trust. Signing out or uninstalling removes a root the Host added. The Host joins automatically
 after you set the admin password in your browser. The installer allows inbound connections
-to the bundled server on Private networks.
+to the bundled server on Private networks. While the local service runs, **Start with Windows**
+and **Keep this computer awake** stay on.
 
 An elevated Host sign-out also turns off the local service and restores the automatic startup
 and sleep prevention settings, just as stopping the local service does.
@@ -79,13 +82,14 @@ Host out of the hub.
 
 A newly approved computer adopts the account’s approved devices. When you open it from a browser the computer does not yet trust, add that browser at the computer.
 
-- To add a device that can scan a QR code, click **Add a device** in the Deskway Host
-  panel, scan the code with that device, and choose **Add** on it.
+- To add a device that can scan a QR code, open **Device access** in the Deskway Host panel.
+  On the device page, choose **Add** (or **Add a device** if the list is empty). Scan the code
+  with that device and choose **Add** on it.
 - To add a device that cannot scan, open Deskway in its browser, click this computer and
   choose **Request control**. Then choose **Allow** at this computer.
 
-The **Allowed devices** list in the panel shows every device that may control this computer, and
-you can remove devices from it there.
+The **Device access** page lists every device that may control this computer. You can remove
+devices there.
 
 ## Terminal and Files
 
@@ -115,7 +119,6 @@ The window shows a notice when the shell exits or a device takes it over.
 | Setting | What it does |
 |---|---|
 | **Start with Windows** | On by default. When off, the host doesn't run after a restart and shows as offline |
-| **Run local service** | Serves this network. While it runs, automatic startup and sleep prevention stay on |
 | **Keep this computer awake** | Requests that Windows prevent idle sleep while Deskway Host runs. The display may still turn off |
 | **Lock when disconnected** | Locks Windows when a remote desktop session ends |
 | **Sign out** | Stops this computer using the account. The account keeps it: signing in again with the same account brings it back as it was. Removing it on **My devices** takes it off the account |

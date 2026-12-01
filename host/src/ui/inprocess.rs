@@ -252,11 +252,15 @@ impl Backend for InProcess {
         self.cfg.is_none() || !platform::permissions().ready()
     }
 
+    fn enrolled(&self) -> bool {
+        self.cfg.is_some()
+    }
+
     fn extras(&self) -> Value {
         let permissions = platform::permissions();
         let login = platform::ui::login_status();
         json!({
-            "enrolled": self.cfg.is_some(), "busy": self.busy, "error": self.error,
+            "enrolled": self.enrolled(), "busy": self.busy, "error": self.error,
             "root_problem": super::root_problem(self.root_problem.as_deref()),
             "retry_sign_out": self.cfg.is_none() && self.root_cleanup_pending(),
             "autostart": login.registered(),
