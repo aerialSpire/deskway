@@ -8,13 +8,13 @@ import (
 	"deskway/internal/proto"
 )
 
-// Sessions owns the signaling session records: which browser each session belongs to, which of
+// Sessions owns the signaling session records: which login owns each session, which of
 // its sockets carries it now, and what is routed where (docs/session-lifecycle.md, "Authority",
 // "Signaling loss" and "Ending"). The server decides neither whether a session is alive nor who
 // controls a computer: the host's status says which session holds it, and the record follows.
 //
-//   - A record is made by a browser's challenge (or pairing request) and belongs to that browser
-//     (its account and browser record), never to one socket: any socket of that browser may act
+//   - A record is made by a browser's challenge and belongs to that browser
+//     (its account and login), never to one socket: any socket of that browser may act
 //     on it, and the record's messages go to the socket that last spoke for it.
 //   - A record named by its host's status is live. A live record the host's status no longer
 //     names is over: its page is told bye{ended}.
@@ -31,8 +31,6 @@ type Sessions struct {
 	ice        func(user string, host *conn) []proto.ICEServer
 	sessionICE func(user string, client, host *conn) *[]proto.ICEServer
 	describe   func(c *conn, h *proto.Holder) *proto.Controller
-	// credOf is the credential of a browser's device key ("" without one).
-	credOf func(browser string) string
 
 	mu      sync.Mutex
 	records map[string]*record
@@ -46,25 +44,19 @@ type Sessions struct {
 	stop chan struct{}
 }
 
-// record is one signaling session: a connection being set up, a running one, or a pairing.
-type authenticatedSignal struct {
-	proto.Msg
-	Login string `json:"login_id"`
-}
-
+// record tracks one connection during setup and while it is running.
 type record struct {
 	device string
 	// The browser's account: from its login, or from the host's status after a server restart.
 	user string
 	// The browser record it belongs to. After a server restart it is known again from the first
-	// attach of the browser whose device key the host's status names (cred).
+	// attach of the login named by the host’s status (cred).
 	browser string
 	cred    string
 	// The browser socket its messages go to; nil while no socket has it.
 	client *conn
 	// The host's status named it.
-	live    bool
-	pairing bool
+	live bool
 	// When a record that never became live is given up.
 	expires time.Time
 	lastICE time.Time
@@ -79,24 +71,20 @@ type pendingAttach struct {
 const (
 	// connectExpiry is the life of a connect that no status named yet: the host's nonce lifetime.
 	connectExpiry = 60 * time.Second
-	// pairExpiry is how long a pairing request may wait for its answer (the host's ask window).
-	pairExpiry = 5 * time.Minute
-	sweepEvery = 5 * time.Second
+	sweepEvery    = 5 * time.Second
 )
 
-func newSessions(now func() time.Time, hostOf func(string) *conn, ice func(string, *conn) []proto.ICEServer, sessionICE func(string, *conn, *conn) *[]proto.ICEServer, describe func(*conn, *proto.Holder) *proto.Controller, credOf func(string) string) *Sessions {
-	return &Sessions{now: now, hostOf: hostOf, ice: ice, sessionICE: sessionICE, describe: describe, credOf: credOf, records: map[string]*record{}, reported: map[string]bool{}, down: map[string]bool{}, stop: make(chan struct{})}
+func newSessions(now func() time.Time, hostOf func(string) *conn, ice func(string, *conn) []proto.ICEServer, sessionICE func(string, *conn, *conn) *[]proto.ICEServer, describe func(*conn, *proto.Holder) *proto.Controller) *Sessions {
+	return &Sessions{now: now, hostOf: hostOf, ice: ice, sessionICE: sessionICE, describe: describe, records: map[string]*record{}, reported: map[string]bool{}, down: map[string]bool{}, stop: make(chan struct{})}
 }
 
-// belongsLocked says whether socket c is of the browser the record belongs to. A record known
-// only from its host's status is claimed by the browser whose device key the status names (by
-// any browser of the account when the host checks no device keys).
+// belongsLocked checks login ownership, including records recovered from the host after a restart.
 func (ss *Sessions) belongsLocked(r *record, c *conn) bool {
 	if r.user != c.user {
 		return false
 	}
 	if r.browser == "" {
-		if r.cred != "" && r.cred != c.browser && r.cred != ss.credOf(c.browser) {
+		if r.cred == "" || r.cred != c.browser {
 			return false
 		}
 		r.browser = c.browser
@@ -124,7 +112,7 @@ func gone(c *conn, sid string) {
 	c.send(proto.Msg{Type: proto.TypeBye, Session: sid, Reason: "gone"})
 }
 
-// Open starts a session for the browser: a connect (challenge) or a pairing request. A
+// Open starts a session for the browser: a connect challenge. A
 // challenge the browser repeats for its own record (on any of its sockets) goes to the host
 // again, and the record follows that socket; any other known id is ignored. A computer known
 // to be offline refuses it with bye{offline}. A challenge for a computer not heard from since
@@ -136,7 +124,7 @@ func (ss *Sessions) Open(c *conn, m proto.Msg) {
 	defer ss.mu.Unlock()
 	host := ss.hostOf(m.Device)
 	if r := ss.records[m.Session]; r != nil {
-		if m.Type == proto.TypeChallenge && !r.pairing && r.device == m.Device && ss.belongsLocked(r, c) {
+		if r.device == m.Device && ss.belongsLocked(r, c) {
 			r.client = c
 			if host != nil {
 				ss.challenge(c, host, m.Session, r.user)
@@ -144,21 +132,14 @@ func (ss *Sessions) Open(c *conn, m proto.Msg) {
 		}
 		return
 	}
-	pairing := m.Type != proto.TypeChallenge
-	if host == nil && (pairing || ss.down[m.Device]) {
+	if host == nil && ss.down[m.Device] {
 		c.send(proto.Msg{Type: proto.TypeBye, Session: m.Session, Reason: "offline"})
 		return
 	}
-	life := connectExpiry
-	if pairing {
-		life = pairExpiry
-	}
-	r := &record{device: m.Device, user: m.User, browser: c.browser, client: c, pairing: pairing, expires: ss.now().Add(life)}
+	r := &record{device: m.Device, user: m.User, browser: c.browser, client: c, expires: ss.now().Add(connectExpiry)}
 	ss.records[m.Session] = r
 	if host == nil {
 		c.send(proto.Msg{Type: proto.TypePresence, Session: m.Session, Host: "away"})
-	} else if pairing {
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Auth: m.Auth, User: m.User, From: m.From})
 	} else {
 		ss.challenge(c, host, m.Session, r.user)
 	}
@@ -199,9 +180,9 @@ func (ss *Sessions) FromBrowser(c *conn, m proto.Msg) {
 				ice = &legacy
 			}
 		}
-		host.send(authenticatedSignal{Msg: proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ice, View: m.View, Mode: m.Mode, Display: m.Display, Force: m.Force, User: r.user, From: m.From, Auth: m.Auth}, Login: c.browser})
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ice, View: m.View, Mode: m.Mode, Display: m.Display, Force: m.Force, User: r.user, From: m.From, Auth: m.Auth, Login: c.browser})
 	case proto.TypeRestart:
-		host.send(authenticatedSignal{Msg: proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ss.sessionICE(r.user, c, host)}, Login: c.browser})
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ss.sessionICE(r.user, c, host), Login: c.browser})
 	case proto.TypeCandidate:
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Candidate: m.Candidate})
 	case proto.TypeBye:
@@ -307,7 +288,7 @@ func (ss *Sessions) HostDown(device string) {
 
 func (ss *Sessions) presenceLocked(device, host string) {
 	for id, r := range ss.records {
-		if r.device == device && r.client != nil && !r.pairing {
+		if r.device == device && r.client != nil {
 			r.client.send(proto.Msg{Type: proto.TypePresence, Session: id, Host: host})
 		}
 	}
@@ -372,8 +353,7 @@ func (ss *Sessions) Status(host *conn, holders ...*proto.Holder) {
 	ss.waiting = kept
 }
 
-// FromHost passes what a computer says on its own sessions to their page. A bye or a pairing
-// answer ends the record; a busy bye tells the page who holds the computer, as it sees them.
+// FromHost passes what a computer says on its own sessions to their page. A bye ends the record; a busy bye tells the page who holds the computer, as it sees them.
 func (ss *Sessions) FromHost(host *conn, m proto.Msg) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
@@ -385,7 +365,7 @@ func (ss *Sessions) FromHost(host *conn, m proto.Msg) {
 	if r == nil || r.device != device {
 		return
 	}
-	if m.Type == proto.TypeBye || m.Type == proto.TypePaired {
+	if m.Type == proto.TypeBye {
 		delete(ss.records, m.Session)
 	}
 	c := r.client
@@ -398,7 +378,8 @@ func (ss *Sessions) FromHost(host *conn, m proto.Msg) {
 		if c.aiApproval != nil {
 			out.User = c.user
 			out.Auth, _ = json.Marshal(c.aiApproval)
-			c.send(authenticatedSignal{Msg: out, Login: c.browser})
+			out.Login = c.browser
+			c.send(out)
 		} else {
 			c.send(out)
 		}
@@ -412,8 +393,6 @@ func (ss *Sessions) FromHost(host *conn, m proto.Msg) {
 			out.Controller = ss.describe(c, m.Holder)
 		}
 		c.send(out)
-	case proto.TypePaired:
-		c.send(proto.Msg{Type: m.Type, Session: m.Session, Auth: m.Auth})
 	}
 }
 

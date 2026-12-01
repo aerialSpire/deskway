@@ -214,8 +214,8 @@ func TestAnAIClientSendsOnlyWhatASessionNeeds(t *testing.T) {
 		{proto.Msg{Type: proto.TypeCandidate}, true},
 		{proto.Msg{Type: proto.TypeBye}, true},
 		{proto.Msg{Type: proto.TypeAttach}, true},
-		{proto.Msg{Type: proto.TypePair}, false},
-		{proto.Msg{Type: proto.TypePairAsk}, false},
+		{proto.Msg{Type: "pair"}, false},
+		{proto.Msg{Type: "pairask"}, false},
 		{proto.Msg{Type: proto.TypeWatch}, false},
 	} {
 		if got := aiMay(c.m); got != c.ok {

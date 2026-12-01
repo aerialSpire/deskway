@@ -87,11 +87,17 @@ pub fn shown_name(name: &str) -> String {
     platform::computer_name().unwrap_or_else(|| t("device.this_computer"))
 }
 
-/// Stage new credentials before asking the server to commit, so an interrupted request
-/// can prove possession of the same token on retry.
-pub fn enroll_with(server: &str, user: &str, password: &str, name: &str, back: Option<&config::Kept>) -> Result<config::Config> {
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct EnrollmentDraft {
+    pub config: config::Config,
+    login: String,
+    root: Option<String>,
+}
+
+/// Derive only this computer's key before handing sign-in to the elevated service.
+pub fn prepare_enrollment(server: &str, user: &str, password: &str, name: &str) -> Result<EnrollmentDraft> {
     use serde::{Deserialize, Serialize};
-    use wire::{crypto::{hex, random, sha256}, host_key};
+    use wire::{crypto::{hex, random}, host_key};
 
     #[derive(Deserialize, Serialize)]
     struct Staged {
@@ -104,13 +110,8 @@ pub fn enroll_with(server: &str, user: &str, password: &str, name: &str, back: O
     #[derive(Deserialize)]
     struct Salt {
         salt: String,
-        local_ca: Option<String>,
-    }
-
-    #[derive(Deserialize)]
-    struct Binding {
         account: String,
-        epoch: u64,
+        local_ca: Option<String>,
     }
 
     let address = Address::parse(server).map_err(server_error)?;
@@ -123,8 +124,9 @@ pub fn enroll_with(server: &str, user: &str, password: &str, name: &str, back: O
     let salt: Salt = http.get(&connection.url("/api/login/salt")).query("user", user)
         .call().map_err(server_error)?.into_json()?;
     anyhow::ensure!(salt.local_ca.as_deref() == address.fingerprint(), t("err.bad_response"));
-    let salt = host_key::decode(&salt.salt).with_context(|| t("err.bad_response"))?;
-    let keys = host_key::PasswordKeys::derive(password, &salt, &identity);
+    let salt_bytes = host_key::decode(&salt.salt).with_context(|| t("err.bad_response"))?;
+    anyhow::ensure!(salt.account.len() == 32 && salt.account.bytes().all(|byte| byte.is_ascii_hexdigit()), t("err.bad_response"));
+    let keys = host_key::PasswordKeys::derive(password, &salt_bytes, &identity);
 
     let dir = config::dir()?;
     let stage = dir.join(config::ENROLLMENT_STAGE);
@@ -141,37 +143,13 @@ pub fn enroll_with(server: &str, user: &str, password: &str, name: &str, back: O
         config::write_private(&stage, &serde_json::to_vec(&entry)?)?;
         entry
     };
-    let mut data = serde_json::json!({
-        "user": user, "login": host_key::encode(&keys.login), "id": staged.host,
-        "token_hash": hex(&sha256(staged.token.as_bytes())), "name": shown_name(name),
-        "os": std::env::consts::OS,
-    });
-    let active = config::Config::load_from(&dir).ok().map(|current| config::Kept {
-        server: current.server, id: current.id, user: current.account.map(|account| account.user),
-    });
-    if let Some(kept) = active.as_ref().or(back).filter(|kept| kept.server == server && kept.user.as_deref() == Some(user)) {
-        if let Some(token) = config::Config::replacement_token(&dir, kept) {
-            data["replace"] = serde_json::json!(kept.id);
-            data["replace_token"] = serde_json::json!(token);
-        }
-    }
-    let response = http.post(&connection.url("/api/host/enroll"))
-        .set("Authorization", &format!("Bearer {}", staged.token)).send_json(data);
-    let binding: Binding = match response {
-        Ok(r) => r.into_json()?,
-        Err(ureq::Error::Status(401, _)) => bail!(t("err.wrong_password")),
-        Err(ureq::Error::Status(403, _)) => bail!(t("err.computer_limit")),
-        Err(ureq::Error::Status(429, _)) => bail!(t("err.too_many")),
-        Err(e) => return Err(server_error(e)),
-    };
-    anyhow::ensure!(!binding.account.is_empty() && binding.epoch != 0, t("err.bad_response"));
-    let key = host_key::computer_key(&keys.host_root, &binding.account, &staged.host);
+    let key = host_key::computer_key(&keys.host_root, &salt.account, &staged.host);
     let enrollment = auth::enrollment::Enrollment::new(
-        binding.account, staged.host.clone(), staged.token.clone(), binding.epoch, &key,
+        salt.account, staged.host.clone(), staged.token.clone(), 0, &key,
     );
-    Ok(config::Config {
+    let config = config::Config {
         server,
-        server_root,
+        server_root: server_root.clone(),
         id: staged.host,
         token: staged.token,
         enrollment: Some(enrollment),
@@ -185,7 +163,61 @@ pub fn enroll_with(server: &str, user: &str, password: &str, name: &str, back: O
         account: Some(config::Account { user: user.to_string(), display: String::new() }),
         #[cfg(target_os = "macos")]
         login_item_setup_pending: true,
-    })
+    };
+    Ok(EnrollmentDraft { config, login: host_key::encode(&keys.login), root: server_root })
+}
+
+impl EnrollmentDraft {
+    #[cfg(desktop_host)]
+    pub fn same_account(&self, current: &config::Config) -> bool {
+        let identity = |text: &str| Address::parse(text).and_then(|address| address.password_identity()).ok();
+        identity(&self.config.server).is_some_and(|server| Some(server) == identity(&current.server))
+            && self.config.enrollment.as_ref().zip(current.enrollment.as_ref())
+                .is_some_and(|(next, previous)| next.account == previous.account)
+    }
+
+    pub fn commit(mut self, state_dir: &std::path::Path) -> Result<config::Config> {
+        #[derive(serde::Deserialize)]
+        struct Binding {
+            account: String,
+            epoch: u64,
+        }
+        use wire::crypto::{hex, sha256};
+
+        let cfg = &mut self.config;
+        cfg.server_root = self.root;
+        let connection = cfg.connection()?;
+        let http = connection.http(ureq::builder().redirects(0).timeout(std::time::Duration::from_secs(10)))?;
+        let enrollment = cfg.enrollment.as_mut().context("missing computer key")?;
+        let user = cfg.account.as_ref().context("missing account")?;
+        let mut data = serde_json::json!({
+            "user": user.user, "login": self.login, "id": cfg.id,
+            "token_hash": hex(&sha256(cfg.token.as_bytes())), "name": shown_name(&cfg.name),
+            "os": std::env::consts::OS,
+        });
+        if let Some((id, token)) = config::Config::replacement_credentials(state_dir, &cfg.server, &enrollment.account) {
+            if id != cfg.id {
+                data["replace"] = serde_json::json!(id);
+                data["replace_token"] = serde_json::json!(token);
+            }
+        }
+        let response = http.post(&connection.url("/api/host/enroll"))
+            .set("Authorization", &format!("Bearer {}", cfg.token)).send_json(data);
+        let binding: Binding = match response {
+            Ok(r) => r.into_json()?,
+            Err(ureq::Error::Status(401, _)) => bail!(t("err.wrong_password")),
+            Err(ureq::Error::Status(403, _)) => bail!(t("err.computer_limit")),
+            Err(ureq::Error::Status(429, _)) => bail!(t("err.too_many")),
+            Err(e) => return Err(server_error(e)),
+        };
+        anyhow::ensure!(binding.account == enrollment.account && binding.epoch != 0, t("err.bad_response"));
+        enrollment.epoch = binding.epoch;
+        Ok(self.config)
+    }
+}
+
+pub fn enroll_with(server: &str, user: &str, password: &str, name: &str) -> Result<config::Config> {
+    prepare_enrollment(server, user, password, name)?.commit(&config::dir()?)
 }
 
 fn server_error(e: impl std::fmt::Display) -> anyhow::Error {
@@ -212,7 +244,7 @@ fn enroll_command(args: &[String]) -> Result<()> {
     let name = flag(args, "--name").unwrap_or_default();
     #[cfg(target_os = "linux")]
     let _lock = platform::lock()?;
-    let cfg = enroll_with(&server, &user, &read_password()?, &name, config::Config::kept().as_ref())?;
+    let cfg = enroll_with(&server, &user, &read_password()?, &name)?;
     #[cfg(target_os = "linux")]
     let cfg = {
         let mut cfg = cfg;

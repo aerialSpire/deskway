@@ -93,7 +93,7 @@ export const area = {
     await a.send('Page.navigate', { url: h.opts.url });
     await a.until(`!!document.querySelector('form.login')`, 'Home Screen app: sign in');
     h.check('the Home Screen app says on its sign-in page that it signs in apart from Safari', await a.eval(`(() => { const n = document.querySelector('form.login .note-box'); return !!n && n.textContent.includes('Safari'); })()`));
-    h.check('…its menu has no way to install it again, and its device is named as the app', await a.eval(`import('./js/auth.js').then((m) => m.deviceLabel().endsWith(${JSON.stringify(`· ${t('device.app')}`)}))`));
+    h.check('its menu has no way to install it again', await a.eval(`!document.querySelector('[data-install]')`));
     await a.shot('pwa-home-app-login-phone', 390, 844);
     await h.dropContext(a);
   },

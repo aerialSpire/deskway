@@ -1,4 +1,4 @@
-import { signIn, lit, q, t } from './harness.mjs';
+import { signIn, lit, q, SCREENS, TAKE_OVER, t } from './harness.mjs';
 
 export const area = {
   name: 'devices',
@@ -41,6 +41,13 @@ export const area = {
     h.check('password change signs out both browsers', true);
     await signIn(owner, { user, password: rotated });
     await owner.until("!!document.querySelector('.card')", 'updated password signs in');
+    await h.freeComputer(owner);
+    await owner.eval(`document.querySelector('.card-open').click()`);
+    await owner.until(SCREENS, 'computer details after changing the password');
+    await owner.eval(TAKE_OVER);
+    await owner.until(`s?.info().state === 'active' && s.info().input === 'open'`, 'a session after computer rekey');
+    h.check('the computer accepts the new password’s key without local sign-in', true);
+    await h.freeComputer(owner);
     await change(rotated, password);
     await signIn(owner, { user, password });
     await owner.until("!!document.querySelector('.card')", 'original fixture password restored');

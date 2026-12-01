@@ -102,6 +102,17 @@ func TestEnrollmentRetryAndReplacementAtLimit(t *testing.T) {
 	if status, ok := s.syncHost(first.ID, "first"); !ok || status.Status != hostRemoved {
 		t.Fatalf("old enrollment: %+v %v", status, ok)
 	}
+	if removed, err := s.RemoveDevice("", second.ID); !removed || err != nil {
+		t.Fatalf("remove replacement: %v, %v", removed, err)
+	}
+	if _, _, err := s.enrollHost(second, "second", now); !errors.Is(err, errKeyConflict) {
+		t.Fatalf("a retired enrollment cannot be retried: %v", err)
+	}
+	third := hostEnrollment{loginCredential: login, ID: randomHex(16), TokenHash: hashToken("third"),
+		Name: "third", Replace: second.ID, ReplaceToken: "second"}
+	if _, _, err := s.enrollHost(third, "third", now); err != nil {
+		t.Fatalf("a fresh sign-in can replace a computer removed from the account: %v", err)
+	}
 }
 
 func TestOfflineComputerQueuesSeveralPasswordChanges(t *testing.T) {

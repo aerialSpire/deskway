@@ -24,9 +24,6 @@ func fakeConn(user, browser string) *conn {
 	return &conn{out: make(chan []byte, 64), cancel: func() {}, user: user, browser: browser}
 }
 
-// The device key credential of each test browser: browser "b1" signs with "C-b1".
-func credOf(browser string) string { return "C-" + browser }
-
 func newSessionsTest(t *testing.T) *sessionsTest {
 	st := &sessionsTest{t: t, now: time.Unix(1000, 0), hosts: map[string]*conn{"pc1": fakeConn("", "")}}
 	st.hosts["pc1"].deviceID = "pc1"
@@ -41,7 +38,7 @@ func newSessionsTest(t *testing.T) *sessionsTest {
 		servers := []proto.ICEServer{}
 		return &servers
 	}
-	st.ss = newSessions(func() time.Time { return st.now }, func(d string) *conn { return st.hosts[d] }, ice, sessionICE, describe, credOf)
+	st.ss = newSessions(func() time.Time { return st.now }, func(d string) *conn { return st.hosts[d] }, ice, sessionICE, describe)
 	return st
 }
 
@@ -120,7 +117,6 @@ func TestSessionsPushInitialICEBeforeForwardingTheChallenge(t *testing.T) {
 	}{
 		{name: "supported", kind: proto.TypeChallenge, want: []string{proto.TypeICE, proto.TypeChallenge}},
 		{name: "repeated", kind: proto.TypeChallenge, repeat: true, want: []string{proto.TypeICE, proto.TypeChallenge}},
-		{name: "pairing", kind: proto.TypePair, want: []string{proto.TypePair}},
 		{name: "no configuration", kind: proto.TypeChallenge, noConfig: true, want: []string{proto.TypeChallenge}},
 		{name: "host away", kind: proto.TypeChallenge, noHost: true, want: []string{proto.TypePresence}},
 	} {
@@ -322,7 +318,7 @@ func TestSessionsAttachForAnUnknownSessionWaitsForTheHostsFirstStatus(t *testing
 	st.ss.Attach(stranger, "S3", "pc1")
 	nothing(t, page)
 	st.ss.Unbind(lost)
-	st.ss.Status(st.hosts["pc1"], &proto.Holder{Session: "S1", Name: "Phone", User: "u1", Established: true})
+	st.ss.Status(st.hosts["pc1"], &proto.Holder{Session: "S1", Cred: "b1", Name: "Phone", User: "u1", Established: true})
 	if m := one(t, page); m.Type != proto.TypeAttached || m.Session != "S1" || m.Host != "online" {
 		t.Fatalf("%+v", m)
 	}
@@ -348,7 +344,7 @@ func TestSessionsAttachForAnUnknownSessionWaitsForTheHostsFirstStatus(t *testing
 
 func TestSessionsAfterAServerRestartTheBrowserTheStatusNamesClaimsItsSession(t *testing.T) {
 	st := newSessionsTest(t)
-	st.ss.Status(st.hosts["pc1"], &proto.Holder{Session: "S1", Cred: credOf("b1"), Name: "Phone", User: "u1", Established: true})
+	st.ss.Status(st.hosts["pc1"], &proto.Holder{Session: "S1", Cred: "b1", Name: "Phone", User: "u1", Established: true})
 	other, page := fakeConn("u1", "b2"), fakeConn("u1", "b1")
 	st.ss.Attach(other, "S1", "pc1")
 	if m := one(t, other); m.Reason != "gone" {
@@ -435,21 +431,16 @@ func TestSessionsARebootEndsTheOldHolderBeforeAnnouncingPresence(t *testing.T) {
 
 func TestSessionsANeverLiveSessionExpiresWithItsNonceAndALiveOneNever(t *testing.T) {
 	st := newSessionsTest(t)
-	connecting, live, pairing := fakeConn("u1", "b1"), fakeConn("u1", "b2"), fakeConn("u1", "b3")
+	connecting, live := fakeConn("u1", "b1"), fakeConn("u1", "b2")
 	st.challenge(connecting, "S1")
 	st.live(live, "S2")
-	st.ss.Open(pairing, proto.Msg{Type: proto.TypePairAsk, Session: "P1", Device: "pc1", User: "u1", From: "Me"})
 	st.ss.Sweep(st.now.Add(connectExpiry))
 	nothing(t, connecting)
 	st.ss.Sweep(st.now.Add(connectExpiry + time.Second))
 	if m := one(t, connecting); m.Type != proto.TypeBye || m.Reason != "failed" {
 		t.Fatalf("%+v", m)
 	}
-	nothing(t, pairing)
 	st.ss.Sweep(st.now.Add(24 * time.Hour))
-	if m := one(t, pairing); m.Reason != "failed" {
-		t.Fatalf("a pairing request expires after its window: %+v", m)
-	}
 	nothing(t, live)
 	if st.ss.records["S2"] == nil {
 		t.Fatal("a live session has no timer on the server")

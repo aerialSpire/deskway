@@ -187,24 +187,25 @@ impl Service {
     fn sign_in(&mut self, server: String, user: String, password: String) {
         self.busy = true;
         self.error.clear();
-        let (proxy, kept, dev) = (self.proxy.clone(), self.kept.clone(), self.dev);
+        let (proxy, dev) = (self.proxy.clone(), self.dev);
         std::thread::spawn(move || {
             let done = (|| -> Result<(), String> {
-                let mut cfg = crate::enroll_with(&server, &user, &password, "", kept.as_ref()).map_err(|e| e.to_string())?;
-                let allow = super::confirm_remote(&proxy, &cfg);
+                let draft = crate::prepare_enrollment(&server, &user, &password, "").map_err(|e| e.to_string())?;
+                let allow = super::confirm_remote(&proxy, &draft.config);
                 let mine = crate::config::dir().map_err(|e| e.to_string())?;
                 if dev {
+                    let mut cfg = draft.commit(&mine).map_err(|e| format!("{e:#}"))?;
                     cfg.remote_access = allow;
                     return Config::settle(cfg).map(drop).map_err(|e| format!("{e:#}"));
                 }
-                cfg.save().map_err(|e| e.to_string())?;
+                let handoff = mine.join(install::ENROLLMENT_HANDOFF);
+                let encoded = serde_json::to_vec(&draft).map_err(|e| e.to_string())?;
+                crate::config::write_private(&handoff, &encoded).map_err(|e| e.to_string())?;
                 let from = install::quote_arg(&mine.to_string_lossy());
                 let access = if allow { "on" } else { "off" };
                 let ok = install::elevate(&format!("sign-in --from {from} --remote-access {access}")).map(|code| code == 0).unwrap_or(false);
-                // An unsuccessful restart can follow a committed enrollment. Leave the staged
-                // enrollment available for retry instead of withdrawing the service's token.
+                let _ = std::fs::remove_file(&handoff);
                 if ok { let _ = std::fs::remove_file(mine.join(crate::config::ENROLLMENT_STAGE)); }
-                let _ = Config::forget_in(&mine);
                 if ok { Ok(()) } else { Err(t("err.not_done")) }
             })();
             let _ = proxy.send_event(UiEvent::Backend(BackendEvent::SignedIn(done)));

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::types::{AiState, AiSwitch, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, KeptTerminal, LogEntry, Machine, OfferAuth, PairAuth, PairedAuth, Reason, TerminalStatus, Usage, View};
+use super::types::{AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, KeptTerminal, Machine, OfferAuth, Reason, TerminalStatus, Usage, View};
 use super::wire_enum;
 
 wire_enum! {
@@ -48,11 +48,7 @@ wire_enum! {
             "rtt" rtt: Option<u64>,
         },
         "thumb" => Thumb { "screen" screen: String, "data" data: String },
-        "devlog" => DeviceLog {
-            "auth" auth: Vec<LogEntry>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "ai" ai: Option<AiSwitch>,
-        },
+        "key-state" => KeyState {},
         "account" => Account { "user" user: String, "display" display: String },
         "locate" => Locate { "probe" probe: String, "where" place: Vec<String> },
         "here" => Here { "probe" probe: String },
@@ -75,11 +71,15 @@ wire_enum! {
             #[serde(skip_serializing_if = "Option::is_none")]
             "force" force: Option<bool>,
             "user" user: String,
+            "login_id" login: String,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "from" from: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "auth" auth: Option<OfferAuth>,
         },
         "answer" => Answer { "session" session: String, "epoch" epoch: u32, "sdp" sdp: String, "auth" auth: AnswerAuth },
         "restart" => Restart {
+            "login_id" login: String,
             "session" session: String, "epoch" epoch: u32, "sdp" sdp: String,
             #[serde(skip_serializing_if = "Option::is_none")]
             "ice" ice: Option<Vec<IceServer>>,
@@ -95,9 +95,6 @@ wire_enum! {
             #[serde(skip_serializing_if = "Option::is_none")]
             "holder" holder: Option<Holder>,
         },
-        "pair" => Pair { "session" session: String, "auth" auth: PairAuth, "user" user: String, "from" from: String },
-        "pairask" => PairAsk { "session" session: String, "auth" auth: PairAuth, "user" user: String, "from" from: String },
-        "paired" => Paired { "session" session: String, "auth" auth: PairedAuth },
     }
 }
 

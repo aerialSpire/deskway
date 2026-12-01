@@ -190,7 +190,7 @@ func aiView(sw *proto.AiView, state string, refused int64, holder *proto.Holder)
 // name. Only the computer's account reaches it, so the holder is always of c's account.
 func (s *Server) controllerFor(c *conn, h *proto.Holder) *proto.Controller {
 	return &proto.Controller{
-		Device:     h.Cred != "" && (h.Cred == c.browser || h.Cred == s.store.BrowserCred(c.browser)),
+		Device:     h.Cred != "" && h.Cred == c.browser,
 		Name:       h.Name,
 		Connecting: !h.Established,
 	}

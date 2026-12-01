@@ -92,14 +92,15 @@ type Store struct {
 	mcpPending map[string]*mcpPendingGrant
 	Format     int `json:"format"`
 
-	CookieKey  string                     `json:"cookie_key"`
-	TURNSecret string                     `json:"turn_secret"`
-	Users      map[string]*User           `json:"users"` // by account id
-	Devices    map[string]*DeviceRecord   `json:"devices"`
-	Browsers   map[string]*BrowserRecord  `json:"browsers"`
-	Relays     []RelayRecord              `json:"relays,omitempty"` // in join order
-	MCPClients map[string]mcpRegistration `json:"mcp_clients,omitempty"`
-	MCPGrants  map[string]*mcpGrant       `json:"mcp_grants,omitempty"`
+	CookieKey    string                     `json:"cookie_key"`
+	TURNSecret   string                     `json:"turn_secret"`
+	Users        map[string]*User           `json:"users"` // by account id
+	Devices      map[string]*DeviceRecord   `json:"devices"`
+	RetiredHosts map[string]bool            `json:"retired_hosts,omitempty"`
+	Browsers     map[string]*BrowserRecord  `json:"browsers"`
+	Relays       []RelayRecord              `json:"relays,omitempty"` // in join order
+	MCPClients   map[string]mcpRegistration `json:"mcp_clients,omitempty"`
+	MCPGrants    map[string]*mcpGrant       `json:"mcp_grants,omitempty"`
 }
 
 // OpenStore takes the state file's lock, then loads path or creates it with fresh secrets. It

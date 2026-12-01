@@ -148,7 +148,7 @@ func New(store *Store, turn TURNConfig, stun []string, web fs.FS, multiRelay boo
 		previews:   map[string]map[string]preview{},
 		asked:      map[string]time.Time{},
 	}
-	s.sessions = newSessions(time.Now, s.hostOf, s.hostICE, s.sessionICE, s.controllerFor, store.BrowserCred)
+	s.sessions = newSessions(time.Now, s.hostOf, s.hostICE, s.sessionICE, s.controllerFor)
 	go s.sessions.run()
 	return s
 }

@@ -10,8 +10,6 @@ export const area = {
   async run(h) {
     await h.freeComputer(h.a);
     const m = await h.newPage();
-    await m.addAuthenticator();
-    await h.a.copyPasskeysTo(m);
     await m.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await m.metrics(390, 844, true);
     await m.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' });

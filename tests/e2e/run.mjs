@@ -10,8 +10,7 @@
 // Auth and devices issue admin recovery links using --server-exe and --server-state.
 // To run auth with a member account or without local access to the server, pass a fresh reset
 // link in --setup-link-file. The relay area also uses --setup-link-file.
-// URL must use a host name such as localhost: device keys and passkeys need a secure context.
-// --host-exe and --home let the tests open pairing windows on the test host, as its owner would.
+// URL must use a host name such as localhost: Web Crypto needs a secure context.
 // On macOS, --areas host-restart starts and restarts a host with that separate test profile.
 // --server-exe and --server-state add the check that a server restart keeps the session.
 // --areas vitals saves list and detail screenshots when the computer reports vitals.

@@ -139,7 +139,7 @@ window.addEventListener('storage', (event) => {
 });
 window.addEventListener('online', () => socket.renew());
 // Leaving the page (closing it, or reloading it) ends the session, telling the computer; a
-// reload keeps no resume token. Safari may keep the page frozen in memory instead of closing
+// reload starts a new page handle. Safari may keep the page frozen in memory instead of closing
 // it; a page that comes back from that freeze starts fresh.
 window.addEventListener('pagehide', (e) => {
   currentSession()?.leave();

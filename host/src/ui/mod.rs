@@ -140,11 +140,6 @@ pub enum PageMessage {
     Sound { on: bool },
     Autostart { on: bool },
     PreventSleep { on: bool },
-    Pair,
-    PairStop,
-    Ask { session: String, on: bool },
-    Unpair,
-    RemoveDevice { id: String },
     StartService,
     FindLocalServers,
     LocalService { action: crate::local_server::Request },
@@ -172,12 +167,7 @@ impl PageMessage {
             PageMessage::Autostart { on } => PanelRequest::AutoStart(*on),
             PageMessage::PreventSleep { on } => PanelRequest::PreventSleep(*on),
             PageMessage::Lang { lang } => PanelRequest::Lang(lang.clone()),
-            PageMessage::Pair => PanelRequest::StartPairing,
-            PageMessage::PairStop => PanelRequest::StopPairing,
-            PageMessage::Ask { session, on } => PanelRequest::AnswerAsk(session.clone(), *on),
             // Removing access needs no administrator: it only takes access away.
-            PageMessage::Unpair => PanelRequest::RemoveDevices(None),
-            PageMessage::RemoveDevice { id } => PanelRequest::RemoveDevices(Some(vec![id.clone()])),
             _ => return None,
         })
     }
@@ -224,26 +214,6 @@ trait Backend {
     fn quit(&mut self);
 }
 
-/// The pairing link as an SVG QR code for the panel. Medium error correction survives a phone
-/// camera at an angle; the quiet zone keeps it readable on any background.
-fn qr_svg(url: &str) -> String {
-    let Ok(code) = qrcode::QrCode::with_error_correction_level(url.as_bytes(), qrcode::EcLevel::M) else { return String::new() };
-    let w = code.width();
-    let colors = code.to_colors();
-    let quiet = 4;
-    let size = w + quiet * 2;
-    let mut path = String::new();
-    for y in 0..w {
-        for x in 0..w {
-            if colors[y * w + x] == qrcode::Color::Dark {
-                path.push_str(&format!("M{} {}h1v1h-1z", x + quiet, y + quiet));
-            }
-        }
-    }
-    let label = t("ui.qr_aria");
-    format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" shape-rendering="crispEdges" role="img" aria-label="{label}"><rect width="{size}" height="{size}" fill="#fff"/><path d="{path}" fill="#16191C"/></svg>"##)
-}
-
 /// The panel page's state: the host's status (as it is before any arrives, if none has), with
 /// the backend's facts over it.
 fn panel_state(status: Option<&Status>, extras: Value) -> Value {
@@ -252,12 +222,11 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
     let mut state = json!({
         "name": crate::shown_name(&s.name), "auto_lock": s.auto_lock, "sound": s.sound,
         "remote_access": status.map(|s| s.remote_access),
-        "online": s.online, "waiting": s.waiting, "approval_code": s.approval_code, "controller": s.controller, "paired": s.paired,
+        "online": s.online, "controller": s.controller,
         "latency": s.rtt.map(|ms| json!({ "bars": latency_bars(ms), "text": latency_text(ms) })), "version": env!("CARGO_PKG_VERSION"),
         "ai_client": s.ai_client, "ai_state": s.ai_state,
         "terminal_count": s.terminals.as_ref().map(Vec::len),
-        "pair_qr": s.pair_url.as_deref().map(qr_svg), "devices": s.devices, "max_devices": crate::auth::MAX_CONTROLLERS,
-        "asks": s.asks, "problem": s.problem, "prevent_sleep": s.prevent_sleep,
+        "problem": s.problem, "prevent_sleep": s.prevent_sleep,
         "keep_awake_min_battery": crate::power::MIN_BATTERY_PERCENT,
         "account": s.account, "server": s.server,
     });
@@ -603,7 +572,6 @@ fn tray_text(status: Option<&Status>, local: Option<&LocalState>, server_deadlin
             let online = t("status.online");
             if let Some(ms) = s.rtt { format!("{online} · {}", latency_text(ms)) } else { online }
         }
-        Some(s) if s.waiting => i18n::tf("status.waiting", &[("code", s.approval_code.clone().unwrap_or_default())]),
         Some(_) => t("status.connecting"),
         None => t("login.title"),
     }
@@ -772,10 +740,6 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     if let Some(lang) = s.lang.as_deref().and_then(i18n::Lang::parse) {
                         i18n::set(Some(lang.code()));
                     }
-                    // Someone at another device is waiting for an answer here.
-                    if s.asks.len() > app.status.as_ref().map_or(0, |was| was.asks.len()) {
-                        panel.show(target, &mut ctx, &proxy);
-                    }
                 }
                 app.status = st;
                 follow_language(&mut app, &panel, terminal.as_ref(), &mut indicator, &open_item, &quit_item);
@@ -915,7 +879,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let local = app.backend.local().state.as_ref();
         let local_stopped = local.is_some_and(|s| s.own && s.phase == Phase::Off);
         let server_unreachable = !local_stopped && app.backend.enrolled()
-            && status.is_some_and(|s| !s.online && !s.waiting);
+            && status.is_some_and(|s| !s.online);
         let controlled = status.is_some_and(|s| s.controller.is_some() || s.ai_client.is_some());
         let now = Instant::now();
         let (badge, next_wake) = attention.update(now, controlled, server_unreachable, local.is_some_and(|s| s.phase == Phase::Failed));
@@ -1053,25 +1017,22 @@ mod tests {
     #[test]
     fn the_panel_state_is_the_status_with_the_backend_facts() {
         let account = Some(crate::config::Account { user: "me".into(), display: "Alex".into() });
-        let s = Status { online: true, rtt: Some(0), name: "Desk".into(), server: "https://s.example".into(), account, paired: 2, pair_url: Some("https://s.example/#pair=H1.ABCD".into()), prevent_sleep: true, ..Status::default() };
+        let s = Status { online: true, rtt: Some(0), name: "Desk".into(), server: "https://s.example".into(), account, prevent_sleep: true, ..Status::default() };
         let state = panel_state(Some(&s), json!({ "enrolled": true, "autostart": false }));
         assert_eq!((state["account"]["user"].as_str(), state["account"]["display"].as_str(), state["server"].as_str()), (Some("me"), Some("Alex"), Some("https://s.example")), "the account and its server, for the footer");
-        assert_eq!((state["name"].as_str(), state["online"].as_bool(), state["paired"].as_u64(), state["enrolled"].as_bool()), (Some("Desk"), Some(true), Some(2), Some(true)));
+        assert_eq!((state["name"].as_str(), state["online"].as_bool(), state["enrolled"].as_bool()), (Some("Desk"), Some(true), Some(true)));
         assert_eq!(state["version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(state["latency"], json!({ "bars": 4, "text": "<1 ms" }));
-        assert!(state["pair_qr"].as_str().is_some_and(|svg| svg.starts_with("<svg")), "the pairing link becomes its QR code");
-        assert_eq!((state["max_devices"].as_u64(), state["autostart"].as_bool(), state["prevent_sleep"].as_bool()), (Some(crate::auth::MAX_CONTROLLERS as u64), Some(false), Some(true)));
+        assert_eq!((state["autostart"].as_bool(), state["prevent_sleep"].as_bool()), (Some(false), Some(true)));
         // Before any status: nothing is claimed, and the backend's facts still show.
         let none = panel_state(None, json!({ "enrolled": false }));
         assert!(none["latency"].is_null());
-        assert_eq!((none["online"].as_bool(), none["controller"].is_null(), none["pair_qr"].is_null(), none["enrolled"].as_bool()), (Some(false), true, true, Some(false)));
+        assert_eq!((none["online"].as_bool(), none["controller"].is_null(), none["enrolled"].as_bool()), (Some(false), true, Some(false)));
     }
 
     #[test]
     fn page_messages_name_the_host_requests() {
         let m = |s: &str| serde_json::from_str::<PageMessage>(s).unwrap();
-        assert_eq!(m(r#"{"cmd":"ask","session":"s1","on":false}"#).request(), Some(PanelRequest::AnswerAsk("s1".into(), false)));
-        assert_eq!(m(r#"{"cmd":"remove-device","id":"d1"}"#).request(), Some(PanelRequest::RemoveDevices(Some(vec!["d1".into()]))));
         assert_eq!(m(r#"{"cmd":"stop-ai"}"#).request(), Some(PanelRequest::StopAi));
         assert_eq!(m(r#"{"cmd":"disable-remote"}"#).request(), Some(PanelRequest::DisableRemoteAccess));
         assert_eq!(m(r#"{"cmd":"allow-remote"}"#).request(), None);

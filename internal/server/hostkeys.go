@@ -83,15 +83,17 @@ func (s *Store) renameWithKey(account, login, name, proof string) error {
 	return s.renameLocked(account, name)
 }
 
-func (s *Store) passwordSalt(name string) string {
+func (s *Store) passwordParameters(name string) (salt, account string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if account := s.Users[idOf(s.Users, name)]; account != nil && account.Salt != "" {
-		return account.Salt
+	id := idOf(s.Users, name)
+	if record := s.Users[id]; record != nil && record.Salt != "" {
+		return record.Salt, id
 	}
 	mac := hmac.New(sha256.New, []byte(s.CookieKey))
 	mac.Write([]byte(strings.ToLower(name)))
-	return proto.EncodeKey(mac.Sum(nil)[:16])
+	digest := mac.Sum(nil)
+	return proto.EncodeKey(digest[:16]), hex.EncodeToString(digest[16:])
 }
 
 func (s *Server) handleLoginSalt(w http.ResponseWriter, r *http.Request) {
@@ -101,10 +103,12 @@ func (s *Server) handleLoginSalt(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many attempts", http.StatusTooManyRequests)
 		return
 	}
+	salt, account := s.store.passwordParameters(name)
 	writeJSON(w, struct {
-		Salt  string `json:"salt"`
-		Local string `json:"local_ca,omitempty"`
-	}{s.store.passwordSalt(name), s.localFingerprint()})
+		Salt    string `json:"salt"`
+		Account string `json:"account"`
+		Local   string `json:"local_ca,omitempty"`
+	}{salt, account, s.localFingerprint()})
 }
 
 func (s *Server) localFingerprint() string {
@@ -202,11 +206,14 @@ func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time
 		}
 		return loginBinding{}, "", errKeyConflict
 	}
+	if s.RetiredHosts[body.ID] {
+		return loginBinding{}, "", errKeyConflict
+	}
 	var replaced *DeviceRecord
 	if body.Replace != "" {
 		replaced = s.Devices[body.Replace]
-		if replaced == nil || replaced.Owner != account ||
-			!hmac.Equal([]byte(hashToken(body.ReplaceToken)), []byte(replaced.TokenHash)) {
+		if replaced != nil && (replaced.Owner != account ||
+			!hmac.Equal([]byte(hashToken(body.ReplaceToken)), []byte(replaced.TokenHash))) {
 			return loginBinding{}, "", errKeyConflict
 		}
 	}
@@ -223,15 +230,21 @@ func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time
 		Owner: account, TokenHash: body.TokenHash, Name: body.Name, OS: body.OS, LastSeen: now.Unix(),
 		KeyStatus: hostReady, KeyEpoch: u.Epoch, EnrollmentEpoch: u.Epoch,
 	}
-	delete(s.Devices, body.Replace)
+	if replaced != nil {
+		s.retireHostLocked(body.Replace)
+	}
 	if err := s.saveLocked(); err != nil {
 		delete(s.Devices, body.ID)
 		if replaced != nil {
 			s.Devices[body.Replace] = replaced
+			delete(s.RetiredHosts, body.Replace)
 		}
 		return loginBinding{}, "", err
 	}
-	return binding, body.Replace, nil
+	if replaced != nil {
+		return binding, body.Replace, nil
+	}
+	return binding, "", nil
 }
 
 type rekeyComputer struct {

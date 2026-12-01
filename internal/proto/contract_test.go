@@ -177,8 +177,6 @@ func TestSharedTypesMatchDefinition(t *testing.T) {
 		"Approval":     proto.Approval{},
 		"ICEServer":    proto.ICEServer{},
 		"View":         proto.View{},
-		"LogEntry":     proto.LogEntry{},
-		"AiSwitch":     proto.AiSwitch{},
 		"AiView":       proto.AiView{},
 
 		"TerminalStatus": proto.TerminalStatus{},

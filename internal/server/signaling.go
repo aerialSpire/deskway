@@ -103,7 +103,7 @@ func (s *Server) pushKeyState(account string) {
 	defer s.mu.Unlock()
 	for id, host := range s.hosts {
 		if owner, _ := s.store.DeviceOwner(id); owner == account {
-			host.send(proto.Msg{Type: "key-state"})
+			host.send(proto.Msg{Type: proto.TypeKeyState})
 		}
 	}
 }
@@ -367,7 +367,6 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 
 // aiMay allows an AI client's login to send session and locate messages. Offers require a
 // signature from its device key, which the computer recognizes as an AI client's key.
-// Pairing is reserved for browsers (docs/architecture.md, "Rules the server enforces").
 func aiMay(m proto.Msg) bool {
 	switch m.Type {
 	case proto.TypeHello, proto.TypeChallenge, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye, proto.TypeAttach, proto.TypeLocate, proto.TypeICE:

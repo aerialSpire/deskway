@@ -52,10 +52,6 @@ func TestOwnerRenamesAndRemovesComputers(t *testing.T) {
 // credential the host verified, or another device of the account.
 func TestTheDeviceListSaysWhoHoldsAComputerAsEachBrowserSeesIt(t *testing.T) {
 	f := signalingFixture(t)
-	f.s.store.mu.Lock()
-	f.s.store.Browsers["b1"] = &BrowserRecord{Owner: f.id("me"), Approved: true, Key: &proto.BrowserKey{Cred: "C1"}}
-	f.s.store.Browsers["b2"] = &BrowserRecord{Owner: f.id("me"), Approved: true, Key: &proto.BrowserKey{Cred: "C2"}}
-	f.s.store.mu.Unlock()
 	setHolder := func(h *proto.Holder) {
 		f.s.mu.Lock()
 		f.s.hosts["pc1"] = &conn{deviceID: "pc1", holder: h, cancel: func() {}}
@@ -69,7 +65,7 @@ func TestTheDeviceListSaysWhoHoldsAComputerAsEachBrowserSeesIt(t *testing.T) {
 		}
 		return *l[0].Controller
 	}
-	setHolder(&proto.Holder{Session: "S1", Cred: "C1", Name: "Phone", User: f.id("me")})
+	setHolder(&proto.Holder{Session: "S1", Cred: "b1", Name: "Phone", User: f.id("me")})
 	cases := []struct {
 		name string
 		page *conn
@@ -83,7 +79,7 @@ func TestTheDeviceListSaysWhoHoldsAComputerAsEachBrowserSeesIt(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}
-	// An established session without a credential cannot match the viewing device.
+	// An established session without a login id cannot match the viewing device.
 	setHolder(&proto.Holder{Session: "S1", Name: "Password", User: f.id("me"), Established: true})
 	if got := controller(&conn{user: f.id("me"), browser: "b4"}); got != (proto.Controller{Name: "Password"}) {
 		t.Errorf("%+v", got)
@@ -100,7 +96,7 @@ func TestTerminalStatusIsVisibleToTheComputersAccount(t *testing.T) {
 	owner := f.id("me")
 	f.s.store.mu.Lock()
 	f.s.store.Browsers["phone"] = &BrowserRecord{
-		Owner: owner, Approved: true, Key: &proto.BrowserKey{Cred: "C1", Name: "Renamed phone"},
+		Owner: owner, Approved: true, Label: "Renamed phone",
 	}
 	f.s.store.mu.Unlock()
 	host := &conn{deviceID: "pc1", cancel: func() {}}
@@ -108,7 +104,7 @@ func TestTerminalStatusIsVisibleToTheComputersAccount(t *testing.T) {
 	f.s.hosts[host.deviceID] = host
 	f.s.mu.Unlock()
 
-	fromPhone := proto.KeptTerminal{Since: 123, Name: "Phone", Cred: "C1"}
+	fromPhone := proto.KeptTerminal{Since: 123, Name: "Phone", Cred: "phone"}
 	renamed := proto.KeptTerminal{Since: 123, Name: "Renamed phone"}
 	other := proto.KeptTerminal{Since: 456, Name: "Browser"}
 	invalid := proto.KeptTerminal{Name: "Browser"}

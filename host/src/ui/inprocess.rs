@@ -186,11 +186,26 @@ impl InProcess {
         self.error.clear();
         self.root_problem = None;
         let proxy = self.proxy.clone();
+        let signal = self.signal.clone();
         std::thread::spawn(move || {
-            let res = crate::enroll_with(&server, &user, &password, "", Config::kept().as_ref()).and_then(|mut cfg| {
+            let res = (|| -> Result<Config> {
+                let dir = crate::config::dir()?;
+                let draft = crate::prepare_enrollment(&server, &user, &password, "")?;
+                let old = Config::load_from(&dir).ok().filter(|cfg| !draft.same_account(cfg));
+                let mut cfg = draft.commit(&dir)?;
                 cfg.remote_access = super::confirm_remote(&proxy, &cfg);
-                Config::settle(cfg)
-            }).map_err(|e| format!("{e:#}"));
+                if old.is_some() {
+                    if let Some(host) = signal.lock().unwrap().take() {
+                        let _ = host.control.send(Control::ClearAccount);
+                        let _ = host.thread.join();
+                    }
+                }
+                let cfg = Config::settle_in(&dir, cfg)?;
+                if let Some(previous) = old {
+                    let _ = crate::withdraw(&previous);
+                }
+                Ok(cfg)
+            })().map_err(|e| format!("{e:#}"));
             let _ = proxy.send_event(UiEvent::Backend(BackendEvent::Enrolled(res, false)));
         });
     }

@@ -1,6 +1,5 @@
 //! Contract tests: the Rust wire types against `proto/messages.json`, and `challenge` against
-//! the golden strings in `proto/vectors.json`. The host checks its agent pipe, its pairing and
-//! its resume tokens against the same files (`platform`, `auth`).
+//! the golden strings in `proto/vectors.json`.
 //!
 //! Samples are built from the definition itself (every field, and required fields only), so a
 //! message added to the definition is tested without writing a sample by hand.
@@ -8,14 +7,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use super::challenge;
-use super::contract::{input as s, mac_b64, messages as def, vector, vectors};
+use super::contract::{input as s, messages as def, vector, vectors};
 use super::control::{CaptureState, Control, Owner};
 use super::file::File;
 use super::moves::Move;
@@ -267,16 +264,10 @@ fn shared_types_match_the_definition() {
     check_struct::<Holder>("Holder", Holder::FIELDS);
     check_struct::<KeptTerminal>("KeptTerminal", KeptTerminal::FIELDS);
     check_struct::<TerminalStatus>("TerminalStatus", TerminalStatus::FIELDS);
-    check_struct::<VouchEntry>("VouchEntry", VouchEntry::FIELDS);
-    check_struct::<Vouch>("Vouch", Vouch::FIELDS);
-    check_struct::<PairAuth>("PairAuth", PairAuth::FIELDS);
-    check_struct::<PairedAuth>("PairedAuth", PairedAuth::FIELDS);
-    check_struct::<LogEntry>("LogEntry", LogEntry::FIELDS);
     check_struct::<Mods>("Mods", Mods::FIELDS);
     check_struct::<Locks>("Locks", Locks::FIELDS);
     check_struct::<Item>("Item", Item::FIELDS);
     check_struct::<Format>("Format", Format::FIELDS);
-    check_struct::<AiSwitch>("AiSwitch", AiSwitch::FIELDS);
 }
 
 fn values(v: &Value) -> Vec<&str> {
@@ -305,8 +296,6 @@ fn value_sets_match_the_definition() {
     assert_eq!(Reason::VALUES, values(field(&def, "signaling.host", "bye", "reason")));
     assert_eq!(Reason::VALUES, values(field(&def, "signaling.browser", "bye", "reason")));
     assert_eq!(AuthKind::VALUES, values(&t("OfferAuth", "k")));
-    assert_eq!(LogOp::VALUES, values(&t("LogEntry", "op")));
-    assert_eq!(Role::VALUES, values(&t("LogEntry", "role")));
     assert_eq!(AiState::VALUES, values(field(&def, "signaling.host", "status", "ai_state")));
     assert_eq!(AiState::VALUES, values(&t("AiView", "state")));
 }
@@ -334,13 +323,6 @@ fn vectors_are_self_consistent() {
         let string = v["string"].as_str().unwrap();
         assert_eq!(v["sha256"], sha_hex(string), "{}", v["format"]);
         assert!(string.starts_with(&format!("{}\n", v["format"].as_str().unwrap())), "{}", v["format"]);
-        if let Some(key) = v["mac_key"].as_str() {
-            assert_eq!(v["mac"], mac_b64(&STANDARD.decode(key).unwrap(), string), "{}", v["format"]);
-        }
-        if let Some(key) = v["mac_key_text"].as_str() {
-            assert_eq!(v["mac"], mac_b64(key.as_bytes(), string), "{}", v["format"]);
-            assert_eq!(key, challenge::normalize_code(v["pairing_code"].as_str().unwrap()));
-        }
     }
 }
 
@@ -350,67 +332,21 @@ fn challenge_produces_the_signed_formats() {
     let v = vector(&all, "deskway-answer-v1");
     assert_eq!(challenge::answer_v1(s(v, "host"), s(v, "session"), s(v, "offer"), s(v, "answer")), v["string"].as_str().unwrap());
 
-    let v = vector(&all, "deskway-endorse-v1");
-    let c = challenge::endorse_v1(s(v, "cred"), v["inputs"]["alg"].as_i64().unwrap(), s(v, "key"), s(v, "name"), v["inputs"]["ts"].as_i64().unwrap());
-    assert_eq!(sha_hex(&c), v["sha256"].as_str().unwrap(), "endorse-v1");
-
-    let v = vector(&all, "deskway-remove-v1");
-    assert_eq!(sha_hex(&challenge::remove_v1(s(v, "cred"), v["inputs"]["ts"].as_i64().unwrap())), v["sha256"].as_str().unwrap(), "remove-v1");
-
-    let v = vector(&all, "deskway-rename-v1");
-    assert_eq!(sha_hex(&challenge::rename_v1(s(v, "cred"), s(v, "name"), v["inputs"]["ts"].as_i64().unwrap())), v["sha256"].as_str().unwrap(), "rename-v1");
-
-    let v = vector(&all, "deskway-vouch-v1");
-    let list: Vec<(&str, i64, &str)> = v["inputs"]["list"].as_array().unwrap().iter().map(|c| (c["cred"].as_str().unwrap(), c["alg"].as_i64().unwrap(), c["key"].as_str().unwrap())).collect();
-    assert_eq!(sha_hex(&challenge::vouch_v1(s(v, "host"), &list)), v["sha256"].as_str().unwrap(), "vouch-v1");
-
     let v = vector(&all, "deskway-code-v1");
     assert_eq!(challenge::key_code(Role::Browser, s(v, "key")), v["code"].as_str().unwrap(), "code-v1");
-
-    let v = vector(&all, "deskway-endorse-v2");
-    let c = challenge::endorse_v2(s(v, "cred"), v["inputs"]["alg"].as_i64().unwrap(), s(v, "key"), s(v, "name"), s(v, "role"), v["inputs"]["ts"].as_i64().unwrap());
-    assert_eq!(c, v["string"].as_str().unwrap(), "endorse-v2");
 
     let v = vector(&all, "deskway-code-v2");
     assert_eq!(challenge::code_v2(s(v, "role"), s(v, "key")), v["string"].as_str().unwrap(), "code-v2");
     assert_eq!(challenge::key_code(Role::Ai, s(v, "key")), v["code"].as_str().unwrap(), "code-v2 digits");
-    let v = vector(&all, "deskway-computer-code-v1");
-    assert_eq!(challenge::computer_code_v1(s(v, "id")), v["string"].as_str().unwrap(), "computer-code-v1");
-    assert_eq!(challenge::computer_code(s(v, "id")), v["code"].as_str().unwrap(), "computer-code-v1 digits");
-
-    let v = vector(&all, "deskway-ai-v1");
-    let i = &v["inputs"];
-    assert_eq!(challenge::ai_v1(s(v, "host"), i["ai"].as_bool().unwrap(), i["admin"].as_bool().unwrap(), i["ts"].as_i64().unwrap()), v["string"].as_str().unwrap(), "ai-v1");
-
     let v = vector(&all, "deskway-ai-login-v1");
     assert_eq!(challenge::ai_login_v1(s(v, "name"), v["inputs"]["ts"].as_i64().unwrap()), v["string"].as_str().unwrap(), "ai-login-v1");
 }
 
 #[test]
-fn challenge_produces_the_nonce_formats() {
-    let all = vectors();
-    for (format, build) in [
-        ("deskway-connect-v3", challenge::connect_v3 as fn(&str, &str, &str, bool, &str) -> String),
-        ("deskway-resume-v3", challenge::resume_v3),
-        ("deskway-connect-v4", challenge::connect_v4),
-        ("deskway-resume-v4", challenge::resume_v4),
-    ] {
-        let v = vector(&all, format);
-        let f = v["inputs"]["force"].as_bool().unwrap();
-        let string = build(s(v, "host"), s(v, "session"), s(v, "nonce"), f, s(v, "sdp"));
-        assert_eq!(string, v["string"].as_str().unwrap(), "{format}");
-        if let Some(key) = v["mac_key"].as_str() {
-            assert_eq!(mac_b64(&STANDARD.decode(key).unwrap(), &string), v["mac"].as_str().unwrap(), "{format}");
-        }
-    }
+fn new_nonces_are_random_and_canonical() {
     let (a, b) = (challenge::new_nonce(), challenge::new_nonce());
     assert_eq!(a.len(), 22);
     assert_ne!(a, b);
-}
-
-#[test]
-fn pairing_codes_are_normalized_as_they_are_maced() {
-    assert_eq!(challenge::normalize_code("abcd-oil0"), "ABCD0110");
 }
 
 #[test]

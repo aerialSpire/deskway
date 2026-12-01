@@ -771,27 +771,46 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
     run_services(&m)
 }
 
-/// Signs the installed service in with the sign-in a person made in their panel, kept in their
-/// own folder (`from`): it is settled in the service's folder, which the service is waiting on
-/// (`Config::settle_in`: the computer signed out there comes back, or a new one starts clean).
-/// Administrator.
+pub const ENROLLMENT_HANDOFF: &str = "enrollment.handoff.json";
+pub(super) const ENROLLMENT_RESULT: &str = "enrollment.result.json";
+
+/// Installs a draft in the service's private directory. The network service completes
+/// enrollment with its own privileges and has access to the token of the old enrollment.
 pub fn sign_in(from: &Path, remote_access: bool) -> Result<()> {
-    if !is_elevated() {
-        bail!(t("err.need_admin"));
-    }
-    let mut new = crate::config::Config::load_from(from).context("read the sign-in")?;
-    new.remote_access = remote_access;
-    new.connection().context("verify the sign-in's server root")?;
+    anyhow::ensure!(is_elevated(), t("err.need_admin"));
+    let mut draft: crate::EnrollmentDraft = serde_json::from_slice(&std::fs::read(from.join(ENROLLMENT_HANDOFF))?)
+        .context("read the sign-in")?;
+    draft.config.remote_access = remote_access;
     let dir = crate::service::machine_dir();
-    let previous = crate::config::Config::load_from(&dir).ok().filter(|current| {
-        current.server != new.server || current.enrollment.as_ref().map(|key| &key.account) != new.enrollment.as_ref().map(|key| &key.account)
-    });
     let services = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
-    let cleanup = stop_services(&services).and_then(|()| crate::config::Config::settle_in(&dir, new).map(drop));
-    if cleanup.is_ok() {
-        if let Some(previous) = previous { let _ = crate::withdraw(&previous); }
+    let result = dir.join(ENROLLMENT_RESULT);
+    let request = dir.join(ENROLLMENT_HANDOFF);
+    let write = (|| {
+        match std::fs::remove_file(&result) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        crate::config::write_private(&request, &serde_json::to_vec(&draft)?)
+    })();
+    write?;
+    let stop = stop_and_wait(&services, NET_SERVICE)
+        .and_then(|()| stop_and_wait(&services, AGENT_SERVICE));
+    restart_after_cleanup(&services, stop)?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        match std::fs::read(&result) {
+            Ok(bytes) => {
+                let outcome: Option<String> = serde_json::from_slice(&bytes)?;
+                let _ = std::fs::remove_file(&result);
+                return outcome.map_or(Ok(()), |message| Err(anyhow::anyhow!(message)));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        anyhow::ensure!(std::time::Instant::now() < deadline, t("err.not_done"));
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    restart_after_cleanup(&services, cleanup)
 }
 
 /// The consent prompt authorizes exactly the local server root shown by this panel.

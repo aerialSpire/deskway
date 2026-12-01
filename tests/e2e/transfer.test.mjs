@@ -95,11 +95,11 @@ export const area = {
     // Dropped on the screen: sent, never pasted by itself.
     await a.eval(`window.__files.delay = 0`);
     await a.v(`(s.clearRecorded(), s.dismissTransfer())`);
-    await a.v(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'dropped.txt')); s.el.stage.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
-    h.check('dragging files over the screen says to let go', await a.v(`s.el.stage.classList.contains('dropping')`));
-    await a.v(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'dropped.txt')); s.el.stage.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
+    await a.v(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'dropped.txt')); s.el.stage.querySelector('.desktop-surface').dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
+    h.check('dragging files over the screen says to let go', await a.v(`s.el.stage.querySelector('.desktop-surface').classList.contains('dropping')`));
+    await a.v(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'dropped.txt')); s.el.stage.querySelector('.desktop-surface').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
     await a.until(`window.__files.put.items[0].n === 'dropped.txt' && !s.info().transferring`, 'dropped file sent', 3000);
-    h.check('a dropped file is sent and not pasted by itself', await a.v(`!s.recorded().some((e) => e.t === 'k') && !s.el.stage.classList.contains('dropping')`));
+    h.check('a dropped file is sent and not pasted by itself', await a.v(`!s.recorded().some((e) => e.t === 'k') && !s.el.stage.querySelector('.desktop-surface').classList.contains('dropping')`));
     await a.v(`s.dismissTransfer()`);
 
     // Cancel: the host is told, the card goes away.

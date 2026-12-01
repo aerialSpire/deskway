@@ -8,7 +8,7 @@
 //! tests compare; the table cannot disagree with the enum because both come from one list.
 //! Those tables, and the readers of the definition and of `proto/vectors.json` (`contract`),
 //! are built for this crate's tests and, with the `contract` feature, for the contract tests of
-//! the crates that build on it (the host checks its agent pipe and its pairing against them).
+//! the crates that build on it (the host checks its agent pipe against them).
 
 pub mod browse;
 pub mod challenge;

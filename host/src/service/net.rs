@@ -116,6 +116,9 @@ pub fn run(dev: bool, view_only: bool) -> Result<()> {
         true
     })?;
     serve_ui(dev, for_panels.clone(), Arc::downgrade(&local), platform.clone())?;
+    if !dev {
+        finish_enrollment(&dir);
+    }
     while let Some(cfg) = signed_in() {
         let (to_host, platform_events) = channel();
         *host_events.lock().unwrap() = Some(to_host);
@@ -191,6 +194,36 @@ fn run_host(
     }
     *PANELS.terminals.lock().unwrap() = None;
     Ok(())
+}
+
+fn finish_enrollment(dir: &std::path::Path) {
+    use super::install::{ENROLLMENT_HANDOFF, ENROLLMENT_RESULT};
+    let path = dir.join(ENROLLMENT_HANDOFF);
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            eprintln!("cannot read computer enrollment: {error}");
+            return;
+        }
+    };
+    let result = (|| -> Result<()> {
+        let previous = Config::load_from(dir).ok();
+        let draft: crate::EnrollmentDraft = serde_json::from_slice(&bytes)?;
+        let previous = previous.filter(|current| !draft.same_account(current));
+        Config::settle_in(dir, draft.commit(dir)?)?;
+        if let Some(previous) = previous {
+            let _ = crate::withdraw(&previous);
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_file(&path);
+    let error = result.err().map(|error| error.to_string());
+    if let Ok(message) = serde_json::to_vec(&error) {
+        if let Err(error) = crate::config::write_private(&dir.join(ENROLLMENT_RESULT), &message) {
+            eprintln!("cannot report computer enrollment: {error:#}");
+        }
+    }
 }
 
 /// The sign-in, waited for: until a person signs this computer in from a panel, the panels are
@@ -320,7 +353,12 @@ impl Panels {
 pub fn stop() {
     STOPPING.store(true, Ordering::Release);
     if let Some(host) = HOST.lock().unwrap().as_ref() {
-        let _ = host.send(Control::Quit);
+        let changed = crate::config::dir().ok().is_some_and(|dir| {
+            let request = dir.join(super::install::ENROLLMENT_HANDOFF);
+            let draft = std::fs::read(request).ok().and_then(|bytes| serde_json::from_slice::<crate::EnrollmentDraft>(&bytes).ok());
+            draft.zip(Config::load_from(&dir).ok()).is_some_and(|(draft, cfg)| !draft.same_account(&cfg))
+        });
+        let _ = host.send(if changed { Control::ClearAccount } else { Control::Quit });
     }
 }
 
@@ -516,7 +554,7 @@ fn serve_ui(dev: bool, settings: Arc<Mutex<Option<Arc<Settings>>>>, local: Weak<
                         use local_server::Request::*;
                         if matches!(request, Start | StopAndDelete) && !dev {
                             let _ = pipe.send_json(&ToPanel::LocalReply(request, Err(crate::i18n::t("err.need_admin"))));
-                        } else if matches!(request, Setup | Open) && !admin_link_allowed().unwrap_or(false) {
+                        } else if request == Setup && !admin_link_allowed().unwrap_or(false) {
                             let _ = pipe.send_json(&ToPanel::LocalReply(request, Err(crate::i18n::t("local.link_restricted"))));
                         } else if let Some(local) = local.upgrade() {
                             let reply = pipe.clone();

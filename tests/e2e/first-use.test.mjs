@@ -1,4 +1,4 @@
-// A fresh account adds three Windows computers through the browser, the last on a later visit.
+// A fresh account enrolls three Windows computers with the account password, the last on a later visit.
 import { execFile, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,8 +10,7 @@ const runCommand = promisify(execFile);
 const title = `document.querySelector('.dialog h2')?.textContent`;
 const connected = `s?.info().state === 'active' && s.info().connection === 'connected' && s.info().input === 'open'`;
 const user = 'first-use';
-const password = 'first-use own password';
-const digitsOnly = (code) => code.replace(/\D/g, '');
+const password = 'first-use own password 42';
 
 async function waitFor(read, label) {
   const until = Date.now() + 15000;
@@ -109,7 +108,7 @@ export const area = {
     const serverExe = resolve(h.opts.serverExe), hostExe = resolve(h.opts.hostExe);
     const dir = mkdtempSync(join(tmpdir(), 'deskway-first-use-'));
     const stateFile = join(dir, 'state.json');
-    const children = [], panels = [];
+    const children = [];
     const start = (exe, args, env = process.env) => {
       const proc = spawn(exe, args, { env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
       const child = { proc, log: '', closed: new Promise((done) => proc.once('close', done)) };
@@ -126,22 +125,11 @@ export const area = {
       let p = await h.newPage();
       let offers = await observeOffers(p);
       await openSetup(p, await issueAdminLink(serverExe, stateFile, url));
-      h.check('the setup link opens in a browser with no device key', await p.eval(`!localStorage.getItem('deskway.passkey')`));
-      await p.eval(`(() => {
-        const fetch = window.fetch;
-        window.fetch = (path, options) => {
-          if (path === '/api/setup' && options?.method === 'POST') {
-            window.__setupCred = JSON.parse(localStorage.getItem('deskway.passkey'))?.cred;
-            window.fetch = fetch;
-          }
-          return fetch(path, options);
-        };
-      })()`);
       await submitSetup(p, { user, password });
       await p.until(`!!document.querySelector('.page .name-btn')`, 'signed in through the account link');
-      h.check('the key prepared before redemption is registered on the account', await p.eval(`(async () => {
-        const devices = await (await fetch('/api/devices')).json();
-        return !!window.__setupCred && devices.find((d) => d.current)?.device?.cred === window.__setupCred;
+      h.check('setup creates a current login', await p.eval(`(async () => {
+        const logins = await (await fetch('/api/devices')).json();
+        return logins.some((login) => login.current);
       })()`));
 
       for (let i = 1; i <= 3; i++) {
@@ -161,21 +149,6 @@ export const area = {
         const host = start(hostExe, ['net', '--dev'], env);
         start(hostExe, ['agent', '--dev'], env);
         await waitFor(() => host.log.includes('Deskway host:'), `${computer} to start`);
-        let panel;
-        const approval = await waitFor(() => {
-          if (!panel || panel.error) {
-            panel?.close();
-            panel = h.panelPipe(home);
-            panels.push(panel);
-          }
-          return panel.statuses.find((status) => status.waiting && status.approval_code);
-        }, `${computer}’s panel approval code`);
-        await p.until(`${title} === ${q('approve.computerTitle')}`, 'computer approval');
-        const approvalText = await p.eval(`document.querySelector('.dialog').textContent`);
-        if (!approvalText.includes(computer) || !digitsOnly(approvalText).includes(digitsOnly(approval.approval_code))) {
-          throw new Error(`browser approval does not match ${computer} and its panel code`);
-        }
-        await click(p, '.dialog button', t('common.approve'));
         await p.until(`d?.devices().some((d) => d.id === ${lit(id)} && d.online) && [...document.querySelectorAll('.card-open')].some((b) => b.textContent === ${lit(computer)})`, `${computer} online on the list`);
 
         await openComputer(h, p, computer, id, offers, host);
@@ -184,8 +157,18 @@ export const area = {
         await p.eval(`document.querySelector('.title-back').click()`);
         await p.until(`d?.view() === 'list'`, 'back to the computer list');
       }
+
+      const nextPassword = 'first-use reset password 54';
+      const returning = await h.contextPage();
+      const resetLink = await issueAdminLink(serverExe, stateFile, url);
+      h.check('issuing a reset link leaves the active login signed in', await p.eval(`fetch('/api/me').then((r) => r.ok)`));
+      await openSetup(returning, resetLink);
+      await submitSetup(returning, { user, password: nextPassword });
+      await returning.until(`d?.devices().length === 3 && d.devices().every((device) => device.key_status === 'sign_in_again')`, 'the computers require local sign-in after a reset');
+      await p.until(`!!document.querySelector('form.login')`, 'the reset revokes the old login');
+      h.check('redeeming a reset revokes sessions and requires sign-in at each computer', true);
+      await h.dropContext(returning);
     } finally {
-      for (const panel of panels) panel.close();
       for (const child of children.reverse()) child.proc.kill();
       await Promise.all(children.map(({ closed }) => closed));
       rmSync(dir, { recursive: true, force: true });

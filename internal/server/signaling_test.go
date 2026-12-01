@@ -385,7 +385,14 @@ func TestAttachAfterAServerRestart(t *testing.T) {
 	b.send(proto.Msg{Type: proto.TypeAttach, Session: "S1", Device: "pc1"})
 	b.none(proto.TypeBye, "S1")
 	h := f.hostSocket(srv2.URL, "pc1")
-	h.send(holding("S1", f.id("me")))
+	r := httptest.NewRequest("GET", srv2.URL, nil)
+	for _, cookie := range me.Jar.Cookies(mustURL(srv2.URL)) {
+		r.AddCookie(cookie)
+	}
+	_, login := s2.sessionOf(r)
+	status := holding("S1", f.id("me"))
+	status.Holder.Cred = login
+	h.send(status)
 	if a := b.next(proto.TypeAttached); a.Session != "S1" || a.Host != "online" {
 		t.Fatalf("%+v", a)
 	}

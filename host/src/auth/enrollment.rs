@@ -56,12 +56,7 @@ struct Switch {
     stopped: Option<u64>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum AiAccess {
-    Off,
-    On { admin: bool },
-    Stopped,
-}
+pub use super::ai::AiState as AiAccess;
 
 impl Enrollment {
     pub fn new(account: String, host: String, token: String, epoch: u64, key: &Key) -> Self {
@@ -93,15 +88,12 @@ impl Enrollment {
     }
 
     pub fn ai_access(&self) -> AiAccess {
-        if self.status() != Status::Ready || !self.switch.allow {
-            return AiAccess::Off;
-        }
-        if self.switch.stopped == Some(self.switch.counter) {
-            return AiAccess::Stopped;
-        }
-        AiAccess::On {
-            admin: self.switch.admin,
-        }
+        super::ai::state(
+            self.switch.counter,
+            self.status() == Status::Ready && self.switch.allow,
+            self.switch.admin,
+            self.switch.stopped,
+        )
     }
 
     pub fn stop_ai(&mut self) -> bool {

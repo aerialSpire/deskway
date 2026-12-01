@@ -304,37 +304,20 @@ impl Config {
         Some(Kept { server: c.server, id: c.id, user: c.account.map(|a| a.user) })
     }
 
-    pub fn replacement_token(dir: &Path, previous: &Kept) -> Option<String> {
+    pub fn replacement_credentials(dir: &Path, server: &str, account: &str) -> Option<(String, String)> {
+        let identity = Address::parse(server).ok()?.password_identity().ok()?;
         [FILE, KEPT].iter().find_map(|file| {
             let config = Self::load_from_file(&dir.join(file)).ok()?;
-            (config.id == previous.id && config.server == previous.server && config.enrollment.is_some()).then_some(config.token)
+            let current = Address::parse(&config.server).ok()?.password_identity().ok()?;
+            (current == identity && config.enrollment.as_ref().is_some_and(|key| key.account == account))
+                .then_some((config.id, config.token))
         })
     }
 
-    /// Takes a sign-in `enroll_with` made, in `dir`. When the server answered with the id of the
-    /// computer kept here, it is that computer again: its sign-in comes back with what it trusts.
-    /// Otherwise it is a new computer, and whatever tied this one to its earlier account goes
-    /// first (`forget_in`), so the next account neither inherits its trust nor reads its audit.
-    pub fn settle_in(dir: &Path, new: Config) -> Result<Config> {
-        let kept = Config::load_from_file(&dir.join(KEPT)).ok().filter(|k| k.id == new.id && k.server == new.server);
-        let cfg = match kept {
-            Some(mut k) => {
-                k.account = new.account;
-                k.server_root = new.server_root;
-                k.remote_access = new.remote_access;
-                // Signing out took the login item away; signing in sets it up again.
-                #[cfg(target_os = "macos")]
-                {
-                    k.login_item_setup_pending = new.login_item_setup_pending;
-                }
-                k
-            }
-            None => {
-                anyhow::ensure!(!new.token.is_empty(), "the computer signed out here is gone; sign in again");
-                Config::forget_in(dir)?;
-                new
-            }
-        };
+    /// Installs the new enrollment and clears the previous account's state.
+    pub fn settle_in(dir: &Path, cfg: Config) -> Result<Config> {
+        anyhow::ensure!(!cfg.token.is_empty(), "the computer sign-in has no token");
+        Config::forget_in(dir)?;
         let _write = CONFIG_WRITE.lock().unwrap();
         #[cfg(desktop_host)]
         let cfg = if Self::local_service(dir)?.is_some_and(|local| local.enabled) {
@@ -433,11 +416,8 @@ pub struct Kept {
 /// The sign-in of a computer signed out here, kept for the same account to take it back.
 const KEPT: &str = "signed-out.json";
 
-/// What ties a computer to its account: the sign-in (in use or kept), its host key, the devices
-/// it trusts or blocks and whether it took the account's list on first use, a pairing under
-/// way, the AI switch, and the record of what AI clients did there, which the next account must
-/// not read.
-const ACCOUNT: &[&str] = &[FILE, KEPT, "host-key", "controllers.json", "blocked.json", "adopted", "pairing.json", "ai.json", "audit.jsonl", "audit.old.jsonl"];
+/// Enrollment, transport identity, and audit records that are scoped to one account.
+const ACCOUNT: &[&str] = &[FILE, KEPT, "host-key", "audit.jsonl", "audit.old.jsonl"];
 
 pub fn root_path(dir: &Path) -> PathBuf {
     dir.join(ROOT_FILE)
@@ -566,38 +546,28 @@ mod tests {
             Config::settle_in(&dir, first).unwrap();
             assert_eq!(Config::load_from(&dir).unwrap().remote_access, allow);
             Config::sign_out_in(&dir).unwrap();
-            let mut back = sign_in("H1", "", "me");
+            let mut back = sign_in("H2", "t2", "me");
             back.remote_access = !allow;
             let back = Config::settle_in(&dir, back).unwrap();
-            assert_eq!((back.token.as_str(), back.remote_access), ("t", !allow));
+            assert_eq!((back.token.as_str(), back.remote_access), ("t2", !allow));
             assert_eq!(Config::load_from(&dir).unwrap().remote_access, !allow);
         }
     }
 
     #[test]
-    fn signing_out_keeps_the_computer_for_the_server_to_give_back_and_a_new_one_starts_clean() {
-        let d = temp("keep");
-        Config::settle_in(&d, sign_in("H1", "t1", "me")).unwrap();
-        std::fs::write(d.join("controllers.json"), "trusted").unwrap();
-        Config::update_in(&d, |c| c.auto_lock = true).unwrap();
+    fn signing_out_keeps_replacement_credentials_and_a_new_sign_in_clears_old_audit() {
+        let dir = temp("keep");
+        Config::settle_in(&dir, sign_in("H1", "t1", "me")).unwrap();
+        std::fs::write(dir.join("audit.jsonl"), "previous account audit").unwrap();
+        Config::update_in(&dir, |c| c.auto_lock = true).unwrap();
 
-        Config::sign_out_in(&d).unwrap();
-        assert!(Config::load_from(&d).is_err(), "signed out");
-        assert_eq!(Config::kept_in(&d), Some(Kept { server: "https://s.example".into(), id: "H1".into(), user: Some("me".into()) }));
+        Config::sign_out_in(&dir).unwrap();
+        assert!(Config::load_from(&dir).is_err());
+        assert_eq!(Config::kept_in(&dir), Some(Kept { server: "https://s.example".into(), id: "H1".into(), user: Some("me".into()) }));
 
-        // The server gave this computer back: its token, settings and trust return.
-        let back = Config::settle_in(&d, sign_in("H1", "", "me")).unwrap();
-        assert_eq!((back.token.as_str(), back.auto_lock), ("t1", true));
-        assert_eq!(std::fs::read_to_string(d.join("controllers.json")).unwrap(), "trusted");
-        assert_eq!(Config::kept_in(&d), None);
-
-        // Another computer (another account, or this one removed): nothing of the old one stays.
-        Config::sign_out_in(&d).unwrap();
-        let new = Config::settle_in(&d, sign_in("H2", "t2", "other")).unwrap();
+        let new = Config::settle_in(&dir, sign_in("H2", "t2", "other")).unwrap();
         assert_eq!((new.id.as_str(), new.token.as_str(), new.auto_lock), ("H2", "t2", false));
-        assert!(!d.join("controllers.json").exists() && Config::kept_in(&d).is_none());
-
-        // Given back, but nothing is kept here any more: refused, nothing written.
+        assert!(!dir.join("audit.jsonl").exists() && Config::kept_in(&dir).is_none());
         assert!(Config::settle_in(&temp("keep-none"), sign_in("H1", "", "me")).is_err());
     }
 }

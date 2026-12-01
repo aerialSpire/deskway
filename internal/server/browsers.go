@@ -10,12 +10,7 @@ import (
 	"deskway/internal/proto"
 )
 
-// A password alone must not be enough to reach a computer. A new browser or computer waits
-// until a browser that is already approved lets it in, so a leaked password gets nowhere.
-//
-// An approved browser also has a key of its own (proto.BrowserKey). The account's signed log
-// of these keys tells its computers which browsers to trust (docs/security.md, "Devices"). The
-// HTTP API calls them devices (/api/devices).
+// AI clients can request approval while an account has opened an approval window.
 const (
 	pendingBrowserTTL = 10 * time.Minute
 	maxPendingPerUser = 5
@@ -69,9 +64,7 @@ func (s *Server) dropBrowsers(ids map[string]bool, profiles []string) {
 	s.retireMCPProfiles(profiles)
 }
 
-// handleBrowserKeyAttach: a browser gives its key, either while it waits for approval (shown to
-// the approving browser with a code made from it) or once signed in. A different key on
-// a signed-in browser starts a new device approval with its own cookie.
+// handleBrowserKeyAttach stores the public key of an AI client awaiting approval.
 func (s *Server) handleBrowserKeyAttach(w http.ResponseWriter, r *http.Request) {
 	if !sameOriginJSON(w, r) {
 		return
@@ -118,8 +111,7 @@ func (s *Server) handleBrowserKeys(w http.ResponseWriter, r *http.Request) {
 // as a device key's name may hold.
 const maxDeviceName = 40
 
-// handleBrowserRename gives one of the account's devices a new name: on the website at once,
-// and, with a proof from one of its devices (deskway-rename-v1), on its computers too.
+// handleBrowserRename edits the account's label for a login.
 func (s *Server) handleBrowserRename(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	var body struct {
@@ -128,7 +120,7 @@ func (s *Server) handleBrowserRename(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, 16384, &body) {
 		return
 	}
-	// The name goes as it was signed: one with spaces around it is the page's mistake.
+	// Keep login labels nonempty and bounded.
 	if body.Name == "" || body.Name != strings.TrimSpace(body.Name) || utf8.RuneCountInString(body.Name) > maxDeviceName || len(body.Name) > 120 {
 		http.Error(w, "invalid name", http.StatusBadRequest)
 		return

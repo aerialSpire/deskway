@@ -21,7 +21,6 @@ wire_enum! {
     /// Every message on the control channel, both directions.
     pub enum Control (tag "t") {
         "hello" => Hello { "version" version: u32, "caps" caps: Vec<String> },
-        "resume" => Resume { "id" id: String, "k" k: String },
         "end" => End {
             "reason" reason: Reason,
             #[serde(skip_serializing_if = "Option::is_none")]

@@ -16,16 +16,11 @@ const page = () => read('host/src/ui/panel.html').replace('<!--design-->', desig
 const overlay = () => read('host/src/ui/overlay.html').replace('<!--design-->', design)
   .replace('<!--page-->', `<script>const LANGUAGES = [];\n${read('host/src/ui/page.js')}</script>`);
 
-const NOW = Math.floor(Date.now() / 1000);
-const device = (i, extra = {}) => ({ id: `d${i}`, name: `Device ${i} · Chrome`, used: i % 4 ? NOW - i * 7200 : 0, controlling: false, ...extra });
-const devices = (n) => Array.from({ length: n }, (_, i) => device(i + 1));
 const base = (extra = {}) => ({
   enrolled: true, service: true, service_running: true, service_checked: true, name: 'Office PC', auto_lock: false, sound: true,
-  online: true, remote_access: true, controller: null, autostart: true, prevent_sleep: true, asks: [], pair_qr: null,
-  max_devices: 50, version: '0.9.3',
-  devices: [device(1), device(2, { controlling: true, name: 'Windows PC · Chrome' }), device(3), device(4)], ...extra,
+  online: true, remote_access: true, controller: null, autostart: true, prevent_sleep: true,
+  version: '0.9.3', ...extra,
 });
-const QR = '<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><rect x="1" y="1" width="3" height="3"/></svg>';
 
 // The layout of what is showing: inside the window, the bars in place, nothing cut off.
 const LAYOUT = `(() => {
@@ -74,7 +69,7 @@ export const area = {
       await checkSound();
 
       const local = (phase, extra = {}, result) => ({
-        state: { phase, enabled: phase !== 'off', available: true, own: true, has_data: true, ...extra },
+        state: { phase, address: 'https://deskway.local:8443#ca=' + 'ab'.repeat(32), enabled: phase !== 'off', available: true, own: true, has_data: true, ...extra },
         result,
       });
       const hubPanel = (phase, extra = {}, result) => render(base({ local: local(phase, extra, result) }));
@@ -109,16 +104,19 @@ export const area = {
         await p.eval(`$('local-open').textContent === ${lit(localText('view'))}`));
       await clearSent();
       await p.eval(`$('local-open').click()`);
-      h.check(`panel ${lang}: View after enrollment failure asks for an admin sign-in link`,
+      h.check(`panel ${lang}: View after setup opens the hub`,
         (await sent()).at(-1)?.action === 'open');
-      for (const phase of ['setup', 'running']) {
-        await render(base({ local: { ...local(phase), link_allowed: false } }));
-        await clearSent();
-        await p.eval(`$('local-open').click()`);
-        h.check(`panel ${lang}: ${phase} blocks the admin link for an unauthorized user`,
-          (await sent()).length === 0 && await p.eval(`$('local-open').disabled &&
-            !$('local-link-note').hidden && $('local-link-note').textContent === ${lit(localText('link_restricted'))}`));
-      }
+      await render(base({ local: { ...local('setup'), link_allowed: false } }));
+      await clearSent();
+      await p.eval(`$('local-open').click()`);
+      h.check(`panel ${lang}: setup is restricted to the authorized Windows user`,
+        (await sent()).length === 0 && await p.eval(`$('local-open').disabled &&
+          !$('local-link-note').hidden && $('local-link-note').textContent === ${lit(localText('link_restricted'))}`));
+      await render(base({ local: { ...local('running'), link_allowed: false } }));
+      await clearSent();
+      await p.eval(`$('local-open').click()`);
+      h.check(`panel ${lang}: ordinary hub sign-in is available without setup permission`,
+        (await sent()).at(-1)?.action === 'open' && await p.eval(`$('local-link-note').hidden`));
       await hubPanel('running');
       h.check(`panel ${lang}: running locks both settings and hides sign-out`, await localLine('running') &&
         await p.eval(`['autostart', 'prevent-sleep'].every(id => $(id).disabled && $(id).getAttribute('aria-checked') === 'true') &&
@@ -127,7 +125,7 @@ export const area = {
           $('leave').hidden && $('advanced').hidden`));
       await localShot('running');
       await p.eval(`$('local-open').click(); $('local-stop').click()`);
-      h.check(`panel ${lang}: View opens an admin link and the stop dialog requests live counts`,
+      h.check(`panel ${lang}: View opens the hub and the stop dialog requests live counts`,
         (await sent()).slice(-2).map((m) => m.action).join(',') === 'open,usage');
       const usageCopy = {
         en: ['2 computers and 1 browser are using it. They will go offline.', '2 computers are using it and will go offline.',
@@ -297,7 +295,6 @@ export const area = {
       await render(base());
       h.check(`panel ${lang}: online without a measurement hides latency`, await p.eval(`$('latency').hidden && $('lat-sep').hidden`));
       await render(base({
-        devices: [...devices(11), device(12, { controlling: true, name: 'Windows PC · Chrome' })],
         latency: { bars: 4, text: '23 ms' }, local: local('off', { own: false }),
         account: { user: 'me', display: 'Alex' }, server: 'https://deskway.example',
       }));
@@ -305,62 +302,16 @@ export const area = {
       h.check(`panel ${lang}: status spans the content under the title and window buttons`, await p.eval(`(() => {
         const rect = (id) => $(id).getBoundingClientRect();
         return rect('status-line').top >= rect('close').bottom && rect('status-line').left === rect('title').left &&
-          Math.abs(rect('version').right - rect('device-settings').right) < 1;
+          Math.abs(rect('version').right - rect('close').right + parseFloat(getComputedStyle($('status-line')).marginRight)) < 1;
       })()`));
-      h.check(`panel ${lang}: home shows the device access label and plural count, no devices`, await p.eval(`
-        $('device-settings').querySelector('[data-i18n]').textContent === ${lit(t['panel.devices_title'])} &&
-        $('devices-count').textContent === ${lit(t['panel.devices_count.other'].replace('{n}', '12'))} &&
-        !document.querySelector('#running .dev')`));
       await layout('signed in');
       await p.shot(`panel-${lang}-home`, 380, 700);
 
       // A short window: the bars stay, the content scrolls between them.
       await p.metrics(380, 330, false, 1);
       await layout('a short window');
-      h.check(`panel ${lang}: a short window: the settings and devices scroll between the bars`, await p.eval(`(() => { const m = document.querySelector('#home .main'); return m.scrollHeight > m.clientHeight; })()`));
+      h.check(`panel ${lang}: a short window: the settings scroll between the bars`, await p.eval(`(() => { const m = document.querySelector('#home .main'); return m.scrollHeight > m.clientHeight; })()`));
       await p.metrics(380, 700, false, 1);
-
-      // All devices: a page of their own, searchable from ten on.
-      await p.eval(`$('device-settings').click()`);
-      const listed = await p.eval(`[...document.querySelectorAll('#all-devices .dev b')].map((b) => b.textContent)`);
-      h.check(`panel ${lang}: device access opens the searchable list, controlling first and then most recently used`,
-        listed.length === 12 && listed[0] === 'Windows PC · Chrome' && listed[1] === 'Device 1 · Chrome' &&
-        await p.eval(`!$('devices-view').hidden && $('home').hidden && !$('search-wrap').hidden && !$('add2').hidden`), JSON.stringify(listed));
-      await layout('the device page');
-      await p.shot(`panel-${lang}-devices`, 380, 700);
-
-      // Removing one, in place.
-      await clearSent();
-      await p.eval(`document.querySelector('#all-devices .dev:nth-child(2) .btn').click()`);
-      h.check(`panel ${lang}: removing a device asks in place, naming it`, await p.eval(`document.querySelector('#all-devices .confirm .title')?.textContent.includes('Device 1')`));
-      await p.eval(`document.querySelector('#all-devices .confirm .btn.danger').click()`);
-      h.check(`panel ${lang}: confirmed, the host is told which device`, JSON.stringify(await sent()) === JSON.stringify([{ cmd: 'remove-device', id: 'd1' }]), JSON.stringify(await sent()));
-      // Titles are one line, the count after them whole, in every language.
-      const oneLine = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}), n = e.querySelector('.n'); const line = parseFloat(getComputedStyle(e).lineHeight) || e.getBoundingClientRect().height; return e.getBoundingClientRect().height <= line + 1 && (!n || (n.scrollWidth <= n.clientWidth + 1 && n.getBoundingClientRect().right <= e.getBoundingClientRect().right + 0.5)); })()`;
-      h.check(`panel ${lang}: the device page's title is one line, its count whole`, await p.eval(oneLine('#devices-view h1')));
-      await p.eval(`(() => { const s = document.querySelector('#search'); s.value = 'windows'; s.dispatchEvent(new Event('input')); })()`);
-      h.check(`panel ${lang}: the search finds by name`, await p.eval(`document.querySelectorAll('#all-devices .dev').length === 1`));
-      await p.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
-      h.check(`panel ${lang}: Esc goes back from the device page`, await p.eval(`document.querySelector('#devices-view').hidden && !document.querySelector('#home').hidden`));
-
-      const longName = 'Controller'.repeat(6);
-      await render(base({ devices: [device(1, { name: longName }), device(2)] }));
-      await clearSent();
-      await p.eval(`$('device-settings').click()`);
-      h.check(`panel ${lang}: two devices can be managed together`, await p.eval(`!$('unpair').hidden && $('search-wrap').hidden`));
-      await layout('a long device name');
-      await p.eval(`$('unpair').click()`);
-      h.check(`panel ${lang}: removing all opens a confirmation dialog`, await p.eval(`!document.querySelector('#unpair-overlay').hidden`));
-      await layout('removing all');
-      await p.eval(`document.querySelector('#unpair-confirm').click()`);
-      h.check(`panel ${lang}: confirmed, the host is told to remove all devices`, JSON.stringify(await sent()) === JSON.stringify([{ cmd: 'unpair' }]));
-      await render(base({ devices: [] }));
-      h.check(`panel ${lang}: removing the last devices shows the empty state in the same view`, await p.eval(`
-        !$('devices-view').hidden && !$('no-devices').hidden && !$('add-first').hidden &&
-        !$('all-devices').children.length && $('add2').hidden && $('unpair').hidden`));
-      await layout('empty device view');
-      await p.shot(`panel-${lang}-empty`, 380, 700);
-      await p.eval(`$('back').click()`);
 
       // A computer's name too long for the title ends in …; the title stays one line.
       await render(base({ name: 'The very long name of the computer in the upstairs study room' }));
@@ -391,76 +342,15 @@ export const area = {
           a.scrollWidth > a.clientWidth && getComputedStyle(a).textOverflow === 'ellipsis';
       })()`));
 
-      // Home can open device access with one device or none.
-      await render(base({ devices: devices(1) }));
-      h.check(`panel ${lang}: one device uses the singular count`, await p.eval(`
-        $('devices-count').textContent === ${lit(t['panel.devices_count.one'].replace('{n}', '1'))} &&
-        !$('devices-count').classList.contains('warn')`));
-      await render(base({ devices: [] }));
-      h.check(`panel ${lang}: home warns when no device has access`, await p.eval(`
-        $('devices-count').textContent === ${lit(t['panel.no_devices_title'])} && $('devices-count').classList.contains('warn')`));
-      await layout('home with no devices');
-      await p.eval(`$('device-settings').click()`);
-      h.check(`panel ${lang}: device access opens while empty`, await p.eval(`!$('devices-view').hidden && !$('no-devices').hidden`));
-
-      // A recreated page can be handed a pairing window that the host has already opened.
       await clearSent();
       await p.send('Page.reload');
       await p.until(`window.__sent?.some(m => m.cmd === 'ready')`, `${lang}: recreated panel ready`);
-      await render(base({ pair_qr: QR, local: local('running') }));
-      h.check(`panel ${lang}: existing pairing shows its QR code without requesting a new one`, await p.eval(`!document.querySelector('#add-overlay').hidden && !!document.querySelector('#qr-img svg')`) && !(await sent()).some(m => m.cmd === 'pair'));
-      h.check(`panel ${lang}: a recreated panel shows current local service state`, await localLine('running'));
-      await p.eval(`document.querySelector('#add-close').click()`);
-      h.check(`panel ${lang}: closing the QR dialog hides it while the host processes the request`, await p.eval(`document.querySelector('#add-overlay').hidden`) && (await sent()).some(m => m.cmd === 'pair-stop'));
-
       await hubPanel('running');
-      await p.eval(`$('local-stop').click()`);
-      await render(base({ pair_qr: QR, local: local('running') }));
-      h.check(`panel ${lang}: an incoming pairing QR leaves the local-service dialog visible`,
-        await p.eval(`!$('local-overlay').hidden && $('add-overlay').hidden`));
-      await p.eval(`$('local-cancel').click()`);
-      h.check(`panel ${lang}: closing the local-service dialog reveals the active QR`,
-        await p.eval(`$('local-overlay').hidden && !$('add-overlay').hidden`));
-      await p.eval(`$('add-close').click()`);
-
-      // Adding: the QR code in a dialog, closed by the device appearing, which is then named.
-      await clearSent();
-      await render(base({ devices: [] }));
-      await p.eval(`$('device-settings').click(); $('add-first').click()`);
-      await render(base({ pair_qr: QR, devices: [] }));
-      h.check(`panel ${lang}: adding asks the host for a pairing window and shows its QR code in a dialog`, await p.eval(`!document.querySelector('#add-overlay').hidden && !!document.querySelector('#qr-img svg')`) && (await sent()).some((m) => m.cmd === 'pair'));
-      await layout('adding');
-      await p.shot(`panel-${lang}-add`, 380, 700);
-      await render(base({ pair_qr: QR, devices: [device(9, { name: 'iPhone · Safari' })] }));
-      h.check(`panel ${lang}: the new device closes the dialog and is highlighted in the list`, await p.eval(`
-        $('add-overlay').hidden && !$('devices-view').hidden && $('no-devices').hidden && !$('toast').hidden &&
-        $('toast').textContent.includes('iPhone') && document.querySelector('#all-devices .dev.new b')?.textContent === 'iPhone · Safari'`) &&
-        (await sent()).some((m) => m.cmd === 'pair-stop'));
-
-      // Full: no QR code, the reason and the way to the devices.
-      await clearSent();
-      await render(base({ devices: devices(50) }));
-      await p.eval(`$('add2').click()`);
-      h.check(`panel ${lang}: fifty devices: adding explains the limit instead of pairing`, await p.eval(`!document.querySelector('#full-overlay').hidden && document.querySelector('#full-n').textContent === '50'`) && !(await sent()).some((m) => m.cmd === 'pair'));
-      await layout('full');
-      await p.shot(`panel-${lang}-full`, 380, 700);
-      await p.eval(`document.querySelector('#full-manage').click()`);
-      h.check(`panel ${lang}: "manage devices" opens the device page`, await p.eval(`document.querySelector('#full-overlay').hidden && !document.querySelector('#devices-view').hidden`));
-      await p.eval(`document.querySelector('#back').click()`);
-
-      // Asked to let a device in: over everything, one at a time; Esc denies.
-      await render(base());
-      await p.eval(`$('device-settings').click(); $('add2').click()`);
-      await clearSent();
-      const ask = (i) => ({ session: `s${i}`, name: 'iPhone · Safari', from: '', code: '482913' });
-      await render(base({ pair_qr: QR, asks: [ask(1), ask(2)] }));
-      h.check(`panel ${lang}: a request to be let in shows over the panel with its code, and says another waits`, await p.eval(`!document.querySelector('#ask-overlay').hidden && document.querySelector('#ask-code').textContent === '482 913' && !document.querySelector('#ask-more').hidden`));
-      await layout('a request to be let in');
-      await p.shot(`panel-${lang}-ask`, 380, 700);
-      h.check(`panel ${lang}: a request stays above an open QR dialog`, await p.eval(`document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('.overlay')?.id === 'ask-overlay'`));
-      await p.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
-      h.check(`panel ${lang}: Esc denies the request`, JSON.stringify(await sent()) === JSON.stringify([{ cmd: 'ask', session: 's1', on: false }]), JSON.stringify(await sent()));
-      await p.eval(`$('back').click()`);
+      h.check(`panel ${lang}: a recreated panel shows current local service state`, await localLine('running'));
+      await p.eval(`$('hub-sign-in').click()`);
+      h.check(`panel ${lang}: entering the hub password opens sign-in for that hub`,
+        await p.eval(`!$('login').hidden && $('server').readOnly && $('password').value === ''`));
+      await p.eval(`$('hub-sign-in').click()`);
 
       // Signing in and out is the panel's, on Windows too (the service installed): the sign-in
       // names each field above it, as the web's does; "Sign out" asks first, in place. The same in
@@ -542,8 +432,8 @@ export const area = {
         (await sent()).some(m => m.cmd === 'reopen-for-permissions'));
       await layout('Mac screen permission request');
       await render({ enrolled: false, mac });
-      h.check(`panel ${lang}: signing out dismisses pending device dialogs and shows Mac login-item cleanup`, await p.eval(`!document.querySelector('#login-cleanup').hidden && !document.querySelector('.overlay:not([hidden])')`));
-      await render(base({ name: 'Deskway Mac for native panel testing', service: false, mac, devices: devices(10) }));
+      h.check(`panel ${lang}: signing out shows Mac login-item cleanup`, await p.eval(`!document.querySelector('#login-cleanup').hidden && !document.querySelector('.overlay:not([hidden])')`));
+      await render(base({ name: 'Deskway Mac for native panel testing', service: false, mac }));
       await checkSound();
       const region = async () => {
         await p.until(`(window.__sent || []).some(m => m.cmd === 'drag-region')`, 'Mac drag region');
@@ -559,16 +449,6 @@ export const area = {
       const langLeft = await p.eval(`$('lang').getBoundingClientRect().left`);
       h.check(`panel ${lang}: Esc closes the menu and restores title dragging without covering window controls`,
         await p.eval(`$('lang').querySelector('.menu').hidden`) && homeRect?.[0] < homeRect?.[2] && homeRect?.[2] <= langLeft);
-
-      await p.eval(`$('device-settings').click()`);
-      await p.until(`window.__sent.filter(m => m.cmd === 'drag-region').length >= 2`, 'Mac devices drag region');
-      const devicesRect = await region();
-      const [backRight, closeLeft] = await p.eval(`[document.querySelector('#back').getBoundingClientRect().right, document.querySelector('#close2').getBoundingClientRect().left]`);
-      h.check(`panel ${lang}: Mac device page drag region leaves back and close clickable`, backRight <= devicesRect?.[0] && devicesRect?.[2] <= closeLeft);
-      h.check(`panel ${lang}: exactly ten devices can be searched`, await p.eval(`!document.querySelector('#search-wrap').hidden`));
-      await clearSent();
-      await p.eval(`document.querySelector('#add2').click()`);
-      h.check(`panel ${lang}: a dialog suspends Mac title dragging`, await region() === null);
 
       h.check(`panel ${lang}: no script errors`, !p.errors.length, p.errors.join(' | '));
       await sleep(100);

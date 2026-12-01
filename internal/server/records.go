@@ -348,8 +348,21 @@ func (s *Store) RemoveDevice(owner, id string) (bool, error) {
 	if d == nil || (owner != "" && d.Owner != owner) {
 		return false, nil
 	}
+	s.retireHostLocked(id)
+	if err := s.saveLocked(); err != nil {
+		s.Devices[id] = d
+		delete(s.RetiredHosts, id)
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Store) retireHostLocked(id string) {
+	if s.RetiredHosts == nil {
+		s.RetiredHosts = make(map[string]bool)
+	}
+	s.RetiredHosts[id] = true
 	delete(s.Devices, id)
-	return true, s.saveLocked()
 }
 
 // ---- browsers ----
@@ -379,40 +392,18 @@ func (s *Store) SignedInOwner(browser string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rec := s.Browsers[browser]
-	if rec == nil || !rec.Approved || rec.SessionHash != "" || s.Users[rec.Owner] == nil {
+	if rec == nil || rec.Role != proto.RoleAI || !rec.Approved || rec.SessionHash != "" || s.Users[rec.Owner] == nil {
 		return ""
 	}
 	return rec.Owner
 }
 
-// BrowserCred is the credential of the browser's device key, or "" without one.
-func (s *Store) BrowserCred(browser string) string {
+// BrowserName resolves a verified login id to its current display label.
+func (s *Store) BrowserName(user, login string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rec := s.Browsers[browser]
-	if rec == nil || rec.Key == nil {
-		return ""
-	}
-	if rec.Approval != nil {
-		return rec.Approval.ID
-	}
-	return rec.Key.Cred
-}
-
-// BrowserName is the current account label for a verified browser credential.
-func (s *Store) BrowserName(user, cred string) string {
-	if cred == "" {
-		return ""
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, b := range s.Browsers {
-		if b.Owner == user && b.Approved && b.Key != nil && b.Key.Cred == cred {
-			if b.Key.Name != "" {
-				return b.Key.Name
-			}
-			return b.Label
-		}
+	if b := s.Browsers[login]; b != nil && b.Owner == user && b.Approved {
+		return b.Label
 	}
 	return ""
 }

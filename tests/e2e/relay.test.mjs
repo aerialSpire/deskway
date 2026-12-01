@@ -33,8 +33,6 @@ export const area = {
     }` });
     if (!setupLink) throw new Error('relay requires --setup-link-file for its member account');
     await redeemSetup(p, setupLink, { password });
-    await p.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(t('approve.computerTitle'))})`, 'computer approval');
-    await p.clickText('.dialog button', t('common.approve'));
     await p.until(`!!document.querySelector('.card')`, 'card');
     await p.until(`document.querySelector('.card .status')?.textContent.includes(${lit(t('status.online'))})`, 'computer online');
     await p.eval(`document.querySelector('.card-open').click()`);
