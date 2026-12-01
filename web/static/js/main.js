@@ -1,3 +1,4 @@
+import { relayConnections } from './session/file-relay.js';
 // Startup: wires the pages, the server's messages and the page's own events together, then
 // loads the language and finds out who is signed in.
 import { store } from './env.js';
@@ -52,10 +53,12 @@ socket.onUp = () => {
   locate();
   // A session outlives the socket: its connection claims it again on the new one.
   currentSession()?.connection.onSocketUp();
+  for (const connection of relayConnections.values()) connection.onSocketUp();
 };
 socket.onDown = () => {
   state.socketDown = true;
   currentSession()?.connection.onSocketDown();
+  for (const connection of relayConnections.values()) connection.onSocketDown();
   if (state.view === 'launch') showUnreachable();
   else if (followsServer()) render();
   // The server may have closed it because this browser was signed out (removed, or its account
@@ -64,6 +67,8 @@ socket.onDown = () => {
   api('GET', '/api/me').catch(() => {});
 };
 socket.onMessage = (m) => {
+  const relay = relayConnections.get(m.session);
+  if (relay) { relay.onSignal(m); return; }
   switch (m.type) {
     case Signal.HELLO:
       // A server newer than this page (another protocol, or another build after a deploy): the

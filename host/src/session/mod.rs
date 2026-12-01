@@ -35,6 +35,7 @@ use wire::types::{AnswerAuth, IceCandidate, Reason};
 pub mod ai;
 mod credit;
 pub mod data;
+mod file_manager;
 pub(crate) mod file_transfer;
 pub mod terminal;
 #[cfg(desktop_host)]
@@ -60,6 +61,7 @@ pub enum SessionEvent {
     Mcp(String),
     /// A completed filesystem operation on the data-only browser session.
     Browse(Vec<u8>),
+    FileManager(Vec<u8>),
     /// A file transfer worker has output for the session.
     TransferReady,
     /// The interactive user's URL opener answered a terminal link action.
@@ -154,6 +156,7 @@ pub trait Role: Send + 'static {
     #[cfg(desktop_host)]
     fn terminal_url_result(&mut self, _cx: &mut Cx, _seq: u32, _ok: bool) {}
     fn file_reply(&mut self, _text: Vec<u8>) {}
+    fn file_manager_reply(&mut self, _text: Vec<u8>) {}
     /// A tunnel's connection gave bytes, or closed.
     fn pipe(&mut self, _cx: &mut Cx, _e: PipeEvent) {}
     /// After each pass over str0m's output.
@@ -488,6 +491,7 @@ impl<R: Role> Session<R> {
             SessionEvent::Browse(text) => self.role.file_reply(text),
             #[cfg(desktop_host)]
             SessionEvent::TerminalUrlResult { seq, ok } => self.role.terminal_url_result(cx!(self, rtc), seq, ok),
+            SessionEvent::FileManager(text) => self.role.file_manager_reply(text),
             SessionEvent::TransferReady | SessionEvent::TerminalReady => {}
             SessionEvent::Pipe(e) => self.role.pipe(cx!(self, rtc), e),
             SessionEvent::RemoteCandidate(s) => {

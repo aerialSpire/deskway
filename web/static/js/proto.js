@@ -31,6 +31,8 @@ export const CAPS = Object.freeze({
   UNIFIED_SESSION: 'unified-session',
   BROWSE: 'browse',
   FILE_TRANSFER: 'file-transfer',
+  FILE_MANAGER: 'file-manager',
+  FILE_CONTENT: 'file-content',
   AI: 'ai',
   RELAY_RTT: 'relay-rtt',
   MULTI_RELAY: 'multi-relay',
@@ -45,6 +47,18 @@ const HOST = 's:online|away';
 const CBERR = 's:cancelled|gone|denied|big|unsupported|io';
 
 export const TYPES = Object.freeze({
+  FileDir: { path: '[s]', stamp: 's' },
+  FileRef: { dir: 'FileDir', entry: 's', stamp: 's' },
+  FileRow: { entry: 'FileEntry', stamp: 's', preview: 's:image|text|pdf|video|audio?', open_default: 'b?' },
+  FileSort: { by: 's:name|size|modified', direction: 's:asc|desc' },
+  FileVolume: { label: 's', free: 'i?', total: 'i?' },
+  FilePlace: { kind: 's:home|desktop|downloads|documents|drive', path: '[s]', volume: 'FileVolume?' },
+  SearchHit: { dir: 'FileDir', row: 'FileRow' },
+  FileHint: { entry: 'FileRef', trash: 'b', open_default: 'b' },
+  TreeItem: { entry: 'FileRef', relative: '[s]', kind: 's:file|folder', size: 'i?' },
+  FileConflict: { seq: 'i', name: 's', incoming: 's:file|folder', existing: 's:file|folder', size: 'i?', modified_ms: 'i?', changed: 'b', choices: '[s]' },
+  FileIssue: { entry: 'FileRef?', name: 's?', why: 's:not_found|denied|exists|not_empty|invalid_name|invalid_path|busy|in_use|io|not_regular|changed|size|limit|protocol|cancelled|integrity|expired|unconfirmed|stale|unsupported|trash_unavailable|no_space|unsafe_archive|not_utf8' },
+  FileCounts: { items: 'i', bytes: 'i', items_total: 'i?', bytes_total: 'i?', checked: 'i?', skipped: 'i', failed: 'i' },
   View: { w: 'i', h: 'i', maxW: 'i', maxH: 'i', fps: 'i' },
   ICEServer: { urls: '[s]', username: 's?', credential: 's?' },
   Display: { id: 's', x: 'i', y: 'i', w: 'i', h: 'i', primary: 'b' },
@@ -180,11 +194,61 @@ export const CHANNELS = Object.freeze({
       error: msg(H2B, { why: 's:not_found|denied|exists|not_empty|invalid_name|invalid_path|busy|in_use|io' }),
     }),
   },
+  [CAPS.FILE_MANAGER]: {
+    discriminator: 't',
+    messages: Object.freeze({
+      inspect: msg(B2H, { r: 'i', entries: '[FileRef]' }),
+      inspected: msg(H2B, { r: 'i', items: '[FileHint]' }),
+      archive_info: msg(`${B2H},${H2B}`, { r: 'i', entry: 'FileRef?', revision: 's?', items: 'i?', bytes: 'i?' }),
+      job_answer: msg(B2H, { r: 'i', job: 'i', seq: 'i', choice: 's:replace|merge|keep_both|skip', rest: 'b?' }),
+      list: msg(B2H, { r: 'i', path: '[s]?', sort: 'FileSort', hidden: 'b', folders_only: 'b', cursor: 's?' }),
+      listing: msg(H2B, { r: 'i', dir: 'FileDir?', rows: '[FileRow]', roots: 'b', count: 'i', volume: 'FileVolume?', cursor: 's?' }),
+      places: msg(`${B2H},${H2B}`, { r: 'i', items: '[FilePlace]?' }),
+      resolve_dir: msg(B2H, { r: 'i', text: 's' }),
+      directory: msg(H2B, { r: 'i', dir: 'FileDir' }),
+      mkdir: msg(B2H, { r: 'i', dir: 'FileDir', name: 's' }),
+      ensure_dir: msg(B2H, { r: 'i', dir: 'FileDir', parts: '[s]' }),
+      rename: msg(B2H, { r: 'i', entry: 'FileRef', name: 's' }),
+      open_default: msg(B2H, { r: 'i', entry: 'FileRef' }),
+      ok: msg(H2B, { r: 'i' }),
+      neighbor: msg(B2H, { r: 'i', entry: 'FileRef', sort: 'FileSort', hidden: 'b', direction: 's:previous|next' }),
+      neighbor_result: msg(H2B, { r: 'i', row: 'FileRow?', index: 'i?', total: 'i?' }),
+      content_open: msg(B2H, { r: 'i', entry: 'FileRef', purpose: 's:preview|thumbnail|edit|relay' }),
+      content: msg(H2B, { r: 'i', handle: 's', revision: 's', size: 'i', mime: 's', preview: 's:image|text|pdf|video|audio?' }),
+      content_close: msg(B2H, { r: 'i', handle: 's' }),
+      job_start: msg(B2H, { r: 'i', op: 'o' }),
+      job_started: msg(H2B, { r: 'i', job: 'i' }),
+      job_next: msg(B2H, { r: 'i', job: 'i' }),
+      job_cancel: msg(B2H, { r: 'i', job: 'i' }),
+      job_update: msg(H2B, { r: 'i', job: 'i', state: 's:queued|running|conflict|cancelling|done|partial|cancelled|failed', counts: 'FileCounts', hits: '[SearchHit]?', tree: '[TreeItem]?', conflict: 'FileConflict?', issues: '[FileIssue]?', stop: 's:time|entries|results|unreadable?', why: 's:not_found|denied|exists|not_empty|invalid_name|invalid_path|busy|in_use|io|not_regular|changed|size|limit|protocol|cancelled|integrity|expired|unconfirmed|stale|unsupported|trash_unavailable|no_space|unsafe_archive|not_utf8?' }),
+      error: msg(H2B, { r: 'i', why: 's:not_found|denied|exists|not_empty|invalid_name|invalid_path|busy|in_use|io|not_regular|changed|size|limit|protocol|cancelled|integrity|expired|unconfirmed|stale|unsupported|trash_unavailable|no_space|unsafe_archive|not_utf8' }),
+    }),
+  },
+  [CAPS.FILE_CONTENT]: {
+    discriminator: 't',
+    messages: Object.freeze({
+      zip_download: msg(B2H, { id: 'i', entries: '[FileRef]' }),
+      zip_progress: msg(H2B, { id: 'i', counts: 'FileCounts' }),
+      text_save: msg(B2H, { id: 'i', handle: 's', size: 'i', base: 's', overwrite: 's?' }),
+      ready: msg(H2B, { id: 'i', size: 'i', offset: 'i' }),
+      text_changed: msg(H2B, { id: 'i', revision: 's' }),
+      text_saved: msg(H2B, { id: 'i', offset: 'i', revision: 's' }),
+      range: msg(B2H, { id: 'i', handle: 's', offset: 'i', length: 'i' }),
+      stream_ready: msg(H2B, { id: 'i', size: 'i?' }),
+      start: msg(B2H, { id: 'i', offset: 'i' }),
+      ack: msg(`${B2H},${H2B}`, { id: 'i', offset: 'i' }),
+      finish: msg(`${B2H},${H2B}`, { id: 'i', offset: 'i', sha256: 's' }),
+      done: msg(`${B2H},${H2B}`, { id: 'i', offset: 'i' }),
+      cancel: msg(B2H, { id: 'i' }),
+      timeout: msg(H2B, { id: 'i' }),
+      error: msg(`${B2H},${H2B}`, { id: 'i', why: 's:not_found|denied|exists|invalid_name|invalid_path|busy|io|not_regular|changed|size|limit|protocol|cancelled|integrity|expired|unconfirmed' }),
+    }),
+  },
   [CAPS.FILE_TRANSFER]: {
     discriminator: 't',
     messages: Object.freeze({
-      upload: msg(B2H, { id: 'i', path: '[s]', name: 's', size: 'i' }),
-      download: msg(B2H, { id: 'i', path: '[s]', entry: 's', limit: 'i?' }),
+      upload: msg(B2H, { id: 'i', path: '[s]', name: 's', size: 'i', folder_stamp: 's?' }),
+      download: msg(B2H, { id: 'i', path: '[s]', entry: 's', limit: 'i?', entry_stamp: 's?' }),
       resume: msg(B2H, { id: 'i' }),
       conflict: msg(H2B, { id: 'i', size: 'i', modified: 'i', changed: 'b?' }),
       replace: msg(B2H, { id: 'i' }),
@@ -320,12 +384,13 @@ function checkFields(fields, v, path, strict) {
 
 // Checks a message for a channel: null when valid, else what is wrong. Unknown fields are
 // allowed (a newer peer may add optional ones) unless `strict`.
-export function validate(channel, m, { strict = false } = {}) {
+export function validate(channel, m, { strict = false, direction } = {}) {
   const ch = CHANNELS[channel];
   if (!ch) return `unknown channel ${channel}`;
   if (!isObject(m)) return 'not an object';
   const type = m[ch.discriminator];
   if (typeof type !== 'string' || !Object.hasOwn(ch.messages, type)) return `${channel}: unknown message ${JSON.stringify(type)}`;
+  if (direction && !ch.messages[type].dir.includes(direction)) return `${channel} ${type}: invalid direction`;
   const rest = { ...m };
   delete rest[ch.discriminator];
   return checkFields(ch.messages[type].fields, rest, `${channel} ${type}`, strict);

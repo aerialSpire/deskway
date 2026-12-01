@@ -56,6 +56,18 @@ function checkCatalogs(side, dir) {
 checkCatalogs('web', join(web, 'i18n'));
 checkCatalogs('host', join(host, 'i18n'));
 
+test('each web catalog translates every file manager wire error', () => {
+  const wire = JSON.parse(readFileSync(join(repo, 'proto', 'messages.json'), 'utf8'));
+  const error = wire.channels['file-manager'].messages.find(({ type }) => type === 'error');
+  for (const lang of LANGS) {
+    const catalog = JSON.parse(readFileSync(join(web, 'i18n', `${lang}.json`), 'utf8'));
+    for (const why of error.fields.why.enum) {
+      const key = `files.error.${why}`;
+      assert.ok(catalog[key]?.trim(), `${lang} lacks ${key}`);
+    }
+  }
+});
+
 test('the latest language wins when an earlier catalog fetch finishes last', async (test) => {
   globalThis.matchMedia = () => ({ matches: false });
   globalThis.document = { documentElement: {} };

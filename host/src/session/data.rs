@@ -15,6 +15,7 @@ use wire::control::Control;
 use wire::types::{Reason, TerminalPresentation};
 
 use super::terminal::{self, registry::{Lease, Release}, Port, Terminal};
+use super::file_manager::FileManager;
 use super::{file_transfer::{Page, Transfers}, Cx, Role, SessionEvent};
 use crate::i18n::t;
 use crate::workspace::{BrowseFiles, BrowserUser};
@@ -60,6 +61,10 @@ pub struct Data {
     terminal_channel: Option<ChannelId>,
     files: Option<Files>,
     transfers: Option<Transfers>,
+    manager: Option<FileManager>,
+    content: Option<Transfers>,
+    manager_peer: bool,
+    content_peer: bool,
     _browser: Option<BrowserUser>,
     status: Option<StatusStream>,
     #[cfg(desktop_host)]
@@ -81,6 +86,10 @@ impl Data {
             files: Some(Files {
                 call: browser.browse.clone(), lease: lease.clone(), own: own.clone(), channel: None, work: Work::Idle,
             }),
+            manager: Some(FileManager::new(browser.manage.clone(), browser.close_manager.clone(), lease.clone(), own.clone())),
+            content: Some(Transfers::content(browser.transfers.clone(), browser.read_content.clone(), browser.work_content.clone(), lease.clone(), own.clone())),
+            manager_peer: false,
+            content_peer: false,
             transfers: Some(Transfers::new(browser.transfers.clone(), page, lease, own.clone())),
             #[cfg(desktop_host)]
             own,
@@ -198,6 +207,18 @@ impl Role for Data {
                         return false;
                     }
                 }
+                wire::caps::FILE_MANAGER if self.manager_peer => {
+                    if let Some(manager) = self.manager.as_mut().filter(|manager| manager.channel.is_none()) {
+                        manager.channel = Some(id);
+                        return false;
+                    }
+                }
+                wire::caps::FILE_CONTENT if self.content_peer => {
+                    if let Some(content) = self.content.as_mut().filter(|content| content.channel().is_none()) {
+                        content.attach(id);
+                        return false;
+                    }
+                }
                 _ => {}
             }
         }
@@ -224,6 +245,10 @@ impl Role for Data {
                         if caps.iter().any(|cap| cap == wire::caps::TERMINAL_STATUS) {
                             self.status = Some(StatusStream::default());
                         }
+                        self.manager_peer = caps.iter().any(|cap| cap == wire::caps::FILE_MANAGER);
+                        self.content_peer = self.manager_peer
+                            && caps.iter().any(|cap| cap == wire::caps::FILE_TRANSFER)
+                            && caps.iter().any(|cap| cap == wire::caps::FILE_CONTENT);
                         for message in greeting {
                             super::send_message(cx.rtc, Some(d.id), &message);
                             #[cfg(desktop_host)]
@@ -240,6 +265,16 @@ impl Role for Data {
             return false;
         } else if self.terminal_channel == Some(d.id) {
             self.terminal.message(cx.active() && self.greeting.is_none(), d.binary, d.data);
+        } else if let Some(manager) = self.manager.as_mut().filter(|m| m.channel == Some(d.id)) {
+            if !manager.receive(d.binary, &d.data) {
+                cx.rtc.direct_api().close_data_channel(d.id);
+                self.manager = None;
+            }
+        } else if let Some(content) = self.content.as_mut().filter(|t| t.channel() == Some(d.id)) {
+            if !content.receive(d.data, d.binary) {
+                cx.rtc.direct_api().close_data_channel(d.id);
+                content.protocol_error();
+            }
         } else if let Some(transfer) = self.transfers.as_mut().filter(|t| t.channel() == Some(d.id)) {
             if !transfer.receive(d.data, d.binary) {
                 cx.rtc.direct_api().close_data_channel(d.id);
@@ -257,6 +292,8 @@ impl Role for Data {
     fn rtc_event(&mut self, cx: &mut Cx, e: Event) {
         if let Event::ChannelClose(id) = e {
             if self.close_terminal(id, cx.lost_at().unwrap_or_else(Instant::now)) { return; }
+            if self.manager.as_ref().is_some_and(|m| m.channel == Some(id)) { self.manager = None; }
+            if let Some(content) = self.content.as_mut().filter(|t| t.channel() == Some(id)) { content.ended(Reason::Left); }
             if self.files.as_ref().is_some_and(|files| files.channel == Some(id)) {
                 self.files = None;
             } else if let Some(transfer) = self.transfers.as_mut().filter(|t| t.channel() == Some(id)) {
@@ -271,11 +308,17 @@ impl Role for Data {
         }
     }
 
+    fn file_manager_reply(&mut self, text: Vec<u8>) {
+        if let Some(manager) = &mut self.manager { manager.reply(text); }
+    }
+
     fn ended(&mut self, reason: Reason, lost_at: Option<Instant>) {
         self.lease.end(match reason {
             Reason::Failed | Reason::Gone => self.terminal.loss_cause(lost_at.unwrap_or_else(Instant::now)),
             reason => Release::Explicit(reason),
         });
+        self.manager = None;
+        if let Some(mut content) = self.content.take() { content.ended(Reason::Left); }
         if let Some(mut transfer) = self.transfers.take() {
             transfer.ended(reason);
         }
@@ -289,7 +332,9 @@ impl Role for Data {
         let terminal = self.poll_terminal(cx);
         let files = self.files.as_mut().and_then(|files| files.poll(cx));
         let transfer = self.transfers.as_mut().and_then(|t| t.poll(cx));
-        terminal.into_iter().chain(files).chain(transfer).chain(status).min()
+        let manager = self.manager.as_mut().and_then(|m| m.poll(cx));
+        let content = self.content.as_mut().and_then(|t| t.poll(cx));
+        terminal.into_iter().chain(files).chain(transfer).chain(manager).chain(content).chain(status).min()
     }
 }
 
@@ -474,6 +519,10 @@ mod tests {
             terminal_channel: None,
             files: Some(Files { call: Arc::new(call), lease, own, channel: None, work: Work::Idle }),
             transfers: None,
+            manager: None,
+            content: None,
+            manager_peer: false,
+            content_peer: false,
             _browser: None,
             status: None,
             #[cfg(desktop_host)]

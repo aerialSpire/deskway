@@ -15,6 +15,8 @@ pub mod challenge;
 pub mod control;
 pub mod crypto;
 pub mod file;
+pub mod file_content;
+pub mod file_manager;
 pub mod file_transfer;
 pub mod mcp;
 pub mod moves;
@@ -62,13 +64,15 @@ pub mod caps {
     pub const UNIFIED_SESSION: &str = "unified-session";
     pub const BROWSE: &str = "browse";
     pub const FILE_TRANSFER: &str = "file-transfer";
+    pub const FILE_MANAGER: &str = "file-manager";
+    pub const FILE_CONTENT: &str = "file-content";
     /// It takes AI clients (docs/architecture.md, "AI control").
     pub const AI: &str = "ai";
     pub const RELAY_RTT: &str = "relay-rtt";
     pub const MULTI_RELAY: &str = "multi-relay";
     pub const VITALS: &str = "vitals";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, FILES, CLIPBOARD, AUDIO, CURSOR, DISPLAYS, START_DISPLAY, RELMOUSE, LAYOUT, CHARS, CAPTURE, DESK, TERMINAL, TERMINAL_KEEP, TERMINALS, TERMINAL_TAKEOVER, TERMINAL_RELEASE, TERMINAL_STATUS, UNIFIED_SESSION, BROWSE, FILE_TRANSFER, AI, RELAY_RTT, MULTI_RELAY, VITALS];
+    pub const ALL: &[&str] = &[INPUT, FILES, CLIPBOARD, AUDIO, CURSOR, DISPLAYS, START_DISPLAY, RELMOUSE, LAYOUT, CHARS, CAPTURE, DESK, TERMINAL, TERMINAL_KEEP, TERMINALS, TERMINAL_TAKEOVER, TERMINAL_RELEASE, TERMINAL_STATUS, UNIFIED_SESSION, BROWSE, FILE_TRANSFER, FILE_MANAGER, FILE_CONTENT, AI, RELAY_RTT, MULTI_RELAY, VITALS];
 }
 
 /// Declares one channel's messages as an internally tagged serde enum and its table of

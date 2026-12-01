@@ -9,7 +9,7 @@ import * as proto from '../../web/static/js/proto.js';
 
 const def = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../proto/messages.json', import.meta.url)), 'utf8'));
 // The channels the browser speaks; signaling.host and ipc are the host's and the server's.
-const BROWSER_CHANNELS = ['signaling.browser', 'control', 'move', 'file', 'terminal', 'browse', 'file-transfer'];
+const BROWSER_CHANNELS = ['signaling.browser', 'control', 'move', 'file', 'terminal', 'browse', 'file-transfer', 'file-manager', 'file-content'];
 const SHORT = { string: 's', integer: 'i', number: 'n', boolean: 'b', object: 'o', any: 'a' };
 
 // The definition's field, written as a proto.js spec.
@@ -85,6 +85,19 @@ test('device lists accept vitals and hosts without them', () => {
   assert.equal(check({ ...current, vitals: stats }), null);
   assert.equal(check({ ...current, vitals: { ...stats, rtt: 0 } }), null);
   assert.notEqual(check({ ...current, vitals: { ...stats, rtt: '12' } }), null);
+});
+
+test('the file manager accepts neighbor results without the request fields', () => {
+  const check = (m, direction) => proto.validate('file-manager', m, { strict: true, direction });
+  const request = { t: 'neighbor', r: 2, entry: object(def.types.FileRef.fields, false),
+    sort: { by: 'name', direction: 'asc' }, hidden: false, direction: 'next' };
+  const end = { t: 'neighbor_result', r: 2, total: 2 };
+  const found = { ...end, row: object(def.types.FileRow.fields, true), index: 2 };
+  assert.equal(check(request, 'browser->host'), null);
+  assert.notEqual(check(request, 'host->browser'), null);
+  assert.equal(check(end, 'host->browser'), null);
+  assert.equal(check(found, 'host->browser'), null);
+  assert.notEqual(check(found, 'browser->host'), null);
 });
 
 test('device lists accept a detached terminal with and without a last holder at the computer', () => {

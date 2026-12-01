@@ -1,7 +1,9 @@
-// The fallback Blob is bounded on browsers without a local writable file picker.
+import { attachmentWriter, supportsFileStreams } from './virtual-file.js';
+
+// A bounded fallback for pages without a controlling file stream worker.
 export const DOWNLOAD_LIMIT = 64 * 1024 * 1024;
 
-export async function chooseDownload(name, api = globalThis) {
+export async function chooseDownload(name, api = globalThis, { stream = true } = {}) {
   if (typeof api.showSaveFilePicker === 'function') {
     // Invoke the picker in the menu click. Open the writer only when this job reaches the front.
     const handle = await api.showSaveFilePicker({ suggestedName: name });
@@ -16,13 +18,21 @@ export async function chooseDownload(name, api = globalThis) {
       },
     };
   }
+  if (stream && await supportsFileStreams(api)) {
+    return { open: (size) => attachmentWriter(name, size) };
+  }
   return {
     limit: DOWNLOAD_LIMIT,
     open(size, save = saveBlob) {
       if (size > DOWNLOAD_LIMIT) return null;
       const parts = [];
+      let received = 0;
       return {
-        write: (bytes) => parts.push(bytes),
+        write: (bytes) => {
+          received += bytes.length;
+          if (received > DOWNLOAD_LIMIT) throw new Error('limit');
+          parts.push(bytes);
+        },
         close: () => {
           const blob = new Blob(parts, { type: 'application/octet-stream' });
           parts.length = 0;

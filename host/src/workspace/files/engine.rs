@@ -1,0 +1,160 @@
+//! Native file names, classification, and transfer staging policy shared by file callers.
+
+use std::ffi::{OsStr, OsString};
+use std::fs::{self, Metadata};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use crate::platform::file_metadata as native;
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use wire::browse::{BrowseError as Error, FileKind};
+
+pub(super) const PREFIX: &str = ".deskway-upload-";
+pub(super) const SUFFIX: &str = ".partial";
+pub(super) const MAX_AGE: Duration = Duration::from_secs(3600);
+
+pub(super) fn entry_kind(meta: &Metadata) -> FileKind {
+    if native::is_link(meta) {
+        FileKind::Link
+    } else if meta.is_dir() {
+        FileKind::Folder
+    } else if meta.is_file() {
+        FileKind::File
+    } else {
+        FileKind::Special
+    }
+}
+
+pub(super) fn browse_io(error: io::Error) -> Error {
+    match error.kind() {
+        io::ErrorKind::NotFound => Error::NotFound,
+        io::ErrorKind::PermissionDenied => Error::Denied,
+        io::ErrorKind::AlreadyExists => Error::Exists,
+        io::ErrorKind::DirectoryNotEmpty => Error::NotEmpty,
+        io::ErrorKind::NotADirectory => Error::InvalidPath,
+        _ => Error::Io,
+    }
+}
+
+pub(super) fn new_name(name: &str) -> Result<&OsStr, Error> {
+    if !native::valid_name(name) || partial_name(&native::canonical_name(OsStr::new(name))) {
+        return Err(Error::InvalidName);
+    }
+    Ok(OsStr::new(name))
+}
+
+pub(super) fn encode(name: &OsStr) -> String {
+    URL_SAFE_NO_PAD.encode(native::name_bytes(name))
+}
+
+pub(super) fn component(encoded: &str) -> Result<OsString, Error> {
+    let name = decode(encoded)?;
+    native::valid_component(&name)
+        .then_some(name)
+        .ok_or(Error::InvalidPath)
+}
+
+pub(super) fn decode(encoded: &str) -> Result<OsString, Error> {
+    native::name_from_bytes(
+        URL_SAFE_NO_PAD
+            .decode(encoded)
+            .map_err(|_| Error::InvalidPath)?,
+    )
+    .ok_or(Error::InvalidPath)
+}
+
+pub(super) fn directory(path: Option<&[String]>) -> Result<PathBuf, Error> {
+    match path {
+        None => std::env::home_dir()
+            .filter(|p| p.is_absolute())
+            .ok_or(Error::NotFound),
+        Some(parts) => {
+            let parts = parts
+                .iter()
+                .map(|part| decode(part))
+                .collect::<Result<Vec<_>, _>>()?;
+            native::directory(&parts).ok_or(Error::InvalidPath)
+        }
+    }
+}
+
+pub(super) fn lock_partial(path: &Path) -> Result<Option<fs::File>, Error> {
+    let name = native::entry_name(path).map_err(browse_io)?;
+    if !partial_name(&native::canonical_name(&name)) {
+        return Ok(None);
+    }
+    let pinned = native::pin(path).map_err(browse_io)?;
+    if !native::is_regular(&pinned.metadata().map_err(browse_io)?) {
+        return Ok(None);
+    }
+    let file = native::open_pinned(&pinned).map_err(browse_io)?;
+    native::lock_exclusive(&file).map_err(|err| {
+        if err.kind() == io::ErrorKind::WouldBlock {
+            Error::InUse
+        } else {
+            browse_io(err)
+        }
+    })?;
+    Ok(Some(file))
+}
+
+pub(super) fn partial_name(name: &OsStr) -> bool {
+    name.to_str()
+        .and_then(|name| name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX))
+        .is_some_and(|id| {
+            id.len() == 32
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
+}
+
+pub(super) fn temporary_entry(
+    folder: &Path,
+    name: &OsStr,
+    now: SystemTime,
+    seated: &dyn Fn() -> bool,
+) {
+    let path = folder.join(name);
+    let _ = (|| -> io::Result<()> {
+        let old = |meta: &fs::Metadata| {
+            native::is_regular(meta)
+                && meta
+                    .modified()
+                    .ok()
+                    .and_then(|mtime| now.duration_since(mtime).ok())
+                    .is_some_and(|age| age > MAX_AGE)
+        };
+        permit(seated)?;
+        let pinned = native::pin(&path)?;
+        permit(seated)?;
+        let meta = pinned.metadata()?;
+        if !old(&meta) || !native::owned(&pinned, &meta) {
+            return Ok(());
+        }
+        permit(seated)?;
+        let file = native::open_pinned(&pinned)?;
+        permit(seated)?;
+        native::lock_exclusive(&file)?;
+        permit(seated)?;
+        let current = native::pin(&path)?;
+        let current_meta = current.metadata()?;
+        if old(&current_meta)
+            && native::owned(&current, &current_meta)
+            && native::identity(&current)? == native::identity(&pinned)?
+        {
+            permit(seated)?;
+            fs::remove_file(path)?;
+        }
+        Ok(())
+    })();
+}
+
+fn permit(allowed: &dyn Fn() -> bool) -> io::Result<()> {
+    if allowed() {
+        Ok(())
+    } else {
+        Err(io::ErrorKind::PermissionDenied.into())
+    }
+}
