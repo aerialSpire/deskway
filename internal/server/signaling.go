@@ -70,12 +70,12 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	}
 	s.hosts[id] = c
 	s.mu.Unlock()
+	go c.write(ctx)
 	if old != nil {
 		old.cancel()
 	}
 	s.sessions.HostUp(c)
 	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapTerminals, proto.CapTerminalTakeover, proto.CapUnifiedSession}})
-	s.touch(id)
 	log.Printf("server: host online: %.8s", id)
 	s.broadcastDevices()
 	if owner != "" {
@@ -83,6 +83,7 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	}
 	s.locateOn(c)
 
+	s.active.Go(func() { s.touch(id) })
 	watchRelays := sync.OnceFunc(func() { go s.sendRelayLists(ctx, c) })
 	s.pump(ctx, c, func(c *conn, m proto.Msg) { s.fromHost(c, m, watchRelays) })
 
@@ -208,6 +209,7 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	}
 	go s.sendICE(ctx, c)
 
+	go c.write(ctx)
 	s.pump(ctx, c, s.fromClient)
 
 	s.mu.Lock()
@@ -279,45 +281,43 @@ func (s *Server) newConn(parent context.Context, ws *websocket.Conn) (*conn, con
 	return &conn{ws: ws, out: make(chan []byte, 256), last: make(chan []byte, 1), cancel: func() { stop(); cancel() }}, ctx
 }
 
-// pump runs writer and pinger until the connection fails, dispatching reads to handle.
+// write delivers queued messages and pings independently of the reader.
+func (c *conn) write(ctx context.Context) {
+	defer c.cancel()
+	defer c.ws.CloseNow()
+	t := time.NewTicker(pingInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case b := <-c.last:
+			wctx, cancel := context.WithTimeout(ctx, pingTimeout)
+			_ = c.ws.Write(wctx, websocket.MessageText, b)
+			cancel()
+			return
+		case b := <-c.out:
+			wctx, cancel := context.WithTimeout(ctx, pingTimeout)
+			err := c.ws.Write(wctx, websocket.MessageText, b)
+			cancel()
+			if err != nil {
+				return
+			}
+		case <-t.C:
+			pctx, cancel := context.WithTimeout(ctx, pingTimeout)
+			err := c.ws.Ping(pctx)
+			cancel()
+			if err != nil {
+				return
+			}
+		}
+	}
+}
+
+// pump dispatches reads until the connection fails.
 func (s *Server) pump(ctx context.Context, c *conn, handle func(*conn, proto.Msg)) {
 	defer c.cancel()
 	defer c.ws.CloseNow()
-
-	go func() {
-		t := time.NewTicker(pingInterval)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				c.ws.CloseNow()
-				return
-			case b := <-c.last:
-				wctx, cancel := context.WithTimeout(ctx, pingTimeout)
-				_ = c.ws.Write(wctx, websocket.MessageText, b)
-				cancel()
-				c.cancel()
-				return
-			case b := <-c.out:
-				wctx, cancel := context.WithTimeout(ctx, pingTimeout)
-				err := c.ws.Write(wctx, websocket.MessageText, b)
-				cancel()
-				if err != nil {
-					c.cancel()
-					return
-				}
-			case <-t.C:
-				pctx, cancel := context.WithTimeout(ctx, pingTimeout)
-				err := c.ws.Ping(pctx)
-				cancel()
-				if err != nil {
-					c.cancel()
-					return
-				}
-			}
-		}
-	}()
-
 	for {
 		typ, b, err := c.ws.Read(ctx)
 		if err != nil {

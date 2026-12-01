@@ -395,7 +395,7 @@ impl Panels {
 pub fn stop() {
     STOPPING.store(true, Ordering::Release);
     if let Some(host) = HOST.lock().unwrap().as_ref() {
-        let _ = host.send(if CLEANUP.load(Ordering::Acquire) { Control::ClearAccount } else { Control::Quit });
+        let _ = host.send(if CLEANUP.load(Ordering::Acquire) { Control::ClearAccountAndQuit } else { Control::Quit });
     }
 }
 

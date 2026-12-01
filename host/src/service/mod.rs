@@ -199,7 +199,9 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
     }
     if let Some((old, account)) = workspace {
         account.terminate_and_wait()?;
-        install::record_cleanup(&machine, &old)?;
+        let current = crate::config::Config::previous_in(&machine)
+            .filter(|cfg| cfg.same_account(&old)).unwrap_or(old);
+        install::record_cleanup(&machine, &current)?;
     } else if let Ok(old) = crate::config::Config::load_from(&machine) {
         install::record_unused_workspace(&machine, &old)?;
     }
@@ -395,7 +397,8 @@ fn launch_worker(exe: &Path, session: u32, job: &KillJob, kind: worker::Kind) ->
     use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
     use windows::Win32::System::Pipes::CreatePipe;
     use windows::Win32::System::RemoteDesktop::WTSQueryUserToken;
-    let workspace = KillJob::new(false)?;
+    // A piped user program can leave this worker's job, but stays in the account job.
+    let workspace = KillJob::new(kind == worker::Kind::User)?;
     unsafe {
         let mut user = HANDLE::default();
         WTSQueryUserToken(session, &mut user).context("nobody is signed in")?;

@@ -206,6 +206,8 @@ pub struct Table {
     state: Mutex<Programs>,
     /// The id the last program got.
     next: Mutex<u64>,
+    #[cfg(windows)]
+    account_programs: bool,
 }
 
 #[derive(Default)]
@@ -224,6 +226,11 @@ impl Programs {
 }
 
 impl Table {
+    #[cfg(windows)]
+    pub fn user_worker() -> Table {
+        Table { account_programs: true, ..Default::default() }
+    }
+
     /// A table whose first program is `first`.
     #[cfg(windows)]
     pub fn numbered_from(first: u64) -> Table {
@@ -235,7 +242,11 @@ impl Table {
     pub fn run(&self, command: &str, cwd: Option<&str>, wait_ms: u64, elevated: bool, starter: ClientIdentity) -> Answer {
         let mut state = self.state.lock().unwrap();
         state.check_open()?;
-        let mut child = crate::platform::start_program(command, cwd, elevated).map_err(cannot_start)?;
+        let mut child = crate::platform::start_program(
+            command, cwd, elevated,
+            #[cfg(windows)]
+            self.account_programs,
+        ).map_err(cannot_start)?;
         let output: Vec<Box<dyn Read + Send>> = [child.stdout.take().map(|o| Box::new(o) as Box<dyn Read + Send>), child.stderr.take().map(|e| Box::new(e) as Box<dyn Read + Send>)].into_iter().flatten().collect();
         let (id, p) = self.keep(&mut state.procs, command, false, Started { program: Box::new(Piped(child)), output }, starter);
         drop(state);

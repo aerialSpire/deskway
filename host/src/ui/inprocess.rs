@@ -194,7 +194,7 @@ impl InProcess {
                 let mut cfg = draft.commit(&dir)?;
                 cfg.remote_access = super::confirm_remote(&proxy, &cfg);
                 if let Some(host) = signal.lock().unwrap().take() {
-                    let _ = host.control.send(if old.is_some() { Control::ClearAccount } else { Control::Quit });
+                    let _ = host.control.send(if old.is_some() { Control::ClearAccountAndQuit } else { Control::Quit });
                     host.thread.join().map_err(|_| anyhow::anyhow!(t("err.account_cleanup")))??;
                 }
                 let cfg = Config::settle_in(&dir, cfg)?;
@@ -449,6 +449,12 @@ impl Backend for InProcess {
 fn sign_out(dir: &std::path::Path, signal: &Mutex<Option<RunningHost>>) -> Result<Option<String>> {
     let host = {
         let mut running = signal.lock().unwrap();
+        if let Some(host) = running.as_ref() {
+            let (reply, done) = std::sync::mpsc::channel();
+            host.control.send(Control::ClearAccount(signal::AccountCleanupReply(Arc::new(reply))))
+                .map_err(|_| anyhow::anyhow!(t("err.account_cleanup")))?;
+            done.recv().with_context(|| t("err.account_cleanup"))??;
+        }
         Config::sign_out()?;
         running.take()
     };

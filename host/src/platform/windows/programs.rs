@@ -17,7 +17,7 @@ use windows::Win32::System::Console::{ClosePseudoConsole, CreatePseudoConsole, R
 use windows::Win32::System::JobObjects::*;
 use windows::Win32::System::Pipes::CreatePipe;
 use windows::Win32::System::Threading::{
-    CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess, InitializeProcThreadAttributeList, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject, EXTENDED_STARTUPINFO_PRESENT, INFINITE, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess, InitializeProcThreadAttributeList, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject, CREATE_BREAKAWAY_FROM_JOB, EXTENDED_STARTUPINFO_PRESENT, INFINITE, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, STARTF_USESTDHANDLES, STARTUPINFOEXW,
 };
 
 use crate::platform::Pty;
@@ -105,16 +105,17 @@ fn powershell_line(args: &str) -> OsString {
     line
 }
 
-/// Starts `command` with its output piped in the worker's job.
-pub fn start_program(command: &str, cwd: Option<&str>, elevated: bool) -> std::io::Result<Child> {
+/// Starts `command` with its output piped. Installed user workers keep it in the account job.
+pub fn start_program(command: &str, cwd: Option<&str>, elevated: bool, account_job: bool) -> std::io::Result<Child> {
     rights(elevated)?;
     // Its output in UTF-8, as it is read: PowerShell and the programs it starts (which take the
     // console's code page from it) would otherwise write in the system's (GBK and the like).
     let command = format!("[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n{command}");
+    let flags = if account_job { CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB.0 } else { CREATE_NO_WINDOW };
     let mut child = Command::new(powershell());
     child.args(["-NoProfile", "-NonInteractive", "-Command", &command])
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
-        .creation_flags(CREATE_NO_WINDOW);
+        .creation_flags(flags);
     if let Some(dir) = cwd {
         child.current_dir(dir);
     }
@@ -265,7 +266,7 @@ impl Drop for Terminal {
 #[cfg(test)]
 #[test]
 fn administrator_rights_are_asked_only_of_a_process_that_has_them() {
-    for start in [|| start_program("exit", None, true).map(drop), || start_terminal(None, None, 80, 24, true).map(drop)] {
+    for start in [|| start_program("exit", None, true, false).map(drop), || start_terminal(None, None, 80, 24, true).map(drop)] {
         let r = start();
         assert_eq!(r.as_ref().err().map(std::io::Error::kind), (!elevated()).then_some(std::io::ErrorKind::Unsupported), "{:?}", r.err());
     }

@@ -9,6 +9,11 @@ pub struct Local {
 }
 
 impl Local {
+    #[cfg(windows)]
+    pub fn user_worker() -> Local {
+        Local { procs: procs::Table::user_worker() }
+    }
+
     /// One whose programs are numbered from `first` (the admin worker's, `procs::ADMIN_FIRST`).
     #[cfg(windows)]
     pub fn numbered_from(first: u64) -> Local {

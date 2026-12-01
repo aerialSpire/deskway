@@ -1012,7 +1012,10 @@ fn stop_for_enrollment(m: &ServiceManager, clear_workspaces: bool) -> Result<()>
         }
     }
     stop_and_wait(m, NET_SERVICE)?;
-    stop_and_wait(m, AGENT_SERVICE)
+    if clear_workspaces {
+        stop_and_wait(m, AGENT_SERVICE)?;
+    }
+    Ok(())
 }
 
 fn remove_root_and_sign_out(dir: &Path) -> Result<()> {

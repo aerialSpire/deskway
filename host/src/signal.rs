@@ -119,6 +119,9 @@ impl Status {
 pub type Notifier = Box<dyn Fn(Status) + Send>;
 
 fn describe(e: &anyhow::Error) -> String {
+    if matches!(e.downcast_ref::<ureq::Error>(), Some(ureq::Error::Status(404, _))) {
+        return crate::i18n::t("problem.incompatible");
+    }
     let raw = format!("{e:#}");
     let lower = raw.to_lowercase();
     let what = if lower.contains("tls") || lower.contains("certificate") {
@@ -154,9 +157,20 @@ pub enum Control {
     Report,
     /// The pinned local server announced itself while signaling was offline.
     ServerAnnounced,
+    #[cfg(target_os = "macos")]
+    ClearAccount(AccountCleanupReply),
     #[cfg(desktop_host)]
-    ClearAccount,
+    ClearAccountAndQuit,
     Quit,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Debug)]
+pub struct AccountCleanupReply(pub Arc<Sender<Result<()>>>);
+
+#[cfg(target_os = "macos")]
+impl PartialEq for AccountCleanupReply {
+    fn eq(&self, other: &Self) -> bool { Arc::ptr_eq(&self.0, &other.0) }
 }
 
 /// Sends each platform event where it belongs: to the desk seat's session, to the host, or to
@@ -665,10 +679,7 @@ impl Host {
                             self.apply_key_latch(self.cfg.enrollment.as_ref().unwrap().status());
                         }
                         if self.key_latch == KeyStatus::Ready {
-                            self.problem = Some(match error.downcast_ref::<ureq::Error>() {
-                                Some(ureq::Error::Status(404, _)) => crate::i18n::t("problem.incompatible"),
-                                _ => describe(&error),
-                            });
+                            self.problem = Some(describe(&error));
                         }
                         self.key_retry_at = Some(Instant::now() + Duration::from_secs(2));
                     }
@@ -1230,8 +1241,12 @@ impl Host {
             }
             Control::Report => self.report(),
             Control::ServerAnnounced => {}
+            #[cfg(target_os = "macos")]
+            Control::ClearAccount(reply) => {
+                let _ = reply.0.send(self.clear_account());
+            }
             #[cfg(desktop_host)]
-            Control::ClearAccount => {
+            Control::ClearAccountAndQuit => {
                 self.clear_account = true;
                 self.on_control(Control::Quit);
             }
@@ -1245,6 +1260,17 @@ impl Host {
                 }
             }
         }
+    }
+
+    #[cfg(desktop_host)]
+    fn clear_account(&mut self) -> Result<()> {
+        self.transfers.clear();
+        self.pages.clear();
+        let failures: Vec<_> = [&self.workspace, &self.admin].into_iter().flatten()
+            .filter_map(|workspace| workspace.clear_account().err().map(|error| error.message))
+            .collect();
+        anyhow::ensure!(failures.is_empty(), "{} ({})", crate::i18n::t("err.account_cleanup"), failures.join(", "));
+        Ok(())
     }
 
     /// Applies the computer's switch and revokes everything a remote connection can keep.
@@ -1329,7 +1355,8 @@ fn time_left(deadline: Instant) -> std::io::Result<Duration> {
 }
 
 fn connect(cfg: &Config, deadline: Instant, attempt: &Mutex<Connecting>) -> Result<Socket> {
-    let ws = cfg.connection()?.websocket_with_tcp(&format!("/ws/host?id={}&v={}", cfg.id, wire::PROTOCOL_VERSION), |req| {
+    let connection = cfg.connection()?;
+    let ws = connection.websocket_with_tcp(&format!("/ws/host?id={}&v={}", cfg.id, wire::PROTOCOL_VERSION), |req| {
         req.headers_mut().insert("Authorization", format!("Bearer {}", cfg.token).parse().context("token header")?);
         Ok(())
     }, |host, port| {
@@ -1352,7 +1379,20 @@ fn connect(cfg: &Config, deadline: Instant, attempt: &Mutex<Connecting>) -> Resu
             }
         }
         Err(error.context("signaling hostname resolved to no addresses")?.into())
-    })?;
+    });
+    if let Err(error) = &ws {
+        if matches!(error.downcast_ref::<tungstenite::Error>(), Some(tungstenite::Error::Http(_))) {
+            if let Ok(left) = time_left(deadline) {
+                let http = connection.http(ureq::builder().redirects(0).timeout(left.min(Duration::from_secs(3))))?;
+                let response = http.get(&connection.url("/api/host/sync"))
+                    .query("id", &cfg.id).set("Authorization", &format!("Bearer {}", cfg.token)).call();
+                if let Err(missing @ ureq::Error::Status(404, _)) = response {
+                    return Err(missing.into());
+                }
+            }
+        }
+    }
+    let ws = ws?;
     tcp(&ws).set_write_timeout(Some(alive::WRITE_TIMEOUT))?;
     // A blocking TLS write can also need to read, so bound that wait too.
     tcp(&ws).set_read_timeout(Some(alive::WRITE_TIMEOUT))?;
@@ -1799,12 +1839,7 @@ pub fn run(p: Params, control: Controls) -> Result<()> {
     host.report();
     #[cfg(desktop_host)]
     if host.clear_account {
-        host.transfers.clear();
-        host.pages.clear();
-        let failures: Vec<_> = [&host.workspace, &host.admin].into_iter().flatten()
-            .filter_map(|workspace| workspace.clear_account().err().map(|error| error.message))
-            .collect();
-        anyhow::ensure!(failures.is_empty(), "{} ({})", crate::i18n::t("err.account_cleanup"), failures.join(", "));
+        host.clear_account()?;
     }
     Ok(())
 }
@@ -1853,6 +1888,36 @@ mod tests {
             }
             drop(socket);
             worker.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn rejected_handshake_distinguishes_a_rollback_from_revoked_credentials() {
+        use std::io::{BufRead, BufReader};
+        for (sync_status, problem) in [("404 Not Found", "problem.incompatible"), ("401 Unauthorized", "problem.revoked")] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let mut test = Test::new(problem, false, false);
+            test.host.cfg.server = format!("http://{}", listener.local_addr().unwrap());
+            let http = thread::spawn(move || {
+                for (path, status) in [("/ws/host?", "401 Unauthorized"), ("/api/host/sync?", sync_status)] {
+                    let (mut socket, _) = listener.accept().unwrap();
+                    socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                    let mut reader = BufReader::new(&socket);
+                    let mut request = String::new();
+                    reader.read_line(&mut request).unwrap();
+                    assert!(request.starts_with(&format!("GET {path}")), "{request}");
+                    loop {
+                        request.clear();
+                        if reader.read_line(&mut request).unwrap() == 0 || request == "\r\n" {
+                            break;
+                        }
+                    }
+                    write!(socket, "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                }
+            });
+            let error = await_connection(&mut test.host, &test.q, Duration::from_secs(5)).unwrap_err();
+            assert!(describe(&error).contains(&crate::i18n::t(problem)));
+            http.join().unwrap();
         }
     }
 
