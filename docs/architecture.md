@@ -385,9 +385,8 @@ runs only while both remote access and the AI administrator setting allow it.
 
 An AI client's login may use only `GET /api/me`, `GET /api/devices`, `GET /api/ai/clients`,
 logout and the signaling socket, and on the socket only what a session needs. `pair` and
-`pairask` are refused. Its offers must be signed with its device key (`dk`), so that a computer
-with device checks off still recognizes it as an AI client (`internal/server/auth.go`,
-`signaling.go`).
+`pairask` are refused. Its offers must be signed with its device key (`dk`)
+(`internal/server/auth.go`, `signaling.go`).
 
 ### The local proxy
 
@@ -728,7 +727,7 @@ The source of truth is the viewer's constraints.
   | `localca.go` | local root identity, name-constrained intermediate and on-demand TLS leaves |
   | `localguide.go` | standalone HTTP certificate guide and trust downloads |
   | `mdns.go`, `mdns_socket_*.go` | LAN discovery records, shared multicast sockets, query responses and shutdown goodbye |
-  | `browsers.go` | approvals, browser keys, the device log, the device-check policy |
+  | `browsers.go` | approvals, browser keys, the device log |
   | `aiclients.go` | AI clients' sign-in without the password and the 10-minute window in which an account accepts new ones |
   | `clientprograms.go` | AI client program lookup, cache and HTTP responses |
   | `mcp.go`, `mcp_start_linux.go` | opt-in MCP routes, public origin, Linux client preflight and profile lifecycle |

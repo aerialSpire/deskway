@@ -163,8 +163,6 @@ pub struct Trust {
     /// Devices removed here, by the person at this computer. The account's log cannot bring
     /// them back; adding them here again (QR code, or allowing a request) can.
     blocked: Vec<String>,
-    /// False when a trusted device turned device checks off: the account password is enough.
-    keys_required: bool,
     resume: HashMap<String, Resume>,
     /// The latest AI switch for this computer, and the stop pressed here.
     ai: ai::Ai,
@@ -206,7 +204,7 @@ impl Trust {
         let blocked: Vec<String> = std::fs::read(dir.join("blocked.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let trusted = controllers.clone();
         let ai = ai::Ai::load(&dir);
-        Ok(Trust { dir, host_id: host_id.into(), rp_id, origin, host_key, controllers, trusted, log: Vec::new(), asks: Vec::new(), blocked, keys_required: true, resume: HashMap::new(), ai })
+        Ok(Trust { dir, host_id: host_id.into(), rp_id, origin, host_key, controllers, trusted, log: Vec::new(), asks: Vec::new(), blocked, resume: HashMap::new(), ai })
     }
 
     /// Every device allowed to control this computer.

@@ -4,7 +4,7 @@ use super::pairing::{new_pairing_code, PAIR_TRIES};
 use super::webauthn::ES256;
 use wire::crypto::{random, sha256};
 use wire::types::Role;
-use wire::challenge::{ai_v1, connect_v3, endorse_v1, endorse_v2, key_code, normalize_code, pair_v1, paired_v1, policy_v1, remove_v1, rename_v1, resume_v3, vouch_v1};
+use wire::challenge::{ai_v1, connect_v3, endorse_v1, endorse_v2, key_code, normalize_code, pair_v1, paired_v1, remove_v1, rename_v1, resume_v3, vouch_v1};
 use p256::ecdsa::signature::{Signer, Verifier};
 use p256::ecdsa::SigningKey;
 use p256::pkcs8::DecodePublicKey;
@@ -17,10 +17,6 @@ fn endorse_challenge(cred: &str, alg: i64, key: &str, name: &str, ts: i64) -> [u
 
 fn remove_challenge(cred: &str, ts: i64) -> [u8; 32] {
     sha256(remove_v1(cred, ts).as_bytes())
-}
-
-fn policy_challenge(keys: bool, ts: i64) -> [u8; 32] {
-    sha256(policy_v1(keys, ts).as_bytes())
 }
 
 fn vouch_challenge(host: &str, list: &[Controller]) -> [u8; 32] {
@@ -164,13 +160,9 @@ fn revoked_resume_tokens_no_longer_reconnect() {
     let v = t.verify_offer("s1", "N", "x", false, &b.offer_auth("s1", "N", "x", false)).unwrap();
     let r = t.issue_resume(&v);
     let other = t.issue_resume(&Verified { controller: "someone-else".into(), name: "x".into(), role: Role::Browser, since: Instant::now(), page: String::new() });
-    let open = t.issue_resume(&Verified { controller: String::new(), name: "x".into(), role: Role::Browser, since: Instant::now(), page: String::new() });
     t.revoke_resume(&b.cred);
     assert!(t.verify_offer("s2", "N2", "y", false, &resume_auth(&r, "s2", "N2", "y")).is_err());
     t.verify_offer("s3", "N3", "y", false, &resume_auth(&other, "s3", "N3", "y")).expect("other controllers keep theirs");
-    // A session without a device (checks off) names nobody: revoking for it takes nothing.
-    t.revoke_resume("");
-    t.verify_offer("s4", "N4", "y", false, &resume_auth(&open, "s4", "N4", "y")).expect("an empty controller revokes nothing");
 }
 
 #[test]
@@ -423,24 +415,6 @@ fn a_new_computer_adopts_the_account_devices_once() {
 }
 
 #[test]
-fn device_checks_can_be_turned_off_only_by_a_trusted_device() {
-    let d = dir("policy");
-    let mut t = Trust::open(d, "H1", "https://node.example").unwrap();
-    let phone = DeviceKey::new();
-    let stranger = DeviceKey::new();
-    let off = |by: &DeviceKey| json!({ "op": "policy", "keys": false, "ts": 5, "by": by.cred, "sig": by.sig(&policy_challenge(false, 5)) });
-    t.set_log(&json!([phone.add_entry(None, 1), off(&stranger)]), &Value::Null);
-    assert!(t.keys_required, "a stranger cannot turn checks off");
-    assert!(t.verify_offer("s1", "N", "x", false, &json!({})).is_err());
-    t.set_log(&json!([phone.add_entry(None, 1), off(&phone)]), &Value::Null);
-    assert!(!t.keys_required);
-    t.verify_offer("s2", "N", "x", false, &json!({})).unwrap();
-    let on = json!({ "op": "policy", "keys": true, "ts": 6, "by": phone.cred, "sig": phone.sig(&policy_challenge(true, 6)) });
-    t.set_log(&json!([phone.add_entry(None, 1), off(&phone), on]), &Value::Null);
-    assert!(t.keys_required);
-}
-
-#[test]
 fn a_device_removed_here_stays_out_until_added_here_again() {
     let d = dir("removehere");
     let mut t = Trust::open(d.clone(), "H1", "https://node.example").unwrap();
@@ -530,23 +504,12 @@ fn ai_clients_come_in_only_through_a_browser_and_sign_for_nobody() {
     stripped.as_object_mut().unwrap().remove("role");
     let mut as_v1 = claude.add_entry(Some(&phone), 3);
     as_v1["role"] = json!("ai");
-    let by_ai = |e: &Value| {
-        let mut e = e.clone();
-        e["by"] = json!(claude.cred);
-        e
-    };
     // (log after the phone's own entry, the AI client trusted, the laptop trusted)
     let cases = [
         ("a browser lets the AI client in with its role signed", vec![entry.clone()], true, false),
         ("the server strips the role: the signature no longer covers it", vec![stripped], false, false),
         ("the server adds the role to a browser's endorsement", vec![as_v1], false, false),
         ("the AI client lets a laptop in: it signs for nobody", vec![entry.clone(), laptop.add_entry(Some(&claude), 4)], true, false),
-        (
-            "nor turns device checks off",
-            vec![entry.clone(), by_ai(&json!({ "op": "policy", "keys": false, "ts": 5, "sig": claude.sig(&policy_challenge(false, 5)) }))],
-            true,
-            false,
-        ),
     ];
     for (what, entries, ai_trusted, laptop_trusted) in cases {
         let log: Vec<Value> = std::iter::once(phone.add_entry(None, 1)).chain(entries).collect();
@@ -554,7 +517,6 @@ fn ai_clients_come_in_only_through_a_browser_and_sign_for_nobody() {
         let ai = t.controllers().iter().find(|c| c.id == claude.cred).map(|c| c.role);
         assert_eq!(ai, ai_trusted.then_some(Role::Ai), "{what}");
         assert_eq!(t.controllers().iter().any(|c| c.id == laptop.cred), laptop_trusted, "{what}");
-        assert!(t.keys_required, "{what}");
     }
     let v = t.verify_offer("s1", "N", "x", false, &claude.offer("s1", "x")).unwrap();
     assert_eq!(v.role, Role::Ai, "an offer says which seat it is for");

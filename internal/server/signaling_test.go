@@ -122,6 +122,27 @@ func (f *fixture) browserSocket(url string, c *http.Client) *peer {
 	return f.dialPeer(url+"/ws/client", &websocket.DialOptions{HTTPClient: c})
 }
 
+func TestApprovalMessagesGoOnlyToBrowserSockets(t *testing.T) {
+	f := newFixture(t)
+	browser := f.signedIn("me")
+	ai := f.aiSignedIn(browser, newAIDevice(t))
+	waiting := f.browser()
+	want(t, "first request", f.login(waiting).StatusCode, http.StatusAccepted)
+	b := f.browserSocket(f.srv.URL, browser)
+	a := f.browserSocket(f.srv.URL, ai)
+	a.next(proto.TypeHello)
+	if got := b.next(proto.TypeApprovals).Approvals; len(got) != 1 {
+		t.Fatalf("initial approvals: %+v", got)
+	}
+	a.none(proto.TypeApprovals, "")
+
+	want(t, "second request", f.login(f.browser()).StatusCode, http.StatusAccepted)
+	if got := b.next(proto.TypeApprovals).Approvals; len(got) != 2 {
+		t.Fatalf("broadcast approvals: %+v", got)
+	}
+	a.none(proto.TypeApprovals, "")
+}
+
 func (f *fixture) hostSocket(url, id string) *peer {
 	h := f.dialPeer(url+"/ws/host?id="+id, &websocket.DialOptions{
 		HTTPClient: f.srv.Client(),

@@ -60,7 +60,7 @@ const (
 // pairing messages. The server never interprets it: the host and browser verify it themselves.
 const MaxAuth = 16 << 10
 
-// Approval is a new browser or computer waiting for an approved browser to let it in.
+// Approval is a computer or a browser key waiting for an approved browser to let it in.
 type Approval struct {
 	Kind    string `json:"kind"` // "browser" or "device"
 	ID      string `json:"id"`
@@ -168,7 +168,7 @@ type AiView struct {
 // reports it.
 type Holder struct {
 	Session     string `json:"session"`
-	Cred        string `json:"cred,omitempty"` // the controller's device credential; empty with device checks off
+	Cred        string `json:"cred,omitempty"` // the controller's device credential, if known
 	Name        string `json:"name"`           // the controller's device name
 	User        string `json:"user"`           // the controller's account id
 	Established bool   `json:"established"`

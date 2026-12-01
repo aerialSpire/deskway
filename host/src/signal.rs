@@ -876,7 +876,7 @@ impl Host {
         let mut ends = Vec::new();
         for seat in Seat::BOTH {
             if let Some(c) = self.sessions.of(seat).current() {
-                if !c.controller.is_empty() && !t.controllers().iter().any(|d| d.id == c.controller) {
+                if !t.controllers().iter().any(|d| d.id == c.controller) {
                     ends.push((seat, Reason::Unpaired));
                 } else if seat == Seat::Ai && !ai_on {
                     ends.push((seat, Reason::AiOff));
@@ -2098,7 +2098,7 @@ mod tests {
     }
 
     #[test]
-    fn terminal_offers_use_the_desk_seat_and_the_signed_device_policy() {
+    fn terminal_offers_share_desk_admission_and_require_device_checks() {
         use base64::Engine;
         use p256::ecdsa::signature::Signer;
         assert!(session::data::data_only(TERMINAL_SDP));
@@ -2111,7 +2111,7 @@ mod tests {
             let Wire::Hello { caps, .. } = t.host.hello() else { panic!("expected hello") };
             assert_eq!(caps.iter().any(|c| c == wire::caps::TERMINAL), cap);
             let phone = t.pair_phone();
-            let off: p256::ecdsa::Signature = phone.sign(&wire::crypto::sha256(wire::challenge::policy_v1(false, 5).as_bytes()));
+            let off: p256::ecdsa::Signature = phone.sign(&wire::crypto::sha256(b"deskway-policy-v1\n0\n5"));
             let sig = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(off.to_bytes());
             for (id, sdp) in [("unsigned-picture", "v=0"), ("unsigned-terminal", TERMINAL_SDP)] {
                 t.host.on_message(&json!({ "type": "offer", "session": id, "sdp": sdp }).to_string());
@@ -2135,11 +2135,7 @@ mod tests {
                 assert_eq!(offer[0]["reason"], "no_terminal");
             }
             t.host.on_message(&json!({ "type": "offer", "session": "password", "sdp": TERMINAL_SDP }).to_string());
-            if cap {
-                assert_eq!(t.host.sessions.of(Seat::Desk).current().unwrap().id, "password");
-            } else {
-                assert_eq!(t.sent().last().unwrap()["reason"], "no_terminal");
-            }
+            assert_eq!(t.sent().last().unwrap()["reason"], "unpaired");
         }
     }
 

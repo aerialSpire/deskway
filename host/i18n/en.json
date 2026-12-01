@@ -95,7 +95,6 @@
   "device.this_computer": "This computer",
   "device.default": "Device",
   "device.browser": "Browser",
-  "device.password": "Account password",
   "login.title": "Sign in this computer",
   "login.help": "Signed in, it appears in your computer list",
   "login.found_title": "Found on this network",

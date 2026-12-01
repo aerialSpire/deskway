@@ -1,7 +1,7 @@
 // Languages: English, Simplified Chinese, Traditional Chinese (docs/i18n.md). The first visit's
 // choice from the browser's languages, the switchers, and every main screen in each language:
 // no keys shown, no words in the other script. Screenshots of each.
-import { sleep, LANGS, WEB_TEXTS, clipboardStub, detailPreview, endTransferCard, fakeFileChannel, imageFile, pickLang, returnToPage, sessionCardLayout, transferCard, words } from './harness.mjs';
+import { sleep, LANGS, WEB_TEXTS, clipboardStub, detailPreview, endTransferCard, fakeFileChannel, imageFile, lit, pickLang, returnToPage, sessionCardLayout, transferCard, words } from './harness.mjs';
 
 const CJK = /[⺀-⿿　-ヿ㐀-䶿一-鿿豈-﫿︰-﹏＀-￯]/g;
 // Characters written differently in the two scripts: one script's never belong on the other's page.
@@ -323,7 +323,9 @@ export const area = {
       await L.v(`d.open(d.devices()[0].id, { force: true })`);
       await L.until(`!!s && s.info().connection === 'connected' && s.info().w > 0 && s.el.routeDot.className === 'dot ok'`, `${lang}: session`);
       h.check(`${lang}: a remote session has no top bar or language switcher`, await L.eval(`!document.querySelector('.topbar, .lang-btn')`));
-      await L.v(`(s.fromHost({ t: 'clipshare', on: true }), s.fromHost({ t: 'cb', gen: 1, owner: 'host', formats: [{ kind: 'files', items: [{ n: 'Q3 Report.PDF', s: 40000 }, { n: 'Notes.TXT', s: 10 }] }] }))`);
+      const remoteCopy = { t: 'cb', gen: 1, owner: 'host', formats: [{ kind: 'files', items: [{ n: 'Q3 Report.PDF', s: 40000 }, { n: 'Notes.TXT', s: 10 }] }] };
+      // Keep clipboard announcements in the test before simulating the host's sharing state.
+      await L.v(`(s.record(), s.fromHost({ t: 'clipshare', on: true }), s.fromHost(${lit(remoteCopy)}))`);
       await L.v(`(s.showToolbar(true), s.togglePanel('clip'))`);
       await sleep(350);
       await checkWords(L, lang, 'a session: toolbar, notes and the clipboard panel', [tr(lang, 'clip.name'), tr(lang, 'clip.take'), tr(lang, 'clip.sendFiles')]);
@@ -365,7 +367,7 @@ export const area = {
         await L.v(`s.dismissTransfer()`);
       }
 
-      await L.v(`(s.record(), s.fromHost({ t: 'clipshare', on: false }), window.__clip.items = [['text/plain', 'Meeting moved to Thursday 3pm']], s.fromHost({ t: 'clipshare', on: true }))`);
+      await L.v(`(s.clearRecorded(), s.fromHost({ t: 'clipshare', on: false }), window.__clip.items = [['text/plain', 'Meeting moved to Thursday 3pm']], s.fromHost({ t: 'clipshare', on: true }))`);
       const acknowledge = async (gen) => {
         await L.until(`s.recorded().some((e) => e.t === 'cb')`, 'clipboard announcement');
         await L.v(`s.fromHost({ t: 'cb', gen: ${gen}, owner: 'browser', formats: s.recorded().find((e) => e.t === 'cb').formats })`);

@@ -20,14 +20,15 @@ const signIn = browserSignIn({ getSession, ensurePasskey, reportPasskey, keyCode
 
 // Finds out who is signed in, then shows the computers, or the sign-in page.
 export async function start(afterSetup = false) {
-  let res;
+  let res, waiting;
   try {
-    res = afterSetup ? await getSession() : await signIn.current();
+    ({ res, waiting } = afterSetup ? { res: await getSession() } : await signIn.current());
   } catch {
     // Not signed out: the server is unreachable. Saying "sign in" here would be wrong.
     showUnreachable();
     return;
   }
+  if (waiting) { showWaiting(waiting.code, waiting); return; }
   if (res.status === 401) { showLogin(); return; }
   if (!res.ok) { showUnreachable(); return; }
   state.me = await res.json();
@@ -100,8 +101,12 @@ let waitTimer = null;
 
 // A new device waits here. It first makes its passkey, then shows six digits made from that
 // key; the person checks them on a device that is already signed in and approves there.
-function showWaiting(serverCode) {
+function showWaiting(serverCode, prepared = null) {
   clearInterval(waitTimer);
+  currentSession()?.leave();
+  closeDialogs();
+  socket.close();
+  state.me = null;
   setView('waiting');
   const current = () => state.view === 'waiting' && waitTimer === timer;
   const stop = () => {
@@ -126,9 +131,9 @@ function showWaiting(serverCode) {
 
   // A device with no key yet is named first, with the name its kind gives it filled in: the
   // one approving it, and its computers, see that name.
-  const name = storedPasskey() ? null : h('input', { class: 'input', value: deviceLabel(), maxlength: 40, required: true });
+  const name = prepared || storedPasskey() ? null : h('input', { class: 'input', value: deviceLabel(), maxlength: 40, required: true });
   let naming = !!name;
-  let result;
+  let result = prepared;
   const back = () => h('button', { class: 'btn text', type: 'button', onclick: () => { stop(); showLogin(); } }, t('wait.back'));
   const redraw = () => {
     if (!current()) return;
@@ -154,10 +159,9 @@ function showWaiting(serverCode) {
     result = await signIn.waiting(label, serverCode);
     redraw();
   }
-  if (naming) {
-    redraw();
-    name.select();
-  } else prepare();
+  if (naming || result) redraw();
+  else prepare();
+  finishOwnLaunch(() => name?.select());
 }
 
 export function showUnreachable() {

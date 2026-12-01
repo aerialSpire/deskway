@@ -181,7 +181,7 @@ browser                     server                        host
   with `failed`.
 - A browser offer with a single enabled application media section selects the data-only
   browser session. The SDP hash in the existing proof binds this selection. Both browser
-  session kinds share desk admission and the account's signed device-check policy.
+  session kinds share desk admission and require device authentication.
   Linux refuses a picture with `no_desktop`. Hosts without the terminal capability refuse
   the data-only offer with `no_terminal`. The data-only session negotiates no video and its
   signaling offer carries zero viewer constraints. Linux, macOS and Windows support this
@@ -218,8 +218,8 @@ section lists its messages.
   state, and is also sent on the control channel (`end{reason}`) while that channel is open.
   Whichever arrives first ends the session. A deadline, a failed peer connection and a closed
   control channel are ends like any other, and the other side is told about them. On `taken`
-  and `ended` the host revokes the resume tokens of the controller that held the session (there
-  are none when device checks are off), so the browser does not reconnect on its own.
+  and `ended` the host revokes the resume tokens of the controller that held the session, so the
+  browser does not reconnect on its own.
 - Held keys and buttons are released on every transition out of Active, and input that arrives
   outside Active is not applied.
 
@@ -595,7 +595,6 @@ key and the MAC.
 | `deskway-ai-login-v1` | account name, ts | an approved AI client's `deskway` signs in again with its device key (not built by the web client) |
 | `deskway-remove-v1` | cred, ts | a device removes another (device log) |
 | `deskway-rename-v1` | cred, name, ts | a device names a device of the account, itself or another (device log) |
-| `deskway-policy-v1` | keys 0/1, ts | device checks on or off (device log) |
 | `deskway-vouch-v1` | host, then `cred\nalg\nkey\n` per device sorted by cred | a new device vouches for its siblings |
 | `deskway-code-v1` | key | six digits: first 4 bytes of SHA-256, big endian, mod 10^6 |
 | `deskway-code-v2` | role, key | the same for an AI client (role `ai`) |
@@ -604,7 +603,7 @@ key and the MAC.
 
 `web/static/js/auth-messages.js` (pure, with no browser state) builds each string with a function
 named after its purpose (`connectChallenge`, `resumeMac`, `answerMessage`, `endorseChallenge`,
-`removeChallenge`, `renameChallenge`, `policyChallenge`, `vouchChallenge`, `keyCodeMessage`,
+`removeChallenge`, `renameChallenge`, `vouchChallenge`, `keyCodeMessage`,
 `pairMessage`, `pairedMessage`, `aiChallenge`, plus `keyCode` and `normalizeCode`).
 `tests/contract/vectors.test.mjs` maps each format to its builder and checks every vector marked
 `current`. A format marked `new` gets its mapping once the client builds it, and the format it

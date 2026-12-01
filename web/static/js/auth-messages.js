@@ -42,8 +42,6 @@ export const aiChallenge = (hostId, ai, admin, ts) => `deskway-ai-v1\n${hostId}\
 export const removeChallenge = (cred, ts) => `deskway-remove-v1\n${cred}\n${ts}`;
 // A device of the account gets a new name.
 export const renameChallenge = (cred, name, ts) => `deskway-rename-v1\n${cred}\n${name}\n${ts}`;
-// Device checks on or off.
-export const policyChallenge = (keys, ts) => `deskway-policy-v1\n${keys ? 1 : 0}\n${ts}`;
 // The account's other devices, vouched for when this one is added at a computer. Sorted by id.
 export function vouchChallenge(hostId, list) {
   const sorted = [...list].sort((a, b) => (a.cred < b.cred ? -1 : a.cred > b.cred ? 1 : 0));

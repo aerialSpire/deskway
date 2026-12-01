@@ -457,10 +457,12 @@ Forward `/mcp`, `/.well-known/oauth-*`, `/oauth/` and the usual web client route
 headers and set `X-Forwarded-Proto: https`. The server's AI client must be able to reach and
 verify that public HTTPS origin for sign-in and signaling.
 
-The server holds keys for approved remote applications in the `mcp/` folder beside the state
-file. Turning remote MCP off takes its routes offline and keeps the approved applications'
+The server (in the `mcp/` folder beside the state file) and its backups hold approved remote
+applications' AI device keys, so whoever controls the server can use those keys on computers
+with AI control enabled ([Security](security.md#remote-applications-through-the-deskway-server)).
+Turning remote MCP off takes its routes offline and keeps the approved applications'
 records and profiles. In **My devices**, choose **Remove** from the menu of the **Remote app · HTTPS**
-entry to end all its sign-ins. See [Security](security.md#remote-applications-through-the-deskway-server).
+entry to end all its sign-ins.
 
 In the web client, open **Add an AI client → Remote connection** and click **Copy MCP address**.
 From a Deskway checkout, run this on the same machine as the browser, using Node.js 20 or later

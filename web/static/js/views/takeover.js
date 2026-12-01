@@ -13,7 +13,7 @@ import { socket } from '../net.js';
 import { state, setView, navigate, currentSession, setCurrentSession, endCurrentSession, device } from '../state.js';
 import { Session } from '../session/session.js';
 import { dialog, dialogOpen, gotIt } from '../dialogs.js';
-import { showNotAdded } from './pairing.js';
+import { browserApprovalAction, showNotAdded } from './pairing.js';
 import { noDesktop, showNoDesktop } from './common.js';
 import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
 import { CAPS, MIN_VERSION } from '../proto.js';
@@ -146,7 +146,8 @@ export function startOwnWindow() {
 }
 
 function showOfferMessage(d, view, { action, title, text, go }, target) {
-  const pair = () => showNotAdded(d, (x) => openSession(x, false, view, target));
+  const open = (x) => openSession(x, false, view, target);
+  const pair = () => showNotAdded(d, open);
   switch (action) {
     case 'reconnect':
     case 'retry':
@@ -174,7 +175,8 @@ function showOfferMessage(d, view, { action, title, text, go }, target) {
         { label: t('session.takeBack'), primary: true, run: () => openSession(device() || d, true, view, target) },
       ]);
       break;
-    case 'pair': pair(); break;
+    case 'pair': showNotAdded(d, open, true); break;
+    case 'approveDevice': gotIt(title, text, { also: browserApprovalAction(() => open(d), true) }); break;
     case 'addAgain': gotIt(title, text, { also: { label: t('session.addAgain'), run: pair } }); break;
     case 'devices': gotIt(title, text, { also: { label: t('devices.title'), primary: true, run: () => navigate('devices') } }); break;
     default: gotIt(title, text);

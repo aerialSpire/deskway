@@ -16,7 +16,7 @@ export const area = {
     await m.metrics(390, 844, true);
     await m.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' });
     // Records every state the page passes through while it opens, to catch a false "no computers".
-    await m.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__seen = []; new MutationObserver(() => { const t = document.body ? document.body.textContent : ''; for (const k of ${JSON.stringify([t('list.emptyTitle'), t('common.loading'), t('unreach.title')])}) if (t.includes(k) && !window.__seen.includes(k)) window.__seen.push(k); }).observe(document, { subtree: true, childList: true, characterData: true });` });
+    await m.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__seen = []; new MutationObserver(() => { const t = document.body ? document.body.textContent : ''; for (const k of ${lit([t('list.emptyTitle'), t('common.loading'), t('unreach.title')])}) if (t.includes(k) && !window.__seen.includes(k)) window.__seen.push(k); }).observe(document, { subtree: true, childList: true, characterData: true });` });
     await m.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36' });
     await m.eval(`localStorage.removeItem('deskway.hwkbd')`);
     await m.eval(`location.reload()`);
@@ -62,7 +62,7 @@ export const area = {
     await m.shot('phone-mousepad', 390, 844);
     await m.metrics(390, 844, true);
     const padTap = async (label, hold = 60) => {
-      const r = await m.eval(`(() => { const b = [...document.querySelectorAll('.pad-btn')].find((x) => x.textContent === ${JSON.stringify(label)}).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+      const r = await m.eval(`(() => { const b = [...document.querySelectorAll('.pad-btn')].find((x) => x.textContent === ${lit(label)}).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
       await tap(m, r, { hold });
       await sleep(150);
     };
@@ -429,19 +429,28 @@ async function gesturesAndMore(h, m, sent, clearSent) {
 // Each tap is a real touch at the control's place, as on a phone: covered, moved or rebuilt
 // controls fail here, where a script's .click() would still pass.
 async function phoneTaps(h, p) {
-  const center = (expr) => p.eval(`(() => { const e = ${expr}; if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const scrollToControl = (expr) => p.eval(`(${expr})?.scrollIntoView({ block: 'center' })`);
   // `during`: something the page receives between finger down and finger up.
   const tapOn = async (what, expr, during) => {
-    const at = await center(expr);
-    if (!at) { h.check(`phone tap: ${what} is on the page`, false); return false; }
+    await scrollToControl(expr);
+    // Scrolling can resize the sticky page head before the tap.
     await sleep(150);
-    const hit = await p.eval(`(() => { const e = ${expr}, x = document.elementFromPoint(${at[0]}, ${at[1]}); return !!e && !!x && (e === x || e.contains(x)); })()`);
-    if (!hit) h.check(`phone tap: ${what} is not covered`, false, await p.eval(`(document.elementFromPoint(${at[0]}, ${at[1]})?.outerHTML || 'nothing').slice(0, 160)`));
+    const target = await p.eval(`(() => {
+      const e = ${expr};
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      const at = [r.left + r.width / 2, r.top + r.height / 2];
+      const x = document.elementFromPoint(...at);
+      return { at, hit: x === e || e.contains(x), cover: x?.outerHTML.slice(0, 160) || 'nothing' };
+    })()`);
+    if (!target) { h.check(`phone tap: ${what} is on the page`, false); return false; }
+    const { at, hit, cover } = target;
+    if (!hit) h.check(`phone tap: ${what} is not covered`, false, cover);
     await tap(p, at, { hold: 90, during });
     await sleep(350);
     return hit;
   };
-  const btn = (scope, text) => `[...document.querySelectorAll(${JSON.stringify(scope)})].find((x) => x.textContent.trim() === ${JSON.stringify(text)})`;
+  const btn = (scope, text) => `[...document.querySelectorAll(${lit(scope)})].find((x) => x.textContent.trim() === ${lit(text)})`;
   const dialogTitle = () => p.eval(`document.querySelector('.dialog h2')?.textContent || ''`);
   const cancelDialog = async (what) => {
     const ok = await tapOn(`${what}: Cancel`, btn('.dialog button', t('common.cancel')));
@@ -464,7 +473,7 @@ async function phoneTaps(h, p) {
   const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${lit(text)})`;
   for (const [kind, text, title] of [['this device', t('devices.signOut'), t('devices.signOutTitle')], ['computer', t('common.rename'), ''], ['computer', t('computer.removeFromAccount'), fixed('computer.removeTitle')]]) {
     if (kind === 'computer' && await p.v(`d.view() === 'devices'`)) {
-      await tapOn('computer row', `document.querySelector('section .device-list.grouped .device-add')`);
+      await tapOn('computer row', `document.querySelector('[data-page="devices"] section .device-list.grouped .device-add')`);
       await p.until(`!!document.querySelector('.heading-end .more')`, 'phone: computer page');
     }
     for (const during of [null, push]) {
@@ -476,23 +485,24 @@ async function phoneTaps(h, p) {
       if (opened) await cancelDialog(`${kind} ${text}`);
     }
   }
+  const aiSwitch = `document.querySelector('.ai-control [data-ai]')`;
+  await p.until(`${aiSwitch}?.getAttribute('aria-checked') === 'false'`, 'phone: AI control starts off');
+  for (const during of [null, push]) {
+    const how = during ? ' while the server sends an update' : '';
+    await tapOn(`Allow AI control${how}`, aiSwitch, during);
+    h.check(`phone computer page: Allow AI control asks before turning on${how}`, (await dialogTitle()).includes(fixed('devices.aiOnTitle')), await dialogTitle());
+    if (await p.eval(`!!document.querySelector('.dialog')`)) await cancelDialog('Allow AI control');
+    h.check(`phone computer page: AI control stays off after Cancel${how}`, await p.eval(`${aiSwitch}.getAttribute('aria-checked') === 'false'`));
+  }
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
   await p.until(`document.querySelectorAll('.device-list.grouped').length === 2`, 'phone: returned to My devices');
 
-  const sw = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.textContent.includes(${JSON.stringify(label)}))?.querySelector('.switch')`;
-  for (const during of [null, push]) {
-    const how = during ? ' while the server sends an update' : '';
-    await tapOn(`Device checks${how}`, sw(t('devices.checks')), during);
-    h.check(`phone My devices: the Device checks switch asks before turning off${how}`, (await dialogTitle()).includes(t('devices.offTitle')), await dialogTitle());
-    if (await p.eval(`!!document.querySelector('.dialog')`)) await cancelDialog('Device checks');
-    h.check(`phone My devices: Device checks stay on after Cancel${how}`, await p.eval(`${sw(t('devices.checks'))}.getAttribute('aria-checked') === 'true'`));
-  }
-
+  const sw = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.textContent.includes(${lit(label)}))?.querySelector('.switch')`;
   await p.eval(`localStorage.setItem('deskway.autofull', '1'); window.__seen = []`);
   await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
   await tapOn('menu Preferences', btn('.menu-item', t('prefs.title')));
   await p.until(`!!(${sw(t('devices.autofull'))})`, 'preferences');
-  await center(sw(t('devices.autofull')));
+  await scrollToControl(sw(t('devices.autofull')));
   await p.eval(`window.__seen = []`);
   const before = await p.eval(`({ y: scrollY, t: performance.timeOrigin })`);
   await tapOn('Full screen when taking control', sw(t('devices.autofull')));
@@ -516,7 +526,7 @@ async function phoneTaps(h, p) {
   await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
   await tapOn('menu Account', btn('.menu-item', t('account.title')));
   h.check('phone: Account opens from the menu', await p.v(`d.view() === 'account'`));
-  const changeRow = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.firstElementChild.firstElementChild.textContent === ${JSON.stringify(label)})?.querySelector('button')`;
+  const changeRow = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.firstElementChild.firstElementChild.textContent === ${lit(label)})?.querySelector('button')`;
   for (const row of [t('account.display'), t('account.name'), t('account.password')]) {
     await tapOn(`Account: ${row}: Change`, changeRow(row));
     const opened = await p.eval(`!!document.querySelector('.dialog.form')`);

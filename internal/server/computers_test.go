@@ -299,7 +299,7 @@ func TestTheDeviceListSaysWhoHoldsAComputerAsEachBrowserSeesIt(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}
-	// Established, with device checks off (no credential): never this device by accident.
+	// An established session without a credential cannot match the viewing device.
 	setHolder(&proto.Holder{Session: "S1", Name: "Password", User: f.id("me"), Established: true})
 	if got := controller(&conn{user: f.id("me"), browser: "b4"}); got != (proto.Controller{Name: "Password"}) {
 		t.Errorf("%+v", got)
