@@ -49,6 +49,15 @@ wire_enum! {
         },
         "thumb" => Thumb { "screen" screen: String, "data" data: String },
         "key-state" => KeyState {},
+        "host-authority" => HostAuthority {
+            "status" status: String,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            "epoch" epoch: Option<u64>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            "logins" logins: Vec<String>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            "grants" grants: Vec<String>,
+        },
         "host-removed" => HostRemoved {},
         "host-revocation" => HostRevocation {
             #[serde(default, skip_serializing_if = "Vec::is_empty")]

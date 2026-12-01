@@ -26,6 +26,7 @@ const (
 	TypeThumb           = "thumb"            // host -> browser, via server
 	TypeStatus          = "status"           // host -> server: the session holding it, its displays
 	TypeHostRevocation  = "host-revocation"
+	TypeHostAuthority   = "host-authority"
 	TypeHostRemoved     = "host-removed"
 	TypeKeyState        = "key-state" // server -> host: refresh key status and queue
 	TypeAccount         = "account"   // server -> host: its account's sign-in name and display name
@@ -63,7 +64,7 @@ const MaxAuth = 16 << 10
 
 // Approval is a computer or a browser key waiting for an approved browser to let it in.
 type Approval struct {
-	Kind    string `json:"kind"` // "browser" or "device"
+	Kind    string `json:"kind"` // "browser", the AI session record type
 	ID      string `json:"id"`
 	Label   string `json:"label"`
 	IP      string `json:"ip"`
@@ -244,7 +245,8 @@ type Msg struct {
 	Host       string          `json:"host,omitempty"`       // attached, presence: online or away
 	Login      string          `json:"login_id,omitempty"`   // the authenticated login for an offer or restart
 	Logins     []string        `json:"logins,omitempty"`     // host-revocation
-	Grants     []string        `json:"grants,omitempty"`     // host-revocation
+	Grants     []string        `json:"grants,omitempty"`     // host-revocation, host-authority
+	KeyStatus  string          `json:"status,omitempty"`     // host-authority
 	Reset      bool            `json:"reset,omitempty"`      // host-revocation
 	From       string          `json:"from,omitempty"`       // login label, set by the server
 	User       string          `json:"user,omitempty"`       // the browser's account, set by the server; account: the sign-in name

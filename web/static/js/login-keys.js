@@ -80,12 +80,14 @@ export function loginKeys({
 }
 
 export async function scopedLogout(binding, request = fetch) {
-  if (!binding?.login_id || !usableLogout(binding.logout_token)) return;
+  if (!binding?.login_id) return;
   const { login_id, logout_token } = binding;
-  await request('/api/logout', {
+  const token = usableLogout(logout_token) ? logout_token : undefined;
+  const response = await request('/api/logout', {
     method: 'POST',
-    credentials: 'omit',
+    credentials: token ? 'omit' : 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ login_id, logout_token }),
+    body: JSON.stringify({ login_id, logout_token: token }),
   });
+  if (!response.ok) throw new Error(`Logout failed (${response.status})`);
 }

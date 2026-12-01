@@ -332,6 +332,31 @@ func (a mcpTestApprover) issue(id string) (string, mcpPrepared) {
 	return a.code(request, a.proof(d, max(time.Now().Unix(), d.Endorsed+1))), d
 }
 
+func TestMCPConsentRetriesWithNewComputerGrantPlan(t *testing.T) {
+	f, _ := testMCPFixture(t)
+	a := f.mcpApprover("me")
+	client := f.registerMCPForTest("none")["client_id"].(string)
+	code, stale := a.issue(client)
+	f.s.store.putDevice("new-computer", &DeviceRecord{Owner: f.id("me"), KeyStatus: hostReady, KeyEpoch: 1})
+	redeem := func(code string) *http.Response {
+		q := url.Values{"grant_type": {"authorization_code"}, "client_id": {client}, "resource": {f.s.mcp.resource},
+			"code": {code}, "redirect_uri": {testMCPRedirect}, "code_verifier": {testMCPVerifier}}
+		return f.mcpRequest(f.browser(), "POST", mcpTokenPath, "application/x-www-form-urlencoded", q.Encode(), nil)
+	}
+	wantMCPError(t, redeem(code), 400, "invalid_grant")
+	retry := a.open(client)
+	fresh := a.prepare(retry)
+	if fresh.Existing || fresh.Device.Cred == stale.Device.Cred {
+		t.Fatalf("retry reused the stale pending approval: %+v", fresh)
+	}
+	proof := a.proof(fresh, time.Now().Unix())
+	proof.Updates["new-computer"] = proto.KeyUpdate{
+		ID: proof.Approval.ID, Kind: proto.UpdateGrant, Epoch: proof.Approval.Epoch, AI: proof.Approval.AI,
+		Grant: proof.Approval.ID, Key: proof.Approval.Key, MAC: proof.Approval.MAC,
+	}
+	mcpJSON[mcpTokenResponse](t, redeem(a.code(retry, proof)), 200)
+}
+
 func TestMCPApprovalAndRevocation(t *testing.T) {
 	f, gateway := testMCPFixture(t)
 	a := f.mcpApprover("me")

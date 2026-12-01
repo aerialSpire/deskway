@@ -78,7 +78,7 @@ export const TYPES = Object.freeze({
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
   TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', last_output: 'i?', bell: 'b?' },
   Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },
-  Approval: { kind: 's:browser|device', id: 's', label: 's', ip: 's', code: 's?', created: 'i', device: 'a?' },
+  Approval: { kind: 's:browser', id: 's', label: 's', ip: 's', code: 's?', created: 'i', device: 'a?' },
   IceCandidate: { candidate: 's', sdpMid: 's?', sdpMLineIndex: 'i?', usernameFragment: 's?' },
   OfferAuth: { k: 's:host-mac|ai-v3', nonce: 's', key_epoch: 'i', page: 's?', mac: 's?', ai_id: 's?', grant: 's?', sig: 's?' },
   AnswerAuth: { sig: 's', hk: 's' },

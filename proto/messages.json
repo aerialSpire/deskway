@@ -300,15 +300,15 @@
       }
     },
     "Approval": {
-      "meaning": "A computer or a browser key waiting for approval.",
+      "meaning": "An AI client waiting for approval.",
       "fields": {
-        "kind": { "type": "string", "enum": ["browser", "device"], "optional": false, "meaning": "what is waiting" },
+        "kind": { "type": "string", "enum": ["browser"], "optional": false, "meaning": "the AI session record type" },
         "id": { "type": "string", "optional": false, "meaning": "record id" },
-        "label": { "type": "string", "optional": false, "meaning": "browser label or computer name" },
+        "label": { "type": "string", "optional": false, "meaning": "AI client label" },
         "ip": { "type": "string", "optional": false, "meaning": "where the request came from" },
-        "code": { "type": "string", "optional": true, "meaning": "six digits shown on both browsers" },
+        "code": { "type": "string", "optional": true, "meaning": "six digits for the AI client and the approving browser" },
         "created": { "type": "integer", "optional": false, "meaning": "unix seconds" },
-        "device": { "type": "any", "optional": true, "meaning": "the browser's device key {cred, alg, key, name}, for the approver to endorse" }
+        "device": { "type": "any", "optional": true, "meaning": "the AI client's public key and identity {cred, alg, key, name, role}" }
       }
     },
     "IceCandidate": {
@@ -655,6 +655,16 @@
           "meaning": "One of the probe's locators is this computer: its mDNS name resolves to one of this computer's addresses, or it is this machine. Sent only then.",
           "fields": {
             "probe": { "type": "string", "optional": false, "meaning": "the locate's probe" }
+          }
+        },
+        {
+          "type": "host-authority", "status": "current", "since": 6, "directions": ["server->host"],
+          "meaning": "The first message for a registered computer. Reconcile status, seats and staged transfers before fetching the key queue. This message only closes access.",
+          "fields": {
+            "status": { "type": "string", "optional": false, "meaning": "ready or sign_in_again" },
+            "epoch": { "type": "integer", "optional": true, "meaning": "current password epoch" },
+            "logins": { "type": "array", "items": "string", "optional": true, "meaning": "live controller login IDs" },
+            "grants": { "type": "array", "items": "string", "optional": true, "meaning": "live AI grant IDs" }
           }
         },
         {

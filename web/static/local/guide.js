@@ -15,8 +15,5 @@ export function showGuide(language, catalogs) {
     : install;
   document.getElementById('trust').hidden = !ios;
 
-  const https = new URL(`https://${location.hostname}/`);
-  https.port = document.body.dataset.httpsPort;
-  document.getElementById('continue').href = https.href;
   document.querySelector('main').hidden = false;
 }

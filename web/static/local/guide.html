@@ -16,7 +16,7 @@
     @media (max-width: 720px) { .guide { padding: var(--s4) var(--s4) var(--s12); } }
   </style>
 </head>
-<body data-https-port="{{.Port}}" data-certificate-name="{{.Name}}">
+<body data-certificate-name="{{.Name}}">
   <div class="guide">
     <header class="topbar"><span class="brand">Deskway</span></header>
     <main hidden>
@@ -28,7 +28,7 @@
         <li id="install"></li>
         <li id="trust" data-text="guide.ios.trust" hidden></li>
       </ol>
-      <a id="continue" class="btn primary block" data-text="common.continue"></a>
+      <a id="continue" class="btn primary block" href="{{.HubURL}}" data-text="common.continue"></a>
     </main>
   </div>
   <script type="module">

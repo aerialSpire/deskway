@@ -92,6 +92,23 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
   });
+  proxy.on('upgrade', (incoming, client, head) => {
+    const forward = request(new URL(incoming.url, backend), { headers: incoming.headers });
+    forward.on('upgrade', (response, upstream, rest) => {
+      client.write('HTTP/1.1 101 Switching Protocols\r\n' +
+        Object.entries(response.headers).map(([name, value]) => `${name}: ${value}\r\n`).join('') + '\r\n');
+      if (rest.length) client.write(rest);
+      if (head.length) upstream.write(head);
+      client.on('close', () => upstream.destroy());
+      upstream.on('close', () => client.destroy());
+      upstream.on('error', () => client.destroy());
+      client.on('error', () => upstream.destroy());
+      upstream.pipe(client).pipe(upstream);
+    });
+    forward.on('response', () => client.destroy());
+    forward.on('error', () => client.destroy());
+    forward.end();
+  });
   const origin = 'http://localhost:' + await listen(proxy);
   t.after(async () => {
     for (const child of children.reverse()) {
@@ -167,7 +184,26 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
     current_login: original.login, new_login: next.login, epoch: plan.epoch, computers: plan.computers, updates,
   }, { cookie: original.cookie })).status, 204);
   const awaitingAck = new Promise((done) => { ackHeld = done; });
+  let lock;
+  let lockClosed;
+  if (process.platform === 'linux') {
+    lock = spawn('flock', [join(home, 'host-config.lock'), 'sh', '-c', 'echo locked; read release']);
+    lockClosed = once(lock, 'exit');
+    t.after(() => lock.stdin.end());
+    await once(lock.stdout, 'data');
+  }
   let running = runHost();
+  if (lock) {
+    await until(() => running.log.includes('connected'), 'the host to connect while its config is locked');
+    const toggle = start(hostExe, ['remote-access', 'off'], env);
+    await sleep(150);
+    assert.equal(read(config).enrollment.epoch, 1);
+    assert.equal(read(config).remote_access, true);
+    lock.stdin.end('release\n');
+    assert.deepEqual(await lockClosed, [0, null]);
+    assert.equal(await toggle.closed, 0, toggle.log);
+    assert.equal(read(config).remote_access, false);
+  }
   await awaitingAck;
   assert.equal(read(config).enrollment.epoch, 2);
   assert.equal((await snapshot(id, token)).queue.length, 1);
@@ -196,11 +232,11 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
   assert.equal(Object.keys(read(state).devices).length, 10);
 
   const transportKey = join(home, 'host-key');
-  writeFileSync(transportKey, Buffer.alloc(3));
+  writeFileSync(transportKey, Buffer.alloc(31, 1));
   const damaged = runHost();
   await until(() => damaged.log.includes('transport key unavailable'), 'the damaged transport key to be refused');
   await damaged.stop();
-  assert.equal(readFileSync(transportKey).length, 3);
+  assert.equal(readFileSync(transportKey).length, 31);
   const repair = enroll(resetPassword);
   assert.equal(await repair.closed, 0, repair.log);
   assert.equal(readFileSync(transportKey).length, 32);

@@ -1,7 +1,5 @@
-//! Programs an AI client starts: through PowerShell, out of the service's job so they outlive
-//! the agent (docs/architecture.md, "Workspace and process lifetime"); with pipes, or in a terminal of
-//! their own (ConPTY). A terminal's console host is this process's child, so a terminal program
-//! loses its console when the user worker restarts; a piped one runs on.
+//! Programs an AI client starts through PowerShell, with pipes or in a terminal (ConPTY).
+//! The installed workspace worker's job owns the full process tree.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -27,7 +25,6 @@ use crate::platform::pty::{PtyEvents, PtyInput};
 use crate::workspace::procs::{Program, Started};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 
 /// Whether this process has administrator rights (the admin worker; a host run elevated).
 fn elevated() -> bool {
@@ -108,22 +105,20 @@ fn powershell_line(args: &str) -> OsString {
     line
 }
 
-/// Starts `command` with its output piped. Out of this process's job when the job allows it
-/// (the service's does); a job that does not (a terminal's, in a dev run) keeps it.
+/// Starts `command` with its output piped in the worker's job.
 pub fn start_program(command: &str, cwd: Option<&str>, elevated: bool) -> std::io::Result<Child> {
     rights(elevated)?;
     // Its output in UTF-8, as it is read: PowerShell and the programs it starts (which take the
     // console's code page from it) would otherwise write in the system's (GBK and the like).
     let command = format!("[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n{command}");
-    let build = |flags: u32| {
-        let mut c = Command::new(powershell());
-        c.args(["-NoProfile", "-NonInteractive", "-Command", &command]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(flags);
-        if let Some(dir) = cwd {
-            c.current_dir(dir);
-        }
-        c
-    };
-    build(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB).spawn().or_else(|_| build(CREATE_NO_WINDOW).spawn())
+    let mut child = Command::new(powershell());
+    child.args(["-NoProfile", "-NonInteractive", "-Command", &command])
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .creation_flags(CREATE_NO_WINDOW);
+    if let Some(dir) = cwd {
+        child.current_dir(dir);
+    }
+    child.spawn()
 }
 
 /// Starts `command` (PowerShell itself, when there is none) in a terminal of `cols` × `rows`.
@@ -198,7 +193,7 @@ fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browse
                 }
                 Ok(pi)
             } else {
-                Ok(create(CREATE_BREAKAWAY_FROM_JOB).or_else(|_| create(0))?)
+                Ok(create(0)?)
             }
         })();
         DeleteProcThreadAttributeList(attrs);

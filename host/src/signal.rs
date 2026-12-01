@@ -321,6 +321,7 @@ struct Host {
     /// None if the trust store could not be opened: then every offer is refused.
     transport: Option<TransportKey>,
     key_ready: bool,
+    key_online: bool,
     key_retry_at: Option<Instant>,
     key_revision: u64,
     key_worker: Option<std::thread::JoinHandle<()>>,
@@ -338,7 +339,7 @@ struct Host {
 }
 
 enum KeySync {
-    Snapshot(u64, LiveAuthority, KeyStatus),
+    Snapshot(u64, LiveAuthority, KeyStatus, std::sync::mpsc::Sender<()>),
     Finished(u64, Enrollment, Result<(KeyStatus, LiveAuthority)>),
 }
 
@@ -582,7 +583,9 @@ impl Host {
     }
 
     fn start_key_sync(&mut self) {
-        if self.quit || self.key_worker.is_some() || self.key_retry_at.is_none_or(|when| when > Instant::now()) {
+        if self.quit || (!self.key_online && self.key_latch == KeyStatus::Ready)
+            || self.key_worker.is_some() || self.key_retry_at.is_none_or(|when| when > Instant::now())
+        {
             return;
         }
         self.key_retry_at = None;
@@ -604,7 +607,10 @@ impl Host {
                 let authorization = format!("Bearer {}", cfg.token);
                 let snapshot: Snapshot = http.get(&connection.url("/api/host/sync"))
                     .query("id", &cfg.id).set("Authorization", &authorization).call()?.into_json()?;
-                let _ = tx.send(KeySync::Snapshot(revision, enrollment.live_authority(&snapshot), snapshot.status));
+                let (applied, wait) = std::sync::mpsc::channel();
+                tx.send(KeySync::Snapshot(revision, enrollment.live_authority(&snapshot), snapshot.status, applied))
+                    .map_err(|_| anyhow::anyhow!("signaling stopped before reconciling the key snapshot"))?;
+                wait.recv_timeout(Duration::from_secs(3)).context("key snapshot was superseded or signaling stopped")?;
                 let status = enrollment.synchronize(&snapshot, save, |id, epoch| {
                     http.post(&connection.url("/api/host/ack"))
                         .query("id", &cfg.id).set("Authorization", &authorization)
@@ -619,9 +625,10 @@ impl Host {
 
     fn on_key_sync(&mut self, event: KeySync) {
         match event {
-            KeySync::Snapshot(revision, authority, status) if revision == self.key_revision => {
+            KeySync::Snapshot(revision, authority, status, applied) if !self.quit && revision == self.key_revision => {
                 self.reconcile_authority(authority);
                 self.apply_key_latch(status);
+                let _ = applied.send(());
             }
             KeySync::Snapshot(..) => {}
             KeySync::Finished(revision, enrollment, result) => {
@@ -970,6 +977,14 @@ impl Host {
                         self.server_terminal_takeover = takeover;
                         self.status_changed();
                     }
+                }
+            }
+            "host-authority" => {
+                if let (Some(enrollment), Ok(snapshot)) = (&self.cfg.enrollment, serde_json::from_value(m)) {
+                    self.reconcile_authority(enrollment.live_authority(&snapshot));
+                    self.apply_key_latch(snapshot.status);
+                    self.key_online = true;
+                    self.request_key_sync();
                 }
             }
             "key-state" => self.request_key_sync(),
@@ -1660,6 +1675,7 @@ impl Host {
             notify,
             transport,
             key_ready: false,
+            key_online: false,
             key_retry_at: None,
             key_revision: 0,
             key_worker: None,
@@ -1724,15 +1740,8 @@ pub fn run(p: Params, control: Controls) -> Result<()> {
             q.wait_for_retry(&mut host, Instant::now() + MAX_RETRY_DELAY);
             continue;
         }
-        host.request_key_sync();
-        while !host.quit && !host.key_ready {
-            q.wait_for_retry(&mut host, Instant::now() + Duration::from_millis(200));
-            if host.key_latch != KeyStatus::Ready && host.key_retry_at.is_none() && host.key_worker.is_none() {
-                q.wait_for_retry(&mut host, Instant::now() + MAX_RETRY_DELAY);
-                break;
-            }
-        }
-        if host.quit || !host.key_ready {
+        if host.key_latch != KeyStatus::Ready {
+            q.wait_for_retry(&mut host, Instant::now() + MAX_RETRY_DELAY);
             continue;
         }
         match await_connection(&mut host, &q, CONNECT_TIMEOUT) {
@@ -1745,6 +1754,8 @@ pub fn run(p: Params, control: Controls) -> Result<()> {
                 if let Err(e) = serve(&mut ws, &mut host, &q) {
                     eprintln!("connection lost: {e}");
                 }
+                host.key_online = false;
+                host.request_key_sync();
                 host.online = false;
                 host.rtt = None;
                 host.report();
@@ -1777,6 +1788,9 @@ pub fn run(p: Params, control: Controls) -> Result<()> {
         host.on_update(update);
     }
     if let Some(worker) = host.key_worker.take() {
+        for event in q.keys.try_iter() {
+            host.on_key_sync(event);
+        }
         let _ = worker.join();
         for event in q.keys.try_iter() {
             host.on_key_sync(event);
@@ -1840,6 +1854,60 @@ mod tests {
             drop(socket);
             worker.join().unwrap();
         }
+    }
+
+    #[test]
+    fn reconnect_revokes_the_old_seat_before_a_failing_queue_sync() {
+        let mut t = Test::new("reconnect-revocation", true, true);
+        let desk = t.holding(PHONE);
+        t.host.pages.insert((PHONE.into(), "page".into()), Instant::now() + Duration::from_secs(60));
+
+        let (applied, queue) = channel();
+        t.host.on_key_sync(KeySync::Snapshot(t.host.key_revision,
+            LiveAuthority { logins: [PHONE.into()].into(), ..LiveAuthority::default() },
+            KeyStatus::Ready, applied));
+        queue.try_recv().unwrap();
+        assert!(t.host.sessions.of(Seat::Desk).current().is_some());
+
+        // The login ends while there is no signaling connection. Reconnection
+        // must not wait for HTTP, and must close the seat from the first frame.
+        t.host.request_key_sync();
+        t.host.start_key_sync();
+        assert!(t.host.key_worker.is_none());
+        t.host.on_message(r#"{"type":"host-authority","status":"ready","epoch":1}"#);
+        assert!(matches!(desk.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
+        assert!(t.host.sessions.of(Seat::Desk).current().is_none());
+        assert!(t.host.pages.is_empty());
+        assert_eq!(t.host.admission_problem(), Some(Reason::SyncPending));
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        t.host.cfg.server = format!("http://{}", listener.local_addr().unwrap());
+        let http = thread::spawn(move || {
+            use std::io::BufRead;
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = String::new();
+            std::io::BufReader::new(&socket).read_line(&mut request).unwrap();
+            assert!(request.starts_with("GET /api/host/sync?"));
+            socket.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+        });
+        t.host.start_key_sync();
+        let result = t.q.keys.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(matches!(&result, KeySync::Finished(_, _, Err(_))));
+        t.host.on_key_sync(result);
+        http.join().unwrap();
+        assert_eq!(t.host.admission_problem(), Some(Reason::SyncPending));
+        assert!(t.host.authority.logins.is_empty());
+    }
+
+    #[test]
+    fn signaling_reconciles_snapshot_revocations_before_releasing_the_queue_worker() {
+        let mut t = Test::new("snapshot-before-queue", true, true);
+        let desk = t.holding(PHONE);
+        let (applied, queue) = channel();
+        assert!(matches!(queue.try_recv(), Err(TryRecvError::Empty)));
+        t.host.on_key_sync(KeySync::Snapshot(t.host.key_revision, LiveAuthority::default(), KeyStatus::Ready, applied));
+        queue.try_recv().unwrap();
+        assert!(matches!(desk.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
     }
 
     #[test]

@@ -2,7 +2,6 @@ use anyhow::{Context, Result};
 use deskway_server_connection::{Address, Connection};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 /// Enrollment result and local settings. The password is never stored: only this device's own token.
 #[derive(Serialize, Deserialize, Clone)]
@@ -60,7 +59,20 @@ pub struct Account {
 
 #[cfg(windows)]
 static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-static CONFIG_WRITE: Mutex<()> = Mutex::new(());
+
+// Lock a separate, stable file: host.json is replaced on every commit.
+fn lock_config(dir: &Path) -> Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options.open(dir.join("host-config.lock")).context("open config lock")?;
+    file.lock().context("lock host config")?;
+    Ok(file)
+}
 
 /// Service mode keeps everything in a folder only SYSTEM, administrators and the network
 /// service can open, instead of the user's profile.
@@ -192,8 +204,9 @@ impl Config {
     }
 
     pub fn save(&self) -> Result<()> {
-        let _write = CONFIG_WRITE.lock().unwrap();
-        self.write_sign_in(&dir()?)
+        let dir = dir()?;
+        let _write = lock_config(&dir)?;
+        self.write_sign_in(&dir)
     }
 
     /// Update just the selected settings. The panel and session can write independently.
@@ -203,7 +216,7 @@ impl Config {
 
     /// `update`, for the config kept in `dir`.
     pub fn update_in(dir: &Path, change: impl FnOnce(&mut Self)) -> Result<Self> {
-        let _write = CONFIG_WRITE.lock().unwrap();
+        let _write = lock_config(dir)?;
         let mut config = Self::load_from(dir)?;
         change(&mut config);
         #[cfg(desktop_host)]
@@ -234,7 +247,7 @@ impl Config {
 
     #[cfg(desktop_host)]
     pub fn set_local_service(dir: &Path, local: &crate::local_server::Setting) -> Result<()> {
-        let _write = CONFIG_WRITE.lock().unwrap();
+        let _write = lock_config(dir)?;
         let mut value = host_document(dir)?;
         set_local_service_value(&mut value, local)?;
         write_private(&dir.join(FILE), &serde_json::to_vec_pretty(&value)?)
@@ -253,7 +266,7 @@ impl Config {
     pub fn retire_local_data(dir: &Path, rename: impl FnOnce() -> std::io::Result<()>) -> Result<bool> {
         use crate::local_server::{is_own_with_setting, localized};
 
-        let _write = CONFIG_WRITE.lock().unwrap();
+        let _write = lock_config(dir)?;
         let path = dir.join(FILE);
         let save = |value: &serde_json::Value| write_private(&path, &serde_json::to_vec_pretty(value)?);
         let (before, after, own) = localized((|| {
@@ -296,8 +309,8 @@ impl Config {
     }
 
     /// Signs this computer out here: it stops using its account until someone signs in again.
-    /// The server keeps it, and so does this folder: the sign-in moves aside (`KEPT`), and the
-    /// devices it trusts, its host key and its AI switch stay, so the same account signing in
+    /// The server keeps it, and so does this folder: the sign-in moves aside (`KEPT`), and its
+    /// enrollment, transport key and AI settings stay, so the same account signing in
     /// again takes this computer back as it was (`settle`). Only removing it from the account
     /// makes it a new computer.
     pub fn sign_out() -> Result<()> {
@@ -305,7 +318,7 @@ impl Config {
     }
 
     fn sign_out_in(dir: &Path) -> Result<()> {
-        let _write = CONFIG_WRITE.lock().unwrap();
+        let _write = lock_config(dir)?;
         Self::keep_sign_in(dir)
     }
 
@@ -353,6 +366,7 @@ impl Config {
     /// same account, even when it has to enroll again after a password reset.
     pub fn settle_in(dir: &Path, mut cfg: Config) -> Result<Config> {
         anyhow::ensure!(!cfg.token.is_empty(), "the computer sign-in has no token");
+        let _write = lock_config(dir)?;
         if let Some(previous) = Self::previous_in(dir).filter(|previous| previous.same_account(&cfg)) {
             cfg.auto_lock = previous.auto_lock;
             cfg.sound = previous.sound;
@@ -360,9 +374,8 @@ impl Config {
             cfg.lang = previous.lang;
             cfg.prevent_sleep = previous.prevent_sleep;
         } else {
-            Config::forget_in(dir)?;
+            Config::forget_locked(dir)?;
         }
-        let _write = CONFIG_WRITE.lock().unwrap();
         #[cfg(desktop_host)]
         let cfg = if Self::local_service(dir)?.is_some_and(|local| local.enabled) {
             Self { prevent_sleep: true, ..cfg }
@@ -384,7 +397,11 @@ impl Config {
     /// Removes everything that ties this computer to an account (`ACCOUNT`), in `dir`. Settings
     /// of the computer itself stay.
     pub fn forget_in(dir: &Path) -> Result<()> {
-        let _write = CONFIG_WRITE.lock().unwrap();
+        let _write = lock_config(dir)?;
+        Self::forget_locked(dir)
+    }
+
+    fn forget_locked(dir: &Path) -> Result<()> {
         #[cfg(desktop_host)]
         let local = match Self::local_service(dir) {
             Ok(local) => local,

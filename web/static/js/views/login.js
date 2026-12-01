@@ -2,8 +2,8 @@ import { $app, h } from '../dom.js';
 import { separateHomeScreenApp } from '../env.js';
 import { t, currentLang, setLanguage } from '../i18n.js';
 import { socket } from '../net.js';
-import { bindLogin, currentRoots, LoginKeySaveError, signInWithPassword, withLoginLock } from '../controller-login.js';
-import { loginKeys, sameLogin, scopedLogout } from '../login-keys.js';
+import { bindLogin, currentRoots, LoginKeySaveError, revokeLogin, signInWithPassword, withLoginLock } from '../controller-login.js';
+import { loginKeys, sameLogin } from '../login-keys.js';
 import { state, setView, currentSession } from '../state.js';
 import { closeDialogs } from '../dialogs.js';
 import { ownComputer } from '../windows.js';
@@ -19,7 +19,7 @@ export async function signOut(message) {
   const binding = pageLogin;
   showLogin(message);
   if (!binding) return;
-  await Promise.allSettled([loginKeys().forget(binding), scopedLogout(binding)]);
+  await Promise.allSettled([loginKeys().forget(binding), revokeLogin(binding)]);
 }
 
 export async function checkSession() {
@@ -34,21 +34,24 @@ export async function checkSession() {
   return response.ok;
 }
 
-export async function start() {
+export async function start(expected) {
   let me, keys;
   try {
     const status = await withLoginLock(async () => {
       const response = await fetch('/api/me', { cache: 'no-store' });
       if (response.ok) {
         me = await response.json();
-        keys = await loginKeys().read(me);
+        if (!expected || sameLogin(expected, me)) {
+          keys = await loginKeys().read(me);
+          if (!keys) await revokeLogin(expected ?? me);
+        }
       }
       return response.status;
     });
     if (status === 401) { showLogin(); return; }
-    if (!me) { showUnreachable(); return; }
+    if (!me) { showUnreachable(expected); return; }
   } catch {
-    showUnreachable();
+    showUnreachable(expected);
     return;
   }
   if (!keys) { showLogin(); return; }
@@ -95,7 +98,7 @@ export function showLogin(message) {
         const res = await signInWithPassword(user.value.trim(), pass.value);
         if (res.ok) {
           pass.value = '';
-          await start();
+          await start(res.binding);
         } else error.textContent = t(res.status === 429 ? 'err.tooMany' : 'login.wrong');
       } catch (e) {
         error.textContent = t(e instanceof LoginKeySaveError ? 'login.keySaveFailed' : 'err.noServer');
@@ -123,7 +126,7 @@ export function showLogin(message) {
   return error;
 }
 
-export function showUnreachable() {
+export function showUnreachable(expected) {
   setView('unreachable');
   const redraw = () => $app.replaceChildren(h('div', { class: 'page single' },
     topbar(null, { redraw }), heading(t('unreach.title')),
@@ -132,5 +135,9 @@ export function showUnreachable() {
   redraw();
   finishOwnLaunch();
   // The texts too, should they not have arrived the first time.
-  setTimeout(() => { if (state.view === 'unreachable' && !state.me) setLanguage(currentLang()).then(start).catch(showUnreachable); }, 5000);
+  setTimeout(() => {
+    if (state.view === 'unreachable' && !state.me) {
+      setLanguage(currentLang()).then(() => start(expected)).catch(() => showUnreachable(expected));
+    }
+  }, 5000);
 }

@@ -9,6 +9,17 @@ import {
 
 const v = JSON.parse(readFileSync(new URL('../../proto/host-key-vectors.json', import.meta.url)));
 
+test('long combining runs preserve plain NFC in the shared vectors', async () => {
+  for (const p of v.long_passwords) {
+    assert.equal(validPassword(p.password), true);
+    const keys = await passwordKeys(p.password, v.salt, v.server_id);
+    assert.equal(keys.login, p.login);
+    const message = fields('vector');
+    assert.equal(await keyMAC(keys.hostRoot, message), await keyMAC(await importMAC(decodeKey(p.host_root, 32)), message));
+    assert.equal(await keyMAC(keys.aiRoot, message), await keyMAC(await importMAC(decodeKey(p.ai_root, 32)), message));
+  }
+});
+
 test('password derivation, offer and answer match the shared vectors', async () => {
   const keys = await passwordKeys(v.password, v.salt, v.server_id);
   assert.equal(keys.login, v.login);

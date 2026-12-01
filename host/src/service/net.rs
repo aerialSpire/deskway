@@ -31,7 +31,7 @@ use crate::wake::Wake;
 
 /// The host's queue, so the service can end it when it stops.
 static HOST: Mutex<Option<Wake<Control>>> = Mutex::new(None);
-static CLEANUP: Mutex<Option<super::install::EnrollmentHandoff>> = Mutex::new(None);
+static CLEANUP: AtomicBool = AtomicBool::new(false);
 static STOPPING: AtomicBool = AtomicBool::new(false);
 
 pub const NET_SERVICE: &str = "DeskwayNet";
@@ -40,6 +40,7 @@ pub const AGENT_SERVICE: &str = "Deskway";
 /// Sent to this service by the installer and the uninstaller (`ControlService`, administrators
 /// only): every panel is asked to quit, so the program file is no longer in use.
 pub const CLOSE_PANELS: UserEventCode = unsafe { UserEventCode::from_unchecked(128) };
+pub const CLOSE_WORKSPACES: UserEventCode = unsafe { UserEventCode::from_unchecked(129) };
 
 /// What the service tells a panel.
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -196,13 +197,8 @@ fn run_host(
     *PANELS.terminals.lock().unwrap() = Some(PanelTerminals { local: local_terminals.clone(), user: terminal_user });
     let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin };
     if !STOPPING.load(Ordering::Acquire) {
-        let result = signal::run(params, control_rx);
-        if !dev && STOPPING.load(Ordering::Acquire) {
-            if let Some(handoff) = CLEANUP.lock().unwrap().take() {
-                if let Err(error) = result.and_then(|()| handoff.acknowledge_cleanup(dir)) {
-                    eprintln!("computer enrollment cleanup: {error:#}");
-                }
-            }
+        if let Err(error) = signal::run(params, control_rx) {
+            eprintln!("host stopped: {error:#}");
         }
     }
     *PANELS.terminals.lock().unwrap() = None;
@@ -399,17 +395,12 @@ impl Panels {
 pub fn stop() {
     STOPPING.store(true, Ordering::Release);
     if let Some(host) = HOST.lock().unwrap().as_ref() {
-        let mut cleanup = CLEANUP.lock().unwrap();
-        *cleanup = crate::config::dir().ok().and_then(|dir| account_move(&dir));
-        let _ = host.send(if cleanup.is_some() { Control::ClearAccount } else { Control::Quit });
+        let _ = host.send(if CLEANUP.load(Ordering::Acquire) { Control::ClearAccount } else { Control::Quit });
     }
 }
 
-fn account_move(dir: &std::path::Path) -> Option<super::install::EnrollmentHandoff> {
-    let request = std::fs::read(dir.join(super::install::ENROLLMENT_HANDOFF)).ok()?;
-    let handoff: super::install::EnrollmentHandoff = serde_json::from_slice(&request).ok()?;
-    let old = Config::previous_in(dir)?;
-    (!handoff.draft.config.same_account(&old)).then_some(handoff)
+pub fn prepare_cleanup() {
+    CLEANUP.store(true, Ordering::Release);
 }
 
 /// The installer asks (`CLOSE_PANELS`): every panel quits by itself.

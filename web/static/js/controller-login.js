@@ -8,6 +8,16 @@ export function withLoginLock(action) {
   return navigator.locks.request('deskway-controller-login', action);
 }
 
+// The caller holds the sign-in lock when revoking a cookie login after storage loss.
+// Keep the exact handle across transient failures, including while the sign-in page is shown.
+export async function revokeLogin(binding) {
+  try {
+    await scopedLogout(binding);
+  } catch {
+    setTimeout(() => withLoginLock(() => revokeLogin(binding)), 2000);
+  }
+}
+
 export class LoginKeySaveError extends Error {}
 
 export function bindLogin(binding, onLost) {
@@ -50,10 +60,10 @@ export async function saveLogin(response, keys) {
     binding = await response.json();
     await loginKeys().save(binding, keys);
   } catch (cause) {
-    if (binding) await scopedLogout(binding).catch(() => {});
+    if (binding) await revokeLogin(binding);
     throw new LoginKeySaveError('Could not save the login keys', { cause });
   }
-  return response;
+  return { ok: true, status: response.status, binding };
 }
 
 export async function proveOffer(roots, { hostId, session, nonce, force, mode, page, sdp }) {

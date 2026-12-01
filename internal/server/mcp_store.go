@@ -410,6 +410,7 @@ func (s *Store) mcpExchange(x mcpExchange, now time.Time) (mcpTokenResponse, str
 func (s *Store) mcpMintLocked(profile string, g *mcpGrant, pending *mcpPendingGrant, index int, rotate bool, now time.Time) (mcpTokenResponse, string, error) {
 	if pending != nil {
 		if s.Browsers[g.Browser] != nil || s.validateGrantChangesLocked(g.User, pending.Approval, pending.Changes, proto.UpdateGrant) != nil {
+			delete(s.mcpPending, profile)
 			return mcpTokenResponse{}, "", errMCPInvalidGrant
 		}
 	}

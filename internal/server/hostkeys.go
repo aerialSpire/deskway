@@ -447,6 +447,7 @@ func (s *Store) changePassword(account, login string, request passwordChange) (l
 }
 
 type hostSync struct {
+	owner  string
 	Status string            `json:"status"`
 	Epoch  uint64            `json:"epoch,omitempty"`
 	Logins []string          `json:"logins,omitempty"`
@@ -455,6 +456,10 @@ type hostSync struct {
 }
 
 func (s *Store) syncHost(id, token string) (hostSync, bool) {
+	return s.hostSnapshot(id, token, true)
+}
+
+func (s *Store) hostSnapshot(id, token string, includeQueue bool) (hostSync, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d := s.Devices[id]
@@ -468,11 +473,13 @@ func (s *Store) syncHost(id, token string) (hostSync, bool) {
 	if u == nil {
 		return hostSync{Status: hostRemoved}, true
 	}
-	status := hostSync{Status: d.KeyStatus, Epoch: u.Epoch}
+	status := hostSync{owner: d.Owner, Status: d.KeyStatus, Epoch: u.Epoch}
 	if status.Status != hostReady {
 		return status, true
 	}
-	status.Queue = slices.Clone(d.KeyUpdates)
+	if includeQueue {
+		status.Queue = slices.Clone(d.KeyUpdates)
+	}
 	for id, b := range s.Browsers {
 		if b.Owner != d.Owner || !b.Approved {
 			continue

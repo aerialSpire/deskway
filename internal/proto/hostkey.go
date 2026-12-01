@@ -10,7 +10,9 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"strconv"
+	"strings"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -47,13 +49,68 @@ func KeyMAC(key, message []byte) []byte {
 }
 
 func PasswordKeys(password string, salt []byte, serverID string) (login, hostRoot, aiRoot []byte) {
-	master, err := pbkdf2.Key(sha256.New, norm.NFC.String(password), salt, PasswordIterations, 32)
+	master, err := pbkdf2.Key(sha256.New, plainNFC(password), salt, PasswordIterations, 32)
 	if err != nil {
 		panic(err)
 	}
 	return deriveKey(master, "deskway-login-v1"+serverID),
 		deriveKey(master, "deskway-host-v1"),
 		deriveKey(master, "deskway-ai-v1")
+}
+
+// x/text uses stream-safe NFC. Split at literal joiners (normalization boundaries)
+// so we can detect inserted joiners and normalize those runs without the stream limit.
+func plainNFC(text string) string {
+	const joiner = "\u034f"
+	segments := strings.Split(text, joiner)
+	for i, segment := range segments {
+		segments[i] = norm.NFC.String(segment)
+		if strings.Contains(segments[i], joiner) {
+			segments[i] = composeUnbounded(segment)
+		}
+	}
+	return strings.Join(segments, joiner)
+}
+
+func composeUnbounded(text string) string {
+	type character struct {
+		value rune
+		class uint8
+	}
+	var ordered []character
+	marks := 0
+	orderMarks := func() {
+		slices.SortStableFunc(ordered[marks:], func(a, b character) int { return int(a.class) - int(b.class) })
+	}
+	for _, original := range text {
+		for _, value := range norm.NFD.String(string(original)) {
+			class := norm.NFD.PropertiesString(string(value)).CCC()
+			if class == 0 {
+				orderMarks()
+				marks = len(ordered) + 1
+			}
+			ordered = append(ordered, character{value, class})
+		}
+	}
+	orderMarks()
+	out := make([]rune, 0, len(ordered))
+	starter, previous := -1, uint8(0)
+	for _, c := range ordered {
+		if starter >= 0 && (previous == 0 || previous < c.class) {
+			// A two-character input never reaches the stream-safe limit. Each
+			// successful composition replaces the starter, including Hangul.
+			if pair := []rune(norm.NFC.String(string([]rune{out[starter], c.value}))); len(pair) == 1 {
+				out[starter] = pair[0]
+				continue
+			}
+		}
+		if c.class == 0 {
+			starter = len(out)
+		}
+		previous = c.class
+		out = append(out, c.value)
+	}
+	return string(out)
 }
 
 func deriveKey(key []byte, info string) []byte {

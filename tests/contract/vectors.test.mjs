@@ -15,7 +15,7 @@ import * as auth from '../../web/static/js/auth-messages.js';
 const all = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../proto/vectors.json', import.meta.url)), 'utf8'));
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-// How auth.js builds each format from a vector's inputs (descriptions are hashed first, as the
+// How auth-messages.js builds each format from a vector's inputs (descriptions are hashed first, as the
 // client does before signing).
 const BUILDERS = {
   'deskway-code-v1': (i) => auth.keyCodeMessage(i.key),
@@ -31,7 +31,7 @@ for (const v of all.vectors) {
   if (!build) {
     // A new format is skipped until the client builds it; a current one must have a builder.
     const skip = (v.status === 'new' && 'not built by the web client yet') || (NOT_WEB.has(v.format) && 'not a web format');
-    test(v.format, { skip }, () => assert.fail('a current format with no builder in auth.js'));
+    test(v.format, { skip }, () => assert.fail('a current format with no builder in auth-messages.js'));
     continue;
   }
   test(v.format, async () => {

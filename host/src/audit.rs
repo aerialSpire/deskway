@@ -1,5 +1,5 @@
 //! What AI clients did on this computer, kept here (docs/architecture.md, "Audit"): one JSON
-//! line per tool call when it starts and when it ends, appended only, beside the trusted devices
+//! line per tool call when it starts and when it ends, appended only, with the computer's enrollment
 //! (on Windows in the service's folder, which the signed-in person cannot write). The file is
 //! renamed to audit.old.jsonl once it passes 4 MB, so it stays bounded (about 8 MB, both).
 //! It is only ever read back, as calls (`calls`: the `audit_read` tool, and the account's

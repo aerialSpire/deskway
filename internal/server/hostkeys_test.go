@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -380,6 +381,15 @@ func TestScopedLogoutLeavesTheSharedCookieAlone(t *testing.T) {
 	}
 	if store.loginOwner(old.Login, oldSecret, time.Now().Unix()) != "" {
 		t.Fatal("scoped logout retained the old login")
+	}
+	r := httptest.NewRequest(http.MethodPost, "https://deskway.example/api/logout",
+		strings.NewReader(fmt.Sprintf(`{"login_id":%q}`, newer.Login)))
+	r.Header.Set("Content-Type", "application/json")
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: newer.Login + "." + newSecret})
+	w := httptest.NewRecorder()
+	s.handleScopedLogout(w, r)
+	if w.Code != http.StatusNoContent || store.loginOwner(newer.Login, newSecret, time.Now().Unix()) != "" {
+		t.Fatalf("exact cookie logout: %d", w.Code)
 	}
 }
 

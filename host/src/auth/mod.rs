@@ -38,7 +38,10 @@ impl TransportKey {
     fn load(dir: &Path, repair: bool) -> Result<Self> {
         let path = dir.join("host-key");
         match std::fs::read(&path) {
-            Ok(bytes) => match p256::ecdsa::SigningKey::from_slice(&bytes) {
+            Ok(bytes) => match <[u8; 32]>::try_from(bytes)
+                .map_err(|_| anyhow::anyhow!("expected a 32-byte host key"))
+                .and_then(|bytes| Ok(p256::ecdsa::SigningKey::from_slice(&bytes)?))
+            {
                 Ok(key) => return Ok(Self(key)),
                 Err(error) if !repair => return Err(error).context("host key is damaged"),
                 Err(_) => {}

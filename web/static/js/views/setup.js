@@ -73,7 +73,7 @@ export async function showSetup(link, signedIn, showLogin) {
     const res = await link.redeem(password, fields);
     if (res.ok) {
       history.replaceState(history.state, '', '/');
-      await signedIn();
+      await signedIn(res.binding);
     }
     return res;
   };

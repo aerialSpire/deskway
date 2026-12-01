@@ -99,6 +99,10 @@ fn net_main(_args: Vec<OsString>) {
             net::close_panels();
             ServiceControlHandlerResult::NoError
         }
+        ServiceControl::UserEvent(code) if code == net::CLOSE_WORKSPACES => {
+            net::prepare_cleanup();
+            ServiceControlHandlerResult::NoError
+        }
         _ => ServiceControlHandlerResult::NotImplemented,
     };
     let Ok(h) = service_control_handler::register(NET_SERVICE, handler) else { return };
@@ -157,13 +161,15 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
     let _ = std::fs::remove_file(dir.join("ipc.key.new"));
     ipc::load_key(&dir.join("ipc.key.new"), true)?;
     std::fs::rename(dir.join("ipc.key.new"), dir.join("ipc.key"))?;
-    let job = KillJob::new()?;
+    let job = KillJob::new(false)?;
     let mut agent = Kept::new("agent");
     let mut worker = Kept::new("worker");
     let mut admin = Kept::new("admin worker");
+    let machine = machine_dir();
+    let mut workspace = None::<(crate::config::Config, KillJob)>;
     loop {
         match rx.recv_timeout(Duration::from_secs(2)) {
-            Ok(true) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            Ok(true) | Err(RecvTimeoutError::Disconnected) => break,
             Ok(false) | Err(RecvTimeoutError::Timeout) => {}
         }
         let session = unsafe { WTSGetActiveConsoleSessionId() };
@@ -171,20 +177,36 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
             continue; // between sessions
         }
         agent.keep(session, || launch_agent(&exe, session, &job));
-        worker.keep(session, || launch_worker(&exe, session, &job, worker::Kind::User));
-        // The switch is the network service's to take; it keeps it beside the trusted devices.
-        let machine = machine_dir();
-        if crate::config::Config::load_from(&machine).is_ok_and(|cfg| cfg.remote_access && cfg.enrollment.is_some_and(|key| {
+        // Enrollment runs in DeskwayNet before it accepts workspace connections.
+        if machine.join(install::ENROLLMENT_HANDOFF).exists() {
+            continue;
+        }
+        let Ok(cfg) = crate::config::Config::load_from(&machine) else { continue };
+        if workspace.is_none() {
+            let account = KillJob::new(false)?;
+            install::invalidate_cleanup(&machine)?;
+            workspace = Some((cfg.clone(), account));
+        }
+        let (_, account) = workspace.as_ref().unwrap();
+        worker.keep(session, || launch_worker(&exe, session, account, worker::Kind::User));
+        if cfg.remote_access && cfg.enrollment.is_some_and(|key| {
             matches!(key.ai_access(), crate::auth::enrollment::AiAccess::On { admin: true })
-        })) {
-            admin.keep(session, || launch_worker(&exe, session, &job, worker::Kind::Admin));
+        }) {
+            admin.keep(session, || launch_worker(&exe, session, account, worker::Kind::Admin));
         } else {
             admin.stop();
         }
     }
+    if let Some((old, account)) = workspace {
+        account.terminate_and_wait()?;
+        install::record_cleanup(&machine, &old)?;
+    } else if let Ok(old) = crate::config::Config::load_from(&machine) {
+        install::record_unused_workspace(&machine, &old)?;
+    }
+    Ok(())
 }
 
-struct Child(HANDLE);
+struct Child(HANDLE, Option<KillJob>);
 
 impl Child {
     fn kill(&self) {
@@ -199,7 +221,13 @@ impl crate::kept::Child for Child {
         unsafe { WaitForSingleObject(self.0, 0) == WAIT_TIMEOUT }
     }
     fn stop(&mut self) {
-        self.kill();
+        if let Some(job) = &self.1 {
+            if let Err(error) = job.terminate_and_wait() {
+                eprintln!("workspace process cleanup: {error:#}");
+            }
+        } else {
+            self.kill();
+        }
     }
 }
 
@@ -211,25 +239,51 @@ impl Drop for Child {
     }
 }
 
-/// Every agent goes into this job; if the service dies, the job closes and the agent with it.
-/// What an AI client starts may leave it (`platform::start_program`): those are the person's.
+/// A workspace job keeps descendants after their launcher exits, including across a network
+/// service restart. Each worker has a nested job for independent stop and console changes.
 struct KillJob(HANDLE);
 
 impl KillJob {
-    fn new() -> Result<KillJob> {
+    fn new(breakaway: bool) -> Result<KillJob> {
         unsafe {
             let job = KillJob(CreateJobObjectW(None, None)?);
             let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+            if breakaway {
+                info.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+            }
             SetInformationJobObject(job.0, JobObjectExtendedLimitInformation, &info as *const _ as _, size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32)?;
             Ok(job)
         }
     }
 
+    fn active_processes(&self) -> Result<u32> {
+        let mut counts = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        unsafe {
+            QueryInformationJobObject(Some(self.0), JobObjectBasicAccountingInformation,
+                (&mut counts as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32, None)?;
+        }
+        Ok(counts.ActiveProcesses)
+    }
+
+    fn terminate_and_wait(&self) -> Result<()> {
+        if self.active_processes()? == 0 {
+            return Ok(());
+        }
+        unsafe { TerminateJobObject(self.0, 1)?; }
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while self.active_processes()? != 0 {
+            anyhow::ensure!(std::time::Instant::now() < deadline, "workspace processes are still running");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        Ok(())
+    }
+
     /// Put the service in the job before it creates children, so they join at creation.
     /// Windows closes this non-inheritable handle when the service process exits.
     fn keep_service_children() -> Result<()> {
-        let job = Self::new()?;
+        let job = Self::new(true)?;
         unsafe { AssignProcessToJobObject(job.0, GetCurrentProcess()) }
             .context("assign DeskwayNet to its child process job")?;
         std::mem::forget(job);
@@ -241,6 +295,34 @@ impl Drop for KillJob {
     fn drop(&mut self) {
         unsafe { let _ = CloseHandle(self.0); }
     }
+}
+
+#[test]
+fn the_account_job_drains_descendants_after_their_parent_has_exited() {
+    let account = KillJob::new(false).unwrap();
+    let admin = KillJob::new(false).unwrap();
+    let mut line: Vec<u16> = "cmd.exe /d /c start \"\" /b ping.exe -n 40 127.0.0.1 >NUL\0".encode_utf16().collect();
+    unsafe {
+        let mut startup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+        let mut process = PROCESS_INFORMATION::default();
+        CreateProcessW(None, Some(PWSTR(line.as_mut_ptr())), None, None, false,
+            CREATE_NO_WINDOW | CREATE_SUSPENDED, None, None, &mut startup, &mut process).unwrap();
+        let child = Child(process.hProcess, None);
+        let thread = Owned(process.hThread);
+        if let Err(error) = AssignProcessToJobObject(account.0, child.0)
+            .and_then(|()| AssignProcessToJobObject(admin.0, child.0))
+        {
+            child.kill();
+            panic!("cannot assign test process: {error}");
+        }
+        assert_ne!(ResumeThread(thread.0), u32::MAX);
+        assert_eq!(WaitForSingleObject(child.0, 3000), WAIT_OBJECT_0);
+    }
+    assert!(admin.active_processes().unwrap() > 0);
+    assert!(account.active_processes().unwrap() > 0);
+    admin.terminate_and_wait().unwrap();
+    assert_eq!(account.active_processes().unwrap(), 0);
+    account.terminate_and_wait().unwrap();
 }
 
 struct Owned(HANDLE);
@@ -313,6 +395,7 @@ fn launch_worker(exe: &Path, session: u32, job: &KillJob, kind: worker::Kind) ->
     use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
     use windows::Win32::System::Pipes::CreatePipe;
     use windows::Win32::System::RemoteDesktop::WTSQueryUserToken;
+    let workspace = KillJob::new(false)?;
     unsafe {
         let mut user = HANDLE::default();
         WTSQueryUserToken(session, &mut user).context("nobody is signed in")?;
@@ -368,9 +451,10 @@ fn launch_worker(exe: &Path, session: u32, job: &KillJob, kind: worker::Kind) ->
         DeleteProcThreadAttributeList(attrs);
         let _ = DestroyEnvironmentBlock(env);
         r.context("CreateProcessAsUser")?;
-        let child = Child(pi.hProcess);
+        let child = Child(pi.hProcess, Some(workspace));
         let started = (|| -> Result<()> {
             AssignProcessToJobObject(job.0, pi.hProcess).with_context(|| format!("assign the {} to the job", kind.what()))?;
+            AssignProcessToJobObject(child.1.as_ref().unwrap().0, pi.hProcess).context("assign the worker to its workspace job")?;
             // A new key for every worker: the one before it no longer connects.
             let key = wire::crypto::random::<32>();
             crate::config::write_private(&kind.key_path(), &key)?;
@@ -434,7 +518,7 @@ fn launch_agent(exe: &Path, session: u32, job: &KillJob) -> Result<Child> {
         );
         DeleteProcThreadAttributeList(attrs);
         r.context("CreateProcessAsUser")?;
-        let child = Child(pi.hProcess);
+        let child = Child(pi.hProcess, None);
         if let Err(e) = AssignProcessToJobObject(job.0, pi.hProcess) {
             child.kill();
             let _ = CloseHandle(pi.hThread);

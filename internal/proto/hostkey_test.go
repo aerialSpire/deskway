@@ -9,12 +9,18 @@ import (
 
 func TestHostKeyVectors(t *testing.T) {
 	var v struct {
-		Password  string
-		Salt      string
-		ServerID  string `json:"server_id"`
-		Login     string
-		HostRoot  string `json:"host_root"`
-		AIRoot    string `json:"ai_root"`
+		Password      string
+		Salt          string
+		ServerID      string `json:"server_id"`
+		Login         string
+		HostRoot      string `json:"host_root"`
+		AIRoot        string `json:"ai_root"`
+		LongPasswords []struct {
+			Password string
+			Login    string
+			HostRoot string `json:"host_root"`
+			AIRoot   string `json:"ai_root"`
+		} `json:"long_passwords"`
 		Key       string
 		Context   OfferContext
 		Offer     string
@@ -36,6 +42,12 @@ func TestHostKeyVectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	login, hostRoot, aiRoot := PasswordKeys(v.Password, salt, v.ServerID)
+	for i, p := range v.LongPasswords {
+		login, hostRoot, aiRoot := PasswordKeys(p.Password, salt, v.ServerID)
+		if EncodeKey(login) != p.Login || EncodeKey(hostRoot) != p.HostRoot || EncodeKey(aiRoot) != p.AIRoot {
+			t.Errorf("long password %d does not match the vector", i)
+		}
+	}
 	key := ComputerKey(hostRoot, v.Context.Account, v.Context.Host)
 	for _, c := range []struct {
 		name string

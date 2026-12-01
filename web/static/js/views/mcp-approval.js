@@ -20,7 +20,7 @@ function answer(request, approve) {
 
 async function getApproval(request, bind) {
   const query = new URLSearchParams({ request });
-  // A browser without its key can read the page and pass the link to a trusted browser.
+  // A browser without its key can read the page and pass the link to a signed-in browser.
   if (!bind) query.set('bind', '0');
   const res = await fetch(endpoint + '?' + query)
     .catch(() => { throw new Error('network_error'); });

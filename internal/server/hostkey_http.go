@@ -67,15 +67,29 @@ func (s *Server) handleScopedLogout(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, 1024, &body) {
 		return
 	}
-	if canonicalHex(body.Login, 16) && canonicalHex(body.Token, 32) {
-		account, err := s.store.logout(body.Login, body.Token)
-		if err != nil {
-			storeError(w, err)
-			return
+	var account string
+	var err error
+	if canonicalHex(body.Login, 16) {
+		if canonicalHex(body.Token, 32) {
+			account, err = s.store.logout(body.Login, body.Token)
+		} else if body.Token == "" {
+			// Recover from lost browser keys using only the exact login in the cookie.
+			owner, login := s.sessionOf(r)
+			if login == body.Login {
+				var removed bool
+				removed, err = s.store.revokeLogin(owner, login)
+				if removed {
+					account = owner
+				}
+			}
 		}
-		if account != "" {
-			s.endControllerLogin(account, body.Login)
-		}
+	}
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	if account != "" {
+		s.endControllerLogin(account, body.Login)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

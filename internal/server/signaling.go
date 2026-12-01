@@ -24,14 +24,13 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	if !currentProtocol(w, r) {
 		return
 	}
-	id := r.URL.Query().Get("id")
-	if !s.deviceTokenOK(id, r) {
+	id, token := r.URL.Query().Get("id"), bearer(r)
+	if !s.store.DeviceTokenOK(id, token) && (!canonicalHex(id, 16) || !canonicalHex(token, 32)) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	owner, approved := s.store.DeviceOwner(id)
-	if !approved {
-		http.Error(w, "computer removed", http.StatusForbidden)
+	if _, ok := s.store.hostSnapshot(id, token, false); !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 	ws, err := websocket.Accept(w, r, nil)
@@ -42,21 +41,32 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	defer s.active.Done()
 	c, ctx := s.newConn(r.Context(), ws)
 	c.deviceID = id
-	c.user = owner
 
 	s.mu.Lock()
+	// Serialize the initial snapshot and registration with every live revocation push.
+	snapshot, ok := s.store.hostSnapshot(id, token, false)
+	if !ok || snapshot.Status == hostRemoved {
+		s.mu.Unlock()
+		if ok {
+			message, _ := json.Marshal(proto.Msg{Type: proto.TypeHostRemoved})
+			if ws.Write(ctx, websocket.MessageText, message) == nil {
+				_ = ws.Close(websocket.StatusNormalClosure, "computer removed")
+			}
+		}
+		_ = ws.CloseNow()
+		c.cancel()
+		return
+	}
+	owner := snapshot.owner
+	c.user = owner
+	c.send(struct {
+		Type string `json:"type"`
+		hostSync
+	}{proto.TypeHostAuthority, snapshot})
 	// A reconnecting host replaces its stale socket instead of waiting for ping timeout.
 	old := s.hosts[id]
 	if old != nil {
 		s.clearPreviewsLocked(id)
-	}
-	if _, approved := s.store.DeviceOwner(id); !approved {
-		s.mu.Unlock()
-		message, _ := json.Marshal(proto.Msg{Type: proto.TypeHostRemoved})
-		_ = ws.Write(ctx, websocket.MessageText, message)
-		_ = ws.CloseNow()
-		c.cancel()
-		return
 	}
 	s.hosts[id] = c
 	s.mu.Unlock()
@@ -69,7 +79,6 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	log.Printf("server: host online: %.8s", id)
 	s.broadcastDevices()
 	if owner != "" {
-		s.pushKeyState(owner)
 		s.sendAccount(owner)
 	}
 	s.locateOn(c)

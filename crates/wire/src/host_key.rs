@@ -128,6 +128,14 @@ mod tests {
     use super::*;
 
     #[derive(Deserialize)]
+    struct LongPassword<'a> {
+        password: String,
+        login: &'a str,
+        host_root: &'a str,
+        ai_root: &'a str,
+    }
+
+    #[derive(Deserialize)]
     struct Vectors<'a> {
         password: String,
         salt: &'a str,
@@ -135,6 +143,8 @@ mod tests {
         login: &'a str,
         host_root: &'a str,
         ai_root: &'a str,
+        #[serde(borrow)]
+        long_passwords: Vec<LongPassword<'a>>,
         key: &'a str,
         #[serde(borrow)]
         context: OfferContext<'a>,
@@ -150,7 +160,15 @@ mod tests {
     fn shared_vectors() {
         let v: Vectors<'_> =
             serde_json::from_str(include_str!("../../../proto/host-key-vectors.json")).unwrap();
-        let keys = PasswordKeys::derive(&v.password, &decode(v.salt).unwrap(), v.server_id);
+        let salt = decode(v.salt).unwrap();
+        for p in &v.long_passwords {
+            assert!(valid_password(&p.password));
+            let keys = PasswordKeys::derive(&p.password, &salt, v.server_id);
+            assert_eq!(encode(&keys.login), p.login);
+            assert_eq!(encode(&keys.host_root), p.host_root);
+            assert_eq!(encode(&keys.ai_root), p.ai_root);
+        }
+        let keys = PasswordKeys::derive(&v.password, &salt, v.server_id);
         assert_eq!(encode(&keys.login), v.login);
         assert_eq!(encode(&keys.host_root), v.host_root);
         assert_eq!(encode(&keys.ai_root), v.ai_root);

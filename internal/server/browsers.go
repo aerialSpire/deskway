@@ -86,7 +86,7 @@ func (s *Server) handleBrowserKeyAttach(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, map[string]string{"code": k.Code()})
 }
 
-// handleBrowserKeys lists the account's approved browsers with their keys, newest use first.
+// handleBrowserKeys lists the account's controller logins and AI clients, newest use first.
 func (s *Server) handleBrowserKeys(w http.ResponseWriter, r *http.Request) {
 	current := browserOf(r)
 	type row struct {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -151,6 +152,32 @@ func (f *fixture) hostSocket(url, id string) *peer {
 	})
 	h.next(proto.TypeHello)
 	return h
+}
+
+func TestHostReconnectStartsWithCurrentCloseOnlyAuthority(t *testing.T) {
+	f := signalingFixture(t)
+	account := f.id("me")
+	f.s.store.putDevice("pc1", &DeviceRecord{Owner: account, Name: "PC", TokenHash: hashToken("tok-pc1"), KeyStatus: hostReady})
+	b := f.signedIn("me")
+	login := mcpJSON[loginBinding](t, f.do(b, "GET", "/api/me", nil), http.StatusOK).Login
+	old := f.hostSocket(f.srv.URL, "pc1")
+	old.close()
+	before, ok := f.s.store.syncHost("pc1", "tok-pc1")
+	if !ok || !slices.Contains(before.Logins, login) {
+		t.Fatal("pre-connect snapshot did not contain the login", before)
+	}
+	want(t, "revoke login while offline", f.status(b, "DELETE", "/api/browsers/"+login, nil), 204)
+	next := f.dialPeer(f.srv.URL+"/ws/host?id=pc1&v="+strconv.Itoa(proto.Version), &websocket.DialOptions{
+		HTTPClient: f.srv.Client(), HTTPHeader: http.Header{"Authorization": {"Bearer tok-pc1"}},
+	})
+	select {
+	case first := <-next.raw:
+		if first["type"] != proto.TypeHostAuthority || first["status"] != hostReady || first["logins"] != nil || first["queue"] != nil {
+			t.Fatalf("first message on reconnect: %#v", first)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("host did not receive current authority on reconnect")
+	}
 }
 
 // signalingFixture: account "me" owns computer "pc1".

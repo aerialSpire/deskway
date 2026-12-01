@@ -16,7 +16,7 @@ import (
 // HTTP answers.
 
 var (
-	errTooMany       = errors.New("too many computers waiting for approval")
+	errTooMany       = errors.New("too many AI clients waiting for approval")
 	errComputers     = errors.New("this account has as many computers as it may have")
 	errStale         = errors.New("a newer AI switch is already set for this computer")
 	errNoBrowser     = errors.New("no such browser")

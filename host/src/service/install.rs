@@ -775,30 +775,59 @@ pub const ENROLLMENT_HANDOFF: &str = "enrollment.handoff.json";
 pub(super) const ENROLLMENT_RESULT: &str = "enrollment.result.json";
 const ENROLLMENT_CLEANUP: &str = "enrollment.cleanup";
 
+fn cleanup_path(dir: &Path) -> PathBuf {
+    dir.join("service").join(ENROLLMENT_CLEANUP)
+}
+
+fn cleanup_identity(old: &crate::config::Config) -> String {
+    let account = old.enrollment.as_ref().map_or("", |entry| entry.account.as_str());
+    let bytes = wire::host_key::fields(&[old.server.as_bytes(), account.as_bytes(), old.id.as_bytes(), old.token.as_bytes()]);
+    wire::crypto::hex(&wire::crypto::sha256(&bytes))
+}
+
+pub(super) fn invalidate_cleanup(dir: &Path) -> Result<()> {
+    crate::config::write_private(&cleanup_path(dir), b"")
+}
+
+pub(super) fn record_cleanup(dir: &Path, old: &crate::config::Config) -> Result<()> {
+    crate::config::write_private(&cleanup_path(dir), cleanup_identity(old).as_bytes())
+}
+
+pub(super) fn record_unused_workspace(dir: &Path, old: &crate::config::Config) -> Result<()> {
+    match std::fs::read(cleanup_path(dir)) {
+        // An empty receipt means a supervisor started an account job and never acknowledged
+        // its cleanup. A new supervisor must run and drain that enrollment before recording it.
+        Ok(receipt) if receipt.is_empty() => Ok(()),
+        Ok(_) => record_cleanup(dir, old),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => record_cleanup(dir, old),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn require_cleanup(dir: &Path, old: &crate::config::Config) -> Result<()> {
+    anyhow::ensure!(std::fs::read_to_string(cleanup_path(dir)).is_ok_and(|id| id == cleanup_identity(old)),
+        t("err.account_cleanup"));
+    Ok(())
+}
+
 #[derive(serde::Deserialize, serde::Serialize)]
 pub(super) struct EnrollmentHandoff {
-    pub(super) id: String,
     pub(super) draft: crate::EnrollmentDraft,
 }
 
 impl EnrollmentHandoff {
-    pub(super) fn acknowledge_cleanup(&self, dir: &Path) -> Result<()> {
-        crate::config::write_private(&dir.join(ENROLLMENT_CLEANUP), self.id.as_bytes())
-    }
-
     pub(super) fn require_cleanup(&self, dir: &Path) -> Result<()> {
-        if crate::config::Config::previous_in(dir).is_some_and(|old| !self.draft.config.same_account(&old)) {
-            anyhow::ensure!(std::fs::read_to_string(dir.join(ENROLLMENT_CLEANUP)).is_ok_and(|id| id == self.id),
-                t("err.account_cleanup"));
+        if let Some(old) = crate::config::Config::previous_in(dir).filter(|old| !self.draft.config.same_account(old)) {
+            require_cleanup(dir, &old)?;
         }
         Ok(())
     }
 }
 
 #[test]
-fn account_move_requires_the_receipt_for_its_own_handoff() {
+fn account_move_requires_the_receipt_for_the_kept_enrollment() {
     let dir = std::env::temp_dir().join(format!("deskway-cleanup-receipt-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(dir.join("service")).unwrap();
     let config = |account: &str| serde_json::json!({
         "server": "https://desk.example", "id": "host", "token": "token", "name": "Desk",
         "enrollment": crate::auth::enrollment::Enrollment::new(
@@ -809,11 +838,19 @@ fn account_move_requires_the_receipt_for_its_own_handoff() {
     let draft = serde_json::from_value(serde_json::json!({
         "config": config("new"), "login": "proof", "root": null,
     })).unwrap();
-    let mut request = EnrollmentHandoff { id: wire::crypto::hex(&wire::crypto::random::<16>()), draft };
+    let request = EnrollmentHandoff { draft };
+    invalidate_cleanup(&dir).unwrap();
     assert!(request.require_cleanup(&dir).is_err());
-    request.acknowledge_cleanup(&dir).unwrap();
+    let mut old = crate::config::Config::previous_in(&dir).unwrap();
+    old.token = "wrong enrollment token".into();
+    record_cleanup(&dir, &old).unwrap();
+    assert!(request.require_cleanup(&dir).is_err());
+    let old = crate::config::Config::previous_in(&dir).unwrap();
+    record_cleanup(&dir, &old).unwrap();
     assert!(request.require_cleanup(&dir).is_ok());
-    request.id = "another handoff".into();
+    std::fs::rename(dir.join("host.json"), dir.join("signed-out.json")).unwrap();
+    assert!(request.require_cleanup(&dir).is_ok());
+    invalidate_cleanup(&dir).unwrap();
     assert!(request.require_cleanup(&dir).is_err());
 }
 
@@ -835,14 +872,15 @@ pub fn sign_in(from: &Path, remote_access: bool) -> Result<()> {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }
-        let handoff = EnrollmentHandoff { id: wire::crypto::hex(&wire::crypto::random::<16>()), draft };
+        let handoff = EnrollmentHandoff { draft };
         crate::config::write_private(&request, &serde_json::to_vec(&handoff)?)?;
         Ok::<_, anyhow::Error>(handoff)
     })();
     let handoff = write?;
-    let stop = stop_and_wait(&services, NET_SERVICE)
-        .and_then(|()| handoff.require_cleanup(&dir))
-        .and_then(|()| stop_and_wait(&services, AGENT_SERVICE));
+    let moving = crate::config::Config::previous_in(&dir)
+        .is_some_and(|old| !handoff.draft.config.same_account(&old));
+    let stop = stop_for_enrollment(&services, moving)
+        .and_then(|()| handoff.require_cleanup(&dir));
     restart_after_cleanup(&services, stop)?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
@@ -884,7 +922,7 @@ pub fn sign_out() -> Result<()> {
     let dir = crate::service::machine_dir();
     crate::config::use_dir(dir.clone());
     let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
-    let cleanup = stop_services(&m)
+    let cleanup = stop_for_enrollment(&m, true)
         .and_then(|()| disable_local(&dir))
         .and_then(|()| remove_root_and_sign_out(&dir));
     restart_after_cleanup(&m, cleanup)
@@ -899,7 +937,7 @@ pub fn start_local(switch: bool, owner: String) -> Result<()> {
     check_server_program(&program_dir().join(crate::local_server::SERVER_EXE))?;
     let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
     let cleanup = (|| {
-        stop_services(&m)?;
+        stop_for_enrollment(&m, switch)?;
         let mut setting = Config::local_service(&dir)?.unwrap_or_default();
         if setting.enabled {
             return Ok(());
@@ -962,7 +1000,25 @@ fn stop_services(m: &ServiceManager) -> Result<()> {
     stop_and_wait(m, NET_SERVICE)
 }
 
+fn stop_for_enrollment(m: &ServiceManager, clear_workspaces: bool) -> Result<()> {
+    if clear_workspaces {
+        match m.open_service(NET_SERVICE, ServiceAccess::QUERY_STATUS | ServiceAccess::USER_DEFINED_CONTROL) {
+            Ok(service) if service.query_status()?.current_state == ServiceState::Running => {
+                service.notify(super::net::CLOSE_WORKSPACES)?;
+            }
+            Ok(_) => {}
+            Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST.0 as i32) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    stop_and_wait(m, NET_SERVICE)?;
+    stop_and_wait(m, AGENT_SERVICE)
+}
+
 fn remove_root_and_sign_out(dir: &Path) -> Result<()> {
+    if let Ok(old) = crate::config::Config::load_from(dir) {
+        require_cleanup(dir, &old)?;
+    }
     crate::platform::remove_installed_server_root(dir)?;
     crate::config::Config::sign_out()?;
     remove_sign_in_roots(dir)

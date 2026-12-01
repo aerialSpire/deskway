@@ -298,7 +298,7 @@ func (s *Server) askApproval(w http.ResponseWriter, r *http.Request, id, token, 
 }
 
 func (s *Server) replyBrowserWaiting(w http.ResponseWriter, r *http.Request, user, token, code string) {
-	log.Printf("server: browser waiting for approval for %s from %s", user, clientIP(r))
+	log.Printf("server: AI client waiting for approval for %s from %s", user, clientIP(r))
 	if token != "" {
 		s.setBrowserCookie(w, r, token)
 	}
@@ -313,8 +313,7 @@ func writeApprovalCode(w http.ResponseWriter, code string) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"code": code})
 }
 
-// handleLoginStatus lets a waiting browser collect its session once, right after approval.
-// An approved browser cannot use this later: its next session needs the password again.
+// handleLoginStatus lets an AI client collect its session once, right after approval.
 func (s *Server) handleLoginStatus(w http.ResponseWriter, r *http.Request) {
 	id := browserFromCookie(r)
 	w.Header().Set("Cache-Control", "no-store")

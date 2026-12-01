@@ -54,7 +54,11 @@ test('a delayed logout is scoped to its own login and keeps the replacement keys
   const oldPage = await store.read(first);
   const cookieBinding = { account: second.account, login_id: second.login_id, epoch: second.epoch };
   assert.equal(await store.read(cookieBinding), null);
-  await scopedLogout(cookieBinding, () => assert.fail('a cookie alone can never revoke a login'));
+  await assert.rejects(scopedLogout(cookieBinding, async (_path, options) => {
+    assert.equal(options.credentials, 'same-origin');
+    assert.deepEqual(JSON.parse(options.body), { login_id: 'second' });
+    return new Response(null, { status: 503 });
+  }), /503/);
   await store.save(second, roots);
   await store.forget(first);
   assert.equal(await store.read(first), null);
@@ -64,5 +68,6 @@ test('a delayed logout is scoped to its own login and keeps the replacement keys
     assert.equal(options.method, 'POST');
     assert.equal(options.credentials, 'omit');
     assert.deepEqual(JSON.parse(options.body), { login_id: 'first', logout_token: first.logout_token });
+    return new Response(null, { status: 204 });
   });
 });

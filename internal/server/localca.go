@@ -282,10 +282,14 @@ func (s *Server) localPasswordOrigin(r *http.Request) string {
 	if !ok || !addr.IP.IsLoopback() {
 		return ""
 	}
-	if addr.Port == 443 {
-		return "https://" + s.local.dnsName
+	return s.local.passwordOrigin(addr.Port)
+}
+
+func (ca *LocalCA) passwordOrigin(port int) string {
+	if port == 443 {
+		return "https://" + ca.dnsName
 	}
-	return "https://" + net.JoinHostPort(s.local.dnsName, strconv.Itoa(addr.Port))
+	return "https://" + net.JoinHostPort(ca.dnsName, strconv.Itoa(port))
 }
 
 // TLSConfig serves leaves for the server's local names and addresses, followed by the intermediate.
