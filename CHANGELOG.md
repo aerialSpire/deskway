@@ -6,6 +6,8 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
 ### Added
 
 - Deskway Shell on Windows and macOS adds tabs with resizable splits, configurable shortcuts,
