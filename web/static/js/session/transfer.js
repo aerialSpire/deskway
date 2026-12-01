@@ -51,7 +51,7 @@ export class Transfers {
 
   // Files dragged onto the screen go to the remote computer.
   bindDrop() {
-    const stage = this.s.stage;
+    const stage = (this.s.desktopStage ?? this.s.stage);
     const draggingFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
     stage.addEventListener('dragover', (e) => {
       if (!draggingFiles(e)) return;

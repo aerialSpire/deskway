@@ -54,6 +54,7 @@ impl PtyEvents {
 
 /// A live PTY with nonblocking input and cleanup on drop.
 pub trait Pty: Write + Send {
+    fn launch_directory(&self) -> Option<&std::path::Path> { None }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()>;
     fn consumed(&mut self) {}
     fn set_attached(&mut self, _attached: bool) {}

@@ -2,7 +2,7 @@
 import { dialog } from '../dialogs.js';
 import { h, ICONS, svg } from '../dom.js';
 import { agoText, t } from '../i18n.js';
-import { CAPS } from '../proto.js';
+import { CAPS, validate } from '../proto.js';
 import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { FilesView } from './files-view.js';
 import { FileTransfers } from './file-transfers.js';
@@ -15,7 +15,7 @@ export class DataView {
   constructor(s, view, target, deviceStatus) {
     this.s = s;
     this.deviceStatus = deviceStatus;
-    this.helloCaps = [CAPS.TERMINALS, CAPS.TERMINAL_TAKEOVER];
+    this.helloCaps = [CAPS.TERMINALS, CAPS.TERMINAL_TAKEOVER, CAPS.TERMINAL_RELEASE, CAPS.TERMINAL_STATUS];
     this.currentView = view;
     this.terminal = new TerminalView(s, target, (id) => this.terminalTaken(id));
     this.strip = h('div', { class: 'file-transfer-strip' });
@@ -27,19 +27,12 @@ export class DataView {
     if (previous) previous.mount(...transferView);
     this.files = new FilesView(s, this.transfers);
     this.buttons = this.terminal.buttons;
-    this.terminalText = h('span', {}, t('terminal.label'));
-    this.terminalArrow = h('span', { class: 'route-arrow', hidden: true }, svg(ICONS.chevron));
-    this.terminalButton = h('button', {
-      class: 'tool', type: 'button', 'data-session-view': 'terminal', 'aria-pressed': 'false',
-      onclick: () => {
-        if (!this.filesVisible && this.terminal.canSwitch) s.toolbar.togglePanel('terminals');
-        else this.show('terminal');
-      },
-    }, this.terminalText, this.terminalArrow);
-    this.filesButton = h('button', {
-      class: 'tool', type: 'button', 'data-session-view': 'files', 'aria-pressed': 'false', onclick: () => this.show('files'),
-    }, t('files.label'));
-    this.navigation = [this.terminalButton, this.filesButton];
+    this.viewText = h('span');
+    this.viewButton = h('button', {
+      class: 'tool', type: 'button', 'data-session-view': '', 'aria-expanded': 'false',
+      onclick: () => s.toolbar.togglePanel('terminals'),
+    }, this.viewText, h('span', { class: 'route-arrow' }, svg(ICONS.chevron)));
+    this.navigation = [this.viewButton];
   }
 
   get filesVisible() { return this.currentView === 'files'; }
@@ -55,23 +48,28 @@ export class DataView {
 
   bind() {
     this.terminal.bind();
-    this.s.toolbar.addPanel('terminals', this.terminalButton, () => this.terminalPanel());
+    this.s.toolbar.addPanel('terminals', this.viewButton, () => this.terminalPanel());
     this.show(this.currentView);
   }
 
-  show(view, target) {
-    if (this.currentView !== view) this.s.releaseAll();
+  show(view) {
+    if (this.currentView === 'terminal' && view !== 'terminal' && this.s.mode === 'unified') {
+      this.terminal.suspend();
+    }
     this.currentView = view;
     const files = this.filesVisible;
     const canBrowse = this.canBrowse;
     this.s.root.classList.toggle('files-session', files);
     this.s.stage.hidden = files;
-    this.s.osk.button.hidden = files;
+    if (files) this.s.root.insertBefore(this.s.stack, this.s.toolbar.panels);
+    else this.s.stage.append(this.s.stack);
+    this.terminal.el.hidden = view !== 'terminal';
+    this.terminal.status.hidden = view !== 'terminal' || !this.terminal.status.textContent;
+    if (view !== 'desktop') this.s.osk.button.hidden = files;
     if (files) this.s.osk.toggle(false);
-    this.filesButton.hidden = !canBrowse;
-    this.filesButton.setAttribute('aria-pressed', String(files));
-    this.terminalButton.setAttribute('aria-pressed', String(!files));
     this.files.show(files);
+    this.updateControls();
+    if (view === 'desktop') return;
     this.s.updateRemoteControls();
     if (files) {
       if (this.s.caps && !canBrowse) {
@@ -81,7 +79,7 @@ export class DataView {
       if (this.files.listed) this.s.firstContent();
       if (this.s.connected && this.s.caps) this.s.ready();
     } else {
-      if (target !== undefined) this.terminal.select(target);
+      this.terminal.resume();
       if (this.s.connected && !this.terminal.stream?.attached && this.terminal.stream?.phase !== 'done') {
         this.s.setWaiting(t(this.terminal.waiting));
       }
@@ -100,8 +98,7 @@ export class DataView {
         if (this.s.closed) return;
         this.takenId = undefined;
         this.s.toolbar.closePanel(this.s.stage);
-        this.terminal.select(target, take);
-        this.show('terminal');
+        this.s.showView('terminal', target, take);
       };
       if (take) {
         dialog(t('terminal.takeOverTitle', { id: target }), null, [
@@ -110,13 +107,32 @@ export class DataView {
         ]);
       } else open();
     };
-    const { rows, newTerminal } = terminalActions(this.deviceStatus(), t, (since) => agoText(since, { seen: false }),
+    const { rows, newTerminal } = terminalActions(this.terminalDevice(), t, (since) => agoText(since, { seen: false }),
       choose, stream?.attached ? stream.id : undefined, this.s.hasCap(CAPS.TERMINAL_TAKEOVER));
-    return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.label') },
+    const viewRow = (view, label, detail) => {
+      const current = this.currentView === view;
+      return h('div', { class: 'notice view-row' },
+        h('span', { class: 'text' }, t(label), detail ? h('small', { class: 'sub' }, detail) : null),
+        h('button', { class: 'btn compact', type: 'button', 'data-session-target': view, disabled: current, onclick: () => {
+          this.s.toolbar.closePanel(this.viewButton);
+          this.s.showView(view);
+        } }, t(current ? 'terminal.currentView' : 'terminal.openView')));
+    };
+    const fallback = !this.s.hasCap(CAPS.TERMINALS) && this.currentView !== 'terminal';
+    return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
+      this.s.mode === 'unified' ? viewRow('desktop', 'terminal.desktop', this.s.video.pictureBtn.textContent) : null,
+      this.canBrowse ? viewRow('files', 'files.label', this.files.lastFolder) : null,
+      fallback ? viewRow('terminal', 'terminal.label') : null,
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
-      rows.map(({ text, label, run, disabled }) => h('div', { class: 'notice' }, h('span', { class: 'text' }, text),
-        h('button', { class: 'btn compact', type: 'button', 'aria-label': `${label} · ${text}`, disabled, onclick: run }, label))),
-      h('button', { class: 'btn compact block', type: 'button', onclick: newTerminal.run }, newTerminal.label));
+      rows.map(({ text, label, run, disabled, title, lastOutput, bell }) => {
+        const detail = [title, lastOutput, bell].filter(Boolean).join(' · ');
+        return h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, text,
+          detail ? h('small', { class: 'sub' }, detail) : null),
+        h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + text, disabled, onclick: run }, label));
+      }),
+      this.s.hasCap(CAPS.TERMINALS)
+        ? h('button', { class: 'btn compact block', type: 'button', onclick: newTerminal.run }, newTerminal.label) : null,
+      this.currentView === 'terminal' ? this.terminal.fontStepper() : null);
   }
 
   terminalTaken(id) {
@@ -130,34 +146,43 @@ export class DataView {
 
   refreshTerminalList() { this.updateControls(); }
 
+  terminalDevice() {
+    const device = this.deviceStatus();
+    return this.s.hasCap(CAPS.TERMINAL_STATUS) ? { ...device, terminals: this.rows ?? device?.terminals } : device;
+  }
+
+  terminalList(message) {
+    if (!this.s.hasCap(CAPS.TERMINAL_STATUS) || validate('control', message) || message.rev <= (this.revision ?? 0)) return;
+    if (message.rev !== this.pendingRevision) {
+      if (message.rev < (this.pendingRevision ?? 0)) return;
+      this.pendingRevision = message.rev;
+      this.pendingRows = [];
+    }
+    this.pendingRows.push(...message.terminals);
+    if (message.more) return;
+    this.revision = message.rev;
+    this.rows = this.pendingRows;
+    this.pendingRows = null;
+    this.updateControls();
+  }
+
   updateControls() {
-    const { toolbar, stage } = this.s;
-    const supported = this.s.hasCap(CAPS.TERMINALS);
-    const open = toolbar.panelKind === 'terminals';
-    if (open && ((this.filesVisible && this.takenId === undefined) || !this.terminal.canSwitch)) toolbar.closePanel(stage);
     const stream = this.terminal.stream;
-    const id = supported && stream?.attached && this.deviceStatus()?.terminals?.length > 1 ? stream.id : undefined;
-    const label = id === undefined ? t('terminal.label') : t('terminal.numbered', { id });
-    const hidden = !this.canBrowse && !supported;
-    // The arrow shows whenever the button opens the list, with one terminal too: the list is
-    // where another one is started.
-    const listed = !this.filesVisible && this.terminal.canSwitch;
-    if (this.terminalButton.hidden !== hidden || this.terminalText.textContent !== label || this.terminalArrow.hidden === listed) {
-      this.terminalText.textContent = label;
-      this.terminalButton.hidden = hidden;
-      this.terminalArrow.hidden = !listed;
-      toolbar.fit();
+    const id = stream?.attached ? stream.id : undefined;
+    const label = this.currentView === 'desktop' ? t('terminal.desktop')
+      : this.filesVisible ? t('files.label')
+        : id === undefined ? t('terminal.label') : t('terminal.numbered', { id });
+    const hidden = !this.canBrowse && !this.s.hasCap(CAPS.TERMINALS) && this.s.mode !== 'unified';
+    if (this.viewButton.hidden !== hidden || this.viewText.textContent !== label) {
+      this.viewText.textContent = label;
+      this.viewButton.hidden = hidden;
+      this.s.toolbar.fit();
     }
-    if (listed) {
-      this.terminalButton.setAttribute('aria-expanded', String(toolbar.panelKind === 'terminals'));
-    } else {
-      this.terminalButton.removeAttribute('aria-expanded');
-    }
-    toolbar.refreshPanel('terminals');
+    this.s.toolbar.refreshPanel('terminals');
   }
 
   keyboardSink() { return this.terminal.keyboardSink(); }
-  useChannels(channels) { this.terminal.useChannels(channels); }
+  useChannels(channels) { if (channels.terminal) this.terminal.useChannels(channels); }
 
   applyCaps() {
     if (!this.s.hasCap(CAPS.TERMINAL)) { this.s.connection.end('no_terminal'); return; }
@@ -188,6 +213,9 @@ export class DataView {
 
   reconnect() {
     this.recover();
+    this.revision = this.pendingRevision = undefined;
+    this.pendingRows = this.rows = undefined;
+    this.terminal.transportLost();
     this.files.detach();
   }
   placeIme(...args) { this.terminal.placeIme(...args); }

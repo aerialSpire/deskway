@@ -129,7 +129,8 @@ kind of session. The toolbar switches views on the one connection. An ICE restar
 the file view and terminal attachment.
 
 Opening Files starts no shell. The first visit to Terminal returns to the most recently
-detached shell or starts one. Switching between Files and Terminal keeps the attachment. Taking over
+detached shell or starts one. In a legacy data-only session, Files can keep the terminal attached.
+In a unified session, switching away releases the attachment. Taking over
 the desk seat detaches the prior browser and leaves its shell running. A session with no terminal has an
 ordinary Disconnect dialog.
 
@@ -170,23 +171,24 @@ shows progress only in Terminal and clears it when the shell opens.
 An established connection that recovers in place continues its existing stream. Reconnecting
 after an end restores the selected terminal when it is still running and reopens the last view.
 
-On Windows and macOS, the host panel's **Terminal → Open** starts or returns to a shell by the
-same rule. Opening again focuses the same window. The tabs show all running shells in ID
-order and highlight the attached shell. **+** starts another shell, and switching tabs or
-closing the window leaves its attachment. The attached tab's **×** closes the shell and its
-programs after confirmation. After exit or takeover the terminal area shows a notice, naming
-the device that took over. The tabs remain usable, and choosing a tab or **+** clears the notice.
+Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
+contain several panes. A pane taken by another device shows its name and a **Take over** action.
+Explicit release returns the shell to that pane with replay. A dropped transport gives the same
+controller up to 60 seconds from the first observed loss before the pane returns. If the user
+closes a tab that contains a busy terminal, the confirmation names the terminal that will stay
+open. It returns as a new tab when released. Other newly opened shells also appear at the end
+without changing the selected pane.
 
-The browser and the window at the computer can hold different shells at the same time.
-Either can confirm **Take over** for a shell in use by the other. The displaced browser sees
-the terminal list and a notice. Its desk session, Files and transfers continue. The local
-window clears its attachment on workspace lock and offers the list again after unlock.
+A unified browser keeps its desk seat and peer connection across Desktop, Terminal and Files.
+Leaving Terminal releases its attachment and remembers the selection. Leaving Desktop pauses
+capture. Workspace transfers continue during view changes. Older combinations of browser, server
+and host keep their existing session modes.
 
-Each shell ends on exit or after 24 hours detached. **Close the terminal and disconnect**
-in the Disconnect dialog ends the current shell. Host shutdown, Windows worker loss, sign-out
-or user change ends all shells. The host discards the buffer and cleans up the PTY and jobs on
-every terminal end. An older host with terminal keeping shows a notice and **Return** for
-its kept shell on the computer's page.
+A shell ends on exit or confirmed closure. **Close the terminal and disconnect** ends the
+current shell. Turning remote access off releases remote attachments and keeps shells running.
+Host shutdown, Windows worker loss, sign-out and user change still end the associated shells.
+A workspace lock revokes affected attachments while retaining the shells. The host discards the
+buffer and cleans up the PTY and jobs when a shell ends.
 
 When **Each computer in its own window** is on (a per-device setting, off by default), pressing a
 computer asks nothing on this page. Instead, the computer's own window (`windows.js`,

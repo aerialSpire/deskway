@@ -55,5 +55,7 @@ export const pairedMessage = (hostId, cred, hk) => `deskway-paired-v1\n${hostId}
 export const connectChallenge = (hostId, session, nonce, force, sdpHash) => `deskway-connect-v3\n${hostId}\n${session}\n${nonce}\n${force ? 1 : 0}\n${sdpHash}`;
 // The same, MACed with the resume token the computer gave for an earlier session.
 export const resumeMac = (hostId, session, nonce, force, sdpHash) => `deskway-resume-v3\n${hostId}\n${session}\n${nonce}\n${force ? 1 : 0}\n${sdpHash}`;
+
+export const unifiedProof = (proof) => proof.replace('-v3\n', '-v4\n') + '\nunified';
 // The computer's answer, signed with its host key over both descriptions' hashes.
 export const answerMessage = (hostId, session, offerHash, answerHash) => `deskway-answer-v1\n${hostId}\n${session}\n${offerHash}\n${answerHash}`;

@@ -536,6 +536,70 @@ pub fn open_browser(url: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+pub fn terminal_fonts() -> Vec<String> {
+    use std::ffi::{c_char, c_void, CStr};
+
+    type Ref = *const c_void;
+    const UTF8: u32 = 0x0800_0100;
+    const MONOSPACE: u32 = 1 << 10;
+
+    #[link(name = "CoreText", kind = "framework")]
+    extern "C" {
+        fn CTFontCollectionCreateFromAvailableFonts(options: Ref) -> Ref;
+        fn CTFontCollectionCreateMatchingFontDescriptors(collection: Ref) -> Ref;
+        fn CTFontCreateWithFontDescriptor(descriptor: Ref, size: f64, transform: Ref) -> Ref;
+        fn CTFontGetSymbolicTraits(font: Ref) -> u32;
+        fn CTFontCopyFamilyName(font: Ref) -> Ref;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFArrayGetCount(array: Ref) -> isize;
+        fn CFArrayGetValueAtIndex(array: Ref, index: isize) -> Ref;
+        fn CFStringGetCString(string: Ref, buffer: *mut c_char, size: isize, encoding: u32) -> bool;
+        fn CFRelease(value: Ref);
+    }
+
+    struct Owned(Ref);
+    impl Owned {
+        fn new(value: Ref) -> Option<Self> { (!value.is_null()).then(|| Self(value)) }
+    }
+    impl Drop for Owned {
+        fn drop(&mut self) { unsafe { CFRelease(self.0) } }
+    }
+
+    unsafe {
+        let Some(collection) = Owned::new(CTFontCollectionCreateFromAvailableFonts(std::ptr::null())) else {
+            return Vec::new();
+        };
+        let Some(descriptors) = Owned::new(CTFontCollectionCreateMatchingFontDescriptors(collection.0)) else {
+            return Vec::new();
+        };
+        let mut names = std::collections::BTreeSet::new();
+        for index in 0..CFArrayGetCount(descriptors.0) {
+            let descriptor = CFArrayGetValueAtIndex(descriptors.0, index);
+            let Some(font) = Owned::new(CTFontCreateWithFontDescriptor(descriptor, 13.0, std::ptr::null())) else { continue };
+            if CTFontGetSymbolicTraits(font.0) & MONOSPACE == 0 { continue; }
+            let Some(name) = Owned::new(CTFontCopyFamilyName(font.0)) else { continue };
+            let mut bytes = [0; 1024];
+            if CFStringGetCString(name.0, bytes.as_mut_ptr(), bytes.len() as isize, UTF8) {
+                if let Ok(name) = CStr::from_ptr(bytes.as_ptr()).to_str() {
+                    names.insert(name.to_owned());
+                }
+            }
+        }
+        names.into_iter().collect()
+    }
+}
+
+
+pub fn terminal_traffic_inset(window: &Window) -> f64 {
+    use objc2_app_kit::NSWindowButton;
+    native(window).standardWindowButton(NSWindowButton::ZoomButton).map_or(76.0, |button| {
+        let frame = button.frame();
+        frame.origin.x + frame.size.width + 12.0
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

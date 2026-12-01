@@ -24,6 +24,15 @@ pub fn resume_v3(host: &str, session: &str, nonce: &str, force: bool, sdp: &str)
     format!("deskway-resume-v3\n{host}\n{session}\n{nonce}\n{}\n{}", force as u8, sdp_hash(sdp))
 }
 
+/// Unified offers sign the selected mode after the existing v3 fields.
+pub fn connect_v4(host: &str, session: &str, nonce: &str, force: bool, sdp: &str) -> String {
+    format!("deskway-connect-v4\n{host}\n{session}\n{nonce}\n{}\n{}\nunified", force as u8, sdp_hash(sdp))
+}
+
+pub fn resume_v4(host: &str, session: &str, nonce: &str, force: bool, sdp: &str) -> String {
+    format!("deskway-resume-v4\n{host}\n{session}\n{nonce}\n{}\n{}\nunified", force as u8, sdp_hash(sdp))
+}
+
 /// What the host signs in its answer: both descriptions, so neither side can be swapped.
 pub fn answer_v1(host: &str, session: &str, offer: &str, answer: &str) -> String {
     format!("deskway-answer-v1\n{host}\n{session}\n{}\n{}", sdp_hash(offer), sdp_hash(answer))

@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
 import { TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW } from '../../web/static/js/proto.js';
 
-function setup(target, take) {
+function setup(target, take, release = false) {
   const sent = [], output = [], status = [];
   const channel = {
     readyState: 'open', bufferedAmount: 0,
     send: (data) => sent.push(typeof data === 'string' ? JSON.parse(data) : data),
     close() { this.readyState = 'closed'; this.onclose(); },
   };
-  const terminal = new TerminalChannel(channel, (bytes, done) => output.push({ bytes, done }), (m) => status.push(m));
+  const terminal = new TerminalChannel(channel, (bytes, done) => output.push({ bytes, done }), (m) => status.push(m), () => release);
   const receive = (m) => channel.onmessage({ data: m instanceof ArrayBuffer ? m : JSON.stringify(m) });
   terminal.size(24, 80, target, take);
   return { terminal, channel, sent, output, status, receive };
@@ -179,4 +179,19 @@ test('terminal messages cannot overrun the output window or reverse message dire
   assert.deepEqual(status, [{ t: 'opened' }]);
   for (const chunk of output) chunk.done();
   assert.deepEqual(status.at(-1), { t: 'error', why: 'protocol' });
+});
+
+test('a negotiated release drains the receipt and the old renderer before switching', () => {
+  const { terminal, channel, sent, output, receive } = setup(7, false, true);
+  receive({ t: 'opened', id: 7 });
+  receive(new ArrayBuffer(4));
+  let left = false;
+  terminal.leave(() => { left = true; });
+  assert.equal(channel.readyState, 'open');
+  assert.deepEqual(sent.at(-1), { t: 'close' });
+  receive({ t: 'released' });
+  assert.equal(channel.readyState, 'closed');
+  assert.equal(left, false);
+  output[0].done();
+  assert.equal(left, true);
 });

@@ -1,5 +1,6 @@
 //! The desk seat's data-only browser role. Opening a channel starts no host program.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc::Sender, Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -7,12 +8,13 @@ use std::time::{Duration, Instant};
 use peer::state::Signal;
 use str0m::change::SdpOffer;
 use str0m::channel::{Channel, ChannelData, ChannelId, Reliability};
+use str0m::media::{Direction, MediaKind};
 use str0m::Event;
 use wire::browse::{self, Browse, BrowseError};
 use wire::control::Control;
-use wire::types::Reason;
+use wire::types::{Reason, TerminalPresentation};
 
-use super::terminal::{self, registry::Lease, Port, Terminal};
+use super::terminal::{self, registry::{Lease, Release}, Port, Terminal};
 use super::{file_transfer::{Page, Transfers}, Cx, Role, SessionEvent};
 use crate::i18n::t;
 use crate::workspace::{BrowseFiles, BrowserUser};
@@ -21,6 +23,19 @@ use crate::workspace::{BrowseFiles, BrowserUser};
 pub fn data_only(sdp: &str) -> bool {
     SdpOffer::from_sdp_string(sdp).is_ok_and(|offer| {
         matches!(&offer.media_lines[..], [media] if media.typ.is_channel() && !media.disabled)
+    })
+}
+
+/// A unified offer has a data channel, a picture, and optionally receive-only sound.
+pub fn unified_offer(sdp: &str) -> bool {
+    SdpOffer::from_sdp_string(sdp).is_ok_and(|offer| {
+        let lines = &offer.media_lines;
+        let channels = lines.iter().filter(|m| m.typ.is_channel()).count();
+        let video = lines.iter().filter(|m| m.typ == MediaKind::Video.into()).count();
+        let audio = lines.iter().filter(|m| m.typ == MediaKind::Audio.into() && m.direction() == Direction::RecvOnly).count();
+        channels == 1 && video == 1 && audio <= 1
+            && lines.len() == channels + video + audio
+            && lines.iter().all(|m| !m.disabled)
     })
 }
 
@@ -39,11 +54,18 @@ impl Port for ChannelPort<'_> {
 pub struct Data {
     lease: Lease,
     greeting: Option<Vec<Control>>,
+    #[cfg(desktop_host)]
+    sound_hello: Option<Control>,
     terminal: Terminal,
     terminal_channel: Option<ChannelId>,
     files: Option<Files>,
     transfers: Option<Transfers>,
     _browser: Option<BrowserUser>,
+    status: Option<StatusStream>,
+    #[cfg(desktop_host)]
+    own: Sender<SessionEvent>,
+    #[cfg(desktop_host)]
+    last_url: Option<u32>,
 }
 
 impl Data {
@@ -52,13 +74,56 @@ impl Data {
         Self {
             lease: lease.clone(),
             greeting: Some(greeting),
+            #[cfg(desktop_host)]
+            sound_hello: None,
             terminal: Terminal::new(lease.clone(), move || { let _ = terminal_wake.send(SessionEvent::TerminalReady); }),
             terminal_channel: None,
             files: Some(Files {
                 call: browser.browse.clone(), lease: lease.clone(), own: own.clone(), channel: None, work: Work::Idle,
             }),
-            transfers: Some(Transfers::new(browser.transfers.clone(), page, lease, own)),
+            transfers: Some(Transfers::new(browser.transfers.clone(), page, lease, own.clone())),
+            #[cfg(desktop_host)]
+            own,
+            #[cfg(desktop_host)]
+            last_url: None,
             _browser: Some(browser),
+            status: None,
+        }
+    }
+
+    pub(super) fn authenticated(&self) -> bool {
+        self.greeting.is_none() && self.lease.holds_seat()
+    }
+
+    #[cfg(desktop_host)]
+    pub(super) fn withdraw_sound(&mut self, cx: &mut Cx) {
+        if let Some(greeting) = &mut self.greeting {
+            super::withdraw_sound(greeting, cx.rtc, None);
+        } else if let Some(hello) = self.sound_hello.take() {
+            let control = cx.control();
+            super::withdraw_sound(&mut [hello], cx.rtc, control);
+        }
+    }
+
+    #[cfg(desktop_host)]
+    pub(super) fn open_terminal_url(&mut self, seq: u32, id: u64, text: String) {
+        if self.last_url.is_some_and(|last| seq == last || seq.wrapping_sub(last) >= 1 << 31) {
+            return;
+        }
+        self.last_url = Some(seq);
+        let dispatch = self._browser.as_ref().and_then(|browser| {
+            let url = crate::workspace::terminal_url(&text)?;
+            Some((browser.open_url.clone(), url.to_string(), self.terminal.open_url_guard(id)?, WorkerSlot::for_files()?))
+        });
+        let own = self.own.clone();
+        if let Some((open, url, allowed, slot)) = dispatch {
+            std::thread::spawn(move || {
+                let _slot = slot;
+                let ok = open(url, &allowed);
+                let _ = own.send(SessionEvent::TerminalUrlResult { seq, ok });
+            });
+        } else {
+            let _ = own.send(SessionEvent::TerminalUrlResult { seq, ok: false });
         }
     }
 
@@ -68,9 +133,9 @@ impl Data {
         true
     }
 
-    fn close_terminal(&mut self, id: ChannelId) -> bool {
+    fn close_terminal(&mut self, id: ChannelId, lost_at: Instant) -> bool {
         if self.terminal_channel.take_if(|current| *current == id).is_none() { return false; }
-        self.terminal.transport_closed();
+        self.terminal.transport_closed(lost_at);
         true
     }
 
@@ -146,19 +211,32 @@ impl Role for Data {
                 Ok(Control::Hello { caps, .. }) => {
                     // The browser opens the shell after our hello, with its caps already known.
                     if let Some(greeting) = self.greeting.take() {
+                        let requires_unified = greeting.iter().any(|message| {
+                            matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::UNIFIED_SESSION))
+                        });
+                        if requires_unified && !caps.iter().any(|cap| cap == wire::caps::UNIFIED_SESSION) {
+                            return cx.signal(Signal::LocalEnd(peer::state::End::plain(Reason::Forbidden)));
+                        }
                         let offers_takeover = greeting.iter().any(|message| {
                             matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::TERMINAL_TAKEOVER))
                         });
                         self.terminal.negotiate(&caps, offers_takeover);
+                        if caps.iter().any(|cap| cap == wire::caps::TERMINAL_STATUS) {
+                            self.status = Some(StatusStream::default());
+                        }
                         for message in greeting {
                             super::send_message(cx.rtc, Some(d.id), &message);
+                            #[cfg(desktop_host)]
+                            if matches!(&message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::AUDIO)) {
+                                self.sound_hello = Some(message);
+                            }
                         }
                     }
                 }
                 Ok(Control::End { reason, .. }) => return cx.signal(Signal::PeerEnded(reason)),
                 _ => {}
             }
-        } else if !self.lease.holds_seat() {
+        } else if !self.authenticated() {
             return false;
         } else if self.terminal_channel == Some(d.id) {
             self.terminal.message(cx.active() && self.greeting.is_none(), d.binary, d.data);
@@ -176,9 +254,9 @@ impl Role for Data {
         false
     }
 
-    fn rtc_event(&mut self, _: &mut Cx, e: Event) {
+    fn rtc_event(&mut self, cx: &mut Cx, e: Event) {
         if let Event::ChannelClose(id) = e {
-            if self.close_terminal(id) { return; }
+            if self.close_terminal(id, cx.lost_at().unwrap_or_else(Instant::now)) { return; }
             if self.files.as_ref().is_some_and(|files| files.channel == Some(id)) {
                 self.files = None;
             } else if let Some(transfer) = self.transfers.as_mut().filter(|t| t.channel() == Some(id)) {
@@ -193,22 +271,78 @@ impl Role for Data {
         }
     }
 
-    fn ended(&mut self, reason: Reason) {
-        self.lease.end(reason.as_str());
+    fn ended(&mut self, reason: Reason, lost_at: Option<Instant>) {
+        self.lease.end(match reason {
+            Reason::Failed | Reason::Gone => self.terminal.loss_cause(lost_at.unwrap_or_else(Instant::now)),
+            reason => Release::Explicit(reason),
+        });
         if let Some(mut transfer) = self.transfers.take() {
             transfer.ended(reason);
         }
     }
 
     fn before_wait(&mut self, cx: &mut Cx, _: usize) -> Option<Instant> {
-        if !cx.active() || !self.lease.holds_seat() {
+        if !cx.active() || !self.authenticated() {
             return None;
         }
+        let status = self.status.as_mut().and_then(|status| status.poll(cx, &self.lease));
         let terminal = self.poll_terminal(cx);
         let files = self.files.as_mut().and_then(|files| files.poll(cx));
         let transfer = self.transfers.as_mut().and_then(|t| t.poll(cx));
-        terminal.into_iter().chain(files).chain(transfer).min()
+        terminal.into_iter().chain(files).chain(transfer).chain(status).min()
     }
+}
+
+#[derive(Default)]
+struct StatusStream {
+    last: Option<Vec<TerminalPresentation>>,
+    next: Option<Instant>,
+    revision: u64,
+    pending: VecDeque<Vec<u8>>,
+}
+
+impl StatusStream {
+    fn poll(&mut self, cx: &mut Cx, lease: &Lease) -> Option<Instant> {
+        let id = cx.control()?;
+        let mut channel = cx.rtc.channel(id)?;
+        let now = Instant::now();
+        if self.pending.is_empty() && self.next.is_none_or(|next| now >= next) {
+            let rows = lease.presentation()?;
+            if self.last.as_ref() != Some(&rows) {
+                self.revision += 1;
+                self.pending = status_batches(self.revision, &rows)?;
+                self.last = Some(rows);
+            }
+            self.next = Some(now + Duration::from_secs(1));
+        }
+        while let Some(frame) = self.pending.front() {
+            if channel.buffered_amount() > wire::DATA_CHUNK || !channel.write(false, frame).ok()? {
+                return Some(now + Duration::from_millis(50));
+            }
+            self.pending.pop_front();
+        }
+        self.next
+    }
+}
+
+fn status_batches(rev: u64, rows: &[TerminalPresentation]) -> Option<VecDeque<Vec<u8>>> {
+    let mut frames = VecDeque::new();
+    let mut batch = Vec::new();
+    // The rest of the frame is the envelope, including the revision and array separators.
+    let mut size = 128;
+    for row in rows {
+        let cost = serde_json::to_vec(row).ok()?.len() + 1;
+        if cost + 128 >= wire::DATA_CHUNK { return None; }
+        if size + cost >= wire::DATA_CHUNK {
+            let terminals = std::mem::take(&mut batch);
+            frames.push_back(serde_json::to_vec(&Control::TerminalList { rev, more: true, terminals }).ok()?);
+            size = 128;
+        }
+        size += cost;
+        batch.push(row.clone());
+    }
+    frames.push_back(serde_json::to_vec(&Control::TerminalList { rev, more: false, terminals: batch }).ok()?);
+    Some(frames)
 }
 
 struct Files {
@@ -334,11 +468,18 @@ mod tests {
         let data = Data {
             lease: lease.clone(),
             greeting: None,
+            #[cfg(desktop_host)]
+            sound_hello: None,
             terminal: Terminal::new(lease.clone(), || {}),
             terminal_channel: None,
             files: Some(Files { call: Arc::new(call), lease, own, channel: None, work: Work::Idle }),
             transfers: None,
             _browser: None,
+            status: None,
+            #[cfg(desktop_host)]
+            own: std::sync::mpsc::channel().0,
+            #[cfg(desktop_host)]
+            last_url: None,
         };
         (data, replies)
     }
@@ -361,8 +502,8 @@ mod tests {
             }
             assert_eq!(registry.status().iter().filter(|kept| kept.attached).map(|kept| kept.id).collect::<Vec<_>>(), [1]);
             if !allowed {
-                assert!(!data.close_terminal(early));
-                assert!(data.close_terminal(first));
+                assert!(!data.close_terminal(early, Instant::now()));
+                assert!(data.close_terminal(first, Instant::now()));
             }
         }
         assert_eq!(registry.status().len(), 1);
@@ -395,7 +536,7 @@ mod tests {
         assert!(!files.request(false, br#"{"t":"list"}"#));
         files.start(&WORKERS);
         assert!(matches!(reply(&replies), Browse::Listing { .. }));
-        data.ended(Reason::Left);
+        data.ended(Reason::Left, None);
         assert_eq!(SHELLS.load(Ordering::Relaxed), 0);
     }
 
@@ -408,7 +549,7 @@ mod tests {
             let (mut data, replies) = admitted(&registry, "old", listing);
             let mut files = data.files.take().unwrap();
             assert!(files.request(false, br#"{"t":"delete","path":[],"entry":"eA"}"#));
-            registry.end("old", if replaces { "taken" } else { "ended" });
+            registry.end("old", Release::Explicit(if replaces { Reason::Taken } else { Reason::Ended }));
             if replaces {
                 registry.admit("new".into(), "browser".into(), "device".into());
             }
@@ -440,7 +581,7 @@ mod tests {
             assert!(files.request(false, br#"{"t":"list"}"#));
             files.start(&WORKERS);
             started.recv_timeout(Duration::from_secs(2)).unwrap();
-            data.ended(Reason::Taken);
+            data.ended(Reason::Taken, None);
             running.push(replies);
         }
         let (mut data, replies) = admitted(&registry, "next", listing);

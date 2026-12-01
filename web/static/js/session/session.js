@@ -48,28 +48,37 @@ export class Session {
 
     this.notice = h('div', { class: 'notice dark passive', hidden: true, role: 'status' });
     this.stack = h('div', { class: 'stack' }, this.notice);
-    const dataOnly = view !== 'desktop';
-    this.stage = h('div', { class: dataOnly ? 'stage terminal-stage' : 'stage', tabindex: '0',
-      'aria-label': t(dataOnly ? 'terminal.title' : 'session.screen') }, dataOnly ? null : this.stack);
+    this.mode = device.caps?.includes(CAPS.UNIFIED_SESSION) && socket.hasCap(CAPS.UNIFIED_SESSION)
+      && !device.workspace_access ? 'unified' : view === 'desktop' ? 'desktop' : 'data';
+    this.currentView = view;
+    const desktop = this.mode !== 'data';
+    const workspace = this.mode !== 'desktop';
+    this.desktopStage = desktop ? h('div', { class: 'desktop-surface', hidden: view !== 'desktop' }) : undefined;
+    this.stage = h('div', { class: view === 'terminal' ? 'stage terminal-stage' : 'stage', tabindex: '0',
+      'aria-label': t(view === 'terminal' ? 'terminal.title' : 'session.screen') }, this.desktopStage, this.stack);
     this.osk = new OnscreenKeyboard(this);
-    this.content = dataOnly ? new DataView(this, view, target, deviceStatus) : new Desktop(this);
+    this.desktop = desktop ? new Desktop(this) : null;
+    this.workspace = workspace ? new DataView(this, view, target, deviceStatus) : null;
+    this.content = view === 'desktop' ? this.desktop : this.workspace;
     this.keyboard = new Keyboard(this, this.content.keyboardSink());
-    this.toolbar = new Toolbar(this, this.content.buttons, this.content.picture || [], this.content.navigation);
+    const buttons = this.desktop?.buttons ?? this.workspace.buttons;
+    for (const button of buttons) if (button && button !== this.osk.button) button.classList.add('desktop-tool');
+    this.toolbar = new Toolbar(this, buttons, this.desktop?.picture ?? [], this.workspace?.navigation);
     const details = new ConnectionDetails(() => this.toolbar.closePanel(this.toolbar.routeButton));
     this.toolbar.addPanel('connection', this.toolbar.routeButton, () => details.el);
     this.connectionStats = new ConnectionStats(() => this.content.statsMode, (sample) => {
       this.toolbar.route(sample.path.route, details.update(sample));
     });
     this.toolbar.showAi(this.device);
-    this.root = h('div', { class: 'session' }, this.toolbar.el, this.toolbar.tab, this.stage,
-      dataOnly ? this.content.files.el : null, dataOnly ? this.content.strip : null,
-      dataOnly ? this.stack : null, this.toolbar.panels);
+    this.root = h('div', { class: 'session', 'data-view': view }, this.toolbar.el, this.toolbar.tab, this.stage,
+      this.workspace?.files.el, this.workspace?.strip, this.toolbar.panels);
     $app.replaceChildren(this.root);
 
     this.toolbar.bind();
     this.keyboard.bind();
     this.bindPage();
-    this.content.bind();
+    this.desktop?.bind();
+    this.workspace?.bind();
     if (!this.stage.hidden) this.stage.focus();
     this.toolbar.show();
 
@@ -79,15 +88,15 @@ export class Session {
     // The stage reports progress until its contents are ready.
     this.setWaiting(t(this.content.connectingNotice || 'session.connecting'));
 
-    this.connect(this.id, dataOnly, force);
+    this.connect(this.id, force);
   }
 
-  connect(id, dataOnly, force = false) {
+  connect(id, force = false) {
     this.connection = new Connection({
       id,
       device: this.device,
       force,
-      dataOnly,
+      mode: this.mode,
       deps: {
         socket,
         iceServers,
@@ -95,13 +104,13 @@ export class Session {
         sign: connectAuth,
         verify: verifyAnswer,
         chosenDisplay,
-        view: () => this.content.view?.() || { w: 0, h: 0, maxW: 0, maxH: 0, fps: 0 },
+        view: () => this.desktop?.view() || { w: 0, h: 0, maxW: 0, maxH: 0, fps: 0 },
         timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) },
       },
     });
     this.connection
       .on('channels', (c) => this.useChannels(c))
-      .on('track', (e) => this.content.track?.(e))
+      .on('track', (e) => this.desktop?.track(e))
       .on('state', (s) => this.onState(s))
       .on('pinned', () => this.flash(t('session.firstTime')))
       .on('ended', (end) => this.onEnded(end));
@@ -155,7 +164,7 @@ export class Session {
   }
 
   sendMove(json) {
-    if (this.blocked) return;
+    if (this.currentView !== 'desktop' || this.blocked) return;
     if (this.moveChannel && this.moveChannel.readyState === 'open') this.moveChannel.send(json);
   }
 
@@ -178,7 +187,8 @@ export class Session {
   useChannels(channels) {
     this.inputChannel = channels.input;
     channels.input.onmessage = (e) => this.onHostMessage(e.data);
-    this.content.useChannels(channels);
+    this.desktop?.useChannels(channels);
+    this.workspace?.useChannels(channels);
   }
 
   // The stage explains what is being waited for. Only a change of connection state starts or
@@ -197,15 +207,20 @@ export class Session {
       this.toolbar.route('connected');
       this.connectionStats.start(this.connection.pc);
       if (!this.helloSent) {
-        this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: this.content.helloCaps ?? [] });
+        const caps = [...(this.workspace?.helloCaps ?? [])];
+        if (this.mode === 'unified') caps.push(CAPS.UNIFIED_SESSION);
+        this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
       }
-      this.content.active();
+      this.workspace?.active();
+      if (this.currentView === 'desktop') this.desktop.active();
+      if (this.mode === 'unified' && this.caps) this.requestVideo();
     } else if (state === 'recovering') {
       if (was !== state) {
         this.connectionStats.stop();
         this.releaseAll();
         this.keyboard.needSync();
-        this.content.recover?.();
+        this.desktop?.recover();
+        this.workspace?.recover();
       }
       this.toolbar.route('reconnecting');
       this.showNotice(t(this.content.recoveringNotice || AWAY_TEXT[cause]));
@@ -222,7 +237,17 @@ export class Session {
     // about its version (pointer positions on the move channel can arrive first): `old` is
     // decided from the hello only.
     if (!this.caps) return;
-    this.content.message?.(m);
+    if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList(m);
+    else if (m.t === Control.OPEN_TERMINAL_URL_RESULT && this.mode === 'unified') this.workspace?.terminal.urlResult(m);
+    else if (this.mode === 'unified' && m.t === Control.DESKTOP_VIDEO_STATE) {
+      if (m.seq === this.videoSeq && this.currentView === 'desktop') {
+        if (m.state === 'no-display') this.video.onCapture('no-display');
+        if (m.state === 'ready') {
+          this.video.onCapture('ready');
+          this.ready();
+        }
+      }
+    } else this.desktop?.message(m);
   }
 
   // The computer's hello says what it can do; a later one (a newer one from the same computer)
@@ -232,10 +257,55 @@ export class Session {
     this.readmitting = false;
     const first = !this.caps;
     this.caps = new Set(Array.isArray(m.caps) ? m.caps : []);
-    this.content.applyCaps(first);
+    if (this.mode === 'unified' && !this.hasCap(CAPS.UNIFIED_SESSION)) { this.connection.end('failed'); return; }
+    this.desktop?.applyCaps(first);
+    this.workspace?.applyCaps();
     if (this.closed) return;
+    if (this.mode === 'unified' && first) this.requestVideo();
     this.updateRemoteControls();
     this.layout();
+  }
+
+  requestVideo() {
+    const show = this.currentView === 'desktop';
+    this.desktop.sound.setShowing(show);
+    if (!this.caps) return;
+    this.videoSeq = ((this.videoSeq ?? 0) + 1) >>> 0;
+    this.send({ t: Control.DESKTOP_VIDEO, seq: this.videoSeq, show });
+  }
+
+  showView(view, target, take) {
+    if (!this.workspace || (view === 'desktop' && this.mode !== 'unified')) return;
+    if (view === 'terminal' && target !== undefined) this.workspace.terminal.select(target, take);
+    if (view === this.currentView) {
+      if (view === 'terminal' && target !== undefined) this.workspace.terminal.active();
+      return;
+    }
+    this.releaseAll();
+    if (this.currentView === 'desktop') {
+      this.desktop.recover();
+      if (document.pointerLockElement) document.exitPointerLock?.();
+      if (document.pictureInPictureElement) document.exitPictureInPicture?.().catch(() => {});
+    }
+    this.osk.toggle(false);
+    this.currentView = view;
+    this.content = view === 'desktop' ? this.desktop : this.workspace;
+    this.keyboard.sink = this.content.keyboardSink();
+    this.keyboard.needSync();
+    this.root.dataset.view = view;
+    this.stage.classList.toggle('terminal-stage', view === 'terminal');
+    this.stage.setAttribute('aria-label', t(view === 'terminal' ? 'terminal.title' : 'session.screen'));
+    if (this.desktopStage) this.desktopStage.hidden = view !== 'desktop';
+    this.workspace.show(view);
+    if (view === 'desktop') {
+      this.osk.button.hidden = !this.hasCap(CAPS.INPUT);
+      this.setWaiting(t(this.desktop.waiting));
+      this.desktop.active();
+      this.stage.focus({ preventScroll: true });
+    }
+    if (this.mode === 'unified') this.requestVideo();
+    this.toolbar.fit();
+    this.updateRemoteControls();
   }
 
   // Capabilities for the open session, from the control-channel hello.
@@ -317,14 +387,15 @@ export class Session {
     if (this.closed) return;
     this.releaseAll();
     if (end.established && ['failed', 'gone'].includes(end.reason) && this.connection.resumable
-        && this.content.transfers?.unfinished && !this.readmitting) {
+        && (this.workspace?.transfers.unfinished || (this.mode === 'unified' && this.workspace?.hasTerminal)) && !this.readmitting) {
       this.readmitting = true;
       this.connectionStats.stop();
       this.toolbar.route('reconnecting');
       this.caps = null;
       this.helloSent = false;
-      this.content.reconnect();
-      this.connect(randomId(), true);
+      this.desktop?.sound.reset();
+      this.workspace.reconnect();
+      this.connect(randomId());
       return;
     }
     this.closed = true;
@@ -332,7 +403,8 @@ export class Session {
     this.osk.toggle(false);
     this.connectionStats.stop();
     clearTimeout(this.flashTimer);
-    this.content.destroy(end.reason === 'locked' && this.connection.resumable);
+    this.workspace?.destroy(end.reason === 'locked' && this.connection.resumable);
+    this.desktop?.destroy();
     this.keyboard.destroy();
     document.removeEventListener('visibilitychange', this.onFront);
     window.removeEventListener('focus', this.onFront);

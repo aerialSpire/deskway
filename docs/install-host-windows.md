@@ -51,7 +51,7 @@ The Deskway Host panel opens when installation finishes. To open it later, choos
 4. The panel shows **Online**. The computer now appears in the browser's list of computers.
 
 When the on-screen strip shows remote control, hover over it or click its warning icon. Choose
-**Disable remote access**, then **Confirm**, to end remote sessions, close Deskway terminals and
+**Disable remote access**, then **Confirm**, to end remote sessions, keep Deskway shells running, and
 stop programs started by AI clients.
 
 For a [local server](self-hosting.md#local-mode), choose it under **Found on this network**
@@ -106,13 +106,16 @@ use these actions. Kept terminals continue to run while Windows is locked. When 
 Windows user signs out or changes, their terminals end. An interrupted upload can resume from
 the same browser page after unlocking. A computer set to view only offers desktop viewing.
 
-At the computer, choose **Open** on the host panel’s **Terminal** row. The window works
-while the host is running, including while it awaits approval or cannot reach the server.
-Tabs stay in number order and highlight the current shell. Choose a tab to return to a shell,
-**+** to start one, or **×** on the attached tab to end it after confirmation. Closing the
-window leaves the shell running. A tab in use by the browser offers to take it over. The
-browser’s terminal list also offers **Take over** when a terminal is in use at the computer.
-The window shows a notice when the shell exits or a device takes it over.
+Open **Terminal** from the host panel to use Deskway Shell, even while the host awaits approval
+or cannot reach the server. Use **+** to open a tab and the split shortcuts in **Settings** to
+create panes. Drag a divider to resize panes. Settings also lists installed monospace fonts
+and lets you adjust text size, change shortcuts, and restore defaults.
+
+A pane in use on another device offers **Take over**. When the other device releases the shell,
+the pane reattaches with recent output. If the connection drops, the other device has up to
+60 seconds to return. Closing the window or turning remote access off leaves the shells running.
+A tab's close confirmation identifies any busy shells that will stay open. They reappear as new
+tabs when released.
 
 ## Settings in the panel
 

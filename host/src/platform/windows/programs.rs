@@ -323,11 +323,12 @@ fn browser_pty(line: &OsStr, home: &Path, rows: u16, cols: u16, allowed: impl Fn
     let (terminal, output) = start_console(line, Some(home.as_os_str()), cols, rows, Some((&job, &allowed)))?;
     Ok(Box::new(BrowserPty {
         terminal, output: Some(output), input: None, job: Arc::new(job),
-        console: Arc::default(), allowed: Arc::new(allowed),
+        console: Arc::default(), allowed: Arc::new(allowed), launch_directory: home.to_path_buf(),
     }))
 }
 
 struct BrowserPty {
+    launch_directory: std::path::PathBuf,
     terminal: Terminal,
     output: Option<File>,
     input: Option<PtyInput>,
@@ -352,6 +353,7 @@ impl Write for BrowserPty {
 }
 
 impl Pty for BrowserPty {
+    fn launch_directory(&self) -> Option<&Path> { Some(&self.launch_directory) }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         let output = self.output.take().ok_or(io::ErrorKind::AlreadyExists)?;
         let mut writer = self.terminal.input.take().expect("new terminal has input");

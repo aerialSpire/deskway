@@ -33,7 +33,7 @@ use wire::signal::Signal as Wire;
 use wire::types::{self as types, Reason};
 use peer::state::End;
 use crate::session::{self, SessionEvent, SessionUpdate};
-use crate::session::terminal::registry::Registry as Terminals;
+use crate::session::terminal::registry::{Registry as Terminals, Release as TerminalRelease};
 #[cfg(any(windows, target_os = "macos"))]
 use crate::session::terminal::local::LocalSlot;
 use crate::settings::{PanelRequest, Settings};
@@ -103,7 +103,9 @@ pub struct Status {
     pub prevent_sleep: bool,
     /// Available only to the panel of the terminal workspace user.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub terminals: Option<Vec<types::TerminalStatus>>,
+    pub terminals: Option<Vec<crate::session::terminal::registry::LocalStatus>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal_epoch: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub terminal_locked: bool,
 }
@@ -135,7 +137,9 @@ impl Status {
     pub fn project_terminals(&mut self, workspace: Option<(crate::session::terminal::registry::LocalTerminals, u64)>) {
         let terminals = workspace.map(|(local, user)| local.status(user));
         self.terminal_locked = matches!(terminals, Some(Err(Reason::Locked)));
-        self.terminals = terminals.and_then(Result::ok);
+        let (epoch, rows) = terminals.and_then(Result::ok).unzip();
+        self.terminal_epoch = epoch;
+        self.terminals = rows;
     }
 
     /// Before the first connection attempt.
@@ -207,6 +211,7 @@ impl Router {
     /// forgotten.
     fn targets(e: &PlatformEvent) -> (bool, bool) {
         match e {
+            PlatformEvent::CaptureUpdate { event, .. } => (true, matches!(**event, PlatformEvent::Capturing { .. })),
             PlatformEvent::Frame(_)
             | PlatformEvent::Audio { .. }
             | PlatformEvent::CaptureAvailable(_)
@@ -452,6 +457,7 @@ impl Host {
             lang: cfg.lang,
             prevent_sleep: cfg.prevent_sleep,
             terminals: None,
+            terminal_epoch: None,
             terminal_locked: false,
         });
     }
@@ -532,7 +538,11 @@ impl Host {
         let Some(cur) = self.sessions.of(seat).current() else { return };
         if seat == Seat::Desk {
             if let Some(terminal) = &self.terminal {
-                terminal.end(&cur.id, end.reason.as_str());
+                let release = match end.reason {
+                    Reason::Failed => TerminalRelease::Lost(Instant::now()),
+                    reason => TerminalRelease::Explicit(reason),
+                };
+                terminal.end(&cur.id, release);
             }
         }
         if matches!(end.reason, Reason::Taken | Reason::Ended) {
@@ -584,6 +594,11 @@ impl Host {
         let nonce = m["auth"]["nonce"].as_str().unwrap_or_default().to_string();
         let nonce_ok = self.nonces.take(&session, &nonce, Instant::now());
         let data_only = session::data::data_only(&sdp);
+        let unified = match m.get("mode") {
+            None => false,
+            Some(mode) if mode == "unified" && !data_only => true,
+            _ => return self.bye(&session, Reason::Forbidden),
+        };
         let lacks_permissions = || self.desktop.as_ref().is_some_and(|d| !(d.can_host)());
         if !data_only && lacks_permissions() {
             eprintln!("session refused: this computer cannot host one now");
@@ -596,7 +611,8 @@ impl Host {
         if trust.controllers().is_empty() {
             return self.bye(&session, Reason::Unpaired);
         }
-        let verified = match trust.verify_offer(&session, if nonce_ok { &nonce } else { "" }, &sdp, force, &m["auth"]) {
+        let verify = if unified { Trust::verify_unified_offer } else { Trust::verify_offer };
+        let verified = match verify(trust, &session, if nonce_ok { &nonce } else { "" }, &sdp, force, &m["auth"]) {
             Ok(v) => v,
             Err(e) => {
                 eprintln!("refused offer: {e:#}");
@@ -605,21 +621,23 @@ impl Host {
             }
         };
         let seat = Seat::of(verified.role);
+        if unified && (seat != Seat::Desk || !features.unified() || !session::data::unified_offer(&sdp)) {
+            return self.bye(&session, Reason::Forbidden);
+        }
+        if (data_only || unified) && seat == Seat::Desk {
+            if let Some(reason) = workspace_access {
+                return self.bye(&session, reason);
+            }
+        }
         let browser = if seat == Seat::Desk {
             match features.browser_session(data_only) {
-                Ok(BrowserSession::Data) => {
-                    if let Some(reason) = workspace_access {
-                        return self.bye(&session, reason);
-                    }
-                    Some(BrowserSession::Data)
-                }
                 Ok(mode) => Some(mode),
                 Err(reason) => return self.bye(&session, reason),
             }
         } else {
             None
         };
-        let data_user = if matches!(browser, Some(BrowserSession::Data)) {
+        let data_user = if unified || matches!(browser, Some(BrowserSession::Data)) {
             let Some(user) = self.workspace_state.user else { return self.bye(&session, Reason::NoUserSession); };
             let Some(files) = self.browser.as_ref().and_then(|b| (b.bind)(user)) else { return self.bye(&session, Reason::NoUserSession); };
             Some((user, files))
@@ -641,8 +659,10 @@ impl Host {
         }
         // The name shown at this computer is the paired device's own, which this host verified.
         let name = verified.name.clone();
-        let returning = data_only && seat == Seat::Desk && self.sessions.of(seat).current()
-            .is_some_and(|c| self.transfers.is_returning(&verified.controller, &verified.page, &c.id));
+        let returning = (data_only || unified) && seat == Seat::Desk && self.sessions.of(seat).current()
+            .is_some_and(|c| self.transfers.is_returning(&verified.controller, &verified.page, &c.id)
+                || unified && c.controller == verified.controller && self.terminal.as_ref()
+                    .is_some_and(|registry| registry.resuming(&c.id, &verified.page, Instant::now())));
         match self.sessions.of(seat).admit(&verified.controller, force || returning) {
             Admit::Busy { holder } => {
                 self.send(&Wire::Bye { session, reason: Reason::Busy, by: None, same: None, holder: Some(holder) });
@@ -666,10 +686,14 @@ impl Host {
         // it gets no resume token.
         let greeting = match browser {
             Some(mode) => {
-                let caps = match mode {
+                let mut caps = match mode {
                     BrowserSession::Desktop(_) => features.desk_caps(self.sound),
                     BrowserSession::Data => features.data_caps(),
                 };
+                if unified {
+                    caps.extend(features.data_caps());
+                    caps.push(wire::caps::UNIFIED_SESSION.into());
+                }
                 vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }, trust.issue_resume(&verified)]
             }
             None => vec![session::ai::hello()],
@@ -677,6 +701,12 @@ impl Host {
         let sign = trust.answer_signer(&session);
         let stun = peer::stun::urls(&m["ice"]);
         let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun, turn: peer::turn::servers(&m["ice"]), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
+        let workspace = data_user.map(|(user, browser)| {
+            let lease = self.terminal.as_ref().expect("a workspace was admitted")
+                .admit_user(session.clone(), name.clone(), verified.controller.clone(), verified.page.clone(), user);
+            let page = self.transfers.admit(&verified.controller, &verified.page, &session, verified.resume_until());
+            crate::platform::DeskWorkspace { lease, browser, page }
+        });
         let tx = match browser {
             Some(BrowserSession::Desktop(features)) => {
                 let desktop = self.desktop.as_ref().expect("a desk seat was admitted");
@@ -690,6 +720,7 @@ impl Host {
                     clip_share: self.clip_share,
                     sound: self.sound,
                     share: self.share_tx.clone(),
+                    workspace,
                 });
                 *desktop.router.desk.lock().unwrap() = Some(tx.clone());
                 self.note = None;
@@ -698,10 +729,7 @@ impl Host {
             Some(BrowserSession::Data) => {
                 let mut params = params;
                 let greeting = std::mem::take(&mut params.greeting);
-                let (user, browser) = data_user.expect("data session has a workspace");
-                let lease = self.terminal.as_ref().expect("a terminal was admitted")
-                    .admit_user(session.clone(), name.clone(), verified.controller.clone(), user);
-                let page = self.transfers.admit(&verified.controller, &verified.page, &session, verified.resume_until());
+                let crate::platform::DeskWorkspace { lease, browser, page } = workspace.expect("data session has a workspace");
                 session::spawn(params, |own| session::data::Data::new(lease, browser, page, own, greeting))
             }
             None => {
@@ -914,13 +942,19 @@ impl Host {
                 }
             }
             SessionUpdate::Ended(id) => self.on_ended(&id),
+            SessionUpdate::PathChanged(id, lost_at) => {
+                if let Some(terminal) = &self.terminal {
+                    terminal.path_changed(&id, lost_at);
+                }
+            }
             SessionUpdate::TerminalChanged => self.status_changed(),
+            SessionUpdate::TerminalPresentation => self.report(),
         }
     }
 
     fn on_ended(&mut self, session: &str) {
         if let Some(terminal) = &self.terminal {
-            terminal.end(session, Reason::Failed.as_str());
+            terminal.end(session, TerminalRelease::Lost(Instant::now()));
         }
         // The replaced session has said goodbye: the status may name its successor now.
         if self.replaced.iter().any(|r| r == session) {
@@ -958,6 +992,12 @@ impl Host {
 
     /// Events from the platform for the host itself. Thumbnails go out on `ws` when connected.
     fn on_platform(&mut self, e: PlatformEvent, ws: Option<&mut Socket>) -> Result<()> {
+        let e = match e {
+            PlatformEvent::CaptureUpdate { session, event, .. }
+                if self.sessions.of(Seat::Desk).current().is_some_and(|entry| entry.id == session) => *event,
+            PlatformEvent::CaptureUpdate { .. } => return Ok(()),
+            other => other,
+        };
         match e {
             PlatformEvent::Thumbnail { display, jpeg } if self.remote_access => {
                 if let Some(ws) = ws {
@@ -1101,7 +1141,7 @@ impl Host {
                 }
             }
             if let Some(terminal) = &self.terminal {
-                terminal.close_all();
+                terminal.release_reservations();
             }
             self.transfers.clear();
             if let Some(desk) = &self.desktop {
@@ -1693,6 +1733,8 @@ mod tests {
             let p = Params { cfg, view_only: features.view_only, desktop, browser: features.terminal.then(|| crate::workspace::Browser {
                 state: Arc::new(|| WorkspaceState::READY),
                 bind: Arc::new(|_| Some(crate::workspace::BrowserUser {
+                    #[cfg(desktop_host)]
+                    open_url: Arc::new(|_, _| false),
                     open: Arc::new(|_, _| panic!("admission alone must not start a shell")),
                     browse: Arc::new(|_, _| unreachable!()),
                     transfers: crate::workspace::FileTransfers {
@@ -2364,7 +2406,10 @@ mod tests {
         let trust = t.host.trust.as_ref().unwrap();
         assert_eq!(trust.resume_count(), 0);
         assert!(trust.pairing_url().is_none() && trust.asks().is_empty());
-        assert!(t.host.terminal.as_ref().unwrap().status().is_empty());
+        let terminals = t.host.terminal.as_ref().unwrap().status();
+        assert_eq!(terminals.len(), 2);
+        assert!(terminals.iter().any(|terminal| !terminal.attached && terminal.name == "Phone"));
+        assert!(terminals.iter().any(|terminal| terminal.attached && terminal.here == Some(true)));
         for ops in [user_ops, admin_ops] {
             assert_eq!(ops.recv_timeout(Duration::from_secs(1)).unwrap(), Op::StopAll);
             assert!(ops.try_recv().is_err());

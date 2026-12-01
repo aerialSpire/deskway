@@ -8,14 +8,20 @@ export function keptTerminalNotice(d, t, ago) {
 }
 
 export function terminalActions(device, t, ago, open, current, takeover) {
-  const rows = (device?.terminals ?? []).map(({ id, name, left, attached, here }) => {
+  const rows = (device?.terminals ?? []).map(({ id, name, left, attached, here, title, last_output, bell }) => {
+    const presentation = {
+      ...(title && { title }),
+      ...(last_output && { lastOutput: t('terminal.outputAgo', { ago: ago(last_output) }) }),
+      ...(bell && { bell: t('terminal.bell') }),
+    };
     if (attached && here && takeover) {
-      return { text: t('terminal.here', { id }), label: t('terminal.takeOver'), run: () => open(id, true) };
+      return { ...presentation, text: t('terminal.here', { id }), label: t('terminal.takeOver'), run: () => open(id, true) };
     }
     const text = attached ? t('terminal.attached', { id, name })
       : here ? t('terminal.detachedHere', { id, ago: ago(left) })
         : t('terminal.detached', { id, name, ago: ago(left) });
     return {
+      ...presentation,
       text,
       label: t(id === current ? 'terminal.current' : 'terminal.return'),
       disabled: id === current,

@@ -8,6 +8,11 @@ Notable changes to Deskway are recorded here. The format follows
 
 ### Added
 
+- Deskway Shell on Windows and macOS adds tabs with resizable splits, configurable shortcuts,
+  installed monospace fonts, and output search. Shells stay running when remote access is off.
+- Switch among Desktop, Terminal, and Files in one supported browser session. Terminal adds
+  scrollback gestures, text-size controls, and a menu for opening output links on the computer.
+
 - Enable remote MCP with the server installer, verify it with a standalone check, and connect applications by HTTPS with browser approval and removal in My devices.
 
 - Serve a Deskway AI profile over MCP Streamable HTTP with `deskway gateway`, behind an authenticating HTTPS server.

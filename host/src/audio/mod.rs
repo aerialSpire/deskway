@@ -32,7 +32,7 @@ pub trait Capturer: Sized {
 }
 
 pub enum Command {
-    Start,
+    Start { session: String, generation: u32 },
     Stop,
 }
 
@@ -42,8 +42,8 @@ pub fn spawn<C: Capturer>(context: C::Context, events: Sender<PlatformEvent>) ->
         .name("audio capture".into())
         .spawn(move || {
             while let Ok(cmd) = rx.recv() {
-                if matches!(cmd, Command::Start) {
-                    if let Err(e) = run::<C>(&context, &rx, &events) {
+                if let Command::Start { session, generation } = cmd {
+                    if let Err(e) = run::<C>(&context, &rx, &events, &session, generation) {
                         eprintln!("audio capture: {e:#}");
                     }
                 }
@@ -57,6 +57,8 @@ fn run<C: Capturer>(
     context: &C::Context,
     rx: &Receiver<Command>,
     events: &Sender<PlatformEvent>,
+    session: &str,
+    generation: u32,
 ) -> anyhow::Result<()> {
     let mut encoder = Encoder::new(Channels::Stereo, SampleRate::Hz48000, Application::Audio)
         .map_err(|e| anyhow::anyhow!("open Opus: {e:?}"))?;
@@ -72,13 +74,13 @@ fn run<C: Capturer>(
     loop {
         match rx.try_recv() {
             Ok(Command::Stop) | Err(TryRecvError::Disconnected) => return Ok(()),
-            Ok(Command::Start) | Err(TryRecvError::Empty) => {}
+            Ok(Command::Start { .. }) | Err(TryRecvError::Empty) => {}
         }
         if source.is_none() {
             match C::open(context) {
                 Ok(open) => source = Some(open),
                 Err(_) => match rx.recv_timeout(RETRY) {
-                    Ok(Command::Start) | Err(RecvTimeoutError::Timeout) => continue,
+                    Ok(Command::Start { .. }) | Err(RecvTimeoutError::Timeout) => continue,
                     Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
                 },
             }
@@ -98,9 +100,10 @@ fn run<C: Capturer>(
                     if size > 1 {
                         packet.truncate(size);
                         if events
-                            .send(PlatformEvent::Audio {
-                                data: Bytes(packet),
-                                pts,
+                            .send(PlatformEvent::CaptureUpdate {
+                                session: session.to_owned(),
+                                generation,
+                                event: Box::new(PlatformEvent::Audio { data: Bytes(packet), pts }),
                             })
                             .is_err()
                         {

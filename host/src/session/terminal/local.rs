@@ -3,9 +3,12 @@
 
 use std::collections::VecDeque;
 use std::io::{self, ErrorKind};
+use std::time::Instant;
 use std::sync::{mpsc::{self, SyncSender}, Arc, Condvar, Mutex};
 
-use super::{registry::{Lease, LocalTerminals}, Port, PumpError, Terminal};
+use wire::terminal::{PaneEvent, PaneRequest, Terminal as Msg};
+
+use super::{registry::{Lease, LocalTerminals, Selection}, Port, PumpError, Terminal};
 
 #[derive(Clone, Default)]
 pub(crate) struct LocalSlot(Arc<Mutex<Option<LocalTerminals>>>);
@@ -171,28 +174,103 @@ pub(crate) fn connect(lease: Lease) -> Connection {
     let (wake, ready) = mpsc::sync_channel(1);
     let (mut driver, client) = Connection::pair(Some(wake.clone()));
     std::thread::spawn(move || {
-        let mut terminal = Terminal::new(lease.clone(), move || { let _ = wake.try_send(()); });
+        let notify = Arc::new(move || { let _ = wake.try_send(()); });
+        let mut terminal = Terminal::new(lease.clone(), {
+            let notify = notify.clone();
+            move || notify()
+        });
         terminal.negotiate(&[wire::caps::TERMINALS.into(), wire::caps::TERMINAL_TAKEOVER.into()], true);
+
+        let mut bound = None;
+        let mut announced = false;
+        let mut event = None;
         while !driver.closed() {
-            if !lease.accessible() { driver.discard_output(); }
+            if !lease.accessible() { driver.discard_output(); break; }
+
+            if let Some(message) = &event {
+                let bytes = serde_json::to_vec(message).expect("pane event serializes");
+                match driver.write(false, &bytes) {
+                    Ok(true) => { event = None; continue; }
+                    Ok(false) => { if ready.recv().is_err() { break; } continue; }
+                    Err(_) => break,
+                }
+            }
+
             let frame = driver.receive_with(false);
             let received = frame.is_some();
             if let Some(frame) = frame {
-                terminal.message(true, frame.binary, frame.bytes);
+                let pane = (!frame.binary).then(|| serde_json::from_slice::<PaneRequest>(&frame.bytes).ok()).flatten();
+                match (bound, pane) {
+                    (None, Some(PaneRequest::Bind { id, rows, cols })) if rows > 0 && cols > 0 => {
+                        if let Some(id) = id {
+                            if !lease.bind(id, notify.clone()) { break; }
+                            bound = Some(id);
+                        } else {
+                            terminal.open(rows, cols, Selection::New);
+                            bound = terminal.attachment.as_ref().map(|key| key.terminal);
+                        }
+                        if let Some(id) = bound {
+                            event = Some(PaneEvent::Bound { id });
+                            continue;
+                        }
+                    }
+                    (Some(bound), Some(PaneRequest::TakePane { id, holder_rev, rows, cols }))
+                        if bound == id && rows > 0 && cols > 0 => {
+                        if terminal.stream.is_none() {
+                            terminal.open(rows, cols, Selection::Pane { id, revision: Some(holder_rev) });
+                        }
+                    }
+                    (Some(bound), None) => {
+                        let open = (!frame.binary).then(|| serde_json::from_slice::<Msg>(&frame.bytes).ok()).flatten();
+                        if let Some(Msg::Open { id: Some(id), rows, cols, new: None, take: None }) = open {
+                            if id != bound || !announced || rows == 0 || cols == 0 { break; }
+                            if terminal.stream.is_none() {
+                                terminal.open(rows, cols, Selection::Pane { id, revision: None });
+                            }
+                        } else if matches!(open, Some(Msg::Open { .. })) {
+                            break;
+                        } else {
+                            terminal.message(true, frame.binary, frame.bytes);
+                        }
+                    }
+                    _ => break,
+                }
             }
+
             match terminal.pump(&mut driver) {
-                Ok(_) if terminal.finished() => break,
+                Ok(_) if terminal.finished() => {
+                    terminal.transport_closed(Instant::now());
+                    if bound.is_none() { break; }
+                    announced = false;
+                    continue;
+                }
                 Ok(true) => continue,
-                Ok(false) if received => continue,
-                Ok(false) => { if ready.recv().is_err() { break; } }
+                Ok(false) => {}
                 Err(failure) => {
                     let broken = matches!(failure, PumpError::Transport(_));
                     terminal.pump_failed(failure);
                     if broken { break; }
+                    continue;
                 }
             }
+
+            if let Some(id) = bound {
+                if terminal.stream.is_none() {
+                    match lease.pane_ready(id) {
+                        Some(true) if !announced => {
+                            announced = true;
+                            event = Some(PaneEvent::AttachReady { id });
+                            continue;
+                        }
+                        None => break,
+                        _ => {}
+                    }
+                }
+            }
+            if !received && ready.recv().is_err() { break; }
         }
-        terminal.transport_closed();
+        if let Some(id) = bound { lease.unbind(id); }
+        terminal.transport_closed(Instant::now());
     });
     client
 }
@@ -200,7 +278,50 @@ pub(crate) fn connect(lease: Lease) -> Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::registry::{fake_pty, Registry, Release};
+    use crate::wake::Waker;
+    use std::time::Duration;
     use wire::terminal::{DetachReason, Terminal as Msg};
+    use wire::types::Reason;
+
+    #[test]
+    fn a_stale_take_keeps_the_announced_automatic_open() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let desk = registry.admit("session".into(), "Browser".into(), "device".into());
+        let attachment = desk.attach(Selection::New, 24, 80, Arc::new(|| {})).unwrap().unwrap();
+        let id = attachment.key.terminal;
+        let local = registry.local_handle();
+        let user = local.user().unwrap();
+        let holder_rev = local.status(user).unwrap().1[0].holder_rev;
+        let pane = connect(local.lease(user).unwrap());
+        let send = |message: serde_json::Value| {
+            pane.send(Frame { binary: false, bytes: serde_json::to_vec(&message).unwrap() }).unwrap();
+        };
+        let receive = || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                if let Some(frame) = pane.receive_with(false) {
+                    assert!(!frame.binary);
+                    return serde_json::from_slice::<serde_json::Value>(&frame.bytes).unwrap();
+                }
+                assert!(!pane.closed() && Instant::now() < deadline, "expected a pane reply");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+
+        send(serde_json::json!({"t": "bind", "id": id, "rows": 24, "cols": 80}));
+        assert_eq!(receive(), serde_json::json!({"t": "bound", "id": id}));
+        desk.detach(&attachment.key, Release::Explicit(Reason::Left));
+        assert_eq!(receive(), serde_json::json!({"t": "attach-ready", "id": id}));
+
+        send(serde_json::json!({"t": "take-pane", "id": id, "holder_rev": holder_rev, "rows": 24, "cols": 80}));
+        send(serde_json::json!({"t": "open", "id": id, "rows": 24, "cols": 80}));
+        let opened = receive();
+        assert_eq!(opened["t"], "opened");
+        assert_eq!(opened["id"], id);
+        assert!(!pane.closed());
+    }
 
     #[test]
     fn a_late_ack_leaves_the_final_frame_for_the_window() {

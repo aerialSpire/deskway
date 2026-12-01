@@ -203,7 +203,7 @@ export class Touch {
     const video = this.s.video;
     if (video.zoom.s <= 1 && !video.imeActive) return;
     const r = video.rect();
-    const box = this.s.stage.getBoundingClientRect();
+    const box = (this.s.desktopStage ?? this.s.stage).getBoundingClientRect();
     const px = r.left + this.pointer.cursor.x * r.w;
     const py = r.top + this.pointer.cursor.y * r.h;
     const mx = box.width * 0.15;

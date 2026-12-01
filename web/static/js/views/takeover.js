@@ -113,10 +113,10 @@ function ended(s, end) {
 }
 
 onWindowView((view, target) => {
-  if (view !== 'terminal' && view !== 'files') return;
+  if (!['desktop', 'terminal', 'files'].includes(view)) return;
   const session = currentSession();
   if (session) {
-    if (session.content.currentView && (view === 'terminal' || session.hasCap(CAPS.BROWSE))) session.content.show(view, target);
+    if (view !== 'files' || session.workspace?.canBrowse) session.showView(view, target);
   } else if (!dialogOpen()) {
     const d = state.devices.find((d) => d.id === ownComputer);
     if (d) press(d, false, view, target);

@@ -193,7 +193,7 @@ func (ss *Sessions) FromBrowser(c *conn, m proto.Msg) {
 				ice = &legacy
 			}
 		}
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ice, View: m.View, Display: m.Display, Force: m.Force, User: r.user, Auth: m.Auth})
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ice, View: m.View, Mode: m.Mode, Display: m.Display, Force: m.Force, User: r.user, Auth: m.Auth})
 	case proto.TypeRestart:
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ss.sessionICE(r.user, c, host)})
 	case proto.TypeCandidate:
