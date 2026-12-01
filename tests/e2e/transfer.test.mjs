@@ -1,7 +1,7 @@
 // Files and pictures to the computer: the real file channel first, then a simulated computer
 // answering on it; quick and slow transfers, dropping, cancelling, stalled transfers. (What
 // the shared clipboard does with the file channel is in clipboard.test.mjs.)
-import { sleep, fakeFileChannel, imageFile, q } from './harness.mjs';
+import { sleep, fakeFileChannel, imageFile, lit, q } from './harness.mjs';
 import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 export const area = {
@@ -52,7 +52,7 @@ export const area = {
     await a.v(`s.el.xferCard.querySelector('.x-btn.accent').click()`);
     const mod = computer.os === 'macos' ? 'MetaLeft' : 'ControlLeft';
     const combo = JSON.stringify([[mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]);
-    h.check('Paste sends the shortcut and closes the sent card', await a.v(`!s.el.xferCard && JSON.stringify(s.recorded().filter((m) => m.t === 'k').map(({ c, d }) => [c, d])) === ${JSON.stringify(combo)}`));
+    h.check('Paste sends the shortcut and closes the sent card', await a.v(`!s.el.xferCard && JSON.stringify(s.recorded().filter((m) => m.t === 'k').map(({ c, d }) => [c, d])) === ${lit(combo)}`));
     await a.v(`s.clearRecorded()`);
 
     const caps = await a.v(`s.info().caps`);
