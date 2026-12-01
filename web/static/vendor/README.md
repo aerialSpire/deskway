@@ -12,6 +12,8 @@ files. The two packages use the MIT license.
 | [@xterm/xterm 6.0.0](https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz) | `package/LICENSE` | `xterm.LICENSE` | 1261 | `b569f629d00f2626a8100df2a1798210535621e42164dfd426a6fe5aac7b0ccd` |
 | [@xterm/addon-fit 0.11.0](https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz) | `package/lib/addon-fit.mjs` | `addon-fit.mjs` | 1967 | `2d87e1bddc73be9111de8beee5370c3bb7aac9c94e18e6f245f02ca741ef1769` |
 | [@xterm/addon-fit 0.11.0](https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz) | `package/LICENSE` | `addon-fit.LICENSE` | 1103 | `e256f01188af527e4d06d21d06fbf785ae9c50d4b328bf03cbe0ba7f0aa4228f` |
+| [@xterm/addon-search 0.16.0](https://registry.npmjs.org/@xterm/addon-search/-/addon-search-0.16.0.tgz) | `package/lib/addon-search.mjs` | `addon-search.mjs` | 39031 | `3ea90162233f867b938cd29b8ad98f589643436bbb5445bd11b825dc99ff0c04` |
+| [@xterm/addon-search 0.16.0](https://registry.npmjs.org/@xterm/addon-search/-/addon-search-0.16.0.tgz) | `package/LICENSE` | `addon-search.LICENSE` | 1103 | `689ceb10716bd7a87a804c14951d7c2b818cbd60aab83d540902470ce3b13444` |
 
 To update, fetch the version's metadata from
 `https://registry.npmjs.org/@xterm%2f<package>/<version>`. Download `dist.tarball` and verify its

@@ -43,8 +43,8 @@ impl Sound {
         should_capture(self.wanted, self.allowed, self.payload.is_some())
     }
 
-    pub fn update(&mut self, elapsed: Duration) -> Option<bool> {
-        let enabled = self.enabled();
+    pub fn update(&mut self, elapsed: Duration, capturing: bool) -> Option<bool> {
+        let enabled = capturing && self.enabled();
         if enabled == self.clock.is_some() {
             return None;
         }
@@ -118,6 +118,7 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
     use str0m::change::{SdpAnswer, SdpOffer};
+    use str0m::channel::ChannelId;
     use str0m::config::DtlsCert;
     use str0m::crypto::{from_feature_flags, CryptoProvider};
     use str0m::media::{Direction, MediaKind};
@@ -126,18 +127,18 @@ mod tests {
     use str0m::{Candidate, Event, Input, Output};
     use wire::control::Control;
 
-    use super::super::Desk;
-    use crate::platform::{Bytes, Call, DeskParams, Forward, PlatformEvent};
-    use crate::session::{send_message, Answered, Cx, Peer, Role, Session};
+    use super::super::{Desk, VideoState};
+    use crate::platform::{Bytes, Call, DeskParams, Forward, PlatformEvent, WorkspaceState};
+    use crate::session::{file_transfer, send_message, terminal::registry::Registry, Answered, Cx, Peer, Role, Session};
     use crate::wake::Waker;
 
     #[derive(Default)]
-    struct CaptureCalls(Mutex<Vec<bool>>);
+    struct CaptureCalls(Mutex<Vec<Call>>);
 
     impl Forward for CaptureCalls {
         fn forward(&self, call: Call) {
-            if let Call::Audio { on, .. } = call {
-                self.0.lock().unwrap().push(on);
+            if matches!(call, Call::Audio { .. } | Call::VideoStart { .. } | Call::VideoPause { .. }) {
+                self.0.lock().unwrap().push(call);
             }
         }
     }
@@ -203,15 +204,16 @@ mod tests {
             assert!(ready(self), "the link did not reach the expected state");
         }
 
-        fn packet(&mut self, packet: &[u8], pts: u64) {
+        fn packet(&mut self, generation: u32, packet: &[u8], pts: u64) {
             self.session.role.platform(
                 &mut Cx {
                     rtc: &mut self.host,
                     peer: &mut self.session.peer,
                 },
-                PlatformEvent::Audio {
-                    data: Bytes(packet.to_vec()),
-                    pts,
+                PlatformEvent::CaptureUpdate {
+                    session: "desk".into(),
+                    generation,
+                    event: Box::new(PlatformEvent::Audio { data: Bytes(packet.to_vec()), pts }),
                 },
             );
         }
@@ -244,8 +246,7 @@ mod tests {
         assert_eq!(clock.time(960, Duration::from_millis(220)).numer(), 10560);
     }
 
-    #[test]
-    fn separate_opus_stream_sends_only_while_the_browser_wants_it() {
+    fn connect(workspace: Option<&Registry>) -> (Link, Arc<CaptureCalls>, ChannelId) {
         let provider = CryptoProvider::get_default().cloned().unwrap_or_else(from_feature_flags);
         let provider = Arc::new(provider);
         let now = Instant::now();
@@ -305,7 +306,7 @@ mod tests {
         let (share, _shares) = Waker::default().channel();
         let (out, _sent) = Waker::default().channel();
         let (updates, _heard) = Waker::default().channel();
-        let role = Desk::new(DeskParams {
+        let mut role = Desk::new(DeskParams {
             session: "desk".into(),
             offer: text.clone(),
             view: None,
@@ -315,7 +316,21 @@ mod tests {
             clip_share: false,
             sound: true,
             share,
+            workspace: None,
         });
+        if let Some(registry) = workspace {
+            let lease = registry.admit("desk".into(), "browser".into(), "device".into());
+            let browser = crate::workspace::local_browser(Arc::new(|_, _| unreachable!()), Arc::new(|| WorkspaceState::READY));
+            let browser = (browser.bind)(WorkspaceState::READY.user.unwrap()).unwrap();
+            let page = file_transfer::Registry::default().admit("device", "browser", "desk", now + Duration::from_secs(30));
+            let greeting = vec![Control::Hello {
+                version: wire::PROTOCOL_VERSION,
+                caps: vec![wire::caps::UNIFIED_SESSION.into(), wire::caps::AUDIO.into()],
+            }];
+            role.workspace = Some(crate::session::data::Data::new(lease, browser, page, std::sync::mpsc::channel().0, greeting));
+            role.video = Some(VideoState { seq: None, showing: false });
+            assert!(role.accepts(&text), "unified admission accepts the negotiated audio section");
+        }
         let peer = Peer {
             session: "desk".into(),
             out: out.clone(),
@@ -325,6 +340,7 @@ mod tests {
             control: None,
             release: role.releaser(),
             started: now,
+            lost_at: None,
         };
         let session = Session {
             id: "desk".into(),
@@ -347,8 +363,10 @@ mod tests {
             audio_frames: 0,
         };
         link.until(|link| link.session.peer.machine.active());
-        assert!(capture.0.lock().unwrap().is_empty());
+        (link, capture, control)
+    }
 
+    fn opus_packet() -> Vec<u8> {
         let mut encoder = opusic_c::Encoder::new(
             opusic_c::Channels::Stereo,
             opusic_c::SampleRate::Hz48000,
@@ -360,15 +378,26 @@ mod tests {
             .collect();
         let mut packet = [0; 1275];
         let size = encoder.encode_float_to_slice(&pcm, &mut packet).unwrap();
-        let packet = &packet[..size];
+        packet[..size].to_vec()
+    }
 
+    #[test]
+    fn separate_opus_stream_sends_only_while_the_browser_wants_it() {
+        let (mut link, capture, control) = connect(None);
+        let sound_calls = || capture.0.lock().unwrap().iter().filter_map(|call| match call {
+            Call::Audio { on, .. } => Some(*on),
+            _ => None,
+        }).collect::<Vec<_>>();
+        assert!(sound_calls().is_empty());
+
+        let packet = opus_packet();
         send_message(
             &mut link.browser,
             Some(control),
             &Control::Audio { on: true },
         );
-        link.until(|_| *capture.0.lock().unwrap() == [true]);
-        link.packet(packet, 0);
+        link.until(|_| sound_calls() == [true]);
+        link.packet(1, &packet, 0);
         link.until(|link| link.audio_frames == 1);
 
         send_message(
@@ -376,13 +405,58 @@ mod tests {
             Some(control),
             &Control::Audio { on: false },
         );
-        link.until(|_| *capture.0.lock().unwrap() == [true, false]);
+        link.until(|_| sound_calls() == [true, false]);
         // An already encoded frame that was queued before the stop must be dropped.
-        link.packet(packet, 960);
+        link.packet(1, &packet, 960);
         for _ in 0..50 {
             link.tick();
         }
         assert_eq!(link.audio_frames, 1);
         assert!(audio_mid("m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\n").is_none());
+    }
+
+    #[test]
+    fn unified_sound_stops_and_resumes_with_the_picture() {
+        let (updates, _heard) = Waker::default().channel();
+        let registry = Registry::new(|_, _| unreachable!(), updates);
+        let (mut link, capture, control) = connect(Some(&registry));
+        send_message(&mut link.browser, Some(control), &Control::Hello {
+            version: wire::PROTOCOL_VERSION,
+            caps: vec![wire::caps::UNIFIED_SESSION.into()],
+        });
+        send_message(&mut link.browser, Some(control), &Control::Audio { on: true });
+        link.until(|link| link.session.role.sound.wanted);
+        assert!(capture.0.lock().unwrap().is_empty());
+
+        let packet = opus_packet();
+        send_message(&mut link.browser, Some(control), &Control::DesktopVideo { seq: 1, show: true });
+        link.until(|_| capture.0.lock().unwrap().len() == 2);
+        assert!(matches!(capture.0.lock().unwrap().as_slice(), [
+            Call::VideoStart { generation: 1, .. }, Call::Audio { on: true, .. },
+        ]));
+        link.packet(1, &packet, 0);
+        link.until(|link| link.audio_frames == 1);
+
+        send_message(&mut link.browser, Some(control), &Control::DesktopVideo { seq: 2, show: false });
+        link.until(|_| capture.0.lock().unwrap().len() == 4);
+        assert!(matches!(&capture.0.lock().unwrap()[2..], [
+            Call::Audio { on: false, .. }, Call::VideoPause { .. },
+        ]));
+        link.packet(1, &packet, 960);
+        send_message(&mut link.browser, Some(control), &Control::DesktopVideo { seq: 1, show: true });
+        for _ in 0..50 { link.tick(); }
+        assert_eq!(capture.0.lock().unwrap().len(), 4);
+        assert_eq!(link.audio_frames, 1);
+
+        send_message(&mut link.browser, Some(control), &Control::DesktopVideo { seq: 3, show: true });
+        link.until(|_| capture.0.lock().unwrap().len() == 6);
+        assert!(matches!(&capture.0.lock().unwrap()[4..], [
+            Call::VideoStart { generation: 2, .. }, Call::Audio { on: true, .. },
+        ]));
+        link.packet(1, &packet, 1920);
+        for _ in 0..50 { link.tick(); }
+        assert_eq!(link.audio_frames, 1);
+        link.packet(2, &packet, 0);
+        link.until(|link| link.audio_frames == 2);
     }
 }

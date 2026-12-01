@@ -1,0 +1,226 @@
+import { h } from '../dom.js';
+import { t } from '../i18n.js';
+
+const THRESHOLD = 6;
+const encoder = new TextEncoder();
+
+export function terminalUrl(value) {
+  if (!/^https?:\/\/[^/\\?#]/i.test(value) || /[\u0000-\u0020\u007f-\u009f]/u.test(value) || encoder.encode(value).length > 4096) return null;
+  if (value.slice(value.indexOf('://') + 3).split(/[/?#]/, 1)[0].match(/[@\\]/)) return null;
+  try {
+    const url = new URL(value);
+    if (url.hostname && !url.username && !url.password) return url;
+  } catch { /* invalid URI */ }
+  return null;
+}
+
+function links(term, y, activate) {
+  const buffer = term.buffer.active;
+  let first = y - 1;
+  // Include a wrapped logical line through the approved URL bound.
+  while (first > 0 && y - first < 64 && buffer.getLine(first)?.isWrapped) first--;
+  let text = '';
+  const positions = [];
+  for (let row = first; row < buffer.length && row < first + 64 && text.length <= 4096; row++) {
+    const line = buffer.getLine(row);
+    if (!line || (row !== first && !line.isWrapped)) break;
+    for (let col = 0; col < line.length; col++) {
+      const cell = line.getCell(col);
+      if (!cell?.getWidth()) continue;
+      const chars = cell.getChars() || ' ';
+      text += chars;
+      for (let i = 0; i < chars.length; i++) positions.push({ x: col + 1, y: row + 1 });
+    }
+  }
+  const found = [];
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
+    const value = match[0].replace(/[.,;!?)]*$/, '');
+    const url = terminalUrl(value);
+    if (!url) continue;
+    const start = positions[match.index];
+    const end = positions[match.index + value.length - 1];
+    if (start.y <= y && y <= end.y) found.push({ text: value, range: { start, end }, activate: (event) => activate(event, url, value) });
+  }
+  return found;
+}
+
+export class TerminalInteraction {
+  constructor(view, term) {
+    this.view = view;
+    this.term = term;
+    this.el = view.el;
+    this.points = new Map();
+    this.listeners = new AbortController();
+    this.mark = h('span', { class: 'terminal-scroll-mark', 'aria-hidden': 'true', hidden: true });
+    this.bottom = h('button', {
+      class: 'btn compact terminal-bottom', type: 'button', hidden: true,
+      onclick: () => { this.cancelMotion(); this.term.scrollToBottom(); },
+    }, t('terminal.latest'));
+    this.el.append(this.mark, this.bottom);
+    this.subscriptions = [
+      term.onScroll(() => this.scrollPosition()), term.onRender(() => this.scrollPosition()),
+      term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line, (...args) => this.link(...args))) }),
+    ];
+    term.options.linkHandler = {
+      activate: (event, value) => {
+        const url = terminalUrl(value);
+        if (url) this.link(event, url, value);
+      },
+    };
+    const options = { signal: this.listeners.signal, passive: false };
+    for (const [type, callback] of [
+      ['pointerdown', this.down], ['pointermove', this.move], ['pointerup', this.up],
+      ['pointercancel', this.cancel], ['lostpointercapture', this.lostCapture],
+    ]) this.el.addEventListener(type, (event) => callback.call(this, event), options);
+    document.addEventListener('pointerdown', (event) => {
+      if (!this.menu?.contains(event.target)) this.closeMenu();
+    }, { signal: this.listeners.signal });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && this.menu) {
+        this.closeMenu();
+        this.view.s.stage.focus({ preventScroll: true });
+      }
+    }, { signal: this.listeners.signal });
+  }
+
+  scrollPosition() {
+    const buffer = this.term.buffer.active;
+    const up = buffer.type === 'normal' && buffer.viewportY < buffer.baseY;
+    this.mark.hidden = this.bottom.hidden = !up;
+    if (up) this.mark.style.top = 'calc(' + (100 * buffer.viewportY / buffer.baseY) + '% * .9)';
+  }
+
+  down(event) {
+    if (event.pointerType !== 'touch' || this.menu?.contains(event.target) || this.bottom.contains(event.target)) return;
+    this.cancelMotion();
+    this.points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (this.points.size === 1) {
+      this.drag = { id: event.pointerId, start: event.clientY, y: event.clientY, time: event.timeStamp, velocity: 0, active: false };
+    } else if (this.points.size === 2) {
+      this.drag = null;
+      this.pinch = { distance: this.distance(), size: this.view.font };
+      this.noLinkUntil = Date.now() + 350;
+    }
+  }
+
+  move(event) {
+    if (!this.points.has(event.pointerId)) return;
+    this.points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (this.pinch) {
+      event.preventDefault();
+      if (this.points.size === 2 && this.pinch.distance > 0) {
+        this.view.setFont(this.pinch.size * this.distance() / this.pinch.distance);
+      }
+      return;
+    }
+    const drag = this.drag;
+    if (!drag || drag.id !== event.pointerId || (!drag.active && Math.abs(event.clientY - drag.start) < THRESHOLD)) return;
+    if (!drag.active) {
+      drag.active = true;
+      this.el.setPointerCapture(event.pointerId);
+    }
+    event.preventDefault();
+    const dy = drag.y - event.clientY;
+    const elapsed = Math.max(1, event.timeStamp - drag.time);
+    drag.velocity = .6 * drag.velocity + .4 * Math.min(2, Math.max(-2, dy / elapsed));
+    drag.y = event.clientY;
+    drag.time = event.timeStamp;
+    this.pan(dy, event);
+  }
+
+  distance() {
+    const [a, b] = this.points.values();
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  pan(dy, event) {
+    const alternate = this.term.buffer.active.type === 'alternate';
+    const height = (this.el.querySelector('.xterm-screen')?.clientHeight || this.el.clientHeight) / this.term.rows;
+    this.remainder = (this.remainder ?? 0) + dy / Math.max(1, height);
+    const lines = Math.trunc(this.remainder);
+    if (!lines) return;
+    this.remainder -= lines;
+    if (alternate) {
+      const target = this.el.querySelector('.xterm-screen');
+      target?.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true, cancelable: true, deltaY: lines, deltaMode: WheelEvent.DOM_DELTA_LINE,
+        clientX: event.clientX, clientY: event.clientY,
+      }));
+    } else {
+      this.term.scrollLines(lines);
+    }
+  }
+
+  up(event) {
+    if (!this.points.delete(event.pointerId)) return;
+    const drag = this.drag;
+    this.drag = null;
+    if (this.pinch || drag?.active) this.noLinkUntil = Date.now() + 350;
+    if (this.points.size < 2) this.pinch = null;
+    if (!drag?.active || this.term.buffer.active.type !== 'normal' || event.timeStamp - drag.time > 80) return;
+    let velocity = drag.velocity;
+    let from = performance.now();
+    let remaining = 350;
+    const step = (now) => {
+      const ms = Math.min(34, now - from);
+      from = now;
+      remaining -= ms;
+      velocity *= Math.pow(.86, ms / 16);
+      if (Math.abs(velocity) < .03 || remaining <= 0 || this.term.buffer.active.type !== 'normal') return;
+      this.pan(velocity * ms, event);
+      this.frame = requestAnimationFrame(step);
+    };
+    this.frame = requestAnimationFrame(step);
+  }
+
+  lostCapture(event) {
+    if (this.points.has(event.pointerId)) this.cancel();
+  }
+
+  cancelMotion() {
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.frame = undefined;
+    this.remainder = 0;
+  }
+
+  cancel() {
+    this.cancelMotion();
+    this.points.clear();
+    this.drag = this.pinch = null;
+    this.closeMenu();
+  }
+
+  link(event, url, value) {
+    if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
+    event.preventDefault();
+    this.closeMenu();
+    const open = this.view.canOpenUrl ? h('button', {
+      type: 'button', class: 'btn', role: 'menuitem',
+      onclick: () => { this.closeMenu(); this.view.openUrl(url); },
+    }, t('terminal.openLink')) : null;
+    const copy = h('button', {
+      type: 'button', class: 'btn', role: 'menuitem',
+      onclick: () => { this.closeMenu(); navigator.clipboard.writeText(value).catch(() => {}); },
+    }, t('terminal.copyLink'));
+    this.menu = h('div', { class: 'terminal-url-menu', role: 'menu' },
+      h('div', { class: 'terminal-url-destination' }, url.href), open, copy);
+    this.el.append(this.menu);
+    const rect = this.el.getBoundingClientRect();
+    this.menu.style.left = Math.max(0, Math.min(event.clientX - rect.left, rect.width - this.menu.offsetWidth)) + 'px';
+    this.menu.style.top = Math.max(0, Math.min(event.clientY - rect.top, rect.height - this.menu.offsetHeight)) + 'px';
+    (open ?? copy).focus({ preventScroll: true });
+  }
+
+  closeMenu() {
+    this.menu?.remove();
+    this.menu = null;
+  }
+
+  destroy() {
+    this.cancel();
+    this.listeners.abort();
+    for (const subscription of this.subscriptions) subscription.dispose();
+    this.mark.remove();
+    this.bottom.remove();
+  }
+}

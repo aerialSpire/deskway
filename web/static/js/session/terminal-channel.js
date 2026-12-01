@@ -4,10 +4,11 @@ import { TerminalMsg as Msg, TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUT
 import { Credit } from './credit.js';
 
 export class TerminalChannel {
-  constructor(channel, write, status) {
+  constructor(channel, write, status, releaseReceipt = () => false) {
     this.channel = channel;
     this.write = write;
     this.status = status;
+    this.releaseReceipt = releaseReceipt;
     this.phase = 'ready';
     this.outputCredit = new Credit(TERMINAL_OUTPUT_WINDOW);
     this.replayLeft = 0;
@@ -18,7 +19,7 @@ export class TerminalChannel {
   }
 
   get attached() { return this.phase === 'running'; }
-  get running() { return this.attached && !this.replayLeft && !this.closing; }
+  get running() { return this.attached && !this.replayLeft && !this.closing && !this.releasing; }
 
   send(m) {
     if (this.channel.readyState !== 'open') return false;
@@ -32,9 +33,16 @@ export class TerminalChannel {
     if (this.lastSize === size) return false;
     const message = this.attached ? { t: Msg.RESIZE, rows, cols }
       : { t: Msg.OPEN, rows, cols, ...(target === null ? { new: true } : { id: target, ...(take && target !== undefined ? { take: true } : {}) }) };
+    if (this.phase === 'ready') return this.start(message);
     if (!this.send(message)) return false;
     this.lastSize = size;
-    if (this.phase === 'ready') this.phase = 'opening';
+    return true;
+  }
+
+  start(message) {
+    if (this.phase !== 'ready' || !this.send(message)) return false;
+    this.lastSize = message.rows + ':' + message.cols;
+    this.phase = 'opening';
     return true;
   }
 
@@ -81,6 +89,10 @@ export class TerminalChannel {
       try { m = JSON.parse(data); } catch { /* invalid message */ }
     }
     if (validate('terminal', m)) { this.protocolError(); return; }
+    if (this.releasing && [Msg.RELEASED, Msg.EXIT, Msg.DETACHED, Msg.ERROR, Msg.CLOSED].includes(m.t)) {
+      this.finishLeaving();
+      return;
+    }
     if (m.t === Msg.OPENED && this.phase === 'opening' && (m.replay ?? 0) >= 0) {
       this.phase = 'running';
       this.id = m.id;
@@ -137,11 +149,24 @@ export class TerminalChannel {
   }
 
   leave(onClose) {
-    this.send({ t: Msg.CLOSE });
-    this.dispose();
+    const expectReceipt = this.phase === 'opening' || this.attached;
+    const sent = this.send({ t: Msg.CLOSE });
     this.onLeft = onClose;
+    this.channel.onclose = () => this.finishLeaving();
+    if (sent && expectReceipt && this.releaseReceipt()) {
+      this.releasing = true;
+      this.queuedInput.length = 0;
+      return;
+    }
+    this.finishLeaving();
+  }
+
+  finishLeaving() {
+    const callback = this.onLeft;
+    this.dispose();
+    this.onLeft = callback;
     this.channel.onclose = () => this.reportLeft();
-    this.channel.close();
+    if (this.channel.readyState !== 'closed') this.channel.close();
     this.reportLeft();
   }
 

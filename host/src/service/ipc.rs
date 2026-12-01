@@ -632,7 +632,7 @@ mod tests {
     fn every_call_and_event_round_trips() {
         let d = DisplayInfo { id: "5f3a9c0e7b12d846".into(), x: -1920, y: 0, w: 1920, h: 1080, primary: false };
         let calls = vec![
-            Call::VideoStart { session: "s1".into(), view: crate::video::Constraints { w: 1170, h: 2532, max_w: 3840, max_h: 2160, fps: 30, level: 31 }, display: Some(d.id.clone()) },
+            Call::VideoStart { session: "s1".into(), generation: 1, view: crate::video::Constraints { w: 1170, h: 2532, max_w: 3840, max_h: 2160, fps: 30, level: 31 }, display: Some(d.id.clone()) },
             Call::VideoStop { session: "s1".into() },
             Call::Audio { session: "s1".into(), on: true },
             Call::Keyframe { session: "s1".into() },
@@ -666,6 +666,8 @@ mod tests {
             Call::Snapshot { id: "q1".into(), display: Some(d.id.clone()), max: 1280 },
             Call::InputDone { session: "s1".into(), id: "q3".into() },
             Call::SyncServerRoot {},
+            Call::DeskClaim { session: "s1".into() },
+            Call::VideoPause { session: "s1".into() },
         ];
         // The compiler names any variant added later and missing here.
         let seen: std::collections::BTreeSet<usize> = calls
@@ -682,14 +684,16 @@ mod tests {
                 Call::ClipboardAnnounce { .. } => 25, Call::ClipboardProvide { .. } => 26, Call::ClipboardRead { .. } => 27,
                 Call::NetworkBehind { .. } => 28, Call::AiSession { .. } => 29, Call::Snapshot { .. } => 30,
                 Call::InputDone { .. } => 31, Call::SyncServerRoot {} => 32, Call::Audio { .. } => 33,
+                Call::DeskClaim { .. } => 34, Call::VideoPause { .. } => 35,
             })
             .collect();
-        assert_eq!(seen.len(), 34);
+        assert_eq!(seen.len(), 36);
         calls.iter().for_each(round_trip);
 
         let events = vec![
             PlatformEvent::Frame(Bytes(vec![0, 0, 0, 1, 0x67, 255])),
             PlatformEvent::Audio { data: Bytes(vec![1, 2, 3]), pts: 960 },
+            PlatformEvent::CaptureUpdate { session: "s1".into(), generation: 1, event: Box::new(PlatformEvent::Audio { data: Bytes(vec![1, 2, 3]), pts: 960 }) },
             PlatformEvent::Capturing { list: vec![d.clone()], current: d.clone() },
             PlatformEvent::CaptureAvailable(false),
             PlatformEvent::EncodedSize { w: 1170, h: 658, max_bitrate: 1_616_000 },
@@ -724,9 +728,10 @@ mod tests {
                 PlatformEvent::ClipboardRender { .. } => 14, PlatformEvent::ClipboardData { .. } => 15, PlatformEvent::ClipboardFailed { .. } => 16,
                 PlatformEvent::ClipboardAnnounced { .. } => 17, PlatformEvent::Snapshot { .. } => 18, PlatformEvent::SnapshotFailed { .. } => 19,
                 PlatformEvent::InputDone { .. } => 20, PlatformEvent::ServerRootSynced { .. } => 21, PlatformEvent::Audio { .. } => 22,
+                PlatformEvent::CaptureUpdate { .. } => 23,
             })
             .collect();
-        assert_eq!(seen.len(), 23);
+        assert_eq!(seen.len(), 24);
         events.iter().for_each(round_trip);
     }
 

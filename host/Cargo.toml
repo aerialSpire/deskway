@@ -21,6 +21,7 @@ polling = "3.11.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tungstenite = { version = "0.27", features = ["native-tls"] }
+url = "2"
 ureq = { version = "2", default-features = false, features = ["native-tls", "json"] }
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
 sha2 = "0.10"
@@ -76,6 +77,7 @@ features = [
   "Win32_Graphics_Direct3D",
   "Win32_Graphics_Direct3D11",
   "Win32_Graphics_Dwm",
+  "Win32_Graphics_DirectWrite",
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
   "Win32_Graphics_Gdi",

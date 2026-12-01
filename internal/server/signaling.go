@@ -51,7 +51,7 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 		old.cancel()
 	}
 	s.sessions.HostUp(c)
-	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapTerminals, proto.CapTerminalTakeover}})
+	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapTerminals, proto.CapTerminalTakeover, proto.CapUnifiedSession}})
 	s.touch(id)
 	log.Printf("server: host online: %.8s", id)
 	s.broadcastDevices()
@@ -119,7 +119,7 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 		ws.CloseNow()
 		return
 	}
-	caps := []string{proto.CapTerminals, proto.CapTerminalTakeover}
+	caps := []string{proto.CapTerminals, proto.CapTerminalTakeover, proto.CapUnifiedSession}
 	if s.multiRelay {
 		caps = append(caps, proto.CapMultiRelay)
 	}

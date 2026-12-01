@@ -98,6 +98,7 @@ pub enum UiEvent {
     /// Panel messages belong to one instance of the page.
     PanelIpc(u64, String),
     Terminal(u64, terminal::Event),
+    TerminalClose(u64),
     /// The screens changed: the panel stays on them.
     ScreenChanged,
     TrayOpen,
@@ -541,7 +542,7 @@ fn follow_language(app: &mut App, panel: &Panel, terminal: Option<&TerminalWindo
     }
     app.shown = i18n::current();
     panel.relabel();
-    if let Some(terminal) = terminal { terminal.relabel(app.status.as_ref()); }
+    if let Some(terminal) = terminal { terminal.relabel(); }
     open.set_text(t("tray.open"));
     quit.set_text(t("tray.quit"));
     if let Some(i) = indicator {
@@ -721,6 +722,13 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, window_id, .. }
                 if terminal.as_ref().is_some_and(|terminal| terminal.window.id() == window_id) =>
+            {
+                terminal = None;
+                #[cfg(target_os = "macos")]
+                native::terminal_closed(panel.is_open());
+            }
+            Event::UserEvent(UiEvent::TerminalClose(generation))
+                if terminal.as_ref().is_some_and(|window| window.generation == generation) =>
             {
                 terminal = None;
                 #[cfg(target_os = "macos")]

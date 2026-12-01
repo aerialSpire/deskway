@@ -18,6 +18,9 @@ allows. Otherwise they go through a TURN relay you run, which only forwards encr
 When connecting or reconnecting, the browser keeps paths the computer reports while its answer is
 being verified, so it can try them as soon as that answer is applied.
 
+
+Select **Desktop**, **Terminal**, or **Files** from the same session toolbar when the computer and server support unified sessions. Desktop capture pauses while you use another view. In Terminal, use one finger to scroll, pinch to change text size, or select an output link to copy it or open it on the computer.
+
 ## Features
 
 ### Remote control

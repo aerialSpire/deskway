@@ -51,7 +51,7 @@ export class Video {
   get statsMode() { return !this.captureState && this.el.videoWidth > 0 ? picture() : null; }
 
   beginIme() {
-    const box = this.s.stage.getBoundingClientRect();
+    const box = (this.s.desktopStage ?? this.s.stage).getBoundingClientRect();
     const image = this.rect();
     const { width, height } = box;
     this.imeView = {
@@ -65,7 +65,7 @@ export class Video {
   placeIme(view, stripTop) {
     const { width, height } = this.imeView;
     const area = pictureArea(view, stripTop, height);
-    const stage = this.s.stage;
+    const stage = (this.s.desktopStage ?? this.s.stage);
     this.imeActive = true;
     stage.style.setProperty('--ime-left', `${area.x}px`);
     stage.style.setProperty('--ime-top', `${area.y}px`);
@@ -82,7 +82,7 @@ export class Video {
     this.imeView = null;
     if (!this.imeActive) return;
     this.imeActive = false;
-    this.s.stage.classList.remove('ime-stage');
+    (this.s.desktopStage ?? this.s.stage).classList.remove('ime-stage');
     this.zoom = saved.zoom;
     this.fitted = saved.fitted;
     this.refit();
@@ -91,7 +91,7 @@ export class Video {
 
   // The stage clips the picture. During input the drawing frame keeps its previous size
   // and moves so the last visible row of the picture just meets the keyboard bar.
-  frame(box = this.s.stage.getBoundingClientRect()) {
+  frame(box = (this.s.desktopStage ?? this.s.stage).getBoundingClientRect()) {
     if (!this.imeActive) return box;
     const { width, height, bottom } = this.imeView;
     return { left: box.left + (box.width - width) / 2, top: box.bottom - bottom, width, height };
@@ -110,7 +110,7 @@ export class Video {
 
   // Zooms to `scale` around (cx, cy) on the page, moved by (panX, panY), never past an edge.
   setZoom(scale, cx, cy, panX, panY) {
-    const stage = this.s.stage.getBoundingClientRect();
+    const stage = (this.s.desktopStage ?? this.s.stage).getBoundingClientRect();
     const box = this.frame(stage);
     const px = cx - box.left;
     const py = cy - box.top;
@@ -133,7 +133,7 @@ export class Video {
     this.s.pointer.draw();
   }
 
-  paint(stage = this.s.stage.getBoundingClientRect(), frame = this.frame(stage)) {
+  paint(stage = (this.s.desktopStage ?? this.s.stage).getBoundingClientRect(), frame = this.frame(stage)) {
     const { s, x, y } = this.zoom;
     const dx = frame.left - stage.left + x;
     const dy = frame.top - stage.top + y;
@@ -152,7 +152,9 @@ export class Video {
   // resolution): what was in the middle of the stage stays in the middle, as far as the edges
   // allow. Unzoomed, the picture simply sits centred.
   refit() {
-    const box = this.frame();
+    const surface = (this.s.desktopStage ?? this.s.stage).getBoundingClientRect();
+    if (!surface.width || !surface.height) return;
+    const box = this.frame(surface);
     const { s, x, y } = this.zoom;
     const was = this.fitted;
     if (was && s > 1) {
@@ -185,7 +187,7 @@ export class Video {
         if (!this.imeActive) this.refit();
         this.sendView();
       });
-      this.resizes.observe(this.s.stage);
+      this.resizes.observe((this.s.desktopStage ?? this.s.stage));
       this.unwatchPixelRatio = watchPixelRatio(window, () => this.sendView());
     }
     this.sendView();

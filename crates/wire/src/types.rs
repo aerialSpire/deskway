@@ -164,6 +164,18 @@ wire_struct! {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct TerminalPresentation {
+    #[serde(flatten)]
+    pub status: TerminalStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_output: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bell: Option<bool>,
+}
+
 wire_struct! {
     pub struct VouchEntry {
         "cred" cred: String,

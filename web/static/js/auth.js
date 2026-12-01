@@ -6,7 +6,7 @@
 import { store, standalone } from './env.js';
 import { t } from './i18n.js';
 import { api } from './net.js';
-import { b64, b64url, unb64, hexOf, sha256, hmac, renameChallenge, aiChallenge, vouchChallenge, pairMessage, pairedMessage, connectChallenge, resumeMac, answerMessage } from './auth-messages.js';
+import { b64, b64url, unb64, hexOf, sha256, hmac, renameChallenge, aiChallenge, vouchChallenge, pairMessage, pairedMessage, connectChallenge, unifiedProof, resumeMac, answerMessage } from './auth-messages.js';
 
 const enc = new TextEncoder();
 
@@ -122,14 +122,18 @@ export const pinHostKey = (id, hk) => store.set(hostKeyName(id), hk);
 // The auth for a session offer, over the computer's single-use `nonce`: a resume token if the
 // computer gave one, else the device key. A browser with no key sends an unsigned offer
 // so the computer can tell it that device approval is needed.
-export async function connectAuth({ hostId, session, nonce, sdp, force, resume }) {
+export async function connectAuth({ hostId, session, nonce, sdp, force, resume, mode }) {
   const sdpHash = hexOf(await sha256(sdp));
+  const proof = (transcript) => {
+    const text = transcript(hostId, session, nonce, force, sdpHash);
+    return mode === 'unified' ? unifiedProof(text) : text;
+  };
   if (resume) {
-    const mac = await hmac(resume.k, resumeMac(hostId, session, nonce, force, sdpHash));
+    const mac = await hmac(resume.k, proof(resumeMac));
     return { k: 'rs', nonce, id: resume.id, mac: b64(mac) };
   }
   if (!(await hasDeviceKey())) return undefined;
-  const p = await signWith(() => connectChallenge(hostId, session, nonce, force, sdpHash));
+  const p = await signWith(() => proof(connectChallenge));
   return { k: 'dk', nonce, cred: p.by, sig: p.sig };
 }
 

@@ -20,6 +20,23 @@ Every change follows these rules:
 - There is a single protocol definition (`proto/`), with a version and capabilities. Tests check
   every side against it.
 
+
+## Deskway Shell and unified browser views
+
+The registry owns each PTY, the replay buffer, the current attachment and any local pane
+binding. Every local pane has its own bounded link and renderer. The Windows panel uses
+the authenticated `TerminalPane` pipe, and macOS invokes the same driver in process.
+The registry wakes a pane on release, or on expiry of a remote controller's transport-loss
+reservation. The host UI persists split geometry and shell IDs with the registry incarnation,
+and stores font and shortcut preferences in the interactive user's configuration. The WebView
+holds output scrollback while its renderer is alive.
+
+A unified peer composes the desktop and workspace handlers under one desk seat. The session
+retains the desk lease when capture is paused. Capture updates carry the session and generation
+through the platform and Windows agent, so the desk role can discard stale updates. Shell
+presentation is produced by the PTY output scanner and published to the local pane and
+authenticated control channel. Signaling and server state use the legacy terminal projection.
+
 ## Processes
 
 | Platform | Processes |
@@ -110,7 +127,7 @@ session/
   file_transfer.rs admitted page's transfer record and resumable channel, with the same worker limit as browsing
   credit.rs        byte credit shared by terminal and file transfers
   terminal.rs      one PTY attachment's protocol, credit and resize over a transport port
-  terminal/        registry.rs: PTYs, desk and local holders, attachment IDs and idle timeouts;
+  terminal/        registry.rs: PTYs, desk and local holders, attachment IDs, pane bindings and transport-loss grace;
                    replay.rs: bounded recent output; local.rs: the bounded local stream runner
   ai.rs            the AI role, an AI client's deskway: control and ai channels (MCP in
                    frames, wire::mcp), no media. Decides when the AI seat is idle

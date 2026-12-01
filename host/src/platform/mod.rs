@@ -18,7 +18,7 @@ use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods};
 use crate::display::DisplayInfo;
 
 mod features;
-pub use features::{BrowserSession, DeskParams, DesktopFeatures, Features, OpenPty, WorkspaceState};
+pub use features::{BrowserSession, DeskParams, DeskWorkspace, DesktopFeatures, Features, OpenPty, WorkspaceState};
 pub(crate) mod pty;
 pub use pty::Pty;
 
@@ -157,6 +157,8 @@ platform! {
     /// The session ended: capture stops, held input is released, a transfer half done is
     /// removed and the computer may sleep again.
     fn video_stop() => VideoStop, keep video_stop;
+    /// Suspends capture while this controller retains the desk.
+    fn video_pause() => VideoPause, keep video_pause;
     fn audio(on: bool) => Audio, keep audio;
     /// The viewer lost something and needs a keyframe.
     fn keyframe() => Keyframe;
@@ -211,10 +213,10 @@ platform! {
     }
 
     free {
-    /// Session `session` takes the computer. Video starts on `display` (primary if unavailable
-    /// or omitted) at the viewer's `view` constraints. The computer stays awake and input starts
-    /// from its own key state. A session that held it before loses it.
-    fn video_start(session: String, view: Constraints, display: Option<String>) => VideoStart, keep video_start;
+    fn desk_claim(session: String) => DeskClaim, keep desk_claim;
+    /// Starts capture for the current desk holder on `display` (primary if unavailable or
+    /// omitted) at the viewer's `view` constraints.
+    fn video_start(session: String, generation: u32, view: Constraints, display: Option<String>) => VideoStart, keep video_start;
     /// One round of display previews, for the device list.
     fn thumbnails(on: bool) => Thumbnails, keep thumbnails;
     /// The AI client's session beside the person's (`None`: none): its input is carried out.
@@ -331,6 +333,7 @@ pub struct TransferNote {
 pub enum PlatformEvent {
     /// One encoded H.264 access unit (Annex B).
     Frame(Bytes),
+    CaptureUpdate { session: String, generation: u32, event: Box<PlatformEvent> },
     /// The display being captured, among all attached.
     Capturing { list: Vec<DisplayInfo>, current: DisplayInfo },
     /// A new encoder runs: its size, and the most that size can use (bits per second).
@@ -463,7 +466,7 @@ mod tests {
         let mine: BTreeSet<(String, BTreeSet<String>)> = [
             serde_json::to_value(Call::Audio { session: "s1".into(), on: true }).unwrap(),
             serde_json::to_value(PlatformEvent::Audio { data: Bytes(vec![1, 2, 3]), pts: 960 }).unwrap(),
-            serde_json::to_value(Call::VideoStart { session: "s1".into(), view: Constraints::default(), display: Some("A".into()) }).unwrap(),
+            serde_json::to_value(Call::VideoStart { session: "s1".into(), generation: 1, view: Constraints::default(), display: Some("A".into()) }).unwrap(),
             serde_json::to_value(Call::ViewConstraints { session: "s1".into(), w: 1, h: 1, max_w: 1, max_h: 1, fps: 1, level: 1 }).unwrap(),
             serde_json::to_value(Call::ClipboardShare { session: "s1".into(), on: true }).unwrap(),
             serde_json::to_value(Call::ClipboardAnnounce { session: "s1".into(), gen: 1, formats: vec![f.clone()] }).unwrap(),
@@ -498,7 +501,7 @@ mod tests {
         let log = Log::default();
         log.key("s1", "KeyA".into(), true);
         log.file_data("s1", Bytes(vec![0, 1, 255]));
-        log.video_start("s1".into(), Constraints::default(), None);
+        log.video_start("s1".into(), 1, Constraints::default(), None);
         log.thumbnails(true);
         let calls = std::mem::take(&mut *log.0.lock().unwrap());
         assert_eq!(calls[0], Call::Key { session: "s1".into(), code: "KeyA".into(), down: true });
@@ -527,7 +530,7 @@ mod tests {
     #[test]
     fn only_state_setting_calls_have_a_slot() {
         // Separate slots: a newer session's start and an older one's stop both replay, in order.
-        assert_eq!(Call::VideoStart { session: "s".into(), view: Default::default(), display: None }.slot(), Some("video_start"));
+        assert_eq!(Call::VideoStart { session: "s".into(), generation: 1, view: Default::default(), display: None }.slot(), Some("video_start"));
         assert_eq!(Call::VideoStop { session: "s".into() }.slot(), Some("video_stop"));
         assert_eq!(Call::AutoLock { on: true }.slot(), Some("auto_lock"));
         assert_eq!(Call::Key { session: "s".into(), code: "KeyA".into(), down: true }.slot(), None);

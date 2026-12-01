@@ -40,7 +40,7 @@ export class Pointer {
   // Mouse on the stage; fingers and pens go to touch.
   bind(onPress) {
     const s = this.s;
-    const stage = s.stage;
+    const stage = (s.desktopStage ?? s.stage);
     stage.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') onPress();
       if (s.blocked) return;
@@ -107,7 +107,7 @@ export class Pointer {
     this.remote.active = true;
     this.img.src = url;
     // With a mouse, the local pointer takes the remote shape and moves with no delay at all.
-    this.s.stage.style.cursor = `url(${url}) ${m.hx} ${m.hy}, default`;
+    (this.s.desktopStage ?? this.s.stage).style.cursor = `url(${url}) ${m.hx} ${m.hy}, default`;
     this.draw();
   }
 
@@ -131,7 +131,7 @@ export class Pointer {
     const shape = this.remote.shape || DEFAULT_CURSOR;
     if (img.src !== shape.url) img.src = shape.url;
     const r = this.s.video.rect();
-    const box = this.s.stage.getBoundingClientRect();
+    const box = (this.s.desktopStage ?? this.s.stage).getBoundingClientRect();
     const vw = this.s.video.el.videoWidth || r.w;
     // Remote pixels per screen pixel, kept within reason so the pointer stays easy to see.
     const k = Math.min(1.25, Math.max(0.7, r.w / vw));
@@ -217,7 +217,7 @@ export class Pointer {
 
   // Must run inside a click, which browsers require.
   async toggleLock() {
-    const stage = this.s.stage;
+    const stage = (this.s.desktopStage ?? this.s.stage);
     if (this.locked) { document.exitPointerLock(); return; }
     try {
       // Raw motion, without this computer's acceleration, where the browser has it.
@@ -228,7 +228,7 @@ export class Pointer {
   }
 
   syncLock() {
-    const locked = document.pointerLockElement === this.s.stage;
+    const locked = document.pointerLockElement === (this.s.desktopStage ?? this.s.stage);
     if (locked === this.locked) return;
     this.locked = locked;
     this.rel = { x: 0, y: 0 };

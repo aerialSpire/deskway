@@ -21,6 +21,8 @@ const mac = (key, s) => crypto.createHmac('sha256', key).update(s).digest('base6
 const BUILDERS = {
   'deskway-connect-v3': (i) => auth.connectChallenge(i.host, i.session, i.nonce, i.force, sha(i.sdp)),
   'deskway-resume-v3': (i) => auth.resumeMac(i.host, i.session, i.nonce, i.force, sha(i.sdp)),
+  'deskway-connect-v4': (i) => auth.unifiedProof(auth.connectChallenge(i.host, i.session, i.nonce, i.force, sha(i.sdp))),
+  'deskway-resume-v4': (i) => auth.unifiedProof(auth.resumeMac(i.host, i.session, i.nonce, i.force, sha(i.sdp))),
   'deskway-answer-v1': (i) => auth.answerMessage(i.host, i.session, sha(i.offer), sha(i.answer)),
   'deskway-endorse-v1': (i) => auth.endorseChallenge({ cred: i.cred, alg: i.alg, key: i.key, name: i.name }, i.ts),
   'deskway-remove-v1': (i) => auth.removeChallenge(i.cred, i.ts),

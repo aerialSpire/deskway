@@ -54,6 +54,7 @@ const (
 	CapVitals           = "vitals"
 	CapTerminals        = "terminals"
 	CapTerminalTakeover = "terminal-takeover"
+	CapUnifiedSession   = "unified-session"
 )
 
 // MaxAuth bounds the opaque end-to-end authentication blob carried with offers, answers and
@@ -227,6 +228,7 @@ type Msg struct {
 	Candidate  json.RawMessage `json:"candidate,omitempty"`
 	ICE        *[]ICEServer    `json:"ice,omitempty"`  // present (even empty) replaces the configuration; absent keeps it
 	View       *View           `json:"view,omitempty"` // offer
+	Mode       string          `json:"mode,omitempty"` // offer: unified desktop and workspace
 	Devices    []Device        `json:"devices,omitempty"`
 	Approvals  []Approval      `json:"approvals,omitempty"`
 	Reason     string          `json:"reason,omitempty"`     // why a bye

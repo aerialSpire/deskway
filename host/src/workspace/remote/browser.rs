@@ -34,6 +34,7 @@ pub(super) enum Operation {
     OpenUpload { path: Vec<u16>, size: u64 },
     OpenDownload { path: Vec<u16> },
     OpenPty { rows: u16, cols: u16 },
+    OpenTerminalUrl { url: String },
     ListenPty { resource: u64 },
     PtyConsumed { resource: u64 },
     OpenLease,
@@ -145,13 +146,17 @@ impl Link {
 
     fn browser_user(self: Arc<Self>, allowed: Arc<AtomicBool>) -> Option<BrowserUser> {
         let id = self.browser_request::<Result<u64, Error>>(Operation::OpenLease, None).ok()?.ok()?;
-        let lease = Arc::new(ResourceLink { link: self.clone(), id });
+        let lease = Arc::new(ResourceLink { link: self.clone(), id, launch_directory: None });
         let (browse, resolve, upload, download) = (self.clone(), self.clone(), self.clone(), self.clone());
+        let open_url = self.clone();
         Some(BrowserUser {
+            open_url: Arc::new(move |url, seated| {
+                seated() && open_url.browser_request::<bool>(Operation::OpenTerminalUrl { url }, Some(PUBLISH_REPLY_TIMEOUT)).unwrap_or(false)
+            }),
             open: Arc::new(move |rows, cols| {
-                let id = self.browser_request::<Result<u64, PtyError>>(Operation::OpenPty { rows, cols }, None)
+                let (id, launch_directory) = self.browser_request::<Result<(u64, Option<Vec<u16>>), PtyError>>(Operation::OpenPty { rows, cols }, None)
                     .map_err(|_| io::ErrorKind::BrokenPipe)??;
-                Ok(Box::new(ResourceLink { link: self.clone(), id }))
+                Ok(Box::new(ResourceLink { link: self.clone(), id, launch_directory: launch_directory.as_deref().map(path) }))
             }),
             browse: Arc::new(move |request, seated| {
                 if seated() {
@@ -168,11 +173,11 @@ impl Link {
                 }),
                 upload: Arc::new(move |path, size, seated| {
                     let id = upload.files(Operation::OpenUpload { path: wide(path), size }, seated)?;
-                    Ok(Box::new(ResourceLink { link: upload.clone(), id }))
+                    Ok(Box::new(ResourceLink { link: upload.clone(), id, launch_directory: None }))
                 }),
                 download: Arc::new(move |path, seated| {
                     let (id, size) = download.files(Operation::OpenDownload { path: wide(path) }, seated)?;
-                    Ok(Box::new(Source { resource: ResourceLink { link: download.clone(), id }, size }))
+                    Ok(Box::new(Source { resource: ResourceLink { link: download.clone(), id, launch_directory: None }, size }))
                 }),
             },
             send_guard: Some(Arc::new(move || allowed.load(Ordering::Acquire))),
@@ -197,6 +202,7 @@ impl Link {
 struct ResourceLink {
     link: Arc<Link>,
     id: u64,
+    launch_directory: Option<PathBuf>,
 }
 
 impl ResourceLink {
@@ -276,6 +282,7 @@ impl Write for ResourceLink {
 }
 
 impl Pty for ResourceLink {
+    fn launch_directory(&self) -> Option<&Path> { self.launch_directory.as_deref() }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         self.link.terminals.lock().unwrap().insert(self.id, events);
         self.link.browser_request::<Result<(), PtyError>>(Operation::ListenPty { resource: self.id }, None)
@@ -424,8 +431,12 @@ impl Worker {
         match op {
             Operation::OpenLease => value(if allowed() { self.insert(Resource::Lease) } else { Err(Error::Cancelled) }),
             Operation::OpenPty { rows, cols } => value(if allowed() {
-                (browser.open)(rows, cols).map_err(PtyError::from).and_then(|pty| self.insert(Resource::Pty(pty)).map_err(|_| PtyError::Io))
+                (browser.open)(rows, cols).map_err(PtyError::from).and_then(|pty| {
+                    let directory = pty.launch_directory().map(wide);
+                    self.insert(Resource::Pty(pty)).map(|id| (id, directory)).map_err(|_| PtyError::Io)
+                })
             } else { Err(PtyError::Denied) }),
+            Operation::OpenTerminalUrl { url } => value((browser.open_url)(url, &allowed)),
             Operation::Browse { request } => {
                 let (name, reply) = (browser.browse)(request, &allowed);
                 value((wide(&name), reply))

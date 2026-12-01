@@ -265,7 +265,7 @@ Deskway 會顯示授權錯誤。核准頁面會顯示回呼的主機名稱和連
 
 已核准的瀏覽器可以在 Linux、macOS 和 Windows 上開啟「終端」或「檔案」。它們和畫面工作階段採用相同的存取與接管規則。帶簽章的 SDP 選擇工作階段類型。這些操作需要控制權限，僅查看模式的主機不提供。在 Linux 和 macOS 上，工作環境歸執行 Deskway Host 的帳號所有。Windows 則使用控制檯使用者的一般工作程序。shell 以一般權限在使用者的主目錄或設定資料夾中啟動，不受 AI 管理員權限開關影響。在 macOS 上，終端機和檔案不需要螢幕錄製或輔助使用。shell 使用 Host 應用的隱私權限，可能與使用者直接開啟的終端機應用所用權限不同。
 
-Deskway 的 shell 及其程式可以在最初連線離開後繼續執行。已核准的瀏覽器和電腦本機的終端機視窗各可連線一個 shell，並收到記憶體中儲存的最新 256 KiB 輸出。終端機被接管時，只有原先使用該終端機的連線會被撤銷。shell 退出、目前使用者明確關閉或終端機閒置 24 小時後，shell 就會結束。Host 停止、Windows 使用者登出或切換使用者時，所有 shell 都會結束。Windows 或 macOS 鎖定時，拒絕新的資料工作階段，結束已連線的資料工作階段，保留的 shell 則繼續執行。鎖定還會斷開電腦本機的終端機視窗與 shell 的連線。本機終端機同樣受工作環境的存取限制，並可在訊號不可用或電腦等待核准時開啟。
+Deskway 的 shell 及其程式可以在最初連線離開後繼續執行。已核准的瀏覽器可連線一個 shell，電腦本機的 Deskway Shell 可在多個窗格中各自連線一個 shell，並收到記憶體中儲存的最新 256 KiB 輸出。終端機被接管時，只有原先使用該終端機的連線會被撤銷。shell 退出或目前使用者明確關閉後，shell 就會結束。Host 停止、Windows 使用者登出或切換使用者時，所有 shell 都會結束。Windows 或 macOS 鎖定時，拒絕新的資料工作階段，結束已連線的資料工作階段，保留的 shell 則繼續執行。鎖定還會斷開電腦本機的終端機視窗與 shell 的連線。本機終端機同樣受工作環境的存取限制，並可在訊號不可用或電腦等待核准時開啟。
 
 Windows 進入安全桌面，或快速切換使用者使 Mac 應用所在的工作階段離開活動控制檯時，也適用上述規則。主機會獨立於畫面擷取讀取這些狀態。它在將終端機輸出幀放入佇列前逐幀檢查權限，包括重播的輸出。目錄掃描過程中若檢測到權限撤銷，也會停止掃描。Windows 工作程序在向網路服務傳送 PTY 輸出前會回報目前的存取拒絕狀態，並在讓新的 PowerShell 繼續執行 程序前檢查存取權限。鎖定時已經開始的同步 ConPTY 寫入仍可能送出鎖定前輸入的位元組。Windows 使用者登出或切換時會清除原工作環境。退出 macOS 會停止 Deskway Host。
 
@@ -290,6 +290,7 @@ Windows 在同一目錄中呼叫 `MoveFileExW` 發布，僅在核准替換時設
 ```
 
 - `sig` 是對 `SHA-256("deskway-connect-v3\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}")` 的 ECDSA P-256 簽章。接管正在執行的工作階段時 `force` 為 `1`，其他情況為 `0`，因此伺服器無法把普通提議改成接管。
+- 當提議指定 `mode: "unified"` 時，`sig` 是對 `SHA-256("deskway-connect-v4\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}\nunified")` 的 ECDSA P-256 簽章。最後一行將所選模式繫結至證明。簽章文字採用 UTF-8 編碼，以 LF 分隔各行，結尾無換行。
 - 主機會檢查隨機值是否由它為本工作階段發出、尚未使用且未過期，並使用受信任裝置的金鑰驗證簽章。
 
 恢復連線權杖不需要裝置金鑰：
@@ -299,6 +300,7 @@ Windows 在同一目錄中呼叫 `MoveFileExW` 發布，僅在核准替換時設
 ```
 
 - `mac = HMAC-SHA256(token key, "deskway-resume-v3\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}")`。
+- 當提議指定 `mode: "unified"` 時，`mac = HMAC-SHA256(token key, "deskway-resume-v4\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}\nunified")`。同樣採用 UTF-8 編碼，以 LF 分隔各行，結尾無換行。
 - 每次工作階段透過身分驗證後，主機會在控制通道的 hello 之後發出新的權杖：`{"t":"resume","id":"...","k":"<base64 32 bytes>"}`。
 - 權杖只存在於主機和頁面的記憶體中。從最後一次裝置金鑰驗證起，權杖 8 小時後過期，續發的權杖沿用原期限。主機重新啟動或移除裝置時權杖失效。工作階段以 `taken`（已被接管）或 `ended`（在遠端電腦上選擇「中斷連線」）結束時，會撤銷該控制端的權杖，使瀏覽器不會自行重連。
 

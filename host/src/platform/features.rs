@@ -30,6 +30,13 @@ pub struct DeskParams {
     /// Where the browser's request to switch it goes: the host saves it and answers with
     /// `SessionEvent::ClipShare`.
     pub share: Wake<bool>,
+    pub workspace: Option<DeskWorkspace>,
+}
+
+pub struct DeskWorkspace {
+    pub lease: session::terminal::registry::Lease,
+    pub browser: crate::workspace::BrowserUser,
+    pub page: Arc<std::sync::Mutex<session::file_transfer::Page>>,
 }
 
 #[derive(Clone, Copy)]
@@ -99,9 +106,14 @@ impl Features {
         caps
     }
 
+    pub fn unified(self) -> bool {
+        self.desktop.is_some() && self.terminal && self.browse && self.file_transfers && !self.view_only
+    }
+
     pub fn signaling_caps(self, sound: bool) -> Vec<String> {
         let mut caps = self.desk_caps(sound);
         caps.extend(self.data_caps());
+        if self.unified() { caps.push(wire::caps::UNIFIED_SESSION.into()); }
         caps.push(wire::caps::RELAY_RTT.into());
         caps.push(wire::caps::MULTI_RELAY.into());
         caps
@@ -112,7 +124,7 @@ impl Features {
         if self.terminal && !self.view_only {
             caps.push(wire::caps::TERMINAL.into());
             caps.push(wire::caps::TERMINAL_KEEP.into());
-            caps.push(wire::caps::TERMINALS.into());
+            caps.extend([wire::caps::TERMINALS, wire::caps::TERMINAL_RELEASE, wire::caps::TERMINAL_STATUS].map(str::to_owned));
             if cfg!(any(windows, target_os = "macos")) && self.desktop.is_some() {
                 caps.push(wire::caps::TERMINAL_TAKEOVER.into());
             }

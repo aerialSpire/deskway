@@ -488,6 +488,33 @@ fn offers_resume_with_the_golden_format() {
 }
 
 #[test]
+fn unified_offers_require_v4_proofs() {
+    use wire::contract::{input as s, mac_b64, vector, vectors};
+
+    let (mut t, b) = paired("unified-offers");
+    let v = Verified { controller: b.cred.clone(), name: "test".into(), role: Role::Browser, since: Instant::now(), page: String::new() };
+    let wire::control::Control::Resume { id, k } = t.issue_resume(&v) else { panic!("expected a resume token") };
+    let key = STANDARD.decode(k).unwrap();
+    let all = vectors();
+    for (format, resume) in [("deskway-connect-v4", false), ("deskway-resume-v4", true)] {
+        let v = vector(&all, format);
+        let (session, nonce, sdp) = (s(v, "session"), s(v, "nonce"), s(v, "sdp"));
+        let force = v["inputs"]["force"].as_bool().unwrap();
+        let transcript = v["string"].as_str().unwrap();
+        let auth = if resume {
+            json!({ "k": "rs", "id": id, "nonce": nonce, "mac": mac_b64(&key, transcript) })
+        } else {
+            let sig: p256::ecdsa::Signature = b.key.sign(&sha256(transcript.as_bytes()));
+            json!({ "k": "dk", "cred": b.cred, "nonce": nonce, "sig": URL_SAFE_NO_PAD.encode(sig.to_bytes()) })
+        };
+        let accepted = t.verify_unified_offer(session, nonce, sdp, force, &auth).unwrap();
+        assert_eq!(accepted.controller, b.cred, "{format}");
+        assert!(t.verify_offer(session, nonce, sdp, force, &auth).is_err(), "{format} requires unified mode");
+        assert!(t.verify_unified_offer(session, nonce, sdp, !force, &auth).is_err(), "{format} covers force");
+    }
+}
+
+#[test]
 fn ai_clients_come_in_only_through_a_browser_and_sign_for_nobody() {
     let d = dir("ai-roles");
     let mut t = Trust::open(d, "H1", "https://node.example").unwrap();

@@ -122,12 +122,12 @@ shows the device count and opens the page for searching, adding and removing dev
 bottom of the home view, **Advanced** offers to run the local service when available and off.
 An active or failed service shows its status and actions at the top of the content.
 
-The host panel puts **Terminal** last among its activity rows. The terminal window uses a
-native title bar and a surface with a strip of tabs in terminal ID order. The attached tab
-has an accent fill and text and contains its close icon. Other tabs are flat and show the
-device in warning colour while in use by a browser. The strip ends with a plus button. The
-inset terminal area uses the screen colour and shows a notice after takeover or shell exit.
-Taking over or closing a terminal asks for confirmation.
+The host panel puts **Terminal** last among its activity rows. Deskway Shell uses a custom
+title bar on Windows and native traffic lights on macOS. A tab contains one shell or a split
+layout. The focused pane is outlined, and terminal numbers in use elsewhere use the warning
+color. The overflow menu shows each tab and its focused pane's directory. A pane taken by
+another device offers **Take over** in that pane. Settings lets the user choose a monospace
+font, adjust text size, and record the six supported shortcuts.
 
 The globe on every browser top bar opens the language menu. Its accessible name includes the
 current language, and the menu lists each language in its own name. The host's windows use
