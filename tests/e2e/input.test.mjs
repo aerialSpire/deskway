@@ -2,7 +2,7 @@
 // let go under Command on a Mac, characters with modifiers (kc), the computer's key labels on
 // the on-screen keyboard, pointer reports in move order, and Pointer Lock.
 import { sleep, keyboardOf, click, centre } from './harness.mjs';
-import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 export const area = {
   name: 'input',
@@ -14,8 +14,11 @@ export const area = {
     await a.v(`s.record()`);
     const recorded = () => a.v(`JSON.stringify(s.recorded().map((e) => e.t === 'k' ? e.c + (e.d ? '+' : '-') : e.t === 'sync' ? 'sync:' + Object.keys(e.mods).filter((k) => e.mods[k]).join('+') : e.t))`);
     const fresh = () => a.v(`(s.releaseAll(), s.clearRecorded(), s.focus())`);
-    // The computer says what it can do, as its hello does.
-    await a.v(`s.fromHost({ t: 'hello', version: ${PROTOCOL_VERSION}, caps: ['input', 'relmouse', 'layout', 'chars', 'unified-session'] })`);
+    // Preserve the host's workspace capabilities while substituting the input capabilities.
+    const existingCaps = await a.v(`s.info().caps`);
+    const caps = [...new Set([...existingCaps, CAPS.INPUT, CAPS.RELMOUSE, CAPS.LAYOUT, CAPS.CHARS])];
+    const announce = (features) => a.v(`s.fromHost({ t: 'hello', version: ${PROTOCOL_VERSION}, caps: ${JSON.stringify(features)} })`);
+    await announce(caps);
 
     // ---- sync ----
     await fresh();
@@ -149,7 +152,7 @@ export const area = {
       h.check('leaving Pointer Lock (Esc) ends the mode and hides the drawn pointer', await a.v(`!s.info().locked && s.el.lockBtn.getAttribute('aria-pressed') === 'false' && s.el.cursor.hidden`));
     }
     await a.v(`s.hideToolbar()`);
-    await a.v(`s.fromHost({ t: 'hello', version: ${PROTOCOL_VERSION}, caps: ['input', 'unified-session'] })`);
+    await announce(caps.filter((capability) => capability !== CAPS.RELMOUSE));
     h.check('a computer without relative moves offers no Pointer Lock', await a.v(`s.el.lockBtn.hidden`));
     await a.v(`(s.releaseAll(), s.stopRecording())`);
   },
