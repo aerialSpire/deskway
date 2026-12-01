@@ -112,6 +112,7 @@ export const area = {
     const displays = [...(computer.displays ?? [])].sort((x, y) => x.x - y.x || x.y - y.y);
     const multi = displays.length > 1;
     const preview = detailPreview(displays);
+    const detail = `d.view() === 'detail' && d.deviceId() === ${lit(computer.id)} && !!document.querySelector('[data-page="detail"]')`;
     await a.eval(`document.querySelector('.card-open').click()`);
     await a.until(preview.ready, 'the detail preview for the reported displays');
     const terminalShown = await a.eval(`[...document.querySelectorAll('[data-page="detail"] button')].some((b) => b.getClientRects().length > 0 && b.textContent === ${q('terminal.label')})`);
@@ -213,13 +214,18 @@ export const area = {
 
     // A new session to the same computer uses the resume token, without the device key.
     await a.until(`s.info().resumable`, 'resume token from the host');
-    await a.v(`s.leave()`);
-    await a.until(`!s && d.view() === 'detail' && d.devices().some((d) => d.id === ${lit(computer.id)} && !d.controller)`, 'back at the detail page with the computer free');
+    await a.eval(`history.back()`);
+    await a.until(`!s && ${detail} && d.devices().some((d) => d.id === ${lit(computer.id)} && !d.controller)`, 'back at the computer page with the computer free');
+    h.check('browser Back ends the session and returns to its computer page', true);
     if (multi) {
       h.check('the detail map marks the remembered tile', await a.eval(`
         document.querySelectorAll('.display-tile.chosen').length === 1 &&
         document.querySelector('.display-tile.chosen img')?.dataset.screenThumb === ${lit(`${computer.id}|${selected.id}`)}`));
     }
+    await a.eval(`history.back()`);
+    await a.until(`d.view() === 'list' && !!document.querySelector('.card-open')`, 'back at the computer list');
+    h.check('browser Back from the computer page returns to the list', true);
+    await a.eval(`document.querySelector('.card-open').click()`);
     await a.v(`d.open(${lit(computer.id)})`);
     await a.until(`s && s.info().connection === 'connected' && s.info().input === 'open' && s.info().auth === 'rs'`, 'reconnected');
     h.check('connecting again uses the resume token', true);

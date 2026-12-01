@@ -1,21 +1,17 @@
 // My devices: every device on the account, in two groups: the ones used to control (this phone,
 // a laptop) and the computers being controlled, each group one card. A device's actions are
-// under its ⋯, whatever the language or the width; a computer's AI settings sit in its card.
-// Then the account's security setting and this device's own settings.
+// under its ⋯. Each computer row opens its page. The account's security follows both groups.
 import { $app, h, svg, ICONS, loading, emptyState } from '../dom.js';
-import { store } from '../env.js';
 import { t, agoText, currentLang } from '../i18n.js';
 import { api, signedOut } from '../net.js';
-import { signWith, setPolicy, setAi, storedPasskey, keyPersisted, renameDevice } from '../auth.js';
+import { signWith, setPolicy, storedPasskey, keyPersisted, renameDevice } from '../auth.js';
 import { removeChallenge } from '../auth-messages.js';
-import { state } from '../state.js';
+import { state, navigate } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../dialogs.js';
-import { statusOf, topbar, heading, updateNote, settingRow, aiSupported } from './common.js';
-import { openAiClient } from './ai-client.js';
+import { statusOf, pageHead, updateNote, settingRow, deviceLink } from './common.js';
+import { addAiClientRow } from './ai-client.js';
 import { dropdown, moreButton } from './menu.js';
-import { PICTURES, picture, setPicture } from '../picture.js';
 import { accountMenu } from './account.js';
-import { computerMenu } from './computer.js';
 import { aiDeviceTag } from '../mcp-approval.js';
 
 const controllerIcon = (name) => svg(/iPhone|iPad|Android/.test(name || '') ? ICONS.phone : ICONS.laptop);
@@ -30,7 +26,7 @@ export async function renderDevices() {
   const showing = !!$app.querySelector('.page[data-page="devices"]');
   const page = (...body) => {
     const y = scrollY;
-    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'devices' }, topbar(accountMenu()), updateNote(), heading(t('devices.title'), { back: true }), ...body));
+    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'devices' }, pageHead(accountMenu(), t('devices.title'), { back: true }), updateNote(), ...body));
     if (showing) scrollTo(0, y);
   };
   if (!showing) { shown = ''; page(loading(t('common.loading'))); }
@@ -44,14 +40,14 @@ export async function renderDevices() {
     rows = await res.json();
     if (pol.ok) policy = await pol.json();
   } catch (e) {
-    if (mine !== seq || signedOut(e)) return;
+    if (mine !== seq || state.view !== 'devices' || signedOut(e)) return;
     shown = '';
     page(h('p', { class: 'hint' }, t('devices.loadFailed')));
     return;
   }
   // A newer call is under way, or the person has left the page.
   if (mine !== seq || state.view !== 'devices') return;
-  const now = JSON.stringify([rows, policy, state.devices.map((d) => [d.id, d.name, statusOf(d).text, d.ai]), store.get('deskway.autofull'), store.get('deskway.windows'), picture(), currentLang(), kept, state.me.display, state.updateReady]);
+  const now = JSON.stringify([rows, policy, state.devices.map((d) => [d.id, d.name, statusOf(d), d.ai?.state]), currentLang(), kept, state.me.display, state.updateReady]);
   if (now === shown && $app.querySelector('.page[data-page="devices"]')) return;
   shown = now;
   // A device: its name alone on the first line (… when long), then its tags and its state, which
@@ -81,19 +77,11 @@ export async function renderDevices() {
       r.current ? t('devices.inUse') : t('devices.lastUsed', { when: agoText(r.last_seen) || t('devices.longAgo') }),
       menu.el);
   });
-  // The way to connect an AI client, last in the card of the devices that control.
-  const addAi = h('button', { class: 'device-add', type: 'button', onclick: openAiClient },
-    h('div', { class: 'device-icon' }, svg(ICONS.plus)),
-    h('div', { class: 'device-text' }, h('div', { class: 'device-name link' }, t('devices.addAI')), h('div', { class: 'device-sub' }, t('devices.addAISub'))),
-    h('span', { class: 'device-go', 'aria-hidden': 'true' }, '›'));
   const computers = state.devices.map((d) => {
     const s = statusOf(d);
-    return h('div', { class: 'device-item' },
-      row(svg(ICONS.screen), d.name, [],
-        h('span', { class: 'device-state' }, h('span', { class: `dot ${s.dot}`, 'aria-hidden': 'true' }),
-          d.ai && d.ai.state === 'stopped' ? `${s.text} · ${t('devices.aiStopped')}` : s.text),
-        computerMenu(d).el),
-      aiSettings(d));
+    const tag = d.ai?.state === 'on' ? h('span', { class: 'tag accent' }, t('devices.aiTag')) : null;
+    const status = h('span', { class: 'device-state' }, h('span', { class: `dot ${s.dot}`, 'aria-hidden': 'true' }), s.text);
+    return deviceLink(ICONS.screen, d.name, [tag, status], () => navigate('detail', d.id));
   });
 
   const toggle = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(policy.keys), 'aria-label': t('devices.checks') }, h('span'));
@@ -117,34 +105,9 @@ export async function renderDevices() {
     }
   });
 
-  // A setting of this device only, kept in this browser: on while `deskway.<key>` is '1' (or,
-  // for one on by default, anything but '0').
-  const localSetting = (key, defaultOn) => {
-    const isOn = () => (defaultOn ? store.get(`deskway.${key}`) !== '0' : store.get(`deskway.${key}`) === '1');
-    const text = (on) => t(`devices.${key}${on ? 'On' : 'Off'}`);
-    const sub = h('span', {}, text(isOn()));
-    const toggle = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(isOn()), 'aria-label': t(`devices.${key}`),
-      onclick: () => {
-        const on = !isOn();
-        store.set(`deskway.${key}`, on ? '1' : '0');
-        toggle.setAttribute('aria-checked', String(on));
-        sub.textContent = text(on);
-        shown = '';
-      } }, h('span'));
-    return settingRow(t(`devices.${key}`), sub, toggle);
-  };
-
-  // How the remote screen comes: sharper (the default) or smoother.
-  const chosen = picture();
-  const pictureMenu = dropdown('picture', h('button', { class: 'btn compact', 'aria-label': `${t('devices.picture')}: ${t(`picture.${chosen}`)}` },
-    t(`picture.${chosen}`), svg(ICONS.chevron)), (item) => PICTURES.map((p) => item(t(`picture.${p}`), () => {
-    setPicture(p);
-    renderDevices({ quiet: true });
-  }, { checked: p === chosen }))).el;
-
   page(
     h('h2', { class: 'section-title' }, t('devices.controllers'), h('span', {}, t('devices.controllersSub'))),
-    h('div', { class: 'device-list grouped' }, controllers, addAi),
+    h('div', { class: 'device-list grouped' }, controllers, addAiClientRow('devices.addAISub')),
     h('p', { class: 'hint add-hint' }, t('devices.addController', { host: location.host })),
     h('section', {},
       h('h2', { class: 'section-title' }, t('devices.computers'), h('span', {}, t('devices.computersSub'))),
@@ -152,45 +115,8 @@ export async function renderDevices() {
       h('p', { class: 'hint add-hint' }, t('devices.addComputer'))),
     h('h2', { class: 'section-title' }, t('devices.security')),
     settingRow(t('devices.checks'), policy.keys ? t('devices.checksOn') : t('devices.checksOff'), toggle),
-    h('h2', { class: 'section-title' }, t('devices.thisDevice')),
     // The browser refused to keep this site's storage: its device key may be deleted.
-    kept === false && storedPasskey() ? h('p', { class: 'hint key-hint' }, t('devices.keyNotKept')) : null,
-    settingRow(t('devices.picture'), t(`picture.${chosen}Sub`), pictureMenu),
-    localSetting('autofull', true),
-    localSetting('windows', false));
-}
-
-// Whether AI clients may control this computer, and with administrator rights: off until a
-// browser of the account turns it on, one signed switch for both (docs/architecture.md, "The
-// AI switch"). Stopped at the computer shows as off: turning it on again signs a newer switch,
-// which opens it. Administrator rights are offered only while AI is allowed, and go with it.
-// Each is a setting's row in the computer's card: what it allows, said under it.
-function aiSettings(d) {
-  if (!aiSupported(d)) return h('div', { class: 'device-settings' }, h('p', { class: 'device-note' }, t('devices.aiOld')));
-  const on = !!d.ai && d.ai.state === 'on';
-  const admin = on && !!d.ai.admin;
-  const set = async (ai, withAdmin) => {
-    try {
-      await setAi(d.id, ai, withAdmin, (d.ai && d.ai.ts) || 0);
-    } catch (e) {
-      if (!signedOut(e)) gotIt(t('devices.notChanged'), t('devices.onlyAdded'));
-    }
-  };
-  // A switch that asks first before it turns on.
-  const toggle = (label, sub, checked, data, ask, turn) => {
-    const button = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(checked), 'aria-label': `${label}: ${d.name}`, ...data }, h('span'));
-    button.addEventListener('click', () => {
-      if (checked) { turn(false); return; }
-      dialog(ask.title, ask.text, [{ label: t('common.cancel') }, { label: t('devices.allow'), primary: true, run: () => turn(true) }]);
-    });
-    return settingRow(label, sub, button);
-  };
-  const ai = toggle(t('devices.allowAI'), t('devices.allowAISub'), on, { 'data-ai': d.id }, { title: t('devices.aiOnTitle', { name: d.name }), text: t('devices.aiOnText') }, (yes) => set(yes, false));
-  const rights = on ? toggle(t('devices.allowAdmin'), t('devices.allowAdminSub'), admin, { 'data-ai-admin': d.id }, { title: t('devices.adminOnTitle', { name: d.name }), text: t('devices.adminOnText') }, (yes) => set(true, yes)) : null;
-  // The computer did not take the latest switch: no device it trusts signed it. It takes it by
-  // itself once one does, so the person is told what to do there instead of trying again here.
-  const refused = d.ai && d.ai.refused ? h('p', { class: 'device-note', 'data-ai-refused': d.id }, t('devices.aiRefused', { name: d.name })) : null;
-  return h('div', { class: 'device-settings' }, ai, rights, refused);
+    kept === false && storedPasskey() ? h('p', { class: 'hint key-hint' }, t('devices.keyNotKept')) : null);
 }
 
 function confirmRemove(r, name) {

@@ -7,7 +7,7 @@ import { socket, signedOut } from '../net.js';
 import { ensurePasskey, deviceLabel, vouchFor, pairProof, pinHostKey, setPolicy } from '../auth.js';
 import { keyCode, normalizeCode } from '../auth-messages.js';
 import { Signal } from '../proto.js';
-import { state, setView } from '../state.js';
+import { state, navigate } from '../state.js';
 import { dialog, gotIt, closeDialogs } from '../dialogs.js';
 import { codeBox, noDesktop, showNoDesktop } from './common.js';
 
@@ -131,7 +131,7 @@ export function offerQrPair(open) {
       try {
         await pairDevice(d, code);
         if (off.checked) await setPolicy(false);
-        dialog(t('approve.addedTitle'), t('qr.addedText', { name: d.name }), [{ label: t('detail.takeOver'), primary: true, run: () => { setView('detail', d.id); open(d); } }, { label: t('common.ok') }]);
+        dialog(t('approve.addedTitle'), t('qr.addedText', { name: d.name }), [{ label: t('detail.takeOver'), primary: true, run: () => { navigate('detail', d.id); open(d); } }, { label: t('common.ok') }]);
       } catch (e) {
         if (signedOut(e)) return;
         // A failure without a known code (a raw error) gets the general message.

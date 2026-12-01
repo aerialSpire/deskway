@@ -6,7 +6,7 @@ import { dropdown } from './menu.js';
 import { gotIt, scanOpenDialog } from '../dialogs.js';
 import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
 import { CAPS, MIN_VERSION, PROTOCOL_VERSION } from '../proto.js';
-import { state, setView, render } from '../state.js';
+import { state, backTo, render } from '../state.js';
 import { latency } from './vitals.js';
 
 const computerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION
@@ -69,24 +69,52 @@ export const topbar = (end, { redraw = render } = {}) => h('header', { class: 't
     languagePicker(redraw),
     end));
 
-// The page's title, at the same place on every page. `back`: a page under My computers starts its
-// title with the way back, a mark in the title's own type; only the mark goes back (to My computers,
-// or to the page `back` names), the title stays text. `beside`: what follows the title (a count); `end`: what sits at the row's far end
-// (a computer's ⋯); `sub`: a line under the title, starting where the title starts.
-export const heading = (title, { back = false, beside = null, end = null, sub = null } = {}) =>
+// The mark goes back in history, or to the given page (the list by default).
+// `beside` follows the title and `end` sits at the far end of its row.
+export const heading = (title, { back = false, beside = null, end = null } = {}) =>
   h('div', { class: 'heading' },
     h('div', { class: 'heading-row' },
       h('h1', {},
-        back ? h('button', { class: 'title-back', 'aria-label': t(back === true ? 'nav.backToList' : 'nav.back'), onclick: () => setView(back === true ? 'list' : back) }, svg(ICONS.titleBack)) : null,
+        back ? h('button', { class: 'title-back', type: 'button', 'aria-label': t('nav.back'), onclick: () => backTo(...(back === true ? ['list'] : back)) }, svg(ICONS.titleBack)) : null,
         h('span', { class: 'title-text' }, title)),
       beside,
-      end ? h('div', { class: 'heading-end' }, end) : null),
-    sub);
+      end ? h('div', { class: 'heading-end' }, end) : null));
 
-export function redrawSinglePage(name, title, redraw, drawBody, fallbackFocus) {
+let headMark;
+let observedHead;
+let headStuck;
+let headSize;
+
+// The signed-in page head sticks as one unit. A status line under the title scrolls with the body.
+export function pageHead(menu, title, { redraw = render, sub = null, ...options } = {}) {
+  const mark = h('div', { 'aria-hidden': 'true' });
+  const compact = headMark?.isConnected && headMark.getBoundingClientRect().top < 0;
+  const head = h('div', { class: compact ? 'page-head stuck' : 'page-head' }, topbar(menu, { redraw }),
+    title == null ? null : heading(title, options));
+  headStuck ??= new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      entry.target.nextElementSibling?.classList.toggle('stuck', !entry.isIntersecting && entry.boundingClientRect.top < 0);
+    }
+  });
+  headSize ??= new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      target.parentElement?.style.setProperty('--page-head-height', `${target.offsetHeight}px`);
+    }
+  });
+  if (headMark) headStuck.unobserve(headMark);
+  if (observedHead) headSize.unobserve(observedHead);
+  headStuck.observe(mark);
+  headSize.observe(head, { box: 'border-box' });
+  headMark = mark;
+  observedHead = head;
+  return [mark, head, sub];
+}
+
+export function redrawSinglePage(name, title, redraw, drawBody, { fallbackFocus, sticky = false } = {}) {
   const active = document.activeElement;
   const body = drawBody();
-  const page = h('div', { class: 'page single', 'data-page': name }, topbar(null, { redraw }), heading(t(title)), body);
+  const header = sticky ? pageHead(null, t(title), { redraw }) : [topbar(null, { redraw }), heading(t(title))];
+  const page = h('div', { class: 'page single', 'data-page': name }, header, body);
   $app.replaceChildren(page);
   if (body.contains(active)) active.focus();
   else if (fallbackFocus) fallbackFocus.focus();
@@ -117,6 +145,15 @@ export const staleNote = (key) => h('div', { class: 'notice', role: 'status' }, 
 export const settingRow = (label, sub, control) => h('div', { class: 'setting-row' },
   h('div', {}, h('div', {}, label), h('div', { class: 'device-sub' }, sub)),
   control);
+
+// A device-style row that opens another page.
+export const deviceLink = (icon, name, sub, onclick, { link = false, className = '' } = {}) =>
+  h('button', { class: `device-add ${className}`, type: 'button', onclick },
+    h('span', { class: 'device-icon' }, svg(icon)),
+    h('span', { class: 'device-text' },
+      h('span', { class: `device-name${link ? ' link' : ''}` }, h('span', { class: 'name', title: name }, name)),
+      h('span', { class: 'device-sub' }, sub)),
+    h('span', { class: 'device-go', 'aria-hidden': 'true' }, '›'));
 
 // Six digits, as "123 456"; `label` is what a screen reader says instead.
 export const codeBox = (code, label) => h('div', { class: 'code', 'aria-label': label }, `${code.slice(0, 3)} ${code.slice(3)}`);

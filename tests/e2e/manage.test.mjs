@@ -11,7 +11,7 @@ const pick = (text) => `[...document.querySelectorAll('.page .menu:not([hidden])
 // The title row of a computer's page: where the way back, the name, the ⋯ and the status are.
 const TITLE_ROW = `(() => {
   const r = (s) => document.querySelector(s)?.getBoundingClientRect();
-  const back = r('.heading .title-back'), name = r('.heading h1'), more = r('.heading .more'), status = r('.heading > .computer-status > .status');
+  const back = r('.heading .title-back'), name = r('.heading h1'), more = r('.heading .more'), status = r('.page-head + .computer-status > .status');
   const page = document.querySelector('.page');
   return {
     back: back && [back.left, back.top, back.bottom], name: [name.left, name.top, name.bottom],
@@ -69,6 +69,10 @@ export const area = {
     await clickAt(cardAt);
     await b.until(`d.view() === 'detail'`, 'a short click opens the computer', 3000);
     h.check('a short click anywhere on the card still opens the computer', true);
+    await b.eval(`history.back()`);
+    await b.until(`d.view() === 'list' && !!document.querySelector('.card-open')`, 'browser Back returns to the computer list');
+    h.check('browser Back from a computer returns to the list', true);
+    await clickAt(await centre(b, '.card .thumb'));
 
     // Its page: the way back, the name and the ⋯ on one row; the status under the name.
     await b.until(`!!document.querySelector('.heading .more')`, "the computer's page");
@@ -129,7 +133,8 @@ export const area = {
 
     // Only the mark goes back.
     await clickAt(await centre(b, '.heading .title-back'));
-    h.check('its page: the mark before the name goes back to My computers', await b.v(`d.view() === 'list'`));
+    await b.until(`d.view() === 'list'`, 'title Back returns to the computer list');
+    h.check('its page: the mark before the name goes back to the list', true);
     await b.eval(`document.querySelector('.card-open').click()`);
     await b.until(`!!document.querySelector('.heading .more')`, "the computer's page again");
     await b.eval(`document.querySelector('.heading .more').click()`);

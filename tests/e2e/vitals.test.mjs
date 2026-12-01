@@ -24,14 +24,14 @@ export const area = {
       await a.until(`!!document.querySelector('.card .lat')`, 'the computer reports its measured round trip');
     }
     const rightAligned = (where) => a.eval(`(() => {
-      const status = document.querySelector(${JSON.stringify(where)} + ' .computer-status .status');
-      const version = status.querySelector('.ver');
+      const status = document.querySelector(${lit(where)});
+      const version = status?.querySelector('.ver');
       return version && Math.abs(version.getBoundingClientRect().right - status.getBoundingClientRect().right) < 1;
     })()`);
     await a.eval(`document.fonts.ready.then(() => true)`);
     for (const width of [1280, 900, 390]) {
       await a.shot(`vitals-list-${width}`, width, 900);
-      h.check(`list at ${width}px: version uses the right edge of the status line`, await rightAligned('.card'));
+      h.check(`list at ${width}px: version uses the right edge of the status line`, await rightAligned('.card .computer-status .status'));
       h.check(`list at ${width}px: metrics use one row across the card`, await a.eval(`
         new Set([...document.querySelectorAll('.card .gauge')].map((gauge) => gauge.offsetTop)).size === 1`));
       h.check(`list at ${width}px: metric labels and values fit`, await a.eval(`
@@ -49,9 +49,10 @@ export const area = {
     await a.v(redraw);
     for (const [width, rows] of [[1280, 1], [750, 5], [390, 5]]) {
       await a.shot(`vitals-detail-${width}`, width, 1050);
-      h.check(`detail at ${width}px: version uses the right edge of the status line`, await rightAligned('.heading'));
-      h.check(`detail at ${width}px: five gauges use ${rows} row(s), following available workspace actions and preceding AI activity`, await a.eval(`(() => {
+      h.check(`detail at ${width}px: version uses the right edge of the status line below the page head`, await rightAligned('.page-head + .computer-status .status'));
+      h.check(`detail at ${width}px: five gauges use ${rows} row(s), then AI control and AI activity follow`, await a.eval(`(() => {
         const card = document.querySelector('.vitals-card');
+        const ai = card.nextElementSibling;
         const gauges = [...card.querySelectorAll('.gauge')];
         const rows = new Set(gauges.map((gauge) => gauge.offsetTop)).size;
         const bars = gauges.map((gauge) => gauge.querySelector('.g-track').getBoundingClientRect().top);
@@ -59,7 +60,7 @@ export const area = {
           && (rows !== 1 || bars.every((y) => y === bars[0]))
           && !!document.querySelector('.computer-actions') === ${actions}
           && (!${actions} || card.previousElementSibling?.matches('.computer-actions'))
-          && card.nextElementSibling?.matches('.audit');
+          && ai?.matches('.ai-control') && ai.nextElementSibling?.matches('.audit');
       })()`));
     }
 

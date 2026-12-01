@@ -1,14 +1,15 @@
 // A computer's page: its name with the way back and its ⋯, its status, and its picture (or its
-// displays, where they sit), followed by the available actions, vitals and AI activity.
+// displays, where they sit), followed by the available actions, vitals, AI control and activity.
 import { $app, h, loading } from '../dom.js';
 import { agoText, currentLang, t } from '../i18n.js';
 import { state, device, setView } from '../state.js';
-import { statusLine, staleNote, thumbFor, topbar, heading, updateNote, hereTag, noDesktop } from './common.js';
+import { statusLine, staleNote, thumbFor, pageHead, updateNote, hereTag, noDesktop } from './common.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { press } from './takeover.js';
 import { workspaceActions } from './offer-message.js';
 import { auditSection } from './audit.js';
+import { aiControl } from './ai-control.js';
 import { chosenDisplay, rememberDisplay, orderedDisplays } from '../session/displays.js';
 import { CAPS } from '../proto.js';
 import { keptTerminalNotice } from '../terminal-ui.js';
@@ -22,7 +23,7 @@ export function renderDetail() {
   clearTimeout(keptAge);
   const d = device();
   if (!d && !state.devicesLoaded) {
-    $app.replaceChildren(h('div', { class: 'page' }, topbar(accountMenu()), heading('', { back: true }), loading(t('common.loading'))));
+    $app.replaceChildren(h('div', { class: 'page', 'data-page': 'detail' }, pageHead(accountMenu(), '', { back: true }), loading(t('common.loading'))));
     return;
   }
   if (!d) { setView('list'); return; }
@@ -34,9 +35,8 @@ export function renderDetail() {
   const keptText = kept ? h('span', { class: 'text' }, kept) : null;
   const open = (view) => () => press(device() || d, false, view);
   const above = [
-    topbar(accountMenu()),
+    ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d).el, sub: statusLine(d) }),
     updateNote(),
-    heading(d.name, { back: true, beside: hereTag(d), end: computerMenu(d).el, sub: statusLine(d) }),
     state.socketDown ? staleNote('detail.stale') : null,
   ].filter(Boolean);
   const below = [
@@ -52,6 +52,7 @@ export function renderDetail() {
           : null)
       : null,
     vitalsBars(d, { detail: true }),
+    aiControl(d),
     auditSection(d),
   ].filter(Boolean);
   let page = preview.parentElement;

@@ -4,7 +4,7 @@ import { t, agoText, dateText } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { state, setView } from '../state.js';
 import { dialog, formDialog, gotIt, shownError } from '../dialogs.js';
-import { topbar, heading, updateNote } from './common.js';
+import { pageHead, updateNote } from './common.js';
 import { dropdown, menuSeparator, moreButton } from './menu.js';
 import { accountMenu } from './account.js';
 
@@ -15,7 +15,7 @@ export async function renderMembers() {
   if (!state.me?.admin) { setView('list'); return; }
   const mine = ++seq;
   const page = (...body) => $app.replaceChildren(h('div', { class: 'page', 'data-page': 'members' },
-    topbar(accountMenu()), updateNote(), heading(t('members.title'), { back: true }), ...body));
+    pageHead(accountMenu(), t('members.title'), { back: true }), updateNote(), ...body));
   if (!$app.querySelector('.page[data-page="members"]')) page(loading(t('common.loading')));
   let list;
   try {
@@ -23,7 +23,7 @@ export async function renderMembers() {
     if (!res.ok) throw new Error(String(res.status));
     list = await res.json();
   } catch (e) {
-    if (mine !== seq || signedOut(e)) return;
+    if (mine !== seq || state.view !== 'members' || signedOut(e)) return;
     page(h('p', { class: 'hint' }, t('members.loadFailed')));
     return;
   }

@@ -86,26 +86,29 @@ export const area = {
     };
     await b.v(`d.show('list')`);
     await menu(b, t('devices.title'));
-    await b.until(`document.querySelectorAll('.device-row').length === 3`, 'device list: two controllers, one computer');
+    await b.until(`document.querySelectorAll('.device-list.grouped').length === 2`, 'device list: two groups');
     await b.shot('devices-wide', 1440, 900);
     await b.shot('devices-portrait', 390, 844);
     await b.metrics(1440, 900);
     h.check('my devices lists the controllers and the computers each in their own card, this browser tagged This device', await b.eval(`(() => {
       const [controllers, computers] = [...document.querySelectorAll('.device-list.grouped')];
-      return controllers.querySelectorAll('.device-row').length === 2 && computers.querySelectorAll('.device-row').length === 1 && [...controllers.querySelectorAll('.tag')].some((t) => t.textContent === ${q('devices.tagThis')});
+      return controllers.querySelectorAll('.device-row').length === 2 && computers.querySelectorAll('button.device-add').length === 1 && [...controllers.querySelectorAll('.tag')].some((t) => t.textContent === ${q('devices.tagThis')});
     })()`));
     // The browser was asked to keep the device key when it was made; the page says so exactly
     // when it did not.
     const kept = await b.eval(`navigator.storage.persisted()`);
     h.check(`my devices: the key-may-be-deleted note shows only when storage is not kept (kept: ${kept})`, await b.eval(`!!document.querySelector('.key-hint')`) === (kept === false));
-    // This device's picture: a menu of two, sharper by default; the choice is kept here.
+    // Preferences: a menu of two, sharper by default; the choice is kept here.
+    await menu(b, t('prefs.title'));
     const pictureRow = `[...document.querySelectorAll('.setting-row')].find((r) => r.firstElementChild.firstElementChild.textContent === ${q('devices.picture')})`;
-    h.check('my devices: Picture is Sharper by default, with what it means', await b.eval(`(() => { const r = ${pictureRow}; return !!r && r.querySelector('.btn').textContent === ${q('picture.sharp')} && r.textContent.includes(${q('picture.sharpSub')}); })()`));
+    h.check('preferences: Picture is Sharper by default, with what it means', await b.eval(`(() => { const r = ${pictureRow}; return !!r && r.querySelector('.btn').textContent === ${q('picture.sharp')} && r.textContent.includes(${q('picture.sharpSub')}); })()`));
     await b.eval(`${pictureRow}.querySelector('.btn').click()`);
     await b.eval(`[...document.querySelectorAll('.setting-row .menu-item')].find((x) => x.textContent === ${q('picture.smooth')}).click()`);
     await b.until(`(${pictureRow})?.querySelector('.btn').textContent === ${q('picture.smooth')} && localStorage.getItem('deskway.picture') === 'smooth'`, 'smoother chosen');
-    h.check('my devices: Smoother is chosen from the menu and kept in this browser', true);
+    h.check('preferences: Smoother is chosen from the menu and kept in this browser', true);
     await b.eval(`localStorage.removeItem('deskway.picture')`);
+    await b.eval(`document.querySelector('.title-back').click()`);
+    await b.until(`document.querySelectorAll('.device-row').length === 2`, 'back to My devices');
     // Renaming another device, under its ⋯ with its name filled in: the list shows the new name
     // at once, and the computer, which checks the signature, shows it too.
     const otherMenu = `[...document.querySelector('.device-list.grouped').querySelectorAll('.device-row')].find((r) => !r.textContent.includes(${q('devices.tagThis')})).querySelector('.device-actions .more')`;
@@ -122,12 +125,12 @@ export const area = {
     h.check('the computer knows the account it belongs to, for its panel', hostPanel.statuses.at(-1)?.account?.user === user, JSON.stringify(hostPanel.statuses.at(-1)?.account));
     const removeOther = async () => {
       await b.v(`d.show('devices')`);
-      await b.until(`document.querySelectorAll('.device-row').length === 3`, 'device list');
+      await b.until(`document.querySelectorAll('.device-row').length === 2`, 'device list');
       await b.eval(`[...document.querySelector('.device-list.grouped').querySelectorAll('.device-row')].find((r) => !r.textContent.includes(${q('devices.tagThis')})).querySelector('.device-actions .more').click()`);
       await b.clickText('.device-actions .menu-item', t('common.remove'), { exact: true });
       await b.until(`document.querySelector('.dialog h2')?.textContent.includes(${JSON.stringify(fixed('devices.removeTitle'))})`, 'remove asks first');
       await b.clickText('.dialog button', t('common.remove'), { exact: true });
-      await b.until(`document.querySelectorAll('.device-row').length === 2`, 'row removed');
+      await b.until(`document.querySelectorAll('.device-row').length === 1`, 'row removed');
       await b.v(`d.show('list')`);
     };
     await removeOther();
@@ -283,7 +286,7 @@ export const area = {
     await c.v(`s.leave()`);
 
     // Device checks can be turned off (account password only), and on again, from settings.
-    // Its switch, by its name: a computer's AI switches are settings' rows too.
+    // Find the switch by its label.
     const checks = `[...document.querySelectorAll('.setting-row')].find((r) => r.firstElementChild.firstElementChild.textContent === ${q('devices.checks')})?.querySelector('.switch')`;
     await b.v(`d.show('devices')`);
     await b.until(`!!(${checks})`, 'device check switch');
