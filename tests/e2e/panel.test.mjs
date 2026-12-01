@@ -21,7 +21,8 @@ const device = (i, extra = {}) => ({ id: `d${i}`, name: `Device ${i} · Chrome`,
 const devices = (n) => Array.from({ length: n }, (_, i) => device(i + 1));
 const base = (extra = {}) => ({
   enrolled: true, service: true, service_running: true, service_checked: true, name: 'Office PC', auto_lock: false,
-  online: true, controller: null, autostart: true, prevent_sleep: true, asks: [], pair_qr: null, max_devices: 50,
+  online: true, remote_access: true, controller: null, autostart: true, prevent_sleep: true, asks: [], pair_qr: null,
+  max_devices: 50, version: '0.9.3',
   devices: [device(1), device(2, { controlling: true, name: 'Windows PC · Chrome' }), device(3), device(4)], ...extra,
 });
 const QR = '<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><rect x="1" y="1" width="3" height="3"/></svg>';
@@ -71,8 +72,8 @@ export const area = {
         await p.shot(`panel-${lang}-local-${name}`, 380, 700);
       };
       await hubPanel('off', { available: false });
-      h.check(`panel ${lang}: a build without the server shows the disabled switch and reason`,
-        await p.eval(`$('local-switch').disabled && $('local-setting-note').textContent === ${lit(localText('unavailable'))}`));
+      h.check(`panel ${lang}: a build without the server has no Advanced entry`,
+        await p.eval(`$('advanced').hidden && $('local-status').hidden`));
       await localShot('unavailable');
       await render(base({ enrolled: false, local: local('off', { own: false, has_data: false }) }));
       await p.eval(`$('local-signed-out').click()`);
@@ -107,7 +108,10 @@ export const area = {
       }
       await hubPanel('running');
       h.check(`panel ${lang}: running locks both settings and hides sign-out`, await localLine('running') &&
-        await p.eval(`['autostart', 'prevent-sleep'].every(id => $(id).disabled && $(id).getAttribute('aria-checked') === 'true') && $('leave').hidden`));
+        await p.eval(`['autostart', 'prevent-sleep'].every(id => $(id).disabled && $(id).getAttribute('aria-checked') === 'true') &&
+          $('autostart-note').textContent === ${lit(localText('autostart_note'))} &&
+          $('prevent-sleep-note').textContent === ${lit(localText('sleep_note'))} &&
+          $('leave').hidden && $('advanced').hidden`));
       await localShot('running');
       await p.eval(`$('local-open').click(); $('local-stop').click()`);
       h.check(`panel ${lang}: View opens an admin link and the stop dialog requests live counts`,
@@ -115,9 +119,9 @@ export const area = {
       const usageCopy = {
         en: ['2 computers and 1 browser are using it. They will go offline.', '2 computers are using it and will go offline.',
           '1 browser is using it and will go offline.', 'No other computers or browsers are using it right now.'],
-        'zh-Hans': ['有 2 台电脑和 1 个浏览器正在用它，停止后都会离线。', '有 2 台电脑正在用它，停止后会离线。',
+        'zh-Hans': ['2 台电脑和 1 个浏览器正在使用，停止后将离线。', '有 2 台电脑正在用它，停止后会离线。',
           '有 1 个浏览器正在用它，停止后会离线。', '现在没有其他电脑或浏览器在用它。'],
-        'zh-Hant': ['有 2 台電腦和 1 個瀏覽器正在用它，停止後都會離線。', '有 2 台電腦正在用它，停止後會離線。',
+        'zh-Hant': ['2 台電腦和 1 個瀏覽器正在使用，停止後將會離線。', '有 2 台電腦正在用它，停止後會離線。',
           '有 1 個瀏覽器正在用它，停止後會離線。', '現在沒有其他電腦或瀏覽器在用它。'],
       }[lang];
       for (const [i, [computers, browsers]] of [[2, 1], [2, 0], [0, 1], [0, 0]].entries()) {
@@ -143,12 +147,12 @@ export const area = {
       await localShot('stopping');
       await hubPanel('off', {}, { id: 2, action: 'stop' });
       h.check(`panel ${lang}: stopped stays signed in and unlocks preferences`, await p.eval(`
-        $('local-overlay').hidden && $('local-status').hidden &&
+        $('local-overlay').hidden && $('local-status').hidden && !$('advanced').hidden &&
         !$('autostart').disabled && !$('prevent-sleep').disabled && $('status').textContent === ${lit(localText('stopped'))}`));
       await localShot('stopped');
       await hubPanel('running');
-      await p.eval(`$('local-switch').click(); $('local-stop-delete').click(); $('local-cancel').click(); $('local-switch').click()`);
-      h.check(`panel ${lang}: turning the switch off opens the same stop dialog and resets the checkbox`,
+      await p.eval(`$('local-stop').click(); $('local-stop-delete').click(); $('local-cancel').click(); $('local-stop').click()`);
+      h.check(`panel ${lang}: reopening Stop resets the checkbox`,
         (await sent()).at(-1)?.action === 'usage' && await p.eval(`
         $('local-title').textContent === ${lit(localText('stop_title'))} && !$('local-stop-delete').checked`));
       await hubPanel('running', {}, { id: 3, action: 'usage', computers: 3, browsers: 2 });
@@ -173,22 +177,32 @@ export const area = {
         $('local-overlay').hidden && !$('login').hidden && !$('local-alternative').hidden`));
       await localShot('deleted');
       await hubPanel('off');
-      await p.eval(`$('local-switch').click(); $('local-confirm').click()`);
+      await p.eval(`$('local-start').click(); $('local-confirm').click()`);
       await hubPanel('starting', { enabled: false });
       await p.until(`$('local-dialog').getAttribute('aria-busy') === 'true'`, `${lang}: start spinner`);
-      h.check(`panel ${lang}: starting shows its row and the dialog spinner`, await localLine('starting'));
+      h.check(`panel ${lang}: starting shows its row and the dialog spinner`, await localLine('starting') && await p.eval(`$('advanced').hidden`));
       await localShot('starting');
       await hubPanel('failed', { port: 443 }, { id: 6, action: 'start' });
-      h.check(`panel ${lang}: an occupied port closes the dialog and offers Retry`, await localLine('port_taken', { port: 443 }) &&
-        await p.eval(`$('local-overlay').hidden && $('local-status').classList.contains('bad')`));
+      h.check(`panel ${lang}: an occupied port closes the dialog and offers Retry and Stop`, await localLine('port_taken', { port: 443 }) &&
+        await p.eval(`$('local-overlay').hidden && $('local-status').classList.contains('bad') && $('advanced').hidden &&
+          !$('local-open').hidden && !$('local-stop').hidden`));
       await localShot('port-error');
       await hubPanel('failed');
       h.check(`panel ${lang}: repeated exits have their own error`, await localLine('exited'));
       await localShot('exits');
       await p.eval(`$('local-open').click()`);
       h.check(`panel ${lang}: Retry goes to the Host`, (await sent()).at(-1)?.action === 'retry');
-      await render(base({ local: local('off', { own: false, has_data: false }), server: 'desk.example.net' }));
-      await p.eval(`$('local-switch').click()`);
+      await p.eval(`$('local-stop').click()`);
+      h.check(`panel ${lang}: Stop after failure opens the stop dialog and requests live counts`,
+        (await sent()).at(-1)?.action === 'usage' && await p.eval(`!$('local-overlay').hidden &&
+          $('local-title').textContent === ${lit(localText('stop_title'))}`));
+      await p.eval(`$('local-cancel').click()`);
+      await render(base({ local: local('off', { own: false, has_data: false }), server: 'https://desk.example.net' }));
+      h.check(`panel ${lang}: Advanced offers to run the service with its note`, await p.eval(`
+        !$('advanced').hidden && $('local-status').hidden &&
+        $('local-start').textContent === ${lit(localText('run_here') + '…')} &&
+        $('advanced').querySelector('.note').textContent === ${lit(localText('note'))}`));
+      await p.eval(`$('local-start').click()`);
       h.check(`panel ${lang}: switch confirmation names the server that will be left`, await p.eval(`
         $('local-title').textContent === ${lit(localText('switch_title'))} && $('local-body').textContent.includes('desk.example.net')`));
       await localShot('switch');
@@ -256,33 +270,58 @@ export const area = {
       await p.eval(`document.querySelector('#lang .menu-item[lang=${JSON.stringify(other)}]').click()`);
       h.check(`panel ${lang}: choosing another language tells the host and closes the menu`, JSON.stringify(await sent()) === JSON.stringify([{ cmd: 'lang', lang: other }]) && await p.eval(`document.querySelector('#lang .menu').hidden`), JSON.stringify(await sent()));
 
-      // Signed in: settings, then at most three devices, the one in control first.
-      await render(base({ devices: [...devices(11), device(12, { controlling: true, name: 'Windows PC · Chrome' })] }));
+      // Signed in: the shared status line and the row that opens device access.
+      for (const [bars, text] of [[4, '<1 ms'], [3, '30 ms'], [2, '80 ms'], [1, '150 ms']]) {
+        await render(base({ latency: { bars, text } }));
+        h.check(`panel ${lang}: ${text} shows ${bars} signal bars`, await p.eval(`
+          !$('latency').hidden && !$('lat-sep').hidden && $('latency-text').textContent === ${lit(text)} &&
+          $('latency').querySelectorAll('.signal .on').length === ${bars} &&
+          $('latency').classList.contains('warn') === ${bars === 1}`));
+      }
+      await render(base({ online: false, latency: { bars: 4, text: '23 ms' } }));
+      h.check(`panel ${lang}: offline hides latency and keeps the version`, await p.eval(`
+        $('latency').hidden && $('lat-sep').hidden && $('version').textContent === 'v0.9.3'`));
+      await render(base());
+      h.check(`panel ${lang}: online without a measurement hides latency`, await p.eval(`$('latency').hidden && $('lat-sep').hidden`));
+      await render(base({
+        devices: [...devices(11), device(12, { controlling: true, name: 'Windows PC · Chrome' })],
+        latency: { bars: 4, text: '23 ms' }, local: local('off', { own: false }),
+        account: { user: 'me', display: 'Alex' }, server: 'https://deskway.example',
+      }));
       h.check(`panel ${lang}: keep-awake shows the 15% battery threshold`, await p.eval(`document.querySelector('#prevent-sleep-note').textContent === ${lit(t['panel.prevent_sleep_note'].replace('{percent}', '15'))}`));
-      const overview = await p.eval(`[...document.querySelectorAll('#overview .dev b')].map((b) => b.textContent)`);
-      h.check(`panel ${lang}: the overview lists three devices, the one in control first, then the most recently used`, overview.length === 3 && overview[0] === 'Windows PC · Chrome' && overview[1] === 'Device 1 · Chrome', JSON.stringify(overview));
-      h.check(`panel ${lang}: twelve devices: "see all" with the count`, await p.eval(`!document.querySelector('#see-all').hidden && document.querySelector('#see-all').textContent.includes('12')`));
+      h.check(`panel ${lang}: status spans the content under the title and window buttons`, await p.eval(`(() => {
+        const rect = (id) => $(id).getBoundingClientRect();
+        return rect('status-line').top >= rect('close').bottom && rect('status-line').left === rect('title').left &&
+          Math.abs(rect('version').right - rect('device-settings').right) < 1;
+      })()`));
+      h.check(`panel ${lang}: home shows the device access label and plural count, no devices`, await p.eval(`
+        $('device-settings').querySelector('[data-i18n]').textContent === ${lit(t['panel.devices_title'])} &&
+        $('devices-count').textContent === ${lit(t['panel.devices_count.other'].replace('{n}', '12'))} &&
+        !document.querySelector('#running .dev')`));
       await layout('signed in');
       await p.shot(`panel-${lang}-home`, 380, 700);
 
       // A short window: the bars stay, the content scrolls between them.
-      await p.metrics(380, 460, false, 1);
+      await p.metrics(380, 330, false, 1);
       await layout('a short window');
       h.check(`panel ${lang}: a short window: the settings and devices scroll between the bars`, await p.eval(`(() => { const m = document.querySelector('#home .main'); return m.scrollHeight > m.clientHeight; })()`));
       await p.metrics(380, 700, false, 1);
 
-      // Removing one, in place.
-      await clearSent();
-      await p.eval(`document.querySelector('#overview .dev:nth-child(2) .btn').click()`);
-      h.check(`panel ${lang}: removing a device asks in place, naming it`, await p.eval(`!!document.querySelector('#overview .confirm') && document.querySelector('#overview .confirm .title').textContent.includes('Device 1')`));
-      await p.eval(`document.querySelector('#overview .confirm .btn.danger').click()`);
-      h.check(`panel ${lang}: confirmed, the host is told which device`, JSON.stringify(await sent()) === JSON.stringify([{ cmd: 'remove-device', id: 'd1' }]), JSON.stringify(await sent()));
-
-      // All devices: a page of their own, searchable from ten on; Esc goes back.
-      await p.eval(`document.querySelector('#see-all').click()`);
-      h.check(`panel ${lang}: "see all" opens the device page with every device and a search box`, await p.eval(`!document.querySelector('#devices-view').hidden && document.querySelector('#home').hidden && document.querySelectorAll('#all-devices .dev').length === 12 && !document.querySelector('#search-wrap').hidden`));
+      // All devices: a page of their own, searchable from ten on.
+      await p.eval(`$('device-settings').click()`);
+      const listed = await p.eval(`[...document.querySelectorAll('#all-devices .dev b')].map((b) => b.textContent)`);
+      h.check(`panel ${lang}: device access opens the searchable list, controlling first and then most recently used`,
+        listed.length === 12 && listed[0] === 'Windows PC · Chrome' && listed[1] === 'Device 1 · Chrome' &&
+        await p.eval(`!$('devices-view').hidden && $('home').hidden && !$('search-wrap').hidden && !$('add2').hidden`), JSON.stringify(listed));
       await layout('the device page');
       await p.shot(`panel-${lang}-devices`, 380, 700);
+
+      // Removing one, in place.
+      await clearSent();
+      await p.eval(`document.querySelector('#all-devices .dev:nth-child(2) .btn').click()`);
+      h.check(`panel ${lang}: removing a device asks in place, naming it`, await p.eval(`document.querySelector('#all-devices .confirm .title')?.textContent.includes('Device 1')`));
+      await p.eval(`document.querySelector('#all-devices .confirm .btn.danger').click()`);
+      h.check(`panel ${lang}: confirmed, the host is told which device`, JSON.stringify(await sent()) === JSON.stringify([{ cmd: 'remove-device', id: 'd1' }]), JSON.stringify(await sent()));
       // Titles are one line, the count after them whole, in every language.
       const oneLine = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}), n = e.querySelector('.n'); const line = parseFloat(getComputedStyle(e).lineHeight) || e.getBoundingClientRect().height; return e.getBoundingClientRect().height <= line + 1 && (!n || (n.scrollWidth <= n.clientWidth + 1 && n.getBoundingClientRect().right <= e.getBoundingClientRect().right + 0.5)); })()`;
       h.check(`panel ${lang}: the device page's title is one line, its count whole`, await p.eval(oneLine('#devices-view h1')));
@@ -294,15 +333,21 @@ export const area = {
       const longName = 'Controller'.repeat(6);
       await render(base({ devices: [device(1, { name: longName }), device(2)] }));
       await clearSent();
-      h.check(`panel ${lang}: two devices can be managed together`, await p.eval(`!document.querySelector('#see-all').hidden`));
+      await p.eval(`$('device-settings').click()`);
+      h.check(`panel ${lang}: two devices can be managed together`, await p.eval(`!$('unpair').hidden && $('search-wrap').hidden`));
       await layout('a long device name');
-      await p.eval(`document.querySelector('#see-all').click(); document.querySelector('#unpair').click()`);
+      await p.eval(`$('unpair').click()`);
       h.check(`panel ${lang}: removing all opens a confirmation dialog`, await p.eval(`!document.querySelector('#unpair-overlay').hidden`));
       await layout('removing all');
       await p.eval(`document.querySelector('#unpair-confirm').click()`);
       h.check(`panel ${lang}: confirmed, the host is told to remove all devices`, JSON.stringify(await sent()) === JSON.stringify([{ cmd: 'unpair' }]));
       await render(base({ devices: [] }));
-      h.check(`panel ${lang}: removing the last devices returns to the overview immediately`, await p.eval(`document.querySelector('#devices-view').hidden && !document.querySelector('#home').hidden`));
+      h.check(`panel ${lang}: removing the last devices shows the empty state in the same view`, await p.eval(`
+        !$('devices-view').hidden && !$('no-devices').hidden && !$('add-first').hidden &&
+        !$('all-devices').children.length && $('add2').hidden && $('unpair').hidden`));
+      await layout('empty device view');
+      await p.shot(`panel-${lang}-empty`, 380, 700);
+      await p.eval(`$('back').click()`);
 
       // A computer's name too long for the title ends in …; the title stays one line.
       await render(base({ name: 'The very long name of the computer in the upstairs study room' }));
@@ -317,17 +362,33 @@ export const area = {
         return lang.width === close.width && lang.height === close.height && Math.abs(centre(lang) - mid) <= 1 && Math.abs(centre(close) - mid) <= 1 && globe.width >= 15 && globe.height >= 15;
       })()`), await p.eval(`JSON.stringify(['#lang .lang-btn', '#close', '#title'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [s, b.top, b.height, b.width]; }))`));
 
-      // The account at the foot, the server's address under the pointer; one name when both are the same.
-      await render(base({ account: { user: 'me', display: 'Alex' }, server: 'https://deskway.example' }));
-      h.check(`panel ${lang}: the foot shows the account and, under the pointer, its server`, await p.eval(`(() => { const a = document.querySelector('#account'); return !a.hidden && a.textContent === ${JSON.stringify(t['panel.account'].replace('{display}', 'Alex').replace('{user}', 'me'))} && a.title === 'https://deskway.example'; })()`));
-      await render(base({ account: { user: 'me', display: 'me' }, server: 'https://deskway.example' }));
-      h.check(`panel ${lang}: the same name twice shows once`, await p.eval(`document.querySelector('#account').textContent === 'me'`));
+      // The account and server host appear together. Long text remains available on hover.
+      await render(base({ account: { user: 'me', display: 'Alex' }, server: 'https://deskway.example:8443#ca=pin' }));
+      const account = t['panel.account'].replace('{display}', 'Alex').replace('{user}', 'me');
+      h.check(`panel ${lang}: the foot shows account and server host with quieter server text`, await p.eval(`(() => {
+        const a = $('account'), s = a.querySelector('.server');
+        return !a.hidden && a.textContent === ${lit(account + ' · deskway.example:8443')} &&
+          s.textContent === ' · deskway.example:8443' && getComputedStyle(a).color !== getComputedStyle(s).color;
+      })()`));
+      const longServer = `${'long-server.'.repeat(6)}example`;
+      await render(base({ account: { user: 'me', display: 'me' }, server: `https://${longServer}` }));
+      h.check(`panel ${lang}: the same name appears once and the long footer has an ellipsis and full hover text`, await p.eval(`(() => {
+        const a = $('account');
+        return a.title === a.textContent && a.title === ${lit('me · ' + longServer)} &&
+          a.scrollWidth > a.clientWidth && getComputedStyle(a).textOverflow === 'ellipsis';
+      })()`));
 
-      // No device yet.
+      // Home can open device access with one device or none.
+      await render(base({ devices: devices(1) }));
+      h.check(`panel ${lang}: one device uses the singular count`, await p.eval(`
+        $('devices-count').textContent === ${lit(t['panel.devices_count.one'].replace('{n}', '1'))} &&
+        !$('devices-count').classList.contains('warn')`));
       await render(base({ devices: [] }));
-      h.check(`panel ${lang}: no device yet: the empty state with its own button, no list`, await p.eval(`!document.querySelector('#no-devices').hidden && document.querySelector('#add').hidden && !document.querySelector('#overview').children.length`));
-      await layout('no device yet');
-      await p.shot(`panel-${lang}-empty`, 380, 700);
+      h.check(`panel ${lang}: home warns when no device has access`, await p.eval(`
+        $('devices-count').textContent === ${lit(t['panel.no_devices_title'])} && $('devices-count').classList.contains('warn')`));
+      await layout('home with no devices');
+      await p.eval(`$('device-settings').click()`);
+      h.check(`panel ${lang}: device access opens while empty`, await p.eval(`!$('devices-view').hidden && !$('no-devices').hidden`));
 
       // A recreated page can be handed a pairing window that the host has already opened.
       await clearSent();
@@ -351,19 +412,22 @@ export const area = {
 
       // Adding: the QR code in a dialog, closed by the device appearing, which is then named.
       await clearSent();
-      await render(base());
-      await p.eval(`document.querySelector('#add').click()`);
-      await render(base({ pair_qr: QR }));
+      await render(base({ devices: [] }));
+      await p.eval(`$('device-settings').click(); $('add-first').click()`);
+      await render(base({ pair_qr: QR, devices: [] }));
       h.check(`panel ${lang}: adding asks the host for a pairing window and shows its QR code in a dialog`, await p.eval(`!document.querySelector('#add-overlay').hidden && !!document.querySelector('#qr-img svg')`) && (await sent()).some((m) => m.cmd === 'pair'));
       await layout('adding');
       await p.shot(`panel-${lang}-add`, 380, 700);
-      await render(base({ pair_qr: QR, devices: [...base().devices, device(9, { name: 'iPhone · Safari' })] }));
-      h.check(`panel ${lang}: the new device closes the dialog, is named, and the pairing window is closed`, await p.eval(`document.querySelector('#add-overlay').hidden && !document.querySelector('#toast').hidden && document.querySelector('#toast').textContent.includes('iPhone')`) && (await sent()).some((m) => m.cmd === 'pair-stop'));
+      await render(base({ pair_qr: QR, devices: [device(9, { name: 'iPhone · Safari' })] }));
+      h.check(`panel ${lang}: the new device closes the dialog and is highlighted in the list`, await p.eval(`
+        $('add-overlay').hidden && !$('devices-view').hidden && $('no-devices').hidden && !$('toast').hidden &&
+        $('toast').textContent.includes('iPhone') && document.querySelector('#all-devices .dev.new b')?.textContent === 'iPhone · Safari'`) &&
+        (await sent()).some((m) => m.cmd === 'pair-stop'));
 
       // Full: no QR code, the reason and the way to the devices.
       await clearSent();
       await render(base({ devices: devices(50) }));
-      await p.eval(`document.querySelector('#add').click()`);
+      await p.eval(`$('add2').click()`);
       h.check(`panel ${lang}: fifty devices: adding explains the limit instead of pairing`, await p.eval(`!document.querySelector('#full-overlay').hidden && document.querySelector('#full-n').textContent === '50'`) && !(await sent()).some((m) => m.cmd === 'pair'));
       await layout('full');
       await p.shot(`panel-${lang}-full`, 380, 700);
@@ -373,7 +437,7 @@ export const area = {
 
       // Asked to let a device in: over everything, one at a time; Esc denies.
       await render(base());
-      await p.eval(`document.querySelector('#add').click()`);
+      await p.eval(`$('device-settings').click(); $('add2').click()`);
       await clearSent();
       const ask = (i) => ({ session: `s${i}`, name: 'iPhone · Safari', from: '', code: '482913' });
       await render(base({ pair_qr: QR, asks: [ask(1), ask(2)] }));
@@ -383,6 +447,7 @@ export const area = {
       h.check(`panel ${lang}: a request stays above an open QR dialog`, await p.eval(`document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('.overlay')?.id === 'ask-overlay'`));
       await p.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
       h.check(`panel ${lang}: Esc denies the request`, JSON.stringify(await sent()) === JSON.stringify([{ cmd: 'ask', session: 's1', on: false }]), JSON.stringify(await sent()));
+      await p.eval(`$('back').click()`);
 
       // Signing in and out is the panel's, on Windows too (the service installed): the sign-in
       // names each field above it, as the web's does; "Sign out" asks first, in place. The same in
@@ -465,25 +530,23 @@ export const area = {
       await layout('Mac screen permission request');
       await render({ enrolled: false, mac });
       h.check(`panel ${lang}: signing out dismisses pending device dialogs and shows Mac login-item cleanup`, await p.eval(`!document.querySelector('#login-cleanup').hidden && !document.querySelector('.overlay:not([hidden])')`));
-      await clearSent();
       await render(base({ name: 'Deskway Mac for native panel testing', service: false, mac, devices: devices(10) }));
       const region = async () => {
         await p.until(`(window.__sent || []).some(m => m.cmd === 'drag-region')`, 'Mac drag region');
         return (await sent()).filter((m) => m.cmd === 'drag-region').at(-1).rect;
       };
-      const homeRect = await region();
-      const langLeft = await p.eval(`document.querySelector('#lang').getBoundingClientRect().left`);
-      h.check(`panel ${lang}: Mac drag region covers the title and leaves language and window controls clickable`, homeRect?.[0] < homeRect?.[2] && homeRect?.[2] <= langLeft);
       await layout('Mac permissions and login approval');
       await clearSent();
       await p.eval(`document.querySelector('#lang .lang-btn').click()`);
       h.check(`panel ${lang}: the language menu suspends Mac title dragging`, await region() === null);
       await clearSent();
       await p.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
-      h.check(`panel ${lang}: Esc closes the language menu and restores Mac title dragging`,
-        await p.eval(`document.querySelector('#lang .menu').hidden`) && JSON.stringify(await region()) === JSON.stringify(homeRect));
+      const homeRect = await region();
+      const langLeft = await p.eval(`$('lang').getBoundingClientRect().left`);
+      h.check(`panel ${lang}: Esc closes the menu and restores title dragging without covering window controls`,
+        await p.eval(`$('lang').querySelector('.menu').hidden`) && homeRect?.[0] < homeRect?.[2] && homeRect?.[2] <= langLeft);
 
-      await p.eval(`document.querySelector('#see-all').click()`);
+      await p.eval(`$('device-settings').click()`);
       await p.until(`window.__sent.filter(m => m.cmd === 'drag-region').length >= 2`, 'Mac devices drag region');
       const devicesRect = await region();
       const [backRight, closeLeft] = await p.eval(`[document.querySelector('#back').getBoundingClientRect().right, document.querySelector('#close2').getBoundingClientRect().left]`);

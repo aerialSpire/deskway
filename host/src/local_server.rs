@@ -136,7 +136,7 @@ pub enum Request {
 
 #[derive(Serialize, Deserialize, Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-enum Phase {
+pub(crate) enum Phase {
     #[default]
     Off,
     Starting,
@@ -151,21 +151,11 @@ pub struct State {
     pub enabled: bool,
     pub own: bool,
     pub has_data: bool,
-    phase: Phase,
+    pub(crate) phase: Phase,
     port: Option<u16>,
     error: Option<String>,
     setup_error: Option<String>,
     admin_ready: bool,
-}
-
-impl State {
-    pub fn badge(&self) -> Option<bool> {
-        match self.phase {
-            Phase::Running | Phase::Setup => Some(true),
-            Phase::Failed => Some(false),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

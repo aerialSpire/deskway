@@ -70,8 +70,10 @@ whole `https://name.local:port#ca=<64 hex digits>` address using the fingerprint
 hub's startup log. The Host uses the verified root for its own connections. To open that hub
 in a browser on this Mac, follow the hub's [certificate guide](self-hosting.md#local-mode).
 
-To serve your own network, choose **Run local service** and then **Complete setup**. Approve
-the prompt to trust this hub's root for SSL in your login keychain and set the admin password
+To serve your own network, choose **Run a local service here** on the sign-in screen. If you are
+already signed in, open **Advanced** and choose **Run a local service here…**.
+Confirm with **Run local service**, then choose **Complete setup**. Approve the prompt to trust
+this hub's root for SSL in your login keychain and set the admin password
 in the browser. The Host joins automatically. Local service keeps **Open at login** and **Keep this computer awake** on.
 To remove the server's files and sign out of the hub, check **Also delete the local service data**
 in the stop dialog, then choose **Stop and delete**.
@@ -81,12 +83,13 @@ The files are in `~/Library/Application Support/Deskway/local-server/`.
 
 A newly approved Mac adopts the account’s approved devices. When you open it from a browser the Mac does not yet trust, add that browser at the Mac.
 
-- To add a device that can scan a QR code, click **Add a device** in the panel, scan the
-  code with that device, and choose **Add** on it.
+- To add a device that can scan a QR code, open **Device access** in the panel. On the device
+  page, choose **Add** (or **Add a device** if the list is empty). Scan the code with that device
+  and choose **Add** on it.
 - To add a device that cannot scan, open Deskway in its browser, click this Mac and choose
   **Request control**. Then choose **Allow** at the Mac.
 
-The panel's **Allowed devices** list shows every device that may control this Mac.
+The **Device access** page lists every device that may control this Mac.
 
 ## Starting at login and staying awake
 

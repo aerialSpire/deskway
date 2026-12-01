@@ -49,11 +49,12 @@ tile, with full-bleed variants for Android's centre crop and iOS's own corner ro
 The Windows app and tray icons and the macOS app icon use the three-colour mark on a rounded
 white tile with a thin neutral outline.
 
-The tray and menu bar show the local service at the bottom right. A transparent cut-out
-separates the badge from the mark. Windows uses the notification area's small icon size
-at its DPI, with green for running and amber for failure. The macOS template uses a solid
-dot for running and a ring for failure, with the state named in the menu and tooltip.
-Stopped service uses the plain icon.
+The tray and menu bar use the plain mark in normal use, including while the local service runs.
+A transparent cut-out separates the badge from the mark. Windows uses the notification area's
+small icon size at its DPI, with blue while a person or AI client controls the computer and
+amber after five seconds of an unreachable server or failed local service. The macOS template
+uses a solid dot for control and a ring for attention. The tooltip names the current state,
+and macOS also shows it in the menu.
 
 ## Components (`design.css`)
 
@@ -105,9 +106,13 @@ starts where the title row starts and wraps without shifting anything on the row
 The client suppresses tap highlights. Text selection, dragging and the browser's callout menu
 are available only in editable fields and `.copyable-code`.
 
-The host panel shows the computer's name and status at the top left and the language menu and
-the window's close button at the top right. Below them come the settings, then the devices, and
-signing out is at the bottom.
+The host panel puts the computer's name, language menu and window buttons on the top row.
+The status line beneath them shows presence and measured signaling latency, with the installed
+version aligned to the content's right edge. The footer shows the account and server host,
+with the full text on hover, alongside **Sign out**. Below Settings, a **Device access** row
+shows the device count and opens the page for searching, adding and removing devices. At the
+bottom of the home view, **Advanced** offers to run the local service when available and off.
+An active or failed service shows its status and actions at the top of the content.
 
 The host panel puts **Terminal** last among its activity rows. The terminal window uses a
 native title bar and a surface with a strip of tabs in terminal ID order. The attached tab
