@@ -802,8 +802,9 @@ pub(super) fn record_cleanup(dir: &Path, old: Option<&crate::config::Config>) ->
 pub(super) fn record_unused_workspace(dir: &Path, old: Option<&crate::config::Config>) -> Result<()> {
     match std::fs::read(cleanup_path(dir)) {
         // An empty receipt means a supervisor started an account job and never acknowledged
-        // its cleanup. A new supervisor must run and drain that enrollment before recording it.
-        Ok(receipt) if receipt.is_empty() => Ok(()),
+        // its cleanup. Preserve it if there is still an enrollment to run and drain. With no
+        // saved enrollment and no workspace, the old supervisor's kill-on-close job is gone.
+        Ok(receipt) if receipt.is_empty() && old.is_some() => Ok(()),
         Ok(_) => record_cleanup(dir, old),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => record_cleanup(dir, old),
         Err(error) => Err(error.into()),
@@ -853,7 +854,6 @@ fn account_move_requires_a_receipt_for_a_missing_or_different_enrollment() {
     record_unused_workspace(&dir, None).unwrap();
     assert!(request.require_cleanup(&dir).is_ok());
     invalidate_cleanup(&dir).unwrap();
-    record_unused_workspace(&dir, None).unwrap();
     assert!(request.require_cleanup(&dir).is_err());
     record_cleanup(&dir, None).unwrap();
     assert!(request.require_cleanup(&dir).is_ok());
@@ -865,12 +865,30 @@ fn account_move_requires_a_receipt_for_a_missing_or_different_enrollment() {
     record_cleanup(&dir, Some(&old)).unwrap();
     assert!(request.require_cleanup(&dir).is_err());
     let old = crate::config::Config::previous_in(&dir).unwrap();
+    invalidate_cleanup(&dir).unwrap();
+    record_unused_workspace(&dir, Some(&old)).unwrap();
+    assert!(request.require_cleanup(&dir).is_err());
     record_cleanup(&dir, Some(&old)).unwrap();
     assert!(request.require_cleanup(&dir).is_ok());
     std::fs::rename(dir.join("host.json"), dir.join("signed-out.json")).unwrap();
     assert!(request.require_cleanup(&dir).is_ok());
     invalidate_cleanup(&dir).unwrap();
     assert!(request.require_cleanup(&dir).is_err());
+}
+
+#[test]
+fn an_idle_supervisor_replaces_a_stale_receipt_after_enrollment_is_lost() {
+    let dir = std::env::temp_dir().join(format!("deskway-cleanup-receipt-{}", wire::crypto::hex(&wire::crypto::random::<8>())));
+    std::fs::create_dir_all(dir.join("service")).unwrap();
+    crate::config::write_private(&dir.join("host.json"), br#"{"local_service": {}, "prevent_sleep": false}"#).unwrap();
+    invalidate_cleanup(&dir).unwrap();
+
+    assert!(crate::config::Config::load_from(&dir).is_err());
+    let previous = previous_enrollment(&dir);
+    assert!(previous.is_none());
+    assert!(require_cleanup(&dir, previous.as_ref()).is_err());
+    record_unused_workspace(&dir, previous.as_ref()).unwrap();
+    assert!(require_cleanup(&dir, previous.as_ref()).is_ok());
 }
 
 /// Installs a draft in the service's private directory. The network service completes
