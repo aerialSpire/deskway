@@ -2,13 +2,16 @@
 // Copying announces formats only; data moves when something pastes:
 // - Copied here: the format list goes to the computer (`cb`), found by `clipboardchange`
 //   where the browser has it, else when the page comes to the front and once a second while
-//   it is there. A paste on the computer asks (`cbreq`); this page reads its clipboard and
-//   answers (`cbdata`, large data as a transfer on the file channel), or `cberr`.
+//   it is there. The page keeps that copy in memory to answer a paste (`cbreq`) later
+//   (`cbdata`, large data as a transfer on the file channel, or `cberr`). Once the computer
+//   acknowledges the copy, the page offers Paste. Browsers that require a tap offer it at
+//   session start, when sharing turns on, and on a return from a hidden page, then read and
+//   announce on that tap.
 // - Copied on the computer (`cb` from the host): text goes onto this device's clipboard at
-//   once (when the page is in front, else when it is again, if still the latest). Pictures and
-//   files stay a description until “Get it here”.
-// Paste keys are ordinary keys: nothing here looks at them. Sharing is the computer's
-// setting; nothing is read or announced while it is off. What it shows is clipboard-ui.js's.
+//   once (when the page is in front, else when it is again, if still the latest). Text that
+//   needs a tap or a fetch waits for “Get it here”, like pictures and files.
+// Sharing is the computer's setting. Nothing is read or announced while it is off.
+// Clipboard-ui.js draws the offer and the progress of a paste.
 //
 // Public surface: share, gen, owner, remote, news, serving, fetching, pendingText, ui,
 // setShare(on), toggleShare(), onHostMessage(m), onFileText(m), onFileBytes(data), check(),
@@ -17,8 +20,10 @@ import { h } from '../dom.js';
 import { randomId } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, FileMsg } from '../proto.js';
+import { maskPreview } from './clipboard-preview.js';
 import { ClipboardUi } from './clipboard-ui.js';
 import { whyText } from './progress.js';
+import { pasteKey } from './text-box.js';
 
 // Text and HTML up to this size travel inline (as the host's clipboard::INLINE_MAX).
 const INLINE_MAX = 48 * 1024;
@@ -29,8 +34,6 @@ const CHECK_EVERY = 1000;
 // io) say only that it failed.
 const FETCH_WHY = new Set(['gone', 'big', 'denied']);
 const MIME = { text: 'text/plain', html: 'text/html', image: 'image/png' };
-
-const utf8Length = (s) => new TextEncoder().encode(s).length;
 
 function saveBlob(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -43,28 +46,44 @@ async function readDenied() {
   try { return (await navigator.permissions.query({ name: 'clipboard-read' })).state === 'denied'; } catch { return false; }
 }
 
-// What this device's clipboard holds now: { formats, sig, items }, or null when it cannot be
-// read (no permission, page not in front).
+// Text and HTML are compared by content, images by size.
 async function readLocal() {
-  const c = navigator.clipboard;
-  if (!c || !c.read) return null;
-  let items;
-  try { items = await c.read(); } catch { return null; }
   const formats = [];
   const parts = [];
-  for (const kind of ['text', 'html', 'image']) {
-    const item = items.find((i) => i.types.includes(MIME[kind]));
-    if (!item) continue;
-    const blob = await item.getType(MIME[kind]);
-    const f = { kind, size: blob.size };
-    if (kind === 'image') {
-      try { const bmp = await createImageBitmap(blob); Object.assign(f, { w: bmp.width, h: bmp.height }); bmp.close(); } catch { /* size only */ }
+  const blobs = Object.create(null);
+  try {
+    const items = await navigator.clipboard.read();
+    for (const [kind, mime] of Object.entries(MIME)) {
+      const item = items.find((i) => i.types.includes(mime));
+      if (!item) continue;
+      const blob = await item.getType(mime);
+      blobs[kind] = blob;
+      formats.push({ kind, size: blob.size });
+      parts.push(`${kind}:${kind === 'image' ? blob.size : await blob.text()}`);
     }
-    formats.push(f);
-    // Text is compared by its words, everything else by its size.
-    parts.push(kind === 'text' ? `text:${await blob.text()}` : `${kind}:${blob.size}`);
+  } catch {
+    return null;
   }
-  return { formats, sig: parts.join('\n'), items };
+  return { formats, sig: parts.join('\n'), blobs };
+}
+
+const inFront = () => !document.hidden && document.hasFocus();
+
+async function previewText(blobs) {
+  if (blobs.text) return blobs.text.text();
+  const template = document.createElement('template');
+  template.innerHTML = await blobs.html.text();
+  return template.content.textContent;
+}
+
+function imageThumbnail(bitmap) {
+  // The page's image policy allows data URLs. Encode only the small, square crop.
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 56;
+  const { width, height } = bitmap;
+  const size = Math.min(width, height);
+  canvas.getContext('2d').drawImage(bitmap, (width - size) / 2, (height - size) / 2, size, size, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
 }
 
 export class Clipboard {
@@ -72,17 +91,21 @@ export class Clipboard {
     this.s = s;
     // As the computer has it: it says so when the session opens.
     this.share = false;
+    this.offerOnCheck = false;
     // The host's latest generation, whose it is, and its formats.
     this.gen = 0;
     this.owner = null;
     this.formats = [];
-    // What the computer copied that waits for “Get it here”: { gen, image } | { gen, files }.
+    // What waits for “Get it here”: { gen, image } | { gen, files } | { gen, text, inlineText? }.
     this.remote = null;
     this.news = 0;
     // The last local clipboard announced (or written here), so it is not announced again.
     this.lastSig = null;
-    // The id of the announcement not yet confirmed by the computer.
+    // The pending announcement and the acknowledged copy used to serve paste requests.
     this.announcing = null;
+    this.local = null;
+    this.offer = null;
+    this.tapOnly = false;
     // Text from the computer waiting for the page to come to the front: { gen, text }.
     this.pendingText = null;
     // A paste on the computer being answered: { id, gen, format, started, done, total }.
@@ -98,12 +121,15 @@ export class Clipboard {
   // ---- the computer's setting ----
 
   setShare(on) {
+    const wasSharing = this.share;
     this.share = !!on;
     if (!this.share) {
+      this.offerOnCheck = false;
       this.forget();
     } else {
       // This page's clipboard is announced as it is now, as RDP does when a session starts.
       this.lastSig = null;
+      if (!wasSharing) this.offerOnCheck = true;
       this.check();
     }
     this.ui.update();
@@ -115,23 +141,46 @@ export class Clipboard {
 
   // Nothing of either side is kept: sharing went off, or the connection went.
   forget() {
+    this.announcing = null;
+    this.lastSig = null;
+    this.local = null;
+    this.offer = null;
     this.remote = null;
     this.news = 0;
     this.pendingText = null;
     this.gen = 0;
     this.owner = null;
     this.formats = [];
-    if (this.serving) this.endServing();
+    if (this.serving) {
+      const { id } = this.serving;
+      this.endServing();
+      this.s.transfer.cancelClip(id);
+    }
     for (const r of [...this.fetching.values()]) this.endFetch(r);
+    this.ui.drawNote();
   }
 
   // ---- this device's clipboard changes ----
 
   watch() {
     const c = navigator.clipboard;
-    this.onFront = () => { if (!document.hidden) { this.check(); this.writePending(); } };
+    this.onFront = () => {
+      if (document.hidden) return;
+      this.check();
+      this.writePending();
+    };
+    let wasHidden = document.visibilityState === 'hidden';
+    this.onVisibility = () => {
+      const state = document.visibilityState;
+      const returned = wasHidden && state === 'visible';
+      wasHidden = state === 'hidden';
+      if (returned) {
+        this.check(true);
+        this.writePending();
+      }
+    };
     window.addEventListener('focus', this.onFront);
-    document.addEventListener('visibilitychange', this.onFront);
+    document.addEventListener('visibilitychange', this.onVisibility);
     if (c && 'onclipboardchange' in c) {
       this.onChange = () => this.check();
       c.addEventListener('clipboardchange', this.onChange);
@@ -141,27 +190,107 @@ export class Clipboard {
   }
 
   // Announces this device's clipboard if it changed. Formats only, never the content.
-  async check() {
-    if (!this.share || this.checking || !this.s.connected || !this.s.hasCap(CAPS.CLIPBOARD)) return;
+  async check(returned = false) {
+    if (!this.canShare()) return;
+    // A visibility return can arrive while the focus check is already reading.
+    if (returned) this.offerOnCheck = true;
+    if (this.checking) {
+      this.checkAgain = true;
+      return;
+    }
+    if (this.tapOnly) {
+      if (this.offerOnCheck) this.offerOnFront();
+      this.offerOnCheck = false;
+      return;
+    }
     this.checking = true;
     try {
       const local = await readLocal();
+      if (!this.canShare()) return;
       if (!local) {
-        // The browser refuses outright (not just a page out of focus): copies here cannot reach
-        // the computer, which is said once, with what to do, instead of failing in silence.
-        if (!this.deniedSaid && await readDenied()) this.noteReadDenied();
+        const denied = await readDenied();
+        if (!this.canShare()) return;
+        if (denied) this.noteReadDenied();
+        else if (inFront()) {
+          this.tapOnly = true;
+          if (this.offerOnCheck) this.offerOnFront();
+        }
         return;
       }
       this.deniedSaid = false;
-      if (!this.share || local.sig === this.lastSig) return;
-      // The id comes back in a cberr if the computer cannot take its clipboard.
-      const id = randomId();
-      if (this.s.send({ t: Control.CLIPBOARD, formats: local.formats, id })) {
-        this.lastSig = local.sig;
-        this.announcing = id;
+      if (local.sig !== this.lastSig) await this.announce(local);
+    } finally {
+      this.offerOnCheck = false;
+      this.endCheck();
+    }
+  }
+
+  endCheck() {
+    this.checking = false;
+    if (this.checkAgain) {
+      this.checkAgain = false;
+      this.check();
+    }
+  }
+
+  canShare() {
+    return this.share && this.s.connected && this.s.hasCap(CAPS.CLIPBOARD);
+  }
+
+  async announce(local, paste = null) {
+    if (this.announcing) return;
+    const image = local.formats.find((f) => f.kind === 'image');
+    const preview = !paste && this.s.hasCap(CAPS.INPUT) && local.formats.length;
+    if (image && local.sig !== this.lastSig) {
+      try {
+        const bmp = await createImageBitmap(local.blobs.image);
+        try {
+          Object.assign(image, { w: bmp.width, h: bmp.height });
+          if (preview) local.thumbnail = imageThumbnail(bmp);
+        } finally { bmp.close(); }
+      } catch { /* size only */ }
+    } else if (image && this.local?.sig === local.sig) {
+      Object.assign(image, this.local.formats.find((f) => f.kind === 'image'));
+    }
+    if (preview) local.offer = { image, text: image ? undefined : maskPreview(await previewText(local.blobs)), thumbnail: local.thumbnail };
+    if (!this.canShare()) return;
+    if (paste ? this.offer !== paste || !this.s.hasCap(CAPS.INPUT) : local.sig === this.lastSig) return;
+    const id = randomId();
+    if (!this.s.send({ t: Control.CLIPBOARD, formats: local.formats, id })) return;
+    if (!paste) this.dismissOffer();
+    this.lastSig = local.sig;
+    this.announcing = { id, paste, local };
+  }
+
+  offerOnFront() {
+    if (document.visibilityState !== 'visible' || !this.s.hasCap(CAPS.INPUT)) return;
+    this.offer = {};
+    this.ui.drawNote();
+  }
+
+  dismissOffer() {
+    this.offer = null;
+    this.ui.drawNote();
+  }
+
+  async paste(offer) {
+    if (this.offer !== offer || !this.canShare() || !this.s.hasCap(CAPS.INPUT) || this.serving) return;
+    if (!this.tapOnly) { pasteKey(this.s); return; }
+    if (this.checking || this.announcing) return;
+    this.checking = true;
+    try {
+      const local = await readLocal();
+      if (this.offer !== offer || !this.canShare()) return;
+      if (local?.formats.length) {
+        offer.failed = false;
+        this.ui.drawNote();
+        await this.announce(local, offer);
+      } else {
+        this.offer = { failed: true };
+        this.ui.drawNote();
       }
     } finally {
-      this.checking = false;
+      this.endCheck();
     }
   }
 
@@ -186,16 +315,14 @@ export class Clipboard {
     if (!this.share || !Number.isInteger(m.gen) || m.gen < this.gen) return;
     this.gen = m.gen;
     this.owner = m.owner;
-    if (m.owner === 'browser') {
-      this.announcing = null;
-      this.refusedSaid = false;
-    }
     this.formats = m.formats || [];
     this.remote = null;
     this.pendingText = null;
     // A newer announcement makes earlier requests of this page pointless.
     for (const r of [...this.fetching.values()]) if (r.gen < m.gen) this.cancelFetch(r);
     if (m.owner === 'host') {
+      this.local = null;
+      if (!this.announcing?.paste || this.announcing.paste !== this.offer) this.dismissOffer();
       const has = (k) => this.formats.find((f) => f.kind === k);
       const image = has('image');
       const files = has('files');
@@ -206,64 +333,72 @@ export class Clipboard {
       // until “Get it here”.
       else if (text && typeof m.text !== 'string') this.remote = { gen: m.gen, text };
       this.news = this.remote ? 1 : 0;
-      if (typeof m.text === 'string') this.writeText(m.gen, m.text);
-    } else {
+      if (typeof m.text === 'string') {
+        this.pendingText = { gen: m.gen, text: m.text };
+        this.writePending();
+      }
+    } else if (m.owner === 'browser') {
       this.news = 0;
+      if (this.announcing) {
+        const { paste, local } = this.announcing;
+        this.announcing = null;
+        this.refusedSaid = false;
+        local.gen = m.gen;
+        this.local = local;
+        if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) pasteKey(this.s);
+        else if (local.offer && this.s.hasCap(CAPS.INPUT)) {
+          this.offer = local.offer;
+          this.ui.drawNote();
+        }
+        this.check();
+      }
     }
     this.ui.update();
   }
 
   // Text from the computer onto this device's clipboard: now if the page is in front, else
   // when it is again (if nothing newer came meanwhile).
-  async writeText(gen, text) {
-    this.pendingText = { gen, text };
-    await this.writePending();
-  }
-
   async writePending() {
     const p = this.pendingText;
-    if (!p || document.hidden || !document.hasFocus() || p.gen !== this.gen) return;
+    if (!p || !inFront() || p.gen !== this.gen) return;
     try {
       await navigator.clipboard.writeText(p.text);
       // Written here, so not announced back as a copy of this device.
       this.lastSig = `text:${p.text}`;
       if (this.pendingText === p) this.pendingText = null;
-    } catch { /* not in front after all: tried again when it is */ }
+    } catch {
+      if (!inFront() || this.pendingText !== p) return;
+      this.pendingText = null;
+      // A picture or files may also carry text, such as file paths. Keep their offer.
+      if (this.remote) return;
+      const text = this.formats.find((f) => f.kind === 'text') || { kind: 'text', size: new Blob([p.text]).size };
+      this.remote = { gen: p.gen, text, inlineText: p.text };
+      this.news = 1;
+      this.ui.update();
+    }
   }
 
   // ---- a paste on the computer: this page provides the data ----
 
   async serve(m) {
     const fail = (why) => this.s.send({ t: Control.CLIPBOARD_ERROR, gen: m.gen, id: m.id, why });
-    if (!this.share || this.owner !== 'browser' || m.gen !== this.gen) { fail('gone'); return; }
+    const local = this.local;
+    if (!this.share || this.owner !== 'browser' || local?.gen == null || m.gen !== local.gen) { fail('gone'); return; }
+    const blob = local.blobs[m.format];
+    if (!blob) { fail('unsupported'); return; }
     // A newer paste replaces one still being answered (the computer gave that one up).
-    if (this.serving) this.endServing();
-    const job = { id: m.id, gen: m.gen, format: m.format, started: performance.now(), done: 0, total: 0 };
+    if (this.serving) {
+      const { id } = this.serving;
+      this.endServing();
+      this.s.transfer.cancelClip(id);
+    }
+    const job = { id: m.id, gen: m.gen, format: m.format, offer: this.offer, started: performance.now(), done: 0, total: 0 };
     this.serving = job;
     this.ui.noteSoon();
-    let blob = null;
-    try {
-      const items = await navigator.clipboard.read();
-      const item = items.find((i) => i.types.includes(MIME[m.format]));
-      if (item) blob = await item.getType(MIME[m.format]);
-    } catch {
-      if (this.serving === job) {
-        fail('denied');
-        this.endServing();
-        this.noteReadDenied();
-        // The remote placeholder has already returned empty. Publish the same copy
-        // again when clipboard access returns, so the next paste gets a fresh placeholder.
-        if (this.gen === job.gen && this.owner === 'browser' && !this.announcing) {
-          this.lastSig = null;
-          if (!document.hidden && document.hasFocus()) this.check();
-        }
-      }
-      return;
-    }
-    if (this.serving !== job) return;
-    if (!blob) { fail('unsupported'); this.endServing(); return; }
     if (m.format !== 'image' && blob.size <= INLINE_MAX) {
-      this.s.send({ t: Control.CLIPBOARD_DATA, gen: m.gen, format: m.format, id: m.id, [m.format]: await blob.text() });
+      const text = await blob.text();
+      if (this.serving !== job) return;
+      this.s.send({ t: Control.CLIPBOARD_DATA, gen: m.gen, format: m.format, id: m.id, [m.format]: text });
       this.endServing();
       return;
     }
@@ -291,6 +426,7 @@ export class Clipboard {
   }
 
   endServing() {
+    if (this.offer === this.serving?.offer) this.offer = null;
     this.serving = null;
     this.ui.drawNote();
   }
@@ -314,15 +450,14 @@ export class Clipboard {
   }
 
   onError(m) {
-    if (m.id === this.announcing) {
-      // Not on the computer's clipboard: announced again at the next check. Why is said once
-      // until it works again, so a copy that cannot get there never fails in silence.
+    if (this.announcing && m.id === this.announcing.id) {
+      // Say why once until a copy is accepted, and look for a newer copy.
       this.announcing = null;
-      this.lastSig = null;
       if (!this.refusedSaid) {
         this.refusedSaid = true;
         this.s.note(t(m.why === 'denied' ? 'clip.notTaken' : 'clip.notPlaced'), 8000);
       }
+      this.check();
       return;
     }
     const r = this.fetching.get(m.id);
@@ -352,11 +487,10 @@ export class Clipboard {
     this.ui.drawNote();
   }
 
-  async finish(r, blob) {
+  finish(r, blob) {
     this.fetching.delete(r.id);
     this.ui.drawNote();
-    if (r.format === 'text') this.writeText(r.gen, await blob.text());
-    else if (r.onBlob) r.onBlob(blob);
+    if (r.onBlob) r.onBlob(blob);
     else saveBlob(blob, r.name);
   }
 
@@ -373,30 +507,53 @@ export class Clipboard {
     this.ui.drawNote();
   }
 
-  // “Get it here”: text and pictures onto this device's clipboard (a picture's write must start
-  // in the tap, as browsers require, and fills in when it arrives; a browser that refuses it
-  // saves the picture into downloads instead, on every device), files into downloads (a browser
-  // cannot put files on the clipboard).
+  // Start the write in the tap, with the data supplied by its promise when ready.
+  async writeInTap(format, blob) {
+    let sig;
+    if (format === 'text') {
+      const remote = this.remote;
+      blob = blob.then(async (data) => {
+        sig = `text:${await data.text()}`;
+        if (this.remote !== remote) throw new Error('cancelled');
+        return data;
+      });
+    }
+    // A cancelled fetch can reject even if the browser refused before reading the promise.
+    const received = blob.catch(() => null);
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ [MIME[format]]: blob })]);
+    } catch {
+      const data = await received;
+      if (!data) return;
+      if (format === 'image') saveBlob(data, 'image.png');
+      else if (this.canShare()) this.s.note(whyText(), 3000);
+      return;
+    }
+    if (format === 'text') {
+      if (!this.canShare()) return;
+      this.lastSig = sig;
+    }
+    this.s.note(t('clip.taken'), 2500);
+  }
+
+  // “Get it here”: text and pictures onto this device's clipboard, files into downloads.
   take() {
     const rc = this.remote;
     if (!rc) return;
     this.news = 0;
     this.ui.syncButton();
-    if (rc.image) {
+    if (rc.image || rc.text) {
+      const format = rc.image ? 'image' : 'text';
       let resolve;
       let reject;
       const blob = new Promise((res, rej) => { resolve = res; reject = rej; });
-      let saveInstead = false;
-      const keep = (b) => saveBlob(b, 'image.png');
-      try {
-        navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => this.s.note(t('clip.taken'), 2500), () => { saveInstead = true; });
-      } catch {
-        saveInstead = true;
+      this.writeInTap(format, blob);
+      if (rc.inlineText !== undefined) {
+        resolve(new Blob([rc.inlineText], { type: MIME.text }));
+      } else {
+        const r = this.fetch(rc.gen, format, { size: rc[format].size, onBlob: resolve });
+        r.onFail = () => reject(new Error('cancelled'));
       }
-      const r = this.fetch(rc.gen, 'image', { size: rc.image.size, name: 'image.png', onBlob: (b) => { resolve(b); if (saveInstead) keep(b); } });
-      r.onFail = () => reject(new Error('cancelled'));
-    } else if (rc.text) {
-      this.fetch(rc.gen, 'text', { size: rc.text.size });
     } else {
       rc.files.forEach((f, i) => this.fetch(rc.gen, 'files', { i, name: f.n, size: f.s }));
     }
@@ -405,11 +562,12 @@ export class Clipboard {
   // ---- lifetime ----
 
   destroy() {
+    this.share = false;
     this.forget();
     clearInterval(this.timer);
     this.ui.destroy();
     window.removeEventListener('focus', this.onFront);
-    document.removeEventListener('visibilitychange', this.onFront);
+    document.removeEventListener('visibilitychange', this.onVisibility);
     if (this.onChange) navigator.clipboard.removeEventListener('clipboardchange', this.onChange);
   }
 }

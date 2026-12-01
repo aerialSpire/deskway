@@ -1,5 +1,5 @@
 // What the shared clipboard shows (clipboard.js holds its state and speaks to the computer):
-// the toolbar's “Clipboard” button and its panel, and the progress note while data moves. What the
+// the toolbar's “Clipboard” button and its panel, and the note offering paste or showing progress. What the
 // computer copied waits there, marked on the button, until the person takes it.
 //
 // Public surface: button, progress (the note), update(), buildPanel(), noteSoon(), drawNote(),
@@ -44,8 +44,6 @@ export class ClipboardUi {
     return `${filesText(rc.files.map((f) => f.n))} · ${fmtSize(total)}`;
   }
 
-  // Files and pictures from this device: they go to the computer's Downloads and onto its
-  // clipboard (browsers cannot read files from this device's clipboard).
   filePicker() {
     const picker = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => { this.s.transfer.send(picker.files); picker.value = ''; } });
     return picker;
@@ -82,18 +80,35 @@ export class ClipboardUi {
           picker)) : null);
   }
 
-  // ---- the progress note: a paste on the computer being answered, or data being taken ----
+  // ---- the offer and progress note ----
 
   noteSoon() {
     clearTimeout(this.noteTimer);
     this.noteTimer = setTimeout(() => this.drawNote(), SHOW_AFTER);
   }
 
+  drawOffer(offer) {
+    if (!offer) { this.progress.remove(); return; }
+    const { failed, image, text, thumbnail } = offer;
+    let label = t('clip.content');
+    if (failed) label = t('clip.notRead');
+    else if (image) label = t('clip.image', { size: image.w ? `${image.w}×${image.h}` : fmtSize(image.size) });
+    else if (text !== undefined) label = t('clip.preview', { text });
+    this.progress.draw({
+      tone: failed ? 'bad' : null,
+      thumbnail: thumbnail && h('img', { class: 'x-thumb', src: thumbnail, alt: '' }),
+      label,
+      actions: [{ text: t(failed ? 'common.retry' : 'clip.paste'), accent: true, run: () => this.clip.paste(offer) }],
+      close: { label: t('common.close'), run: () => this.clip.dismissOffer() },
+    });
+  }
+
   drawNote() {
     const clip = this.clip;
+    if (!clip.share) { this.progress.remove(); return; }
     const job = clip.serving || clip.fetching.values().next().value;
     if (!job || performance.now() - job.started < SHOW_AFTER) {
-      this.progress.remove();
+      this.drawOffer(this.s.hasCap(CAPS.INPUT) ? clip.offer : null);
       return;
     }
     const serving = job === clip.serving;

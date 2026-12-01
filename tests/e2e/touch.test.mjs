@@ -2,7 +2,7 @@
 // keyboard by itself, the mouse panel, the on-screen keyboard pressed with real fingers, the
 // "Input method", gestures, the clipboard ball, the lock note, a physical keyboard, full screen by
 // default, and every control on every page tapped with a real finger.
-import { sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed } from './harness.mjs';
+import { sleep, SCREENS, TAKE_OVER, centre, touch, tap, swipe, t, q, lit, fixed, fakeFileChannel } from './harness.mjs';
 
 export const area = {
   name: 'touch',
@@ -249,6 +249,13 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
     const stage = s.el.stage.getBoundingClientRect();
     return Math.abs(stage.bottom - bar.top) < 2 && Math.abs(bar.bottom - visualViewport.height) < 2;
   })()`));
+  await fakeFileChannel(m);
+  await m.v(`s.sendFiles([new File(['paste'], 'phone.txt')])`);
+  await m.until(`!!s.el.xferCard?.querySelector('.x-btn.accent')`, 'Paste card with the phone keyboard open');
+  await tap(m, await centre(m, '.stack .xfer .x-btn.accent'));
+  h.check('tapping Paste runs it and keeps the phone keyboard’s text box focused', await m.v(`!s.el.xferCard && document.activeElement === s.el.typer`) && JSON.parse(await sent()).includes('KeyV+'), await sent());
+  await m.v(`s.useFileChannel(null)`);
+  await clearSent();
   await m.v(`(() => { window.__vv.height = document.documentElement.clientHeight; window.__vvReal.dispatchEvent(new Event('resize')); })()`);
   h.check('the phone keyboard folded away: the keys come back and "Input method" is released', await m.v(`${keysShown} && document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'false' && document.activeElement !== s.el.typer`));
   await m.v(`(() => { delete window.visualViewport; window.__vvReal.dispatchEvent(new Event('resize')); })()`);

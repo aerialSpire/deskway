@@ -840,7 +840,8 @@ formats, and data moves only when something pastes.
   placeholders still on the clipboard are removed, and a waiting paste gets nothing.
 - **The browser** reads its own clipboard only while sharing is on, and only with the browser's
   clipboard permission. It announces formats and sizes, never content, until a paste on the
-  computer requests it.
+  computer requests it. The latest announced copy stays in page memory until it is replaced,
+  sharing is turned off, or the session ends. The text preview is masked and stays on the page.
 
 ### The pipe name stays held
 

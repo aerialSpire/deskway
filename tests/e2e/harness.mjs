@@ -350,12 +350,22 @@ export async function redeemSetup(p, url, account) {
 
 // ---- test doubles in the page, for the session open on `p` ----
 
+// A decodable image File, made in the page for either the picker or the clipboard stub.
+export const imageFile = (type = 'image/png', width = 32, height = 32) => `(async () => {
+  const canvas = document.createElement('canvas');
+  canvas.width = ${width};
+  canvas.height = ${height};
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, ${lit(type)}));
+  return new File([blob], 'picture.' + blob.type.split('/')[1], { type: blob.type });
+})()`;
+
 // A computer on the file channel, instead of the real one: it answers a put with ready, and the
 // bytes with done. Its state is `window.__files`: `sent` (the messages it got), `put` (the
-// latest), `bin` (bytes of it so far), `delay` (ms before each answer), `silent` (no answers).
+// latest), `bin` (bytes of it so far), `firstBytes` (its first eight bytes),
+// `delay` (ms before each answer), `silent` (no answers).
 // `s.useFileChannel(null)` puts the real channel back.
 export const fakeFileChannel = (p, { silent = false } = {}) => p.eval(`(() => {
-  const f = window.__files = { sent: [], put: null, bin: 0, need: 0, delay: 0, silent: ${!!silent} };
+  const f = window.__files = { sent: [], put: null, bin: 0, firstBytes: [], need: 0, delay: 0, silent: ${!!silent} };
   // The session it was made for: answers that arrive after it has gone go nowhere.
   const session = __deskway.session();
   const answer = (m) => setTimeout(() => session.fromFiles(JSON.stringify(m)), f.delay);
@@ -363,6 +373,7 @@ export const fakeFileChannel = (p, { silent = false } = {}) => p.eval(`(() => {
     readyState: 'open', bufferedAmount: 0, addEventListener() {},
     send(d) {
       if (typeof d !== 'string') {
+        if (f.firstBytes.length < 8) f.firstBytes.push(...new Uint8Array(d).subarray(0, 8 - f.firstBytes.length));
         f.bin += d.byteLength;
         if (f.bin === f.need && !f.silent) answer({ t: 'done', id: f.put.id, names: f.put.items.map((i) => i.n) });
         return;
@@ -370,7 +381,7 @@ export const fakeFileChannel = (p, { silent = false } = {}) => p.eval(`(() => {
       const m = JSON.parse(d);
       f.sent.push(m);
       if (m.t !== 'put') return;
-      f.put = m; f.bin = 0; f.need = m.items.reduce((n, i) => n + i.s, 0);
+      f.put = m; f.bin = 0; f.firstBytes = []; f.need = m.items.reduce((n, i) => n + i.s, 0);
       if (!f.silent) answer({ t: 'ready', id: m.id });
     },
   });
@@ -378,23 +389,64 @@ export const fakeFileChannel = (p, { silent = false } = {}) => p.eval(`(() => {
 
 // This device's clipboard, never touched: `window.__clip.items` is what it holds, as [mime,
 // data] pairs; `writes` what the page put on it ([kind, text or size]); `reads` how often it was
-// read; reads from number `hangFrom` on never answer (a slow permission prompt); `deny` refuses
-// them. `window.__blobs` lists the size of every file the page saves.
-export const clipboardStub = (p, { deny = false } = {}) => p.eval(`(() => {
-  const c = window.__clip = { items: [], writes: [], reads: 0, hangFrom: Infinity, deny: ${!!deny} };
+// read; `deny` refuses reads. `writeTextCalls` counts background attempts and `writeDeny`
+// refuses them. `writeCalls` records the MIME types passed to each `write()`; `itemWriteDeny`
+// refuses those writes. `window.__blobs` lists the sizes of blobs given object URLs.
+export const clipboardStub = (p, { deny = false, writeDeny = false } = {}) => p.eval(`(() => {
+  const c = window.__clip = { items: [], writes: [], writeCalls: [], writeTextCalls: 0, reads: 0, deny: ${!!deny}, writeDeny: ${!!writeDeny}, itemWriteDeny: false };
   const nav = navigator.clipboard;
+  const query = navigator.permissions.query.bind(navigator.permissions);
+  navigator.permissions.query = (options) => options.name === 'clipboard-read' ? Promise.resolve({ state: 'prompt' }) : query(options);
   nav.read = async () => {
     c.reads += 1;
-    if (c.reads >= c.hangFrom) return new Promise(() => {});
     if (c.deny) throw new DOMException('denied', 'NotAllowedError');
     return c.items.map(([type, data]) => ({ types: [type], getType: async () => (data instanceof Blob ? data : new Blob([data], { type })) }));
   };
   nav.readText = async () => '';
-  nav.writeText = async (t) => { c.writes.push(['text', t]); };
-  nav.write = async (items) => { for (const it of items) c.writes.push(['image', (await it.getType('image/png')).size]); };
+  nav.writeText = async (text) => {
+    c.writeTextCalls += 1;
+    if (c.writeDeny) throw new DOMException('denied', 'NotAllowedError');
+    c.writes.push(['text', text]);
+  };
+  nav.write = async (items) => {
+    c.writeCalls.push(items.flatMap((item) => item.types));
+    if (c.itemWriteDeny) throw new DOMException('denied', 'NotAllowedError');
+    for (const item of items) {
+      for (const type of item.types) {
+        const blob = await item.getType(type);
+        if (type === 'text/plain') {
+          c.items = [[type, blob]];
+          c.writes.push(['text', await blob.text()]);
+        } else if (type === 'image/png') {
+          c.writes.push(['image', blob.size]);
+        }
+      }
+    }
+  };
   window.__blobs = [];
   const o = URL.createObjectURL;
   URL.createObjectURL = (b) => { window.__blobs.push(b.size); return o(b); };
+})()`);
+
+export async function returnToPage(p, background) {
+  await background.send('Page.bringToFront');
+  await p.until(`document.visibilityState === 'hidden'`, 'page in the background');
+  await p.send('Page.bringToFront');
+  await p.until(`document.visibilityState === 'visible'`, 'page back in front');
+}
+
+export const sessionCardLayout = (p, card) => p.v(`(() => {
+  const el = s.el.${card};
+  const label = el?.querySelector('.x-name');
+  if (!label) return { ok: false, detail: 'card missing' };
+  const r = el.getBoundingClientRect(), st = s.el.stage.getBoundingClientRect();
+  const oneLine = getComputedStyle(el).flexWrap === 'nowrap'
+    && label.getBoundingClientRect().height <= parseFloat(getComputedStyle(label).lineHeight);
+  const inside = r.left >= st.left && r.right <= st.right && r.top >= st.top && r.bottom <= st.bottom;
+  const stageWidth = st.width;
+  const width = r.width === Math.min(300, Math.min(360, stageWidth - 16));
+  return { ok: oneLine && inside && width && label.scrollWidth <= label.clientWidth,
+    detail: label.textContent + ' (' + label.scrollWidth + '/' + label.clientWidth + ' px, card ' + r.width + ' px)' };
 })()`);
 
 // The transfer card, on a file channel that never answers: two files under way and one more
@@ -403,8 +455,8 @@ export async function transferCard(h, p, lang, where) {
   await fakeFileChannel(p, { silent: true });
   await p.v(`(s.sendFiles([new File(['a'], 'Q3 Report.PDF'), new File(['b'], 'Notes.TXT')]), s.sendFiles([new File(['c'], 'Plan.TXT')]))`);
   await p.until(`!!s.el.xferCard`, `${lang}: transfer card`, 3000);
-  const fits = await p.v(`(() => { const r = s.el.xferCard.getBoundingClientRect(), st = s.el.stage.getBoundingClientRect(); return r.width <= 360 && r.left >= st.left && r.right <= st.right && r.height <= 30; })()`);
-  h.check(`${lang}: the transfer card fits in one small line ${where}`, fits, await p.v(`s.el.xferCard.textContent + ' ' + Math.round(s.el.xferCard.getBoundingClientRect().width) + 'px'`));
+  const { ok, detail } = await sessionCardLayout(p, 'xferCard');
+  h.check(`${lang}: the transfer card fits in one small line ${where}`, ok, detail);
 }
 export const endTransferCard = (p) => p.v(`(s.dropQueue(), s.cancelTransfer(), s.dismissTransfer(), s.useFileChannel(null))`);
 
