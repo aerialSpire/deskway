@@ -41,6 +41,8 @@ use wire::types::{AnswerAuth, Role};
 pub mod ai;
 pub mod asks;
 mod log;
+#[cfg(test)]
+mod enrollment;
 pub mod offers;
 pub mod pairing;
 mod webauthn;
