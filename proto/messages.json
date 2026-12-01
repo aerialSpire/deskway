@@ -397,6 +397,11 @@
           }
         },
         {
+          "type": "password-changed", "status": "current", "since": 6, "directions": ["server->browser"],
+          "meaning": "The password changed and this login has ended.",
+          "fields": {}
+        },
+        {
           "type": "approvals", "status": "current", "since": 1, "directions": ["server->browser"],
           "meaning": "AI clients waiting for the account's approval. Sent only to browser sockets.",
           "fields": {

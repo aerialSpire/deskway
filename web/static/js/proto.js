@@ -98,6 +98,7 @@ export const CHANNELS = Object.freeze({
     messages: Object.freeze({
       hello: msg(`${S2B},${B2S}`, { version: 'i', caps: '[s]', build: 's?' }),
       devices: msg(S2B, { devices: '[Device]' }),
+      'password-changed': msg(S2B, {}),
       approvals: msg(S2B, { approvals: '[Approval]' }),
       ice: msg(`${B2S},${S2B}`, { ice: '[ICEServer]?', session: 's?', epoch: 'i?' }),
       watch: msg(B2S, { on: 'b' }),
@@ -271,7 +272,7 @@ export const CHANNELS = Object.freeze({
 
 // Type constants, so code names messages instead of spelling strings.
 export const Signal = Object.freeze({
-  HELLO: 'hello', DEVICES: 'devices', APPROVALS: 'approvals', ICE: 'ice', WATCH: 'watch', THUMB: 'thumb',
+  HELLO: 'hello', DEVICES: 'devices', APPROVALS: 'approvals', PASSWORD_CHANGED: 'password-changed', ICE: 'ice', WATCH: 'watch', THUMB: 'thumb',
   CHALLENGE: 'challenge', NONCE: 'nonce', OFFER: 'offer', ANSWER: 'answer', RESTART: 'restart',
   CANDIDATE: 'candidate', ATTACH: 'attach', ATTACHED: 'attached', PRESENCE: 'presence', BYE: 'bye',
   LOCATE: 'locate', AUDIT_REQ: 'auditreq', AUDIT: 'audit',

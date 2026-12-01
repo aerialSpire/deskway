@@ -15,31 +15,32 @@ const (
 
 // Signaling message types.
 const (
-	TypeHello     = "hello"     // every side, first message: version and capabilities
-	TypeDevices   = "devices"   // server -> browser: device list
-	TypeApprovals = "approvals" // server -> browser: AI clients waiting for approval
-	TypeICE       = "ice"       // default or session ICE configuration, or a session refresh request
-	TypeWatch     = "watch"     // browser -> server: overview open or closed
-	TypeThumbs    = "thumbs"    // server -> host: capture previews and optionally sample vitals
-	TypeVitals    = "vitals"    // host -> server: requested load and latency
-	TypeThumb     = "thumb"     // host -> browser, via server
-	TypeStatus    = "status"    // host -> server: the session holding it, its displays
-	TypeKeyState  = "key-state" // server -> host: refresh key status and queue
-	TypeAccount   = "account"   // server -> host: its account's sign-in name and display name
-	TypeChallenge = "challenge" // browser -> host: ask for a connect nonce
-	TypeNonce     = "nonce"     // host -> browser: the single-use connect nonce
-	TypeOffer     = "offer"     // browser -> host, via server
-	TypeAnswer    = "answer"    // host -> browser
-	TypeRestart   = "restart"   // browser -> host: ICE restart offer for a running session
-	TypeCandidate = "candidate" // both directions
-	TypeAttach    = "attach"    // browser -> server: claim a running session after reconnecting
-	TypeAttached  = "attached"  // server -> browser: the session is bound to this socket again
-	TypePresence  = "presence"  // server -> browser: the computer's socket dropped or came back
-	TypeBye       = "bye"       // both directions: an end or refusal through the server
-	TypeLocate    = "locate"    // browser -> server -> host: where a browser or AI client runs
-	TypeHere      = "here"      // host -> server: that is this computer
-	TypeAuditReq  = "auditreq"  // browser -> server -> host: the computer's record of AI clients' calls
-	TypeAudit     = "audit"     // host -> server -> browser: that record
+	TypeHello           = "hello"            // every side, first message: version and capabilities
+	TypeDevices         = "devices"          // server -> browser: device list
+	TypePasswordChanged = "password-changed" // server -> browser: the password changed and this login ended
+	TypeApprovals       = "approvals"        // server -> browser: AI clients waiting for approval
+	TypeICE             = "ice"              // default or session ICE configuration, or a session refresh request
+	TypeWatch           = "watch"            // browser -> server: overview open or closed
+	TypeThumbs          = "thumbs"           // server -> host: capture previews and optionally sample vitals
+	TypeVitals          = "vitals"           // host -> server: requested load and latency
+	TypeThumb           = "thumb"            // host -> browser, via server
+	TypeStatus          = "status"           // host -> server: the session holding it, its displays
+	TypeKeyState        = "key-state"        // server -> host: refresh key status and queue
+	TypeAccount         = "account"          // server -> host: its account's sign-in name and display name
+	TypeChallenge       = "challenge"        // browser -> host: ask for a connect nonce
+	TypeNonce           = "nonce"            // host -> browser: the single-use connect nonce
+	TypeOffer           = "offer"            // browser -> host, via server
+	TypeAnswer          = "answer"           // host -> browser
+	TypeRestart         = "restart"          // browser -> host: ICE restart offer for a running session
+	TypeCandidate       = "candidate"        // both directions
+	TypeAttach          = "attach"           // browser -> server: claim a running session after reconnecting
+	TypeAttached        = "attached"         // server -> browser: the session is bound to this socket again
+	TypePresence        = "presence"         // server -> browser: the computer's socket dropped or came back
+	TypeBye             = "bye"              // both directions: an end or refusal through the server
+	TypeLocate          = "locate"           // browser -> server -> host: where a browser or AI client runs
+	TypeHere            = "here"             // host -> server: that is this computer
+	TypeAuditReq        = "auditreq"         // browser -> server -> host: the computer's record of AI clients' calls
+	TypeAudit           = "audit"            // host -> server -> browser: that record
 
 	TypeRelayList = "relay-list" // server -> host: relays to measure
 	TypeRelayRTTs = "relay-rtts" // host -> server: the measured round-trip times

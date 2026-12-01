@@ -71,7 +71,7 @@ socket.onMessage = (m) => {
   const relay = relayConnections.get(m.session);
   if (relay) { relay.onSignal(m); return; }
   switch (m.type) {
-    case 'password-changed':
+    case Signal.PASSWORD_CHANGED:
       signOut('pw.signedOut');
       break;
     case Signal.HELLO:

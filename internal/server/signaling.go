@@ -118,7 +118,7 @@ func (s *Server) passwordChanged(account string, ended loginRevocation) {
 		if c.ai {
 			c.cancel()
 		} else {
-			c.finish(proto.Msg{Type: "password-changed"})
+			c.finish(proto.Msg{Type: proto.TypePasswordChanged})
 		}
 	}
 	s.mu.Unlock()
