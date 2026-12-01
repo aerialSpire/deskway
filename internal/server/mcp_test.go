@@ -357,6 +357,28 @@ func TestMCPConsentRetriesWithNewComputerGrantPlan(t *testing.T) {
 	mcpJSON[mcpTokenResponse](t, redeem(a.code(retry, proof)), 200)
 }
 
+func TestMCPConsentReplacesPendingApprovalAfterApproverIsRevoked(t *testing.T) {
+	f, gateway := testMCPFixture(t)
+	old, current := f.mcpApprover("me"), f.mcpApprover("me")
+	client := f.registerMCPForTest("none")["client_id"].(string)
+	code, stale := old.issue(client)
+	login := mcpJSON[loginBinding](t, f.do(old.owner, "GET", "/api/me", nil), 200)
+	want(t, "remove approving login", f.status(current.owner, "DELETE", "/api/browsers/"+login.Login, nil), 204)
+	redeem := func(code string) *http.Response {
+		q := url.Values{"grant_type": {"authorization_code"}, "client_id": {client}, "resource": {f.s.mcp.resource},
+			"code": {code}, "redirect_uri": {testMCPRedirect}, "code_verifier": {testMCPVerifier}}
+		return f.mcpRequest(f.browser(), "POST", mcpTokenPath, "application/x-www-form-urlencoded", q.Encode(), nil)
+	}
+	wantMCPError(t, redeem(code), 400, "invalid_grant")
+	freshCode, fresh := current.issue(client)
+	profile := mcpTokenProfile(code)
+	if fresh.Device.Cred == stale.Device.Cred || f.s.store.mcpHasProfile(profile) ||
+		len(gateway.stopped) != 1 || gateway.stopped[0] != f.s.mcpProfilePath(profile) {
+		t.Fatalf("stale approval still in use: %+v, stopped %v", fresh, gateway.stopped)
+	}
+	mcpJSON[mcpTokenResponse](t, redeem(freshCode), 200)
+}
+
 func TestMCPApprovalAndRevocation(t *testing.T) {
 	f, gateway := testMCPFixture(t)
 	a := f.mcpApprover("me")
@@ -802,7 +824,7 @@ func TestMCPGrantAndFamilyLimits(t *testing.T) {
 	if body["error"] != "grant_limit" {
 		t.Fatal(body)
 	}
-	if _, err := store.mcpExisting("another account", another, x.Resource); err != nil {
+	if _, _, err := store.mcpExisting("another account", another, x.Resource); err != nil {
 		t.Fatal("another account inherited the grant limit", err)
 	}
 	for range mcpFamiliesPerGrant - 1 {

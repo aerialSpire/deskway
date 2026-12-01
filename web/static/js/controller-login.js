@@ -35,9 +35,9 @@ export async function currentRoots() {
 }
 
 export function serverIdentity({ local_origin }, address = location) {
-  // The browser authenticates the LAN origin directly. Only the HTTPS loopback
-  // alias can use the canonical origin from its own hub's TLS configuration.
-  if (address.hostname === 'localhost' && address.protocol === 'https:' && typeof local_origin === 'string') {
+  // The hub serves the same canonical origin over its authenticated HTTPS aliases.
+  const localAlias = address.hostname === 'localhost' || /^(?:\d+\.){3}\d+$|^\[/.test(address.hostname);
+  if (localAlias && address.protocol === 'https:' && typeof local_origin === 'string') {
     const alias = URL.parse(local_origin);
     if (alias?.origin === local_origin && alias.protocol === 'https:' && alias.port === address.port &&
         /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.local$/.test(alias.hostname)) return alias.origin;

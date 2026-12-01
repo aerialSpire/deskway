@@ -15,5 +15,11 @@ export function showGuide(language, catalogs) {
     : install;
   document.getElementById('trust').hidden = !ios;
 
+  if (/^(?:\d+\.){3}\d+$|^\[/.test(location.hostname)) {
+    const link = document.getElementById('continue');
+    const https = new URL(link.href);
+    https.hostname = location.hostname;
+    link.href = https.href;
+  }
   document.querySelector('main').hidden = false;
 }

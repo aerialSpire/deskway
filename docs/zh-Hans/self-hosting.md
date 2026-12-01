@@ -24,7 +24,7 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 
 也可打开规范化的 `.local` 主机名，例如电脑名为 `SEAN_ASUS` 时访问 `http://sean-asus.local:18498/`。规范化会把 ASCII 字母转为小写，并将连续的不支持字符替换为一个连字符。也可以用服务器的局域网 IP 加同一端口访问。mDNS 应答使用启动时已加入接口的当前地址。要通过新接口发布地址，请重启服务器。
 
-在运行本地服务器的电脑上查看启动日志，核对指南中的 CA 指纹。安装前，确认下载的根证书也有相同的 SHA-256 指纹。DER 证书可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核对。按指南安装证书，再选择「继续」。即使通过局域网 IP 打开指南，浏览器也会前往服务器的标准 `.local` HTTPS 地址并验证主机名。登录使用与 HTTPS `localhost` 相同的服务器身份。备份服务器时，把 `local-ca/` 和状态文件一起保留，设备才能继续信任该服务器。
+在运行本地服务器的电脑上查看启动日志，核对指南中的 CA 指纹。安装前，确认下载的根证书也有相同的 SHA-256 指纹。DER 证书可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核对。按指南安装证书，再选择「继续」。通过局域网 IP 打开指南时，浏览器会用同一个 IP 和 HTTPS 端口访问服务，无需 mDNS。浏览器通过本地服务的 CA 验证 HTTPS 地址。局域网 IP、`.local` 主机名和 HTTPS `localhost` 登录时使用同一个服务器身份。备份服务器时，把 `local-ca/` 和状态文件一起保留，设备才能继续信任该服务器。
 
 使用本地服务器的主机名运行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，可生成管理员设置或重置链接。设置好密码后，打开服务地址即可正常登录。
 

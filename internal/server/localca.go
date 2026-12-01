@@ -272,14 +272,24 @@ func (ca *LocalCA) Fingerprint() string {
 	return hex.EncodeToString(digest[:])
 }
 
-// Only the authenticated loopback alias needs a mapping. Its canonical name is fixed by
-// the same CA that serves TLS for localhost, and the actual listener supplies the port.
+// The hub serves its canonical name over the TLS aliases covered by its CA.
 func (s *Server) localPasswordOrigin(r *http.Request) string {
-	if s.local == nil || r.TLS == nil || r.TLS.ServerName != "localhost" {
+	if s.local == nil || r.TLS == nil {
 		return ""
 	}
 	addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
-	if !ok || !addr.IP.IsLoopback() {
+	if !ok {
+		return ""
+	}
+	host := r.Host
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	if host == "localhost" && r.TLS.ServerName == host && addr.IP.IsLoopback() {
+		return s.local.passwordOrigin(addr.Port)
+	}
+	ip, _ := netip.ParseAddr(strings.Trim(host, "[]"))
+	if r.TLS.ServerName != "" || !localIP(ip) || ip.Unmap().WithZone("") != tcpIP(addr).WithZone("") {
 		return ""
 	}
 	return s.local.passwordOrigin(addr.Port)

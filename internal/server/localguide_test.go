@@ -101,21 +101,25 @@ func TestMeReportsLocalMode(t *testing.T) {
 	}
 }
 
-func TestLocalPasswordOriginComesFromTheLoopbackTLSListener(t *testing.T) {
+func TestLocalPasswordOriginComesFromTheTLSListener(t *testing.T) {
 	ca := testLocalCA(t)
 	s := &Server{local: ca}
 	for _, test := range []struct {
-		name, sni, ip, want string
-		port                int
+		name, host, sni, ip, want string
+		port                      int
 	}{
-		{"default port", "localhost", "127.0.0.1", "https://" + ca.dnsName, 443},
-		{"custom port", "localhost", "::1", "https://" + ca.dnsName + ":8443", 8443},
-		{"LAN name", ca.dnsName, "127.0.0.1", "", 8443},
-		{"non-loopback listener", "localhost", "192.168.0.1", "", 8443},
-		{"no TLS server name", "", "127.0.0.1", "", 8443},
+		{"default port", "localhost", "localhost", "127.0.0.1", "https://" + ca.dnsName, 443},
+		{"custom port", "localhost:8443", "localhost", "::1", "https://" + ca.dnsName + ":8443", 8443},
+		{"LAN name", ca.dnsName, ca.dnsName, "192.168.0.1", "", 8443},
+		{"LAN IPv4", "192.168.0.1:8443", "", "192.168.0.1", "https://" + ca.dnsName + ":8443", 8443},
+		{"LAN IPv6", "[fd00::1]:8443", "", "fd00::1", "https://" + ca.dnsName + ":8443", 8443},
+		{"different IP", "192.168.0.2", "", "192.168.0.1", "", 8443},
+		{"non-loopback listener", "localhost", "localhost", "192.168.0.1", "", 8443},
+		{"mismatched SNI", "192.168.0.1", ca.dnsName, "192.168.0.1", "", 8443},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "https://localhost:4443/api/login/salt", nil)
+			r.Host = test.host
 			r.TLS = &tls.ConnectionState{ServerName: test.sni}
 			r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{
 				IP: net.ParseIP(test.ip), Port: test.port,

@@ -7,6 +7,7 @@ globalThis.matchMedia = () => ({ matches: false });
 Object.defineProperty(navigator, 'locks', { value: { request: (_name, action) => action() }, configurable: true });
 
 const { serverIdentity, signInWithPassword } = await import('../../web/static/js/controller-login.js');
+const { api, onUnauthorized, setClientLogin, signedOut } = await import('../../web/static/js/net.js');
 const { captureSetupLink } = await import('../../web/static/js/views/setup.js');
 
 const code = 'a'.repeat(43);
@@ -14,19 +15,39 @@ const password = 'my new password';
 const fields = { name: 'owner' };
 const keys = { login: 'login-proof' };
 
-test('hub identity uses the authenticated LAN origin and only maps the matching HTTPS loopback port', () => {
+test('the hub identity maps TLS aliases on the matching port', () => {
   const hub = new URL('https://first.local:8443');
   const other = new URL('https://second.local:8443');
   const claim = { local_ca: 'a'.repeat(64), local_origin: hub.origin };
   assert.equal(serverIdentity(claim, hub), hub.origin);
   assert.equal(serverIdentity(claim, other), other.origin);
   assert.equal(serverIdentity(claim, new URL('https://localhost:8443')), hub.origin);
-  for (const origin of ['https://localhost:8444', 'http://localhost:8443', 'https://desk.example:8443']) {
+  assert.equal(serverIdentity(claim, new URL('https://192.168.0.1:8443')), hub.origin);
+  assert.equal(serverIdentity(claim, new URL('https://[fd00::1]:8443')), hub.origin);
+  for (const origin of ['https://localhost:8444', 'http://192.168.0.1:8443', 'https://desk.example:8443']) {
     assert.equal(serverIdentity(claim, new URL(origin)), origin);
   }
   const loopback = new URL('https://localhost:8443');
   assert.equal(serverIdentity({ local_ca: claim.local_ca }, loopback), loopback.origin);
   assert.equal(serverIdentity({ local_origin: hub.origin + '/login' }, loopback), loopback.origin);
+});
+
+test('a delayed unauthorized response cannot sign out the replacement login', async (t) => {
+  const stale = Promise.withResolvers();
+  const handled = [];
+  onUnauthorized(() => handled.push('sign out'));
+  t.after(() => { onUnauthorized(() => {}); setClientLogin(); });
+  t.mock.method(globalThis, 'fetch', (_, { headers }) => {
+    return headers.get('X-Deskway-Login') === 'old' ? stale.promise : Promise.resolve(new Response(null, { status: 401 }));
+  });
+  setClientLogin('old');
+  const request = api('GET', '/api/devices');
+  setClientLogin('new');
+  stale.resolve(new Response(null, { status: 401 }));
+  await assert.rejects(request, signedOut);
+  assert.deepEqual(handled, []);
+  await assert.rejects(api('GET', '/api/devices'), signedOut);
+  assert.deepEqual(handled, ['sign out']);
 });
 
 function openLink(derive = async () => keys, save = async (response) => response) {

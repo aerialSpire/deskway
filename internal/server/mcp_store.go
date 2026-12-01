@@ -157,10 +157,18 @@ func (s *Store) mcpCanApprove(user, browser string) bool {
 	return s.liveControllerLocked(user, browser)
 }
 
-func (s *Store) mcpExisting(user, client, resource string) (mcpPrepared, error) {
+func (s *Store) mcpExisting(user, client, resource string) (mcpPrepared, []string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.mcpExistingLocked(user, client, resource)
+	var retired []string
+	for id, g := range s.mcpPending {
+		if g.User == user && !s.mcpPendingCurrentLocked(g) {
+			delete(s.mcpPending, id)
+			retired = append(retired, id)
+		}
+	}
+	prepared, err := s.mcpExistingLocked(user, client, resource)
+	return prepared, retired, err
 }
 
 func (s *Store) mcpExistingLocked(user, client, resource string) (mcpPrepared, error) {
@@ -174,7 +182,7 @@ func (s *Store) mcpExistingLocked(user, client, resource string) (mcpPrepared, e
 		}
 	}
 	for id, g := range s.mcpPending {
-		if g.User == user {
+		if g.User == user && s.mcpPendingCurrentLocked(g) {
 			count++
 			if g.Client == client && g.Resource == resource {
 				if len(g.Families) == 0 {
@@ -213,8 +221,7 @@ func (s *Store) mcpPreparedLogin(browser string) *proto.BrowserKey {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, g := range s.mcpPending {
-		if g.Browser == browser && len(g.Families) == 0 && s.mcpEpochLocked(&g.mcpGrant) &&
-			s.liveControllerLocked(g.User, g.Approver) {
+		if g.Browser == browser && len(g.Families) == 0 && s.mcpPendingCurrentLocked(g) {
 			key := g.Device
 			return &key
 		}
@@ -225,6 +232,10 @@ func (s *Store) mcpPreparedLogin(browser string) *proto.BrowserKey {
 func (s *Store) mcpEpochLocked(g *mcpGrant) bool {
 	u := s.Users[g.User]
 	return u != nil && u.Epoch == g.Epoch
+}
+
+func (s *Store) mcpPendingCurrentLocked(g *mcpPendingGrant) bool {
+	return s.mcpEpochLocked(&g.mcpGrant) && s.liveControllerLocked(g.User, g.Approver)
 }
 
 func (s *Store) mcpAuthorizeKeys(user, browser, resource string, a *mcpAuthorization, d mcpPrepared, approval proto.AIApproval, changes grantChanges) error {
@@ -277,6 +288,9 @@ func (s *Store) mcpIssueCode(profile, user, browser string, a *mcpAuthorization,
 	g := s.MCPGrants[profile]
 	pending := s.mcpPending[profile]
 	if pending != nil {
+		if !s.mcpPendingCurrentLocked(pending) {
+			return "", time.Time{}, errMCPEndorse
+		}
 		g = &pending.mcpGrant
 	}
 	if g == nil || g.User != user || g.Epoch != a.Epoch || !s.mcpEpochLocked(g) || !s.liveControllerLocked(user, browser) ||
@@ -373,7 +387,7 @@ func (s *Store) mcpExchange(x mcpExchange, now time.Time) (mcpTokenResponse, str
 	profile := mcpTokenProfile(x.Token)
 	g := s.MCPGrants[profile]
 	pending := s.mcpPending[profile]
-	if pending != nil && s.liveControllerLocked(pending.User, pending.Approver) {
+	if pending != nil && s.mcpPendingCurrentLocked(pending) {
 		g = &pending.mcpGrant
 	}
 	if g == nil || g.Client != x.Client || g.Resource != x.Resource || !s.mcpEpochLocked(g) {

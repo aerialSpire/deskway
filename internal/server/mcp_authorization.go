@@ -296,7 +296,8 @@ func (s *Server) mcpApproval(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"redirect": m.callback(a, "error", "access_denied")})
 	case "prepare":
 		if a.Prepared.Profile == "" {
-			d, err := s.store.mcpExisting(user, a.Client, m.resource)
+			d, retired, err := s.store.mcpExisting(user, a.Client, m.resource)
+			s.retireMCPProfiles(retired)
 			if err == nil && d.Profile == "" {
 				name := []rune(a.Name)
 				d, err = m.prepare(r.Context(), randomHex(12), s.store.Name(user), string(name[:min(60, len(name))]))

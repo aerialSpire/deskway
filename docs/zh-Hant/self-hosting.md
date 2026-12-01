@@ -24,7 +24,7 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 
 也可開啟規範化的 `.local` 主機名，例如電腦名為 `SEAN_ASUS` 時存取 `http://sean-asus.local:18498/`。規範化會把 ASCII 字母轉為小寫，並將連續的不支援字元替換為一個連字元。也可以用伺服器的區域網路 IP 加同一連接埠存取。mDNS 回應使用啟動時已加入介面的目前位址。要透過新介面發布位址，請重新啟動伺服器。
 
-在執行本機伺服器的電腦上查看啟動記錄，核對指南中的 CA 指紋。安裝前，確認下載的根憑證也有相同的 SHA-256 指紋。DER 憑證可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核對。按指南安裝憑證，再選擇「繼續」。即使透過區域網路 IP 開啟指南，瀏覽器也會前往伺服器的標準 `.local` HTTPS 位址並驗證主機名稱。登入使用與 HTTPS `localhost` 相同的伺服器身分。備份伺服器時，把 `local-ca/` 和狀態檔案一起保留，裝置才能繼續信任該伺服器。
+在執行本機伺服器的電腦上查看啟動記錄，核對指南中的 CA 指紋。安裝前，確認下載的根憑證也有相同的 SHA-256 指紋。DER 憑證可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核對。依指南安裝憑證，再選擇「繼續」。透過區域網路 IP 開啟指南時，瀏覽器會以同一個 IP 和 HTTPS 連接埠開啟服務，無需 mDNS。瀏覽器透過本機服務的 CA 驗證 HTTPS 位址。區域網路 IP、`.local` 主機名稱和 HTTPS `localhost` 都使用相同的伺服器身分登入。備份伺服器時，把 `local-ca/` 和狀態檔案一起保留，裝置才能繼續信任該伺服器。
 
 使用本機伺服器的主機名執行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，可產生管理員設定或重設連結。設定密碼後，開啟服務網址即可正常登入。
 

@@ -16,7 +16,8 @@
 // --areas vitals saves list and detail screenshots when the computer reports vitals.
 // --areas clipboard-host uses the real clipboard through a local Windows fixture.
 // Run --areas scan-open against fresh public-mode and local-mode test servers, each with its own
-// --url, --server-exe and --server-state. Use a local-mode server with a private IPv4 address.
+// --url, --server-exe and --server-state. Use the HTTPS localhost address for local-mode setup,
+// with the guide and HTTPS listeners also reachable at a private IPv4 address.
 // --areas relay --relay-tls uses only TURN over the HTTPS port. Start the host with
 // DESKWAY_TEST_RELAY=tls and give --url the HTTPS address advertised for TURN.
 // Silently drop the host's UDP and TCP traffic to the server's usual TURN port.
@@ -49,6 +50,7 @@ const add = (name) => {
   wanted.add(name);
 };
 for (const name of opts.areas || AREAS) add(name);
+if (wanted.has('scan-open')) opts.browserArgs.push('--host-resolver-rules=MAP *.local ~NOTFOUND');
 
 const h = new Harness(opts);
 let code = 1;

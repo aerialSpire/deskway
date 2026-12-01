@@ -13,16 +13,17 @@ const signedOutError = () => Object.assign(new Error('unauthorized'), { signedOu
 export const signedOut = (err) => !!(err && err.signedOut);
 
 export async function api(method, path, body) {
+  const sentAs = loginId;
   const headers = new Headers();
   if (body) headers.set('Content-Type', 'application/json');
-  if (loginId) headers.set('X-Deskway-Login', loginId);
+  if (sentAs) headers.set('X-Deskway-Login', sentAs);
   const res = await fetch(path, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401 && path !== '/api/login') {
-    unauthorized();
+    if (sentAs && loginId === sentAs) unauthorized();
     throw signedOutError();
   }
   return res;

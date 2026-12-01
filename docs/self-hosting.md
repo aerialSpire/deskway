@@ -45,7 +45,10 @@ Compare the CA fingerprint shown by the guide with the one in the startup log on
 computer itself. Verify that the downloaded root certificate has the same SHA-256 fingerprint
 before installing it. For the DER certificate, you can use
 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256`. Follow the guide
-to install the certificate, then choose **Continue** to open the hub's canonical `.local` HTTPS address, including when you opened the guide by IP. The browser verifies that hostname, and sign-in uses the same hub identity as HTTPS `localhost`. Keep
+to install the certificate, then choose **Continue**. If you opened the guide by LAN IP,
+the browser continues to that IP on the HTTPS port, even when mDNS is unavailable. The
+browser verifies the HTTPS address using the hub's CA. The LAN IP, `.local` name and HTTPS
+`localhost` all use the same hub identity for sign-in. Keep
 `local-ca/` beside the state file when backing up the server so devices keep trusting it.
 
 In the hub panel, use **Complete setup** to create the administrator, then choose **Enter hub password** to enroll the computer. **Open** opens the ordinary browser sign-in page.
