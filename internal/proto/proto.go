@@ -168,7 +168,7 @@ type AiView struct {
 // reports it.
 type Holder struct {
 	Session     string `json:"session"`
-	Cred        string `json:"cred,omitempty"` // the controller's device credential; empty with device checks off
+	Cred        string `json:"cred,omitempty"` // the controller's device credential, if known
 	Name        string `json:"name"`           // the controller's device name
 	User        string `json:"user"`           // the controller's account id
 	Established bool   `json:"established"`

@@ -304,11 +304,9 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	}
 }
 
-// aiMay is what an AI client's login may send: only what a session needs, and where it runs
-// (locate). Pairing at a
-// computer is not among it, so an AI client cannot let a key of its own in as a browser, and
-// its offers are always signed with its device key, which the computer knows as an AI client's
-// even with device checks off (docs/architecture.md, "Rules the server enforces").
+// aiMay allows an AI client's login to send session and locate messages. Offers require a
+// signature from its device key, which the computer recognizes as an AI client's key.
+// Pairing is reserved for browsers (docs/architecture.md, "Rules the server enforces").
 func aiMay(m proto.Msg) bool {
 	switch m.Type {
 	case proto.TypeHello, proto.TypeChallenge, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye, proto.TypeAttach, proto.TypeLocate, proto.TypeICE:
