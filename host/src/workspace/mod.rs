@@ -179,8 +179,31 @@ pub type Answer = Result<Value, WorkError>;
 
 /// A local filesystem operation and its resolved path for the host's journal.
 pub type BrowseFiles = Arc<dyn Fn(wire::browse::Browse, &dyn Fn() -> bool) -> (PathBuf, wire::browse::Browse) + Send + Sync>;
+pub type ManageFiles = Arc<dyn Fn(wire::file_manager::Request, &dyn Fn() -> bool) -> wire::file_manager::Reply + Send + Sync>;
+pub type ReadContent = Arc<dyn Fn(&str, u64, usize, &dyn Fn() -> bool) -> Result<Vec<u8>, wire::file_manager::Error> + Send + Sync>;
 
-pub use file_transfer::{Conflict, Download, FileTransfers, Upload};
+pub type WorkContent = Arc<dyn Fn(ContentWork, &dyn Fn() -> bool) -> Result<ContentResult, wire::file_manager::Error> + Send + Sync>;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub enum ContentWork {
+    ZipOpen(Vec<wire::file_manager::FileRef>),
+    ZipRead { handle: String, offset: u64 },
+    ZipClose(String),
+    TextCheck { handle: String, base: String, overwrite: Option<String> },
+    TextCommit { handle: String, revision: String, data: String },
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub enum ContentResult {
+    Handle(String),
+    Chunk(String),
+    Closed,
+    Current(String),
+    Changed(String),
+    Saved(String),
+}
+
+pub use file_transfer::{Conflict, Download, FileTransfers, StampedFile, StampedRequest, Upload};
 mod file_transfer;
 
 #[cfg(browser_workspace)]
@@ -188,23 +211,37 @@ pub(crate) use files::transfer::sweep_home;
 
 #[cfg(browser_workspace)]
 pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserState>) -> Browser {
-    let user = BrowserUser {
-        open, browse: Arc::new(files::browse::call), transfers: files::transfer::files(),
-        #[cfg(desktop_host)]
-        open_url: Arc::new(|url, allowed| {
-            terminal_url(&url).is_some_and(|url| allowed() && crate::platform::ui::open_browser(url.as_str()).is_ok())
-        }),
-        #[cfg(windows)]
-        send_guard: None,
-        #[cfg(windows)]
-        _lease: None,
-    };
     let access = state.clone();
     Browser { state, bind: Arc::new(move |id| {
         let now = access();
-        (now.user == Some(id) && now.refusal(false).is_none()).then(|| user.clone())
+        if now.user != Some(id) || now.refusal(false).is_some() { return None; }
+        let manager = Arc::new(std::sync::Mutex::new(FileManager::default()));
+        let content = manager.clone();
+        let work = manager.clone();
+        let stamped = manager.clone();
+        let close_manager = manager.clone();
+        let mut transfers = files::transfer::files();
+        transfers.stamped = Some(Arc::new(move |request, allowed| stamped.lock().unwrap().stamped(request, allowed)));
+        Some(BrowserUser {
+            open: open.clone(), browse: Arc::new(files::browse::call), transfers,
+            #[cfg(desktop_host)]
+            open_url: Arc::new(|url, allowed| {
+                terminal_url(&url).is_some_and(|url| allowed() && crate::platform::ui::open_browser(url.as_str()).is_ok())
+            }),
+            manage: Arc::new(move |request, allowed| manager.lock().unwrap().call(request, allowed)),
+            close_manager: Arc::new(move || close_manager.lock().unwrap().close()),
+            work_content: Arc::new(move |request, allowed| work.lock().unwrap().content(request, allowed)),
+            read_content: Arc::new(move |handle, offset, length, allowed| content.lock().unwrap().read(handle, offset, length, allowed)),
+            #[cfg(windows)]
+            send_guard: None,
+            #[cfg(windows)]
+            _lease: None,
+        })
     }) }
 }
+
+#[cfg(browser_workspace)]
+pub(crate) use files::manager::Manager as FileManager;
 
 pub type BrowserState = dyn Fn() -> crate::platform::WorkspaceState + Send + Sync;
 
@@ -231,6 +268,10 @@ pub fn terminal_url(text: &str) -> Option<url::Url> {
 pub struct BrowserUser {
     pub open: crate::platform::OpenPty,
     pub browse: BrowseFiles,
+    pub manage: ManageFiles,
+    pub close_manager: Arc<dyn Fn() + Send + Sync>,
+    pub read_content: ReadContent,
+    pub work_content: WorkContent,
     pub transfers: FileTransfers,
     #[cfg(desktop_host)]
     pub open_url: OpenUrl,

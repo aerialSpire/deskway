@@ -3,12 +3,75 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, OsStr, OsString};
-use std::fs::{File, Metadata, OpenOptions};
+use std::fs::{File, Metadata};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
+use wire::file_manager::{FileVolume, PlaceKind, JS_MAX};
+
+pub fn volume_info(path: &Path) -> io::Result<FileVolume> {
+    let path = CString::new(path.as_os_str().as_bytes())?;
+    // statvfs initializes the entire output on success.
+    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    if unsafe { libc::statvfs(path.as_ptr(), stats.as_mut_ptr()) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let stats = unsafe { stats.assume_init() };
+    let bytes = |blocks| (u128::from(stats.f_frsize) * u128::from(blocks)).min(u128::from(JS_MAX)) as u64;
+    Ok(FileVolume { label: "/".into(), free: Some(bytes(stats.f_bavail)), total: Some(bytes(stats.f_blocks)) })
+}
+
+pub fn places() -> Vec<(PlaceKind, PathBuf)> {
+    let mut places = vec![(PlaceKind::Drive, PathBuf::from("/"))];
+    if let Some(home) = std::env::home_dir() {
+        places.splice(0..0, [
+            (PlaceKind::Home, home.clone()),
+            (PlaceKind::Desktop, home.join("Desktop")),
+            (PlaceKind::Downloads, home.join("Downloads")),
+            (PlaceKind::Documents, home.join("Documents")),
+        ]);
+    }
+    places
+}
+
+pub fn open_child(parent: &File, name: &OsStr, flags: libc::c_int) -> io::Result<File> {
+    use std::os::fd::FromRawFd;
+    let name = CString::new(name.as_bytes())?;
+    let fd = unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags | libc::O_CLOEXEC, 0o600) };
+    if fd < 0 { Err(io::Error::last_os_error()) } else { Ok(unsafe { File::from_raw_fd(fd) }) }
+}
+
+pub fn pin_child_dir(parent: &File, name: &OsStr) -> io::Result<File> {
+    open_child(parent, name, libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_RDONLY)
+}
+
+pub fn stage_at(parent: &File, name: &OsStr) -> io::Result<File> {
+    open_child(parent, name, libc::O_RDWR | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW)
+}
+
+pub fn replace_at(from: &File, source: &OsStr, to: &File, target: &OsStr, allowed: &dyn Fn() -> bool) -> io::Result<()> {
+    let source = CString::new(source.as_bytes())?;
+    let target = CString::new(target.as_bytes())?;
+    if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+    if unsafe { libc::renameat(from.as_raw_fd(), source.as_ptr(), to.as_raw_fd(), target.as_ptr()) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+pub fn make_child_dir(parent: &File, name: &OsStr, reuse: bool, allowed: &dyn Fn() -> bool) -> io::Result<File> {
+    let raw = CString::new(name.as_bytes())?;
+    // Resolve the child against the open parent and refuse symlinks.
+    if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+    if unsafe { libc::mkdirat(parent.as_raw_fd(), raw.as_ptr(), 0o777) } < 0 {
+        let error = io::Error::last_os_error();
+        if !reuse || error.kind() != io::ErrorKind::AlreadyExists { return Err(error); }
+    }
+    pin_child_dir(parent, name)
+}
 
 struct Directory(*mut libc::DIR);
 
@@ -146,18 +209,32 @@ pub fn remove_entry(path: &Path) -> io::Result<()> {
     else { std::fs::remove_file(path) }
 }
 
-pub fn create_partial(path: &Path) -> io::Result<File> {
-    OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(path)
-}
-
-pub fn discard_partial(file: &File, folder: &File, name: &OsStr) {
-    use crate::platform::file_metadata::{pin, pinned_path};
-
-    let Ok(folder) = pinned_path(folder) else { return; };
-    let path = folder.join(name);
-    if identity(file).ok().is_some_and(|id| pin(&path).and_then(|current| identity(&current)).ok() == Some(id)) {
-        let _ = std::fs::remove_file(path);
+pub fn remove_checked(parent: &File, name: &OsStr, expected: Identity, allowed: &dyn Fn() -> bool) -> io::Result<()> {
+    use std::mem::MaybeUninit;
+    let name = CString::new(name.as_bytes())?;
+    let fd = parent.as_raw_fd();
+    let mut stat = MaybeUninit::<libc::stat>::uninit();
+    if unsafe { libc::fstatat(fd, name.as_ptr(), stat.as_mut_ptr(), libc::AT_SYMLINK_NOFOLLOW) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let stat = unsafe { stat.assume_init() };
+    if (stat.st_dev as u64, stat.st_ino as u64) != expected {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let flags = if (stat.st_mode & libc::S_IFMT) == libc::S_IFDIR { libc::AT_REMOVEDIR } else { 0 };
+    if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+    if unsafe { libc::unlinkat(fd, name.as_ptr(), flags) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
     }
 }
 
+pub fn discard_partial(file: &File, folder: &File, name: &OsStr) {
+    if let Ok(id) = identity(file) {
+        let _ = remove_checked(folder, name, id, &|| true);
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> { std::fs::rename(from, to) }

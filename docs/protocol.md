@@ -18,6 +18,8 @@ which defines every signed or MACed string. The Go
 | `file` | browser and host | data channel `file`: reliable; text = messages, binary = bytes of the one transfer active in that direction | `t` |
 | `browse` | browser and host | reliable, ordered data channel `browse` with paged directory listings and folder operations | `t` |
 | `file-transfer` | browser and host | reliable, ordered data channel `file-transfer` for regular file uploads and downloads | `t` |
+| `file-manager` | browser and host | reliable, ordered file metadata and job requests | `t` |
+| `file-content` | browser and host | reliable, ordered reads from open file handles, using file-transfer framing | `t` |
 | `terminal` | browser and host, or host and local window | reliable ordered data channel `terminal` or local stream. Text carries JSON and binary carries raw PTY bytes | `t` |
 | `ai` | AI client and host | data channel `ai`: reliable, ordered; MCP JSON-RPC in fragments (AI sessions) | JSON-RPC |
 | `tunnel:<port>` | AI client and host | data channel: reliable, ordered; the bytes of one TCP connection to a loopback port (AI sessions) | none |
@@ -71,6 +73,8 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `terminal-takeover` | occupied terminal IDs are refused and the list uses the last holder's name |
   | `browse` | no file view on the data-only browser session |
   | `file-transfer` | Files has browsing and folder operations only |
+  | `file-manager` | Files uses the legacy browse channel |
+  | `file-content` | Files uses ordinary transfers and the browser’s regular save options |
   | `ai` | no AI seat: AI clients cannot use the computer |
   | `relay-rtt` | the host's signaling socket does not receive `relay-list` |
   | `multi-relay` | the server, controller (browser or CLI), and host all declare this capability. If any lack it, the controller and host use their legacy ICE configurations |
@@ -460,8 +464,9 @@ desktop and data-only session modes.
 The offer has one receive-only video transceiver and a receive-only audio transceiver when the
 host advertises `audio`. The reliable ordered `input` channel carries
 control, `move` carries lossy pointer data, and `file` handles desktop clipboard and drop.
-The same peer opens the existing `terminal`, `browse`, and `file-transfer` channels. The control
-hello confirms `unified-session`. Capture starts paused. A `desktop-video{seq, show}` request
+The same peer opens `terminal`, `browse`, `file-transfer`, `file-manager`, and `file-content`
+under the same capability rules as a data-only peer. The control hello confirms
+`unified-session`. Capture starts paused. A `desktop-video{seq, show}` request
 starts or pauses desktop capture and encoding while the desk seat stays admitted. Sound follows
 the same request when it is negotiated and enabled by both sides. The host acknowledges with
 `desktop-video-state{seq, state}` using `paused`, `starting`, `ready`, or `no-display`.
@@ -478,6 +483,46 @@ A unified controller with desktop input permission and the current terminal atta
 HTTP(S) URLs with a host, no credentials or control characters, and at most 4 KiB. It dispatches
 through the active workspace user and sends `open-terminal-url-result{seq, ok}`.
 The result indicates whether the operating system accepted the dispatch.
+
+## File manager and content
+
+Within protocol 5, the browser and host announce `file-manager` in their control hello before
+using the channel. `file-content` additionally requires `file-transfer`. Directory and entry
+references are scoped to the admitted workspace lease. Metadata messages carry a browser request
+number `r` and have a 64 KiB frame limit.
+
+- `list` builds a sorted, bounded index. An opaque cursor is valid for the same lease, directory
+  identity, sort order, and visibility options. Folders stay first in both directions. A stale
+  cursor asks the browser to reload the first page.
+- `places` and `resolve_dir` return native path components. `mkdir`, `ensure_dir` and `rename`
+  operate on scoped references. A folder upload creates its relative directory tree with
+  `ensure_dir`, then sends regular files using `file-transfer`.
+- Name searches use `job_start`, `job_next` and `job_cancel`. Each pull supplies a bounded
+  batch and reports examined entries. The host stops at 15 seconds, 100,000 examined entries,
+  or 500 matches.
+- `content_open` returns a lease-scoped handle, size, MIME type, and preview kind for eligible
+  files. `content_close` releases the handle. Each `range{id,handle,offset,length}` gets its own
+  `stream_ready`, then the regular start, acknowledgment, finish, and done exchange. Binary
+  offsets start at zero within the range. Range attempts restart after interruption.
+- `inspect` returns per-entry eligibility for the system bin and default-app opening.
+  `open_default` dispatches an eligible regular document in the workspace user’s session.
+- `job_start` accepts `copy`, `move`, `delete`, `zip`, `extract`, `search`, and `tree`.
+  `job_next` returns progress, search hits, relay tree items, conflicts, issues, or a terminal
+  state. Answer a conflict with its live `seq` and an allowed choice. Optional `rest` applies
+  the choice to subsequent conflicts of the same kind. `job_cancel` stops future work.
+- `archive_info` validates extraction metadata and returns a revision and size estimate.
+  Extraction revalidates the archive, checks names, entry types, counts and inflation
+  limits, and verifies each file’s size and CRC before publishing it.
+- `zip_download` produces a Stored ZIP with a bounded credit window and a SHA-256 at
+  `finish`. Size may be omitted in `stream_ready`. The terminal `finish.offset` reports
+  the total length. Named archives use Deflate and publish after the central directory.
+- `text_save` uses the content frame and credit. The host acknowledges uploaded bytes and
+  verifies the declared size and SHA-256. `text_saved` returns a new revision.
+  `text_changed` supplies the current version for a fresh attempt. An `overwrite` value
+  approves that version only.
+- Upgraded transfers include an optional `folder_stamp` on uploads or `entry_stamp` on
+  downloads. The workspace validates the stamp while pinning the object. Legacy transfers
+  continue to use native path tokens alone.
 
 ## Terminal
 

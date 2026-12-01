@@ -31,11 +31,17 @@ wire_values! {
 
 wire_enum! {
     pub enum Message (tag "t") {
-        "upload" => Upload { "id" id: u32, "path" path: Vec<String>, "name" name: String, "size" size: u64 },
+        "upload" => Upload {
+            "id" id: u32, "path" path: Vec<String>, "name" name: String, "size" size: u64,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "folder_stamp" folder_stamp: Option<String>,
+        },
         "download" => Download {
             "id" id: u32, "path" path: Vec<String>, "entry" entry: String,
             #[serde(skip_serializing_if = "Option::is_none")]
             "limit" limit: Option<u64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "entry_stamp" entry_stamp: Option<String>,
         },
         "resume" => Resume { "id" id: u32 },
         "conflict" => Conflict {

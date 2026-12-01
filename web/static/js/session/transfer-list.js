@@ -40,8 +40,10 @@ export class TransferList {
     }
     this.toggle.setAttribute('aria-expanded', String(this.expanded));
     this.toggle.replaceChildren(t('files.transfer.list', { n: jobs.length }), svg(ICONS.chevron));
-    const outcome = jobs.findLast((job) => job.phase === 'ended' && (job.save || (job.problem && job.problem !== 'cancelled')));
-    const visible = new Set(this.expanded ? jobs : [current || outcome].filter(Boolean));
+    const operation = jobs.find((job) => job.phase === 'operation');
+    const outcome = jobs.findLast((job) => job.phase === 'ended' &&
+      (job.operation || job.save || job.request.stream || (job.problem && job.problem !== 'cancelled')));
+    const visible = new Set(this.expanded ? jobs : [current || operation || outcome].filter(Boolean));
     for (const [job, row] of this.rows) {
       if (!visible.has(job)) {
         row.remove();
@@ -56,6 +58,12 @@ export class TransferList {
 
   card(job) {
     const { name, direction } = job.request;
+    if (job.operation) {
+      const { cancel, detail, tone } = job.operation;
+      return { label: name, detail, tone, close: cancel
+        ? { label: t('common.cancel'), run: cancel }
+        : { label: t('common.close'), run: () => this.transfers.dismiss(job) } };
+    }
     const label = t('files.transfer.' + direction, { name });
     const action = (text, run) => ({ text: t(text), run: () => run.call(this.transfers, job) });
     const dismiss = { label: t('common.close'), run: () => this.transfers.dismiss(job) };
@@ -102,20 +110,32 @@ export class TransferList {
   conflict(job, existing, many, answer) {
     const { name, file } = job.request;
     const date = (ms) => dateText(ms / 1000) + ' ' + timeText(new Date(ms));
-    const remember = h('input', { type: 'checkbox' });
-    this.overlay = dialog(t('files.transfer.conflictTitle', { name }), h('div', {},
-      h('p', {}, t('files.transfer.existing', { size: sizeText(existing.size), time: date(existing.modified * 1000) })),
-      h('p', {}, t('files.transfer.incoming', { size: sizeText(file.size), time: date(file.lastModified) })),
-      h('p', {}, t('files.transfer.replaceText')),
-      many ? h('label', {}, remember, ' ', t('files.transfer.sameForRest')) : null,
-    ), [
-      { label: t('files.transfer.skip'), run: () => answer('skip', remember.checked) },
-      { label: t('files.transfer.replace'), danger: true, run: () => answer('replace', remember.checked) },
-    ]);
+    this.overlay = conflictDialog({
+      name,
+      details: [
+        t('files.transfer.existing', { size: sizeText(existing.size), time: date(existing.modified * 1000) }),
+        t('files.transfer.incoming', { size: sizeText(file.size), time: date(file.lastModified) }),
+        t('files.transfer.replaceText'),
+      ],
+      choices: ['skip', 'replace'], many, answer,
+    });
   }
 
   closeConflict() {
     this.overlay?.remove();
     this.overlay = null;
   }
+}
+
+
+export function conflictDialog({ name, details, choices, many, answer }) {
+  const remember = h('input', { type: 'checkbox' });
+  return dialog(t('files.transfer.conflictTitle', { name }), h('div', {},
+    details.map((text) => h('p', {}, text)),
+    many ? h('label', {}, remember, ' ', t('files.transfer.sameForRest')) : null,
+  ), choices.map((choice) => ({
+    label: t('files.transfer.' + choice),
+    danger: choice === 'replace',
+    run: () => answer(choice, remember.checked),
+  })));
 }

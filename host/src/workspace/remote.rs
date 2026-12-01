@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,7 @@ enum RequestOp {
 #[derive(Serialize, Deserialize)]
 enum Reply {
     Answer { id: u64, answer: Answer },
+    CheckManager { request: u64, check: u64 },
     Workspace(WorkspaceState),
     Pty { resource: u64, event: browser::Notice },
 }
@@ -46,10 +47,15 @@ struct Link {
     pipe: Arc<Pipe>,
     identity: WorkspaceIdentity,
     next: AtomicU64,
-    waiting: Mutex<Option<HashMap<u64, Sender<Answer>>>>,
+    waiting: Mutex<Option<HashMap<u64, Sender<RequestEvent>>>>,
     sending: Mutex<()>,
     state: Mutex<LinkWorkspace>,
     terminals: Mutex<HashMap<u64, crate::platform::pty::PtyEvents>>,
+}
+
+enum RequestEvent {
+    Answer(Answer),
+    CheckManager(u64),
 }
 
 struct LinkWorkspace {
@@ -79,7 +85,7 @@ impl Link {
         }
     }
 
-    fn send(&self, op: RequestOp, reply: Option<Sender<Answer>>) -> Option<u64> {
+    fn send(&self, op: RequestOp, reply: Option<Sender<RequestEvent>>) -> Option<u64> {
         // A write belongs to this connection. Reply dispatch and expiry must not wait on it.
         let _sending = self.sending.lock().unwrap();
         let id = self.next.fetch_add(1, Ordering::Relaxed);
@@ -97,19 +103,37 @@ impl Link {
         Some(id)
     }
 
-    fn remove(&self, id: u64) -> Option<Sender<Answer>> {
+    fn remove(&self, id: u64) -> Option<Sender<RequestEvent>> {
         self.waiting.lock().unwrap().as_mut()?.remove(&id)
     }
 
     fn request(&self, op: RequestOp, timeout: Option<Duration>) -> Result<Answer, RecvTimeoutError> {
+        self.request_with_guard(op, timeout, None)
+    }
+
+    fn request_with_guard(&self, op: RequestOp, timeout: Option<Duration>, guard: Option<&dyn Fn() -> bool>) -> Result<Answer, RecvTimeoutError> {
         let (tx, rx) = channel();
         let id = self.send(op, Some(tx)).ok_or(RecvTimeoutError::Disconnected)?;
-        let Some(timeout) = timeout else { return rx.recv().map_err(|_| RecvTimeoutError::Disconnected); };
-        let reply = rx.recv_timeout(timeout);
-        if reply.is_err() {
-            self.remove(id);
+        let deadline = timeout.map(|timeout| Instant::now() + timeout);
+        loop {
+            let event = match deadline {
+                Some(end) => rx.recv_timeout(end.saturating_duration_since(Instant::now())),
+                None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match event {
+                Ok(RequestEvent::Answer(answer)) => return Ok(answer),
+                Ok(RequestEvent::CheckManager(check)) => {
+                    // The seat guard can wait for registry state. Keep the pipe reader free
+                    // to deliver workspace replies while the requesting thread checks it.
+                    let allowed = guard.is_some_and(|guard| guard());
+                    let _ = self.send(RequestOp::Browser(browser::Operation::ManagerPermission { check, allowed }), None);
+                }
+                Err(error) => {
+                    self.remove(id);
+                    return Err(error);
+                }
+            }
         }
-        reply
     }
 }
 
@@ -156,7 +180,12 @@ impl Remote {
             match pipe.recv_json::<Reply>() {
                 Ok(Reply::Answer { id, answer }) => {
                     if let Some(tx) = link.remove(id) {
-                        let _ = tx.send(answer);
+                        let _ = tx.send(RequestEvent::Answer(answer));
+                    }
+                }
+                Ok(Reply::CheckManager { request, check }) => {
+                    if let Some(tx) = link.waiting.lock().unwrap().as_ref().and_then(|waiting| waiting.get(&request)) {
+                        let _ = tx.send(RequestEvent::CheckManager(check));
                     }
                 }
                 Ok(Reply::Workspace(mut state)) => {
@@ -188,7 +217,7 @@ impl Remote {
         };
         self.state_changed(WorkspaceState::NO_USER);
         for (_, tx) in pending {
-            let _ = tx.send(Err(WorkError::new(Code::Failed, "the person's session ended before it answered", "Check computer_info, then proc_list.")));
+            let _ = tx.send(RequestEvent::Answer(Err(WorkError::new(Code::Failed, "the person's session ended before it answered", "Check computer_info, then proc_list."))));
         }
         served
     }
@@ -254,6 +283,14 @@ fn serve_requests(
             if let Some(worker) = &browser { worker.consumed(resource); }
             continue;
         }
+        if let RequestOp::Browser(browser::Operation::ManagerPermission { check, allowed }) = op {
+            if let Some(worker) = &browser { worker.manager_permission(check, allowed); }
+            continue;
+        }
+        // Signal in pipe order before dispatching cleanup, which may wait on a running request.
+        if let RequestOp::Browser(browser::Operation::CloseManager { lease }) = &op {
+            if let Some(worker) = &browser { worker.cancel_manager(*lease); }
+        }
         let (pipe, ws, browser) = (pipe.clone(), ws.clone(), browser.clone());
         let activity = activity.clone();
         std::thread::spawn(move || {
@@ -262,7 +299,7 @@ fn serve_requests(
                 RequestOp::Work(op) => ws.call(op),
                 RequestOp::Desktop(op) => ws.desktop(op),
                 RequestOp::Browser(op) => browser.as_ref().ok_or_else(|| WorkError::new(Code::Denied, "no browser workspace", ""))
-                    .and_then(|worker| worker.call(op, &pipe)),
+                    .and_then(|worker| worker.call(id, op, &pipe)),
             };
             let _ = pipe.send_json(&Reply::Answer { id, answer });
         });

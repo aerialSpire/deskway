@@ -356,6 +356,12 @@ impl Role for Desk {
             workspace.file_reply(text);
         }
     }
+
+    fn file_manager_reply(&mut self, text: Vec<u8>) {
+        if let Some(workspace) = &mut self.workspace {
+            workspace.file_manager_reply(text);
+        }
+    }
     // Bandwidth estimation also turns on pacing, which spreads each frame out over time.
     fn bandwidth(&self) -> Option<u32> {
         Some(START_BITRATE)

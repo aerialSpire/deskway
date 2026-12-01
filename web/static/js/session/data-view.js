@@ -15,12 +15,17 @@ export class DataView {
   constructor(s, view, target, deviceStatus) {
     this.s = s;
     this.deviceStatus = deviceStatus;
-    this.helloCaps = [CAPS.TERMINALS, CAPS.TERMINAL_TAKEOVER, CAPS.TERMINAL_RELEASE, CAPS.TERMINAL_STATUS];
+    this.helloCaps = [CAPS.TERMINALS, CAPS.TERMINAL_TAKEOVER, CAPS.TERMINAL_RELEASE, CAPS.TERMINAL_STATUS,
+      CAPS.FILE_MANAGER, CAPS.FILE_TRANSFER, CAPS.FILE_CONTENT];
     this.currentView = view;
     this.terminal = new TerminalView(s, target, (id) => this.terminalTaken(id));
     this.strip = h('div', { class: 'file-transfer-strip' });
     const transferView = [this.strip, () => s.connected, () => this.files.update(),
-      (path) => this.files.uploaded(path), () => this.openTransfers()];
+      (path) => this.files.uploaded(path), () => this.openTransfers(), () => {
+        const manager = this.files.manager;
+        if (!s.hasCap(CAPS.FILE_MANAGER) || manager?.channel.readyState === 'closed') return null;
+        return manager?.ready ? manager : undefined;
+      }];
     const previous = interrupted.get(s.device.id);
     interrupted.delete(s.device.id);
     this.transfers = previous || new FileTransfers(...transferView);
@@ -189,6 +194,7 @@ export class DataView {
     if (this.s.hasCap(CAPS.BROWSE) && !this.files.channel) {
       this.files.attach(this.s.connection.pc.createDataChannel('browse'));
     }
+    this.files.applyManagerCaps(this.s.connection.pc);
     this.openTransfers();
     this.show(this.currentView);
   }

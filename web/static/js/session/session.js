@@ -7,7 +7,7 @@ import { socket, iceServers } from '../net.js';
 import { connectAuth, answerSigned, pinnedHostKey, pinHostKey } from '../auth.js';
 import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control } from '../proto.js';
 import { dialog } from '../dialogs.js';
-import { Connection } from './connection.js';
+import { Connection, supportsUnified } from './connection.js';
 import { chosenDisplay } from './displays.js';
 import { ConnectionStats } from './connection-stats.js';
 import { ConnectionDetails } from './connection-details.js';
@@ -48,8 +48,7 @@ export class Session {
 
     this.notice = h('div', { class: 'notice dark passive', hidden: true, role: 'status' });
     this.stack = h('div', { class: 'stack' }, this.notice);
-    this.mode = device.caps?.includes(CAPS.UNIFIED_SESSION) && socket.hasCap(CAPS.UNIFIED_SESSION)
-      && !device.workspace_access ? 'unified' : view === 'desktop' ? 'desktop' : 'data';
+    this.mode = supportsUnified(device, socket) ? 'unified' : view === 'desktop' ? 'desktop' : 'data';
     this.currentView = view;
     const desktop = this.mode !== 'data';
     const workspace = this.mode !== 'desktop';

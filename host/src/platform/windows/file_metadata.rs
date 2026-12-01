@@ -19,6 +19,145 @@ use windows::Win32::Security::Authorization::{
 use windows::Win32::Security::{OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES};
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::IO::OVERLAPPED;
+use wire::file_manager::{FileVolume, PlaceKind, JS_MAX};
+
+pub fn volume_info(path: &Path) -> io::Result<FileVolume> {
+    let name = HSTRING::from(path.as_os_str());
+    let (mut free, mut total) = (0, 0);
+    unsafe { GetDiskFreeSpaceExW(&name, Some(&mut free), Some(&mut total), None) }.map_err(error)?;
+    let mut root = vec![0; 32_768];
+    unsafe { GetVolumePathNameW(&name, &mut root) }.map_err(error)?;
+    let end = root.iter().position(|&unit| unit == 0).unwrap_or(root.len());
+    let label = String::from_utf16_lossy(&root[..end]);
+    let label = label.strip_prefix(r"\\?\").unwrap_or(&label);
+    Ok(FileVolume { label: label.trim_end_matches('\\').into(), free: Some(free.min(JS_MAX)), total: Some(total.min(JS_MAX)) })
+}
+
+pub fn places() -> Vec<(PlaceKind, PathBuf)> {
+    use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Profile};
+    let mut places: Vec<_> = [
+        (PlaceKind::Home, FOLDERID_Profile), (PlaceKind::Desktop, FOLDERID_Desktop),
+        (PlaceKind::Downloads, FOLDERID_Downloads), (PlaceKind::Documents, FOLDERID_Documents),
+    ].into_iter().filter_map(|(kind, id)| super::known_path(&id).map(|path| (kind, path))).collect();
+    places.extend(roots().unwrap_or_default().into_iter().map(|mut drive| {
+        drive.push("\\");
+        (PlaceKind::Drive, PathBuf::from(drive))
+    }));
+    places
+}
+
+pub fn make_child_dir(parent: &File, name: &OsStr, reuse: bool, allowed: &dyn Fn() -> bool) -> io::Result<File> {
+    let path = pinned_path(parent)?.join(name);
+    if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+    match fs::create_dir(&path) {
+        Ok(()) => {},
+        Err(error) if reuse && error.kind() == io::ErrorKind::AlreadyExists => {},
+        Err(error) => return Err(error),
+    }
+    pin_directory(&path)
+}
+
+pub fn open_default(path: &Path, expected: Identity) -> io::Result<()> {
+    let file = OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES.0)
+        .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .open(path)?;
+    if !is_regular(&file.metadata()?) || identity(&file)? != expected {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let path = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    let path = path.strip_prefix(r"\\?\").filter(|path| path.as_bytes().get(1) == Some(&b':')).unwrap_or(path);
+    super::apps::open(path, &[]).map(|_| ()).map_err(|_| io::ErrorKind::Other.into())
+}
+
+pub fn trash_available(path: &Path) -> bool {
+    use windows::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
+
+    let Ok(root) = volume_info(path) else { return false };
+    let [drive, b':'] = root.label.as_bytes() else { return false };
+    if !drive.is_ascii_alphabetic() {
+        return false;
+    }
+    let root = HSTRING::from(format!("{}:\\", char::from(*drive)));
+    // Mounted volumes and shares cannot borrow the drive root's capability.
+    if unsafe { GetDriveTypeW(&root) } != 3 {
+        return false;
+    }
+    let mut info = SHQUERYRBINFO {
+        cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe { SHQueryRecycleBinW(&root, &mut info) }.is_ok()
+}
+
+pub fn trash(path: &Path, expected: Identity, allowed: &dyn Fn() -> bool) -> io::Result<()> {
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{
+        BHID_Transfer, FOLDERID_RecycleBinFolder, IShellItem, ITransferSource,
+        SHCreateItemFromParsingName, SHGetKnownFolderItem, KF_FLAG_DEFAULT, TSF_NORMAL,
+    };
+
+    if !trash_available(path) {
+        return Err(io::ErrorKind::Unsupported.into());
+    }
+    let item = pin(path)?;
+    if identity(&item)? != expected {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+
+    struct Apartment;
+    impl Drop for Apartment {
+        fn drop(&mut self) { unsafe { CoUninitialize() }; }
+    }
+    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().map_err(error)?;
+    let _apartment = Apartment;
+    let path = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    let path = path.strip_prefix(r"\\?\").unwrap_or(path);
+    let name = HSTRING::from(path);
+    let parent = HSTRING::from(Path::new(path).parent().ok_or(io::ErrorKind::InvalidInput)?.as_os_str());
+    let parent: IShellItem = unsafe { SHCreateItemFromParsingName(&parent, None) }.map_err(error)?;
+    let item: IShellItem = unsafe { SHCreateItemFromParsingName(&name, None) }.map_err(error)?;
+    let source: ITransferSource = unsafe { parent.BindToHandler(None, &BHID_Transfer) }.map_err(error)?;
+    let recycle: IShellItem = unsafe { SHGetKnownFolderItem(&FOLDERID_RecycleBinFolder, KF_FLAG_DEFAULT, None) }
+        .map_err(error)?;
+    if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+    let _recycled = unsafe { source.RecycleItem(&item, &recycle, TSF_NORMAL.0 as u32) }.map_err(error)?;
+    Ok(())
+}
+
+pub fn pin_child(parent: &File, name: &OsStr) -> io::Result<File> {
+    pin(&pinned_path(parent)?.join(name))
+}
+
+pub fn pin_child_dir(parent: &File, name: &OsStr) -> io::Result<File> {
+    pin_directory(&pinned_path(parent)?.join(name))
+}
+
+pub fn stage_at(parent: &File, name: &OsStr) -> io::Result<File> {
+    create_partial(&pinned_path(parent)?.join(name))
+}
+
+pub fn rename_at(from: &File, name: &OsStr, to: &File, target: &OsStr, allowed: &dyn Fn() -> bool) -> io::Result<()> {
+    let (from, to) = (pinned_path(from)?.join(name), pinned_path(to)?.join(target));
+    if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+    rename_new(&from, &to)
+}
+
+pub fn replace_at(from: &File, name: &OsStr, to: &File, target: &OsStr, allowed: &dyn Fn() -> bool) -> io::Result<()> {
+    let (from, to) = (pinned_path(from)?.join(name), pinned_path(to)?.join(target));
+    if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+    replace(&from, &to)
+}
+
+pub fn replace_preserving(parent: &File, from: &OsStr, to: &OsStr, displaced: &OsStr) -> io::Result<()> {
+    let parent = pinned_path(parent)?;
+    let from = HSTRING::from(parent.join(from).as_os_str());
+    let to = HSTRING::from(parent.join(to).as_os_str());
+    let displaced = HSTRING::from(parent.join(displaced).as_os_str());
+    unsafe { ReplaceFileW(&to, &from, &displaced, REPLACE_FILE_FLAGS(0), None, None) }
+        .map_err(error)
+}
 
 pub fn name_bytes(name: &OsStr) -> Cow<'_, [u8]> {
     if let Some(text) = name.to_str() {
@@ -135,7 +274,8 @@ pub fn read_names(path: &Path, mut visit: impl FnMut(&OsStr, bool) -> io::Result
     Ok(())
 }
 
-pub type Owners = ();
+#[derive(Default)]
+pub struct Owners {}
 pub fn mode(_: &Metadata) -> Option<u32> { None }
 pub fn owner_for(_: &Metadata, _: &mut Owners) -> Option<String> { None }
 
@@ -248,19 +388,43 @@ pub fn create_partial(path: &Path) -> io::Result<File> {
     }
 }
 
-pub fn discard_partial(file: &File, _: &File, _: &OsStr) {
-    let disposition = FILE_DISPOSITION_INFO_EX {
-        Flags: FILE_DISPOSITION_INFO_EX_FLAGS(FILE_DISPOSITION_FLAG_DELETE.0 | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS.0 | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE.0),
-    };
-    unsafe {
-        if SetFileInformationByHandle(handle(file), FileDispositionInfoEx,
-            (&disposition as *const FILE_DISPOSITION_INFO_EX).cast(), size_of::<FILE_DISPOSITION_INFO_EX>() as u32).is_err() {
-            // A volume without POSIX unlink can still delete through the existing handle.
-            let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
-            let _ = SetFileInformationByHandle(handle(file), FileDispositionInfo,
-                (&disposition as *const FILE_DISPOSITION_INFO).cast(), size_of::<FILE_DISPOSITION_INFO>() as u32);
-        }
+pub fn remove_checked(parent: &File, name: &OsStr, expected: Identity, allowed: &dyn Fn() -> bool) -> io::Result<()> {
+    let path = HSTRING::from(pinned_path(parent)?.join(name).as_os_str());
+    let opened = unsafe {
+        CreateFileW(&path, (FILE_READ_ATTRIBUTES | DELETE).0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, None, OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, None)
+    }.map_err(error)?;
+    let file = unsafe { File::from_raw_handle(opened.0) };
+    if identity(&file)? != expected {
+        return Err(io::ErrorKind::InvalidInput.into());
     }
+    dispose(&file, false, allowed)
+}
+
+pub fn discard_partial(file: &File, _: &File, _: &OsStr) {
+    let _ = dispose(file, true, &|| true);
+}
+
+fn dispose(file: &File, ignore_readonly: bool, allowed: &dyn Fn() -> bool) -> io::Result<()> {
+    let flags = FILE_DISPOSITION_FLAG_DELETE.0 | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS.0
+        | if ignore_readonly { FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE.0 } else { 0 };
+    let disposition = FILE_DISPOSITION_INFO_EX { Flags: FILE_DISPOSITION_INFO_EX_FLAGS(flags) };
+    unsafe {
+        if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+        let result = SetFileInformationByHandle(handle(file), FileDispositionInfoEx,
+            (&disposition as *const FILE_DISPOSITION_INFO_EX).cast(), size_of::<FILE_DISPOSITION_INFO_EX>() as u32);
+        if result.is_ok() { return Ok(()) }
+        // Older filesystems can still delete through the same checked handle.
+        let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+        if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+        SetFileInformationByHandle(handle(file), FileDispositionInfo,
+            (&disposition as *const FILE_DISPOSITION_INFO).cast(), size_of::<FILE_DISPOSITION_INFO>() as u32)
+    }.map_err(error)
+}
+
+pub fn same_mount(parent: &File, child: &File) -> io::Result<bool> {
+    Ok(identity(parent)?.0 == identity(child)?.0)
 }
 
 pub fn lock_exclusive(file: &File) -> io::Result<()> {

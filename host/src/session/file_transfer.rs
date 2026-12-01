@@ -1,6 +1,7 @@
 //! File transfers belong to an admitted page. Each channel attempt borrows that page's
 //! record while a worker performs filesystem operations.
 
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -9,13 +10,15 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
+use base64::{engine::general_purpose::STANDARD, Engine};
 use sha2::{Digest, Sha256};
 use str0m::channel::ChannelId;
+use wire::file_content::Message as Content;
 use wire::file_transfer::{self as frames, Error, Message as Msg, CHUNK, FRAME, WINDOW};
 use wire::types::Reason;
 
 use super::{credit::Credit, data::WorkerSlot, terminal::registry::Lease, Cx, SessionEvent};
-use crate::{i18n::t, workspace::{Download, FileTransfers, Upload}};
+use crate::{i18n::t, workspace::{ContentResult, ContentWork, Download, FileTransfers, ReadContent, StampedFile, StampedRequest, Upload, WorkContent}};
 
 const SLOTS: usize = WINDOW / CHUNK + 2;
 const WAIT: Duration = Duration::from_secs(30);
@@ -106,6 +109,9 @@ impl Page {
 
 pub(super) struct Transfers {
     files: FileTransfers,
+    content: Option<ReadContent>,
+    work_content: Option<WorkContent>,
+    last_content: u32,
     page: Arc<Mutex<Page>>,
     lease: Lease,
     wake: Sender<SessionEvent>,
@@ -130,6 +136,8 @@ enum Packet {
     Text(Msg),
     Data(Vec<u8>),
     End(Msg),
+    Content(Content),
+    ContentEnd(Content),
 }
 
 #[derive(Clone, Copy)]
@@ -155,7 +163,16 @@ impl Drop for Job {
 
 impl Transfers {
     pub fn new(files: FileTransfers, page: Arc<Mutex<Page>>, lease: Lease, wake: Sender<SessionEvent>) -> Self {
-        Self { files, page, lease, wake, channel: None, waiting: None, job: None, pending: None }
+        Self { files, content: None, work_content: None, last_content: 0, page, lease, wake, channel: None, waiting: None, job: None, pending: None }
+    }
+
+    pub fn content(files: FileTransfers, read: ReadContent, work: WorkContent, lease: Lease, wake: Sender<SessionEvent>) -> Self {
+        let mut registry = Registry::default();
+        let page = registry.admit("", "", lease.id(), Instant::now());
+        let mut transfer = Self::new(files, page, lease, wake);
+        transfer.content = Some(read);
+        transfer.work_content = Some(work);
+        transfer
     }
 
     pub fn channel(&self) -> Option<ChannelId> {
@@ -165,6 +182,7 @@ impl Transfers {
     pub fn attach(&mut self, id: ChannelId) -> Option<ChannelId> {
         let old = self.channel;
         self.detach();
+        self.last_content = 0;
         self.channel = Some(id);
         old
     }
@@ -219,11 +237,31 @@ impl Transfers {
             job.received += payload.len() as u64;
             return enqueue(input, Packet::Data(data));
         }
-        let Ok(message) = serde_json::from_slice::<Msg>(&data) else { return false };
+        let message = if self.content.is_some() {
+            match serde_json::from_slice::<Content>(&data) {
+                Ok(Content::Range { id, handle, offset, length }) => return self.range(id, handle, offset, length),
+                Ok(Content::ZipDownload { id, entries }) => {
+                    return self.start_content(id, false, move |work, io| zip_download(id, entries, work, io));
+                }
+                Ok(Content::TextSave { id, handle, size, base, overwrite }) => {
+                    return self.start_content(id, true, move |work, io| text_save(id, handle, size, base, overwrite, work, io));
+                }
+                Ok(Content::Finish { id, offset, sha256 }) => Msg::Finish { id, offset, sha256 },
+                Ok(Content::Start { id, offset: 0 }) => Msg::Start { id, offset: 0 },
+                Ok(Content::Ack { id, offset }) => Msg::Ack { id, offset },
+                Ok(Content::Done { id, offset }) => Msg::Done { id, offset },
+                Ok(Content::Cancel { id }) => Msg::Cancel { id },
+                Ok(Content::Error { id, why }) => Msg::Error { id, why },
+                _ => return false,
+            }
+        } else {
+            let Ok(message) = serde_json::from_slice::<Msg>(&data) else { return false; };
+            message
+        };
         let id = message.id();
         match message {
-            Msg::Upload { path, name, size, .. } => self.offer(id, path, name, Direction::Upload(size)),
-            Msg::Download { path, entry, limit, .. } => self.offer(id, path, entry, Direction::Download(limit)),
+            Msg::Upload { path, name, size, folder_stamp, .. } => self.offer(id, path, name, Direction::Upload(size), folder_stamp),
+            Msg::Download { path, entry, limit, entry_stamp, .. } => self.offer(id, path, entry, Direction::Download(limit), entry_stamp),
             Msg::Resume { .. } => self.resume(id),
             _ => {
                 let current = self.job.as_ref().map(|job| job.id)
@@ -250,7 +288,63 @@ impl Transfers {
         self.job.is_none() && self.pending.is_none() && self.waiting.is_none()
     }
 
-    fn offer(&mut self, id: u32, folder: Vec<String>, name: String, direction: Direction) -> bool {
+    fn range(&mut self, id: u32, handle: String, offset: u64, length: u64) -> bool {
+        if id == 0 || !self.idle() || handle.len() != 32
+            || offset.checked_add(length).is_none_or(|end| end > wire::file_manager::JS_MAX) {
+            return false;
+        }
+        if id <= self.last_content { return false; }
+        self.last_content = id;
+        let mut page = self.page.lock().unwrap();
+        let file = RangeSource {
+            read: self.content.as_ref().unwrap().clone(), handle, offset, length, next: offset,
+        };
+        let record = Arc::new(Record {
+            id, direction: Direction::Download(None), name: self.lease.name().into(),
+            running: AtomicBool::new(false), state: Mutex::new(State {
+                file: Some(OpenFile::Download(Box::new(file), None)), size: Some(length), ..State::default()
+            }),
+        });
+        page.record = Some(record.clone());
+        self.waiting = Some((record, false, None));
+        true
+    }
+
+    fn start_content(
+        &mut self, id: u32, upload: bool,
+        run: impl FnOnce(WorkContent, &Pipe) -> Result<Content, Error> + Send + 'static,
+    ) -> bool {
+        if !self.idle() || id <= self.last_content {
+            return false;
+        }
+        self.last_content = id;
+        let Some(slot) = WorkerSlot::for_files() else {
+            self.pending = Some(Packet::ContentEnd(Content::Error { id, why: Error::Busy }));
+            return true;
+        };
+        let (input, incoming) = mpsc::sync_channel(SLOTS);
+        let (outgoing, output) = mpsc::sync_channel(SLOTS);
+        let stopped = Arc::new(Mutex::new(None));
+        let io = Pipe { incoming, outgoing, stopped: stopped.clone(), lease: self.lease.clone(), wake: self.wake.clone(), wait: WAIT, timed_out: Cell::default() };
+        let work = self.work_content.as_ref().unwrap().clone();
+        let result = std::thread::Builder::new().name("file-content".into()).spawn(move || {
+            let reply = run(work, &io).unwrap_or_else(|why| Content::Error { id, why });
+            let reply = if io.timed_out.get() { Content::Timeout { id } } else { reply };
+            drop(slot);
+            let _ = io.send(Packet::ContentEnd(reply));
+        });
+        if result.is_ok() {
+            self.job = Some(Job {
+                input: Some(input), output, stopped, id, upload, receiving: false, received: 0,
+                credit: Credit::default(),
+            });
+        } else {
+            self.pending = Some(Packet::ContentEnd(Content::Error { id, why: Error::Io }));
+        }
+        true
+    }
+
+    fn offer(&mut self, id: u32, folder: Vec<String>, name: String, direction: Direction, stamp: Option<String>) -> bool {
         if id == 0 || !self.idle() {
             return false;
         }
@@ -272,7 +366,7 @@ impl Transfers {
             id, direction, name: self.lease.name().into(),
             running: AtomicBool::new(false),
             state: Mutex::new(State {
-                initial: Some((folder, name)), size: direction.size(), ..State::default()
+                initial: Some((folder, name, stamp)), size: direction.size(), ..State::default()
             }),
         });
         page.record = Some(record.clone());
@@ -325,7 +419,8 @@ impl Transfers {
         let (input, incoming) = mpsc::sync_channel(SLOTS);
         let (outgoing, output) = mpsc::sync_channel(SLOTS);
         let stopped = Arc::new(Mutex::new(None));
-        let io = Pipe { incoming, outgoing, stopped: stopped.clone(), lease: self.lease.clone(), wake: self.wake.clone(), wait: WAIT };
+        let content = self.content.is_some();
+        let io = Pipe { incoming, outgoing, stopped: stopped.clone(), lease: self.lease.clone(), wake: self.wake.clone(), wait: WAIT, timed_out: Cell::default() };
         let files = self.files.clone();
         let task = record.clone();
         let thread = std::thread::Builder::new().name("file-transfer".into()).spawn(move || {
@@ -334,16 +429,24 @@ impl Transfers {
             let result = match result {
                 Err(Error::Cancelled) => match *io.stopped.lock().unwrap() {
                     Some(Stop::Failed(why)) => Some(Err(why)),
+                    None if content => Some(Err(Error::Cancelled)),
                     _ => None,
                 },
                 result => Some(result),
             };
-            let reply = result.map(|result| task.complete(&mut state, result));
+            let reply = result.map(|result| {
+                let reply = task.complete(&mut state, result);
+                if content && io.timed_out.get() {
+                    Packet::ContentEnd(Content::Timeout { id })
+                } else {
+                    Packet::End(reply)
+                }
+            });
             drop(state);
             drop(slot);
             task.running.store(false, Ordering::Release);
             if let Some(reply) = reply {
-                let _ = io.send(Packet::End(reply));
+                let _ = io.send(reply);
             }
             drop(io.outgoing);
             let _ = io.wake.send(SessionEvent::TransferReady);
@@ -385,6 +488,10 @@ impl Transfers {
         }
         let sent = match packet {
             Packet::Data(data) => ch.write(true, data),
+            Packet::Text(Msg::Ready { id, size, .. }) if self.content.is_some() => {
+                ch.write(false, &serde_json::to_vec(&Content::StreamReady { id: *id, size: Some(*size) }).expect("stream ready"))
+            }
+            Packet::Content(msg) | Packet::ContentEnd(msg) => ch.write(false, &serde_json::to_vec(msg).expect("content message")),
             Packet::Text(msg) | Packet::End(msg) => ch.write(false, &serde_json::to_vec(msg).expect("transfer message")),
         };
         match sent {
@@ -397,8 +504,8 @@ impl Transfers {
             Ok(true) => {}
         }
         match self.pending.take().unwrap() {
-            Packet::End(_) => self.job = None,
-            Packet::Text(Msg::Ready { offset, .. }) => {
+            Packet::End(_) | Packet::ContentEnd(_) => self.job = None,
+            Packet::Text(Msg::Ready { offset, .. }) | Packet::Content(Content::Ready { offset, .. }) => {
                 let job = self.job.as_mut().unwrap();
                 job.receiving = job.upload;
                 job.received = offset;
@@ -411,6 +518,46 @@ impl Transfers {
             _ => {}
         }
         Some(Instant::now())
+    }
+}
+
+struct RangeSource {
+    read: ReadContent,
+    handle: String,
+    offset: u64,
+    length: u64,
+    next: u64,
+}
+
+impl Download for RangeSource {
+    fn size(&self) -> u64 { self.length }
+
+    fn rewind(&mut self, seated: &dyn Fn() -> bool) -> Result<(), Error> {
+        self.next = self.offset;
+        (self.read)(&self.handle, self.offset + self.length, 0, seated).map_err(range_error)?;
+        Ok(())
+    }
+
+    fn read(&mut self, bytes: &mut [u8], seated: &dyn Fn() -> bool) -> Result<(), Error> {
+        let read = (self.read)(&self.handle, self.next, bytes.len(), seated).map_err(range_error)?;
+        bytes.copy_from_slice(&read);
+        self.next += bytes.len() as u64;
+        Ok(())
+    }
+
+    fn finish(&mut self, _: &dyn Fn() -> bool) -> Result<(), Error> { Ok(()) }
+}
+
+fn range_error(error: wire::file_manager::Error) -> Error {
+    use wire::file_manager::Error as Source;
+    match error {
+        Source::Changed | Source::Stale => Error::Changed,
+        Source::Denied => Error::Denied,
+        Source::Cancelled => Error::Cancelled,
+        Source::Expired => Error::Expired,
+        Source::Busy => Error::Busy,
+        Source::Size => Error::Size,
+        _ => Error::Io,
     }
 }
 
@@ -471,7 +618,7 @@ impl Record {
             Err(why) => ("failed", why.as_str()),
         };
         let path = state.path.as_ref().map_or_else(
-            || state.initial.as_ref().map(|(_, name)| name.as_str()).unwrap_or("<invalid path>").into(),
+            || state.initial.as_ref().map(|(_, name, _)| name.as_str()).unwrap_or("<invalid path>").into(),
             |path| path.to_string_lossy(),
         );
         let size = state.size.map_or_else(|| "unknown".into(), |size| size.to_string());
@@ -497,7 +644,7 @@ enum OpenFile {
 
 #[derive(Default)]
 struct State {
-    initial: Option<(Vec<String>, String)>,
+    initial: Option<(Vec<String>, String, Option<String>)>,
     path: Option<PathBuf>,
     file: Option<OpenFile>,
     size: Option<u64>,
@@ -509,21 +656,33 @@ struct State {
 impl State {
     fn run(&mut self, id: u32, direction: Direction, files: FileTransfers, io: &Pipe) -> Result<(), Error> {
         let seated = || io.seated();
-        if let Some((folder, name)) = &self.initial {
-            self.path = Some((files.path)(folder, name, matches!(direction, Direction::Upload(_)), &seated)?);
-            let path = self.path.as_deref().unwrap();
-            self.file = Some(match direction {
-                Direction::Upload(size) => OpenFile::Upload((files.upload)(path, size, &seated)?),
-                Direction::Download(limit) => {
-                    let file = (files.download)(path, &seated)?;
+        if let Some((folder, name, stamp)) = self.initial.take() {
+            let (path, file) = if let Some(stamp) = stamp {
+                let request = match direction {
+                    Direction::Upload(size) => StampedRequest::Upload { path: folder, stamp, name, size },
+                    Direction::Download(_) => StampedRequest::Download { path: folder, stamp, entry: name },
+                };
+                let open = files.stamped.as_ref().ok_or(Error::Protocol)?;
+                open(request, &seated)?
+            } else {
+                let path = (files.path)(&folder, &name, matches!(direction, Direction::Upload(_)), &seated)?;
+                let file = match direction {
+                    Direction::Upload(size) => StampedFile::Upload((files.upload)(&path, size, &seated)?),
+                    Direction::Download(_) => StampedFile::Download((files.download)(&path, &seated)?),
+                };
+                (path, file)
+            };
+            self.path = Some(path);
+            self.file = Some(match file {
+                StampedFile::Upload(file) => OpenFile::Upload(file),
+                StampedFile::Download(file) => {
                     self.size = Some(file.size());
-                    if limit.is_some_and(|limit| file.size() > limit) {
+                    if matches!(direction, Direction::Download(Some(limit)) if file.size() > limit) {
                         return Err(Error::Limit);
                     }
                     OpenFile::Download(file, None)
                 }
             });
-            self.initial = None;
         }
         let size = self.size.unwrap();
         match self.file.as_mut().unwrap() {
@@ -585,6 +744,116 @@ fn upload(id: u32, size: u64, file: &mut dyn Upload, replace: &mut bool, staged:
             }
         }
     }
+}
+
+fn content_error(error: wire::file_manager::Error) -> Error {
+    match error {
+        wire::file_manager::Error::Stale => Error::Changed,
+        wire::file_manager::Error::UnsafeArchive | wire::file_manager::Error::Unsupported => Error::NotRegular,
+        _ => serde_json::to_value(error).ok()
+            .and_then(|value| serde_json::from_value(value).ok()).unwrap_or(Error::Io),
+    }
+}
+
+fn text_save(
+    id: u32, handle: String, size: u64, base: String, overwrite: Option<String>,
+    work: WorkContent, io: &Pipe,
+) -> Result<Content, Error> {
+    if size > 1024 * 1024 || handle.len() != 32 || base.len() != 64
+        || overwrite.as_ref().is_some_and(|revision| revision.len() != 64)
+    {
+        return Err(Error::Limit);
+    }
+    let seated = || io.seated();
+    let revision = match work(ContentWork::TextCheck { handle: handle.clone(), base, overwrite }, &seated).map_err(content_error)? {
+        ContentResult::Current(revision) => revision,
+        ContentResult::Changed(revision) => return Ok(Content::TextChanged { id, revision }),
+        _ => return Err(Error::Protocol),
+    };
+    io.send(Packet::Content(Content::Ready { id, size, offset: 0 }))?;
+    let mut data = Vec::with_capacity(size as usize);
+    while data.len() < size as usize {
+        let Packet::Data(frame) = io.receive()? else { return Err(Error::Size) };
+        let (_, offset, bytes) = frames::frame(&frame).ok_or(Error::Protocol)?;
+        if offset != data.len() as u64 || bytes.len() != chunk(size - offset) {
+            return Err(Error::Size);
+        }
+        data.extend_from_slice(bytes);
+        io.text(Msg::Ack { id, offset: data.len() as u64 })?;
+    }
+    let Packet::Text(Msg::Finish { offset, sha256, .. }) = io.receive()? else { return Err(Error::Protocol) };
+    if offset != size || sha256 != wire::crypto::hex(&wire::crypto::sha256(&data)) {
+        return Err(Error::Integrity);
+    }
+    match work(ContentWork::TextCommit { handle, revision, data: STANDARD.encode(data) }, &seated).map_err(content_error)? {
+        ContentResult::Saved(revision) => Ok(Content::TextSaved { id, offset, revision }),
+        ContentResult::Changed(revision) => Ok(Content::TextChanged { id, revision }),
+        _ => Err(Error::Protocol),
+    }
+}
+
+fn zip_download(
+    id: u32, entries: Vec<wire::file_manager::FileRef>, work: WorkContent, io: &Pipe,
+) -> Result<Content, Error> {
+    let seated = || io.seated();
+    let ContentResult::Handle(handle) = work(ContentWork::ZipOpen(entries), &seated).map_err(content_error)? else {
+        return Err(Error::Protocol);
+    };
+    let result = (|| {
+        io.send(Packet::Content(Content::StreamReady { id, size: None }))?;
+        if !matches!(io.receive()?, Packet::Text(Msg::Start { offset: 0, .. })) {
+            return Err(Error::Protocol);
+        }
+        let mut hash = Sha256::new();
+        let mut sent = 0u64;
+        let mut credit = Credit::default();
+        let mut eof = false;
+        let mut reported = 0;
+        while !eof || credit.outstanding() != 0 {
+            if !eof && credit.outstanding() + CHUNK <= WINDOW {
+                let ContentResult::Chunk(encoded) = work(
+                    ContentWork::ZipRead { handle: handle.clone(), offset: sent }, &seated,
+                ).map_err(content_error)? else { return Err(Error::Protocol) };
+                let bytes = STANDARD.decode(encoded).map_err(|_| Error::Io)?;
+                if bytes.is_empty() {
+                    eof = true;
+                    continue;
+                }
+                if bytes.len() > CHUNK || !credit.take(bytes.len(), WINDOW) {
+                    return Err(Error::Protocol);
+                }
+                let mut frame = frames::header(id, sent);
+                frame.extend_from_slice(&bytes);
+                hash.update(&bytes);
+                io.send(Packet::Data(frame))?;
+                sent += bytes.len() as u64;
+                if sent - reported >= 1024 * 1024 {
+                    reported = sent;
+                    io.send(Packet::Content(Content::ZipProgress {
+                        id,
+                        counts: wire::file_manager::FileCounts {
+                            items: 0, bytes: sent, items_total: None, bytes_total: None,
+                            checked: None, skipped: 0, failed: 0,
+                        },
+                    }))?;
+                }
+            } else {
+                let Packet::Text(Msg::Ack { offset, .. }) = io.receive()? else { return Err(Error::Protocol) };
+                let from = sent - credit.outstanding() as u64;
+                let bytes = offset.checked_sub(from).and_then(|n| usize::try_from(n).ok()).ok_or(Error::Protocol)?;
+                if !credit.acknowledge(bytes) {
+                    return Err(Error::Protocol);
+                }
+            }
+        }
+        io.text(Msg::Finish { id, offset: sent, sha256: wire::crypto::hex(&hash.finalize()) })?;
+        if !matches!(io.receive()?, Packet::Text(Msg::Done { offset, .. }) if offset == sent) {
+            return Err(Error::Protocol);
+        }
+        Ok(Content::Done { id, offset: sent })
+    })();
+    let _ = work(ContentWork::ZipClose(handle), &seated);
+    result
 }
 
 fn download(id: u32, size: u64, file: &mut dyn Download, digest: &mut Option<String>, io: &Pipe) -> Result<(), Error> {
@@ -654,6 +923,7 @@ struct Pipe {
     lease: Lease,
     wake: Sender<SessionEvent>,
     wait: Duration,
+    timed_out: Cell<bool>,
 }
 
 impl Pipe {
@@ -665,7 +935,13 @@ impl Pipe {
         if !self.seated() {
             return Err(Error::Cancelled);
         }
-        let packet = self.incoming.recv_timeout(self.wait).map_err(|_| Error::Cancelled)?;
+        let packet = self.incoming.recv_timeout(self.wait).map_err(|error| match error {
+            mpsc::RecvTimeoutError::Timeout => {
+                self.timed_out.set(true);
+                Error::Cancelled
+            }
+            mpsc::RecvTimeoutError::Disconnected => Error::Cancelled,
+        })?;
         if !self.seated() {
             return Err(Error::Cancelled);
         }
@@ -733,7 +1009,7 @@ mod tests {
         let (input, incoming) = mpsc::sync_channel(SLOTS);
         let (outgoing, output) = mpsc::sync_channel(SLOTS);
         let (wake, _) = mpsc::channel();
-        let pipe = Pipe { incoming, outgoing, stopped: Arc::new(Mutex::new(None)), lease, wake, wait };
+        let pipe = Pipe { incoming, outgoing, stopped: Arc::new(Mutex::new(None)), lease, wake, wait, timed_out: Cell::default() };
         (pipe, input, output)
     }
 
@@ -874,6 +1150,7 @@ mod tests {
         let lease = terminals.admit("desk".into(), "browser".into(), "device".into());
         let (wake, _) = mpsc::channel();
         let files = FileTransfers {
+            stamped: None,
             path: Arc::new(|_, _, _, _| Ok(PathBuf::from("file"))),
             upload: Arc::new(|_, _, _| Ok(Box::new(UnconfirmedUpload))),
             download: Arc::new(|_, _| unreachable!()),
@@ -881,7 +1158,7 @@ mod tests {
         let mut registry = Registry::default();
         let page = registry.admit("device", "page", "desk", Instant::now() + WAIT);
         let mut transfers = Transfers::new(files, page, lease, wake);
-        assert!(transfers.offer(1, vec![], "file".into(), Direction::Upload(0)));
+        assert!(transfers.offer(1, vec![], "file".into(), Direction::Upload(0), None));
         assert!(transfers.start());
         let job = transfers.job.as_ref().unwrap();
         let read = || job.output.recv_timeout(Duration::from_secs(2)).unwrap();
@@ -940,6 +1217,7 @@ mod tests {
         let terminals = Terminals::new(|_, _| unreachable!(), updates);
         let (wake, _) = mpsc::channel();
         let files = FileTransfers {
+            stamped: None,
             path: Arc::new(|_, _, _, _| unreachable!()),
             upload: Arc::new(|_, _, _| unreachable!()),
             download: Arc::new(|_, _| unreachable!()),
@@ -955,7 +1233,7 @@ mod tests {
             let page = registry.admit("one", "page", "first", until);
             let lease = terminals.admit("first".into(), "browser".into(), "one".into());
             let mut transfer = Transfers::new(files.clone(), page.clone(), lease, wake.clone());
-            assert!(transfer.offer(1, vec![], "file".into(), Direction::Upload(2)));
+            assert!(transfer.offer(1, vec![], "file".into(), Direction::Upload(2), None));
             assert_eq!(registry.next_deadline(), None);
             registry.expire(until);
             assert!(page.lock().unwrap().record.is_some(), "an attached owner may still return");
@@ -984,6 +1262,7 @@ mod tests {
         let terminals = Terminals::new(|_, _| unreachable!(), updates);
         let (wake, _) = mpsc::channel();
         let files = FileTransfers {
+            stamped: None,
             path: Arc::new(|_, _, _, _| unreachable!()),
             upload: Arc::new(|_, _, _| unreachable!()),
             download: Arc::new(|_, _| unreachable!()),
@@ -994,7 +1273,7 @@ mod tests {
             let page = registry.admit("one", "page", "first", deadline);
             let lease = terminals.admit("first".into(), "browser".into(), "one".into());
             let mut transfers = Transfers::new(files.clone(), page.clone(), lease, wake.clone());
-            assert!(transfers.offer(1, vec![], "file".into(), Direction::Upload(2)));
+            assert!(transfers.offer(1, vec![], "file".into(), Direction::Upload(2), None));
             let record = Arc::downgrade(page.lock().unwrap().record.as_ref().unwrap());
             if let Some(reason) = reason {
                 transfers.ended(reason);

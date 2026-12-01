@@ -3,7 +3,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { join, parse, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { keyboardOf, lit, q, issueAdminLink, redeemSetup, sleep, t } from './harness.mjs';
 import { TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
@@ -18,8 +18,8 @@ const title = 'document.querySelector(".dialog h2")?.textContent';
 const terminal = '[...document.querySelectorAll(".xterm-rows > div")].map(row => row.textContent).join("\\n")';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-async function waitFor(read, label) {
-  const deadline = Date.now() + 30000;
+async function waitFor(read, label, timeout = 30000) {
+  const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const result = await read();
     if (result) return result;
@@ -69,7 +69,9 @@ async function openViewPicker(page) {
 async function pickTerminal(page, id) {
   await openViewPicker(page);
   const prefix = t('terminal.return') + ' · ' + t('terminal.numbered', { id }) + ' ·';
-  await click(page, '.terminal-picker button[aria-label^=' + lit(prefix) + ']', t('terminal.return'));
+  const button = '.terminal-picker button[aria-label^=' + lit(prefix) + ']:enabled';
+  await page.until('!!document.querySelector(' + lit(button) + ')', 'return to terminal ' + id);
+  await click(page, button, t('terminal.return'));
 }
 
 async function takeFromPicker(page, id) {
@@ -88,6 +90,8 @@ async function switchView(page, view) {
 }
 
 async function enterWorkspace(page, label) {
+  await page.until(`[...document.querySelectorAll(${lit(buttons)})].some(e => e.textContent === ${q(label)})`,
+    t(label));
   await click(page, buttons, t(label));
   if (await page.eval(`${title} === ${q('here.confirmTitle')}`)) {
     await click(page, '.dialog button', t('here.confirmGo'));
@@ -100,19 +104,19 @@ async function leave(page, close = false) {
   await page.until('!document.querySelector(".session")', 'the session closes');
 }
 
-async function openFolder(page, name) {
-  // A large folder (the system's temporary one) arrives in pages: scrolling to the end asks for the next.
-  await page.until(`(document.querySelector('.files-list').scrollTop = 1e9, [...document.querySelectorAll('.files-name')].some(e => e.textContent === ${lit(name)}))`, name, 120000);
-  await click(page, 'button.files-name', name);
-  await page.until(`document.querySelector('.files-path [aria-current]')?.textContent === ${lit(name)}`, name);
-  await page.until('!document.querySelector(".files-surface .notice").textContent.includes("Loading")', 'the listing');
-}
-
 const rowMenu = async (page, name, action) => {
   const label = t('files.entryActions', { name });
   await page.until(`!!document.querySelector('.files-row button[aria-label=' + CSS.escape(${lit(label)}) + ']')`, name);
   await page.eval(`[...document.querySelectorAll('.files-row button')].find(e => e.getAttribute('aria-label') === ${lit(label)}).click()`);
-  await click(page, '.menu:not([hidden]) .menu-item', t(action));
+  const point = await page.eval(`(() => {
+    const button = [...document.querySelectorAll('.menu:not([hidden]) .menu-item')].find(e => e.textContent === ${q(action)});
+    if (!button) return null;
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  })()`);
+  if (!point) throw new Error('Missing button ' + t(action));
+  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
 };
 
 async function nameField(page, text) {
@@ -121,10 +125,40 @@ async function nameField(page, text) {
 }
 
 async function upload(page, path) {
-  await click(page, '.files-bar button', t('files.upload'));
+  await page.until(`[...document.querySelectorAll('.files-bar button')].filter(button =>
+    button.textContent === ${q('files.upload')}).every(button => !button.disabled) &&
+    [...document.querySelectorAll('.files-bar button')].some(button =>
+      button.offsetWidth && button.textContent === ${q('files.upload')})`, 'upload picker ready');
+  await click(page, '.files-bar button:not([hidden])', t('files.upload'));
+  if (await page.eval('!!document.querySelector(".files-bar-managed")')) {
+    await click(page, '.files-bar .menu:not([hidden]) .menu-item', t('files.uploadFiles'));
+  }
   const { result: { root } } = await page.send('DOM.getDocument');
-  const { result: { nodeId } } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.files-bar input[type=file]' });
+  const { result: { nodeId } } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.files-bar input[type=file]:not([webkitdirectory])' });
+  await page.eval(`(() => {
+    window.pickedForUpload = false;
+    document.querySelector('.files-bar input[type=file]:not([webkitdirectory])').addEventListener('change',
+      () => { window.pickedForUpload = true; }, { once: true });
+  })()`);
   await page.send('DOM.setFileInputFiles', { nodeId, files: [path] });
+  await page.until('window.pickedForUpload === true', 'the file picker supplied a file');
+}
+
+async function pauseUpload(page, name) {
+  await page.eval(`(() => {
+    const slice = File.prototype.slice;
+    const gate = new Promise(resolve => {
+      window.releaseWorkspaceUpload = () => { File.prototype.slice = slice; resolve(); };
+    });
+    File.prototype.slice = function(start, ...args) {
+      const part = slice.call(this, start, ...args);
+      if (this.name === ${lit(name)} && start > 0) {
+        const read = part.arrayBuffer.bind(part);
+        part.arrayBuffer = async () => { await gate; return read(); };
+      }
+      return part;
+    };
+  })()`);
 }
 
 export const area = {
@@ -152,10 +186,12 @@ export const area = {
     };
     const exec = (exe, args, env) => command(exe, args, { env, windowsHide: true, timeout: 30000, encoding: 'utf8' });
     const server = start(serverExe, ['-listen', '127.0.0.1:' + address.port, '-data', state]);
-    let host, agent, panel, localChannel;
+    let host, agent, panel, localChannel, relayHost, relayPanel;
     try {
       await waitFor(async () => server.log.includes('listening on') && (await fetch(h.opts.url).catch(() => null))?.ok, 'server');
       const page = await h.newPage();
+      await page.eval('navigator.serviceWorker.register("/sw.js").then(() => true)');
+      await page.until('!!navigator.serviceWorker.controller', 'an initial controlled page');
       await page.addAuthenticator();
       await page.eval('localStorage.setItem("deskway.autofull", "0")');
       await redeemSetup(page, await issueAdminLink(serverExe, state, h.opts.url), { user, password });
@@ -180,6 +216,29 @@ export const area = {
         `document.querySelector('.dialog').textContent.replace(/\\D/g, '').includes(${lit(approval.replace(/\D/g, ''))})`));
       await click(page, '.dialog button', t('common.approve'));
       await page.until(`(${device})?.online`, 'the host online');
+
+      const relayComputer = 'Windows relay destination';
+      const relayHome = join(dir, 'relay-host');
+      const relayDirectory = join(relayHome, 'Relay target');
+      const relayAppData = join(relayHome, 'AppData');
+      const relayRoaming = join(relayAppData, 'Roaming'), relayLocal = join(relayAppData, 'Local');
+      for (const folder of [relayDirectory, relayRoaming, relayLocal]) mkdirSync(folder, { recursive: true });
+      const relayEnv = { ...env, USERPROFILE: relayHome, HOME: relayHome, DESKWAY_HOME: relayHome,
+        APPDATA: relayRoaming, LOCALAPPDATA: relayLocal };
+      await exec(hostExe, ['enroll', '--server', h.opts.url, '--user', user, '--name', relayComputer],
+        { ...relayEnv, DESKWAY_PASSWORD: password });
+      await exec(hostExe, ['remote-access', 'on'], relayEnv);
+      relayHost = start(hostExe, ['net', '--dev'], relayEnv);
+      await page.until(`${title} === ${q('approve.computerTitle')}`, 'relay host approval');
+      try {
+        await waitFor(() => {
+          if (!relayPanel || relayPanel.error) { relayPanel?.close(); relayPanel = h.panelPipe(relayHome); }
+          return relayPanel.statuses.find((status) => status.waiting && status.approval_code)?.approval_code;
+        }, 'relay approval code');
+        await click(page, '.dialog button', t('common.approve'));
+      } finally { relayPanel?.close(); }
+      await page.until(`d.devices().some(device => device.online && device.name === ${lit(relayComputer)})`, 'relay host online');
+
       await click(page, '.card-open', computer);
 
       await page.eval('(() => { const Peer = window.RTCPeerConnection; window.deskwayTestPeers = []; window.RTCPeerConnection = class extends Peer { constructor(...args) { super(...args); window.deskwayTestPeers.push(this); } }; })()');
@@ -263,19 +322,24 @@ export const area = {
 
       await switchView(page, 'files');
       await page.until('!!document.querySelector(".files-path [aria-current]")', 'Files opens');
-      await openViewPicker(page);
-      await click(page, '.terminal-picker .notice button', t('terminal.return'));
+      await pickTerminal(page, originalId);
       await page.until('(' + terminal + ').includes("interrupt-returned")', 'terminal restored from Files');
       h.check('the picker returns from Files to the same terminal', true);
       await switchView(page, 'files');
+      await page.until('!!document.querySelector(".files-bar-managed") && !document.querySelector(".files-foot").hidden',
+        'the indexed Files listing');
       h.check('Files opens in the user profile', await page.eval(
-        `[...document.querySelectorAll('.files-path button')].slice(1).map(e => e.textContent).join('\\\\').toLowerCase() === ${lit(realpathSync(home).toLowerCase())}`));
+        `[...document.querySelectorAll('.files-path > button')].slice(1).map(e => e.textContent).join('\\\\').toLowerCase() === ${lit(realpathSync(home).toLowerCase())}`));
       await click(page, '.files-path button', '/');
       await page.until(`[...document.querySelectorAll('.files-name')].some(e => /^[A-Z]:$/.test(e.textContent))`, 'drive roots');
       h.check('the root lists drives and has no upload or drive mutation', await page.eval(
         `[...document.querySelectorAll('.files-bar button')].find(e => e.textContent === ${q('files.upload')}).disabled && !document.querySelector('.files-row .more')`));
-      const drive = parse(remote).root;
-      for (const name of [drive.slice(0, -1), ...remote.slice(drive.length).split(sep)]) await openFolder(page, name);
+      await click(page, '.files-path button', t('files.places'));
+      await click(page, '.files-path .menu-item', t('files.enterPath'));
+      await page.eval(`document.querySelector('.dialog input').value = ${lit(remote)}`);
+      await click(page, '.dialog button', t('files.open'));
+      await page.until(`document.querySelector('.files-path [aria-current]')?.textContent === ${lit('remote')}`, 'entered path');
+      await page.until('!document.querySelector(".dialog") && !!document.querySelector(".files-foot:not([hidden])")', 'loaded typed folder');
 
       await page.eval('document.querySelector(".files-bar .more").click()');
       await click(page, '.menu:not([hidden]) .menu-item', t('files.mkdir'));
@@ -287,10 +351,40 @@ export const area = {
       await nameField(page, 'renamed');
       await page.until('!document.querySelector(".dialog")', 'rename');
       h.check('new folder, reserved name refusal and rename', readdirSync(remote).includes('renamed'));
+      writeFileSync(join(remote, 'renamed', 'child.txt'), 'nested test file');
       await rowMenu(page, 'renamed', 'files.delete');
-      await click(page, '.dialog button', t('files.delete'));
-      await waitFor(() => !readdirSync(remote).includes('renamed'), 'delete');
-      h.check('delete removes the renamed folder', true);
+      await page.until(`[...document.querySelectorAll('.dialog button')].some(e => e.textContent === ${q('files.deletePermanent')})`, 'delete options');
+      const recycle = await page.eval(`[...document.querySelectorAll('.dialog button')].some(e => e.textContent === ${q('files.moveToRecycle')})`);
+      if (recycle) {
+        await click(page, '.dialog button', t('files.moveToRecycle'));
+        await waitFor(() => !readdirSync(remote).includes('renamed'), 'Recycle Bin');
+        h.check('the Recycle Bin accepts a non-empty folder', true);
+        await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+          $bin = (New-Object -ComObject Shell.Application).NameSpace(10)
+          $entry = $bin.Items() | Where-Object {
+            $_.Name -eq 'renamed' -and $_.ExtendedProperty('System.Recycle.DeletedFrom') -eq $env:DESKWAY_TEST_RECYCLE_FROM
+          } | Select-Object -First 1
+          if ($null -eq $entry) { throw 'Recycled fixture was not found' }
+          $entry.InvokeVerb('undelete')
+        `], { ...env, DESKWAY_TEST_RECYCLE_FROM: remote });
+        await waitFor(() => {
+          try { return readFileSync(join(remote, 'renamed', 'child.txt'), 'utf8') === 'nested test file'; }
+          catch { return false; }
+        }, 'Recycle Bin restore');
+        h.check('restoring from the Recycle Bin returns the nested file', true);
+      } else {
+        h.skip('the Recycle Bin accepts a non-empty folder', 'the isolated host did not report recycling for this volume');
+      }
+      const permanent = 'remove permanently';
+      mkdirSync(join(remote, permanent));
+      writeFileSync(join(remote, permanent, 'child.txt'), 'nested test file');
+      await click(page, '.files-bar button', t('files.refresh'));
+      await rowMenu(page, permanent, 'files.delete');
+      await page.until(`[...document.querySelectorAll('.dialog button')].some(e => e.textContent === ${q('files.deletePermanent')})`, 'permanent delete option');
+      await click(page, '.dialog button', t('files.deletePermanent'));
+      if (recycle) await click(page, '.dialog button', t('files.deletePermanent'));
+      await waitFor(() => !readdirSync(remote).includes(permanent), 'permanent delete');
+      h.check('the separate confirmation permanently deletes a non-empty folder', true);
 
       const source = join(local, 'data.bin');
       const data = randomBytes(4 * 1024 * 1024);
@@ -299,44 +393,190 @@ export const area = {
       const verified = async (path, expected) => waitFor(() => {
         try { return sha256(readFileSync(path)) === sha256(expected); } catch { return false; }
       }, 'verified ' + path);
+      const previewText = 'Preview on the unified session';
+      writeFileSync(join(remote, 'switch.txt'), previewText);
+      await click(page, '.files-bar button', t('files.refresh'));
+      await rowMenu(page, 'switch.txt', 'files.preview');
+      await page.until('document.querySelector(".preview-body pre")?.textContent === ' + lit(previewText), 'preview over file-content');
+      await click(page, '.preview-top button', t('common.close'));
+
+      // Pause the first pull after the host creates the job, and the upload after its first chunk.
+      // Release both gates on Desktop so completion depends on the shared workspace staying active.
+      await page.eval(`(() => {
+        const send = RTCDataChannel.prototype.send;
+        RTCDataChannel.prototype.send = function(data) {
+          if (this.label === 'file-manager' && typeof data === 'string' && JSON.parse(data).t === 'job_next') {
+            RTCDataChannel.prototype.send = send;
+            window.releaseWorkspaceJob = () => send.call(this, data);
+            return;
+          }
+          return send.call(this, data);
+        };
+      })()`);
+      await rowMenu(page, 'switch.txt', 'files.compress');
+      await page.until(`${title} === ${q('files.compress')}`, 'compress dialog');
+      await click(page, '.dialog button', t('files.compress'));
+      await page.until('typeof window.releaseWorkspaceJob === "function"', 'the host starts the zip job');
+      await rowMenu(page, 'switch.txt', 'files.preview');
+      await page.until('document.querySelector(".preview-body pre")?.textContent === ' + lit(previewText), 'preview before switching');
+      await pauseUpload(page, 'data.bin');
       await upload(page, source);
+      await waitFor(() => readdirSync(remote).some((name) => name.endsWith('.partial')
+        && statSync(join(remote, name)).size > 0), 'upload active before switching');
+      await page.eval(`window.workspaceBeforeSwitch = {
+        peer: window.deskwayTestPeers.at(-1), strip: document.querySelector('.file-transfer-strip'),
+        preview: document.querySelector('.preview-body pre'),
+      }; true`);
+      const peersBeforeSwitch = await page.v('window.deskwayTestPeers.length');
+      await switchView(page, 'desktop');
+      h.check('Desktop shows the same transfer strip while the upload and zip job are pending', await page.eval(`
+        window.workspaceBeforeSwitch.strip === document.querySelector('.file-transfer-strip') &&
+        window.workspaceBeforeSwitch.strip.getBoundingClientRect().height > 0 &&
+        window.workspaceBeforeSwitch.strip.textContent.includes('data.bin')`));
+      await page.eval('window.releaseWorkspaceUpload(); window.releaseWorkspaceJob(); true');
       await verified(target, data);
+      await waitFor(() => {
+        try { return readFileSync(join(remote, 'switch.txt.zip')).subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 3, 4])); }
+        catch { return false; }
+      }, 'zip job completes with Desktop visible');
+      h.check('the upload and file-manager job complete while Desktop is visible', true);
+      await switchView(page, 'files');
+      h.check('Files returns on the same peer with one view button, the same preview and the same strip', await page.eval(`
+        window.deskwayTestPeers.length === ${lit(peersBeforeSwitch)} &&
+        window.deskwayTestPeers.at(-1) === window.workspaceBeforeSwitch.peer &&
+        document.querySelectorAll(${lit(viewButton)}).length === 1 &&
+        document.querySelector(${lit(viewButton)}).textContent === ${q('files.label')} &&
+        document.querySelector('.file-transfer-strip') === window.workspaceBeforeSwitch.strip &&
+        document.querySelector('.preview-body pre') === window.workspaceBeforeSwitch.preview &&
+        !document.querySelector('.preview-pane').hidden`));
+      await click(page, '.preview-top button', t('common.close'));
       await page.eval('Object.defineProperty(window,"showSaveFilePicker",{value:undefined,configurable:true})');
+      await page.until('!!navigator.serviceWorker.controller', 'the file stream service worker');
       await (await h.browserPage()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
       await rowMenu(page, 'data.bin', 'files.download');
-      await page.until(`document.querySelector('.file-transfer-strip')?.textContent.includes(${lit(t('common.save'))})`, 'download verified');
-      await click(page, '.file-transfer-strip button', t('common.save'));
       await verified(join(downloads, 'data.bin'), data);
       h.check('upload and download match SHA-256', true);
+
+      const copies = join(remote, 'Copies');
+      mkdirSync(copies);
+      const copyNames = ['copy-one.txt', 'copy-two.txt'];
+      for (const name of copyNames) {
+        writeFileSync(join(remote, name), 'new ' + name);
+        writeFileSync(join(copies, name), 'old ' + name);
+      }
+      await click(page, '.files-bar button', t('files.refresh'));
+      await page.until(`document.querySelectorAll('.files-check').length >= ${lit(copyNames.length + 1)}`, 'copy selection rows');
+      for (const name of copyNames) {
+        await page.eval(`[...document.querySelectorAll('.files-check')].find(e => e.getAttribute('aria-label') === ${q('files.selectEntry', { name })}).click()`);
+      }
+      await click(page, '.files-selbar button', t('files.copyTo'));
+      await page.until(`[...document.querySelectorAll('.folder-choice button')].some(e => e.textContent === ${lit('Copies')})`, 'folder-only picker');
+      await click(page, '.folder-choice button', 'Copies');
+      await page.until(`[...document.querySelectorAll('.files-picker-actions button')].some(e => e.textContent === ${q('files.copyHere')} && !e.disabled)`, 'target folder loaded');
+      await click(page, '.files-picker-actions button', t('files.copyHere'));
+      await page.until(`${title} === ${q('files.transfer.conflictTitle', { name: copyNames[0] })}`, 'copy conflict');
+      await page.eval('document.querySelector(".dialog input[type=checkbox]").checked = true');
+      await click(page, '.dialog button', t('files.transfer.replace'));
+      for (const name of copyNames) await verified(join(copies, name), 'new ' + name);
+      h.check('the folder picker copies the selection and reuses a confirmed conflict choice', true);
+
+      const note = 'edit.txt';
+      const notePath = join(remote, note);
+      writeFileSync(notePath, '\ufeffbefore\r\n');
+      await click(page, '.files-bar button', t('files.refresh'));
+      await rowMenu(page, note, 'files.edit');
+      await page.until('!!document.querySelector(".editor-text")', 'text editor');
+      await page.eval(`(() => {
+        const editor = document.querySelector('.editor-text');
+        editor.value = ${lit('saved text\n')};
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      writeFileSync(notePath, 'changed on disk\r\n');
+      await click(page, '.editor-bar button', t('common.save'));
+      await page.until(`${title} === ${q('files.editorChanged')}`, 'text revision conflict');
+      await click(page, '.dialog button', t('files.saveAnyway'));
+      await verified(notePath, '\ufeffsaved text\r\n');
+      h.check('text save confirms an external edit and keeps UTF-8 BOM and CRLF', true);
+      await click(page, '.editor-bar button', t('common.close'));
+      await page.until('!document.querySelector(".editor") && !!document.querySelector(".files-foot:not([hidden])")', 'editor closed');
+
+      await rowMenu(page, 'Copies', 'files.download');
+      const zipped = await waitFor(() => {
+        try {
+          const bytes = readFileSync(join(downloads, 'Copies.zip'));
+          return bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 3, 4])) &&
+            bytes.subarray(-22, -18).equals(Buffer.from([0x50, 0x4b, 5, 6]));
+        } catch { return false; }
+      }, 'streamed folder ZIP');
+      h.check('a folder streams as a complete ZIP through Chromium\u2019s download manager', zipped);
+
+      const tree = join(remote, 'Relay sample');
+      mkdirSync(join(tree, 'empty'), { recursive: true });
+      const relayData = randomBytes(512 * 1024 + 19);
+      writeFileSync(join(tree, 'sample.bin'), relayData);
+      await click(page, '.files-bar button', t('files.refresh'));
+      await rowMenu(page, 'Relay sample', 'files.send');
+      await click(page, '.folder-choice button', relayComputer);
+      await page.until(`[...document.querySelectorAll('.folder-choice button')].some(e => e.textContent === ${lit('Relay target')})`, 'relay folder picker');
+      await click(page, '.folder-choice button', 'Relay target');
+      await page.until(`[...document.querySelectorAll('.files-picker-actions button')].some(e => e.textContent === ${q('files.sendHere')} && !e.disabled)`, 'relay destination selected');
+      await click(page, '.files-picker-actions button', t('files.sendHere'));
+      await verified(join(relayDirectory, 'Relay sample', 'sample.bin'), relayData);
+      h.check('the browser relays verified bytes and an empty folder to a second admitted host',
+        statSync(join(relayDirectory, 'Relay sample', 'empty')).isDirectory());
 
       writeFileSync(source, 'replaced');
       await upload(page, source);
       await page.until(`${title} === ${q('files.transfer.conflictTitle', { name: 'data.bin' })}`, 'upload collision');
       await click(page, '.dialog button', t('files.transfer.replace'));
       await verified(target, 'replaced');
-      writeFileSync(source, 'skipped');
-      await upload(page, source);
+      const skipFolder = join(local, 'skip');
+      mkdirSync(skipFolder);
+      const skippedSource = join(skipFolder, 'data.bin');
+      writeFileSync(skippedSource, 'skipped');
+      await upload(page, skippedSource);
       await page.until(`${title} === ${q('files.transfer.conflictTitle', { name: 'data.bin' })}`, 'second collision');
       await click(page, '.dialog button', t('files.transfer.skip'));
       await page.until(`!document.querySelector('.dialog')`, 'Skip closes the dialog');
       h.check('Replace publishes the new bytes and Skip preserves them', readFileSync(target, 'utf8') === 'replaced');
 
+      const large = randomBytes(65 * 1024 * 1024 + 137);
+      const largeName = 'stream.bin';
+      writeFileSync(join(remote, largeName), large);
+      await click(page, '.files-bar button', t('files.refresh'));
+      await rowMenu(page, largeName, 'files.download');
+      // A debug host can stream steadily below 500 KiB/s. Reject a stall without
+      // making the byte-for-byte check depend on a particular transfer rate.
+      let lastSize = 0;
+      let movingSince = Date.now();
+      const identical = await waitFor(() => {
+        try {
+          const completed = readFileSync(join(downloads, largeName));
+          if (completed.length === large.length) return completed.equals(large);
+          throw new Error('The completed download has an unexpected length');
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+        let size = 0;
+        try { size = statSync(join(downloads, largeName + '.crdownload')).size; }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+        if (size > lastSize) {
+          lastSize = size;
+          movingSince = Date.now();
+        }
+        if (Date.now() - movingSince > 60000) throw new Error('The streamed host download stopped advancing');
+        return false;
+      }, 'the streamed host download', 360000).catch(async (error) => {
+        const jobs = await page.eval('document.querySelector(".file-transfer-strip")?.textContent || ""');
+        const pending = readdirSync(downloads).map((name) => [name, statSync(join(downloads, name)).size]);
+        throw new Error([error.message, jobs, ...pending.map(([name, size]) => name + ': ' + size)].join('\n'));
+      });
+      h.check('the host streams a download above 64 MiB byte for byte', identical, String(large.length));
+
       const resume = join(local, 'resume.bin');
       writeFileSync(resume, data);
+      await pauseUpload(page, 'resume.bin');
       await page.eval(`(() => {
-        const original = File.prototype.slice;
-        window.delayResume = true;
-        File.prototype.slice = function(start, ...args) {
-          const part = original.call(this, start, ...args);
-          if (this.name === 'resume.bin' && start > 0 && window.delayResume) {
-            const read = part.arrayBuffer.bind(part);
-            part.arrayBuffer = async () => {
-              while (window.delayResume) await new Promise(resolve => setTimeout(resolve, 50));
-              return read();
-            };
-          }
-          return part;
-        };
         const create = RTCPeerConnection.prototype.createDataChannel;
         RTCPeerConnection.prototype.createDataChannel = function(label, ...args) {
           const channel = create.call(this, label, ...args);
@@ -353,7 +593,7 @@ export const area = {
       await waitFor(() => readdirSync(remote).some((name) => name.endsWith('.partial')
         && statSync(join(remote, name)).size > 0), 'partially staged upload');
       writeFileSync(lock, 'locked');
-      await page.until(`(${device})?.workspace_access === 'locked' && !document.querySelector('.session')`, 'lock ends the data session');
+      await page.until(`(${device})?.workspace_access === 'locked' && !document.querySelector('.session')`, 'lock ends the workspace session');
       await page.until(`document.querySelector('.dialog')?.textContent.includes(${q('detail.workspaceLocked')})`, 'session lock reason');
       h.check('lock disables Terminal and Files while still offering the desktop', await page.eval(
         `document.querySelectorAll('.computer-actions button:disabled').length === 2 &&
@@ -362,7 +602,7 @@ export const area = {
       await click(page, '.dialog button', t('common.back'));
       writeFileSync(lock, 'ready');
       await page.until(`!(${device})?.workspace_access`, 'unlock');
-      await page.eval('window.delayResume = false');
+      await page.eval('window.releaseWorkspaceUpload(); true');
       await enterWorkspace(page, 'files.label');
       await verified(join(remote, 'resume.bin'), data);
       h.check('a lock interrupts an upload and unlock resumes at its recorded offset', await page.eval('window.resumeOffset > 0'));
@@ -424,12 +664,13 @@ export const area = {
       h.check('view-only host offers neither action', await page.eval(`!document.querySelector('.computer-actions') &&
         [...document.querySelectorAll('.notice')].some(e => e.textContent === ${q('audit.code.view_only')})`));
     } catch (error) {
-      throw new Error([error.message, error.cause?.message, host?.log, agent?.log, server.log].filter(Boolean).join('\n'));
+      throw new Error([error.message, error.cause?.message, host?.log, agent?.log, relayHost?.log, server.log].filter(Boolean).join('\n'));
     } finally {
       localChannel?.close();
       panel?.close();
       await agent?.stop();
       await host?.stop();
+      await relayHost?.stop();
       await server.stop();
     }
   },

@@ -2,6 +2,8 @@
 // texts and icons. Always from the network first, so a new version shows on the next load; the
 // kept copy only when the network fails, and then the page says it cannot reach the server.
 // Nothing of the API or the signaling socket is kept.
+importScripts('/file-stream-worker.js');
+
 const CACHE = 'deskway-shell';
 const SHELL_DEPENDENCIES = {
   '/': '/js/own-window-head.js',
@@ -18,6 +20,10 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  if (url.origin === location.origin && url.pathname.startsWith(FILE_PREFIX)) {
+    e.respondWith(fileResponse(e, url));
+    return;
+  }
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname === '/mcp' ||
       ['/api/', '/ws/', '/oauth/', '/.well-known/'].some((prefix) => url.pathname.startsWith(prefix))) return;
   e.respondWith((async () => {

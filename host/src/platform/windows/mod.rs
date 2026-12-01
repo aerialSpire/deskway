@@ -57,26 +57,28 @@ pub enum KnownFolder {
 
 /// A folder as the system names it, never as environment variables do.
 pub fn known_folder(which: KnownFolder) -> PathBuf {
-    unsafe {
-        use windows::Win32::UI::Shell::*;
-        let id = match which {
-            KnownFolder::ProgramData => FOLDERID_ProgramData,
-            KnownFolder::ProgramFiles => FOLDERID_ProgramFiles,
-            KnownFolder::System => FOLDERID_System,
-        };
-        if let Ok(p) = SHGetKnownFolderPath(&id, KNOWN_FOLDER_FLAG(0), None) {
-            let s = p.to_string().unwrap_or_default();
-            windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as _));
-            if !s.is_empty() {
-                return PathBuf::from(s);
-            }
-        }
-    }
-    PathBuf::from(match which {
+    use windows::Win32::UI::Shell::*;
+    let id = match which {
+        KnownFolder::ProgramData => FOLDERID_ProgramData,
+        KnownFolder::ProgramFiles => FOLDERID_ProgramFiles,
+        KnownFolder::System => FOLDERID_System,
+    };
+    known_path(&id).unwrap_or_else(|| PathBuf::from(match which {
         KnownFolder::ProgramData => r"C:\ProgramData",
         KnownFolder::ProgramFiles => r"C:\Program Files",
         KnownFolder::System => r"C:\Windows\System32",
-    })
+    }))
+}
+
+fn known_path(id: &windows::core::GUID) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::UI::Shell::{SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
+    unsafe {
+        let p = SHGetKnownFolderPath(id, KNOWN_FOLDER_FLAG(0), None).ok()?;
+        let name = std::ffi::OsString::from_wide(p.as_wide());
+        windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as _));
+        (!name.is_empty()).then(|| name.into())
+    }
 }
 
 /// The system's UI language tag, most preferred first (`zh-TW`, `en-US` …).

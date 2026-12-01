@@ -8,12 +8,13 @@ use std::io::{self, Write};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{mpsc::RecvTimeoutError, Arc, Condvar, Mutex};
+use std::sync::{mpsc::{self, RecvTimeoutError}, Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use wire::browse::{Browse, BrowseError};
+use wire::file_manager as manager;
 use wire::file_transfer::{Error, CHUNK};
 use wire::terminal::FRAME;
 
@@ -22,7 +23,7 @@ use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::service::ipc::Pipe;
 use crate::platform::{Pty, WorkspaceState};
 use crate::platform::workspace::{WorkspaceActivity, WorkspaceUse};
-use crate::workspace::{Answer, Browser, BrowserUser, Code, Conflict, Download, FileTransfers, Upload, WorkError};
+use crate::workspace::{Answer, Browser, BrowserUser, Code, Conflict, ContentWork, ContentResult, Download, FileTransfers, StampedFile, StampedRequest, Upload, WorkError};
 
 const PUBLISH_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -30,6 +31,12 @@ const PUBLISH_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 #[serde(tag = "browser", rename_all = "snake_case")]
 pub(super) enum Operation {
     Browse { request: Browse },
+    Manager { lease: u64, request: manager::Request },
+    CloseManager { lease: u64 },
+    ManagerPermission { check: u64, allowed: bool },
+    Stamped { lease: u64, request: StampedRequest },
+    ContentWork { lease: u64, request: ContentWork },
+    ContentRead { lease: u64, handle: String, offset: u64, length: usize },
     Path { folder: Vec<String>, name: String, upload: bool },
     OpenUpload { path: Vec<u16>, size: u64 },
     OpenDownload { path: Vec<u16> },
@@ -149,6 +156,11 @@ impl Link {
         let lease = Arc::new(ResourceLink { link: self.clone(), id, launch_directory: None });
         let (browse, resolve, upload, download) = (self.clone(), self.clone(), self.clone(), self.clone());
         let open_url = self.clone();
+        let (manage, read, content) = (self.clone(), self.clone(), self.clone());
+        let close_manager = self.clone();
+        let content_allowed = allowed.clone();
+        let stamped = self.clone();
+        let (manage_allowed, read_allowed) = (allowed.clone(), allowed.clone());
         Some(BrowserUser {
             open_url: Arc::new(move |url, seated| {
                 seated() && open_url.browser_request::<bool>(Operation::OpenTerminalUrl { url }, Some(PUBLISH_REPLY_TIMEOUT)).unwrap_or(false)
@@ -166,7 +178,54 @@ impl Link {
                 }
                 (PathBuf::new(), Browse::Error { why: BrowseError::Denied })
             }),
+            manage: Arc::new(move |request, seated| {
+                let r = request.id();
+                let guard = || seated() && manage_allowed.load(Ordering::Acquire);
+                if guard() {
+                    let op = RequestOp::Browser(Operation::Manager { lease: id, request });
+                    if let Ok(Ok(reply)) = manage.request_with_guard(op, None, Some(&guard)) {
+                        if guard() {
+                            if let Ok(reply) = serde_json::from_value(reply) { return reply; }
+                        }
+                    }
+                }
+                manager::Reply::Error { r, why: manager::Error::Denied }
+            }),
+            close_manager: Arc::new(move || {
+                let _ = close_manager.browser_request::<()>(Operation::CloseManager { lease: id }, None);
+            }),
+            work_content: Arc::new(move |request, seated| {
+                let cleanup = matches!(request, ContentWork::ZipClose(_));
+                let commit = matches!(request, ContentWork::TextCommit { .. });
+                if !cleanup && (!seated() || !content_allowed.load(Ordering::Acquire)) {
+                    return Err(manager::Error::Denied);
+                }
+                let result: Result<ContentResult, manager::Error> = content.browser_request(
+                    Operation::ContentWork { lease: id, request }, None,
+                ).map_err(|_| if commit { manager::Error::Unconfirmed } else { manager::Error::Cancelled })?;
+                result
+            }),
+            read_content: Arc::new(move |handle, offset, length, seated| {
+                if !seated() || !read_allowed.load(Ordering::Acquire) { return Err(manager::Error::Denied); }
+                let data: Result<String, manager::Error> = read.browser_request(Operation::ContentRead {
+                    lease: id, handle: handle.into(), offset, length,
+                }, None).map_err(|_| manager::Error::Cancelled)?;
+                if !seated() || !read_allowed.load(Ordering::Acquire) { return Err(manager::Error::Denied); }
+                let bytes = STANDARD.decode(data?).map_err(|_| manager::Error::Io)?;
+                if bytes.len() != length { return Err(manager::Error::Io); }
+                Ok(bytes)
+            }),
             transfers: FileTransfers {
+                stamped: Some(Arc::new(move |request, seated| {
+                    let (name, resource, size): (Vec<u16>, u64, Option<u64>) =
+                        stamped.files(Operation::Stamped { lease: id, request }, seated)?;
+                    let resource = ResourceLink { link: stamped.clone(), id: resource, launch_directory: None };
+                    let file = match size {
+                        Some(size) => StampedFile::Download(Box::new(Source { resource, size })),
+                        None => StampedFile::Upload(Box::new(resource)),
+                    };
+                    Ok((path(&name), file))
+                })),
                 path: Arc::new(move |folder, name, upload, seated| {
                     resolve.files(Operation::Path { folder: folder.to_vec(), name: name.into(), upload }, seated)
                         .map(|name: Vec<u16>| path(&name))
@@ -298,7 +357,7 @@ impl Pty for ResourceLink {
 }
 
 enum Resource {
-    Lease,
+    Lease(crate::workspace::FileManager),
     Upload(Box<dyn Upload>),
     Download(Box<dyn Download>),
     Pty(Box<dyn Pty>),
@@ -307,12 +366,14 @@ enum Resource {
 struct OpenResource {
     resource: Arc<Mutex<Resource>>,
     output: Option<Arc<OutputCredit>>,
+    manager_open: Option<Arc<AtomicBool>>,
     _used: WorkspaceUse,
 }
 
 impl Drop for OpenResource {
     fn drop(&mut self) {
         if let Some(output) = &self.output { output.close(); }
+        if let Some(open) = &self.manager_open { open.store(false, Ordering::Release); }
     }
 }
 
@@ -345,6 +406,7 @@ pub(super) struct Worker {
     next: AtomicU64,
     alive: AtomicBool,
     resources: Mutex<HashMap<u64, OpenResource>>,
+    manager_checks: Mutex<HashMap<u64, mpsc::Sender<bool>>>,
     activity: Arc<WorkspaceActivity>,
     announce: Arc<dyn Fn(WorkspaceState) + Send + Sync>,
 }
@@ -353,12 +415,13 @@ impl Worker {
     pub fn new(browser: Browser, activity: Arc<WorkspaceActivity>, announce: Arc<dyn Fn(WorkspaceState) + Send + Sync>) -> Self {
         Self {
             browser, next: AtomicU64::new(0),
-            alive: AtomicBool::new(true), resources: Mutex::default(), activity, announce,
+            alive: AtomicBool::new(true), resources: Mutex::default(), manager_checks: Mutex::default(), activity, announce,
         }
     }
 
     pub fn disconnect(&self) {
         self.alive.store(false, Ordering::Release);
+        self.manager_checks.lock().unwrap().clear();
         self.resources.lock().unwrap().clear();
     }
 
@@ -369,8 +432,38 @@ impl Worker {
         let output = matches!(resource, Resource::Pty(_)).then(|| Arc::new(OutputCredit {
             remaining: Mutex::new(Some(OUTPUT_FRAMES)), space: Condvar::new(),
         }));
-        resources.insert(id, OpenResource { resource: Arc::new(Mutex::new(resource)), output, _used: self.activity.begin() });
+        let manager_open = matches!(resource, Resource::Lease(_)).then(|| Arc::new(AtomicBool::new(true)));
+        resources.insert(id, OpenResource { resource: Arc::new(Mutex::new(resource)), output, manager_open, _used: self.activity.begin() });
         Ok(id)
+    }
+
+    pub(super) fn cancel_manager(&self, lease: u64) {
+        if let Some(open) = self.resources.lock().unwrap().get(&lease).and_then(|resource| resource.manager_open.as_ref()) {
+            open.store(false, Ordering::Release);
+        }
+    }
+
+    pub(super) fn manager_permission(&self, check: u64, allowed: bool) {
+        if let Some(reply) = self.manager_checks.lock().unwrap().remove(&check) {
+            let _ = reply.send(allowed);
+        }
+    }
+
+    fn check_manager(&self, request: u64, pipe: &Pipe) -> bool {
+        // Check the network-side lease at the point of use, even if the close request
+        // has yet to reach this worker or the Windows workspace itself is still ready.
+        let check = self.next.fetch_add(1, Ordering::Relaxed);
+        let (reply, result) = mpsc::channel();
+        {
+            let mut pending = self.manager_checks.lock().unwrap();
+            if !self.alive.load(Ordering::Acquire) { return false; }
+            pending.insert(check, reply);
+        }
+        if pipe.send_json(&Reply::CheckManager { request, check }).is_ok() {
+            if let Ok(allowed) = result.recv_timeout(PUBLISH_REPLY_TIMEOUT) { return allowed; }
+        }
+        self.manager_checks.lock().unwrap().remove(&check);
+        false
     }
 
     pub(super) fn consumed(&self, id: u64) {
@@ -410,7 +503,7 @@ impl Worker {
         }).map_err(PtyError::from))
     }
 
-    pub fn call(&self, op: Operation, pipe: &Arc<Pipe>) -> Answer {
+    pub fn call(&self, id: u64, op: Operation, pipe: &Arc<Pipe>) -> Answer {
         if let Operation::ListenPty { resource } = op { return self.listen(resource, pipe); }
         let user = (self.browser.state)().user;
         let allowed = || {
@@ -427,9 +520,46 @@ impl Worker {
             drop(old);
             return value(());
         }
+        let lease = match &op {
+            Operation::Manager { lease, .. } | Operation::CloseManager { lease } | Operation::ContentRead { lease, .. } | Operation::ContentWork { lease, .. } | Operation::Stamped { lease, .. } => Some(*lease),
+            _ => None,
+        };
+        if let Some(lease) = lease {
+            let (resource, manager_open) = self.resources.lock().unwrap().get(&lease)
+                .and_then(|open| Some((open.resource.clone(), open.manager_open.clone()?))).ok_or_else(invalid)?;
+            let Resource::Lease(manager) = &mut *resource.lock().unwrap() else { return Err(invalid()); };
+            let seated = || allowed() && self.resources.lock().unwrap().contains_key(&lease);
+            return match op {
+                Operation::Manager { request, .. } => value(manager.call(request, &|| {
+                    seated() && manager_open.load(Ordering::Acquire) && self.check_manager(id, pipe)
+                        && manager_open.load(Ordering::Acquire) && seated()
+                })),
+                Operation::CloseManager { .. } => {
+                    manager.close();
+                    value(())
+                }
+                Operation::ContentWork { request, .. } => value(manager.content(request, &seated)),
+                Operation::Stamped { request, .. } => value(manager.stamped(request, &seated)
+                    .and_then(|(name, file)| {
+                        let (resource, size) = match file {
+                            StampedFile::Upload(file) => (Resource::Upload(file), None),
+                            StampedFile::Download(file) => {
+                                let size = file.size();
+                                (Resource::Download(file), Some(size))
+                            }
+                        };
+                        self.insert(resource).map(|id| (wide(&name), id, size))
+                    })),
+
+                Operation::ContentRead { handle, offset, length, .. } => {
+                    value(manager.read(&handle, offset, length, &seated).map(|bytes| STANDARD.encode(bytes)))
+                }
+                _ => unreachable!(),
+            };
+        }
         let Some(browser) = user.and_then(|user| (self.browser.bind)(user)) else { return Err(invalid()); };
         match op {
-            Operation::OpenLease => value(if allowed() { self.insert(Resource::Lease) } else { Err(Error::Cancelled) }),
+            Operation::OpenLease => value(if allowed() { self.insert(Resource::Lease(crate::workspace::FileManager::default())) } else { Err(Error::Cancelled) }),
             Operation::OpenPty { rows, cols } => value(if allowed() {
                 (browser.open)(rows, cols).map_err(PtyError::from).and_then(|pty| {
                     let directory = pty.launch_directory().map(wide);
@@ -452,7 +582,8 @@ impl Worker {
                     let size = file.size();
                     self.insert(Resource::Download(file)).map(|id| (id, size))
                 })),
-            Operation::Step { .. } | Operation::Close { .. } | Operation::ListenPty { .. } | Operation::PtyConsumed { .. } => unreachable!(),
+            Operation::Step { .. } | Operation::Close { .. } | Operation::ListenPty { .. } | Operation::PtyConsumed { .. } |
+            Operation::Manager { .. } | Operation::CloseManager { .. } | Operation::ManagerPermission { .. } | Operation::ContentRead { .. } | Operation::ContentWork { .. } | Operation::Stamped { .. } => unreachable!(),
         }
     }
 }
@@ -560,7 +691,7 @@ mod tests {
         assert!((browser.bind)(1).is_none());
         let user = (browser.bind)(0).unwrap();
         assert!(usage.recv_timeout(Duration::from_secs(5)).unwrap());
-        assert!(matches!(*worker.resources.lock().unwrap()[&0].resource.lock().unwrap(), Resource::Lease));
+        assert!(matches!(*worker.resources.lock().unwrap()[&0].resource.lock().unwrap(), Resource::Lease(_)));
         drop(user);
         assert!(!usage.recv_timeout(Duration::from_secs(5)).unwrap());
         assert!(worker.resources.lock().unwrap().is_empty());
@@ -634,12 +765,86 @@ mod tests {
         assert_eq!(replacement.publish(), Ok(true));
         assert_eq!(fs::read(&path).unwrap(), bytes);
         drop(replacement);
+        let lease = (browser.bind)(0).unwrap();
+        let lease_id = worker.next.load(Ordering::Relaxed) - 1;
+        let manager_open = worker.resources.lock().unwrap()[&lease_id].manager_open.clone().unwrap();
+        let other = (browser.bind)(0).unwrap();
+        let path_tokens = crate::platform::file_metadata::path_parts(path.parent().unwrap()).iter()
+            .map(|part| codec.encode(part.to_str().unwrap())).collect::<Vec<_>>();
+        let manager::Reply::Listing { dir: Some(listed_dir), rows, .. } = (lease.manage)(manager::Request::List {
+            r: 1, path: Some(path_tokens), sort: manager::FileSort {
+                by: manager::SortBy::Name, direction: manager::SortDirection::Asc,
+            }, hidden: false, folders_only: false, cursor: None,
+        }, &|| true) else { panic!("the worker should return its indexed listing"); };
+        let row = rows.into_iter().find(|row| row.entry.name == codec.encode("example.txt")).unwrap();
+        let entry = manager::FileRef {
+            dir: listed_dir, entry: row.entry.name, stamp: row.stamp,
+        };
+        let open = manager::Request::ContentOpen { r: 2, entry: entry.clone(), purpose: manager::ContentPurpose::Preview };
+        assert!(matches!((user.manage)(open.clone(), &|| true), manager::Reply::Error { why: manager::Error::Denied, .. }));
+        assert!(matches!((other.manage)(open.clone(), &|| true), manager::Reply::Error { why: manager::Error::Stale, .. }));
+        let manager::Reply::Content { handle, .. } = (lease.manage)(open, &|| true) else {
+            panic!("the listing lease should be able to open content");
+        };
+        assert_eq!((lease.read_content)(&handle, 2, 5, &|| true).unwrap(), b"place");
+        assert_eq!((other.read_content)(&handle, 0, 1, &|| true), Err(manager::Error::Stale));
+        assert_delete_cancelled(&lease, entry.clone(), &path, None);
+        assert_delete_cancelled(&lease, entry, &path, Some(&manager_open));
+        assert_eq!((lease.read_content)(&handle, 0, 1, &|| true), Err(manager::Error::Stale));
+        drop(other);
+        drop(lease);
         server.disconnect();
         assert!(attached.join().unwrap().is_err());
         assert!(served.join().unwrap().is_err());
         assert!((browser.bind)(0).is_none());
         assert_eq!(pty.write(b"ended").unwrap_err().kind(), io::ErrorKind::BrokenPipe);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn assert_delete_cancelled(lease: &BrowserUser, entry: manager::FileRef, path: &Path, close: Option<&AtomicBool>) {
+        let manager::Reply::JobStarted { job, .. } = (lease.manage)(manager::Request::JobStart {
+            r: 3, op: manager::JobOp::Delete { entries: vec![entry], mode: manager::DeleteMode::Permanent },
+        }, &|| true) else { panic!("the delete job should start"); };
+        let (pinned, at_delete) = mpsc::channel();
+        let (resume, resumed) = mpsc::channel();
+        let checks = AtomicU64::new(0);
+        let resumed = Mutex::new(resumed);
+        let still_seated = Arc::new(AtomicBool::new(true));
+        let guard = {
+            let still_seated = still_seated.clone();
+            move || {
+                // Dispatch, manager request, job step, then the check on the pinned delete handle.
+                if checks.fetch_add(1, Ordering::Relaxed) == 3 {
+                    pinned.send(()).unwrap();
+                    resumed.lock().unwrap().recv_timeout(Duration::from_secs(5)).unwrap();
+                }
+                still_seated.load(Ordering::Acquire)
+            }
+        };
+        let manage = lease.manage.clone();
+        let running = std::thread::spawn(move || manage(manager::Request::JobNext { r: 4, job }, &guard));
+        at_delete.recv_timeout(Duration::from_secs(5)).unwrap();
+        let closing = if let Some(open) = close {
+            let close_manager = lease.close_manager.clone();
+            let closing = std::thread::spawn(move || close_manager());
+            let until = std::time::Instant::now() + Duration::from_secs(3);
+            while open.load(Ordering::Acquire) {
+                assert!(std::time::Instant::now() < until, "close must signal before taking the manager lock");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Some(closing)
+        } else {
+            still_seated.store(false, Ordering::Release);
+            None
+        };
+        resume.send(()).unwrap();
+        let reply = running.join().unwrap();
+        if let Some(closing) = closing { closing.join().unwrap(); }
+        assert!(matches!(reply,
+            manager::Reply::Error { why: manager::Error::Denied, .. }
+            | manager::Reply::JobUpdate { why: Some(manager::Error::Denied), .. }
+        ), "{reply:?}");
+        assert_eq!(fs::read(path).unwrap(), b"replacement");
     }
 
     struct EchoPty(Arc<Mutex<Option<PtyEvents>>>);

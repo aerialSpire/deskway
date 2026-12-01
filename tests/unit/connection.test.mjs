@@ -11,11 +11,13 @@ import { CAPS, Control, Signal } from '../../web/static/js/proto.js';
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.document = {
   getElementById: () => null,
+  addEventListener() {},
   createElement: () => ({ append() {}, addEventListener() {}, replaceChildren() {}, setAttribute() {} }),
 };
 
 const { store } = await import('../../web/static/js/env.js');
 const { Displays, chosenDisplay, rememberDisplay } = await import('../../web/static/js/session/displays.js');
+const { openDestination } = await import('../../web/static/js/session/file-relay.js');
 
 class FakeChannel extends EventTarget {
   constructor(label) { super(); this.label = label; this.readyState = 'connecting'; this.sent = []; }
@@ -73,9 +75,10 @@ const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) 
 let ids = 0;
 // A connection to computer `pc1` and everything it talks to; `verdict` is what checking an
 // answer says.
-function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = false, device = { id: 'pc1' }, serverMultiRelay = false, defaultIce = [] } = {}) {
+function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = false, device = { id: 'pc1' },
+  serverMultiRelay = false, serverUnified = false, defaultIce = [] } = {}) {
   const socket = { open: socketOpen, sent: [], isOpen() { return this.open; }, send(m) { this.sent.push(m); },
-    hasCap: (cap) => serverMultiRelay && cap === CAPS.MULTI_RELAY };
+    hasCap: (cap) => (serverMultiRelay && cap === CAPS.MULTI_RELAY) || (serverUnified && cap === CAPS.UNIFIED_SESSION) };
   const timers = fakeTimers();
   let peer = null;
   const env = { socket, timers, verdict, signed: [] };
@@ -494,6 +497,59 @@ test('resume tokens: used by the next session of this page, dropped on taken; an
   assert.ok(!second.c.resumable);
 });
 
+test('a relay offers a fresh admission and a busy destination leaves the first relay active', async () => {
+  const device = { id: 'relay-target' };
+  const page = await active({ device, dataOnly: true });
+  page.c.channels.input.message({ t: 'resume', id: 'page-token', k: 'AAAA' });
+  page.c.end('left');
+  const admit = async (ended) => {
+    const relay = openDestination(page.c, device, () => {}, ended);
+    await settle();
+    relay.onSignal({ type: 'nonce', session: relay.id, nonce: 'relay-nonce' });
+    await settle();
+    const offer = page.sent('offer').at(-1);
+    assert.equal(offer.session, relay.id);
+    assert.equal(offer.auth.k, 'dk');
+    assert.equal(offer.force, false);
+    assert.equal(relay.resumable, false);
+    return relay;
+  };
+  const first = await admit(() => {});
+  assert.equal(first.mode, 'data');
+  assert.equal(page.sent('offer').at(-1).mode, undefined);
+  first.onSignal({ type: 'answer', session: first.id, epoch: 0, sdp: 'answer', auth: {} });
+  await settle();
+  first.channels.input.open();
+  first.channels.input.message({ t: 'resume', id: 'relay-token', k: 'AAAA' });
+
+  let reason;
+  const second = await admit((why) => { reason = why; });
+  second.onSignal({ type: 'bye', session: second.id, reason: 'busy' });
+  assert.equal(reason, 'busy');
+  assert.equal(first.state, 'active');
+  first.end('left');
+
+  const unifiedDevice = { ...device, caps: [CAPS.UNIFIED_SESSION, CAPS.FILE_MANAGER, CAPS.FILE_TRANSFER] };
+  const unifiedServer = setup({ serverUnified: true });
+  const unified = openDestination(unifiedServer.c, unifiedDevice, () => {}, () => {});
+  await settle();
+  unified.onSignal({ type: 'nonce', session: unified.id, nonce: 'relay-nonce' });
+  await settle();
+  const offer = unifiedServer.sent('offer').at(-1);
+  assert.equal(offer.mode, undefined, 'the destination uses a data offer even when unified is available');
+  assert.equal(offer.auth.k, 'dk');
+  assert.equal(unified.resumable, false);
+  unified.onSignal({ type: 'answer', session: unified.id, epoch: 0, sdp: 'answer', auth: {} });
+  await settle();
+  unified.channels.input.open();
+  assert.equal(unified.channels.input.label, 'control');
+  assert.ok(!unified.channels.input.sent[0].caps.includes(CAPS.UNIFIED_SESSION));
+  unified.end('left');
+
+  const returning = await offered({ device, dataOnly: true });
+  assert.equal(returning.sent('offer').at(-1).auth.id, 'page-token');
+  returning.c.end('ended');
+});
 test('B6 failed recovers: restarted, again once answered, and only the deadline ends it, told to the computer', async () => {
   const env = await active();
   env.peer.set('failed');

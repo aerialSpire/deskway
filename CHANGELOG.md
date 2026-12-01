@@ -21,6 +21,8 @@ Notable changes to Deskway are recorded here. The format follows
 - Browse a Linux, macOS or Windows computer’s files, create folders, rename entries and delete files or empty folders from the browser.
 - Upload, replace and download files from the Files view on Linux, macOS and Windows, resume interrupted transfers, and track verified results from Files or Terminal.
 - Ask again when an upload’s replacement target changes, offer Save for verified in-memory downloads, and restore an open terminal when the page reconnects from Files.
+- Sort and search remote files, open common locations, upload folder trees, and preview eligible files with seekable media. Use the browser’s download manager to stream verified downloads.
+- Files supports multi-select, copy and move, system Trash and permanent deletion, ZIP creation and extraction, revision-checked UTF-8 editing, default-app opening, and browser relay to another computer.
 - Run a supervised MCP gateway with a private Unix socket on Linux and macOS and a proxy that stops with the gateway.
 - Open Terminal and Files on macOS before granting Screen Recording or Accessibility.
 - The Mac host panel offers optional Full Disk Access to skip folder-by-folder prompts during file transfers and AI file operations.

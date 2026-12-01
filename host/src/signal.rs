@@ -1737,7 +1737,12 @@ mod tests {
                     open_url: Arc::new(|_, _| false),
                     open: Arc::new(|_, _| panic!("admission alone must not start a shell")),
                     browse: Arc::new(|_, _| unreachable!()),
+                    manage: Arc::new(|_, _| unreachable!()),
+                    close_manager: Arc::new(|| {}),
+                    work_content: Arc::new(|_, _| Err(wire::file_manager::Error::Unsupported)),
+                    read_content: Arc::new(|_, _, _, _| unreachable!()),
                     transfers: crate::workspace::FileTransfers {
+                        stamped: None,
                         path: Arc::new(|_, _, _, _| unreachable!()), upload: Arc::new(|_, _, _| unreachable!()),
                         download: Arc::new(|_, _| unreachable!()),
                     },

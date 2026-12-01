@@ -180,6 +180,62 @@ fn file_transfer_matches_the_definition() {
     assert_eq!(Error::VALUES, values(field(&def, CHANNEL, "error", "why")));
 }
 
+#[test]
+fn file_content_matches_the_definition() {
+    use super::file_content::{CHANNEL, Message};
+    check_channel::<Message>(CHANNEL, Message::TYPES, Message::kind);
+    let def = def();
+    let channel = &def["channels"][CHANNEL];
+    assert_eq!(channel["max_bytes"], super::file_transfer::FRAME);
+    assert_eq!(channel["header_bytes"], super::file_transfer::HEADER);
+    assert_eq!(channel["window_bytes"], super::file_transfer::WINDOW);
+}
+
+#[test]
+fn file_manager_matches_the_definition() {
+    use super::file_manager::*;
+    let def = def();
+    let channel = &def["channels"][CHANNEL];
+    assert_eq!(channel["max_bytes"], MAX_BYTES);
+    for (direction, types) in [("browser->host", Request::TYPES), ("host->browser", Reply::TYPES)] {
+        let from_definition: BTreeSet<_> = channel["messages"].as_array().unwrap().iter()
+            .filter(|m| m["directions"].as_array().unwrap().iter().any(|d| d == direction))
+            .map(|m| m["type"].as_str().unwrap()).collect();
+        assert_eq!(types.iter().map(|(name, _)| *name).collect::<BTreeSet<_>>(), from_definition);
+        for (name, fields) in types {
+            let message = channel["messages"].as_array().unwrap().iter()
+                .find(|message| message["type"] == *name).unwrap();
+            let described = message["fields"].as_object().unwrap();
+            assert!(fields.iter().all(|field| described.contains_key(*field)), "{name}");
+            if matches!(*name, "neighbor" | "neighbor_result") {
+                assert_eq!(fields.len(), described.len(), "{name}");
+            }
+            let mut value = object(&def, &message["fields"], true);
+            value.as_object_mut().unwrap().retain(|key, _| fields.contains(&key.as_str()));
+            value["t"] = (*name).into();
+            if *name == "job_start" {
+                value["op"] = serde_json::json!({"kind":"search","query":"x","hidden":false,"dir":{"path":["x"],"stamp":"y"}});
+            }
+            if *name == "job_update" {
+                value["conflict"]["choices"] = serde_json::json!(["replace", "merge", "keep_both", "skip"]);
+            }
+            if direction == "browser->host" {
+                round_trip::<Request>(name, &value);
+            } else {
+                round_trip::<Reply>(name, &value);
+            }
+        }
+    }
+    check_struct::<FileDir>("FileDir", FileDir::FIELDS);
+    check_struct::<FileRef>("FileRef", FileRef::FIELDS);
+    check_struct::<FileRow>("FileRow", FileRow::FIELDS);
+    check_struct::<FileSort>("FileSort", FileSort::FIELDS);
+    check_struct::<FileVolume>("FileVolume", FileVolume::FIELDS);
+    check_struct::<FilePlace>("FilePlace", FilePlace::FIELDS);
+    check_struct::<SearchHit>("SearchHit", SearchHit::FIELDS);
+    check_struct::<FileCounts>("FileCounts", FileCounts::FIELDS);
+}
+
 // ---- shared types and value sets ----
 
 fn check_struct<T: Serialize + DeserializeOwned + Debug>(name: &str, fields: &[&str]) {

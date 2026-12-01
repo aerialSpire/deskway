@@ -50,6 +50,26 @@ Select **Desktop**, **Terminal**, or **Files** from the same session toolbar whe
 - One browser device holds remote control at a time. Another of your devices can take over, and the
   first one can take it back.
 
+### Files
+
+- Use **Places** to reach common folders and drives or enter an absolute path. Sort by name,
+  size, or modification time. Use the folder menu to show hidden items. **Search** matches
+  names in the current folder and its subfolders.
+- **Upload folder** creates the folder structure. Dropping a folder also keeps empty folders
+  when the browser supplies them. Selecting a folder in a file picker can omit empty subfolders.
+- Preview supported images, UTF-8 text, and audio or video with seeking. PDFs of up to 32 MiB
+  open in the browser's PDF viewer when available. Use **Download** if your browser cannot display
+  a file. On Windows and macOS, eligible files can open in the computer's default app.
+- Larger downloads can save through the browser's download manager when the page has a
+  controlling service worker. The 64 MiB limit applies to the in-memory fallback.
+- Select files or folders with the checkboxes. The selection bar offers Download, Move to, Copy to, Delete, and Clear selection. Use the folder menu to compress or send the selection.
+- Move and copy use a folder picker with available space and a New folder action. Deskway asks about matching names as it reaches them. A move across drives verifies the copy before removing its source.
+- Delete moves items to the Windows Recycle Bin or macOS Trash where available. **Delete permanently** removes the selected items and their contents. Headless Linux offers permanent deletion.
+- Download a folder or multiple items as a single ZIP. **Compress** saves a named ZIP in the current folder. **Extract** can create a folder or use the current one. Deskway refuses unsafe or unsupported archives.
+- **Edit text** opens UTF-8 files up to 1 MiB. The editor preserves the byte-order mark and consistent line endings. If the file changes on disk, choose Reload or Save anyway. A further change asks again.
+- **Send to another computer** opens a freshly authorized connection in the destination's supported mode. Keep this browser open while it relays the files. Copy, move, ZIP, extract, and relay show progress and cancellation in the transfer strip.
+
+
 ### Accounts and devices
 
 - A server can be shared by several people. The admin creates their accounts in **Members**, and
