@@ -210,7 +210,7 @@ fn finish_enrollment(dir: &std::path::Path) {
     let result = (|| -> Result<()> {
         let previous = Config::load_from(dir).ok();
         let draft: crate::EnrollmentDraft = serde_json::from_slice(&bytes)?;
-        let previous = previous.filter(|current| !draft.same_account(current));
+        let previous = previous.filter(|current| !draft.config.same_account(current));
         Config::settle_in(dir, draft.commit(dir)?)?;
         if let Some(previous) = previous {
             let _ = crate::withdraw(&previous);
@@ -356,7 +356,7 @@ pub fn stop() {
         let changed = crate::config::dir().ok().is_some_and(|dir| {
             let request = dir.join(super::install::ENROLLMENT_HANDOFF);
             let draft = std::fs::read(request).ok().and_then(|bytes| serde_json::from_slice::<crate::EnrollmentDraft>(&bytes).ok());
-            draft.zip(Config::load_from(&dir).ok()).is_some_and(|(draft, cfg)| !draft.same_account(&cfg))
+            draft.zip(Config::load_from(&dir).ok()).is_some_and(|(draft, cfg)| !draft.config.same_account(&cfg))
         });
         let _ = host.send(if changed { Control::ClearAccount } else { Control::Quit });
     }

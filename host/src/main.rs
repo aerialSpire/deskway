@@ -168,14 +168,6 @@ pub fn prepare_enrollment(server: &str, user: &str, password: &str, name: &str) 
 }
 
 impl EnrollmentDraft {
-    #[cfg(desktop_host)]
-    pub fn same_account(&self, current: &config::Config) -> bool {
-        let identity = |text: &str| Address::parse(text).and_then(|address| address.password_identity()).ok();
-        identity(&self.config.server).is_some_and(|server| Some(server) == identity(&current.server))
-            && self.config.enrollment.as_ref().zip(current.enrollment.as_ref())
-                .is_some_and(|(next, previous)| next.account == previous.account)
-    }
-
     pub fn commit(mut self, state_dir: &std::path::Path) -> Result<config::Config> {
         #[derive(serde::Deserialize)]
         struct Binding {
@@ -188,18 +180,16 @@ impl EnrollmentDraft {
         cfg.server_root = self.root;
         let connection = cfg.connection()?;
         let http = connection.http(ureq::builder().redirects(0).timeout(std::time::Duration::from_secs(10)))?;
-        let enrollment = cfg.enrollment.as_mut().context("missing computer key")?;
+        let enrollment = cfg.enrollment.as_ref().context("missing computer key")?;
         let user = cfg.account.as_ref().context("missing account")?;
         let mut data = serde_json::json!({
             "user": user.user, "login": self.login, "id": cfg.id,
             "token_hash": hex(&sha256(cfg.token.as_bytes())), "name": shown_name(&cfg.name),
             "os": std::env::consts::OS,
         });
-        if let Some((id, token)) = config::Config::replacement_credentials(state_dir, &cfg.server, &enrollment.account) {
-            if id != cfg.id {
-                data["replace"] = serde_json::json!(id);
-                data["replace_token"] = serde_json::json!(token);
-            }
+        if let Some(old) = config::Config::previous_in(state_dir).filter(|old| old.id != cfg.id && old.same_account(cfg)) {
+            data["replace"] = serde_json::json!(old.id);
+            data["replace_token"] = serde_json::json!(old.token);
         }
         let response = http.post(&connection.url("/api/host/enroll"))
             .set("Authorization", &format!("Bearer {}", cfg.token)).send_json(data);
@@ -211,7 +201,7 @@ impl EnrollmentDraft {
             Err(e) => return Err(server_error(e)),
         };
         anyhow::ensure!(binding.account == enrollment.account && binding.epoch != 0, t("err.bad_response"));
-        enrollment.epoch = binding.epoch;
+        cfg.enrollment.as_mut().unwrap().epoch = binding.epoch;
         Ok(self.config)
     }
 }

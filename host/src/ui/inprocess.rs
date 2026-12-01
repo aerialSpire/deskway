@@ -191,7 +191,7 @@ impl InProcess {
             let res = (|| -> Result<Config> {
                 let dir = crate::config::dir()?;
                 let draft = crate::prepare_enrollment(&server, &user, &password, "")?;
-                let old = Config::load_from(&dir).ok().filter(|cfg| !draft.same_account(cfg));
+                let old = Config::load_from(&dir).ok().filter(|cfg| !draft.config.same_account(cfg));
                 let mut cfg = draft.commit(&dir)?;
                 cfg.remote_access = super::confirm_remote(&proxy, &cfg);
                 if old.is_some() {

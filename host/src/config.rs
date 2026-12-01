@@ -304,20 +304,31 @@ impl Config {
         Some(Kept { server: c.server, id: c.id, user: c.account.map(|a| a.user) })
     }
 
-    pub fn replacement_credentials(dir: &Path, server: &str, account: &str) -> Option<(String, String)> {
-        let identity = Address::parse(server).ok()?.password_identity().ok()?;
-        [FILE, KEPT].iter().find_map(|file| {
-            let config = Self::load_from_file(&dir.join(file)).ok()?;
-            let current = Address::parse(&config.server).ok()?.password_identity().ok()?;
-            (current == identity && config.enrollment.as_ref().is_some_and(|key| key.account == account))
-                .then_some((config.id, config.token))
-        })
+    /// The most recent enrollment, including the one kept when signed out locally.
+    pub fn previous_in(dir: &Path) -> Option<Self> {
+        [FILE, KEPT].iter().find_map(|file| Self::load_from_file(&dir.join(file)).ok())
     }
 
-    /// Installs the new enrollment and clears the previous account's state.
-    pub fn settle_in(dir: &Path, cfg: Config) -> Result<Config> {
+    pub fn same_account(&self, other: &Self) -> bool {
+        let identity = |text: &str| Address::parse(text).and_then(|address| address.password_identity()).ok();
+        identity(&self.server).is_some_and(|server| Some(server) == identity(&other.server))
+            && self.enrollment.as_ref().zip(other.enrollment.as_ref())
+                .is_some_and(|(first, second)| first.account == second.account)
+    }
+
+    /// Installs the new enrollment. Per-computer preferences and audit records belong to the
+    /// same account, even when it has to enroll again after a password reset.
+    pub fn settle_in(dir: &Path, mut cfg: Config) -> Result<Config> {
         anyhow::ensure!(!cfg.token.is_empty(), "the computer sign-in has no token");
-        Config::forget_in(dir)?;
+        if let Some(previous) = Self::previous_in(dir).filter(|previous| previous.same_account(&cfg)) {
+            cfg.auto_lock = previous.auto_lock;
+            cfg.sound = previous.sound;
+            cfg.clip_share = previous.clip_share;
+            cfg.lang = previous.lang;
+            cfg.prevent_sleep = previous.prevent_sleep;
+        } else {
+            Config::forget_in(dir)?;
+        }
         let _write = CONFIG_WRITE.lock().unwrap();
         #[cfg(desktop_host)]
         let cfg = if Self::local_service(dir)?.is_some_and(|local| local.enabled) {
@@ -552,6 +563,28 @@ mod tests {
             assert_eq!((back.token.as_str(), back.remote_access), ("t2", !allow));
             assert_eq!(Config::load_from(&dir).unwrap().remote_access, !allow);
         }
+    }
+
+    #[test]
+    fn enrollment_on_the_same_account_keeps_its_audit_and_preferences() {
+        let dir = temp("same-account");
+        let enrolled = |id: &str, token: &str| {
+            let mut config = sign_in(id, token, "alex");
+            config.enrollment = Some(crate::auth::enrollment::Enrollment::new(
+                "account-id".into(), id.into(), token.into(), 1, &[1; 32],
+            ));
+            config
+        };
+        let mut initial = enrolled("H1", "t1");
+        initial.auto_lock = true;
+        Config::settle_in(&dir, initial).unwrap();
+        std::fs::write(dir.join("audit.jsonl"), "this account's audit").unwrap();
+        Config::sign_out_in(&dir).unwrap();
+
+        let current = Config::settle_in(&dir, enrolled("H2", "t2")).unwrap();
+        assert_eq!(current.enrollment.unwrap().host, "H2");
+        assert!(current.auto_lock);
+        assert_eq!(std::fs::read_to_string(dir.join("audit.jsonl")).unwrap(), "this account's audit");
     }
 
     #[test]
