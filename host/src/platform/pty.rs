@@ -9,7 +9,7 @@ use std::sync::Arc;
 #[cfg(windows)]
 use std::thread;
 #[cfg(windows)]
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use wire::terminal::{FRAME, OUTPUT_WINDOW};
 
@@ -102,25 +102,32 @@ impl PtyInput {
 
     pub(crate) fn write(&self, bytes: &[u8]) -> io::Result<usize> {
         let len = bytes.len().min(FRAME);
-        self.enqueue(InputFrame { bytes: bytes[..len].to_vec(), confirmation: None })?;
+        self.0.try_send(InputFrame { bytes: bytes[..len].to_vec(), confirmation: None }).map_err(|error| match error {
+            TrySendError::Full(_) => io::ErrorKind::WouldBlock,
+            TrySendError::Disconnected(_) => io::ErrorKind::BrokenPipe,
+        })?;
         Ok(len)
     }
 
-    fn enqueue(&self, frame: InputFrame) -> io::Result<()> {
-        self.0.try_send(frame).map_err(|error| match error {
-            TrySendError::Full(_) => io::ErrorKind::WouldBlock,
-            TrySendError::Disconnected(_) => io::ErrorKind::BrokenPipe,
-        }.into())
-    }
-
-    /// Wait for each native write, including the final frame, within one request deadline.
+    /// Wait for queue space and each native write within one request deadline.
     pub(crate) fn write_confirmed(&self, bytes: &[u8], deadline: Instant) -> io::Result<()> {
         for bytes in bytes.chunks(FRAME) {
-            if Instant::now() >= deadline {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
             let (done, result) = sync_channel(1);
-            self.enqueue(InputFrame { bytes: bytes.to_vec(), confirmation: Some((deadline, done)) })?;
+            let mut frame = InputFrame { bytes: bytes.to_vec(), confirmation: Some((deadline, done)) };
+            loop {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
+                match self.0.try_send(frame) {
+                    Ok(()) => break,
+                    Err(TrySendError::Full(pending)) => {
+                        frame = pending;
+                        thread::sleep(remaining.min(Duration::from_millis(5)));
+                    }
+                    Err(TrySendError::Disconnected(_)) => return Err(io::ErrorKind::BrokenPipe.into()),
+                }
+            }
             result.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|error| match error {
                 RecvTimeoutError::Timeout => io::ErrorKind::TimedOut,
                 RecvTimeoutError::Disconnected => io::ErrorKind::BrokenPipe,
@@ -133,7 +140,6 @@ impl PtyInput {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
     fn a_confirmed_write_reports_failure_of_its_last_frame() {
@@ -163,5 +169,32 @@ mod tests {
         drop(release);
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_confirmed_write_waits_for_a_full_queue_to_drain() {
+        let timeout = Duration::from_secs(2);
+        let (started, writing) = sync_channel(1);
+        let (release, blocked) = sync_channel(1);
+        let input = PtyInput::start(move |bytes| {
+            if bytes == b"stall" {
+                started.send(()).unwrap();
+                let _ = blocked.recv();
+            } else {
+                assert_eq!(bytes, b"retry");
+            }
+            Ok(())
+        }, Arc::new(|| {})).unwrap();
+        input.write(b"stall").unwrap();
+        writing.recv_timeout(timeout).unwrap();
+        let error = input.write_confirmed(b"expired", Instant::now() + Duration::from_millis(50)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+
+        let (done, result) = sync_channel(1);
+        thread::spawn(move || done.send(input.write_confirmed(b"retry", Instant::now() + timeout)).unwrap());
+        let early = result.recv_timeout(Duration::from_millis(50));
+        release.send(()).unwrap();
+        assert!(matches!(early, Err(RecvTimeoutError::Timeout)), "{early:?}");
+        result.recv_timeout(timeout).unwrap().unwrap();
     }
 }
