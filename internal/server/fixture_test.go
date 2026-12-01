@@ -20,6 +20,8 @@ import (
 
 const testPassword = "correct horse"
 
+var testLogin = proto.EncodeKey(bytes.Repeat([]byte{1}, 32))
+
 type fixture struct {
 	t    *testing.T
 	srv  *httptest.Server
@@ -36,9 +38,9 @@ func (f *fixture) seedAccount(name string, admin bool) string {
 	f.t.Helper()
 	id := randomHex(16)
 	f.s.store.mu.Lock()
-	f.s.store.Users[id] = &User{Name: name, Display: name, Admin: admin, Created: time.Now().Unix()}
+	f.s.store.Users[id] = &User{Name: name, Display: name, Admin: admin, Created: time.Now().Unix(), Epoch: 1, Salt: newSalt(), Hash: loginHash(testLogin)}
 	f.s.store.mu.Unlock()
-	if err := f.s.store.SetPassword(id, testPassword); err != nil {
+	if err := f.s.store.saveLocked(); err != nil {
 		f.t.Fatal(err)
 	}
 	f.ids[name] = id
@@ -100,20 +102,13 @@ func (f *fixture) signedIn(user string) *http.Client {
 	if f.id(user) == "" {
 		f.addAccount(user)
 	}
-	token := randomHex(32)
-	browser := hashToken(token)
-	s := f.s.store
-	s.mu.Lock()
-	s.Browsers[browser] = &BrowserRecord{Owner: f.id(user), Approved: true, Created: time.Now().Unix()}
-	err := s.saveLocked()
-	s.mu.Unlock()
+	binding, secret, err := f.s.store.createLogin(loginCredential{User: user, Login: testLogin}, "Test browser", "", time.Now(), loginBinding{})
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	req := httptest.NewRequest("GET", f.srv.URL, nil)
 	res := httptest.NewRecorder()
-	f.s.setBrowserCookie(res, req, token)
-	f.s.issueSession(res, req, browser)
+	writeLoginCookie(res, req, binding.Login, secret)
 	c := f.browser()
 	c.Jar.SetCookies(req.URL, res.Result().Cookies())
 	return c
@@ -153,7 +148,7 @@ func (f *fixture) status(c *http.Client, method, path string, body any) int {
 // login signs in as "me" with the test password.
 func (f *fixture) login(c *http.Client) *http.Response {
 	f.t.Helper()
-	return f.do(c, "POST", "/api/login", map[string]string{"user": "me", "password": testPassword})
+	return f.do(c, "POST", "/api/login", loginCredential{User: "me", Login: testLogin})
 }
 
 // pending is what waits for the approval of "me".

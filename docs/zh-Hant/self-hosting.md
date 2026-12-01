@@ -8,7 +8,7 @@
 
 在家庭或辦公室網路內的一台電腦上執行伺服器。本機模式在同一個網路內直連，不需要網域、對外開放的伺服器、STUN 或 TURN。
 
-在 Windows 或 macOS 上，開啟 Deskway Host，選擇「執行本機服務」。選擇「完成設定」，在瀏覽器裡設定管理員密碼。Host 會自動加入自己的伺服器，「查看」會在預設瀏覽器中開啟帳號頁面。系統提示時，請接受憑證。啟動本機服務也會開啟自動啟動和防止睡眠。選擇「停止」或關閉設定中的開關，會開啟同一個確認對話框。預設不勾選刪除選項，所以下次啟動時仍可使用原帳號、電腦和本機位址。要清除帳號、電腦和已核准的裝置，並讓這台 Host 退出本機伺服器，請勾選「同時刪除本機服務的資料」，再選擇「停止並刪除」。再次啟動時需要重新設定。
+在 Windows 或 macOS 上，開啟 Deskway Host，選擇「執行本機服務」。選擇「完成設定」，在瀏覽器裡設定管理員密碼。在 Deskway Host 中選擇「輸入本機服務密碼」讓這台電腦登入。選擇「開啟」可在預設瀏覽器中瀏覽本機服務。系統提示時，請接受憑證。啟動本機服務也會開啟自動啟動和防止睡眠。選擇「停止」或關閉設定中的開關，會開啟同一個確認對話框。預設不勾選刪除選項，所以下次啟動時仍可使用原帳號、電腦和本機位址。要清除帳號、電腦和登入記錄，並讓這台 Host 退出本機伺服器，請勾選「同時刪除本機服務的資料」，再選擇「停止並刪除」。再次啟動時需要重新設定。
 
 套用變更之前，Host 會先移走資料目錄。移動失敗時，資料和設定會保持原樣。Host 會在啟動時重試清除殘留檔案。
 
@@ -24,13 +24,13 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 
 也可開啟規範化的 `.local` 主機名，例如電腦名為 `SEAN_ASUS` 時存取 `http://sean-asus.local:18498/`。規範化會把 ASCII 字母轉為小寫，並將連續的不支援字元替換為一個連字元。也可以用伺服器的區域網路 IP 加同一連接埠存取。mDNS 回應使用啟動時已加入介面的目前位址。要透過新介面發布位址，請重新啟動伺服器。
 
-在執行本機伺服器的電腦上查看啟動記錄，核對指南中的 CA 指紋。安裝前，確認下載的根憑證也有相同的 SHA-256 指紋。DER 憑證可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核對。按指南安裝憑證，再選擇「繼續」，透過 HTTPS 開啟 Deskway。備份伺服器時，把 `local-ca/` 和狀態檔案一起保留，裝置才能繼續信任該伺服器。
+在執行本機伺服器的電腦上查看啟動記錄，核對指南中的 CA 指紋。安裝前，確認下載的根憑證也有相同的 SHA-256 指紋。DER 憑證可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核對。依指南安裝憑證，再選擇「繼續」。透過區域網路 IP 開啟指南時，瀏覽器會以同一個 IP 和 HTTPS 連接埠開啟服務，無需 mDNS。瀏覽器透過本機服務的 CA 驗證 HTTPS 位址。區域網路 IP、`.local` 主機名稱和 HTTPS `localhost` 都使用相同的伺服器身分登入。備份伺服器時，把 `local-ca/` 和狀態檔案一起保留，裝置才能繼續信任該伺服器。
 
-使用本機伺服器的規範化主機名執行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，即可設定管理員帳號。已有管理員時，加上 `-login` 可產生一個一次性連結，讓瀏覽器登入而不修改密碼。請在 2 分鐘內開啟連結。
+使用本機伺服器的主機名執行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，可產生管理員設定或重設連結。設定密碼後，開啟服務網址即可正常登入。
 
-Host 使用 `admin-link -enroll` 加入本機伺服器。該指令為現有管理員產生一個一次性電腦註冊權杖，有效期為 10 分鐘。註冊時會一併核准該電腦。請妥善保管管理員連結。
+在本機服務面板選擇「完成設定」建立管理員，再選「輸入本機服務密碼」註冊這台電腦。「開啟」會進入網頁登入畫面。
 
-要從 Deskway Host 面板加入，在「在這個網路中找到」中選擇本機伺服器。面板會將完整位址填入「伺服器位址」，只有一個結果時會自動選取。自行輸入時，請使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指紋從本機伺服器的啟動記錄取得。可將位址貼上到「伺服器位址」、傳給 `deskway-host enroll --server`，或執行 `deskway login '<address>' --user me`。之後在已登入的瀏覽器中核對六位確認碼並核准。
+要從 Deskway Host 面板加入，在「在這個網路中找到」中選擇本機伺服器。面板會將完整位址填入「伺服器位址」，只有一個結果時會自動選取。自行輸入時，請使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指紋從本機伺服器的啟動記錄取得。將位址貼到「伺服器位址」，或傳給 `deskway-host enroll --server`，再在電腦上輸入帳號密碼。若要登入 AI 用戶端，執行 `deskway login '<address>' --user me`，再到已登入的瀏覽器核對六位確認碼。
 
 Host 和 CLI 會驗證並儲存固定的根憑證，用於各自的連線。在 Windows 或 macOS 上，若本機服務由這台 Host 執行，Host 還可以把該服務的根憑證新增到瀏覽器信任儲存區。開啟設定或帳號連結時，請按系統提示確認。Host 登出時會移除自己新增的根憑證。若要在瀏覽器中開啟另一台本機伺服器，請按該伺服器的憑證指南操作。
 
@@ -207,9 +207,9 @@ sudo systemctl enable --now deskway
 sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/state.json -url https://desk.example.net
 ```
 
-`-url` 填公開的 HTTPS 來源位址，若使用非預設連接埠也要填上。`-data` 使用與服務相同的路徑。連結只可用一次，1 小時後過期。若尚無管理員，頁面會要求設定登入帳號（例如 `me`）和密碼。已有管理員時，可用該連結重設密碼。兩種情況都會核准目前瀏覽器並登入。
+`-url` 填公開的 HTTPS 來源位址，若使用非預設連接埠也要填上。`-data` 使用與服務相同的路徑。連結只可用一次，1 小時後過期。若尚無管理員，頁面會要求設定登入帳號（例如 `me`）和密碼。已有管理員時，可用該連結重設密碼。兩種情況都會登入目前的瀏覽器。
 
-要為其他人新增帳號，開啟姓名下方的選單，選擇「成員管理」，再選擇「建立使用者」。複製包含邀請連結和帳號的訊息，私下傳送給對方。成員可在 7 天內用連結設定密碼並登入。在新瀏覽器上使用密碼登入，需要已核准的裝置核准。詳見[帳號](accounts.md)。
+要為其他人新增帳號，開啟姓名下方的選單，選擇「成員管理」，再選擇「建立使用者」。複製包含邀請連結和帳號的訊息，私下傳送給對方。成員可在 7 天內用連結設定密碼並登入。在新瀏覽器中使用帳號密碼登入。詳見[帳號](accounts.md)。
 
 <a name="8-add-your-first-computer"></a>
 
@@ -221,13 +221,13 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 - macOS：[在 macOS 上安裝 Deskway Host](install-host-macos.md)
 - Linux：[在 Linux 上安裝 Deskway Host](install-host-linux.md)
 
-每個帳號最多可以新增 10 台電腦，包括等待核准的電腦。
+每個帳號最多可以新增 10 台電腦。
 
 <a name="9-verify-from-another-network"></a>
 
 ## 9. 從其他網路驗證連線
 
-在手機上關閉 Wi-Fi，透過行動網路開啟 `https://desk.example.net`。登入，並依照提示用第一個瀏覽器核准手機。開啟電腦，測試桌面、終端機或檔案。工作階段工具列顯示「直連」或「中繼」。工作階段可用且顯示「中繼」時，就能確認正在使用 TURN。如需單獨測試中繼是否可達，以管理員身分開啟「中繼」，選擇「檢查」。
+在手機上關閉 Wi-Fi，透過行動網路開啟 `https://desk.example.net`。使用帳號密碼登入。開啟電腦，測試桌面、終端機或檔案。工作階段工具列顯示「直連」或「中繼」。工作階段可用且顯示「中繼」時，就能確認正在使用 TURN。如需單獨測試中繼是否可達，以管理員身分開啟「中繼」，選擇「檢查」。
 
 <a name="relay-nodes"></a>
 
@@ -346,7 +346,7 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 node scripts/check-mcp.mjs https://desk.example.net/mcp
 ```
 
-用受信任的瀏覽器開啟指令輸出的授權 URL，並核准「Deskway MCP check」。檢查會回報發現、授權、初始化、工具和該應用可見的電腦。加上 `--refresh` 可檢查重新整理權杖輪換和舊權杖被拒絕的行為。重用舊權杖會使這次登入失效。檢查完成後，在「我的裝置」中移除「Deskway MCP check」。按 [AI 用戶端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 位址填入應用。
+在已登入的瀏覽器中開啟指令輸出的授權 URL，並核准「Deskway MCP check」。檢查會回報發現、授權、初始化、工具和該應用可見的電腦。加上 `--refresh` 可檢查重新整理權杖輪換和舊權杖被拒絕的行為。重用舊權杖會使這次登入失效。檢查完成後，在「我的裝置」中移除「Deskway MCP check」。按 [AI 用戶端指南](ai-clients.md#connect-a-remote-application)把同一 HTTPS 位址填入應用。
 
 伺服器允許每個位址有 16 項待核准的授權，總計 256 項。每個位址可有 32 個未使用的用戶端註冊，總計可有 1,024 個註冊。每個帳號可有 32 份授權。沒有有效授權的註冊在 24 小時未使用後會過期。MCP 端點每分鐘最多接受每份已認證授權 240 個請求。未認證請求按位址計算，上限也是每分鐘 240 個。
 
@@ -363,7 +363,7 @@ node scripts/check-mcp.mjs https://desk.example.net/mcp
 建議讓 Deskway 直接監聽連接埠 443。如果另一台網頁伺服器已使用此連接埠，Deskway 可在它之後執行，並受以下限制。
 
 - 代理必須轉發 WebSocket 升級，並設定 `X-Forwarded-Proto: https`。
-- Deskway 會把所有請求視為來自代理。核准提示顯示的是代理位址。密碼失敗次數的限制也適用於所有使用者，所以一個人反覆輸錯密碼，可能暫時阻止其他人登入。
+- Deskway 會把所有請求視為來自代理。AI 用戶端的核准提示顯示代理位址。密碼失敗次數的限制也適用於所有使用者，所以一個人反覆輸錯密碼，可能暫時阻止其他人登入。
 - Deskway 不使用由代理轉發的用戶端位址標頭，因此按呼叫方位址計數的 MCP 上限使用代理的套接字位址。
 - 在代理後使用純 HTTP 監聽時，中繼仍直接使用連接埠 3478 和 49160–49359。要在 HTTPS 連接埠提供 TURN over TLS，TLS 必須由 Deskway 終止。
 
@@ -381,40 +381,34 @@ desk.example.net {
 
 ## 升級
 
+<a name="fresh-state-cutover"></a>
+
+### 切換至全新狀態目錄
+
+此版本採用新的狀態格式和信令協定。停止伺服器並保留備份，以新的狀態目錄啟動。重新產生帳號連結，逐台更新 Host 並在本機登入。輸入新密碼前，先清除舊網站資料，包括 Service Worker 和快取，再連上網路開啟新版網頁。
+
 先查看版本說明並[備份伺服器資料](#backup-and-restore)。目前安裝的二進位程式支援 `upgrade-check` 時，可以在服務執行期間執行此指令，讀取最近一次儲存的狀態並檢查協議相容情況。
 
 ```sh
 sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskway/state.json
 ```
 
-退出狀態 0 表示所有已核准的電腦都回報目前或更新的協議版本。退出狀態 1 會列出 `previous`、`older` 和 `unknown` 的電腦。先讓版本未知的電腦上線，更新被檢查標出的電腦，然後再次執行檢查，再升級到下一個協議版本。標記為 `pending` 的電腦不影響檢查結果。退出狀態 2 表示檢查失敗。
+退出狀態 0 表示所有已註冊的電腦都回報目前或更新的協議版本。退出狀態 1 會列出 `previous`、`older` 和 `unknown` 的電腦。先讓版本未知的電腦上線，更新被檢查標出的電腦，然後再次執行檢查，再升級到下一個協議版本。標記為 `pending` 的電腦不影響檢查結果。退出狀態 2 表示檢查失敗。
 
 <a name="automated-upgrade"></a>
 
 ### 自動升級
 
-systemd 安裝從第一個包含 `upgrade` 的發行版二進位程式起支援自動升級。更早的版本或原始碼建置需要先[手動升級](#upgrade-by-hand)一次，更新到受支援的版本。
-
-再次執行安裝程式可以驗證並替換可執行檔案，開啟服務後重新啟動。可加 `--version TAG` 指定發行版本。
+重新執行安裝程式即可升級 systemd 安裝。安裝程式會驗證下載的檔案，並用新版程式檢查服務目前的狀態檔案，接著替換程式並重新啟動服務。如果狀態格式不相容，請[切換至全新狀態目錄](#fresh-state-cutover)。如果安裝程式無法判斷狀態檔案路徑，請[手動升級](#upgrade-by-hand)。加上 `--version TAG` 可指定發行版本。
 
 ```sh
 installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) &&
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 
-也可以單獨替換可執行檔案，再重新啟動服務。
-
-```sh
-sudo /usr/local/bin/deskway-server upgrade && sudo systemctl restart deskway
-```
-
-用 `deskway-server upgrade -to TAG` 指定發行版本。
-
 <a name="upgrade-by-hand"></a>
 
-### 手動升級
-
-按第 2 步獲取新版，或按第 3 步繼續從原始碼建置。停止服務，按第 4 步安裝二進位程式，再啟動服務。
+按第 2 步取得新版，或按第 3 步從原始碼建置。停止服務後，用新版程式執行 `upgrade-check -state-only -data FILE`，並指定服務目前的狀態檔案。檢查通過後，按第 4 步安裝並啟動服務。如果狀態格式不相容，請[切換至全新狀態目錄](#fresh-state-cutover)。
 
 <a name="after-upgrading"></a>
 
@@ -442,6 +436,8 @@ sudo systemctl start deskway
 
 ## 故障排查
 
+帳號連結檔案無法讀取時，先停止伺服器，將 `state.json.links` 移至其他位置後再啟動，並產生新連結。若密碼遭擅自重設，請先取回伺服器管理權限，使用新產生的重設連結設定密碼，再在各台電腦重新登入。
+
 用 `sudo journalctl -u deskway -n 100 --no-pager` 查看記錄。
 
 | 現象 | 檢查方法 |
@@ -451,6 +447,6 @@ sudo systemctl start deskway
 | 管理員連結過期或已使用 | 按第 7 步產生新連結 |
 | 在同一個網路能連線，使用行動數據則失敗 | `-public-ip` 須為伺服器的公開網路位址，兩處防火牆均須開放 TCP/UDP 3478 和 UDP 49160–49359 |
 | 網路只允許 TCP 443，能登入但連不上電腦 | 開啟 `-public-ip`，由 Deskway 在連接埠 443 終止 TLS。確認記錄顯示 `TURN over TLS at` 及公開網路主機名，並且瀏覽器和主機均信任憑證 |
-| 電腦一直等待已登入的裝置核准 | 在已核准的瀏覽器中開啟「我的裝置」核准電腦 |
+| 電腦顯示需要重新登入 | 在這台電腦的 Deskway Host 中輸入帳號密碼 |
 | 「新增 AI 用戶端」→「本機安裝」提示伺服器沒有用戶端程式 | 檢查頁面提示及伺服器記錄。使用手動放置的程式時，按第 5 步核對檔名 |
 | 瀏覽器顯示「這台電腦需要更新」 | 把該電腦的 Deskway Host 更新到伺服器所用的版本 |

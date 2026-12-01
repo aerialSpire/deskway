@@ -2,7 +2,6 @@ use anyhow::{Context, Result};
 use deskway_server_connection::{Address, Connection};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 /// Enrollment result and local settings. The password is never stored: only this device's own token.
 #[derive(Serialize, Deserialize, Clone)]
@@ -12,9 +11,11 @@ pub struct Config {
     pub server_root: Option<String>,
     pub id: String,
     pub token: String,
+    #[serde(default)]
+    pub enrollment: Option<crate::auth::enrollment::Enrollment>,
     pub name: String,
     /// When off, the Host takes no connection. Only someone at this computer turns it on.
-    #[serde(default = "remote_access_default")]
+    #[serde(default)]
     pub remote_access: bool,
     /// Locks the computer when a remote session ends.
     #[serde(default)]
@@ -44,11 +45,6 @@ pub struct Config {
     pub login_item_setup_pending: bool,
 }
 
-/// Configs saved before the switch was introduced keep their remote access.
-fn remote_access_default() -> bool {
-    true
-}
-
 fn sound_default() -> bool {
     true
 }
@@ -63,7 +59,20 @@ pub struct Account {
 
 #[cfg(windows)]
 static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-static CONFIG_WRITE: Mutex<()> = Mutex::new(());
+
+// Lock a separate, stable file: host.json is replaced on every commit.
+fn lock_config(dir: &Path) -> Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options.open(dir.join("host-config.lock")).context("open config lock")?;
+    file.lock().context("lock host config")?;
+    Ok(file)
+}
 
 /// Service mode keeps everything in a folder only SYSTEM, administrators and the network
 /// service can open, instead of the user's profile.
@@ -97,7 +106,44 @@ pub fn write_private(path: &std::path::Path, data: &[u8]) -> Result<()> {
     f.write_all(data)?;
     f.sync_all()?;
     drop(f);
-    std::fs::rename(&tmp, path)?;
+    replace_private(&tmp, path, data)
+}
+
+#[cfg(unix)]
+fn replace_private(tmp: &Path, path: &Path, data: &[u8]) -> Result<()> {
+    let dir = std::fs::File::open(path.parent().context("missing parent directory")?)?;
+    std::fs::rename(tmp, path)?;
+    if let Err(error) = dir.sync_all() {
+        if std::fs::read(path)? != data {
+            return Err(error.into());
+        }
+        // Retrying the directory sync confirms durability of the bytes already installed.
+        dir.sync_all()?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn replace_private(tmp: &Path, path: &Path, data: &[u8]) -> Result<()> {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH};
+
+    let replace = || unsafe {
+        MoveFileExW(&HSTRING::from(tmp.as_os_str()), &HSTRING::from(path.as_os_str()),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)
+    };
+    if let Err(error) = replace() {
+        // If the destination changed, repeat the write-through replacement before acknowledging.
+        if tmp.exists() || std::fs::read(path)? != data {
+            return Err(error.into());
+        }
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        replace()?;
+    }
     Ok(())
 }
 
@@ -132,6 +178,7 @@ pub fn dir() -> Result<PathBuf> {
 
 /// The config's file name, in its folder.
 const FILE: &str = "host.json";
+pub const ENROLLMENT_STAGE: &str = "enrollment.pending.json";
 pub const ROOT_FILE: &str = "host-ca.pem";
 
 impl Config {
@@ -157,8 +204,9 @@ impl Config {
     }
 
     pub fn save(&self) -> Result<()> {
-        let _write = CONFIG_WRITE.lock().unwrap();
-        self.write_sign_in(&dir()?)
+        let dir = dir()?;
+        let _write = lock_config(&dir)?;
+        self.write_sign_in(&dir)
     }
 
     /// Update just the selected settings. The panel and session can write independently.
@@ -168,7 +216,7 @@ impl Config {
 
     /// `update`, for the config kept in `dir`.
     pub fn update_in(dir: &Path, change: impl FnOnce(&mut Self)) -> Result<Self> {
-        let _write = CONFIG_WRITE.lock().unwrap();
+        let _write = lock_config(dir)?;
         let mut config = Self::load_from(dir)?;
         change(&mut config);
         #[cfg(desktop_host)]
@@ -199,7 +247,7 @@ impl Config {
 
     #[cfg(desktop_host)]
     pub fn set_local_service(dir: &Path, local: &crate::local_server::Setting) -> Result<()> {
-        let _write = CONFIG_WRITE.lock().unwrap();
+        let _write = lock_config(dir)?;
         let mut value = host_document(dir)?;
         set_local_service_value(&mut value, local)?;
         write_private(&dir.join(FILE), &serde_json::to_vec_pretty(&value)?)
@@ -218,7 +266,7 @@ impl Config {
     pub fn retire_local_data(dir: &Path, rename: impl FnOnce() -> std::io::Result<()>) -> Result<bool> {
         use crate::local_server::{is_own_with_setting, localized};
 
-        let _write = CONFIG_WRITE.lock().unwrap();
+        let _write = lock_config(dir)?;
         let path = dir.join(FILE);
         let save = |value: &serde_json::Value| write_private(&path, &serde_json::to_vec_pretty(value)?);
         let (before, after, own) = localized((|| {
@@ -261,8 +309,8 @@ impl Config {
     }
 
     /// Signs this computer out here: it stops using its account until someone signs in again.
-    /// The server keeps it, and so does this folder: the sign-in moves aside (`KEPT`), and the
-    /// devices it trusts, its host key and its AI switch stay, so the same account signing in
+    /// The server keeps it, and so does this folder: the sign-in moves aside (`KEPT`), and its
+    /// enrollment, transport key and AI settings stay, so the same account signing in
     /// again takes this computer back as it was (`settle`). Only removing it from the account
     /// makes it a new computer.
     pub fn sign_out() -> Result<()> {
@@ -270,7 +318,7 @@ impl Config {
     }
 
     fn sign_out_in(dir: &Path) -> Result<()> {
-        let _write = CONFIG_WRITE.lock().unwrap();
+        let _write = lock_config(dir)?;
         Self::keep_sign_in(dir)
     }
 
@@ -298,43 +346,46 @@ impl Config {
     }
 
     pub fn kept_in(dir: &Path) -> Option<Kept> {
-        let c = Config::load_from_file(&dir.join(KEPT)).ok()?;
+        let c = Self::load_from_file(&dir.join(KEPT)).ok()?;
         Some(Kept { server: c.server, id: c.id, user: c.account.map(|a| a.user) })
     }
 
-    /// Takes a sign-in `enroll_with` made, in `dir`. When the server answered with the id of the
-    /// computer kept here, it is that computer again: its sign-in comes back with what it trusts.
-    /// Otherwise it is a new computer, and whatever tied this one to its earlier account goes
-    /// first (`forget_in`), so the next account neither inherits its trust nor reads its audit.
-    pub fn settle_in(dir: &Path, new: Config) -> Result<Config> {
-        let kept = Config::load_from_file(&dir.join(KEPT)).ok().filter(|k| k.id == new.id && k.server == new.server);
-        let cfg = match kept {
-            Some(mut k) => {
-                k.account = new.account;
-                k.server_root = new.server_root;
-                k.remote_access = new.remote_access;
-                // Signing out took the login item away; signing in sets it up again.
-                #[cfg(target_os = "macos")]
-                {
-                    k.login_item_setup_pending = new.login_item_setup_pending;
-                }
-                k
-            }
-            None => {
-                anyhow::ensure!(!new.token.is_empty(), "the computer signed out here is gone; sign in again");
-                Config::forget_in(dir)?;
-                new
-            }
-        };
-        let _write = CONFIG_WRITE.lock().unwrap();
+    /// The most recent enrollment, including the one kept when signed out locally.
+    pub fn previous_in(dir: &Path) -> Option<Self> {
+        [FILE, KEPT].iter().find_map(|file| Self::load_from_file(&dir.join(file)).ok())
+    }
+
+    pub fn same_account(&self, other: &Self) -> bool {
+        let identity = |text: &str| Address::parse(text).and_then(|address| address.trust_identity()).ok();
+        identity(&self.server).is_some_and(|server| Some(server) == identity(&other.server))
+            && self.enrollment.as_ref().zip(other.enrollment.as_ref())
+                .is_some_and(|(first, second)| first.account == second.account)
+    }
+
+    /// Installs the new enrollment. Per-computer preferences and audit records belong to the
+    /// same account, even when it has to enroll again after a password reset.
+    pub fn settle_in(dir: &Path, mut cfg: Config) -> Result<Config> {
+        anyhow::ensure!(!cfg.token.is_empty(), "the computer sign-in has no token");
+        let _write = lock_config(dir)?;
+        if let Some(previous) = Self::previous_in(dir).filter(|previous| previous.same_account(&cfg)) {
+            cfg.auto_lock = previous.auto_lock;
+            cfg.sound = previous.sound;
+            cfg.clip_share = previous.clip_share;
+            cfg.lang = previous.lang;
+            cfg.prevent_sleep = previous.prevent_sleep;
+        } else {
+            Config::forget_locked(dir)?;
+        }
         #[cfg(desktop_host)]
         let cfg = if Self::local_service(dir)?.is_some_and(|local| local.enabled) {
             Self { prevent_sleep: true, ..cfg }
         } else {
             cfg
         };
+        crate::auth::TransportKey::repair(dir)?;
         cfg.write_sign_in(dir)?;
         let _ = std::fs::remove_file(dir.join(KEPT));
+        let _ = std::fs::remove_file(dir.join(ENROLLMENT_STAGE));
         Ok(cfg)
     }
 
@@ -346,7 +397,11 @@ impl Config {
     /// Removes everything that ties this computer to an account (`ACCOUNT`), in `dir`. Settings
     /// of the computer itself stay.
     pub fn forget_in(dir: &Path) -> Result<()> {
-        let _write = CONFIG_WRITE.lock().unwrap();
+        let _write = lock_config(dir)?;
+        Self::forget_locked(dir)
+    }
+
+    fn forget_locked(dir: &Path) -> Result<()> {
         #[cfg(desktop_host)]
         let local = match Self::local_service(dir) {
             Ok(local) => local,
@@ -423,11 +478,8 @@ pub struct Kept {
 /// The sign-in of a computer signed out here, kept for the same account to take it back.
 const KEPT: &str = "signed-out.json";
 
-/// What ties a computer to its account: the sign-in (in use or kept), its host key, the devices
-/// it trusts or blocks and whether it took the account's list on first use, a pairing under
-/// way, the AI switch, and the record of what AI clients did there, which the next account must
-/// not read.
-const ACCOUNT: &[&str] = &[FILE, KEPT, "host-key", "controllers.json", "blocked.json", "adopted", "pairing.json", "ai.json", "audit.jsonl", "audit.old.jsonl"];
+/// Enrollment, transport identity, and audit records that are scoped to one account.
+const ACCOUNT: &[&str] = &[FILE, KEPT, "host-key", "audit.jsonl", "audit.old.jsonl"];
 
 pub fn root_path(dir: &Path) -> PathBuf {
     dir.join(ROOT_FILE)
@@ -452,12 +504,12 @@ mod tests {
     }
 
     #[test]
-    fn a_config_from_an_older_version_takes_the_defaults() {
+    fn missing_local_access_setting_defaults_to_off() {
         let d = temp("defaults");
         std::fs::write(d.join(FILE), r#"{"server":"https://s.example","id":"H1","token":"t","name":""}"#).unwrap();
         let c = Config::load_from(&d).unwrap();
         assert!(!c.auto_lock && !c.clip_share && !c.prevent_sleep && c.lang.is_none());
-        assert!(c.remote_access);
+        assert!(!c.remote_access);
     }
 
     #[cfg(unix)]
@@ -556,38 +608,50 @@ mod tests {
             Config::settle_in(&dir, first).unwrap();
             assert_eq!(Config::load_from(&dir).unwrap().remote_access, allow);
             Config::sign_out_in(&dir).unwrap();
-            let mut back = sign_in("H1", "", "me");
+            let mut back = sign_in("H2", "t2", "me");
             back.remote_access = !allow;
             let back = Config::settle_in(&dir, back).unwrap();
-            assert_eq!((back.token.as_str(), back.remote_access), ("t", !allow));
+            assert_eq!((back.token.as_str(), back.remote_access), ("t2", !allow));
             assert_eq!(Config::load_from(&dir).unwrap().remote_access, !allow);
         }
     }
 
     #[test]
-    fn signing_out_keeps_the_computer_for_the_server_to_give_back_and_a_new_one_starts_clean() {
-        let d = temp("keep");
-        Config::settle_in(&d, sign_in("H1", "t1", "me")).unwrap();
-        std::fs::write(d.join("controllers.json"), "trusted").unwrap();
-        Config::update_in(&d, |c| c.auto_lock = true).unwrap();
+    fn enrollment_on_the_same_account_keeps_its_audit_and_preferences() {
+        let dir = temp("same-account");
+        let enrolled = |id: &str, token: &str| {
+            let mut config = sign_in(id, token, "alex");
+            config.enrollment = Some(crate::auth::enrollment::Enrollment::new(
+                "account-id".into(), id.into(), token.into(), 1, &[1; 32],
+            ));
+            config
+        };
+        let mut initial = enrolled("H1", "t1");
+        initial.auto_lock = true;
+        Config::settle_in(&dir, initial).unwrap();
+        std::fs::write(dir.join("audit.jsonl"), "this account's audit").unwrap();
+        Config::sign_out_in(&dir).unwrap();
 
-        Config::sign_out_in(&d).unwrap();
-        assert!(Config::load_from(&d).is_err(), "signed out");
-        assert_eq!(Config::kept_in(&d), Some(Kept { server: "https://s.example".into(), id: "H1".into(), user: Some("me".into()) }));
+        let current = Config::settle_in(&dir, enrolled("H2", "t2")).unwrap();
+        assert_eq!(current.enrollment.unwrap().host, "H2");
+        assert!(current.auto_lock);
+        assert_eq!(std::fs::read_to_string(dir.join("audit.jsonl")).unwrap(), "this account's audit");
+    }
 
-        // The server gave this computer back: its token, settings and trust return.
-        let back = Config::settle_in(&d, sign_in("H1", "", "me")).unwrap();
-        assert_eq!((back.token.as_str(), back.auto_lock), ("t1", true));
-        assert_eq!(std::fs::read_to_string(d.join("controllers.json")).unwrap(), "trusted");
-        assert_eq!(Config::kept_in(&d), None);
+    #[test]
+    fn signing_out_keeps_replacement_credentials_and_a_new_sign_in_clears_old_audit() {
+        let dir = temp("keep");
+        Config::settle_in(&dir, sign_in("H1", "t1", "me")).unwrap();
+        std::fs::write(dir.join("audit.jsonl"), "previous account audit").unwrap();
+        Config::update_in(&dir, |c| c.auto_lock = true).unwrap();
 
-        // Another computer (another account, or this one removed): nothing of the old one stays.
-        Config::sign_out_in(&d).unwrap();
-        let new = Config::settle_in(&d, sign_in("H2", "t2", "other")).unwrap();
+        Config::sign_out_in(&dir).unwrap();
+        assert!(Config::load_from(&dir).is_err());
+        assert_eq!(Config::kept_in(&dir), Some(Kept { server: "https://s.example".into(), id: "H1".into(), user: Some("me".into()) }));
+
+        let new = Config::settle_in(&dir, sign_in("H2", "t2", "other")).unwrap();
         assert_eq!((new.id.as_str(), new.token.as_str(), new.auto_lock), ("H2", "t2", false));
-        assert!(!d.join("controllers.json").exists() && Config::kept_in(&d).is_none());
-
-        // Given back, but nothing is kept here any more: refused, nothing written.
+        assert!(!dir.join("audit.jsonl").exists() && Config::kept_in(&dir).is_none());
         assert!(Config::settle_in(&temp("keep-none"), sign_in("H1", "", "me")).is_err());
     }
 }

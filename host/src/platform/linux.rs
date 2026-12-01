@@ -1,8 +1,8 @@
 //! The Linux host runs in the foreground or under systemd, with an in-process workspace.
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::env;
 use std::fs::File;
-use std::io::{self, Write};
+use std::io;
 use std::mem::MaybeUninit;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,9 +10,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-use crate::auth::ai::{saved_ai_state, stop_saved_ai, AiState};
+use crate::auth::enrollment::AiAccess;
 use crate::config::{self, Config};
-use crate::i18n::{t, tf};
+use crate::i18n::t;
 use crate::settings::Settings;
 use crate::signal::{self, Control};
 use crate::wake::Wake;
@@ -66,16 +66,23 @@ fn stop() -> Result<bool> {
     let dir = config::dir()?;
     let file = open_host_lock(&dir, true)?;
     match try_lock_host(&file) {
-        Ok(()) => return stop_saved_ai(&dir),
+        Ok(()) => {
+            let mut changed = false;
+            Config::update_in(&dir, |config| {
+                changed = config.enrollment.as_mut().is_some_and(|enrollment| enrollment.stop_ai());
+            })?;
+            return Ok(changed);
+        }
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
         Err(e) => return Err(e.into()),
     }
     // The running host is asked whatever the saved state says: its memory is what counts.
-    let before = saved_ai_state(&dir);
+    let access = || Config::load_from(&dir).map(|config| config.enrollment.map(|enrollment| enrollment.ai_access()));
+    let before = access();
     lock::signal_host(&file, libc::SIGUSR1)?;
-    let was_on = matches!(before?, AiState::On { .. });
+    let was_on = matches!(before?, Some(AiAccess::On { .. }));
     let deadline = Instant::now() + Duration::from_secs(2);
-    while was_on && matches!(saved_ai_state(&dir)?, AiState::On { .. }) {
+    while was_on && matches!(access()?, Some(AiAccess::On { .. })) {
         if Instant::now() >= deadline {
             return Err(io::Error::from(io::ErrorKind::TimedOut).into());
         }
@@ -108,17 +115,19 @@ pub fn run() -> Result<()> {
     awake?;
     let settings = Arc::new(settings);
     receive_signals(signals, control, settings.clone())?;
-    let waiting = Cell::new(false);
+    let problem = RefCell::new(None);
     signal::run(signal::Params {
         cfg, view_only: false, desktop: None, browser: Some(crate::workspace::local_browser(Arc::new(programs::open_pty), Arc::new(|| super::WorkspaceState::READY))),
         notify: Box::new(move |status| {
-            if let (false, Some(code)) = (waiting.replace(status.waiting), status.approval_code) {
-                let _ = writeln!(io::stdout(), "{}", tf("cli.approve_computer", &[("server", status.server), ("code", code)]));
+            if *problem.borrow() != status.problem {
+                if let Some(message) = status.problem.as_deref() {
+                    eprintln!("{message}");
+                }
+                problem.replace(status.problem);
             }
         }),
         settings, workspace: Some(Arc::new(Local::default())), admin: None,
-    }, requests);
-    Ok(())
+    }, requests)
 }
 
 fn host_signals() -> libc::sigset_t {

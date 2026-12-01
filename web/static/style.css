@@ -69,7 +69,7 @@ img, svg { -webkit-user-drag: none; }
 .page > .notice { margin-top: var(--s3); }
 .actions-row { margin-top: var(--s5); display: flex; gap: var(--s2); flex-wrap: wrap; }
 
-/* Pages that are one form (sign in, waiting for approval, choosing passwords, the server
+/* Pages that are one form (sign in, AI approval, choosing passwords, the server
    unreachable): under the same top bar, the title and the form are one column in the middle,
    left-aligned inside it, starting a little above the middle of a tall window. */
 @media (min-width: 721px) {
@@ -78,7 +78,7 @@ img, svg { -webkit-user-drag: none; }
     width: min(100%, 360px); margin-left: auto; margin-right: auto;
   }
 }
-/* Forms on a page (sign in, waiting for approval): one column, at most 360 wide. */
+/* Forms on a page (sign in, AI approval): one column, at most 360 wide. */
 .form { max-width: 360px; margin-top: var(--s5); display: flex; flex-direction: column; }
 .form > .btn.primary { margin-top: var(--s1); }
 .page[data-page="mcp-approval"] dd { overflow-wrap: anywhere; }

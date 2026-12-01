@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -20,14 +21,16 @@ import (
 // routes them. A dropped socket ends no session.
 
 func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
-	id := r.URL.Query().Get("id")
-	if !s.deviceTokenOK(id, r) {
+	if !currentProtocol(w, r) {
+		return
+	}
+	id, token := r.URL.Query().Get("id"), bearer(r)
+	if !s.store.DeviceTokenOK(id, token) && (!canonicalHex(id, 16) || !canonicalHex(token, 32)) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	owner, approved := s.store.DeviceOwner(id)
-	if !approved {
-		http.Error(w, "waiting for approval", http.StatusForbidden)
+	if _, ok := s.store.hostSnapshot(id, token, false); !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 	ws, err := websocket.Accept(w, r, nil)
@@ -40,6 +43,26 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	c.deviceID = id
 
 	s.mu.Lock()
+	// Serialize the initial snapshot and registration with every live revocation push.
+	snapshot, ok := s.store.hostSnapshot(id, token, false)
+	if !ok || snapshot.Status == hostRemoved {
+		s.mu.Unlock()
+		if ok {
+			message, _ := json.Marshal(proto.Msg{Type: proto.TypeHostRemoved})
+			if ws.Write(ctx, websocket.MessageText, message) == nil {
+				_ = ws.Close(websocket.StatusNormalClosure, "computer removed")
+			}
+		}
+		_ = ws.CloseNow()
+		c.cancel()
+		return
+	}
+	owner := snapshot.owner
+	c.user = owner
+	c.send(struct {
+		Type string `json:"type"`
+		hostSync
+	}{proto.TypeHostAuthority, snapshot})
 	// A reconnecting host replaces its stale socket instead of waiting for ping timeout.
 	old := s.hosts[id]
 	if old != nil {
@@ -47,20 +70,20 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	}
 	s.hosts[id] = c
 	s.mu.Unlock()
+	go c.write(ctx)
 	if old != nil {
 		old.cancel()
 	}
 	s.sessions.HostUp(c)
 	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapTerminals, proto.CapTerminalTakeover, proto.CapUnifiedSession}})
-	s.touch(id)
 	log.Printf("server: host online: %.8s", id)
 	s.broadcastDevices()
 	if owner != "" {
-		s.sendDeviceLog(owner)
 		s.sendAccount(owner)
 	}
 	s.locateOn(c)
 
+	s.active.Go(func() { s.touch(id) })
 	watchRelays := sync.OnceFunc(func() { go s.sendRelayLists(ctx, c) })
 	s.pump(ctx, c, func(c *conn, m proto.Msg) { s.fromHost(c, m, watchRelays) })
 
@@ -93,7 +116,60 @@ func (s *Server) hostOf(device string) *conn {
 	return s.hosts[device]
 }
 
+// A host fetches a fresh synchronization snapshot when this notification arrives.
+func (s *Server) pushKeyState(account string) {
+	s.pushToHosts(account, proto.Msg{Type: proto.TypeKeyState}, nil)
+}
+
+func (s *Server) pushHostRevocation(account string, logins, grants []string, reset map[string]bool) {
+	s.pushToHosts(account, proto.Msg{
+		Type: proto.TypeHostRevocation, Logins: logins, Grants: grants,
+	}, reset)
+}
+
+func (s *Server) endControllerLogin(account, login string) {
+	s.pushHostRevocation(account, []string{login}, nil, nil)
+	s.dropBrowsers(map[string]bool{login: true}, nil)
+}
+
+func (s *Server) pushToHosts(account string, msg proto.Msg, reset map[string]bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, host := range s.hosts {
+		if host.user == account {
+			// Reset targets the enrollments in the commit. A computer may have signed in since.
+			msg.Reset = reset[id]
+			host.send(msg)
+		}
+	}
+}
+
+func (s *Server) passwordChanged(account string, ended loginRevocation) {
+	s.pushHostRevocation(account, slices.Collect(maps.Keys(ended.logins)), ended.grants, ended.reset)
+	s.mu.Lock()
+	for c := range s.clients {
+		if !ended.logins[c.browser] {
+			continue
+		}
+		if c.ai {
+			c.cancel()
+		} else {
+			c.finish(proto.Msg{Type: proto.TypePasswordChanged})
+		}
+	}
+	s.mu.Unlock()
+	s.retireMCPProfiles(ended.profiles)
+	s.broadcastDevices()
+}
+
 func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
+	if !currentProtocol(w, r) {
+		return
+	}
+	if expected := r.URL.Query().Get("login_id"); expected != "" && expected != browserOf(r) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
 	// websocket.Accept enforces same-origin, which stops other sites from
 	// opening this socket with the user's cookie.
 	ws, err := websocket.Accept(w, r, nil)
@@ -106,6 +182,9 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	c.user = userOf(r)
 	c.browser = browserOf(r)
 	c.ai = s.store.BrowserRole(c.browser) == proto.RoleAI
+	if c.ai {
+		c.aiApproval = s.store.approvalForLogin(c.user, c.browser)
+	}
 	c.probe = randomHex(16)
 	s.mu.Lock()
 	s.clients[c] = true
@@ -130,6 +209,7 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	}
 	go s.sendICE(ctx, c)
 
+	go c.write(ctx)
 	s.pump(ctx, c, s.fromClient)
 
 	s.mu.Lock()
@@ -137,6 +217,14 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	// Its sessions go on; their signaling waits until the browser attaches again.
 	s.sessions.Unbind(c)
+}
+
+func currentProtocol(w http.ResponseWriter, r *http.Request) bool {
+	if r.URL.Query().Get("v") == strconv.Itoa(proto.Version) {
+		return true
+	}
+	http.Error(w, "unsupported signaling protocol", http.StatusUpgradeRequired)
+	return false
 }
 
 // sendICE gives browsers and AI clients the main server's entries and renews their credentials.
@@ -190,42 +278,46 @@ func (s *Server) newConn(parent context.Context, ws *websocket.Conn) (*conn, con
 	// r.Context() ends when the handler returns; only its cancellation is relevant here.
 	stop := context.AfterFunc(parent, cancel)
 	ws.SetReadLimit(maxMessage)
-	return &conn{ws: ws, out: make(chan []byte, 256), cancel: func() { stop(); cancel() }}, ctx
+	return &conn{ws: ws, out: make(chan []byte, 256), last: make(chan []byte, 1), cancel: func() { stop(); cancel() }}, ctx
 }
 
-// pump runs writer and pinger until the connection fails, dispatching reads to handle.
+// write delivers queued messages and pings independently of the reader.
+func (c *conn) write(ctx context.Context) {
+	defer c.cancel()
+	defer c.ws.CloseNow()
+	t := time.NewTicker(pingInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case b := <-c.last:
+			wctx, cancel := context.WithTimeout(ctx, pingTimeout)
+			_ = c.ws.Write(wctx, websocket.MessageText, b)
+			cancel()
+			return
+		case b := <-c.out:
+			wctx, cancel := context.WithTimeout(ctx, pingTimeout)
+			err := c.ws.Write(wctx, websocket.MessageText, b)
+			cancel()
+			if err != nil {
+				return
+			}
+		case <-t.C:
+			pctx, cancel := context.WithTimeout(ctx, pingTimeout)
+			err := c.ws.Ping(pctx)
+			cancel()
+			if err != nil {
+				return
+			}
+		}
+	}
+}
+
+// pump dispatches reads until the connection fails.
 func (s *Server) pump(ctx context.Context, c *conn, handle func(*conn, proto.Msg)) {
 	defer c.cancel()
 	defer c.ws.CloseNow()
-
-	go func() {
-		t := time.NewTicker(pingInterval)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				c.ws.CloseNow()
-				return
-			case b := <-c.out:
-				wctx, cancel := context.WithTimeout(ctx, pingTimeout)
-				err := c.ws.Write(wctx, websocket.MessageText, b)
-				cancel()
-				if err != nil {
-					c.cancel()
-					return
-				}
-			case <-t.C:
-				pctx, cancel := context.WithTimeout(ctx, pingTimeout)
-				err := c.ws.Ping(pctx)
-				cancel()
-				if err != nil {
-					c.cancel()
-					return
-				}
-			}
-		}
-	}()
-
 	for {
 		typ, b, err := c.ws.Read(ctx)
 		if err != nil {
@@ -253,6 +345,10 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	}
 	switch m.Type {
 	case proto.TypeHello:
+		if m.Version != proto.Version {
+			c.cancel()
+			return
+		}
 		s.mu.Lock()
 		hadTerminals := slices.Contains(c.caps, proto.CapTerminals)
 		hadTakeover := slices.Contains(c.caps, proto.CapTerminalTakeover)
@@ -283,9 +379,15 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	if m.Session == "" || len(m.Session) > 64 || len(m.Auth) > proto.MaxAuth {
 		return
 	}
-	m.User, m.From = c.user, s.store.Display(c.user)
+	m.User = c.user
+	if m.Type == proto.TypeOffer {
+		m.From = s.store.BrowserName(c.user, c.browser)
+		if m.From == "" {
+			m.From = s.store.Display(c.user)
+		}
+	}
 	switch m.Type {
-	case proto.TypeChallenge, proto.TypePair, proto.TypePairAsk:
+	case proto.TypeChallenge:
 		if !s.store.CanAccess(c.user, m.Device) {
 			c.send(proto.Msg{Type: proto.TypeBye, Session: m.Session, Reason: "forbidden"})
 			return
@@ -306,7 +408,6 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 
 // aiMay allows an AI client's login to send session and locate messages. Offers require a
 // signature from its device key, which the computer recognizes as an AI client's key.
-// Pairing is reserved for browsers (docs/architecture.md, "Rules the server enforces").
 func aiMay(m proto.Msg) bool {
 	switch m.Type {
 	case proto.TypeHello, proto.TypeChallenge, proto.TypeRestart, proto.TypeCandidate, proto.TypeBye, proto.TypeAttach, proto.TypeLocate, proto.TypeICE:
@@ -315,7 +416,7 @@ func aiMay(m proto.Msg) bool {
 		var a struct {
 			K string `json:"k"`
 		}
-		return json.Unmarshal(m.Auth, &a) == nil && a.K == "dk"
+		return json.Unmarshal(m.Auth, &a) == nil && a.K == "ai-v3"
 	}
 	return false
 }
@@ -383,6 +484,10 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 func (s *Server) fromHost(c *conn, m proto.Msg, watchRelays func()) {
 	switch m.Type {
 	case proto.TypeHello:
+		if m.Version != proto.Version {
+			c.cancel()
+			return
+		}
 		var tools []string
 		for _, t := range m.Tools {
 			if len(tools) < 128 && t != "" && len(t) <= 64 {

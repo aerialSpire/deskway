@@ -73,6 +73,33 @@ impl Address {
         self.pin.as_deref()
     }
 
+    pub fn trust_identity(&self) -> Result<String> {
+        if let Some(pin) = &self.pin {
+            return Ok(format!("local:{pin}"));
+        }
+        self.password_origin(None)
+    }
+
+    /// For a pinned hub reached by localhost or IP, `local_origin` comes from verified TLS.
+    pub fn password_origin(&self, local_origin: Option<&str>) -> Result<String> {
+        let url = url::Url::parse(&self.base).context("invalid server address")?;
+        ensure!(url.host().is_some() && url.path() == "/" && url.query().is_none() &&
+            url.username().is_empty() && url.password().is_none(), "the server address must be an origin");
+        ensure!(url.scheme() == "https" || url.scheme() == "http" &&
+            matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")),
+            "the server address must use HTTPS");
+        if self.is_pinned() && matches!(url.host(), Some(url::Host::Domain("localhost") | url::Host::Ipv4(_) | url::Host::Ipv6(_))) {
+            let origin = local_origin.context("the local hub did not report its canonical origin")?;
+            let alias = url::Url::parse(origin).context("invalid local hub origin")?;
+            ensure!(alias.origin().ascii_serialization() == origin && alias.scheme() == "https" &&
+                alias.port() == url.port() && alias.host_str().and_then(|host| host.strip_suffix(".local"))
+                    .is_some_and(|label| !label.is_empty() && !label.contains('.')),
+                "invalid local hub origin");
+            return Ok(origin.to_owned());
+        }
+        Ok(url.origin().ascii_serialization())
+    }
+
     /// The only unverified request. It carries no credentials and does not follow redirects.
     /// The root endpoint serves DER even though the saved certificate is PEM.
     pub fn fetch_root(&self) -> Result<Option<String>> {
@@ -167,6 +194,25 @@ mod test_tls;
 mod tests {
     use super::*;
     use crate::test_tls::{listen, TestTls};
+
+    #[test]
+    fn password_origin_uses_the_lan_name_for_pinned_localhost_and_ip_aliases() {
+        let pin = "ab".repeat(32);
+        let canonical = "https://hub.local:18499";
+        let lan = Address::parse(&format!("{canonical}#ca={pin}")).unwrap();
+        assert_eq!(lan.password_origin(Some("https://other.local:18499")).unwrap(), canonical);
+        for host in ["localhost", "192.168.0.1", "[fd00::1]"] {
+            let base = format!("https://{host}:18499");
+            let pinned = Address::parse(&format!("{base}#ca={pin}")).unwrap();
+            assert_eq!(pinned.password_origin(Some(canonical)).unwrap(), canonical);
+            assert!(pinned.password_origin(Some("https://hub.local:8443")).is_err());
+            assert!(pinned.password_origin(Some("https://other.hub.local:18499")).is_err());
+            assert!(pinned.password_origin(None).is_err());
+            assert_eq!(pinned.trust_identity().unwrap(), lan.trust_identity().unwrap());
+            let unpinned = Address::parse(&base).unwrap();
+            assert_eq!(unpinned.password_origin(Some(canonical)).unwrap(), base);
+        }
+    }
 
     #[test]
     fn parses_server_addresses() {

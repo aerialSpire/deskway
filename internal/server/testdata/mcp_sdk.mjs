@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { endorseChallenge } from '../../../web/static/js/auth-messages.js';
 
 const [sdk, issuer] = process.argv.slice(2);
 const load = (path) => import(pathToFileURL(join(sdk, 'dist/esm/client', path)).href);
@@ -13,11 +12,7 @@ const { UnauthorizedError } = await load('auth.js');
 const redirectUrl = 'http://127.0.0.1:3000/callback';
 const requestState = randomBytes(16).toString('hex');
 const browserHeaders = { 'Content-Type': 'application/json', Cookie: process.env.DESKWAY_MCP_TEST_COOKIE, Origin: issuer };
-const browserKey = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-const cred = randomBytes(16).toString('base64url');
-const key = Buffer.from(await crypto.subtle.exportKey('spki', browserKey.publicKey)).toString('base64');
 const post = (path, body) => fetch(issuer + path, { method: 'POST', headers: browserHeaders, body: JSON.stringify(body) });
-assert.equal((await post('/api/login/device', { cred, alg: -7, key, name: 'Test browser' })).status, 200);
 
 let registration, tokens, verifier, code;
 const provider = {
@@ -45,11 +40,19 @@ const provider = {
     assert.equal((await fetch(issuer + '/api/mcp/approval?' + new URLSearchParams({ request }), { headers: browserHeaders })).status, 200);
     const prepared = await post('/api/mcp/approval', { request, action: 'prepare' });
     assert.equal(prepared.status, 200);
-    const { device, endorsed } = await prepared.json();
-    const ts = Math.max(Math.floor(Date.now() / 1000), endorsed + 1);
-    const challenge = createHash('sha256').update(endorseChallenge(device, ts)).digest();
-    const sig = Buffer.from(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, browserKey.privateKey, challenge)).toString('base64url');
-    const approval = await post('/api/mcp/approval', { request, action: 'approve', proof: { ts, by: cred, sig } });
+    const { device } = await prepared.json();
+    const grant = {
+      approval: {
+        id: randomBytes(16).toString('base64url'),
+        ai_id: device.cred,
+        key: device.key,
+        epoch: 1,
+        mac: Buffer.alloc(32).toString('base64url'),
+      },
+      epoch: 1,
+      updates: {},
+    };
+    const approval = await post('/api/mcp/approval', { request, action: 'approve', grant });
     assert.equal(approval.status, 200);
     const callback = new URL((await approval.json()).redirect);
     assert.equal(callback.searchParams.get('iss'), issuer);

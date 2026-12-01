@@ -8,7 +8,7 @@ import { FilesView } from './files-view.js';
 import { FileTransfers } from './file-transfers.js';
 import { TerminalView } from './terminal-view.js';
 
-// A locked host has ended the connection. This page can return with the same resume chain.
+// A locked host has ended the connection. The page can reconnect with the same page handle.
 const interrupted = new Map();
 
 export class DataView {

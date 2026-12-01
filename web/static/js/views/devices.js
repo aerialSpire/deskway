@@ -4,8 +4,7 @@
 import { $app, h, svg, ICONS, loading, emptyState } from '../dom.js';
 import { t, agoText, currentLang } from '../i18n.js';
 import { api, signedOut } from '../net.js';
-import { signWith, storedPasskey, keyPersisted, renameDevice } from '../auth.js';
-import { removeChallenge } from '../auth-messages.js';
+import { withdrawAI } from '../ai-grants.js';
 import { state, navigate } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../dialogs.js';
 import { statusOf, pageHead, updateNote, deviceLink } from './common.js';
@@ -31,10 +30,8 @@ export async function renderDevices() {
   };
   if (!showing) { shown = ''; page(loading(t('common.loading'))); }
   let rows;
-  let kept = null;
   try {
-    const [res, persisted] = await Promise.all([api('GET', '/api/devices'), keyPersisted()]);
-    kept = persisted;
+    const res = await api('GET', '/api/devices');
     if (!res.ok) throw new Error(String(res.status));
     rows = await res.json();
   } catch (e) {
@@ -45,7 +42,7 @@ export async function renderDevices() {
   }
   // A newer call is under way, or the person has left the page.
   if (mine !== seq || state.view !== 'devices') return;
-  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, statusOf(d), d.ai?.state]), currentLang(), kept, state.me.display, state.updateReady]);
+  const now = JSON.stringify([rows, state.devices.map((d) => [d.id, d.name, statusOf(d), d.ai?.state]), currentLang(), state.me.display, state.updateReady]);
   if (now === shown && $app.querySelector('.page[data-page="devices"]')) return;
   shown = now;
   // A device: its name alone on the first line (… when long), then its tags and its state, which
@@ -64,7 +61,7 @@ export async function renderDevices() {
     const menu = dropdown(`browser:${r.id}`, moreButton(t('computer.menu', { name })),
       (item) => [
         item(t('common.rename'), () => nameDialog(t('devices.renameTitle'), t('devices.nameLabel'), name, async (n) => {
-          const ok = await renameDevice(r.id, r.device, n);
+          const ok = (await api('PATCH', `/api/browsers/${r.id}`, { name: n })).ok;
           if (ok) renderDevices();
           return ok;
         })),
@@ -89,21 +86,15 @@ export async function renderDevices() {
     h('section', {},
       h('h2', { class: 'section-title' }, t('devices.computers'), h('span', {}, t('devices.computersSub'))),
       computers.length ? h('div', { class: 'device-list grouped' }, computers) : emptyState(t('devices.noComputers')),
-      h('p', { class: 'hint add-hint' }, t('devices.addComputer'))),
-    // The browser refused to keep this site's storage: its device key may be deleted.
-    kept === false && storedPasskey() ? h('p', { class: 'hint key-hint' }, t('devices.keyNotKept')) : null);
+      h('p', { class: 'hint add-hint' }, t('devices.addComputer'))));
 }
 
 function confirmRemove(r, name) {
   const removeIt = async () => {
-    let proof;
-    try {
-      // Signed, so the computers stop trusting it too, not only this website.
-      if (r.device) proof = await signWith((ts) => removeChallenge(r.device.cred, ts));
-    } catch { /* this browser has no key: the website still signs it out */ }
     let ok = false;
     try {
-      ok = (await api('DELETE', `/api/browsers/${r.id}`, { proof })).ok;
+      const updates = r.approval ? await withdrawAI(r.approval) : undefined;
+      ok = (await api('DELETE', `/api/browsers/${r.id}`, updates)).ok;
     } catch (e) {
       if (signedOut(e)) return;
     }

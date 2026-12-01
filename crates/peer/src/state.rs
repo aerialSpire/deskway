@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(m.handle(Signal::LocalEnd(taken.clone()), t0), vec![Action::ReleaseInput, Action::SendEnd(taken.clone()), Action::SendBye(taken.clone()), Action::Close]);
         assert_eq!(m.state(), &State::Ended(Reason::Taken));
         // Never opened: through the server, with the same reason and who.
-        for r in [Reason::Taken, Reason::Ended, Reason::Unpaired, Reason::Failed] {
+        for r in [Reason::Taken, Reason::Ended, Reason::Failed] {
             let mut m = Machine::new(t0);
             let end = End { reason: r, ..taken.clone() };
             assert_eq!(m.handle(Signal::LocalEnd(end.clone()), t0), vec![Action::SendBye(end), Action::Close]);

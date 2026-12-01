@@ -39,12 +39,8 @@ pub enum PanelRequest {
     /// Turn off remote access at this computer.
     DisableRemoteAccess,
     /// Show a QR code that adds a phone or computer.
-    StartPairing,
-    StopPairing,
     /// The person's answer to a device asking to be let in.
-    AnswerAsk(String, bool),
     /// Removes devices here: these ids, or all of them.
-    RemoveDevices(Option<Vec<String>>),
     /// Stop AI control here, until a browser of the account allows it again.
     StopAi,
     #[cfg(desktop_host)]
@@ -97,6 +93,16 @@ impl Settings {
         (Settings { dir, applied: Mutex::new(applied), platform, control }, awake)
     }
 
+    pub fn update_enrollment(&self, next: &crate::auth::enrollment::Enrollment) -> Result<()> {
+        let cfg = Config::update_in(&self.dir, |current| {
+            if current.id == next.host && current.token == next.token {
+                current.enrollment = Some(next.clone());
+            }
+        })?;
+        anyhow::ensure!(cfg.enrollment.as_ref() == Some(next), "computer was signed in again");
+        Ok(())
+    }
+
     /// Carries out a request: a setting is saved, then applied; anything else goes to the host.
     pub fn handle(&self, r: PanelRequest) -> Result<()> {
         let control = match r {
@@ -117,10 +123,6 @@ impl Settings {
             }
             PanelRequest::Disconnect => Control::Disconnect,
             PanelRequest::DisableRemoteAccess => return self.change(|c| c.remote_access = false),
-            PanelRequest::StartPairing => Control::StartPairing,
-            PanelRequest::StopPairing => Control::StopPairing,
-            PanelRequest::AnswerAsk(session, allow) => Control::AnswerAsk(session, allow),
-            PanelRequest::RemoveDevices(ids) => Control::RemoveDevices(ids),
             PanelRequest::StopAi => Control::StopAi,
             #[cfg(desktop_host)]
             PanelRequest::Local(_) => unreachable!("local service requests belong to the local service"),
@@ -230,7 +232,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("deskway-settings-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("host.json"), r#"{"server":"https://s.example","id":"H1","token":"t","name":""}"#).unwrap();
+        std::fs::write(dir.join("host.json"), r#"{"server":"https://s.example","id":"H1","token":"t","name":"","remote_access":true}"#).unwrap();
         let calls = Arc::new(Calls::default());
         let (tx, rx) = Waker::default().channel();
         let (s, awake) = Settings::start(dir.clone(), &Config::load_from(&dir).unwrap(), Some(calls.clone()), tx);
@@ -247,8 +249,8 @@ mod tests {
         s.handle(PanelRequest::ClipShare(true)).unwrap();
         assert!(rx.try_recv().is_err(), "nothing changed, nothing carried out");
         // Requests that are no setting go to the host as they are.
-        s.handle(PanelRequest::AnswerAsk("s1".into(), true)).unwrap();
-        assert_eq!(rx.try_recv().unwrap(), Control::AnswerAsk("s1".into(), true));
+        s.handle(PanelRequest::Disconnect).unwrap();
+        assert_eq!(rx.try_recv().unwrap(), Control::Disconnect);
     }
 
     #[cfg(desktop_host)]

@@ -7,6 +7,7 @@
 //! next attempt in any state and by nothing else. Losing the server ends no session: after
 //! reconnecting, the status names the holders again so the server can route them.
 
+use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -22,7 +23,9 @@ use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message as WsMessage, WebSocket};
 
 use crate::audit::Audit;
-use crate::auth::{AiState, ClientIdentity, Trust};
+use crate::auth::{ClientIdentity, TransportKey};
+use crate::auth::enrollment::{AiAccess, Enrollment, LiveAuthority, Snapshot, Status as KeyStatus};
+use wire::host_key::OfferContext;
 use crate::config::Config;
 use crate::discovery::{Browse, Change};
 use crate::display::DisplayInfo;
@@ -67,10 +70,6 @@ pub struct Status {
     pub rtt: Option<u64>,
     /// Whether this computer accepts remote connections.
     pub remote_access: bool,
-    /// Signed in, but an approved browser has not let this computer in yet.
-    pub waiting: bool,
-    /// While waiting: the six digits the approval shows too (`challenge::computer_code`).
-    pub approval_code: Option<String>,
     pub controller: Option<String>,
     /// The AI client using this computer (its device name), beside the controller.
     pub ai_client: Option<String>,
@@ -84,15 +83,6 @@ pub struct Status {
     pub account: Option<crate::config::Account>,
     pub auto_lock: bool,
     pub sound: bool,
-    /// How many devices may control this computer.
-    pub paired: usize,
-    pub pairing: bool,
-    /// The link behind the panel's QR code, while a pairing window is open.
-    pub pair_url: Option<String>,
-    /// Devices asking the person at this computer to let them in.
-    pub asks: Vec<AskView>,
-    /// The devices that can control this computer.
-    pub devices: Vec<DeviceView>,
     /// Why the server cannot be reached, when it cannot.
     pub problem: Option<String>,
     /// A line about files arriving, beside the indicator's name: text, and their folder.
@@ -108,28 +98,6 @@ pub struct Status {
     pub terminal_epoch: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub terminal_locked: bool,
-}
-
-/// A device that can control this computer, as the panel lists it.
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-pub struct DeviceView {
-    pub id: String,
-    pub name: String,
-    /// When it last controlled this computer (Unix seconds); 0: not yet.
-    pub used: u64,
-    /// It controls this computer now.
-    pub controlling: bool,
-    /// An AI client, not a browser.
-    #[serde(default)]
-    pub ai: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct AskView {
-    pub session: String,
-    pub name: String,
-    pub from: String,
-    pub code: String,
 }
 
 impl Status {
@@ -151,6 +119,9 @@ impl Status {
 pub type Notifier = Box<dyn Fn(Status) + Send>;
 
 fn describe(e: &anyhow::Error) -> String {
+    if matches!(e.downcast_ref::<ureq::Error>(), Some(ureq::Error::Status(404, _))) {
+        return crate::i18n::t("problem.incompatible");
+    }
     let raw = format!("{e:#}");
     let lower = raw.to_lowercase();
     let what = if lower.contains("tls") || lower.contains("certificate") {
@@ -178,13 +149,6 @@ pub enum Control {
     SetClipShare(bool),
     /// The computer's remote access switch (already saved).
     SetRemoteAccess(bool),
-    /// Shows a QR code that adds a phone or computer.
-    StartPairing,
-    StopPairing,
-    /// The person's answer to a device asking to be let in.
-    AnswerAsk(String, bool),
-    /// Removes devices at this computer: these ids, or all of them.
-    RemoveDevices(Option<Vec<String>>),
     /// Stop AI control here, until a browser of the account allows it again.
     StopAi,
     /// Start with the computer or not.
@@ -193,7 +157,20 @@ pub enum Control {
     Report,
     /// The pinned local server announced itself while signaling was offline.
     ServerAnnounced,
+    #[cfg(target_os = "macos")]
+    ClearAccount(AccountCleanupReply),
+    #[cfg(desktop_host)]
+    ClearAccountAndQuit,
     Quit,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Debug)]
+pub struct AccountCleanupReply(pub Arc<Sender<Result<()>>>);
+
+#[cfg(target_os = "macos")]
+impl PartialEq for AccountCleanupReply {
+    fn eq(&self, other: &Self) -> bool { Arc::ptr_eq(&self.0, &other.0) }
 }
 
 /// Sends each platform event where it belongs: to the desk seat's session, to the host, or to
@@ -317,7 +294,6 @@ struct Host {
     share_tx: Wake<bool>,
     online: bool,
     rtt: Option<u64>,
-    waiting: bool,
     /// Why the last attempt to reach the server failed, in words for the panel.
     problem: Option<String>,
     quit: bool,
@@ -357,8 +333,28 @@ struct Host {
     note: Option<(String, Option<String>)>,
     notify: Notifier,
     /// None if the trust store could not be opened: then every offer is refused.
-    trust: Option<Trust>,
+    transport: Option<TransportKey>,
+    key_ready: bool,
+    key_online: bool,
+    key_retry_at: Option<Instant>,
+    key_revision: u64,
+    key_worker: Option<std::thread::JoinHandle<()>>,
+    key_tx: Wake<KeySync>,
+    key_latch: KeyStatus,
+    #[cfg(desktop_host)]
+    clear_account: bool,
+    pending_account: Option<crate::config::Account>,
+    pending_ai_stop: bool,
+    pending_clip_share: Option<bool>,
+    authority: LiveAuthority,
+    pages: HashMap<(String, String), Instant>,
+    session_logins: HashMap<String, String>,
     settings: Arc<Settings>,
+}
+
+enum KeySync {
+    Snapshot(u64, LiveAuthority, KeyStatus, std::sync::mpsc::Sender<()>),
+    Finished(u64, Enrollment, Result<(KeyStatus, LiveAuthority)>),
 }
 
 impl Host {
@@ -421,14 +417,6 @@ impl Host {
     }
 
     fn report(&self) {
-        let (asks, pair_url, devices) = match self.trust.as_ref() {
-            Some(t) => {
-                let controlling: Vec<&str> = Seat::BOTH.iter().filter_map(|s| self.sessions.of(*s).controlling_device()).collect();
-                let devices = t.controllers().iter().map(|c| DeviceView { id: c.id.clone(), name: c.name.clone(), used: c.used, controlling: controlling.contains(&c.id.as_str()), ai: c.role == wire::types::Role::Ai }).collect::<Vec<_>>();
-                (t.asks(), t.pairing_url(), devices)
-            }
-            None => (Vec::new(), None, Vec::new()),
-        };
         // Settings an administrator or the panel changed meanwhile show at once.
         let cfg = self.settings.load().unwrap_or_else(|_| self.cfg.clone());
         self.update_facts(&cfg.name);
@@ -436,8 +424,6 @@ impl Host {
             online: self.online,
             rtt: self.rtt,
             remote_access: self.remote_access,
-            waiting: self.waiting,
-            approval_code: self.waiting.then(|| wire::challenge::computer_code(&self.cfg.id)),
             controller: self.sessions.of(Seat::Desk).controller(),
             ai_client: self.sessions.of(Seat::Ai).controller(),
             ai_state: self.ai_state().as_str().to_string(),
@@ -447,12 +433,7 @@ impl Host {
             account: cfg.account,
             auto_lock: cfg.auto_lock,
             sound: cfg.sound,
-            paired: devices.len(),
-            pairing: pair_url.is_some(),
-            pair_url,
-            asks: asks.into_iter().map(|a| AskView { session: a.session, name: a.name, from: a.from, code: a.code }).collect(),
-            devices,
-            problem: if self.online { None } else { self.problem.clone() },
+            problem: if self.online && self.key_ready { None } else { self.problem.clone() },
             note: self.note.clone(),
             lang: cfg.lang,
             prevent_sleep: cfg.prevent_sleep,
@@ -464,15 +445,21 @@ impl Host {
 
     /// What AI clients may do here now (off with no trust store: every offer is refused then).
     fn ai_state(&self) -> types::AiState {
-        match self.trust.as_ref().map(Trust::ai_state) {
-            Some(AiState::On { .. }) => types::AiState::On,
-            Some(AiState::Stopped) => types::AiState::Stopped,
-            _ => types::AiState::Off,
+        if let Some(enrollment) = &self.cfg.enrollment {
+            return match enrollment.ai_access() {
+                AiAccess::On { .. } => types::AiState::On,
+                AiAccess::Stopped => types::AiState::Stopped,
+                AiAccess::Off => types::AiState::Off,
+            };
         }
+        types::AiState::Off
     }
 
     /// The facts AI sessions read, brought up to date (`name`: the computer's, as configured).
     fn update_facts(&self, name: &str) {
+        let admin = self.cfg.enrollment.as_ref().is_some_and(|enrollment| {
+            matches!(enrollment.ai_access(), AiAccess::On { admin: true })
+        });
         let facts = Facts {
             name: crate::platform::facts_name(name),
             os: std::env::consts::OS.to_string(),
@@ -480,7 +467,7 @@ impl Host {
             displays: self.displays.clone(),
             desk: self.desk,
             person: self.sessions.of(Seat::Desk).controller(),
-            admin: self.desktop.as_ref().map(|_| matches!(self.trust.as_ref().map(Trust::ai_state), Some(AiState::On { admin: true }))),
+            admin: self.desktop.as_ref().map(|_| admin),
             view_only: self.view_only,
             // Asked of the workspace when read (`tools::Ctx::facts`).
             user_session: false,
@@ -517,7 +504,7 @@ impl Host {
             return None;
         }
         let (holder, ai) = (self.sessions.of(Seat::Desk).holder(), self.sessions.of(Seat::Ai).holder());
-        let ai_refused = self.trust.as_ref().and_then(Trust::ai_refused);
+        let ai_refused = None;
         let mut terminals = self.terminal.as_ref().map(Terminals::status);
         let kept_terminal = terminals.iter().flatten().find_map(|terminal| Some(types::KeptTerminal {
             since: terminal.left?, name: terminal.name.clone(), cred: terminal.cred.clone(),
@@ -533,7 +520,7 @@ impl Host {
     }
 
     /// Ends the session on `seat`; the session tells its other end why. A controller taken over
-    /// or ended at this computer does not come back by itself: its resume tokens go (only its own).
+    /// or ended at this computer does not come back by itself: its page bindings are closed.
     fn end_seat(&mut self, seat: Seat, end: End) {
         let Some(cur) = self.sessions.of(seat).current() else { return };
         if seat == Seat::Desk {
@@ -547,9 +534,8 @@ impl Host {
         }
         if matches!(end.reason, Reason::Taken | Reason::Ended) {
             let controller = cur.controller.clone();
-            if let Some(t) = self.trust.as_mut() {
-                t.revoke_resume(&controller);
-            }
+            self.pages.retain(|(login, _), _| login != &controller);
+            self.transfers.forget_session(&cur.id);
         }
         let _ = cur.handle.send(SessionEvent::End(end));
     }
@@ -562,6 +548,164 @@ impl Host {
         self.send(&Wire::bye(session, reason));
     }
 
+    fn reconcile_authority(&mut self, authority: LiveAuthority) {
+        self.transfers.forget_untrusted(|login| authority.logins.contains(login));
+        self.pages.retain(|(login, _), _| authority.logins.contains(login));
+        for seat in Seat::BOTH {
+            let live = match seat {
+                Seat::Desk => &authority.logins,
+                Seat::Ai => &authority.grants,
+            };
+            if let Some(id) = self.sessions.of(seat).current().filter(|entry| !live.contains(&entry.controller)).map(|entry| entry.id.clone()) {
+                self.end_seat(seat, End::plain(Reason::Ended));
+                self.release_seat(seat, &id);
+                self.replaced.push(id);
+            }
+        }
+        self.authority = authority;
+    }
+
+    fn request_key_sync(&mut self) {
+        self.key_ready = false;
+        self.key_revision += 1;
+        self.key_retry_at = Some(Instant::now());
+    }
+
+    fn apply_key_latch(&mut self, status: KeyStatus) {
+        if status != KeyStatus::Ready && self.key_latch != KeyStatus::Removed {
+            self.key_latch = status;
+            self.key_ready = false;
+            self.reconcile_authority(LiveAuthority::default());
+            self.problem = Some(crate::i18n::t(match status {
+                KeyStatus::Removed => "problem.revoked",
+                _ => "problem.sign_in_again",
+            }));
+            self.status_changed();
+        }
+    }
+
+    fn admission_problem(&self) -> Option<Reason> {
+        if self.transport.is_none() || self.key_latch != KeyStatus::Ready
+            || self.cfg.enrollment.as_ref().is_none_or(|entry| entry.status() != KeyStatus::Ready)
+        {
+            Some(Reason::Auth)
+        } else if self.key_ready {
+            None
+        } else {
+            Some(Reason::SyncPending)
+        }
+    }
+
+    fn start_key_sync(&mut self) {
+        if self.quit || (!self.key_online && self.key_latch == KeyStatus::Ready)
+            || self.key_worker.is_some() || self.key_retry_at.is_none_or(|when| when > Instant::now())
+        {
+            return;
+        }
+        self.key_retry_at = None;
+        let cfg = self.cfg.clone();
+        let Some(mut enrollment) = cfg.enrollment.clone() else { return };
+        let settings = self.settings.clone();
+        let tx = self.key_tx.clone();
+        let revision = self.key_revision;
+        let latch = self.key_latch;
+        self.key_worker = Some(std::thread::spawn(move || {
+            let result = (|| {
+                let save = |next: &Enrollment| settings.update_enrollment(next);
+                if latch != KeyStatus::Ready {
+                    enrollment.latch(latch, &save)?;
+                    return Ok((latch, LiveAuthority::default()));
+                }
+                let connection = cfg.connection()?;
+                let http = connection.http(ureq::builder().redirects(0).timeout(Duration::from_secs(3)))?;
+                let authorization = format!("Bearer {}", cfg.token);
+                let snapshot: Snapshot = http.get(&connection.url("/api/host/sync"))
+                    .query("id", &cfg.id).set("Authorization", &authorization).call()?.into_json()?;
+                let (applied, wait) = std::sync::mpsc::channel();
+                tx.send(KeySync::Snapshot(revision, enrollment.live_authority(&snapshot), snapshot.status, applied))
+                    .map_err(|_| anyhow::anyhow!("signaling stopped before reconciling the key snapshot"))?;
+                wait.recv_timeout(Duration::from_secs(3)).context("key snapshot was superseded or signaling stopped")?;
+                let status = enrollment.synchronize(&snapshot, save, |id, epoch| {
+                    http.post(&connection.url("/api/host/ack"))
+                        .query("id", &cfg.id).set("Authorization", &authorization)
+                        .send_json(serde_json::json!({ "id": id, "epoch": epoch }))?;
+                    Ok(())
+                })?;
+                Ok((status, LiveAuthority { logins: snapshot.logins, grants: snapshot.grants }))
+            })();
+            let _ = tx.send(KeySync::Finished(revision, enrollment, result));
+        }));
+    }
+
+    fn on_key_sync(&mut self, event: KeySync) {
+        match event {
+            KeySync::Snapshot(revision, authority, status, applied) if !self.quit && revision == self.key_revision => {
+                self.reconcile_authority(authority);
+                self.apply_key_latch(status);
+                let _ = applied.send(());
+            }
+            KeySync::Snapshot(..) => {}
+            KeySync::Finished(revision, enrollment, result) => {
+                if let Some(worker) = self.key_worker.take() {
+                    let _ = worker.join();
+                }
+                let mut enrollment = enrollment;
+                if let Some(current) = &self.cfg.enrollment {
+                    enrollment.preserve_stop(current);
+                }
+                self.cfg.enrollment = Some(enrollment);
+                if std::mem::take(&mut self.pending_ai_stop) {
+                    self.save_ai_stop();
+                }
+                if let Some(account) = self.pending_account.take() {
+                    self.set_account(account);
+                }
+                if let Some(on) = self.pending_clip_share.take() {
+                    self.browser_set_clip_share(on);
+                }
+                if revision != self.key_revision {
+                    return;
+                }
+                match result {
+                    Ok((KeyStatus::Ready, authority)) if self.key_latch == KeyStatus::Ready => {
+                        self.authority = authority;
+                        self.key_ready = true;
+                        self.problem = None;
+                    }
+                    Ok((status, _)) => self.apply_key_latch(status),
+                    Err(error) => {
+                        eprintln!("cannot synchronize the computer key: {error:#}");
+                        if self.key_latch == KeyStatus::Ready {
+                            self.apply_key_latch(self.cfg.enrollment.as_ref().unwrap().status());
+                        }
+                        if self.key_latch == KeyStatus::Ready {
+                            self.problem = Some(describe(&error));
+                        }
+                        self.key_retry_at = Some(Instant::now() + Duration::from_secs(2));
+                    }
+                }
+                self.status_changed();
+            }
+        }
+    }
+
+    fn save_ai_stop(&self) {
+        if let Some(enrollment) = &self.cfg.enrollment {
+            if let Err(error) = self.settings.update_enrollment(enrollment) {
+                eprintln!("could not keep the AI switch: {error:#}");
+            }
+        }
+    }
+
+    fn set_account(&mut self, account: crate::config::Account) {
+        if self.key_worker.is_some() {
+            self.pending_account = Some(account);
+        } else {
+            let _ = self.settings.set_account(account);
+            self.status_changed();
+        }
+    }
+
     /// A browser asks for a connect nonce for a new session.
     fn on_challenge(&mut self, m: &Value) {
         let session = m["session"].as_str().unwrap_or_default();
@@ -570,6 +714,9 @@ impl Host {
         }
         if !self.remote_access {
             return self.bye(session, Reason::RemoteOff);
+        }
+        if let Some(reason) = self.admission_problem() {
+            return self.bye(session, reason);
         }
         let nonce = self.nonces.issue(session, Instant::now());
         self.send(&Wire::Nonce { session: session.to_string(), nonce });
@@ -585,9 +732,15 @@ impl Host {
         // session answers that epoch again. Only the end that started it can send on its id
         // (the server routes by session), and nothing new is admitted.
         if let Some((_, cur)) = self.sessions.find(&session) {
+            if self.session_logins.get(&session).is_some_and(|login| m["login_id"] != login.as_str()) {
+                return self.bye(&session, Reason::Auth);
+            }
             let epoch = m["epoch"].as_u64().unwrap_or_default() as u32;
             let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice: None });
             return;
+        }
+        if let Some(reason) = self.admission_problem() {
+            return self.bye(&session, reason);
         }
         let force = m["force"].as_bool().unwrap_or(false);
         // The nonce issued for this session is used up by this offer, whatever its fate.
@@ -606,18 +759,71 @@ impl Host {
         }
         let features = self.features();
         let workspace_access = self.workspace_access();
-        let Some(trust) = self.trust.as_mut() else { return self.bye(&session, Reason::Auth) };
-        trust.reload();
-        if trust.controllers().is_empty() {
-            return self.bye(&session, Reason::Unpaired);
-        }
-        let verify = if unified { Trust::verify_unified_offer } else { Trust::verify_offer };
-        let verified = match verify(trust, &session, if nonce_ok { &nonce } else { "" }, &sdp, force, &m["auth"]) {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("refused offer: {e:#}");
-                let known = trust.controllers().iter().any(|c| Some(c.id.as_str()) == m["auth"]["cred"].as_str()) || m["auth"]["k"] == "rs";
-                return self.bye(&session, if known { Reason::Auth } else { Reason::Unpaired });
+        let mut answer_mac: Option<Box<dyn Fn(&str, &str) -> types::AnswerAuth + Send>> = None;
+        let Some(enrollment) = self.cfg.enrollment.clone() else { return self.bye(&session, Reason::Auth) };
+        let verified = {
+            if !nonce_ok || m["user"] != enrollment.account {
+                return self.bye(&session, Reason::Auth);
+            }
+            let auth = &m["auth"];
+            let login = m["login_id"].as_str().unwrap_or_default().to_string();
+            let page = auth["page"].as_str().unwrap_or_default().to_string();
+            let mode = if unified { "unified" } else if data_only { "data" } else { "desktop" };
+            let epoch = auth["key_epoch"].as_u64().unwrap_or_default();
+            let auth_session = session.clone();
+            let (account, host) = (enrollment.account.clone(), enrollment.host.clone());
+            let ai = auth["ai_id"].as_str().unwrap_or_default();
+            let grant = auth["grant"].as_str().unwrap_or_default();
+            let context = OfferContext {
+                account: &account, host: &host, epoch, login: &login, session: &auth_session,
+                nonce: &nonce, takeover: force, page: &page, mode, ai, grant,
+            };
+            let now = Instant::now();
+            match auth["k"].as_str() {
+                Some("host-mac") => {
+                    let (continued, id) = page.split_at_checked(1).unwrap_or_default();
+                    if !matches!(continued, "+" | "=") || wire::host_key::decode::<16>(id).is_none()
+                        || !self.authority.logins.contains(&login)
+                        || !enrollment.controller_offer(&context, &sdp, auth["mac"].as_str().unwrap_or_default()) {
+                        return self.bye(&session, Reason::Auth);
+                    }
+                    let page_key = (login.clone(), id.to_string());
+                    self.pages.retain(|_, until| *until > now);
+                    if continued == "=" && !self.pages.contains_key(&page_key) {
+                        return self.bye(&session, Reason::Ended);
+                    }
+                    let nonce = nonce.clone();
+                    let (answer_login, answer_page) = (login.clone(), page.clone());
+                    answer_mac = Some(Box::new(move |offer, answer| {
+                        let context = OfferContext {
+                            account: &account, host: &host, epoch, login: &answer_login, session: &auth_session,
+                            nonce: &nonce, takeover: force, page: &answer_page, mode, ai: "", grant: "",
+                        };
+                        types::AnswerAuth {
+                            sig: enrollment.controller_answer(&context, offer, answer).unwrap_or_default(),
+                            hk: String::new(),
+                        }
+                    }));
+                    crate::auth::offers::Verified {
+                        controller: login, name: m["from"].as_str().unwrap_or("Browser").into(),
+                        role: types::Role::Browser, since: now, page: id.to_string(),
+                    }
+                }
+                Some("ai-v3") => {
+                    if !matches!(enrollment.ai_access(), AiAccess::On { .. }) {
+                        return self.bye(&session, Reason::AiOff);
+                    }
+                    let Some(key) = enrollment.grant(ai, grant) else { return self.bye(&session, Reason::Auth) };
+                    if !self.authority.grants.contains(grant) || epoch != enrollment.epoch ||
+                        !crate::auth::verify_ai_signature(&key.key, &context.offer(&sdp), auth["sig"].as_str().unwrap_or_default()) {
+                        return self.bye(&session, Reason::Auth);
+                    }
+                    crate::auth::offers::Verified {
+                        controller: grant.into(), name: m["from"].as_str().unwrap_or("AI").into(),
+                        role: types::Role::Ai, since: now, page: String::new(),
+                    }
+                }
+                _ => return self.bye(&session, Reason::Auth),
             }
         };
         let seat = Seat::of(verified.role);
@@ -650,14 +856,14 @@ impl Host {
             }
             // An AI client only while a browser of the account allows AI here, and not stopped;
             // never taking over, and never with media.
-            if !matches!(trust.ai_state(), AiState::On { .. }) {
+            if self.ai_state() != types::AiState::On {
                 return self.bye(&session, Reason::AiOff);
             }
             if force || session::ai::has_media(&sdp) {
                 return self.bye(&session, Reason::Forbidden);
             }
         }
-        // The name shown at this computer is the paired device's own, which this host verified.
+        // The hub supplies the name associated with the authenticated login or AI grant.
         let name = verified.name.clone();
         let returning = (data_only || unified) && seat == Seat::Desk && self.sessions.of(seat).current()
             .is_some_and(|c| self.transfers.is_returning(&verified.controller, &verified.page, &c.id)
@@ -680,10 +886,9 @@ impl Host {
             }
             Admit::Free => {}
         }
-        let Some(trust) = self.trust.as_mut() else { return };
-        // Issued after a takeover revoked the previous controller's tokens: the same device
-        // taking over from itself keeps this one. An AI client signs without asking anyone, so
-        // it gets no resume token.
+        if seat == Seat::Desk {
+            self.pages.insert((verified.controller.clone(), verified.page.clone()), verified.retain_until());
+        }
         let greeting = match browser {
             Some(mode) => {
                 let mut caps = match mode {
@@ -694,17 +899,23 @@ impl Host {
                     caps.extend(features.data_caps());
                     caps.push(wire::caps::UNIFIED_SESSION.into());
                 }
-                vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }, trust.issue_resume(&verified)]
+                vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }]
             }
             None => vec![session::ai::hello()],
         };
-        let sign = trust.answer_signer(&session);
+        let sign = if let Some(mac) = answer_mac {
+            mac
+        } else if let Some(transport) = &self.transport {
+            transport.answer_signer(&self.cfg.id, &session)
+        } else {
+            return self.bye(&session, Reason::Auth);
+        };
         let stun = peer::stun::urls(&m["ice"]);
         let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun, turn: peer::turn::servers(&m["ice"]), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
         let workspace = data_user.map(|(user, browser)| {
             let lease = self.terminal.as_ref().expect("a workspace was admitted")
                 .admit_user(session.clone(), name.clone(), verified.controller.clone(), verified.page.clone(), user);
-            let page = self.transfers.admit(&verified.controller, &verified.page, &session, verified.resume_until());
+            let page = self.transfers.admit(&verified.controller, &verified.page, &session, verified.retain_until());
             crate::platform::DeskWorkspace { lease, browser, page }
         });
         let tx = match browser {
@@ -756,6 +967,7 @@ impl Host {
             eprintln!("session started by {name} ({seat:?} seat)");
         }
         let user = m["user"].as_str().unwrap_or_default().to_string();
+        self.session_logins.insert(session.clone(), m["login_id"].as_str().unwrap_or_default().to_string());
         // Holding the seat, still connecting: the status names it so from now on.
         self.sessions.of_mut(seat).start(Entry { id: session, name, user, controller: verified.controller.clone(), since: crate::auth::unix_now(), handle: tx });
         self.status_changed();
@@ -778,24 +990,44 @@ impl Host {
                     }
                 }
             }
+            "host-authority" => {
+                if let (Some(enrollment), Ok(snapshot)) = (&self.cfg.enrollment, serde_json::from_value(m)) {
+                    self.reconcile_authority(enrollment.live_authority(&snapshot));
+                    self.apply_key_latch(snapshot.status);
+                    self.key_online = true;
+                    self.request_key_sync();
+                }
+            }
+            "key-state" => self.request_key_sync(),
+            "host-revocation" => {
+                if let Ok(Wire::HostRevocation { logins, grants, reset }) = serde_json::from_value(m) {
+                    self.request_key_sync();
+                    if reset {
+                        self.apply_key_latch(KeyStatus::SignInAgain);
+                    } else {
+                        let mut authority = std::mem::take(&mut self.authority);
+                        for login in logins { authority.logins.remove(&login); }
+                        for grant in grants { authority.grants.remove(&grant); }
+                        self.reconcile_authority(authority);
+                    }
+                }
+            }
+            "host-removed" => {
+                self.request_key_sync();
+                self.apply_key_latch(KeyStatus::Removed);
+            }
             "challenge" => self.on_challenge(&m),
             "offer" => self.on_offer(&m),
             "restart" => {
+                if self.session_logins.get(session).is_some_and(|login| m["login_id"] != login.as_str()) {
+                    self.bye(session, Reason::Auth);
+                    return false;
+                }
                 if let (Some((_, cur)), Some(sdp)) = (self.sessions.find(session), m["sdp"].as_str()) {
                     let epoch = m["epoch"].as_u64().unwrap_or_default() as u32;
                     let ice = m.get("ice").filter(|ice| ice.is_array()).cloned();
                     let _ = cur.handle.send(SessionEvent::Negotiate { sdp: sdp.to_string(), epoch, ice });
                 }
-            }
-            "pair" => self.on_pair(&m),
-            "pairask" => self.on_ask(&m),
-            // The account's signed device log: who else may control this computer.
-            "devlog" => {
-                if let Some(t) = self.trust.as_mut() {
-                    t.set_log(&m["auth"], &m["ai"]);
-                }
-                self.hold_to_trust();
-                self.status_changed();
             }
             "candidate" => {
                 if let Some((_, cur)) = self.sessions.find(session) {
@@ -823,8 +1055,7 @@ impl Host {
             // Who this computer belongs to, for the panel.
             "account" => {
                 if let Ok(Wire::Account { user, display }) = serde_json::from_value::<Wire>(m.clone()) {
-                    let _ = self.settings.set_account(crate::config::Account { user, display });
-                    self.status_changed();
+                    self.set_account(crate::config::Account { user, display });
                 }
             }
             "locate" => self.on_locate(&m),
@@ -866,78 +1097,11 @@ impl Host {
         });
     }
 
-    /// A device asks the person at this computer to let it in: the panel shows who and a code.
-    fn on_ask(&mut self, m: &Value) {
-        let session = m["session"].as_str().unwrap_or_default();
-        if !self.remote_access {
-            return self.bye(session, Reason::RemoteOff);
-        }
-        if self.desktop.is_none() {
-            return self.bye(session, Reason::NoDesktop);
-        }
-        let from = m["from"].as_str().unwrap_or_default();
-        let r = match self.trust.as_mut() {
-            Some(t) => t.ask(session, &m["auth"], from),
-            None => Err(anyhow::anyhow!("trust store unavailable")),
-        };
-        if let Err(e) = r {
-            eprintln!("request to be let in refused: {e:#}");
-            self.bye(session, refusal(&e));
-        }
-        self.report();
-    }
-
-    /// A browser proving it knows the pairing code shown on this computer.
-    fn on_pair(&mut self, m: &Value) {
-        let session = m["session"].as_str().unwrap_or_default();
-        if !self.remote_access {
-            return self.bye(session, Reason::RemoteOff);
-        }
-        if self.desktop.is_none() {
-            return self.bye(session, Reason::NoDesktop);
-        }
-        match self.trust.as_mut().map(|t| t.pair(&m["auth"])) {
-            Some(Ok(auth)) => self.send(&Wire::Paired { session: session.to_string(), auth }),
-            Some(Err(e)) => {
-                eprintln!("pairing refused: {e:#}");
-                self.bye(session, refusal(&e));
-            }
-            None => self.bye(session, Reason::Pair),
-        }
-        self.report();
-    }
-
-    /// The seats as trust now allows: a device no longer trusted loses its seat (`unpaired`),
-    /// and the AI seat goes when AI is no longer allowed here (`ai_off`).
-    fn hold_to_trust(&mut self) {
-        let Some(t) = self.trust.as_ref() else { return };
-        self.transfers.forget_untrusted(|id| t.controllers().iter().any(|d| d.id == id));
-        let ai_on = matches!(t.ai_state(), AiState::On { .. });
-        let mut ends = Vec::new();
-        for seat in Seat::BOTH {
-            if let Some(c) = self.sessions.of(seat).current() {
-                if !t.controllers().iter().any(|d| d.id == c.controller) {
-                    ends.push((seat, Reason::Unpaired));
-                } else if seat == Seat::Ai && !ai_on {
-                    ends.push((seat, Reason::AiOff));
-                }
-            }
-        }
-        for (seat, reason) in ends {
-            self.end_seat(seat, End::plain(reason));
-        }
-    }
-
     fn on_update(&mut self, u: SessionUpdate) {
         match u {
             SessionUpdate::Established(id) => {
                 let Some((seat, _)) = self.sessions.find(&id) else { return };
                 if self.sessions.of_mut(seat).established(&id) {
-                    if let (Some(t), Some(device)) = (self.trust.as_mut(), self.sessions.of(seat).controlling_device().map(str::to_string)) {
-                        if let Err(e) = t.mark_used(&device) {
-                            eprintln!("cannot note when {device} was used: {e:#}");
-                        }
-                    }
                     self.status_changed();
                 }
             }
@@ -953,6 +1117,7 @@ impl Host {
     }
 
     fn on_ended(&mut self, session: &str) {
+        self.session_logins.remove(session);
         if let Some(terminal) = &self.terminal {
             terminal.end(session, TerminalRelease::Lost(Instant::now()));
         }
@@ -1061,52 +1226,37 @@ impl Host {
                     desk.platform.autostart(on);
                 }
             }
-            Control::StartPairing => {
-                if !self.remote_access { return; }
-                if let Ok(d) = crate::config::dir() {
-                    if let Err(e) = crate::auth::Trust::start_pairing(&d) {
-                        eprintln!("cannot open pairing: {e:#}");
-                    }
-                }
-                self.report();
-            }
-            Control::StopPairing => {
-                if let Some(t) = &self.trust {
-                    t.cancel_pairing();
-                }
-                self.report();
-            }
             Control::StopAi => {
-                if let Some(t) = self.trust.as_mut() {
-                    t.stop_ai();
-                }
-                self.hold_to_trust();
-                self.status_changed();
-            }
-            Control::RemoveDevices(ids) => {
-                if let Some(t) = self.trust.as_mut() {
-                    let r = match ids {
-                        Some(ids) => t.remove_here(&ids),
-                        None => t.remove_all(),
-                    };
-                    if let Err(e) = r {
-                        eprintln!("cannot remove devices: {e:#}");
+                if let Some(enrollment) = self.cfg.enrollment.as_mut() {
+                    if enrollment.stop_ai() {
+                        if self.key_worker.is_some() {
+                            self.pending_ai_stop = true;
+                        } else {
+                            self.save_ai_stop();
+                        }
+                        self.end_seat(Seat::Ai, End::plain(Reason::AiOff));
                     }
                 }
-                // A removed device holding a seat right now loses it too.
-                self.hold_to_trust();
-                self.report();
-            }
-            Control::AnswerAsk(session, allow) => {
-                match self.trust.as_mut().map(|t| t.answer(&session, allow)) {
-                    Some(Ok(Some(reply))) => self.send(&reply),
-                    Some(Err(e)) => eprintln!("cannot add the device: {e:#}"),
-                    _ => {}
-                }
-                self.report();
+                self.status_changed();
             }
             Control::Report => self.report(),
             Control::ServerAnnounced => {}
+            #[cfg(target_os = "macos")]
+            Control::ClearAccount(reply) => {
+                let workspaces = self.account_workspaces();
+                let done = reply.0.clone();
+                let worker = std::thread::Builder::new().name("account-cleanup".into()).spawn(move || {
+                    let _ = done.send(clear_workspaces(workspaces));
+                });
+                if let Err(error) = worker {
+                    let _ = reply.0.send(Err(error).context(crate::i18n::t("err.account_cleanup")));
+                }
+            }
+            #[cfg(desktop_host)]
+            Control::ClearAccountAndQuit => {
+                self.clear_account = true;
+                self.on_control(Control::Quit);
+            }
             Control::Quit => {
                 self.quit = true;
                 if let Some(terminal) = &mut self.terminal {
@@ -1119,20 +1269,19 @@ impl Host {
         }
     }
 
+    #[cfg(desktop_host)]
+    fn account_workspaces(&mut self) -> [Option<Arc<dyn crate::workspace::Workspace>>; 2] {
+        self.transfers.clear();
+        self.pages.clear();
+        [self.workspace.clone(), self.admin.clone()]
+    }
+
     /// Applies the computer's switch and revokes everything a remote connection can keep.
     fn set_remote_access(&mut self, on: bool) {
         self.remote_access = on;
         if !on {
-            let asks = self.trust.as_mut().map_or_else(Vec::new, |trust| {
-                trust.cancel_pairing();
-                let asks = trust.clear_asks();
-                trust.clear_resume();
-                asks
-            });
-            for session in asks {
-                self.bye(&session, Reason::RemoteOff);
-            }
             self.nonces = Nonces::default();
+            self.pages.clear();
             for seat in Seat::BOTH {
                 self.end_seat(seat, End::plain(Reason::RemoteOff));
                 if let Some(id) = self.sessions.of(seat).current().map(|entry| entry.id.clone()) {
@@ -1172,6 +1321,10 @@ impl Host {
     /// A change comes back from the settings (`SetClipShare`); a switch to what it already is
     /// is answered at once, so the browser shows it.
     fn browser_set_clip_share(&mut self, on: bool) {
+        if self.key_worker.is_some() {
+            self.pending_clip_share = Some(on);
+            return;
+        }
         if let Err(e) = self.settings.handle(PanelRequest::ClipShare(on)) {
             eprintln!("{e:#}");
         }
@@ -1205,7 +1358,8 @@ fn time_left(deadline: Instant) -> std::io::Result<Duration> {
 }
 
 fn connect(cfg: &Config, deadline: Instant, attempt: &Mutex<Connecting>) -> Result<Socket> {
-    let ws = cfg.connection()?.websocket_with_tcp(&format!("/ws/host?id={}", cfg.id), |req| {
+    let connection = cfg.connection()?;
+    let ws = connection.websocket_with_tcp(&format!("/ws/host?id={}&v={}", cfg.id, wire::PROTOCOL_VERSION), |req| {
         req.headers_mut().insert("Authorization", format!("Bearer {}", cfg.token).parse().context("token header")?);
         Ok(())
     }, |host, port| {
@@ -1228,7 +1382,20 @@ fn connect(cfg: &Config, deadline: Instant, attempt: &Mutex<Connecting>) -> Resu
             }
         }
         Err(error.context("signaling hostname resolved to no addresses")?.into())
-    })?;
+    });
+    if let Err(error) = &ws {
+        if matches!(error.downcast_ref::<tungstenite::Error>(), Some(tungstenite::Error::Http(_))) {
+            if let Ok(left) = time_left(deadline) {
+                let http = connection.http(ureq::builder().redirects(0).timeout(left.min(Duration::from_secs(3))))?;
+                let response = http.get(&connection.url("/api/host/sync"))
+                    .query("id", &cfg.id).set("Authorization", &format!("Bearer {}", cfg.token)).call();
+                if let Err(missing @ ureq::Error::Status(404, _)) = response {
+                    return Err(missing.into());
+                }
+            }
+        }
+    }
+    let ws = ws?;
     tcp(&ws).set_write_timeout(Some(alive::WRITE_TIMEOUT))?;
     // A blocking TLS write can also need to read, so bound that wait too.
     tcp(&ws).set_read_timeout(Some(alive::WRITE_TIMEOUT))?;
@@ -1325,6 +1492,7 @@ struct Queues {
     platform: Option<Receiver<PlatformEvent>>,
     control: Receiver<Control>,
     share: Receiver<bool>,
+    keys: Receiver<KeySync>,
 }
 
 impl Queues {
@@ -1352,6 +1520,10 @@ impl Queues {
         while let Ok(on) = self.share.try_recv() {
             host.browser_set_clip_share(on);
         }
+        for event in self.keys.try_iter() {
+            host.on_key_sync(event);
+        }
+        host.start_key_sync();
         announced
     }
 
@@ -1467,7 +1639,8 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
                 poller.modify(tcp(ws), READABLE)?;
                 events.clear();
             }
-            let deadline = alive.next_deadline();
+            let deadline = host.key_retry_at.filter(|_| host.key_worker.is_none())
+                .map_or_else(|| alive.next_deadline(), |when| when.min(alive.next_deadline()));
             let deadline = host.transfers.next_deadline().map_or(deadline, |t| t.min(deadline));
             poller.wait(&mut events, Some(deadline.saturating_duration_since(Instant::now())))?;
         }
@@ -1481,7 +1654,7 @@ impl Host {
 
     /// The host as it starts: offline, nobody in control, with the trust store of `cfg`'s
     /// folder (None refuses every offer).
-    fn new(p: Params, trust: Option<Trust>, controls: Controls) -> (Host, Queues) {
+    fn new(p: Params, transport: Option<TransportKey>, controls: Controls) -> (Host, Queues) {
         let Params { cfg, view_only, desktop, browser, notify, settings, workspace, admin,
             #[cfg(any(windows, target_os = "macos"))]
             local_terminals,
@@ -1490,6 +1663,7 @@ impl Host {
         let (out_tx, out) = wake.channel();
         let (updates_tx, updates) = wake.channel();
         let (share_tx, share) = wake.channel();
+        let (key_tx, keys) = wake.channel();
         let (desktop, platform_events) = desktop.map(|d| {
             let (router, events) = Router::spawn(d.events, &wake);
             d.platform.auto_lock(cfg.auto_lock);
@@ -1515,7 +1689,6 @@ impl Host {
             share_tx,
             online: false,
             rtt: None,
-            waiting: false,
             problem: None,
             quit: false,
             desktop,
@@ -1543,10 +1716,25 @@ impl Host {
             displays: Vec::new(),
             note: None,
             notify,
-            trust,
+            transport,
+            key_ready: false,
+            key_online: false,
+            key_retry_at: None,
+            key_revision: 0,
+            key_worker: None,
+            key_tx,
+            key_latch: KeyStatus::Ready,
+            #[cfg(desktop_host)]
+            clear_account: false,
+            pending_account: None,
+            pending_ai_stop: false,
+            pending_clip_share: None,
+            authority: LiveAuthority::default(),
+            pages: HashMap::new(),
+            session_logins: HashMap::new(),
             settings,
         };
-        (host, Queues { wake, out, updates, platform: platform_events, control, share })
+        (host, Queues { wake, out, updates, platform: platform_events, control, share, keys })
     }
 }
 
@@ -1575,13 +1763,13 @@ impl AnnouncementWake {
 }
 
 /// Runs the host until it is told to quit or `control` closes.
-pub fn run(p: Params, control: Controls) {
-    let trust = crate::config::dir().and_then(|d| Trust::open(d, &p.cfg.id, &p.cfg.server)).map_err(|e| eprintln!("trust store unavailable, refusing all sessions: {e:#}")).ok();
+pub fn run(p: Params, control: Controls) -> Result<()> {
+    let transport = crate::config::dir().and_then(|d| TransportKey::open(&d)).map_err(|e| eprintln!("transport key unavailable: {e:#}")).ok();
     let address = Address::parse(&p.cfg.server).ok();
     let announcement = address.as_ref().and_then(Address::fingerprint).map(|pin| Arc::new(AnnouncementWake {
         pin: pin.into(), sender: control.sender.clone(), last_wake: Mutex::new(None),
     }));
-    let (mut host, q) = Host::new(p, trust, control);
+    let (mut host, q) = Host::new(p, transport, control);
     let cfg = host.cfg.clone();
     let view_only = host.view_only;
     host.report();
@@ -1589,17 +1777,28 @@ pub fn run(p: Params, control: Controls) {
     let mut browse = None;
     eprintln!("Deskway host: {} -> {}{}", cfg.name, cfg.server, if view_only { " (view only)" } else { "" });
     while !host.quit {
+        if host.cfg.enrollment.is_none() || host.transport.is_none() {
+            host.problem = Some(crate::i18n::t("problem.sign_in_again"));
+            host.report();
+            q.wait_for_retry(&mut host, Instant::now() + MAX_RETRY_DELAY);
+            continue;
+        }
+        if host.key_latch != KeyStatus::Ready {
+            q.wait_for_retry(&mut host, Instant::now() + MAX_RETRY_DELAY);
+            continue;
+        }
         match await_connection(&mut host, &q, CONNECT_TIMEOUT) {
             Ok(Some(mut ws)) => {
                 browse = None;
                 eprintln!("connected");
                 host.problem = None;
                 host.online = true;
-                host.waiting = false;
                 delay = Duration::from_secs(1);
                 if let Err(e) = serve(&mut ws, &mut host, &q) {
                     eprintln!("connection lost: {e}");
                 }
+                host.key_online = false;
+                host.request_key_sync();
                 host.online = false;
                 host.rtt = None;
                 host.report();
@@ -1610,14 +1809,8 @@ pub fn run(p: Params, control: Controls) {
             }
             Ok(None) => break,
             Err(e) => {
-                host.waiting = e.downcast_ref::<tungstenite::Error>().is_some_and(|e| matches!(e, tungstenite::Error::Http(r) if r.status() == 403));
-                host.problem = if host.waiting { None } else { Some(describe(&e)) };
-                if host.waiting {
-                    // Approval should take effect quickly, not after a long backoff.
-                    delay = Duration::from_secs(2);
-                } else {
-                    eprintln!("cannot reach server: {e}");
-                }
+                host.problem = Some(describe(&e));
+                eprintln!("cannot reach server: {e}");
                 host.report();
             }
         }
@@ -1629,9 +1822,7 @@ pub fn run(p: Params, control: Controls) {
             }
         }
         q.wait_for_retry(&mut host, Instant::now() + delay);
-        if !host.waiting {
-            delay = (delay * 2).min(MAX_RETRY_DELAY);
-        }
+        delay = (delay * 2).min(MAX_RETRY_DELAY);
     }
     drop(browse);
     // Without signaling, still wait for session-owned resources to be released before exit.
@@ -1639,13 +1830,30 @@ pub fn run(p: Params, control: Controls) {
         let Ok(update) = q.updates.recv() else { break };
         host.on_update(update);
     }
+    if let Some(worker) = host.key_worker.take() {
+        for event in q.keys.try_iter() {
+            host.on_key_sync(event);
+        }
+        let _ = worker.join();
+        for event in q.keys.try_iter() {
+            host.on_key_sync(event);
+        }
+    }
     host.report();
+    #[cfg(desktop_host)]
+    if host.clear_account {
+        clear_workspaces(host.account_workspaces())?;
+    }
+    Ok(())
 }
 
-
-/// What a browser is told when adding its device is refused: full, or that it did not work.
-fn refusal(e: &anyhow::Error) -> Reason {
-    if e.is::<crate::auth::DevicesFull>() { Reason::Full } else { Reason::Pair }
+#[cfg(desktop_host)]
+fn clear_workspaces(workspaces: [Option<Arc<dyn crate::workspace::Workspace>>; 2]) -> Result<()> {
+    let failures: Vec<_> = workspaces.into_iter().flatten()
+        .filter_map(|workspace| workspace.clear_account().err().map(|error| error.message))
+        .collect();
+    anyhow::ensure!(failures.is_empty(), "{} ({})", crate::i18n::t("err.account_cleanup"), failures.join(", "));
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1695,6 +1903,126 @@ mod tests {
         }
     }
 
+    #[test]
+    fn rejected_handshake_distinguishes_a_rollback_from_revoked_credentials() {
+        use std::io::{BufRead, BufReader};
+        for (sync_status, problem) in [("404 Not Found", "problem.incompatible"), ("401 Unauthorized", "problem.revoked")] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let mut test = Test::new(problem, false, false);
+            test.host.cfg.server = format!("http://{}", listener.local_addr().unwrap());
+            let http = thread::spawn(move || {
+                for (path, status) in [("/ws/host?", "401 Unauthorized"), ("/api/host/sync?", sync_status)] {
+                    let (mut socket, _) = listener.accept().unwrap();
+                    socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                    let mut reader = BufReader::new(&socket);
+                    let mut request = String::new();
+                    reader.read_line(&mut request).unwrap();
+                    assert!(request.starts_with(&format!("GET {path}")), "{request}");
+                    loop {
+                        request.clear();
+                        if reader.read_line(&mut request).unwrap() == 0 || request == "\r\n" {
+                            break;
+                        }
+                    }
+                    write!(socket, "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                }
+            });
+            let error = await_connection(&mut test.host, &test.q, Duration::from_secs(5)).unwrap_err();
+            assert!(describe(&error).contains(&crate::i18n::t(problem)));
+            http.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn reconnect_revokes_the_old_seat_before_a_failing_queue_sync() {
+        let mut t = Test::new("reconnect-revocation", true, true);
+        let desk = t.holding(PHONE);
+        t.host.pages.insert((PHONE.into(), "page".into()), Instant::now() + Duration::from_secs(60));
+
+        let (applied, queue) = channel();
+        t.host.on_key_sync(KeySync::Snapshot(t.host.key_revision,
+            LiveAuthority { logins: [PHONE.into()].into(), ..LiveAuthority::default() },
+            KeyStatus::Ready, applied));
+        queue.try_recv().unwrap();
+        assert!(t.host.sessions.of(Seat::Desk).current().is_some());
+
+        // The login ends while there is no signaling connection. Reconnection
+        // must not wait for HTTP, and must close the seat from the first frame.
+        t.host.request_key_sync();
+        t.host.start_key_sync();
+        assert!(t.host.key_worker.is_none());
+        t.host.on_message(r#"{"type":"host-authority","status":"ready","epoch":1}"#);
+        assert!(matches!(desk.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
+        assert!(t.host.sessions.of(Seat::Desk).current().is_none());
+        assert!(t.host.pages.is_empty());
+        assert_eq!(t.host.admission_problem(), Some(Reason::SyncPending));
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        t.host.cfg.server = format!("http://{}", listener.local_addr().unwrap());
+        let http = thread::spawn(move || {
+            use std::io::BufRead;
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = String::new();
+            std::io::BufReader::new(&socket).read_line(&mut request).unwrap();
+            assert!(request.starts_with("GET /api/host/sync?"));
+            socket.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+        });
+        t.host.start_key_sync();
+        let result = t.q.keys.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(matches!(&result, KeySync::Finished(_, _, Err(_))));
+        t.host.on_key_sync(result);
+        http.join().unwrap();
+        assert_eq!(t.host.admission_problem(), Some(Reason::SyncPending));
+        assert!(t.host.authority.logins.is_empty());
+    }
+
+    #[test]
+    fn signaling_reconciles_snapshot_revocations_before_releasing_the_queue_worker() {
+        let mut t = Test::new("snapshot-before-queue", true, true);
+        let desk = t.holding(PHONE);
+        let (applied, queue) = channel();
+        assert!(matches!(queue.try_recv(), Err(TryRecvError::Empty)));
+        t.host.on_key_sync(KeySync::Snapshot(t.host.key_revision, LiveAuthority::default(), KeyStatus::Ready, applied));
+        queue.try_recv().unwrap();
+        assert!(matches!(desk.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
+    }
+
+    #[test]
+    fn live_revocations_apply_while_a_key_acknowledgement_is_pending() {
+        let mut t = Test::new("live-revocation", true, true);
+        let desk = t.holding(PHONE);
+        let (tx, ai) = channel();
+        t.host.sessions.of_mut(Seat::Ai).start(Entry {
+            id: "ai".into(), name: "Claude".into(), user: "u".into(),
+            controller: CLAUDE.into(), since: 0, handle: tx,
+        });
+        t.host.authority.grants.insert(CLAUDE.into());
+        let end = Instant::now() + Duration::from_secs(60);
+        t.host.pages.insert((PHONE.into(), "page".into()), end);
+
+        let (ack, pending) = channel();
+        t.host.request_key_sync();
+        let old_revision = t.host.key_revision;
+        t.host.key_worker = Some(thread::spawn(move || pending.recv().unwrap()));
+        t.host.on_message(&json!({"type":"host-revocation","grants":[CLAUDE]}).to_string());
+        assert!(matches!(ai.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
+        assert!(t.host.sessions.of(Seat::Desk).current().is_some());
+        assert_eq!(t.host.admission_problem(), Some(Reason::SyncPending));
+        t.host.on_message(&json!({"type":"host-revocation","logins":[PHONE]}).to_string());
+        assert!(matches!(desk.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
+        assert!(t.host.pages.is_empty());
+        t.host.on_message(r#"{"type":"host-revocation","reset":true}"#);
+        assert_eq!(t.host.admission_problem(), Some(Reason::Auth));
+
+        ack.send(()).unwrap();
+        let enrollment = t.host.cfg.enrollment.clone().unwrap();
+        t.host.on_key_sync(KeySync::Finished(old_revision, enrollment,
+            Ok((KeyStatus::Ready, LiveAuthority::default()))));
+        assert_eq!(t.host.admission_problem(), Some(Reason::Auth));
+        t.host.on_message(r#"{"type":"host-removed"}"#);
+        assert_eq!(t.host.key_latch, KeyStatus::Removed);
+    }
+
     struct Test {
         host: Host,
         q: Queues,
@@ -1719,7 +2047,9 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("host.json"), json!({ "server": "https://s.example", "id": "H1", "token": "t", "name": "Desk", "remote_access": remote_access }).to_string()).unwrap();
-            let cfg = Config::load_from(&dir).unwrap();
+            let cfg = Config::update_in(&dir, |cfg| {
+                cfg.enrollment = trust.then(|| crate::auth::enrollment::Enrollment::new("u2".into(), "H1".into(), "t".into(), 1, &[7; 32]));
+            }).unwrap();
             let calls = Arc::new(Calls::default());
             let platform: Arc<dyn Platform> = calls.clone();
             let (control, control_rx) = control_channel();
@@ -1727,7 +2057,7 @@ mod tests {
             let (_events_tx, events) = channel();
             let shown = Arc::new(Mutex::new(Vec::new()));
             let to = shown.clone();
-            let trust = trust.then(|| Trust::open(dir.clone(), &cfg.id, &cfg.server).unwrap());
+            let transport = trust.then(|| TransportKey::open(&dir).unwrap());
             let desktop = features.desktop.map(|features| DesktopParams { features, platform, events, can_host: Box::new(move || can_host) });
             let workspace = features.work.then(|| Arc::new(crate::workspace::Local::default()) as Arc<dyn crate::workspace::Workspace>);
             let p = Params { cfg, view_only: features.view_only, desktop, browser: features.terminal.then(|| crate::workspace::Browser {
@@ -1755,7 +2085,11 @@ mod tests {
                 #[cfg(any(windows, target_os = "macos"))]
                 local_terminals: LocalSlot::default(),
                 settings: Arc::new(settings), workspace, admin: None };
-            let (host, q) = Host::new(p, trust, control_rx);
+            let (mut host, q) = Host::new(p, transport, control_rx);
+            host.key_ready = trust;
+            if trust {
+                host.authority.logins.insert(PHONE.into());
+            }
             Test { host, q, control, shown, dir, calls }
         }
 
@@ -1802,60 +2136,84 @@ mod tests {
             rx
         }
 
-        /// A device paired here ("Phone", credential `PHONE`), signing offers the way a browser does.
-        fn pair_phone(&self) -> p256::ecdsa::SigningKey {
-            use base64::Engine;
-            use p256::pkcs8::EncodePublicKey;
-            let key = p256::ecdsa::SigningKey::from_slice(&[7u8; 32]).unwrap();
-            let spki = base64::engine::general_purpose::STANDARD.encode(key.verifying_key().to_public_key_der().unwrap().as_bytes());
-            std::fs::write(self.dir.join("controllers.json"), json!([{ "id": PHONE, "alg": -7, "key": spki, "name": "Phone", "added": 1 }]).to_string()).unwrap();
-            key
+        fn controller_key(&self) -> p256::ecdsa::SigningKey {
+            p256::ecdsa::SigningKey::from_slice(&[7; 32]).unwrap()
         }
 
-        /// A signed offer for `session` from the phone: challenge, nonce, offer. Returns what
-        /// went to the server after the nonce.
         fn signed_offer(&mut self, key: &p256::ecdsa::SigningKey, session: &str, force: bool) -> Vec<Value> {
             self.offer_from(key, PHONE, session, force, "v=0")
         }
 
-        /// The same from any device here: `cred` signing with `key`, offering `sdp`.
         fn offer_from(&mut self, key: &p256::ecdsa::SigningKey, cred: &str, session: &str, force: bool, sdp: &str) -> Vec<Value> {
-            use base64::Engine;
             use p256::ecdsa::signature::Signer;
+            use wire::host_key::{encode, mac};
             self.host.on_message(&json!({ "type": "challenge", "session": session }).to_string());
             let reply = self.sent().into_iter().find(|m| m["type"] == "nonce").expect("a nonce");
             let nonce = reply["nonce"].as_str().unwrap();
-            let challenge = wire::crypto::sha256(wire::challenge::connect_v3("H1", session, nonce, force, sdp).as_bytes());
-            let sig: p256::ecdsa::Signature = key.sign(&challenge);
-            let auth = json!({ "k": "dk", "nonce": nonce, "cred": cred, "sig": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sig.to_bytes()) });
-            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": session, "epoch": 0, "sdp": sdp, "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u2", "force": force, "auth": auth }).to_string());
+            let mode = if session::data::data_only(sdp) { "data" } else { "desktop" };
+            let page = if cred == PHONE { format!("+{}", encode(&[1; 16])) } else { String::new() };
+            let (ai, name) = match cred {
+                CLAUDE => (CLAUDE, "Claude"),
+                CURSOR => (CURSOR, "Cursor"),
+                _ => ("", "Phone"),
+            };
+            let context = OfferContext { account: "u2", host: "H1", epoch: 1, login: cred, session, nonce, takeover: force, page: &page, mode, ai, grant: ai };
+            let mut auth = json!({ "nonce": nonce, "key_epoch": 1, "page": page });
+            if ai.is_empty() {
+                auth["k"] = json!("host-mac");
+                auth["mac"] = json!(encode(&mac(&key.to_bytes().into(), &context.offer(sdp))));
+            } else {
+                let signed: p256::ecdsa::Signature = key.sign(&context.offer(sdp));
+                auth["k"] = json!("ai-v3");
+                auth["ai_id"] = json!(ai);
+                auth["grant"] = json!(ai);
+                auth["sig"] = json!(encode(&signed.to_bytes()));
+            }
+            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": session, "epoch": 0, "sdp": sdp, "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u2", "login_id": cred, "from": name, "force": force, "auth": auth }).to_string());
             self.sent()
         }
 
-        /// The phone and two AI clients paired here (in the file, as a browser's endorsement
-        /// would leave them): their keys, phone first.
-        fn pair_all(&self) -> [p256::ecdsa::SigningKey; 3] {
-            use base64::Engine;
+        fn apply_update(&mut self, id: String, change: wire::host_key::KeyChange) {
+            let snapshot = Snapshot {
+                status: crate::auth::enrollment::Status::Ready,
+                epoch: 1,
+                logins: self.host.authority.logins.clone(),
+                grants: self.host.authority.grants.clone(),
+                queue: vec![wire::host_key::KeyUpdate { id, epoch: 1, change }],
+            };
+            let enrollment = self.host.cfg.enrollment.as_ref().unwrap();
+            self.host.reconcile_authority(enrollment.live_authority(&snapshot));
+            self.host.cfg.enrollment.as_mut().unwrap().synchronize(
+                &snapshot,
+                |state| self.host.settings.update_enrollment(state),
+                |_, _| Ok(()),
+            ).unwrap();
+            self.host.authority.grants = snapshot.grants;
+            self.host.status_changed();
+        }
+
+        fn grant_ai(&mut self) -> [p256::ecdsa::SigningKey; 3] {
+            use base64::{engine::general_purpose::STANDARD, Engine};
             use p256::pkcs8::EncodePublicKey;
+            use wire::host_key::{encode, fields, mac, KeyChange};
             let keys = [7u8, 8, 9].map(|b| p256::ecdsa::SigningKey::from_slice(&[b; 32]).unwrap());
-            let spki = |k: &p256::ecdsa::SigningKey| base64::engine::general_purpose::STANDARD.encode(k.verifying_key().to_public_key_der().unwrap().as_bytes());
-            let list = json!([
-                { "id": PHONE, "alg": -7, "key": spki(&keys[0]), "name": "Phone", "added": 1 },
-                { "id": CLAUDE, "alg": -7, "key": spki(&keys[1]), "name": "Claude", "added": 1, "role": "ai" },
-                { "id": CURSOR, "alg": -7, "key": spki(&keys[2]), "name": "Cursor", "added": 1, "role": "ai" },
-            ]);
-            std::fs::write(self.dir.join("controllers.json"), list.to_string()).unwrap();
+            for (index, ai) in [(1, CLAUDE), (2, CURSOR)] {
+                let key = STANDARD.encode(keys[index].verifying_key().to_public_key_der().unwrap().as_bytes());
+                let id = encode(&[index as u8; 16]);
+                let message = fields(&[b"ai-grant", b"u2", b"H1", b"1", id.as_bytes(), ai.as_bytes(), ai.as_bytes(), key.as_bytes()]);
+                self.host.authority.grants.insert(ai.into());
+                self.apply_update(id, KeyChange::AiGrant {
+                    ai_id: ai.into(), grant: ai.into(), key, mac: encode(&mac(&[7; 32], &message)),
+                });
+            }
             keys
         }
 
-        /// The phone signs this computer's AI switch, and the server delivers it.
-        fn switch(&mut self, phone: &p256::ecdsa::SigningKey, ai: bool, ts: i64) {
-            use base64::Engine;
-            use p256::ecdsa::signature::Signer;
-            let sig: p256::ecdsa::Signature = phone.sign(&wire::crypto::sha256(wire::challenge::ai_v1("H1", ai, false, ts).as_bytes()));
-            let sw = json!({ "host": "H1", "ai": ai, "admin": false, "ts": ts, "by": PHONE, "sig": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sig.to_bytes()) });
-            self.host.trust.as_mut().unwrap().reload();
-            self.host.on_message(&json!({ "type": "devlog", "auth": [], "ai": sw }).to_string());
+        fn switch(&mut self, phone: &p256::ecdsa::SigningKey, allow: bool, counter: u64) {
+            use wire::host_key::{encode, fields, mac, KeyChange};
+            let id = encode(&[counter as u8; 16]);
+            let message = fields(&[b"ai-switch", b"u2", b"H1", b"1", id.as_bytes(), counter.to_string().as_bytes(), if allow { b"1" } else { b"0" }, b"0"]);
+            self.apply_update(id, KeyChange::AiSwitch { counter, allow, admin: false, mac: encode(&mac(&phone.to_bytes().into(), &message)) });
         }
 
         /// A session holding `seat`, established, from the device `cred`, and what it is told.
@@ -2053,9 +2411,9 @@ mod tests {
     #[test]
     fn offers_are_refused_with_the_reason_the_browser_shows() {
         let mut t = Test::new("refuse", true, false);
-        assert_eq!(t.offer(json!({})), json!({ "type": "bye", "session": "s1", "reason": "auth" }), "no trust store: nobody is let in");
-        let mut t = Test::new("unpaired", true, true);
-        assert_eq!(t.offer(json!({}))["reason"], "unpaired", "no device was ever paired");
+        assert_eq!(t.offer(json!({})), json!({ "type": "bye", "session": "s1", "reason": "auth" }), "no enrollment: nobody is let in");
+        let mut t = Test::new("unsigned", true, true);
+        assert_eq!(t.offer(json!({}))["reason"], "auth", "no proof was supplied");
         let mut t = Test::new("permissions", false, true);
         assert_eq!(t.offer(json!({}))["reason"], "permissions");
     }
@@ -2082,7 +2440,7 @@ mod tests {
             }
             assert_eq!(caps, expected);
             assert_eq!(tools.unwrap(), features.tools().collect::<Vec<_>>());
-            let phone = t.pair_phone();
+            let phone = t.controller_key();
             let sent = t.signed_offer(&phone, "desk", false);
             if let Some(reason) = refusal {
                 assert_eq!(sent, [json!({ "type": "bye", "session": "desk", "reason": reason })]);
@@ -2113,7 +2471,7 @@ mod tests {
             let output = t.sent();
             let status = output.iter().rfind(|m| m["type"] == "status").unwrap();
             assert_eq!(status["workspace_access"].as_str(), wanted.map(|why| why.as_str()));
-            let phone = t.pair_phone();
+            let phone = t.controller_key();
             let offer = t.offer_from(&phone, PHONE, "workspace", false, TERMINAL_SDP);
             if let Some(wanted) = wanted {
                 assert_eq!(offer[0]["reason"], wanted.as_str());
@@ -2159,7 +2517,7 @@ mod tests {
             let mut t = Test::with_features("queued-unlock", false, true, Features {
                 desktop: Some(crate::platform::TEST_DESKTOP), terminal: true, ..Features::default()
             });
-            let phone = t.pair_phone();
+            let phone = t.controller_key();
             t.host.auto_lock = true;
             let rx = t.seated(Seat::Desk, "old", PHONE);
             t.host.terminal.as_ref().unwrap().admit("old".into(), "browser".into(), PHONE.into());
@@ -2196,8 +2554,6 @@ mod tests {
 
     #[test]
     fn terminal_offers_share_desk_admission_and_require_device_checks() {
-        use base64::Engine;
-        use p256::ecdsa::signature::Signer;
         assert!(session::data::data_only(TERMINAL_SDP));
         for (case, features, cap) in [
             ("terminal-desktop", Features { desktop: Some(crate::platform::TEST_DESKTOP), ..Features::default() }, false),
@@ -2207,17 +2563,11 @@ mod tests {
             let mut t = Test::with_features(case, true, true, features);
             let Wire::Hello { caps, .. } = t.host.hello() else { panic!("expected hello") };
             assert_eq!(caps.iter().any(|c| c == wire::caps::TERMINAL), cap);
-            let phone = t.pair_phone();
-            let off: p256::ecdsa::Signature = phone.sign(&wire::crypto::sha256(b"deskway-policy-v1\n0\n5"));
-            let sig = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(off.to_bytes());
+            let phone = t.controller_key();
             for (id, sdp) in [("unsigned-picture", "v=0"), ("unsigned-terminal", TERMINAL_SDP)] {
                 t.host.on_message(&json!({ "type": "offer", "session": id, "sdp": sdp }).to_string());
-                assert_eq!(t.sent()[0]["reason"], "unpaired");
+                assert_eq!(t.sent()[0]["reason"], "auth");
             }
-            t.host.on_message(&json!({
-                "type": "devlog", "auth": [{ "op": "policy", "keys": false, "ts": 5, "by": PHONE, "sig": sig }],
-            }).to_string());
-            t.sent();
             if cap {
                 assert_eq!(t.signed_offer(&phone, "picture", false)[0]["reason"], "no_desktop");
                 let rx = t.seated(Seat::Desk, "desk", PHONE);
@@ -2232,23 +2582,24 @@ mod tests {
                 assert_eq!(offer[0]["reason"], "no_terminal");
             }
             t.host.on_message(&json!({ "type": "offer", "session": "password", "sdp": TERMINAL_SDP }).to_string());
-            assert_eq!(t.sent().last().unwrap()["reason"], "unpaired");
+            assert_eq!(t.sent().last().unwrap()["reason"], "auth");
         }
     }
 
     #[test]
-    fn an_offer_from_a_device_paired_here_with_a_wrong_proof_is_auth_else_unpaired() {
+    fn a_login_needs_the_computer_key_and_current_authority() {
         let mut t = Test::new("proof", true, true);
-        t.pair_phone();
-        assert_eq!(t.offer(json!({ "k": "dk", "nonce": "n", "cred": PHONE, "sig": "AAAA" }))["reason"], "auth", "a known device whose proof fails");
-        assert_eq!(t.offer(json!({ "k": "dk", "nonce": "n", "cred": "other", "sig": "AAAA" }))["reason"], "unpaired");
-        assert_eq!(t.offer(json!({ "k": "rs", "nonce": "n", "id": "gone", "mac": "AAAA" }))["reason"], "auth", "a resume token that expired");
+        let wrong = p256::ecdsa::SigningKey::from_slice(&[9; 32]).unwrap();
+        assert_eq!(t.signed_offer(&wrong, "wrong-key", false)[0]["reason"], "auth");
+        let key = t.controller_key();
+        t.host.authority.logins.clear();
+        assert_eq!(t.signed_offer(&key, "removed-login", false)[0]["reason"], "auth");
     }
 
     #[test]
     fn a_busy_computer_names_its_holder() {
         let mut t = Test::new("busy", true, true);
-        let key = t.pair_phone();
+        let key = t.controller_key();
         let _rx = t.holding("c1");
         let sent = t.signed_offer(&key, "s2", false);
         let bye = sent.iter().find(|m| m["type"] == "bye").expect("refused");
@@ -2260,7 +2611,7 @@ mod tests {
     #[test]
     fn a_takeover_ends_the_holder_and_the_status_waits_for_its_goodbye() {
         let mut t = Test::new("takeover", true, true);
-        let key = t.pair_phone();
+        let key = t.controller_key();
         let rx = t.holding("c1");
         let sent = t.signed_offer(&key, "s2", true);
         assert_eq!(ended(&rx), Some(End { reason: Reason::Taken, by: Some("Phone".into()), same: false }), "another device took it");
@@ -2276,7 +2627,7 @@ mod tests {
 
         // The same device taking over from itself is told so.
         let mut t = Test::new("takeover-same", true, true);
-        let key = t.pair_phone();
+        let key = t.controller_key();
         let rx = t.holding(PHONE);
         t.signed_offer(&key, "s2", true);
         assert_eq!(ended(&rx), Some(End { reason: Reason::Taken, by: Some("Phone".into()), same: true }));
@@ -2342,26 +2693,20 @@ mod tests {
         t.host.on_control(Control::Quit);
         assert_eq!(reason(&rx), Some(Reason::Ended));
         assert!(t.host.quit);
-        // Removing every device takes it from the one in control too.
-        let rx = t.holding("c1");
-        t.host.on_control(Control::RemoveDevices(None));
-        assert_eq!(reason(&rx), Some(Reason::Unpaired));
+        let rx = t.holding(PHONE);
+        t.host.reconcile_authority(LiveAuthority::default());
+        assert_eq!(reason(&rx), Some(Reason::Ended));
     }
 
     #[test]
-    fn an_off_host_refuses_every_new_connection_and_pairing_request_before_trust() {
+    fn an_off_host_refuses_every_new_connection() {
         for desktop in [None, Some(crate::platform::TEST_DESKTOP)] {
             let mut t = Test::with_remote_access("remote-off", false, true, Features { desktop, ..Features::default() }, false);
-            let code = Trust::start_pairing(&t.dir).unwrap();
-            let before = std::fs::read(t.dir.join("pairing.json")).unwrap();
-            for kind in ["challenge", "offer", "pairask", "pair"] {
-                let message = json!({ "type": kind, "session": kind, "auth": { "cred": PHONE, "mac": code } });
-                t.host.on_message(&message.to_string());
+            for kind in ["challenge", "offer"] {
+                t.host.on_message(&json!({ "type": kind, "session": kind }).to_string());
                 assert_eq!(t.sent(), [json!({ "type": "bye", "session": kind, "reason": "remote_off" })]);
             }
-            let trust = t.host.trust.as_ref().unwrap();
-            assert!(trust.asks().is_empty() && trust.controllers().is_empty());
-            assert_eq!(std::fs::read(t.dir.join("pairing.json")).unwrap(), before);
+            assert!(t.host.pages.is_empty());
         }
     }
 
@@ -2380,21 +2725,8 @@ mod tests {
 
     #[test]
     fn turning_remote_access_off_revokes_both_seats_and_their_resources() {
-        use base64::Engine;
-        use p256::pkcs8::EncodePublicKey;
-        use wire::types::Role;
-
         let mut t = Test::new("remote-cleanup", true, true);
-        let phone = t.pair_phone();
-        let key = base64::engine::general_purpose::STANDARD.encode(phone.verifying_key().to_public_key_der().unwrap().as_bytes());
-        let trust = t.host.trust.as_mut().unwrap();
-        Trust::start_pairing(&t.dir).unwrap();
-        trust.ask("ask", &json!({ "cred": PHONE, "alg": -7, "key": key }), "Alex").unwrap();
-        for controller in [PHONE, "someone else", ""] {
-            trust.issue_resume(&crate::auth::offers::Verified {
-                controller: controller.into(), name: "Phone".into(), role: Role::Browser, since: Instant::now(), page: String::new(),
-            });
-        }
+        t.host.pages.insert((PHONE.into(), "page".into()), Instant::now() + Duration::from_secs(60));
         let desk = t.seated(Seat::Desk, "desk", PHONE);
         let ai = t.seated(Seat::Ai, "ai", CLAUDE);
         t.host.terminal = Some(Terminals::with_test_terminals("desk", t.host.updates_tx.clone()));
@@ -2408,9 +2740,7 @@ mod tests {
             assert_eq!(reason(seat), Some(Reason::RemoteOff));
         }
         assert!(Seat::BOTH.into_iter().all(|seat| t.host.sessions.of(seat).current().is_none()));
-        let trust = t.host.trust.as_ref().unwrap();
-        assert_eq!(trust.resume_count(), 0);
-        assert!(trust.pairing_url().is_none() && trust.asks().is_empty());
+        assert!(t.host.pages.is_empty());
         let terminals = t.host.terminal.as_ref().unwrap().status();
         assert_eq!(terminals.len(), 2);
         assert!(terminals.iter().any(|terminal| !terminal.attached && terminal.name == "Phone"));
@@ -2419,7 +2749,7 @@ mod tests {
             assert_eq!(ops.recv_timeout(Duration::from_secs(1)).unwrap(), Op::StopAll);
             assert!(ops.try_recv().is_err());
         }
-        assert_eq!(t.sent(), [json!({ "type": "bye", "session": "ask", "reason": "remote_off" })]);
+        assert!(t.sent().is_empty());
         assert!(!t.shown.lock().unwrap().last().unwrap().remote_access);
 
         t.host.on_control(Control::SetRemoteAccess(true));
@@ -2490,7 +2820,7 @@ mod tests {
     #[test]
     fn an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person() {
         let mut t = Test::new("ai-seat", true, true);
-        let [phone, claude, cursor] = t.pair_all();
+        let [phone, claude, cursor] = t.grant_ai();
         // The bye for one session. An admitted session runs on its own thread and may end at any
         // time (these offers carry no usable SDP), so its bye can arrive with a later offer's answer.
         let bye = |sent: &[Value], session: &str| sent.iter().find(|m| m["type"] == "bye" && m["session"] == session).cloned();
@@ -2522,7 +2852,7 @@ mod tests {
     #[test]
     fn a_host_without_a_desktop_still_requires_ai_authorization() {
         let mut t = Test::with_features("headless-ai", false, true, Features::default());
-        let [phone, claude, _] = t.pair_all();
+        let [phone, claude, _] = t.grant_ai();
         let sent = t.offer_from(&claude, CLAUDE, "off", false, "v=0");
         assert_eq!(sent[0]["reason"], "ai_off");
         t.switch(&phone, true, 10);
@@ -2577,12 +2907,12 @@ mod tests {
         // (what happens, the AI session's end)
         let cases: [(&str, fn(&mut Test, &p256::ecdsa::SigningKey), Reason); 3] = [
             ("stop at the computer", |t, _| t.host.on_control(Control::StopAi), Reason::AiOff),
-            ("the switch turned off", |t, phone| t.switch(phone, false, 11), Reason::AiOff),
-            ("the AI client removed here", |t, _| t.host.on_control(Control::RemoveDevices(Some(vec![CLAUDE.into()]))), Reason::Unpaired),
+            ("the switch turned off", |t, phone| t.switch(phone, false, 11), Reason::Ended),
+            ("the AI grant removed", |t, _| t.host.reconcile_authority(LiveAuthority { logins: [PHONE.into()].into(), grants: [CURSOR.into()].into() }), Reason::Ended),
         ];
         for (i, (what, act, why)) in cases.into_iter().enumerate() {
             let mut t = Test::new(&format!("ai-end-{i}"), true, true);
-            let [phone, ..] = t.pair_all();
+            let [phone, ..] = t.grant_ai();
             t.switch(&phone, true, 10);
             let person = t.seated(Seat::Desk, "d1", PHONE);
             let ai = t.seated(Seat::Ai, "a1", CLAUDE);
@@ -2591,7 +2921,7 @@ mod tests {
             assert_eq!(reason(&person), None, "{what}: the person's session goes on");
         }
         let mut t = Test::new("ai-stopped", true, true);
-        let [phone, ..] = t.pair_all();
+        let [phone, ..] = t.grant_ai();
         t.switch(&phone, true, 10);
         t.host.on_control(Control::StopAi);
         assert_eq!(statuses(&t.sent()).pop().unwrap()["ai_state"], "stopped");

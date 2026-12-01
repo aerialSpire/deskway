@@ -12,34 +12,27 @@
 //                                                  why it is not active: network | host | server
 //   connection.channels                            control as input, and the channels for its view
 //   connection.on(event, fn)                       'state' { state, cause }, 'channels',
-//                                                  'track' (the RTCTrackEvent), 'pinned' (first
-//                                                  answer from this computer: its key is kept),
+//                                                  'track' (the RTCTrackEvent),
 //                                                  'ended' { reason, by, same, controller, via,
 //                                                  established, cause }
 //   connection.onSignal(m)                         ice, nonce, attached, presence, answer, candidate, bye
 //   connection.onSocketUp(), onSocketDown()        the signaling socket came back or is gone
 //   connection.restart()                           an ICE restart (the next epoch)
-//   connection.authKind, connection.resumable, connection.epoch
+//   connection.epoch
 //
-// Reasons are the wire's (proto.js REASONS) and a few of this page's own that never travel:
-// `nokey` (this browser cannot sign), and the computer's identity not confirmed: `keyChanged`
-// (its key is not the one kept) and `forged` (its answer's signature is not its key's). The
-// computer is told those two as `auth` (OWN_REASONS).
+// With a missing login key or a failed answer proof the page ends its attempt.
 import { CAPS, Control, Signal, REASONS } from '../proto.js';
-import { unb64 } from '../auth-messages.js';
 
 // 30 s to connect (from the challenge) and 30 s to recover (from entering recovering), the same
 // on both ends.
 export const DEADLINE_MS = 30000;
 const ICE_REFRESH_MS = 1000;
 
-// Resume tokens from the computers, by computer: this page's memory only, so a reload (which
-// is leaving) signs with the device key again.
-const resumes = new Map();
-// Reasons after which the computer does not take this page back by its token.
-const DROPS_TOKEN = new Set(['taken', 'ended', 'unpaired', 'auth', 'keyChanged', 'forged', 'user_changed', 'no_user_session', 'remote_off']);
-// This page's own reasons, as the computer is told them.
-const OWN_REASONS = { keyChanged: 'auth', forged: 'auth' };
+const OWN_REASONS = { forged: 'auth' };
+
+function fingerprints(sdp) {
+  return (sdp.match(/^a=fingerprint:[^\r\n]+/gm) || []).map((value) => value.trim()).sort().join('\n');
+}
 
 export function supportsUnified(device, socket) {
   return device.caps?.includes(CAPS.UNIFIED_SESSION) && socket.hasCap?.(CAPS.UNIFIED_SESSION)
@@ -47,7 +40,7 @@ export function supportsUnified(device, socket) {
 }
 
 export class Connection {
-  constructor({ id, device, force = false, mode = 'desktop', allowResume = true, deps }) {
+  constructor({ id, device, force = false, mode = 'desktop', page, deps }) {
     this.id = id;
     this.device = device.id;
     this.offersAudio = mode !== 'data' && device.caps?.includes(CAPS.AUDIO);
@@ -58,7 +51,7 @@ export class Connection {
     }
     this.force = !!force;
     this.mode = mode;
-    this.allowResume = allowResume;
+    this.page = page;
     this.deps = deps;
     this.state = 'connecting';
     this.handlers = {};
@@ -87,6 +80,8 @@ export class Connection {
     this.hostAway = false;
     this.serverDown = false;
     this.timer = null;
+    this.syncRetry = null;
+    this.syncAttempts = 0;
     this.sessionIce = null;
     this.waitInitialIce = null;
     this.refresh = null;
@@ -99,8 +94,6 @@ export class Connection {
   emit(event, v) { for (const fn of this.handlers[event] || []) fn(v); }
 
   get ended() { return this.state === 'ended'; }
-
-  get resumable() { return this.allowResume && resumes.has(this.device); }
 
   get cause() { return this.serverDown ? 'server' : this.hostAway ? 'host' : 'network'; }
 
@@ -182,8 +175,7 @@ export class Connection {
     return this.nonce ? Promise.resolve(this.nonce) : new Promise((resolve) => { this.waitNonce = resolve; });
   }
 
-  // The offer (epoch 0), signed over the computer's nonce: with this page's resume token for
-  // the computer if it has one, else with the device key.
+  // Each new admission uses a fresh MAC over the host nonce and the offer.
   async offer() {
     const nonce = await this.nextNonce();
     if (this.ended) return;
@@ -191,8 +183,8 @@ export class Connection {
     try {
       auth = await this.deps.sign({
         hostId: this.device, session: this.id, nonce, sdp: this.offerSdp, force: this.force,
-        resume: this.allowResume ? resumes.get(this.device) : undefined,
         ...(this.mode === 'unified' && { mode: this.mode }),
+        ...(this.page && { page: this.page, mode: this.mode }),
       });
     } catch (e) {
       this.end(e && e.message === 'nokey' ? 'nokey' : 'failed');
@@ -200,6 +192,7 @@ export class Connection {
     }
     if (this.ended) return;
     this.authKind = auth ? auth.k : null;
+    this.offerProof = auth;
     const offer = { type: Signal.OFFER, session: this.id, device: this.device, epoch: 0, sdp: this.offerSdp, view: this.view, force: this.force, auth };
     if (this.mode === 'unified') offer.mode = this.mode;
     if (this.display) offer.display = this.display;
@@ -257,6 +250,7 @@ export class Connection {
   // The computer is reachable again (attached, or its presence back): what was asked and not
   // answered may be lost. Recovering restarts afresh; connecting asks again.
   reachable() {
+    if (this.syncRetry !== null) return;
     if (this.state === 'recovering') this.restart();
     else if (this.state === 'connecting' && this.outstanding && !this.answered) {
       if (this.outstanding.type === Signal.CHALLENGE) this.challenge();
@@ -268,11 +262,16 @@ export class Connection {
     if (m.epoch !== this.epoch || this.answered) return;
     this.answered = true;
     const pc = this.pc;
-    const verdict = await this.deps.verify({ hostId: this.device, session: this.id, offerSdp: this.offerSdp, answerSdp: m.sdp, auth: m.auth || {} });
+    const verdict = await this.deps.verify({ hostId: this.device, session: this.id, offerSdp: this.offerSdp, answerSdp: m.sdp, auth: m.auth || {},
+      ...(this.page && { force: this.force, mode: this.mode, proof: this.offerProof }) });
     if (this.ended || m.epoch !== this.epoch) return;
     if (verdict === 'bad') { this.end('forged'); return; }
-    if (verdict === 'changed') { this.end('keyChanged'); return; }
-    if (verdict === 'first') this.emit('pinned');
+    const fingerprint = fingerprints(m.sdp);
+    if (this.answerFingerprint !== undefined && this.answerFingerprint !== fingerprint) {
+      this.end('forged');
+      return;
+    }
+    this.answerFingerprint = fingerprint;
     if (pc.signalingState !== 'have-local-offer') return;
     await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
     if (this.ended || m.epoch !== this.epoch) return;
@@ -322,22 +321,28 @@ export class Connection {
   }
 
   onBye(m) {
-    // A resume token the computer no longer knows (it restarted, or the token expired): once
-    // more, the same session with the device key, without asking.
-    if (m.reason === 'auth' && this.authKind === 'rs' && this.state === 'connecting' && !this.answered) {
-      resumes.delete(this.device);
-      this.challenge();
-      this.offer();
-      return;
+    if (m.reason === 'sync_pending' && this.state === 'connecting') {
+      if (this.syncRetry !== null) return;
+      if (this.syncAttempts < 6) {
+        this.syncAttempts++;
+        const retryOffer = this.outstanding?.type === Signal.OFFER;
+        this.heard = false;
+        this.described = false;
+        this.syncRetry = this.deps.timers.set(() => {
+          this.syncRetry = null;
+          this.challenge();
+          if (retryOffer) this.offer();
+        }, 500);
+        return;
+      }
     }
-    this.finish(m.reason, { by: m.by, same: m.same, controller: m.controller, via: 'bye' });
+    this.finish(m.reason, { by: m.by, same: m.same, controller: m.controller, via: m.host_ended ? 'end' : 'bye' });
   }
 
   onControl(data) {
     let m;
     try { m = JSON.parse(data); } catch { return; }
     if (m.t === Control.END) this.finish(m.reason, { by: m.by, same: m.same, via: 'end' });
-    else if (this.allowResume && m.t === Control.RESUME && m.id && m.k) resumes.set(this.device, { id: m.id, k: unb64(m.k) });
   }
 
   onChannelOpen() {
@@ -376,7 +381,7 @@ export class Connection {
     if (this.ended) return;
     this.serverDown = false;
     if (this.heard) this.send({ type: Signal.ATTACH, session: this.id, device: this.device });
-    else this.challenge();
+    else if (this.syncRetry === null) this.challenge();
     this.emit('state', { state: this.state, cause: this.cause });
   }
 
@@ -405,8 +410,8 @@ export class Connection {
   // The session is over: nothing more is sent or taken.
   finish(reason, { by, same, controller, via }) {
     if (this.ended) return;
-    if (this.allowResume && DROPS_TOKEN.has(reason)) resumes.delete(this.device);
     this.deps.timers.clear(this.timer);
+    this.deps.timers.clear(this.syncRetry);
     this.refresh?.done(null);
     this.waitInitialIce?.(null);
     if (this.waitNonce) { this.waitNonce(null); this.waitNonce = null; }

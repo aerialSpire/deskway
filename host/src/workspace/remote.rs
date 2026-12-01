@@ -240,6 +240,16 @@ impl Workspace for Remote {
         self.worker.lock().unwrap().is_some()
     }
 
+    fn clear_account(&self) -> Answer {
+        // The supervising service still owns the account job if the worker is gone.
+        let Some(link) = self.worker.lock().unwrap().clone() else {
+            return Ok(serde_json::Value::Null);
+        };
+        link.request(RequestOp::Work(Op::ClearAccount), Some(Duration::from_secs(4))).unwrap_or_else(|_| {
+            Err(WorkError::new(Code::Failed, "the workspace did not confirm program cleanup", "Try again while signed in."))
+        })
+    }
+
     fn call(&self, op: Op) -> Answer {
         self.request(RequestOp::Work(op))
     }
@@ -274,11 +284,23 @@ fn serve_requests(
     pipe: Arc<Pipe>, ws: Arc<dyn Workspace>, browser: Option<Arc<browser::Worker>>,
     activity: Option<Arc<WorkspaceActivity>>,
 ) -> Result<()> {
+    let mut closed = false;
     let result = loop {
         let Request { id, op } = match pipe.recv_json() {
             Ok(request) => request,
             Err(error) => break Err(error),
         };
+        if matches!(op, RequestOp::Work(Op::ClearAccount)) {
+            closed = true;
+            let answer = ws.clear_account();
+            let _ = pipe.send_json(&Reply::Answer { id, answer });
+            continue;
+        }
+        if closed {
+            let answer = Err(WorkError::new(Code::Denied, "the account workspace is closed", ""));
+            let _ = pipe.send_json(&Reply::Answer { id, answer });
+            continue;
+        }
         if let RequestOp::Browser(browser::Operation::PtyConsumed { resource }) = op {
             if let Some(worker) = &browser { worker.consumed(resource); }
             continue;

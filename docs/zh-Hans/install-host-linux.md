@@ -51,9 +51,9 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host enroll \
 
 输入密码后，核对账号和服务器，输入 `y` 以允许远程连接。无人值守注册时，可传入 `--allow-remote` 以开启远程访问。没有终端且未传入此参数时，远程访问保持关闭。以后可在主机电脑上运行 `sudo -H -u deskway-host /usr/local/bin/deskway-host remote-access on` 开启。
 
-<a name="3-start-and-approve"></a>
+<a name="3-start-the-host"></a>
 
-## 3. 启动并批准
+## 3. 启动服务
 
 ```sh
 sed 's/@USER@/deskway-host/' deskway-host.service | sudo tee /etc/systemd/system/deskway-host.service >/dev/null
@@ -62,7 +62,7 @@ sudo systemctl enable --now deskway-host.service
 sudo journalctl -u deskway-host.service -f
 ```
 
-等待批准时，主机会在日志中打印六位确认码。在已批准的浏览器中打开「我的设备」，核对确认码后再批准。按 Ctrl+C 退出日志。如需在前台运行，可先停止服务，再以主机用户的身份执行不带参数的 `deskway-host`。确认码会显示在终端。
+电脑登录后即可在网页的电脑列表中看到。若需重新登录，请先停止服务，再以服务账号在相同的状态目录中执行注册命令，然后重启服务。
 
 要让已批准的 [AI 客户端](ai-clients.md)使用这台电脑，在该电脑的页面打开「允许 AI 控制」。
 
@@ -88,9 +88,9 @@ Deskway 不限制上传大小。若同名项目是普通文件，比较两份文
 
 在终端的断开对话框中，选择「关闭终端并断开连接」可结束 shell 和它的作业。关闭失败时，Deskway 会在仍连接的终端中显示错误。也可输入 `exit`。停止、更新或重启主机都会结束终端及其作业。主机会将终端的打开、离开、返回及关闭写到输出，由 systemd 写入日志。
 
-要使用另一款浏览器，请先在那里登录。在 Linux 电脑已信任的浏览器中确认两边的六位确认码一致，再选择「批准」。详见[添加设备](security.md#adding-a-device)。
+要在另一个浏览器中连接，用同一账号的密码登录。详见[账号](accounts.md)。
 
-已批准的 AI 客户端也可运行命令、处理文件和打开隧道。在浏览器中批准电脑并管理 AI 权限。
+已批准的 AI 客户端也可运行命令、处理文件和打开隧道。在已登录的浏览器中批准 AI 客户端，并管理各台电脑的 AI 权限。
 
 AI 命令使用 `$SHELL -lc`，未设置 `SHELL` 时用 `/bin/sh -lc`。Deskway 会将主机用户的交互式 shell 添加的目录追加到 PATH。Debian 等系统的登录配置若重设 PATH，这些目录会被清除。
 
@@ -104,7 +104,7 @@ AI 命令使用 `$SHELL -lc`，未设置 `SHELL` 时用 `/bin/sh -lc`。Deskway 
 sudo -H -u deskway-host /usr/local/bin/deskway-host stop-ai
 ```
 
-此命令结束正在进行的 AI 会话，直到已批准的浏览器在该电脑的页面重新允许 AI 控制。服务未运行时也可以执行，此时使用电脑保存的 AI 设置。命令会报告已经停止 AI 控制，或 AI 控制本来就未启用。无法确认结果时返回非零退出状态。
+此命令结束正在进行的 AI 会话，直到已登录的浏览器在该电脑的页面重新允许 AI 控制。服务未运行时也可以执行，此时使用电脑保存的 AI 设置。命令会报告已经停止 AI 控制，或 AI 控制本来就未启用。无法确认结果时返回非零退出状态。
 
 能运行命令的 AI 客户端和主机使用同一个系统用户。要确保中断行为异常的客户端，请停止服务。这也会结束 AI 客户端启动的所有程序。命令为 `sudo systemctl stop deskway-host.service`。
 
@@ -122,7 +122,7 @@ sudo systemctl daemon-reload
 sudo systemctl start deskway-host.service
 ```
 
-服务会沿用原有登录信息、批准记录和 AI 设置。停止服务会结束 AI 客户端在这台电脑上启动的命令和程序。
+服务会沿用原有电脑登录信息和 AI 设置。停止服务会结束 AI 客户端在这台电脑上启动的命令和程序。
 
 <a name="uninstalling"></a>
 

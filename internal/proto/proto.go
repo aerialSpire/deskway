@@ -9,40 +9,41 @@ import "encoding/json"
 // browser accepts; the server refuses no one for it and only passes a host's version on
 // (docs/protocol.md, "Versions and capabilities").
 const (
-	Version    = 5
-	MinVersion = Version - 1
+	Version    = 6
+	MinVersion = Version
 )
 
 // Signaling message types.
 const (
-	TypeHello     = "hello"     // every side, first message: version and capabilities
-	TypeDevices   = "devices"   // server -> browser: device list
-	TypeApprovals = "approvals" // server -> browser: browsers and computers waiting to be let in
-	TypeICE       = "ice"       // default or session ICE configuration, or a session refresh request
-	TypeWatch     = "watch"     // browser -> server: overview open or closed
-	TypeThumbs    = "thumbs"    // server -> host: capture previews and optionally sample vitals
-	TypeVitals    = "vitals"    // host -> server: requested load and latency
-	TypeThumb     = "thumb"     // host -> browser, via server
-	TypeStatus    = "status"    // host -> server: the session holding it, its displays
-	TypeDeviceLog = "devlog"    // server -> host: the owner's signed device log, in Auth
-	TypeAccount   = "account"   // server -> host: its account's sign-in name and display name
-	TypeChallenge = "challenge" // browser -> host: ask for a connect nonce
-	TypeNonce     = "nonce"     // host -> browser: the single-use connect nonce
-	TypeOffer     = "offer"     // browser -> host, via server
-	TypeAnswer    = "answer"    // host -> browser
-	TypeRestart   = "restart"   // browser -> host: ICE restart offer for a running session
-	TypeCandidate = "candidate" // both directions
-	TypeAttach    = "attach"    // browser -> server: claim a running session after reconnecting
-	TypeAttached  = "attached"  // server -> browser: the session is bound to this socket again
-	TypePresence  = "presence"  // server -> browser: the computer's socket dropped or came back
-	TypeBye       = "bye"       // both directions: an end or refusal through the server
-	TypePair      = "pair"      // browser -> host: pair a device using the code shown on the host
-	TypePairAsk   = "pairask"   // browser -> host: ask the person at the computer to let this device in
-	TypePaired    = "paired"    // host -> browser: pairing accepted, with the host's public key
-	TypeLocate    = "locate"    // browser -> server -> host: where a browser or AI client runs
-	TypeHere      = "here"      // host -> server: that is this computer
-	TypeAuditReq  = "auditreq"  // browser -> server -> host: the computer's record of AI clients' calls
-	TypeAudit     = "audit"     // host -> server -> browser: that record
+	TypeHello           = "hello"            // every side, first message: version and capabilities
+	TypeDevices         = "devices"          // server -> browser: device list
+	TypePasswordChanged = "password-changed" // server -> browser: the password changed and this login ended
+	TypeApprovals       = "approvals"        // server -> browser: AI clients waiting for approval
+	TypeICE             = "ice"              // default or session ICE configuration, or a session refresh request
+	TypeWatch           = "watch"            // browser -> server: overview open or closed
+	TypeThumbs          = "thumbs"           // server -> host: capture previews and optionally sample vitals
+	TypeVitals          = "vitals"           // host -> server: requested load and latency
+	TypeThumb           = "thumb"            // host -> browser, via server
+	TypeStatus          = "status"           // host -> server: the session holding it, its displays
+	TypeHostRevocation  = "host-revocation"
+	TypeHostAuthority   = "host-authority"
+	TypeHostRemoved     = "host-removed"
+	TypeKeyState        = "key-state" // server -> host: refresh key status and queue
+	TypeAccount         = "account"   // server -> host: its account's sign-in name and display name
+	TypeChallenge       = "challenge" // browser -> host: ask for a connect nonce
+	TypeNonce           = "nonce"     // host -> browser: the single-use connect nonce
+	TypeOffer           = "offer"     // browser -> host, via server
+	TypeAnswer          = "answer"    // host -> browser
+	TypeRestart         = "restart"   // browser -> host: ICE restart offer for a running session
+	TypeCandidate       = "candidate" // both directions
+	TypeAttach          = "attach"    // browser -> server: claim a running session after reconnecting
+	TypeAttached        = "attached"  // server -> browser: the session is bound to this socket again
+	TypePresence        = "presence"  // server -> browser: the computer's socket dropped or came back
+	TypeBye             = "bye"       // both directions: an end or refusal through the server
+	TypeLocate          = "locate"    // browser -> server -> host: where a browser or AI client runs
+	TypeHere            = "here"      // host -> server: that is this computer
+	TypeAuditReq        = "auditreq"  // browser -> server -> host: the computer's record of AI clients' calls
+	TypeAudit           = "audit"     // host -> server -> browser: that record
 
 	TypeRelayList = "relay-list" // server -> host: relays to measure
 	TypeRelayRTTs = "relay-rtts" // host -> server: the measured round-trip times
@@ -58,12 +59,12 @@ const (
 )
 
 // MaxAuth bounds the opaque end-to-end authentication blob carried with offers, answers and
-// pairing messages. The server never interprets it: the host and browser verify it themselves.
+// admission proof. The server never interprets it: the host and browser verify it themselves.
 const MaxAuth = 16 << 10
 
 // Approval is a computer or a browser key waiting for an approved browser to let it in.
 type Approval struct {
-	Kind    string `json:"kind"` // "browser" or "device"
+	Kind    string `json:"kind"` // "browser", the AI session record type
 	ID      string `json:"id"`
 	Label   string `json:"label"`
 	IP      string `json:"ip"`
@@ -91,6 +92,7 @@ type ICEServer struct {
 
 // Device is a computer as shown to the account that owns it.
 type Device struct {
+	KeyStatus  string      `json:"key_status,omitempty"`
 	ID         string      `json:"id"`
 	Name       string      `json:"name"`
 	OS         string      `json:"os"`
@@ -231,6 +233,7 @@ type Msg struct {
 	Mode       string          `json:"mode,omitempty"` // offer: unified desktop and workspace
 	Devices    []Device        `json:"devices,omitempty"`
 	Approvals  []Approval      `json:"approvals,omitempty"`
+	HostEnded  bool            `json:"host_ended,omitempty"`
 	Reason     string          `json:"reason,omitempty"`     // why a bye
 	By         string          `json:"by,omitempty"`         // taken: the taker's device name
 	Same       bool            `json:"same,omitempty"`       // taken: the taker is the same device
@@ -240,7 +243,12 @@ type Msg struct {
 	AIRefused  int64           `json:"ai_refused,omitempty"` // status: the time of the newest switch it refused
 	Controller *Controller     `json:"controller,omitempty"` // a busy bye to a browser
 	Host       string          `json:"host,omitempty"`       // attached, presence: online or away
-	From       string          `json:"from,omitempty"`       // pairing: the account's display name, set by the server
+	Login      string          `json:"login_id,omitempty"`   // the authenticated login for an offer or restart
+	Logins     []string        `json:"logins,omitempty"`     // host-revocation
+	Grants     []string        `json:"grants,omitempty"`     // host-revocation, host-authority
+	KeyStatus  string          `json:"status,omitempty"`     // host-authority
+	Reset      bool            `json:"reset,omitempty"`      // host-revocation
+	From       string          `json:"from,omitempty"`       // login label, set by the server
 	User       string          `json:"user,omitempty"`       // the browser's account, set by the server; account: the sign-in name
 	Display    string          `json:"display,omitempty"`    // offer: initial display id; account: the name others see
 	Force      bool            `json:"force,omitempty"`      // take over the session holding the computer
@@ -250,7 +258,6 @@ type Msg struct {
 	Auth       json.RawMessage `json:"auth,omitempty"`
 	Displays   json.RawMessage `json:"displays,omitempty"`
 	Screen     string          `json:"screen,omitempty"` // which display a thumbnail shows
-	AI         *AiSwitch       `json:"ai,omitempty"`     // devlog: the computer's latest AI switch
 	Where      []string        `json:"where,omitempty"`  // locate: where a browser or AI client runs
 	Probe      string          `json:"probe,omitempty"`  // matches a host's reply to a request
 	Query      json.RawMessage `json:"query,omitempty"`  // auditreq: which recorded AI calls

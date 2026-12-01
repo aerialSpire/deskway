@@ -57,8 +57,8 @@ func main() {
 	}
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "Usage: deskway-server [flags]")
-		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server admin-link [-if-needed [-check] | -login | -enroll] [-data FILE] -url ORIGIN")
-		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server upgrade-check [-data FILE]")
+		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server admin-link [-if-needed [-check]] [-data FILE] -url ORIGIN")
+		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server upgrade-check [-data FILE] [-state-only]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server licenses")
 		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server remote-mcp-check [-data FILE] [-clients DIR]")
 		fmt.Fprintln(flag.CommandLine.Output(), "       "+upgradeUsage)
@@ -337,10 +337,18 @@ func turnTLSHost(pair tls.Certificate, host string) (string, error) {
 func upgradeCheckCommand(args []string) int {
 	flags := flag.NewFlagSet("upgrade-check", flag.ExitOnError)
 	dataPath := flags.String("data", "deskway-data/state.json", "state file")
+	stateOnly := flags.Bool("state-only", false, "check the state format without checking computers")
 	flags.Parse(args)
 	if flags.NArg() != 0 {
 		flags.Usage()
 		return 2
+	}
+	if *stateOnly {
+		if err := server.CheckStateFormat(*dataPath); err != nil {
+			log.Print(err)
+			return 2
+		}
+		return 0
 	}
 	ready, err := server.UpgradeCheck(*dataPath, os.Stdout)
 	if err != nil {
@@ -391,11 +399,9 @@ func adminLinkCommand(args []string, out io.Writer) int {
 	origin := flags.String("url", "", "Deskway HTTPS origin (HTTP is allowed on loopback)")
 	ifNeeded := flags.Bool("if-needed", false, "issue a link only when the admin needs a password")
 	check := flags.Bool("check", false, "with -if-needed, report setup without issuing a link")
-	login := flags.Bool("login", false, "issue a two-minute sign-in link for the existing admin")
-	enroll := flags.Bool("enroll", false, "issue a ten-minute computer enrollment link for the existing admin")
 	flags.Parse(args)
 	u, err := url.Parse(*origin)
-	if flags.NArg() != 0 || *ifNeeded && (*login || *enroll) || *login && *enroll || *check && !*ifNeeded || err != nil || u.Hostname() == "" || u.User != nil ||
+	if flags.NArg() != 0 || *check && !*ifNeeded || err != nil || u.Hostname() == "" || u.User != nil ||
 		(u.Path != "" && u.Path != "/") || u.ForceQuery || u.RawQuery != "" || strings.Contains(*origin, "#") {
 		flags.Usage()
 		return 2
@@ -419,10 +425,6 @@ func adminLinkCommand(args []string, out io.Writer) int {
 	issue := server.IssueAdminLink
 	if *ifNeeded {
 		issue = server.IssueAdminLinkIfNeeded
-	} else if *login {
-		issue = server.IssueAdminLoginLink
-	} else if *enroll {
-		issue = server.IssueAdminEnrollLink
 	}
 	link, err := issue(*dataPath)
 	if err != nil {

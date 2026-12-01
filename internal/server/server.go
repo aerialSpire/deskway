@@ -18,6 +18,7 @@ import (
 	"github.com/coder/websocket"
 
 	"deskway/internal/proto"
+	spec "deskway/proto"
 )
 
 const (
@@ -64,14 +65,16 @@ type Server struct {
 // conn serializes writes to one WebSocket through a queue, so a slow peer
 // cannot stall message routing for everyone else.
 type conn struct {
-	ws       *websocket.Conn
-	out      chan []byte
-	cancel   context.CancelFunc
-	deviceID string // hosts
-	user     string // browsers
-	browser  string // browsers
-	ai       bool   // browsers: an AI client's login (aiMay)
-	watching bool
+	ws         *websocket.Conn
+	out        chan []byte
+	last       chan []byte // optional final notification before disconnect
+	cancel     context.CancelFunc
+	deviceID   string // hosts
+	user       string // browsers
+	browser    string // browsers
+	ai         bool   // browsers: an AI client's login (aiMay)
+	aiApproval *proto.AIApproval
+	watching   bool
 	// Protocol version, capabilities and hardware from this connection's hello.
 	version int
 	caps    []string
@@ -113,6 +116,18 @@ func (c *conn) send(m any) {
 	}
 }
 
+func (c *conn) finish(m proto.Msg) {
+	data, err := json.Marshal(m)
+	if err != nil || c.last == nil {
+		c.cancel()
+		return
+	}
+	select {
+	case c.last <- data:
+	default:
+	}
+}
+
 // New creates a Server.
 func New(store *Store, turn TURNConfig, stun []string, web fs.FS, multiRelay bool) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -134,7 +149,7 @@ func New(store *Store, turn TURNConfig, stun []string, web fs.FS, multiRelay boo
 		previews:   map[string]map[string]preview{},
 		asked:      map[string]time.Time{},
 	}
-	s.sessions = newSessions(time.Now, s.hostOf, s.hostICE, s.sessionICE, s.controllerFor, store.BrowserCred)
+	s.sessions = newSessions(time.Now, s.hostOf, s.hostICE, s.sessionICE, s.controllerFor)
 	go s.sessions.run()
 	return s
 }
@@ -191,9 +206,10 @@ func (s *Server) LocalUsage(hub string) (computers, browsers int) {
 // Handler returns the HTTP routes.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/login", s.handleLogin)
+	mux.HandleFunc("GET /api/login/salt", s.handleLoginSalt)
+	mux.HandleFunc("POST /api/login", s.handlePasswordLogin)
 	mux.HandleFunc("GET /api/login/status", s.handleLoginStatus)
-	mux.HandleFunc("POST /api/logout", s.handleLogout)
+	mux.HandleFunc("POST /api/logout", s.handleScopedLogout)
 	mux.HandleFunc("POST /api/login/device", s.handleBrowserKeyAttach)
 	mux.HandleFunc("POST /api/login/ai", s.handleAILogin)
 	mux.HandleFunc("GET /api/ai/window", s.requireLogin(s.handleAIWindow))
@@ -204,9 +220,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/me", s.requireClient(s.handleMe))
 	mux.HandleFunc("PATCH /api/me", s.requireLogin(s.handleDisplay))
 	mux.HandleFunc("POST /api/me/name", s.requireLogin(s.handleAccountName))
-	mux.HandleFunc("POST /api/password", s.requireLogin(s.handlePassword))
-	mux.HandleFunc("GET /api/setup", s.handleSetupDetails)
-	mux.HandleFunc("POST /api/setup", s.handleSetup)
+	mux.HandleFunc("GET /api/password", s.requireLogin(s.handleRekeyPlan))
+	mux.HandleFunc("POST /api/password", s.requireLogin(s.handleKeyPasswordChange))
+	mux.HandleFunc("GET /api/setup", s.handleKeySetupDetails)
+	mux.HandleFunc("POST /api/setup", s.handleKeySetup)
 	mux.HandleFunc("GET /setup", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, s.web, "index.html")
 	})
@@ -226,20 +243,17 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /api/relays/join", s.handleRelayJoin)
 		mux.HandleFunc("POST /api/relays/report", s.handleRelayReport)
 	}
-	mux.HandleFunc("POST /api/approvals", s.requireLogin(s.handleApprove))
-	mux.HandleFunc("POST /api/approvals/request", s.requireLogin(s.handleBrowserApprovalRequest))
+	mux.HandleFunc("POST /api/approvals", s.requireLogin(s.handleKeyApproval))
 	mux.HandleFunc("GET /api/devices", s.requireClient(s.handleBrowserKeys))
-	mux.HandleFunc("DELETE /api/browsers/{id}", s.requireLogin(s.handleBrowserRemove))
+	mux.HandleFunc("DELETE /api/browsers/{id}", s.requireLogin(s.handleDeviceRemoval))
 	mux.HandleFunc("PATCH /api/browsers/{id}", s.requireLogin(s.handleBrowserRename))
-	// A page served before device checks became mandatory may still submit this.
-	mux.HandleFunc("POST /api/policy", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusGone)
-	})
 	mux.HandleFunc("PATCH /api/computers/{id}", s.requireLogin(s.handleComputerRename))
 	mux.HandleFunc("DELETE /api/computers/{id}", s.requireLogin(s.handleComputerRemove))
-	mux.HandleFunc("POST /api/computers/{id}/ai", s.requireLogin(s.handleAISwitch))
-	mux.HandleFunc("POST /api/host/enroll", s.handleEnroll)
-	mux.HandleFunc("POST /api/computers/enroll", s.handleEnroll)
+	mux.HandleFunc("GET /api/computers/{id}/ai", s.requireLogin(s.handleSwitchPlan))
+	mux.HandleFunc("POST /api/computers/{id}/ai", s.requireLogin(s.handleKeySwitch))
+	mux.HandleFunc("POST /api/host/enroll", s.handleHostEnrollment)
+	mux.HandleFunc("GET /api/host/sync", s.handleHostSync)
+	mux.HandleFunc("POST /api/host/ack", s.handleHostAck)
 	mux.HandleFunc("POST /api/host/leave", s.handleLeave)
 	mux.HandleFunc("GET /ws/client", s.requireClient(s.handleClientWS))
 	mux.HandleFunc("GET /ws/host", s.handleHostWS)
@@ -251,6 +265,7 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		http.NotFound(w, r)
 	})
+	mux.Handle("GET /proto/password-unicode.js", http.StripPrefix("/proto/", http.FileServerFS(spec.Files)))
 	mux.Handle("GET /", http.FileServerFS(s.web))
 	return securityHeaders(mux, s.local == nil)
 }
@@ -259,6 +274,9 @@ func (s *Server) Handler() http.Handler {
 // told another one than when its page loaded has an older page.
 func buildOf(web fs.FS) string {
 	h := sha256.New()
+	table, _ := spec.Files.ReadFile("password-unicode.js")
+	fmt.Fprintf(h, "%s\x00%d\x00", "proto/password-unicode.js", len(table))
+	h.Write(table)
 	_ = fs.WalkDir(web, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
@@ -310,9 +328,11 @@ func writeJSON(w http.ResponseWriter, v any) {
 // else as a failed save.
 func storeError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errBadName), errors.Is(err, errBadSecret), errors.Is(err, errApprovalProof):
+	case errors.Is(err, errStaleEnrollment):
+		http.Error(w, err.Error(), http.StatusGone)
+	case errors.Is(err, errBadName), errors.Is(err, errBadSecret), errors.Is(err, errApprovalProof), errors.Is(err, errKeyUpdate):
 		http.Error(w, err.Error(), http.StatusBadRequest)
-	case errors.Is(err, errNameTaken), errors.Is(err, errStale):
+	case errors.Is(err, errNameTaken), errors.Is(err, errStale), errors.Is(err, errKeyConflict):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, errNoUser), errors.Is(err, errNoRelay), errors.Is(err, errNoBrowser):
 		http.Error(w, err.Error(), http.StatusNotFound)

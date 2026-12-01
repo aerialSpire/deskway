@@ -1,7 +1,5 @@
-//! Programs an AI client starts: through PowerShell, out of the service's job so they outlive
-//! the agent (docs/architecture.md, "Workspace and process lifetime"); with pipes, or in a terminal of
-//! their own (ConPTY). A terminal's console host is this process's child, so a terminal program
-//! loses its console when the user worker restarts; a piped one runs on.
+//! Programs an AI client starts through PowerShell, with pipes or in a terminal (ConPTY).
+//! The installed workspace worker's job owns the full process tree.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -12,6 +10,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
+use std::time::Instant;
 
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, STILL_ACTIVE, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -19,7 +18,7 @@ use windows::Win32::System::Console::{ClosePseudoConsole, CreatePseudoConsole, R
 use windows::Win32::System::JobObjects::*;
 use windows::Win32::System::Pipes::CreatePipe;
 use windows::Win32::System::Threading::{
-    CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess, InitializeProcThreadAttributeList, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject, EXTENDED_STARTUPINFO_PRESENT, INFINITE, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess, InitializeProcThreadAttributeList, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject, CREATE_BREAKAWAY_FROM_JOB, EXTENDED_STARTUPINFO_PRESENT, INFINITE, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, STARTF_USESTDHANDLES, STARTUPINFOEXW,
 };
 
 use crate::platform::Pty;
@@ -27,7 +26,6 @@ use crate::platform::pty::{PtyEvents, PtyInput};
 use crate::workspace::procs::{Program, Started};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 
 /// Whether this process has administrator rights (the admin worker; a host run elevated).
 fn elevated() -> bool {
@@ -108,22 +106,21 @@ fn powershell_line(args: &str) -> OsString {
     line
 }
 
-/// Starts `command` with its output piped. Out of this process's job when the job allows it
-/// (the service's does); a job that does not (a terminal's, in a dev run) keeps it.
-pub fn start_program(command: &str, cwd: Option<&str>, elevated: bool) -> std::io::Result<Child> {
+/// Starts `command` with its output piped. Installed user workers keep it in the account job.
+pub fn start_program(command: &str, cwd: Option<&str>, elevated: bool, account_job: bool) -> std::io::Result<Child> {
     rights(elevated)?;
     // Its output in UTF-8, as it is read: PowerShell and the programs it starts (which take the
     // console's code page from it) would otherwise write in the system's (GBK and the like).
     let command = format!("[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n{command}");
-    let build = |flags: u32| {
-        let mut c = Command::new(powershell());
-        c.args(["-NoProfile", "-NonInteractive", "-Command", &command]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(flags);
-        if let Some(dir) = cwd {
-            c.current_dir(dir);
-        }
-        c
-    };
-    build(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB).spawn().or_else(|_| build(CREATE_NO_WINDOW).spawn())
+    let flags = if account_job { CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB.0 } else { CREATE_NO_WINDOW };
+    let mut child = Command::new(powershell());
+    child.args(["-NoProfile", "-NonInteractive", "-Command", &command])
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .creation_flags(flags);
+    if let Some(dir) = cwd {
+        child.current_dir(dir);
+    }
+    child.spawn()
 }
 
 /// Starts `command` (PowerShell itself, when there is none) in a terminal of `cols` × `rows`.
@@ -140,11 +137,18 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
         let utf16: Vec<u8> = c.encode_utf16().flat_map(u16::to_le_bytes).collect();
         line.push(format!(" -EncodedCommand {}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, utf16)));
     }
-    let (program, output) = start_console(&line, cwd.map(OsStr::new), cols, rows, None)?;
+    let (mut program, mut input, output) = start_console(&line, cwd.map(OsStr::new), cols, rows, None)?;
+    program.input = Some(match PtyInput::start(move |bytes| input.write_all(bytes), Arc::new(|| {})) {
+        Ok(writer) => writer,
+        Err(error) => {
+            let _ = program.kill();
+            return Err(error);
+        }
+    });
     Ok(Started { program: Box::new(program), output: vec![Box::new(output)] })
 }
 
-fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browser: Option<(&Job, &dyn Fn() -> bool)>) -> io::Result<(Terminal, File)> {
+fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browser: Option<(&Job, &dyn Fn() -> bool)>) -> io::Result<(Terminal, File, File)> {
     use windows::Win32::System::Threading::{ResumeThread, CREATE_SUSPENDED};
     let (cols, rows) = (i16::try_from(cols).map_err(io::Error::other)?, i16::try_from(rows).map_err(io::Error::other)?);
     unsafe {
@@ -198,7 +202,7 @@ fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browse
                 }
                 Ok(pi)
             } else {
-                Ok(create(CREATE_BREAKAWAY_FROM_JOB).or_else(|_| create(0))?)
+                Ok(create(0)?)
             }
         })();
         DeleteProcThreadAttributeList(attrs);
@@ -211,8 +215,8 @@ fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browse
             }
         };
         let _ = CloseHandle(pi.hThread);
-        let program = Terminal { process: pi.hProcess, pid: pi.dwProcessId, console: Some(console), input: Some(input) };
-        Ok((program, output))
+        let program = Terminal { process: pi.hProcess, pid: pi.dwProcessId, console: Some(console), input: None };
+        Ok((program, input, output))
     }
 }
 
@@ -222,7 +226,7 @@ struct Terminal {
     process: HANDLE,
     pid: u32,
     console: Option<HPCON>,
-    input: Option<File>,
+    input: Option<PtyInput>,
 }
 
 // The handles are this program's own, used under the table's lock.
@@ -252,13 +256,11 @@ impl Program for Terminal {
     }
 
     fn kill(&mut self) -> std::io::Result<()> {
-        kill_tree(self.pid);
-        let _ = unsafe { TerminateProcess(self.process, 1) };
-        Ok(())
+        kill_tree(self.pid)
     }
 
-    fn input(&mut self) -> Option<&mut dyn Write> {
-        self.input.as_mut().map(|input| input as &mut dyn Write)
+    fn write_input(&mut self, bytes: &[u8], deadline: Instant) -> Option<io::Result<()>> {
+        self.input.as_ref().map(|input| input.write_confirmed(bytes, deadline))
     }
 }
 
@@ -272,15 +274,24 @@ impl Drop for Terminal {
 #[cfg(test)]
 #[test]
 fn administrator_rights_are_asked_only_of_a_process_that_has_them() {
-    for start in [|| start_program("exit", None, true).map(drop), || start_terminal(None, None, 80, 24, true).map(drop)] {
+    for start in [|| start_program("exit", None, true, false).map(drop), || start_terminal(None, None, 80, 24, true).map(drop)] {
         let r = start();
         assert_eq!(r.as_ref().err().map(std::io::Error::kind), (!elevated()).then_some(std::io::ErrorKind::Unsupported), "{:?}", r.err());
     }
 }
 
 /// Ends a program and every program it started.
-pub fn kill_tree(pid: u32) {
-    let _ = Command::new("taskkill.exe").args(["/T", "/F", "/PID", &pid.to_string()]).creation_flags(CREATE_NO_WINDOW).stdout(Stdio::null()).stderr(Stdio::null()).status();
+pub fn kill_tree(pid: u32) -> io::Result<()> {
+    let status = Command::new("taskkill.exe")
+        .args(["/T", "/F", "/PID", &pid.to_string()])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other(format!("taskkill returned {status}")));
+    }
+    Ok(())
 }
 
 struct Job(HANDLE);
@@ -320,9 +331,9 @@ pub(super) fn open_pty(command: Option<&str>, rows: u16, cols: u16, allowed: imp
 
 fn browser_pty(line: &OsStr, home: &Path, rows: u16, cols: u16, allowed: impl Fn() -> bool + Send + Sync + 'static) -> io::Result<Box<dyn Pty>> {
     let job = Job::new()?;
-    let (terminal, output) = start_console(line, Some(home.as_os_str()), cols, rows, Some((&job, &allowed)))?;
+    let (terminal, writer, output) = start_console(line, Some(home.as_os_str()), cols, rows, Some((&job, &allowed)))?;
     Ok(Box::new(BrowserPty {
-        terminal, output: Some(output), input: None, job: Arc::new(job),
+        terminal, writer: Some(writer), output: Some(output), input: None, job: Arc::new(job),
         console: Arc::default(), allowed: Arc::new(allowed), launch_directory: home.to_path_buf(),
     }))
 }
@@ -330,6 +341,7 @@ fn browser_pty(line: &OsStr, home: &Path, rows: u16, cols: u16, allowed: impl Fn
 struct BrowserPty {
     launch_directory: std::path::PathBuf,
     terminal: Terminal,
+    writer: Option<File>,
     output: Option<File>,
     input: Option<PtyInput>,
     job: Arc<Job>,
@@ -356,7 +368,7 @@ impl Pty for BrowserPty {
     fn launch_directory(&self) -> Option<&Path> { Some(&self.launch_directory) }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         let output = self.output.take().ok_or(io::ErrorKind::AlreadyExists)?;
-        let mut writer = self.terminal.input.take().expect("new terminal has input");
+        let mut writer = self.writer.take().expect("new terminal has input");
         let process = unsafe { BorrowedHandle::borrow_raw(self.terminal.process.0) }.try_clone_to_owned()?;
         let allowed = self.allowed.clone();
         self.input = Some(PtyInput::start(move |bytes| {

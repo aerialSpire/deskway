@@ -4,10 +4,12 @@ use std::io::{self, Write};
 #[cfg(windows)]
 use std::io::Read;
 #[cfg(windows)]
-use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
+use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::Arc;
 #[cfg(windows)]
 use std::thread;
+#[cfg(windows)]
+use std::time::{Duration, Instant};
 
 use wire::terminal::{FRAME, OUTPUT_WINDOW};
 
@@ -66,16 +68,31 @@ pub trait Pty: Write + Send {
 }
 
 #[cfg(windows)]
-pub(crate) struct PtyInput(SyncSender<Vec<u8>>);
+pub(crate) struct PtyInput(SyncSender<InputFrame>);
+
+#[cfg(windows)]
+struct InputFrame {
+    bytes: Vec<u8>,
+    confirmation: Option<(Instant, SyncSender<io::Result<()>>)>,
+}
 
 #[cfg(windows)]
 impl PtyInput {
     pub(crate) fn start(mut write: impl FnMut(&[u8]) -> io::Result<()> + Send + 'static, writable: Arc<dyn Fn() + Send + Sync>) -> io::Result<Self> {
-        let (tx, rx) = sync_channel::<Vec<u8>>(1);
+        let (tx, rx) = sync_channel::<InputFrame>(1);
         thread::Builder::new().name("pty-input".into()).spawn(move || {
-            for bytes in rx {
+            for InputFrame { bytes, confirmation } in rx {
                 writable();
-                if write(&bytes).is_err() {
+                if let Some((_, done)) = confirmation.as_ref().filter(|(deadline, _)| Instant::now() >= *deadline) {
+                    let _ = done.send(Err(io::ErrorKind::TimedOut.into()));
+                    continue;
+                }
+                let result = write(&bytes);
+                let failed = result.is_err();
+                if let Some((_, done)) = confirmation {
+                    let _ = done.send(result);
+                }
+                if failed {
                     break;
                 }
             }
@@ -84,10 +101,100 @@ impl PtyInput {
     }
 
     pub(crate) fn write(&self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.try_send(bytes[..bytes.len().min(FRAME)].to_vec()).map_err(|error| match error {
+        let len = bytes.len().min(FRAME);
+        self.0.try_send(InputFrame { bytes: bytes[..len].to_vec(), confirmation: None }).map_err(|error| match error {
             TrySendError::Full(_) => io::ErrorKind::WouldBlock,
             TrySendError::Disconnected(_) => io::ErrorKind::BrokenPipe,
         })?;
-        Ok(bytes.len().min(FRAME))
+        Ok(len)
+    }
+
+    /// Wait for queue space and each native write within one request deadline.
+    pub(crate) fn write_confirmed(&self, bytes: &[u8], deadline: Instant) -> io::Result<()> {
+        for bytes in bytes.chunks(FRAME) {
+            let (done, result) = sync_channel(1);
+            let mut frame = InputFrame { bytes: bytes.to_vec(), confirmation: Some((deadline, done)) };
+            loop {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
+                match self.0.try_send(frame) {
+                    Ok(()) => break,
+                    Err(TrySendError::Full(pending)) => {
+                        frame = pending;
+                        thread::sleep(remaining.min(Duration::from_millis(5)));
+                    }
+                    Err(TrySendError::Disconnected(_)) => return Err(io::ErrorKind::BrokenPipe.into()),
+                }
+            }
+            result.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|error| match error {
+                RecvTimeoutError::Timeout => io::ErrorKind::TimedOut,
+                RecvTimeoutError::Disconnected => io::ErrorKind::BrokenPipe,
+            })??;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_confirmed_write_reports_failure_of_its_last_frame() {
+        let input = PtyInput::start(|bytes| {
+            if bytes == b"y" {
+                return Err(io::Error::new(io::ErrorKind::BrokenPipe, "terminal closed"));
+            }
+            assert_eq!(bytes.len(), FRAME);
+            Ok(())
+        }, Arc::new(|| {})).unwrap();
+        let mut bytes = vec![b'x'; FRAME];
+        bytes.push(b'y');
+        let error = input.write_confirmed(&bytes, Instant::now() + Duration::from_secs(2)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
+        assert_eq!(error.to_string(), "terminal closed");
+    }
+
+    #[test]
+    fn a_confirmed_write_times_out_while_the_native_write_is_blocked() {
+        let (release, blocked) = sync_channel::<()>(1);
+        let input = PtyInput::start(move |_| {
+            let _ = blocked.recv();
+            Ok(())
+        }, Arc::new(|| {})).unwrap();
+        let start = Instant::now();
+        let error = input.write_confirmed(b"input", start + Duration::from_millis(50)).unwrap_err();
+        drop(release);
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_confirmed_write_waits_for_a_full_queue_to_drain() {
+        let timeout = Duration::from_secs(2);
+        let (started, writing) = sync_channel(1);
+        let (release, blocked) = sync_channel(1);
+        let input = PtyInput::start(move |bytes| {
+            if bytes == b"stall" {
+                started.send(()).unwrap();
+                let _ = blocked.recv();
+            } else {
+                assert_eq!(bytes, b"retry");
+            }
+            Ok(())
+        }, Arc::new(|| {})).unwrap();
+        input.write(b"stall").unwrap();
+        writing.recv_timeout(timeout).unwrap();
+        let error = input.write_confirmed(b"expired", Instant::now() + Duration::from_millis(50)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+
+        let (done, result) = sync_channel(1);
+        thread::spawn(move || done.send(input.write_confirmed(b"retry", Instant::now() + timeout)).unwrap());
+        let early = result.recv_timeout(Duration::from_millis(50));
+        release.send(()).unwrap();
+        assert!(matches!(early, Err(RecvTimeoutError::Timeout)), "{early:?}");
+        result.recv_timeout(timeout).unwrap().unwrap();
     }
 }

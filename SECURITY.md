@@ -34,7 +34,7 @@ These are in scope:
 
 - anything that lets someone control, watch or read data from a computer without the owner's
   approval;
-- bypasses of device approval, pairing or the AI control switches;
+- bypasses of account sign-in, session authorization, AI client approval or the AI control switches;
 - ways for the server or the relay to read or alter sessions beyond what
   [the security model](docs/security.md) already states;
 - privilege escalation through Deskway Host.

@@ -10,10 +10,10 @@ Deskway Host runs as a headless service on Linux. Use the browser for terminal a
   The release builds use glibc 2.35 and dynamically link OpenSSL 3.0
   (`libssl.so.3` and `libcrypto.so.3`). Install your distribution's OpenSSL runtime and CA
   certificates.
-- A Deskway server address, the account's name and password, and a browser already signed in
-  and approved for that account. See [Self-hosting](self-hosting.md) to run your own server.
+- A Deskway server address, the account's name and password, and a browser signed in
+  to that account. See [Self-hosting](self-hosting.md) to run your own server.
 - Administrator access to install the service and a dedicated ordinary user with a home
-  directory to run it. An approved browser or AI client can do what this user can do. Use
+  directory to run it. A signed-in browser or an approved AI client can do what this user can do. Use
   an unprivileged account and grant it sudo rights only if you intend to allow that access.
 
 ## 1. Download and verify
@@ -64,7 +64,7 @@ connections. For unattended enrollment, pass `--allow-remote` to enable access. 
 or that flag, enrollment leaves access off. To enable it later, run
 `sudo -H -u deskway-host /usr/local/bin/deskway-host remote-access on` on the Host computer.
 
-## 3. Start and approve
+## 3. Start the service
 
 ```sh
 sed 's/@USER@/deskway-host/' deskway-host.service | sudo tee /etc/systemd/system/deskway-host.service >/dev/null
@@ -73,10 +73,7 @@ sudo systemctl enable --now deskway-host.service
 sudo journalctl -u deskway-host.service -f
 ```
 
-While waiting for approval, the host prints a six-digit code in the journal. Open **My devices**
-in your approved browser and approve the computer only if the codes match. Press Ctrl+C to leave
-the journal. To run in the foreground instead, stop the service and run `deskway-host` with
-no arguments as the host user. The approval code then appears in the terminal.
+The computer appears after you sign in. For local sign-in again, stop the service, run the enrollment command as the service user with the same state directory, then restart the service.
 
 To let an approved [AI client](ai-clients.md) use the computer, turn on **Allow AI control** on
 the computer's page.
@@ -147,9 +144,7 @@ You can also type `exit`. Shells stay running when detached or when remote acces
 Stopping, updating or rebooting the host ends all its terminals and their jobs.
 The host writes terminal opens, departures, returns and closures to its output, which systemd
 sends to the journal.
-To use another browser, sign in there. In a browser the Linux computer already trusts, check
-that the six-digit codes match and choose **Approve**.
-See [Adding a device](security.md#adding-a-device).
+To use another browser, sign in there with the account password.
 
 Approved AI clients can also run commands, work with files and open tunnels. You approve
 the computer and manage its AI access in the browser.
@@ -166,7 +161,7 @@ Run this as the host user, who can read the state directory and signal the runni
 sudo -H -u deskway-host /usr/local/bin/deskway-host stop-ai
 ```
 
-The command ends an active AI session and keeps AI control stopped until an approved browser
+The command ends an active AI session and keeps AI control stopped until a signed-in browser
 turns it on again on the computer's page. It also works while the service is down, using the
 computer's saved AI setting. It reports whether AI control stopped or was already inactive.
 A failure to confirm the result gives a nonzero exit status.
@@ -188,7 +183,7 @@ sudo systemctl daemon-reload
 sudo systemctl start deskway-host.service
 ```
 
-The service starts with the existing sign-in, approvals and AI setting. Stopping the service
+The service starts with the existing enrollment and AI settings. Stopping the service
 ends the commands and programs AI clients started on this computer.
 
 ## Uninstalling

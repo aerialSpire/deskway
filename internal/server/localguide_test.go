@@ -2,8 +2,11 @@ package server
 
 import (
 	"bytes"
+	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/xml"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -44,7 +47,7 @@ func TestLocalGuideRoutes(t *testing.T) {
 			}
 			switch {
 			case tt.path == "/" && tt.status == 200:
-				for _, value := range []string{ca.Fingerprint(), `data-https-port="18499"`, `data-certificate-name="Deskway 客廳 &amp; Office"`, "Trust the Deskway certificate", "shown on the computer running the Deskway server", "data:text/css"} {
+				for _, value := range []string{ca.Fingerprint(), `href="https://` + ca.Hostname() + `.local:18499"`, `data-certificate-name="Deskway 客廳 &amp; Office"`, "Trust the Deskway certificate", "shown on the computer running the Deskway server", "data:text/css"} {
 					if !strings.Contains(w.Body.String(), value) {
 						t.Fatalf("missing %q from guide", value)
 					}
@@ -95,6 +98,36 @@ func TestMeReportsLocalMode(t *testing.T) {
 		if _, present := me["local_guide_url"]; present {
 			t.Fatalf("local_guide_url should be omitted: %v", me)
 		}
+	}
+}
+
+func TestLocalPasswordOriginComesFromTheTLSListener(t *testing.T) {
+	ca := testLocalCA(t)
+	s := &Server{local: ca}
+	for _, test := range []struct {
+		name, host, sni, ip, want string
+		port                      int
+	}{
+		{"default port", "localhost", "localhost", "127.0.0.1", "https://" + ca.dnsName, 443},
+		{"custom port", "localhost:8443", "localhost", "::1", "https://" + ca.dnsName + ":8443", 8443},
+		{"LAN name", ca.dnsName, ca.dnsName, "192.168.0.1", "", 8443},
+		{"LAN IPv4", "192.168.0.1:8443", "", "192.168.0.1", "https://" + ca.dnsName + ":8443", 8443},
+		{"LAN IPv6", "[fd00::1]:8443", "", "fd00::1", "https://" + ca.dnsName + ":8443", 8443},
+		{"different IP", "192.168.0.2", "", "192.168.0.1", "", 8443},
+		{"non-loopback listener", "localhost", "localhost", "192.168.0.1", "", 8443},
+		{"mismatched SNI", "192.168.0.1", ca.dnsName, "192.168.0.1", "", 8443},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "https://localhost:4443/api/login/salt", nil)
+			r.Host = test.host
+			r.TLS = &tls.ConnectionState{ServerName: test.sni}
+			r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, &net.TCPAddr{
+				IP: net.ParseIP(test.ip), Port: test.port,
+			}))
+			if got := s.localPasswordOrigin(r); got != test.want {
+				t.Fatalf("password origin = %q, want %q", got, test.want)
+			}
+		})
 	}
 }
 

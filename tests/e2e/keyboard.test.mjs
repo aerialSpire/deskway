@@ -24,7 +24,7 @@ export const area = {
     await fresh('macos');
     await press('MetaLeft', true); await press('KeyC', true); await press('KeyC', false); await press('MetaLeft', false);
     h.check('to a Mac, the Win/Cmd key with C goes as Cmd+C', await recorded() === JSON.stringify(['MetaLeft+', 'KeyC+', 'KeyC-', 'MetaLeft-']), await recorded());
-    h.check('outside full screen, the first Win or Cmd key says why such keys may not reach the computer', await a.eval(`!!document.querySelector('.keys-hint') && document.querySelector('.keys-hint').textContent.includes(${q('tb.full')})`));
+    h.check('outside full screen, the first Win or Cmd key says why such keys may not reach the computer', await a.eval(`!!document.querySelector('.keys-hint') && document.querySelector('.keys-hint').textContent.includes(${q('session.systemKeys', { key: process.platform === 'darwin' ? '⌘' : 'Win' })})`));
     await a.eval(`document.querySelector('.keys-hint .x-btn').click()`);
     await press('MetaLeft', true); await press('MetaLeft', false);
     h.check('…once per session', await a.eval(`!document.querySelector('.keys-hint')`));

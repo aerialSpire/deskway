@@ -187,27 +187,34 @@ impl Service {
     fn sign_in(&mut self, server: String, user: String, password: String) {
         self.busy = true;
         self.error.clear();
-        let (proxy, kept, dev) = (self.proxy.clone(), self.kept.clone(), self.dev);
+        let (proxy, dev) = (self.proxy.clone(), self.dev);
         std::thread::spawn(move || {
             let done = (|| -> Result<(), String> {
-                let mut cfg = crate::enroll_with(&server, &user, &password, "", kept.as_ref()).map_err(|e| e.to_string())?;
-                let allow = super::confirm_remote(&proxy, &cfg);
+                let draft = crate::prepare_enrollment(&server, &user, &password, "").map_err(|e| e.to_string())?;
+                let allow = super::confirm_remote(&proxy, &draft.config);
                 let mine = crate::config::dir().map_err(|e| e.to_string())?;
                 if dev {
+                    let mut cfg = draft.commit(&mine).map_err(|e| format!("{e:#}"))?;
                     cfg.remote_access = allow;
                     return Config::settle(cfg).map(drop).map_err(|e| format!("{e:#}"));
                 }
-                cfg.save().map_err(|e| e.to_string())?;
+                let handoff = mine.join(install::ENROLLMENT_HANDOFF);
+                let encoded = serde_json::to_vec(&draft).map_err(|e| e.to_string())?;
+                crate::config::write_private(&handoff, &encoded).map_err(|e| e.to_string())?;
                 let from = install::quote_arg(&mine.to_string_lossy());
                 let access = if allow { "on" } else { "off" };
-                let ok = install::elevate(&format!("sign-in --from {from} --remote-access {access}")).map(|code| code == 0).unwrap_or(false);
-                // A computer given back has no new token: there is nothing to withdraw.
-                if !ok && !cfg.token.is_empty() {
-                    let _ = crate::withdraw(&cfg);
+                let result = mine.join(format!("sign-in-{}.txt", wire::crypto::hex(&wire::crypto::random::<16>())));
+                let target = install::quote_arg(&result.to_string_lossy());
+                let ok = install::elevate(&format!("sign-in --from {from} --remote-access {access} --result {target}")).map(|code| code == 0).unwrap_or(false);
+                let reason = std::fs::read_to_string(&result).ok();
+                let _ = std::fs::remove_file(&result);
+                let _ = std::fs::remove_file(&handoff);
+                if ok {
+                    let _ = std::fs::remove_file(mine.join(crate::config::ENROLLMENT_STAGE));
+                    Ok(())
+                } else {
+                    Err(reason.unwrap_or_else(|| t("err.not_done")))
                 }
-                // The service holds it now, or nobody does: no copy is left in the person's folder.
-                let _ = Config::forget_in(&mine);
-                if ok { Ok(()) } else { Err(t("err.not_done")) }
             })();
             let _ = proxy.send_event(UiEvent::Backend(BackendEvent::SignedIn(done)));
         });
@@ -310,7 +317,7 @@ impl Backend for Service {
     fn page(&mut self, m: PageMessage) -> bool {
         match m {
             PageMessage::StartService if !self.starting => self.start_service(),
-            PageMessage::Login { server, user, password } if !self.busy && !self.local.state.as_ref().is_some_and(|s| s.enabled) => self.sign_in(server, user, password),
+            PageMessage::Login { server, user, password } if !self.busy && self.local.state.as_ref().is_none_or(|s| !s.enabled || s.address.as_deref() == Some(&server)) => self.sign_in(server, user, password),
             PageMessage::Leave if !self.busy && !self.local.state.as_ref().is_some_and(|s| s.enabled) => {
                 self.busy = true;
                 self.error.clear();

@@ -33,6 +33,7 @@ type mcpRegistration struct {
 
 type mcpGrant struct {
 	User, Browser, Client, Resource string
+	Epoch                           uint64
 	Endorsed                        int64
 	Families                        []mcpFamily
 }
@@ -43,7 +44,8 @@ type mcpPendingGrant struct {
 	mcpGrant
 	Approver string
 	Device   proto.BrowserKey
-	Proof    proto.Proof
+	Approval proto.AIApproval
+	Changes  grantChanges
 }
 
 type mcpCode struct {
@@ -149,25 +151,24 @@ func (s *Store) mcpUseRegistration(id string, now time.Time) error {
 	return nil
 }
 
-func (s *Store) mcpApproverLocked(user, browser string) *proto.BrowserKey {
-	u, b := s.Users[user], s.Browsers[browser]
-	if u == nil || b == nil || b.Owner != user || !b.Approved || b.Role != "" ||
-		b.Key == nil || b.Key.Alg != -7 || b.Key.Role != "" {
-		return nil
-	}
-	return b.Key
-}
-
 func (s *Store) mcpCanApprove(user, browser string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.mcpApproverLocked(user, browser) != nil
+	return s.liveControllerLocked(user, browser)
 }
 
-func (s *Store) mcpExisting(user, client, resource string) (mcpPrepared, error) {
+func (s *Store) mcpExisting(user, client, resource string) (mcpPrepared, []string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.mcpExistingLocked(user, client, resource)
+	var retired []string
+	for id, g := range s.mcpPending {
+		if g.User == user && !s.mcpPendingCurrentLocked(g) {
+			delete(s.mcpPending, id)
+			retired = append(retired, id)
+		}
+	}
+	prepared, err := s.mcpExistingLocked(user, client, resource)
+	return prepared, retired, err
 }
 
 func (s *Store) mcpExistingLocked(user, client, resource string) (mcpPrepared, error) {
@@ -181,7 +182,7 @@ func (s *Store) mcpExistingLocked(user, client, resource string) (mcpPrepared, e
 		}
 	}
 	for id, g := range s.mcpPending {
-		if g.User == user {
+		if g.User == user && s.mcpPendingCurrentLocked(g) {
 			count++
 			if g.Client == client && g.Resource == resource {
 				if len(g.Families) == 0 {
@@ -220,7 +221,7 @@ func (s *Store) mcpPreparedLogin(browser string) *proto.BrowserKey {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, g := range s.mcpPending {
-		if g.Browser == browser && len(g.Families) == 0 && s.mcpApproverLocked(g.User, g.Approver) != nil {
+		if g.Browser == browser && len(g.Families) == 0 && s.mcpPendingCurrentLocked(g) {
 			key := g.Device
 			return &key
 		}
@@ -228,13 +229,19 @@ func (s *Store) mcpPreparedLogin(browser string) *proto.BrowserKey {
 	return nil
 }
 
-func (s *Store) mcpEndorse(user, browser, resource string, a *mcpAuthorization, d mcpPrepared, p *proto.Proof, now time.Time) error {
+func (s *Store) mcpEpochLocked(g *mcpGrant) bool {
+	u := s.Users[g.User]
+	return u != nil && u.Epoch == g.Epoch
+}
+
+func (s *Store) mcpPendingCurrentLocked(g *mcpPendingGrant) bool {
+	return s.mcpEpochLocked(&g.mcpGrant) && s.liveControllerLocked(g.User, g.Approver)
+}
+
+func (s *Store) mcpAuthorizeKeys(user, browser, resource string, a *mcpAuthorization, d mcpPrepared, approval proto.AIApproval, changes grantChanges) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k := s.mcpApproverLocked(user, browser)
-	if k == nil || d.Device.Role != proto.RoleAI || !p.Valid() || p.By != k.Cred || p.AD != "" || p.CD != "" ||
-		p.TS < now.Unix()-aiSigSkew || p.TS > now.Unix()+aiSigSkew ||
-		!k.Verify(d.Device.AIEndorsement(p.TS), p.Sig) {
+	if !s.liveControllerLocked(user, browser) || s.Users[user].Epoch != a.Epoch || d.Device.Role != proto.RoleAI {
 		return errMCPEndorse
 	}
 	current, err := s.mcpExistingLocked(user, a.Client, resource)
@@ -242,7 +249,13 @@ func (s *Store) mcpEndorse(user, browser, resource string, a *mcpAuthorization, 
 		return err
 	}
 	if d.Existing {
-		if current.Profile != d.Profile || current.Device != d.Device || p.TS <= current.Endorsed {
+		if current.Profile != d.Profile || current.Device != d.Device {
+			return errMCPEndorse
+		}
+		if existing := s.mcpPending[d.Profile]; existing != nil && existing.Approval.ID == approval.ID {
+			return errMCPEndorse
+		}
+		if existing := s.Browsers[d.ID]; existing != nil && existing.Approval != nil && existing.Approval.ID == approval.ID {
 			return errMCPEndorse
 		}
 		return nil
@@ -250,12 +263,21 @@ func (s *Store) mcpEndorse(user, browser, resource string, a *mcpAuthorization, 
 	if current.Profile != "" || s.Browsers[d.ID] != nil {
 		return errMCPEndorse
 	}
+	_, idErr := proto.DecodeKey(approval.ID, 16)
+	_, macErr := proto.DecodeKey(approval.MAC, 32)
+	if idErr != nil || macErr != nil || approval.Epoch != a.Epoch || approval.AI != d.Device.Cred ||
+		approval.Key != d.Device.Key || d.Device.Alg != -7 {
+		return errMCPEndorse
+	}
+	if err := s.validateGrantChangesLocked(user, approval, changes, proto.UpdateGrant); err != nil {
+		return err
+	}
 	if s.mcpPending == nil {
 		s.mcpPending = make(map[string]*mcpPendingGrant)
 	}
 	s.mcpPending[d.Profile] = &mcpPendingGrant{
-		mcpGrant: mcpGrant{User: user, Browser: d.ID, Client: a.Client, Resource: resource},
-		Approver: browser, Device: d.Device, Proof: *p,
+		mcpGrant: mcpGrant{User: user, Browser: d.ID, Client: a.Client, Resource: resource, Epoch: a.Epoch},
+		Approver: browser, Device: d.Device, Approval: approval, Changes: changes,
 	}
 	return nil
 }
@@ -266,9 +288,12 @@ func (s *Store) mcpIssueCode(profile, user, browser string, a *mcpAuthorization,
 	g := s.MCPGrants[profile]
 	pending := s.mcpPending[profile]
 	if pending != nil {
+		if !s.mcpPendingCurrentLocked(pending) {
+			return "", time.Time{}, errMCPEndorse
+		}
 		g = &pending.mcpGrant
 	}
-	if g == nil || g.User != user || s.mcpApproverLocked(user, browser) == nil ||
+	if g == nil || g.User != user || g.Epoch != a.Epoch || !s.mcpEpochLocked(g) || !s.liveControllerLocked(user, browser) ||
 		!now.Before(a.Expires) || ts <= g.Endorsed {
 		return "", time.Time{}, errMCPEndorse
 	}
@@ -333,7 +358,7 @@ func (s *Store) mcpAccess(token, resource string, now time.Time) string {
 	defer s.mu.Unlock()
 	profile := mcpTokenProfile(token)
 	g := s.MCPGrants[profile]
-	if g != nil && g.Resource == resource {
+	if g != nil && g.Resource == resource && s.mcpEpochLocked(g) {
 		hash := hashToken(token)
 		for _, f := range g.Families {
 			if now.Unix() < f.AccessUntil && f.Access == hash {
@@ -362,10 +387,10 @@ func (s *Store) mcpExchange(x mcpExchange, now time.Time) (mcpTokenResponse, str
 	profile := mcpTokenProfile(x.Token)
 	g := s.MCPGrants[profile]
 	pending := s.mcpPending[profile]
-	if pending != nil && s.mcpApproverLocked(pending.User, pending.Approver) != nil {
+	if pending != nil && s.mcpPendingCurrentLocked(pending) {
 		g = &pending.mcpGrant
 	}
-	if g == nil || g.Client != x.Client || g.Resource != x.Resource {
+	if g == nil || g.Client != x.Client || g.Resource != x.Resource || !s.mcpEpochLocked(g) {
 		return mcpTokenResponse{}, "", errMCPInvalidGrant
 	}
 	hash := hashToken(x.Token)
@@ -397,6 +422,12 @@ func (s *Store) mcpExchange(x mcpExchange, now time.Time) (mcpTokenResponse, str
 }
 
 func (s *Store) mcpMintLocked(profile string, g *mcpGrant, pending *mcpPendingGrant, index int, rotate bool, now time.Time) (mcpTokenResponse, string, error) {
+	if pending != nil {
+		if s.Browsers[g.Browser] != nil || s.validateGrantChangesLocked(g.User, pending.Approval, pending.Changes, proto.UpdateGrant) != nil {
+			delete(s.mcpPending, profile)
+			return mcpTokenResponse{}, "", errMCPInvalidGrant
+		}
+	}
 	old := g.Families[index]
 	f := old
 	access := profile + "." + randomHex(32)
@@ -415,32 +446,24 @@ func (s *Store) mcpMintLocked(profile string, g *mcpGrant, pending *mcpPendingGr
 		f.Refresh = hashToken(response.Refresh)
 	}
 	g.Families[index] = f
-	var previous []proto.LogEntry
-	if pending != nil {
+	err := s.saveKeyChangesLocked(func() {
+		if pending == nil {
+			return
+		}
 		if s.MCPGrants == nil {
 			s.MCPGrants = make(map[string]*mcpGrant)
 		}
 		s.MCPGrants[profile] = g
 		key := pending.Device
 		s.Browsers[g.Browser] = &BrowserRecord{Owner: g.User, Label: key.Name, Role: proto.RoleAI, Key: &key,
-			Approved: true, Created: now.Unix(), LastSeen: now.Unix()}
-		previous = s.Users[g.User].DeviceLog
-		s.Users[g.User].DeviceLog = slices.Clone(previous)
-		s.appendLogLocked(g.User, key.AddEntry(pending.Proof))
-	}
-	if err := s.saveLocked(); err != nil {
+			Approved: true, Created: now.Unix(), LastSeen: now.Unix(), Approval: &pending.Approval}
+		s.queueGrantChangesLocked(pending.Changes)
+		delete(s.mcpPending, profile)
+	})
+	if err != nil {
 		delete(old.Spent, old.Refresh)
 		g.Families[index] = old
-		if pending != nil {
-			delete(s.MCPGrants, profile)
-			delete(s.Browsers, g.Browser)
-			s.Users[g.User].DeviceLog = previous
-			delete(s.mcpPending, profile)
-		}
 		return mcpTokenResponse{}, "", err
-	}
-	if pending != nil {
-		delete(s.mcpPending, profile)
 	}
 	if !rotate {
 		return response, g.User, nil

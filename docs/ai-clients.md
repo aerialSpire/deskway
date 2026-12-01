@@ -17,7 +17,9 @@ Codex supports both choices.
 
 ## Safeguards
 
-A local AI client signs in with its own device key. You approve it from a trusted browser
+A password change withdraws local and remote AI clients. After signing in with the new password, approve the clients again. Each computer checks the client grant and its local **Allow AI control** switch.
+
+A local AI client signs in with its own device key. You approve it from a signed-in browser
 after comparing a six-digit code. The server accepts new local AI sign-ins only within 10 minutes
 after you click **Copy install prompt**. Remote applications use the browser approval described below.
 
@@ -69,8 +71,7 @@ system and the commands described below.
    The HTTPS address ending in `/mcp` is the address to keep for future connections.
 2. Enter that address in your AI app and start the connection there. The app opens a Deskway
    approval page in your browser for this sign-in only.
-3. On the computer where you started the connection, use a trusted browser where you're signed
-   in to Deskway. Check the application name and callback address before clicking **Approve**.
+3. On the computer where you started the connection, use a browser signed in to Deskway. Check the application name and callback address before clicking **Approve**.
    If the page opens in a signed-out browser, use **Copy page link** to open it in a trusted
    browser on the same computer. Use **Cancel** to refuse access.
 
@@ -312,7 +313,7 @@ returns empty text and the current end offset.
 | Symptom | Check |
 |---|---|
 | Local login is refused right away | Click **Copy install prompt** again in **Add an AI client**. New local sign-ins are accepted for ten minutes after copying. |
-| `timed out waiting for OAuth callback` | Check **Remote connection**. If approval succeeded and the code expired, start again from the app and approve on that computer in a trusted browser. |
+| `timed out waiting for OAuth callback` | Check **Remote connection**. If approval succeeded and the code expired, start again from the app and approve on that computer in a signed-in browser. |
 | `invalid_client` naming the client metadata document | The app identifies itself with a client metadata document (CIMD). Deskway couldn't fetch it, or it lists no callback Deskway accepts: `https`, `http://127.0.0.1` or `http://[::1]`. Callbacks on `localhost` are left out. If the app offers dynamic client registration (DCR), use that instead. |
 | `invalid_request` with a repeated `resource` | Check `error_description`. The authorization request must send `resource` once, with the exact MCP address ending in `/mcp`. Remove a duplicate resource setting if the app added it automatically. |
 | The SHA-256 doesn't match | Don't run the file. Download it again from the server; if it still differs, tell the server's administrator |

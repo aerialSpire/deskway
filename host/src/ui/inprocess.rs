@@ -3,6 +3,8 @@
 //! login item.
 
 use std::sync::{Arc, Mutex};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
@@ -20,10 +22,9 @@ use crate::wake::Wake;
 
 pub enum BackendEvent {
     /// Signing in finished: the new config, or why it failed.
-    Enrolled(Result<Config, String>, bool),
+    Enrolled(Result<Config, String>),
     /// Signed out.
     Left(Result<Option<String>, String>, bool),
-    RootChanged(Option<String>),
     /// Ask macOS for a permission (Screen Recording: true), once the panel says it is asked.
     Permission(bool),
     /// Quit gracefully once a launcher is waiting to reopen this bundle.
@@ -35,7 +36,26 @@ pub enum BackendEvent {
 struct RunningHost {
     local_terminals: LocalSlot,
     control: Wake<Control>,
-    thread: std::thread::JoinHandle<()>,
+    thread: std::thread::JoinHandle<Result<()>>,
+    workspace: Arc<crate::workspace::Local>,
+    cleanup: Option<Receiver<Result<()>>>,
+}
+
+impl RunningHost {
+    fn clear_account(&mut self) -> Result<()> {
+        if self.cleanup.is_none() {
+            let (reply, done) = mpsc::channel();
+            self.control.send(Control::ClearAccount(signal::AccountCleanupReply(Arc::new(reply))))
+                .map_err(|_| anyhow::anyhow!(t("err.account_cleanup")))?;
+            self.cleanup = Some(done);
+        }
+        let result = self.cleanup.as_ref().unwrap().recv_timeout(Duration::from_secs(8));
+        // After a timeout the worker may still be draining. A retry waits for that worker.
+        if !matches!(&result, Err(RecvTimeoutError::Timeout)) {
+            self.cleanup = None;
+        }
+        result.with_context(|| t("err.account_cleanup"))?
+    }
 }
 
 pub struct InProcess {
@@ -111,7 +131,7 @@ impl InProcess {
         let signal = self.signal.clone();
         let mut running = signal.lock().unwrap();
         // A local stop can clear the sign-in after enrollment posted its event.
-        if Config::load().is_err() {
+        if running.is_some() || Config::load().is_err() {
             return;
         }
         let (events, platform_events) = std::sync::mpsc::channel();
@@ -143,6 +163,7 @@ impl InProcess {
         let proxy = self.proxy.clone();
         let local_terminals = LocalSlot::default();
         let for_status = local_terminals.clone();
+        let workspace = Arc::new(crate::workspace::Local::default());
         let params = crate::signal::Params {
             // Locking when a session ends is a Windows setting: an old config's value is ignored.
             cfg: Config { auto_lock: false, ..cfg },
@@ -170,14 +191,14 @@ impl InProcess {
             local_terminals: local_terminals.clone(),
             settings: settings.clone(),
             // This app is the person signed in.
-            workspace: Some(std::sync::Arc::new(crate::workspace::Local::default())),
+            workspace: Some(workspace.clone()),
             // A Mac's own workspace asks the person there for administrator rights.
             admin: None,
         };
         let thread = std::thread::Builder::new().name("signal".into()).spawn(move || {
-            signal::run(params, requests);
+            signal::run(params, requests)
         }).expect("spawn signal thread");
-        *running = Some(RunningHost { local_terminals, control, thread });
+        *running = Some(RunningHost { local_terminals, control, thread, workspace, cleanup: None });
         self.settings = Some(settings);
     }
 
@@ -186,12 +207,25 @@ impl InProcess {
         self.error.clear();
         self.root_problem = None;
         let proxy = self.proxy.clone();
+        let signal = self.signal.clone();
         std::thread::spawn(move || {
-            let res = crate::enroll_with(&server, &user, &password, "", Config::kept().as_ref()).and_then(|mut cfg| {
+            let res = (|| -> Result<Config> {
+                let dir = crate::config::dir()?;
+                let draft = crate::prepare_enrollment(&server, &user, &password, "")?;
+                let old = Config::load_from(&dir).ok().filter(|cfg| !draft.config.same_account(cfg));
+                let mut cfg = draft.commit(&dir)?;
                 cfg.remote_access = super::confirm_remote(&proxy, &cfg);
-                Config::settle(cfg)
-            }).map_err(|e| format!("{e:#}"));
-            let _ = proxy.send_event(UiEvent::Backend(BackendEvent::Enrolled(res, false)));
+                if let Some(host) = signal.lock().unwrap().take() {
+                    let _ = host.control.send(if old.is_some() { Control::ClearAccountAndQuit } else { Control::Quit });
+                    host.thread.join().map_err(|_| anyhow::anyhow!(t("err.account_cleanup")))??;
+                }
+                let cfg = Config::settle_in(&dir, cfg)?;
+                if let Some(previous) = old {
+                    let _ = crate::withdraw(&previous);
+                }
+                Ok(cfg)
+            })().map_err(|e| format!("{e:#}"));
+            let _ = proxy.send_event(UiEvent::Backend(BackendEvent::Enrolled(res)));
         });
     }
 
@@ -227,19 +261,13 @@ impl Backend for InProcess {
 
     fn start(&mut self) -> bool {
         self.start_host();
-        let (state, enrolled) = (self.proxy.clone(), self.proxy.clone());
+        let state = self.proxy.clone();
         let (left, signal) = (self.proxy.clone(), self.signal.clone());
         self.local_handle = crate::config::dir().and_then(|dir| Handle::start(
             dir,
             move |s| { let _ = state.send_event(UiEvent::Backend(BackendEvent::Local(s))); },
             platform::ui::set_login,
             || platform::ui::login_status().registered(),
-            move |cfg| {
-                let address = cfg.server.clone();
-                let _ = enrolled.send_event(UiEvent::Backend(BackendEvent::Enrolled(Ok(cfg), true)));
-                let error = trust_hub(&address).err().map(|e| format!("{e:#}"));
-                let _ = enrolled.send_event(UiEvent::Backend(BackendEvent::RootChanged(error)));
-            },
             move |dir| {
                 let running = signal.lock().unwrap().take();
                 stop_host(running);
@@ -310,7 +338,7 @@ impl Backend for InProcess {
 
     fn page(&mut self, m: PageMessage) -> bool {
         let result = match m {
-            PageMessage::Login { server, user, password } if !self.busy && !self.local.state.as_ref().is_some_and(|s| s.enabled) => {
+            PageMessage::Login { server, user, password } if !self.busy && self.local.state.as_ref().is_none_or(|s| !s.enabled || s.address.as_deref() == Some(&server)) => {
                 self.enroll(server, user, password);
                 return true;
             }
@@ -351,8 +379,8 @@ impl Backend for InProcess {
 
     fn event(&mut self, e: BackendEvent) -> bool {
         match e {
-            BackendEvent::Enrolled(res, trust_pending) => {
-                self.busy = trust_pending;
+            BackendEvent::Enrolled(res) => {
+                self.busy = false;
                 match res {
                     Ok(cfg) => {
                         if let Some(handle) = &self.local_handle {
@@ -362,13 +390,11 @@ impl Backend for InProcess {
                         self.error.clear();
                         self.start_host();
                     }
-                    Err(e) => self.error = e,
+                    Err(e) => {
+                        self.error = e;
+                        self.start_host();
+                    }
                 }
-                true
-            }
-            BackendEvent::RootChanged(error) => {
-                self.busy = false;
-                self.root_problem = error;
                 true
             }
             BackendEvent::Left(result, local_cleanup) => {
@@ -445,7 +471,15 @@ impl Backend for InProcess {
 fn sign_out(dir: &std::path::Path, signal: &Mutex<Option<RunningHost>>) -> Result<Option<String>> {
     let host = {
         let mut running = signal.lock().unwrap();
-        Config::sign_out()?;
+        if let Some(host) = running.as_mut() {
+            host.clear_account()?;
+        }
+        if let Err(error) = Config::sign_out() {
+            if let Some(host) = running.as_ref() {
+                host.workspace.reopen_account();
+            }
+            return Err(error);
+        }
         running.take()
     };
     stop_host(host);

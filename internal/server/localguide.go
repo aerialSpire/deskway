@@ -84,8 +84,8 @@ func (ca *LocalCA) GuideHandler(web fs.FS, httpsPort uint16) (http.Handler, erro
 		Design, Language, Script template.URL
 		Catalogs                 map[string]map[string]string
 		Title, Fingerprint, Name string
-		Port                     uint16
-	}{design, language, script, catalogs, catalogs["en"]["guide.title"], ca.Fingerprint(), ca.root.Subject.CommonName, httpsPort}
+		HubURL                   string
+	}{design, language, script, catalogs, catalogs["en"]["guide.title"], ca.Fingerprint(), ca.root.Subject.CommonName, ca.passwordOrigin(int(httpsPort))}
 	// The template has no request data, so render it once. Only its bootstrap script may run.
 	var html bytes.Buffer
 	if err := page.Execute(&html, model); err != nil {

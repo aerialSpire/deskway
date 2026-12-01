@@ -11,7 +11,7 @@ import { PaneMsg } from '../../web/static/js/proto.js';
 
 const command = promisify(execFile);
 const user = 'workspace-trial';
-const password = 'workspace trial password';
+const password = 'workspace trial password 42';
 const buttons = '.computer-actions button';
 const viewButton = '[data-session-view]';
 const title = 'document.querySelector(".dialog h2")?.textContent';
@@ -186,13 +186,12 @@ export const area = {
     };
     const exec = (exe, args, env) => command(exe, args, { env, windowsHide: true, timeout: 30000, encoding: 'utf8' });
     const server = start(serverExe, ['-listen', '127.0.0.1:' + address.port, '-data', state]);
-    let host, agent, panel, localChannel, relayHost, relayPanel;
+    let host, agent, localChannel, relayHost, panel;
     try {
       await waitFor(async () => server.log.includes('listening on') && (await fetch(h.opts.url).catch(() => null))?.ok, 'server');
       const page = await h.newPage();
       await page.eval('navigator.serviceWorker.register("/sw.js").then(() => true)');
       await page.until('!!navigator.serviceWorker.controller', 'an initial controlled page');
-      await page.addAuthenticator();
       await page.eval('localStorage.setItem("deskway.autofull", "0")');
       await redeemSetup(page, await issueAdminLink(serverExe, state, h.opts.url), { user, password });
 
@@ -207,15 +206,8 @@ export const area = {
       const device = `d.devices().find(x => x.id === ${lit(id)})`;
       host = start(hostExe, ['net', '--dev'], env);
       agent = start(hostExe, ['agent', '--dev'], env);
-      await page.until(`${title} === ${q('approve.computerTitle')}`, 'host approval');
-      const approval = await waitFor(() => {
-        if (!panel || panel.error) { panel?.close(); panel = h.panelPipe(home); }
-        return panel.statuses.find((status) => status.waiting && status.approval_code)?.approval_code;
-      }, 'local approval code');
-      h.check('approval names the isolated foreground host', await page.eval(
-        `document.querySelector('.dialog').textContent.replace(/\\D/g, '').includes(${lit(approval.replace(/\D/g, ''))})`));
-      await click(page, '.dialog button', t('common.approve'));
       await page.until(`(${device})?.online`, 'the host online');
+      panel = h.panelPipe(home);
 
       const relayComputer = 'Windows relay destination';
       const relayHome = join(dir, 'relay-host');
@@ -229,14 +221,6 @@ export const area = {
         { ...relayEnv, DESKWAY_PASSWORD: password });
       await exec(hostExe, ['remote-access', 'on'], relayEnv);
       relayHost = start(hostExe, ['net', '--dev'], relayEnv);
-      await page.until(`${title} === ${q('approve.computerTitle')}`, 'relay host approval');
-      try {
-        await waitFor(() => {
-          if (!relayPanel || relayPanel.error) { relayPanel?.close(); relayPanel = h.panelPipe(relayHome); }
-          return relayPanel.statuses.find((status) => status.waiting && status.approval_code)?.approval_code;
-        }, 'relay approval code');
-        await click(page, '.dialog button', t('common.approve'));
-      } finally { relayPanel?.close(); }
       await page.until(`d.devices().some(device => device.online && device.name === ${lit(relayComputer)})`, 'relay host online');
 
       await click(page, '.card-open', computer);
@@ -666,8 +650,8 @@ export const area = {
     } catch (error) {
       throw new Error([error.message, error.cause?.message, host?.log, agent?.log, relayHost?.log, server.log].filter(Boolean).join('\n'));
     } finally {
-      localChannel?.close();
       panel?.close();
+      localChannel?.close();
       await agent?.stop();
       await host?.stop();
       await relayHost?.stop();

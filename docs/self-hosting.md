@@ -8,13 +8,13 @@ Run the server on a computer on your home or office network. Local mode uses dir
 connections on that network, with no domain, public server, STUN or TURN.
 
 On Windows and macOS, open Deskway Host and choose **Run local service**. Select
-**Complete setup** and set the admin password in your browser. The Host joins its own
-server automatically, and **View** opens the account in your default browser. Accept the
+**Complete setup** and set the admin password in your browser. In Deskway Host, select
+**Enter hub password** to sign this computer in. **Open** opens the hub in your default browser. Accept the
 system's certificate prompt when asked. Starting also turns on automatic startup and
 sleep prevention. **Stop** and turning off the Settings switch open the same confirmation.
 The checkbox is off by default, so the account, computers and local address are available
 the next time you start the service. Choose **Also delete the local service data** and
-**Stop and delete** to erase the accounts, computers and approved devices and sign this
+**Stop and delete** to erase the accounts, computers and sign-ins and sign this
 Host out of its hub. Starting again requires setup.
 The Host moves the data folder aside before applying these changes. If the move fails, the
 data and settings stay intact. The Host retries any leftover file cleanup at startup.
@@ -45,23 +45,20 @@ Compare the CA fingerprint shown by the guide with the one in the startup log on
 computer itself. Verify that the downloaded root certificate has the same SHA-256 fingerprint
 before installing it. For the DER certificate, you can use
 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256`. Follow the guide
-to install the certificate, then choose **Continue** to open Deskway over HTTPS. Keep
+to install the certificate, then choose **Continue**. If you opened the guide by LAN IP,
+the browser continues to that IP on the HTTPS port, even when mDNS is unavailable. The
+browser verifies the HTTPS address using the hub's CA. The LAN IP, `.local` name and HTTPS
+`localhost` all use the same hub identity for sign-in. Keep
 `local-ca/` beside the state file when backing up the server so devices keep trusting it.
 
-Run `deskway-server admin-link -data FILE -url https://sean-asus.local:18499` with your hub's
-normalized hostname to set up the admin. Once an admin exists, add `-login` to issue a one-time
-link that signs in the browser without changing the password. Open it within two minutes.
-
-The Host uses `admin-link -enroll` to join the hub. This command issues a single-use
-computer enrollment token for the existing admin. The token is valid for ten minutes
-and approves the computer as part of enrollment. Keep admin links private.
+In the hub panel, use **Complete setup** to create the administrator, then choose **Enter hub password** to enroll the computer. **Open** opens the ordinary browser sign-in page.
 
 To join from the Deskway Host panel, choose the local server under **Found on this network**.
 The panel fills **Server address** with the full address and selects a single result automatically.
 To enter the address yourself, use `https://sean-asus.local:18499#ca=<64 hex digits>` with the
-fingerprint from the hub's startup log. Paste it into **Server address**, pass it to
-`deskway-host enroll --server`, or run `deskway login '<address>' --user me`. Confirm the usual
-six-digit approval in a signed-in browser.
+fingerprint from the hub’s startup log. Paste the address into **Server address** or pass it to
+`deskway-host enroll --server`, then enter the account password at the computer. To sign in an
+AI client, run `deskway login '<address>' --user me` and compare its six-digit code in a signed-in browser.
 
 Host and CLI verify and keep the pinned root for their own connections. When the Host runs
 the local service itself on Windows or macOS, it can also add that service’s root to the browser
@@ -274,13 +271,12 @@ sudo -u deskway /usr/local/bin/deskway-server admin-link -data /var/lib/deskway/
 Pass the public HTTPS origin in `-url`, including any non-default port. Use the same `-data`
 path as the service. The link works once and expires after one hour. When there is no admin,
 the page asks you to choose the admin’s sign-in name (for example, `me`) and password. When
-there is an admin, it resets that account’s password. In either case, the browser you used is
-approved and signed in.
+there is an admin, it resets that account’s password. In either case, the browser signs in.
 
 To give someone an account, open the menu under your name, choose **Members**, then **Create
 user**. Copy the message with the invitation link and account name and send it privately. The
-member has seven days to choose a password and sign in through the link. Password sign-in on
-a new browser requires approval from an approved device. See [Accounts](accounts.md).
+member has seven days to choose a password and sign in through the link. Use the account
+password to sign in on a new browser. See [Accounts](accounts.md).
 
 ## 8. Add your first computer
 
@@ -291,11 +287,11 @@ Install Deskway Host on the computer you want to control and sign it in to
 - macOS: [Install Deskway Host on macOS](install-host-macos.md)
 - Linux: [Install Deskway Host on Linux](install-host-linux.md)
 
-An account can have at most 10 computers, including those still waiting for approval.
+An account can have at most 10 computers.
 
 ## 9. Verify from another network
 
-On a phone, turn off Wi-Fi and open `https://desk.example.net` over mobile data. Sign in and approve the phone from your first browser when asked. Open the computer and test its desktop, terminal or files. The session toolbar shows **Direct** or **Relay**. A working session marked **Relay** confirms that it uses TURN. To test relay reachability separately, open **Relays** as the admin and choose **Check**.
+On a phone, turn off Wi-Fi and open `https://desk.example.net` over mobile data. Sign in with your account password. Open the computer and test its desktop, terminal or files. The session toolbar shows **Direct** or **Relay**. A working session marked **Relay** confirms that it uses TURN. To test relay reachability separately, open **Relays** as the admin and choose **Check**.
 
 ## Relay nodes
 
@@ -472,7 +468,7 @@ and substituting the copied address.
 node scripts/check-mcp.mjs https://desk.example.net/mcp
 ```
 
-Open the authorization URL it prints in a trusted browser and approve **Deskway MCP check**.
+Open the authorization URL it prints in a signed-in browser and approve **Deskway MCP check**.
 The check reports discovery, authorization, initialization, the tools and the computers
 visible to the application. Add `--refresh` to check rotation and refusal of the old refresh
 token. Reusing the old token invalidates that sign-in. When finished, remove **Deskway MCP check**
@@ -501,7 +497,7 @@ Running Deskway directly on port 443 is recommended. If another web server alrea
 Deskway can run behind it, with the following limitations:
 
 - The proxy must pass WebSocket upgrades and set `X-Forwarded-Proto: https`.
-- Deskway sees every request as coming from the proxy. Approval prompts show the proxy's address
+- Deskway sees every request as coming from the proxy. AI client approval prompts show the proxy's address
   instead of the device's, and the limit on failed password attempts applies to everyone
   together, so repeated wrong passwords from one person can lock others out for a while.
 - MCP limits based on caller addresses use the proxy's socket address because Deskway does
@@ -523,6 +519,10 @@ server bind port 443.
 
 ## Upgrading
 
+### Fresh-state cutover
+
+This release uses a new state format and signaling protocol. Stop the server, keep a backup, and start with a fresh state directory. Issue new account links, update each Host and sign in locally on each computer. Clear the old site data, including the service worker and cache, then open the new build online before entering the new password.
+
 Read the release notes and [back up the server's data](#backup-and-restore) first. If the
 currently installed binary has `upgrade-check`, run it to check protocol readiness. It reads
 the last saved state while the service is running.
@@ -531,7 +531,7 @@ the last saved state while the service is running.
 sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskway/state.json
 ```
 
-Exit status 0 means all approved computers report the current protocol or newer. Exit status 1
+Exit status 0 means all enrolled computers report the current protocol or newer. Exit status 1
 flags `previous`, `older` and `unknown` computers. Bring computers with an unknown version
 online, update computers flagged by the check, and run it again before moving to the next
 protocol version. Computers marked `pending` do not affect readiness. Exit status 2 means the
@@ -539,11 +539,10 @@ check failed.
 
 ### Automated upgrade
 
-For systemd installations, automated upgrades are available starting with the first released
-binary that includes `upgrade`. If you are on an earlier release or a source build,
-[upgrade by hand](#upgrade-by-hand) once to move to a supported release.
-
-Rerun the installer to verify and replace the executable, enable the service, and restart it.
+Rerun the installer for a systemd installation. It verifies the download and runs the new
+binary against the configured state file before replacing the installed binary and restarting.
+If the check reports incompatible state, follow the [fresh-state cutover](#fresh-state-cutover).
+For units whose state path the installer cannot resolve, [upgrade by hand](#upgrade-by-hand).
 Add `--version TAG` to pick a release.
 
 ```sh
@@ -551,25 +550,19 @@ installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/do
   printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
 ```
 
-You can also replace the executable and restart the service separately.
-
-```sh
-sudo /usr/local/bin/deskway-server upgrade && sudo systemctl restart deskway
-```
-
-Use `deskway-server upgrade -to TAG` to select a release.
-
 ### Upgrade by hand
 
 Use step 2 to get the new release or step 3 to continue building from source. Stop the
-service, install the binary as in step 4, then start the service again.
+service and run the candidate binary’s `upgrade-check -state-only -data FILE` with the configured
+state path. After a successful check, install the binary as in step 4 and start the service.
+For incompatible state, follow the [fresh-state cutover](#fresh-state-cutover).
 
 ### After upgrading
 
 Update Deskway Host on each computer. On Windows, run the new
 `DeskwayHost-Setup-windows-x64.exe` and choose **Update**. On macOS, quit Deskway Host and
 replace `Deskway.app` in Applications. For Linux, follow [Updating](install-host-linux.md#updating).
-See the [compatibility window](protocol.md#versions-and-capabilities).
+See [Protocol versions](protocol.md#versions-and-capabilities).
 
 The released server fetches the new release's AI client programs at startup. Update any
 manually supplied programs you want to keep serving. AI clients check for updates within an
@@ -577,7 +570,9 @@ hour. Browsers pick up the new web client and show “A new version of Deskway i
 
 ## Backup and restore
 
-Everything the service keeps is in `/var/lib/deskway`: `state.json` (accounts, devices, approvals),
+Restoring puts all server data back to the time of the backup. Computers that used a later password change require local sign-in.
+
+Everything the service keeps is in `/var/lib/deskway`: `state.json` (accounts, browser logins, computers and AI client approvals),
 `state.json.links` (account links), `certs/`, `clients/` and, with remote MCP, `mcp/`
 (approved applications' AI profiles and device keys). For a consistent copy, stop the service and issue links only after it is running again.
 
@@ -592,6 +587,8 @@ the service again.
 
 ## Troubleshooting
 
+If the account link file is unreadable, stop the server, move `state.json.links` aside and restart. Issue fresh links. To recover after an unauthorized reset, regain control of the server, redeem a fresh reset link and sign in at each computer with the new password.
+
 Read the log with `sudo journalctl -u deskway -n 100 --no-pager`.
 
 | Symptom | Check |
@@ -601,6 +598,6 @@ Read the log with `sudo journalctl -u deskway -n 100 --no-pager`.
 | The admin link expired or was used | Issue a new link as described in step 7 |
 | Sessions work on the same network but not from mobile data | `-public-ip` is the server's public address; TCP/UDP 3478 and UDP 49160–49359 are open in both firewalls |
 | Can sign in but cannot connect on a network that only allows TCP 443 | Enable `-public-ip` and terminate TLS in Deskway on port 443. Check that the log shows `TURN over TLS at` with the public hostname and that the browser and host trust its certificate |
-| A computer stays "Waiting for approval on a signed-in device" | Approve it from an approved browser, on **My devices** |
+| The computer shows “Sign in again on this computer” | Enter the account password in its Host panel or enroll again from the headless terminal |
 | **Add an AI client → Local install** says the server has no programs | Check the reason on the page and the server log. For manually supplied programs, check the exact names in step 5 |
 | The browser shows "This computer needs an update" | Update Deskway Host on that computer to the server's version |

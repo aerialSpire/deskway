@@ -9,6 +9,7 @@ const SHELL_DEPENDENCIES = {
   '/': '/js/own-window-head.js',
   '/setup': '/js/own-window-head.js',
   '/js/dialogs.js': '/vendor/qrcode.mjs',
+  '/js/host-key.js': '/proto/password-unicode.js',
   '/js/main.js': '/js/own-launch.js',
   '/js/views/login.js': '/js/own-launch.js',
   '/js/views/takeover.js': '/js/own-launch.js',
