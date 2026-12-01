@@ -469,7 +469,7 @@ func (s *Store) SignedInOwner(browser string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rec := s.Browsers[browser]
-	if rec == nil || !rec.Approved || s.Users[rec.Owner] == nil {
+	if rec == nil || !rec.Approved || rec.SessionHash != "" || s.Users[rec.Owner] == nil {
 		return ""
 	}
 	return rec.Owner

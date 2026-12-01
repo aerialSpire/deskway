@@ -66,6 +66,7 @@ type Server struct {
 type conn struct {
 	ws       *websocket.Conn
 	out      chan []byte
+	last     chan []byte // optional final notification before disconnect
 	cancel   context.CancelFunc
 	deviceID string // hosts
 	user     string // browsers
@@ -110,6 +111,18 @@ func (c *conn) send(m any) {
 	default:
 		// Queue full: the peer is stuck. Dropping it makes it reconnect cleanly.
 		c.cancel()
+	}
+}
+
+func (c *conn) finish(m proto.Msg) {
+	data, err := json.Marshal(m)
+	if err != nil || c.last == nil {
+		c.cancel()
+		return
+	}
+	select {
+	case c.last <- data:
+	default:
 	}
 }
 
@@ -310,9 +323,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 // else as a failed save.
 func storeError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errBadName), errors.Is(err, errBadSecret), errors.Is(err, errApprovalProof):
+	case errors.Is(err, errBadName), errors.Is(err, errBadSecret), errors.Is(err, errApprovalProof), errors.Is(err, errKeyUpdate):
 		http.Error(w, err.Error(), http.StatusBadRequest)
-	case errors.Is(err, errNameTaken), errors.Is(err, errStale):
+	case errors.Is(err, errNameTaken), errors.Is(err, errStale), errors.Is(err, errKeyConflict):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, errNoUser), errors.Is(err, errNoRelay), errors.Is(err, errNoBrowser):
 		http.Error(w, err.Error(), http.StatusNotFound)

@@ -41,6 +41,9 @@ type accountLink struct {
 	Kind    string `json:"kind,omitempty"`
 	Issuer  string `json:"issued_by,omitempty"`
 	Expires int64  `json:"expires"`
+	Account string `json:"account,omitempty"`
+	Salt    string `json:"salt,omitempty"`
+	Epoch   uint64 `json:"epoch,omitempty"`
 }
 
 // linksFile is held for an operation, never for the lifetime of the server. Server operations
@@ -127,13 +130,14 @@ func (f *linksFile) find(hash string) (string, accountLink, bool) {
 	return "", accountLink{}, false
 }
 
-func (f *linksFile) issue(id, kind, issuer string, ttl time.Duration) (string, error) {
+func (f *linksFile) issue(id, kind, issuer string, ttl time.Duration, binding accountLink) (string, error) {
 	var codeBytes [32]byte
 	if _, err := rand.Read(codeBytes[:]); err != nil {
 		return "", err
 	}
 	code := base64.RawURLEncoding.EncodeToString(codeBytes[:])
-	f.records[id] = accountLink{Hash: hashToken(code), Kind: kind, Issuer: issuer, Expires: time.Now().Add(ttl).Unix()}
+	binding.Hash, binding.Kind, binding.Issuer, binding.Expires = hashToken(code), kind, issuer, time.Now().Add(ttl).Unix()
+	f.records[id] = binding
 	path := "/setup#c=" + code
 	if kind == linkEnroll {
 		path = "/api/computers/enroll#c=" + code
@@ -206,7 +210,19 @@ func issueAdminLink(path string, ifNeeded bool, kind string) (string, error) {
 	if err := f.load(); err != nil {
 		return "", err
 	}
-	return f.issue(record, kind, localIssuer, ttl)
+	binding := accountLink{}
+	if kind == "" {
+		admin, err := stateAdmin(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		if admin == nil {
+			binding.Account, binding.Salt = randomHex(16), newSalt()
+		} else {
+			binding.Account, binding.Salt, binding.Epoch = admin.ID, admin.Salt, admin.Epoch
+		}
+	}
+	return f.issue(record, kind, localIssuer, ttl, binding)
 }
 
 // enrollAdmin consumes the credential before saving. If saving fails, the old
@@ -240,8 +256,11 @@ func (s *Store) enrollAdmin(code, id string, rec *DeviceRecord, most int) (strin
 }
 
 type adminLinkAccount struct {
+	ID    string `json:"-"`
 	Admin bool   `json:"admin"`
 	Hash  string `json:"hash"`
+	Salt  string `json:"salt"`
+	Epoch uint64 `json:"epoch"`
 }
 
 func stateAdmin(path string) (*adminLinkAccount, error) {
@@ -260,8 +279,9 @@ func stateAdmin(path string) (*adminLinkAccount, error) {
 	if err := json.Unmarshal(raw, &state); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	for _, user := range state.Users {
+	for id, user := range state.Users {
 		if user != nil && user.Admin {
+			user.ID = id
 			return user, nil
 		}
 	}
@@ -283,11 +303,12 @@ func (s *Store) createMember(name, display, issuer string) (id, link string, err
 	}
 	defer f.Close()
 	id = randomHex(16)
-	link, err = f.issue(id, linkSetup, issuer, memberLinkTTL)
+	salt := newSalt()
+	link, err = f.issue(id, linkSetup, issuer, memberLinkTTL, accountLink{Account: id, Salt: salt})
 	if err != nil {
 		return "", "", err
 	}
-	s.Users[id] = &User{Name: name, Display: display, Created: time.Now().Unix()}
+	s.Users[id] = &User{Name: name, Display: display, Created: time.Now().Unix(), Salt: salt}
 	if err := s.saveLocked(); err != nil {
 		delete(s.Users, id)
 		delete(f.records, id)
@@ -312,7 +333,7 @@ func (s *Store) issueMemberLink(id, issuer string) (name, link string, err error
 	if u.Hash == "" {
 		kind = linkSetup
 	}
-	link, err = f.issue(id, kind, issuer, memberLinkTTL)
+	link, err = f.issue(id, kind, issuer, memberLinkTTL, accountLink{Account: id, Salt: u.Salt, Epoch: u.Epoch})
 	return u.Name, link, err
 }
 

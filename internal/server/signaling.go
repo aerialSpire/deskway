@@ -93,6 +93,35 @@ func (s *Server) hostOf(device string) *conn {
 	return s.hosts[device]
 }
 
+// A host fetches a fresh synchronization snapshot when this notification arrives.
+func (s *Server) pushKeyState(account string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, host := range s.hosts {
+		if owner, _ := s.store.DeviceOwner(id); owner == account {
+			host.send(proto.Msg{Type: "key-state"})
+		}
+	}
+}
+
+func (s *Server) passwordChanged(account string, ended loginRevocation) {
+	s.pushKeyState(account)
+	s.mu.Lock()
+	for c := range s.clients {
+		if !ended.logins[c.browser] {
+			continue
+		}
+		if c.ai {
+			c.cancel()
+		} else {
+			c.finish(proto.Msg{Type: "password-changed"})
+		}
+	}
+	s.mu.Unlock()
+	s.retireMCPProfiles(ended.profiles)
+	s.broadcastDevices()
+}
+
 func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	// websocket.Accept enforces same-origin, which stops other sites from
 	// opening this socket with the user's cookie.
@@ -190,7 +219,7 @@ func (s *Server) newConn(parent context.Context, ws *websocket.Conn) (*conn, con
 	// r.Context() ends when the handler returns; only its cancellation is relevant here.
 	stop := context.AfterFunc(parent, cancel)
 	ws.SetReadLimit(maxMessage)
-	return &conn{ws: ws, out: make(chan []byte, 256), cancel: func() { stop(); cancel() }}, ctx
+	return &conn{ws: ws, out: make(chan []byte, 256), last: make(chan []byte, 1), cancel: func() { stop(); cancel() }}, ctx
 }
 
 // pump runs writer and pinger until the connection fails, dispatching reads to handle.
@@ -205,6 +234,12 @@ func (s *Server) pump(ctx context.Context, c *conn, handle func(*conn, proto.Msg
 			select {
 			case <-ctx.Done():
 				c.ws.CloseNow()
+				return
+			case b := <-c.last:
+				wctx, cancel := context.WithTimeout(ctx, pingTimeout)
+				_ = c.ws.Write(wctx, websocket.MessageText, b)
+				cancel()
+				c.cancel()
 				return
 			case b := <-c.out:
 				wctx, cancel := context.WithTimeout(ctx, pingTimeout)

@@ -24,6 +24,8 @@ type User struct {
 	// Name is what the account signs in with; unique, and the account's own to change.
 	Name    string `json:"name"`
 	Hash    string `json:"hash"`
+	Salt    string `json:"salt"`
+	Epoch   uint64 `json:"epoch"`
 	Display string `json:"display"`
 	Created int64  `json:"created"`
 	// Admin: the server's first account, which makes, resets and removes the others.
@@ -34,13 +36,20 @@ type User struct {
 
 // DeviceRecord is one enrolled computer. Only a hash of its token is stored.
 type DeviceRecord struct {
-	Owner     string `json:"owner"`
-	Name      string `json:"name"`
-	OS        string `json:"os"`
-	TokenHash string `json:"token_hash"`
-	LastSeen  int64  `json:"last_seen,omitempty"`
-	Pending   bool   `json:"pending,omitempty"` // enrolled, not yet let in by an approved browser
-	EnrollIP  string `json:"enroll_ip,omitempty"`
+	Owner           string            `json:"owner"`
+	Name            string            `json:"name"`
+	OS              string            `json:"os"`
+	TokenHash       string            `json:"token_hash"`
+	LastSeen        int64             `json:"last_seen,omitempty"`
+	KeyStatus       string            `json:"key_status,omitempty"`
+	KeyEpoch        uint64            `json:"key_epoch,omitempty"`
+	EnrollmentEpoch uint64            `json:"enrollment_epoch,omitempty"`
+	AppliedUpdate   string            `json:"applied_update,omitempty"`
+	KeyUpdates      []proto.KeyUpdate `json:"key_updates,omitempty"`
+	Granted         map[string]bool   `json:"granted,omitempty"`
+	SwitchCounter   uint64            `json:"switch_counter,omitempty"`
+	Pending         bool              `json:"pending,omitempty"` // enrolled, not yet let in by an approved browser
+	EnrollIP        string            `json:"enroll_ip,omitempty"`
 	// ShowsCode: it said at enrollment that it shows its six digits while waiting
 	// (proto.ComputerCode); an older one does not, and its approval shows none.
 	ShowsCode bool `json:"shows_code,omitempty"`
@@ -59,14 +68,17 @@ type DeviceRecord struct {
 // BrowserRecord is one browser an account signs in from. Its key is the hash of the
 // long-lived cookie that only that browser holds.
 type BrowserRecord struct {
-	Owner    string `json:"owner"`
-	Label    string `json:"label"`
-	IP       string `json:"ip"`
-	Code     string `json:"code,omitempty"`
-	Approved bool   `json:"approved,omitempty"`
-	Pickup   bool   `json:"pickup,omitempty"` // approved, may collect one session without a new password check
-	Created  int64  `json:"created"`
-	LastSeen int64  `json:"last_seen,omitempty"`
+	Owner          string            `json:"owner"`
+	Label          string            `json:"label"`
+	IP             string            `json:"ip"`
+	Code           string            `json:"code,omitempty"`
+	Approved       bool              `json:"approved,omitempty"`
+	Pickup         bool              `json:"pickup,omitempty"` // approved, may collect one session without a new password check
+	Created        int64             `json:"created"`
+	LastSeen       int64             `json:"last_seen,omitempty"`
+	SessionHash    string            `json:"session_hash,omitempty"`
+	SessionExpires int64             `json:"session_expires,omitempty"`
+	Approval       *proto.AIApproval `json:"approval,omitempty"`
 	// Key is the key this browser signs with, once it has told the server.
 	Key *proto.BrowserKey `json:"device,omitempty"`
 	// Reapproval asks for an endorsement without ending this browser's session.
@@ -195,7 +207,12 @@ func writeFileWithRename(path string, b []byte, rename func(string, string) erro
 		return err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, writeErr := f.Write(b)
+	if err := errors.Join(writeErr, f.Sync(), f.Close()); err != nil {
 		return err
 	}
 	return rename(tmp, path)

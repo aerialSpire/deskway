@@ -159,9 +159,6 @@ func TestResetKeepsDevicesAndApprovesOnlyTheRedeemingBrowser(t *testing.T) {
 
 func TestAdminLinksWithOpenStore(t *testing.T) {
 	f := emptyFixture(t, nil, httptest.NewServer)
-	if err := os.WriteFile(f.data, []byte("unreadable as account state"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	code := func() string {
 		t.Helper()
 		path, err := IssueAdminLink(f.data)

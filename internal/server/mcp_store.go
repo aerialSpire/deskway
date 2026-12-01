@@ -33,6 +33,7 @@ type mcpRegistration struct {
 
 type mcpGrant struct {
 	User, Browser, Client, Resource string
+	Epoch                           uint64
 	Endorsed                        int64
 	Families                        []mcpFamily
 }
@@ -220,7 +221,8 @@ func (s *Store) mcpPreparedLogin(browser string) *proto.BrowserKey {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, g := range s.mcpPending {
-		if g.Browser == browser && len(g.Families) == 0 && s.mcpApproverLocked(g.User, g.Approver) != nil {
+		if g.Browser == browser && len(g.Families) == 0 && s.mcpEpochLocked(&g.mcpGrant) &&
+			s.mcpApproverLocked(g.User, g.Approver) != nil {
 			key := g.Device
 			return &key
 		}
@@ -228,11 +230,16 @@ func (s *Store) mcpPreparedLogin(browser string) *proto.BrowserKey {
 	return nil
 }
 
+func (s *Store) mcpEpochLocked(g *mcpGrant) bool {
+	u := s.Users[g.User]
+	return u != nil && u.Epoch == g.Epoch
+}
+
 func (s *Store) mcpEndorse(user, browser, resource string, a *mcpAuthorization, d mcpPrepared, p *proto.Proof, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	k := s.mcpApproverLocked(user, browser)
-	if k == nil || d.Device.Role != proto.RoleAI || !p.Valid() || p.By != k.Cred || p.AD != "" || p.CD != "" ||
+	if k == nil || s.Users[user].Epoch != a.Epoch || d.Device.Role != proto.RoleAI || !p.Valid() || p.By != k.Cred || p.AD != "" || p.CD != "" ||
 		p.TS < now.Unix()-aiSigSkew || p.TS > now.Unix()+aiSigSkew ||
 		!k.Verify(d.Device.AIEndorsement(p.TS), p.Sig) {
 		return errMCPEndorse
@@ -254,7 +261,7 @@ func (s *Store) mcpEndorse(user, browser, resource string, a *mcpAuthorization, 
 		s.mcpPending = make(map[string]*mcpPendingGrant)
 	}
 	s.mcpPending[d.Profile] = &mcpPendingGrant{
-		mcpGrant: mcpGrant{User: user, Browser: d.ID, Client: a.Client, Resource: resource},
+		mcpGrant: mcpGrant{User: user, Browser: d.ID, Client: a.Client, Resource: resource, Epoch: a.Epoch},
 		Approver: browser, Device: d.Device, Proof: *p,
 	}
 	return nil
@@ -268,7 +275,7 @@ func (s *Store) mcpIssueCode(profile, user, browser string, a *mcpAuthorization,
 	if pending != nil {
 		g = &pending.mcpGrant
 	}
-	if g == nil || g.User != user || s.mcpApproverLocked(user, browser) == nil ||
+	if g == nil || g.User != user || g.Epoch != a.Epoch || !s.mcpEpochLocked(g) || s.mcpApproverLocked(user, browser) == nil ||
 		!now.Before(a.Expires) || ts <= g.Endorsed {
 		return "", time.Time{}, errMCPEndorse
 	}
@@ -333,7 +340,7 @@ func (s *Store) mcpAccess(token, resource string, now time.Time) string {
 	defer s.mu.Unlock()
 	profile := mcpTokenProfile(token)
 	g := s.MCPGrants[profile]
-	if g != nil && g.Resource == resource {
+	if g != nil && g.Resource == resource && s.mcpEpochLocked(g) {
 		hash := hashToken(token)
 		for _, f := range g.Families {
 			if now.Unix() < f.AccessUntil && f.Access == hash {
@@ -365,7 +372,7 @@ func (s *Store) mcpExchange(x mcpExchange, now time.Time) (mcpTokenResponse, str
 	if pending != nil && s.mcpApproverLocked(pending.User, pending.Approver) != nil {
 		g = &pending.mcpGrant
 	}
-	if g == nil || g.Client != x.Client || g.Resource != x.Resource {
+	if g == nil || g.Client != x.Client || g.Resource != x.Resource || !s.mcpEpochLocked(g) {
 		return mcpTokenResponse{}, "", errMCPInvalidGrant
 	}
 	hash := hashToken(x.Token)

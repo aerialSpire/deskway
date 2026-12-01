@@ -66,6 +66,13 @@ func (s *Server) sessionOf(r *http.Request) (user, browser string) {
 		return "", ""
 	}
 	parts := strings.Split(c.Value, ".")
+	if len(parts) == 2 && canonicalHex(parts[0], 16) && canonicalHex(parts[1], 32) {
+		owner := s.store.loginOwner(parts[0], parts[1], time.Now().Unix())
+		if owner != "" {
+			return owner, parts[0]
+		}
+		return "", ""
+	}
 	if len(parts) != 3 {
 		return "", ""
 	}
