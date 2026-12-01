@@ -3,9 +3,93 @@ import { test } from 'node:test';
 
 globalThis.document = { getElementById: () => null, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
-const { currentSession, endCurrentSession, setCurrentSession, state } = await import('../../web/static/js/state.js');
+globalThis.window = { scrollTo() {} };
+const { backTo, currentSession, endCurrentSession, navigate, registerPage, render, restorePage,
+  setCurrentSession, setView, state } = await import('../../web/static/js/state.js');
 
 const ours = { device: true, name: 'This browser', connecting: false };
+
+test('page history replaces the initial entry, pushes navigation and restores pages on traversal', () => {
+  const entries = [null];
+  let index = 0;
+  const go = (offset) => {
+    index += offset;
+    restorePage({ state: entries[index] });
+  };
+  globalThis.history = {
+    get state() { return entries[index]; },
+    replaceState(entry) { entries[index] = entry; },
+    pushState(entry) { entries.splice(++index, entries.length, entry); },
+    back: () => go(-1),
+  };
+  const draws = [];
+  for (const view of ['list', 'detail', 'devices', 'preferences', 'aiclient']) {
+    registerPage(view, () => draws.push([view, state.deviceId]));
+  }
+  const shown = () => draws.at(-1);
+  const page = (view, id = null) => ({ deskway: 'page', view, id });
+
+  for (const view of ['setup', 'waiting', 'unreachable', 'login']) setView(view);
+  assert.deepEqual(entries, [null]);
+  setView('list');
+  assert.deepEqual(entries, [page('list')]);
+  navigate('detail', 'one');
+  assert.deepEqual(history.state, { ...page('detail', 'one'), back: true });
+  navigate('detail', 'one');
+  render();
+  assert.equal(entries.length, 2);
+  navigate('aiclient');
+  navigate('detail', 'two');
+  assert.deepEqual(shown(), ['detail', 'two']);
+  backTo('list');
+  assert.deepEqual(shown(), ['aiclient', null]);
+  go(-1);
+  assert.deepEqual(shown(), ['detail', 'one']);
+  go(1);
+  assert.deepEqual(shown(), ['aiclient', null]);
+  assert.equal(entries.length, 4);
+
+  go(-2);
+  navigate('preferences');
+  assert.deepEqual(entries, [page('list'), { ...page('preferences'), back: true }]);
+  setView('login');
+  go(-1);
+  assert.equal(state.view, 'login');
+  assert.equal(entries.length, 2);
+});
+
+test('the title back fallback and session transitions add no page entries', () => {
+  const writes = [];
+  globalThis.history = {
+    state: null,
+    replaceState(entry) { this.state = entry; writes.push(entry); },
+    pushState() { assert.fail('a page was pushed'); },
+    back() { assert.fail('went back to an entry outside the app'); },
+  };
+  registerPage('detail', () => {});
+  registerPage('list', () => {});
+  setView('launch', 'own');
+  setView('session', 'own');
+  assert.deepEqual(writes, [{ deskway: 'page', view: 'detail', id: 'own' }]);
+  const session = { id: 'remote' };
+  setCurrentSession(session);
+  const detail = history.state;
+  restorePage({ state: detail });
+  assert.equal(state.view, 'session');
+  endCurrentSession(session);
+  history.state = { deskway: 'session', id: 'remote' };
+  setView('detail', 'own');
+  assert.equal(writes.length, 1);
+  history.state = detail;
+  backTo('list');
+  assert.equal(state.view, 'list');
+  assert.deepEqual(writes.at(-1), { deskway: 'page', view: 'list', id: null });
+
+  setView('login');
+  history.state = { deskway: 'session', id: 'before-reload' };
+  setView('list');
+  assert.deepEqual(history.state, { deskway: 'page', view: 'list', id: null });
+});
 
 test('ending a session preserves the computer status reported by the server', () => {
   const d = { id: 'computer', controller: ours };

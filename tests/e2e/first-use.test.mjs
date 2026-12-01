@@ -87,8 +87,6 @@ async function openComputer(h, p, computer, id, offers, host) {
 }
 
 async function turnOnAI(h, p, id, computer) {
-  await p.eval(`document.querySelector('.name-btn').click()`);
-  await click(p, '.menu:not([hidden]) .menu-item', t('devices.title'));
   const ai = `document.querySelector('[data-ai=${lit(id)}]')`;
   await p.until(`${ai}?.getAttribute('aria-checked') === 'false'`, 'the new computer’s AI switch to be off');
   await p.eval(`${ai}.click()`);
@@ -182,8 +180,9 @@ export const area = {
 
         await openComputer(h, p, computer, id, offers, host);
         await turnOnAI(h, p, id, computer);
-        await p.until(`!!document.querySelector('.title-back')`, 'Back to My computers');
+        await p.until(`!!document.querySelector('.title-back')`, 'the title back mark');
         await p.eval(`document.querySelector('.title-back').click()`);
+        await p.until(`d?.view() === 'list'`, 'back to the computer list');
       }
     } finally {
       for (const panel of panels) panel.close();

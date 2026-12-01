@@ -4,22 +4,17 @@
 //
 // One scroll, the page's: a call is one line (a card on a narrow screen), and opens in place
 // to everything recorded of it. On a wide screen the title, the filters and the columns' names
-// stay at the top of the window while the calls scroll under them, in one row once stuck.
+// stay below the page head while the calls scroll under them, in one row once stuck.
 //
 // Closed on entering the page: a card with only its title, asking the computer for nothing.
 // Pressing the title opens it and asks; pressing the title again closes it (state.auditOpen).
-//
-// Beside the title: whether AI may control the computer, with the way to add an AI client (or
-// to My devices to allow it). A computer too old for AI control says so instead.
 //
 // Public surface: auditSection(d), onAudit(m).
 import { h, svg, ICONS, emptyState } from '../dom.js';
 import { t } from '../i18n.js';
 import { socket } from '../net.js';
 import { Signal } from '../proto.js';
-import { state, device, render, setView } from '../state.js';
-import { aiSupported } from './common.js';
-import { openAiClient } from './ai-client.js';
+import { state, device, render } from '../state.js';
 import { PER_PAGE, RANGES, auditQuery } from './audit-query.js';
 
 // The first page is asked for again this often while it is shown: new calls appear.
@@ -148,18 +143,14 @@ function pager(d, k) {
       h('button', { class: 'btn compact', type: 'button', disabled: at + 1 >= pages, onclick: () => go(at + 1) }, t('audit.next'))));
 }
 
-// Whether the head is stuck at the top of the window: a mark just above it leaves the window.
-const stuck = new IntersectionObserver((seen) => {
-  for (const e of seen) e.target.nextElementSibling?.classList.toggle('stuck', !e.isIntersecting && e.boundingClientRect.top < 0);
-});
-
-// Whether AI may control the computer, and what to do next.
-function aiState(d) {
-  const st = d.ai && d.ai.state;
-  const link = (key, run) => h('button', { class: 'btn text compact', type: 'button', onclick: run }, t(key));
-  if (st === 'on') return h('div', { class: 'audit-ai' }, h('span', { class: 'ok' }, t('audit.allowed')), link('audit.addClient', openAiClient));
-  return h('div', { class: 'audit-ai' }, h('span', {}, t(st === 'stopped' ? 'audit.stopped' : 'audit.notAllowed')), link('audit.turnOn', () => setView('devices')));
-}
+// The mark is offset by the page head's height, so it leaves the window as the log head sticks.
+let mark;
+const updateStuck = () => {
+  if (mark?.isConnected) mark.nextElementSibling.classList.toggle('stuck', mark.getBoundingClientRect().top < 0);
+};
+const stuck = new IntersectionObserver(updateStuck);
+// A jump can take the mark from below the viewport to above it without intersecting.
+window.addEventListener('scroll', updateStuck, { passive: true });
 
 // The title, pressed to open or close the record. Closing from far down the record leaves the
 // closed card where the window shows it.
@@ -168,23 +159,24 @@ function toggle() {
   return h('h2', {}, h('button', { class: 'audit-toggle', type: 'button', 'aria-expanded': String(open), onclick: () => {
     state.auditOpen = !open;
     render();
-    if (open && document.querySelector('.audit')?.getBoundingClientRect().top < 0) toTop();
+    if (open && document.querySelector('.audit')?.getBoundingClientRect().top < document.querySelector('.page-head').offsetHeight) toTop();
   } }, t('audit.title'), svg(ICONS.chevron)));
 }
 
 export function auditSection(d) {
-  if (!aiSupported(d)) return h('section', { class: 'audit', 'data-audit': d.id }, h('p', { class: 'audit-note' }, t('devices.aiOld')));
-  if (!state.auditOpen) return h('section', { class: 'audit closed', 'data-audit': d.id }, h('div', { class: 'audit-title' }, toggle(), aiState(d)));
+  if (mark) stuck.unobserve(mark);
+  mark = null;
+  if (!keeps(d)) return null;
+  if (!state.auditOpen) return h('section', { class: 'audit closed', 'data-audit': d.id }, toggle());
   const k = of(d.id);
-  if (d.online && keeps(d)) ask(d);
+  if (d.online) ask(d);
   const listed = k.page && k.page.calls.length;
   const columns = listed ? h('div', { class: 'audit-line columns', 'aria-hidden': 'true' }, ...['when', 'client', 'tool', 'args', 'result', 'took'].map((x) => h('span', { class: `col-${x}` }, t(`audit.${x}`)))) : null;
   const body = !k.page ? h('p', { class: 'audit-note' }, t(d.online ? 'audit.loading' : 'audit.offline'))
     : !listed ? emptyState(t('audit.none'))
     : [h('div', { class: 'audit-list' }, ...k.page.calls.map((c) => call(k, c))), pager(d, k)];
-  const mark = h('div', { class: 'audit-mark', 'aria-hidden': 'true' });
+  mark = h('div', { class: 'audit-mark', 'aria-hidden': 'true' });
   stuck.observe(mark);
   return h('section', { class: 'audit', 'data-audit': d.id }, mark,
-    h('div', { class: 'audit-head' }, h('div', { class: 'audit-bar' }, h('div', { class: 'audit-title' }, toggle(), aiState(d)), keeps(d) ? filters(d, k) : null), columns),
-    keeps(d) ? body : null);
+    h('div', { class: 'audit-head' }, h('div', { class: 'audit-bar' }, toggle(), filters(d, k)), columns), body);
 }

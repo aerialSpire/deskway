@@ -357,8 +357,8 @@ DeskwayNet (Windows) / the app (macOS) / deskway-host (Linux)
 
 ### The AI switch
 
-AI control is set per computer. It is off by default and is turned on in **My devices** on that
-computer's entry. The switch is one signed entry, `{host, ai, admin, ts, by, sig}` over
+AI control is set per computer. It is off by default and is turned on under **AI control** on
+the computer's page. The switch is one signed entry, `{host, ai, admin, ts, by, sig}` over
 `deskway-ai-v1`, which carries both AI control and administrator rights. The server keeps the
 latest entry for each computer separately from the device log (`POST /api/computers/{id}/ai`,
 sent as `devlog.ai`). The computer accepts only entries that are signed by a trusted browser and
@@ -935,7 +935,7 @@ js/dom.js            element helpers, icons, the spinner
 js/dialogs.js        dialogs, one at a time, and the form in a dialog
 js/i18n.js           language and catalogs; times, ages, sizes and file names as text
 js/net.js            api (a 401 signs out), signaling socket (reconnects itself), ICE servers
-js/state.js          application state, views (every change through setView), the current session
+js/state.js          application state, views and their browser history, the current session
 js/proto.js          message types and constants (checked against proto/messages.json)
 js/auth-messages.js  the strings that are signed, MACed or hashed; pure, checked against
                      proto/vectors.json
@@ -945,9 +945,9 @@ js/pwa.js            the offline shell's worker and the browser's install prompt
 js/windows.js        each computer in a window of its own, when the device chose so (?computer=
                      <id>; the windows find each other over a BroadcastChannel)
 js/views/            login, setup (one-time account links), list, detail,
-                     devices, menu, account (with installing), members (**Members**), relays
+                     devices, preferences, menu, account (with installing), members (**Members**), relays
                      (**Relays**), AI client setup (ai-client.js, with remote progress polling in ai-remote.js),
-                     computer, vitals (gauges and latency), approvals, pairing, takeover (opening a browser
+                     computer, vitals (gauges and latency), AI control, approvals, pairing, takeover (opening a browser
                      session and mapping end reasons to messages); common.js holds shared pieces
 js/session/          connection.js (the session's lifecycle: peer connection, negotiation,
                      state, deadlines, attaching again, the end), session.js (the session's

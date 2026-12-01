@@ -45,7 +45,7 @@ export async function showSetup(link, signedIn) {
   let formFocus = null;
   const redraw = () => {
     if (state.view !== 'setup') return;
-    redrawSinglePage('setup', title, redraw, drawBody, formFocus);
+    redrawSinglePage('setup', title, redraw, drawBody, { fallbackFocus: formFocus });
   };
   const back = () => h('a', { class: 'btn text', href: '/' }, t('wait.back'));
   const statusKey = (status) => {

@@ -31,6 +31,39 @@ const pages = {};
 // `draw()` draws the page `name` into the app root.
 export function registerPage(name, draw) { pages[name] = draw; }
 
+const pageEntry = (view, id) => ({ deskway: 'page', view, id });
+const isPageEntry = (entry) => entry?.deskway === 'page';
+
+function replacePage(view, id, back) {
+  const entry = pageEntry(view, id);
+  // The History API exposes only the current entry. Remember whether we pushed it from a page.
+  if (back) entry.back = true;
+  history.replaceState(entry, '');
+}
+
+export function navigate(view, id = null) {
+  if (view === state.view && id === state.deviceId) return;
+  if (pages[state.view] && isPageEntry(history.state)) {
+    history.pushState({ ...pageEntry(view, id), back: true }, '');
+  }
+  setView(view, id);
+  window.scrollTo(0, 0);
+}
+
+export function backTo(view, id = null) {
+  if (isPageEntry(history.state) && history.state.back) history.back();
+  else {
+    setView(view, id);
+    window.scrollTo(0, 0);
+  }
+}
+
+export function restorePage({ state: entry }) {
+  // takeover.js ends the live session and returns to its computer.
+  if (!isPageEntry(entry) || !pages[entry.view] || currentSession() || !pages[state.view]) return;
+  if (state.view !== entry.view || state.deviceId !== entry.id) setView(entry.view, entry.id);
+}
+
 export const device = () => state.devices.find((d) => d.id === state.deviceId);
 
 // The list and a computer's page show computers and thumbnails as the server sends them.
@@ -41,12 +74,24 @@ export function updateWatch() {
   socket.sendNow({ type: Signal.WATCH, on: followsServer() });
 }
 
+function prepareHistory(view, deviceId) {
+  const entry = history.state;
+  if (entry?.deskway === 'session' && state.view === 'session') return;
+  // takeover.js pushes the session entry above its computer, including in an own window.
+  const page = view === 'session' ? 'detail' : view;
+  const onPage = !!pages[state.view];
+  const ours = isPageEntry(entry);
+  if (ours && entry.view === page && entry.id === deviceId && (onPage || state.view === 'session')) return;
+  replacePage(page, deviceId, ours && onPage && entry.back);
+}
+
 // Every change of view goes through here; `deviceId` is the computer it is about, if any.
-export function setView(view, deviceId) {
+export function setView(view, deviceId = null) {
+  if (pages[view] || view === 'session') prepareHistory(view, deviceId);
   // Presses on the page being left are not this page's.
   down.clear();
   state.view = view;
-  state.deviceId = deviceId ?? state.deviceId;
+  state.deviceId = deviceId;
   state.auditOpen = false;
   updateWatch();
   render();

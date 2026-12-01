@@ -78,8 +78,8 @@ in your approved browser and approve the computer only if the codes match. Press
 the journal. To run in the foreground instead, stop the service and run `deskway-host` with
 no arguments as the host user. The approval code then appears in the terminal.
 
-To let an approved [AI client](ai-clients.md) use the computer, turn on **Allow AI control** for
-it in **My devices**.
+To let an approved [AI client](ai-clients.md) use the computer, turn on **Allow AI control** on
+the computer's page.
 
 ## Terminal and Files
 
@@ -163,7 +163,7 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host stop-ai
 ```
 
 The command ends an active AI session and keeps AI control stopped until an approved browser
-turns it on again in **My devices**. It also works while the service is down, using the
+turns it on again on the computer's page. It also works while the service is down, using the
 computer's saved AI setting. It reports whether AI control stopped or was already inactive.
 A failure to confirm the result gives a nonzero exit status.
 
@@ -189,7 +189,7 @@ ends the commands and programs AI clients started on this computer.
 
 ## Uninstalling
 
-Remove the Linux computer in **My devices**, then disable and remove the service.
+Open the Linux computer's page and choose **Remove from account** from its menu, then disable and remove the service.
 
 ```sh
 sudo systemctl disable --now deskway-host.service

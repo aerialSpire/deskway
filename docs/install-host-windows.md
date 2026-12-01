@@ -121,7 +121,7 @@ The window shows a notice when the shell exits or a device takes it over.
 | **Start with Windows** | On by default. When off, the host doesn't run after a restart and shows as offline |
 | **Keep this computer awake** | Requests that Windows prevent idle sleep while Deskway Host runs. The display may still turn off |
 | **Lock when disconnected** | Locks Windows when a remote desktop session ends |
-| **Sign out** | Stops this computer using the account. The account keeps it: signing in again with the same account brings it back as it was. Removing it on **My devices** takes it off the account |
+| **Sign out** | Stops this computer using the account. Signing in again with the same account brings it back as it was. Choose **Remove from account** from the computer's menu to take it off the account |
 
 On battery below 15%, Deskway releases the setting's keep-awake request. It requests keep-awake
 again on external power or at 15% or higher. Active sessions keep their own requests. On Modern
@@ -178,5 +178,5 @@ allow connections to the trial host.
 | **Can't reach the server** | The server address is right and opens in a browser on this computer |
 | Sign-in fails with a wrong password | Use the password chosen when setting up or recovering the account |
 | Stays at **Waiting for approval on a signed-in device** | Approve the computer from an already approved browser, on **My devices** |
-| The account can't add more computers | Each account can have up to 10 computers. Remove unused ones on **My devices** |
+| The account can't add more computers | Each account can have up to 10 computers. Remove an unused computer from its menu |
 | The browser shows "This computer needs an update" | Update Deskway Host to the server's version |

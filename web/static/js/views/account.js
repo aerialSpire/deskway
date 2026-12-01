@@ -4,12 +4,12 @@ import { $app, h, svg, ICONS } from '../dom.js';
 import { standalone } from '../env.js';
 import { t } from '../i18n.js';
 import { api } from '../net.js';
-import { state, setView, render } from '../state.js';
+import { state, navigate, render } from '../state.js';
 import { formDialog, gotIt, shownError } from '../dialogs.js';
 import { canPromptInstall, promptInstall } from '../pwa.js';
 import { showLogin } from './login.js';
 import { dropdown, menuSeparator } from './menu.js';
-import { topbar, heading, updateNote, settingRow } from './common.js';
+import { pageHead, updateNote, settingRow } from './common.js';
 
 // The name in the top bar opens the account's places: its page, its devices, and for the admin
 // Members and Relays.
@@ -20,10 +20,13 @@ export function accountMenu() {
     const install = installItem(item);
     return [
       h('div', { class: 'menu-head' }, state.me.display, h('span', {}, t('account.signsInAs', { name: state.me.user }))),
-      item(t('account.title'), () => setView('account')),
-      item(t('devices.title'), () => setView('devices')),
-      state.me.admin && item(t('members.title'), () => setView('members')),
-      state.me.admin && !state.me.local_mode && item(t('relays.title'), () => setView('relays')),
+      item(t('account.title'), () => navigate('account')),
+      item(t('devices.title'), () => navigate('devices')),
+      item(t('prefs.title'), () => navigate('preferences')),
+      state.me.admin && menuSeparator(),
+      state.me.admin && h('div', { class: 'menu-label' }, t('menu.admin')),
+      state.me.admin && item(t('members.title'), () => navigate('members')),
+      state.me.admin && !state.me.local_mode && item(t('relays.title'), () => navigate('relays')),
       install && menuSeparator(), install,
       menuSeparator(),
       item(t('menu.licenses'), () => window.open('/legal/THIRD-PARTY-NOTICES.txt', '_blank', 'noopener')),
@@ -53,9 +56,8 @@ function showHomeScreenSteps() {
 export function renderAccount() {
   const row = (label, value, change) => settingRow(label, value, h('button', { class: 'btn compact', onclick: change }, t('common.change')));
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'account' },
-    topbar(accountMenu()),
+    pageHead(accountMenu(), t('account.title'), { back: true }),
     updateNote(),
-    heading(t('account.title'), { back: true }),
     h('div', { class: 'setting-list' },
       row(t('account.display'), state.me.display, showChangeDisplay),
       row(t('account.name'), state.me.user, showChangeName),

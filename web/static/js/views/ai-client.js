@@ -1,10 +1,10 @@
 // The connection choice and the local sign-in window. ai-remote.js owns remote progress.
-import { $app, h, copyableCode, copyText, emptyState } from '../dom.js';
+import { $app, h, ICONS, copyableCode, copyText, emptyState } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { keyCode } from '../auth-messages.js';
-import { state, setView, render } from '../state.js';
-import { topbar, heading, updateNote, aiSupported, codeBox } from './common.js';
+import { state, navigate, render } from '../state.js';
+import { pageHead, updateNote, aiSupported, codeBox, deviceLink } from './common.js';
 import { accountMenu } from './account.js';
 import { deviceOf, answerDevice } from './approvals.js';
 import { openAiRemote } from './ai-remote.js';
@@ -17,20 +17,27 @@ const FILE_ERROR = new Map([
   ['storage', 'aiclient.fileError.storage'],
 ]);
 
-const page = { from: 'devices', mode: null, files: null, fileErrors: {}, until: 0, copied: false, copyFailed: false, open: false, manual: false, codes: {} };
+const page = { from: ['devices'], mode: null, files: null, fileErrors: {}, until: 0, copied: false, copyFailed: false, open: false, manual: false, codes: {} };
 let timer = 0;
 let remote;
 
-// Opened from My devices or a computer's page; the way back returns there.
-export function openAiClient() {
-  Object.assign(page, { from: state.view === 'detail' ? 'detail' : 'devices', mode: null, files: null, fileErrors: {}, until: 0, copied: false, copyFailed: false, open: false, manual: false });
+function startPage(from = ['devices']) {
+  Object.assign(page, { from, mode: null, files: null, fileErrors: {}, until: 0, copied: false, copyFailed: false, open: false, manual: false });
   remote?.close();
   remote = openAiRemote(state.me, () => {
     if (page.mode === null) choose(pendingRequest() ? 'local' : 'remote');
   });
-  setView('aiclient');
   load();
 }
+
+// Opened from My devices or a computer's page; the way back returns there.
+function openAiClient() {
+  startPage(state.view === 'detail' ? ['detail', state.deviceId] : undefined);
+  navigate('aiclient');
+}
+
+export const addAiClientRow = (sub, className) =>
+  deviceLink(ICONS.plus, t('devices.addAI'), t(sub), openAiClient, { link: true, className });
 
 async function load() {
   try {
@@ -129,11 +136,11 @@ function stepApprove(pending) {
   return h('p', { class: 'hint' }, t(page.copied ? 'aiclient.ended' : 'aiclient.idle'));
 }
 
-// Each computer: whether AI may control it, and the way to My devices to change that.
+// Each computer: whether AI may control it, and the way to its page to change that.
 function stepComputers() {
   if (!state.devices.length) return emptyState(t('aiclient.none'));
-  const turnOn = () => h('button', { class: 'btn text compact', type: 'button', onclick: () => setView('devices') }, t('aiclient.turnOn'));
   return h('div', { class: 'ai-computers' }, state.devices.map((d) => {
+    const turnOn = () => h('button', { class: 'btn text compact', type: 'button', onclick: () => navigate('detail', d.id) }, t('aiclient.turnOn'));
     const ai = d.ai && d.ai.state;
     const status = !aiSupported(d) ? h('span', { class: 'ai-state' }, t('aiclient.old'))
       : ai === 'on' ? h('span', { class: 'ai-state ok' }, t('aiclient.on'))
@@ -183,7 +190,8 @@ function modeCard(mode, title, tag, hint, enabled, ...content) {
 }
 
 export function renderAiClient() {
-  if (!state.me || !remote) return;
+  if (!state.me) return;
+  if (!remote) startPage();
   clearInterval(timer);
   const pending = pendingRequest();
   // A local AI client waiting for its digits can be answered only in the local steps.
@@ -192,8 +200,8 @@ export function renderAiClient() {
   const online = page.mode === 'remote';
   const canCopy = !!page.files?.length;
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'aiclient' },
-    topbar(accountMenu()), updateNote(),
-    heading(t('aiclient.title'), { back: page.from }),
+    pageHead(accountMenu(), t('aiclient.title'), { back: page.from }), updateNote(),
+    h('div', { class: 'note-box ai-scope' }, h('div', {}, h('b', {}, t('aiclient.scopeTitle')), t('aiclient.scopeText'))),
     h('div', { class: 'ai-choices' },
       modeCard('local', 'aiclient.local', 'aiclient.localTag', 'aiclient.localIntro', true,
         h('p', { class: 'hint' }, t('aiclient.idle')),

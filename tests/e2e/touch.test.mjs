@@ -448,24 +448,29 @@ async function phoneTaps(h, p) {
   await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
   h.check('phone: tapping the account name opens its menu', await p.eval(`!document.querySelector('.topbar .name-btn + .menu').hidden`));
   await tapOn('menu My devices', btn('.menu-item', t('devices.title')));
-  await p.until(`document.querySelectorAll('.device-row').length >= 2`, 'phone: my devices');
+  await p.until(`document.querySelectorAll('.device-list.grouped').length === 2`, 'phone: my devices');
   h.check('phone: My devices opens from the menu', true);
 
-  // A device's actions are under its ⋯: this browser ("This device") in the first card, the computer in the second.
-  const rows = { 'this device': `[...document.querySelectorAll('.device-row')].find((r) => r.textContent.includes(${q('devices.tagThis')}))`, computer: `document.querySelector('.device-item .device-row')` };
-  const more = (kind) => `${rows[kind]}?.querySelector('.device-actions .more')`;
-  const item = (kind, text) => `[...(${rows[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;
+  const browserRow = `[...document.querySelectorAll('.device-row')].find((r) => r.textContent.includes(${q('devices.tagThis')}))`;
+  const menus = { 'this device': browserRow, computer: `document.querySelector('.page-head .heading-end')` };
+  const more = (kind) => `${menus[kind]}?.querySelector('.more')`;
+  const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;
   for (const [kind, text, title] of [['this device', t('devices.signOut'), t('devices.signOutTitle')], ['computer', t('common.rename'), ''], ['computer', t('computer.removeFromAccount'), fixed('computer.removeTitle')]]) {
+    if (kind === 'computer' && await p.v(`d.view() === 'devices'`)) {
+      await tapOn('computer row', `document.querySelector('section .device-list.grouped .device-add')`);
+      await p.until(`!!document.querySelector('.heading-end .more')`, 'phone: computer page');
+    }
     for (const during of [null, push]) {
       const how = during ? ' while the server sends an update' : '';
       await tapOn(`${kind} ⋯`, more(kind));
       await tapOn(`${kind} ${text}${how}`, item(kind, text), during);
       const opened = await p.eval(`!!document.querySelector('.dialog')`);
-      h.check(`phone My devices: "${text}" (${kind}) opens its dialog${how}`, opened && (await dialogTitle()).includes(title), await dialogTitle());
+      h.check(`phone: "${text}" (${kind}) opens its dialog${how}`, opened && (await dialogTitle()).includes(title), await dialogTitle());
       if (opened) await cancelDialog(`${kind} ${text}`);
     }
   }
-  h.check('phone My devices: cancelling removed nothing', await p.eval(`document.querySelectorAll('.device-row').length`) >= 2);
+  await tapOn('back to My devices', `document.querySelector('.title-back')`);
+  await p.until(`document.querySelectorAll('.device-list.grouped').length === 2`, 'phone: returned to My devices');
 
   const sw = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.textContent.includes(${JSON.stringify(label)}))?.querySelector('.switch')`;
   for (const during of [null, push]) {
@@ -477,27 +482,29 @@ async function phoneTaps(h, p) {
   }
 
   await p.eval(`localStorage.setItem('deskway.autofull', '1'); window.__seen = []`);
-  await p.v(`d.show('list')`);
-  await p.v(`d.show('devices')`);
-  await p.until(`!!(${sw(t('devices.autofull'))})`, 'devices page again');
+  await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
+  await tapOn('menu Preferences', btn('.menu-item', t('prefs.title')));
+  await p.until(`!!(${sw(t('devices.autofull'))})`, 'preferences');
   await center(sw(t('devices.autofull')));
   await p.eval(`window.__seen = []`);
   const before = await p.eval(`({ y: scrollY, t: performance.timeOrigin })`);
   await tapOn('Full screen when taking control', sw(t('devices.autofull')));
   const after = await p.eval(`({ y: scrollY, t: performance.timeOrigin })`);
-  h.check('phone My devices: Full screen when taking control switches off and is remembered', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'false' && localStorage.getItem('deskway.autofull') === '0'`));
-  h.check('phone My devices: the switch does not reload the page, flash loading or jump', after.t === before.t && Math.abs(after.y - before.y) < 4 && !(await p.eval(`window.__seen.includes(${q('common.loading')})`)), `scroll ${before.y} -> ${after.y}, seen ${await p.eval(`window.__seen.join()`)}`);
+  h.check('phone Preferences: Full screen when taking control switches off and is remembered', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'false' && localStorage.getItem('deskway.autofull') === '0'`));
+  h.check('phone Preferences: the switch does not reload the page, flash loading or jump', after.t === before.t && Math.abs(after.y - before.y) < 4 && !(await p.eval(`window.__seen.includes(${q('common.loading')})`)), `scroll ${before.y} -> ${after.y}, seen ${await p.eval(`window.__seen.join()`)}`);
   await tapOn('Full screen when taking control, again', sw(t('devices.autofull')), push);
-  h.check('phone My devices: and back on, even while the server sends an update', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'true' && localStorage.getItem('deskway.autofull') === '1'`));
+  h.check('phone Preferences: and back on, even while the server sends an update', await p.eval(`${sw(t('devices.autofull'))}.getAttribute('aria-checked') === 'true' && localStorage.getItem('deskway.autofull') === '1'`));
+  await p.eval(`localStorage.setItem('deskway.autofull', '0')`);
+
+  await tapOn('back to My devices', `document.querySelector('.title-back')`);
+  await p.until(`document.querySelectorAll('.device-list.grouped').length === 2`, 'phone: My devices again');
   await p.eval(`window.__seen = []`);
   const y0 = await p.eval(`scrollY`);
   await p.v(push);
   await sleep(400);
   h.check('phone My devices: an update from the server does not flash loading or move the page', !(await p.eval(`window.__seen.includes(${q('common.loading')})`)) && Math.abs((await p.eval(`scrollY`)) - y0) < 4);
-  await p.eval(`localStorage.setItem('deskway.autofull', '0')`);
-
-  await tapOn('back to My computers', `document.querySelector('.title-back')`);
-  h.check('phone My devices: "My computers" goes back', await p.v(`d.view() === 'list'`));
+  await tapOn('back to the computer list', `document.querySelector('.title-back')`);
+  h.check('phone My devices: the mark before the title goes back', await p.v(`d.view() === 'list'`));
 
   await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
   await tapOn('menu Account', btn('.menu-item', t('account.title')));

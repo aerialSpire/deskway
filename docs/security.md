@@ -231,8 +231,8 @@ Any other answer means a new computer: another account, another server, or this 
 from the account in the meantime. Then everything that tied it to the earlier account is removed
 first (its sign-in, host key, trusted and blocked devices, the `adopted` marker, pairing state, AI
 switch, and the record of what AI clients did, which the next account must not be able to read),
-so it adopts the new account's devices on first use. Only removing a computer from the account
-(**My devices**) ends it: its token stops working.
+so it adopts the new account's devices on first use. Choosing **Remove from account** from the
+computer's menu invalidates its token.
 
 ### Approving a computer
 

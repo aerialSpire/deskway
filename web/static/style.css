@@ -35,18 +35,30 @@ img, svg { -webkit-user-drag: none; }
 .copyable-code { display: block; margin-top: var(--s1); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); font: 400 var(--fs-caption)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- Pages: a top bar, the title, the content, top aligned ---- */
-.page { max-width: 1280px; margin: 0 auto; padding: var(--s6) var(--s8) var(--s12); }
+.page { --page-gutter: var(--s8); max-width: 1280px; margin: 0 auto; padding: var(--s6) var(--page-gutter) var(--s12); }
+.page-head {
+  position: sticky; top: 0; z-index: 22; background: var(--ground);
+  margin-inline: calc(-1 * var(--page-gutter)); padding-inline: var(--page-gutter);
+}
+.page-head.stuck { padding-bottom: var(--s2); border-bottom: 1px solid var(--line); box-shadow: var(--shadow-card); }
+.page-head.stuck .heading { margin-top: 0; }
+.page-head.stuck h1 { font-size: var(--fs-title); }
+@media (min-width: 901px) {
+  .page-head.stuck { padding-bottom: var(--s3); }
+}
 /* Its buttons' words end where the page's content ends, as the title's ⋯ does (.heading-end). */
 .topbar-end { min-width: 0; display: flex; align-items: center; gap: var(--s2); margin-right: calc(-1 * var(--s3)); }
 .topbar-end > .dropdown:has(> .name-btn) { min-width: 0; }
-.heading { margin-top: var(--s8); }
+.heading { margin-top: var(--s5); }
 .heading-row { display: flex; align-items: baseline; gap: var(--s4); }
 .heading h1 { min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: -.01em; }
 /* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
 .heading .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.heading .count { flex: none; color: var(--quiet); white-space: nowrap; }
 .heading-end { flex: none; margin-left: auto; align-self: center; }
-.heading > .computer-status { margin-top: var(--s1); }
+.page-head + .computer-status { margin-top: var(--s1); }
+.home-count { margin-top: var(--s3); color: var(--quiet); font-size: var(--fs-small); }
+.home-count + .grid { margin-top: var(--s4); }
+.menu-label { padding: var(--s2) var(--s3) var(--s1); color: var(--faint); font-size: var(--fs-caption); line-height: var(--lh-tight); }
 /* The way back sits on the title's baseline. Its hit area extends into the left gutter. */
 .title-back { position: relative; display: inline-block; margin-right: var(--s2); padding: 0; border: 0; background: transparent; color: inherit; vertical-align: baseline; }
 .title-back svg { display: block; width: .4em; height: .66em; }
@@ -59,10 +71,11 @@ img, svg { -webkit-user-drag: none; }
 
 /* Pages that are one form (sign in, waiting for approval, choosing passwords, the server
    unreachable): under the same top bar, the title and the form are one column in the middle,
-   left-aligned inside it, starting a little above the middle of a tall window. */
+   left-aligned inside it. */
 @media (min-width: 721px) {
-  .page.single > :not(.topbar) { width: min(100%, 360px); margin-left: auto; margin-right: auto; }
-  .page.single > .heading { margin-top: max(var(--s8), 12vh); }
+  .page.single > :not(.topbar, .page-head), .page.single .page-head > .heading {
+    width: min(100%, 360px); margin-left: auto; margin-right: auto;
+  }
 }
 /* Forms on a page (sign in, waiting for approval): one column, at most 360 wide. */
 .form { max-width: 360px; margin-top: var(--s5); display: flex; flex-direction: column; }
@@ -126,24 +139,18 @@ img, svg { -webkit-user-drag: none; }
 .g-sub { grid-area: sub; font-size: var(--fs-caption); }
 /* AI activity, below a computer's screens (views/audit.js). The page's own scroll only: a call
    is one line on a wide screen and a card on a narrow one, and opens in place to its details. */
-.audit { display: flex; flex-direction: column; gap: var(--s3); scroll-margin-top: var(--s4); }
-.audit h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 600; }
-.audit-mark { height: 0; margin-bottom: calc(-1 * var(--s3)); }
+.audit { display: flex; flex-direction: column; gap: var(--s3); scroll-margin-top: calc(var(--page-head-height, 0px) + var(--s4)); }
+.audit h2, .ai-control h2 { margin: 0; font-size: var(--fs-subtitle); font-weight: 600; }
+.audit-mark { position: relative; top: calc(-1 * var(--page-head-height, 0px)); height: 0; margin-bottom: calc(-1 * var(--s3)); }
 .audit-head { display: flex; flex-direction: column; gap: var(--s3); background: var(--surface); }
 .audit-bar { display: flex; flex-direction: column; gap: var(--s3); }
-/* The title, and beside it whether AI may control the computer with what to do next. */
-.audit-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); }
 /* The title, across the card's top, opens and closes the record; its arrow points down while closed. */
-.audit-title h2 { flex: 1 1 auto; }
 .audit-toggle { width: 100%; display: flex; align-items: center; gap: var(--s2); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .audit-toggle svg { transition: transform .15s; }
 .audit-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-.audit-ai { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); font-size: var(--fs-small); color: var(--quiet); }
-.audit-ai .ok { color: var(--ok); }
-.audit-ai .btn.text { color: var(--accent); }
-/* Wide: the head stays at the top of the window; stuck, the title and the filters share a row. */
+/* Wide: the head stays below the page head; stuck, the title and the filters share a row. */
 @media (min-width: 721px) {
-  .audit-head { position: sticky; top: 0; z-index: 2; margin: 0 calc(-1 * var(--s5)); padding: 0 var(--s5); }
+  .audit-head { position: sticky; top: var(--page-head-height, 0px); z-index: 2; margin: 0 calc(-1 * var(--s5)); padding: 0 var(--s5); }
   .audit-head.stuck { padding-top: var(--s3); box-shadow: var(--shadow-card); }
   .audit-head.stuck .audit-bar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s4); }
 }
@@ -244,12 +251,11 @@ img, svg { -webkit-user-drag: none; }
 /* ---- My devices ---- */
 .section-title { margin-top: var(--s8); display: flex; flex-direction: column; font-size: var(--fs-subtitle); font-weight: 400; line-height: var(--lh-tight); }
 .section-title span { margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-small); font-weight: var(--w-text); }
-.heading + .section-title { margin-top: var(--s5); }
+.page-head + .section-title { margin-top: var(--s5); }
 .device-list { margin-top: var(--s3); border-top: 1px solid var(--line); }
 /* A device: its icon, its name and the line under it, and its ⋯ at the end. */
 .device-row { min-height: 64px; padding: var(--s3) 0; display: flex; align-items: center; gap: var(--s3); border-bottom: 1px solid var(--line); }
-.device-row > .device-icon { flex: none; }
-.device-icon { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-box); background: var(--accent-soft); color: var(--accent); }
+.device-icon { flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-box); background: var(--accent-soft); color: var(--accent); }
 .device-text { flex: 1; min-width: 0; }
 /* The name alone on its line, ended with … when long. */
 .device-name { display: flex; align-items: center; font-weight: 400; min-width: 0; }
@@ -259,26 +265,34 @@ img, svg { -webkit-user-drag: none; }
 .device-sub > .tag { margin-right: var(--s2); }
 .device-state > .dot { display: inline-block; margin-right: var(--s2); vertical-align: 2px; }
 .device-actions { flex: none; margin-left: auto; display: flex; align-items: center; }
-/* The way to add an AI client: a row of the controllers' card, laid out as a device, that opens its page. */
+/* A device row that opens a page. */
 .device-add { width: 100%; min-height: 64px; padding: var(--s3) var(--s4); display: flex; align-items: center; gap: var(--s3); border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .device-add:hover { background: var(--hover); }
 .device-add .link { color: var(--accent); }
+.device-add .device-sub { display: block; }
 .device-go { flex: none; margin-left: auto; padding: 0 var(--s2); color: var(--quiet); font-size: var(--fs-subtitle); }
-/* A computer too old for AI control: said in its card instead of the switches. */
-.device-note { padding: var(--s3) var(--s4) var(--s3) calc(2 * var(--s8)); border-top: 1px solid var(--line); color: var(--quiet); font-size: var(--fs-small); }
-/* My devices: each group one card; a computer's settings in its card, under it. */
+/* My devices: each group is one card. */
 .device-list.grouped { border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); }
 .device-list.grouped > * + * { border-top: 1px solid var(--line); }
 .device-list.grouped .device-row { padding: var(--s3) var(--s4); border-bottom: 0; }
-.device-settings > .setting-row { padding: var(--s3) var(--s4) var(--s3) calc(2 * var(--s8)); border-bottom: 0; border-top: 1px solid var(--line); }
 @media (max-width: 720px) {
   .device-list.grouped .device-row, .device-add { padding: var(--s3); }
-  .device-settings > .setting-row, .device-note { padding: var(--s3); }
-  .audit-ai { margin-left: 0; width: 100%; }
+}
+
+/* AI permissions on the computer page. */
+.ai-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s2); }
+.ai-now { display: inline-flex; align-items: center; gap: var(--s2); color: var(--warn); font-size: var(--fs-small); overflow-wrap: anywhere; }
+.ai-control .setting-row { padding: var(--s3) 0; border-bottom: 0; border-top: 1px solid var(--line); }
+.ai-control .device-sub { margin-top: var(--s1); }
+.device-note { padding: var(--s3) 0; border-top: 1px solid var(--line); color: var(--quiet); font-size: var(--fs-small); overflow-wrap: anywhere; }
+.ai-entry {
+  width: calc(100% + 2 * var(--s5)); margin: 0 calc(-1 * var(--s5)) calc(-1 * var(--s4));
+  padding-inline: var(--s5); border-top: 1px solid var(--line); border-radius: 0 0 var(--r-box) var(--r-box);
 }
 
 /* ---- Add an AI client ---- */
 .page[data-page="aiclient"] { max-width: 880px; }
+.ai-scope { margin-top: var(--s3); max-width: 40em; }
 .ai-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); margin-top: var(--s5); }
 .ai-choice.selected { border-color: var(--accent); }
 .ai-choice .card-body, .ai-progress .card-body, .ai-progress-status { display: grid; gap: var(--s2); }
@@ -664,8 +678,7 @@ img, svg { -webkit-user-drag: none; }
 
 /* ---- Only orientation and size change the layout; flows are the same everywhere ---- */
 @media (max-width: 900px) {
-  .page { padding: var(--s4) var(--s4) var(--s8); }
-  .heading { margin-top: var(--s5); }
+  .page { --page-gutter: var(--s4); padding-block: var(--s4) var(--s8); }
   .grid { margin-top: var(--s5); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3); }
   .card .thumb { padding: var(--s2) var(--s2) 0; }
   .card-body { padding: var(--s2) var(--s3) var(--s3); }
@@ -676,9 +689,7 @@ img, svg { -webkit-user-drag: none; }
   .preview { margin-top: var(--s5); padding: var(--s2); }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .page { padding: var(--s1) var(--s5) var(--s5); }
-  .heading { margin-top: var(--s2); }
-  .heading h1 { font-size: var(--fs-title); }
+  .page { --page-gutter: var(--s5); padding-block: var(--s1) var(--s5); }
   .grid { margin-top: var(--s2); grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
   .preview { margin-top: var(--s2); max-width: 420px; }
 }

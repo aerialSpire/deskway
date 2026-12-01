@@ -64,7 +64,7 @@ sudo journalctl -u deskway-host.service -f
 
 等待批准时，主机会在日志中打印六位确认码。在已批准的浏览器中打开「我的设备」，核对确认码后再批准。按 Ctrl+C 退出日志。如需在前台运行，可先停止服务，再以主机用户的身份执行不带参数的 `deskway-host`。确认码会显示在终端。
 
-要让已批准的 [AI 客户端](ai-clients.md)使用这台电脑，在「我的设备」中为它打开「允许 AI 控制」。
+要让已批准的 [AI 客户端](ai-clients.md)使用这台电脑，在该电脑的页面打开「允许 AI 控制」。
 
 <a name="terminal-and-files"></a>
 
@@ -102,7 +102,7 @@ AI 命令使用 `$SHELL -lc`，未设置 `SHELL` 时用 `/bin/sh -lc`。Deskway 
 sudo -H -u deskway-host /usr/local/bin/deskway-host stop-ai
 ```
 
-此命令结束正在进行的 AI 会话，直到已批准的浏览器在「我的设备」中重新允许 AI 控制。服务未运行时也可以执行，此时使用电脑保存的 AI 设置。命令会报告已经停止 AI 控制，或 AI 控制本来就未启用。无法确认结果时返回非零退出状态。
+此命令结束正在进行的 AI 会话，直到已批准的浏览器在该电脑的页面重新允许 AI 控制。服务未运行时也可以执行，此时使用电脑保存的 AI 设置。命令会报告已经停止 AI 控制，或 AI 控制本来就未启用。无法确认结果时返回非零退出状态。
 
 能运行命令的 AI 客户端和主机使用同一个系统用户。要确保中断行为异常的客户端，请停止服务。这也会结束 AI 客户端启动的所有程序。命令为 `sudo systemctl stop deskway-host.service`。
 
@@ -126,7 +126,7 @@ sudo systemctl start deskway-host.service
 
 ## 卸载
 
-在「我的设备」中移除 Linux 电脑，再停用并移除服务。
+打开 Linux 电脑的页面，从菜单中选择「从账号中移除」，再停用并移除服务。
 
 ```sh
 sudo systemctl disable --now deskway-host.service

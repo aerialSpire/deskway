@@ -18,6 +18,10 @@ globalThis.document = {
 };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.window = {};
+globalThis.IntersectionObserver = globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+};
 globalThis.location = new URL('https://desk.example:18492/page?filter=online#details');
 
 const { setLanguage } = await import('../../web/static/js/i18n.js');
@@ -46,7 +50,8 @@ test('Scan to open comes before the menus on signed-out and signed-in pages', as
     refreshed = me;
     state.me = me?.local_guide_url ? { ...me, local_guide_url: 'http://192.168.2.2:18498/' } : me;
     draw();
-    const header = app.firstElementChild.firstElementChild;
+    const page = app.firstElementChild;
+    const header = me ? page.childNodes.find((el) => el.className === 'page-head').firstElementChild : page.firstElementChild;
     const [, end] = header.childNodes;
     const [scan, ...dropdowns] = end.childNodes;
     assert.equal(end.className, 'topbar-end');
