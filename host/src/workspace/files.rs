@@ -1,6 +1,6 @@
 //! Files, as the workspace user: list, look at, read and write in parts, move, delete.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
@@ -27,8 +27,61 @@ impl WorkError {
 /// Entries one listing returns at most.
 const LIST_MOST: usize = 2000;
 
+fn hash_reader(reader: impl Read, allowed: &dyn Fn() -> bool) -> io::Result<[u8; 32]> {
+    struct Checked<'a, R>(R, &'a dyn Fn() -> bool);
+
+    impl<R: Read> Read for Checked<'_, R> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if !(self.1)() {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            self.0.read(buf)
+        }
+    }
+
+    wire::crypto::sha256_reader(Checked(reader, allowed))
+}
+
+fn read_at(file: &mut File, offset: u64, length: u64) -> io::Result<Vec<u8>> {
+    file.seek(SeekFrom::Start(offset))?;
+    let mut bytes = Vec::new();
+    file.take(length).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+#[cfg(browser_workspace)]
+fn mkdir(path: &Path) -> io::Result<()> {
+    fs::create_dir(path)
+}
+
+enum RenamePolicy {
+    Native,
+    #[cfg(browser_workspace)]
+    New,
+}
+
+fn move_entry(from: &Path, to: &Path, policy: RenamePolicy) -> io::Result<()> {
+    match policy {
+        RenamePolicy::Native => fs::rename(from, to),
+        #[cfg(browser_workspace)]
+        RenamePolicy::New => crate::platform::file_metadata::rename_new(from, to),
+    }
+}
+
+enum Removal {
+    EmptyOnly,
+    Recursive,
+}
+
 fn about(path: &Path, m: &std::fs::Metadata) -> Value {
     let modified = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs());
+    #[cfg(browser_workspace)]
+    let kind = match engine::entry_kind(m) {
+        wire::browse::FileKind::Folder => "folder",
+        wire::browse::FileKind::Link => "link",
+        _ => "file",
+    };
+    #[cfg(not(browser_workspace))]
     let kind = if m.is_dir() { "folder" } else if m.file_type().is_symlink() { "link" } else { "file" };
     json!({ "name": path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string()), "kind": kind, "size": m.len(), "modified": modified })
 }
@@ -36,27 +89,56 @@ fn about(path: &Path, m: &std::fs::Metadata) -> Value {
 #[cfg(browser_workspace)]
 pub(super) mod browse;
 #[cfg(browser_workspace)]
+pub(super) mod manager;
+#[cfg(browser_workspace)]
+mod jobs;
+#[cfg(browser_workspace)]
+mod engine;
+#[cfg(browser_workspace)]
+mod archive;
+#[cfg(browser_workspace)]
 pub(super) mod transfer;
 
-fn list_entries<T>(dir: impl Iterator<Item = io::Result<T>>, mut describe: impl FnMut(T) -> Option<Value>) -> (Vec<Value>, bool) {
-    let mut entries = Vec::new();
-    let mut more = false;
-    for entry in dir.flatten() {
-        if entries.len() == LIST_MOST {
-            more = true;
-            break;
+#[derive(Default)]
+struct Listing {
+    entries: Vec<Value>,
+    more: bool,
+}
+
+impl Listing {
+    fn add(&mut self, describe: impl FnOnce() -> Option<Value>) -> io::Result<()> {
+        if self.entries.len() == LIST_MOST {
+            self.more = true;
+            return Err(io::ErrorKind::Interrupted.into());
         }
-        if let Some(entry) = describe(entry) {
-            entries.push(entry);
-        }
+        self.entries.extend(describe());
+        Ok(())
     }
-    entries.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-    (entries, more)
+
+    fn finish(mut self) -> (Vec<Value>, bool) {
+        self.entries.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+        (self.entries, self.more)
+    }
 }
 
 pub fn list(path: &str) -> Answer {
-    let dir = fs::read_dir(path).map_err(|e| WorkError::io(path, e))?;
-    let (entries, more) = list_entries(dir, |e| e.metadata().ok().map(|m| about(&e.path(), &m)));
+    let mut listing = Listing::default();
+    #[cfg(browser_workspace)]
+    let result = crate::platform::file_metadata::read_names(Path::new(path), |name, _| {
+        let path = Path::new(path).join(name);
+        listing.add(|| fs::symlink_metadata(&path).ok().map(|meta| about(&path, &meta)))
+    });
+    #[cfg(not(browser_workspace))]
+    let result = (|| -> io::Result<()> {
+        for entry in fs::read_dir(path)?.flatten() {
+            listing.add(|| entry.metadata().ok().map(|meta| about(&entry.path(), &meta)))?;
+        }
+        Ok(())
+    })();
+    if !listing.more {
+        result.map_err(|error| WorkError::io(path, error))?;
+    }
+    let (entries, more) = listing.finish();
     Ok(json!({ "path": path, "entries": entries, "more": more }))
 }
 
@@ -68,11 +150,9 @@ pub fn stat(path: &str) -> Answer {
 }
 
 pub fn read(path: &str, offset: u64, length: u64) -> Answer {
-    let mut f = std::fs::File::open(path).map_err(|e| WorkError::io(path, e))?;
-    let size = f.metadata().map_err(|e| WorkError::io(path, e))?.len();
-    f.seek(SeekFrom::Start(offset)).map_err(|e| WorkError::io(path, e))?;
-    let mut buf = Vec::new();
-    f.take(length.min(READ_MOST)).read_to_end(&mut buf).map_err(|e| WorkError::io(path, e))?;
+    let mut file = File::open(path).map_err(|e| WorkError::io(path, e))?;
+    let size = file.metadata().map_err(|e| WorkError::io(path, e))?.len();
+    let buf = read_at(&mut file, offset, length.min(READ_MOST)).map_err(|e| WorkError::io(path, e))?;
     let next = offset + buf.len() as u64;
     let (key, data) = match String::from_utf8(buf) {
         Ok(text) => ("text", json!(text)),
@@ -100,26 +180,34 @@ pub fn write(path: &str, text: Option<String>, base64: Option<String>, append: b
 pub fn hash(path: &str) -> Answer {
     let f = std::fs::File::open(path).map_err(|e| WorkError::io(path, e))?;
     let size = f.metadata().map_err(|e| WorkError::io(path, e))?.len();
-    let sum = wire::crypto::sha256_reader(f).map_err(|e| WorkError::io(path, e))?;
+    let sum = hash_reader(f, &|| true).map_err(|e| WorkError::io(path, e))?;
     Ok(json!({ "path": path, "size": size, "sha256": wire::crypto::hex(&sum) }))
 }
 
 pub fn rename(from: &str, to: &str) -> Answer {
-    std::fs::rename(from, to).map_err(|e| WorkError::io(from, e))?;
+    move_entry(Path::new(from), Path::new(to), RenamePolicy::Native).map_err(|e| WorkError::io(from, e))?;
     Ok(json!({ "moved": from, "to": to }))
 }
 
 pub fn delete(path: &str, recursive: bool) -> Answer {
-    remove(Path::new(path), recursive).map_err(|e| WorkError::io(path, e))?;
+    let mode = if recursive { Removal::Recursive } else { Removal::EmptyOnly };
+    remove(Path::new(path), mode).map_err(|e| WorkError::io(path, e))?;
     Ok(json!({ "deleted": path }))
 }
 
-fn remove(path: &Path, recursive: bool) -> io::Result<()> {
-    match (fs::symlink_metadata(path)?.is_dir(), recursive) {
-        (true, true) => fs::remove_dir_all(path),
-        (true, false) => fs::remove_dir(path),
-        (false, _) => fs::remove_file(path),
+fn remove(path: &Path, mode: Removal) -> io::Result<()> {
+    #[cfg(browser_workspace)]
+    if matches!(mode, Removal::Recursive) {
+        return jobs::remove_recursive(path, jobs::WalkPolicy::Ai);
     }
+    #[cfg(not(browser_workspace))]
+    if matches!(mode, Removal::Recursive) && fs::symlink_metadata(path)?.is_dir() {
+        return fs::remove_dir_all(path);
+    }
+    #[cfg(browser_workspace)]
+    return crate::platform::file_metadata::remove_entry(path);
+    #[cfg(not(browser_workspace))]
+    if fs::symlink_metadata(path)?.is_dir() { fs::remove_dir(path) } else { fs::remove_file(path) }
 }
 
 #[cfg(test)]
@@ -138,10 +226,14 @@ mod tests {
             let mut metadata_reads = 0;
             let dir = std::iter::repeat_n(Ok(true), before).chain(after.iter().copied())
                 .map(|entry| entry.map_err(io::Error::from)).inspect(|_| read += 1);
-            let (entries, has_more) = list_entries(dir, |exists| {
-                metadata_reads += 1;
-                exists.then(|| json!({"name": "file"}))
-            });
+            let mut listing = Listing::default();
+            for exists in dir.flatten() {
+                if listing.add(|| {
+                    metadata_reads += 1;
+                    exists.then(|| json!({"name": "file"}))
+                }).is_err() { break; }
+            }
+            let (entries, has_more) = listing.finish();
             assert_eq!((entries.len(), has_more, read, metadata_reads), (LIST_MOST, more, scanned, described), "{label}");
         }
     }

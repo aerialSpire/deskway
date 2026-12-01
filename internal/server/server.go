@@ -247,6 +247,10 @@ func (s *Server) Handler() http.Handler {
 		s.registerMCP(mux)
 	}
 	mux.Handle("GET /local/", http.NotFoundHandler())
+	mux.HandleFunc("GET /__deskway_file/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		http.NotFound(w, r)
+	})
 	mux.Handle("GET /", http.FileServerFS(s.web))
 	return securityHeaders(mux, s.local == nil)
 }

@@ -7,10 +7,15 @@ const key = (name) => Buffer.from(name).toString('base64url');
 globalThis.document = { getElementById: () => null, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 const { FilesView } = await import('../../web/static/js/session/files-view.js');
+const { FileEditor } = await import('../../web/static/js/session/file-editor.js');
 
 function filesView() {
   const entries = [];
   const view = Object.assign(Object.create(FilesView.prototype), {
+    selected: new Map(),
+    selection: {},
+    generation: 0,
+    editor: { close() {} },
     s: { firstContent() {} },
     el: { hidden: false },
     list: {},
@@ -102,6 +107,61 @@ test('navigation drops an automatic page that has yet to start', async () => {
   assert.deepEqual(messages, [{ t: 'list', path: [], cursor: undefined }]);
 });
 
+test('an upload refreshes the listing without closing the unsaved editor', async () => {
+  const { view, entries } = filesView();
+  const path = [key('home')];
+  view.path = path;
+  view.listed = true;
+  view.editor = new FileEditor(view);
+  const draft = { input: { value: 'unsaved draft' }, value: 'original' };
+  view.editor.editor = draft;
+  view.request = async () => ({ path, entries: [{ name: key('new.txt') }] });
+  view.uploaded(path);
+  await view.queue;
+  assert.deepEqual(entries, ['new.txt']);
+  assert.equal(view.editor.editor, draft);
+  assert.equal(draft.input.value, 'unsaved draft');
+});
+
+test('an idle content stream releases its slot and a closed channel can reopen', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { view } = filesView();
+  const channels = [];
+  view.manager = { ready: true };
+  view.contentPC = { createDataChannel() {
+    const channel = new EventTarget();
+    Object.assign(channel, {
+      readyState: 'connecting', sent: [],
+      open() { this.readyState = 'open'; this.dispatchEvent(new Event('open')); },
+      close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); },
+      send(data) { this.sent.push(JSON.parse(data)); },
+      receive(data) { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(data) })); },
+    });
+    channels.push(channel);
+    return channel;
+  } };
+  const opening = view.openContent();
+  const [first] = channels;
+  first.open();
+  const content = await opening;
+  const idle = content.range('handle', 0, 16);
+  const rejected = assert.rejects(idle.read(), { message: 'files.contentTimeout' });
+  const next = content.range('handle', 16, 16);
+  const nextResult = assert.rejects(next.read(), { message: 'files.disconnected' });
+  await Promise.resolve();
+  t.mock.timers.tick(30_000);
+  await rejected;
+  assert.equal(first.readyState, 'open');
+  assert.deepEqual(first.sent.map(({ t, id }) => [t, id]), [['range', 1], ['cancel', 1]]);
+  first.receive({ t: 'timeout', id: 1 });
+  assert.deepEqual(first.sent.map(({ t, id }) => [t, id]), [['range', 1], ['cancel', 1], ['range', 2]]);
+  first.close();
+  await nextResult;
+  const reopening = view.openContent();
+  assert.equal(channels.length, 2);
+  channels[1].open();
+  assert.notEqual(await reopening, content);
+});
 test('file names escape controls and preserve the encoded name for operations', () => {
   for (const [name, visible] of [
     ['中文', '中文'],

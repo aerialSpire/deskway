@@ -6,6 +6,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use super::engine::{browse_io as file_error, component, directory, encode, lock_partial, new_name, partial_name, temporary_entry};
+
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use wire::browse::{Browse, BrowseError as Error, FileEntry, FileKind, MAX_BYTES};
 
@@ -15,48 +17,6 @@ const PAGE_ENTRIES: usize = 128;
 // Leave room in the message for the path, cursor and envelope.
 const ENTRY_BYTES: usize = MAX_BYTES * 3 / 4;
 
-fn file_error(e: io::Error) -> Error {
-    match e.kind() {
-        io::ErrorKind::NotFound => Error::NotFound,
-        io::ErrorKind::PermissionDenied => Error::Denied,
-        io::ErrorKind::AlreadyExists => Error::Exists,
-        io::ErrorKind::DirectoryNotEmpty => Error::NotEmpty,
-        io::ErrorKind::NotADirectory => Error::InvalidPath,
-        _ => Error::Io,
-    }
-}
-
-
-pub(super) fn new_name(name: &str) -> Result<&OsStr, Error> {
-    if !native::valid_name(name) || super::transfer::partial_name(&native::canonical_name(OsStr::new(name))) {
-        return Err(Error::InvalidName);
-    }
-    Ok(OsStr::new(name))
-}
-
-fn encode(name: &OsStr) -> String {
-    URL_SAFE_NO_PAD.encode(native::name_bytes(name))
-}
-
-pub(super) fn component(encoded: &str) -> Result<OsString, Error> {
-    let name = decode(encoded)?;
-    native::valid_component(&name).then_some(name).ok_or(Error::InvalidPath)
-}
-
-fn decode(encoded: &str) -> Result<OsString, Error> {
-    native::name_from_bytes(URL_SAFE_NO_PAD.decode(encoded).map_err(|_| Error::InvalidPath)?)
-        .ok_or(Error::InvalidPath)
-}
-
-pub(super) fn directory(path: Option<&[String]>) -> Result<PathBuf, Error> {
-    match path {
-        None => std::env::home_dir().filter(|p| p.is_absolute()).ok_or(Error::NotFound),
-        Some(parts) => {
-            let parts = parts.iter().map(|part| decode(part)).collect::<Result<Vec<_>, _>>()?;
-            native::directory(&parts).ok_or(Error::InvalidPath)
-        }
-    }
-}
 
 type Key = (bool, OsString);
 
@@ -77,13 +37,10 @@ fn after(cursor: &str) -> Result<Key, Error> {
     }
 }
 
-fn describe(path: &Path, name: &OsStr, owners: &mut native::Owners) -> io::Result<FileEntry> {
+pub(super) fn describe(path: &Path, name: &OsStr, owners: &mut native::Owners) -> io::Result<FileEntry> {
     let path = path.join(name);
     let meta = fs::symlink_metadata(&path)?;
-    let kind = if native::is_link(&meta) { FileKind::Link }
-        else if meta.is_dir() { FileKind::Folder }
-        else if meta.is_file() { FileKind::File }
-        else { FileKind::Special };
+    let kind = super::engine::entry_kind(&meta);
     let (target, opens) = if kind == FileKind::Link {
         let target = fs::read_link(&path).ok().map(|target| encode(target.as_os_str()));
         let opens = fs::metadata(path).is_ok_and(|m| m.is_dir());
@@ -109,8 +66,8 @@ fn list(path: &Path, cursor: Option<&str>, limit: usize, seated: &dyn Fn() -> bo
         // The access check can cost a system call: once per batch keeps a large folder quick.
         if seen % 256 == 0 && !seated() { return Err(io::ErrorKind::PermissionDenied.into()); }
         seen += 1;
-        if super::transfer::partial_name(name) {
-            super::transfer::sweep_entry(path, name, now, seated);
+        if partial_name(name) {
+            temporary_entry(path, name, now, seated);
         }
         let key = (!folder, name.to_os_string());
         if after.as_ref().is_some_and(|after| &key <= after) {
@@ -146,22 +103,6 @@ fn list(path: &Path, cursor: Option<&str>, limit: usize, seated: &dyn Fn() -> bo
     if !seated() { return Err(Error::Denied); }
     let path = native::path_parts(path).iter().map(|name| encode(name)).collect();
     Ok(Browse::Listing { path, entries, roots: None, cursor: last.filter(|_| more).as_ref().map(cursor_for) })
-}
-
-fn lock_partial(path: &Path) -> Result<Option<fs::File>, Error> {
-    let name = native::entry_name(path).map_err(file_error)?;
-    if !super::transfer::partial_name(&native::canonical_name(&name)) {
-        return Ok(None);
-    }
-    let pinned = native::pin(path).map_err(file_error)?;
-    if !native::is_regular(&pinned.metadata().map_err(file_error)?) {
-        return Ok(None);
-    }
-    let file = native::open_pinned(&pinned).map_err(file_error)?;
-    native::lock_exclusive(&file).map_err(|err| {
-        if err.kind() == io::ErrorKind::WouldBlock { Error::InUse } else { file_error(err) }
-    })?;
-    Ok(Some(file))
 }
 
 fn request(op: Browse, seated: &dyn Fn() -> bool) -> (PathBuf, Result<Browse, Error>) {
@@ -210,7 +151,7 @@ fn request(op: Browse, seated: &dyn Fn() -> bool) -> (PathBuf, Result<Browse, Er
         Browse::Mkdir { name, .. } => match new_name(&name) {
             Ok(name) => {
                 let path = path.join(name);
-                let result = if seated() { fs::create_dir(&path).map(|()| Browse::Changed {}).map_err(file_error) } else { Err(Error::Denied) };
+                let result = if seated() { super::mkdir(&path).map(|()| Browse::Changed {}).map_err(file_error) } else { Err(Error::Denied) };
                 (path, result)
             }
             Err(why) => (path, Err(why)),
@@ -221,7 +162,7 @@ fn request(op: Browse, seated: &dyn Fn() -> bool) -> (PathBuf, Result<Browse, Er
                 let result = new_name(&name).and_then(|name| {
                     let _partial = lock_partial(&from)?;
                     if !seated() { return Err(Error::Denied); }
-                    native::rename_new(&from, &path.join(name)).map_err(file_error)
+                    super::move_entry(&from, &path.join(name), super::RenamePolicy::New).map_err(file_error)
                 });
                 (from, result.map(|()| Browse::Changed {}))
             }
@@ -232,7 +173,7 @@ fn request(op: Browse, seated: &dyn Fn() -> bool) -> (PathBuf, Result<Browse, Er
                 let path = path.join(entry);
                 let result = lock_partial(&path).and_then(|_partial| {
                     if !seated() { return Err(Error::Denied); }
-                    native::remove_entry(&path).map_err(file_error)
+                    super::remove(&path, super::Removal::EmptyOnly).map_err(file_error)
                 });
                 (path, result.map(|()| Browse::Changed {}))
             }

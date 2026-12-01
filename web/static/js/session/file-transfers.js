@@ -14,16 +14,17 @@ const sizeOk = (size) => Number.isSafeInteger(size) && size >= 0;
 let lastId = 0;
 
 export class FileTransfers {
-  constructor(strip, connected, update, uploaded, reopen) {
+  constructor(strip, connected, update, uploaded, reopen, uploadManager) {
     this.jobs = [];
-    this.mount(strip, connected, update, uploaded, reopen);
+    this.mount(strip, connected, update, uploaded, reopen, uploadManager);
   }
 
-  mount(strip, connected, update, uploaded, reopen) {
+  mount(strip, connected, update, uploaded, reopen, uploadManager) {
     this.connected = connected;
     this.update = update;
     this.uploaded = uploaded;
     this.reopen = reopen;
+    this.uploadManager = uploadManager;
     this.list = new TransferList(strip, this);
   }
 
@@ -49,22 +50,50 @@ export class FileTransfers {
   }
 
   upload(path, files) {
+    this.uploadTree(Array.from(files, (file) => ({ path, file })));
+  }
+
+  uploadTree(items, batch = {}) {
     if (!this.ready) return;
-    const batch = {};
-    for (const file of files) {
-      this.add({ path, file, name: safeText(file.name), size: file.size, direction: 'upload', batch });
+    for (const { path, file, stamp } of items) {
+      this.add({ path, file, stamp, name: safeText(file.name), size: file.size, direction: 'upload', batch });
     }
     this.next();
   }
 
-  download(path, entry, name, suggestedName) {
-    const target = chooseDownload(suggestedName).catch((e) => e.name === 'AbortError' ? null : undefined);
-    this.add({ path, entry, name, suggestedName, target, direction: 'download' });
+  download(path, entry, name, suggestedName, stream = false, stamp) {
+    const target = chooseDownload(suggestedName, globalThis, { stream }).catch((e) => e.name === 'AbortError' ? null : undefined);
+    this.add({ path, entry, name, suggestedName, target, stream, stamp, direction: 'download' });
     this.next();
   }
 
   add(request) {
     this.jobs.push({ request, size: request.size, phase: 'waiting', done: 0 });
+  }
+
+  operation(name, cancel) {
+    const job = { phase: 'operation', request: { name }, operation: { cancel, detail: '' } };
+    this.jobs.push(job);
+    this.render();
+    return {
+      update: (detail) => {
+        if (job.phase !== 'operation') return;
+        job.operation.detail = detail;
+        this.render();
+      },
+      finish: (detail, tone) => {
+        if (job.phase !== 'operation') return;
+        job.phase = 'ended';
+        job.operation = { detail, tone };
+        this.render();
+      },
+    };
+  }
+
+  cancelBatch(batch) {
+    for (const job of [...this.jobs]) {
+      if (job.request.batch === batch && (job === this.current || job.phase === 'waiting')) this.stop(job);
+    }
   }
 
   next() {
@@ -82,10 +111,26 @@ export class FileTransfers {
   }
 
   async offer(job) {
+    const request = job.request;
+    const manager = request.refreshStamp && this.uploadManager?.();
+    if (request.refreshStamp && manager === undefined) return;
     const channel = this.channel;
     job.phase = 'preparing';
-    const { path, file, entry } = job.request;
-    const target = file ? null : await job.request.target;
+    const { file, entry } = request;
+    if (request.refreshStamp) {
+      try {
+        const listing = await manager?.request('list', { path: request.path,
+          sort: { by: 'name', direction: 'asc' }, hidden: false, folders_only: true }, 'listing');
+        if (!this.attempt(job, channel)) return;
+        if (!listing?.dir) { this.end(job, 'stale'); return; }
+        Object.assign(request, { path: listing.dir.path, stamp: listing.dir.stamp, refreshStamp: false });
+      } catch (error) {
+        if (this.attempt(job, channel)) this.end(job, error.why || 'io');
+        return;
+      }
+    }
+    const { path, stamp } = request;
+    const target = file ? null : await request.target;
     if (!this.attempt(job, channel)) return;
     if (!file && !target) {
       this.end(job, target === null ? 'cancelled' : 'local_io');
@@ -93,8 +138,8 @@ export class FileTransfers {
     }
     job.phase = 'offered';
     if (job.accepted) this.send(job, Msg.RESUME);
-    else if (file) this.send(job, Msg.UPLOAD, { path, name: file.name, size: file.size });
-    else this.send(job, Msg.DOWNLOAD, { path, entry, limit: target.limit });
+    else if (file) this.send(job, Msg.UPLOAD, { path, name: file.name, size: file.size, folder_stamp: stamp });
+    else this.send(job, Msg.DOWNLOAD, { path, entry, limit: target.limit, entry_stamp: stamp });
     this.render();
   }
 
@@ -318,6 +363,7 @@ export class FileTransfers {
     if (job.phase === 'waiting') {
       job.phase = 'ended';
       job.problem = problem;
+      job.request.batch?.complete?.(problem);
       this.render();
       return;
     }
@@ -346,15 +392,17 @@ export class FileTransfers {
   end(job, why) {
     if (this.current !== job) return;
     this.list.closeConflict();
+    const { batch, stream } = job.request;
     job.phase = 'ended';
     job.problem = why;
     this.current = null;
     if (why) this.abortWriter(job);
     else {
       if (job.request.file) this.uploaded(job.request.path);
-      job.request = { name: job.request.name, direction: job.request.direction };
+      job.request = { name: job.request.name, direction: job.request.direction, stream };
     }
     for (const key of ['writer', 'writes', 'hash', 'saving', 'pumping']) delete job[key];
+    batch?.complete?.(why);
     this.next();
   }
 
@@ -364,8 +412,8 @@ export class FileTransfers {
       this.add({ ...job.request, batch: {} });
       this.next();
     } else {
-      const { path, entry, name, suggestedName } = job.request;
-      this.download(path, entry, name, suggestedName);
+      const { path, entry, name, suggestedName, stream, stamp } = job.request;
+      this.download(path, entry, name, suggestedName, stream, stamp);
     }
   }
 
@@ -377,6 +425,9 @@ export class FileTransfers {
   park() {
     if (!this.current?.accepted) return false;
     this.current.parked = true;
+    for (const job of this.jobs) {
+      if (!job.accepted && job.request.file && job.request.stamp) job.request.refreshStamp = true;
+    }
     this.recover();
     return true;
   }

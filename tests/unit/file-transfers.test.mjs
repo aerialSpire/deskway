@@ -289,6 +289,34 @@ test('a new session view on the page gets a new transfer id', () => {
   assert(second.sent[0].id > first.sent[0].id);
 });
 
+test('after readmission, an active upload resumes and queued uploads get fresh folder stamps', async () => {
+  const f = fixture();
+  const path = ['folder'];
+  f.transfers.uploadTree(['active', 'queued'].map((name) => ({ path, file: file(name), stamp: 'old' })));
+  f.ready();
+  await turn();
+  const id = f.transfers.current.id;
+  assert.equal(f.transfers.park(), true);
+  let manager;
+  f.transfers.mount(null, () => true, () => {}, () => {}, () => {}, () => manager);
+  f.connect();
+  assert.deepEqual(f.sent.at(-1), { t: 'resume', id });
+  await finishUpload(f);
+  assert.equal(f.sent.filter((message) => message.t === 'upload').length, 1);
+
+  manager = { request: async (type, fields, expects) => {
+    assert.equal(type, 'list');
+    assert.deepEqual(fields.path, path);
+    assert.equal(expects, 'listing');
+    return { dir: { path, stamp: 'new' } };
+  } };
+  f.transfers.next();
+  await turn();
+  assert.deepEqual(f.sent.at(-1), {
+    t: 'upload', id: f.transfers.current.id, path, name: 'queued', size: 0, folder_stamp: 'new',
+  });
+});
+
 test('incremental SHA-256 matches the platform implementation at block and padding boundaries', () => {
   for (const size of [0, 1, 55, 56, 63, 64, 65, 127, 128, chunk * 2 + 37]) {
     const data = Buffer.alloc(size);

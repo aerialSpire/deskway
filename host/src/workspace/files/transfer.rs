@@ -1,25 +1,26 @@
 //! Staged writes and consistent reads for the browser file view.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
+#[cfg(all(test, not(windows)))]
+use std::time::Duration;
+#[cfg(all(test, not(windows)))]
+use super::engine::MAX_AGE;
 
-use sha2::{Digest, Sha256};
 use wire::file_transfer::Error;
 
-use super::browse::{component, directory, new_name};
+use super::engine::{component, directory, new_name, partial_name, temporary_entry, PREFIX, SUFFIX};
 use crate::platform::file_metadata as native;
 use crate::workspace::{Conflict, Download, FileTransfers, Upload};
 
-const PREFIX: &str = ".deskway-upload-";
-const SUFFIX: &str = ".partial";
-const MAX_AGE: Duration = Duration::from_secs(3600);
 
 pub fn files() -> FileTransfers {
     FileTransfers {
         path: std::sync::Arc::new(path),
+        stamped: None,
         upload: std::sync::Arc::new(upload),
         download: std::sync::Arc::new(download),
     }
@@ -57,57 +58,12 @@ fn check(seated: &dyn Fn() -> bool) -> Result<(), Error> {
     }
 }
 
-pub(super) fn partial_name(name: &OsStr) -> bool {
-    name.to_str()
-        .and_then(|name| name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX))
-        .is_some_and(|id| {
-            id.len() == 32
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        })
-}
-
-pub(super) fn sweep_entry(folder: &Path, name: &OsStr, now: SystemTime, seated: &dyn Fn() -> bool) {
-    let path = folder.join(name);
-    let _ = (|| -> Result<(), Error> {
-        let old = |meta: &fs::Metadata| {
-            native::is_regular(meta)
-                && meta
-                    .modified()
-                    .ok()
-                    .and_then(|mtime| now.duration_since(mtime).ok())
-                    .is_some_and(|age| age > MAX_AGE)
-        };
-        check(seated)?;
-        let pinned = native::pin(&path).map_err(io_error)?;
-        check(seated)?;
-        let meta = pinned.metadata().map_err(io_error)?;
-        if !old(&meta) || !native::owned(&pinned, &meta) {
-            return Ok(());
-        }
-        check(seated)?;
-        let file = native::open_pinned(&pinned).map_err(io_error)?;
-        check(seated)?;
-        native::lock_exclusive(&file).map_err(io_error)?;
-        check(seated)?;
-        let current = native::pin(&path).map_err(io_error)?;
-        let current_meta = current.metadata().map_err(io_error)?;
-        if old(&current_meta) && native::owned(&current, &current_meta)
-            && native::identity(&current).map_err(io_error)? == native::identity(&pinned).map_err(io_error)? {
-            check(seated)?;
-            fs::remove_file(path).map_err(io_error)?;
-        }
-        Ok(())
-    })();
-}
-
 pub(crate) fn sweep_home(seated: &dyn Fn() -> bool) {
     if let Ok(home) = directory(None) {
         let now = SystemTime::now();
         let _ = native::read_names(&home, |name, _| {
             if partial_name(name) {
-                sweep_entry(&home, name, now, seated);
+                temporary_entry(&home, name, now, seated);
             }
             Ok(())
         });
@@ -128,14 +84,14 @@ struct Partial {
 }
 
 impl Partial {
-    fn at_path(&self, path: &Path) -> io::Result<bool> {
-        Ok(native::identity(&self.file)? == native::identity(&native::pin(path)?)?)
+    fn in_folder(&self, folder: &File) -> io::Result<bool> {
+        Ok(native::identity(&self.file)? == native::identity(&native::pin_child(folder, &self.name)?)?)
     }
 }
 
 type Snapshot = (native::Identity, fs::Metadata);
 
-struct Staged {
+pub(super) struct Staged {
     partial: Option<Partial>,
     destination: OsString,
     folder: File,
@@ -175,7 +131,48 @@ fn upload(path: &Path, size: u64, seated: &dyn Fn() -> bool) -> Result<Box<dyn U
     check(seated)?;
     let folder = native::pin_directory(path.parent().ok_or(Error::InvalidPath)?).map_err(io_error)?;
     let destination = path.file_name().ok_or(Error::InvalidPath)?.to_os_string();
-    Ok(Box::new(Staged { partial: None, destination, folder, pending: None, approval: None, size }))
+    Ok(Box::new(Staged::new(folder, destination, size)))
+}
+
+impl Staged {
+    pub(super) fn new(folder: File, destination: OsString, size: u64) -> Self {
+        Self { partial: None, destination, folder, pending: None, approval: None, size }
+    }
+
+    pub(super) fn file(&mut self) -> Result<&mut File, Error> {
+        Ok(&mut self.partial.as_mut().ok_or(Error::Protocol)?.file)
+    }
+
+    pub(super) fn pin_published(&self, expected: native::Identity) -> Result<File, Error> {
+        let file = native::pin_child(&self.folder, &self.destination).map_err(io_error)?;
+        let meta = file.metadata().map_err(io_error)?;
+        if native::identity(&file).map_err(io_error)? != expected
+            || !native::is_regular(&meta)
+            || meta.len() != self.size
+        {
+            return Err(Error::Changed);
+        }
+        Ok(file)
+    }
+
+    pub(super) fn replace_preserving(&mut self) -> Result<OsString, Error> {
+        let partial = self.partial.as_ref().ok_or(Error::Protocol)?;
+        if !partial.in_folder(&self.folder).unwrap_or(false) {
+            return Err(Error::Integrity);
+        }
+        let expected = native::identity(&partial.file).map_err(io_error)?;
+        let backup = OsString::from(format!(".deskway-edit-backup-{}", wire::crypto::hex(&wire::crypto::random::<16>())));
+        // ReplaceFileW opens the replacement itself and does not share writers.
+        let Partial { file, name } = self.partial.take().ok_or(Error::Protocol)?;
+        drop(file);
+        match native::replace_preserving(&self.folder, &name, &self.destination, &backup) {
+            Ok(()) => Ok(backup),
+            Err(error) => {
+                let _ = native::remove_checked(&self.folder, &name, expected, &|| true);
+                Err(if native::pin_child(&self.folder, &backup).is_ok() { Error::Unconfirmed } else { io_error(error) })
+            }
+        }
+    }
 }
 
 impl Upload for Staged {
@@ -202,8 +199,7 @@ impl Upload for Staged {
         let id = wire::crypto::hex(&wire::crypto::random::<16>());
         let name = OsString::from(format!("{PREFIX}{id}{SUFFIX}"));
         check(seated)?;
-        let path = native::pinned_path(&self.folder).map_err(io_error)?.join(&name);
-        let file = native::create_partial(&path).map_err(io_error)?;
+        let file = native::stage_at(&self.folder, &name).map_err(io_error)?;
         let partial = Partial { file, name };
         if let Err(why) = check(seated).and_then(|()| native::lock_exclusive(&partial.file).map_err(io_error)) {
             native::discard_partial(&partial.file, &self.folder, &partial.name);
@@ -227,21 +223,15 @@ impl Upload for Staged {
         check(seated)?;
         let saved = partial.file.stream_position().map_err(io_error)?;
         partial.file.seek(SeekFrom::Start(0)).map_err(io_error)?;
-        let result = (|| {
-            let mut hash = Sha256::new();
-            let mut buf = vec![0; 64 * 1024];
-            loop {
-                check(seated)?;
-                let n = partial.file.read(&mut buf).map_err(io_error)?;
-                if n == 0 {
-                    return Ok(hash);
-                }
-                hash.update(&buf[..n]);
-            }
-        })();
+        let cancelled = std::cell::Cell::new(false);
+        let result = super::hash_reader(&mut partial.file, &|| {
+            let allowed = seated();
+            cancelled.set(!allowed);
+            allowed
+        }).map_err(|e| if cancelled.get() { Error::Cancelled } else { io_error(e) });
         partial.file.seek(SeekFrom::Start(saved)).map_err(io_error)?;
         let hash = result?;
-        if wire::crypto::hex(&hash.finalize()) != sha256 {
+        if wire::crypto::hex(&hash) != sha256 {
             return Err(Error::Integrity);
         }
         check(seated)?;
@@ -249,10 +239,15 @@ impl Upload for Staged {
     }
 
     fn publish(&mut self) -> Result<bool, Error> {
+        self.publish_checked(&|| true)
+    }
+}
+
+impl Staged {
+    pub(super) fn publish_checked(&mut self, seated: &dyn Fn() -> bool) -> Result<bool, Error> {
         let partial = self.partial.as_ref().ok_or(Error::Protocol)?;
         let folder = native::pinned_path(&self.folder).map_err(io_error)?;
-        let source = folder.join(&partial.name);
-        if !partial.at_path(&source).unwrap_or(false) {
+        if !partial.in_folder(&self.folder).unwrap_or(false) {
             return Err(Error::Integrity);
         }
         let target = folder.join(&self.destination);
@@ -269,11 +264,8 @@ impl Upload for Staged {
         } else {
             false
         };
-        if replacing {
-            native::replace(&source, &target)
-        } else {
-            native::rename_new(&source, &target)
-        }.map_err(io_error)?;
+        let commit = if replacing { native::replace_at } else { native::rename_at };
+        commit(&self.folder, &partial.name, &self.folder, &self.destination, seated).map_err(io_error)?;
         self.partial = None;
         Ok(replacing)
     }
@@ -286,16 +278,21 @@ struct Reading {
 
 fn download(path: &Path, seated: &dyn Fn() -> bool) -> Result<Box<dyn Download>, Error> {
     check(seated)?;
+    // Classify the entry without opening it: macOS cannot pin a Unix socket with open().
+    // The pinned metadata check still covers replacement between lookup and open.
     regular(path)?;
-    check(seated)?;
     let pinned = native::pin(path).map_err(io_error)?;
+    download_pinned(&pinned, seated)
+}
+
+pub(super) fn download_pinned(pinned: &File, seated: &dyn Fn() -> bool) -> Result<Box<dyn Download>, Error> {
     check(seated)?;
     let meta = pinned.metadata().map_err(io_error)?;
     if !native::is_regular(&meta) {
         return Err(Error::NotRegular);
     }
     check(seated)?;
-    let file = native::open_pinned(&pinned).map_err(io_error)?;
+    let file = native::open_pinned(pinned).map_err(io_error)?;
     Ok(Box::new(Reading {
         file,
         size: meta.len(),
@@ -386,6 +383,7 @@ fn sharing_violation_leaves_the_destination_and_discards_the_open_partial() {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use std::ffi::OsStr;
     use std::os::unix::{fs::symlink, net::UnixListener};
 
     struct Folder(PathBuf);
@@ -583,7 +581,7 @@ mod tests {
             if locked {
                 native::lock_exclusive(&file).unwrap();
             }
-            sweep_entry(
+            temporary_entry(
                 &dir.0,
                 OsStr::new(&name),
                 file.metadata().unwrap().modified().unwrap() + age,
@@ -664,7 +662,7 @@ mod tests {
         let link = dir.0.join("link");
         symlink("/dev/null", &link).unwrap();
         for path in [&dir.0, &socket, &link, &PathBuf::from("/dev/null")] {
-            assert_eq!(download(path, &|| true).err(), Some(Error::NotRegular));
+            assert_eq!(download(path, &|| true).err(), Some(Error::NotRegular), "{path:?}");
         }
     }
 }

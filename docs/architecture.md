@@ -32,7 +32,9 @@ and stores font and shortcut preferences in the interactive user's configuration
 holds output scrollback while its renderer is alive.
 
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
-retains the desk lease when capture is paused. Capture updates carry the session and generation
+retains the desk lease when capture is paused. The unified and data-only roles share dispatch for
+the workspace channels, including file jobs and content streams. The browser keeps the Files
+view and transfer strip mounted as it switches views. Capture updates carry the session and generation
 through the platform and Windows agent, so the desk role can discard stale updates. Shell
 presentation is produced by the PTY output scanner and published to the local pane and
 authenticated control channel. Signaling and server state use the legacy terminal projection.
@@ -123,8 +125,9 @@ session/
                    real time over a congested path, encoding waits while the queue is full;
                    media.rs: the picture's track (payload, mid, keyframes); audio.rs:
                    the sound track (payload, mid, sample clock) and the capture decision
-  data.rs          the desk seat's data-only role, routing control, terminal, browse and transfers
-  file_transfer.rs admitted page's transfer record and resumable channel, with the same worker limit as browsing
+  data.rs          shared workspace dispatch for data-only and unified desk sessions
+  file_manager.rs  bounded request dispatch for indexed listings and jobs
+  file_transfer.rs admitted page's transfer record and shared download pump for regular and ranged reads
   credit.rs        byte credit shared by terminal and file transfers
   terminal.rs      one PTY attachment's protocol, credit and resize over a transport port
   terminal/        registry.rs: PTYs, desk and local holders, attachment IDs, pane bindings and transport-loss grace;
@@ -137,7 +140,8 @@ mcp/               an AI session's MCP requests, answered off the session thread
 tools/             the tools of proto/tools.json: mod.rs registers base, work and desktop tools
 workspace/         commands and files as the workspace user: mod.rs (Op, Workspace and errors),
                    local.rs (in this process), procs.rs (programs and retained output), files.rs
-                   and files/browse.rs (paged directory selection and browser operations),
+                   and files/browse.rs (native name encoding, entry metadata and legacy browse),
+                   files/manager.rs (lease-scoped indexes, search and open content),
                    files/transfer.rs (staged writes, streaming reads and partial cleanup),
                    desktop.rs (DesktopOp), remote.rs (Windows user worker pipe)
 audit.rs           what AI clients did here: JSON lines, appended only, bounded
@@ -177,9 +181,17 @@ MCP gate. Every host offers the base tools. A workspace adds work tools, includi
 tunnels, and a desktop adds desktop tools. Desktop hosts supply a `Platform` and the picture role.
 `host/build.rs` sets `desktop_host` for Windows and macOS. The browser offers desktop control
 according to the live hello's `desk` capability. Linux, macOS and Windows offer `terminal`,
-`terminal-keep`, `terminals`, `browse` and `file-transfer` through the ordinary user's workspace. View-only hosts omit
+`terminal-keep`, `terminals`, `browse`, `file-transfer`, `file-manager` and `file-content` through the ordinary user's workspace. View-only hosts omit
 those capabilities. Windows and macOS hosts with a terminal workspace also offer
 `terminal-takeover`. The host status reports why a browser workspace is unavailable.
+
+The Windows user worker owns the file manager's indexes, search state and open content.
+The network process dispatches bounded requests on the existing worker pipe under the browser
+lease. File reads use the same credit and SHA-256 checks as regular downloads. A page bridges
+verified file transfers to the existing service worker under `/__deskway_file/v1/`. These
+responses bypass the shell cache. Reusable media URLs are scoped to the page that registered
+them. Attachment and PDF navigation use one-shot tokens, and attachments hold the final chunk
+until verification. The service worker receives bytes from the page over a message port.
 Verified data-only and picture browser offers contend for the same desk seat. A picture offer to a Linux host receives
 `no_desktop`. A data-only browser offer to a host without terminal support receives `no_terminal`.
 The AI seat uses the same device proofs and signed AI switch on all hosts.
@@ -297,6 +309,20 @@ There are two implementations:
   app and the Windows agent use it.
 - `platform::Remote` (in the Windows network service) implements the same trait over the IPC
   pipe. Calls and events are each a single generic enum; the agent runs `Local` and serves them.
+
+The workspace file engine centralizes native name validation, directory enumeration, file identity,
+streamed reads and hashing, staged publication, rename, and removal. Browser jobs keep pinned
+directory chains and revalidate conflict choices before changing the file system. The Windows
+user worker owns the pins, staged files, archive streams and edit revisions. The network process
+forwards bounded requests and drops lease resources on disconnect.
+
+The managed file channels reuse transfer framing, credit, and SHA-256. Archive downloads produce
+a forward-only Stored stream with a bounded queue. Named ZIP creation and extraction write privately
+until publication. Extraction rejects link and special entries, path traversal, duplicate destinations,
+and incompatible archive metadata. Text edits retain the displaced version during replacement and
+verify both revisions before disposing of it. The browser relays regular files and empty folders
+through a second admitted session. Destination backpressure controls the relay reader on the source.
+
 
 ## The AI client (`cli/src`)
 

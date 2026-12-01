@@ -34,4 +34,19 @@ pub struct FileTransfers {
     pub path: Arc<PathOp>,
     pub upload: Arc<UploadOp>,
     pub download: Arc<DownloadOp>,
+    pub stamped: Option<Arc<StampedOp>>,
 }
+
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub enum StampedRequest {
+    Upload { path: Vec<String>, stamp: String, name: String, size: u64 },
+    Download { path: Vec<String>, stamp: String, entry: String },
+}
+
+pub enum StampedFile {
+    Upload(Box<dyn Upload>),
+    Download(Box<dyn Download>),
+}
+
+pub type StampedOp = dyn Fn(StampedRequest, &dyn Fn() -> bool) -> Result<(PathBuf, StampedFile), Error> + Send + Sync;

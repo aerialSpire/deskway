@@ -41,8 +41,13 @@ const DROPS_TOKEN = new Set(['taken', 'ended', 'unpaired', 'auth', 'keyChanged',
 // This page's own reasons, as the computer is told them.
 const OWN_REASONS = { keyChanged: 'auth', forged: 'auth' };
 
+export function supportsUnified(device, socket) {
+  return device.caps?.includes(CAPS.UNIFIED_SESSION) && socket.hasCap?.(CAPS.UNIFIED_SESSION)
+    && !device.workspace_access;
+}
+
 export class Connection {
-  constructor({ id, device, force = false, mode = 'desktop', deps }) {
+  constructor({ id, device, force = false, mode = 'desktop', allowResume = true, deps }) {
     this.id = id;
     this.device = device.id;
     this.offersAudio = mode !== 'data' && device.caps?.includes(CAPS.AUDIO);
@@ -53,6 +58,7 @@ export class Connection {
     }
     this.force = !!force;
     this.mode = mode;
+    this.allowResume = allowResume;
     this.deps = deps;
     this.state = 'connecting';
     this.handlers = {};
@@ -88,11 +94,13 @@ export class Connection {
 
   on(event, fn) { (this.handlers[event] ||= []).push(fn); return this; }
 
+  off(event, fn) { this.handlers[event] = this.handlers[event]?.filter((handler) => handler !== fn); }
+
   emit(event, v) { for (const fn of this.handlers[event] || []) fn(v); }
 
   get ended() { return this.state === 'ended'; }
 
-  get resumable() { return resumes.has(this.device); }
+  get resumable() { return this.allowResume && resumes.has(this.device); }
 
   get cause() { return this.serverDown ? 'server' : this.hostAway ? 'host' : 'network'; }
 
@@ -181,7 +189,11 @@ export class Connection {
     if (this.ended) return;
     let auth;
     try {
-      auth = await this.deps.sign({ hostId: this.device, session: this.id, nonce, sdp: this.offerSdp, force: this.force, resume: resumes.get(this.device), ...(this.mode === 'unified' && { mode: this.mode }) });
+      auth = await this.deps.sign({
+        hostId: this.device, session: this.id, nonce, sdp: this.offerSdp, force: this.force,
+        resume: this.allowResume ? resumes.get(this.device) : undefined,
+        ...(this.mode === 'unified' && { mode: this.mode }),
+      });
     } catch (e) {
       this.end(e && e.message === 'nokey' ? 'nokey' : 'failed');
       return;
@@ -325,7 +337,7 @@ export class Connection {
     let m;
     try { m = JSON.parse(data); } catch { return; }
     if (m.t === Control.END) this.finish(m.reason, { by: m.by, same: m.same, via: 'end' });
-    else if (m.t === Control.RESUME && m.id && m.k) resumes.set(this.device, { id: m.id, k: unb64(m.k) });
+    else if (this.allowResume && m.t === Control.RESUME && m.id && m.k) resumes.set(this.device, { id: m.id, k: unb64(m.k) });
   }
 
   onChannelOpen() {
@@ -393,7 +405,7 @@ export class Connection {
   // The session is over: nothing more is sent or taken.
   finish(reason, { by, same, controller, via }) {
     if (this.ended) return;
-    if (DROPS_TOKEN.has(reason)) resumes.delete(this.device);
+    if (this.allowResume && DROPS_TOKEN.has(reason)) resumes.delete(this.device);
     this.deps.timers.clear(this.timer);
     this.refresh?.done(null);
     this.waitInitialIce?.(null);

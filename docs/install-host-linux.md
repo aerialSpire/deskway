@@ -109,9 +109,13 @@ transfer row to reopen the question. Folders and symbolic links are refused.
 Where the browser offers a save picker with writable file access, it streams to the selected
 file without a Deskway size limit. Cancel is available until the browser starts closing the
 file. A file newly created by the picker may remain empty if the transfer is cancelled.
-Other browsers keep up to 64 MiB per download in memory. After verification, select **Save**
-on the transfer row to hand the file to the browser. Dismissing the row or leaving the session
+If the page is controlled by Deskway’s file-stream service worker, Files can stream directly
+to the browser’s download manager without a Deskway size limit. If neither method is available,
+Files keeps up to 64 MiB per download in memory. After verification, select **Save** on the
+transfer row to hand the file to the browser. Dismissing the row or leaving the session
 releases the download from memory.
+
+Files searches for a substring of the filename after converting both the name and your query to lowercase.
 
 The host stages uploads beside the destination, using reserved names
 `.deskway-upload-<32 lowercase hex digits>.partial`. Files lists live partials and refuses to

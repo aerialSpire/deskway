@@ -28,6 +28,8 @@
     { "name": "unified-session", "who": "host", "since": 5, "meaning": "One authenticated desktop and workspace session. The signaling server advertises that it forwards mode." },
     { "name": "browse", "who": "host", "since": 4, "meaning": "The data-only browser session also offers the browse channel for the host user’s files." },
     { "name": "file-transfer", "who": "host", "since": 4, "meaning": "The data-only browser session can upload and download regular files." },
+    { "name": "file-manager", "who": "host", "since": 5, "meaning": "Lease-scoped file metadata, indexed listings and file jobs." },
+    { "name": "file-content", "who": "host", "since": 5, "meaning": "Verified positional reads of pinned files; requires file-manager and file-transfer." },
     { "name": "ai", "who": "host", "since": 4, "meaning": "The host takes AI clients on its AI seat, beside a person's session (docs/architecture.md, \"AI control\"); its status reports that seat and the AI state." },
     { "name": "relay-rtt", "who": "host", "since": 4, "meaning": "The host accepts relay-list on its signaling socket and reports UDP round-trip times." },
     { "name": "multi-relay", "who": "host", "since": 5, "meaning": "The server, controller (browser or CLI), and host each announce support. When all three support it, the server pushes session ICE after the challenge and answers refresh requests before ICE restarts." },
@@ -183,6 +185,68 @@
         "user": { "type": "string", "optional": false, "meaning": "the controller's account id, as the server gave it in the offer" },
         "established": { "type": "boolean", "optional": false, "meaning": "the control channel opened; false: still connecting" },
         "since": { "type": "integer", "optional": true, "status": "current", "since": 4, "meaning": "unix seconds: since when it holds the computer" }
+      }
+    },
+    "FileDir": {
+      "fields": {
+        "path": {"type": "array", "items": "string", "optional": false},
+        "stamp": {"type": "string", "optional": false}
+      }
+    },
+    "FileRef": {
+      "fields": {
+        "dir": {"type": "FileDir", "optional": false},
+        "entry": {"type": "string", "optional": false},
+        "stamp": {"type": "string", "optional": false}
+      }
+    },
+    "FileRow": {
+      "fields": {
+        "entry": {"type": "FileEntry", "optional": false},
+        "stamp": {"type": "string", "optional": false},
+        "preview": {"type": "string", "enum": ["image", "text", "pdf", "video", "audio"], "optional": true},
+        "open_default": {"type": "boolean", "optional": true}
+      }
+    },
+    "FileSort": {
+      "fields": {
+        "by": {"type": "string", "enum": ["name", "size", "modified"], "optional": false},
+        "direction": {"type": "string", "enum": ["asc", "desc"], "optional": false}
+      }
+    },
+    "FileVolume": {
+      "fields": {
+        "label": {"type": "string", "optional": false},
+        "free": {"type": "integer", "optional": true},
+        "total": {"type": "integer", "optional": true}
+      }
+    },
+    "FilePlace": {
+      "fields": {
+        "kind": {"type": "string", "enum": ["home", "desktop", "downloads", "documents", "drive"], "optional": false},
+        "path": {"type": "array", "items": "string", "optional": false},
+        "volume": {"type": "FileVolume", "optional": true}
+      }
+    },
+    "SearchHit": {
+      "fields": {
+        "dir": {"type": "FileDir", "optional": false},
+        "row": {"type": "FileRow", "optional": false}
+      }
+    },
+    "FileHint": {"fields":{"entry":{"type":"FileRef","optional":false},"trash":{"type":"boolean","optional":false},"open_default":{"type":"boolean","optional":false}}},
+    "TreeItem": {"fields":{"entry":{"type":"FileRef","optional":false},"relative":{"type":"array","items":"string","optional":false},"kind":{"type":"string","optional":false,"enum":["file","folder"]},"size":{"type":"integer","optional":true}}},
+    "FileConflict": {"fields":{"seq":{"type":"integer","optional":false},"name":{"type":"string","optional":false},"incoming":{"type":"string","optional":false,"enum":["file","folder"]},"existing":{"type":"string","optional":false,"enum":["file","folder"]},"size":{"type":"integer","optional":true},"modified_ms":{"type":"integer","optional":true},"changed":{"type":"boolean","optional":false},"choices":{"type":"array","items":"string","optional":false}}},
+    "FileIssue": {"fields":{"entry":{"type":"FileRef","optional":true},"name":{"type":"string","optional":true},"why":{"type":"string","optional":false,"enum":["not_found","denied","exists","not_empty","invalid_name","invalid_path","busy","in_use","io","not_regular","changed","size","limit","protocol","cancelled","integrity","expired","unconfirmed","stale","unsupported","trash_unavailable","no_space","unsafe_archive","not_utf8"]}}},
+    "FileCounts": {
+      "fields": {
+        "items": {"type": "integer", "optional": false},
+        "bytes": {"type": "integer", "optional": false},
+        "items_total": {"type": "integer", "optional": true},
+        "bytes_total": {"type": "integer", "optional": true},
+        "checked": {"type": "integer", "optional": true},
+        "skipped": {"type": "integer", "optional": false},
+        "failed": {"type": "integer", "optional": false}
       }
     },
     "FileEntry": {
@@ -1201,6 +1265,268 @@
         }
       ]
     },
+    "file-content": {
+      "discriminator": "t",
+      "max_bytes": 16384,
+      "header_bytes": 12,
+      "window_bytes": 65488,
+      "messages": [
+        {"type":"zip_download","directions":["browser->host"],"status":"current","fields":{"id":{"type":"integer","optional":false},"entries":{"type":"array","items":"FileRef","optional":false}}},
+        {"type":"zip_progress","directions":["host->browser"],"status":"current","fields":{"id":{"type":"integer","optional":false},"counts":{"type":"FileCounts","optional":false}}},
+        {"type":"text_save","directions":["browser->host"],"status":"current","fields":{"id":{"type":"integer","optional":false},"handle":{"type":"string","optional":false},"size":{"type":"integer","optional":false},"base":{"type":"string","optional":false},"overwrite":{"type":"string","optional":true}}},
+        {"type":"ready","directions":["host->browser"],"status":"current","fields":{"id":{"type":"integer","optional":false},"size":{"type":"integer","optional":false},"offset":{"type":"integer","optional":false}}},
+        {"type":"text_changed","directions":["host->browser"],"status":"current","fields":{"id":{"type":"integer","optional":false},"revision":{"type":"string","optional":false}}},
+        {"type":"text_saved","directions":["host->browser"],"status":"current","fields":{"id":{"type":"integer","optional":false},"offset":{"type":"integer","optional":false},"revision":{"type":"string","optional":false}}},
+        {
+          "type": "range", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "id": {"type": "integer", "optional": false},
+            "handle": {"type": "string", "optional": false},
+            "offset": {"type": "integer", "optional": false},
+            "length": {"type": "integer", "optional": false}
+          }
+        },
+        {
+          "type": "stream_ready", "directions": ["host->browser"], "status": "current",
+          "fields": {
+            "id": {"type": "integer", "optional": false},
+            "size": {"type": "integer", "optional": true}
+          }
+        },
+        {
+          "type": "start", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "id": {"type": "integer", "optional": false},
+            "offset": {"type": "integer", "optional": false}
+          }
+        },
+        {
+          "type": "ack", "directions": ["browser->host", "host->browser"], "status": "current",
+          "fields": {
+            "id": {"type": "integer", "optional": false},
+            "offset": {"type": "integer", "optional": false}
+          }
+        },
+        {
+          "type": "finish", "directions": ["browser->host", "host->browser"], "status": "current",
+          "fields": {
+            "id": {"type": "integer", "optional": false},
+            "offset": {"type": "integer", "optional": false},
+            "sha256": {"type": "string", "optional": false}
+          }
+        },
+        {
+          "type": "done", "directions": ["browser->host", "host->browser"], "status": "current",
+          "fields": {
+            "id": {"type": "integer", "optional": false},
+            "offset": {"type": "integer", "optional": false}
+          }
+        },
+        {
+          "type": "cancel", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "id": {"type": "integer", "optional": false}
+          }
+        },
+        {
+          "type": "timeout", "directions": ["host->browser"], "status": "current",
+          "fields": { "id": {"type": "integer", "optional": false} }
+        },
+        {
+          "type": "error", "directions": ["browser->host", "host->browser"], "status": "current",
+          "fields": {
+            "id": {"type": "integer", "optional": false},
+            "why": {"type": "string", "optional": false, "enum": ["not_found","denied","exists","invalid_name","invalid_path","busy","io","not_regular","changed","size","limit","protocol","cancelled","integrity","expired","unconfirmed"]}
+          }
+        }
+      ]
+    },
+    "file-manager": {
+      "discriminator": "t",
+      "max_bytes": 65536,
+      "messages": [
+        {"type":"inspect","directions":["browser->host"],"status":"current","fields":{"r":{"type":"integer","optional":false},"entries":{"type":"array","items":"FileRef","optional":false}}},
+        {"type":"inspected","directions":["host->browser"],"status":"current","fields":{"r":{"type":"integer","optional":false},"items":{"type":"array","items":"FileHint","optional":false}}},
+        {"type":"archive_info","directions":["browser->host","host->browser"],"status":"current","fields":{"r":{"type":"integer","optional":false},"entry":{"type":"FileRef","optional":true},"revision":{"type":"string","optional":true},"items":{"type":"integer","optional":true},"bytes":{"type":"integer","optional":true}}},
+        {"type":"job_answer","directions":["browser->host"],"status":"current","fields":{"r":{"type":"integer","optional":false},"job":{"type":"integer","optional":false},"seq":{"type":"integer","optional":false},"choice":{"type":"string","optional":false,"enum":["replace","merge","keep_both","skip"]},"rest":{"type":"boolean","optional":true}}},
+        {
+          "type": "list", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "path": {"type": "array", "items": "string", "optional": true},
+            "sort": {"type": "FileSort", "optional": false},
+            "hidden": {"type": "boolean", "optional": false},
+            "folders_only": {"type": "boolean", "optional": false},
+            "cursor": {"type": "string", "optional": true}
+          }
+        },
+        {
+          "type": "listing", "directions": ["host->browser"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "dir": {"type": "FileDir", "optional": true},
+            "rows": {"type": "array", "items": "FileRow", "optional": false},
+            "roots": {"type": "boolean", "optional": false},
+            "count": {"type": "integer", "optional": false},
+            "volume": {"type": "FileVolume", "optional": true},
+            "cursor": {"type": "string", "optional": true}
+          }
+        },
+        {
+          "type": "places", "directions": ["browser->host", "host->browser"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "items": {"type": "array", "items": "FilePlace", "optional": true}
+          }
+        },
+        {
+          "type": "resolve_dir", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "text": {"type": "string", "optional": false}
+          }
+        },
+        {
+          "type": "directory", "directions": ["host->browser"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "dir": {"type": "FileDir", "optional": false}
+          }
+        },
+        {
+          "type": "mkdir", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "dir": {"type": "FileDir", "optional": false},
+            "name": {"type": "string", "optional": false}
+          }
+        },
+        {
+          "type": "ensure_dir", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "dir": {"type": "FileDir", "optional": false},
+            "parts": {"type": "array", "items": "string", "optional": false}
+          }
+        },
+        {
+          "type": "rename", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "entry": {"type": "FileRef", "optional": false},
+            "name": {"type": "string", "optional": false}
+          }
+        },
+        {
+          "type": "open_default", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "entry": {"type": "FileRef", "optional": false}
+          }
+        },
+        {
+          "type": "ok", "directions": ["host->browser"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false}
+          }
+        },
+        {
+          "type": "neighbor", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "entry": {"type": "FileRef", "optional": false},
+            "sort": {"type": "FileSort", "optional": false},
+            "hidden": {"type": "boolean", "optional": false},
+            "direction": {"type": "string", "enum": ["previous", "next"], "optional": false}
+          }
+        },
+        {
+          "type": "neighbor_result", "directions": ["host->browser"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "row": {"type": "FileRow", "optional": true},
+            "index": {"type": "integer", "optional": true},
+            "total": {"type": "integer", "optional": true}
+          }
+        },
+        {
+          "type": "content_open", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "entry": {"type": "FileRef", "optional": false},
+            "purpose": {"type": "string", "enum": ["preview", "thumbnail", "edit", "relay"], "optional": false}
+          }
+        },
+        {
+          "type": "content", "directions": ["host->browser"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "handle": {"type": "string", "optional": false},
+            "revision": {"type": "string", "optional": false},
+            "size": {"type": "integer", "optional": false},
+            "mime": {"type": "string", "optional": false},
+            "preview": {"type": "string", "enum": ["image", "text", "pdf", "video", "audio"], "optional": true}
+          }
+        },
+        {
+          "type": "content_close", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "handle": {"type": "string", "optional": false}
+          }
+        },
+        {
+          "type": "job_start", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "op": {"type": "object", "optional": false}
+          }
+        },
+        {
+          "type": "job_started", "directions": ["host->browser"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "job": {"type": "integer", "optional": false}
+          }
+        },
+        {
+          "type": "job_next", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "job": {"type": "integer", "optional": false}
+          }
+        },
+        {
+          "type": "job_cancel", "directions": ["browser->host"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "job": {"type": "integer", "optional": false}
+          }
+        },
+        {
+          "type": "job_update", "directions": ["host->browser"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "job": {"type": "integer", "optional": false},
+            "state": {"type": "string", "enum": ["queued", "running", "conflict", "cancelling", "done", "partial", "cancelled", "failed"], "optional": false},
+            "counts": {"type": "FileCounts", "optional": false},
+            "hits": {"type": "array", "items": "SearchHit", "optional": true},
+            "tree": {"type": "array", "items": "TreeItem", "optional": true},
+            "conflict": {"type": "FileConflict", "optional": true},
+            "issues": {"type": "array", "items": "FileIssue", "optional": true},
+            "stop": {"type": "string", "enum": ["time", "entries", "results", "unreadable"], "optional": true},
+            "why": {"type": "string", "enum": ["not_found", "denied", "exists", "not_empty", "invalid_name", "invalid_path", "busy", "in_use", "io", "not_regular", "changed", "size", "limit", "protocol", "cancelled", "integrity", "expired", "unconfirmed", "stale", "unsupported", "trash_unavailable", "no_space", "unsafe_archive", "not_utf8"], "optional": true}
+          }
+        },
+        {
+          "type": "error", "directions": ["host->browser"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "why": {"type": "string", "enum": ["not_found", "denied", "exists", "not_empty", "invalid_name", "invalid_path", "busy", "in_use", "io", "not_regular", "changed", "size", "limit", "protocol", "cancelled", "integrity", "expired", "unconfirmed", "stale", "unsupported", "trash_unavailable", "no_space", "unsafe_archive", "not_utf8"], "optional": false}
+          }
+        }
+      ]
+    },
     "file-transfer": {
       "transport": "Reliable ordered WebRTC data channel file-transfer. Binary: unsigned big-endian u32 transfer id, unsigned big-endian u64 byte offset, payload.",
       "discriminator": "t",
@@ -1208,8 +1534,8 @@
       "header_bytes": 12,
       "window_bytes": 65488,
       "messages": [
-        {"type": "upload", "directions": ["browser->host"], "meaning": "Offer a file. An existing regular file requires confirmation before granting credit.", "fields": {"id": {"type": "integer", "optional": false}, "path": {"type": "array", "optional": false, "items": "string"}, "name": {"type": "string", "optional": false}, "size": {"type": "integer", "optional": false}}},
-        {"type": "download", "directions": ["browser->host"], "meaning": "Open one regular file. Refuse a size above limit when supplied.", "fields": {"id": {"type": "integer", "optional": false}, "path": {"type": "array", "optional": false, "items": "string"}, "entry": {"type": "string", "optional": false}, "limit": {"type": "integer", "optional": true}}},
+        {"type": "upload", "directions": ["browser->host"], "meaning": "Offer a file. An existing regular file requires confirmation before granting credit.", "fields": {"id": {"type": "integer", "optional": false}, "path": {"type": "array", "optional": false, "items": "string"}, "name": {"type": "string", "optional": false}, "size": {"type": "integer", "optional": false}, "folder_stamp": {"type": "string", "optional": true}}},
+        {"type": "download", "directions": ["browser->host"], "meaning": "Open one regular file. Refuse a size above limit when supplied.", "fields": {"id": {"type": "integer", "optional": false}, "path": {"type": "array", "optional": false, "items": "string"}, "entry": {"type": "string", "optional": false}, "limit": {"type": "integer", "optional": true}, "entry_stamp": {"type": "string", "optional": true}}},
         {"type": "resume", "directions": ["browser->host"], "meaning": "Continue a previously acknowledged transfer on a fresh channel.", "fields": {"id": {"type": "integer", "optional": false}}},
         {"type": "conflict", "directions": ["host->browser"], "meaning": "Ask about a regular file at the destination. Modified is Unix seconds. A changed destination requires a new answer.", "fields": {"id": {"type": "integer", "optional": false}, "size": {"type": "integer", "optional": false}, "modified": {"type": "integer", "optional": false}, "changed": {"type": "boolean", "optional": true}}},
         {"type": "replace", "directions": ["browser->host"], "meaning": "Approve replacing a regular file at the destination.", "fields": {"id": {"type": "integer", "optional": false}}},

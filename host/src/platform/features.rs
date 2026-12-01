@@ -130,8 +130,10 @@ impl Features {
             }
             if self.browse {
                 caps.push(wire::caps::BROWSE.into());
+                caps.push(wire::caps::FILE_MANAGER.into());
                 if self.file_transfers {
                     caps.push(wire::caps::FILE_TRANSFER.into());
+                    caps.push(wire::caps::FILE_CONTENT.into());
                 }
             }
         }

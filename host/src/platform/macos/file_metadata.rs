@@ -10,6 +10,51 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
+pub fn open_default(path: &Path, expected: Identity) -> io::Result<()> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSString, NSURL};
+    let file = pin(path)?;
+    if !is_regular(&file.metadata()?) || identity(&file)? != expected {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let path = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    objc2::rc::autoreleasepool(|_| {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+        if NSWorkspace::sharedWorkspace().openURL(&url) { Ok(()) } else { Err(io::ErrorKind::Other.into()) }
+    })
+}
+
+pub fn trash_available(path: &Path) -> bool {
+    use objc2_foundation::{NSFileManager, NSSearchPathDirectory, NSSearchPathDomainMask, NSString, NSURL};
+
+    path.to_str().is_some_and(|path| objc2::rc::autoreleasepool(|_| {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+        NSFileManager::defaultManager().URLForDirectory_inDomain_appropriateForURL_create_error(
+            NSSearchPathDirectory::TrashDirectory, NSSearchPathDomainMask::UserDomainMask,
+            Some(&url), false,
+        ).is_ok()
+    }))
+}
+
+pub fn trash(path: &Path, expected: Identity, allowed: &dyn Fn() -> bool) -> io::Result<()> {
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+
+    let pinned = pin(path)?;
+    if identity(&pinned)? != expected {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let path = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    objc2::rc::autoreleasepool(|_| {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+        let mut recycled = None;
+        if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+        NSFileManager::defaultManager()
+            .trashItemAtURL_resultingItemURL_error(&url, Some(&mut recycled))
+            .map_err(|_| io::ErrorKind::Other)?;
+        recycled.map(|_| ()).ok_or_else(|| io::ErrorKind::Other.into())
+    })
+}
+
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     let from = CString::new(from.as_os_str().as_bytes())?;
     let to = CString::new(to.as_os_str().as_bytes())?;
@@ -107,4 +152,35 @@ mod tests {
         }
         fs::remove_dir_all(dir).unwrap();
     }
+}
+
+
+pub fn pin_child(parent: &File, name: &OsStr) -> io::Result<File> {
+    open_child(parent, name, libc::O_EVTONLY | libc::O_SYMLINK | libc::O_NONBLOCK | libc::O_NOCTTY)
+}
+
+pub fn rename_at(from: &File, name: &OsStr, to: &File, target: &OsStr, allowed: &dyn Fn() -> bool) -> io::Result<()> {
+    if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+    rename_with(from, name, to, target, libc::RENAME_EXCL)
+}
+
+fn rename_with(from: &File, name: &OsStr, to: &File, target: &OsStr, flags: libc::c_uint) -> io::Result<()> {
+    let name = CString::new(name.as_bytes())?;
+    let target = CString::new(target.as_bytes())?;
+    let rc = unsafe { libc::renameatx_np(from.as_raw_fd(), name.as_ptr(), to.as_raw_fd(), target.as_ptr(), flags) };
+    if rc == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
+pub fn replace_preserving(parent: &File, from: &OsStr, to: &OsStr, displaced: &OsStr) -> io::Result<()> {
+    rename_at(parent, from, parent, displaced, &|| true)?;
+    if let Err(error) = rename_with(parent, displaced, parent, to, libc::RENAME_SWAP) {
+        let _ = rename_at(parent, displaced, parent, from, &|| true);
+        return Err(error);
+    }
+    Ok(())
+}
+
+
+pub fn same_mount(parent: &File, child: &File) -> io::Result<bool> {
+    Ok(identity(parent)?.0 == identity(child)?.0)
 }
