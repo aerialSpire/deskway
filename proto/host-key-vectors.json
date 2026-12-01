@@ -5,6 +5,7 @@
   "login": "TU_9zmez9CvIUdtMhUPJ3umn8hUYYpuZsPYDJxJym34",
   "host_root": "nzDSJAjITTR_ZfmvcN4SSpEJOFnCwj5r9qx-I3Hhoik",
   "ai_root": "NePA2ehtAwMSIcCRl2m1N_iUrXuhiv1uQDkHhpbaf98",
+  "rejected_passwords": ["Password1\ud804\udf82\ud804\udfc9", "Password1\u0378"],
   "long_passwords": [
     {
       "password": "Password1\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300\u0300",

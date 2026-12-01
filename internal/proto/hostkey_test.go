@@ -13,8 +13,9 @@ func TestHostKeyVectors(t *testing.T) {
 		Salt          string
 		ServerID      string `json:"server_id"`
 		Login         string
-		HostRoot      string `json:"host_root"`
-		AIRoot        string `json:"ai_root"`
+		HostRoot      string   `json:"host_root"`
+		AIRoot        string   `json:"ai_root"`
+		Rejected      []string `json:"rejected_passwords"`
 		LongPasswords []struct {
 			Password string
 			Login    string
@@ -41,10 +42,18 @@ func TestHostKeyVectors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	login, hostRoot, aiRoot := PasswordKeys(v.Password, salt, v.ServerID)
+	login, hostRoot, aiRoot, err := PasswordKeys(v.Password, salt, v.ServerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range v.Rejected {
+		if _, _, _, err := PasswordKeys(p, salt, v.ServerID); err == nil {
+			t.Errorf("accepted rejected password %d", i)
+		}
+	}
 	for i, p := range v.LongPasswords {
-		login, hostRoot, aiRoot := PasswordKeys(p.Password, salt, v.ServerID)
-		if EncodeKey(login) != p.Login || EncodeKey(hostRoot) != p.HostRoot || EncodeKey(aiRoot) != p.AIRoot {
+		login, hostRoot, aiRoot, err := PasswordKeys(p.Password, salt, v.ServerID)
+		if err != nil || EncodeKey(login) != p.Login || EncodeKey(hostRoot) != p.HostRoot || EncodeKey(aiRoot) != p.AIRoot {
 			t.Errorf("long password %d does not match the vector", i)
 		}
 	}

@@ -4,6 +4,7 @@ import { t, currentLang, setLanguage } from '../i18n.js';
 import { socket } from '../net.js';
 import { bindLogin, currentRoots, LoginKeySaveError, revokeLogin, signInWithPassword, withLoginLock } from '../controller-login.js';
 import { loginKeys, sameLogin } from '../login-keys.js';
+import { passwordCharacters } from '../host-key.js';
 import { state, setView, currentSession } from '../state.js';
 import { closeDialogs } from '../dialogs.js';
 import { ownComputer } from '../windows.js';
@@ -92,6 +93,10 @@ export function showLogin(message) {
     class: 'form login',
     onsubmit: async (e) => {
       e.preventDefault();
+      if (!passwordCharacters(pass.value)) {
+        error.textContent = t('pw.characters');
+        return;
+      }
       submit.disabled = true;
       error.textContent = '';
       try {

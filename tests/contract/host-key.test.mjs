@@ -71,3 +71,10 @@ test('password policy counts normalized Unicode characters and requires a letter
   assert.equal(validPassword('123456789'), false);
   assert.equal(validPassword('abcdefghi'), false);
 });
+
+test('passwords with characters outside the shared Unicode version are rejected before NFC', async () => {
+  for (const password of [...v.rejected_passwords, 'Password1\ud800']) {
+    assert.equal(validPassword(password), false);
+    await assert.rejects(passwordKeys(password, v.salt, v.server_id), /outside Unicode/);
+  }
+});

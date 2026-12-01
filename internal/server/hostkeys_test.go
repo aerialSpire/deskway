@@ -60,7 +60,10 @@ func TestPasswordKeyRoutes(t *testing.T) {
 	if err != nil || setup.Kind != linkSetup || setup.Epoch != 0 {
 		t.Fatalf("setup details: %+v, %v", setup, err)
 	}
-	value, _, _ := proto.PasswordKeys("fixture-password1", salt, f.srv.URL)
+	value, _, _, err := proto.PasswordKeys("fixture-password1", salt, f.srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
 	login := proto.EncodeKey(value)
 	want(t, "setup", f.status(a, http.MethodPost, "/api/setup", keySetupRequest{Code: code, Name: "owner", Login: login}), http.StatusOK)
 	b := f.browser()

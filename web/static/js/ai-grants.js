@@ -44,11 +44,14 @@ export async function withdrawAI(record) {
   return changesFor(roots, record, 'ai-removal');
 }
 
+export class AiSignInRequired extends Error {}
+
 export async function setAi(host, allow, admin) {
   const roots = await currentRoots();
   if (!roots) throw new Error('missing login keys');
   const endpoint = `/api/computers/${encodeURIComponent(host)}/ai`;
   const response = await api('GET', endpoint);
+  if (response.status === 409) throw new AiSignInRequired();
   if (!response.ok) throw new Error('switch plan unavailable');
   const { epoch, counter, missing } = await response.json();
   if (epoch !== roots.epoch) throw new Error('password changed');

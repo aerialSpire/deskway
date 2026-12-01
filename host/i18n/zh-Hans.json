@@ -1,5 +1,6 @@
 {
   "err.enrollment_retry": "电脑的登录已失效，请重新输入密码。",
+  "err.password_characters": "密码只能使用 Unicode 15.0 已定义的字符。",
   "err.account_cleanup": "无法清理原账号的程序，请重试。",
   "problem.incompatible": "服务器版本与 Deskway Host 不兼容",
   "problem.sign_in_again": "在这台电脑上重新登录",

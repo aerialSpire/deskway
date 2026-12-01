@@ -8,7 +8,7 @@ import { state, navigate, render } from '../state.js';
 import { formDialog, gotIt, shownError } from '../dialogs.js';
 import { canPromptInstall, promptInstall } from '../pwa.js';
 import { signOut } from './login.js';
-import { computerKey, passwordKeys, rekeyUpdate, validPassword } from '../host-key.js';
+import { computerKey, passwordCharacters, passwordKeys, rekeyUpdate, validPassword } from '../host-key.js';
 import { currentRoots, serverIdentity } from '../controller-login.js';
 import { dropdown, menuSeparator } from './menu.js';
 import { pageHead, updateNote, settingRow } from './common.js';
@@ -92,6 +92,7 @@ function showChangeName() {
   formDialog(t('signin.title'), t('signin.intro'), [name, h('div', { class: 'hint' }, t('signin.rule')), password], t('common.save'), async () => {
     const value = name.value.trim();
     if (!/^[A-Za-z0-9._-]{2,32}$/.test(value)) throw shownError('signin.rule');
+    if (!passwordCharacters(password.value)) throw shownError('pw.characters');
     const plan = await rekeyPlan();
     const { login } = await passwordKeys(password.value, plan.salt, accountServerID());
     const res = await api('POST', '/api/me/name', { name: value, login });
@@ -119,6 +120,7 @@ function showChangePassword() {
   const again = secretInput(t('pw.again'), 'new-password');
   formDialog(t('pw.title'), t('pw.intro'),
     [current, next, again], t('common.save'), async () => {
+      if (![current, next, again].every(({ value }) => passwordCharacters(value))) throw shownError('pw.characters');
       if (!validPassword(next.value)) throw shownError('pw.rule');
       if (next.value.normalize('NFC') !== again.value.normalize('NFC')) throw shownError('pw.mismatch');
       if (current.value.normalize('NFC') === next.value.normalize('NFC')) throw shownError('pw.same');

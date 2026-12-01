@@ -1,5 +1,6 @@
 {
   "err.enrollment_retry": "The computer’s sign-in has expired. Enter the password again.",
+  "err.password_characters": "Use only characters defined in Unicode 15.0.",
   "err.account_cleanup": "The previous account’s programs could not be cleared. Try again.",
   "problem.incompatible": "This server version is incompatible with Deskway Host",
   "problem.sign_in_again": "Sign in again on this computer",

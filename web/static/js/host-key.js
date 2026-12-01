@@ -1,4 +1,5 @@
 import { b64url, unb64, sha256 } from './auth-messages.js';
+import assigned from '../../../proto/password-unicode.js';
 
 const encoder = new TextEncoder();
 const empty = new Uint8Array();
@@ -24,8 +25,25 @@ export function decodeKey(value, size) {
 }
 
 export function validPassword(password) {
+  if (!passwordCharacters(password)) return false;
   const normalized = password.normalize('NFC');
   return [...normalized].length >= 8 && /\p{L}/u.test(normalized) && /[0-9]/.test(normalized);
+}
+
+// Check the original input so a newer normalizer cannot compose unassigned characters away.
+export function passwordCharacters(password) {
+  for (const character of password) {
+    const cp = character.codePointAt(0);
+    let low = 0;
+    let high = assigned.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (assigned[mid][1] < cp) low = mid + 1;
+      else high = mid;
+    }
+    if (low === assigned.length || cp < assigned[low][0]) return false;
+  }
+  return true;
 }
 
 const derive = (key, info) => crypto.subtle.deriveBits({
@@ -33,6 +51,7 @@ const derive = (key, info) => crypto.subtle.deriveBits({
 }, key, 256);
 
 export async function passwordKeys(password, salt, serverID) {
+  if (!passwordCharacters(password)) throw new Error('password contains a character outside Unicode 15.0');
   const input = await crypto.subtle.importKey('raw', encoder.encode(password.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
   const master = await crypto.subtle.deriveBits({
     name: 'PBKDF2', hash: 'SHA-256', salt: decodeKey(salt, 16), iterations: 600000,

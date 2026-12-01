@@ -9,12 +9,17 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
+
+	spec "deskway/proto"
 )
 
 const PasswordIterations = 600_000
@@ -48,14 +53,36 @@ func KeyMAC(key, message []byte) []byte {
 	return mac.Sum(nil)
 }
 
-func PasswordKeys(password string, salt []byte, serverID string) (login, hostRoot, aiRoot []byte) {
-	master, err := pbkdf2.Key(sha256.New, plainNFC(password), salt, PasswordIterations, 32)
+var passwordRanges = func() [][2]rune {
+	module, err := spec.Files.ReadFile("password-unicode.js")
 	if err != nil {
 		panic(err)
 	}
+	_, data, _ := strings.Cut(string(module), "export default ")
+	var ranges [][2]rune
+	if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimSpace(data), ";")), &ranges); err != nil {
+		panic(err)
+	}
+	return ranges
+}()
+
+func PasswordKeys(password string, salt []byte, serverID string) (login, hostRoot, aiRoot []byte, err error) {
+	if !utf8.ValidString(password) {
+		return nil, nil, nil, errors.New("password must be valid UTF-8")
+	}
+	for _, cp := range password {
+		i := sort.Search(len(passwordRanges), func(i int) bool { return passwordRanges[i][1] >= cp })
+		if i == len(passwordRanges) || cp < passwordRanges[i][0] {
+			return nil, nil, nil, errors.New("password contains a character outside Unicode 15.0")
+		}
+	}
+	master, err := pbkdf2.Key(sha256.New, plainNFC(password), salt, PasswordIterations, 32)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	return deriveKey(master, "deskway-login-v1"+serverID),
 		deriveKey(master, "deskway-host-v1"),
-		deriveKey(master, "deskway-ai-v1")
+		deriveKey(master, "deskway-ai-v1"), nil
 }
 
 // x/text uses stream-safe NFC. Split at literal joiners (normalization boundaries)

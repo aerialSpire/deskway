@@ -148,9 +148,11 @@ section lists its messages.
   to recover (counted from entering recovery). Whichever end gives up ends the session with
   `failed`.
 - **Reasons** form a single list, used by both `bye` and the control channel's `end`: `left`,
-  `taken`, `ended`, `busy`, `failed`, `gone`, `offline`, `auth`, `unpaired`, `forbidden`,
-  `permissions`, `no_desktop`, `no_terminal`, `pair`, `denied`, `full`, `ai_off`, `idle`
-  (the last two apply to AI sessions).
+  `taken`, `ended`, `busy`, `failed`, `gone`, `offline`, `auth`, `sync_pending`, `forbidden`,
+  `permissions`, `no_desktop`, `no_terminal`, `locked`, `no_user_session`, `user_changed`,
+  `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
+  Admission returns `auth` when the proof or enrollment fails validation, `sync_pending`
+  while the computer synchronizes its keys, and `ai_off` when AI control is disabled.
 - **End.** Every end goes through the server (`bye{reason}`), in both directions and in every
   state, and is also sent on the control channel (`end{reason}`) while that channel is open.
   Whichever arrives first ends the session. A deadline, a failed peer connection and a closed

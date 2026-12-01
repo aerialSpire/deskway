@@ -1,5 +1,5 @@
 import { h, loading } from '../dom.js';
-import { passwordKeys, validPassword } from '../host-key.js';
+import { passwordCharacters, passwordKeys, validPassword } from '../host-key.js';
 import { LoginKeySaveError, saveLogin, serverIdentity, withLoginLock } from '../controller-login.js';
 import { hexOf, sha256 } from '../auth-messages.js';
 import { t } from '../i18n.js';
@@ -93,6 +93,7 @@ export async function showSetup(link, signedIn, showLogin) {
     if (submit.disabled) return;
     say('');
     if (!details.name && !/^[A-Za-z0-9._-]{2,32}$/.test(name.value.trim())) return say('signin.rule');
+    if (!passwordCharacters(pass.value) || !passwordCharacters(again.value)) return say('pw.characters');
     if (!validPassword(pass.value)) return say('pw.rule');
     if (pass.value.normalize('NFC') !== again.value.normalize('NFC')) return say('pw.mismatch');
     submit.disabled = true;

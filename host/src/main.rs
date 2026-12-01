@@ -153,7 +153,8 @@ pub fn prepare_enrollment(server: &str, user: &str, password: &str, name: &str) 
     let salt_bytes = host_key::decode(&salt.salt).with_context(|| t("err.bad_response"))?;
     anyhow::ensure!(salt.account.len() == 32 && salt.account.bytes().all(|byte| byte.is_ascii_hexdigit()), t("err.bad_response"));
     let origin = address.password_origin(salt.local_origin.as_deref()).map_err(server_error)?;
-    let keys = host_key::PasswordKeys::derive(password, &salt_bytes, &origin);
+    let keys = host_key::PasswordKeys::derive(password, &salt_bytes, &origin)
+        .with_context(|| t("err.password_characters"))?;
 
     let dir = config::dir()?;
     let stage = dir.join(config::ENROLLMENT_STAGE);

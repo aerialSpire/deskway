@@ -18,6 +18,7 @@ import (
 	"github.com/coder/websocket"
 
 	"deskway/internal/proto"
+	spec "deskway/proto"
 )
 
 const (
@@ -264,6 +265,7 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		http.NotFound(w, r)
 	})
+	mux.Handle("GET /proto/password-unicode.js", http.StripPrefix("/proto/", http.FileServerFS(spec.Files)))
 	mux.Handle("GET /", http.FileServerFS(s.web))
 	return securityHeaders(mux, s.local == nil)
 }
@@ -272,6 +274,9 @@ func (s *Server) Handler() http.Handler {
 // told another one than when its page loaded has an older page.
 func buildOf(web fs.FS) string {
 	h := sha256.New()
+	table, _ := spec.Files.ReadFile("password-unicode.js")
+	fmt.Fprintf(h, "%s\x00%d\x00", "proto/password-unicode.js", len(table))
+	h.Write(table)
 	_ = fs.WalkDir(web, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil

@@ -8,6 +8,8 @@ Each account has its own computers, browser logins and AI clients. The server op
 
 Open the invitation and set a password of at least eight characters containing letters and digits. Use that password to sign in to a browser. At a computer, enter the server address, account name and password in Deskway Host to enroll it. Clear the site's storage to remove a browser's local sign-in keys.
 
+Passwords can contain only characters defined in Unicode 15.0.
+
 ## My devices
 
 **My devices** lists browser logins, AI clients and computers. Removing a browser ends that login. Other logins can stay signed in. A computer loses its enrollment when removed. For a lost computer, remove its enrollment before changing the password.

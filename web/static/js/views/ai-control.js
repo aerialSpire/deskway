@@ -2,7 +2,7 @@
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { signedOut } from '../net.js';
-import { setAi } from '../ai-grants.js';
+import { AiSignInRequired, setAi } from '../ai-grants.js';
 import { dialog, gotIt } from '../dialogs.js';
 import { aiSupported, aiUsing, settingRow } from './common.js';
 import { addAiClientRow } from './ai-client.js';
@@ -26,7 +26,9 @@ function aiSettings(d) {
     try {
       await setAi(d.id, ai, withAdmin);
     } catch (e) {
-      if (!signedOut(e)) gotIt(t('devices.notChanged'), t('devices.onlyAdded'));
+      if (!signedOut(e)) {
+        gotIt(t('devices.notChanged'), t(e instanceof AiSignInRequired ? 'session.signInAgain' : 'common.tryAgain'));
+      }
     }
   };
   const toggle = (label, sub, checked, data, ask, turn) => {

@@ -1,6 +1,7 @@
 //! Password-derived keys and the transcripts authenticated by them.
 
 use std::num::NonZeroU32;
+use std::sync::LazyLock;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use icu_normalizer::ComposingNormalizer;
@@ -50,7 +51,10 @@ pub struct PasswordKeys {
 }
 
 impl PasswordKeys {
-    pub fn derive(password: &str, salt: &[u8; 16], server_id: &str) -> Self {
+    pub fn derive(password: &str, salt: &[u8; 16], server_id: &str) -> Option<Self> {
+        if !password_characters(password) {
+            return None;
+        }
         let password = ComposingNormalizer::new_nfc().normalize(password);
         let mut master = [0; 32];
         pbkdf2::derive(
@@ -60,19 +64,35 @@ impl PasswordKeys {
             password.as_bytes(),
             &mut master,
         );
-        Self {
+        Some(Self {
             login: expand(&master, &[b"deskway-login-v1", server_id.as_bytes()]),
             host_root: expand(&master, &[b"deskway-host-v1"]),
             ai_root: expand(&master, &[b"deskway-ai-v1"]),
-        }
+        })
     }
 }
 
 pub fn valid_password(password: &str) -> bool {
+    if !password_characters(password) {
+        return false;
+    }
     let password = ComposingNormalizer::new_nfc().normalize(password);
     password.chars().count() >= 8
         && password.chars().any(char::is_alphabetic)
         && password.chars().any(|character| character.is_ascii_digit())
+}
+
+fn password_characters(password: &str) -> bool {
+    static ASSIGNED: LazyLock<Vec<[u32; 2]>> = LazyLock::new(|| {
+        let module = include_str!("../../../proto/password-unicode.js");
+        let (_, data) = module.split_once("export default ").unwrap();
+        serde_json::from_str(data.trim().trim_end_matches(';')).unwrap()
+    });
+    password.chars().all(|c| {
+        let cp = u32::from(c);
+        let i = ASSIGNED.partition_point(|range| range[1] < cp);
+        ASSIGNED.get(i).is_some_and(|range| cp >= range[0])
+    })
 }
 
 struct KeyLength;
@@ -145,6 +165,7 @@ mod tests {
         ai_root: &'a str,
         #[serde(borrow)]
         long_passwords: Vec<LongPassword<'a>>,
+        rejected_passwords: Vec<String>,
         key: &'a str,
         #[serde(borrow)]
         context: OfferContext<'a>,
@@ -161,14 +182,18 @@ mod tests {
         let v: Vectors<'_> =
             serde_json::from_str(include_str!("../../../proto/host-key-vectors.json")).unwrap();
         let salt = decode(v.salt).unwrap();
+        for password in &v.rejected_passwords {
+            assert!(!valid_password(password));
+            assert!(PasswordKeys::derive(password, &salt, v.server_id).is_none());
+        }
         for p in &v.long_passwords {
             assert!(valid_password(&p.password));
-            let keys = PasswordKeys::derive(&p.password, &salt, v.server_id);
+            let keys = PasswordKeys::derive(&p.password, &salt, v.server_id).unwrap();
             assert_eq!(encode(&keys.login), p.login);
             assert_eq!(encode(&keys.host_root), p.host_root);
             assert_eq!(encode(&keys.ai_root), p.ai_root);
         }
-        let keys = PasswordKeys::derive(&v.password, &salt, v.server_id);
+        let keys = PasswordKeys::derive(&v.password, &salt, v.server_id).unwrap();
         assert_eq!(encode(&keys.login), v.login);
         assert_eq!(encode(&keys.host_root), v.host_root);
         assert_eq!(encode(&keys.ai_root), v.ai_root);

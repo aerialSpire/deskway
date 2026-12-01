@@ -60,11 +60,8 @@ carries the epoch it answers. The browser's `Connection` waits for exactly one e
 - A restart issued while another is outstanding replaces it. The epoch moves on, and nothing is
   sent twice for the same epoch.
 - An answer for any other epoch does not belong to this negotiation and is ignored.
-- An answer for the current epoch is verified against the host's signature over it. A bad
-  signature (`forged`), or a key other than the one stored for the computer (`keyChanged`), ends
-  the session, because the computer's identity could not be confirmed. These are reasons of the
-  page's own; they are shown as a warning that someone may be impersonating the computer (with
-  an offer to add the device again only for a changed key), and the computer is told `auth`.
+- The browser verifies the computer's authentication of the current answer before applying it.
+  If verification fails, the browser stops the connection and sends `auth` to the computer.
 
 The challenge is idempotent: however often it is asked, the host gives a session the same nonce
 until the nonce is used or expires. The host answers each offer or restart once, with its epoch.
@@ -74,6 +71,9 @@ exist are closed.
 
 ## Admission (the host)
 
+- The host returns `auth` when the enrollment or proof fails validation and `sync_pending`
+  while it synchronizes its keys. The browser can retry during synchronization. AI admission
+  also checks the grant and the local AI switch, which can return `ai_off`.
 - If nobody holds the computer, the new session starts.
 - If a session of **the same device** holds it but is still connecting, the new session replaces
   it (this is the same person trying again).
@@ -218,11 +218,12 @@ computer: the mark is a hint, never a rule. This is a separate module (`peer::he
 
 The reasons on the wire form a single list in `proto/messages.json`, used by both `bye` and the
 control channel's `end`: `left`, `taken`, `ended`, `busy`, `failed`, `gone`, `offline`, `auth`,
-`unpaired`, `forbidden`, `permissions`, `no_desktop`, `no_terminal`, `locked`, `no_user_session`, `user_changed`, `view_only`, `pair`, `denied`, `full`, `ai_off`, `idle`.
+`sync_pending`, `forbidden`, `permissions`, `no_desktop`, `no_terminal`, `locked`,
+`no_user_session`, `user_changed`, `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
 The browser handles them in `views/takeover.js`, with offer and takeover messages in
 `views/offer-message.js`. The page also has its own reasons, which never travel on the wire:
-no device key, the server being unreachable, and the computer's identity not being confirmed
-(`keyChanged`, `forged`).
+missing sign-in keys, an unreachable server, an older Host, and failed answer verification
+(`forged`).
 
 - **An end always goes through the server (`bye`), in both directions, and is also sent on the
   control channel (`end`) while that channel is open.** Whichever arrives first ends the session,
@@ -312,7 +313,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | A5 | This device's own session holds it | the `device` question; confirmed: force, the old one ends `taken` | e2e `takeover.test.mjs::"A5 the same device holding it asks the device question"`; `signal::registry::tests::admission_by_device` |
 | A6 | Another device of this account holds it | the account question | e2e `takeover.test.mjs::"A6 another device of this account…"`; `computers_test.go::TestTheDeviceListSaysWhoHoldsAComputerAsEachBrowserSeesIt` |
 | A8 | Someone is still connecting to it | the same device: replaced without asking; another device: A6 with "Connecting" | `signal::registry::tests::admission_by_device`; e2e `takeover.test.mjs::"A8 still connecting says so"` |
-| A9 | The computer refuses (Mac permissions, device removed, signature, full) | the reason; no automatic retry | `signal::tests::offers_are_refused_with_the_reason_the_browser_shows`, `signal::tests::an_offer_from_a_device_paired_here_with_a_wrong_proof_is_auth_else_unpaired` |
+| A9 | The computer refuses (Mac permissions, failed authentication, full) | the reason | `signal::tests::offers_are_refused_with_the_reason_the_browser_shows` |
 | A10 | No network path (direct and relays fail) | `failed` within 30 s: "Didn’t connect" with **Retry** and a network hint | `connection.test.mjs::"A10 connect deadline…"`; `peer::state::tests::connecting_that_never_connects_ends_with_bye_failed` |
 | A11 | The computer goes away while connecting | "The computer is offline for now"; back within the deadline: carries on; otherwise "Didn’t connect" | `connection.test.mjs::"A11 connecting: the computer back asks again…"`; `signal::tests::a_repeated_offer_goes_to_the_session_that_holds_the_computer`; `session::tests::each_epoch_is_answered_once_and_older_ones_are_not_this_negotiation` |
 | A12 | The server restarts while connecting | no nonce came yet: the challenge again on the new server (the same nonce), and the session carries on; attached once one came; an attach the computer's status does not place is answered `bye{gone}`: "Didn’t connect" with **Retry** at once | e2e `lifecycle.test.mjs::"A12 a server restart while connecting…"`; `sessions_test.go::TestSessionsAChallengeForAComputerNotHeardFromSinceTheServerStartedWaitsForIt`, `TestSessionsAttachForAnUnknownSessionWaitsForTheHostsFirstStatus` |
@@ -354,7 +355,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | C2 | `taken` | **Take back** | e2e `takeover.test.mjs::"B13 Take back takes the computer back…"` |
 | C3 | `ended` / `forbidden` / `permissions` | the reason only | e2e `lifecycle.test.mjs::"after a server restart, Disconnect at the computer…"` |
 | C4 | Computer-key authentication failed | Show “Sign in again on this computer” | Host admission tests |
-| C5 | `keyChanged` / `forged` (the page's own: the computer's identity not confirmed) | "Connection stopped", someone may be posing as it; add again only for `keyChanged` | `connection.test.mjs::"a bad signature on the current epoch ends the session as forged, told to the computer as auth"`; e2e `security.test.mjs` (changed key, forged signature) |
+| C5 | The computer's answer fails verification (`forged`) | "Connection stopped", and the computer receives `auth` | `connection.test.mjs::"a bad signature on the current epoch ends the session as forged, told to the computer as auth"` |
 
 ### Several devices and pages
 
@@ -375,7 +376,7 @@ situations through a tool error that says what to do next (`cli/src/link.rs::ref
 | E1 | AI never allowed here, or stopped at the computer | `ai_off`; nothing starts | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person`; e2e `ai.test.mjs::"before it is turned on, a call is refused as ai_off"` |
 | E2 | Another AI client holds the AI seat | `busy`, naming it; never taken over (an offer with media or `force` is `forbidden`) | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person` |
 | E3 | No call awaiting a reply, and no tool call, reply or tunnel traffic for 10 minutes | the seat is given up (`idle`). The next call connects again without asking anyone | `session::ai::tests::an_ai_session_with_no_tool_call_for_its_idle_time_gives_the_seat_up`, `session::ai::tests::the_seat_waits_for_all_tool_replies_and_counts_tunnel_bytes` |
-| E4 | Stop at the computer, the switch turned off, the AI client removed | the AI seat ends (`ai_off`, `unpaired`); the person's session is untouched; the computer does not lock | `signal::tests::stop_switch_off_and_removal_end_the_ai_seat_and_only_it`; e2e `ai.test.mjs::"turned off, the next call is refused as ai_off"` |
+| E4 | Stop at the computer, the switch turned off, the AI client removed | the AI seat ends (`ai_off` for local Stop, `ended` for switch-off or removal) and the person's session continues | `signal::tests::stop_switch_off_and_removal_end_the_ai_seat_and_only_it`; e2e `ai.test.mjs::"turned off, the next call is refused as ai_off"` |
 | E5 | A person holds the desk seat | the AI client takes the AI seat beside them; each one's input is its own hand, and the AI's never stops the picture or touches the shared clipboard | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person`; `platform::local::tests::the_ai_clients_session_makes_input_and_nothing_else`; `input::tests::the_persons_sync_leaves_the_ai_clients_modifier_down` |
 | E6 | The same AI client again (its `deskway` started again) | it takes its own place, even established | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person`; `signal::registry::tests::on_the_ai_seat_the_same_device_always_takes_its_place_and_no_other_does` |
 | E7 | A lock screen, UAC or another secure desktop | the AI's input is dropped where it is injected; `act` tools say `secure_desktop` first | `input::tests::an_ai_clients_input_never_lands_on_a_secure_desktop`; `mcp::gate::tests::the_gate_lets_a_call_through_only_when_every_rule_holds` |
