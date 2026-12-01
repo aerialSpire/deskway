@@ -121,7 +121,7 @@ learns who asked.
 
 ## Connecting
 
-The client opens signaling with its authenticated login and asks the computer for a single-use nonce. The nonce expires after 60 seconds. A controller offer includes the password epoch and a MAC covering account, computer, login, session, nonce, takeover, page handle, mode and SDP hash. The computer checks the local switch, enrollment and proof before accepting the offer. The answer MAC covers both SDP hashes in the same context.
+The client opens signaling with its authenticated login and asks the computer for a single-use nonce. The nonce expires after 60 seconds. The computer checks the local switch, enrollment and offer MAC before accepting the offer. The browser verifies the answer MAC before applying the answer. Both MACs use the [authenticated transcripts](#authenticated-transcripts).
 
 An AI offer includes a client and grant ID with a P-256 signature over the transcript. The computer requires the corresponding local grant and an enabled AI switch. It replies with its MCP transport-key signature, which the AI client verifies using its first-contact pin.
 
@@ -599,6 +599,6 @@ capability needs one call, one event and two implementations. The host's proto t
 
 ## Authenticated transcripts
 
-Computer-key offer and answer fields use a 32-bit big-endian byte length before each field. The domain labels are `offer-v3` and `answer-v3`. The original offer and answer SDP are each hashed with SHA-256 before being added to the transcript. The [shared vectors](../proto/host-key-vectors.json) specify the byte encoding for Go, Rust and browser implementations.
+The offer transcript starts with `offer-v3`, followed in order by the account ID, computer ID, source password epoch as decimal text, login ID, session ID, host nonce, takeover bit (`0` or `1`), page handle, mode, AI client ID, AI grant ID, and the raw SHA-256 digest of the offer SDP. Browser controller offers encode both AI fields as empty byte strings. AI offers fill both fields. The answer transcript starts with `answer-v3`, repeats the same fields in the same order, and appends the raw SHA-256 digest of the answer SDP. Each field is prefixed with its 32-bit big-endian byte length. The shared Go, Rust and browser vectors contain the encoded results. [Host key vectors](../proto/host-key-vectors.json)
 
-Updates use distinct domains for rekey, AI approval, AI grant, AI removal and the AI switch. Rekey wraps the new computer key with AES-GCM using an HKDF-derived wrapping key and a random 96-bit nonce. The account, computer, update identifier and epochs are authenticated as associated data. Hosts acknowledge updates after writing them durably.
+Updates use distinct domains for rekey, AI approval, AI grant, AI removal and the AI switch. Rekey wraps the new computer key with AES-GCM using a random 96-bit nonce. HKDF-SHA256 takes the old computer key and length-prefixed `rekey`, account ID, computer ID, and source epoch as info. Associated data encodes the same four fields followed by the update ID and destination epoch. Both epochs use decimal text. Hosts acknowledge updates after writing them durably.
