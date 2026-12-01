@@ -378,7 +378,6 @@ img, svg { -webkit-user-drag: none; }
 .file-transfer-items:empty { display: none; }
 /* One row that never wraps, so the buttons keep their place on the right; when space runs
    short the texts shrink and wrap inside their own boxes instead. */
-.file-transfer-strip .xfer { max-width: none; }
 .file-transfer-strip .x-name { flex: 1 1 12ch; }
 .file-transfer-strip .x-detail { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .files-bar {
@@ -427,8 +426,9 @@ img, svg { -webkit-user-drag: none; }
 
 /* Notes at the top right of the screen, one under the other (design.css .notice.dark). */
 /* Notes start under the toolbar's tab, which may say who else controls the computer. */
-.stack { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top) + var(--s6) + var(--s1)); right: var(--s2); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); max-width: min(360px, calc(100% - var(--s4))); pointer-events: none; }
+.stack { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top) + var(--s6) + var(--s1)); right: var(--s2); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); width: min(360px, calc(100% - var(--s4))); pointer-events: none; }
 .stack > * { pointer-events: auto; }
+.stack > .xfer { width: min(var(--w-session-note), 100%); }
 .stack > .notice.passive { pointer-events: none; }
 
 /* Toolbar: one height for everything in it, larger only where fingers are the pointer. */
@@ -560,17 +560,21 @@ img, svg { -webkit-user-drag: none; }
 
 /* Transfers: one small line at the top right of the screen, the progress filling it */
 .xfer {
-  --p: 0%; position: relative; display: flex; align-items: center; gap: var(--s2); max-width: min(300px, calc(100% - var(--s4))); min-height: 28px;
+  --p: 0%; position: relative; display: flex; align-items: center; gap: var(--s2); min-height: var(--h-session-note);
   padding: 0 var(--s1) 0 var(--s3); border-radius: var(--r-box); background: linear-gradient(to right, var(--dark-accent) var(--p), var(--dark) var(--p));
   color: var(--dark-ink); font-size: var(--fs-caption); white-space: nowrap; box-shadow: var(--shadow-float);
 }
 .xfer.ok { background: var(--dark-ok); }
 .xfer.bad { background: var(--dark-warn); }
 .xfer .x-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.stack .xfer .x-name { flex: 1; }
+.xfer:has(> .x-btn.accent) { padding-block: var(--s1); }
+.x-thumb { flex: none; width: var(--h-session-note); height: var(--h-session-note); object-fit: cover; border-radius: var(--r-control); }
 .xfer .x-pct { font-variant-numeric: tabular-nums; }
 .xfer .x-more { opacity: .8; }
 .x-btn { flex: none; height: var(--s6); min-width: var(--s6); padding: 0 var(--s2); border: 0; border-radius: var(--r-control); background: transparent; color: var(--dark-ink); cursor: pointer; }
 .x-btn:hover { background: var(--dark-hover); }
+.x-btn.accent { background: var(--accent); color: var(--on-accent); }
 
 /* The remote pointer, drawn over the video on touch screens; a light outline keeps a black
    pointer visible on dark backgrounds. */

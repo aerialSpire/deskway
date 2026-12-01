@@ -1,6 +1,6 @@
 // Files and pictures to the computer on the "file" channel (host: transfer/), one at a time:
-// files dropped on the screen or picked with “Send files or images” go to its Downloads and onto its
-// clipboard. The shared clipboard's large data rides the same transfers (`sendClip`); what
+// a single picture picked with “Send files or images” goes to its clipboard as PNG. Files and
+// drops also go to Downloads. The shared clipboard's large data rides the same transfers (`sendClip`); what
 // comes back down (`meta`, bytes, `fin`) is the clipboard's (clipboard.js). One small card at
 // the top right (progress.js) says how a file transfer goes.
 //
@@ -12,8 +12,29 @@ import { t, filesText } from '../i18n.js';
 import { CAPS, DATA_CHUNK, FileMsg } from '../proto.js';
 import { readFileChunk } from './file-chunks.js';
 import { Progress, SHOW_AFTER, percent, whyText } from './progress.js';
+import { pasteKey } from './text-box.js';
 
-const XFER = { FILE_MAX: 25 << 20, TOTAL_MAX: 50 << 20, FILES_MAX: 10, AHEAD: 1 << 20 };
+const XFER = { IMAGE_MAX: 20 << 20, FILE_MAX: 25 << 20, TOTAL_MAX: 50 << 20, FILES_MAX: 10, AHEAD: 1 << 20 };
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+
+async function asPng(file) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    const header = new Uint8Array(await file.slice(0, PNG_SIGNATURE.length).arrayBuffer());
+    if (PNG_SIGNATURE.every((byte, i) => header[i] === byte)) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    return blob && new File([blob], `${file.name.replace(/\.[^.]+$/, '')}.png`, { type: blob.type });
+  } catch {
+    return null;
+  } finally {
+    bitmap?.close();
+  }
+}
 
 export class Transfers {
   constructor(s) {
@@ -45,7 +66,7 @@ export class Transfers {
       if (!draggingFiles(e)) return;
       // A drop the computer cannot accept should still never navigate the controller away.
       e.preventDefault();
-      this.send(e.dataTransfer.files);
+      this.send(e.dataTransfer.files, { images: false });
     });
   }
 
@@ -64,18 +85,30 @@ export class Transfers {
     return (this.current && !this.current.error && !this.current.clip ? 1 : 0) + this.queue.filter((j) => !j.clip).length;
   }
 
-  // Files from this device to the remote computer's Downloads.
-  send(list) {
+  // A single picture from the picker is clipboard-only. Keep sends in order while decoding it.
+  async send(list, { images = true } = {}) {
     const files = [...(list || [])];
     if (!files.length || !this.s.connected || !this.s.hasCap(CAPS.FILES)) return;
     const total = files.reduce((n, f) => n + f.size, 0);
-    const job = { id: randomId(), files, total, done: 0, label: filesText(files.map((f) => f.name)) };
-    if (files.length > XFER.FILES_MAX || total > XFER.TOTAL_MAX || files.some((f) => f.size > XFER.FILE_MAX)) {
-      job.error = t('xfer.tooBig');
+    const job = { id: randomId(), kind: 'files', files, total, done: 0, label: filesText(files.map((f) => f.name)) };
+    const file = files[0];
+    if (images && files.length === 1 && (!file.type || file.type.startsWith('image/') || file.type === 'application/octet-stream')) {
+      job.preparing = true;
+      this.queue.push(job);
+      const png = await asPng(file);
+      if (!this.queue.includes(job)) return;
+      job.preparing = false;
+      if (png) Object.assign(job, { kind: 'image', files: [png], total: png.size });
+    }
+    if (job.kind === 'image' && job.total > XFER.IMAGE_MAX) job.error = whyText('big');
+    else if (files.length > XFER.FILES_MAX || job.total > XFER.TOTAL_MAX || job.files.some((f) => f.size > XFER.FILE_MAX)) job.error = t('xfer.tooBig');
+    if (job.error) {
+      this.queue = this.queue.filter((j) => j !== job);
       this.showError(job);
+      this.pump();
       return;
     }
-    this.queue.push(job);
+    if (!this.queue.includes(job)) this.queue.push(job);
     this.pump();
   }
 
@@ -96,7 +129,7 @@ export class Transfers {
   }
 
   pump() {
-    if (this.current || !this.queue.length || !this.open()) return;
+    if (this.current || !this.queue.length || this.queue[0].preparing || !this.open()) return;
     const job = this.queue.shift();
     this.current = job;
     job.started = performance.now();
@@ -105,7 +138,7 @@ export class Transfers {
     clearTimeout(this.cardTimer);
     if (!job.clip) this.cardTimer = setTimeout(() => this.render(), SHOW_AFTER);
     const items = job.files.map((f) => ({ n: f.name, s: f.size }));
-    this.sendMessage(job.clip ? { t: FileMsg.PUT, id: job.id, kind: job.clip.kind, items, gen: job.clip.gen } : { t: FileMsg.PUT, id: job.id, kind: 'files', items });
+    this.sendMessage(job.clip ? { t: FileMsg.PUT, id: job.id, kind: job.clip.kind, items, gen: job.clip.gen } : { t: FileMsg.PUT, id: job.id, kind: job.kind, items });
   }
 
   // Checks every few seconds that the transfer is still moving; a stalled one is cancelled at
@@ -156,22 +189,22 @@ export class Transfers {
   }
 
   finishUp(job) {
-    job.result = t('xfer.sent', { keys: this.s.device.os === 'macos' ? '⌘V' : 'Ctrl+V' });
+    job.result = job.kind === 'image' ? t('xfer.imagePlaced') : t('xfer.filesSent', { n: job.files.length });
     this.end(job);
   }
 
-  // Told only when it took long enough for the card to show.
+  syncInput() {
+    if (!this.shown?.result || !this.progress.el?.classList.contains('ok')) return;
+    if (this.s.hasCap(CAPS.INPUT) !== !!this.progress.el.querySelector('.accent')) this.render(this.shown);
+  }
+
   end(job) {
     this.current = null;
     clearTimeout(this.cardTimer);
     if (job.onEnd) {
       job.onEnd(true);
-      this.render();
-    } else if (performance.now() - job.started >= SHOW_AFTER) {
-      this.render(job);
-      this.cardTimer = setTimeout(() => this.render(), 2500);
     } else {
-      this.render();
+      this.render(job);
     }
     this.pump();
   }
@@ -201,7 +234,7 @@ export class Transfers {
       this.sendMessage({ t: FileMsg.CANCEL, id: job.id });
       this.current = null;
     }
-    this.render();
+    if (!job?.clip) this.render();
     this.pump();
   }
 
@@ -224,6 +257,7 @@ export class Transfers {
       });
       return;
     }
+    clearTimeout(this.resultTimer);
     this.shown = job;
     const over = ended || job.error;
     const close = { label: over ? t('common.close') : t('xfer.cancel'), run: () => (over ? this.dismiss() : this.cancel()) };
@@ -231,13 +265,20 @@ export class Transfers {
       const retry = { text: t('common.retry'), run: () => { this.dismiss(); this.queue.unshift({ ...job, id: randomId(), done: 0, error: null }); this.pump(); } };
       this.progress.draw({ tone: 'bad', label: job.error, actions: job.retry ? [retry] : [], close });
     } else if (ended) {
-      this.progress.draw({ tone: 'ok', label: `✓ ${job.result}`, close });
+      const paste = { text: t('clip.paste'), accent: true, run: () => {
+        if (this.s.connected && this.s.hasCap(CAPS.INPUT)) pasteKey(this.s);
+        this.dismiss();
+      } };
+      const input = this.s.hasCap(CAPS.INPUT);
+      this.progress.draw({ tone: 'ok', label: job.result, actions: input ? [paste] : [], close });
+      if (!input) this.resultTimer = setTimeout(() => this.dismissCard(), 2500);
     } else {
       this.progress.draw({ icon: '↑', label: job.label, pct: pct(), more: this.queue.length, close });
     }
   }
 
   dismissCard() {
+    clearTimeout(this.resultTimer);
     this.progress.remove();
     this.shown = null;
   }
@@ -251,6 +292,7 @@ export class Transfers {
   destroy() {
     this.queue = [];
     clearTimeout(this.cardTimer);
+    clearTimeout(this.resultTimer);
     clearInterval(this.watchTimer);
   }
 }

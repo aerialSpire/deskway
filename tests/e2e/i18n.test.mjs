@@ -1,7 +1,7 @@
 // Languages: English, Simplified Chinese, Traditional Chinese (docs/i18n.md). The first visit's
 // choice from the browser's languages, the switchers, and every main screen in each language:
 // no keys shown, no words in the other script. Screenshots of each.
-import { sleep, LANGS, WEB_TEXTS, pickLang, clipboardStub, transferCard, endTransferCard, detailPreview } from './harness.mjs';
+import { sleep, LANGS, WEB_TEXTS, clipboardStub, detailPreview, endTransferCard, fakeFileChannel, imageFile, pickLang, returnToPage, sessionCardLayout, transferCard, words } from './harness.mjs';
 
 const CJK = /[⺀-⿿　-ヿ㐀-䶿一-鿿豈-﫿︰-﹏＀-￯]/g;
 // Characters written differently in the two scripts: one script's never belong on the other's page.
@@ -104,6 +104,15 @@ export const area = {
     const checkWords = async (p, lang, where, expect) => {
       const problems = await wordProblems(p, lang, expect);
       h.check(`${lang}: ${where} shows its own words only, in the right script`, !problems.length, problems.join('; ').slice(0, 400));
+    };
+
+    const checkCard = async (p, lang, card, state, expect) => {
+      for (const [w, height] of [[390, 844], [320, 640]]) {
+        await p.metrics(w, height, true);
+        const { ok, detail } = await sessionCardLayout(p, card);
+        h.check(`${lang}: ${state} fits in one line at ${w}px`, ok, detail);
+        await checkWords(p, lang, `${state} at ${w}px`, expect);
+      }
     };
 
     const checkSwitcher = async (p, lang, where) => {
@@ -278,7 +287,7 @@ export const area = {
 
       // A session. This computer's clipboard is stubbed; nothing of it is read.
       await L.until(`d.devices()[0] && !d.devices()[0].controller`, `${lang}: the computer is free`, 30000);
-      await clipboardStub(L, { deny: true });
+      await clipboardStub(L);
       await L.v(`d.open(d.devices()[0].id, { force: true })`);
       await L.until(`!!s && s.info().connection === 'connected' && s.info().w > 0 && s.el.routeDot.className === 'dot ok'`, `${lang}: session`);
       h.check(`${lang}: a remote session has no top bar or language switcher`, await L.eval(`!document.querySelector('.topbar, .lang-btn')`));
@@ -303,9 +312,56 @@ export const area = {
       await L.shot(`i18n-${lang}-transfer-wide`, 1440, 900);
       await L.metrics(1440, 900);
       await endTransferCard(L);
+
+      // Exercise each card at both narrow widths, using the live card and simulated replies.
+      const inLang = (key, params) => words(key, params, { lang });
+      const paste = inLang('clip.paste');
+      const xferCard = (state, ...expect) => checkCard(L, lang, 'xferCard', state, expect);
+      const clipCard = (state, ...expect) => checkCard(L, lang, 'clipNote', state, expect);
+      await L.v(`s.hideToolbar()`);
+      await transferCard(h, L, lang, '(before the narrow checks)');
+      await xferCard('upload progress', inLang('xfer.cancel'));
+      await endTransferCard(L);
       await L.v(`s.sendFiles([new File([new Uint8Array(26 << 20)], 'Big.BIN')])`);
-      await checkWords(L, lang, 'a session: a refused transfer', [tr(lang, 'xfer.tooBig')]);
+      await xferCard('refused upload', inLang('xfer.tooBig'));
       await L.v(`s.dismissTransfer()`);
+      await fakeFileChannel(L);
+      for (const [file, label] of [[`new File(['report'], 'Report.TXT')`, inLang('xfer.filesSent', { n: 1 })], [`await ${imageFile()}`, inLang('xfer.imagePlaced')]]) {
+        await L.v(`s.sendFiles([${file}])`);
+        await L.until(`s.el.xferCard?.matches('.ok')`, 'completed upload');
+        await xferCard('completed upload', label, paste);
+        await L.v(`s.dismissTransfer()`);
+      }
+
+      await L.v(`(s.record(), s.fromHost({ t: 'clipshare', on: false }), window.__clip.items = [['text/plain', 'Meeting moved to Thursday 3pm']], s.fromHost({ t: 'clipshare', on: true }))`);
+      const acknowledge = async (gen) => {
+        await L.until(`s.recorded().some((e) => e.t === 'cb')`, 'clipboard announcement');
+        await L.v(`s.fromHost({ t: 'cb', gen: ${gen}, owner: 'browser', formats: s.recorded().find((e) => e.t === 'cb').formats })`);
+        await L.until(`!!s.el.clipNote`, 'clipboard offer');
+      };
+      await acknowledge(1);
+      await clipCard('text offer', inLang('clip.preview', { text: 'Mee••••3pm' }), paste);
+      await L.v(`(s.clearRecorded(), window.__clip.items = [['image/png', await ${imageFile('image/png', 1170, 2532)}]], s.checkClipboard())`);
+      await acknowledge(2);
+      await clipCard('picture offer', inLang('clip.image', { size: '1170×2532' }), paste);
+
+      await L.v(`(window.__files.silent = true, s.fromHost({ t: 'cbreq', gen: 2, format: 'image', id: 'layout-paste' }))`);
+      await L.until(`s.el.clipNote?.textContent.includes(${JSON.stringify(inLang('clip.pasting'))})`, 'paste progress');
+      await clipCard('paste progress', inLang('clip.pasting'));
+      await L.v(`s.el.clipNote.querySelector('.x-btn').click()`);
+      await L.v(`(s.fromHost({ t: 'cb', gen: 3, owner: 'host', formats: [{ kind: 'files', items: [{ n: 'Report.PDF', s: 40000 }] }] }), s.takeFromRemote())`);
+      const taking = inLang('clip.taking', { name: 'Report.PDF' });
+      await L.until(`s.el.clipNote?.textContent.includes(${JSON.stringify(taking)})`, 'fetch progress');
+      await clipCard('fetch progress', taking);
+      await L.v(`(s.el.clipNote.querySelector('.x-btn').click(), window.__clip.deny = true, s.checkClipboard())`);
+      await returnToPage(L, h.a);
+
+      await L.until(`s.el.clipNote?.textContent.includes(${JSON.stringify(inLang('clip.content'))})`, 'gesture-only clipboard offer');
+      await clipCard('gesture-only offer', inLang('clip.content'), paste);
+      await L.v(`s.el.clipNote.querySelector('.x-btn.accent').click()`);
+      await L.until(`s.el.clipNote?.matches('.bad')`, 'clipboard retry offer');
+      await clipCard('clipboard retry', inLang('clip.notRead'), inLang('clip.tryAgain'));
+      await L.v(`(s.fromHost({ t: 'clipshare', on: false }), s.useFileChannel(null), s.stopRecording())`);
 
       await L.v(`s.leave()`);
       await L.until(`d.view() === 'detail' && !s`, `${lang}: left the session`);

@@ -1,6 +1,6 @@
 // The progress card: one small line at the top right of the screen (in the session's stack),
 // the progress filling it, saying how a file transfer or a clipboard exchange goes or how it
-// ended. Quick ones show nothing: a card appears only after SHOW_AFTER.
+// ended. For transfers in progress, a card appears only after SHOW_AFTER.
 //
 // Public surface: SHOW_AFTER, percent(done, total), whyText(code), class Progress: el,
 // draw(card), setPercent(p), remove().
@@ -28,10 +28,14 @@ export class Progress {
   }
 
   // The whole card: { tone ('ok' | 'bad' | null), icon, label, pct (number, or null for none),
-  // detail (optional text), more (how many wait), actions: [{ text, run }], close: { label, run } }.
-  draw({ tone = null, icon = null, label, detail, pct = null, more = 0, actions = [], close }) {
+  // thumbnail (optional node), detail (optional text), more (how many wait),
+  // actions: [{ text, run, accent }], close: { label, run } }.
+  draw({ tone = null, icon = null, thumbnail, label, detail, pct = null, more = 0, actions = [], close }) {
     if (!this.el) {
       this.el = h('div', { class: `xfer ${this.cls}`.trim(), role: 'status' });
+      const keepFocus = (e) => { if (e.target.closest('button')) e.preventDefault(); };
+      this.el.addEventListener('pointerdown', keepFocus, true);
+      this.el.addEventListener('mousedown', keepFocus, true);
       keepEvents(this.el, ['pointerdown', 'pointermove', 'touchstart', 'contextmenu', 'wheel']);
       this.stack.append(this.el);
     }
@@ -40,11 +44,12 @@ export class Progress {
     this.el.style.setProperty('--p', `${pct || 0}%`);
     this.el.replaceChildren(...[
       icon ? h('span', { 'aria-hidden': 'true' }, icon) : null,
+      thumbnail,
       h('span', { class: 'x-name' }, label),
       detail ? h('span', { class: 'x-detail' }, detail) : null,
       pct === null ? null : h('span', { class: 'x-pct' }, `${pct}%`),
       more > 0 ? h('span', { class: 'x-more' }, ` · ${t('xfer.more', { n: more })}`) : null,
-      ...actions.map((a) => h('button', { class: 'x-btn', onclick: a.run }, a.text)),
+      ...actions.map((a) => h('button', { class: a.accent ? 'x-btn accent' : 'x-btn', onclick: a.run }, a.text)),
       close ? h('button', { class: 'x-btn', 'aria-label': close.label, onclick: close.run }, '✕') : null,
     ].filter(Boolean));
   }

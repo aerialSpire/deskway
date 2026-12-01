@@ -133,6 +133,8 @@ export class Desktop {
     s.displays.syncButton();
     s.pointer.syncCaps();
     s.clip.ui.button.hidden = !s.hasCap(CAPS.CLIPBOARD) && !s.hasCap(CAPS.FILES);
+    s.clip.ui.drawNote();
+    s.transfer.syncInput();
     if (!first) return;
     if (s.hasCap(CAPS.CURSOR)) s.send({ t: Control.LOCAL_CURSOR, on: true });
     s.keyboard.needSync();

@@ -1,7 +1,8 @@
 // Files and pictures to the computer: the real file channel first, then a simulated computer
 // answering on it; quick and slow transfers, dropping, cancelling, stalled transfers. (What
 // the shared clipboard does with the file channel is in clipboard.test.mjs.)
-import { sleep, fakeFileChannel, q } from './harness.mjs';
+import { sleep, fakeFileChannel, imageFile, q } from './harness.mjs';
+import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 export const area = {
   name: 'transfer',
@@ -42,10 +43,43 @@ export const area = {
     await fakeFileChannel(a);
     await a.v(`s.record()`);
     const fake = (expr) => a.eval(`(() => { const f = window.__files; return ${expr}; })()`);
-    // A quick transfer shows nothing at all.
+    // A quick transfer shows its result, skipping the in-progress card.
     await a.v(`s.sendFiles([new File([new Uint8Array(3000)], 'quick.bin')])`);
     await a.until(`!s.info().transferring && window.__files.bin === 3000`, 'quick transfer done', 4000);
-    h.check('a transfer under half a second shows no card', await a.v(`!s.el.xferCard`));
+    h.check('a quick transfer goes straight to a sent card with Paste', await a.v(`s.el.xferCard?.matches('.ok') && s.el.xferCard.textContent.includes(${q('xfer.filesSent', { n: 1 })}) && s.el.xferCard.querySelector('.x-btn.accent')?.textContent === ${q('clip.paste')}`));
+    await sleep(2700);
+    h.check('the sent card with Paste is still there after 2.5 seconds', await a.v(`!!s.el.xferCard?.querySelector('.x-btn.accent')`));
+    await a.v(`s.el.xferCard.querySelector('.x-btn.accent').click()`);
+    const mod = computer.os === 'macos' ? 'MetaLeft' : 'ControlLeft';
+    const combo = JSON.stringify([[mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]);
+    h.check('Paste sends the shortcut and closes the sent card', await a.v(`!s.el.xferCard && JSON.stringify(s.recorded().filter((m) => m.t === 'k').map(({ c, d }) => [c, d])) === ${JSON.stringify(combo)}`));
+    await a.v(`s.clearRecorded()`);
+
+    const caps = await a.v(`s.info().caps`);
+    const hello = (values) => a.v(`s.fromHost(${JSON.stringify({ t: 'hello', version: PROTOCOL_VERSION, caps: values })})`);
+    await hello(caps.filter((cap) => cap !== 'input'));
+    try {
+      await a.v(`s.sendFiles([new File(['view-only'], 'view-only.txt')])`);
+      await a.until(`s.el.xferCard?.matches('.ok')`, 'view-only transfer done', 4000);
+      h.check('a sent card without input access has no Paste action', await a.v(`!s.el.xferCard.querySelector('.x-btn.accent')`));
+      await a.until(`!s.el.xferCard`, 'view-only sent card timed out', 4000);
+      h.check('the sent card without Paste still times out', true);
+    } finally {
+      await hello(caps);
+    }
+
+    for (const [type, kind] of [['image/png', 'image'], ['image/jpeg', 'image'], ['broken', 'files']]) {
+      const file = type === 'broken' ? `new File(['broken'], 'picture.png', { type: 'image/png' })` : `await ${imageFile(type)}`;
+      await a.v(`s.sendFiles([${file}])`);
+      await a.until(`!s.info().transferring && s.el.xferCard?.matches('.ok')`, 'picture send completed', 4000);
+      const label = kind === 'image' ? q('xfer.imagePlaced') : q('xfer.filesSent', { n: 1 });
+      h.check(`${type}: sends as ${kind} with a Paste action`, await a.v(`window.__files.put.kind === '${kind}' && window.__files.put.items[0].n === 'picture.png' && !('gen' in window.__files.put) && s.el.xferCard.querySelector('.x-name').textContent === ${label} && s.el.xferCard.querySelector('.x-btn.accent')?.textContent === ${q('clip.paste')} && !s.recorded().some((e) => e.t === 'k')`));
+      if (type === 'image/jpeg') {
+        const bytes = await fake('f.firstBytes');
+        h.check('JPEG is sent with the PNG signature', bytes.join() === '137,80,78,71,13,10,26,10', bytes.join());
+      }
+      await a.v(`s.dismissTransfer()`);
+    }
 
     // A slower one: one small line with what goes, how far, and ✕. The computer's desktop is the
     // unlocked one here (the test computer may be locked: its note would sit above the line).
@@ -66,6 +100,7 @@ export const area = {
     await a.v(`(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'dropped.txt')); s.el.stage.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); })()`);
     await a.until(`window.__files.put.items[0].n === 'dropped.txt' && !s.info().transferring`, 'dropped file sent', 3000);
     h.check('a dropped file is sent and not pasted by itself', await a.v(`!s.recorded().some((e) => e.t === 'k') && !s.el.stage.classList.contains('dropping')`));
+    await a.v(`s.dismissTransfer()`);
 
     // Cancel: the host is told, the card goes away.
     await a.eval(`window.__files.delay = 5000`);
