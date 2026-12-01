@@ -48,13 +48,7 @@ before installing it. For the DER certificate, you can use
 to install the certificate, then choose **Continue** to open Deskway over HTTPS. Keep
 `local-ca/` beside the state file when backing up the server so devices keep trusting it.
 
-Run `deskway-server admin-link -data FILE -url https://sean-asus.local:18499` with your hub's
-normalized hostname to set up the admin. Once an admin exists, add `-login` to issue a one-time
-link that signs in the browser without changing the password. Open it within two minutes.
-
-The Host uses `admin-link -enroll` to join the hub. This command issues a single-use
-computer enrollment token for the existing admin. The token is valid for ten minutes
-and approves the computer as part of enrollment. Keep admin links private.
+In the hub panel, use **Complete setup** to create the administrator, then choose **Enter hub password** to enroll the computer. **Open** opens the ordinary browser sign-in page.
 
 To join from the Deskway Host panel, choose the local server under **Found on this network**.
 The panel fills **Server address** with the full address and selects a single result automatically.
@@ -523,6 +517,8 @@ server bind port 443.
 
 ## Upgrading
 
+This release uses a new state format and signaling protocol. Stop the server, keep a backup, and start with a fresh state directory. Issue new account links, update each Host and sign in locally on each computer. Clear the old site data, including the service worker and cache, then open the new build online before entering the new password.
+
 Read the release notes and [back up the server's data](#backup-and-restore) first. If the
 currently installed binary has `upgrade-check`, run it to check protocol readiness. It reads
 the last saved state while the service is running.
@@ -569,13 +565,15 @@ service, install the binary as in step 4, then start the service again.
 Update Deskway Host on each computer. On Windows, run the new
 `DeskwayHost-Setup-windows-x64.exe` and choose **Update**. On macOS, quit Deskway Host and
 replace `Deskway.app` in Applications. For Linux, follow [Updating](install-host-linux.md#updating).
-See the [compatibility window](protocol.md#versions-and-capabilities).
+See [Protocol versions](protocol.md#versions-and-capabilities).
 
 The released server fetches the new release's AI client programs at startup. Update any
 manually supplied programs you want to keep serving. AI clients check for updates within an
 hour. Browsers pick up the new web client and show “A new version of Deskway is ready”.
 
 ## Backup and restore
+
+Restoring puts all server data back to the time of the backup. Computers that used a later password change require local sign-in.
 
 Everything the service keeps is in `/var/lib/deskway`: `state.json` (accounts, devices, approvals),
 `state.json.links` (account links), `certs/`, `clients/` and, with remote MCP, `mcp/`
@@ -592,6 +590,8 @@ the service again.
 
 ## Troubleshooting
 
+If the account link file is unreadable, stop the server, move `state.json.links` aside and restart. Issue fresh links. To recover after an unauthorized reset, regain control of the server, redeem a fresh reset link and sign in at each computer with the new password.
+
 Read the log with `sudo journalctl -u deskway -n 100 --no-pager`.
 
 | Symptom | Check |
@@ -601,6 +601,6 @@ Read the log with `sudo journalctl -u deskway -n 100 --no-pager`.
 | The admin link expired or was used | Issue a new link as described in step 7 |
 | Sessions work on the same network but not from mobile data | `-public-ip` is the server's public address; TCP/UDP 3478 and UDP 49160–49359 are open in both firewalls |
 | Can sign in but cannot connect on a network that only allows TCP 443 | Enable `-public-ip` and terminate TLS in Deskway on port 443. Check that the log shows `TURN over TLS at` with the public hostname and that the browser and host trust its certificate |
-| A computer stays "Waiting for approval on a signed-in device" | Approve it from an approved browser, on **My devices** |
+| The computer shows “Sign in again on this computer” | Enter the account password in its Host panel or enroll again from the headless terminal |
 | **Add an AI client → Local install** says the server has no programs | Check the reason on the page and the server log. For manually supplied programs, check the exact names in step 5 |
 | The browser shows "This computer needs an update" | Update Deskway Host on that computer to the server's version |

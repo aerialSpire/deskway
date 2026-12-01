@@ -2,58 +2,20 @@
 
 English · [简体中文](zh-Hans/accounts.md) · [繁體中文](zh-Hant/accounts.md)
 
-A Deskway server serves its admin and the members the admin creates. Each account sees and
-controls its own computers, and each computer trusts devices of its own account.
+Each account has its own computers, browser logins and AI clients. The server operator sets up the administrator with an `admin-link`. The administrator can add members and issue invitation and reset links from **Members**. Send each link privately to its intended recipient. Member links expire after seven days.
 
-## Making an account
+## Sign in
 
-The server operator runs `admin-link` as the service user, for example
-`sudo -u deskway deskway-server admin-link -data FILE -url https://YOUR_DOMAIN`, and opens the link.
-If the server has no admin, the page asks for a sign-in name, an optional display name and a
-password. A server has one admin and the role cannot be transferred. See [Self-hosting](self-hosting.md#7-first-sign-in-and-adding-people).
+Open the invitation and set a password of at least eight characters containing letters and digits. Use that password to sign in to a browser. At a computer, enter the server address, account name and password in Deskway Host to enroll it. Clear the site's storage to remove a browser's local sign-in keys.
 
-The admin opens **Members** from the menu under their name, chooses **Create user** and enters
-a sign-in name and an optional display name. The display name defaults to the sign-in name.
-Deskway shows the one-time invitation link and account name in a dialog. **Copy** puts both
-into a message in the admin’s language. Send it privately to the intended person.
+## My devices
 
-## First sign-in
+**My devices** lists browser logins, AI clients and computers. Removing a browser ends that login. Other logins can stay signed in. A computer loses its enrollment when removed. For a lost computer, remove its enrollment before changing the password.
 
-Open the invitation link in a browser that can store a device key and choose a password. The
-link approves the browser, registers its device key and signs you in. A newly approved computer
-can trust that browser from its first connection. Once you have set a password, use it for later sign-ins.
-An approved device must approve a new browser that signs in with a password.
+## Password change and recovery
 
-The server operator can also use `admin-link -login` to issue a two-minute sign-in link for
-the existing admin. The browser registers its device key and signs in as soon as the link opens,
-with the account password left intact.
+Open **Account** to change your password with the current one. All browsers sign out, including the current page. Approve AI clients again. Computers keep their sign-ins and apply key updates when they reconnect.
 
-## Managing members
+If you forget your password, ask the administrator for a reset link. The server operator can issue an administrator reset link with `admin-link`. Issuing a link leaves current access in place until the link is used. After a reset, sign in at each computer with the new password.
 
-**Members** shows each member’s sign-in name, display name, creation time, last activity and
-computer count. It also shows unused invitations and reset links with their remaining lifetime,
-and marks expired links. All member links expire after seven days.
-
-From the member’s **⋯** menu, choose **New link** to replace a pending or expired invitation or
-to issue a reset link for a member with a password. Choose **Revoke link** to invalidate an unused
-link. Deskway shows each new link only when it is issued. **Remove user** asks for confirmation and
-removes the member and its devices, signs out its browsers and ends its sessions.
-
-## Recovery
-
-- **Member**. Ask the admin for a new link. The admin issues it under **Members**.
-- **Admin**. Run the same `admin-link` command as the service user. The command works while the
-  service is running. The link expires after one hour.
-
-Opening a reset link lets you choose a password and signs in the browser. The account’s existing
-password works until the link is redeemed. Its computers, approved browsers and data are kept.
-A browser approved by a link may still need to be added at a computer that already trusts other
-devices. See [Adding a device](security.md#adding-a-device).
-
-## Limits
-
-An account can have up to 10 computers, including those waiting for approval. At most five
-computers and five browsers can wait for approval at the same time.
-
-The relay limits each account’s traffic (`-relay-account-mbps`, default 30) so one account’s
-relayed sessions cannot crowd out another’s.
+See [Security](security.md) and [Self-hosting](self-hosting.md) for deployment and recovery details.

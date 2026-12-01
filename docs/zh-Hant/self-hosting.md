@@ -26,9 +26,9 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 
 在執行本機伺服器的電腦上查看啟動記錄，核對指南中的 CA 指紋。安裝前，確認下載的根憑證也有相同的 SHA-256 指紋。DER 憑證可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核對。按指南安裝憑證，再選擇「繼續」，透過 HTTPS 開啟 Deskway。備份伺服器時，把 `local-ca/` 和狀態檔案一起保留，裝置才能繼續信任該伺服器。
 
-使用本機伺服器的規範化主機名執行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，即可設定管理員帳號。已有管理員時，加上 `-login` 可產生一個一次性連結，讓瀏覽器登入而不修改密碼。請在 2 分鐘內開啟連結。
+使用本機伺服器的主機名執行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，可產生管理員設定或重設連結。設定密碼後，開啟服務網址即可正常登入。
 
-Host 使用 `admin-link -enroll` 加入本機伺服器。該指令為現有管理員產生一個一次性電腦註冊權杖，有效期為 10 分鐘。註冊時會一併核准該電腦。請妥善保管管理員連結。
+在本機服務面板選擇「完成設定」建立管理員，再選「輸入本機服務密碼」註冊這台電腦。「開啟」會進入網頁登入畫面。
 
 要從 Deskway Host 面板加入，在「在這個網路中找到」中選擇本機伺服器。面板會將完整位址填入「伺服器位址」，只有一個結果時會自動選取。自行輸入時，請使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指紋從本機伺服器的啟動記錄取得。可將位址貼上到「伺服器位址」、傳給 `deskway-host enroll --server`，或執行 `deskway login '<address>' --user me`。之後在已登入的瀏覽器中核對六位確認碼並核准。
 
@@ -381,6 +381,8 @@ desk.example.net {
 
 ## 升級
 
+此版本採用新的狀態格式和信令協定。停止伺服器並保留備份，以新的狀態目錄啟動。重新產生帳號連結，逐台更新 Host 並在本機登入。輸入新密碼前，先清除舊網站資料，包括 Service Worker 和快取，再連上網路開啟新版網頁。
+
 先查看版本說明並[備份伺服器資料](#backup-and-restore)。目前安裝的二進位程式支援 `upgrade-check` 時，可以在服務執行期間執行此指令，讀取最近一次儲存的狀態並檢查協議相容情況。
 
 ```sh
@@ -441,6 +443,8 @@ sudo systemctl start deskway
 <a name="troubleshooting"></a>
 
 ## 故障排查
+
+帳號連結檔案無法讀取時，先停止伺服器，將 `state.json.links` 移至其他位置後再啟動，並產生新連結。若密碼遭擅自重設，請先取回伺服器管理權限，使用新產生的重設連結設定密碼，再在各台電腦重新登入。
 
 用 `sudo journalctl -u deskway -n 100 --no-pager` 查看記錄。
 

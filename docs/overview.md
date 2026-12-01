@@ -95,7 +95,7 @@ Select **Desktop**, **Terminal**, or **Files** from the same session toolbar whe
 
 ## Security
 
-- Each browser, computer and AI client has its own device key. The host verifies a signed offer from a trusted device or a resume token from a previously authenticated session. The browser verifies the host’s signed answer. Once both sides have verified each other’s keys, signatures bind the WebRTC DTLS fingerprints and prevent the signaling server from intercepting the session or adding a trusted device by itself.
+- The browser and computer prove possession of a key derived for that computer from the account password. Those proofs bind the WebRTC descriptions and DTLS fingerprints. An AI client signs its offer with its own approved key.
 - Video and input are end-to-end encrypted by WebRTC. The relay can't read them.
 - The server delivers the web client's code, so whoever controls the server can change what the
   browser runs. Run the server on a machine you trust.

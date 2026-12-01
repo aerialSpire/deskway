@@ -53,7 +53,7 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host enroll \
 
 <a name="3-start-and-approve"></a>
 
-## 3. 啟動並核准
+## 3. 啟動服務
 
 ```sh
 sed 's/@USER@/deskway-host/' deskway-host.service | sudo tee /etc/systemd/system/deskway-host.service >/dev/null
@@ -62,7 +62,7 @@ sudo systemctl enable --now deskway-host.service
 sudo journalctl -u deskway-host.service -f
 ```
 
-等待核准時，主機會在記錄中輸出六位確認碼。在已核准的瀏覽器中開啟「我的裝置」，核對確認碼後再核准。按 Ctrl+C 退出記錄。如需在前台執行，可先停止服務，再以主機使用者的身分執行不加參數的 `deskway-host`。確認碼會顯示在終端機。
+電腦登入後即可在網頁的電腦清單中看到。若需重新登入，請先停止服務，再以服務帳號在原有狀態目錄執行註冊指令，接著重新啟動服務。
 
 要讓已核准的 [AI 用戶端](ai-clients.md)使用這台電腦，在該電腦的頁面開啟「允許 AI 控制」。
 

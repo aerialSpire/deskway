@@ -11,7 +11,6 @@ You need:
 - An administrator account on that computer, for installing.
 - A Deskway server address, such as `https://desk.example.net`, and the account the computer
   belongs to. See [Self-hosting](self-hosting.md) to run your own.
-- A browser that is already signed in and approved for that account, to approve the computer.
 
 ## 1. Download
 
@@ -45,10 +44,7 @@ The Deskway Host panel opens when installation finishes. To open it later, choos
 2. Check the account and server shown in the confirmation. Choose **Allow** only for your own
    account, or **Not now** to sign in with remote access off. Windows then asks for administrator
    approval. To enable access later, choose **Allow remote connections** in the panel.
-3. The panel shows **Waiting for approval on a signed-in device** with a six-digit code. Your
-   approved browser shows the request "A new computer wants to join" with the computer's name,
-   address and code. Approve it there, or on the **My devices** page, only if the codes match.
-4. The panel shows **Online**. The computer now appears in the browser's list of computers.
+3. The panel shows **Online**. The computer now appears in the browser's list of computers.
 
 When the on-screen strip shows remote control, hover over it or click its warning icon. Choose
 **Disable remote access**, then **Confirm**, to end remote sessions, keep Deskway shells running, and
@@ -78,18 +74,9 @@ The stop dialog keeps the hub's data by default. Check **Also delete the local s
 choose **Stop and delete**, and approve the administrator prompt to erase it and sign the
 Host out of the hub.
 
-## 4. Allow the devices you control from
+## Connect from a browser
 
-A newly approved computer adopts the account’s approved devices. When you open it from a browser the computer does not yet trust, add that browser at the computer.
-
-- To add a device that can scan a QR code, open **Device access** in the Deskway Host panel.
-  On the device page, choose **Add** (or **Add a device** if the list is empty). Scan the code
-  with that device and choose **Add** on it.
-- To add a device that cannot scan, open Deskway in its browser, click this computer and
-  choose **Request control**. Then choose **Allow** at this computer.
-
-The **Device access** page lists every device that may control this computer. You can remove
-devices there.
+Sign in on the Deskway website with the account password and open the computer from the list. Use **My devices** to remove a login. If the computer shows **Sign in again on this computer**, sign in from the Host panel with the current password.
 
 ## Terminal and Files
 
@@ -106,7 +93,7 @@ use these actions. Kept terminals continue to run while Windows is locked. When 
 Windows user signs out or changes, their terminals end. An interrupted upload can resume from
 the same browser page after unlocking. A computer set to view only offers desktop viewing.
 
-Open **Terminal** from the host panel to use Deskway Shell, even while the host awaits approval
+Open **Terminal** from the host panel to use Deskway Shell, from the local computer
 or cannot reach the server. Use **+** to open a tab and the split shortcuts in **Settings** to
 create panes. Drag a divider to resize panes. Settings also lists installed monospace fonts
 and lets you adjust text size, change shortcuts, and restore defaults.
@@ -180,6 +167,6 @@ allow connections to the trial host.
 | "You clicked “No” in the Windows prompt" | Run the installer again and click **Yes** when Windows asks |
 | **Can't reach the server** | The server address is right and opens in a browser on this computer |
 | Sign-in fails with a wrong password | Use the password chosen when setting up or recovering the account |
-| Stays at **Waiting for approval on a signed-in device** | Approve the computer from an already approved browser, on **My devices** |
+| **Sign in again on this computer** | Sign in locally with the current account password |
 | The account can't add more computers | Each account can have up to 10 computers. Remove an unused computer from its menu |
 | The browser shows "This computer needs an update" | Update Deskway Host to the server's version |

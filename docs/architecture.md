@@ -62,7 +62,7 @@ The Rust programs form one Cargo workspace (`Cargo.toml` at the repository root,
 ```
 wire/              wire types for the server and browser channels (serde), checked against
                    proto/messages.json; challenge.rs: every string either side signs or MACs,
-                   the six-digit code and the pairing code's form; crypto.rs: SHA-256, hex and
+                   the AI comparison digits; crypto.rs: SHA-256, hex and
                    randomness; contract.rs (tests, and the `contract` feature): the definition
                    and proto/vectors.json as contract tests read them
 peer/              what a WebRTC peer needs whatever it is for: net.rs, the network paths (a
@@ -91,10 +91,8 @@ settings.rs        what the panel asks (PanelRequest) and the settings the host 
                    saved first, then applied (keep-awake, language, the signaling host)
 i18n.rs            the texts of host/i18n (en, zh-Hans, zh-Hant) and the language in use
 display.rs         the displays attached (the wire's Display), the one to capture
-auth/              who may connect: the trust store (mod.rs), pairing window and codes
-                   (pairing.rs), devices asking to be let in (asks.rs), the account's signed
-                   device log (log.rs), offer checks and resume tokens (offers.rs), signature
-                   and WebAuthn checks (webauthn.rs)
+auth/              computer key and update queue (enrollment.rs), AI switch and local Stop
+                   (ai.rs), page admission (offers.rs), and the MCP transport key (mod.rs).
 platform/
   features.rs      the host's feature set selects seats, capabilities and tools
   linux.rs         host commands, operating-system signals, and per-user state directory
@@ -392,33 +390,7 @@ DeskwayNet (Windows) / the app (macOS) / deskway-host (Linux)
 
 ### Identity
 
-- `deskway login` signs in with the account name only, never with the account password. A new
-  client is accepted only while a browser of the account has opened AI sign-ins
-  (`POST /api/ai/window`, for 10 minutes, `aiWindowTTL`, held in server memory). A browser opens
-  them with **Copy install prompt** under **Add an AI client → Local install**. The client then
-  waits for approval like any new device: `deskway` shows six digits (`deskway-code-v2`, which
-  includes the role), and a browser compares them and signs `deskway-endorse-v2`. At any other
-  time, and for an unknown name, the answer is the same 403.
-- An approved client signs in again with its key (`deskway-ai-login-v1`, with a time within 5
-  minutes of the server's, and each signature accepted once). The proxy does this on its own
-  when the server answers 401.
-- The device key is a P-256 key stored for the current user (`cli/src/keys`). See
-  [Device keys](security.md#ai-client-keys) for how each platform keeps it.
-- An AI client appears on **My devices** with an AI tag.
-
-### The AI switch
-
-AI control is set per computer. It is off by default and is turned on under **AI control** on
-the computer's page. The switch is one signed entry, `{host, ai, admin, ts, by, sig}` over
-`deskway-ai-v1`, which carries both AI control and administrator rights. The server keeps the
-latest entry for each computer separately from the device log (`POST /api/computers/{id}/ai`,
-sent as `devlog.ai`). The computer accepts only entries that are signed by a trusted browser and
-are newer than any it has seen (`host/src/auth/ai.rs`, stored in `ai.json`). Stop at the
-computer (in the panel or indicator, or with `deskway-host stop-ai` on Linux) ends AI control
-until a browser signs a newer entry.
-When the state stops being on, the computer ends the AI seat (with `ai_off`, or `unpaired` for a
-removed client). The host reports `ai_state` (`off | on | stopped`) in its status, for display
-only.
+The server owns the account roster, controller logins, computer enrollment records and per-computer update queues. The browser derives its account keys from the password and keeps them bound to its login and epoch. Each computer stores only its own derived key. Controller sessions use mutual SDP proofs under that key. AI clients retain their own P-256 identities. The server routes by authenticated login and each computer enforces its grants and local switches.
 
 ### The remote access switch
 
@@ -427,8 +399,7 @@ enabling requires administrator approval. On macOS the switch is in the Host pan
 user running the Host can run `deskway-host remote-access on` from the computer. The confirmation
 at sign-in sets the switch, and existing sign-ins without the field keep remote access enabled.
 
-Turning the switch off refuses new connections, pairing and device requests with `remote_off`. It
-cancels pairing and waiting requests, revokes resume tokens, ends both seats with `remote_off`,
+Turning the switch off closes admission, clears page bindings and ends both seats with `remote_off`. It
 closes all Deskway terminals and stops programs started by AI clients. The Windows admin worker
 runs only while both remote access and the AI administrator setting allow it.
 
@@ -778,7 +749,7 @@ The source of truth is the viewer's constraints.
   | `localca.go` | local root identity, name-constrained intermediate and on-demand TLS leaves |
   | `localguide.go` | standalone HTTP certificate guide and trust downloads |
   | `mdns.go`, `mdns_socket_*.go` | LAN discovery records, shared multicast sockets, query responses and shutdown goodbye |
-  | `browsers.go` | approvals, browser keys, the device log |
+  | `browsers.go` | login labels, AI registration, and account display |
   | `aiclients.go` | AI clients' sign-in without the password and the 10-minute window in which an account accepts new ones |
   | `clientprograms.go` | AI client program lookup, cache and HTTP responses |
   | `mcp.go`, `mcp_start_linux.go` | opt-in MCP routes, public origin, Linux client preflight and profile lifecycle |
@@ -820,98 +791,7 @@ The source of truth is the viewer's constraints.
   while it is open and rewrites the whole file from memory. Account links live in
   `state.json.links` with a separate OS lock held for each operation. `deskway-server admin-link`
   writes the fixed admin link record under the links lock. The server resolves that record to
-  first setup or admin recovery under the store lock. `admin-link -login` uses the same
-  record to issue a two-minute link for an existing admin. The setup page prepares its
-  browser key and redeems the login link immediately. The three browser link kinds use the same
-  same-origin JSON endpoint. Redemption commits the browser key, device log, approval and any new password
-  in one state save, then sets the browser's session cookie.
-- In local mode the root certificate in `local-ca/` beside the state file identifies the server
-  by its SHA-256 fingerprint. The constrained intermediate signs the leaves. TLS selects and
-  caches a leaf by its allowed .local or localhost SNI name and the permitted private address
-  on the accepted socket.
-  The separate plain HTTP guide serves the installation steps and the DER certificate or iOS
-  profile. The HTTPS listener also offers the DER certificate and leaves HTTP accessible on
-  the guide port. The listeners accept local addresses and the server supplies no STUN or TURN.
-  mDNS announces `_deskway._tcp.local` with the normalized hostname, HTTPS port, CA fingerprint,
-  display name, guide port and private interface addresses. It answers on-link queries with the
-  current interface addresses and withdraws its records on orderly shutdown. It joins interfaces
-  at startup. The server and Host check their records against `proto/local-discovery.json`.
-  In local mode, `/api/me` supplies the plain HTTP guide address for the browser's **Scan to
-  open** dialog. The dialog refreshes the URL each time it opens. The endpoint uses the
-  request's private IPv4 host or a current private IPv4 address from mDNS, and omits the URL
-  when neither is available.
-  The desktop panel browses while its sign-in form is visible. It collects the first results for
-  two seconds, then updates the list as announcements arrive or expire.
-  On Windows, DeskwayNet runs and supervises the bundled server under its own account.
-  On macOS, the app supervises its bundled server. The server keeps its state and CA in
-  `local-server/` in the Host's data directory. The switch and assigned listener ports live in
-  `host.json`, including while the Host is signed out. The first start tries 443/80 and then
-  the first available pair starting at 8443/8080. Once assigned, the ports stay fixed.
-  Settings changes, child output and child exit wake the supervisor. It reads `host.json` once
-  per settings notification and waits without a timer while the switch is off. The child's
-  stdout reports readiness and returns live connection counts on request. Closing its stdin
-  stops it. Both sides check their control messages against `proto/local-host.json`.
-  The stop dialog keeps the server data by default. With deletion selected, the Host stops
-  the child and atomically saves the off switch and clears its own hub enrollment before
-  renaming `local-server/` to `local-server.deleting-<n>`. If the rename fails, the previous
-  configuration is restored. After the rename the Host removes its hub's browser trust,
-  deletes the renamed folder and retries leftover deletions at startup. On installed Windows
-  hosts the checked action runs elevated and restarts the Windows Host services.
-  The Host polls for the admin password every two seconds during first setup. Until then,
-  the panel opens the one-time setup link. The Host redeems a separate ten-minute enrollment
-  token to join the admin's account already approved, using its pinned localhost address.
-  If enrollment fails after the password is set, the panel shows the error and links to the
-  hub's admin sign-in.
-- The Host and CLI keep the full sign-in address including `#ca=`. `crates/server` verifies
-  the bootstrap certificate against the pin. Pinned HTTP and signaling connections trust only
-  the pinned root, with built-in roots disabled. Public addresses use system roots. The CLI
-  keeps the PEM in `account.json` and the Host keeps it beside its config. A Host that joins
-  another hub uses the pin for its own connections. Browsers use that hub's certificate guide.
-  Only the Host running a hub can add that hub's root to OS trust. On Windows the SYSTEM
-  agent installs the authorized DER from the protected `server-trust/` directory. The elevated
-  sign-out and uninstall remove the root it added while the services are stopped. On macOS the
-  panel uses the login keychain and removes a root it added on sign-out.
-- Accounts (docs/accounts.md) are the admin and the members it creates. Each uses only its own
-  computers, and nothing is shared between them. An account is stored under a random id; what it
-  signs in with is its `name`, which is unique and can be changed (`POST /api/me/name`, after
-  entering the password). Everything else refers to the id: the owners of computers and browsers,
-  account links, sessions, and the `user` that a host is given and reports.
-- The Host bounds signaling TCP, TLS and WebSocket connection setup with a single deadline.
-  Its control queue can interrupt connection setup on quit.
-- The host's signaling thread waits for socket readability, a notification from its local
-  queues, or the next ping, silence or browser-transfer deadline. It drains buffered WebSocket
-  and TLS data before waiting. It sends a ping every 15 seconds and reconnects after 45 seconds
-  without a server frame. The matching pong measures host-to-server latency on that socket.
-  While offline between retries, a Host signed into a pinned address browses for the saved
-  fingerprint. A matching announcement wakes the control queue for an immediate retry.
-- The signaling process reads the machine's hardware once at startup. It measures load on a
-  short-lived worker when the server's preview request includes vitals. The worker takes two
-  CPU samples about 250 ms apart and wakes the requesting connection with the result. The
-  server owns the 30-second limit on requests per computer, keeps load and latency on the
-  live connection, and saves the last host program version with the computer's record.
-- Connect signatures use a nonce issued by the host, not the clock.
-- Connecting waits only for what it must. The server sends browsers and AI clients the main
-  server's ICE entries on every socket and renews them before the TURN credentials expire.
-  The host answers with its host candidates and then trickles its STUN
-  address (`crates/peer/src/stun.rs`, with probes answered
-  through the sockets' own readers) and its relay candidates. Capture and the encoder start when
-  the offer is accepted, on the offer's `display` (or the primary display if absent or detached)
-  and at the offer's `view`. The first frame sent after DTLS connects is a keyframe.
-- With server-terminated TLS and TURN enabled, the HTTPS listener serves both HTTP and TURN
-  over TLS. HTTP ALPN goes to the HTTP server. Without ALPN, an ASCII letter goes to HTTP and
-  a STUN first byte goes to TURN. The relay shares its account limits and peer rules across
-  listeners. ICE advertises the certificate hostname and HTTPS port in the `turns:` URL. The
-  host and CLI verify that hostname using system trust. They offer direct candidates first
-  and publish each relay as it is ready. ICE candidate priorities prefer UDP, TCP, then TLS.
-- `deskway-server relay` runs the same UDP and TCP TURN listeners in a separate process and
-  reports to the main server over HTTPS. The main store owns each relay record and its TURN
-  secret. Join tokens are single-use and expire in 10 minutes. Tokens and last report times
-  live in server memory. A node reports every 30 seconds and is online for 90 seconds from the
-  last accepted report. Each computer measures UDP STUN round-trip times to the main relay and
-  online nodes when it receives a relay list. The server keeps those measurements on the computer's
-  signaling connection and offers the host the nearest measured online relay for each new session,
-  using that relay's own secret. With no usable measurement, the server falls back to the main
-  relay when configured or the first online node otherwise.
+  first setup or admin recovery under the store lock. A reset link is bound to the account and password epoch at issuance. The same-origin JSON redemption endpoint accepts the derived login credential and commits the new verifier and controller login. Reset also revokes earlier access and marks the computers for local sign-in.
 
 ## Power
 
@@ -965,7 +845,7 @@ The Mac code guarantees the following:
 | Clipboard | `changeCount` is checked when sharing turns on and twice a second while it stays on. The browser's formats are promised through `NSPasteboardItemDataProvider` and marked `org.nspasteboard.TransientType`. |
 | Permissions | The panel shows Screen Recording and Accessibility. Desktop control requires both. Terminal and Files use the app's ordinary user rights and macOS privacy permissions. Programs an AI client starts inherit these permissions (security.md, R5). |
 | Lock screen | The host runs in the signed-in user's session, including while it is locked. The remote view shows the lock screen, and macOS verifies the password. Control-Command-Q locks the Mac. |
-| Files | `host.json`, `host-ca.pem` (for a local server), `host-key`, `controllers.json`, `pairing.json` and `ai.json` are stored in `~/Library/Application Support/Deskway`, with mode 0700. |
+| Files | `host.json`, `host-ca.pem` (for a local server), `host-key` are stored in `~/Library/Application Support/Deskway`, with mode 0700. |
 
 To test on a Mac, run `cargo test --locked --release` (covering AVCC to Annex B conversion, the
 key table, coordinate mapping and the macOS-only tests). `DESKWAY_TEST_VT_MODES=1 cargo test
@@ -1001,7 +881,7 @@ js/windows.js        each computer in a window of its own, when the device chose
 js/views/            login, setup (one-time account links), list, detail,
                      devices, preferences, menu, account (with installing), members (**Members**), relays
                      (**Relays**), AI client setup (ai-client.js, with remote progress polling in ai-remote.js),
-                     computer, vitals (gauges and latency), AI control, approvals, pairing, takeover (opening a browser
+                     computer, vitals (gauges and latency), AI approvals, takeover (opening a browser
                      session and mapping end reasons to messages); common.js holds shared pieces
 js/session/          connection.js (the session's lifecycle: peer connection, negotiation,
                      state, deadlines, attaching again, the end), session.js (the session's

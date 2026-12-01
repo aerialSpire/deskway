@@ -53,7 +53,7 @@ sudo -H -u deskway-host /usr/local/bin/deskway-host enroll \
 
 <a name="3-start-and-approve"></a>
 
-## 3. 启动并批准
+## 3. 启动服务
 
 ```sh
 sed 's/@USER@/deskway-host/' deskway-host.service | sudo tee /etc/systemd/system/deskway-host.service >/dev/null
@@ -62,7 +62,7 @@ sudo systemctl enable --now deskway-host.service
 sudo journalctl -u deskway-host.service -f
 ```
 
-等待批准时，主机会在日志中打印六位确认码。在已批准的浏览器中打开「我的设备」，核对确认码后再批准。按 Ctrl+C 退出日志。如需在前台运行，可先停止服务，再以主机用户的身份执行不带参数的 `deskway-host`。确认码会显示在终端。
+电脑登录后即可在网页的电脑列表中看到。若需重新登录，请先停止服务，再以服务账号在相同的状态目录中执行注册命令，然后重启服务。
 
 要让已批准的 [AI 客户端](ai-clients.md)使用这台电脑，在该电脑的页面打开「允许 AI 控制」。
 

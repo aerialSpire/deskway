@@ -29,16 +29,15 @@ Both picture modes use the H.264 video track.
 
 The server relays signaling between a browser and a host. It sets identity itself (`user` and
 `from` come from the login, never from the browser) and never reads `auth`: the host and the
-browser verify offers, answers and pairing end to end.
+browser verify the offer and answer end to end.
 
 A type name has the same meaning everywhere. When the same name appears on two channels
 (`hello`, `bye`, `offer`), it is the same message as seen on each leg.
 
 ## Versions and capabilities
 
-- **Compatibility window.** Each release's server and web client support the current protocol
-  version and keep all existing features working with hosts on the previous protocol version.
-  The current version is 5 and the minimum is 4. Version 1 predates `hello`.
+- **Protocol 6.** The server requires the current version on both signaling sockets. The host requires the current version during session negotiation.
+
 - Every connection starts with `hello {version, caps}` in both directions: between browser and
   server, between host and server, and between browser and host on the control channel once it
   opens.
@@ -46,9 +45,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   (CPU model, physical cores, logical threads and total memory in bytes). The server saves
   the reported protocol version and `app` for offline display. It uses the protocol version
   for `upgrade-check`. The online list reports the current connection's `version`, `caps` and
-  `machine` once its hello arrives. The server accepts signaling
-  sockets regardless of version. The browser refuses to connect when the current socket reports
-  a version below the minimum and checks the version again in the host's authoritative
+  `machine` once its hello arrives. The server checks the protocol at signaling upgrade and in hello. The browser also checks the host's authoritative
   control-channel `hello`. The browser waits for that `hello` before handling other host messages,
   including pointer positions that can arrive first on the move channel.
 - Optional features are gated by capabilities. The browser adapts to
@@ -124,77 +121,11 @@ learns who asked.
 
 ## Connecting
 
-```
-browser                     server                        host
-  |<------ ice{ice} ----------|   on every socket, renewed every 6 h (credentials last 12 h)
-  |-- challenge{session} ---->|-- challenge{session} ------->|
-  |<------ nonce{nonce} ------|<--------- nonce{nonce} ------|   single use, 60 s
-  |-- offer{epoch 0,sdp,      |-- offer{epoch 0,sdp,view,    |
-  |         view,display?,   |         display?,ice,user,  |
-  |         auth} ---------->|         auth} ------------->|   auth covers the nonce
-  |<-- answer{epoch 0,sdp,auth}<------- answer -------------|   signed: deskway-answer-v1
-  |<-> candidate ... ---------|<-> candidate ... ------------|
-  |==================== data channels open ===================|
-  |<------------- hello{version, caps} (control) -------------|
-  |-------------- hello{version, caps} ---------------------->|
-  |<------------- resume{id, k}, clipshare{on}, displays -----|
-  |-------------- view{...}, sync{locks, mods}, lc{on} ------>|
-```
+The client opens signaling with its authenticated login and asks the computer for a single-use nonce. The nonce expires after 60 seconds. A controller offer includes the password epoch and a MAC covering account, computer, login, session, nonce, takeover, page handle, mode and SDP hash. The computer checks the local switch, enrollment and proof before accepting the offer. The answer MAC covers both SDP hashes in the same context.
 
-- Nothing on the path to the answer waits for a network round trip that could be made earlier
-  or later. The browser already has its STUN and TURN servers (`ice`) before a session starts.
-  The host answers immediately with its host candidates; the address seen by a STUN server and
-  the relay addresses follow as candidates when they are found. The `view` in the offer lets
-  the host start capture and the encoder at the right size while ICE and DTLS are being set up.
-  Frames are sent once DTLS is connected, starting with a keyframe. The `view` is not signed:
-  the first `view` on the control channel confirms it end to end, and receiving the same
-  constraints again changes nothing.
-- A picture `offer` can carry `display`, the unsigned string id of the display to capture first.
-  The browser sends it when the device list reports `start-display` and the remembered id is in
-  that computer's display list. The server forwards it unchanged. The host uses the primary
-  display when the field is omitted or the id is no longer attached. If the offer omits `display`,
-  the browser restores its remembered choice via `display{v}` when the control channel is ready
-  and the choice is in the live `displays` list.
-- While building its offer, the browser asks the host for a **nonce** (`challenge`). The host
-  generates 16 random bytes (base64url), remembers them for this session for 60 seconds, and
-  accepts one offer that uses them. The challenge is idempotent: if it is asked again for the
-  same session, the host returns the same nonce as long as it is unused and still valid, so an
-  offer already signed with it remains usable. There is no clock check and no list of seen
-  session ids; an offer with a used, expired or unknown nonce is refused with
-  `bye{reason:"auth"}`.
-- With `auth.k = "dk"`, `sig` is the device key's ECDSA P-256 signature (r||s, base64url) over
-  the SHA-256 of `deskway-connect-v3`. With `auth.k = "rs"`, `mac` is an HMAC-SHA256 over
-  `deskway-resume-v3`, keyed with the resume token's key. Both cover the host id, the session,
-  the nonce, `force` and the hash of the SDP (and with it the browser's DTLS fingerprint).
-- The host signs the answer with its host key over `deskway-answer-v1`, and the browser checks
-  the signature against the key it pinned when pairing.
-- **Epochs.** Every `offer` and `restart` carries an `epoch` (0 for the offer, incremented by one
-  for each restart), and every `answer` carries the epoch it answers. The browser waits for
-  exactly one epoch at a time: a new restart replaces an unanswered one, an answer for any other
-  epoch is ignored, and a bad signature on the current epoch's answer ends the session with
-  `auth`. The host answers each epoch once. When the same offer or restart arrives again (the
-  browser repeats whatever was unanswered when the computer or its own socket comes back), the
-  host sends the same answer again.
-- **Admission** (decided by the host). If nobody holds the computer, the session starts. If a
-  session of the same device (the same device credential) is still connecting, the new one
-  replaces it. Anyone else, or any established session, gets `bye{reason:"busy", holder}` (the
-  server turns the holder into the browser's `controller`), unless the offer is signed with
-  `force`. A forced offer takes over: the old session ends with `taken`, with `by` set to the
-  taker's device name and `same` set when the taker is the same device. The browser device
-  that owns a session with transfers may use the same page's authenticated resume token to
-  replace its own still-registered session without signing `force`. The old session ends
-  with `failed`.
-- A browser offer with a single enabled application media section selects the data-only
-  browser session. The SDP hash in the existing proof binds this selection. Both browser
-  session kinds share desk admission and require device authentication.
-  Linux refuses a picture with `no_desktop`. Hosts without the terminal capability refuse
-  the data-only offer with `no_terminal`. The data-only session negotiates no video and its
-  signaling offer carries zero viewer constraints. Linux, macOS and Windows support this
-  session kind for control. The optional `workspace_access` field in host status is forwarded in the
-  browser's device report. The values `locked`, `no_user_session` and `view_only` are also
-  refusal reasons. Windows and macOS locks can end a data-only session with `locked`.
-  Switching away from the Mac's login session also reports `locked`. On Windows, sign-out
-  ends it with `no_user_session` and a direct change to a different user with `user_changed`.
+An AI offer includes a client and grant ID with a P-256 signature over the transcript. The computer requires the corresponding local grant and an enabled AI switch. It replies with its MCP transport-key signature, which the AI client verifies using its first-contact pin.
+
+The client verifies the answer before applying SDP. ICE restart keeps both existing DTLS fingerprints. A new connection always uses a fresh offer proof. A recognized page handle allows automatic readmission for retained transfers.
 
 ## Session lifecycle
 
@@ -223,7 +154,7 @@ section lists its messages.
   state, and is also sent on the control channel (`end{reason}`) while that channel is open.
   Whichever arrives first ends the session. A deadline, a failed peer connection and a closed
   control channel are ends like any other, and the other side is told about them. On `taken`
-  and `ended` the host revokes the resume tokens of the controller that held the session, so the
+  and `ended` the host closes the controller’s page binding, so the
   browser does not reconnect on its own.
 - Held keys and buttons are released on every transition out of Active, and input that arrives
   outside Active is not applied.
@@ -632,7 +563,7 @@ design is described in [architecture.md](architecture.md), "AI control".
 - **Admission on the AI seat.** The same AI device always replaces its own session, whether or
   not that session was established. Any other AI device gets `bye{busy}`, and an offer with
   media or with `force` is refused as `forbidden`. A person's session on the desk seat is not
-  affected, and an AI session is not given a resume token.
+  affected. AI offers use the current grant and a fresh nonce.
 - **Reasons.** `ai_off` means AI is not allowed on this computer or has been stopped at the
   computer (`computer_info` and the device list say which). `idle` means no tool call was
   awaiting its reply and no `tools/call`, tool reply or tunnel traffic had passed for
@@ -666,34 +597,8 @@ carries the viewer's constraints and the optional initial display id. A new plat
 capability needs one call, one event and two implementations. The host's proto tests check the
 `ipc` entries of `proto/messages.json` that are marked current against these enums.
 
-## Signed strings
+## Authenticated transcripts
 
-Every string joins its parts with `\n` and has no trailing newline, except `vouch`, whose
-entries each end in one. `sha256(x)` below is lower-case hex. The golden vectors in
-`proto/vectors.json` give the inputs, the exact string and its SHA-256, and for MACs also the
-key and the MAC.
+Computer-key offer and answer fields use a 32-bit big-endian byte length before each field. The domain labels are `offer-v3` and `answer-v3`. The original offer and answer SDP are each hashed with SHA-256 before being added to the transcript. The [shared vectors](../proto/host-key-vectors.json) specify the byte encoding for Go, Rust and browser implementations.
 
-| Format | Parts | Use |
-|---|---|---|
-| `deskway-connect-v3` | host, session, nonce, force 0/1, sha256(sdp) | device key signs SHA-256 of it, in an offer |
-| `deskway-resume-v3` | host, session, nonce, force 0/1, sha256(sdp) | HMAC with the resume key, in an offer |
-| `deskway-answer-v1` | host, session, sha256(offer), sha256(answer) | host key signs it |
-| `deskway-endorse-v1` | cred, alg, key, name, ts | a device lets another in (device log) |
-| `deskway-endorse-v2` | cred, alg, key, name, role, ts | a browser lets an AI client in (role `ai`; device log) |
-| `deskway-ai-v1` | host, ai 0/1, admin 0/1, ts | a browser's AI switch for one computer (devlog `ai`) |
-| `deskway-ai-login-v1` | account name, ts | an approved AI client's `deskway` signs in again with its device key (not built by the web client) |
-| `deskway-remove-v1` | cred, ts | a device removes another (device log) |
-| `deskway-rename-v1` | cred, name, ts | a device names a device of the account, itself or another (device log) |
-| `deskway-vouch-v1` | host, then `cred\nalg\nkey\n` per device sorted by cred | a new device vouches for its siblings |
-| `deskway-code-v1` | key | six digits: first 4 bytes of SHA-256, big endian, mod 10^6 |
-| `deskway-code-v2` | role, key | the same for an AI client (role `ai`) |
-| `deskway-pair-v1` | host, cred, alg, key, name | HMAC with the normalized pairing code |
-| `deskway-paired-v1` | host, cred, host key | HMAC with the normalized pairing code |
-
-`web/static/js/auth-messages.js` (pure, with no browser state) builds each string with a function
-named after its purpose (`connectChallenge`, `resumeMac`, `answerMessage`, `endorseChallenge`,
-`removeChallenge`, `renameChallenge`, `vouchChallenge`, `keyCodeMessage`,
-`pairMessage`, `pairedMessage`, `aiChallenge`, plus `keyCode` and `normalizeCode`).
-`tests/contract/vectors.test.mjs` maps each format to its builder and checks every vector marked
-`current`. A format marked `new` gets its mapping once the client builds it, and the format it
-replaces is then deleted together with its vectors and builders.
+Updates use distinct domains for rekey, AI approval, AI grant, AI removal and the AI switch. Rekey wraps the new computer key with AES-GCM using an HKDF-derived wrapping key and a random 96-bit nonce. The account, computer, update identifier and epochs are authenticated as associated data. Hosts acknowledge updates after writing them durably.

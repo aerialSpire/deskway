@@ -26,9 +26,9 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 
 在运行本地服务器的电脑上查看启动日志，核对指南中的 CA 指纹。安装前，确认下载的根证书也有相同的 SHA-256 指纹。DER 证书可用 `openssl x509 -inform DER -in deskway-ca.crt -noout -fingerprint -sha256` 核对。按指南安装证书，再选择「继续」，通过 HTTPS 打开 Deskway。备份服务器时，把 `local-ca/` 和状态文件一起保留，设备才能继续信任该服务器。
 
-使用本地服务器的规范化主机名运行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，即可设置管理员账号。已有管理员时，加上 `-login` 可生成一个一次性链接，让浏览器登录而不修改密码。请在 2 分钟内打开链接。
+使用本地服务器的主机名运行 `deskway-server admin-link -data FILE -url https://sean-asus.local:18499`，可生成管理员设置或重置链接。设置好密码后，打开服务地址即可正常登录。
 
-Host 使用 `admin-link -enroll` 加入本地服务器。该命令为现有管理员生成一个一次性电脑注册令牌，有效期为 10 分钟。注册时会一并批准该电脑。请妥善保管管理员链接。
+在本机服务面板中选择「完成设置」创建管理员，再选择「输入本机服务密码」注册这台电脑。「打开」会进入网页登录界面。
 
 要从 Deskway Host 面板加入，在「在这个网络中找到」中选择本地服务器。面板会将完整地址填入「服务器地址」，只有一个结果时会自动选中。自行输入时，请使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指纹从本地服务器的启动日志取得。可将地址粘贴到「服务器地址」、传给 `deskway-host enroll --server`，或运行 `deskway login '<address>' --user me`。之后在已登录的浏览器中核对六位确认码并批准。
 
@@ -381,6 +381,8 @@ desk.example.net {
 
 ## 升级
 
+此版本使用新的状态格式和信令协议。停止服务器并保留备份，使用新的状态目录启动。重新生成账号链接，逐台更新 Host 并在本机登录。输入新密码前，先清除旧站点数据，包括 Service Worker 和缓存，再联网打开新版网页。
+
 先查看发布说明并[备份服务器数据](#backup-and-restore)。当前安装的二进制程序支持 `upgrade-check` 时，可以在服务运行期间执行此命令，读取最近一次保存的状态并检查协议兼容情况。
 
 ```sh
@@ -428,6 +430,8 @@ sudo /usr/local/bin/deskway-server upgrade && sudo systemctl restart deskway
 
 ## 备份与恢复
 
+恢复备份会将所有服务器数据恢复到备份时的状态。已应用较新密码更新的电脑需要在本机重新登录。
+
 服务保存的内容都在 `/var/lib/deskway`：`state.json`（账号、设备、批准记录）、`state.json.links`（账号链接）、`certs/`、`clients/`，以及启用远程 MCP 时的 `mcp/`（已批准应用的 AI 配置和设备密钥）。为保证副本一致，请停止服务，并在服务恢复运行后再生成链接。
 
 ```sh
@@ -441,6 +445,8 @@ sudo systemctl start deskway
 <a name="troubleshooting"></a>
 
 ## 故障排查
+
+账号链接文件无法读取时，停止服务器，将 `state.json.links` 移到其他位置后重新启动，再生成新链接。如果密码被擅自重置，先恢复对服务器的管理权限，然后使用新生成的重置链接设置密码，并在各电脑上重新登录。
 
 用 `sudo journalctl -u deskway -n 100 --no-pager` 查看日志。
 
