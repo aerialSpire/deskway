@@ -25,9 +25,10 @@ const (
 )
 
 var (
-	errLoginProof  = errors.New("wrong account or password")
-	errKeyConflict = errors.New("account or computers changed")
-	errKeyUpdate   = errors.New("invalid computer key update")
+	errLoginProof      = errors.New("wrong account or password")
+	errKeyConflict     = errors.New("account or computers changed")
+	errKeyUpdate       = errors.New("invalid computer key update")
+	errStaleEnrollment = errors.New("stale enrollment stage")
 )
 
 type loginBinding struct {
@@ -118,7 +119,7 @@ func (s *Server) localFingerprint() string {
 	return s.local.Fingerprint()
 }
 
-func (s *Store) createLogin(credential loginCredential, label, address string, now time.Time) (loginBinding, string, error) {
+func (s *Store) createLogin(credential loginCredential, label, address string, now time.Time, displaced loginBinding) (loginBinding, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	account := idOf(s.Users, credential.User)
@@ -126,12 +127,20 @@ func (s *Store) createLogin(credential loginCredential, label, address string, n
 	if !matchesLogin(u, credential.Login) {
 		return loginBinding{}, "", errLoginProof
 	}
-	id, secret := s.newLoginLocked(account, label, address, now)
-	if err := s.saveLocked(); err != nil {
-		delete(s.Browsers, id)
+	var id, secret string
+	if err := s.saveKeyChangesLocked(func() {
+		s.displaceLoginLocked(displaced)
+		id, secret = s.newLoginLocked(account, label, address, now)
+	}); err != nil {
 		return loginBinding{}, "", err
 	}
 	return loginBinding{Account: account, Login: id, Epoch: u.Epoch}, secret, nil
+}
+
+func (s *Store) displaceLoginLocked(binding loginBinding) {
+	if b := s.Browsers[binding.Login]; b != nil && b.Owner == binding.Account && b.Role == "" {
+		delete(s.Browsers, binding.Login)
+	}
 }
 
 func (s *Store) newLoginLocked(account, label, address string, now time.Time) (string, string) {
@@ -185,7 +194,7 @@ func canonicalHex(value string, size int) bool {
 	return err == nil && len(decoded) == size && hex.EncodeToString(decoded) == value
 }
 
-func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time) (loginBinding, string, error) {
+func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time, check bool) (loginBinding, string, error) {
 	if !canonicalHex(body.ID, 16) || !canonicalHex(body.TokenHash, 32) ||
 		body.Replace == body.ID || (body.Replace == "") != (body.ReplaceToken == "") {
 		return loginBinding{}, "", errKeyUpdate
@@ -199,15 +208,20 @@ func (s *Store) enrollHost(body hostEnrollment, retryToken string, now time.Time
 	}
 	binding := loginBinding{Account: account, Epoch: u.Epoch}
 	if existing := s.Devices[body.ID]; existing != nil {
-		if existing.Owner == account && existing.EnrollmentEpoch == u.Epoch &&
-			existing.KeyStatus == hostReady && hmac.Equal([]byte(existing.TokenHash), []byte(body.TokenHash)) &&
-			hmac.Equal([]byte(existing.TokenHash), []byte(hashToken(retryToken))) {
-			return binding, "", nil
+		if existing.Owner != account || !hmac.Equal([]byte(existing.TokenHash), []byte(body.TokenHash)) ||
+			!hmac.Equal([]byte(existing.TokenHash), []byte(hashToken(retryToken))) {
+			return loginBinding{}, "", errKeyConflict
 		}
-		return loginBinding{}, "", errKeyConflict
+		if existing.EnrollmentEpoch != u.Epoch || existing.KeyStatus != hostReady {
+			return loginBinding{}, "", errStaleEnrollment
+		}
+		return binding, "", nil
 	}
 	if s.RetiredHosts[body.ID] {
-		return loginBinding{}, "", errKeyConflict
+		return loginBinding{}, "", errStaleEnrollment
+	}
+	if check {
+		return binding, "", nil
 	}
 	var replaced *DeviceRecord
 	if body.Replace != "" {
@@ -300,6 +314,8 @@ type passwordChange struct {
 type loginRevocation struct {
 	logins   map[string]bool
 	profiles []string
+	grants   []string
+	reset    bool
 }
 
 func (s *Store) liveControllerLocked(account, login string) bool {
@@ -326,6 +342,9 @@ func (s *Store) withdrawLoginsLocked(account string) loginRevocation {
 	for id, b := range s.Browsers {
 		if b.Owner == account {
 			ended.logins[id] = true
+			if b.Approval != nil {
+				ended.grants = append(ended.grants, b.Approval.ID)
+			}
 			delete(s.Browsers, id)
 		}
 	}

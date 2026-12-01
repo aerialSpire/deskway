@@ -102,7 +102,7 @@ func (f *fixture) signedIn(user string) *http.Client {
 	if f.id(user) == "" {
 		f.addAccount(user)
 	}
-	binding, secret, err := f.s.store.createLogin(loginCredential{User: user, Login: testLogin}, "Test browser", "", time.Now())
+	binding, secret, err := f.s.store.createLogin(loginCredential{User: user, Login: testLogin}, "Test browser", "", time.Now(), loginBinding{})
 	if err != nil {
 		f.t.Fatal(err)
 	}

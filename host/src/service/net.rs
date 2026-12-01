@@ -31,6 +31,7 @@ use crate::wake::Wake;
 
 /// The host's queue, so the service can end it when it stops.
 static HOST: Mutex<Option<Wake<Control>>> = Mutex::new(None);
+static CLEANUP: Mutex<Option<super::install::EnrollmentHandoff>> = Mutex::new(None);
 static STOPPING: AtomicBool = AtomicBool::new(false);
 
 pub const NET_SERVICE: &str = "DeskwayNet";
@@ -99,7 +100,6 @@ pub fn run(dev: bool, view_only: bool) -> Result<()> {
             Ok(())
         },
         move || !dev && super::install::autostart().unwrap_or(false),
-        |_| {},
         dev_clear_sign_in,
         move |cfg| {
             if let (Some(settings), Some(_)) = (apply_settings.lock().unwrap().clone(), cfg) {
@@ -190,7 +190,14 @@ fn run_host(
     *PANELS.terminals.lock().unwrap() = Some(PanelTerminals { local: local_terminals.clone(), user: terminal_user });
     let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin };
     if !STOPPING.load(Ordering::Acquire) {
-        signal::run(params, control_rx);
+        let result = signal::run(params, control_rx);
+        if !dev && STOPPING.load(Ordering::Acquire) {
+            if let Some(handoff) = CLEANUP.lock().unwrap().take() {
+                if let Err(error) = result.and_then(|()| handoff.acknowledge_cleanup(dir)) {
+                    eprintln!("computer enrollment cleanup: {error:#}");
+                }
+            }
+        }
     }
     *PANELS.terminals.lock().unwrap() = None;
     Ok(())
@@ -208,10 +215,10 @@ fn finish_enrollment(dir: &std::path::Path) {
         }
     };
     let result = (|| -> Result<()> {
-        let previous = Config::load_from(dir).ok();
-        let draft: crate::EnrollmentDraft = serde_json::from_slice(&bytes)?;
-        let previous = previous.filter(|current| !draft.config.same_account(current));
-        Config::settle_in(dir, draft.commit(dir)?)?;
+        let handoff: super::install::EnrollmentHandoff = serde_json::from_slice(&bytes)?;
+        handoff.require_cleanup(dir)?;
+        let previous = Config::previous_in(dir).filter(|current| !handoff.draft.config.same_account(current));
+        Config::settle_in(dir, handoff.draft.commit(dir)?)?;
         if let Some(previous) = previous {
             let _ = crate::withdraw(&previous);
         }
@@ -353,13 +360,17 @@ impl Panels {
 pub fn stop() {
     STOPPING.store(true, Ordering::Release);
     if let Some(host) = HOST.lock().unwrap().as_ref() {
-        let changed = crate::config::dir().ok().is_some_and(|dir| {
-            let request = dir.join(super::install::ENROLLMENT_HANDOFF);
-            let draft = std::fs::read(request).ok().and_then(|bytes| serde_json::from_slice::<crate::EnrollmentDraft>(&bytes).ok());
-            draft.zip(Config::load_from(&dir).ok()).is_some_and(|(draft, cfg)| !draft.config.same_account(&cfg))
-        });
-        let _ = host.send(if changed { Control::ClearAccount } else { Control::Quit });
+        let mut cleanup = CLEANUP.lock().unwrap();
+        *cleanup = crate::config::dir().ok().and_then(|dir| account_move(&dir));
+        let _ = host.send(if cleanup.is_some() { Control::ClearAccount } else { Control::Quit });
     }
+}
+
+fn account_move(dir: &std::path::Path) -> Option<super::install::EnrollmentHandoff> {
+    let request = std::fs::read(dir.join(super::install::ENROLLMENT_HANDOFF)).ok()?;
+    let handoff: super::install::EnrollmentHandoff = serde_json::from_slice(&request).ok()?;
+    let old = Config::previous_in(dir)?;
+    (!handoff.draft.config.same_account(&old)).then_some(handoff)
 }
 
 /// The installer asks (`CLOSE_PANELS`): every panel quits by itself.

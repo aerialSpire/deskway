@@ -20,10 +20,9 @@ use crate::wake::Wake;
 
 pub enum BackendEvent {
     /// Signing in finished: the new config, or why it failed.
-    Enrolled(Result<Config, String>, bool),
+    Enrolled(Result<Config, String>),
     /// Signed out.
     Left(Result<Option<String>, String>, bool),
-    RootChanged(Option<String>),
     /// Ask macOS for a permission (Screen Recording: true), once the panel says it is asked.
     Permission(bool),
     /// Quit gracefully once a launcher is waiting to reopen this bundle.
@@ -35,7 +34,7 @@ pub enum BackendEvent {
 struct RunningHost {
     local_terminals: LocalSlot,
     control: Wake<Control>,
-    thread: std::thread::JoinHandle<()>,
+    thread: std::thread::JoinHandle<Result<()>>,
 }
 
 pub struct InProcess {
@@ -111,7 +110,7 @@ impl InProcess {
         let signal = self.signal.clone();
         let mut running = signal.lock().unwrap();
         // A local stop can clear the sign-in after enrollment posted its event.
-        if Config::load().is_err() {
+        if running.is_some() || Config::load().is_err() {
             return;
         }
         let (events, platform_events) = std::sync::mpsc::channel();
@@ -175,7 +174,7 @@ impl InProcess {
             admin: None,
         };
         let thread = std::thread::Builder::new().name("signal".into()).spawn(move || {
-            signal::run(params, requests);
+            signal::run(params, requests)
         }).expect("spawn signal thread");
         *running = Some(RunningHost { local_terminals, control, thread });
         self.settings = Some(settings);
@@ -194,11 +193,9 @@ impl InProcess {
                 let old = Config::load_from(&dir).ok().filter(|cfg| !draft.config.same_account(cfg));
                 let mut cfg = draft.commit(&dir)?;
                 cfg.remote_access = super::confirm_remote(&proxy, &cfg);
-                if old.is_some() {
-                    if let Some(host) = signal.lock().unwrap().take() {
-                        let _ = host.control.send(Control::ClearAccount);
-                        let _ = host.thread.join();
-                    }
+                if let Some(host) = signal.lock().unwrap().take() {
+                    let _ = host.control.send(if old.is_some() { Control::ClearAccount } else { Control::Quit });
+                    host.thread.join().map_err(|_| anyhow::anyhow!(t("err.account_cleanup")))??;
                 }
                 let cfg = Config::settle_in(&dir, cfg)?;
                 if let Some(previous) = old {
@@ -206,7 +203,7 @@ impl InProcess {
                 }
                 Ok(cfg)
             })().map_err(|e| format!("{e:#}"));
-            let _ = proxy.send_event(UiEvent::Backend(BackendEvent::Enrolled(res, false)));
+            let _ = proxy.send_event(UiEvent::Backend(BackendEvent::Enrolled(res)));
         });
     }
 
@@ -242,19 +239,13 @@ impl Backend for InProcess {
 
     fn start(&mut self) -> bool {
         self.start_host();
-        let (state, enrolled) = (self.proxy.clone(), self.proxy.clone());
+        let state = self.proxy.clone();
         let (left, signal) = (self.proxy.clone(), self.signal.clone());
         self.local_handle = crate::config::dir().and_then(|dir| Handle::start(
             dir,
             move |s| { let _ = state.send_event(UiEvent::Backend(BackendEvent::Local(s))); },
             platform::ui::set_login,
             || platform::ui::login_status().registered(),
-            move |cfg| {
-                let address = cfg.server.clone();
-                let _ = enrolled.send_event(UiEvent::Backend(BackendEvent::Enrolled(Ok(cfg), true)));
-                let error = trust_hub(&address).err().map(|e| format!("{e:#}"));
-                let _ = enrolled.send_event(UiEvent::Backend(BackendEvent::RootChanged(error)));
-            },
             move |dir| {
                 let running = signal.lock().unwrap().take();
                 stop_host(running);
@@ -366,8 +357,8 @@ impl Backend for InProcess {
 
     fn event(&mut self, e: BackendEvent) -> bool {
         match e {
-            BackendEvent::Enrolled(res, trust_pending) => {
-                self.busy = trust_pending;
+            BackendEvent::Enrolled(res) => {
+                self.busy = false;
                 match res {
                     Ok(cfg) => {
                         if let Some(handle) = &self.local_handle {
@@ -377,13 +368,11 @@ impl Backend for InProcess {
                         self.error.clear();
                         self.start_host();
                     }
-                    Err(e) => self.error = e,
+                    Err(e) => {
+                        self.error = e;
+                        self.start_host();
+                    }
                 }
-                true
-            }
-            BackendEvent::RootChanged(error) => {
-                self.busy = false;
-                self.root_problem = error;
                 true
             }
             BackendEvent::Left(result, local_cleanup) => {

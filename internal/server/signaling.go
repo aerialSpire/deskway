@@ -31,7 +31,7 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, approved := s.store.DeviceOwner(id)
 	if !approved {
-		http.Error(w, "waiting for approval", http.StatusForbidden)
+		http.Error(w, "computer removed", http.StatusForbidden)
 		return
 	}
 	ws, err := websocket.Accept(w, r, nil)
@@ -42,12 +42,21 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 	defer s.active.Done()
 	c, ctx := s.newConn(r.Context(), ws)
 	c.deviceID = id
+	c.user = owner
 
 	s.mu.Lock()
 	// A reconnecting host replaces its stale socket instead of waiting for ping timeout.
 	old := s.hosts[id]
 	if old != nil {
 		s.clearPreviewsLocked(id)
+	}
+	if _, approved := s.store.DeviceOwner(id); !approved {
+		s.mu.Unlock()
+		message, _ := json.Marshal(proto.Msg{Type: proto.TypeHostRemoved})
+		_ = ws.Write(ctx, websocket.MessageText, message)
+		_ = ws.CloseNow()
+		c.cancel()
+		return
 	}
 	s.hosts[id] = c
 	s.mu.Unlock()
@@ -99,17 +108,32 @@ func (s *Server) hostOf(device string) *conn {
 
 // A host fetches a fresh synchronization snapshot when this notification arrives.
 func (s *Server) pushKeyState(account string) {
+	s.pushToHosts(account, proto.Msg{Type: proto.TypeKeyState})
+}
+
+func (s *Server) pushHostRevocation(account string, logins, grants []string, reset bool) {
+	s.pushToHosts(account, proto.Msg{
+		Type: proto.TypeHostRevocation, Logins: logins, Grants: grants, Reset: reset,
+	})
+}
+
+func (s *Server) endControllerLogin(account, login string) {
+	s.pushHostRevocation(account, []string{login}, nil, false)
+	s.dropBrowsers(map[string]bool{login: true}, nil)
+}
+
+func (s *Server) pushToHosts(account string, msg any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for id, host := range s.hosts {
-		if owner, _ := s.store.DeviceOwner(id); owner == account {
-			host.send(proto.Msg{Type: proto.TypeKeyState})
+	for _, host := range s.hosts {
+		if host.user == account {
+			host.send(msg)
 		}
 	}
 }
 
 func (s *Server) passwordChanged(account string, ended loginRevocation) {
-	s.pushKeyState(account)
+	s.pushHostRevocation(account, slices.Collect(maps.Keys(ended.logins)), ended.grants, ended.reset)
 	s.mu.Lock()
 	for c := range s.clients {
 		if !ended.logins[c.browser] {

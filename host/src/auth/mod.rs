@@ -28,16 +28,26 @@ pub struct TransportKey(p256::ecdsa::SigningKey);
 
 impl TransportKey {
     pub fn open(dir: &Path) -> Result<Self> {
+        Self::load(dir, false)
+    }
+
+    pub fn repair(dir: &Path) -> Result<()> {
+        Self::load(dir, true).map(drop)
+    }
+
+    fn load(dir: &Path, repair: bool) -> Result<Self> {
         let path = dir.join("host-key");
-        let key = match std::fs::read(&path) {
-            Ok(bytes) => p256::ecdsa::SigningKey::from_slice(&bytes).context("host key is damaged")?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let key = p256::ecdsa::SigningKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
-                crate::config::write_private(&path, &key.to_bytes())?;
-                key
-            }
+        match std::fs::read(&path) {
+            Ok(bytes) => match p256::ecdsa::SigningKey::from_slice(&bytes) {
+                Ok(key) => return Ok(Self(key)),
+                Err(error) if !repair => return Err(error).context("host key is damaged"),
+                Err(_) => {}
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error).context("read host key"),
-        };
+        }
+        let key = p256::ecdsa::SigningKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
+        crate::config::write_private(&path, &key.to_bytes())?;
         Ok(Self(key))
     }
 

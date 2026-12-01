@@ -65,7 +65,7 @@ func (s *Store) keySetupDetails(digest string) (keySetupDetails, error) {
 	return details, err
 }
 
-func (s *Store) redeemKeyLink(request keySetupRequest, label, address string, now time.Time) (loginBinding, string, loginRevocation, error) {
+func (s *Store) redeemKeyLink(request keySetupRequest, label, address string, now time.Time, displaced loginBinding) (loginBinding, string, loginRevocation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f, err := openLinks(s.path)
@@ -110,6 +110,7 @@ func (s *Store) redeemKeyLink(request keySetupRequest, label, address string, no
 		s.Users[account] = &next
 		if details.Kind == linkReset {
 			ended = s.withdrawLoginsLocked(account)
+			ended.reset = true
 			for id, d := range s.Devices {
 				if d.Owner == account {
 					replacement := *d
@@ -119,6 +120,7 @@ func (s *Store) redeemKeyLink(request keySetupRequest, label, address string, no
 				}
 			}
 		}
+		s.displaceLoginLocked(displaced)
 		id, credential := s.newLoginLocked(account, label, address, now)
 		binding, secret = loginBinding{Account: account, Login: id, Epoch: next.Epoch}, credential
 	})

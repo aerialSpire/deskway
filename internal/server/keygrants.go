@@ -113,8 +113,16 @@ func (s *Store) approveKeyClient(account, approver, id string, approval proto.AI
 		return errKeyConflict
 	}
 	b := s.Browsers[id]
-	if b == nil || b.Owner != account || b.Role != proto.RoleAI || b.Approved || b.Key == nil ||
-		now.Unix() >= b.Created+int64(pendingBrowserTTL.Seconds()) {
+	if b == nil || b.Owner != account || b.Role != proto.RoleAI {
+		return errNoBrowser
+	}
+	if b.Approved {
+		if b.Approval != nil && *b.Approval == approval {
+			return nil
+		}
+		return errKeyConflict
+	}
+	if b.Key == nil || now.Unix() >= b.Created+int64(pendingBrowserTTL.Seconds()) {
 		return errNoBrowser
 	}
 	_, idErr := proto.DecodeKey(approval.ID, 16)
@@ -153,18 +161,18 @@ func (s *Store) keyApprovals(account string) []proto.AIApproval {
 	return list
 }
 
-func (s *Store) removeKeyClient(account, approver, id string, changes grantChanges) ([]string, error) {
+func (s *Store) removeKeyClient(account, approver, id string, changes grantChanges) ([]string, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.liveControllerLocked(account, approver) {
-		return nil, errKeyConflict
+		return nil, "", errKeyConflict
 	}
 	b := s.Browsers[id]
 	if b == nil || b.Owner != account || b.Role != proto.RoleAI || !b.Approved || b.Approval == nil {
-		return nil, errNoBrowser
+		return nil, "", errNoBrowser
 	}
 	if err := s.validateGrantChangesLocked(account, *b.Approval, changes, proto.UpdateRemove); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var profiles []string
 	err := s.saveKeyChangesLocked(func() {
@@ -172,7 +180,7 @@ func (s *Store) removeKeyClient(account, approver, id string, changes grantChang
 		profiles = s.mcpRemoveLocked(map[string]bool{id: true})
 		s.queueGrantChangesLocked(changes)
 	})
-	return profiles, err
+	return profiles, b.Approval.ID, err
 }
 
 func (s *Store) setKeySwitch(account, approver, host string, grantUpdates []proto.KeyUpdate, sw proto.KeyUpdate) error {

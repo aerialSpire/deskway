@@ -203,10 +203,18 @@ impl Service {
                 crate::config::write_private(&handoff, &encoded).map_err(|e| e.to_string())?;
                 let from = install::quote_arg(&mine.to_string_lossy());
                 let access = if allow { "on" } else { "off" };
-                let ok = install::elevate(&format!("sign-in --from {from} --remote-access {access}")).map(|code| code == 0).unwrap_or(false);
+                let result = mine.join(format!("sign-in-{}.txt", wire::crypto::hex(&wire::crypto::random::<16>())));
+                let target = install::quote_arg(&result.to_string_lossy());
+                let ok = install::elevate(&format!("sign-in --from {from} --remote-access {access} --result {target}")).map(|code| code == 0).unwrap_or(false);
+                let reason = std::fs::read_to_string(&result).ok();
+                let _ = std::fs::remove_file(&result);
                 let _ = std::fs::remove_file(&handoff);
-                if ok { let _ = std::fs::remove_file(mine.join(crate::config::ENROLLMENT_STAGE)); }
-                if ok { Ok(()) } else { Err(t("err.not_done")) }
+                if ok {
+                    let _ = std::fs::remove_file(mine.join(crate::config::ENROLLMENT_STAGE));
+                    Ok(())
+                } else {
+                    Err(reason.unwrap_or_else(|| t("err.not_done")))
+                }
             })();
             let _ = proxy.send_event(UiEvent::Backend(BackendEvent::SignedIn(done)));
         });

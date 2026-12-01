@@ -84,7 +84,7 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
 | [macOS 主机端](docs/zh-Hans/install-host-macos.md) | 安装应用并授予 macOS 权限。 |
 | [Linux 主机端](docs/zh-Hans/install-host-linux.md) | 注册无桌面主机并用 systemd 运行。 |
 | [AI 客户端](docs/zh-Hans/ai-clients.md) | 接入本地 MCP 客户端或远程应用。 |
-| [账号](docs/zh-Hans/accounts.md) | 邀请成员、批准浏览器及恢复账号。 |
+| [账号](docs/zh-Hans/accounts.md) | 邀请成员、管理登录及恢复账号。 |
 | [主机资源占用](docs/zh-Hans/host-resources.md) | Windows、macOS 和 Linux 上实测的内存与 CPU 占用。 |
 | [安全](docs/zh-Hans/security.md) | 设备密钥、会话加密及信任边界。 |
 | [产品对比](docs/zh-Hans/comparison.md) | Deskway、RustDesk 和 Chrome 远程桌面的功能对比。 |

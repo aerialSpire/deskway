@@ -773,6 +773,49 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
 
 pub const ENROLLMENT_HANDOFF: &str = "enrollment.handoff.json";
 pub(super) const ENROLLMENT_RESULT: &str = "enrollment.result.json";
+const ENROLLMENT_CLEANUP: &str = "enrollment.cleanup";
+
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(super) struct EnrollmentHandoff {
+    pub(super) id: String,
+    pub(super) draft: crate::EnrollmentDraft,
+}
+
+impl EnrollmentHandoff {
+    pub(super) fn acknowledge_cleanup(&self, dir: &Path) -> Result<()> {
+        crate::config::write_private(&dir.join(ENROLLMENT_CLEANUP), self.id.as_bytes())
+    }
+
+    pub(super) fn require_cleanup(&self, dir: &Path) -> Result<()> {
+        if crate::config::Config::previous_in(dir).is_some_and(|old| !self.draft.config.same_account(&old)) {
+            anyhow::ensure!(std::fs::read_to_string(dir.join(ENROLLMENT_CLEANUP)).is_ok_and(|id| id == self.id),
+                t("err.account_cleanup"));
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn account_move_requires_the_receipt_for_its_own_handoff() {
+    let dir = std::env::temp_dir().join(format!("deskway-cleanup-receipt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let config = |account: &str| serde_json::json!({
+        "server": "https://desk.example", "id": "host", "token": "token", "name": "Desk",
+        "enrollment": crate::auth::enrollment::Enrollment::new(
+            account.into(), "host".into(), "token".into(), 1, &[7; 32],
+        ),
+    });
+    crate::config::write_private(&dir.join("host.json"), &serde_json::to_vec(&config("old")).unwrap()).unwrap();
+    let draft = serde_json::from_value(serde_json::json!({
+        "config": config("new"), "login": "proof", "root": null,
+    })).unwrap();
+    let mut request = EnrollmentHandoff { id: wire::crypto::hex(&wire::crypto::random::<16>()), draft };
+    assert!(request.require_cleanup(&dir).is_err());
+    request.acknowledge_cleanup(&dir).unwrap();
+    assert!(request.require_cleanup(&dir).is_ok());
+    request.id = "another handoff".into();
+    assert!(request.require_cleanup(&dir).is_err());
+}
 
 /// Installs a draft in the service's private directory. The network service completes
 /// enrollment with its own privileges and has access to the token of the old enrollment.
@@ -791,10 +834,13 @@ pub fn sign_in(from: &Path, remote_access: bool) -> Result<()> {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }
-        crate::config::write_private(&request, &serde_json::to_vec(&draft)?)
+        let handoff = EnrollmentHandoff { id: wire::crypto::hex(&wire::crypto::random::<16>()), draft };
+        crate::config::write_private(&request, &serde_json::to_vec(&handoff)?)?;
+        Ok::<_, anyhow::Error>(handoff)
     })();
-    write?;
+    let handoff = write?;
     let stop = stop_and_wait(&services, NET_SERVICE)
+        .and_then(|()| handoff.require_cleanup(&dir))
         .and_then(|()| stop_and_wait(&services, AGENT_SERVICE));
     restart_after_cleanup(&services, stop)?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);

@@ -104,6 +104,13 @@ impl Enrollment {
         false
     }
 
+    pub fn preserve_stop(&mut self, current: &Self) {
+        if self.switch.counter == current.switch.counter && current.switch.stopped == Some(self.switch.counter)
+        {
+            self.switch.stopped = current.switch.stopped;
+        }
+    }
+
     pub fn grant(&self, ai_id: &str, id: &str) -> Option<&Grant> {
         if !matches!(self.ai_access(), AiAccess::On { .. }) {
             return None;
@@ -137,7 +144,7 @@ impl Enrollment {
         )))
     }
 
-    fn latch(&mut self, status: Status, save: &impl Fn(&Self) -> Result<()>) -> Result<()> {
+    pub fn latch(&mut self, status: Status, save: &impl Fn(&Self) -> Result<()>) -> Result<()> {
         // Close admission in memory even if the state file cannot currently be written.
         self.status = status;
         self.grants.clear();

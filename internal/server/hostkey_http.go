@@ -15,6 +15,20 @@ func writeLoginCookie(w http.ResponseWriter, r *http.Request, id, secret string)
 	})
 }
 
+func (s *Server) displacedLogin(r *http.Request) loginBinding {
+	account, login := s.sessionOf(r)
+	if account == "" || s.store.BrowserRole(login) != "" {
+		return loginBinding{}
+	}
+	return loginBinding{Account: account, Login: login}
+}
+
+func (s *Server) endDisplacedLogin(binding loginBinding) {
+	if binding.Login != "" {
+		s.endControllerLogin(binding.Account, binding.Login)
+	}
+}
+
 func (s *Server) handlePasswordLogin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	var body loginCredential
@@ -22,11 +36,12 @@ func (s *Server) handlePasswordLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.User = strings.TrimSpace(body.User)
+	displaced := s.displacedLogin(r)
 	var binding loginBinding
 	var secret string
 	var err error
 	if !s.attempt(w, r, http.StatusUnauthorized, errLoginProof.Error(), func() bool {
-		binding, secret, err = s.store.createLogin(body, browserLabel(r.UserAgent()), clientIP(r), time.Now())
+		binding, secret, err = s.store.createLogin(body, browserLabel(r.UserAgent()), clientIP(r), time.Now(), displaced)
 		return !errors.Is(err, errLoginProof)
 	}) {
 		return
@@ -35,6 +50,7 @@ func (s *Server) handlePasswordLogin(w http.ResponseWriter, r *http.Request) {
 		storeError(w, err)
 		return
 	}
+	s.endDisplacedLogin(displaced)
 	writeLoginCookie(w, r, binding.Login, secret)
 	s.pushKeyState(binding.Account)
 	writeJSON(w, binding)
@@ -58,8 +74,7 @@ func (s *Server) handleScopedLogout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if ended {
-			s.pushKeyState(account)
-			s.dropBrowsers(map[string]bool{body.Login: true}, nil)
+			s.endControllerLogin(account, body.Login)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -94,12 +109,13 @@ func (s *Server) handleKeySetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request.Name, request.Display = strings.TrimSpace(request.Name), strings.TrimSpace(request.Display)
+	displaced := s.displacedLogin(r)
 	var binding loginBinding
 	var secret string
 	var ended loginRevocation
 	var err error
 	if !s.attempt(w, r, http.StatusGone, errAccountLink.Error(), func() bool {
-		binding, secret, ended, err = s.store.redeemKeyLink(request, browserLabel(r.UserAgent()), clientIP(r), time.Now())
+		binding, secret, ended, err = s.store.redeemKeyLink(request, browserLabel(r.UserAgent()), clientIP(r), time.Now(), displaced)
 		return !errors.Is(err, errAccountLink)
 	}) {
 		return
@@ -110,6 +126,9 @@ func (s *Server) handleKeySetup(w http.ResponseWriter, r *http.Request) {
 	}
 	if ended.logins != nil {
 		s.passwordChanged(binding.Account, ended)
+	}
+	if !ended.logins[displaced.Login] {
+		s.endDisplacedLogin(displaced)
 	}
 	writeLoginCookie(w, r, binding.Login, secret)
 	writeJSON(w, binding)
@@ -150,8 +169,9 @@ func (s *Server) handleHostEnrollment(w http.ResponseWriter, r *http.Request) {
 	var binding loginBinding
 	var replaced string
 	var err error
+	check := r.URL.Query().Get("check") == "1"
 	if !s.attempt(w, r, http.StatusUnauthorized, errLoginProof.Error(), func() bool {
-		binding, replaced, err = s.store.enrollHost(body, bearer(r), time.Now())
+		binding, replaced, err = s.store.enrollHost(body, bearer(r), time.Now(), check)
 		return !errors.Is(err, errLoginProof)
 	}) {
 		return
@@ -160,10 +180,12 @@ func (s *Server) handleHostEnrollment(w http.ResponseWriter, r *http.Request) {
 		storeError(w, err)
 		return
 	}
-	if replaced != "" {
-		s.dropComputer(replaced)
+	if !check {
+		if replaced != "" {
+			s.dropComputer(replaced)
+		}
+		s.broadcastDevices()
 	}
-	s.broadcastDevices()
 	writeJSON(w, binding)
 }
 

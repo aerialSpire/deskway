@@ -36,9 +36,12 @@ export const area = {
       })()`);
       await owner.until(`document.querySelector('.login .error')?.textContent === ${q('pw.signedOut')}`, 'password change signs out its page');
     }
+    await other.send('Page.navigate', { url: url + '/?mcp=consent-fixture' });
+    await other.until("d?.view() === 'mcp-approval' && d.socketOpen()", 'the MCP consent page connects to signaling');
     await change(password, rotated);
-    await other.until("!!document.querySelector('form.login')", 'password change signs out a separate browser');
-    h.check('password change signs out both browsers', true);
+    await other.until(`[...document.querySelectorAll('.login .error')].some((el) => el.textContent === ${q('pw.signedOut')})`,
+      'password change signs out the MCP consent page');
+    h.check('password change signs out both browsers, including MCP consent', true);
     await signIn(owner, { user, password: rotated });
     await owner.until("!!document.querySelector('.card')", 'updated password signs in');
     await h.freeComputer(owner);

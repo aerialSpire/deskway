@@ -5,6 +5,7 @@ package server
 import (
 	"errors"
 	"os"
+	"path/filepath"
 
 	"golang.org/x/sys/unix"
 )
@@ -22,5 +23,16 @@ func openStateSnapshot(path string) (*os.File, error) {
 }
 
 func replaceStateFile(from, to string) error {
-	return os.Rename(from, to)
+	dir, err := os.Open(filepath.Dir(to))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	if err := os.Rename(from, to); err != nil {
+		return err
+	}
+	if err := dir.Sync(); err != nil {
+		return dir.Sync()
+	}
+	return nil
 }

@@ -49,6 +49,15 @@ wire_enum! {
         },
         "thumb" => Thumb { "screen" screen: String, "data" data: String },
         "key-state" => KeyState {},
+        "host-removed" => HostRemoved {},
+        "host-revocation" => HostRevocation {
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            "logins" logins: Vec<String>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            "grants" grants: Vec<String>,
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            "reset" reset: bool,
+        },
         "account" => Account { "user" user: String, "display" display: String },
         "locate" => Locate { "probe" probe: String, "where" place: Vec<String> },
         "here" => Here { "probe" probe: String },

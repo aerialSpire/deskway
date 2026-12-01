@@ -80,6 +80,8 @@ export class Connection {
     this.hostAway = false;
     this.serverDown = false;
     this.timer = null;
+    this.syncRetry = null;
+    this.syncAttempts = 0;
     this.sessionIce = null;
     this.waitInitialIce = null;
     this.refresh = null;
@@ -248,6 +250,7 @@ export class Connection {
   // The computer is reachable again (attached, or its presence back): what was asked and not
   // answered may be lost. Recovering restarts afresh; connecting asks again.
   reachable() {
+    if (this.syncRetry !== null) return;
     if (this.state === 'recovering') this.restart();
     else if (this.state === 'connecting' && this.outstanding && !this.answered) {
       if (this.outstanding.type === Signal.CHALLENGE) this.challenge();
@@ -318,6 +321,21 @@ export class Connection {
   }
 
   onBye(m) {
+    if (m.reason === 'sync_pending' && this.state === 'connecting') {
+      if (this.syncRetry !== null) return;
+      if (this.syncAttempts < 6) {
+        this.syncAttempts++;
+        const retryOffer = this.outstanding?.type === Signal.OFFER;
+        this.heard = false;
+        this.described = false;
+        this.syncRetry = this.deps.timers.set(() => {
+          this.syncRetry = null;
+          this.challenge();
+          if (retryOffer) this.offer();
+        }, 500);
+        return;
+      }
+    }
     this.finish(m.reason, { by: m.by, same: m.same, controller: m.controller, via: m.host_ended ? 'end' : 'bye' });
   }
 
@@ -363,7 +381,7 @@ export class Connection {
     if (this.ended) return;
     this.serverDown = false;
     if (this.heard) this.send({ type: Signal.ATTACH, session: this.id, device: this.device });
-    else this.challenge();
+    else if (this.syncRetry === null) this.challenge();
     this.emit('state', { state: this.state, cause: this.cause });
   }
 
@@ -393,6 +411,7 @@ export class Connection {
   finish(reason, { by, same, controller, via }) {
     if (this.ended) return;
     this.deps.timers.clear(this.timer);
+    this.deps.timers.clear(this.syncRetry);
     this.refresh?.done(null);
     this.waitInitialIce?.(null);
     if (this.waitNonce) { this.waitNonce(null); this.waitNonce = null; }

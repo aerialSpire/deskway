@@ -60,9 +60,16 @@ impl Program for Piped {
         self.0.try_wait().ok().flatten().map(|s| s.code().unwrap_or(-1))
     }
     fn kill(&mut self) -> std::io::Result<()> {
-        crate::platform::kill_tree(self.0.id());
-        let _ = self.0.kill();
-        Ok(())
+        #[cfg(windows)]
+        {
+            crate::platform::kill_tree(self.0.id())
+        }
+        #[cfg(not(windows))]
+        {
+            crate::platform::kill_tree(self.0.id());
+            let _ = self.0.kill();
+            Ok(())
+        }
     }
     fn input(&mut self) -> Option<&mut dyn Write> {
         None
@@ -211,9 +218,11 @@ impl Table {
     /// Starts `command` and waits for it, at most `wait_ms`: then it runs on, and its id reads
     /// on from where the answer stopped.
     pub fn run(&self, command: &str, cwd: Option<&str>, wait_ms: u64, elevated: bool, starter: ClientIdentity) -> Answer {
+        let mut all = self.procs.lock().unwrap();
         let mut child = crate::platform::start_program(command, cwd, elevated).map_err(cannot_start)?;
         let output: Vec<Box<dyn Read + Send>> = [child.stdout.take().map(|o| Box::new(o) as Box<dyn Read + Send>), child.stderr.take().map(|e| Box::new(e) as Box<dyn Read + Send>)].into_iter().flatten().collect();
-        let (id, p) = self.keep(command, false, Started { program: Box::new(Piped(child)), output }, starter);
+        let (id, p) = self.keep(&mut all, command, false, Started { program: Box::new(Piped(child)), output }, starter);
+        drop(all);
         let until = Instant::now() + Duration::from_millis(wait_ms);
         while p.exit().is_none() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(30));
@@ -228,14 +237,16 @@ impl Table {
     /// Starts `command` (a shell, when there is none) in a terminal of `cols` × `rows`, and
     /// answers with what it shows after a moment.
     pub fn start(&self, command: Option<&str>, cwd: Option<&str>, cols: u16, rows: u16, elevated: bool, starter: ClientIdentity) -> Answer {
+        let mut all = self.procs.lock().unwrap();
         let started = crate::platform::start_terminal(command, cwd, cols.clamp(20, 500), rows.clamp(5, 200), elevated).map_err(cannot_start)?;
-        let (id, p) = self.keep(command.unwrap_or("(shell)"), true, started, starter);
+        let (id, p) = self.keep(&mut all, command.unwrap_or("(shell)"), true, started, starter);
+        drop(all);
         self.wait_output(&p, 0, 1000);
         Ok(self.answer(id, &p, 0))
     }
 
     /// Keeps a program started: its output read as it comes, and room made for it.
-    fn keep(&self, command: &str, terminal: bool, started: Started, starter: ClientIdentity) -> (u64, Arc<Proc>) {
+    fn keep(&self, all: &mut BTreeMap<u64, Arc<Proc>>, command: &str, terminal: bool, started: Started, starter: ClientIdentity) -> (u64, Arc<Proc>) {
         let started_at = Instant::now();
         let started_unix = crate::auth::unix_now();
         let output = Arc::new(Mutex::new(Output::default()));
@@ -257,7 +268,6 @@ impl Table {
             *n
         };
         let p = Arc::new(Proc { command: command.to_string(), starter, started: started_unix, started_at, terminal, program: Mutex::new(started.program), output });
-        let mut all = self.procs.lock().unwrap();
         all.insert(id, p.clone());
         // Room for the next: programs that ended go, oldest first.
         while all.len() > MOST {
@@ -329,9 +339,26 @@ impl Table {
 
     /// Ends programs and their children. Unix groups can outlive their leader.
     pub fn stop_all(&self) -> Answer {
-        let all = self.procs.lock().unwrap();
+        Self::stop_programs(&self.procs.lock().unwrap())
+    }
+
+    pub fn clear_account(&self) -> Answer {
+        let mut all = self.procs.lock().unwrap();
+        Self::stop_programs(&all)?;
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while all.values().any(|program| program.exit().is_none()) {
+            if Instant::now() >= deadline {
+                return Err(WorkError::new(Code::Failed, "programs are still running", "Check proc_list."));
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        all.clear();
+        Ok(Value::Null)
+    }
+
+    fn stop_programs(all: &BTreeMap<u64, Arc<Proc>>) -> Answer {
         let mut result = Ok(Value::Null);
-        for (&id, p) in all.iter() {
+        for (&id, p) in all {
             let mut program = p.program.lock().unwrap();
             if cfg!(windows) && program.exit().is_some() {
                 continue;

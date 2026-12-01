@@ -46,7 +46,7 @@ export function offerMessage({ reason, by, same, controller, established, cause,
         title: same ? t('session.takenHereTitle') : t('session.takenTitle', { name: by || t('session.someone') }),
         text: t(view === 'desktop' ? 'session.takenText' : 'session.dataTakenText', { time: time() }),
       };
-    case 'unpaired':
+    case 'sync_pending': return { action: 'retry', title: t('session.notConnected'), text: t('session.syncPending') };
     case 'auth':
       return { title: t('session.authTitle'), text: t('session.signInAgain') };
     case 'locked':

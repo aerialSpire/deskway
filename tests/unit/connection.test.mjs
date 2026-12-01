@@ -119,6 +119,22 @@ async function offered(opts) {
   return env;
 }
 
+test('sync pending retries the challenge and signs the same offer with a fresh nonce', async () => {
+  const env = await offered();
+  env.signal({ type: Signal.BYE, reason: 'sync_pending' });
+  assert.equal(env.c.state, 'connecting');
+  env.timers.advance(500);
+  assert.equal(env.sent(Signal.CHALLENGE).length, 2);
+  env.signal({ type: Signal.BYE, reason: 'sync_pending' });
+  env.timers.advance(500);
+  env.signal({ type: Signal.NONCE, nonce: 'fresh' });
+  await settle();
+  const offers = env.sent(Signal.OFFER);
+  assert.equal(offers.length, 2);
+  assert.equal(offers[1].sdp, offers[0].sdp);
+  assert.equal(offers[1].auth.nonce, 'fresh');
+});
+
 // Answered and the control channel open: active.
 async function active(opts) {
   const env = await offered(opts);

@@ -2,7 +2,7 @@ import { $app, h } from '../dom.js';
 import { separateHomeScreenApp } from '../env.js';
 import { t, currentLang, setLanguage } from '../i18n.js';
 import { socket } from '../net.js';
-import { bindLogin, currentRoots, signInWithPassword } from '../controller-login.js';
+import { bindLogin, currentRoots, LoginKeySaveError, signInWithPassword, withLoginLock } from '../controller-login.js';
 import { loginKeys, sameLogin, scopedLogout } from '../login-keys.js';
 import { state, setView, currentSession } from '../state.js';
 import { closeDialogs } from '../dialogs.js';
@@ -37,11 +37,16 @@ export async function checkSession() {
 export async function start() {
   let me, keys;
   try {
-    const response = await fetch('/api/me', { cache: 'no-store' });
-    if (response.status === 401) { showLogin(); return; }
-    if (!response.ok) { showUnreachable(); return; }
-    me = await response.json();
-    keys = await loginKeys().read(me);
+    const status = await withLoginLock(async () => {
+      const response = await fetch('/api/me', { cache: 'no-store' });
+      if (response.ok) {
+        me = await response.json();
+        keys = await loginKeys().read(me);
+      }
+      return response.status;
+    });
+    if (status === 401) { showLogin(); return; }
+    if (!me) { showUnreachable(); return; }
   } catch {
     showUnreachable();
     return;
@@ -57,9 +62,9 @@ export async function start() {
   state.me = me;
   clearInterval(bindingTimer);
   bindingTimer = setInterval(currentRoots, 2000);
-  if (mcpRequest(location)) { setView('mcp-approval'); finishOwnLaunch(); return; }
   state.devicesLoaded = false;
   socket.connect();
+  if (mcpRequest(location)) { setView('mcp-approval'); finishOwnLaunch(); return; }
   // The first device report takes over in an own window. Detail is drawn if that falls back.
   if (ownComputer) setView(ownLaunchActive() ? 'launch' : 'detail', ownComputer);
   else setView('list');
@@ -96,8 +101,8 @@ export function showLogin(message) {
           pass.value = '';
           await start();
         } else error.textContent = t(res.status === 429 ? 'err.tooMany' : 'login.wrong');
-      } catch {
-        error.textContent = t('err.noServer');
+      } catch (e) {
+        error.textContent = t(e instanceof LoginKeySaveError ? 'login.keySaveFailed' : 'err.noServer');
       }
       submit.disabled = false;
     },

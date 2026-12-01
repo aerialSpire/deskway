@@ -25,22 +25,24 @@ const (
 	TypeVitals          = "vitals"           // host -> server: requested load and latency
 	TypeThumb           = "thumb"            // host -> browser, via server
 	TypeStatus          = "status"           // host -> server: the session holding it, its displays
-	TypeKeyState        = "key-state"        // server -> host: refresh key status and queue
-	TypeAccount         = "account"          // server -> host: its account's sign-in name and display name
-	TypeChallenge       = "challenge"        // browser -> host: ask for a connect nonce
-	TypeNonce           = "nonce"            // host -> browser: the single-use connect nonce
-	TypeOffer           = "offer"            // browser -> host, via server
-	TypeAnswer          = "answer"           // host -> browser
-	TypeRestart         = "restart"          // browser -> host: ICE restart offer for a running session
-	TypeCandidate       = "candidate"        // both directions
-	TypeAttach          = "attach"           // browser -> server: claim a running session after reconnecting
-	TypeAttached        = "attached"         // server -> browser: the session is bound to this socket again
-	TypePresence        = "presence"         // server -> browser: the computer's socket dropped or came back
-	TypeBye             = "bye"              // both directions: an end or refusal through the server
-	TypeLocate          = "locate"           // browser -> server -> host: where a browser or AI client runs
-	TypeHere            = "here"             // host -> server: that is this computer
-	TypeAuditReq        = "auditreq"         // browser -> server -> host: the computer's record of AI clients' calls
-	TypeAudit           = "audit"            // host -> server -> browser: that record
+	TypeHostRevocation  = "host-revocation"
+	TypeHostRemoved     = "host-removed"
+	TypeKeyState        = "key-state" // server -> host: refresh key status and queue
+	TypeAccount         = "account"   // server -> host: its account's sign-in name and display name
+	TypeChallenge       = "challenge" // browser -> host: ask for a connect nonce
+	TypeNonce           = "nonce"     // host -> browser: the single-use connect nonce
+	TypeOffer           = "offer"     // browser -> host, via server
+	TypeAnswer          = "answer"    // host -> browser
+	TypeRestart         = "restart"   // browser -> host: ICE restart offer for a running session
+	TypeCandidate       = "candidate" // both directions
+	TypeAttach          = "attach"    // browser -> server: claim a running session after reconnecting
+	TypeAttached        = "attached"  // server -> browser: the session is bound to this socket again
+	TypePresence        = "presence"  // server -> browser: the computer's socket dropped or came back
+	TypeBye             = "bye"       // both directions: an end or refusal through the server
+	TypeLocate          = "locate"    // browser -> server -> host: where a browser or AI client runs
+	TypeHere            = "here"      // host -> server: that is this computer
+	TypeAuditReq        = "auditreq"  // browser -> server -> host: the computer's record of AI clients' calls
+	TypeAudit           = "audit"     // host -> server -> browser: that record
 
 	TypeRelayList = "relay-list" // server -> host: relays to measure
 	TypeRelayRTTs = "relay-rtts" // host -> server: the measured round-trip times
@@ -241,6 +243,9 @@ type Msg struct {
 	Controller *Controller     `json:"controller,omitempty"` // a busy bye to a browser
 	Host       string          `json:"host,omitempty"`       // attached, presence: online or away
 	Login      string          `json:"login_id,omitempty"`   // the authenticated login for an offer or restart
+	Logins     []string        `json:"logins,omitempty"`     // host-revocation
+	Grants     []string        `json:"grants,omitempty"`     // host-revocation
+	Reset      bool            `json:"reset,omitempty"`      // host-revocation
 	From       string          `json:"from,omitempty"`       // login label, set by the server
 	User       string          `json:"user,omitempty"`       // the browser's account, set by the server; account: the sign-in name
 	Display    string          `json:"display,omitempty"`    // offer: initial display id; account: the name others see

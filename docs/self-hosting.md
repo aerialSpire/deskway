@@ -53,9 +53,9 @@ In the hub panel, use **Complete setup** to create the administrator, then choos
 To join from the Deskway Host panel, choose the local server under **Found on this network**.
 The panel fills **Server address** with the full address and selects a single result automatically.
 To enter the address yourself, use `https://sean-asus.local:18499#ca=<64 hex digits>` with the
-fingerprint from the hub's startup log. Paste it into **Server address**, pass it to
-`deskway-host enroll --server`, or run `deskway login '<address>' --user me`. Confirm the usual
-six-digit approval in a signed-in browser.
+fingerprint from the hub’s startup log. Paste the address into **Server address** or pass it to
+`deskway-host enroll --server`, then enter the account password at the computer. To sign in an
+AI client, run `deskway login '<address>' --user me` and compare its six-digit code in a signed-in browser.
 
 Host and CLI verify and keep the pinned root for their own connections. When the Host runs
 the local service itself on Windows or macOS, it can also add that service’s root to the browser

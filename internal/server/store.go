@@ -1,12 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -165,7 +167,7 @@ func (s *Store) Close() error {
 
 // writeFile replaces path with b: written next to it, then renamed over it.
 func writeFile(path string, b []byte) error {
-	return writeFileWithRename(path, b, os.Rename)
+	return writeFileWithRename(path, b, replaceStateFile)
 }
 
 func writeFileWithRename(path string, b []byte, rename func(string, string) error) error {
@@ -173,15 +175,36 @@ func writeFileWithRename(path string, b []byte, rename func(string, string) erro
 		return err
 	}
 	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err := writeStateTemp(tmp, b); err != nil {
+		return err
+	}
+	if err := rename(tmp, path); err != nil {
+		// A failure after replacement cannot be rolled back in memory. Restart from
+		// disk without acknowledging it if durability cannot be established.
+		actual, readErr := os.ReadFile(path)
+		if _, statErr := os.Stat(tmp); errors.Is(statErr, os.ErrNotExist) {
+			if readErr == nil && bytes.Equal(actual, b) {
+				if retry := writeStateTemp(tmp, b); retry == nil {
+					if retry := rename(tmp, path); retry == nil {
+						return nil
+					}
+				}
+				log.Fatalf("cannot confirm durable replacement of %s: %v", path, err)
+			}
+			log.Fatalf("cannot determine result of replacement of %s: %v", path, errors.Join(err, readErr))
+		}
+		return err
+	}
+	return nil
+}
+
+func writeStateTemp(path string, b []byte) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
 	_, writeErr := f.Write(b)
-	if err := errors.Join(writeErr, f.Sync(), f.Close()); err != nil {
-		return err
-	}
-	return rename(tmp, path)
+	return errors.Join(writeErr, f.Sync(), f.Close())
 }
 
 func (s *Store) saveLocked() error {

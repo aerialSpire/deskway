@@ -1,6 +1,6 @@
 import { h, loading } from '../dom.js';
 import { passwordKeys, validPassword } from '../host-key.js';
-import { saveLogin, serverIdentity } from '../controller-login.js';
+import { LoginKeySaveError, saveLogin, serverIdentity, withLoginLock } from '../controller-login.js';
 import { hexOf, sha256 } from '../auth-messages.js';
 import { t } from '../i18n.js';
 import { api } from '../net.js';
@@ -26,9 +26,11 @@ export function captureSetupLink(derive = passwordKeys, save = saveLogin) {
       submitting = true;
       try {
         const keys = await derive(password, setup.salt, serverIdentity(setup));
-        const res = await api('POST', '/api/setup', { code, ...fields, login: keys.login });
-        if (res.ok || res.status === 410) code = null;
-        return await save(res, keys);
+        return await withLoginLock(async () => {
+          const res = await api('POST', '/api/setup', { code, ...fields, login: keys.login });
+          if (res.ok || res.status === 410) code = null;
+          return save(res, keys);
+        });
       } finally {
         submitting = false;
       }
@@ -36,7 +38,7 @@ export function captureSetupLink(derive = passwordKeys, save = saveLogin) {
   };
 }
 
-export async function showSetup(link, signedIn) {
+export async function showSetup(link, signedIn, showLogin) {
   setView('setup');
   let title = 'setup.title';
   let drawBody = () => loading(t('common.loading'));
@@ -102,7 +104,12 @@ export async function showSetup(link, signedIn) {
       if (res.ok) return;
       if (res.status === 410) return failure('setup.invalid');
       say(res.status === 409 ? 'signin.taken' : statusKey(res.status));
-    } catch {
+    } catch (e) {
+      if (e instanceof LoginKeySaveError) {
+        history.replaceState(history.state, '', '/');
+        showLogin(details.kind === 'reset' ? 'setup.resetSaved' : 'setup.accountSaved');
+        return;
+      }
       say('err.noServer');
     }
     submit.disabled = false;

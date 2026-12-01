@@ -24,7 +24,7 @@ use tungstenite::{Message as WsMessage, WebSocket};
 
 use crate::audit::Audit;
 use crate::auth::{ClientIdentity, TransportKey};
-use crate::auth::enrollment::{AiAccess, LiveAuthority, Snapshot};
+use crate::auth::enrollment::{AiAccess, Enrollment, LiveAuthority, Snapshot, Status as KeyStatus};
 use wire::host_key::OfferContext;
 use crate::config::Config;
 use crate::discovery::{Browse, Change};
@@ -146,9 +146,6 @@ pub enum Control {
     SetClipShare(bool),
     /// The computer's remote access switch (already saved).
     SetRemoteAccess(bool),
-    /// Shows a QR code that adds a phone or computer.
-    /// The person's answer to a device asking to be let in.
-    /// Removes devices at this computer: these ids, or all of them.
     /// Stop AI control here, until a browser of the account allows it again.
     StopAi,
     /// Start with the computer or not.
@@ -325,10 +322,24 @@ struct Host {
     transport: Option<TransportKey>,
     key_ready: bool,
     key_retry_at: Option<Instant>,
+    key_revision: u64,
+    key_worker: Option<std::thread::JoinHandle<()>>,
+    key_tx: Wake<KeySync>,
+    key_latch: KeyStatus,
+    #[cfg(desktop_host)]
+    clear_account: bool,
+    pending_account: Option<crate::config::Account>,
+    pending_ai_stop: bool,
+    pending_clip_share: Option<bool>,
     authority: LiveAuthority,
     pages: HashMap<(String, String), Instant>,
     session_logins: HashMap<String, String>,
     settings: Arc<Settings>,
+}
+
+enum KeySync {
+    Snapshot(u64, LiveAuthority, KeyStatus),
+    Finished(u64, Enrollment, Result<(KeyStatus, LiveAuthority)>),
 }
 
 impl Host {
@@ -530,41 +541,151 @@ impl Host {
                 Seat::Desk => &authority.logins,
                 Seat::Ai => &authority.grants,
             };
-            if self.sessions.of(seat).current().is_some_and(|entry| !live.contains(&entry.controller)) {
+            if let Some(id) = self.sessions.of(seat).current().filter(|entry| !live.contains(&entry.controller)).map(|entry| entry.id.clone()) {
                 self.end_seat(seat, End::plain(Reason::Ended));
+                self.release_seat(seat, &id);
+                self.replaced.push(id);
             }
         }
         self.authority = authority;
     }
 
-    fn sync_key_state(&mut self) -> Result<()> {
-        use crate::auth::enrollment::Status as KeyStatus;
+    fn request_key_sync(&mut self) {
         self.key_ready = false;
-        let cfg = self.cfg.clone();
-        let connection = cfg.connection()?;
-        let mut enrollment = cfg.enrollment.context("missing computer key")?;
-        let http = connection.http(ureq::builder().redirects(0).timeout(Duration::from_secs(3)))?;
-        let authorization = format!("Bearer {}", cfg.token);
-        let snapshot: Snapshot = http.get(&connection.url("/api/host/sync"))
-            .query("id", &cfg.id).set("Authorization", &authorization).call()?.into_json()?;
-        self.reconcile_authority(enrollment.live_authority(&snapshot));
-        let result = enrollment.synchronize(&snapshot, |next| self.settings.update_enrollment(next), |id, epoch| {
-            http.post(&connection.url("/api/host/ack"))
-                .query("id", &cfg.id).set("Authorization", &authorization)
-                .send_json(serde_json::json!({ "id": id, "epoch": epoch }))?;
-            Ok(())
-        });
-        self.cfg.enrollment = Some(enrollment);
-        match result? {
-            KeyStatus::Ready => {
-                self.authority = LiveAuthority { logins: snapshot.logins, grants: snapshot.grants };
-                self.key_ready = true;
-            }
-            KeyStatus::SignInAgain => self.problem = Some(crate::i18n::t("problem.sign_in_again")),
-            KeyStatus::Removed => self.problem = Some(crate::i18n::t("problem.revoked")),
+        self.key_revision += 1;
+        self.key_retry_at = Some(Instant::now());
+    }
+
+    fn apply_key_latch(&mut self, status: KeyStatus) {
+        if status != KeyStatus::Ready && self.key_latch != KeyStatus::Removed {
+            self.key_latch = status;
+            self.key_ready = false;
+            self.reconcile_authority(LiveAuthority::default());
+            self.problem = Some(crate::i18n::t(match status {
+                KeyStatus::Removed => "problem.revoked",
+                _ => "problem.sign_in_again",
+            }));
+            self.status_changed();
         }
-        self.status_changed();
-        Ok(())
+    }
+
+    fn admission_problem(&self) -> Option<Reason> {
+        if self.transport.is_none() || self.key_latch != KeyStatus::Ready
+            || self.cfg.enrollment.as_ref().is_none_or(|entry| entry.status() != KeyStatus::Ready)
+        {
+            Some(Reason::Auth)
+        } else if self.key_ready {
+            None
+        } else {
+            Some(Reason::SyncPending)
+        }
+    }
+
+    fn start_key_sync(&mut self) {
+        if self.quit || self.key_worker.is_some() || self.key_retry_at.is_none_or(|when| when > Instant::now()) {
+            return;
+        }
+        self.key_retry_at = None;
+        let cfg = self.cfg.clone();
+        let Some(mut enrollment) = cfg.enrollment.clone() else { return };
+        let settings = self.settings.clone();
+        let tx = self.key_tx.clone();
+        let revision = self.key_revision;
+        let latch = self.key_latch;
+        self.key_worker = Some(std::thread::spawn(move || {
+            let result = (|| {
+                let save = |next: &Enrollment| settings.update_enrollment(next);
+                if latch != KeyStatus::Ready {
+                    enrollment.latch(latch, &save)?;
+                    return Ok((latch, LiveAuthority::default()));
+                }
+                let connection = cfg.connection()?;
+                let http = connection.http(ureq::builder().redirects(0).timeout(Duration::from_secs(3)))?;
+                let authorization = format!("Bearer {}", cfg.token);
+                let snapshot: Snapshot = http.get(&connection.url("/api/host/sync"))
+                    .query("id", &cfg.id).set("Authorization", &authorization).call()?.into_json()?;
+                let _ = tx.send(KeySync::Snapshot(revision, enrollment.live_authority(&snapshot), snapshot.status));
+                let status = enrollment.synchronize(&snapshot, save, |id, epoch| {
+                    http.post(&connection.url("/api/host/ack"))
+                        .query("id", &cfg.id).set("Authorization", &authorization)
+                        .send_json(serde_json::json!({ "id": id, "epoch": epoch }))?;
+                    Ok(())
+                })?;
+                Ok((status, LiveAuthority { logins: snapshot.logins, grants: snapshot.grants }))
+            })();
+            let _ = tx.send(KeySync::Finished(revision, enrollment, result));
+        }));
+    }
+
+    fn on_key_sync(&mut self, event: KeySync) {
+        match event {
+            KeySync::Snapshot(revision, authority, status) if revision == self.key_revision => {
+                self.reconcile_authority(authority);
+                self.apply_key_latch(status);
+            }
+            KeySync::Snapshot(..) => {}
+            KeySync::Finished(revision, enrollment, result) => {
+                if let Some(worker) = self.key_worker.take() {
+                    let _ = worker.join();
+                }
+                let mut enrollment = enrollment;
+                if let Some(current) = &self.cfg.enrollment {
+                    enrollment.preserve_stop(current);
+                }
+                self.cfg.enrollment = Some(enrollment);
+                if std::mem::take(&mut self.pending_ai_stop) {
+                    self.save_ai_stop();
+                }
+                if let Some(account) = self.pending_account.take() {
+                    self.set_account(account);
+                }
+                if let Some(on) = self.pending_clip_share.take() {
+                    self.browser_set_clip_share(on);
+                }
+                if revision != self.key_revision {
+                    return;
+                }
+                match result {
+                    Ok((KeyStatus::Ready, authority)) if self.key_latch == KeyStatus::Ready => {
+                        self.authority = authority;
+                        self.key_ready = true;
+                        self.problem = None;
+                    }
+                    Ok((status, _)) => self.apply_key_latch(status),
+                    Err(error) => {
+                        eprintln!("cannot synchronize the computer key: {error:#}");
+                        if self.key_latch == KeyStatus::Ready {
+                            self.apply_key_latch(self.cfg.enrollment.as_ref().unwrap().status());
+                        }
+                        if self.key_latch == KeyStatus::Ready {
+                            self.problem = Some(match error.downcast_ref::<ureq::Error>() {
+                                Some(ureq::Error::Status(404, _)) => crate::i18n::t("problem.incompatible"),
+                                _ => describe(&error),
+                            });
+                        }
+                        self.key_retry_at = Some(Instant::now() + Duration::from_secs(2));
+                    }
+                }
+                self.status_changed();
+            }
+        }
+    }
+
+    fn save_ai_stop(&self) {
+        if let Some(enrollment) = &self.cfg.enrollment {
+            if let Err(error) = self.settings.update_enrollment(enrollment) {
+                eprintln!("could not keep the AI switch: {error:#}");
+            }
+        }
+    }
+
+    fn set_account(&mut self, account: crate::config::Account) {
+        if self.key_worker.is_some() {
+            self.pending_account = Some(account);
+        } else {
+            let _ = self.settings.set_account(account);
+            self.status_changed();
+        }
     }
 
     /// A browser asks for a connect nonce for a new session.
@@ -576,8 +697,8 @@ impl Host {
         if !self.remote_access {
             return self.bye(session, Reason::RemoteOff);
         }
-        if self.cfg.enrollment.is_some() && !self.key_ready {
-            return self.bye(session, Reason::Auth);
+        if let Some(reason) = self.admission_problem() {
+            return self.bye(session, reason);
         }
         let nonce = self.nonces.issue(session, Instant::now());
         self.send(&Wire::Nonce { session: session.to_string(), nonce });
@@ -600,6 +721,9 @@ impl Host {
             let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice: None });
             return;
         }
+        if let Some(reason) = self.admission_problem() {
+            return self.bye(&session, reason);
+        }
         let force = m["force"].as_bool().unwrap_or(false);
         // The nonce issued for this session is used up by this offer, whatever its fate.
         let nonce = m["auth"]["nonce"].as_str().unwrap_or_default().to_string();
@@ -620,7 +744,7 @@ impl Host {
         let mut answer_mac: Option<Box<dyn Fn(&str, &str) -> types::AnswerAuth + Send>> = None;
         let Some(enrollment) = self.cfg.enrollment.clone() else { return self.bye(&session, Reason::Auth) };
         let verified = {
-            if !self.key_ready || !nonce_ok || m["user"] != enrollment.account {
+            if !nonce_ok || m["user"] != enrollment.account {
                 return self.bye(&session, Reason::Auth);
             }
             let auth = &m["auth"];
@@ -848,16 +972,23 @@ impl Host {
                     }
                 }
             }
-            "key-state" if self.cfg.enrollment.is_some() => {
-                if let Err(error) = self.sync_key_state() {
-                    eprintln!("cannot synchronize the computer key: {error:#}");
-                    self.key_retry_at = Some(Instant::now() + Duration::from_secs(1));
+            "key-state" => self.request_key_sync(),
+            "host-revocation" => {
+                if let Ok(Wire::HostRevocation { logins, grants, reset }) = serde_json::from_value(m) {
+                    self.request_key_sync();
+                    if reset {
+                        self.apply_key_latch(KeyStatus::SignInAgain);
+                    } else {
+                        let mut authority = std::mem::take(&mut self.authority);
+                        for login in logins { authority.logins.remove(&login); }
+                        for grant in grants { authority.grants.remove(&grant); }
+                        self.reconcile_authority(authority);
+                    }
                 }
             }
-            "host-removed" if self.cfg.enrollment.is_some() => {
-                self.key_ready = false;
-                self.reconcile_authority(LiveAuthority::default());
-                let _ = self.sync_key_state();
+            "host-removed" => {
+                self.request_key_sync();
+                self.apply_key_latch(KeyStatus::Removed);
             }
             "challenge" => self.on_challenge(&m),
             "offer" => self.on_offer(&m),
@@ -898,8 +1029,7 @@ impl Host {
             // Who this computer belongs to, for the panel.
             "account" => {
                 if let Ok(Wire::Account { user, display }) = serde_json::from_value::<Wire>(m.clone()) {
-                    let _ = self.settings.set_account(crate::config::Account { user, display });
-                    self.status_changed();
+                    self.set_account(crate::config::Account { user, display });
                 }
             }
             "locate" => self.on_locate(&m),
@@ -1073,8 +1203,10 @@ impl Host {
             Control::StopAi => {
                 if let Some(enrollment) = self.cfg.enrollment.as_mut() {
                     if enrollment.stop_ai() {
-                        if let Err(error) = self.settings.update_enrollment(enrollment) {
-                            eprintln!("could not keep the AI switch: {error:#}");
+                        if self.key_worker.is_some() {
+                            self.pending_ai_stop = true;
+                        } else {
+                            self.save_ai_stop();
                         }
                         self.end_seat(Seat::Ai, End::plain(Reason::AiOff));
                     }
@@ -1085,14 +1217,8 @@ impl Host {
             Control::ServerAnnounced => {}
             #[cfg(desktop_host)]
             Control::ClearAccount => {
+                self.clear_account = true;
                 self.on_control(Control::Quit);
-                self.transfers.clear();
-                self.pages.clear();
-                for workspace in [&self.workspace, &self.admin].into_iter().flatten() {
-                    if let Err(error) = workspace.call(Op::StopAll) {
-                        eprintln!("cannot clear the previous account's programs: {}", error.message);
-                    }
-                }
             }
             Control::Quit => {
                 self.quit = true;
@@ -1151,6 +1277,10 @@ impl Host {
     /// A change comes back from the settings (`SetClipShare`); a switch to what it already is
     /// is answered at once, so the browser shows it.
     fn browser_set_clip_share(&mut self, on: bool) {
+        if self.key_worker.is_some() {
+            self.pending_clip_share = Some(on);
+            return;
+        }
         if let Err(e) = self.settings.handle(PanelRequest::ClipShare(on)) {
             eprintln!("{e:#}");
         }
@@ -1304,6 +1434,7 @@ struct Queues {
     platform: Option<Receiver<PlatformEvent>>,
     control: Receiver<Control>,
     share: Receiver<bool>,
+    keys: Receiver<KeySync>,
 }
 
 impl Queues {
@@ -1331,6 +1462,10 @@ impl Queues {
         while let Ok(on) = self.share.try_recv() {
             host.browser_set_clip_share(on);
         }
+        for event in self.keys.try_iter() {
+            host.on_key_sync(event);
+        }
+        host.start_key_sync();
         announced
     }
 
@@ -1368,13 +1503,6 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
     let mut sampling_here = false;
     let mut sample_requested = false;
     loop {
-        if host.key_retry_at.is_some_and(|when| when <= Instant::now()) {
-            host.key_retry_at = None;
-            if let Err(error) = host.sync_key_state() {
-                eprintln!("cannot synchronize the computer key: {error:#}");
-                host.key_retry_at = Some(Instant::now() + Duration::from_secs(2));
-            }
-        }
         tcp(ws).set_nonblocking(true)?;
         let read = match ws.read() {
             Ok(m) => {
@@ -1453,7 +1581,8 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
                 poller.modify(tcp(ws), READABLE)?;
                 events.clear();
             }
-            let deadline = host.key_retry_at.map_or_else(|| alive.next_deadline(), |when| when.min(alive.next_deadline()));
+            let deadline = host.key_retry_at.filter(|_| host.key_worker.is_none())
+                .map_or_else(|| alive.next_deadline(), |when| when.min(alive.next_deadline()));
             let deadline = host.transfers.next_deadline().map_or(deadline, |t| t.min(deadline));
             poller.wait(&mut events, Some(deadline.saturating_duration_since(Instant::now())))?;
         }
@@ -1476,6 +1605,7 @@ impl Host {
         let (out_tx, out) = wake.channel();
         let (updates_tx, updates) = wake.channel();
         let (share_tx, share) = wake.channel();
+        let (key_tx, keys) = wake.channel();
         let (desktop, platform_events) = desktop.map(|d| {
             let (router, events) = Router::spawn(d.events, &wake);
             d.platform.auto_lock(cfg.auto_lock);
@@ -1531,12 +1661,21 @@ impl Host {
             transport,
             key_ready: false,
             key_retry_at: None,
+            key_revision: 0,
+            key_worker: None,
+            key_tx,
+            key_latch: KeyStatus::Ready,
+            #[cfg(desktop_host)]
+            clear_account: false,
+            pending_account: None,
+            pending_ai_stop: false,
+            pending_clip_share: None,
             authority: LiveAuthority::default(),
             pages: HashMap::new(),
             session_logins: HashMap::new(),
             settings,
         };
-        (host, Queues { wake, out, updates, platform: platform_events, control, share })
+        (host, Queues { wake, out, updates, platform: platform_events, control, share, keys })
     }
 }
 
@@ -1565,7 +1704,7 @@ impl AnnouncementWake {
 }
 
 /// Runs the host until it is told to quit or `control` closes.
-pub fn run(p: Params, control: Controls) {
+pub fn run(p: Params, control: Controls) -> Result<()> {
     let transport = crate::config::dir().and_then(|d| TransportKey::open(&d)).map_err(|e| eprintln!("transport key unavailable: {e:#}")).ok();
     let address = Address::parse(&p.cfg.server).ok();
     let announcement = address.as_ref().and_then(Address::fingerprint).map(|pin| Arc::new(AnnouncementWake {
@@ -1579,19 +1718,22 @@ pub fn run(p: Params, control: Controls) {
     let mut browse = None;
     eprintln!("Deskway host: {} -> {}{}", cfg.name, cfg.server, if view_only { " (view only)" } else { "" });
     while !host.quit {
-        if host.cfg.enrollment.is_none() {
+        if host.cfg.enrollment.is_none() || host.transport.is_none() {
             host.problem = Some(crate::i18n::t("problem.sign_in_again"));
             host.report();
             q.wait_for_retry(&mut host, Instant::now() + MAX_RETRY_DELAY);
             continue;
-        } else {
-            if let Err(error) = host.sync_key_state() {
-                eprintln!("cannot synchronize the computer key: {error:#}");
+        }
+        host.request_key_sync();
+        while !host.quit && !host.key_ready {
+            q.wait_for_retry(&mut host, Instant::now() + Duration::from_millis(200));
+            if host.key_latch != KeyStatus::Ready && host.key_retry_at.is_none() && host.key_worker.is_none() {
+                q.wait_for_retry(&mut host, Instant::now() + MAX_RETRY_DELAY);
+                break;
             }
-            if !host.key_ready {
-                q.wait_for_retry(&mut host, Instant::now() + Duration::from_secs(2));
-                continue;
-            }
+        }
+        if host.quit || !host.key_ready {
+            continue;
         }
         match await_connection(&mut host, &q, CONNECT_TIMEOUT) {
             Ok(Some(mut ws)) => {
@@ -1634,10 +1776,24 @@ pub fn run(p: Params, control: Controls) {
         let Ok(update) = q.updates.recv() else { break };
         host.on_update(update);
     }
+    if let Some(worker) = host.key_worker.take() {
+        let _ = worker.join();
+        for event in q.keys.try_iter() {
+            host.on_key_sync(event);
+        }
+    }
     host.report();
+    #[cfg(desktop_host)]
+    if host.clear_account {
+        host.transfers.clear();
+        host.pages.clear();
+        let failures: Vec<_> = [&host.workspace, &host.admin].into_iter().flatten()
+            .filter_map(|workspace| workspace.clear_account().err().map(|error| error.message))
+            .collect();
+        anyhow::ensure!(failures.is_empty(), "{} ({})", crate::i18n::t("err.account_cleanup"), failures.join(", "));
+    }
+    Ok(())
 }
-
-
 
 #[cfg(test)]
 mod tests {
@@ -1684,6 +1840,42 @@ mod tests {
             drop(socket);
             worker.join().unwrap();
         }
+    }
+
+    #[test]
+    fn live_revocations_apply_while_a_key_acknowledgement_is_pending() {
+        let mut t = Test::new("live-revocation", true, true);
+        let desk = t.holding(PHONE);
+        let (tx, ai) = channel();
+        t.host.sessions.of_mut(Seat::Ai).start(Entry {
+            id: "ai".into(), name: "Claude".into(), user: "u".into(),
+            controller: CLAUDE.into(), since: 0, handle: tx,
+        });
+        t.host.authority.grants.insert(CLAUDE.into());
+        let end = Instant::now() + Duration::from_secs(60);
+        t.host.pages.insert((PHONE.into(), "page".into()), end);
+
+        let (ack, pending) = channel();
+        t.host.request_key_sync();
+        let old_revision = t.host.key_revision;
+        t.host.key_worker = Some(thread::spawn(move || pending.recv().unwrap()));
+        t.host.on_message(&json!({"type":"host-revocation","grants":[CLAUDE]}).to_string());
+        assert!(matches!(ai.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
+        assert!(t.host.sessions.of(Seat::Desk).current().is_some());
+        assert_eq!(t.host.admission_problem(), Some(Reason::SyncPending));
+        t.host.on_message(&json!({"type":"host-revocation","logins":[PHONE]}).to_string());
+        assert!(matches!(desk.try_recv(), Ok(SessionEvent::End(End { reason: Reason::Ended, .. }))));
+        assert!(t.host.pages.is_empty());
+        t.host.on_message(r#"{"type":"host-revocation","reset":true}"#);
+        assert_eq!(t.host.admission_problem(), Some(Reason::Auth));
+
+        ack.send(()).unwrap();
+        let enrollment = t.host.cfg.enrollment.clone().unwrap();
+        t.host.on_key_sync(KeySync::Finished(old_revision, enrollment,
+            Ok((KeyStatus::Ready, LiveAuthority::default()))));
+        assert_eq!(t.host.admission_problem(), Some(Reason::Auth));
+        t.host.on_message(r#"{"type":"host-removed"}"#);
+        assert_eq!(t.host.key_latch, KeyStatus::Removed);
     }
 
     struct Test {

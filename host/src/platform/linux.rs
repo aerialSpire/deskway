@@ -127,8 +127,7 @@ pub fn run() -> Result<()> {
             }
         }),
         settings, workspace: Some(Arc::new(Local::default())), admin: None,
-    }, requests);
-    Ok(())
+    }, requests)
 }
 
 fn host_signals() -> libc::sigset_t {

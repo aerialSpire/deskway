@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { SCREENS, TAKE_OVER, lit, q, issueAdminLink, openSetup, submitSetup, sleep, t } from './harness.mjs';
+import { SCREENS, TAKE_OVER, lit, q, issueAdminLink, openSetup, signIn, submitSetup, sleep, t } from './harness.mjs';
 
 const runCommand = promisify(execFile);
 const title = `document.querySelector('.dialog h2')?.textContent`;
@@ -158,10 +158,23 @@ export const area = {
 
       const nextPassword = 'first-use reset password 54';
       const returning = await h.contextPage();
+      await returning.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const originalOpen = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function(name, ...args) {
+          if (name === 'deskway-login') throw new Error('test key storage unavailable');
+          return originalOpen.call(this, name, ...args);
+        };
+        window.restoreLoginStorage = () => { IDBFactory.prototype.open = originalOpen; };
+      ` });
       const resetLink = await issueAdminLink(serverExe, stateFile, url);
       h.check('issuing a reset link leaves the active login signed in', await p.eval(`fetch('/api/me').then((r) => r.ok)`));
       await openSetup(returning, resetLink);
       await submitSetup(returning, { user, password: nextPassword });
+      await returning.until(`document.querySelector('.login .error')?.textContent === ${q('setup.resetSaved')}`,
+        'a committed reset with unavailable key storage goes to ordinary sign-in');
+      h.check('reset reports success even when saving browser keys fails', true);
+      await returning.eval('window.restoreLoginStorage()');
+      await signIn(returning, { user, password: nextPassword });
       await returning.until(`d?.devices().length === 3 && d.devices().every((device) => device.key_status === 'sign_in_again')`, 'the computers require local sign-in after a reset');
       await p.until(`!!document.querySelector('form.login')`, 'the reset revokes the old login');
       h.check('redeeming a reset revokes sessions and requires sign-in at each computer', true);

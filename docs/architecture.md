@@ -406,8 +406,8 @@ runs only while both remote access and the AI administrator setting allow it.
 ### Rules the server enforces
 
 An AI client's login may use only `GET /api/me`, `GET /api/devices`, `GET /api/ai/clients`,
-logout and the signaling socket, and on the socket only what a session needs. `pair` and
-`pairask` are refused. Its offers must be signed with its device key (`dk`)
+logout and the signaling socket, and on the socket only what a session needs.
+Its offers must use the `ai-v3` signature with its approved P-256 key
 (`internal/server/auth.go`, `signaling.go`).
 
 ### The local proxy
@@ -769,13 +769,12 @@ The source of truth is the viewer's constraints.
   | `relaylimit.go` | each account's share of the relay |
   | `store.go`, `records.go` | the state |
 
-  The HTTP and devlog shapes of browser keys and their log (`BrowserKey`, `LogEntry`, `Proof`)
-  live in `internal/proto`, together with the signaling types.
+  The password-derived admission, key-update and signaling types live in `internal/proto`.
 - With `-remote-mcp`, the server publishes `/mcp` and OAuth discovery, registration,
   authorization and token endpoints. Valid authorization requests open the approval page at
   the web client's root. The Linux CLI owns its profile under `mcp` beside the state file.
-  The store stages the browser's existing signed AI endorsement in memory so the CLI can sign in.
-  The first successful code exchange saves the device, signed log entry and grant together.
+  The store stages the browser’s authenticated AI approval and computer grants in memory.
+  The first successful code exchange commits the approval, device credentials and grants together.
   Abandoned requests expire after ten minutes and unused codes expire after two. Startup
   removes orphan profile directories and retires grants whose directories are gone.
 - The Linux supervisor starts a gateway on demand for each grant. A gateway owns its proxy

@@ -4,6 +4,7 @@ import { offerMessage, workspaceActions } from '../../web/static/js/views/offer-
 
 const t = (key) => key;
 const time = () => '12:00';
+const syncing = { action: 'retry', title: 'session.notConnected', text: 'session.syncPending' };
 const auth = { title: 'session.authTitle', text: 'session.signInAgain' };
 const busy = { action: 'takeover', title: 'force.account', go: 'force.accountGo' };
 const taken = { action: 'takeBack', title: 'session.takenTitle' };
@@ -18,7 +19,7 @@ const takeover = { ...busy, text: 'force.accountText' };
 const takenData = { ...taken, text: 'session.dataTakenText' };
 
 for (const [reason, details, desktop, terminal, files = terminal] of [
-  ['unpaired', {}, auth, auth],
+  ['sync_pending', {}, syncing, syncing],
   ['auth', {}, auth, auth],
   ['busy', { controller: { name: 'Phone' } }, takeover, takeover],
   ['taken', { by: 'Phone' }, { ...taken, text: 'session.takenText' }, takenData],

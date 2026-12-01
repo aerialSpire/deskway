@@ -3,10 +3,33 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestStateReplacementConfirmsAnAmbiguousCommit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	payload := []byte("new state")
+	attempts := 0
+	err := writeFileWithRename(path, payload, func(from, to string) error {
+		attempts++
+		if err := replaceStateFile(from, to); err != nil {
+			return err
+		}
+		if attempts == 1 {
+			return errors.New("temporary error after replacement")
+		}
+		return nil
+	})
+	if err != nil || attempts != 2 {
+		t.Fatalf("confirmed after %d attempts: %v", attempts, err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(payload) {
+		t.Fatalf("on-disk state: %q, %v", got, err)
+	}
+}
 
 // While a store is open, a second one cannot open the file: its saves would overwrite each
 // other.

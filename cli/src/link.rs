@@ -88,7 +88,7 @@ pub fn refusal(reason: Option<Reason>, computer: &str) -> (&'static str, String,
     match reason {
         Some(Reason::AiOff) => ("ai_off", format!("AI control is not allowed on {computer} now: never turned on, turned off, or stopped there"), "A person turns on Allow AI control for it in My devices."),
         Some(Reason::Busy) => ("busy", format!("another AI client is using {computer}"), "Wait, or ask the person to stop the other AI client."),
-        Some(Reason::Unpaired) => ("unpaired", format!("{computer} does not know this AI client"), "A browser of the account approves this AI client again (deskway login)."),
+        Some(Reason::SyncPending) => ("sync_pending", format!("{computer} is syncing its access settings"), "Try connecting again in a moment."),
         Some(Reason::Auth) => ("auth", format!("{computer} did not accept this AI client's signature"), "Sign in again: deskway login."),
         Some(Reason::Offline) | Some(Reason::Gone) => ("offline", format!("{computer} is offline"), "Try again once it is online."),
         Some(Reason::Idle) => ("idle", format!("the seat on {computer} was given up after 10 minutes without a tool call. Programs started there keep running"), "Call any tool to connect again. Use proc_list to find programs and proc_read for their output and exit code."),
@@ -599,7 +599,7 @@ mod tests {
         for (r, want) in [
             (Some(Reason::AiOff), "ai_off"),
             (Some(Reason::Busy), "busy"),
-            (Some(Reason::Unpaired), "unpaired"),
+            (Some(Reason::SyncPending), "sync_pending"),
             (Some(Reason::Offline), "offline"),
             (Some(Reason::Idle), "idle"),
             (Some(Reason::Failed), "failed"),

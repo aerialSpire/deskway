@@ -4,6 +4,12 @@ import { api, setClientLogin } from './net.js';
 
 let current;
 
+export function withLoginLock(action) {
+  return navigator.locks.request('deskway-controller-login', action);
+}
+
+export class LoginKeySaveError extends Error {}
+
 export function bindLogin(binding, onLost) {
   current = binding ? { binding, onLost } : null;
   setClientLogin(binding?.login_id);
@@ -30,17 +36,18 @@ export async function signInWithPassword(user, password) {
   if (!result.ok) return result;
   const details = await result.json();
   const keys = await passwordKeys(password, details.salt, serverIdentity(details));
-  return saveLogin(await api('POST', '/api/login', { user, login: keys.login }), keys);
+  return withLoginLock(async () => saveLogin(await api('POST', '/api/login', { user, login: keys.login }), keys));
 }
 
 export async function saveLogin(response, keys) {
   if (!response.ok) return response;
-  const binding = await response.json();
+  let binding;
   try {
+    binding = await response.json();
     await loginKeys().save(binding, keys);
-  } catch (error) {
-    await scopedLogout(binding).catch(() => {});
-    throw error;
+  } catch (cause) {
+    if (binding) await scopedLogout(binding).catch(() => {});
+    throw new LoginKeySaveError('Could not save the login keys', { cause });
   }
   return response;
 }

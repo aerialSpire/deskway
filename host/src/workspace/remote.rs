@@ -240,6 +240,17 @@ impl Workspace for Remote {
         self.worker.lock().unwrap().is_some()
     }
 
+    fn clear_account(&self) -> Answer {
+        // No administrator worker has ever been started on this installation.
+        if self.admin && matches!(crate::service::worker::Kind::Admin.key_path().try_exists(), Ok(false)) {
+            return Ok(serde_json::Value::Null);
+        }
+        let link = self.worker.lock().unwrap().clone().ok_or_else(|| self.absent())?;
+        link.request(RequestOp::Work(Op::ClearAccount), Some(Duration::from_secs(4))).unwrap_or_else(|_| {
+            Err(WorkError::new(Code::Failed, "the workspace did not confirm program cleanup", "Try again while signed in."))
+        })
+    }
+
     fn call(&self, op: Op) -> Answer {
         self.request(RequestOp::Work(op))
     }

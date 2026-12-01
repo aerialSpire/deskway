@@ -186,7 +186,6 @@ impl Handle {
         publish: impl Fn(State) + Send + 'static,
         autostart: impl Fn(bool) -> Result<()> + Send + 'static,
         read_autostart: impl Fn() -> bool + Send + 'static,
-        _enrolled: impl Fn(Config) + Send + 'static,
         sign_out: impl Fn(&Path) -> Result<()> + Send + 'static,
         settings_changed: impl Fn(Option<&Config>) + Send + 'static,
     ) -> Result<Self> {

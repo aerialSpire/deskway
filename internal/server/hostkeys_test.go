@@ -52,7 +52,6 @@ func TestPasswordKeyRoutes(t *testing.T) {
 	if binding.Account != setup.Account || binding.Login == "" || binding.Epoch != 1 {
 		t.Fatalf("login binding: %+v", binding)
 	}
-	want(t, "old protocol", f.status(b, http.MethodGet, "/ws/client?v=5", nil), http.StatusUpgradeRequired)
 	want(t, "new login", f.status(b, http.MethodGet, "/api/me", nil), http.StatusOK)
 	plan := f.s.store.rekeyPlan(binding.Account)
 	newLogin := proto.EncodeKey(bytes.Repeat([]byte{3}, 32))
@@ -65,38 +64,46 @@ func TestPasswordKeyRoutes(t *testing.T) {
 	want(t, "new credential accepted", f.status(b, http.MethodPost, "/api/login", loginCredential{User: "owner", Login: newLogin}), http.StatusOK)
 }
 
+func TestOldSignalingProtocolRejected(t *testing.T) {
+	f := newFixture(t)
+	browser := f.signedIn("me")
+	for _, path := range []string{"/ws/client?v=5", "/ws/host?v=5"} {
+		want(t, path, f.status(browser, http.MethodGet, path, nil), http.StatusUpgradeRequired)
+	}
+}
+
 func TestEnrollmentRetryAndReplacementAtLimit(t *testing.T) {
 	s, login, _ := keyAccount(t)
 	now := time.Now()
 	first := hostEnrollment{loginCredential: login, ID: randomHex(16), TokenHash: hashToken("first"), Name: "first"}
-	if _, _, err := s.enrollHost(first, "first", now); err != nil {
+	if _, _, err := s.enrollHost(first, "first", now, false); err != nil {
 		t.Fatal(err)
 	}
 	for i := 1; i < maxComputersPerUser; i++ {
 		other := hostEnrollment{loginCredential: login, ID: randomHex(16), TokenHash: hashToken(randomHex(32))}
-		if _, _, err := s.enrollHost(other, "", now); err != nil {
+		if _, _, err := s.enrollHost(other, "", now, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if binding, _, err := s.enrollHost(first, "first", now); err != nil || binding.Epoch != 1 {
+	if binding, _, err := s.enrollHost(first, "first", now, false); err != nil || binding.Epoch != 1 {
 		t.Fatalf("retry: %+v, %v", binding, err)
 	}
-	if _, _, err := s.enrollHost(first, "", now); !errors.Is(err, errKeyConflict) {
+	if _, _, err := s.enrollHost(first, "", now, false); !errors.Is(err, errKeyConflict) {
 		t.Fatalf("retry without the token: %v", err)
 	}
 	second := hostEnrollment{loginCredential: login, ID: randomHex(16), TokenHash: hashToken("second"), Name: "second"}
-	if _, _, err := s.enrollHost(second, "second", now); !errors.Is(err, errComputers) {
+	if _, _, err := s.enrollHost(second, "second", now, false); !errors.Is(err, errComputers) {
 		t.Fatalf("limit: %v", err)
 	}
 	second.Replace, second.ReplaceToken = first.ID, "wrong"
-	if _, _, err := s.enrollHost(second, "second", now); !errors.Is(err, errKeyConflict) {
+	if _, _, err := s.enrollHost(second, "second", now, false); !errors.Is(err, errKeyConflict) {
 		t.Fatalf("invalid token: %v", err)
 	}
 	second.ReplaceToken = "first"
-	if _, retired, err := s.enrollHost(second, "second", now); err != nil || retired != first.ID {
+	if _, retired, err := s.enrollHost(second, "second", now, false); err != nil || retired != first.ID {
 		t.Fatalf("replace: %q, %v", retired, err)
 	}
-	if _, _, err := s.enrollHost(second, "second", now); err != nil {
+	if _, _, err := s.enrollHost(second, "second", now, false); err != nil {
 		t.Fatalf("replacement retry: %v", err)
 	}
 	if status, ok := s.syncHost(first.ID, "first"); !ok || status.Status != hostRemoved {
@@ -105,12 +112,12 @@ func TestEnrollmentRetryAndReplacementAtLimit(t *testing.T) {
 	if removed, err := s.RemoveDevice("", second.ID); !removed || err != nil {
 		t.Fatalf("remove replacement: %v, %v", removed, err)
 	}
-	if _, _, err := s.enrollHost(second, "second", now); !errors.Is(err, errKeyConflict) {
+	if _, _, err := s.enrollHost(second, "second", now, false); !errors.Is(err, errStaleEnrollment) {
 		t.Fatalf("a retired enrollment cannot be retried: %v", err)
 	}
 	third := hostEnrollment{loginCredential: login, ID: randomHex(16), TokenHash: hashToken("third"),
 		Name: "third", Replace: second.ID, ReplaceToken: "second"}
-	if _, _, err := s.enrollHost(third, "third", now); err != nil {
+	if _, _, err := s.enrollHost(third, "third", now, false); err != nil {
 		t.Fatalf("a fresh sign-in can replace a computer removed from the account: %v", err)
 	}
 }
@@ -119,12 +126,12 @@ func TestOfflineComputerQueuesSeveralPasswordChanges(t *testing.T) {
 	s, login, key := keyAccount(t)
 	now := time.Now()
 	id, token := randomHex(16), randomHex(32)
-	if _, _, err := s.enrollHost(hostEnrollment{loginCredential: login, ID: id, TokenHash: hashToken(token)}, "", now); err != nil {
+	if _, _, err := s.enrollHost(hostEnrollment{loginCredential: login, ID: id, TokenHash: hashToken(token)}, "", now, false); err != nil {
 		t.Fatal(err)
 	}
 	first := login
 	for epoch := uint64(1); epoch <= 3; epoch++ {
-		binding, secret, err := s.createLogin(login, "Browser", "", now)
+		binding, secret, err := s.createLogin(login, "Browser", "", now, loginBinding{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,7 +157,7 @@ func TestOfflineComputerQueuesSeveralPasswordChanges(t *testing.T) {
 		if s.loginOwner(binding.Login, secret, now.Unix()) != "" {
 			t.Fatal("previous login survived")
 		}
-		if _, _, err := s.enrollHost(hostEnrollment{loginCredential: login, ID: id, TokenHash: hashToken(token)}, "", now); !errors.Is(err, errLoginProof) {
+		if _, _, err := s.enrollHost(hostEnrollment{loginCredential: login, ID: id, TokenHash: hashToken(token)}, "", now, false); !errors.Is(err, errLoginProof) {
 			t.Fatalf("old credentials enrolled after change: %v", err)
 		}
 		login.Login, key = request.New, next
@@ -185,11 +192,11 @@ func TestOfflineComputerQueuesSeveralPasswordChanges(t *testing.T) {
 func TestConcurrentPasswordChangesAndSignIn(t *testing.T) {
 	s, credential, _ := keyAccount(t)
 	now := time.Now()
-	first, _, err := s.createLogin(credential, "First", "", now)
+	first, _, err := s.createLogin(credential, "First", "", now, loginBinding{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _, err := s.createLogin(credential, "Second", "", now)
+	second, _, err := s.createLogin(credential, "Second", "", now, loginBinding{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +221,7 @@ func TestConcurrentPasswordChangesAndSignIn(t *testing.T) {
 	signedIn := make(chan attempt, 1)
 	go func() {
 		start.Wait()
-		binding, secret, err := s.createLogin(credential, "Racing login", "", now)
+		binding, secret, err := s.createLogin(credential, "Racing login", "", now, loginBinding{})
 		signedIn <- attempt{binding, secret, err}
 	}()
 	start.Done()
@@ -242,7 +249,7 @@ func TestResetLinkIsBoundToEpochAndClearsPendingUpdates(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	login, _, err := s.createLogin(credential, "Browser", "", now)
+	login, _, err := s.createLogin(credential, "Browser", "", now, loginBinding{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,16 +267,16 @@ func TestResetLinkIsBoundToEpochAndClearsPendingUpdates(t *testing.T) {
 	if _, err = s.changePassword(id, login.Login, request); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err = s.redeemKeyLink(keySetupRequest{Code: code, Login: credential.Login}, "", "", now); !errors.Is(err, errAccountLink) {
+	if _, _, _, err = s.redeemKeyLink(keySetupRequest{Code: code, Login: credential.Login}, "", "", now, loginBinding{}); !errors.Is(err, errAccountLink) {
 		t.Fatalf("superseded link: %v", err)
 	}
 	credential.Login = request.New
-	login, secret, err := s.createLogin(credential, "Browser", "", now)
+	login, secret, err := s.createLogin(credential, "Browser", "", now, loginBinding{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	host, token := randomHex(16), randomHex(32)
-	if _, _, err = s.enrollHost(hostEnrollment{loginCredential: credential, ID: host, TokenHash: hashToken(token)}, "", now); err != nil {
+	if _, _, err = s.enrollHost(hostEnrollment{loginCredential: credential, ID: host, TokenHash: hashToken(token)}, "", now, false); err != nil {
 		t.Fatal(err)
 	}
 	s.Devices[host].KeyUpdates = []proto.KeyUpdate{{Kind: proto.UpdateSwitch, Epoch: 2}}
@@ -280,7 +287,7 @@ func TestResetLinkIsBoundToEpochAndClearsPendingUpdates(t *testing.T) {
 	if state, _ := s.syncHost(host, token); state.Status != hostReady || len(state.Queue) != 1 {
 		t.Fatalf("issuing a link affected the computer: %+v", state)
 	}
-	binding, _, revoked, err := s.redeemKeyLink(keySetupRequest{Code: setupCode(link), Login: proto.EncodeKey(bytes.Repeat([]byte{3}, 32))}, "", "", now)
+	binding, _, revoked, err := s.redeemKeyLink(keySetupRequest{Code: setupCode(link), Login: proto.EncodeKey(bytes.Repeat([]byte{3}, 32))}, "", "", now, loginBinding{})
 	if err != nil || binding.Epoch != 3 || !revoked.logins[login.Login] {
 		t.Fatalf("reset: %+v, %+v, %v", binding, revoked, err)
 	}
@@ -296,11 +303,11 @@ func TestScopedLogoutLeavesTheSharedCookieAlone(t *testing.T) {
 	store, credential, _ := keyAccount(t)
 	s := New(store, TURNConfig{}, nil, fstest.MapFS{}, false)
 	t.Cleanup(s.Shutdown)
-	old, oldSecret, err := store.createLogin(credential, "Old", "", time.Now())
+	old, oldSecret, err := store.createLogin(credential, "Old", "", time.Now(), loginBinding{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	newer, newSecret, err := store.createLogin(credential, "New", "", time.Now())
+	newer, newSecret, err := store.createLogin(credential, "New", "", time.Now(), loginBinding{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,17 +333,50 @@ func TestScopedLogoutLeavesTheSharedCookieAlone(t *testing.T) {
 	}
 }
 
+func TestReplacementCookieRevokesDisplacedLogin(t *testing.T) {
+	for _, crossAccount := range []bool{false, true} {
+		name := "password login"
+		if crossAccount {
+			name = "member invitation"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			browser := f.signedIn("me")
+			oldTab := f.browser()
+			serverURL := mustURL(f.srv.URL)
+			oldTab.Jar.SetCookies(serverURL, browser.Jar.Cookies(serverURL))
+			wantAccount := f.id("me")
+			var result *http.Response
+			if crossAccount {
+				var link string
+				wantAccount, link = f.create(browser, "friend")
+				result = f.do(browser, "POST", "/api/setup", keySetupRequest{Code: setupCode(link), Login: testLogin})
+			} else {
+				result = f.login(browser)
+			}
+			want(t, "replacement cookie", result.StatusCode, http.StatusOK)
+			var next loginBinding
+			f.decode(result, &next)
+			if next.Account != wantAccount {
+				t.Fatalf("replacement account: %s, want %s", next.Account, wantAccount)
+			}
+			want(t, "displaced login is revoked", f.status(oldTab, "GET", "/api/me", nil), http.StatusUnauthorized)
+			want(t, "replacement login remains live", f.status(browser, "GET", "/api/me", nil), http.StatusOK)
+		})
+	}
+}
+
 func TestAIApprovalCatchUpRemovalAndPasswordWithdrawal(t *testing.T) {
 	s, credential, _ := keyAccount(t)
 	now := time.Now()
-	login, _, err := s.createLogin(credential, "Browser", "", now)
+	login, _, err := s.createLogin(credential, "Browser", "", now, loginBinding{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	enroll := func() (string, string) {
 		t.Helper()
 		id, token := randomHex(16), randomHex(32)
-		if _, _, err := s.enrollHost(hostEnrollment{loginCredential: credential, ID: id, TokenHash: hashToken(token)}, "", now); err != nil {
+		if _, _, err := s.enrollHost(hostEnrollment{loginCredential: credential, ID: id, TokenHash: hashToken(token)}, "", now, false); err != nil {
 			t.Fatal(err)
 		}
 		return id, token
@@ -370,6 +410,11 @@ func TestAIApprovalCatchUpRemovalAndPasswordWithdrawal(t *testing.T) {
 		t.Fatalf("approval did not commit with its grant: %+v", status)
 	}
 	later, laterToken := enroll()
+	// The first response may have been lost, and the refreshed plan now has another computer.
+	if err := s.approveKeyClient("account", login.Login, client, approval,
+		grantChanges{Epoch: 1, Updates: map[string]proto.KeyUpdate{first: grant, later: grant}}, now); err != nil {
+		t.Fatalf("retry committed approval: %v", err)
+	}
 	sw := proto.KeyUpdate{Kind: proto.UpdateSwitch, ID: id(4), Epoch: 1, Allow: true, Counter: 1, MAC: tag}
 	if err := s.setKeySwitch("account", login.Login, later, []proto.KeyUpdate{grant}, sw); err != nil {
 		t.Fatal(err)
@@ -380,7 +425,7 @@ func TestAIApprovalCatchUpRemovalAndPasswordWithdrawal(t *testing.T) {
 	removed := grantChanges{Epoch: 1, Updates: map[string]proto.KeyUpdate{
 		first: update(approval, 5, proto.UpdateRemove), later: update(approval, 6, proto.UpdateRemove),
 	}}
-	if _, err := s.removeKeyClient("account", login.Login, client, removed); err != nil {
+	if _, _, err := s.removeKeyClient("account", login.Login, client, removed); err != nil {
 		t.Fatal(err)
 	}
 	if status, _ := s.syncHost(later, laterToken); len(status.Grants) != 0 || len(status.Queue) != 3 || status.Queue[2].Kind != proto.UpdateRemove {

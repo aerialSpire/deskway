@@ -252,9 +252,7 @@ impl Program for Terminal {
     }
 
     fn kill(&mut self) -> std::io::Result<()> {
-        kill_tree(self.pid);
-        let _ = unsafe { TerminateProcess(self.process, 1) };
-        Ok(())
+        kill_tree(self.pid)
     }
 
     fn input(&mut self) -> Option<&mut dyn Write> {
@@ -279,8 +277,17 @@ fn administrator_rights_are_asked_only_of_a_process_that_has_them() {
 }
 
 /// Ends a program and every program it started.
-pub fn kill_tree(pid: u32) {
-    let _ = Command::new("taskkill.exe").args(["/T", "/F", "/PID", &pid.to_string()]).creation_flags(CREATE_NO_WINDOW).stdout(Stdio::null()).stderr(Stdio::null()).status();
+pub fn kill_tree(pid: u32) -> io::Result<()> {
+    let status = Command::new("taskkill.exe")
+        .args(["/T", "/F", "/PID", &pid.to_string()])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other(format!("taskkill returned {status}")));
+    }
+    Ok(())
 }
 
 struct Job(HANDLE);

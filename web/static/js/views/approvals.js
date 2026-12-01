@@ -18,6 +18,7 @@ export function deviceOf(a) {
 }
 
 // Shown on its own page instead of in a dialog.
+const submitting = new Set();
 const onItsPage = (a) => state.view === 'aiclient' && deviceOf(a)?.role === 'ai';
 
 export function showNextApproval() {
@@ -31,24 +32,32 @@ export function showNextApproval() {
     closeDialogs(); // answered on another device, ready to show its code, or now on its page
   }
   if (dialogOpen()) return;
-  const a = state.approvals.find((x) => !onItsPage(x));
+  const a = state.approvals.find((x) => !submitting.has(x.id) && !onItsPage(x));
   if (!a) return;
   showDeviceRequest(a, () => answerDevice(a, null, false));
 }
 
-export async function answerDevice(a, dev, allow) {
-  state.approvals = state.approvals.filter((x) => x.id !== a.id);
-  if (!allow || !dev) {
-    api('POST', '/api/approvals', { id: a.id, allow }).catch(() => {});
-    return;
-  }
+export async function answerDevice(a, dev, allow, previous) {
+  if (submitting.has(a.id)) return;
+  submitting.add(a.id);
+  let approval = previous;
   try {
-    const grants = await grantAI(dev);
-    const res = await api('POST', '/api/approvals', { id: a.id, allow: true, ...grants });
+    const grants = allow && dev ? await grantAI(dev, approval) : {};
+    approval = grants.approval;
+    const res = await api('POST', '/api/approvals', { id: a.id, allow, ...grants });
     if (!res.ok) throw new Error('approve');
-    dialog(t('approve.addedTitle'), t('approve.aiAddedText', { name: dev.name }), [{ label: t('common.ok') }]);
+    state.approvals = state.approvals.filter((x) => x.id !== a.id);
+    if (allow) gotIt(t('approve.addedTitle'), t('approve.aiAddedText', { name: dev.name }));
   } catch (e) {
-    if (!signedOut(e)) gotIt(t('approve.failedTitle'), t('approve.failedText'));
+    if (!signedOut(e) && state.me) {
+      dialog(t('approve.failedTitle'), t('approve.failedText'), [
+        { label: t('common.close') },
+        { label: t('common.retry'), primary: true, run: () => answerDevice(a, dev, allow, approval) },
+      ]);
+    }
+  } finally {
+    submitting.delete(a.id);
+    showNextApproval();
   }
 }
 

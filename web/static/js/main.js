@@ -6,7 +6,7 @@ import { pickLanguage, setLanguage } from './i18n.js';
 import { onUnauthorized, socket, setIce } from './net.js';
 import { state, device, registerPage, restorePage, render, renderFromServer, updateWatch, currentSession, followsServer } from './state.js';
 import { onDialogClosed } from './dialogs.js';
-import { start, signOut, checkSession, showUnreachable } from './views/login.js';
+import { start, signOut, checkSession, showLogin, showUnreachable } from './views/login.js';
 import { currentRoots } from './controller-login.js';
 import { captureSetupLink, showSetup } from './views/setup.js';
 import { renderList, onThumb } from './views/list.js';
@@ -155,5 +155,5 @@ startOwnLaunch(texts);
 texts.then(() => {
   if (!setupLink) return start();
   finishOwnLaunch();
-  return showSetup(setupLink, start);
+  return showSetup(setupLink, start, showLogin);
 }).catch(showUnreachable);

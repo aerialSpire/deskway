@@ -4,7 +4,9 @@ import { test } from 'node:test';
 
 globalThis.document = { getElementById: () => null, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
+Object.defineProperty(navigator, 'locks', { value: { request: (_name, action) => action() }, configurable: true });
 
+const { signInWithPassword } = await import('../../web/static/js/controller-login.js');
 const { captureSetupLink } = await import('../../web/static/js/views/setup.js');
 
 const code = 'a'.repeat(43);
@@ -69,4 +71,67 @@ test('setup derives keys before posting and keeps them after the server commits'
   await link.details();
   assert.equal((await link.redeem(password, fields)).status, 200);
   assert.deepEqual(steps, ['derive', 'post', 'save']);
+});
+
+test('setup redemption waits for the previous sign-in to finish saving its keys', async (t) => {
+  let end = Promise.resolve();
+  t.mock.method(navigator.locks, 'request', (name, run) => {
+    assert.equal(name, 'deskway-controller-login');
+    const action = end.then(run);
+    end = action.catch(() => {});
+    return action;
+  });
+  const steps = [];
+  const responseBody = Promise.withResolvers();
+  const responseHeaders = Promise.withResolvers();
+  globalThis.localStorage = {
+    setItem() { steps.push('password keys saved'); },
+  };
+  globalThis.indexedDB = {
+    open() {
+      const opening = {
+        result: {
+          close() {},
+          transaction() {
+            const transaction = { objectStore: () => ({ put: () => ({}) }) };
+            queueMicrotask(() => transaction.oncomplete());
+            return transaction;
+          },
+        },
+      };
+      queueMicrotask(() => opening.onsuccess());
+      return opening;
+    },
+  };
+  t.after(() => { delete globalThis.indexedDB; delete globalThis.localStorage; });
+  t.mock.method(globalThis, 'fetch', async (path, { method }) => {
+    if (path.startsWith('/api/login/salt')) return Response.json({ salt: 'AAAAAAAAAAAAAAAAAAAAAA' });
+    if (method === 'GET') return Response.json({ kind: 'setup', salt: 'salt' });
+    if (path === '/api/login') {
+      steps.push('password cookie');
+      responseHeaders.resolve();
+      return { ok: true, status: 200, json: () => responseBody.promise };
+    }
+    steps.push('setup cookie');
+    return Response.json({ account: 'another account', login_id: 'new login', epoch: 1 });
+  });
+  globalThis.location = new URL('https://desk.example/');
+  const signingIn = signInWithPassword('owner', password);
+  await responseHeaders.promise;
+
+  const deriving = Promise.withResolvers();
+  const link = openLink(async () => {
+    deriving.resolve();
+    return keys;
+  }, async (response) => {
+    steps.push('setup keys saved');
+    return response;
+  });
+  await link.details();
+  const redeeming = link.redeem(password, fields);
+  await deriving.promise;
+  assert.deepEqual(steps, ['password cookie']);
+  responseBody.resolve({ account: 'original account', login_id: 'first login', epoch: 1 });
+  await Promise.all([signingIn, redeeming]);
+  assert.deepEqual(steps, ['password cookie', 'password keys saved', 'setup cookie', 'setup keys saved']);
 });

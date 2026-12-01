@@ -104,7 +104,7 @@ func (s *Server) dropComputer(id string) {
 	s.forgetHostLocked(id)
 	s.mu.Unlock()
 	if host != nil {
-		host.finish(proto.Msg{Type: "host-removed"})
+		host.finish(proto.Msg{Type: proto.TypeHostRemoved})
 	}
 	s.broadcastDevices()
 }

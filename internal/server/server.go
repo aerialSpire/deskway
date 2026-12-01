@@ -323,6 +323,8 @@ func writeJSON(w http.ResponseWriter, v any) {
 // else as a failed save.
 func storeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, errStaleEnrollment):
+		http.Error(w, err.Error(), http.StatusGone)
 	case errors.Is(err, errBadName), errors.Is(err, errBadSecret), errors.Is(err, errApprovalProof), errors.Is(err, errKeyUpdate):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, errNameTaken), errors.Is(err, errStale), errors.Is(err, errKeyConflict):

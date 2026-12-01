@@ -40,12 +40,12 @@ func (s *Server) handleDeviceRemoval(w http.ResponseWriter, r *http.Request) {
 		if !sameOriginJSON(w, r) || !decodeBody(w, r, 32<<10, &changes) {
 			return
 		}
-		profiles, err := s.store.removeKeyClient(account, browserOf(r), id, changes)
+		profiles, grant, err := s.store.removeKeyClient(account, browserOf(r), id, changes)
 		if err != nil {
 			storeError(w, err)
 			return
 		}
-		s.pushKeyState(account)
+		s.pushHostRevocation(account, nil, []string{grant}, false)
 		s.dropBrowsers(map[string]bool{id: true}, profiles)
 	} else {
 		ended, err := s.store.revokeLogin(account, id)
@@ -57,8 +57,7 @@ func (s *Server) handleDeviceRemoval(w http.ResponseWriter, r *http.Request) {
 			storeError(w, errNoBrowser)
 			return
 		}
-		s.pushKeyState(account)
-		s.dropBrowsers(map[string]bool{id: true}, nil)
+		s.endControllerLogin(account, id)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -106,11 +106,11 @@ wire_values! {
     /// control channel's `end`.
     pub enum Reason {
         "left" => Left, "taken" => Taken, "ended" => Ended, "busy" => Busy, "failed" => Failed,
-        "gone" => Gone, "offline" => Offline, "auth" => Auth, "unpaired" => Unpaired,
+        "gone" => Gone, "offline" => Offline, "auth" => Auth, "sync_pending" => SyncPending,
         "forbidden" => Forbidden, "permissions" => Permissions, "no_desktop" => NoDesktop,
         "no_terminal" => NoTerminal, "locked" => Locked, "no_user_session" => NoUserSession,
         "user_changed" => UserChanged, "view_only" => ViewOnly,
-        "pair" => Pair, "denied" => Denied, "full" => Full,
+        "denied" => Denied, "full" => Full,
         "ai_off" => AiOff, "idle" => Idle, "remote_off" => RemoteOff,
     }
 }

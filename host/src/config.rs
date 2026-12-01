@@ -94,10 +94,43 @@ pub fn write_private(path: &std::path::Path, data: &[u8]) -> Result<()> {
     f.write_all(data)?;
     f.sync_all()?;
     drop(f);
-    std::fs::rename(&tmp, path)?;
-    #[cfg(unix)]
-    if let Some(parent) = path.parent() {
-        std::fs::File::open(parent)?.sync_all()?;
+    replace_private(&tmp, path, data)
+}
+
+#[cfg(unix)]
+fn replace_private(tmp: &Path, path: &Path, data: &[u8]) -> Result<()> {
+    let dir = std::fs::File::open(path.parent().context("missing parent directory")?)?;
+    std::fs::rename(tmp, path)?;
+    if let Err(error) = dir.sync_all() {
+        if std::fs::read(path)? != data {
+            return Err(error.into());
+        }
+        // Retrying the directory sync confirms durability of the bytes already installed.
+        dir.sync_all()?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn replace_private(tmp: &Path, path: &Path, data: &[u8]) -> Result<()> {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH};
+
+    let replace = || unsafe {
+        MoveFileExW(&HSTRING::from(tmp.as_os_str()), &HSTRING::from(path.as_os_str()),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)
+    };
+    if let Err(error) = replace() {
+        // If the destination changed, repeat the write-through replacement before acknowledging.
+        if tmp.exists() || std::fs::read(path)? != data {
+            return Err(error.into());
+        }
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(tmp)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        replace()?;
     }
     Ok(())
 }
@@ -336,6 +369,7 @@ impl Config {
         } else {
             cfg
         };
+        crate::auth::TransportKey::repair(dir)?;
         cfg.write_sign_in(dir)?;
         let _ = std::fs::remove_file(dir.join(KEPT));
         let _ = std::fs::remove_file(dir.join(ENROLLMENT_STAGE));

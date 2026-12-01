@@ -26,11 +26,15 @@ async function verified(roots, record) {
   return record?.epoch === roots.epoch && checkMAC(roots.aiRoot, approvalTranscript(roots.account, record), record.mac);
 }
 
-export async function grantAI(device) {
+export async function grantAI(device, previous) {
   const roots = await currentRoots();
   if (!roots) throw new Error('missing login keys');
-  const approval = { id: updateID(), ai_id: device.cred, key: device.key, epoch: roots.epoch };
-  approval.mac = await keyMAC(roots.aiRoot, approvalTranscript(roots.account, approval));
+  const approval = previous ?? { id: updateID(), ai_id: device.cred, key: device.key, epoch: roots.epoch };
+  if (previous) {
+    if (!await verified(roots, approval)) throw new Error('invalid approval');
+  } else {
+    approval.mac = await keyMAC(roots.aiRoot, approvalTranscript(roots.account, approval));
+  }
   return { approval, ...await changesFor(roots, approval, 'ai-grant') };
 }
 

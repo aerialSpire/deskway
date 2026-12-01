@@ -84,7 +84,7 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 | [macOS 主機端](docs/zh-Hant/install-host-macos.md) | 安裝應用程式並授予 macOS 權限。 |
 | [Linux 主機端](docs/zh-Hant/install-host-linux.md) | 註冊無桌面的主機，並以 systemd 啟動。 |
 | [AI 用戶端](docs/zh-Hant/ai-clients.md) | 連接本機 MCP 用戶端或遠端應用程式。 |
-| [帳號](docs/zh-Hant/accounts.md) | 邀請成員、核准瀏覽器及復原帳號。 |
+| [帳號](docs/zh-Hant/accounts.md) | 邀請成員、管理登入及復原帳號。 |
 | [主機資源用量](docs/zh-Hant/host-resources.md) | Windows、macOS 和 Linux 的實測記憶體與 CPU 用量。 |
 | [安全性](docs/zh-Hant/security.md) | 裝置金鑰、工作階段加密及信任邊界。 |
 | [產品比較](docs/zh-Hant/comparison.md) | Deskway、RustDesk 和 Chrome 遠端桌面的功能比較。 |
