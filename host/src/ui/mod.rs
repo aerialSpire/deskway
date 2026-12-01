@@ -200,6 +200,7 @@ trait Backend {
     /// Runs or reaches the host; its status arrives as `UiEvent::Status`. True if the panel
     /// opens at once.
     fn start(&mut self) -> bool;
+    fn enrolled(&self) -> bool;
     /// The facts of this computer the panel shows besides the host's status (whether it is
     /// signed in, how it starts, what it may do).
     fn extras(&self) -> Value;
@@ -546,7 +547,6 @@ fn follow_language(app: &mut App, panel: &Panel, terminal: Option<&TerminalWindo
     }
 }
 
-const TRAY_NAME: &str = "Deskway";
 const TRAY_ATTENTION_DELAY: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
@@ -630,14 +630,14 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     menu.append(&MenuItem::new(format!("v{}", env!("CARGO_PKG_VERSION")), false, None))?;
     menu.append(&PredefinedMenuItem::separator())?;
     #[cfg(target_os = "macos")]
-    let tray_status = MenuItem::new(TRAY_NAME, false, None);
+    let tray_status = MenuItem::new(crate::product::NAME, false, None);
     #[cfg(target_os = "macos")]
     menu.append(&tray_status)?;
     menu.append(&open_item)?;
     menu.append(&quit_item)?;
     let tray = TrayIconBuilder::new()
         .with_icon(tray_icon(None)?)
-        .with_tooltip(TRAY_NAME)
+        .with_tooltip(crate::product::NAME)
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
         .with_icon_as_template(native::TRAY_TEMPLATE)
@@ -666,6 +666,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     let mut tray_badge = None;
     let mut tray_state = String::new();
     let mut attention = TrayAttention::default();
+    let mut tray_wake = None;
 
     event_loop.run(move |event, target, flow| {
         #[cfg(target_os = "macos")]
@@ -676,6 +677,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         if panel.close_at.is_some_and(|deadline| Instant::now() >= deadline) {
             panel.release();
         }
+        let next = panel.close_at.into_iter().chain(tray_wake).min();
+        *flow = next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         let event = match event {
             Event::UserEvent(UiEvent::PanelIpc(generation, text)) => {
                 if panel.page.is_none() || generation != panel.generation { return; }
@@ -900,10 +903,12 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let status = app.status.as_ref();
         let local = app.backend.local().state.as_ref();
         let local_stopped = local.is_some_and(|s| s.own && s.phase == Phase::Off);
-        let server_unreachable = !local_stopped && status.is_some_and(|s| !s.online && !s.waiting && s.problem.is_some());
+        let server_unreachable = !local_stopped && app.backend.enrolled()
+            && status.is_some_and(|s| !s.online && !s.waiting);
         let controlled = status.is_some_and(|s| s.controller.is_some() || s.ai_client.is_some());
         let now = Instant::now();
-        let (badge, tray_wake) = attention.update(now, controlled, server_unreachable, local.is_some_and(|s| s.phase == Phase::Failed));
+        let (badge, next_wake) = attention.update(now, controlled, server_unreachable, local.is_some_and(|s| s.phase == Phase::Failed));
+        tray_wake = next_wake;
         if badge != tray_badge {
             if let Ok(icon) = tray_icon(badge) {
                 #[cfg(windows)]
@@ -915,7 +920,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         }
         let state = tray_text(status, local, server_unreachable);
         if state != tray_state {
-            let _ = tray.set_tooltip(Some(format!("{TRAY_NAME} · {state}")));
+            let _ = tray.set_tooltip(Some(format!("{} · {state}", crate::product::NAME)));
             #[cfg(target_os = "macos")]
             tray_status.set_text(&state);
             tray_state = state;

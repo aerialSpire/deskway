@@ -1520,7 +1520,6 @@ pub fn run(p: Params, control: Controls) {
                 delay = Duration::from_secs(1);
                 if let Err(e) = serve(&mut ws, &mut host, &q) {
                     eprintln!("connection lost: {e}");
-                    host.problem = Some(describe(&e));
                 }
                 host.online = false;
                 host.rtt = None;
