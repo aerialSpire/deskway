@@ -10,8 +10,26 @@ export class Element extends EventTarget {
   }
 
   get firstElementChild() { return this.childNodes.find((node) => node instanceof Element); }
-  append(...nodes) { this.childNodes.push(...nodes); }
-  replaceChildren(...nodes) { this.childNodes = nodes; }
+  append(...nodes) {
+    for (const node of nodes) {
+      if (node instanceof Element) {
+        node.remove();
+        node.parentElement = this;
+      }
+      this.childNodes.push(node);
+    }
+  }
+  replaceChildren(...nodes) {
+    for (const node of this.childNodes) if (node instanceof Element) node.parentElement = null;
+    this.childNodes = [];
+    this.append(...nodes);
+  }
+  remove() {
+    if (!this.parentElement) return;
+    const children = this.parentElement.childNodes;
+    children.splice(children.indexOf(this), 1);
+    this.parentElement = null;
+  }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   setSelectionRange() {}

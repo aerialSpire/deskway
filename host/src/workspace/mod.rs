@@ -190,6 +190,10 @@ pub(crate) use files::transfer::sweep_home;
 pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserState>) -> Browser {
     let user = BrowserUser {
         open, browse: Arc::new(files::browse::call), transfers: files::transfer::files(),
+        #[cfg(desktop_host)]
+        open_url: Arc::new(|url, allowed| {
+            terminal_url(&url).is_some_and(|url| allowed() && crate::platform::ui::open_browser(url.as_str()).is_ok())
+        }),
         #[cfg(windows)]
         send_guard: None,
         #[cfg(windows)]
@@ -209,11 +213,27 @@ pub struct Browser {
     pub bind: Arc<dyn Fn(u64) -> Option<BrowserUser> + Send + Sync>,
 }
 
+#[cfg(desktop_host)]
+type OpenUrl = Arc<dyn Fn(String, &dyn Fn() -> bool) -> bool + Send + Sync>;
+
+#[cfg(desktop_host)]
+pub fn terminal_url(text: &str) -> Option<url::Url> {
+    if text.len() > 4096 || text.chars().any(|ch| ch.is_control() || ch.is_whitespace()) { return None; }
+    let (scheme, authority) = text.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") { return None; }
+    let authority = authority.split(['/', '?', '#']).next()?;
+    if authority.is_empty() || authority.contains(['@', '\\']) { return None; }
+    let url = url::Url::parse(text).ok()?;
+    (url.has_host() && url.username().is_empty() && url.password().is_none()).then_some(url)
+}
+
 #[derive(Clone)]
 pub struct BrowserUser {
     pub open: crate::platform::OpenPty,
     pub browse: BrowseFiles,
     pub transfers: FileTransfers,
+    #[cfg(desktop_host)]
+    pub open_url: OpenUrl,
     #[cfg(windows)]
     pub(crate) send_guard: Option<peer::net::SendGuard>,
     #[cfg(windows)]

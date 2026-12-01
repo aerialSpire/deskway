@@ -26,6 +26,9 @@ export const CAPS = Object.freeze({
   TERMINAL_KEEP: 'terminal-keep',
   TERMINALS: 'terminals',
   TERMINAL_TAKEOVER: 'terminal-takeover',
+  TERMINAL_RELEASE: 'terminal-release',
+  TERMINAL_STATUS: 'terminal-status',
+  UNIFIED_SESSION: 'unified-session',
   BROWSE: 'browse',
   FILE_TRANSFER: 'file-transfer',
   AI: 'ai',
@@ -59,6 +62,7 @@ export const TYPES = Object.freeze({
   KeptTerminal: { since: 'i', name: 's', cred: 's?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
+  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', last_output: 'i?', bell: 'b?' },
   Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },
   Approval: { kind: 's:browser|device', id: 's', label: 's', ip: 's', code: 's?', created: 'i', device: 'a?' },
   IceCandidate: { candidate: 's', sdpMid: 's?', sdpMLineIndex: 'i?', usernameFragment: 's?' },
@@ -95,7 +99,7 @@ export const CHANNELS = Object.freeze({
       thumb: msg(S2B, { device: 's', screen: 's?', data: 's' }),
       challenge: msg(B2S, { session: 's', device: 's' }),
       nonce: msg(S2B, { session: 's', nonce: 's' }),
-      offer: msg(B2S, { session: 's', device: 's', epoch: 'i', sdp: 's', view: 'View', display: 's?', force: 'b?', auth: 'OfferAuth?' }),
+      offer: msg(B2S, { session: 's', device: 's', epoch: 'i', sdp: 's', mode: 's:unified?', view: 'View', display: 's?', force: 'b?', auth: 'OfferAuth?' }),
       answer: msg(S2B, { session: 's', epoch: 'i', sdp: 's', auth: 'AnswerAuth' }),
       restart: msg(B2S, { session: 's', epoch: 'i', sdp: 's' }),
       candidate: msg(`${B2S},${S2B}`, { session: 's', candidate: 'IceCandidate' }),
@@ -128,6 +132,11 @@ export const CHANNELS = Object.freeze({
       'capture-keyframe': msg(B2H),
       displays: msg(H2B, { list: '[Display]', cur: 's' }),
       capture: msg(H2B, { v: 's:no-display|ready' }),
+      'desktop-video': msg(B2H, { seq: 'i', show: 'b' }),
+      'desktop-video-state': msg(H2B, { seq: 'i', state: 's:paused|starting|ready|no-display' }),
+      'open-terminal-url': msg(B2H, { seq: 'i', id: 'i', url: 's' }),
+      'open-terminal-url-result': msg(H2B, { seq: 'i', ok: 'b' }),
+      'terminal-list': msg(H2B, { rev: 'i', more: 'b', terminals: '[TerminalPresentation]' }),
       desk: msg(H2B, { v: 's' }),
       cs: msg(H2B, { w: 'i', h: 'i', hx: 'i', hy: 'i', d: 's' }),
       layout: msg(H2B, { name: 's', labels: '{s}', shift: '{s}' }),
@@ -196,6 +205,7 @@ export const CHANNELS = Object.freeze({
       resize: msg(B2H, { rows: 'i', cols: 'i' }),
       ack: msg(`${B2H},${H2B}`, { bytes: 'i' }),
       close: msg(B2H),
+      released: msg(H2B),
       terminate: msg(B2H),
       closed: msg(H2B),
       detached: msg(H2B, { reason: 's:taken' }),
@@ -216,6 +226,8 @@ export const Control = Object.freeze({
   HELLO: 'hello', RESUME: 'resume', END: 'end', KEY: 'k', CHAR: 'kc', TEXT: 'x', SYNC: 'sync',
   BUTTON: 'b', WHEEL: 'w', MOVE: 'm', MOVE_BY: 'mr', LOCAL_CURSOR: 'lc', VIEW: 'view', DISPLAY: 'display',
   CAPTURE_KEYFRAME: 'capture-keyframe', DISPLAYS: 'displays', CAPTURE: 'capture', DESK: 'desk',
+  OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
+  TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state',
   CURSOR_SHAPE: 'cs', LAYOUT: 'layout', CLIP_SHARE: 'clipshare', AUDIO: 'audio', CLIPBOARD: 'cb',
   CLIPBOARD_REQUEST: 'cbreq', CLIPBOARD_DATA: 'cbdata', CLIPBOARD_ERROR: 'cberr',
 });
@@ -226,8 +238,11 @@ export const BrowseMsg = Object.freeze({
   LIST: 'list', MKDIR: 'mkdir', RENAME: 'rename', DELETE: 'delete', LISTING: 'listing', CHANGED: 'changed', ERROR: 'error',
 });
 export const BROWSE_MAX_BYTES = 64 * 1024;
+export const PaneMsg = Object.freeze({
+  BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', TAKE: 'take-pane',
+});
 export const TerminalMsg = Object.freeze({
-  OPEN: 'open', OPENED: 'opened', RESIZE: 'resize', ACK: 'ack', CLOSE: 'close', TERMINATE: 'terminate', CLOSED: 'closed', DETACHED: 'detached', EXIT: 'exit', ERROR: 'error',
+  OPEN: 'open', OPENED: 'opened', RESIZE: 'resize', ACK: 'ack', CLOSE: 'close', RELEASED: 'released', TERMINATE: 'terminate', CLOSED: 'closed', DETACHED: 'detached', EXIT: 'exit', ERROR: 'error',
 });
 export const DATA_CHUNK = 16 * 1024;
 export const TERMINAL_FRAME = DATA_CHUNK;

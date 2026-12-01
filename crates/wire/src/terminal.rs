@@ -44,10 +44,27 @@ wire_enum! {
         "resize" => Resize { "rows" rows: u16, "cols" cols: u16 },
         "ack" => Ack { "bytes" bytes: usize },
         "close" => Close {},
+        "released" => Released {},
         "terminate" => Terminate {},
         "closed" => Closed {},
         "detached" => Detached { "reason" reason: DetachReason },
         "exit" => Exit { "code" code: i32 },
         "error" => Error { "why" why: TerminalError },
     }
+}
+
+/// Requests on the authenticated panel-to-service pane link. After opening,
+/// data and credit use the existing terminal frames on the same ordered link.
+#[derive(Debug, serde::Deserialize)]
+#[serde(tag = "t", rename_all = "kebab-case")]
+pub enum PaneRequest {
+    Bind { id: Option<u64>, rows: u16, cols: u16 },
+    TakePane { id: u64, holder_rev: u64, rows: u16, cols: u16 },
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(tag = "t", rename_all = "kebab-case")]
+pub enum PaneEvent {
+    Bound { id: u64 },
+    AttachReady { id: u64 },
 }

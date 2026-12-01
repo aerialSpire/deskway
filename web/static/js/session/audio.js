@@ -9,6 +9,7 @@ export class Sound {
   constructor(s) {
     this.s = s;
     this.on = store.get('deskway.sound') !== '0';
+    this.showing = s.mode !== 'unified' || s.currentView === 'desktop';
     this.available = false;
     this.state = '';
     this.attempt = 0;
@@ -20,19 +21,13 @@ export class Sound {
     this.draw();
   }
 
-  offer() {
-    if (this.s.device.caps?.includes(CAPS.AUDIO)) {
-      this.transceiver = this.s.connection.pc.addTransceiver('audio', { direction: 'recvonly' });
-    }
-  }
-
   track(track) {
     this.el.srcObject = new MediaStream([track]);
     if (this.available && this.on) void this.play();
   }
 
   sync() {
-    const available = this.s.hasCap(CAPS.AUDIO) && this.transceiver?.currentDirection === 'recvonly';
+    const available = this.s.hasCap(CAPS.AUDIO) && this.s.connection.audioTransceiver?.currentDirection === 'recvonly';
     if (available !== this.available) {
       this.available = available;
       this.button.hidden = !available;
@@ -63,8 +58,15 @@ export class Sound {
     if (this.state === 'warn') void this.play();
   }
 
+  setShowing(showing) {
+    if (this.showing === showing) return;
+    this.showing = showing;
+    if (showing) void this.play();
+    else this.stop();
+  }
+
   async play() {
-    if (!this.available || !this.on || !this.el.srcObject) return;
+    if (!this.showing || !this.available || !this.on || !this.el.srcObject) return;
     const attempt = ++this.attempt;
     try {
       await this.el.play();
@@ -97,8 +99,11 @@ export class Sound {
     this.draw();
   }
 
-  destroy() {
+  reset() {
     this.stop();
     this.el.srcObject = null;
+    this.available = false;
+    this.lastSent = undefined;
+    this.button.hidden = true;
   }
 }

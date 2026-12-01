@@ -139,8 +139,8 @@ redraw their prompts.
 
 In the terminal's Disconnect dialog, choose **Close the terminal and disconnect** to end the
 shell and its jobs. If closing fails, Deskway shows an error in the attached terminal.
-You can also type `exit`. Deskway closes a terminal left unattended for
-24 hours. Stopping, updating or rebooting the host ends all its terminals and their jobs.
+You can also type `exit`. Shells stay running when detached or when remote access is turned off.
+Stopping, updating or rebooting the host ends all its terminals and their jobs.
 The host writes terminal opens, departures, returns and closures to its output, which systemd
 sends to the journal.
 To use another browser, sign in there. In a browser the Linux computer already trusts, check

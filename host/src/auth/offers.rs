@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::webauthn::raw_ok;
 use super::{hmac_ok, Trust};
 use wire::crypto::{hex, random, sha256};
-use wire::challenge::{connect_v3, resume_v3};
+use wire::challenge::{connect_v3, connect_v4, resume_v3, resume_v4};
 use wire::control::Control;
 use wire::types::Role;
 
@@ -52,6 +52,15 @@ impl Trust {
     /// host issued for the session (the caller has checked it); the proof must cover it, so a
     /// captured offer cannot be replayed and no clock is involved.
     pub fn verify_offer(&mut self, session: &str, nonce: &str, sdp: &str, force: bool, auth: &Value) -> Result<Verified> {
+        self.verify_offer_proof(session, nonce, sdp, force, auth, false)
+    }
+
+    /// Verifies an offer whose v4 proof also covers unified mode.
+    pub fn verify_unified_offer(&mut self, session: &str, nonce: &str, sdp: &str, force: bool, auth: &Value) -> Result<Verified> {
+        self.verify_offer_proof(session, nonce, sdp, force, auth, true)
+    }
+
+    fn verify_offer_proof(&mut self, session: &str, nonce: &str, sdp: &str, force: bool, auth: &Value, unified: bool) -> Result<Verified> {
         let t = Instant::now();
         self.resume.retain(|_, r| r.expires > t);
         ensure!(!session.is_empty() && session.len() <= 64, "bad session id");
@@ -60,7 +69,8 @@ impl Trust {
             Some("dk") => {
                 let cred = auth["cred"].as_str().unwrap_or_default();
                 let c = self.trusted.iter().find(|c| c.id == cred).cloned().context("this device is not trusted by this computer")?;
-                let challenge = sha256(connect_v3(&self.host_id, session, nonce, force, sdp).as_bytes());
+                let transcript = if unified { connect_v4 } else { connect_v3 };
+                let challenge = sha256(transcript(&self.host_id, session, nonce, force, sdp).as_bytes());
                 ensure!(raw_ok(c.alg, &c.key, &challenge, auth["sig"].as_str().unwrap_or_default()), "device signature does not match");
                 Ok(Verified { controller: c.id, name: c.name, role: c.role, since: t, page: hex(&random::<16>()) })
             }
@@ -68,7 +78,8 @@ impl Trust {
                 let id = auth["id"].as_str().unwrap_or_default();
                 let r = self.resume.get(id).context("resume token expired")?;
                 let mac = STANDARD.decode(auth["mac"].as_str().unwrap_or_default()).unwrap_or_default();
-                ensure!(hmac_ok(&r.key, &resume_v3(&self.host_id, session, nonce, force, sdp), &mac), "bad resume token");
+                let transcript = if unified { resume_v4 } else { resume_v3 };
+                ensure!(hmac_ok(&r.key, &transcript(&self.host_id, session, nonce, force, sdp), &mac), "bad resume token");
                 // Only browsers are given resume tokens.
                 Ok(Verified { controller: r.controller.clone(), name: r.name.clone(), role: Role::Browser, since: r.since, page: r.page.clone() })
             }

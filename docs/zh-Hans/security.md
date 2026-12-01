@@ -265,7 +265,7 @@ Deskway 会显示授权错误。批准页面显示回调的主机名和端口。
 
 已批准的浏览器可以在 Linux、macOS 和 Windows 上打开「终端」或「文件」。它们和画面会话采用相同的准入与接管规则。带签名的 SDP 选择会话类型。这些操作需要控制权限，仅查看模式的主机不提供。在 Linux 和 macOS 上，工作环境归运行 Deskway Host 的账号所有。Windows 则使用控制台用户的普通工作进程。shell 以普通权限在用户的主目录或配置文件夹中启动，不受 AI 管理员权限开关影响。在 macOS 上，终端和文件无需屏幕录制或辅助功能。shell 使用 Host 应用的隐私权限，可能与用户直接打开的终端应用所用权限不同。
 
-Deskway 的 shell 及其程序可以在最初连接离开后继续运行。已获准的浏览器和电脑本机的终端窗口各可连接一个 shell，并收到内存中保存的最新 256 KiB 输出。终端被接管时，只有原先使用该终端的连接会被撤销。shell 退出、当前使用者明确关闭或终端闲置 24 小时后，shell 就会结束。Host 停止、Windows 用户退出登录或切换用户时，所有 shell 都会结束。Windows 或 macOS 锁定时，拒绝新的数据会话，结束已连接的数据会话，保留的 shell 则继续运行。锁定还会断开电脑本机的终端窗口与 shell 的连接。本机终端同样受工作环境的访问限制，并可在信令不可用或电脑等待批准时打开。
+Deskway 的 shell 及其程序可以在最初连接离开后继续运行。已获准的浏览器可连接一个 shell，电脑本机的 Deskway Shell 可在多个窗格中连接不同的 shell，并收到内存中保存的最新 256 KiB 输出。终端被接管时，只有原先使用该终端的连接会被撤销。shell 退出或当前使用者明确关闭后，shell 就会结束。Host 停止、Windows 用户退出登录或切换用户时，所有 shell 都会结束。Windows 或 macOS 锁定时，拒绝新的数据会话，结束已连接的数据会话，保留的 shell 则继续运行。锁定还会断开电脑本机的终端窗口与 shell 的连接。本机终端同样受工作环境的访问限制，并可在信令不可用或电脑等待批准时打开。
 
 Windows 进入安全桌面，或快速切换用户使 Mac 应用所在的会话离开活动控制台时，也适用上述规则。主机会独立于画面捕获读取这些状态。它在将终端输出帧放入队列前逐帧检查权限，包括重放的输出。目录扫描过程中若检测到权限撤销，也会停止扫描。Windows 工作进程在向网络服务发送 PTY 输出前会报告当前的访问拒绝状态，并在恢复新的 PowerShell 进程前检查访问权限。锁定时已经开始的同步 ConPTY 写入仍可能送出锁定前输入的字节。Windows 用户退出登录或切换时会清除原工作环境。退出 macOS 会停止 Deskway Host。
 
@@ -290,6 +290,7 @@ Windows 在同一目录中调用 `MoveFileExW` 发布，仅在批准替换时设
 ```
 
 - `sig` 是对 `SHA-256("deskway-connect-v3\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}")` 的 ECDSA P-256 签名。接管正在运行的会话时 `force` 为 `1`，其他情况为 `0`，因此服务器无法把普通提议改成接管。
+- 当提议指定 `mode: "unified"` 时，`sig` 是对 `SHA-256("deskway-connect-v4\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}\nunified")` 的 ECDSA P-256 签名。最后一行将所选模式绑定到证明。签名文本采用 UTF-8 编码，以 LF 分隔各行，末尾无换行。
 - 主机会检查随机值是否由它为本会话发出、尚未使用且未过期，并使用受信任设备的密钥验证签名。
 
 恢复令牌无需设备密钥：
@@ -299,6 +300,7 @@ Windows 在同一目录中调用 `MoveFileExW` 发布，仅在批准替换时设
 ```
 
 - `mac = HMAC-SHA256(token key, "deskway-resume-v3\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}")`。
+- 当提议指定 `mode: "unified"` 时，`mac = HMAC-SHA256(token key, "deskway-resume-v4\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}\nunified")`。同样采用 UTF-8 编码，以 LF 分隔各行，末尾无换行。
 - 每次会话通过身份验证后，主机会在控制通道的 hello 之后发出新的令牌：`{"t":"resume","id":"...","k":"<base64 32 bytes>"}`。
 - 令牌只存在于主机和页面的内存中。从最后一次设备密钥校验起，令牌 8 小时后过期，续发的令牌沿用原期限。主机重启或移除设备时令牌失效。会话以 `taken`（已被接管）或 `ended`（在受控电脑上选择「断开」）结束时，会撤销该控制端的令牌，使浏览器不会自行重连。
 

@@ -19,7 +19,8 @@ use crate::platform::{Bytes, DeskParams as Params, Platform, PlatformEvent};
 use crate::video::size::ProfileLevelId;
 use crate::video::START_BITRATE;
 use peer::state::Signal;
-use wire::control::Control;
+use wire::control::{Control, DesktopVideoState};
+use super::data::Data;
 
 mod audio;
 pub(crate) mod channels;
@@ -40,8 +41,17 @@ pub fn caps(view_only: bool) -> Vec<String> {
     control.iter().chain(input).chain(clipboard).chain(session).map(|c| c.to_string()).collect()
 }
 
-pub fn spawn(params: session::Params, desk: Params) -> Sender<session::SessionEvent> {
-    session::spawn(params, |_| Desk::new(desk))
+pub fn spawn(mut params: session::Params, mut desk: Params) -> Sender<session::SessionEvent> {
+    let workspace = desk.workspace.take();
+    let greeting = workspace.as_ref().map(|_| std::mem::take(&mut params.greeting));
+    session::spawn(params, |own| {
+        let mut role = Desk::new(desk);
+        if let Some(workspace) = workspace {
+            role.workspace = Some(Data::new(workspace.lease, workspace.browser, workspace.page, own, greeting.unwrap()));
+            role.video = Some(VideoState { seq: None, showing: false });
+        }
+        role
+    })
 }
 
 /// However the session ends, an error included: the computer is given up if this session still
@@ -98,11 +108,19 @@ pub struct Desk {
     desktop_msg: Option<String>,
     /// No display can be captured: input waits until one can.
     capture_unavailable: bool,
+    workspace: Option<Data>,
+    video: Option<VideoState>,
+    capture_generation: u32,
+}
+
+struct VideoState {
+    seq: Option<u32>,
+    showing: bool,
 }
 
 impl Desk {
     pub fn new(p: Params) -> Desk {
-        let Params { session, offer, view, display, platform, view_only, clip_share, sound, share } = p;
+        let Params { session, offer, view, display, platform, view_only, clip_share, sound, share, workspace: _ } = p;
         Desk {
             mid: media::video_mid(&offer),
             sound: audio::Sound::new(&offer, sound),
@@ -131,6 +149,52 @@ impl Desk {
             layout_msg: None,
             desktop_msg: None,
             capture_unavailable: false,
+            workspace: None,
+            video: None,
+            capture_generation: 0,
+        }
+    }
+
+    fn showing(&self) -> bool {
+        self.video.as_ref().is_none_or(|video| video.showing)
+    }
+
+    fn video_state(&self, cx: &mut Cx, state: DesktopVideoState) {
+        if let Some(seq) = self.video.as_ref().and_then(|video| video.seq) {
+            send_message(cx.rtc, cx.control(), &Control::DesktopVideoState { seq, state });
+        }
+    }
+
+    fn start_video(&mut self, cx: &mut Cx) {
+        let (w, h, max_w, max_h, fps) = self.view;
+        self.needs_first_idr = true;
+        self.capture_unavailable = false;
+        self.capture_generation = self.capture_generation.wrapping_add(1);
+        self.platform.video_start(self.id.clone(), self.capture_generation, crate::video::Constraints { w, h, max_w, max_h, fps, level: self.level }, self.display.clone());
+        self.update_sound(cx);
+    }
+
+    fn video_request(&mut self, cx: &mut Cx, seq: u32, show: bool) {
+        if !cx.active() || !self.workspace.as_ref().is_some_and(Data::authenticated) { return; }
+        let Some(video) = &mut self.video else { return };
+        if video.seq.is_some_and(|last| seq == last || seq.wrapping_sub(last) >= 1 << 31) { return; }
+        let changed = video.showing != show;
+        video.seq = Some(seq);
+        video.showing = show;
+        if show {
+            let state = if changed { DesktopVideoState::Starting }
+                else if self.capture_unavailable { DesktopVideoState::NoDisplay }
+                else if self.needs_first_idr { DesktopVideoState::Starting }
+                else { DesktopVideoState::Ready };
+            self.video_state(cx, state);
+            if changed && self.pt.is_some() { self.start_video(cx); }
+        } else {
+            if changed {
+                self.platform.release_all(&self.id);
+                self.update_sound(cx);
+                self.platform.video_pause(&self.id);
+            }
+            self.video_state(cx, DesktopVideoState::Paused);
         }
     }
 
@@ -181,7 +245,10 @@ impl Desk {
             }
             // The browser's goodbye, with its reason.
             Incoming::Control(Control::End { reason, .. }) if control => return cx.signal(Signal::PeerEnded(reason)),
-            Incoming::Control(Control::ChooseDisplay { id }) if !id.is_empty() => self.platform.choose_display(&self.id, id),
+            Incoming::Control(Control::ChooseDisplay { id }) if !id.is_empty() => {
+                self.display = Some(id.clone());
+                self.platform.choose_display(&self.id, id);
+            }
             Incoming::Control(Control::LocalCursor { on }) => self.platform.local_cursor(&self.id, on),
             Incoming::Control(Control::View { w, h, max_w, max_h, fps }) => {
                 cx.log(format_args!("view {w}x{h}, decodes {max_w}x{max_h} at {fps}"));
@@ -191,7 +258,7 @@ impl Desk {
             // The browser lost the picture while no display was attached.
             Incoming::Control(Control::CaptureKeyframe {}) if control => self.platform.keyframe(&self.id),
             // Input (keys, sync, kc, moves) reaches the computer only while Active.
-            m if !self.view_only && !self.capture_unavailable && cx.active() => match m {
+            m if self.showing() && !self.view_only && !self.capture_unavailable && cx.active() => match m {
                 Incoming::Move(m) => self.input.pointer(m, &self.id, &*self.platform),
                 Incoming::Control(c) => self.input.control(c, &self.id, &*self.platform),
             },
@@ -201,7 +268,8 @@ impl Desk {
     }
 
     fn update_sound(&mut self, cx: &mut Cx) {
-        if let Some(on) = self.sound.update(cx.started().elapsed()) {
+        let capturing = self.showing() && self.pt.is_some();
+        if let Some(on) = self.sound.update(cx.started().elapsed(), capturing) {
             self.platform.audio(&self.id, on);
             self.adjust_bitrate(cx, true);
             self.set_bwe_ceiling(cx);
@@ -242,7 +310,7 @@ impl Desk {
     fn write_frame(&mut self, cx: &mut Cx, data: Vec<u8>) {
         // A capture started before DTLS can still have delta frames on the way when we request
         // the first keyframe. They cannot start a new decoder.
-        if !self.connected || (self.needs_first_idr && !media::has_idr(&data)) {
+        if !self.showing() || !self.connected || (self.needs_first_idr && !media::has_idr(&data)) {
             return;
         }
         let (Some(m), Some(payload)) = (self.mid, self.pt) else { return };
@@ -251,13 +319,43 @@ impl Desk {
         let now = Instant::now();
         let ticks = (now - started).as_micros() as u64 * 9 / 100;
         match w.write(payload, now, MediaTime::from_90khz(ticks), data) {
-            Ok(()) => self.needs_first_idr = false,
+            Ok(()) => {
+                if std::mem::replace(&mut self.needs_first_idr, false) {
+                    self.video_state(cx, DesktopVideoState::Ready);
+                }
+            }
             Err(e) => eprintln!("video write failed: {e}"),
         }
     }
 }
 
 impl Role for Desk {
+    #[cfg(windows)]
+    fn send_guard(&self) -> Option<peer::net::SendGuard> {
+        self.workspace.as_ref().and_then(Role::send_guard)
+    }
+
+    fn accepts(&self, sdp: &str) -> bool {
+        self.workspace.is_none() || super::data::unified_offer(sdp)
+    }
+
+    fn ended(&mut self, reason: wire::types::Reason, lost_at: Option<Instant>) {
+        if let Some(workspace) = &mut self.workspace {
+            workspace.ended(reason, lost_at);
+        }
+    }
+
+    fn terminal_url_result(&mut self, cx: &mut Cx, seq: u32, ok: bool) {
+        if self.workspace.as_ref().is_some_and(Data::authenticated) {
+            send_message(cx.rtc, cx.control(), &Control::OpenTerminalUrlResult { seq, ok });
+        }
+    }
+
+    fn file_reply(&mut self, text: Vec<u8>) {
+        if let Some(workspace) = &mut self.workspace {
+            workspace.file_reply(text);
+        }
+    }
     // Bandwidth estimation also turns on pacing, which spreads each frame out over time.
     fn bandwidth(&self) -> Option<u32> {
         Some(START_BITRATE)
@@ -281,8 +379,14 @@ impl Role for Desk {
                 self.lossy = Some(id);
                 false
             }
-            "input" => true,
-            _ => false,
+            "input" if cx.control().is_none() => true,
+            label => {
+                if let Some(workspace) = &mut self.workspace {
+                    if label != "control" { return workspace.channel_open(cx, id, label); }
+                }
+                cx.rtc.direct_api().close_data_channel(id);
+                false
+            }
         }
     }
 
@@ -293,8 +397,9 @@ impl Role for Desk {
         if self.capture_unavailable {
             send_message(cx.rtc, cx.control(), &channels::capture_status(false));
         }
-        let outs = self.clip.start();
-        self.clipboard_do(cx, outs);
+        if self.workspace.is_none() {
+            self.clipboard_do(cx, self.clip.start());
+        }
     }
 
     fn channel_data(&mut self, cx: &mut Cx, d: ChannelData) -> bool {
@@ -303,6 +408,35 @@ impl Role for Desk {
             return false;
         }
         let control = cx.control() == Some(d.id);
+        if let Some(workspace) = &mut self.workspace {
+            if !control && self.lossy != Some(d.id) {
+                return workspace.channel_data(cx, d);
+            }
+            if control {
+                match serde_json::from_slice(&d.data) {
+                    Ok(Control::Hello { .. }) => {
+                        let was_authenticated = workspace.authenticated();
+                        let ended = workspace.channel_data(cx, d);
+                        if !ended && !was_authenticated && workspace.authenticated() {
+                            // Unified browsers accept the clipboard state after the host hello.
+                            self.clipboard_do(cx, self.clip.start());
+                        }
+                        return ended;
+                    }
+                    Ok(Control::OpenTerminalUrl { seq, id, url })
+                        if !d.binary && !self.view_only && cx.active() && workspace.authenticated() =>
+                    {
+                        workspace.open_terminal_url(seq, id, url);
+                        return false;
+                    }
+                    Ok(Control::DesktopVideo { seq, show }) if !d.binary => {
+                        self.video_request(cx, seq, show);
+                        return false;
+                    }
+                    _ => {}
+                }
+            }
+        }
         match channels::incoming(&d.data) {
             Some(m) => self.on_message(cx, m, control),
             None => false,
@@ -310,6 +444,9 @@ impl Role for Desk {
     }
 
     fn rtc_event(&mut self, cx: &mut Cx, e: Event) {
+        if let (&Event::ChannelClose(id), Some(workspace)) = (&e, &mut self.workspace) {
+            workspace.rtc_event(cx, Event::ChannelClose(id));
+        }
         match e {
             Event::Connected => {
                 self.connected = true;
@@ -328,6 +465,12 @@ impl Role for Desk {
     }
 
     fn platform(&mut self, cx: &mut Cx, e: PlatformEvent) {
+        let e = match e {
+            PlatformEvent::CaptureUpdate { session, generation, event }
+                if session == self.id && generation == self.capture_generation && self.showing() => *event,
+            PlatformEvent::CaptureUpdate { .. } => return,
+            other => other,
+        };
         match e {
             PlatformEvent::Frame(Bytes(data)) => self.write_frame(cx, data),
             PlatformEvent::Audio { data: Bytes(data), pts } => {
@@ -337,6 +480,8 @@ impl Role for Desk {
                 }
             }
             PlatformEvent::Capturing { list, current } => {
+                if !self.showing() { return; }
+                self.display = Some(current.id.clone());
                 self.platform.pointer_display(&self.id, current.clone());
                 let msg = serde_json::to_string(&channels::displays_message(&list, &current.id)).expect("displays serialize");
                 send(cx.rtc, cx.control(), &msg);
@@ -382,6 +527,10 @@ impl Role for Desk {
             }
             e => {
                 if let PlatformEvent::CaptureAvailable(available) = e {
+                    if !self.showing() { return; }
+                    if !available {
+                        self.video_state(cx, DesktopVideoState::NoDisplay);
+                    }
                     if !available {
                         self.platform.release_all(&self.id);
                         self.displays_msg = None;
@@ -410,6 +559,11 @@ impl Role for Desk {
         // The initial offer opens this gate. Only a new connection can reopen it.
         self.sound.allowed &= on;
         self.update_sound(cx);
+        if !on {
+            if let Some(workspace) = &mut self.workspace {
+                workspace.withdraw_sound(cx);
+            }
+        }
     }
 
     /// The accepted offer settles the payload type: capture and the encoder start now, at the
@@ -423,14 +577,16 @@ impl Role for Desk {
         self.pt = Some(p);
         self.level = ProfileLevelId::from_sdp(&self.offer, *p).map_or(0, |id| id.level.idc);
         cx.log(format_args!("payload {}, level {}", *p, self.level));
-        let (w, h, max_w, max_h, fps) = self.view;
         self.cleanup.started = true;
-        self.platform.video_start(self.id.clone(), crate::video::Constraints { w, h, max_w, max_h, fps, level: self.level }, self.display.take());
+        self.platform.desk_claim(self.id.clone());
+        if self.showing() { self.start_video(cx); }
     }
 
     /// Real time over completeness: a send queue that fills up holds the encoder until it
     /// drains. While behind, the queue is looked at often, so encoding resumes as soon as it does.
     fn before_wait(&mut self, cx: &mut Cx, queued: usize) -> Option<Instant> {
+        let workspace = self.workspace.as_mut().and_then(|work| work.before_wait(cx, queued));
+        if !self.showing() { return workspace; }
         let now = Instant::now();
         let rtp = self.mid.and_then(|mid| {
             let mut api = cx.rtc.direct_api();
@@ -445,6 +601,7 @@ impl Role for Desk {
             self.platform.network_behind(&self.id, behind);
         }
         self.pace.behind().then(|| now + Duration::from_millis(20))
+            .into_iter().chain(workspace).min()
     }
 
     fn after_event(&mut self, cx: &mut Cx) {

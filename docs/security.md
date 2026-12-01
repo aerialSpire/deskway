@@ -351,7 +351,7 @@ connects and after every change. When loading saved state, the server discards r
   Host user's `deskway-host remote-access on` command. Windows also supports that command with
   administrator approval. While off, the Host refuses new connections, pairing and device requests
   with `remote_off`. Turning it off cancels pairing and waiting requests, revokes all resume
-  tokens, ends the browser and AI seats, closes Deskway terminals and stops AI-started programs.
+  tokens, ends the browser and AI seats, releases remote terminal attachments and stops AI-started programs. Shells stay running.
   The indicator's warning offers **Disable remote access** at the computer. Remote mouse buttons
   and wheel events are blocked over the indicator.
 
@@ -512,10 +512,10 @@ with ordinary rights, regardless of the AI administrator switch. On macOS, Termi
 work without Screen Recording or Accessibility. The shell runs with the host app's privacy
 permissions, which can differ from those of a terminal app the user opens directly.
 Deskway shells and their programs survive the attachments that opened them. The admitted
-browser and the terminal window at the computer can each attach to one shell and receive
+browser can attach to one shell, and Deskway Shell can attach one shell per pane. Each receives
 its most recent 256 KiB of output, kept in memory. A terminal takeover revokes only the
 displaced attachment. Each shell ends on exit, when the holder explicitly closes
-it, or after 24 hours detached. All shells end when the host stops or the Windows sign-in ends
+it. All shells end when the host stops or the Windows sign-in ends
 or changes users. Locking Windows or macOS blocks new data sessions and ends any attached one
 while kept shells continue to run. A lock also detaches the terminal window at the computer.
 Its access follows the same workspace refusals and works while signaling is unavailable or
@@ -582,6 +582,8 @@ The device key:
 - `sig` is ECDSA P-256 over `SHA-256("deskway-connect-v3\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}")`,
   where `force` is `1` for taking over a running session and `0` otherwise, so the server cannot
   turn an ordinary offer into a takeover.
+- With `mode: "unified"`, `sig` is ECDSA P-256 over `SHA-256("deskway-connect-v4\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}\nunified")`.
+  The final line binds the selected mode to the proof. The transcript uses UTF-8, LF separators, and no trailing newline.
 - The host checks that the nonce is the one it issued for this session, unused and not expired,
   and verifies the signature against a device it trusts.
 
@@ -592,6 +594,8 @@ A resume token, which needs no device key:
 ```
 
 - `mac = HMAC-SHA256(token key, "deskway-resume-v3\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}")`.
+- With `mode: "unified"`, `mac = HMAC-SHA256(token key, "deskway-resume-v4\n{host}\n{session}\n{nonce}\n{force}\n{hex(SHA-256(offer sdp))}\nunified")`.
+  The same UTF-8 and LF encoding applies, with no trailing newline.
 - The host sends a fresh token on every authenticated session, on the control channel after its
   hello: `{"t":"resume","id":"...","k":"<base64 32 bytes>"}`.
 - Tokens exist only in the host's memory and the page's memory. They expire 8 hours after the

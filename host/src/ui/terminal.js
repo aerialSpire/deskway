@@ -1,199 +1,541 @@
-// The host window owns tabs, confirmations, and the xterm renderer for its current stream.
 import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
+import { SearchAddon } from './vendor/addon-search.mjs';
 import { TerminalChannel } from './js/session/terminal-channel.js';
-import { TerminalMsg } from './js/proto.js';
+import { PaneMsg, TerminalMsg } from './js/proto.js';
+import { clampRatio, emptyLayout, leaves, reduceLayout } from './terminal-layout.js';
+import { actions, chord, chordLabel, defaults, preferences, textSize } from './terminal-settings.js';
 
 const encoder = new TextEncoder();
-let active, serial = 0, terminals, started = false, notice, locked;
+const panes = new Map();
+const links = new Map();
+const closing = new Set();
+const created = new Set();
 const confirm = $('confirm');
+const settings = $('settings');
+let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
+let fonts = [], mac = false, prefs, recording, visibleTree;
+const selected = () => layout.tabs.find(({ id }) => id === layout.selected);
+const focused = () => panes.get(selected()?.focus);
+const status = (id) => rows?.find((row) => row.id === id);
+const busy = (row) => row?.attached && !row.here;
+const actionName = (action) => t(`terminal.${action}`);
 
-class LocalChannel {
-  constructor() {
-    this.id = ++serial;
-    this.readyState = 'connecting';
-  }
-
-  send(data) {
-    const binary = typeof data !== 'string';
-    // Wry IPC is text. The pipe and the in-process connection carry raw bytes.
-    const encoded = binary ? btoa(String.fromCharCode(...data)) : data;
-    send({ cmd: 'send', id: this.id, binary, data: encoded });
-  }
-
-  close() {
-    // The terminal's leave message drains before the local driver closes the connection.
-    if (this.readyState === 'open') this.readyState = 'closing';
-  }
-
-  abort() {
-    send({ cmd: 'disconnect', id: this.id });
-    this.ended();
-  }
-
-  ended() {
-    this.readyState = 'closed';
-    this.onclose?.();
-  }
+function save() {
+  send({ cmd: 'save', state: { version: 1, prefs, epoch, layout } });
 }
 
-function render() {
-  const rows = (terminals ?? []).toSorted((a, b) => a.id - b.id).map(({ id, attached, here, name }) => {
-    const selected = active?.stream.id === id && active.stream.attached;
-    const inUse = attached && !here;
-    const tab = h('div', { class: 'tab', role: 'tab', tabindex: '0', 'aria-selected': String(selected) },
-      t('terminal.window_tab', { id }), inUse ? h('span', { class: 'who' }, t('terminal.window_using', { device: name })) : null);
-    tab.onclick = () => {
-      if (selected) active.emulator.focus();
-      else if (inUse) ask('take', id, name, () => selectTerminal(id, true));
-      else selectTerminal(id);
-    };
-    tab.onkeydown = (event) => {
-      if (event.target !== tab || (event.key !== 'Enter' && event.key !== ' ')) return;
-      event.preventDefault();
-      tab.click();
-    };
-    if (selected) {
-      const close = h('button', { class: 'x', type: 'button', 'aria-label': t('terminal.window_close', { id }) },
-        $('close-icon').content.cloneNode(true));
-      close.onclick = (event) => {
-        event.stopPropagation();
-        ask('close', id, null, () => {
-          if (active?.stream.id === id) active.stream.terminate();
-        });
-      };
-      tab.append(close);
-    }
-    return tab;
-  });
-  if (terminals) {
-    const add = h('button', { class: 'tab add', type: 'button', 'aria-label': t('terminal.window_new') },
-      $('add-icon').content.cloneNode(true));
-    add.onclick = () => selectTerminal(null);
-    rows.push(add);
-  }
-  $('tabs').replaceChildren(...rows);
-  $('tabs').hidden = !terminals;
-  renderNotice();
+function change(event) {
+  layout = reduceLayout(layout, event);
+  render();
+  save();
 }
 
-function renderNotice() {
-  let message = '';
-  if (started && !terminals) {
-    message = t(locked ? 'terminal.window_locked' : 'terminal.window_unavailable');
-  } else if (notice?.key === 'terminal.window_taken') {
-    // The status list and the stream can report the takeover in either order.
-    const row = terminals.find(({ id }) => id === notice.id);
-    notice.device ??= row && !row.here ? row.name : undefined;
-    if (notice.device !== undefined) message = t(notice.key, notice);
-    // Gone from the list before its taker was seen: the shell ended right after the takeover.
-    else if (!row) message = t('terminal.window_ended', notice);
-  } else if (notice) {
-    message = t(notice.key, notice);
-  }
-  $('status').textContent = message;
-  $('status').hidden = !message;
-}
-
-function ask(action, id, device, run) {
-  const take = action === 'take';
-  $('question').textContent = take ? t('terminal.window_take_title', { id }) : t('terminal.window_close_title', { id });
-  $('detail').textContent = take ? t('terminal.window_take_detail', { device }) : t('terminal.window_close_detail');
-  $('confirm-action').textContent = take ? t('terminal.window_take') : t('common.close');
+function ask(title, detail, label, run) {
+  if (confirm.open) return;
+  $('question').textContent = title;
+  $('detail').textContent = detail;
+  $('confirm-action').textContent = label;
   confirm.returnValue = '';
   confirm.onclose = () => { if (confirm.returnValue === 'confirm') run(); };
   confirm.showModal();
 }
 
-function clear() {
-  if (confirm.open) confirm.close();
-  if (!active) return;
-  const { stream, emulator, channel } = active;
-  active = null;
-  stream.dispose();
-  channel.abort();
-  emulator.dispose();
+function take(pane) {
+  const row = status(pane.id);
+  if (!busy(row)) return;
+  ask(t('terminal.window_take_title', row), t('terminal.window_take_detail', { device: row.name }),
+    t('terminal.window_take'), () => {
+      if (!links.has(pane.serial) || row.holder_rev !== status(pane.id)?.holder_rev) return;
+      mount(pane);
+      pane.stream.start({ t: PaneMsg.TAKE, id: pane.id, holder_rev: row.holder_rev, rows: pane.term.rows, cols: pane.term.cols });
+    });
 }
 
-function selectTerminal(target, take = false) {
-  if (!terminals) return;
-  const previous = active;
-  if (previous?.switching) return;
-  const start = () => {
-    clear();
-    notice = undefined;
-    const channel = new LocalChannel();
-    const el = $('emulator');
-    const css = getComputedStyle(el);
-    const color = (name) => css.getPropertyValue(name).trim();
-    const emulator = new Terminal({
-      fontFamily: color('--font-mono'),
-      fontSize: parseFloat(css.fontSize),
-      theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'), selectionBackground: color('--dark-key-down') },
-    });
-    const fitter = new FitAddon();
-    emulator.loadAddon(fitter);
-    emulator.open(el);
-    const stream = new TerminalChannel(channel, (data, done) => emulator.write(data, done), (message) => {
-      if (message.t === TerminalMsg.OPENED) {
-        if (message.dropped) notice = { key: 'terminal.window_dropped' };
-        emulator.focus();
-      } else if (message.t === TerminalMsg.ERROR && message.why === 'close') {
-        notice = { key: 'terminal.close_failed' };
-      } else {
-        clear();
-        if (message.t === TerminalMsg.DETACHED) notice = { key: 'terminal.window_taken', id: stream.id };
-        else if (message.t === TerminalMsg.EXIT) notice = { key: 'terminal.window_ended', id: stream.id };
-        else if (message.t === TerminalMsg.ERROR) notice = { key: 'terminal.open_failed' };
-      }
-      render();
-    });
-    const fit = () => {
-      fitter.fit();
-      stream.size(emulator.rows, emulator.cols, target, take);
-    };
-    channel.onopen = fit;
-    active = { channel, stream, emulator, fit };
-    emulator.onData((text) => stream.input(encoder.encode(text)));
-    send({ cmd: 'connect', id: channel.id });
-    render();
+function closePane(pane) {
+  if (!pane?.stream?.attached || busy(status(pane.id))) return;
+  const stream = pane.stream;
+  ask(t('terminal.window_close_title', pane), t('terminal.window_close_detail'), t('common.close'),
+    () => { if (pane.stream === stream) stream.terminate(); });
+}
+
+function closeTab(tab) {
+  const ids = leaves(tab.tree);
+  const held = ids.map((id) => [id, panes.get(id)?.stream])
+    .filter(([id, stream]) => stream?.attached && !busy(status(id)));
+  const occupied = ids.map(status).filter(busy);
+  const detail = [
+    held.length > 1 ? t('terminal.tab_close_detail') : held.length ? t('terminal.window_close_detail') : '',
+    ...occupied.map((row) => t('terminal.window_stays', { id: row.id, device: row.name })),
+  ].filter(Boolean).join('\n');
+  const revision = ids.map((id) => status(id)?.holder_rev);
+  ask(t('terminal.close_tab'), detail, t('common.close'), () => {
+    if (ids.some((id, i) => status(id)?.holder_rev !== revision[i])) return;
+    for (const [id, stream] of held) {
+      if (panes.get(id)?.stream === stream && stream.terminate()) closing.add(id);
+    }
+    layout = reduceLayout(layout, { type: 'dismiss', id: tab.id, busy: occupied.map(({ id }) => id) });
+    reconcile();
+    save();
+  });
+}
+
+function family() {
+  return prefs.family ? JSON.stringify(prefs.family) + ', monospace' : 'monospace';
+}
+
+function fit(pane) {
+  if (!pane?.screen.clientWidth || !pane.screen.clientHeight || !pane.fit) return;
+  pane.fit.fit();
+  if (pane.stream?.attached) pane.stream.size(pane.term.rows, pane.term.cols);
+}
+
+function message(key) {
+  $('status').textContent = key ? t(key) : '';
+  $('status').hidden = !key;
+}
+
+function mount(pane) {
+  pane.stream?.dispose();
+  pane.term?.dispose();
+  const css = getComputedStyle(pane.screen);
+  const color = (name) => css.getPropertyValue(name).trim();
+  const term = new Terminal({
+    scrollback: 50000, fontFamily: family(), fontSize: prefs.size,
+    theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
+      selectionBackground: color('--dark-key-down') },
+  });
+  const fitter = new FitAddon();
+  const search = new SearchAddon();
+  term.loadAddon(fitter);
+  term.loadAddon(search);
+  term.open(pane.screen);
+  Object.assign(pane, { term, fit: fitter, search });
+  pane.stream = new TerminalChannel(pane.channel, (data, done) => term.write(data, done), (event) => {
+    if (pane.term !== term) return;
+    if (event.t === TerminalMsg.OPENED) {
+      if (focused() === pane && !document.querySelector('dialog[open]')) term.focus();
+      if (event.dropped) message('terminal.window_dropped');
+    } else if (event.t === TerminalMsg.ERROR) {
+      message(event.why === 'close' ? 'terminal.close_failed' : 'terminal.open_failed');
+      if (closing.delete(pane.id)) reconcile();
+    }
+  });
+  term.onData((value) => pane.stream.input(encoder.encode(value)));
+  term.onBinary((value) => pane.stream.input(Uint8Array.from(value, (char) => char.charCodeAt(0))));
+  fit(pane);
+}
+
+function connect(id, target) {
+  const link = ++serial;
+  const channel = {
+    readyState: 'connecting',
+    send(data) {
+      const binary = typeof data !== 'string';
+      send({ cmd: 'send', id: link, binary, data: binary ? btoa(String.fromCharCode(...data)) : data });
+    },
+    close() {
+      if (this.readyState === 'closed') return;
+      this.readyState = 'closed';
+      send({ cmd: 'disconnect', id: link });
+    },
   };
-  if (previous && previous.channel.readyState === 'open') {
-    previous.switching = true;
-    previous.stream.leave(() => { if (active === previous && terminals) start(); });
-  } else start();
+  const label = h('div', { class: 'pane-label' });
+  const screen = h('div', { class: 'emulator' });
+  const who = h('p');
+  const button = h('button', { class: 'btn primary compact', type: 'button' });
+  const overlay = h('div', { class: 'pane-taken' }, h('div', {}, who, button));
+  overlay.hidden = true;
+  const el = h('section', { class: 'pane' }, label, screen, overlay);
+  const pane = { id, target, channel, el, label, screen, overlay, who, button, serial: link };
+  button.onclick = () => take(pane);
+  el.onpointerdown = () => {
+    if (pane.id && focused() !== pane) {
+      layout = reduceLayout(layout, { type: 'focus', id: pane.id });
+      showFocus();
+      save();
+    }
+  };
+  if (id !== null) panes.set(id, pane);
+  links.set(link, pane);
+  send({ cmd: 'connect', id: link });
+  return pane;
+}
+
+function disconnect(pane) {
+  pane.stream?.dispose();
+  pane.channel.close();
+  pane.term?.dispose();
+  pane.el.remove();
+  links.delete(pane.serial);
+  panes.delete(pane.id);
 }
 
 window.terminalConnected = (id) => {
-  const channel = active?.channel;
-  if (channel?.id !== id) return;
-  channel.readyState = 'open';
-  channel.onopen();
-};
-window.terminalMessage = (id, binary, data) => {
-  const channel = active?.channel;
-  if (channel?.id !== id) return;
-  channel.onmessage?.({ data: binary ? Uint8Array.from(atob(data), (char) => char.charCodeAt(0)).buffer : data });
-};
-window.terminalEnded = (id) => {
-  if (active?.channel.id === id) active.channel.ended();
-};
-window.setTerminalStatus = (list, isLocked) => {
-  if (started && locked === isLocked && JSON.stringify(terminals) === JSON.stringify(list)) return;
-  terminals = list;
-  locked = isLocked;
-  if (!list) {
-    notice = undefined;
-    clear();
-  }
-  if (!started) {
-    started = true;
-    if (list) selectTerminal();
-  }
-  render();
+  const pane = links.get(id);
+  if (!pane) return;
+  pane.channel.readyState = 'open';
+  mount(pane);
+  const bind = { t: PaneMsg.BIND, id: pane.id, rows: pane.term.rows, cols: pane.term.cols };
+  if (pane.id === null) pane.stream.start(bind);
+  else pane.channel.send(JSON.stringify(bind));
 };
 
-const resize = new ResizeObserver(() => active?.fit());
-resize.observe($('emulator'));
-followLanguage(render);
+window.terminalMessage = (id, binary, data) => {
+  const pane = links.get(id);
+  if (!pane) return;
+  if (!binary) {
+    const event = JSON.parse(data);
+    if (event.t === PaneMsg.BOUND) {
+      if (pane.id === null) {
+        pane.id = event.id;
+        panes.set(pane.id, pane);
+        if (!status(pane.id)) created.add(pane.id);
+        pending = undefined;
+        change({ ...pane.target, type: 'open', id: pane.id });
+        reconcile();
+      }
+      return;
+    }
+    if (event.t === PaneMsg.ATTACH_READY) {
+      mount(pane);
+      pane.stream.size(pane.term.rows, pane.term.cols, pane.id);
+      return;
+    }
+  }
+  pane.channel.onmessage?.({ data: binary ? Uint8Array.from(atob(data), (char) => char.charCodeAt(0)).buffer : data });
+};
+
+window.terminalEnded = (id) => {
+  const pane = links.get(id);
+  if (!pane) return;
+  pane.channel.readyState = 'closed';
+  pane.channel.onclose?.();
+  disconnect(pane);
+  if (pending === pane) pending = undefined;
+  if (created.delete(pane.id)) reconcile();
+};
+
+function open(direction) {
+  if (!rows || pending) return;
+  const tab = selected();
+  pending = connect(null, { tab: tab?.id, focus: tab?.focus, direction });
+}
+
+function tabLabel(tab) {
+  const ids = leaves(tab.tree);
+  const [before, after] = t('terminal.window_tab', { id: '\u0001' }).split('\u0001');
+  const content = h('span', { class: 'tab-title' }, before);
+  ids.forEach((id, i) => content.append(i ? ' · ' : '', h('span', { class: busy(status(id)) ? 'busy' : '' }, String(id))));
+  content.append(after);
+  return content;
+}
+
+function select(id) {
+  setMenu(false);
+  hideSearch();
+  change({ type: 'select', id });
+  focused()?.term?.focus();
+}
+
+function showFocus() {
+  for (const pane of panes.values()) pane.el.classList.toggle('focused', pane === focused());
+}
+
+function splitView(tree, tab, path = []) {
+  if (typeof tree === 'number') return panes.get(tree).el;
+  const first = splitView(tree.first, tab, [...path, 'first']);
+  const second = splitView(tree.second, tab, [...path, 'second']);
+  const seam = h('div', { class: 'gap' });
+  const root = h('div', { class: 'split ' + tree.direction }, first, seam, second);
+  function resize(ratio) {
+    first.style.flex = String(ratio);
+    second.style.flex = String(1 - ratio);
+  }
+  resize(tree.ratio);
+  let ratio;
+  seam.onpointerdown = (event) => seam.setPointerCapture(event.pointerId);
+  seam.onpointermove = (event) => {
+    if (!seam.hasPointerCapture(event.pointerId)) return;
+    const rect = root.getBoundingClientRect();
+    ratio = clampRatio(tree.direction === 'right' ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height);
+    resize(ratio);
+  };
+  seam.onlostpointercapture = () => {
+    if (ratio != null) change({ type: 'resize', id: tab.id, path, ratio });
+    ratio = undefined;
+  };
+  return root;
+}
+
+function render() {
+  $('tabs').replaceChildren(...layout.tabs.map((tab) => {
+    const el = h('div', { class: 'tab', role: 'tab', tabindex: '0', 'aria-selected': String(tab.id === layout.selected) }, tabLabel(tab));
+    el.onclick = () => select(tab.id);
+    el.onkeydown = (event) => {
+      if (event.target === el && ['Enter', ' '].includes(event.key)) {
+        event.preventDefault();
+        select(tab.id);
+      }
+    };
+    if (tab.id === layout.selected) {
+      const close = h('button', { class: 'x', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
+      close.onclick = (event) => { event.stopPropagation(); closeTab(tab); };
+      el.append(close);
+    }
+    return el;
+  }));
+  $('tab-menu').replaceChildren(...layout.tabs.map((tab) => {
+    const row = status(tab.focus);
+    const button = h('button', { class: 'btn compact', type: 'button' }, tabLabel(tab), row?.cwd ? h('small', {}, row.cwd) : null);
+    button.onclick = () => select(tab.id);
+    return button;
+  }));
+
+  const tab = selected();
+  const ids = tab ? leaves(tab.tree) : [];
+  const visible = new Set(ids);
+  for (const { tree } of layout.tabs) for (const id of leaves(tree)) {
+    if (!panes.has(id)) connect(id);
+    const pane = panes.get(id);
+    const row = status(id);
+    pane.overlay.hidden = !busy(row);
+    pane.who.textContent = row ? t('terminal.window_using', { device: row.name }) : '';
+    pane.button.textContent = t('terminal.window_take');
+    pane.label.hidden = ids.length < 2 || !visible.has(id);
+    if (!pane.label.hidden) pane.label.replaceChildren(h('b', {}, t('terminal.window_tab', { id })),
+      h('span', {}, row?.title ? '· ' + row.title : ''));
+  }
+
+  if (visibleTree !== tab?.tree || ids.some((id) => !$('panes').contains(panes.get(id)?.el))) {
+    visibleTree = tab?.tree;
+    $('panes').replaceChildren(...(tab ? [splitView(tab.tree, tab)] : []));
+  }
+  showFocus();
+  overflow();
+  for (const id of ids) fit(panes.get(id));
+}
+
+function setMenu(show) {
+  $('tab-menu').hidden = !show;
+  $('tab-list').setAttribute('aria-expanded', String(show));
+}
+
+function overflow() {
+  const tabs = $('tabs');
+  const over = tabs.scrollWidth > tabs.clientWidth;
+  tabs.classList.toggle('overflow', over);
+  $('tab-list').hidden = !over;
+  if (!over) setMenu(false);
+  tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function reconcile() {
+  if (!rows) return;
+  const newRows = Array.from(created, (id) => ({ id, here: true, attached: true }));
+  const live = [...rows, ...newRows].filter(({ id }) => !closing.has(id));
+  const next = reduceLayout(layout, { type: 'reconcile', rows: live });
+  const changed = JSON.stringify(next) !== JSON.stringify(layout);
+  layout = next;
+  const remaining = new Set(layout.tabs.flatMap(({ tree }) => leaves(tree)));
+  for (const pane of panes.values()) {
+    if (!remaining.has(pane.id) && !closing.has(pane.id)) disconnect(pane);
+  }
+  render();
+  if (changed) save();
+}
+
+window.setTerminalStatus = (list, locked, incarnation) => {
+  const previous = rows;
+  rows = list;
+  $('add').disabled = !list;
+  if (!list) {
+    for (const pane of links.values()) disconnect(pane);
+    pending = undefined;
+    $('panes').replaceChildren();
+    $('tabs').replaceChildren();
+    message(locked ? 'terminal.window_locked' : 'terminal.window_unavailable');
+    return;
+  }
+  if (!previous) message();
+  if (epoch !== incarnation) {
+    for (const pane of links.values()) disconnect(pane);
+    pending = undefined;
+    closing.clear();
+    created.clear();
+    epoch = incarnation;
+    layout = restored?.epoch === epoch && Array.isArray(restored.layout?.tabs) && Array.isArray(restored.layout.waiting)
+      ? restored.layout : emptyLayout();
+    restored = undefined;
+  }
+  const live = new Set(list.map(({ id }) => id));
+  for (const id of closing) if (!live.has(id)) closing.delete(id);
+  for (const id of created) if (live.has(id)) created.delete(id);
+  if (pending) return;
+  reconcile();
+  if (first && !layout.tabs.length) open();
+  first = false;
+};
+
+function hideSearch() {
+  $('search').hidden = true;
+}
+
+function find(next) {
+  const addon = focused()?.search;
+  if (!addon || !$('query').value) return;
+  if (next) addon.findNext($('query').value);
+  else addon.findPrevious($('query').value);
+}
+
+function renderSettings() {
+  $('font').value = prefs.family;
+  $('size').value = prefs.size;
+  $('sample').style.fontFamily = family();
+  $('sample').style.fontSize = prefs.size + 'px';
+  $('shortcuts').replaceChildren(...actions.map((action) => {
+    const button = h('button', { type: 'button', class: 'btn compact' },
+      action === recording ? t('terminal.record') : chordLabel(prefs.bindings[action], mac));
+    button.onclick = () => {
+      recording = action;
+      $('shortcut-warning').hidden = true;
+      renderSettings();
+    };
+    return h('div', { class: 'set-row' }, h('span', {}, actionName(action)), button);
+  }));
+}
+
+function applyPreferences() {
+  for (const pane of panes.values()) {
+    if (!pane.term) continue;
+    pane.term.options.fontFamily = family();
+    pane.term.options.fontSize = prefs.size;
+    fit(pane);
+  }
+  renderSettings();
+  save();
+}
+
+const shortcutActions = {
+  right: () => open('right'),
+  down: () => open('down'),
+  close_pane: () => closePane(focused()),
+  copy: () => {
+    const text = focused()?.term?.getSelection();
+    if (text) send({ cmd: 'copy', text });
+  },
+  paste: () => {
+    const pane = focused();
+    if (pane?.stream?.running) send({ cmd: 'paste', id: pane.serial });
+  },
+  search: () => { if (focused()?.term) { $('search').hidden = false; $('query').focus(); $('query').select(); } },
+};
+
+window.terminalPaste = (id, text) => {
+  const pane = focused();
+  if (pane?.serial === id && pane.stream?.running) pane.term.paste(text);
+};
+
+document.addEventListener('keydown', (event) => {
+  if (!prefs) return;
+  if (recording && settings.open) {
+    const candidate = chord(event);
+    if (!candidate && event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key !== 'Escape') {
+      const used = actions.find((action) => action !== recording && prefs.bindings[action] === candidate);
+      if (used) {
+        $('shortcut-warning').textContent = t('terminal.shortcut_conflict', { chord: chordLabel(candidate, mac), action: actionName(used) });
+        $('shortcut-warning').hidden = false;
+        return;
+      }
+      prefs.bindings[recording] = candidate;
+      save();
+    }
+    recording = undefined;
+    $('shortcut-warning').hidden = true;
+    renderSettings();
+    return;
+  }
+  if (confirm.open || settings.open) return;
+  if (event.key === 'Escape' && !$('search').hidden) {
+    hideSearch();
+    focused()?.term?.focus();
+    return;
+  }
+  const pressed = chord(event);
+  const action = actions.find((item) => prefs.bindings[item] === pressed);
+  if (action) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) shortcutActions[action]();
+  }
+}, true);
+
+$('add').onclick = () => open();
+$('tab-list').onclick = () => setMenu($('tab-menu').hidden);
+document.addEventListener('pointerdown', (event) => {
+  if (!$('tab-menu').hidden && !$('tab-menu').contains(event.target) && !$('tab-list').contains(event.target)) setMenu(false);
+});
+$('gear').onclick = () => { renderSettings(); settings.showModal(); };
+settings.onclose = () => { recording = undefined; $('shortcut-warning').hidden = true; focused()?.term?.focus(); };
+$('font').onchange = () => { prefs.family = $('font').value; applyPreferences(); };
+$('smaller').onclick = () => { prefs.size = textSize(prefs.size - 1); applyPreferences(); };
+$('larger').onclick = () => { prefs.size = textSize(prefs.size + 1); applyPreferences(); };
+$('restore').onclick = () => { recording = undefined; $('shortcut-warning').hidden = true; prefs = defaults(mac, fonts); applyPreferences(); };
+$('search').onsubmit = (event) => { event.preventDefault(); find(true); };
+$('previous').onclick = () => find(false);
+$('search-close').onclick = () => { hideSearch(); focused()?.term?.focus(); };
+for (const [id, cmd] of [['minimize', 'minimize'], ['maximize', 'toggle-maximize'], ['window-close', 'close']]) {
+  $(id).onclick = () => send({ cmd });
+}
+for (const id of ['drag', 'brand']) {
+  $(id).onpointerdown = (event) => { if (event.button === 0) send({ cmd: 'drag' }); };
+  $(id).ondblclick = () => send({ cmd: 'toggle-maximize' });
+}
+let sentRegions;
+function hitRegions() {
+  if (!prefs || mac) return;
+  const rect = (id) => {
+    const { x, y, width, height } = $(id).getBoundingClientRect();
+    return [x, y, width, height];
+  };
+  const regions = { cmd: 'regions', maximize: rect('maximize'), drag: [rect('drag'), rect('brand')] };
+  const serialized = JSON.stringify(regions);
+  if (sentRegions !== serialized) {
+    sentRegions = serialized;
+    send(regions);
+  }
+}
+const layoutObserver = new ResizeObserver(() => {
+  overflow();
+  hitRegions();
+  for (const pane of panes.values()) fit(pane);
+});
+for (const id of ['panes', 'drag', 'brand', 'maximize']) layoutObserver.observe($(id));
+
+window.initShell = (isMac, installed, saved, inset) => {
+  fonts = installed;
+  mac = isMac;
+  document.body.classList.toggle('mac', mac);
+  if (mac) document.querySelector('.hbar').style.paddingLeft = inset + 'px';
+  $('brand').hidden = $('caption').hidden = mac;
+  restored = saved?.version === 1 ? saved : undefined;
+  prefs = preferences(restored?.prefs, mac, fonts);
+  $('font').replaceChildren(...(fonts.length ? fonts : ['']).map((font) =>
+    h('option', { value: font }, font || t('terminal.default_font'))));
+  renderSettings();
+  hitRegions();
+};
+
+followLanguage(() => {
+  for (const [id, key] of [
+    ['add', 'terminal.window_new'], ['tab-list', 'terminal.all_tabs'], ['gear', 'terminal.settings'],
+    ['minimize', 'terminal.minimize'], ['maximize', 'terminal.maximize'], ['window-close', 'common.close'],
+    ['smaller', 'terminal.smaller'], ['larger', 'terminal.larger'], ['query', 'terminal.search'],
+    ['previous', 'terminal.previous'], ['next', 'terminal.next'], ['search-close', 'common.close'],
+  ]) $(id).setAttribute('aria-label', t(key));
+  if (prefs) { renderSettings(); render(); }
+});
 send({ cmd: 'ready' });

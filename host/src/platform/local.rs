@@ -29,9 +29,9 @@ pub struct Local {
 
 #[derive(Default)]
 struct State {
-    /// The session that holds the computer: the one that started video last and has not
-    /// stopped. All its acts are carried out.
+    /// The session that holds the desk, including while its capture is paused.
     owner: Option<String>,
+    capture_generation: Option<u32>,
     /// The AI client's session beside it: its input is carried out, nothing else of it.
     ai: Option<String>,
     /// Lock the computer when a session ends without its controlling side (`Drop`).
@@ -143,24 +143,42 @@ impl Forward for Local {
             let _ = self.input.send((hand, c));
         };
         match call {
-            Call::VideoStart { session, view, display } => {
+            Call::DeskClaim { session } => {
                 if take(&mut s.owner, session) {
+                    s.capture_generation = None;
                     self.clear_session();
+                    let _ = self.video.send(video::Command::Stop);
                 }
                 // While a session runs the computer neither sleeps nor turns its display off.
                 crate::power::session(true);
                 // Each session starts from the computer's own key state, not the last session's.
                 input(input::Command::Reset);
-                let _ = self.video.send(video::Command::Start { view, display });
+            }
+            Call::VideoStart { session, generation, view, display } => {
+                if s.owner.as_deref() == Some(session.as_str()) {
+                    s.capture_generation = Some(generation);
+                    let _ = self.video.send(video::Command::Start { view, display, stamp: Some((session, generation)) });
+                }
+            }
+            Call::VideoPause { .. } => {
+                s.capture_generation = None;
+                let _ = self.video.send(video::Command::Stop);
             }
             Call::VideoStop { .. } => {
                 s.owner = None;
+                s.capture_generation = None;
                 self.clear_session();
                 crate::power::session(false);
                 let _ = self.video.send(video::Command::Stop);
             }
-            Call::Audio { on, .. } => {
-                let _ = self.audio.send(if on { crate::audio::Command::Start } else { crate::audio::Command::Stop });
+            Call::Audio { session, on } => {
+                if on {
+                    if let Some(generation) = s.capture_generation {
+                        let _ = self.audio.send(crate::audio::Command::Start { session, generation });
+                    }
+                } else {
+                    let _ = self.audio.send(crate::audio::Command::Stop);
+                }
             }
             Call::Keyframe { .. } => {
                 let _ = self.video.send(video::Command::Keyframe);
@@ -267,7 +285,7 @@ mod tests {
             assert_eq!(obeyed(Some("new"), Some("ai"), &c), Some(Hand::Person), "{c:?}");
         }
         // What concerns the whole computer is not a session's.
-        assert!(obeyed(Some("new"), None, &Call::VideoStart { session: "next".into(), view: Default::default(), display: None }).is_some());
+        assert!(obeyed(Some("new"), None, &Call::VideoStart { session: "next".into(), generation: 1, view: Default::default(), display: None }).is_some());
         assert!(obeyed(Some("new"), None, &Call::AutoLock { on: true }).is_some());
         assert!(obeyed(None, None, &Call::Thumbnails { on: true }).is_some());
     }

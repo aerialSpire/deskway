@@ -250,6 +250,7 @@ pub fn browser_pty(mut command: Command, rows: u16, cols: u16, allowed: impl Fn(
 }
 
 struct BrowserPty {
+    launch_directory: Option<std::path::PathBuf>,
     master: Option<File>,
     child: Arc<Mutex<Option<Child>>>,
     allowed: Arc<dyn Fn() -> bool + Send + Sync>,
@@ -260,6 +261,7 @@ struct BrowserPty {
 
 impl BrowserPty {
     fn start(command: Command, rows: u16, cols: u16, allowed: impl Fn() -> bool + Send + Sync + 'static) -> io::Result<Self> {
+        let launch_directory = command.get_current_dir().map(std::path::Path::to_path_buf);
         let (Terminal { child, master }, ()) = Terminal::start(command, cols, rows, |master| {
             if unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } == -1 {
                 return Err(io::Error::last_os_error());
@@ -267,7 +269,7 @@ impl BrowserPty {
             if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
             Ok(())
         })?;
-        Ok(Self { master: Some(master), child: Arc::new(Mutex::new(Some(child))), allowed: Arc::new(allowed),
+        Ok(Self { launch_directory, master: Some(master), child: Arc::new(Mutex::new(Some(child))), allowed: Arc::new(allowed),
             input: None, reader: None, waiter: None })
     }
 }
@@ -449,6 +451,7 @@ impl Write for BrowserPty {
 }
 
 impl Pty for BrowserPty {
+    fn launch_directory(&self) -> Option<&std::path::Path> { self.launch_directory.as_deref() }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         if self.waiter.is_some() { return Err(io::ErrorKind::AlreadyExists.into()); }
         let master = self.master.as_ref().unwrap();

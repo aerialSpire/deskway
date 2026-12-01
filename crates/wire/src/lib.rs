@@ -57,6 +57,9 @@ pub mod caps {
     pub const TERMINAL_KEEP: &str = "terminal-keep";
     pub const TERMINAL_TAKEOVER: &str = "terminal-takeover";
     pub const TERMINALS: &str = "terminals";
+    pub const TERMINAL_RELEASE: &str = "terminal-release";
+    pub const TERMINAL_STATUS: &str = "terminal-status";
+    pub const UNIFIED_SESSION: &str = "unified-session";
     pub const BROWSE: &str = "browse";
     pub const FILE_TRANSFER: &str = "file-transfer";
     /// It takes AI clients (docs/architecture.md, "AI control").
@@ -65,7 +68,7 @@ pub mod caps {
     pub const MULTI_RELAY: &str = "multi-relay";
     pub const VITALS: &str = "vitals";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, FILES, CLIPBOARD, AUDIO, CURSOR, DISPLAYS, START_DISPLAY, RELMOUSE, LAYOUT, CHARS, CAPTURE, DESK, TERMINAL, TERMINAL_KEEP, TERMINALS, TERMINAL_TAKEOVER, BROWSE, FILE_TRANSFER, AI, RELAY_RTT, MULTI_RELAY, VITALS];
+    pub const ALL: &[&str] = &[INPUT, FILES, CLIPBOARD, AUDIO, CURSOR, DISPLAYS, START_DISPLAY, RELMOUSE, LAYOUT, CHARS, CAPTURE, DESK, TERMINAL, TERMINAL_KEEP, TERMINALS, TERMINAL_TAKEOVER, TERMINAL_RELEASE, TERMINAL_STATUS, UNIFIED_SESSION, BROWSE, FILE_TRANSFER, AI, RELAY_RTT, MULTI_RELAY, VITALS];
 }
 
 /// Declares one channel's messages as an internally tagged serde enum and its table of

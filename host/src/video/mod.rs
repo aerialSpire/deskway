@@ -116,7 +116,7 @@ pub trait Encoder: Sized {
 
 pub enum Command {
     /// A session takes the computer, with its initial constraints and display selection.
-    Start { view: Constraints, display: Option<String> },
+    Start { view: Constraints, display: Option<String>, stamp: Option<(String, u32)> },
     Stop,
     /// Changes the audio output of a native screen stream.
     #[allow(dead_code, reason = "constructed by platforms whose screen stream delivers audio")]
@@ -250,6 +250,16 @@ fn encoder_bitrate(budget: u32, ceiling: u32, share: u32) -> u32 {
     ((u64::from(available) * u64::from(share) / 100) as u32).max(available.min(64_000))
 }
 
+fn capture_update(out: &Sender<PlatformEvent>, stamp: &Option<(String, u32)>, event: PlatformEvent) {
+    let event = match stamp {
+        Some((session, generation)) => PlatformEvent::CaptureUpdate {
+            session: session.clone(), generation: *generation, event: Box::new(event),
+        },
+        None => event,
+    };
+    let _ = out.send(event);
+}
+
 /// What the browser drawing its own pointer needs: shape changes and positions.
 struct CursorReport {
     on: bool,
@@ -259,14 +269,14 @@ struct CursorReport {
 }
 
 impl CursorReport {
-    fn send<C: Capturer>(&mut self, out: &Sender<PlatformEvent>, d: &C, context: &C::Context, applied: &crate::input::AppliedInput) {
+    fn send<C: Capturer>(&mut self, out: &Sender<PlatformEvent>, stamp: &Option<(String, u32)>, d: &C, context: &C::Context, applied: &crate::input::AppliedInput) {
         if !self.on {
             return;
         }
         if self.shape_due {
             self.shape_due = false;
             if let Some(shape) = d.cursor_shape(context) {
-                let _ = out.send(PlatformEvent::CursorShape(shape));
+                capture_update(out, stamp, PlatformEvent::CursorShape(shape));
             }
         }
         if self.pos_due && self.last.elapsed() >= CURSOR_EVERY {
@@ -274,7 +284,7 @@ impl CursorReport {
             self.last = Instant::now();
             let seq = applied.move_sequence();
             let (x, y, visible) = d.cursor_position(context);
-            let _ = out.send(PlatformEvent::CursorPosition { x, y, visible, seq });
+            capture_update(out, stamp, PlatformEvent::CursorPosition { x, y, visible, seq });
         }
     }
 }
@@ -288,6 +298,7 @@ struct Pipeline<C: Capturer, E: Encoder<Frame = C::Frame>> {
     context: C::Context,
     /// A session is watching: video, the pointer and desktop changes are sent.
     active: bool,
+    stamp: Option<(String, u32)>,
     /// Reported unavailable to this session; available again with the next encoded frame.
     no_display: bool,
     known: Option<Vec<DisplayInfo>>,
@@ -333,6 +344,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
             preferred: 0,
             context: C::Context::default(),
             active: false,
+            stamp: None,
             no_display: false,
             known: None,
             want_thumbs: false,
@@ -389,7 +401,8 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
 
     fn command(&mut self, cmd: Command) {
         match cmd {
-            Command::Start { view, display } => {
+            Command::Start { view, display, stamp } => {
+                self.stamp = stamp;
                 self.constraints = view;
                 self.selected = display;
                 self.wait_for_display = false;
@@ -413,6 +426,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
                 self.cursor.on = false;
             }
             Command::Stop => {
+                self.stamp = None;
                 self.active = false;
                 self.audio(None);
                 self.enc = None;
@@ -543,7 +557,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
             }
             Err(e) if e.is::<NoDisplay>() => {
                 if self.active && !self.no_display {
-                    let _ = self.out.send(PlatformEvent::CaptureAvailable(false));
+                    capture_update(&self.out, &self.stamp, PlatformEvent::CaptureAvailable(false));
                     self.no_display = true;
                 }
                 self.displays_changed(Vec::new());
@@ -565,7 +579,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
         let Some(d) = self.dup.as_mut() else { return false };
         if self.announce && self.active {
             self.announce = false;
-            let _ = self.out.send(PlatformEvent::Capturing { list: C::displays(), current: d.display().clone() });
+            capture_update(&self.out, &self.stamp, PlatformEvent::Capturing { list: C::displays(), current: d.display().clone() });
         }
         if self.applied.take_interaction() && self.active {
             self.input_until = Some(Instant::now() + Duration::from_millis(500));
@@ -624,7 +638,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
     /// encoder for the size the viewer wants.
     fn encode(&mut self) {
         let Some(d) = self.dup.as_mut() else { return };
-        self.cursor.send(&self.out, d, &self.context, &self.applied);
+        self.cursor.send(&self.out, &self.stamp, d, &self.context, &self.applied);
         // Behind: nothing is encoded, so nothing more queues up; the changes wait in `dirty`.
         if self.network_behind {
             return;
@@ -665,7 +679,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
                 return;
             }
             self.encoding = Some(target);
-            let _ = self.out.send(PlatformEvent::EncodedSize { w: target.w as u32, h: target.h as u32, max_bitrate: target.max_bitrate });
+            capture_update(&self.out, &self.stamp, PlatformEvent::EncodedSize { w: target.w as u32, h: target.h as u32, max_bitrate: target.max_bitrate });
             // A new encoder starts with a keyframe.
             self.last_key = Instant::now();
             self.force_key = false;
@@ -693,7 +707,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
                     }
                 }
                 if self.no_display && !frames.is_empty() {
-                    let _ = self.out.send(PlatformEvent::CaptureAvailable(true));
+                    capture_update(&self.out, &self.stamp, PlatformEvent::CaptureAvailable(true));
                     self.no_display = false;
                 }
                 if !refine_due && now.fps == SHARP_FPS && self.network_bitrate < NARROW_SHARP_BITRATE {
@@ -706,7 +720,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
                     }
                 }
                 for data in frames {
-                    let _ = self.out.send(PlatformEvent::Frame(Bytes(data)));
+                    capture_update(&self.out, &self.stamp, PlatformEvent::Frame(Bytes(data)));
                 }
             }
             Err(e) => {
@@ -852,7 +866,7 @@ mod tests {
             }
         };
         assert_eq!(next(), PlatformEvent::DisplaysChanged(Vec::new()), "the displays are reported as it starts, before anything is captured");
-        commands.send(Command::Start { view: Constraints::default(), display: None }).unwrap();
+        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: None }).unwrap();
         assert_eq!(next(), PlatformEvent::CaptureAvailable(false));
         // Nothing happens until the system says a display came.
         DISPLAY_ATTACHED.store(true, Ordering::Relaxed);
@@ -905,7 +919,7 @@ mod tests {
         let mut p = Pipeline::<Wide, TestEncoder>::new(events, crate::input::AppliedInput::default()).unwrap();
         p.open(); // The overview already opened capture on the primary display.
         for (display, expected) in [(Some("secondary"), "secondary"), (None, "wide")] {
-            p.command(Command::Start { view: Constraints::default(), display: display.map(str::to_owned) });
+            p.command(Command::Start { view: Constraints::default(), display: display.map(str::to_owned), stamp: None });
             p.open();
             assert!(p.capture());
             let current = updates.try_iter().find_map(|event| match event {
@@ -920,7 +934,7 @@ mod tests {
     fn a_new_view_reconfigures_the_encoder_and_frames_follow() {
         let (events, updates) = channel();
         let commands = spawn::<Wide, TestEncoder>(events, crate::input::AppliedInput::default());
-        commands.send(Command::Start { view: Constraints::default(), display: None }).unwrap();
+        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: None }).unwrap();
         let size = || loop {
             if let PlatformEvent::EncodedSize { w, h, max_bitrate } = updates.recv_timeout(Duration::from_secs(5)).unwrap() {
                 break (w, h, max_bitrate);
@@ -972,7 +986,7 @@ mod tests {
     fn input_advances_a_changed_frame_once_and_only_after_backpressure_clears() {
         let (events, updates) = channel();
         let mut p = Pipeline::<Busy, TestEncoder>::new(events, Default::default()).unwrap();
-        p.command(Command::Start { view: Constraints { fps: SHARP_FPS, ..Default::default() }, display: None });
+        p.command(Command::Start { view: Constraints { fps: SHARP_FPS, ..Default::default() }, display: None, stamp: None });
         p.dup = Some(Busy::open(None, false).unwrap());
         p.encode();
         assert!(updates.try_iter().any(|e| matches!(e, PlatformEvent::Frame(_))));
@@ -1007,7 +1021,7 @@ mod tests {
     fn a_network_that_falls_behind_holds_encoding_until_it_catches_up() {
         let (events, updates) = channel();
         let commands = spawn::<Busy, TestEncoder>(events, crate::input::AppliedInput::default());
-        commands.send(Command::Start { view: Constraints::default(), display: None }).unwrap();
+        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: None }).unwrap();
         let frame = |within: Duration| {
             let until = Instant::now() + within;
             while let Some(left) = until.checked_duration_since(Instant::now()) {

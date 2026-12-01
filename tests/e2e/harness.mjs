@@ -652,7 +652,7 @@ export class Harness {
 
   terminalPipe(home) {
     const channel = { readyState: 'connecting' };
-    const pipe = this.uiPipe(home, 'Terminal', (binary, body) => {
+    const pipe = this.uiPipe(home, 'TerminalPane', (binary, body) => {
       const data = binary ? new Uint8Array(body).buffer : body.toString('utf8');
       channel.onmessage?.({ data });
     }, () => {

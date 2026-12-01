@@ -32,8 +32,8 @@ export class Desktop {
     s.pip = new Pip(s.video.el);
     this.lockNote = h('div', { class: 'notice dark warn', hidden: true, role: 'status' }, t('session.locked'));
     s.stack.append(this.lockNote);
-    s.stage.prepend(s.video.el, this.sound.el, s.pointer.img, s.video.note);
-    s.stage.setAttribute('data-drop', t('session.drop'));
+    (s.desktopStage ?? s.stage).prepend(s.video.el, this.sound.el, s.pointer.img, s.video.note);
+    (s.desktopStage ?? s.stage).setAttribute('data-drop', t('session.drop'));
     this.buttons = [s.displays.button, s.touch.modeBtn, s.mousePad.button, s.osk.button, s.pointer.lockBtn, s.clip.ui.button, this.sound.button];
     this.picture = [s.video.pictureButton()];
     this.waiting = 'session.waitingPicture';
@@ -91,11 +91,6 @@ export class Desktop {
     file.onopen = () => s.transfer.pump();
     s.transfer.attach(file);
     move.onmessage = (e) => s.onHostMessage(e.data);
-    // The host chooses H.264 from what this offer lists.
-    const tr = s.connection.pc.addTransceiver('video', { direction: 'recvonly' });
-    this.sound.offer();
-    if ('playoutDelayHint' in tr.receiver) tr.receiver.playoutDelayHint = 0;
-    if ('jitterBufferTarget' in tr.receiver) tr.receiver.jitterBufferTarget = 0;
   }
 
   track(e) {
@@ -116,7 +111,7 @@ export class Desktop {
     s.touch.reset();
     s.mousePad.release();
     s.pointer.resetMotion();
-    s.stage.classList.remove('dropping');
+    (s.desktopStage ?? s.stage).classList.remove('dropping');
   }
 
   message(m) {
@@ -178,7 +173,7 @@ export class Desktop {
     s.mousePad.release();
     s.pip.destroy();
     s.video.reset();
-    this.sound.destroy();
+    this.sound.reset();
     s.transfer.destroy();
     s.clip.destroy();
     s.pointer.destroy();

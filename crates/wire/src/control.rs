@@ -1,10 +1,16 @@
 //! `control`: the reliable, ordered data channel ("input").
 
-use super::types::{Display, Format, FormatKind, Labels, Locks, Mods, ClipboardError, Reason};
+use super::types::{Display, Format, FormatKind, Labels, Locks, Mods, ClipboardError, Reason, TerminalPresentation};
 use super::{wire_enum, wire_values};
 
 wire_values! {
     pub enum CaptureState { "no-display" => NoDisplay, "ready" => Ready }
+}
+
+wire_values! {
+    pub enum DesktopVideoState {
+        "paused" => Paused, "starting" => Starting, "ready" => Ready, "no-display" => NoDisplay,
+    }
 }
 
 wire_values! {
@@ -37,6 +43,11 @@ wire_enum! {
         "display" => ChooseDisplay { "v" id: String },
         "capture-keyframe" => CaptureKeyframe {},
         "displays" => Displays { "list" list: Vec<Display>, "cur" cur: String },
+        "desktop-video" => DesktopVideo { "seq" seq: u32, "show" show: bool },
+        "desktop-video-state" => DesktopVideoState { "seq" seq: u32, "state" state: DesktopVideoState },
+        "open-terminal-url" => OpenTerminalUrl { "seq" seq: u32, "id" id: u64, "url" url: String },
+        "open-terminal-url-result" => OpenTerminalUrlResult { "seq" seq: u32, "ok" ok: bool },
+        "terminal-list" => TerminalList { "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation> },
         "capture" => Capture { "v" state: CaptureState },
         "desk" => Desk { "v" name: String },
         "cs" => CursorShape { "w" w: u32, "h" h: u32, "hx" hx: u32, "hy" hy: u32, "d" rgba: String },

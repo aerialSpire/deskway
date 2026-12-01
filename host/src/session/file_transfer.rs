@@ -780,7 +780,7 @@ mod tests {
                 assert!(matches!(receive(&output), Packet::Text(Msg::Conflict { size: 6, changed: Some(true), .. })));
                 if lock {
                     state.lock().unwrap().locked = true;
-                    registry.end("first", "locked");
+                    registry.end("first", crate::session::terminal::registry::Release::Explicit(Reason::Locked));
                 }
                 drop(input);
                 assert_eq!(worker.join().unwrap(), Err(Error::Cancelled));

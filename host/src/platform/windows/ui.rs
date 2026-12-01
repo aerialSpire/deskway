@@ -258,3 +258,168 @@ pub fn open_browser(url: &str) -> anyhow::Result<()> {
     anyhow::ensure!(result.0 as isize > 32, "cannot open the system browser");
     Ok(())
 }
+
+
+pub fn terminal_fonts() -> Vec<String> {
+    use windows::core::Interface;
+    use windows::Win32::Graphics::DirectWrite::*;
+
+    unsafe {
+        let Ok(factory) = DWriteCreateFactory::<IDWriteFactory>(DWRITE_FACTORY_TYPE_SHARED) else {
+            return Vec::new();
+        };
+        let mut collection = None;
+        if factory.GetSystemFontCollection(&mut collection, false).is_err() { return Vec::new(); }
+        let Some(collection) = collection else { return Vec::new() };
+        let mut names = std::collections::BTreeSet::new();
+        for index in 0..collection.GetFontFamilyCount() {
+            let Ok(family) = collection.GetFontFamily(index) else { continue };
+            let Ok(font) = family.GetFirstMatchingFont(
+                DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+            ) else { continue };
+            if !font.cast::<IDWriteFont1>().is_ok_and(|font| font.IsMonospacedFont().as_bool()) { continue; }
+            let Ok(localized) = family.GetFamilyNames() else { continue };
+            let mut selected = 0;
+            let mut found = windows::core::BOOL(0);
+            if localized.FindLocaleName(w!("en-us"), &mut selected, &mut found).is_err() || !found.as_bool() {
+                selected = 0;
+            }
+            let Ok(length) = localized.GetStringLength(selected) else { continue };
+            let mut name = vec![0; length as usize + 1];
+            if localized.GetString(selected, &mut name).is_ok() {
+                if let Ok(name) = String::from_utf16(&name[..length as usize]) {
+                    names.insert(name);
+                }
+            }
+        }
+        names.into_iter().collect()
+    }
+}
+
+
+#[derive(Default)]
+pub struct ShellHitRegions {
+    pub maximize: [f64; 4],
+    pub drag: [[f64; 4]; 2],
+}
+
+/// The WebView and frame use the same hit regions, scaled to the current monitor.
+/// Passing the non-client regions through the WebView lets Windows own the resize,
+/// caption double-click and maximize hover.
+pub struct ShellChrome {
+    window: HWND,
+    state: Box<ShellRegions>,
+}
+
+struct ShellRegions {
+    window: HWND,
+    regions: std::cell::RefCell<ShellHitRegions>,
+}
+
+impl ShellChrome {
+    pub fn new(window: &Window) -> Result<Self> {
+        use windows::Win32::UI::Shell::SetWindowSubclass;
+        let window = HWND(window.hwnd() as _);
+        let state = Box::new(ShellRegions { window, regions: Default::default() });
+        let address = (&*state as *const ShellRegions) as usize;
+        anyhow::ensure!(unsafe { SetWindowSubclass(window, Some(shell_frame), address, address) }.as_bool(), "terminal frame subclass");
+        let chrome = Self { window, state };
+        unsafe {
+            SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)?;
+        }
+        Ok(chrome)
+    }
+
+    pub fn set_regions(&self, regions: ShellHitRegions) {
+        self.state.regions.replace(regions);
+        let address = (&*self.state as *const ShellRegions) as usize;
+        unsafe { let _ = EnumChildWindows(Some(self.window), Some(shell_child), LPARAM(address as isize)); }
+    }
+}
+
+impl Drop for ShellChrome {
+    fn drop(&mut self) {
+        use windows::Win32::UI::Shell::RemoveWindowSubclass;
+        let address = (&*self.state as *const ShellRegions) as usize;
+        unsafe {
+            let _ = EnumChildWindows(Some(self.window), Some(remove_shell_child), LPARAM(address as isize));
+            let _ = RemoveWindowSubclass(self.window, Some(shell_frame), address);
+        }
+    }
+}
+
+unsafe extern "system" fn shell_child(window: HWND, data: LPARAM) -> windows::core::BOOL {
+    use windows::Win32::UI::Shell::SetWindowSubclass;
+    let address = data.0 as usize;
+    let _ = SetWindowSubclass(window, Some(shell_frame), address, address);
+    true.into()
+}
+
+unsafe extern "system" fn remove_shell_child(window: HWND, data: LPARAM) -> windows::core::BOOL {
+    use windows::Win32::UI::Shell::RemoveWindowSubclass;
+    let _ = RemoveWindowSubclass(window, Some(shell_frame), data.0 as usize);
+    true.into()
+}
+
+unsafe extern "system" fn shell_frame(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, data: usize) -> LRESULT {
+    use windows::Win32::Foundation::{POINT, RECT};
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, ScreenToClient};
+    use windows::Win32::UI::Shell::DefSubclassProc;
+
+    let state = &*(data as *const ShellRegions);
+    let root = window == state.window;
+    if message == WM_NCCALCSIZE && root && w.0 != 0 {
+        if IsZoomed(window).as_bool() {
+            let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if GetMonitorInfoW(monitor, &mut info).as_bool() {
+                let params = &mut *(l.0 as *mut NCCALCSIZE_PARAMS);
+                params.rgrc[0] = info.rcWork;
+            }
+        }
+        return LRESULT(0);
+    }
+    if message == WM_NCHITTEST {
+        let screen = POINT { x: l.0 as i16 as i32, y: (l.0 >> 16) as i16 as i32 };
+        let dpi = GetDpiForWindow(state.window).max(96);
+        let mut rect = RECT::default();
+        let hit = if !IsZoomed(state.window).as_bool() && GetWindowRect(state.window, &mut rect).is_ok() {
+            let pad = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            let x = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + pad;
+            let y = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + pad;
+            let horizontal = if screen.x < rect.left + x { HTLEFT }
+                else if screen.x >= rect.right - x { HTRIGHT } else { HTCLIENT };
+            let vertical = if screen.y < rect.top + y { HTTOP }
+                else if screen.y >= rect.bottom - y { HTBOTTOM } else { HTCLIENT };
+            match (horizontal, vertical) {
+                (HTLEFT, HTTOP) => HTTOPLEFT,
+                (HTRIGHT, HTTOP) => HTTOPRIGHT,
+                (HTLEFT, HTBOTTOM) => HTBOTTOMLEFT,
+                (HTRIGHT, HTBOTTOM) => HTBOTTOMRIGHT,
+                (HTCLIENT, vertical) => vertical,
+                (horizontal, _) => horizontal,
+            }
+        } else {
+            HTCLIENT
+        };
+        let hit = if hit != HTCLIENT {
+            hit
+        } else {
+            let mut point = screen;
+            let _ = ScreenToClient(state.window, &mut point);
+            let x = f64::from(point.x) * 96.0 / f64::from(dpi);
+            let y = f64::from(point.y) * 96.0 / f64::from(dpi);
+            let in_rect = |[left, top, width, height]: [f64; 4]| {
+                x >= left && y >= top && x < left + width && y < top + height
+            };
+            let regions = state.regions.borrow();
+            if in_rect(regions.maximize) { HTMAXBUTTON }
+            else if regions.drag.into_iter().any(in_rect) { HTCAPTION }
+            else { HTCLIENT }
+        };
+        if hit != HTCLIENT {
+            return LRESULT(if root { hit as isize } else { HTTRANSPARENT as isize });
+        }
+    }
+    DefSubclassProc(window, message, w, l)
+}

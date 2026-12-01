@@ -1,6 +1,7 @@
 //! The local terminal window. Each stream has its own renderer and connection.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::{mpsc, Arc, OnceLock};
 
 use anyhow::Result;
@@ -12,7 +13,7 @@ use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 use tao::window::{Window, WindowBuilder};
 use wry::{http::Response, WebContext, WebView, WebViewBuilder};
 
-use crate::i18n::{self, tf};
+use crate::i18n;
 use crate::session::terminal::local::{Connection, Frame};
 use crate::signal::Status;
 
@@ -21,14 +22,18 @@ use super::{designed, native, Backend, UiEvent};
 const SCHEME: &str = "deskway-terminal";
 const URL: &str = "deskway-terminal://localhost/index.html";
 static PAGE: OnceLock<String> = OnceLock::new();
-const IPC_LIMIT: usize = wire::terminal::FRAME.div_ceil(3) * 4 + 256;
+const CONFIG_LIMIT: usize = 128 * 1024;
+const IPC_LIMIT: usize = 16 * 1024 * 1024;
 
 fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
     let (kind, body): (&str, &str) = match path {
         "/index.html" => ("text/html", designed(&PAGE, include_str!("terminal.html"))),
         "/terminal.js" => ("text/javascript", include_str!("terminal.js")),
+        "/terminal-layout.js" => ("text/javascript", include_str!("terminal-layout.js")),
+        "/terminal-settings.js" => ("text/javascript", include_str!("terminal-settings.js")),
         "/vendor/xterm.css" => ("text/css", include_str!("../../../web/static/vendor/xterm.css")),
         "/vendor/xterm.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/xterm.mjs")),
+        "/vendor/addon-search.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/addon-search.mjs")),
         "/vendor/addon-fit.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/addon-fit.mjs")),
         "/js/proto.js" => ("text/javascript", include_str!("../../../web/static/js/proto.js")),
         "/js/session/credit.js" => ("text/javascript", include_str!("../../../web/static/js/session/credit.js")),
@@ -52,27 +57,46 @@ pub enum Event {
 #[serde(tag = "cmd", rename_all = "kebab-case")]
 enum Request {
     Ready,
+    Save { state: serde_json::Value },
+    Copy { text: String },
+    Paste { id: u64 },
+    Drag,
+    #[cfg(windows)]
+    Regions { maximize: [f64; 4], drag: [[f64; 4]; 2] },
+    ToggleMaximize,
+    Minimize,
+    Close,
     Connect { id: u64 },
     Disconnect { id: u64 },
     Send { id: u64, binary: bool, data: String },
 }
 
 pub(super) struct TerminalWindow {
+    #[cfg(windows)]
+    chrome: native::ShellChrome,
     view: WebView,
     pub window: Window,
     pub generation: u64,
     proxy: EventLoopProxy<UiEvent>,
     ready: bool,
-    stream: Option<(u64, Arc<Connection>)>,
+    streams: BTreeMap<u64, Arc<Connection>>,
 }
 
 impl TerminalWindow {
     pub fn new(target: &EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext, proxy: EventLoopProxy<UiEvent>, generation: u64) -> Result<Self> {
-        let window = native::panel_window(WindowBuilder::new())
+        let builder = native::panel_window(WindowBuilder::new())
+            .with_title("Deskway Shell")
             .with_visible(false)
             .with_inner_size(LogicalSize::new(800.0, 500.0))
-            .with_min_inner_size(LogicalSize::new(360.0, 240.0))
-            .build(target)?;
+            .with_min_inner_size(LogicalSize::new(360.0, 240.0));
+        #[cfg(target_os = "macos")]
+        let builder = {
+            use tao::platform::macos::WindowBuilderExtMacOS;
+            builder.with_fullsize_content_view(true).with_titlebar_transparent(true).with_title_hidden(true)
+        };
+        let window = builder.build(target)?;
+        #[cfg(windows)]
+        let chrome = native::ShellChrome::new(&window)?;
         let ipc = proxy.clone();
         let builder = WebViewBuilder::new_with_web_context(ctx)
             .with_initialization_script(i18n::page_script())
@@ -87,7 +111,11 @@ impl TerminalWindow {
         #[cfg(target_os = "macos")]
         let builder = builder.with_accept_first_mouse(true);
         let view = builder.build(&window)?;
-        Ok(Self { view, window, generation, proxy, ready: false, stream: None })
+        Ok(Self {
+            #[cfg(windows)]
+            chrome,
+            view, window, generation, proxy, ready: false, streams: BTreeMap::new(),
+        })
     }
 
     pub fn focus(&self) {
@@ -98,25 +126,19 @@ impl TerminalWindow {
         self.window.set_focus();
     }
 
-    fn title(&self, status: Option<&Status>) {
-        let name = status.map_or("", |s| s.name.as_str());
-        self.window.set_title(&tf("terminal.window_title", &[("name", crate::shown_name(name))]));
-    }
-
     pub fn update(&mut self, status: Option<&Status>) {
-        self.title(status);
         let terminals = status.and_then(|s| s.terminals.as_ref());
         if terminals.is_none() {
-            self.disconnect();
+            self.disconnect_all();
         }
         if self.ready {
             let locked = status.is_some_and(|s| s.terminal_locked);
-            self.script(&format!("setTerminalStatus({}, {locked})", json!(terminals)));
+            let epoch = status.and_then(|status| status.terminal_epoch.as_ref());
+            self.script(&format!("setTerminalStatus({}, {locked}, {})", json!(terminals), json!(epoch)));
         }
     }
 
-    pub fn relabel(&self, status: Option<&Status>) {
-        self.title(status);
+    pub fn relabel(&self) {
         if self.ready {
             self.script(&format!("setLang({})", i18n::page_data()));
         }
@@ -126,22 +148,24 @@ impl TerminalWindow {
         let _ = self.view.evaluate_script(script);
     }
 
-    fn disconnect(&mut self) {
-        if let Some((_, stream)) = self.stream.take() {
+    fn disconnect(&mut self, id: u64) {
+        if let Some(stream) = self.streams.remove(&id) {
             stream.cancel();
         }
     }
 
-    fn stream_is(&self, id: u64) -> bool {
-        self.stream.as_ref().is_some_and(|(active, _)| *active == id)
+    fn disconnect_all(&mut self) {
+        for (_, stream) in std::mem::take(&mut self.streams) {
+            stream.cancel();
+        }
     }
 
     fn connect(&mut self, id: u64, backend: &impl Backend) {
-        self.disconnect();
+        if self.streams.contains_key(&id) { return; }
         match backend.terminal() {
             Ok(connection) => {
                 let connection = Arc::new(connection);
-                self.stream = Some((id, connection.clone()));
+                self.streams.insert(id, connection.clone());
                 let proxy = self.proxy.clone();
                 let generation = self.generation;
                 std::thread::spawn(move || {
@@ -170,21 +194,52 @@ impl TerminalWindow {
                 let Ok(message) = serde_json::from_str(&text) else { return };
                 match message {
                     Request::Ready => {
-                        self.disconnect();
+                        self.disconnect_all();
                         self.ready = true;
-                        self.relabel(status);
+                        self.relabel();
+                        let state = crate::config::dir().ok()
+                            .and_then(|dir| std::fs::read(dir.join("terminal-window.json")).ok())
+                            .filter(|bytes| bytes.len() <= CONFIG_LIMIT)
+                            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+                        #[cfg(target_os = "macos")]
+                        let inset = native::terminal_traffic_inset(&self.window);
+                        #[cfg(windows)]
+                        let inset = 0.0;
+                        self.script(&format!("initShell({}, {}, {}, {inset})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state)));
                         self.update(status);
                     }
                     Request::Connect { id } if self.ready && status.is_some_and(|s| s.terminals.is_some()) => {
                         self.connect(id, backend);
                     }
                     Request::Connect { id } => self.script(&format!("terminalEnded({id})")),
-                    Request::Disconnect { id } if self.stream_is(id) => self.disconnect(),
-                    Request::Send { id, binary, data } if self.stream_is(id) => {
+                    Request::Disconnect { id } => self.disconnect(id),
+                    Request::Save { state } if self.ready && text.len() <= CONFIG_LIMIT && state["version"] == 1 => {
+                        let result = crate::config::dir().and_then(|dir| {
+                            crate::config::write_private(&dir.join("terminal-window.json"), &serde_json::to_vec(&state)?)
+                        });
+                        if let Err(error) = result { eprintln!("terminal preferences: {error:#}"); }
+                    }
+                    #[cfg(windows)]
+                    Request::Regions { maximize, drag } => self.chrome.set_regions(native::ShellHitRegions { maximize, drag }),
+                    Request::Copy { text } if self.ready && !text.is_empty() => {
+                        crate::platform::set_clipboard_text(&text);
+                    }
+                    Request::Paste { id } if self.streams.contains_key(&id) => {
+                        if let Some(text) = crate::platform::clipboard_text() {
+                            self.script(&format!("terminalPaste({id}, {})", json!(text)));
+                        }
+                    }
+                    Request::Drag => { let _ = self.window.drag_window(); }
+                    Request::ToggleMaximize => self.window.set_maximized(!self.window.is_maximized()),
+                    Request::Minimize => self.window.set_minimized(true),
+                    Request::Close => {
+                        let _ = self.proxy.send_event(UiEvent::TerminalClose(self.generation));
+                    }
+                    Request::Send { id, binary, data } if self.streams.contains_key(&id) => {
                         let result = if binary { STANDARD.decode(data).ok() } else { Some(data.into_bytes()) };
-                        let stream = &self.stream.as_ref().unwrap().1;
+                        let stream = &self.streams[&id];
                         if result.is_none_or(|bytes| stream.send(Frame { binary, bytes }).is_err()) {
-                            self.disconnect();
+                            self.disconnect(id);
                             self.script(&format!("terminalEnded({id})"));
                         }
                     }
@@ -192,15 +247,15 @@ impl TerminalWindow {
                 }
             }
             Event::Output(id, frame, ack) => {
-                if self.stream_is(id) {
+                if self.streams.contains_key(&id) {
                     let data = if frame.binary { STANDARD.encode(frame.bytes) }
                         else { String::from_utf8_lossy(&frame.bytes).into_owned() };
                     self.script(&format!("terminalMessage({id}, {}, {})", frame.binary, json!(data)));
                 }
                 let _ = ack.send(());
             }
-            Event::End(id) if self.stream_is(id) => {
-                self.disconnect();
+            Event::End(id) if self.streams.contains_key(&id) => {
+                self.disconnect(id);
                 self.script(&format!("terminalEnded({id})"));
             }
             _ => {}
@@ -210,6 +265,6 @@ impl TerminalWindow {
 
 impl Drop for TerminalWindow {
     fn drop(&mut self) {
-        self.disconnect();
+        self.disconnect_all();
     }
 }

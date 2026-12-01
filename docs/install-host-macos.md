@@ -130,7 +130,7 @@ cannot change this macOS behavior.
 - During a session, the Deskway Host menu and panel appear in the video. The notice with the
   disconnect button and the border remain visible on the Mac itself. Hover over the notice or
   click its warning icon, then choose **Disable remote access** and **Confirm** to end remote
-  sessions, close Deskway terminals and stop programs started by AI clients.
+  sessions, keep Deskway shells running, and stop programs started by AI clients.
 
 Settings and the sign-in token are stored in `~/Library/Application Support/Deskway/host.json`.
 
@@ -154,13 +154,18 @@ Terminal or Files session. Kept terminals continue to run, and you can resume an
 same page after you return and unlock the Mac. Logging out ends the host and its terminals.
 A view-only host omits Terminal and Files.
 
-At the Mac, choose **Open** on the host panel’s **Terminal** row. You can use it while the
-host awaits approval or cannot reach the server. Choose a tab to return to a shell or
-**+** to start one. Tabs stay in number order and highlight the current shell. Its **×** ends
-the shell after confirmation. Closing the window leaves the shell running. Either side can
-confirm **Take over** to move an attachment between the browser and the Mac. The window shows
-a notice when the shell exits or a device takes it over.
-Deskway stays in the Dock while the panel or terminal window is open, including while minimized.
+Open **Terminal** from the host panel to use Deskway Shell, even while the host awaits approval
+or cannot reach the server. Use **+** to open a tab and the split shortcuts in **Settings** to
+create panes. Drag a divider to resize panes. Settings also lists installed monospace fonts
+and lets you adjust text size, change shortcuts, and restore defaults.
+
+A pane in use on another device offers **Take over**. When the other device releases the shell,
+the pane reattaches with recent output. If the connection drops, the other device has up to
+60 seconds to return. Closing the window or turning remote access off leaves the shells running.
+A tab's close confirmation identifies any busy shells that will stay open. They reappear as new
+tabs when released.
+
+Deskway stays in the Dock while its panel or Shell window is open, including while minimized.
 
 ## Updating
 

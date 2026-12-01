@@ -163,6 +163,7 @@ export class FilesView {
       const result = await this.request({ t: Msg.LIST, path: this.path, cursor }, Msg.LISTING);
       if (!cursor) {
         this.path = result.path;
+        this.lastFolder = crumbs(result.path || []).at(-1)?.label;
         this.listed = true;
         this.roots = result.roots === true;
         this.drawPath();

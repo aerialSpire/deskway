@@ -4,13 +4,14 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::io;
 use std::sync::Arc;
+use std::time::Instant;
 
 use anyhow::Context;
 use wire::terminal::{DetachReason, Terminal as Msg, TerminalError, FRAME, INPUT_WINDOW, OUTPUT_WINDOW};
 
 use crate::i18n::t;
 use wire::types::Reason;
-use registry::{AttachmentId, Closed, Lease, Selection, Shell};
+use registry::{AttachmentId, Closed, Lease, Release, Selection, Shell};
 use replay::History;
 
 pub mod registry;
@@ -195,6 +196,7 @@ pub struct Terminal {
     notify: Notify,
     peer_has_terminals: bool,
     takeover: bool,
+    release_receipt: bool,
     attachment: Option<AttachmentId>,
     stream: Option<Stream>,
     reply: Option<Msg>,
@@ -203,10 +205,11 @@ pub struct Terminal {
 
 impl Terminal {
     pub fn new(lease: Lease, notify: impl Fn() + Send + Sync + 'static) -> Self {
-        Self { lease, notify: Arc::new(notify), peer_has_terminals: false, takeover: false, attachment: None, stream: None, reply: None, done: false }
+        Self { lease, notify: Arc::new(notify), peer_has_terminals: false, takeover: false, release_receipt: false, attachment: None, stream: None, reply: None, done: false }
     }
 
     pub(super) fn negotiate(&mut self, caps: &[String], offers_takeover: bool) {
+        self.release_receipt = caps.iter().any(|cap| cap == wire::caps::TERMINAL_RELEASE);
         self.peer_has_terminals = caps.iter().any(|cap| cap == wire::caps::TERMINALS);
         self.takeover = offers_takeover && caps.iter().any(|cap| cap == wire::caps::TERMINAL_TAKEOVER);
     }
@@ -217,7 +220,7 @@ impl Terminal {
         self.done = true;
     }
 
-    fn detach(&self, why: &str) {
+    fn detach(&self, why: Release) {
         if let Some(key) = &self.attachment { self.lease.detach(key, why); }
     }
 
@@ -237,24 +240,34 @@ impl Terminal {
     }
 
     fn error(&mut self, why: TerminalError) {
-        self.detach(why.as_str());
+        self.detach(Release::Protocol);
         if !self.check_revocation() {
             self.finish(Some(Msg::Error { why }));
         }
     }
 
     fn open(&mut self, rows: u16, cols: u16, target: Selection) {
+        #[cfg(any(windows, target_os = "macos"))]
+        let (automatic, pane_take) = match target {
+            Selection::Pane { revision, .. } => (revision.is_none(), revision.is_some()),
+            _ => (false, false),
+        };
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let (automatic, pane_take) = (false, false);
         let result = self.lease.attach(target, rows, cols, self.notify.clone());
         match result {
             Ok(Some(registry::Attachment { key, replay, dropped })) => {
                 self.reply = Some(Msg::Opened {
                     id: self.peer_has_terminals.then_some(key.terminal),
                     replay: replay.as_ref().map(|replay| replay.len),
-                    dropped: dropped.then_some(true),
+                    dropped: (dropped && !automatic).then_some(true),
                 });
                 self.attachment = Some(key);
                 self.stream = Some(Stream::new(rows, cols, replay));
             }
+            // The holder may already have released the shell. Leave the pane waiting for
+            // attach-ready, or for the automatic open it has already queued.
+            Ok(None) if pane_take => {}
             Ok(None) => self.finish(Some(Msg::Error { why: TerminalError::Open })),
             Err(e) => {
                 eprintln!("{}: {e}", t("terminal.open_failed"));
@@ -306,9 +319,9 @@ impl Terminal {
                 }
             }
             Ok(Msg::Close {}) => {
-                self.detach(Reason::Left.as_str());
+                self.detach(Release::Explicit(Reason::Left));
                 if !self.check_revocation() {
-                    self.finish(None);
+                    self.finish(self.release_receipt.then_some(Msg::Released {}));
                 }
             }
             Ok(Msg::Terminate {}) if active => match self.attachment.as_ref().and_then(|key| self.lease.terminate(key)) {
@@ -366,7 +379,8 @@ impl Terminal {
             PumpError::Terminal(error) | PumpError::Transport(error) => error,
         };
         eprintln!("{}: {error:#}", t("terminal.io"));
-        self.error(TerminalError::Io);
+        self.detach(self.loss_cause(Instant::now()));
+        self.finish(Some(Msg::Error { why: TerminalError::Io }));
     }
 
     #[cfg(any(windows, target_os = "macos"))]
@@ -378,8 +392,19 @@ impl Terminal {
         self.reply = None;
     }
 
-    pub(super) fn transport_closed(&mut self) {
-        self.detach(Reason::Failed.as_str());
+    #[cfg(desktop_host)]
+    pub(super) fn open_url_guard(&self, id: u64) -> Option<impl Fn() -> bool + Send + 'static> {
+        let key = self.attachment.as_ref().filter(|key| key.terminal == id)?.clone();
+        let lease = self.lease.clone();
+        Some(move || lease.holds_seat() && lease.with_shell(&key, |_| ((), None)).is_some())
+    }
+
+    pub(super) fn loss_cause(&self, at: Instant) -> Release {
+        if self.release_receipt { Release::Lost(at) } else { Release::Explicit(Reason::Failed) }
+    }
+
+    pub(super) fn transport_closed(&mut self, lost_at: Instant) {
+        self.detach(self.loss_cause(lost_at));
         self.attachment = None;
         self.stream = None;
         self.reply = None;

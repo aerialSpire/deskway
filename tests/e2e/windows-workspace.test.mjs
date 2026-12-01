@@ -7,12 +7,13 @@ import { join, parse, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { keyboardOf, lit, q, issueAdminLink, redeemSetup, sleep, t } from './harness.mjs';
 import { TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
+import { PaneMsg } from '../../web/static/js/proto.js';
 
 const command = promisify(execFile);
 const user = 'workspace-trial';
 const password = 'workspace trial password';
 const buttons = '.computer-actions button';
-const terminalButton = '[data-session-view="terminal"]';
+const viewButton = '[data-session-view]';
 const title = 'document.querySelector(".dialog h2")?.textContent';
 const terminal = '[...document.querySelectorAll(".xterm-rows > div")].map(row => row.textContent).join("\\n")';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -59,6 +60,31 @@ async function shell(page, line) {
     stage.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
   })()`);
   await press(page, 'Enter', 'Enter', 13);
+}
+
+async function openViewPicker(page) {
+  await page.eval('document.querySelector(' + lit(viewButton) + ').click()');
+}
+
+async function pickTerminal(page, id) {
+  await openViewPicker(page);
+  const prefix = t('terminal.return') + ' · ' + t('terminal.numbered', { id }) + ' ·';
+  await click(page, '.terminal-picker button[aria-label^=' + lit(prefix) + ']', t('terminal.return'));
+}
+
+async function takeFromPicker(page, id) {
+  const action = '.terminal-picker .notice button';
+  await openViewPicker(page);
+  await page.until('[...document.querySelectorAll(' + lit(action) + ')].some(button => button.textContent === ' + q('terminal.takeOver') + ')', 'takeover available');
+  await click(page, action, t('terminal.takeOver'));
+  await page.until(title + ' === ' + q('terminal.takeOverTitle', { id }), 'browser takeover confirmation');
+  await click(page, '.dialog button', t('terminal.takeOver'));
+}
+
+async function switchView(page, view) {
+  await openViewPicker(page);
+  await click(page, '[data-session-target=' + lit(view) + ']', t('terminal.openView'));
+  await page.until('document.querySelector(".session")?.dataset.view === ' + lit(view), view);
 }
 
 async function enterWorkspace(page, label) {
@@ -126,7 +152,7 @@ export const area = {
     };
     const exec = (exe, args, env) => command(exe, args, { env, windowsHide: true, timeout: 30000, encoding: 'utf8' });
     const server = start(serverExe, ['-listen', '127.0.0.1:' + address.port, '-data', state]);
-    let host, panel, localChannel;
+    let host, agent, panel, localChannel;
     try {
       await waitFor(async () => server.log.includes('listening on') && (await fetch(h.opts.url).catch(() => null))?.ok, 'server');
       const page = await h.newPage();
@@ -138,9 +164,13 @@ export const area = {
       await exec(hostExe, ['enroll', '--server', h.opts.url, '--user', user, '--name', computer],
         { ...env, DESKWAY_PASSWORD: password });
       await exec(hostExe, ['remote-access', 'on'], env);
-      const { id } = JSON.parse(readFileSync(join(home, 'host.json'), 'utf8'));
+      const configPath = join(home, 'host.json');
+      const config = JSON.parse(readFileSync(configPath, 'utf8'));
+      writeFileSync(configPath, JSON.stringify({ ...config, clip_share: true }));
+      const { id } = config;
       const device = `d.devices().find(x => x.id === ${lit(id)})`;
       host = start(hostExe, ['net', '--dev'], env);
+      agent = start(hostExe, ['agent', '--dev'], env);
       await page.until(`${title} === ${q('approve.computerTitle')}`, 'host approval');
       const approval = await waitFor(() => {
         if (!panel || panel.error) { panel?.close(); panel = h.panelPipe(home); }
@@ -152,16 +182,39 @@ export const area = {
       await page.until(`(${device})?.online`, 'the host online');
       await click(page, '.card-open', computer);
 
+      await page.eval('(() => { const Peer = window.RTCPeerConnection; window.deskwayTestPeers = []; window.RTCPeerConnection = class extends Peer { constructor(...args) { super(...args); window.deskwayTestPeers.push(this); } }; })()');
       await enterWorkspace(page, 'terminal.label');
       await page.until(`(${terminal}).includes('PS ')`, 'PowerShell prompt', 15000);
+      await page.until('s?.info().share === true', 'initial clipboard setting in the unified session');
+      h.check('the unified session receives the initial clipboard setting', true);
       await shell(page, "if ((Get-PSReadLineOption).HistorySavePath.StartsWith($env:APPDATA + '\\', [StringComparison]::OrdinalIgnoreCase)) { Write-Output ('history-' + 'isolated') }");
       await page.until(`(${terminal}).includes('history-isolated')`, 'isolated PowerShell history');
       await shell(page, "Write-Output ('deskway-' + 'ready')");
       await page.until(`(${terminal}).includes('deskway-ready')`, 'command output');
       h.check('PowerShell opens and returns output', true);
 
+      const peers = await page.v('window.deskwayTestPeers.length');
+      const frameCount = '(async () => { const stats = await window.deskwayTestPeers.at(-1).getStats(); return [...stats.values()].find(row => row.type === "inbound-rtp" && row.kind === "video")?.framesReceived ?? 0; })()';
+      await switchView(page, 'desktop');
+      await waitFor(() => page.v(frameCount), 'the desktop picture on the existing peer');
+      await switchView(page, 'files');
+      await sleep(1200);
+      const pausedFrames = await page.v(frameCount);
+      await sleep(1200);
+      h.check('Files pauses capture', await page.v(frameCount) === pausedFrames);
+      await switchView(page, 'desktop');
+      await waitFor(async () => await page.v(frameCount) > pausedFrames, 'resumed desktop frames');
+      h.check('Desktop, Terminal, and Files keep one peer', await page.v('window.deskwayTestPeers.length') === peers);
+      await openViewPicker(page);
+      await click(page, '.terminal-picker .notice button', t('terminal.return'));
+      await page.until('(' + terminal + ').includes("deskway-ready")', 'terminal replay after changing views');
+      h.check('the selected shell output survives switching views', true);
+
+
       await shell(page, "'size=' + $Host.UI.RawUI.WindowSize.Width");
-      const width = await waitFor(() => page.eval(`(${terminal}).match(/size=(\\d+)/)?.[1]`), 'initial shell width');
+      const width = await waitFor(() => page.eval(`(${terminal}).match(/size=(\\d+)/)?.[1]`), 'initial shell width').catch(async (error) => {
+        throw new Error(error.message + '\n' + (await page.eval(terminal)).slice(-1600));
+      });
       await page.metrics(860, 720);
       await shell(page, "'changed-size=' + $Host.UI.RawUI.WindowSize.Width");
       await page.until(`/changed-size=(\\d+)/.test(${terminal}) && (${terminal}).match(/changed-size=(\\d+)/)[1] !== ${lit(width)}`, 'resized shell');
@@ -181,39 +234,40 @@ export const area = {
 
       const originalId = await waitFor(() => page.v(`(${device})?.terminals?.find(x => x.attached)?.id`), 'original terminal ID');
       await leave(page);
-      await page.until(`(${device})?.terminals?.some(x => x.id === ${originalId} && !x.attached)`, 'the detached terminal');
+      await page.until(`(${device})?.terminals?.some(x => x.id === ${lit(originalId)} && !x.attached)`, 'the detached terminal');
       h.check('the computer page offers Terminal and Files', await page.eval(
         `!document.querySelector('.terminal-kept button') &&
-        [...document.querySelectorAll('${buttons}')].map(e => e.textContent).join('|') === ${lit([t('terminal.label'), t('files.label')].join('|'))}`));
+        [...document.querySelectorAll(${lit(buttons)})].map(e => e.textContent).join('|') === ${lit([t('terminal.label'), t('files.label')].join('|'))}`));
       await enterWorkspace(page, 'terminal.label');
       await page.until(`(${terminal}).includes('interrupt-returned')`, 'replayed terminal output');
       h.check('leave keeps the terminal and Terminal replays it', true);
 
-      await click(page, terminalButton, t('terminal.label'));
+      await openViewPicker(page);
       h.check('the terminal panel marks the current terminal and ends with New terminal', await page.eval(
-        `document.querySelector('.terminal-picker .notice button:disabled')?.textContent === ${q('terminal.current')} &&
-        document.querySelector('.terminal-picker > button:last-child')?.textContent === ${q('terminal.new')}`));
+        `[...document.querySelectorAll('.terminal-picker .notice button:disabled')].some(button => button.textContent === ${q('terminal.current')}) &&
+        document.querySelector('.terminal-picker > button')?.textContent === ${q('terminal.new')}`));
       await click(page, '.terminal-picker > button', t('terminal.new'));
       const secondId = await waitFor(() => page.v(
-        `(${device})?.terminals?.find(x => x.attached && x.id !== ${originalId})?.id`), 'new terminal ID');
-      await page.until(`document.querySelector('${terminalButton}').textContent === ${q('terminal.numbered', { id: secondId })} &&
+        `(${device})?.terminals?.find(x => x.attached && x.id !== ${lit(originalId)})?.id`), 'new terminal ID');
+      await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: secondId })} &&
         (${terminal}).includes('PS ')`, 'new terminal prompt');
       await shell(page, "Write-Output ('second-' + 'terminal')");
       await page.until(`(${terminal}).includes('second-terminal')`, 'second terminal output');
-      await click(page, terminalButton, t('terminal.numbered', { id: secondId }));
+      await openViewPicker(page);
       h.check('the numbered Terminal button expands the panel', await page.eval(
-        `document.querySelector('${terminalButton}').getAttribute('aria-expanded') === 'true' &&
-        !document.querySelector('${terminalButton} .route-arrow').hidden`));
+        `document.querySelector(${lit(viewButton)}).getAttribute('aria-expanded') === 'true' &&
+        !document.querySelector(${lit(viewButton + ' .route-arrow')}).hidden`));
       await click(page, '.terminal-picker .notice button', t('terminal.return'));
-      await page.until(`document.querySelector('${terminalButton}').textContent === ${q('terminal.numbered', { id: originalId })} &&
+      await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: originalId })} &&
         (${terminal}).includes('interrupt-returned')`, 'return to the original terminal');
 
-      await click(page, '[data-session-view]', t('files.label'));
+      await switchView(page, 'files');
       await page.until('!!document.querySelector(".files-path [aria-current]")', 'Files opens');
-      await click(page, terminalButton, t('terminal.numbered', { id: originalId }));
-      h.check('from Files the Terminal button returns to the terminal view', await page.eval(
-        `!document.querySelector('.terminal-stage').hidden && !document.querySelector('.terminal-picker')`));
-      await click(page, '[data-session-view]', t('files.label'));
+      await openViewPicker(page);
+      await click(page, '.terminal-picker .notice button', t('terminal.return'));
+      await page.until('(' + terminal + ').includes("interrupt-returned")', 'terminal restored from Files');
+      h.check('the picker returns from Files to the same terminal', true);
+      await switchView(page, 'files');
       h.check('Files opens in the user profile', await page.eval(
         `[...document.querySelectorAll('.files-path button')].slice(1).map(e => e.textContent).join('\\\\').toLowerCase() === ${lit(realpathSync(home).toLowerCase())}`));
       await click(page, '.files-path button', '/');
@@ -312,37 +366,53 @@ export const area = {
       await enterWorkspace(page, 'files.label');
       await verified(join(remote, 'resume.bin'), data);
       h.check('a lock interrupts an upload and unlock resumes at its recorded offset', await page.eval('window.resumeOffset > 0'));
-      await click(page, terminalButton, t('terminal.label'));
+      await pickTerminal(page, originalId);
       await page.until(`(${terminal}).includes('interrupt-returned')`, 'kept terminal survived lock');
-      await page.until(`document.querySelector('${terminalButton}').textContent === ${q('terminal.numbered', { id: originalId })}`, 'original terminal selected');
-      await click(page, terminalButton, t('terminal.numbered', { id: originalId }));
+      await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: originalId })}`, 'original terminal selected');
+      await openViewPicker(page);
       await click(page, '.terminal-picker .notice button', t('terminal.return'));
       await page.until(`(${terminal}).includes('second-terminal')`, 'second terminal survived lock');
       h.check('both terminals survive the lock', true);
 
-      const openHere = (target, take) => {
-        localChannel?.close();
-        const channel = localChannel = h.terminalPipe(home);
-        const outcomes = [];
-        const stream = new TerminalChannel(channel, (_, consumed) => consumed(), (message) => outcomes.push(message));
-        channel.onopen = () => stream.size(24, 80, target, take);
-        return outcomes;
+      const pane = localChannel = h.terminalPipe(home);
+      const outcomes = [];
+      const link = { get readyState() { return pane.readyState; }, send: pane.send, close: pane.close };
+      let output = '';
+      const attach = (start) => {
+        const decoder = new TextDecoder();
+        output = '';
+        const stream = new TerminalChannel(link, (bytes, consumed) => {
+          output += decoder.decode(bytes, { stream: true });
+          consumed();
+        }, (message) => outcomes.push(message));
+        start(stream);
       };
-      const localOutcomes = openHere();
-      await waitFor(() => localOutcomes.some(m => m.t === 'opened' && m.id === originalId), 'local terminal returns to the free shell');
-      await page.until(`(${device})?.terminals?.some(x => x.id === ${originalId} && x.attached && x.here)`, 'terminal attached at the computer');
-      await click(page, terminalButton, t('terminal.numbered', { id: secondId }));
-      await click(page, '.terminal-picker .notice button', t('terminal.takeOver'));
-      await page.until(`${title} === ${q('terminal.takeOverTitle', { id: originalId })}`, 'browser takeover confirmation');
-      await click(page, '.dialog button', t('terminal.takeOver'));
-      await waitFor(() => localOutcomes.some(m => m.t === 'detached' && m.reason === 'taken'), 'local stream loses the attachment');
+      pane.onopen = () => pane.send(JSON.stringify({ t: PaneMsg.BIND, id: originalId, rows: 24, cols: 80 }));
+      pane.onmessage = (event) => {
+        const message = typeof event.data === 'string' ? JSON.parse(event.data) : null;
+        if (message?.t === PaneMsg.ATTACH_READY) attach((stream) => stream.size(24, 80, message.id));
+        else if (message?.t !== PaneMsg.BOUND) link.onmessage?.(event);
+      };
+      await waitFor(() => outcomes.some(m => m.t === 'opened' && m.id === originalId), 'local pane opens the free shell');
+      await page.until(`(${device})?.terminals?.some(x => x.id === ${lit(originalId)} && x.attached && x.here)`, 'terminal attached at the computer');
+      await takeFromPicker(page, originalId);
+      await waitFor(() => outcomes.some(m => m.t === 'detached' && m.reason === 'taken'), 'local stream loses the attachment');
       await page.until(`(${terminal}).includes('interrupt-returned')`, 'browser takes the terminal and gets its replay');
-      const takenBack = openHere(originalId, true);
-      await waitFor(() => takenBack.some(m => m.t === 'opened' && m.id === originalId), 'local stream takes its terminal back');
+      await switchView(page, 'files');
+      await waitFor(() => outcomes.filter(m => m.t === 'opened' && m.id === originalId).length === 2
+        && output.includes('interrupt-returned'), 'the same pane reattaches and replays on release');
+      h.check('leaving the browser terminal returns the bound pane', true);
+
+      await takeFromPicker(page, originalId);
+      await waitFor(() => outcomes.filter(m => m.t === 'detached').length === 2, 'browser attaches again');
+      const holderRev = await waitFor(() => panel.statuses.at(-1)?.terminals?.find(row =>
+        row.id === originalId && row.attached && !row.here)?.holder_rev, 'current holder revision');
+      attach((stream) => stream.start({ t: PaneMsg.TAKE, id: originalId, holder_rev: holderRev, rows: 24, cols: 80 }));
+      await waitFor(() => outcomes.filter(m => m.t === 'opened' && m.id === originalId).length === 3, 'local pane takes its shell back');
       await page.until(`document.querySelector('.terminal-picker')?.textContent.includes(${q('terminal.takenHere', { id: originalId })}) && !!s && s.info().connection === 'connected'`, 'browser sees terminal takeover without losing its session');
       h.check('the local terminal and browser can take the same shell in both directions', true);
-      const returnSecond = `${t('terminal.return')} · ${t('terminal.numbered', { id: secondId })} ·`;
-      await click(page, `.terminal-picker .notice button[aria-label^=${lit(returnSecond)}]`, t('terminal.return'));
+      const secondLabel = t('terminal.return') + ' · ' + t('terminal.numbered', { id: secondId }) + ' ·';
+      await click(page, '.terminal-picker button[aria-label^=' + lit(secondLabel) + ']', t('terminal.return'));
       await page.until(`(${terminal}).includes('second-terminal')`, 'browser returns to the second terminal');
       localChannel.close();
       await leave(page, true);
@@ -354,10 +424,11 @@ export const area = {
       h.check('view-only host offers neither action', await page.eval(`!document.querySelector('.computer-actions') &&
         [...document.querySelectorAll('.notice')].some(e => e.textContent === ${q('audit.code.view_only')})`));
     } catch (error) {
-      throw new Error([error.message, error.cause?.message, host?.log, server.log].filter(Boolean).join('\n'));
+      throw new Error([error.message, error.cause?.message, host?.log, agent?.log, server.log].filter(Boolean).join('\n'));
     } finally {
       localChannel?.close();
       panel?.close();
+      await agent?.stop();
       await host?.stop();
       await server.stop();
     }

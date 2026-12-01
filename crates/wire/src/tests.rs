@@ -333,14 +333,20 @@ fn challenge_produces_the_signed_formats() {
 #[test]
 fn challenge_produces_the_nonce_formats() {
     let all = vectors();
-    let v = vector(&all, "deskway-connect-v3");
-    let f = v["inputs"]["force"].as_bool().unwrap();
-    assert_eq!(challenge::connect_v3(s(v, "host"), s(v, "session"), s(v, "nonce"), f, s(v, "sdp")), v["string"].as_str().unwrap());
-    let v = vector(&all, "deskway-resume-v3");
-    let f = v["inputs"]["force"].as_bool().unwrap();
-    let string = challenge::resume_v3(s(v, "host"), s(v, "session"), s(v, "nonce"), f, s(v, "sdp"));
-    assert_eq!(string, v["string"].as_str().unwrap());
-    assert_eq!(mac_b64(&STANDARD.decode(v["mac_key"].as_str().unwrap()).unwrap(), &string), v["mac"].as_str().unwrap());
+    for (format, build) in [
+        ("deskway-connect-v3", challenge::connect_v3 as fn(&str, &str, &str, bool, &str) -> String),
+        ("deskway-resume-v3", challenge::resume_v3),
+        ("deskway-connect-v4", challenge::connect_v4),
+        ("deskway-resume-v4", challenge::resume_v4),
+    ] {
+        let v = vector(&all, format);
+        let f = v["inputs"]["force"].as_bool().unwrap();
+        let string = build(s(v, "host"), s(v, "session"), s(v, "nonce"), f, s(v, "sdp"));
+        assert_eq!(string, v["string"].as_str().unwrap(), "{format}");
+        if let Some(key) = v["mac_key"].as_str() {
+            assert_eq!(mac_b64(&STANDARD.decode(key).unwrap(), &string), v["mac"].as_str().unwrap(), "{format}");
+        }
+    }
     let (a, b) = (challenge::new_nonce(), challenge::new_nonce());
     assert_eq!(a.len(), 22);
     assert_ne!(a, b);

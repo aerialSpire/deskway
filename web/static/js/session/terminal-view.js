@@ -6,6 +6,7 @@ import { CAPS, Control, TerminalMsg as Msg } from '../proto.js';
 import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalChannel } from './terminal-channel.js';
+import { TerminalInteraction } from './terminal-interaction.js';
 
 const encoder = new TextEncoder();
 
@@ -17,6 +18,8 @@ export class TerminalView {
     this.taken = taken;
     this.buttons = [s.osk.button];
     this.onscreenCapsLock = false;
+    const savedSize = Number(store.get('deskway.terminalTextSize'));
+    this.font = savedSize > 0 ? this.clampSize(savedSize) : 14;
     this.el = h('div', { class: 'terminal-surface' });
     this.status = h('div', { class: 'notice dark passive terminal-status', role: 'status', hidden: true });
     s.stage.prepend(this.el);
@@ -45,6 +48,7 @@ export class TerminalView {
   bind() {
     this.el.addEventListener('pointerdown', () => this.s.stage.focus({ preventScroll: true }));
     this.s.root.addEventListener('paste', (e) => {
+      if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
       if (!this.s.stage.contains(e.target) && e.target !== this.s.osk.typer) return;
       e.preventDefault();
       e.stopPropagation();
@@ -62,7 +66,7 @@ export class TerminalView {
     if (this.xterm) this.mountEmulator();
     this.status.hidden = true;
     this.switching = false;
-    this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done), (m) => this.onStatus(m));
+    this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done), (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.TERMINAL_RELEASE) ?? false));
     terminal.onopen = () => this.active();
   }
 
@@ -72,7 +76,14 @@ export class TerminalView {
       this.take = take;
       return;
     }
-    if (!this.canSwitch || (target != null && target === this.stream.id && this.stream.attached)) return;
+    if (target != null && target === this.stream.id && this.stream.attached && !this.switching) return;
+    if (this.s.mode === 'unified') {
+      this.target = target;
+      this.take = take;
+      this.releaseCurrent();
+      return;
+    }
+    if (!this.canSwitch) return;
     const stream = this.stream;
     this.target = target;
     this.switching = true;
@@ -87,7 +98,89 @@ export class TerminalView {
     });
   }
 
+  resume() {
+    if (this.s.mode === 'unified' && !this.stream && this.s.connected && this.s.hasCap(CAPS.TERMINAL)) {
+      this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CAPS.TERMINAL) }, this.take);
+    }
+    this.active();
+  }
+
+  suspend() {
+    this.pendingUrl = undefined;
+    this.interaction?.cancel();
+    if (!this.switching) {
+      this.target = this.selection;
+      this.take = false;
+    }
+    this.releaseCurrent();
+  }
+
+  releaseCurrent() {
+    const stream = this.stream;
+    if (!stream || this.switching) return;
+    this.switching = true;
+    this.opened = false;
+    this.s.releaseAll();
+    this.s.updateRemoteControls();
+    stream.leave(() => {
+      if (this.s.closed || this.stream !== stream) return;
+      this.stream = null;
+      this.switching = false;
+      if (this.s.currentView === 'terminal') this.resume();
+    });
+  }
+
+  transportLost() {
+    this.pendingUrl = undefined;
+    this.interaction?.cancel();
+    if (!this.stream) return;
+    this.target = this.selection;
+    this.stream.dispose();
+    this.stream = null;
+    this.switching = false;
+  }
+
+  get canOpenUrl() {
+    return this.s.mode === 'unified' && this.s.hasCap(CAPS.UNIFIED_SESSION) && this.s.hasCap(CAPS.INPUT)
+      && Number.isSafeInteger(this.stream?.id) && this.stream.running;
+  }
+
+  openUrl(url) {
+    if (!this.canOpenUrl) return;
+    this.urlSeq = ((this.urlSeq ?? 0) + 1) >>> 0;
+    this.pendingUrl = this.urlSeq;
+    this.s.send({ t: Control.OPEN_TERMINAL_URL, seq: this.urlSeq, id: this.stream.id, url: url.href });
+  }
+
+  urlResult({ seq, ok }) {
+    if (seq !== this.pendingUrl || this.s.currentView !== 'terminal') return;
+    this.pendingUrl = undefined;
+    if (ok) this.s.showView('desktop');
+    else this.showStatus(t('terminal.openLinkFailed'));
+  }
+
+  clampSize(value) { return Math.round(Math.min(32, Math.max(8, value))); }
+
+  setFont(value) {
+    const size = this.clampSize(value);
+    if (size === this.font) return;
+    this.font = size;
+    store.set('deskway.terminalTextSize', String(this.font));
+    if (this.emulator) this.emulator.options.fontSize = this.font;
+    this.fit();
+    this.s.toolbar.refreshPanel('terminals');
+  }
+
+  fontStepper() {
+    return h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, t('terminal.textSize')),
+      h('span', { class: 'terminal-stepper' },
+        h('button', { type: 'button', class: 'btn compact', 'aria-label': t('terminal.smaller'), onclick: () => this.setFont(this.font - 1) }, '−'),
+        h('output', {}, String(this.font)),
+        h('button', { type: 'button', class: 'btn compact', 'aria-label': t('terminal.larger'), onclick: () => this.setFont(this.font + 1) }, '+')));
+  }
+
   active() {
+    if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
     if (this.switching || !this.s.connected || !this.s.hasCap(CAPS.TERMINAL) || this.stream?.channel.readyState !== 'open') return;
     if (this.s.stage.hidden) {
       if ((this.opened || (this.s.hasCap(CAPS.TERMINALS) && this.target !== undefined)) && this.emulator) this.size();
@@ -118,6 +211,8 @@ export class TerminalView {
   }
 
   mountEmulator() {
+    this.interaction?.destroy();
+    this.pendingUrl = undefined;
     // Files can keep the terminal attached at its last size while the stage is hidden.
     const size = this.emulator ? { rows: this.emulator.rows, cols: this.emulator.cols } : {};
     this.emulator?.dispose();
@@ -127,7 +222,7 @@ export class TerminalView {
     const emulator = new Terminal({
       ...size,
       fontFamily: value('--font-mono'),
-      fontSize: parseFloat(css.fontSize),
+      fontSize: this.font,
       theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
     });
     this.emulator = emulator;
@@ -137,14 +232,18 @@ export class TerminalView {
     // The session's text boxes own keyboard focus and IME.
     emulator.textarea.inert = true;
     emulator.onData((text) => {
-      if (!this.s.blocked) this.stream.input(encoder.encode(text));
+      if (!this.s.blocked) this.stream?.input(encoder.encode(text));
     });
+    emulator.onBinary((text) => {
+      if (!this.s.blocked) this.stream?.input(Uint8Array.from(text, (char) => char.charCodeAt(0)));
+    });
+    this.interaction = new TerminalInteraction(this, emulator);
   }
 
   fit() {
     if (!this.fitter || !this.el.clientWidth || !this.el.clientHeight) return;
     this.fitter.fit();
-    if (this.s.connected && !this.switching && this.s.hasCap(CAPS.TERMINAL)) this.size();
+    if (this.stream && this.s.connected && !this.switching && this.s.hasCap(CAPS.TERMINAL)) this.size();
   }
 
   size() {
@@ -213,6 +312,8 @@ export class TerminalView {
       this.opened = false;
       this.target = this.stream.id = undefined;
       this.s.osk.toggle(false);
+      this.interaction?.destroy();
+      this.interaction = null;
       this.emulator?.dispose();
       this.emulator = this.fitter = null;
       this.taken?.(id);
@@ -272,6 +373,7 @@ export class TerminalView {
   }
 
   destroy() {
+    this.interaction?.destroy();
     this.stream?.dispose();
     this.resize?.disconnect();
     this.emulator?.dispose();

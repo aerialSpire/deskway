@@ -83,7 +83,7 @@ function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = fa
     id: `S${++ids}`,
     device,
     force,
-    dataOnly,
+    mode: dataOnly ? "data" : "desktop",
     deps: {
       socket,
       timers,

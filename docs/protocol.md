@@ -448,9 +448,40 @@ data, credit or a reply times out after 30 seconds and interrupts the channel at
   failures. The host sends `error` when a transfer fails or is cancelled, after cleaning up
   any staged upload.
 
+## Unified browser sessions
+
+A signaling server and host that advertise the `unified-session` capability accept
+`mode: "unified"` on the initial offer. The proof uses `deskway-connect-v4` or
+`deskway-resume-v4` with the v3 fields followed by the literal line `unified`. The host
+verifies this proof and checks desktop and workspace access before admission. ICE restart keeps
+the media shape and admitted mode. Either hop can omit the capability to keep the separate
+desktop and data-only session modes.
+
+The offer has one receive-only video transceiver and a receive-only audio transceiver when the
+host advertises `audio`. The reliable ordered `input` channel carries
+control, `move` carries lossy pointer data, and `file` handles desktop clipboard and drop.
+The same peer opens the existing `terminal`, `browse`, and `file-transfer` channels. The control
+hello confirms `unified-session`. Capture starts paused. A `desktop-video{seq, show}` request
+starts or pauses desktop capture and encoding while the desk seat stays admitted. Sound follows
+the same request when it is negotiated and enabled by both sides. The host acknowledges with
+`desktop-video-state{seq, state}` using `paused`, `starting`, `ready`, or `no-display`.
+The host and browser ignore superseded sequences. Resuming begins with a keyframe.
+
+With both peers advertising `terminal-status`, the host sends authenticated
+`terminal-list{rev, more, terminals}` frames below 16 KiB. A browser applies a revision when
+its final batch arrives. Rows may include a shell title, last output time in Unix seconds and
+a bell flag. Shell titles and directories stay within authenticated control and the local
+pane status. Signaling carries only the legacy terminal status fields.
+
+A unified controller with desktop input permission and the current terminal attachment can send
+`open-terminal-url{seq, id, url}` from the terminal link menu. The host accepts absolute
+HTTP(S) URLs with a host, no credentials or control characters, and at most 4 KiB. It dispatches
+through the active workspace user and sends `open-terminal-url-result{seq, ok}`.
+The result indicates whether the operating system accepted the dispatch.
+
 ## Terminal
 
-The browser offers a terminal only when the live signaling hello reports `terminal`, verifies
+The browser offers a terminal when the live host advertises `terminal`, verifies
 the answer as usual, and waits for the control hello to confirm the capability. These additions
 are gated by that capability within protocol 4.
 
@@ -481,9 +512,9 @@ A browser without the capability receives `error{why: "io"}` when the computer t
 its terminal. This ends only the attachment. The desk session, Files and active transfers
 continue. The new attachment receives any pending PTY output and exit code.
 
-The local terminal window uses the same messages and byte credit over a fresh stream per
-attachment. On Windows, its dedicated UI-pipe connection starts with the JSON request
-`"Terminal"`. Subsequent frames use a 32-bit little-endian length, a tag (0 for JSON, 1
+The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per
+pane. On Windows, its dedicated UI-pipe connection starts with the JSON request
+`"TerminalPane"`. Subsequent frames use a 32-bit little-endian length, a tag (0 for JSON, 1
 for PTY bytes) and up to 16 KiB of payload. macOS uses an in-process connection. The window
 drains queued frames after the driver finishes.
 
@@ -534,6 +565,11 @@ continue while live output is paused. The browser starts with 64 KiB of input cr
 for four full frames while bounding the host's pending input. It queues the remainder
 of a paste and sends it in order as the host returns credit with `ack{bytes}` after writing
 those bytes to the PTY.
+
+When both ends advertise `terminal-release`, the host sends `released` after committing an
+explicit `close`. The browser waits for that receipt before closing the channel or opening its
+successor. A terminal stream lost with that capability can be reserved for its controller
+for 60 seconds from the first observed loss. An explicit release returns a bound pane immediately.
 
 ## AI sessions
 

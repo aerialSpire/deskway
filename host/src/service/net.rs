@@ -411,7 +411,7 @@ fn dev_clear_sign_in(dir: &std::path::Path) -> Result<()> {
 
 #[derive(Serialize, Deserialize)]
 enum StreamRequest {
-    Terminal,
+    TerminalPane,
 }
 
 #[derive(Deserialize)]
@@ -488,7 +488,7 @@ fn serve_ui(dev: bool, settings: Arc<Mutex<Option<Arc<Settings>>>>, local: Weak<
                 let Ok(first) = pipe.recv_json::<UiRequest>() else { return };
                 let identity = pipe.client_identity().ok();
                 let first = match first {
-                    UiRequest::Stream(StreamRequest::Terminal) => return serve_terminal(pipe, identity),
+                    UiRequest::Stream(StreamRequest::TerminalPane) => return serve_terminal(pipe, identity),
                     UiRequest::Panel(request) => request,
                 };
                 let pipe = Arc::new(pipe);
@@ -604,7 +604,7 @@ impl UiClient {
 
     pub fn terminal(dev: bool) -> Result<Connection> {
         let pipe = Self::open_pipe(dev)?;
-        pipe.send_json(&StreamRequest::Terminal)?;
+        pipe.send_json(&StreamRequest::TerminalPane)?;
         let (client, relay) = terminal::connection_pair();
         std::thread::spawn(move || relay_terminal(pipe, relay, || true));
         Ok(client)

@@ -22,10 +22,14 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   const encoder = new TextEncoder();
   const writes = [];
   class Emulator {
-    constructor({ rows, cols }) { Object.assign(this, { rows, cols, output: '', textarea: {} }); }
+    constructor({ rows, cols }) { Object.assign(this, { rows, cols, output: '', textarea: {}, options: {} }); }
     loadAddon() {}
     open() {}
     onData() {}
+    onBinary() {}
+    onScroll() { return { dispose() {} }; }
+    onRender() { return { dispose() {} }; }
+    registerLinkProvider() { return { dispose() {} }; }
     dispose() { this.disposed = true; }
     reset() { this.output = ''; }
     write(bytes, done) {
@@ -37,9 +41,10 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   }
   class Fitter { fit() {} }
   const terminal = Object.assign(Object.create(TerminalView.prototype), {
-    s, status: {}, el: { clientWidth: 1, clientHeight: 1 }, fitter: new Fitter(), loading: Promise.resolve(),
-    xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
+    s, status: {}, el: new Element("div"), fitter: new Fitter(), loading: Promise.resolve(),
+    font: 14, xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
+  Object.assign(terminal.el, { clientWidth: 1, clientHeight: 1 });
   data.terminal = terminal;
   Object.defineProperty(s, 'blocked', { get: () => data.blocked });
   const makeChannel = () => {
@@ -175,7 +180,7 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   let panel;
   Object.assign(data, {
     deviceStatus: () => devices,
-    terminalText: { textContent: 'terminal.label' }, terminalArrow: { hidden: true }, terminalButton: new Element('button'),
+    viewText: { textContent: 'terminal.label' }, viewButton: new Element('button'),
   });
   s.toolbar = {
     panelKind: 'terminals', fit() {},
@@ -186,14 +191,14 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   const first = connect();
   devices = { terminals: [{ id: 7, attached: true }, { id: 9, attached: false }] };
   data.refreshTerminalList();
-  const firstAction = () => panel.firstElementChild.childNodes[1];
+  const firstAction = () => panel.childNodes.find((row) => row.childNodes?.[0]?.childNodes?.[0] === 'terminal.attached').childNodes[1];
   assert.equal(firstAction().getAttribute('disabled'), null);
-  assert.equal(data.terminalText.textContent, 'terminal.label');
+  assert.equal(data.viewText.textContent, 'terminal.label');
 
   first.receive({ t: 'opened', id: 7 });
   assert.equal(firstAction().getAttribute('disabled'), '');
   assert.equal(firstAction().childNodes[0], 'terminal.current');
-  assert.equal(data.terminalText.textContent, 'terminal.numbered');
+  assert.equal(data.viewText.textContent, 'terminal.numbered');
 });
 
 test('only the live session can enable explicit terminal selection', () => {

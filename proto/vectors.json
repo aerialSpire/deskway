@@ -55,6 +55,36 @@
       "sha256": "6d52853734b40a853f14b82ec57c3a3dca798e0a1ba378cbe7025c273866c074"
     },
     {
+      "format": "deskway-connect-v4",
+      "status": "current",
+      "inputs": {
+        "host": "H1",
+        "session": "sess-01",
+        "nonce": "bm9uY2UtMDEyMzQ1Njc4OQ",
+        "force": true,
+        "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\na=fingerprint:sha-256 AA:BB\r\n"
+      },
+      "string": "deskway-connect-v4\nH1\nsess-01\nbm9uY2UtMDEyMzQ1Njc4OQ\n1\nba0f07e6d80cadb4d3e824ac2466e6fd6404acd1eb6661547ce6ca80b6e7850d\nunified",
+      "signed": "device key (ECDSA P-256) over sha256(string), r||s base64url",
+      "sha256": "818b9162403e94c70498732ba7b6d181d7ada0976600e0cbce59001f8ccd18f5"
+    },
+    {
+      "format": "deskway-resume-v4",
+      "status": "current",
+      "inputs": {
+        "host": "H1",
+        "session": "sess-01",
+        "nonce": "bm9uY2UtMDEyMzQ1Njc4OQ",
+        "force": false,
+        "sdp": "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\na=fingerprint:sha-256 AA:BB\r\n"
+      },
+      "string": "deskway-resume-v4\nH1\nsess-01\nbm9uY2UtMDEyMzQ1Njc4OQ\n0\nba0f07e6d80cadb4d3e824ac2466e6fd6404acd1eb6661547ce6ca80b6e7850d\nunified",
+      "mac_key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "mac": "QhCiN1ddRqImT93uJUspz80T4en7Uif5X4t9enJY/oQ=",
+      "signed": "HMAC-SHA256 keyed with the resume token key (mac_key, base64), base64",
+      "sha256": "737b3b30dd26b24b6d133411bf57087cb32bf117b051969911a252facba61a9c"
+    },
+    {
       "format": "deskway-answer-v1",
       "status": "current",
       "inputs": {

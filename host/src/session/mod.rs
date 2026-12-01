@@ -62,6 +62,9 @@ pub enum SessionEvent {
     Browse(Vec<u8>),
     /// A file transfer worker has output for the session.
     TransferReady,
+    /// The interactive user's URL opener answered a terminal link action.
+    #[cfg(desktop_host)]
+    TerminalUrlResult { seq: u32, ok: bool },
     /// The terminal has output, exited, or can accept more input.
     TerminalReady,
     /// A tunnel's connection gave bytes, or closed (`peer::pipe`).
@@ -88,8 +91,11 @@ pub enum SessionUpdate {
     Established(String),
     /// The session is over, however it ended.
     Ended(String),
+    /// The first observed loss of the established path, cleared on ICE recovery.
+    PathChanged(String, Option<Instant>),
     /// The host's terminal became detached, was reattached, or ended while detached.
     TerminalChanged,
+    TerminalPresentation,
 }
 
 /// Signs an answer to an offer (offer SDP, answer SDP), so the other end knows it reached this host.
@@ -145,6 +151,8 @@ pub trait Role: Send + 'static {
     fn sound(&mut self, _cx: &mut Cx, _on: bool) {}
     /// An answer to an MCP request, to send.
     fn mcp_reply(&mut self, _cx: &mut Cx, _text: String) {}
+    #[cfg(desktop_host)]
+    fn terminal_url_result(&mut self, _cx: &mut Cx, _seq: u32, _ok: bool) {}
     fn file_reply(&mut self, _text: Vec<u8>) {}
     /// A tunnel's connection gave bytes, or closed.
     fn pipe(&mut self, _cx: &mut Cx, _e: PipeEvent) {}
@@ -157,7 +165,7 @@ pub trait Role: Send + 'static {
     /// After each event or timeout.
     fn after_event(&mut self, _cx: &mut Cx) {}
     /// The session is over. A role can release an attachment with the end reason.
-    fn ended(&mut self, _reason: Reason) {}
+    fn ended(&mut self, _reason: Reason, _lost_at: Option<Instant>) {}
 }
 
 /// What a role works with on each call: the peer connection, and the session's state.
@@ -182,6 +190,10 @@ impl Cx<'_> {
         self.peer.control
     }
 
+    pub fn lost_at(&self) -> Option<Instant> {
+        self.peer.lost_at
+    }
+
     /// When the session began: media timestamps count from it.
     pub fn started(&self) -> Instant {
         self.peer.started
@@ -204,6 +216,19 @@ pub fn send(rtc: &mut Rtc, channel: Option<ChannelId>, text: &str) {
 /// Sends one message, serialized.
 pub fn send_message(rtc: &mut Rtc, channel: Option<ChannelId>, m: &impl Serialize) {
     send(rtc, channel, &serde_json::to_string(m).expect("channel message serializes"));
+}
+
+/// An offer can enable audio only at the start of a new connection.
+fn withdraw_sound(greeting: &mut [Control], rtc: &mut Rtc, control: Option<ChannelId>) {
+    for hello in greeting {
+        if let Control::Hello { caps, .. } = hello {
+            let before = caps.len();
+            caps.retain(|cap| cap != wire::caps::AUDIO);
+            if caps.len() != before {
+                send_message(rtc, control, hello);
+            }
+        }
+    }
 }
 
 /// Starts a session on its own thread and returns the handle that feeds it. `role` makes what
@@ -257,6 +282,7 @@ struct Peer {
     control: Option<ChannelId>,
     release: Box<dyn Fn() + Send>,
     started: Instant,
+    lost_at: Option<Instant>,
 }
 
 impl Peer {
@@ -267,7 +293,12 @@ impl Peer {
     /// Feeds the state machine and carries out what it decides. True once the session is over.
     fn signal(&mut self, rtc: &mut Rtc, s: Signal) -> bool {
         let before = format!("{:?}", self.machine.state());
-        for a in self.machine.handle(s, Instant::now()) {
+        let now = Instant::now();
+        let was_lost = self.lost_at;
+        if matches!(s, Signal::IceDisconnected | Signal::TransportClosed | Signal::ChannelClosed) {
+            self.lost_at.get_or_insert(now);
+        }
+        for a in self.machine.handle(s, now) {
             match a {
                 Action::ReleaseInput => (self.release)(),
                 Action::SendEnd(End { reason, by, same }) => send_message(rtc, self.control, &Control::End { reason, by, same: same.then_some(true) }),
@@ -281,6 +312,12 @@ impl Peer {
         let after = format!("{:?}", self.machine.state());
         if after != before {
             self.log(format_args!("session {before} -> {after} ({})", self.session));
+        }
+        if self.machine.active() {
+            self.lost_at = None;
+        }
+        if self.established && !self.machine.ended() && self.lost_at != was_lost {
+            let _ = self.updates.send(SessionUpdate::PathChanged(self.session.clone(), self.lost_at));
         }
         if self.machine.active() && !self.established {
             self.established = true;
@@ -444,20 +481,13 @@ impl<R: Role> Session<R> {
             SessionEvent::Sound(on) => {
                 self.role.sound(cx!(self, rtc), on);
                 if !on {
-                    // An offer can enable audio only at the start of a new connection.
-                    for hello in &mut self.greeting {
-                        if let Control::Hello { caps, .. } = hello {
-                            let before = caps.len();
-                            caps.retain(|cap| cap != wire::caps::AUDIO);
-                            if caps.len() != before {
-                                send_message(rtc, self.peer.control, hello);
-                            }
-                        }
-                    }
+                    withdraw_sound(&mut self.greeting, rtc, self.peer.control);
                 }
             }
             SessionEvent::Mcp(text) => self.role.mcp_reply(cx!(self, rtc), text),
             SessionEvent::Browse(text) => self.role.file_reply(text),
+            #[cfg(desktop_host)]
+            SessionEvent::TerminalUrlResult { seq, ok } => self.role.terminal_url_result(cx!(self, rtc), seq, ok),
             SessionEvent::TransferReady | SessionEvent::TerminalReady => {}
             SessionEvent::Pipe(e) => self.role.pipe(cx!(self, rtc), e),
             SessionEvent::RemoteCandidate(s) => {
@@ -499,7 +529,7 @@ fn run<R: Role>(p: Params, role: R, rx: Receiver<SessionEvent>, tx: Sender<Sessi
         peer::state::State::Ended(reason) => *reason,
         _ => Reason::Failed,
     };
-    s.role.ended(reason);
+    s.role.ended(reason, s.peer.lost_at);
     net.close(&mut rtc);
     served
 }
@@ -530,7 +560,7 @@ fn start<R: Role>(p: Params, role: R, tx: &Sender<SessionEvent>) -> Result<(Sess
     };
 
     let release = role.releaser();
-    let peer = Peer { session: session.clone(), out: out.clone(), updates, established: false, machine: Machine::new(Instant::now()), control: None, release, started: Instant::now() };
+    let peer = Peer { session: session.clone(), out: out.clone(), updates, established: false, machine: Machine::new(Instant::now()), control: None, release, started: Instant::now(), lost_at: None };
     let mut s = Session { id: session, offer: sdp, answered: Answered { epoch: 0, text: String::new() }, out, sign, greeting, peer, role };
     let offer = SdpOffer::from_sdp_string(&s.offer).context("parse offer")?;
     let answer = rtc.sdp_api().accept_offer(offer).context("accept offer")?.to_sdp_string();

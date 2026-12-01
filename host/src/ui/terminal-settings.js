@@ -1,0 +1,37 @@
+export const actions = ['right', 'down', 'close_pane', 'copy', 'paste', 'search'];
+const modifiers = ['Ctrl', 'Alt', 'Shift', 'Meta'];
+
+export function chord(event) {
+  if (event.isComposing || !event.code || /^(Control|Alt|Shift|Meta)(Left|Right)$/.test(event.code)) return '';
+  const flags = [event.ctrlKey, event.altKey, event.shiftKey, event.metaKey];
+  if (!flags.some(Boolean)) return '';
+  return [...modifiers.filter((_, i) => flags[i]), event.code].join('+');
+}
+
+export function chordLabel(binding, mac) {
+  const pieces = binding.split('+').map((part) => part.replace(/^(Key|Digit)(?=[A-Z0-9]$)/, ''));
+  return mac ? pieces.map((part) => ({ Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘' })[part] ?? part).join('') : pieces.join('+');
+}
+
+export function defaults(mac, fonts) {
+  const edit = mac ? 'Meta' : 'Ctrl+Shift';
+  return {
+    family: fonts[0] ?? '',
+    size: 13,
+    bindings: Object.fromEntries(actions.map((action, i) => [action,
+      i < 3 ? 'Alt+Shift+Key' + 'DEW'[i] : edit + '+Key' + 'CVF'[i - 3]])),
+  };
+}
+
+export const textSize = (value) => Math.min(32, Math.max(8, Math.round(value)));
+
+export function preferences(saved, mac, fonts) {
+  const base = defaults(mac, fonts);
+  const candidate = actions.map((action) => saved?.bindings?.[action]);
+  return {
+    family: fonts.includes(saved?.family) ? saved.family : base.family,
+    size: Number.isFinite(saved?.size) ? textSize(saved.size) : base.size,
+    bindings: candidate.every((value) => typeof value === 'string' && value.length > 0)
+      && new Set(candidate).size === actions.length ? saved.bindings : base.bindings,
+  };
+}

@@ -66,6 +66,8 @@ wire_enum! {
             "session" session: String,
             "epoch" epoch: u32,
             "sdp" sdp: String,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "mode" mode: Option<String>,
             "ice" ice: Vec<IceServer>,
             "view" view: View,
             #[serde(skip_serializing_if = "Option::is_none")]

@@ -8,44 +8,81 @@
 <style>
 html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; background: var(--surface); }
-.tabs { display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); overflow-x: auto; }
-.tab {
-  flex: none; height: var(--h-compact); padding: 0 var(--s3); display: inline-flex; align-items: center; gap: var(--s2);
-  border: 0; border-radius: var(--r-control); background: transparent; color: var(--ink); font-size: var(--fs-small);
-  font-weight: var(--w-text); white-space: nowrap; cursor: pointer;
-}
+[hidden] { display: none !important; }
+.hbar { display: flex; align-items: center; gap: var(--s1); height: 44px; flex: none; padding-left: var(--s3); border-bottom: 1px solid var(--line); }
+.mac .hbar { padding-right: var(--s3); }
+.brand { font-weight: var(--w-text); white-space: nowrap; display: flex; gap: var(--s2); align-items: center; }
+.brand svg { width: 18px; height: 18px; }
+.tabs { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; gap: var(--s1); overflow-x: auto; scrollbar-width: none; }
+.tabs.overflow { mask-image: linear-gradient(to right, var(--ink) 96%, transparent); }
+.tab { display: flex; flex: 0 1 auto; align-items: center; gap: var(--s2); min-width: 104px; height: var(--h-compact); padding: 0 var(--s3); border: 0; border-radius: var(--r-control); background: transparent; color: var(--ink); font-size: var(--fs-small); white-space: nowrap; cursor: pointer; }
 .tab:hover { background: var(--hover); }
-.tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 400; }
-.tab .who { color: var(--warn); }
-.tab .x {
-  width: var(--h-inline-icon); height: var(--h-inline-icon); display: inline-flex; align-items: center; justify-content: center;
-  padding: 0; border: 0; border-radius: var(--r-inline-icon); background: transparent; color: var(--quiet);
-}
-.tab.add { width: var(--h-compact); padding: 0; justify-content: center; color: var(--quiet); }
-.term {
-  display: flex; flex-direction: column; flex: 1; min-height: 0; margin: var(--s2); padding: var(--s2) var(--s3);
-  border-radius: var(--r-box); background: var(--screen);
-}
-#emulator { flex: 1; min-height: 0; font-size: var(--fs-body); }
-#status { color: var(--dark-ink); }
-dialog { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-box); }
+.tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+.tab-title, .pane-label span, #tab-menu small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.busy { color: var(--warn); }
+.x { display: grid; place-items: center; width: 18px; height: 18px; border: 0; background: transparent; color: var(--quiet); cursor: pointer; }
+.x:hover { background: var(--hover); }
+#drag { align-self: stretch; flex: 1; min-width: 12px; }
+.caption { display: flex; align-self: stretch; }
+.caption button { width: 44px; border: 0; color: var(--ink); background: transparent; }
+.caption button:hover, .caption .hover { background: var(--hover); }
+.caption button:last-child:hover { background: var(--danger); color: var(--on-accent); }
+#panes { display: flex; flex: 1; min-height: 0; padding: var(--s2); }
+.split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.split.down, .pane { flex-direction: column; }
+.gap { flex: 0 0 5px; cursor: col-resize; touch-action: none; }
+.down > .gap { cursor: row-resize; }
+.pane { position: relative; background: var(--screen); color: var(--dark-ink); border: 1px solid transparent; border-radius: var(--r-control); overflow: hidden; }
+.pane.focused { border-color: var(--accent); }
+.pane-label { display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3); font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key); }
+.pane-label b { flex: none; }
+.emulator { flex: 1; min-height: 0; padding: var(--s1) var(--s2); }
+.pane-taken { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); }
+.pane-taken > div { padding: var(--s4); text-align: center; background: var(--dark); border-radius: var(--r-box); }
+.pane-taken p { margin: 0 0 var(--s3); }
+#status { padding: var(--s3); }
+#detail { white-space: pre-line; }
+#tab-menu { position: absolute; inset: 44px var(--s3) auto auto; z-index: 2; max-width: min(22rem, 90vw); max-height: calc(100vh - 54px); overflow: auto; background: var(--surface); box-shadow: var(--shadow-pop); border: 1px solid var(--line); padding: var(--s2); border-radius: var(--r-box); }
+#tab-menu button { display: grid; width: 100%; text-align: start; }
+#tab-menu small { color: var(--quiet); }
+dialog { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-box); max-width: calc(100% - 36px); max-height: calc(100% - 36px); }
 dialog::backdrop { background: var(--scrim); }
+#settings { width: 420px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+#font { width: min(200px, 55%); }
+#sample { background: var(--screen); color: var(--dark-ink); padding: var(--s3); }
+#shortcut-warning { color: var(--warn); }
+#search { position: absolute; z-index: 1; inset: 50px var(--s3) auto auto; display: flex; gap: var(--s1); background: var(--surface); padding: var(--s2); border-radius: var(--r-control); }
 </style>
 </head>
 <body>
-<div id="tabs" class="tabs" role="tablist" hidden></div>
-<div class="term">
-  <p id="status" role="status" hidden></p>
-  <div id="emulator"></div>
-</div>
+<header class="hbar">
+  <div id="brand" class="brand"><svg viewBox="96 106 320 300" aria-hidden="true"><path d="M140 106H266V406H140A44 44 0 0 1 96 362V150A44 44 0 0 1 140 106Z" fill="#2563eb"/><path d="M266 106A150 150 0 0 1 266 406Z" fill="#8db8ff"/><path d="M266 106A150 150 0 0 0 266 406Z" fill="#173bb0"/></svg>Deskway Shell</div>
+  <div id="tabs" class="tabs" role="tablist"></div>
+  <button id="add" class="btn icon compact" type="button">+</button>
+  <button id="tab-list" class="btn icon compact" type="button" aria-expanded="false" hidden>⌄</button>
+  <div id="drag" aria-hidden="true"></div>
+  <button id="gear" class="btn icon compact" type="button">⚙</button>
+  <div id="caption" class="caption">
+    <button type="button" id="minimize">−</button><button type="button" id="maximize">□</button><button type="button" id="window-close">×</button>
+  </div>
+</header>
+<div id="tab-menu" hidden></div>
+<p id="status" role="status" hidden></p>
+<main id="panes"></main>
+<form id="search" hidden><input id="query" class="input" type="search"><button id="previous" class="btn compact" type="button">↑</button><button id="next" class="btn compact" type="submit">↓</button><button id="search-close" class="btn compact" type="button">×</button></form>
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title" data-i18n="terminal.settings"></h2>
+  <div class="set-row"><label for="font" data-i18n="terminal.font"></label><select id="font" class="input"></select></div>
+  <div class="set-row"><span data-i18n="terminal.text_size"></span><span><button id="smaller" class="btn compact" type="button">−</button> <output id="size"></output> <button id="larger" class="btn compact" type="button">+</button></span></div>
+  <pre id="sample">$ git status  0Oo1lI</pre>
+  <h3 data-i18n="terminal.shortcuts"></h3>
+  <div id="shortcuts"></div><p id="shortcut-warning" role="status" hidden></p>
+  <form method="dialog" class="dialog-actions"><button id="restore" type="button" class="btn text" data-i18n="terminal.restore"></button><button class="btn primary" data-i18n="terminal.done"></button></form>
+</dialog>
 <template id="close-icon">
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
     <path d="M2 2l6 6 M8 2L2 8"/>
-  </svg>
-</template>
-<template id="add-icon">
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-    <path d="M6 2v8 M2 6h8"/>
   </svg>
 </template>
 <dialog id="confirm" aria-labelledby="question">

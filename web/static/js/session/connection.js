@@ -42,16 +42,17 @@ const DROPS_TOKEN = new Set(['taken', 'ended', 'unpaired', 'auth', 'keyChanged',
 const OWN_REASONS = { keyChanged: 'auth', forged: 'auth' };
 
 export class Connection {
-  constructor({ id, device, force = false, dataOnly = false, deps }) {
+  constructor({ id, device, force = false, mode = 'desktop', deps }) {
     this.id = id;
     this.device = device.id;
+    this.offersAudio = mode !== 'data' && device.caps?.includes(CAPS.AUDIO);
     this.canScope = device.caps?.includes(CAPS.MULTI_RELAY) && deps.socket.hasCap?.(CAPS.MULTI_RELAY);
-    if (device.caps?.includes(CAPS.START_DISPLAY) && !dataOnly) {
+    if (device.caps?.includes(CAPS.START_DISPLAY) && mode !== 'data') {
       const wanted = deps.chosenDisplay(device.id);
       if (wanted && device.displays?.some((d) => d.id === wanted)) this.display = wanted;
     }
     this.force = !!force;
-    this.dataOnly = dataOnly;
+    this.mode = mode;
     this.deps = deps;
     this.state = 'connecting';
     this.handlers = {};
@@ -128,8 +129,16 @@ export class Connection {
     if (this.ended) return;
     const pc = new this.deps.Peer({ iceServers: ice });
     this.pc = pc;
-    const input = pc.createDataChannel(this.dataOnly ? 'control' : 'input');
-    this.channels = this.dataOnly
+    const input = pc.createDataChannel(this.mode === 'data' ? 'control' : 'input');
+    if (this.mode !== 'data') {
+      const transceiver = pc.addTransceiver?.('video', { direction: 'recvonly' });
+      if (transceiver) {
+        if ('playoutDelayHint' in transceiver.receiver) transceiver.receiver.playoutDelayHint = 0;
+        if ('jitterBufferTarget' in transceiver.receiver) transceiver.receiver.jitterBufferTarget = 0;
+      }
+      if (this.offersAudio) this.audioTransceiver = pc.addTransceiver('audio', { direction: 'recvonly' });
+    }
+    this.channels = this.mode === 'data'
       ? { input, terminal: pc.createDataChannel('terminal') }
       : { input, move: pc.createDataChannel('move', { ordered: false, maxRetransmits: 0 }), file: pc.createDataChannel('file') };
     this.emit('channels', this.channels);
@@ -172,7 +181,7 @@ export class Connection {
     if (this.ended) return;
     let auth;
     try {
-      auth = await this.deps.sign({ hostId: this.device, session: this.id, nonce, sdp: this.offerSdp, force: this.force, resume: resumes.get(this.device) });
+      auth = await this.deps.sign({ hostId: this.device, session: this.id, nonce, sdp: this.offerSdp, force: this.force, resume: resumes.get(this.device), ...(this.mode === 'unified' && { mode: this.mode }) });
     } catch (e) {
       this.end(e && e.message === 'nokey' ? 'nokey' : 'failed');
       return;
@@ -180,6 +189,7 @@ export class Connection {
     if (this.ended) return;
     this.authKind = auth ? auth.k : null;
     const offer = { type: Signal.OFFER, session: this.id, device: this.device, epoch: 0, sdp: this.offerSdp, view: this.view, force: this.force, auth };
+    if (this.mode === 'unified') offer.mode = this.mode;
     if (this.display) offer.display = this.display;
     this.describe(offer);
   }
