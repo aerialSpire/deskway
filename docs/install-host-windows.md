@@ -60,10 +60,11 @@ To serve your own network, choose **Run a local service here** on the sign-in sc
 already signed in, open **Advanced** and choose **Run a local service here…**.
 Confirm with **Run local service**, then choose **Complete setup**.
 Windows asks for administrator approval to start the local service. Only the Windows account
-whose panel requested the start and members of Administrators can open the **Complete setup** or
-**View** links. Windows asks for permission to add this hub's root to machine-wide browser
-trust. Signing out or uninstalling removes a root the Host added. The Host joins automatically
-after you set the admin password in your browser. The installer allows inbound connections
+whose panel requested the start and members of Administrators can open **Complete setup**.
+Windows asks for permission to add this hub's root to machine-wide browser trust.
+Signing out or uninstalling removes a root the Host added. After setting the administrator password
+in your browser, choose **Enter hub password** to enroll this computer. Use **Open** to reach the
+hub's sign-in page. The installer allows inbound connections
 to the bundled server on Private networks. While the local service runs, **Start with Windows**
 and **Keep this computer awake** stay on.
 

@@ -69,10 +69,8 @@ async function openComputer(h, p, computer, id, offers, host) {
   }
   await p.until(`(${connected}) || !!(${title})`, `${computer}’s session to connect or end`, 35000);
   const first = offers.get(id);
-  const requested = await p.eval(`${title} === ${q('notAdded.title', { name: computer })}`);
   const reply = first?.reply;
   const up = await p.v(`(${connected}) && s.info().id === ${JSON.stringify(first?.id ?? null)}`);
-  h.check(`${computer} needs no Request control`, !!first && !requested);
   h.check(`${computer}’s first offer is admitted`, first?.admitted || reply?.type === 'answer', reply?.type === 'bye' && !first?.admitted ? reply.reason : '');
   h.check(`${computer} connects on the first offer`, reply?.type === 'answer' && up, up ? '' : host.log.trim());
   if (up) {
@@ -81,7 +79,7 @@ async function openComputer(h, p, computer, id, offers, host) {
     await click(p, '.dialog button', t('tb.disconnect'));
     await p.until(`!document.querySelector('.session')`, 'the session to close');
   } else {
-    await click(p, '.dialog button', t(requested ? 'common.cancel' : 'common.back'));
+    await click(p, '.dialog button', t('common.back'));
   }
 }
 

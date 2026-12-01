@@ -403,6 +403,9 @@ func (s *Store) BrowserName(user, login string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if b := s.Browsers[login]; b != nil && b.Owner == user && b.Approved {
+		if b.Role == proto.RoleAI && b.Key != nil && b.Key.Name != "" {
+			return b.Key.Name
+		}
 		return b.Label
 	}
 	return ""

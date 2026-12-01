@@ -359,6 +359,29 @@ func TestSessionsAfterAServerRestartTheBrowserTheStatusNamesClaimsItsSession(t *
 	}
 }
 
+func TestSessionAttachAfterRestartUsesTheActiveAIGrant(t *testing.T) {
+	st := newSessionsTest(t)
+	client := fakeConn("u1", "ai-login")
+	client.ai = true
+	client.aiApproval = &proto.AIApproval{ID: "active-grant"}
+	other := fakeConn("u1", "active-grant")
+	other.ai = true
+	other.aiApproval = &proto.AIApproval{ID: "different-grant"}
+	st.ss.Status(st.hosts["pc1"], &proto.Holder{Session: "A1", Cred: "active-grant", Name: "AI", User: "u1", Established: true})
+
+	st.ss.Attach(other, "A1", "pc1")
+	if m := one(t, other); m.Reason != "gone" {
+		t.Fatalf("a different grant cannot claim the session: %+v", m)
+	}
+	st.ss.Attach(client, "A1", "pc1")
+	if m := one(t, client); m.Type != proto.TypeAttached {
+		t.Fatalf("the active grant can claim the session: %+v", m)
+	}
+	if record := st.ss.records["A1"]; record.browser != client.browser {
+		t.Fatalf("the record belongs to the authenticated login: %+v", record)
+	}
+}
+
 func TestSessionsAStatusNoLongerNamingALiveSessionEndsIt(t *testing.T) {
 	st := newSessionsTest(t)
 	page, connecting := fakeConn("u1", "b1"), fakeConn("u1", "b2")

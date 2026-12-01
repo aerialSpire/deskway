@@ -344,7 +344,13 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 	if m.Session == "" || len(m.Session) > 64 || len(m.Auth) > proto.MaxAuth {
 		return
 	}
-	m.User, m.From = c.user, s.store.Display(c.user)
+	m.User = c.user
+	if m.Type == proto.TypeOffer {
+		m.From = s.store.BrowserName(c.user, c.browser)
+		if m.From == "" {
+			m.From = s.store.Display(c.user)
+		}
+	}
 	switch m.Type {
 	case proto.TypeChallenge:
 		if !s.store.CanAccess(c.user, m.Device) {

@@ -78,13 +78,21 @@ func newSessions(now func() time.Time, hostOf func(string) *conn, ice func(strin
 	return &Sessions{now: now, hostOf: hostOf, ice: ice, sessionICE: sessionICE, describe: describe, records: map[string]*record{}, reported: map[string]bool{}, down: map[string]bool{}, stop: make(chan struct{})}
 }
 
+// holderCredential is the identity the host reports. An AI session holds a grant.
+func (c *conn) holderCredential() string {
+	if c.ai && c.aiApproval != nil {
+		return c.aiApproval.ID
+	}
+	return c.browser
+}
+
 // belongsLocked checks login ownership, including records recovered from the host after a restart.
 func (ss *Sessions) belongsLocked(r *record, c *conn) bool {
 	if r.user != c.user {
 		return false
 	}
 	if r.browser == "" {
-		if r.cred == "" || r.cred != c.browser {
+		if r.cred == "" || r.cred != c.holderCredential() {
 			return false
 		}
 		r.browser = c.browser
