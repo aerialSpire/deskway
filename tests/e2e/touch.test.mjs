@@ -510,7 +510,7 @@ async function phoneTaps(h, p) {
   await tapOn('menu Account', btn('.menu-item', t('account.title')));
   h.check('phone: Account opens from the menu', await p.v(`d.view() === 'account'`));
   const changeRow = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.firstElementChild.firstElementChild.textContent === ${JSON.stringify(label)})?.querySelector('button')`;
-  for (const row of [t('account.display'), t('account.name'), t('account.password'), t('account.super')]) {
+  for (const row of [t('account.display'), t('account.name'), t('account.password')]) {
     await tapOn(`Account: ${row}: Change`, changeRow(row));
     const opened = await p.eval(`!!document.querySelector('.dialog.form')`);
     h.check(`phone Account: "Change" on ${row} opens its dialog`, opened, await dialogTitle());

@@ -49,7 +49,7 @@ img, svg { -webkit-user-drag: none; }
 /* Its buttons' words end where the page's content ends, as the title's ⋯ does (.heading-end). */
 .topbar-end { min-width: 0; display: flex; align-items: center; gap: var(--s2); margin-right: calc(-1 * var(--s3)); }
 .topbar-end > .dropdown:has(> .name-btn) { min-width: 0; }
-.heading { margin-top: var(--s5); }
+.heading { margin-top: var(--heading-top, var(--s5)); }
 .heading-row { display: flex; align-items: baseline; gap: var(--s4); }
 .heading h1 { min-width: 0; display: flex; align-items: baseline; font-size: var(--fs-display); line-height: var(--lh-title); letter-spacing: -.01em; }
 /* One line (docs/design.md, Words): a name too long ends in …; the way back before it stays whole. */
@@ -71,8 +71,9 @@ img, svg { -webkit-user-drag: none; }
 
 /* Pages that are one form (sign in, waiting for approval, choosing passwords, the server
    unreachable): under the same top bar, the title and the form are one column in the middle,
-   left-aligned inside it. */
+   left-aligned inside it, starting a little above the middle of a tall window. */
 @media (min-width: 721px) {
+  .page.single { --heading-top: max(var(--s8), 12vh); }
   .page.single > :not(.topbar, .page-head), .page.single .page-head > .heading {
     width: min(100%, 360px); margin-left: auto; margin-right: auto;
   }
@@ -690,6 +691,8 @@ img, svg { -webkit-user-drag: none; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   .page { --page-gutter: var(--s5); padding-block: var(--s1) var(--s5); }
+  .heading { margin-top: var(--s2); }
+  .heading h1 { font-size: var(--fs-title); }
   .grid { margin-top: var(--s2); grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
   .preview { margin-top: var(--s2); max-width: 420px; }
 }
