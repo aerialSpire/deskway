@@ -35,6 +35,15 @@ export function typeKey(s, code, extra = [], event) {
   buzz(5);
 }
 
+// Card actions use the computer's paste shortcut, independent of on-screen latches.
+export function pasteKey(s) {
+  const { sink } = s.keyboard;
+  const mod = s.device.os === 'macos' ? 'MetaLeft' : 'ControlLeft';
+  for (const [c, d] of [[mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]) {
+    sink.send({ t: Control.KEY, c, d });
+  }
+}
+
 // Text, typed there as text. Line breaks become Enter. A single character with modifiers on is
 // a combination (Ctrl+C): the computer finds its key with its own layout.
 export function typeText(s, text) {

@@ -106,17 +106,34 @@ export const area = {
       h.check('real host: 60 KB of text pastes there, sent on the file channel', pastedBig === big, `${pastedBig.length} characters`);
 
       // Cancelled: the paste there gets nothing, at once.
-      await a.v(`(window.__clip.items = [['text/plain', 'deskway e2e never']], window.__clip.hangFrom = window.__clip.reads + 2, s.checkClipboard())`);
-      await a.until(`s.heard().filter((m) => m.t === 'cb' && m.owner === 'browser').length === 3`, 'third copy acknowledged', 5000);
-      const started = Date.now();
-      const pending = pasteThere();
-      await a.until(`!!s.el.clipNote && s.el.clipNote.textContent.includes(${q('clip.pasting')})`, 'paste note on a slow read', 8000);
-      await a.v(`s.el.clipNote.querySelector('.x-btn').click()`);
-      const cancelledPaste = await pending;
-      h.check('real host: ✕ answers the paste there with nothing, without waiting for the deadline', cancelledPaste === '' && Date.now() - started < 15000, JSON.stringify([cancelledPaste, Date.now() - started]));
+      await a.v(`(() => {
+        const slice = File.prototype.slice;
+        File.prototype.slice = function (...args) {
+          const part = slice.apply(this, args);
+          if (this.name === 'clipboard.txt' && this.size === 60001) {
+            part.arrayBuffer = () => new Promise((resolve) => {
+              window.releaseClipRead = () => resolve(Blob.prototype.arrayBuffer.call(part));
+            });
+          }
+          return part;
+        };
+        window.restoreClipSlice = () => { File.prototype.slice = slice; };
+      })()`);
+      try {
+        await a.v(`(window.__clip.items = [['text/plain', 'z'.repeat(60001)]], s.checkClipboard())`);
+        await a.until(`s.heard().filter((m) => m.t === 'cb' && m.owner === 'browser').length === 3`, 'third copy acknowledged', 5000);
+        const started = Date.now();
+        const pending = pasteThere();
+        await a.until(`window.releaseClipRead && s.el.clipNote?.textContent.includes(${q('clip.pasting')})`, 'paste note while the file upload is held', 8000);
+        await a.v(`s.el.clipNote.querySelector('.x-btn').click()`);
+        const cancelledPaste = await pending;
+        h.check('real host: ✕ answers the paste there with nothing, without waiting for the deadline', cancelledPaste === '' && Date.now() - started < 15000, JSON.stringify([cancelledPaste, Date.now() - started]));
+      } finally {
+        await a.v(`(window.restoreClipSlice(), window.releaseClipRead?.(), delete window.restoreClipSlice, delete window.releaseClipRead)`);
+      }
 
       // The switch in the computer's panel: off, the session hears it and the placeholders go.
-      await a.v(`(window.__clip.hangFrom = Infinity, window.__clip.items = [['text/plain', 'deskway e2e last']], s.checkClipboard())`);
+      await a.v(`(window.__clip.items = [['text/plain', 'deskway e2e last']], s.checkClipboard())`);
       await a.until(`s.heard().filter((m) => m.t === 'cb' && m.owner === 'browser').length === 4`, 'last copy acknowledged', 5000);
       panel.send({ ClipShare: false });
       await a.until(`!s.info().share`, 'sharing off from the panel', 5000);

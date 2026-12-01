@@ -557,12 +557,15 @@ host assigns `gen`, and the latest announcement wins.
 
 From the user's point of view, the clipboard behaves as follows:
 
-- Copying on one side triggers nothing on the other side: no copy and no transfer.
-- Pasting on the other side puts the content directly at the cursor, with no intermediate
-  "copied to the clipboard" step.
+- A copy in the browser announces formats. Once the computer confirms that its clipboard is
+  ready, a card offers **Paste** with a picture thumbnail or a masked text preview. Closing
+  the card leaves the copy on the remote clipboard.
+- **Paste** sends the computer's paste shortcut. The card needs input access and clipboard
+  sharing. Browsers that require a gesture show a generic card when a session connects with
+  sharing on and when the page returns from hidden to visible. **Paste** asks the browser for
+  clipboard access and waits for the computer to acknowledge the copy before sending the shortcut.
 - A paste that takes time shows a small progress indicator in the floating notes, with ✕ to
   cancel it (in which case nothing is pasted).
-- Pictures and files behave the same way, in both directions, on every device.
 - Pasting into a target that does not accept the format is handled the native way: several
   formats are offered and the target picks one (files are also offered as their full paths as
   text, and pictures as image data). A target that accepts none of them gets nothing, just as
@@ -577,21 +580,22 @@ size, and their full paths as text).
   `{t:"cb", gen, formats}`. Small text (<= 48 KB) travels with the announcement.
 - Local copy: the browser detects the copy (with `clipboardchange` where supported; otherwise on
   focus and visibility changes, and with a check once a second while the page is in front) and
-  announces only the list of formats. The host takes ownership of the remote clipboard using
-  delayed rendering, that is, by putting placeholders on the OS clipboard.
+  announces only the list of formats. The browser keeps a snapshot of the announced copy in
+  page memory. The host takes ownership of the remote clipboard using delayed rendering, that
+  is, by putting placeholders on the OS clipboard.
 - Paste on the remote computer (by any means: keys, menu or button): the OS asks for the data,
-  and the host sends `{t:"cbreq", gen, format}`. The browser reads its clipboard and answers
-  `{t:"cbdata", gen, ...}` (sending large data on the file channel), or `{t:"cberr"}`. Progress is
-  shown for slow answers, and cancelling answers the OS with no data.
-- Paste on this device (when the remote computer is the owner): text is written to this device's
-  clipboard immediately if the page is in front, or otherwise when the page comes to the front
-  again, provided it is still the latest. Images and files remain a description until the person
-  asks for them (**Get it here**), because the browser cannot yet provide data lazily to its OS,
-  and nothing is transferred speculatively.
-- Paste keys are ordinary keys, and nothing in the browser inspects them.
-- Browsers cannot read files copied on this device. Such files reach the remote computer by being
-  dropped on the screen or sent with **Send files or images**, both of which also put them on the
-  remote clipboard.
+  and the host sends `{t:"cbreq", gen, format}`. The browser answers from the snapshot for that
+  generation with `{t:"cbdata", gen, ...}` (sending large data on the file channel), or with
+  `{t:"cberr"}`. Progress is shown for slow answers, and cancelling answers the OS with no data.
+- Paste on this device (when the remote computer is the owner): inline text is written to this
+  device's clipboard when the page is in front, provided it is still the latest. On browsers
+  that require a tap to write to the clipboard, text waits in the panel like pictures and is
+  written in the **Get it here** tap. Long text, images and files are fetched when the person
+  presses **Get it here**.
+- Browsers cannot read files copied on this device. Files dropped on the screen or sent with
+  **Send files or images** go to the remote Downloads folder and clipboard. A single decodable
+  picture sent through the picker goes only to the remote clipboard as PNG. The finished card
+  offers **Paste** when the computer accepts input.
 - Sharing on or off is a setting of the computer, shown and changeable both in its panel and in
   the session.
 

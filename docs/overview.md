@@ -36,7 +36,7 @@ being verified, so it can try them as soon as that answer is applied.
 - On Windows, the computer can be controlled at the lock screen, at the sign-in screen and in UAC
   prompts.
 - A Mac can be controlled without a monitor attached, as long as macOS provides a display.
-- The shared clipboard passes text and HTML between computers. Pictures and files copied on the remote computer wait in **Clipboard** until you fetch them. Files sent from your device go to the remote user’s `Downloads/Deskway` folder and the remote clipboard.
+- The shared clipboard passes text and HTML between computers. Pictures and files copied on the remote computer wait in **Clipboard** until you fetch them. A single picture sent with **Send files or images** goes only to the remote clipboard. Other files go to the remote user’s `Downloads/Deskway` folder and the remote clipboard.
 
   ![The Clipboard panel with a file to retrieve and a button to send files](images/clipboard-en.png)
 
