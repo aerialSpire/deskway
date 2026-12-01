@@ -9,8 +9,8 @@
 use std::time::Duration;
 
 /// The TWCC estimate is shared with control, retransmissions and protocol overhead.
-pub(super) fn video_budget(estimate: u32, ceiling: u32) -> u32 {
-    (u64::from(estimate) * 4 / 5).clamp(1, u64::from(ceiling.max(1))) as u32
+pub(super) fn video_budget(estimate: u32, ceiling: u32, audio: u32) -> u32 {
+    (u64::from(estimate) * 4 / 5).saturating_sub(u64::from(audio)).clamp(1, u64::from(ceiling.max(1))) as u32
 }
 
 #[derive(Default)]
@@ -42,7 +42,7 @@ mod tests {
     #[test]
     fn the_queue_budget_scales_with_bandwidth_and_resumes_at_half() {
         let mut pace = Pace::default();
-        let rate = video_budget(200_000, 6_000_000);
+        let rate = video_budget(200_000, 6_000_000, 0);
         assert_eq!(rate, 160_000);
         assert_eq!(pace.update(2000, rate, Duration::ZERO), None);
         assert_eq!(pace.update(2001, rate, Duration::ZERO), Some(true));
@@ -50,6 +50,8 @@ mod tests {
         assert_eq!(pace.update(1000, rate, Duration::ZERO), Some(false));
         assert_eq!(pace.update(1, rate, Duration::from_millis(101)), Some(true));
         assert_eq!(pace.update(0, rate, Duration::from_secs(1)), Some(false));
-        assert_eq!(video_budget(500_000, 200_000), 200_000);
+        assert_eq!(video_budget(500_000, 200_000, 0), 200_000);
+        assert_eq!(video_budget(200_000, 6_000_000, crate::audio::BITRATE), 96_000);
+        assert_eq!(video_budget(50_000, 6_000_000, crate::audio::BITRATE), 1);
     }
 }

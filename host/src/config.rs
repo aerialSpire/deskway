@@ -19,6 +19,9 @@ pub struct Config {
     /// Locks the computer when a remote session ends.
     #[serde(default)]
     pub auto_lock: bool,
+    /// Sends the computer sound to its controller.
+    #[serde(default = "sound_default")]
+    pub sound: bool,
     /// Shares this computer's clipboard with whoever controls it. Off unless turned on from a
     /// session's toolbar. Sending files or clipboard contents explicitly works either way.
     #[serde(default)]
@@ -43,6 +46,10 @@ pub struct Config {
 
 /// Configs saved before the switch was introduced keep their remote access.
 fn remote_access_default() -> bool {
+    true
+}
+
+fn sound_default() -> bool {
     true
 }
 

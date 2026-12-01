@@ -1,4 +1,4 @@
-//! The desk role: a person's browser controlling the computer. It sends the picture and hears
+//! The desk role: a person's browser controlling the computer. It sends picture and sound, and hears
 //! the browser's three channels: "input" (reliable, ordered: `Control`; the session's control
 //! channel), "move" (neither: `Move`) and "file" (`File` and the bytes of transfers). The
 //! clipboard and file transfers go both ways.
@@ -21,6 +21,7 @@ use crate::video::START_BITRATE;
 use peer::state::Signal;
 use wire::control::Control;
 
+mod audio;
 pub(crate) mod channels;
 mod media;
 mod pace;
@@ -77,6 +78,7 @@ pub struct Desk {
     /// too late to start the picture early.
     mid: Option<Mid>,
     pt: Option<Pt>,
+    sound: audio::Sound,
     /// The viewer's constraints: the offer's, then each `view` from the browser, and the level
     /// its offer names for the payload type in use.
     view: (u32, u32, u32, u32, u32),
@@ -100,9 +102,10 @@ pub struct Desk {
 
 impl Desk {
     pub fn new(p: Params) -> Desk {
-        let Params { session, offer, view, display, platform, view_only, clip_share, share } = p;
+        let Params { session, offer, view, display, platform, view_only, clip_share, sound, share } = p;
         Desk {
             mid: media::video_mid(&offer),
+            sound: audio::Sound::new(&offer, sound),
             offer,
             display,
             share,
@@ -172,6 +175,10 @@ impl Desk {
                     self.on_clipboard(cx, c);
                 }
             }
+            Incoming::Control(Control::Audio { on }) if control => {
+                self.sound.wanted = on;
+                self.update_sound(cx);
+            }
             // The browser's goodbye, with its reason.
             Incoming::Control(Control::End { reason, .. }) if control => return cx.signal(Signal::PeerEnded(reason)),
             Incoming::Control(Control::ChooseDisplay { id }) if !id.is_empty() => self.platform.choose_display(&self.id, id),
@@ -193,10 +200,23 @@ impl Desk {
         false
     }
 
-    fn adjust_bitrate(&mut self, cx: &Cx) {
-        let target = pace::video_budget(self.estimated_bitrate, self.ceiling);
+    fn update_sound(&mut self, cx: &mut Cx) {
+        if let Some(on) = self.sound.update(cx.started().elapsed()) {
+            self.platform.audio(&self.id, on);
+            self.adjust_bitrate(cx, true);
+            self.set_bwe_ceiling(cx);
+        }
+    }
+
+    fn set_bwe_ceiling(&self, cx: &mut Cx) {
+        let total = self.ceiling.saturating_add(self.sound.bitrate());
+        cx.rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(u64::from(total)));
+    }
+
+    fn adjust_bitrate(&mut self, cx: &Cx, force: bool) {
+        let target = pace::video_budget(self.estimated_bitrate, self.ceiling, self.sound.bitrate());
         // Apply reductions promptly; ignore small upward oscillations.
-        if target < self.sent_bitrate || target.saturating_sub(self.sent_bitrate) > self.sent_bitrate / 10 {
+        if force || target < self.sent_bitrate || target.saturating_sub(self.sent_bitrate) > self.sent_bitrate / 10 {
             cx.log(format_args!("bitrate {} kbps", target / 1000));
             self.sent_bitrate = target;
             self.platform.bitrate(&self.id, target);
@@ -293,12 +313,14 @@ impl Role for Desk {
         match e {
             Event::Connected => {
                 self.connected = true;
+                self.sound.negotiate(cx.rtc);
+                self.update_sound(cx);
                 self.platform.keyframe(&self.id);
             }
             Event::KeyframeRequest(_) => self.platform.keyframe(&self.id),
             Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. }) => {
                 self.estimated_bitrate = estimate.as_u64().min(u64::from(u32::MAX)) as u32;
-                self.adjust_bitrate(cx);
+                self.adjust_bitrate(cx, false);
             }
             Event::ChannelBufferedAmountLow(id) if self.file_ch == Some(id) => self.files.flush(cx.rtc, self.file_ch),
             _ => {}
@@ -308,6 +330,12 @@ impl Role for Desk {
     fn platform(&mut self, cx: &mut Cx, e: PlatformEvent) {
         match e {
             PlatformEvent::Frame(Bytes(data)) => self.write_frame(cx, data),
+            PlatformEvent::Audio { data: Bytes(data), pts } => {
+                if self.connected && cx.active() {
+                    let started = cx.started();
+                    self.sound.write(cx.rtc, started, pts, data);
+                }
+            }
             PlatformEvent::Capturing { list, current } => {
                 self.platform.pointer_display(&self.id, current.clone());
                 let msg = serde_json::to_string(&channels::displays_message(&list, &current.id)).expect("displays serialize");
@@ -317,8 +345,8 @@ impl Role for Desk {
             PlatformEvent::EncodedSize { w, h, max_bitrate } => {
                 cx.log(format_args!("encoding {w}x{h}, up to {} kbps", max_bitrate / 1000));
                 self.ceiling = max_bitrate;
-                self.adjust_bitrate(cx);
-                cx.rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(self.ceiling as u64));
+                self.adjust_bitrate(cx, false);
+                self.set_bwe_ceiling(cx);
             }
             PlatformEvent::FileMessage(t) => {
                 if let Some(id) = channels::transfer_ended(&t) {
@@ -376,6 +404,12 @@ impl Role for Desk {
     fn clip_share(&mut self, cx: &mut Cx, on: bool) {
         let outs = self.clip.set_share(on);
         self.clipboard_do(cx, outs);
+    }
+
+    fn sound(&mut self, cx: &mut Cx, on: bool) {
+        // The initial offer opens this gate. Only a new connection can reopen it.
+        self.sound.allowed &= on;
+        self.update_sound(cx);
     }
 
     /// The accepted offer settles the payload type: capture and the encoder start now, at the

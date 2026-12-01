@@ -507,8 +507,7 @@ img, svg { -webkit-user-drag: none; }
   display: inline-block; vertical-align: middle; margin-left: var(--s1); min-width: var(--s4); height: var(--s4); padding: 0 var(--s1);
   border-radius: var(--r-box); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); line-height: var(--lh-tight); text-align: center;
 }
-/* A narrow window: who and how first, with Disconnect; the buttons in the second row, in the small
-   size, sharing it out where they fit and sliding sideways where they do not. */
+/* A narrow window: who and how first, with Disconnect; the buttons wrap beneath them. */
 @media (max-width: 860px) {
   .toolbar { width: calc(100vw - var(--s3)); }
   .tool-main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "name status picture end" "tools tools tools tools"; row-gap: var(--s1); column-gap: var(--s2); }
@@ -518,12 +517,8 @@ img, svg { -webkit-user-drag: none; }
   .tool-main > .tool-picture { grid-area: picture; display: flex; gap: var(--s1); }
   .tool-main > .tool.end { grid-area: end; }
   .tool-main > .tool-sep { display: none; }
-  .tool-group { grid-area: tools; display: flex; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
-  .tool-group::-webkit-scrollbar { display: none; }
+  .tool-group { grid-area: tools; display: flex; flex-wrap: wrap; }
   .tool-group > .tool { flex: 1 0 auto; padding: 0 var(--s2); font-size: var(--fs-mini); }
-  .tool-group.fade-end { mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s8)), transparent); }
-  .tool-group.fade-start { mask-image: linear-gradient(to left, var(--ink) calc(100% - var(--s8)), transparent); }
-  .tool-group.fade-start.fade-end { mask-image: linear-gradient(to right, transparent, var(--ink) var(--s8), var(--ink) calc(100% - var(--s8)), transparent); }
 }
 
 /* Floating panels: under the toolbar, over the screen, never moving it. --toolbar-h is the

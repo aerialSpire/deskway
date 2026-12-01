@@ -56,6 +56,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `input` | view only: no input is sent, input controls are hidden |
   | `files` | no file sending, no drop target |
   | `clipboard` | no shared clipboard; `clipshare` and `cb*` are not sent |
+  | `audio` | no audio transceiver offered, sound control hidden |
   | `cursor` | the pointer stays in the video; no `lc` |
   | `displays` | no display switching |
   | `start-display` | the host starts on the primary display and the browser restores its choice on the control channel if `displays` is supported |
@@ -332,6 +333,13 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   level 3.1 regardless of what they can decode. Each new size starts with a keyframe.
 - `capture{v}` is `no-display` or `ready`. On `ready` the browser requests `capture-keyframe`
   and waits for the next presented frame (`requestVideoFrameCallback`).
+- The signaling `audio` cap invites a receive-only audio transceiver in a desktop offer.
+  The host answers with stereo Opus at 48 kHz, using an SDP stream ID separate from video.
+  On the control channel the `audio` cap offers the sound switch. The browser sends
+  `audio{on}` when the channel is active and whenever its sound setting changes. The host
+  captures only while the browser wants sound, the host allows it and Opus was negotiated.
+  The host can withdraw the cap with a new hello. Re-enabling it takes effect on the next
+  connection.
 - Keys are sent as positions (`k{c, d}`, `KeyboardEvent.code`). The host looks them up in a
   single table of every code (Windows set-1 scan codes and macOS virtual keys, as Chromium maps
   them). A code with no matching key on the host is logged once and skipped.
@@ -569,8 +577,8 @@ design is described in [architecture.md](architecture.md), "AI control".
 ## IPC (Windows)
 
 `platform::Remote` implements `Platform` over the pipe with two enums: `platform::Call` (video,
-input, clipboard, files, power, desktop, service settings) and `PlatformEvent` (displays,
-capture, cursor, thumbnails, input desktop, layout, clipboard, transfer results, indicator
+audio, input, clipboard, files, power, desktop, service settings) and `PlatformEvent` (displays,
+capture, audio, cursor, thumbnails, input desktop, layout, clipboard, transfer results, indicator
 note). They are sent as length-prefixed bincode frames (`service/ipc.rs`). Both ends come from
 the same build, so there is no version exchange; the HMAC handshake comes first. `VideoStart`
 carries the viewer's constraints and the optional initial display id. A new platform

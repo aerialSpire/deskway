@@ -157,6 +157,7 @@ platform! {
     /// The session ended: capture stops, held input is released, a transfer half done is
     /// removed and the computer may sleep again.
     fn video_stop() => VideoStop, keep video_stop;
+    fn audio(on: bool) => Audio, keep audio;
     /// The viewer lost something and needs a keyframe.
     fn keyframe() => Keyframe;
     /// The network's estimate, in bits per second.
@@ -370,6 +371,8 @@ pub enum PlatformEvent {
     ClipboardFailed { gen: u64, id: String, why: ClipboardError },
     /// A line for the person at this computer about a transfer.
     TransferNote(Option<TransferNote>),
+    /// One 20 ms Opus frame, timestamped in 48 kHz samples since capture started.
+    Audio { data: Bytes, pts: u64 },
 }
 
 /// What the person at the computer is looking at. Windows shows the lock screen, the sign-in
@@ -455,9 +458,11 @@ mod tests {
     /// others describe a pipe not built yet.
     #[test]
     fn the_current_agent_pipe_messages_are_these_calls_and_events() {
-        use std::collections::{BTreeMap, BTreeSet};
+        use std::collections::BTreeSet;
         let f = ClipFormat::of(FormatKind::Text);
-        let mine: BTreeMap<String, BTreeSet<String>> = [
+        let mine: BTreeSet<(String, BTreeSet<String>)> = [
+            serde_json::to_value(Call::Audio { session: "s1".into(), on: true }).unwrap(),
+            serde_json::to_value(PlatformEvent::Audio { data: Bytes(vec![1, 2, 3]), pts: 960 }).unwrap(),
             serde_json::to_value(Call::VideoStart { session: "s1".into(), view: Constraints::default(), display: Some("A".into()) }).unwrap(),
             serde_json::to_value(Call::ViewConstraints { session: "s1".into(), w: 1, h: 1, max_w: 1, max_h: 1, fps: 1, level: 1 }).unwrap(),
             serde_json::to_value(Call::ClipboardShare { session: "s1".into(), on: true }).unwrap(),

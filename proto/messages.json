@@ -10,6 +10,7 @@
     { "name": "input", "who": "host", "since": 2, "meaning": "The host applies input. Absent: view-only host; the browser hides input controls and sends no input." },
     { "name": "files", "who": "host", "since": 2, "meaning": "The file channel works: files and images can be sent to the host." },
     { "name": "clipboard", "who": "host", "since": 2, "meaning": "The shared clipboard (cb, cbreq, cbdata, cberr, clipshare) works." },
+    { "name": "audio", "who": "host", "since": 5, "meaning": "This computer sends its sound on an audio track the browser offers, and hears audio." },
     { "name": "cursor", "who": "host", "since": 2, "meaning": "The host stops drawing the pointer into the video on lc and reports cs and cp." },
     { "name": "displays", "who": "host", "since": 2, "meaning": "The host reports its displays and switches on display." },
     { "name": "start-display", "who": "host", "since": 4, "meaning": "The host starts video on the display requested in the offer." },
@@ -934,6 +935,13 @@
           }
         },
         {
+          "type": "audio", "status": "current", "since": 5, "directions": ["browser->host"],
+          "meaning": "Whether the browser wants the computer's sound, sent when the control channel is active and when the setting changes.",
+          "fields": {
+            "on": { "type": "boolean", "optional": false, "meaning": "capture and send sound" }
+          }
+        },
+        {
           "type": "clipshare", "status": "current", "since": 1, "directions": ["browser->host", "host->browser"],
           "meaning": "Clipboard sharing on or off: the computer's setting. The browser asks; the host answers with the setting, also at start.",
           "fields": {
@@ -1189,6 +1197,8 @@
       "discriminator": "t",
       "messages": [
         { "type": "VideoStart", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "The session takes the computer: capture and encoding start for it; a session that held it before loses it.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session that now holds the computer: only its calls are carried out" }, "view": { "type": "Constraints", "optional": false, "meaning": "the viewer's constraints to start at (w, h, max_w, max_h, fps, level as ViewConstraints)" }, "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "the initial display id, or null for the primary display" } } },
+        { "type": "Audio", "enum": "PlatformCall", "status": "current", "since": 5, "directions": ["service->agent"], "meaning": "Capture and encode sound while the session holds the computer.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting" }, "on": { "type": "boolean", "optional": false, "meaning": "capture sound" } } },
+        { "type": "Audio", "enum": "PlatformEvent", "status": "current", "since": 5, "directions": ["agent->service"], "meaning": "One 20 ms stereo Opus packet.", "fields": { "data": { "type": "array", "items": "integer", "optional": false, "meaning": "encoded bytes" }, "pts": { "type": "integer", "optional": false, "meaning": "position since capture started, in samples at 48 kHz" } } },
         { "type": "VideoStop", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "The session ended: if it holds the computer, capture stops and what it held is released; otherwise nothing happens.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session that ended" } } },
         { "type": "Keyframe", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Encode a keyframe next.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" } } },
         {

@@ -15,6 +15,7 @@ use crate::{input, transfer, video};
 
 pub struct Local {
     video: Sender<video::Command>,
+    audio: Sender<crate::audio::Command>,
     input: Sender<(Hand, input::Command)>,
     files: Sender<transfer::Command>,
     clipboard: Arc<super::NativeClipboard>,
@@ -68,6 +69,7 @@ impl Local {
         });
         let clipboard = Arc::new(super::NativeClipboard::start(events.clone()));
         Local {
+            audio: super::spawn_audio(events.clone(), &video),
             video,
             input: input::spawn(super::NativeInput::new, events.clone(), applied),
             files: transfer::spawn(super::NativeFiles::new, clipboard.clone(), events.clone()),
@@ -82,6 +84,7 @@ impl Local {
 
     /// What a session leaves behind when it gives the computer up, or loses it to another.
     fn clear_session(&self) {
+        let _ = self.audio.send(crate::audio::Command::Stop);
         let _ = self.input.send((Hand::Person, input::Command::ReleaseAll));
         let _ = self.files.send(transfer::Command::Stop);
         let _ = self.video.send(video::Command::LocalCursor(false));
@@ -155,6 +158,9 @@ impl Forward for Local {
                 self.clear_session();
                 crate::power::session(false);
                 let _ = self.video.send(video::Command::Stop);
+            }
+            Call::Audio { on, .. } => {
+                let _ = self.audio.send(if on { crate::audio::Command::Start } else { crate::audio::Command::Stop });
             }
             Call::Keyframe { .. } => {
                 let _ = self.video.send(video::Command::Keyframe);
@@ -280,7 +286,7 @@ mod tests {
         ] {
             assert_eq!(ai(c.clone()), Some(Hand::Ai), "{c:?}");
         }
-        for c in [Call::VideoStop { session: "ai".into() }, Call::Keyframe { session: "ai".into() }, Call::ClipboardShare { session: "ai".into(), on: true }, Call::SyncKeys { session: "ai".into(), locks: wire::types::Locks { caps: false, num: false, scroll: false }, mods: crate::input::no_mods() }] {
+        for c in [Call::VideoStop { session: "ai".into() }, Call::Keyframe { session: "ai".into() }, Call::ClipboardShare { session: "ai".into(), on: true }, Call::Audio { session: "ai".into(), on: true }, Call::SyncKeys { session: "ai".into(), locks: wire::types::Locks { caps: false, num: false, scroll: false }, mods: crate::input::no_mods() }] {
             assert_eq!(ai(c.clone()), None, "{c:?}");
         }
         assert_eq!(obeyed(Some("person"), None, &Call::Key { session: "ai".into(), code: "KeyA".into(), down: true }), None, "an AI client that left");

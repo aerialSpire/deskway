@@ -20,7 +20,7 @@ const NOW = Math.floor(Date.now() / 1000);
 const device = (i, extra = {}) => ({ id: `d${i}`, name: `Device ${i} · Chrome`, used: i % 4 ? NOW - i * 7200 : 0, controlling: false, ...extra });
 const devices = (n) => Array.from({ length: n }, (_, i) => device(i + 1));
 const base = (extra = {}) => ({
-  enrolled: true, service: true, service_running: true, service_checked: true, name: 'Office PC', auto_lock: false,
+  enrolled: true, service: true, service_running: true, service_checked: true, name: 'Office PC', auto_lock: false, sound: true,
   online: true, remote_access: true, controller: null, autostart: true, prevent_sleep: true, asks: [], pair_qr: null,
   max_devices: 50, version: '0.9.3',
   devices: [device(1), device(2, { controlling: true, name: 'Windows PC · Chrome' }), device(3), device(4)], ...extra,
@@ -59,6 +59,19 @@ export const area = {
         h.check(`panel ${lang}: ${where}: inside the window, bars in place, nothing cut off, only the content scrolls`, l.ok, JSON.stringify(l));
       };
       const t = HOST_TEXTS[lang];
+      const checkSound = async () => {
+        h.check(`panel ${lang}: sound follows auto-lock and displays its setting`, await p.eval(`
+          !$('sound-row').hidden && $('sound-row').previousElementSibling === $('lock-row') &&
+          $('sound').getAttribute('aria-checked') === 'true' &&
+          $('sound').getAttribute('aria-label') === ${lit(t['panel.sound'])} &&
+          $('sound-note').textContent === ${lit(t['panel.sound_note'])}`));
+        await clearSent();
+        await p.eval(`$('sound').click()`);
+        const request = (await sent()).find((m) => m.cmd === 'sound');
+        h.check(`panel ${lang}: sound switch sends the new value`, request?.on === false);
+      };
+      await render(base());
+      await checkSound();
 
       const local = (phase, extra = {}, result) => ({
         state: { phase, enabled: phase !== 'off', available: true, own: true, has_data: true, ...extra },
@@ -531,6 +544,7 @@ export const area = {
       await render({ enrolled: false, mac });
       h.check(`panel ${lang}: signing out dismisses pending device dialogs and shows Mac login-item cleanup`, await p.eval(`!document.querySelector('#login-cleanup').hidden && !document.querySelector('.overlay:not([hidden])')`));
       await render(base({ name: 'Deskway Mac for native panel testing', service: false, mac, devices: devices(10) }));
+      await checkSound();
       const region = async () => {
         await p.until(`(window.__sent || []).some(m => m.cmd === 'drag-region')`, 'Mac drag region');
         return (await sent()).filter((m) => m.cmd === 'drag-region').at(-1).rect;

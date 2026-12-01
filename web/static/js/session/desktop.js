@@ -4,6 +4,7 @@ import { store, HAS_TOUCH, HAS_MOUSE, orientation } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, Move } from '../proto.js';
 import { Video } from './video.js';
+import { Sound } from './audio.js';
 import { Pointer } from './pointer.js';
 import { Touch } from './touch.js';
 import { MousePad } from './mouse-pad.js';
@@ -21,6 +22,7 @@ export class Desktop {
   constructor(s) {
     this.s = s;
     s.video = new Video(s);
+    this.sound = new Sound(s);
     s.pointer = new Pointer(s);
     s.displays = new Displays(s);
     s.touch = new Touch(s);
@@ -30,9 +32,9 @@ export class Desktop {
     s.pip = new Pip(s.video.el);
     this.lockNote = h('div', { class: 'notice dark warn', hidden: true, role: 'status' }, t('session.locked'));
     s.stack.append(this.lockNote);
-    s.stage.prepend(s.video.el, s.pointer.img, s.video.note);
+    s.stage.prepend(s.video.el, this.sound.el, s.pointer.img, s.video.note);
     s.stage.setAttribute('data-drop', t('session.drop'));
-    this.buttons = [s.displays.button, s.touch.modeBtn, s.mousePad.button, s.osk.button, s.pointer.lockBtn, s.clip.ui.button];
+    this.buttons = [s.displays.button, s.touch.modeBtn, s.mousePad.button, s.osk.button, s.pointer.lockBtn, s.clip.ui.button, this.sound.button];
     this.picture = [s.video.pictureButton()];
     this.waiting = 'session.waitingPicture';
   }
@@ -41,7 +43,7 @@ export class Desktop {
     const s = this.s;
     s.toolbar.addPanel('displays', s.displays.button, () => s.displays.buildPanel());
     s.toolbar.addPanel('clip', s.clip.ui.button, () => s.clip.ui.buildPanel());
-    s.pointer.bind();
+    s.pointer.bind(() => this.sound.resume());
     s.transfer.bindDrop();
     s.touch.syncMode();
     s.pointer.syncCaps();
@@ -91,17 +93,22 @@ export class Desktop {
     move.onmessage = (e) => s.onHostMessage(e.data);
     // The host chooses H.264 from what this offer lists.
     const tr = s.connection.pc.addTransceiver('video', { direction: 'recvonly' });
+    this.sound.offer();
     if ('playoutDelayHint' in tr.receiver) tr.receiver.playoutDelayHint = 0;
     if ('jitterBufferTarget' in tr.receiver) tr.receiver.jitterBufferTarget = 0;
   }
 
-  track(e) { this.s.video.show(e.streams[0] || new MediaStream([e.track])); }
+  track(e) {
+    if (e.track.kind === 'audio') this.sound.track(e.track);
+    else this.s.video.show(new MediaStream([e.track]));
+  }
 
   active() {
     const s = this.s;
     s.video.sendView();
     s.displays.restore();
     s.clip.check();
+    this.sound.sync();
   }
 
   recover() {
@@ -135,6 +142,7 @@ export class Desktop {
     s.clip.ui.button.hidden = !s.hasCap(CAPS.CLIPBOARD) && !s.hasCap(CAPS.FILES);
     s.clip.ui.drawNote();
     s.transfer.syncInput();
+    this.sound.sync();
     if (!first) return;
     if (s.hasCap(CAPS.CURSOR)) s.send({ t: Control.LOCAL_CURSOR, on: true });
     s.keyboard.needSync();
@@ -170,6 +178,7 @@ export class Desktop {
     s.mousePad.release();
     s.pip.destroy();
     s.video.reset();
+    this.sound.destroy();
     s.transfer.destroy();
     s.clip.destroy();
     s.pointer.destroy();

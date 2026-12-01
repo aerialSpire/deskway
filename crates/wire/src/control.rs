@@ -42,6 +42,7 @@ wire_enum! {
         "cs" => CursorShape { "w" w: u32, "h" h: u32, "hx" hx: u32, "hy" hy: u32, "d" rgba: String },
         "layout" => Layout { "name" name: String, "labels" labels: Labels, "shift" shift: Labels },
         "clipshare" => ClipShare { "on" on: bool },
+        "audio" => Audio { "on" on: bool },
         "cb" => Clipboard {
             #[serde(skip_serializing_if = "Option::is_none")]
             "gen" gen: Option<u64>,

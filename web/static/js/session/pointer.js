@@ -38,10 +38,11 @@ export class Pointer {
   }
 
   // Mouse on the stage; fingers and pens go to touch.
-  bind() {
+  bind(onPress) {
     const s = this.s;
     const stage = s.stage;
     stage.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') onPress();
       if (s.blocked) return;
       // Keep the local input method open when a tap sets the remote text cursor.
       if (!s.osk.imeShown) stage.focus();
@@ -78,6 +79,8 @@ export class Pointer {
           this.button(BUTTONS[e.button], false);
         }
       } else {
+        // A finger or pen gives the page user activation when lifted.
+        if (e.target === stage || e.target === s.video.el) onPress();
         s.touch.up(e);
       }
     });

@@ -180,8 +180,8 @@ settings too, delete `~/Library/Application Support/Deskway`.
 
 ## Building from source
 
-On an Apple silicon Mac with macOS 15 or later, [Rust](https://rustup.rs/), Go and Apple's
-command-line developer tools (`xcode-select --install`):
+On an Apple silicon Mac with macOS 15 or later, install [Rust](https://rustup.rs/), Go, CMake,
+and Apple's command-line developer tools (`xcode-select --install`), then run:
 
 ```sh
 ./scripts/build-mac-host.sh --install          # build, install to /Applications and open it

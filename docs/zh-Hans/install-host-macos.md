@@ -121,7 +121,7 @@ Mac 笔记本电脑合盖后会睡眠。macOS 的闭合显示器模式需要外�
 
 ## 从源码构建
 
-在装有 macOS 15 或更新版本的 Apple 芯片 Mac 上，安装 [Rust](https://rustup.rs/)、Go 和 Apple 命令行开发工具（`xcode-select --install`），再运行：
+在装有 macOS 15 或更新版本的 Apple 芯片 Mac 上，安装 [Rust](https://rustup.rs/)、Go、CMake 和 Apple 命令行开发工具（`xcode-select --install`），再运行：
 
 ```sh
 ./scripts/build-mac-host.sh --install          # build, install to /Applications and open it

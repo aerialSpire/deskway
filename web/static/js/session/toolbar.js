@@ -2,10 +2,9 @@
 // the top brings it down), shows how the connection goes, opens the panels under it, and
 // switches full screen.
 //
-// Its buttons are words, never wrapped. A wide window: all in one row; where that row does not
-// fit, the buttons' words in the small size. A narrow one: who and how in the first row, the
-// buttons in the second, sliding sideways when they do not fit (the cut side fades). An AI
-// client controlling the computer too is said in a line along its bottom.
+// Each button fits its label on one line. A wide window keeps everything in one row, making
+// the buttons smaller when needed. A narrow one puts the buttons beneath the connection and
+// lets them wrap into further rows. An AI client using the computer appears along the bottom.
 //
 // `picture`: the controls of the picture itself (Sharp / Smooth), by the connection status
 // rather than among the input buttons: in a narrow window those fill their own row.
@@ -37,13 +36,12 @@ export class Toolbar {
     this.nameText = h('span', { class: 'tool-name-text', title: s.device.name }, s.device.name);
     // The buttons as one group: in line on a wide window, a row of their own on a narrow one.
     this.remoteButtons = buttons.filter(Boolean);
-    this.group = h('div', { class: 'tool-group' }, ...navigation, ...this.remoteButtons, this.fullBtn);
-    this.group.addEventListener('scroll', () => this.fade(), { passive: true });
+    const group = h('div', { class: 'tool-group' }, ...navigation, ...this.remoteButtons, this.fullBtn);
     this.main = h('div', { class: 'tool-main' },
       h('div', { class: 'tool-name' }, this.nameText),
       this.routeButton,
       picture.length ? h('div', { class: 'tool-picture' }, ...picture) : null,
-      this.group,
+      group,
       h('span', { class: 'tool-sep', 'aria-hidden': 'true' }),
       h('button', { class: 'tool end', onclick: () => s.confirmLeave() }, t('tb.disconnect')));
     // An AI client controlling the computer too: who, along the bar's bottom.
@@ -159,8 +157,7 @@ export class Toolbar {
     if (this.panelKind === kind) this.panels.replaceChildren(this.builders[kind]());
   }
 
-  // Panels open under the toolbar, which is two rows high in a narrow window: its height is
-  // given to style.css (.panels), which places them.
+  // Panels open under the toolbar at its measured height.
   placePanels() {
     this.panels.style.setProperty('--toolbar-h', `${this.el.offsetHeight}px`);
   }
@@ -172,22 +169,13 @@ export class Toolbar {
   }
 
   // A wide window: the buttons' words go small when the row does not fit with the computer's
-  // name given a few words; a narrow one slides its buttons instead (style.css decides which).
+  // name given a few words. In a narrow window CSS wraps the buttons.
   fit() {
     this.el.classList.remove('small');
     if (getComputedStyle(this.main).display !== 'grid') {
       const cut = this.nameText.scrollWidth > this.nameText.clientWidth;
       if (this.main.scrollWidth > this.main.clientWidth + 1 || (cut && this.nameText.clientWidth < 6 * parseFloat(getComputedStyle(this.nameText).fontSize))) this.el.classList.add('small');
     }
-    this.fade();
-  }
-
-  // Buttons beyond either end of their row: that end fades out.
-  fade() {
-    const g = this.group;
-    const more = g.scrollWidth > g.clientWidth + 1;
-    g.classList.toggle('fade-start', more && g.scrollLeft > 1);
-    g.classList.toggle('fade-end', more && g.scrollLeft + g.clientWidth < g.scrollWidth - 1);
   }
 
   hideSoon(ms) {

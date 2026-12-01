@@ -23,6 +23,18 @@ use super::signal::Signal;
 use super::terminal::Terminal;
 use super::types::*;
 
+#[test]
+fn audio_control_vectors_round_trip() {
+    let all = vectors();
+    let cases = all["control"].as_array().unwrap();
+    assert_eq!(cases.len(), 2);
+    for (on, vector) in [true, false].into_iter().zip(cases) {
+        let m = Control::Audio { on };
+        assert_eq!(serde_json::from_value::<Control>(vector.clone()).unwrap(), m);
+        assert_eq!(serde_json::to_value(m).unwrap(), *vector);
+    }
+}
+
 // ---- samples from the definition ----
 
 fn sample(def: &Value, field: &Value, full: bool) -> Value {

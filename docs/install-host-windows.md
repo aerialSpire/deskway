@@ -152,8 +152,8 @@ The uninstall dialog has its own **Also delete the local service data** checkbox
 
 ## Building from source
 
-On Windows with [Rust](https://rustup.rs/) (stable, with the MSVC toolchain and the Visual Studio
-C++ build tools):
+On Windows, install [Rust](https://rustup.rs/) (stable, with the MSVC toolchain), the Visual Studio
+C++ build tools, and CMake, then run:
 
 ```powershell
 cargo build --locked --release -p deskway-host

@@ -634,6 +634,7 @@ mod tests {
         let calls = vec![
             Call::VideoStart { session: "s1".into(), view: crate::video::Constraints { w: 1170, h: 2532, max_w: 3840, max_h: 2160, fps: 30, level: 31 }, display: Some(d.id.clone()) },
             Call::VideoStop { session: "s1".into() },
+            Call::Audio { session: "s1".into(), on: true },
             Call::Keyframe { session: "s1".into() },
             Call::Bitrate { session: "s1".into(), bps: 16_000_000 },
             Call::NetworkBehind { session: "s1".into(), behind: true },
@@ -680,14 +681,15 @@ mod tests {
                 Call::ViewConstraints { .. } => 23, Call::ClipboardShare { .. } => 24,
                 Call::ClipboardAnnounce { .. } => 25, Call::ClipboardProvide { .. } => 26, Call::ClipboardRead { .. } => 27,
                 Call::NetworkBehind { .. } => 28, Call::AiSession { .. } => 29, Call::Snapshot { .. } => 30,
-                Call::InputDone { .. } => 31, Call::SyncServerRoot {} => 32,
+                Call::InputDone { .. } => 31, Call::SyncServerRoot {} => 32, Call::Audio { .. } => 33,
             })
             .collect();
-        assert_eq!(seen.len(), 33);
+        assert_eq!(seen.len(), 34);
         calls.iter().for_each(round_trip);
 
         let events = vec![
             PlatformEvent::Frame(Bytes(vec![0, 0, 0, 1, 0x67, 255])),
+            PlatformEvent::Audio { data: Bytes(vec![1, 2, 3]), pts: 960 },
             PlatformEvent::Capturing { list: vec![d.clone()], current: d.clone() },
             PlatformEvent::CaptureAvailable(false),
             PlatformEvent::EncodedSize { w: 1170, h: 658, max_bitrate: 1_616_000 },
@@ -721,10 +723,10 @@ mod tests {
                 PlatformEvent::EncodedSize { .. } => 11, PlatformEvent::FileData(_) => 12, PlatformEvent::ClipboardChanged { .. } => 13,
                 PlatformEvent::ClipboardRender { .. } => 14, PlatformEvent::ClipboardData { .. } => 15, PlatformEvent::ClipboardFailed { .. } => 16,
                 PlatformEvent::ClipboardAnnounced { .. } => 17, PlatformEvent::Snapshot { .. } => 18, PlatformEvent::SnapshotFailed { .. } => 19,
-                PlatformEvent::InputDone { .. } => 20, PlatformEvent::ServerRootSynced { .. } => 21,
+                PlatformEvent::InputDone { .. } => 20, PlatformEvent::ServerRootSynced { .. } => 21, PlatformEvent::Audio { .. } => 22,
             })
             .collect();
-        assert_eq!(seen.len(), 22);
+        assert_eq!(seen.len(), 23);
         events.iter().for_each(round_trip);
     }
 

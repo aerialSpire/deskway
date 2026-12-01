@@ -35,6 +35,7 @@ export function renderPreferences() {
     h('p', { class: 'lead' }, t('prefs.lead')),
     h('div', { class: 'setting-list' },
       settingRow(t('devices.picture'), t(`picture.${chosen}Sub`), pictureMenu),
+      localSetting('sound', true),
       localSetting('autofull', true),
       localSetting('windows', false))));
 }

@@ -25,6 +25,8 @@ pub struct DeskParams {
     pub view_only: bool,
     /// The shared clipboard is on (the computer's setting).
     pub clip_share: bool,
+    /// Whether this connection was offered sound.
+    pub sound: bool,
     /// Where the browser's request to switch it goes: the host saves it and answers with
     /// `SessionEvent::ClipShare`.
     pub share: Wake<bool>,
@@ -88,12 +90,17 @@ impl Features {
         }
     }
 
-    pub fn desk_caps(self) -> Vec<String> {
-        self.desktop.map_or_else(Vec::new, |desk| (desk.caps)(self.view_only))
+    pub fn desk_caps(self, sound: bool) -> Vec<String> {
+        let Some(desk) = self.desktop else { return Vec::new() };
+        let mut caps = (desk.caps)(self.view_only);
+        if sound {
+            caps.push(wire::caps::AUDIO.into());
+        }
+        caps
     }
 
-    pub fn signaling_caps(self) -> Vec<String> {
-        let mut caps = self.desk_caps();
+    pub fn signaling_caps(self, sound: bool) -> Vec<String> {
+        let mut caps = self.desk_caps(sound);
         caps.extend(self.data_caps());
         caps.push(wire::caps::RELAY_RTT.into());
         caps.push(wire::caps::MULTI_RELAY.into());

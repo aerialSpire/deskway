@@ -121,7 +121,7 @@ Mac 筆記型電腦合蓋後會睡眠。macOS 的闔蓋模式需要外接電源�
 
 ## 從原始碼建置
 
-在裝有 macOS 15 或更新版本的 Apple 晶片 Mac 上，安裝 [Rust](https://rustup.rs/)、Go 和 Apple 命令列開發工具（`xcode-select --install`），再執行：
+在裝有 macOS 15 或更新版本的 Apple 晶片 Mac 上，安裝 [Rust](https://rustup.rs/)、Go、CMake 和 Apple 命令列開發工具（`xcode-select --install`），再執行：
 
 ```sh
 ./scripts/build-mac-host.sh --install          # build, install to /Applications and open it
