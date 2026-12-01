@@ -7,22 +7,28 @@ async function connect(h, page) {
   await page.v("d.show('list')");
   await page.until("!!document.querySelector('.card-open')", 'the computer list');
   await page.eval("document.querySelector('.card-open').click()");
-  const files = '.computer-actions button';
-  await page.until(`(${SCREENS}) || [...document.querySelectorAll(${lit(files)})].some(b => !b.disabled && b.textContent === ${q('files.label')})`, 'the session actions');
-  if (!await page.clickText(files, t('files.label'), { exact: true })) await page.eval(TAKE_OVER);
+  const files = '.computer-actions button:enabled';
+  await page.until(`(${SCREENS}) || [...document.querySelectorAll(${lit(files)})].some(b => b.textContent === ${q('files.label')})`, 'the session actions');
+  const openedFiles = await page.clickText(files, t('files.label'), { exact: true });
+  if (!openedFiles) await page.eval(TAKE_OVER);
   if (await page.eval(`document.querySelector('.dialog h2')?.textContent === ${q('here.confirmTitle')}`)) {
     await page.clickText('.dialog button', t('here.confirmGo'), { exact: true });
   }
-  await page.until(`s?.info().state === 'active' && s.info().connection === 'connected'`, 'an active controller session', 20000);
+  const active = openedFiles ? '!!document.querySelector(".files-path [aria-current]")'
+    : "s?.info().state === 'active' && s.info().connection === 'connected'";
+  await page.until(active, 'an active controller session', 20000);
 }
 
 export const area = {
   name: 'admission',
   needs: [],
   async run(h) {
-    const a = await h.newPage();
-    await a.until("!!document.querySelector('form.login')", 'the login form');
-    await signIn(a, h.opts);
+    const a = h.a ?? await h.newPage();
+    if (!h.a) {
+      await a.until("!!document.querySelector('form.login')", 'the login form');
+      await a.eval("localStorage.setItem('deskway.autofull', '0')");
+      await signIn(a, h.opts);
+    }
     await a.until("!!document.querySelector('.card-open')", 'the computer list');
     const hostId = await a.v('d.devices()[0].id');
     const b = await h.contextPage();
