@@ -17,7 +17,8 @@ export function renderList() {
     : state.devices.length
     ? h('div', { class: 'grid' }, state.devices.map(card))
     : emptyState(t('list.emptyText'), { title: t('list.emptyTitle') });
-  $app.replaceChildren(h('div', { class: 'page', 'data-page': 'list' }, pageHead(accountMenu()), updateNote(), stale, count, body));
+  $app.replaceChildren(h('div', { class: 'page', 'data-page': 'list' },
+    pageHead(accountMenu()), h('h1', { class: 'visually-hidden' }, t('nav.myComputers')), updateNote(), stale, count, body));
 }
 
 // A computer: anywhere on its card opens it (its name is the button, stretched over the card);

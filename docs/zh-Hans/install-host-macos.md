@@ -115,7 +115,7 @@ Mac 笔记本电脑合盖后会睡眠。macOS 的闭合显示器模式需要外�
 
 如果这台 Mac 正在运行本地服务，先打开停止对话框。要清除本地服务器数据并让 Mac 退出服务器，勾选「同时删除本地服务的数据」。默认保留 `~/Library/Application Support/Deskway/local-server/` 中的数据。
 
-在 Host 面板点击「退出登录」。如果这台 Mac 运行过自己的本地服务，请批准 macOS 移除 Deskway Host 添加的根证书。然后在浏览器的「我的设备」中移除这台 Mac，退出 Deskway Host，再将 `Deskway.app` 从「应用程序」移到废纸篓。若要一并清除设置，请删除 `~/Library/Application Support/Deskway`。
+在 Host 面板点击「退出登录」。如果这台 Mac 运行过自己的本地服务，请批准 macOS 移除 Deskway Host 添加的根证书。然后在浏览器中打开这台 Mac 的 ⋯ 菜单，选择「从账号中移除」，退出 Deskway Host，再将 `Deskway.app` 从「应用程序」移到废纸篓。若要一并清除设置，请删除 `~/Library/Application Support/Deskway`。
 
 <a name="building-from-source"></a>
 

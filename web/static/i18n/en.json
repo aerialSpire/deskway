@@ -269,6 +269,7 @@
   "devices.allowAdmin": "Allow administrator rights",
   "devices.allowAdminSub": "Run commands as an administrator",
   "nav.back": "Back",
+  "nav.myComputers": "My computers",
   "devices.addAI": "Add an AI client",
   "devices.addAISub": "Connect Claude Code, Codex or another AI tool to computers with AI control on",
   "devices.aiRefused": "“{name}” doesn’t trust this device yet, so the setting isn’t applied. Add this device in Deskway Host on that computer and it applies by itself.",

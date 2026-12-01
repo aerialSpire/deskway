@@ -269,6 +269,7 @@
   "devices.allowAdmin": "允许使用管理员权限",
   "devices.allowAdminSub": "以管理员身份运行命令",
   "nav.back": "返回",
+  "nav.myComputers": "我的电脑",
   "devices.addAI": "添加 AI 客户端",
   "devices.addAISub": "接入 Claude Code、Codex 等 AI 工具，操作已开启 AI 控制的电脑",
   "devices.aiRefused": "「{name}」尚未信任当前设备，设置未生效。在该电脑的 Deskway Host 中添加当前设备后自动生效。",

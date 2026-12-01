@@ -23,11 +23,16 @@ let remote;
 
 function startPage(from = ['devices']) {
   Object.assign(page, { from, mode: null, files: null, fileErrors: {}, until: 0, copied: false, copyFailed: false, open: false, manual: false });
-  remote?.close();
   remote = openAiRemote(state.me, () => {
     if (page.mode === null) choose(pendingRequest() ? 'local' : 'remote');
   });
-  load();
+  load(remote);
+}
+
+export function closeAiClient() {
+  clearInterval(timer);
+  remote?.close();
+  remote = undefined;
 }
 
 // Opened from My devices or a computer's page; the way back returns there.
@@ -39,15 +44,17 @@ function openAiClient() {
 export const addAiClientRow = (sub, className) =>
   deviceLink(ICONS.plus, t('devices.addAI'), t(sub), openAiClient, { link: true, className });
 
-async function load() {
+async function load(watcher) {
   try {
     const [programs, win] = await Promise.all([api('GET', '/api/ai/clients?details=1'), api('GET', '/api/ai/window')]);
     const { files, errors } = programs.ok ? await programs.json() : { files: [], errors: {} };
+    const signInWindow = win.ok ? await win.json() : null;
+    if (watcher !== remote) return;
     page.files = files;
     page.fileErrors = errors;
-    if (win.ok) page.until = (await win.json()).until;
+    if (signInWindow) page.until = signInWindow.until;
   } catch (e) {
-    if (signedOut(e)) return;
+    if (watcher !== remote || signedOut(e)) return;
     page.files = [];
   }
   if (state.view === 'aiclient') render();
@@ -214,7 +221,6 @@ export function renderAiClient() {
   // The time left, each second; at its end the step says the window has closed.
   if (local && page.until > now()) {
     timer = setInterval(() => {
-      if (state.view !== 'aiclient') { clearInterval(timer); return; }
       if (page.until <= now()) { render(); return; }
       const el = $app.querySelector('.ai-left');
       if (el) el.textContent = t('aiclient.waiting', { time: left() });

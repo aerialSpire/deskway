@@ -2,7 +2,7 @@
 // follow the server (list, detail, devices) and the account's own (account, members) register here
 // and are redrawn by `render`; the other views ('login', 'waiting', 'setup', 'session') draw themselves.
 import { socket } from './net.js';
-import { dialogOpen } from './dialogs.js';
+import { closeDialogs, dialogOpen } from './dialogs.js';
 import { Signal } from './proto.js';
 
 export const state = {
@@ -28,10 +28,10 @@ export const state = {
 
 const pages = {};
 
-// `draw()` draws the page `name` into the app root.
-export function registerPage(name, draw) { pages[name] = draw; }
+// `draw()` draws the page into the app root; `leave()` releases resources owned by it.
+export function registerPage(name, draw, leave) { pages[name] = { draw, leave }; }
 
-const pageEntry = (view, id) => ({ deskway: 'page', view, id });
+const pageEntry = (view, id) => ({ deskway: 'page', view, id, user: state.me?.user });
 const isPageEntry = (entry) => entry?.deskway === 'page';
 
 function replacePage(view, id, back) {
@@ -60,8 +60,17 @@ export function backTo(view, id = null) {
 
 export function restorePage({ state: entry }) {
   // takeover.js ends the live session and returns to its computer.
-  if (!isPageEntry(entry) || !pages[entry.view] || currentSession() || !pages[state.view]) return;
-  if (state.view !== entry.view || state.deviceId !== entry.id) setView(entry.view, entry.id);
+  if (!entry?.user || entry.user !== state.me?.user || currentSession() || !pages[state.view]) return;
+  const ended = entry.deskway === 'session';
+  if (!ended && !isPageEntry(entry)) return;
+  const view = ended ? 'detail' : entry.view;
+  const id = ended ? entry.deviceId : entry.id;
+  if (!pages[view]) return;
+  if (ended) replacePage(view, id, entry.back);
+  if (state.view !== view || state.deviceId !== id) {
+    closeDialogs();
+    setView(view, id);
+  }
 }
 
 export const device = () => state.devices.find((d) => d.id === state.deviceId);
@@ -80,7 +89,7 @@ function prepareHistory(view, deviceId) {
   // takeover.js pushes the session entry above its computer, including in an own window.
   const page = view === 'session' ? 'detail' : view;
   const onPage = !!pages[state.view];
-  const ours = isPageEntry(entry);
+  const ours = isPageEntry(entry) && entry.user === state.me?.user;
   if (ours && entry.view === page && entry.id === deviceId && (onPage || state.view === 'session')) return;
   replacePage(page, deviceId, ours && onPage && entry.back);
 }
@@ -88,6 +97,7 @@ function prepareHistory(view, deviceId) {
 // Every change of view goes through here; `deviceId` is the computer it is about, if any.
 export function setView(view, deviceId = null) {
   if (pages[view] || view === 'session') prepareHistory(view, deviceId);
+  if (state.view !== view) pages[state.view]?.leave?.();
   // Presses on the page being left are not this page's.
   down.clear();
   state.view = view;
@@ -98,7 +108,7 @@ export function setView(view, deviceId = null) {
 }
 
 export function render() {
-  if (pages[state.view]) pages[state.view]();
+  pages[state.view]?.draw();
 }
 
 // The remote session open on this page, if any. A closed one is gone.

@@ -77,7 +77,7 @@ export function openSession(d, force, view = 'desktop', target) {
   const s = new Session(live || d, { force, view, target, deviceStatus, full, onFirstContent, onEnd: (end) => ended(s, end) });
   setCurrentSession(s);
   // The phone's back gesture (or the browser's back button) ends this session, like “Disconnect”.
-  const entry = { deskway: 'session', id: s.id };
+  const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: true };
   if (replacesLaunch) history.replaceState(entry, '');
   else history.pushState(entry, '');
   shown = history.state;
