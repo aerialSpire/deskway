@@ -17,7 +17,6 @@ contract = []
 [dependencies]
 base64 = "0.22"
 getrandom = "0.2"
-hmac = "0.12"
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 ring = "0.17"
 serde = { version = "1", features = ["derive"] }

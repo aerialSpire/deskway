@@ -208,12 +208,10 @@ pub enum ContentResult {
 pub use file_transfer::{Conflict, Download, FileTransfers, StampedFile, StampedRequest, Upload};
 mod file_transfer;
 
-#[cfg(browser_workspace)]
 pub(crate) use files::transfer::sweep_home;
-#[cfg(all(test, browser_workspace))]
+#[cfg(test)]
 pub(crate) use files::transfer::upload as staged_upload;
 
-#[cfg(browser_workspace)]
 pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserState>) -> Browser {
     let access = state.clone();
     Browser { state, bind: Arc::new(move |id| {
@@ -235,7 +233,6 @@ pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserSt
             close_manager: Arc::new(move || close_manager.lock().unwrap().close()),
             work_content: Arc::new(move |request, allowed| work.lock().unwrap().content(request, allowed)),
             read_content: Arc::new(move |handle, offset, length, allowed| content.lock().unwrap().read(handle, offset, length, allowed)),
-            #[cfg(windows)]
             send_guard: None,
             #[cfg(windows)]
             _lease: None,
@@ -243,7 +240,6 @@ pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserSt
     }) }
 }
 
-#[cfg(browser_workspace)]
 pub(crate) use files::manager::Manager as FileManager;
 
 pub type BrowserState = dyn Fn() -> crate::platform::WorkspaceState + Send + Sync;
@@ -277,7 +273,6 @@ pub struct BrowserUser {
     pub transfers: FileTransfers,
     #[cfg(desktop_host)]
     pub open_url: OpenUrl,
-    #[cfg(windows)]
     pub(crate) send_guard: Option<peer::net::SendGuard>,
     #[cfg(windows)]
     pub(crate) _lease: Option<Arc<dyn Send + Sync>>,

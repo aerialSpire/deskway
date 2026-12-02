@@ -57,13 +57,7 @@ do {
 } while ($true)
 
 $env:DESKWAY_HOME = $DataDir
-# Earlier versions kept the host's settings one folder deeper.
-$oldConfig = Join-Path $DataDir 'Deskway\host.json'
 $config = Join-Path $DataDir 'host.json'
-if ((Test-Path $oldConfig) -and -not (Test-Path $config)) {
-    Move-Item $oldConfig $config
-    Remove-Item (Join-Path $DataDir 'Deskway') -ErrorAction SilentlyContinue
-}
 $link = & $server admin-link -if-needed -data $state -url $origin
 if ($LASTEXITCODE -ne 0) { throw 'Could not issue an admin link.' }
 if ($link) {

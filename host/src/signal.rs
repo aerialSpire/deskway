@@ -2068,7 +2068,6 @@ mod tests {
                     work_content: Arc::new(|_, _| Err(wire::file_manager::Error::Unsupported)),
                     read_content: Arc::new(|_, _, _, _| unreachable!()),
                     transfers: Arc::new(|_, _| unreachable!()),
-                    #[cfg(windows)]
                     send_guard: None,
                     #[cfg(windows)]
                     _lease: None,

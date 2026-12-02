@@ -337,7 +337,6 @@ impl Desk {
 }
 
 impl Role for Desk {
-    #[cfg(windows)]
     fn send_guard(&self) -> Option<peer::net::SendGuard> {
         self.workspace.as_ref().and_then(Role::send_guard)
     }

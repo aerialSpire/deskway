@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use wire::host_key::{self, Key, KeyChange, KeyUpdate, OfferContext};
 
@@ -325,17 +325,6 @@ impl Enrollment {
         }
         Some(UpdateEffect::Accepted)
     }
-
-    pub fn require_current(&self, account: &str, host: &str, token: &str) -> Result<()> {
-        if self.account == account
-            && self.host == host
-            && self.token == token
-            && self.status() == Status::Ready
-        {
-            return Ok(());
-        }
-        Err(anyhow!("sign in again on this computer"))
-    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -380,6 +369,7 @@ pub(crate) fn signed_ai_switch(
 
 #[cfg(test)]
 mod tests {
+    use anyhow::anyhow;
     use std::cell::Cell;
 
     use serde_json::Value;
@@ -609,9 +599,6 @@ mod tests {
         let context: OfferContext<'_> = serde_json::from_str(&context_json).unwrap();
         let offer = v["offer"].as_str().unwrap();
         let answer = v["answer"].as_str().unwrap();
-        assert!(enrollment
-            .require_current(context.account, context.host, "host token")
-            .is_ok());
         assert!(enrollment.controller_offer(&context, offer, v["offer_tag"].as_str().unwrap()));
         assert_eq!(
             enrollment.controller_answer(&context, offer, answer),

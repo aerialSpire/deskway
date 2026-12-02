@@ -119,7 +119,6 @@ pub struct Params {
 /// and the session's own state at hand (`Cx`); the role says and hears everything on its data
 /// channels, and asks the driver to end the session through `Cx::signal`.
 pub trait Role: Send + 'static {
-    #[cfg(windows)]
     fn send_guard(&self) -> Option<peer::net::SendGuard> {
         None
     }
@@ -552,7 +551,6 @@ fn start<R: Role>(p: Params, role: R, tx: &Sender<SessionEvent>) -> Result<(Sess
         rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(b as u64));
     }
     let net = Net::start(&mut rtc, stun, turn, tx.clone())?;
-    #[cfg(windows)]
     let net = {
         let mut net = net;
         net.set_send_guard(role.send_guard());

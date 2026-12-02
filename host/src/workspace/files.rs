@@ -50,14 +50,12 @@ fn read_at(file: &mut File, offset: u64, length: u64) -> io::Result<Vec<u8>> {
 
 enum RenamePolicy {
     Native,
-    #[cfg(browser_workspace)]
     New,
 }
 
 fn move_entry(from: &Path, to: &Path, policy: RenamePolicy) -> io::Result<()> {
     match policy {
         RenamePolicy::Native => fs::rename(from, to),
-        #[cfg(browser_workspace)]
         RenamePolicy::New => crate::platform::file_metadata::rename_new(from, to),
     }
 }
@@ -69,26 +67,18 @@ enum Removal {
 
 fn about(path: &Path, m: &std::fs::Metadata) -> Value {
     let modified = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs());
-    #[cfg(browser_workspace)]
     let kind = match engine::entry_kind(m) {
         wire::file_manager::FileKind::Folder => "folder",
         wire::file_manager::FileKind::Link => "link",
         _ => "file",
     };
-    #[cfg(not(browser_workspace))]
-    let kind = if m.is_dir() { "folder" } else if m.file_type().is_symlink() { "link" } else { "file" };
     json!({ "name": path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string()), "kind": kind, "size": m.len(), "modified": modified })
 }
 
-#[cfg(browser_workspace)]
 pub(super) mod manager;
-#[cfg(browser_workspace)]
 mod jobs;
-#[cfg(browser_workspace)]
 mod engine;
-#[cfg(browser_workspace)]
 mod archive;
-#[cfg(browser_workspace)]
 pub(super) mod transfer;
 
 #[derive(Default)]
@@ -115,18 +105,10 @@ impl Listing {
 
 pub fn list(path: &str) -> Answer {
     let mut listing = Listing::default();
-    #[cfg(browser_workspace)]
     let result = crate::platform::file_metadata::read_names(Path::new(path), |name, _| {
         let path = Path::new(path).join(name);
         listing.add(|| fs::symlink_metadata(&path).ok().map(|meta| about(&path, &meta)))
     });
-    #[cfg(not(browser_workspace))]
-    let result = (|| -> io::Result<()> {
-        for entry in fs::read_dir(path)?.flatten() {
-            listing.add(|| entry.metadata().ok().map(|meta| about(&entry.path(), &meta)))?;
-        }
-        Ok(())
-    })();
     if !listing.more {
         result.map_err(|error| WorkError::io(path, error))?;
     }
@@ -188,18 +170,10 @@ pub fn delete(path: &str, recursive: bool) -> Answer {
 }
 
 fn remove(path: &Path, mode: Removal) -> io::Result<()> {
-    #[cfg(browser_workspace)]
     if matches!(mode, Removal::Recursive) {
         return jobs::remove_recursive(path, jobs::WalkPolicy::Ai);
     }
-    #[cfg(not(browser_workspace))]
-    if matches!(mode, Removal::Recursive) && fs::symlink_metadata(path)?.is_dir() {
-        return fs::remove_dir_all(path);
-    }
-    #[cfg(browser_workspace)]
-    return crate::platform::file_metadata::remove_entry(path);
-    #[cfg(not(browser_workspace))]
-    if fs::symlink_metadata(path)?.is_dir() { fs::remove_dir(path) } else { fs::remove_file(path) }
+    crate::platform::file_metadata::remove_entry(path)
 }
 
 #[cfg(test)]

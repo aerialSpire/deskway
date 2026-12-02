@@ -1010,7 +1010,6 @@ mod tests {
         (pipe, input, output)
     }
 
-    #[cfg(browser_workspace)]
     #[test]
     fn resuming_after_the_second_conflict_asks_again() {
         use crate::platform::WorkspaceState;
