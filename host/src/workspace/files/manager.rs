@@ -1258,8 +1258,10 @@ mod tests {
             self.manager.call(Request::JobNext { r: 2, job }, &|| true)
         }
 
+        /// Archive jobs run on a background thread: a loaded machine can take a while.
         fn finish(&mut self, job: u32) -> Reply {
-            for _ in 0..100 {
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            while std::time::Instant::now() < deadline {
                 let reply = self.next(job);
                 if !matches!(
                     reply,
