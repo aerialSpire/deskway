@@ -391,8 +391,16 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
           return [strip.dataset.direction, getComputedStyle(strip).cursor];
         })`), directions.map((dir) => [dir, dir.split('-').map((part) => part[0]).join('') + '-resize']));
         assert.deepEqual(await page.eval(`bridge.filter((m) => m.cmd === ${lit('resize')}).map((m) => m.direction)`), directions);
-        assert.equal(await page.eval(`setShellMaximized(true); getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
+        const maximize = () => page.eval(`(() => {
+          const button = document.getElementById(${lit('maximize')});
+          return [...button.querySelectorAll(${lit('svg')})].map((icon) => getComputedStyle(icon).display !== ${lit('none')}).concat(button.getAttribute(${lit('aria-label')}));
+        })()`);
         await page.eval('setShellMaximized(false)');
+        assert.deepEqual(await maximize(), [true, false, 'Maximize']);
+        assert.equal(await page.eval(`setShellMaximized(true); getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
+        assert.deepEqual(await maximize(), [false, true, 'Restore Down']);
+        await page.eval('setShellMaximized(false)');
+        assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('brand')})).cursor`), 'default');
       }
       await evalClick('gear');
       assert.deepEqual(await controls(), ['new-shell', 'font', 'size', 'scrollback', 'sample', 'shortcuts']);

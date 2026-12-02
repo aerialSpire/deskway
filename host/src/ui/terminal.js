@@ -597,7 +597,12 @@ const layoutObserver = new ResizeObserver(() => {
 for (const id of ['panes', 'drag', 'brand', 'maximize']) layoutObserver.observe($(id));
 
 const resizeDirections = ['north', 'east', 'south', 'west', 'north-east', 'north-west', 'south-east', 'south-west'];
-window.setShellMaximized = (on) => document.body.classList.toggle('maximized', on);
+const labelMaximize = () => $('maximize').setAttribute('aria-label',
+  t(document.body.classList.contains('maximized') ? 'terminal.restore_down' : 'terminal.maximize'));
+window.setShellMaximized = (on) => {
+  document.body.classList.toggle('maximized', on);
+  labelMaximize();
+};
 
 window.initShell = (isMac, installed, saved, inset) => {
   fonts = installed;
@@ -628,10 +633,11 @@ window.initShell = (isMac, installed, saved, inset) => {
 followLanguage(() => {
   for (const [id, key] of [
     ['add', 'terminal.window_new'], ['tab-list', 'terminal.all_tabs'], ['gear', 'terminal.settings'],
-    ['minimize', 'terminal.minimize'], ['maximize', 'terminal.maximize'], ['window-close', 'common.close'],
+    ['minimize', 'terminal.minimize'], ['window-close', 'common.close'],
     ['smaller', 'terminal.smaller'], ['larger', 'terminal.larger'],
     ['settings-close', 'common.close'],
   ]) $(id).setAttribute('aria-label', t(key));
+  labelMaximize();
   search.labels(searchLabels());
   if (prefs) { renderSettings(); render(); }
 });

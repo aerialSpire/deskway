@@ -9,7 +9,8 @@
 html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; background: var(--surface); }
 [hidden] { display: none !important; }
-.hbar { display: flex; align-items: center; gap: var(--s1); height: 44px; flex: none; padding-left: var(--s3); border-bottom: 1px solid var(--line); }
+/* The bar is the window's title bar: its words are not text to select. */
+.hbar { cursor: default; user-select: none; display: flex; align-items: center; gap: var(--s1); height: 44px; flex: none; padding-left: var(--s3); border-bottom: 1px solid var(--line); }
 .mac .hbar { padding-right: var(--s3); }
 .brand { font-weight: var(--w-text); white-space: nowrap; display: flex; gap: var(--s2); align-items: center; margin-right: var(--s3); }
 .brand svg { width: 18px; height: 18px; }
@@ -26,6 +27,8 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 .caption { display: flex; align-self: stretch; }
 .caption button { display: grid; place-items: center; width: 44px; border: 0; color: var(--ink); background: transparent; }
 .caption button:hover, .caption .hover { background: var(--hover); }
+/* Maximize, or restore while the window is maximized. */
+body:not(.maximized) #maximize > svg:last-child, .maximized #maximize > svg:first-child { display: none; }
 .caption button:last-child:hover { background: var(--danger); color: var(--on-accent); }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
@@ -98,7 +101,7 @@ dialog::backdrop { background: var(--scrim); }
   <div id="drag" aria-hidden="true"></div>
   <button id="gear" class="btn icon compact" type="button"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.25"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg></button>
   <div id="caption" class="caption">
-    <button type="button" id="minimize"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10"/></svg></button><button type="button" id="maximize"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1"/></svg></button><button type="button" id="window-close"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+    <button type="button" id="minimize"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10"/></svg></button><button type="button" id="maximize"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="8" height="8" rx="1"/><path d="M5.5 5V4a1 1 0 0 1 1-1H12a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-1"/></svg></button><button type="button" id="window-close"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
   </div>
 </header>
 <div id="tab-menu" hidden></div>
