@@ -173,8 +173,10 @@ export class TerminalInteraction {
     this.frame = requestAnimationFrame(step);
   }
 
+  // Only this surface losing the finger ends the drag. Taking it over from the emulator's own
+  // element, which a touch is held by first, makes that element say it lost it too.
   lostCapture(event) {
-    if (this.points.has(event.pointerId)) this.cancel();
+    if (event.target === this.el && this.points.has(event.pointerId)) this.cancel();
   }
 
   cancelMotion() {
