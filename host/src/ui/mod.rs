@@ -717,7 +717,19 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
             #[cfg(windows)]
             Event::UserEvent(UiEvent::Refresh) => panel.render(&app),
-            Event::Reopen { .. } | Event::UserEvent(UiEvent::TrayOpen) => {
+            // The Dock icon: windows that show come forward by themselves. With none showing, the
+            // terminal window comes back if it is open (minimized), else the panel opens.
+            Event::Reopen { has_visible_windows, .. } => {
+                if !has_visible_windows {
+                    if let Some(terminal) = &terminal {
+                        terminal.focus();
+                    } else {
+                        panel.show(target, &mut ctx, &proxy);
+                        panel.render(&app);
+                    }
+                }
+            }
+            Event::UserEvent(UiEvent::TrayOpen) => {
                 panel.show(target, &mut ctx, &proxy);
                 panel.render(&app);
             }
