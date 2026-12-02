@@ -285,13 +285,15 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await m.v(`s.keyboard(true)`);
   await m.shot('phone-keyboard-landscape', 844, 390);
   await m.metrics(844, 390, true);
-  await sleep(200);
-  await m.v(`s.layout()`);
+  const keypadFits = (w, h) => `innerWidth === ${lit(w)} && innerHeight === ${lit(h)} && (() => {
+    const pad = document.querySelector('.keypad')?.getBoundingClientRect();
+    return pad && Math.abs(pad.width - innerWidth) < 2 && Math.abs(pad.bottom - innerHeight) < 2;
+  })()`;
+  await m.until(keypadFits(844, 390), 'landscape viewport and keypad');
   const sideways = await keyProblems(20);
   h.check('held sideways, every key is on screen and not covered', await m.v(`!!document.querySelector('.keypad .kb-key')`) && sideways === '', sideways);
   await m.metrics(390, 844, true);
-  await sleep(200);
-  await m.v(`s.layout()`);
+  await m.until(keypadFits(390, 844), 'portrait viewport and keypad');
   await m.v(`(s.keyboard(false), s.keyboard(true, { auto: true }))`);
   await clearSent();
 }
@@ -419,7 +421,7 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   await m.v(`s.leave()`);
   await m.until(`!!document.querySelector('.heading .more')`, 'phone detail page after full screen');
   await m.metrics(390, 844, true);
-  await sleep(300);
+  await m.until(`innerWidth === 390 && innerHeight === 844 && visualViewport.height === innerHeight`, 'portrait viewport after full screen');
   const tapAt = await centre(m, '.heading .more');
   h.check('phone after a full-screen session: the ⋯ is not covered', await m.eval(`!!document.elementFromPoint(${tapAt[0]}, ${tapAt[1]})?.closest('.heading .more') && !document.fullscreenElement`), await m.eval(`(document.elementFromPoint(${tapAt[0]}, ${tapAt[1]})?.outerHTML || 'nothing').slice(0, 160) + ' full=' + !!document.fullscreenElement`));
   await tap(m, tapAt);

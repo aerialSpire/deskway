@@ -90,7 +90,7 @@ export async function launch(t) {
       visit.searchParams.set('run', ++loadNumber);
       if (attach) visit.searchParams.set('attach', '1');
       await page.send('Page.navigate', { url: visit.href });
-      await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.term`, 'terminal fixture');
+      await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },
     async openPreferences() {
       const { result: { targetId } } = await page.send('Target.createTarget', { url });

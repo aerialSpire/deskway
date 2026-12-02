@@ -221,7 +221,8 @@ export class Session {
       if (!this.helloSent) {
         const caps = this.workspace ? [CAPS.SHELLS] : [];
         if (this.workspace && supportsReplayGzip()) caps.push(CAPS.REPLAY_GZIP);
-        this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
+        const hello = { t: Control.HELLO, version: PROTOCOL_VERSION, caps };
+        this.helloSent = this.send(hello) && hello;
       }
       this.workspace?.active();
       if (this.currentView === 'desktop') this.desktop.active();
@@ -271,6 +272,7 @@ export class Session {
     this.readmitting = false;
     const first = !this.caps;
     this.caps = new Set(Array.isArray(m.caps) ? m.caps : []);
+    if (first) this.replayGzip = !!this.helloSent?.caps?.includes(CAPS.REPLAY_GZIP) && this.hasCap(CAPS.REPLAY_GZIP);
     this.desktop?.applyCaps(first);
     this.workspace?.applyCaps();
     if (this.closed) return;
@@ -409,6 +411,7 @@ export class Session {
       this.toolbar.route('reconnecting');
       this.caps = null;
       this.helloSent = false;
+      this.replayGzip = false;
       this.desktop?.sound.reset();
       this.workspace.reconnect();
       this.connect(randomId());

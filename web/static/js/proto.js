@@ -289,6 +289,8 @@ export const CLIPBOARD_INLINE = 48 * 1024;
 // Signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1.
 export const LATENCY_BARS_MS = Object.freeze([30, 80, 150]);
 export const TERMINAL_FRAME = DATA_CHUNK;
+export const TERMINAL_REPLAY_HISTORY = 1024 * 1024;
+export const TERMINAL_REPLAY_MAX = TERMINAL_REPLAY_HISTORY + 1024;
 export const FileTransferMsg = Object.freeze({
   UPLOAD: 'upload', DOWNLOAD: 'download', READY: 'ready', START: 'start', ACK: 'ack', FINISH: 'finish',
   DONE: 'done', CANCEL: 'cancel', ERROR: 'error', RESUME: 'resume', CONFLICT: 'conflict', REPLACE: 'replace',

@@ -1642,13 +1642,19 @@ mod tests {
     fn terminal_replay_gzip_round_trips_and_keeps_live_output_raw() {
         use flate2::read::GzDecoder;
         use std::io::Read;
-        use wire::terminal::{ReplayEncoding, Terminal as Msg};
+        use wire::terminal::{ReplayEncoding, Terminal as Msg, REPLAY_HISTORY};
 
         let repeated = b"\x1b[32moutput from a retained terminal\x1b[0m\r\n".repeat(200);
-        for (gzip, history, expected) in [
-            (true, repeated.as_slice(), Some(ReplayEncoding::Gzip)),
-            (false, repeated.as_slice(), None),
-            (true, b"short", None),
+        let modes = b"\x1b[?1h\x1b[?2004l".as_slice();
+        let retained = repeated.repeat(REPLAY_HISTORY.div_ceil(repeated.len()));
+        let retained = &retained[..REPLAY_HISTORY];
+        let trimmed = [modes, b"older output", retained].concat();
+        let restored = [modes, retained].concat();
+        for (gzip, history, decoded, encoding, dropped) in [
+            (true, &trimmed[..], &restored[..], Some(ReplayEncoding::Gzip), Some(true)),
+            (true, &repeated[..], &repeated[..], Some(ReplayEncoding::Gzip), None),
+            (false, &repeated[..], &repeated[..], None, None),
+            (true, b"short", b"short", None, None),
         ] {
             let (updates, _) = Waker::default().channel();
             let process = Arc::new(Mutex::new(Process::default()));
@@ -1659,6 +1665,13 @@ mod tests {
             let mut terminal = Terminal::new(lease, || {});
             terminal.negotiate(false, true, gzip);
             terminal.open(24, 80, Selection::Id { id, take: false });
+            if dropped.is_some() {
+                let key = terminal.attachment.as_ref().unwrap();
+                terminal.lease.with_shell(key, |shell| {
+                    assert!(!shell.replay.bytes.as_slices().1.is_empty());
+                    ((), None)
+                }).unwrap();
+            }
             process.lock().unwrap().emit(PtyEvent::Bytes(b"live output".to_vec()));
 
             let mut port = FakePort::default();
@@ -1670,15 +1683,15 @@ mod tests {
                 bytes.iter().copied()
             }).collect();
             assert_eq!(serde_json::from_slice::<Msg>(header).unwrap(), Msg::Opened {
-                id: Some(id), replay: Some(replay.len()), encoding: expected, dropped: None,
+                id: Some(id), replay: Some(replay.len()), encoding, dropped,
             });
-            if expected.is_some() {
-                assert!(replay.len() < history.len());
-                let mut decoded = Vec::new();
-                GzDecoder::new(&replay[..]).read_to_end(&mut decoded).unwrap();
-                assert_eq!(decoded, history);
+            if encoding.is_some() {
+                assert!(replay.len() < decoded.len());
+                let mut inflated = Vec::new();
+                GzDecoder::new(&replay[..]).read_to_end(&mut inflated).unwrap();
+                assert_eq!(inflated, decoded);
             } else {
-                assert_eq!(replay, history);
+                assert_eq!(replay, decoded);
             }
             assert!(process.lock().unwrap().redraw.is_empty());
             terminal.message(true, false, serde_json::to_vec(&Msg::Ack { bytes: replay.len() }).unwrap());
@@ -1705,7 +1718,7 @@ mod tests {
         let mode = b"\x1b[?2004h";
         process.lock().unwrap().emit(PtyEvent::Bytes(mode.to_vec()));
         assert!(state.drain_left(now).0);
-        for _ in 0..2 * super::super::replay::LIMIT / FRAME {
+        for _ in 0..2 * wire::terminal::REPLAY_HISTORY / FRAME {
             process.lock().unwrap().emit(PtyEvent::Bytes(vec![detached; FRAME]));
             assert!(state.drain_left(now).0);
         }

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { gzipSync } from 'node:zlib';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
 import { centre, lit, q, tap } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
@@ -82,16 +83,13 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.ok(await page.eval(`!(${visible}) && !${notice}.hidden && ${keyboard}.inert`));
     assert.deepEqual(await page.eval('replayReveals'), []);
     assert.ok(await page.eval(`${searchControl}.disabled`));
-    await searchKey();
+    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')},
+      { code: ${lit('KeyF')}, ctrlKey: true, shiftKey: true, bubbles: true }))`);
     assert.equal(await page.eval(exists(search)), false);
-    await key('KeyA');
-    assert.equal(await output(), '');
     if (rotate) {
       await page.metrics(844, 390, true);
-      await page.eval('fixture.layout()');
       await page.until(`!${keyboard}`, 'automatic keypad hidden in landscape');
       await page.metrics(390, 844, true);
-      await page.eval('fixture.layout()');
       await page.until(`${keyboard}?.inert`, 'returning keypad is inert during replay');
     }
 
@@ -103,6 +101,62 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.ok(reveals[0].includes(last));
     assert.equal(await page.eval(`${searchControl}.disabled`), false);
   });
+
+  for (const replay of [false, true]) await t.test(`a physical key is remembered during ${replay ? 'replay' : 'attach'}`, async () => {
+    await load({ attach: true });
+    assert.ok(await page.eval(exists('.keypad')));
+    if (replay) await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: 4 })})`);
+    await key('KeyA');
+    assert.equal(await output(), '');
+    assert.equal(await page.eval(exists('.keypad')), false);
+    const storageKey = lit('deskway.hwkbd');
+    assert.equal(await page.eval(`localStorage.getItem(${storageKey})`), '1');
+    await page.eval(`localStorage.removeItem(${storageKey})`);
+    await page.metrics(844, 390, true);
+    await page.metrics(390, 844, true);
+    await page.eval('new Promise(requestAnimationFrame)');
+    assert.equal(await page.eval(exists('.keypad')), false);
+  });
+
+  await t.test('reveal preserves a closing notice set after the final replay write', async () => {
+    await load({ attach: true });
+    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: 4 })});
+      const screen = document.querySelector(${lit('.terminal-emulator')});
+      const observer = new MutationObserver(() => {
+        if (screen.classList.contains(${lit('pending')})) return;
+        observer.disconnect();
+        fixture.terminate();
+      });
+      observer.observe(screen, { attributeFilter: ${lit(['class'])} });
+      fixture.receive(${lit('last')})`);
+    await page.until('fixture.revealed', 'replay revealed');
+    assert.ok(await page.eval(`!document.querySelector(${lit('.stack > .notice:first-child')}).hidden &&
+      document.querySelector(${lit('.stack > .notice:first-child')}).textContent === ${q('terminal.closing')}`));
+  });
+
+  for (const [browser, host] of [[true, false], [false, true], [true, true]]) {
+    await t.test(`gzip replay negotiation with browser=${browser}, host=${host}`, async () => {
+      await load({ attach: true });
+      const line = 'compressed replay';
+      const compressed = gzipSync(line);
+      const opened = { t: 'opened', replay: compressed.length, encoding: 'gzip' };
+      await page.eval(`fixture.hello(${lit(browser)}, ${lit(host)}); fixture.openChannel(); fixture.receive(${lit(opened)})`);
+      assert.deepEqual(await page.eval('fixture.control[0].caps'), browser ? ['shells', 'replay-gzip'] : ['shells']);
+      if (!browser || !host) {
+        await page.until(`document.querySelector(${lit('.terminal-status')}).textContent === ${q('terminal.error.protocol')}`, 'gzip rejected');
+        return;
+      }
+      const split = compressed.length - 8;
+      const receive = (bytes) => page.eval(`fixture.receive(Uint8Array.from(${lit([...bytes])}).buffer)`);
+      await receive(compressed.subarray(0, split));
+      await page.until(`fixture.frames.some(({ t }) => t === ${lit('ack')})`, 'gzip frame acknowledged before the footer');
+      assert.equal(await page.eval(`${buffer}.getLine(0).translateToString(true)`), line);
+      assert.equal(await page.eval('fixture.revealed'), false);
+      await receive(compressed.subarray(split));
+      await page.until('fixture.revealed', 'gzip replay revealed');
+      assert.deepEqual(await page.eval(`fixture.frames.filter(({ t }) => t === ${lit('ack')}).map(({ bytes }) => bytes)`), [split, 8]);
+    });
+  }
 
   await t.test('the keyboard that came up by itself follows the window; one opened by hand stays', async () => {
     await load();
@@ -357,6 +411,22 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     }
   });
 
+  for (const tool of [overlay, search]) await run(`physical Escape repeats stay local after closing ${tool}`, async () => {
+    await write('select this text');
+    if (tool === overlay) await hold(await cell(3, 0), overlay);
+    else await searchKey();
+    assert.ok(await page.eval(exists(tool)));
+    await press('Escape', true);
+    await page.until(`!${exists(tool)}`, 'physical Escape closed the tool');
+    for (let i = 0; i < 2; i++) await page.send('Input.dispatchKeyEvent', {
+      type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, autoRepeat: true,
+    });
+    await press('Escape', false);
+    assert.equal(await output(), '');
+    await key('Escape');
+    assert.equal(await output(), '\x1b');
+  });
+
   await run('selection text keeps its default keys and responds to Escape and the search shortcut', async () => {
     await write('select this text');
     for (const close of [() => key('Escape'), searchKey]) {
@@ -429,7 +499,6 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
         });`,
       })).result.identifier;
       await load();
-      await page.until(`!document.querySelector(${lit('.terminal-emulator')}).classList.contains(${lit('unrendered')})`, 'terminal revealed');
       if (profile) {
         await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: profile });
         assert.equal(await page.eval("import('/js/env.js').then((env) => env.CONTROLLER_MAC)"), true);
@@ -547,6 +616,16 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     select.value = ${lit(id)};
     select.dispatchEvent(new Event(${lit('change')}));
   })()`);
+
+  await t.test('the local terminal pane rejects a gzip replay by default', async () => {
+    await loadSettings('en', 640, 480);
+    await page.eval(`setTerminalStatus([], false, 1)`);
+    const link = await openLink();
+    await connected(link);
+    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'opened', id: 1, replay: 32, encoding: 'gzip' }))})`);
+    assert.equal(await page.eval(`document.getElementById(${lit('status')}).textContent`), 'Could not open the terminal');
+    assert.ok(await page.eval(`bridge.some((m) => m.cmd === ${lit('disconnect')} && m.id === ${lit(link)})`));
+  });
 
   await t.test('one reply per link, closing during a change, and Restore defaults', async () => {
     await loadSettings('en', 640, 480);

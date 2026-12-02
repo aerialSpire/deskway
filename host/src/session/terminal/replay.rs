@@ -5,10 +5,9 @@ use std::fmt::Write;
 use std::io;
 
 use flate2::{Compression, write::GzEncoder};
+use wire::terminal::REPLAY_HISTORY as LIMIT;
 
 use super::osc::{Boundary, Scanner, file_directory};
-
-pub(super) const LIMIT: usize = 1024 * 1024;
 
 pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
     use io::Write;

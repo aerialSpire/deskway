@@ -168,7 +168,6 @@ impl Stream {
                     replay.sent += chunk.len();
                     self.credit.window.take(chunk.len(), OUTPUT_WINDOW);
                 }
-                self.output.clear();
                 return Ok((sent, None));
             }
             // Refresh the foreground program only after the emulator consumed the replay.

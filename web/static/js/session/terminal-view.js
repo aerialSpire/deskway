@@ -52,6 +52,12 @@ export class TerminalView {
   bind() {
     this.screen.addEventListener('pointerdown', () => this.s.stage.focus({ preventScroll: true }));
     this.s.root.addEventListener('keydown', (e) => this.localKey(e), true);
+    this.s.root.addEventListener('keyup', (e) => {
+      if (e.key !== 'Escape' || !this.physicalEscape) return;
+      this.physicalEscape = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
     this.s.root.addEventListener('paste', (e) => {
       if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
       if (this.search?.el.contains(e.target) || this.selectionOverlay?.el.contains(e.target)) return;
@@ -79,7 +85,8 @@ export class TerminalView {
     if (this.xterm) this.mountEmulator();
     this.status.hidden = true;
     this.switching = false;
-    this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done), (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false));
+    this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done),
+      (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip);
     terminal.onopen = () => this.active();
   }
 
@@ -241,7 +248,8 @@ export class TerminalView {
     if (this.el.hidden || e.isComposing || (e.target !== this.s.osk.typer && !this.s.stage.contains(e.target))) return;
     const search = e.code === 'KeyF' && !e.altKey
       && ((e.ctrlKey && e.shiftKey && !e.metaKey) || (CONTROLLER_MAC && e.metaKey && !e.ctrlKey && !e.shiftKey));
-    if (!search && !(e.key === 'Escape' && this.toolKey(e.key))) return;
+    if (e.key === 'Escape' && !(e.repeat && this.physicalEscape)) this.physicalEscape = this.toolKey(e.key);
+    if (!search && !(e.key === 'Escape' && this.physicalEscape)) return;
     e.preventDefault();
     e.stopPropagation();
     if (search && this.canSearch && !e.repeat) {
@@ -387,8 +395,10 @@ export class TerminalView {
   onStatus(m) {
     if (m.t === Msg.CLOSED) { this.s.leave(); return; }
     if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
-    if (m.why === 'close' && !this.revealed && this.terminalVisible) this.s.setWaiting(t(this.waiting));
-    else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) this.s.ready();
+    if (m.why === 'close' && this.terminalVisible) {
+      if (this.screen.classList.contains('pending')) this.s.setWaiting(t(this.waiting));
+      else this.s.ready();
+    } else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) this.s.ready();
     if (m.t === Msg.OPENED) {
       this.opened = true;
       this.fit();
@@ -425,13 +435,14 @@ export class TerminalView {
   reveal() {
     const { emulator, stream } = this;
     if (!emulator || !this.screen.classList.contains('pending')) return;
+    const notice = this.s.notice?.firstChild;
     // Bring xterm within the viewport so it can render the received output before showing it.
     const render = emulator.onRender(() => {
       render.dispose();
       if (this.emulator !== emulator) return;
       this.screen.classList.remove('unrendered');
       if (this.stream !== stream || this.switching || this.s.closed) return;
-      if (this.terminalVisible) this.s.ready();
+      if (this.terminalVisible && this.s.notice?.firstChild === notice) this.s.ready();
       this.s.toolbar.refreshPanel('terminals');
     });
     this.screen.classList.remove('pending');

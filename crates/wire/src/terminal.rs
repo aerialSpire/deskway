@@ -6,6 +6,9 @@ pub const CHANNEL: &str = "terminal";
 pub const FRAME: usize = crate::DATA_CHUNK;
 pub const OUTPUT_WINDOW: usize = 128 * 1024;
 pub const INPUT_WINDOW: usize = 64 * 1024;
+pub const REPLAY_HISTORY: usize = 1024 * 1024;
+/// The history plus room for the restored private modes.
+pub const REPLAY_MAX: usize = REPLAY_HISTORY + 1024;
 
 wire_values! {
     pub enum TerminalError {

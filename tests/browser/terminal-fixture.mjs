@@ -1,6 +1,6 @@
 import { installAppFeel } from '/js/app-feel.js';
 import { setLanguage } from '/js/i18n.js';
-import { CAPS } from '/js/proto.js';
+import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
 import { DataView } from '/js/session/data-view.js';
 import { Keyboard } from '/js/session/keyboard.js';
 import { OnscreenKeyboard } from '/js/session/onscreen-keyboard.js';
@@ -31,11 +31,11 @@ const s = {
   root, stage, stack, caps, device, connected: true,
   notice: stack.firstElementChild, waiting: null,
   get blocked() { return this.content.blocked; },
-  hasCap: (cap) => caps.has(cap),
+  hasCap: Session.prototype.hasCap,
   send: (message) => { control.push(message); return true; },
   toolbar: {
     panels,
-    fit() {}, show() {}, hide() {},
+    fit() {}, show() {}, hide() {}, route() {},
     closePanel() { this.panelKind = null; panels.replaceChildren(); },
     refreshPanel() { if (panels.firstElementChild) openPanel(); },
     panelExpanded() {}, placePanels() {}, setRemoteAvailable() {},
@@ -48,7 +48,9 @@ const s = {
   showNotice: Session.prototype.showNotice,
   ready: Session.prototype.ready,
   note: Session.prototype.note,
-  layout() { this.osk.layout(); },
+  layout: Session.prototype.layout,
+  onHello: Session.prototype.onHello,
+  connection: { pc: {} }, connectionStats: { start() {} },
   releaseAll() { this.keyboard.release(); },
 };
 s.osk = new OnscreenKeyboard(s);
@@ -61,8 +63,10 @@ const channel = {
     frames.push(frame);
     if (frame.t === 'open' || frame.t === 'resize') sizes.push([frame.rows, frame.cols]);
   },
+  close() { this.readyState = 'closed'; this.onclose(); },
 };
-const receive = (data) => channel.onmessage({ data: typeof data === 'string' ? encoder.encode(data).buffer : JSON.stringify(data) });
+const receive = (data) => channel.onmessage({ data: data instanceof ArrayBuffer ? data
+  : typeof data === 'string' ? encoder.encode(data).buffer : JSON.stringify(data) });
 const data = Object.assign(Object.create(DataView.prototype), {
   s, terminal, currentView: 'terminal', deviceStatus: () => device,
   viewButton: document.createElement('button'), viewText: document.createElement('span'),
@@ -72,6 +76,7 @@ s.content = data;
 s.keyboard = new Keyboard(s, terminal.keyboardSink());
 s.keyboard.bind();
 terminal.bind();
+Session.prototype.bindPage.call(s);
 terminal.useChannels({ terminal: channel });
 if (attach) {
   s.onFirstContent = () => { root.dataset.laidOut = ''; };
@@ -98,7 +103,18 @@ Object.assign(s.toolbar, {
 window.fixture = {
   term: terminal.emulator,
   sent, sizes, frames, receive,
+  get revealed() { return terminal.revealed; },
   openChannel() { channel.readyState = 'open'; channel.onopen(); },
+  hello(browserGzip, hostGzip) {
+    s.caps = null;
+    s.workspace = { active: () => terminal.active(), applyCaps: () => terminal.active() };
+    const decoder = window.DecompressionStream;
+    if (!browserGzip) window.DecompressionStream = undefined;
+    try { Session.prototype.onState.call(s, { state: 'active' }); }
+    finally { window.DecompressionStream = decoder; }
+    Session.prototype.onHostMessage.call(s, JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION,
+      caps: [CAPS.WORKSPACE, ...(hostGzip ? [CAPS.REPLAY_GZIP] : [])] }));
+  },
   openKeyboard: () => s.osk.toggle(true),
   keyboardByItself: () => s.osk.openByItself(),
   layout: () => s.layout(),
@@ -106,7 +122,7 @@ window.fixture = {
   openPanel,
   control,
   toggleShellPanel: () => s.toolbar.togglePanel('terminals'),
-  shellsCap(on) { if (on) caps.add(CAPS.SHELLS); else caps.delete(CAPS.SHELLS); },
+  shellsCap(on) { if (on) s.caps.add(CAPS.SHELLS); else s.caps.delete(CAPS.SHELLS); },
   shellMessage(message) {
     if (message.t === 'terminal-list') data.terminalList(message);
     else if (message.t === 'shell-settings') data.shellSettings(message);
@@ -114,6 +130,7 @@ window.fixture = {
   },
   show: (view) => data.show(view),
   exit: () => receive({ t: 'exit', code: 0 }),
+  terminate: () => terminal.terminate(),
   write: (text) => new Promise((done) => terminal.emulator.write(text, done)),
   showPreferences() {
     state.me = { display: 'Test account' };
