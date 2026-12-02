@@ -69,6 +69,34 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.ok(reveals[0].includes(last));
   });
 
+  await t.test('the keyboard that came up by itself follows the window; one opened by hand stays', async () => {
+    await load();
+    const shown = () => page.eval(`!!document.querySelector(${lit('.keypad')})`);
+    const turn = async (w, h) => {
+      await page.metrics(w, h, true);
+      await page.eval('fixture.layout()');
+    };
+    const states = [];
+    await page.eval(`localStorage.removeItem(${lit('deskway.hwkbd')})`);
+    await turn(844, 390);
+    await page.eval('fixture.keyboardByItself()');
+    states.push(await shown());
+    for (const [w, h] of [[390, 844], [844, 390], [390, 844]]) {
+      await turn(w, h);
+      states.push(await shown());
+    }
+    await page.eval('fixture.toggleKeyboard(false)');
+    await turn(844, 390);
+    await turn(390, 844);
+    states.push(await shown());
+    await page.eval('fixture.toggleKeyboard(true)');
+    await turn(844, 390);
+    states.push(await shown());
+    await page.eval('fixture.toggleKeyboard(false)');
+    await turn(390, 844);
+    assert.deepEqual(states, [false, true, false, true, false, true]);
+  });
+
   await t.test('discarded terminal output is a passing session note', async () => {
     await load({ attach: true });
     const note = `[...document.querySelectorAll(${lit('.stack > [role=status]')})]

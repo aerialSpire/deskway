@@ -151,7 +151,7 @@ export class Desktop {
     if (ready && HAS_TOUCH && s.hasCap(CAPS.INPUT) && !this.inputPanelsRestored) {
       this.inputPanelsRestored = true;
       if (store.get('deskway.mousepad') === '1') s.mousePad.toggle(true);
-      if (!HAS_MOUSE() && store.get('deskway.hwkbd') !== '1') s.osk.toggle(true, { auto: true });
+      if (!HAS_MOUSE()) s.osk.openByItself();
     }
   }
 

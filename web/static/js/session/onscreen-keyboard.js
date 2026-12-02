@@ -10,11 +10,11 @@
 // keys come back and “Input method” is released.
 //
 // Public surface: button, keypad (null while closed), mods (code -> 1 for the next key,
-// 2 locked), usedMods(), typer, ime, toggle(open, { auto }), setIme(on), noteHardwareKeyboard(),
+// 2 locked), usedMods(), typer, ime, toggle(open), openByItself(), setIme(on), noteHardwareKeyboard(),
 // release(), layout(), setLayout(m) (the computer's key labels; until then, the labels of a US
 // keyboard).
 import { h, ICONS, keepEvents } from '../dom.js';
-import { store, buzz } from '../env.js';
+import { store, buzz, orientation } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
 import { layoutLabel } from './input-messages.js';
@@ -41,13 +41,30 @@ export class OnscreenKeyboard {
     this.button = h('button', { class: 'tool', 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.keyboard'));
   }
 
-  toggle(open, { auto = false } = {}) {
-    const show = open ?? !this.keypad;
-    if (show && !this.keypad) {
+  toggle(open) {
+    // The person's own choice stands, whichever way the window is turned afterwards.
+    this.byItself = false;
+    this.show(open ?? !this.keypad);
+  }
+
+  // The keyboard comes up by itself only in a portrait window, which has room for it, and not
+  // on a device known to have a physical keyboard. Up by itself, it follows the window: away
+  // when it turns to landscape, back when it turns to portrait.
+  openByItself() {
+    this.byItself = true;
+    this.followWindow();
+  }
+
+  followWindow() {
+    if (this.byItself) this.show(orientation() === 'portrait' && store.get('deskway.hwkbd') !== '1');
+  }
+
+  show(show) {
+    if (show === !!this.keypad) return;
+    if (show) {
       this.keypad = this.build();
-      this.auto = auto;
       this.s.root.append(this.keypad);
-    } else if (!show && this.keypad) {
+    } else {
       this.stopIme();
       this.release();
       this.keypad.remove();
@@ -63,7 +80,7 @@ export class OnscreenKeyboard {
   // came up by itself, goes away; next time it does not come up.
   noteHardwareKeyboard() {
     if (store.get('deskway.hwkbd') !== '1') store.set('deskway.hwkbd', '1');
-    if (this.keypad && this.auto) this.toggle(false);
+    this.followWindow();
   }
 
   // Request the system keyboard inside the tap that opened it. Save the picture before focus
@@ -287,6 +304,7 @@ export class OnscreenKeyboard {
   }
 
   layout() {
+    this.followWindow();
     const pad = this.keypad;
     const view = visibleArea();
     const search = this.s.content.searchFocused;

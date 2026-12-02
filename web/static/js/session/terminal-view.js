@@ -425,12 +425,11 @@ export class TerminalView {
     if (!this.s.closed) this.s.updateRemoteControls();
   }
 
-  // A portrait screen has room for the on-screen keyboard: it comes up once, on entry,
-  // unless this device is known to have a physical keyboard.
+  // The on-screen keyboard comes up by itself once, on entry (onscreen-keyboard.js openByItself).
   openKeyboard() {
     if (this.keyboardOpened) return;
     this.keyboardOpened = true;
-    if (orientation() === 'portrait' && store.get('deskway.hwkbd') !== '1') this.s.osk.toggle(true, { auto: true });
+    this.s.osk.openByItself();
   }
 
   showStatus(text) {
