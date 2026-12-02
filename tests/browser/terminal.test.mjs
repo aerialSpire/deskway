@@ -403,7 +403,7 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
         assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('brand')})).cursor`), 'default');
       }
       await evalClick('gear');
-      assert.deepEqual(await controls(), ['new-shell', 'font', 'size', 'scrollback', 'sample', 'shortcuts']);
+      assert.deepEqual(await controls(), ['new-shell', 'scrollback', 'font', 'size', 'sample', 'shortcuts']);
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
       await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
         document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);
