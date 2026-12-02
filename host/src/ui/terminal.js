@@ -479,6 +479,7 @@ document.addEventListener('pointerdown', (event) => {
   if (!$('tab-menu').hidden && !$('tab-menu').contains(event.target) && !$('tab-list').contains(event.target)) setMenu(false);
 });
 $('gear').onclick = () => { renderSettings(); settings.showModal(); };
+$('settings-close').onclick = () => settings.close();
 settings.onclose = () => { recording = undefined; $('shortcut-warning').hidden = true; focused()?.term?.focus(); };
 $('font').onchange = () => { prefs.family = $('font').value; applyPreferences(); };
 $('smaller').onclick = () => { prefs.size = textSize(prefs.size - 1); applyPreferences(); };
@@ -490,9 +491,17 @@ $('search-close').onclick = () => { hideSearch(); focused()?.term?.focus(); };
 for (const [id, cmd] of [['minimize', 'minimize'], ['maximize', 'toggle-maximize'], ['window-close', 'close']]) {
   $(id).onclick = () => send({ cmd });
 }
+// Moving the window takes the mouse until the button is up, so the page never sees a double
+// click there: a second press soon after the first maximizes or restores instead.
+const DOUBLE_PRESS_MS = 500;
+let lastPress = -Infinity;
 for (const id of ['drag', 'brand']) {
-  $(id).onpointerdown = (event) => { if (event.button === 0) send({ cmd: 'drag' }); };
-  $(id).ondblclick = () => send({ cmd: 'toggle-maximize' });
+  $(id).onpointerdown = (event) => {
+    if (event.button !== 0) return;
+    const double = event.timeStamp - lastPress < DOUBLE_PRESS_MS;
+    lastPress = double ? -Infinity : event.timeStamp;
+    send({ cmd: double ? 'toggle-maximize' : 'drag' });
+  };
 }
 let sentRegions;
 function hitRegions() {
@@ -535,6 +544,7 @@ followLanguage(() => {
     ['minimize', 'terminal.minimize'], ['maximize', 'terminal.maximize'], ['window-close', 'common.close'],
     ['smaller', 'terminal.smaller'], ['larger', 'terminal.larger'], ['query', 'terminal.search'],
     ['previous', 'terminal.previous'], ['next', 'terminal.next'], ['search-close', 'common.close'],
+    ['settings-close', 'common.close'],
   ]) $(id).setAttribute('aria-label', t(key));
   if (prefs) { renderSettings(); render(); }
 });

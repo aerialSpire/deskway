@@ -95,6 +95,9 @@ impl TerminalWindow {
             builder.with_fullsize_content_view(true).with_titlebar_transparent(true).with_title_hidden(true)
         };
         let window = builder.build(target)?;
+        // The page's bar is 44 points high (terminal.html .hbar).
+        #[cfg(target_os = "macos")]
+        native::center_terminal_traffic_lights(&window, 44.0);
         #[cfg(windows)]
         let chrome = native::ShellChrome::new(&window)?;
         let ipc = proxy.clone();
