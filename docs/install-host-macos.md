@@ -92,8 +92,8 @@ Finishing setup turns on **Open at login** and **Keep this computer awake**.
   sessions. A desk session wakes the display.
 
 You can turn each setting on or off separately when the local service is stopped. Signing out in the panel also removes the login item and stops keeping
-the Mac awake. If
-macOS refuses to remove the login item, use **Try again to stop opening at login**.
+the Mac awake. If macOS keeps the login item, Deskway Host removes it the next time it opens
+signed out.
 
 A Mac laptop sleeps when its lid is closed unless it is in macOS closed-display mode, which
 requires external power, an external display, and a keyboard and mouse or trackpad. Deskway
