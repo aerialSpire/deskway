@@ -12,7 +12,7 @@ Read [Architecture](architecture.md) before changing code. See the [contribution
 | `cli/` | `deskway`, the command-line program that connects AI clients over MCP (Rust) |
 | `crates/` | Wire types and the WebRTC peer, shared by the Rust Host and `deskway` |
 | `proto/` | Protocol definition, tool list and test vectors that every side is tested against |
-| `tests/` | Browser unit, contract and end-to-end tests |
+| `tests/` | Browser component, unit, contract and end-to-end tests |
 | `deploy/systemd` | systemd unit templates for the server and Linux host |
 | `scripts/` | Build scripts for the macOS app and the AI client programs, and a local trial script |
 
@@ -42,9 +42,11 @@ Run the local tests with these commands.
 go test ./...
 cargo test --workspace --locked
 node --test tests/unit/*.test.mjs tests/contract/*.test.mjs
+node --test tests/browser/*.test.mjs
 ```
 
-The [Tests workflow](../.github/workflows/test.yml) runs on every pull request. It runs the Go and browser tests on Linux, checks Go formatting and known vulnerabilities (govulncheck), runs Rust tests on Windows, macOS and Linux with compiler warnings as errors, and checks the Intel macOS Host and CLI builds.
+The [Tests workflow](../.github/workflows/test.yml) runs on every pull request. It runs the Go and web unit and contract tests on Linux, checks Go formatting and known vulnerabilities (govulncheck), runs Rust tests on Windows, macOS and Linux with compiler warnings as errors, and checks the Intel macOS Host and CLI builds.
+The `browser` job runs the terminal component suite in headless Google Chrome on Ubuntu 24.04 and prints the Chrome version before testing. The suite serves the client assets locally and needs Node.js 22 or later and Google Chrome. It uses `google-chrome` on Linux and the standard Chrome installation path on Windows and macOS. Set `CHROME` to a different executable path if needed.
 
 Go code is formatted with gofmt. Rust code is not run through rustfmt: the code keeps its own
 dense style, and a whole-tree reformat would bury the history of every line. Match the style of

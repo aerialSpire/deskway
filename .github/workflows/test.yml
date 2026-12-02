@@ -40,6 +40,17 @@ jobs:
       - name: Browser unit and contract tests
         run: node --test tests/unit/*.test.mjs tests/contract/*.test.mjs
 
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Terminal components in headless Chrome
+        run: |
+          google-chrome --version
+          node --test tests/browser/*.test.mjs
+
   rust:
     env:
       # A warning only some platform builds see is still a defect.

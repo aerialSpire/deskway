@@ -1,6 +1,7 @@
 import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
-import { SearchAddon } from './vendor/addon-search.mjs';
+import { SCROLLBACK_VALUES, scrollback } from '../../../web/static/js/terminal-scrollback.js';
+import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
 import { PaneMsg, TerminalMsg } from './js/proto.js';
 import { clampRatio, emptyLayout, leaves, reduceLayout } from './terminal-layout.js';
@@ -17,6 +18,8 @@ let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = 
 let fonts = [], mac = false, prefs, recording, visibleTree;
 const selected = () => layout.tabs.find(({ id }) => id === layout.selected);
 const focused = () => panes.get(selected()?.focus);
+const searchLabels = () => ({ search: t('terminal.search'), previous: t('terminal.previous'), next: t('terminal.next'), close: t('common.close') });
+const search = new TerminalSearch(searchLabels(), () => focused()?.term?.focus());
 const status = (id) => rows?.find((row) => row.id === id);
 const busy = (row) => row?.attached && !row.here;
 const actionName = (action) => t(`terminal.${action}`);
@@ -86,7 +89,9 @@ function family() {
 
 function fit(pane) {
   if (!pane?.screen.clientWidth || !pane.screen.clientHeight || !pane.fit) return;
+  const { rows, cols } = pane.term;
   pane.fit.fit();
+  if (search.term === pane.term && (rows !== pane.term.rows || cols !== pane.term.cols)) search.reveal();
   if (pane.stream?.attached) pane.stream.size(pane.term.rows, pane.term.cols);
 }
 
@@ -96,25 +101,24 @@ function message(key) {
 }
 
 function mount(pane) {
+  if (search.term === pane.term) search.close();
   pane.stream?.dispose();
   pane.term?.dispose();
   const css = getComputedStyle(pane.screen);
   const color = (name) => css.getPropertyValue(name).trim();
   const term = new Terminal({
-    scrollback: 50000, fontFamily: family(), fontSize: prefs.size,
+    scrollback: prefs.scrollback, fontFamily: family(), fontSize: prefs.size,
     theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
       selectionBackground: color('--dark-key-down') },
   });
   const fitter = new FitAddon();
-  const search = new SearchAddon();
   term.loadAddon(fitter);
-  term.loadAddon(search);
   term.open(pane.screen);
-  Object.assign(pane, { term, fit: fitter, search });
+  Object.assign(pane, { term, fit: fitter });
   pane.stream = new TerminalChannel(pane.channel, (data, done) => term.write(data, done), (event) => {
     if (pane.term !== term) return;
     if (event.t === TerminalMsg.OPENED) {
-      if (focused() === pane && !document.querySelector('dialog[open]')) term.focus();
+      if (focused() === pane && !search.term && !document.querySelector('dialog[open]')) term.focus();
       if (event.dropped) message('terminal.window_dropped');
     } else if (event.t === TerminalMsg.ERROR) {
       message(event.why === 'close' ? 'terminal.close_failed' : 'terminal.open_failed');
@@ -148,6 +152,7 @@ function connect(id, target) {
   overlay.hidden = true;
   const el = h('section', { class: 'pane' }, label, screen, overlay);
   const pane = { id, target, channel, el, label, screen, overlay, who, button, serial: link };
+  layoutObserver.observe(screen);
   button.onclick = () => take(pane);
   el.onpointerdown = () => {
     if (pane.id && focused() !== pane) {
@@ -163,6 +168,8 @@ function connect(id, target) {
 }
 
 function disconnect(pane) {
+  layoutObserver.unobserve(pane.screen);
+  if (search.term === pane.term) search.close();
   pane.stream?.dispose();
   pane.channel.close();
   pane.term?.dispose();
@@ -233,12 +240,13 @@ function tabLabel(tab) {
 
 function select(id) {
   setMenu(false);
-  hideSearch();
+  search.close();
   change({ type: 'select', id });
   focused()?.term?.focus();
 }
 
 function showFocus() {
+  if (search.term && search.term !== focused()?.term) search.close();
   for (const pane of panes.values()) pane.el.classList.toggle('focused', pane === focused());
 }
 
@@ -377,20 +385,12 @@ window.setTerminalStatus = (list, locked, incarnation) => {
   first = false;
 };
 
-function hideSearch() {
-  $('search').hidden = true;
-}
-
-function find(next) {
-  const addon = focused()?.search;
-  if (!addon || !$('query').value) return;
-  if (next) addon.findNext($('query').value);
-  else addon.findPrevious($('query').value);
-}
-
 function renderSettings() {
   $('font').value = prefs.family;
   $('size').value = prefs.size;
+  const number = new Intl.NumberFormat(lang() === 'zh-Hant' ? 'zh-TW' : lang());
+  $('scrollback').replaceChildren(...SCROLLBACK_VALUES.map((lines) => h('option', { value: lines }, number.format(lines))));
+  $('scrollback').value = prefs.scrollback;
   $('sample').style.fontFamily = family();
   $('sample').style.fontSize = prefs.size + 'px';
   $('shortcuts').replaceChildren(...actions.map((action) => {
@@ -410,6 +410,7 @@ function applyPreferences() {
     if (!pane.term) continue;
     pane.term.options.fontFamily = family();
     pane.term.options.fontSize = prefs.size;
+    pane.term.options.scrollback = prefs.scrollback;
     fit(pane);
   }
   renderSettings();
@@ -428,7 +429,7 @@ const shortcutActions = {
     const pane = focused();
     if (pane?.stream?.running) send({ cmd: 'paste', id: pane.serial });
   },
-  search: () => { if (focused()?.term) { $('search').hidden = false; $('query').focus(); $('query').select(); } },
+  search: () => { const pane = focused(); if (pane?.term) search.open(pane.term, pane.el); },
 };
 
 window.terminalPaste = (id, text) => {
@@ -459,11 +460,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (confirm.open || settings.open) return;
-  if (event.key === 'Escape' && !$('search').hidden) {
-    hideSearch();
-    focused()?.term?.focus();
-    return;
-  }
+  if (search.escape(event)) return;
   const pressed = chord(event);
   const action = actions.find((item) => prefs.bindings[item] === pressed);
   if (action) {
@@ -484,10 +481,8 @@ settings.onclose = () => { recording = undefined; $('shortcut-warning').hidden =
 $('font').onchange = () => { prefs.family = $('font').value; applyPreferences(); };
 $('smaller').onclick = () => { prefs.size = textSize(prefs.size - 1); applyPreferences(); };
 $('larger').onclick = () => { prefs.size = textSize(prefs.size + 1); applyPreferences(); };
+$('scrollback').onchange = () => { prefs.scrollback = scrollback($('scrollback').value); applyPreferences(); };
 $('restore').onclick = () => { recording = undefined; $('shortcut-warning').hidden = true; prefs = defaults(mac, fonts); applyPreferences(); };
-$('search').onsubmit = (event) => { event.preventDefault(); find(true); };
-$('previous').onclick = () => find(false);
-$('search-close').onclick = () => { hideSearch(); focused()?.term?.focus(); };
 for (const [id, cmd] of [['minimize', 'minimize'], ['maximize', 'toggle-maximize'], ['window-close', 'close']]) {
   $(id).onclick = () => send({ cmd });
 }
@@ -542,10 +537,10 @@ followLanguage(() => {
   for (const [id, key] of [
     ['add', 'terminal.window_new'], ['tab-list', 'terminal.all_tabs'], ['gear', 'terminal.settings'],
     ['minimize', 'terminal.minimize'], ['maximize', 'terminal.maximize'], ['window-close', 'common.close'],
-    ['smaller', 'terminal.smaller'], ['larger', 'terminal.larger'], ['query', 'terminal.search'],
-    ['previous', 'terminal.previous'], ['next', 'terminal.next'], ['search-close', 'common.close'],
+    ['smaller', 'terminal.smaller'], ['larger', 'terminal.larger'],
     ['settings-close', 'common.close'],
   ]) $(id).setAttribute('aria-label', t(key));
+  search.labels(searchLabels());
   if (prefs) { renderSettings(); render(); }
 });
 send({ cmd: 'ready' });

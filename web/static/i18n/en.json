@@ -560,6 +560,8 @@
   "terminal.openView": "Open",
   "terminal.switchView": "Switch view",
   "terminal.textSize": "Text size",
+  "terminal.scrollback": "Scrollback lines",
+  "terminal.done": "Done",
   "terminal.smaller": "Smaller",
   "terminal.larger": "Larger",
   "terminal.outputAgo": "Output {ago}",

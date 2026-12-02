@@ -56,8 +56,9 @@ export class DataView {
   }
 
   show(view) {
-    if (this.currentView === 'terminal' && view !== 'terminal' && this.s.mode === 'unified') {
-      this.terminal.suspend();
+    if (this.currentView === 'terminal' && view !== 'terminal') {
+      if (this.s.mode === 'unified') this.terminal.suspend();
+      else this.terminal.closeTerminalTools();
     }
     this.currentView = view;
     const files = this.filesVisible;
@@ -122,6 +123,12 @@ export class DataView {
         } }, t(current ? 'terminal.currentView' : 'terminal.openView')));
     };
     const fallback = !this.s.hasCap(CAPS.WORKSPACE) && this.currentView !== 'terminal';
+    const search = this.currentView === 'terminal' ? h('div', { class: 'notice view-row' },
+      h('span', { class: 'text' }, t('files.search')),
+      h('button', { class: 'btn compact', type: 'button', disabled: !this.terminal.canSearch, onclick: () => {
+        this.s.toolbar.closePanel();
+        this.terminal.openSearch();
+      } }, t('terminal.openView'))) : null;
     return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
       this.s.mode === 'unified' ? viewRow('desktop', 'terminal.desktop', this.s.video.pictureBtn.textContent) : null,
       this.canBrowse ? viewRow('files', 'files.label', this.files.lastFolder) : null,
@@ -135,6 +142,7 @@ export class DataView {
       }),
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('button', { class: 'btn compact block', type: 'button', onclick: newTerminal.run }, newTerminal.label) : null,
+      search,
       this.currentView === 'terminal' ? this.terminal.fontStepper() : null);
   }
 
@@ -221,6 +229,7 @@ export class DataView {
   }
   placeIme(...args) { this.terminal.placeIme(...args); }
   placeKeypad(...args) { this.terminal.placeKeypad(...args); }
+  layout() { this.terminal.layoutSearch(); }
   terminate() { this.terminal.terminate(); }
 
   destroy(locked) {

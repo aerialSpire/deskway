@@ -3,10 +3,13 @@ import { h } from '../dom.js';
 import { CONTROLLER_MAC, orientation, store } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
+import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
+import { TerminalSearch } from '../terminal-search.js';
 import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalChannel } from './terminal-channel.js';
 import { TerminalInteraction } from './terminal-interaction.js';
+import { TerminalSelection } from './terminal-selection.js';
 
 const encoder = new TextEncoder();
 
@@ -20,7 +23,8 @@ export class TerminalView {
     this.onscreenCapsLock = false;
     const savedSize = Number(store.get('deskway.terminalTextSize'));
     this.font = savedSize > 0 ? this.clampSize(savedSize) : 14;
-    this.el = h('div', { class: 'terminal-surface' });
+    this.screen = h('div', { class: 'terminal-emulator' });
+    this.el = h('div', { class: 'terminal-surface' }, this.screen);
     this.status = h('div', { class: 'notice dark passive terminal-status', role: 'status', hidden: true });
     s.stage.prepend(this.el);
     s.stack.append(this.status);
@@ -46,15 +50,22 @@ export class TerminalView {
   }
 
   bind() {
-    this.el.addEventListener('pointerdown', () => this.s.stage.focus({ preventScroll: true }));
+    this.screen.addEventListener('pointerdown', () => this.s.stage.focus({ preventScroll: true }));
+    this.s.root.addEventListener('keydown', (e) => this.localKey(e), true);
     this.s.root.addEventListener('paste', (e) => {
       if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
+      if (this.search?.el.contains(e.target) || this.selectionOverlay?.el.contains(e.target)) return;
       if (!this.s.stage.contains(e.target) && e.target !== this.s.osk.typer) return;
       e.preventDefault();
       e.stopPropagation();
       const text = e.clipboardData?.getData('text/plain');
       if (text && !this.s.blocked) this.emulator.paste(text);
     }, true);
+    this.listeners = new AbortController();
+    const options = { signal: this.listeners.signal };
+    const applyScrollback = (value) => { if (this.emulator) this.emulator.options.scrollback = scrollback(value); };
+    window.addEventListener(SCROLLBACK_KEY, (e) => applyScrollback(e.detail), options);
+    window.addEventListener('storage', (e) => { if (e.key === SCROLLBACK_KEY || e.key === null) applyScrollback(store.get(SCROLLBACK_KEY)); }, options);
   }
 
   useChannels({ terminal }, take = false) {
@@ -77,6 +88,7 @@ export class TerminalView {
       return;
     }
     if (target != null && target === this.stream.id && this.stream.attached && !this.switching) return;
+    this.closeTerminalTools();
     if (this.s.mode === 'unified') {
       this.target = target;
       this.take = take;
@@ -106,6 +118,7 @@ export class TerminalView {
   }
 
   suspend() {
+    this.closeTerminalTools();
     this.pendingUrl = undefined;
     this.interaction?.cancel();
     if (!this.switching) {
@@ -131,6 +144,7 @@ export class TerminalView {
   }
 
   transportLost() {
+    this.closeTerminalTools();
     this.pendingUrl = undefined;
     this.interaction?.cancel();
     if (!this.stream) return;
@@ -179,6 +193,69 @@ export class TerminalView {
         h('button', { type: 'button', class: 'btn compact', 'aria-label': t('terminal.larger'), onclick: () => this.setFont(this.font + 1) }, '+')));
   }
 
+  get canSearch() { return this.emulator?.buffer?.active.type === 'normal' && !this.switching; }
+
+  openSearch() {
+    if (!this.canSearch) return;
+    this.closeSelection();
+    this.interaction?.cancel();
+    this.s.toolbar.hide();
+    this.search ??= new TerminalSearch({ search: t('files.search'), previous: t('files.previous'),
+      next: t('files.next'), close: t('common.close') }, () => this.s.stage.focus({ preventScroll: true }));
+    this.search.open(this.emulator, this.el);
+    this.layoutSearch();
+    this.fit();
+  }
+
+  layoutSearch() {
+    if (!this.search?.term) return;
+    const surface = this.el.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const top = viewport?.offsetTop ?? 0;
+    const keyboard = navigator.virtualKeyboard?.boundingRect;
+    const bottom = Math.min(top + (viewport?.height ?? innerHeight), keyboard?.height ? keyboard.top : Infinity);
+    this.el.style.setProperty('--terminal-search-top', `${Math.max(0, top - surface.top)}px`);
+    this.el.style.setProperty('--terminal-search-bottom', `${Math.max(0, surface.bottom - bottom)}px`);
+  }
+
+  openSelection() {
+    if (this.selectionOverlay) return;
+    this.search?.close();
+    this.selectionOverlay = new TerminalSelection(this.el, this.emulator, () => this.closeSelection(true));
+  }
+
+  closeSelection(focus = false) {
+    if (!this.selectionOverlay) return;
+    this.selectionOverlay.close();
+    this.selectionOverlay = null;
+    if (focus) this.s.stage.focus({ preventScroll: true });
+  }
+
+  closeTerminalTools() {
+    this.search?.close();
+    this.closeSelection();
+  }
+
+  localKey(e) {
+    if (this.el.hidden || (e.target !== this.s.osk.typer && !this.s.stage.contains(e.target))) return;
+    if (this.search?.escape(e) || e.isComposing) return;
+    const search = e.code === 'KeyF' && !e.altKey
+      && ((e.ctrlKey && e.shiftKey && !e.metaKey) || (CONTROLLER_MAC && e.metaKey && !e.ctrlKey && !e.shiftKey));
+    const done = this.selectionOverlay && e.key === 'Escape';
+    if (search || done) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (done) this.closeSelection(true);
+      else if (this.canSearch && !e.repeat) {
+        this.s.toolbar.closePanel();
+        this.openSearch();
+      }
+    } else if (this.selectionOverlay && !this.selectionOverlay.el.contains(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
   active() {
     if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
     if (this.switching || !this.s.connected || !this.s.hasCap(CAPS.WORKSPACE) || this.stream?.channel.readyState !== 'open') return;
@@ -203,7 +280,7 @@ export class TerminalView {
       this.xterm = { Terminal, FitAddon };
       this.mountEmulator();
       this.resize = new ResizeObserver(() => this.fit());
-      this.resize.observe(this.el);
+      this.resize.observe(this.screen);
       this.fit();
     } catch {
       this.stream.finish({ t: Msg.ERROR, why: 'load' });
@@ -211,6 +288,7 @@ export class TerminalView {
   }
 
   mountEmulator() {
+    this.closeTerminalTools();
     this.interaction?.destroy();
     this.pendingUrl = undefined;
     // Files can keep the terminal attached at its last size while the stage is hidden.
@@ -221,6 +299,7 @@ export class TerminalView {
     const value = (token) => css.getPropertyValue(token).trim();
     const emulator = new Terminal({
       ...size,
+      scrollback: scrollback(store.get(SCROLLBACK_KEY)),
       fontFamily: value('--font-mono'),
       fontSize: this.font,
       theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
@@ -228,7 +307,7 @@ export class TerminalView {
     this.emulator = emulator;
     this.fitter = new FitAddon();
     emulator.loadAddon(this.fitter);
-    emulator.open(this.el);
+    emulator.open(this.screen);
     // The session's text boxes own keyboard focus and IME.
     emulator.textarea.inert = true;
     emulator.onData((text) => {
@@ -238,11 +317,15 @@ export class TerminalView {
       if (!this.s.blocked) this.stream?.input(Uint8Array.from(text, (char) => char.charCodeAt(0)));
     });
     this.interaction = new TerminalInteraction(this, emulator);
+    emulator.buffer?.onBufferChange(() => this.s.toolbar.refreshPanel('terminals'));
   }
 
   fit() {
-    if (!this.fitter || !this.el.clientWidth || !this.el.clientHeight) return;
+    if (!this.fitter || !this.screen.clientWidth || !this.screen.clientHeight) return;
+    this.layoutSearch();
+    const { rows, cols } = this.emulator;
     this.fitter.fit();
+    if (rows !== this.emulator.rows || cols !== this.emulator.cols) this.search?.reveal();
     if (this.stream && this.s.connected && !this.switching && this.s.hasCap(CAPS.WORKSPACE)) this.size();
   }
 
@@ -298,6 +381,7 @@ export class TerminalView {
 
   onStatus(m) {
     if (m.t === Msg.CLOSED) { this.s.leave(); return; }
+    if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
     if (m.t === Msg.OPENED || !this.s.stage.hidden) this.s.ready();
     if (m.t === Msg.OPENED) {
       this.opened = true;
@@ -373,6 +457,8 @@ export class TerminalView {
   }
 
   destroy() {
+    this.closeTerminalTools();
+    this.listeners?.abort();
     this.interaction?.destroy();
     this.stream?.dispose();
     this.resize?.disconnect();

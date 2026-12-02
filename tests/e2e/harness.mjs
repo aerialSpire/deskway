@@ -9,6 +9,9 @@ import { createHash } from 'node:crypto';
 import { connect as pipeConnect } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { touch } from '../browser-input.mjs';
+
+export { click, swipe, touch } from '../browser-input.mjs';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -278,16 +281,7 @@ export function keyboardOf(p) {
 // ---- real pointer input on page `p`, at points [x, y] ----
 
 // The middle of the first element matching `selector`, as [x, y].
-export const centre = (p, selector) => p.eval(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-
-// A mouse click: the button pressed and released at `at`.
-export async function click(p, [x, y], button = 'left') {
-  for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 });
-}
-
-// Every finger on the glass after the change, one point each (their ids are their places in the
-// list). DevTools cannot lift one finger while others stay: touchEnd lifts them all.
-export const touch = (p, type, points) => p.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+export const centre = (p, selector) => p.eval(`(() => { const r = document.querySelector(${lit(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
 
 // One finger down at `at` and up again after `hold` ms. `during`: an expression (with `d` and
 // `s`, as Page.v) the page runs while the finger is down, as if the server spoke meanwhile.
@@ -295,13 +289,6 @@ export async function tap(p, at, { hold = 0, during = null } = {}) {
   await touch(p, 'touchStart', [at]);
   if (during) { await sleep(40); await p.v(during); }
   if (hold) await sleep(hold);
-  await touch(p, 'touchEnd', []);
-}
-
-// One finger down at `at`, moved by `step` ([dx, dy]) `steps` times a frame apart, then lifted.
-export async function swipe(p, at, step, steps) {
-  await touch(p, 'touchStart', [at]);
-  for (let i = 1; i <= steps; i++) { await touch(p, 'touchMove', [[at[0] + i * step[0], at[1] + i * step[1]]]); await sleep(16); }
   await touch(p, 'touchEnd', []);
 }
 
