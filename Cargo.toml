@@ -7,6 +7,8 @@ members = ["crates/wire", "crates/peer", "crates/server", "host", "cli"]
 [workspace.package]
 version = "0.2.0"
 license = "AGPL-3.0-only"
+# The oldest Rust that builds every member (sysinfo needs 1.95).
+rust-version = "1.95"
 
 [workspace.dependencies]
 str0m = { version = "0.25", default-features = false }

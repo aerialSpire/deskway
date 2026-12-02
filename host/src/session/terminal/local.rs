@@ -179,7 +179,7 @@ pub(crate) fn connect(lease: Lease) -> Connection {
             let notify = notify.clone();
             move || notify()
         });
-        terminal.negotiate(&[wire::caps::TERMINALS.into(), wire::caps::TERMINAL_TAKEOVER.into()], true);
+        terminal.negotiate(true, false);
 
         let mut bound = None;
         let mut announced = false;

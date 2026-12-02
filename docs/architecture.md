@@ -37,7 +37,7 @@ the workspace channels, including file jobs and content streams. The browser kee
 view and transfer strip mounted as it switches views. Capture updates carry the session and generation
 through the platform and Windows agent, so the desk role can discard stale updates. Shell
 presentation is produced by the PTY output scanner and published to the local pane and
-authenticated control channel. Signaling and server state use the legacy terminal projection.
+authenticated control channel. Signaling and server state carry each terminal's status fields only.
 
 ## Processes
 
@@ -138,8 +138,9 @@ mcp/               an AI session's MCP requests, answered off the session thread
 tools/             the tools of proto/tools.json: mod.rs registers base, work and desktop tools
 workspace/         commands and files as the workspace user: mod.rs (Op, Workspace and errors),
                    local.rs (in this process), procs.rs (programs and retained output), files.rs
-                   and files/browse.rs (native name encoding, entry metadata and legacy browse),
-                   files/manager.rs (lease-scoped indexes, search and open content),
+                   (the AI file tools), files/engine.rs (native name encoding, entry metadata and
+                   the one filesystem error mapping), files/manager.rs (lease-scoped indexes,
+                   search and open content),
                    files/transfer.rs (staged writes, streaming reads and partial cleanup),
                    desktop.rs (DesktopOp), remote.rs (Windows user worker pipe)
 audit.rs           what AI clients did here: JSON lines, appended only, bounded
@@ -178,10 +179,11 @@ capabilities and AI tool names, which seats can be admitted, and the tool table 
 MCP gate. Every host offers the base tools. A workspace adds work tools, including loopback
 tunnels, and a desktop adds desktop tools. Desktop hosts supply a `Platform` and the picture role.
 `host/build.rs` sets `desktop_host` for Windows and macOS. The browser offers desktop control
-according to the live hello's `desk` capability. Linux, macOS and Windows offer `terminal`,
-`terminal-keep`, `terminals`, `browse`, `file-transfer`, `file-manager` and `file-content` through the ordinary user's workspace. View-only hosts omit
-those capabilities. Windows and macOS hosts with a terminal workspace also offer
-`terminal-takeover`. The host status reports why a browser workspace is unavailable.
+according to the live hello's `desk` capability. Linux, macOS and Windows offer `workspace`
+(terminals and files) through the ordinary user's workspace; view-only hosts omit it. With
+`desk` and `workspace`, terminals can be handed between the browser and the computer and the
+browser can open one unified session. The host status reports why a browser workspace is
+unavailable.
 
 The Windows user worker owns the file manager's indexes, search state and open content.
 The network process dispatches bounded requests on the existing worker pipe under the browser
@@ -194,15 +196,16 @@ Verified data-only and picture browser offers contend for the same desk seat. A 
 `no_desktop`. A data-only browser offer to a host without terminal support receives `no_terminal`.
 The AI seat uses the same device proofs and signed AI switch on all hosts.
 
-The data-only role runs one browse operation and one transfer per session at a time, with at most
-two filesystem workers across the host. Before calling the workspace a worker checks the desk
+The data-only role runs one file manager request and one transfer per session at a time, with at
+most two filesystem workers across the host. Before calling the workspace a worker checks the desk
 seat using the terminal registry's admission state. The workspace resolves the directory on
 the first page, selects each sorted page with bounded memory and applies filesystem changes.
 The browser uses the returned path and cursor for successive pages. The AI listing scans
 until it has up to 2,000 readable entries, with its own `more` field. The browser workspace
 checks access before describing each page entry and before each transfer filesystem step.
-A transfer holds one worker slot so a second slot can service browsing. Its channel and receiver credit limit the amount of transfer data
-competing with terminal and browse traffic. On Windows, file handles and ConPTY live in the
+A transfer holds one worker slot so a second slot can service file manager requests. Its channel
+and receiver credit limit the amount of transfer data competing with terminal and file manager
+traffic. On Windows, file handles and ConPTY live in the
 ordinary user worker. File contents and PTY output notices carry up to one frame.
 Publishing an upload waits up to five seconds under the registry guard for its reply. An
 unanswered publish fails the transfer as unconfirmed and releases the guard. The Windows foreground host
@@ -748,7 +751,7 @@ The source of truth is the viewer's constraints.
   | `browsers.go` | login labels, AI registration, and account display |
   | `aiclients.go` | AI clients' sign-in without the password and the 10-minute window in which an account accepts new ones |
   | `clientprograms.go` | AI client program lookup, cache and HTTP responses |
-  | `mcp.go`, `mcp_start_linux.go` | opt-in MCP routes, public origin, Linux client preflight and profile lifecycle |
+  | `mcp.go`, `mcp_start_linux.go`, `mcp_start_other.go` | opt-in MCP routes, public origin, Linux client preflight and profile lifecycle |
   | `mcp_authorization.go`, `mcp_clients.go` | OAuth request validation, registration, metadata fetching and browser approval |
   | `mcp_progress.go` | the latest remote connection attempt per account, kept in `remoteMCP` memory and indexed by profile |
   | `mcp_store.go` | registrations and grants bound to approved device records, resource and token validation |
@@ -763,7 +766,14 @@ The source of truth is the viewer's constraints.
   | `relaynode.go` | the standalone node's local identity, TURN startup, and HTTPS reports |
   | `tlssplit.go` | the shared HTTPS listener that sends decrypted connections to HTTP or TURN |
   | `relaylimit.go` | each account's share of the relay |
-  | `store.go`, `records.go` | the state |
+  | `hostkeys.go`, `hostkey_http.go` | password sign-in, login bindings, computer enrollment, key sync and the key-update queue |
+  | `keygrants.go`, `keygrants_http.go` | AI approvals, grants and the signed AI switch plan |
+  | `keylinks.go` | redeeming setup and reset links for the password-derived keys |
+  | `here.go` | which computer a browser or AI client runs on (`locate` and `here`) |
+  | `audit.go` | a computer's record of AI clients' calls, read by its account's browsers |
+  | `localkey_*.go` | the local CA's private key file, owner-only on each system |
+  | `upgrade.go` | the saved state's format check for `upgrade-check`, without the running server's lock |
+  | `store.go`, `records.go`, `statelock*.go` | the state and its single-process lock |
 
   The password-derived admission, key-update and signaling types live in `internal/proto`.
 - With `-remote-mcp`, the server publishes `/mcp` and OAuth discovery, registration,
@@ -873,6 +883,16 @@ js/controller-login.js, js/login-keys.js  password sign-in and per-login key sto
 js/pwa.js            the offline shell's worker and the browser's install prompt
 js/windows.js        each computer in a window of its own, when the device chose so (?computer=
                      <id>; the windows find each other over a BroadcastChannel)
+js/own-launch.js, js/own-window-head.js  that window's cover while its session opens, and its
+                     marking before the first paint
+js/app-feel.js       app behaviour: no text selection, dragging or long-press menus outside
+                     editable fields
+js/language.js       the browser's preferred languages, for the first choice
+js/here.js           which computer this browser runs on (mDNS names over a peer connection)
+js/ai-grants.js      signing AI grants and withdrawals for a computer
+js/mcp-approval.js   the remote MCP approval request, pure
+js/relay-check.js    probing a relay from this browser
+js/terminal-ui.js    the terminal panel's rows and actions
 js/views/            login, setup (one-time account links), list, detail,
                      devices, preferences, menu, account (with installing), members (**Members**), relays
                      (**Relays**), AI client setup (ai-client.js, with remote progress polling in ai-remote.js),
@@ -882,10 +902,21 @@ js/session/          connection.js (the session's lifecycle: peer connection, ne
                      state, deadlines, attaching again, the end), session.js (the session's
                      parts put together), desktop.js (picture and controls), terminal-view.js
                      (emulator and layout), terminal-keys.js (keyboard input for the PTY),
-                     terminal-channel.js (byte stream and credit), data-view.js (switch between
-                     Terminal and Files), files-view.js (browsing and folder operations) and
+                     terminal-channel.js (byte stream and credit), terminal-interaction.js (links
+                     and selection), data-view.js (switch between Terminal and Files),
+                     files-view.js (listing, selection and folder operations over file-manager.js),
+                     file-actions.js (move, copy, delete, zip and their jobs), file-editor.js and
+                     file-preview.js (text editing and previews over file-content.js),
+                     file-relay.js (sending files to another computer), folder-upload.js,
                      file-listing.js (name and metadata display), file-transfers.js (contents
                      channel and queue), transfer-list.js (list and collision dialog),
+                     connection-stats.js and connection-details.js (the path and its numbers),
+                     folder-picker.js (choosing a folder on the computer), file-chunks.js
+                     (reading a local file a frame at a time), virtual-file.js (verified
+                     downloads served to the page through the service worker),
+                     input-messages.js (input messages and their decisions, pure),
+                     ime-viewport.js (the on-screen keyboard's room), clipboard-preview.js
+                     (masking previews of sensitive text),
                      sha256.js (incremental content hashing), download-file.js (browser save destinations),
                      video, pointer, touch, mouse-pad, keyboard, onscreen-keyboard,
                      keyboard-layout.js (the on-screen US layout), text-box (every input

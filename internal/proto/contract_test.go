@@ -166,18 +166,17 @@ func TestSignalingTypesMatchDefinition(t *testing.T) {
 func TestSharedTypesMatchDefinition(t *testing.T) {
 	d := load(t)
 	for name, v := range map[string]any{
-		"Device":       proto.Device{},
-		"Machine":      proto.Machine{},
-		"Usage":        proto.Usage{},
-		"DiskUsage":    proto.DiskUsage{},
-		"Vitals":       proto.Vitals{},
-		"Holder":       proto.Holder{},
-		"KeptTerminal": proto.KeptTerminal{},
-		"Controller":   proto.Controller{},
-		"Approval":     proto.Approval{},
-		"ICEServer":    proto.ICEServer{},
-		"View":         proto.View{},
-		"AiView":       proto.AiView{},
+		"Device":     proto.Device{},
+		"Machine":    proto.Machine{},
+		"Usage":      proto.Usage{},
+		"DiskUsage":  proto.DiskUsage{},
+		"Vitals":     proto.Vitals{},
+		"Holder":     proto.Holder{},
+		"Controller": proto.Controller{},
+		"Approval":   proto.Approval{},
+		"ICEServer":  proto.ICEServer{},
+		"View":       proto.View{},
+		"AiView":     proto.AiView{},
 
 		"TerminalStatus": proto.TerminalStatus{},
 	} {

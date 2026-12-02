@@ -8,35 +8,26 @@
 export const PROTOCOL_VERSION = 7;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
-// Capabilities a host announces; the browser offers a feature only when its cap is there.
+// Capabilities. One exists only while some peer of the current protocol may leave it out.
 export const CAPS = Object.freeze({
   INPUT: 'input',
-  FILES: 'files',
-  CLIPBOARD: 'clipboard',
-  AUDIO: 'audio',
-  CURSOR: 'cursor',
-  DISPLAYS: 'displays',
-  START_DISPLAY: 'start-display',
-  RELMOUSE: 'relmouse',
-  LAYOUT: 'layout',
-  CHARS: 'chars',
-  CAPTURE: 'capture',
   DESK: 'desk',
+  AUDIO: 'audio',
+  WORKSPACE: 'workspace',
+  VITALS: 'vitals',
+  MULTI_RELAY: 'multi-relay',
+});
+
+// A desktop host with a workspace hands terminals between the browser and the computer, and
+// takes one session for its desktop and workspace.
+export const takeover = (caps) => !!caps?.includes(CAPS.DESK) && caps.includes(CAPS.WORKSPACE);
+
+// Data channel labels.
+export const CHANNEL = Object.freeze({
   TERMINAL: 'terminal',
-  TERMINAL_KEEP: 'terminal-keep',
-  TERMINALS: 'terminals',
-  TERMINAL_TAKEOVER: 'terminal-takeover',
-  TERMINAL_RELEASE: 'terminal-release',
-  TERMINAL_STATUS: 'terminal-status',
-  UNIFIED_SESSION: 'unified-session',
-  BROWSE: 'browse',
-  FILE_TRANSFER: 'file-transfer',
   FILE_MANAGER: 'file-manager',
   FILE_CONTENT: 'file-content',
-  AI: 'ai',
-  RELAY_RTT: 'relay-rtt',
-  MULTI_RELAY: 'multi-relay',
-  VITALS: 'vitals',
+  FILE_TRANSFER: 'file-transfer',
 });
 
 const FORMAT = 's:text|html|image|files';
@@ -62,23 +53,22 @@ export const TYPES = Object.freeze({
   View: { w: 'i', h: 'i', maxW: 'i', maxH: 'i', fps: 'i' },
   ICEServer: { urls: '[s]', username: 's?', credential: 's?' },
   Display: { id: 's', x: 'i', y: 'i', w: 'i', h: 'i', primary: 'b' },
-  Device: { key_status: 's:ready|sign_in_again?', id: 's', name: 's', os: 's', online: 'b', last_seen: 'i?', controller: 'Controller?', kept_terminal: 'KeptTerminal?', terminals: '[TerminalStatus]?', workspace_access: 's:locked|no_user_session|view_only?', displays: '[Display]?', version: 'i?', app: 's?', machine: 'Machine?', vitals: 'Vitals?', caps: '[s]?', ai: 'AiView?', here: 'b?', tools: '[s]?' },
+  Device: { key_status: 's:ready|sign_in_again?', id: 's', name: 's', os: 's', online: 'b', last_seen: 'i?', controller: 'Controller?', terminals: '[TerminalStatus]?', workspace_access: 's:locked|no_user_session|view_only?', displays: '[Display]?', version: 'i?', app: 's?', machine: 'Machine?', vitals: 'Vitals?', caps: '[s]?', ai: 'AiView?', here: 'b?', tools: '[s]?' },
   Machine: { cpu: 's', cores: 'i', threads: 'i', memory: 'i' },
   Usage: { used: 'i', total: 'i' },
   DiskUsage: { name: 's', used: 'i', total: 'i', system: 'b?' },
   Vitals: { cpu: 'n', memory: 'Usage', disks: '[DiskUsage]', rtt: 'i?' },
-  AiView: { state: 's:off|on|stopped', admin: 'b', ts: 'i', name: 's?', since: 'i?', refused: 'b?' },
+  AiView: { state: 's:off|on|stopped', admin: 'b', ts: 'i', name: 's?', since: 'i?' },
   Controller: { device: 'b', name: 's', connecting: 'b' },
   AuditQuery: { since: 'i?', until: 'i?', tool: 's?', client: 's?', failed: 'b?', offset: 'i?', limit: 'i' },
   AuditCall: { at: 'i', client: 's', device: 's', session: 's', tool: 's', args: 's', result: 's', detail: 's', ms: 'i?' },
   AuditPage: { calls: '[AuditCall]', total: 'i', clients: '[s]', tools: '[s]' },
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
-  KeptTerminal: { since: 'i', name: 's', cred: 's?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
   TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', last_output: 'i?', bell: 'b?' },
   Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },
-  Approval: { kind: 's:browser', id: 's', label: 's', ip: 's', created: 'i', device: 'a?' },
+  Approval: { id: 's', label: 's', ip: 's', created: 'i', device: 'a?' },
   IceCandidate: { candidate: 's', sdpMid: 's?', sdpMLineIndex: 'i?', usernameFragment: 's?' },
   OfferAuth: { k: 's:host-mac|ai-v3', nonce: 's', key_epoch: 'i', page: 's?', mac: 's?', ai_id: 's?', grant: 's?', sig: 's?' },
   AnswerAuth: { sig: 's', hk: 's' },
@@ -173,19 +163,7 @@ export const CHANNELS = Object.freeze({
       err: msg(H2B, { id: 's', why: 's:big|locked|io|gone|unsupported|timeout|size|image' }),
     }),
   },
-  browse: {
-    discriminator: 't',
-    messages: Object.freeze({
-      list: msg(B2H, { path: '[s]?', cursor: 's?' }),
-      mkdir: msg(B2H, { path: '[s]', name: 's' }),
-      rename: msg(B2H, { path: '[s]', entry: 's', name: 's' }),
-      delete: msg(B2H, { path: '[s]', entry: 's' }),
-      listing: msg(H2B, { path: '[s]', entries: '[FileEntry]', roots: 'b?', cursor: 's?' }),
-      changed: msg(H2B),
-      error: msg(H2B, { why: 's:not_found|denied|exists|not_empty|invalid_name|invalid_path|busy|in_use|io' }),
-    }),
-  },
-  [CAPS.FILE_MANAGER]: {
+  [CHANNEL.FILE_MANAGER]: {
     discriminator: 't',
     messages: Object.freeze({
       inspect: msg(B2H, { r: 'i', entries: '[FileRef]' }),
@@ -215,7 +193,7 @@ export const CHANNELS = Object.freeze({
       error: msg(H2B, { r: 'i', why: 's:not_found|denied|exists|not_empty|invalid_name|invalid_path|busy|in_use|io|not_regular|changed|size|limit|protocol|cancelled|integrity|expired|unconfirmed|stale|unsupported|trash_unavailable|no_space|unsafe_archive|not_utf8' }),
     }),
   },
-  [CAPS.FILE_CONTENT]: {
+  [CHANNEL.FILE_CONTENT]: {
     discriminator: 't',
     messages: Object.freeze({
       zip_download: msg(B2H, { id: 'i', entries: '[FileRef]' }),
@@ -235,11 +213,11 @@ export const CHANNELS = Object.freeze({
       error: msg(`${B2H},${H2B}`, { id: 'i', why: 's:not_found|denied|exists|invalid_name|invalid_path|busy|io|not_regular|changed|size|limit|protocol|cancelled|integrity|expired|unconfirmed' }),
     }),
   },
-  [CAPS.FILE_TRANSFER]: {
+  [CHANNEL.FILE_TRANSFER]: {
     discriminator: 't',
     messages: Object.freeze({
-      upload: msg(B2H, { id: 'i', path: '[s]', name: 's', size: 'i', folder_stamp: 's?' }),
-      download: msg(B2H, { id: 'i', path: '[s]', entry: 's', limit: 'i?', entry_stamp: 's?' }),
+      upload: msg(B2H, { id: 'i', path: '[s]', name: 's', size: 'i', folder_stamp: 's' }),
+      download: msg(B2H, { id: 'i', path: '[s]', entry: 's', limit: 'i?', entry_stamp: 's' }),
       resume: msg(B2H, { id: 'i' }),
       conflict: msg(H2B, { id: 'i', size: 'i', modified: 'i', changed: 'b?' }),
       replace: msg(B2H, { id: 'i' }),
@@ -289,10 +267,7 @@ export const Control = Object.freeze({
 export const Move = Object.freeze({ TO: 'm', BY: 'mr', CURSOR_POS: 'cp' });
 // Not named File: that is the DOM's.
 export const FileMsg = Object.freeze({ PUT: 'put', READY: 'ready', DONE: 'done', META: 'meta', FIN: 'fin', CANCEL: 'cancel', ERR: 'err' });
-export const BrowseMsg = Object.freeze({
-  LIST: 'list', MKDIR: 'mkdir', RENAME: 'rename', DELETE: 'delete', LISTING: 'listing', CHANGED: 'changed', ERROR: 'error',
-});
-export const BROWSE_MAX_BYTES = 64 * 1024;
+export const FILE_MANAGER_MAX_BYTES = 64 * 1024;
 export const PaneMsg = Object.freeze({
   BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', TAKE: 'take-pane',
 });

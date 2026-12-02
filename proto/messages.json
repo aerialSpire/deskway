@@ -1,39 +1,18 @@
 {
   "notes": [
     "The single definition of every Deskway message. Go (internal/proto), Rust (crates/wire) and JS (web/static/js/proto.js) are checked against it by contract tests. docs/protocol.md is the readable version.",
-    "version.json defines the current protocol version. The minimum supported host version is current minus one.",
+    "version.json defines the current protocol version. Every peer speaks exactly that version: there is no compatibility with another (docs/protocol.md, Versions and capabilities).",
     "Field types: string, integer, number, boolean, object, array (with items), map (object with arbitrary keys, with values), any, or the name of an entry in types. enum restricts a string.",
     "status: current = on the wire today (possibly with new fields, which carry their own status); new = introduced in the version named by since.",
-    "Receivers ignore fields they do not know. Senders only send what the peer's version and caps allow."
+    "Receivers ignore fields they do not know. Senders only send what the peer's caps allow."
   ],
   "capabilities": [
-    { "name": "input", "who": "host", "since": 2, "meaning": "The host applies input. Absent: view-only host; the browser hides input controls and sends no input." },
-    { "name": "files", "who": "host", "since": 2, "meaning": "The file channel works: files and images can be sent to the host." },
-    { "name": "clipboard", "who": "host", "since": 2, "meaning": "The shared clipboard (cb, cbreq, cbdata, cberr, clipshare) works." },
-    { "name": "audio", "who": "host", "since": 5, "meaning": "This computer sends its sound on an audio track the browser offers, and hears audio." },
-    { "name": "cursor", "who": "host", "since": 2, "meaning": "The host stops drawing the pointer into the video on lc and reports cs and cp." },
-    { "name": "displays", "who": "host", "since": 2, "meaning": "The host reports its displays and switches on display." },
-    { "name": "start-display", "who": "host", "since": 4, "meaning": "The host starts video on the display requested in the offer." },
-    { "name": "relmouse", "who": "host", "since": 2, "meaning": "The host applies relative moves (mr) for Pointer Lock sessions." },
-    { "name": "layout", "who": "host", "since": 2, "meaning": "The host reports its keyboard layout's key labels (layout)." },
-    { "name": "chars", "who": "host", "since": 2, "meaning": "The host resolves characters with modifiers through its own layout (kc)." },
-    { "name": "capture", "who": "host", "since": 2, "meaning": "The host reports when nothing can be captured (capture)." },
-    { "name": "desk", "who": "host", "since": 2, "meaning": "The host reports which input desktop is active (desk): lock screen, secure prompts." },
-    { "name": "terminal", "who": "host", "since": 4, "meaning": "The host offers a data-only browser terminal on its desk seat." },
-    { "name": "terminal-keep", "who": "host", "since": 4, "meaning": "The host keeps the browser terminal across sessions and supports explicit termination." },
-    { "name": "terminals", "who": "host", "since": 5, "meaning": "The host keeps multiple browser terminals and accepts open.id and open.new. Browsers and servers also announce it to receive terminal IDs and lists." },
-    { "name": "terminal-takeover", "who": "host", "since": 5, "meaning": "The desktop host supports taking a terminal attachment between the browser and the computer. Servers and browsers also announce it to forward or receive TerminalStatus.here." },
-    { "name": "terminal-release", "who": "host", "since": 5, "meaning": "Both peers negotiate a terminal release receipt before the terminal channel closes." },
-    { "name": "terminal-status", "who": "host", "since": 5, "meaning": "Both peers negotiate terminal-list snapshots on authenticated control." },
-    { "name": "unified-session", "who": "host", "since": 5, "meaning": "One authenticated desktop and workspace session. The signaling server advertises that it forwards mode." },
-    { "name": "browse", "who": "host", "since": 4, "meaning": "The data-only browser session also offers the browse channel for the host user’s files." },
-    { "name": "file-transfer", "who": "host", "since": 4, "meaning": "The data-only browser session can upload and download regular files." },
-    { "name": "file-manager", "who": "host", "since": 5, "meaning": "Lease-scoped file metadata, indexed listings and file jobs." },
-    { "name": "file-content", "who": "host", "since": 5, "meaning": "Verified positional reads of pinned files; requires file-manager and file-transfer." },
-    { "name": "ai", "who": "host", "since": 4, "meaning": "The host takes AI clients on its AI seat, beside a person's session (docs/architecture.md, \"AI control\"); its status reports that seat and the AI state." },
-    { "name": "relay-rtt", "who": "host", "since": 4, "meaning": "The host accepts relay-list on its signaling socket and reports UDP round-trip times." },
-    { "name": "multi-relay", "who": "host", "since": 5, "meaning": "The server, controller (browser or CLI), and host each announce support. When all three support it, the server pushes session ICE after the challenge and answers refresh requests before ICE restarts." },
-    { "name": "vitals", "who": "host", "since": 5, "meaning": "The host reports load and signaling latency when requested in thumbs." }
+    { "name": "input", "who": "host", "meaning": "The host takes input and files. Absent: view-only host; the browser hides input controls and sends no input." },
+    { "name": "desk", "who": "host", "meaning": "The host has a desktop: the picture, the shared clipboard, its displays and which input desktop is active." },
+    { "name": "audio", "who": "host", "meaning": "This computer sends its sound on an audio track the browser offers." },
+    { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
+    { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." },
+    { "name": "multi-relay", "who": "server", "meaning": "The server pushes session ICE with several relays after the challenge." }
   ],
   "types": {
     "View": {
@@ -76,7 +55,6 @@
         "last_seen": { "type": "integer", "optional": true, "meaning": "unix seconds" },
         "controller": { "type": "Controller", "optional": true, "meaning": "who holds it now (established or still connecting), as this browser sees it; absent: nobody" },
         "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
-        "kept_terminal": { "type": "KeptTerminal", "optional": true, "status": "current", "since": 4, "meaning": "a terminal is running with nobody attached" },
         "terminals": { "type": "array", "items": "TerminalStatus", "optional": true, "since": 5, "meaning": "the running browser terminals while online, for browsers with terminals" },
         "displays": { "type": "array", "items": "Display", "optional": true, "meaning": "attached displays, while online" },
         "version": { "type": "integer", "optional": true, "status": "current", "since": 2, "meaning": "protocol version from the current signaling hello while online, or the last saved version while offline; absent when unknown" },
@@ -130,8 +108,7 @@
         "admin": { "type": "boolean", "optional": false, "meaning": "with administrator rights" },
         "ts": { "type": "integer", "optional": false, "meaning": "the latest switch's time: a new switch is signed later than it" },
         "name": { "type": "string", "optional": true, "meaning": "the AI client using the computer now, its device name; absent: none" },
-        "since": { "type": "integer", "optional": true, "meaning": "unix seconds: since when it uses it" },
-        "refused": { "type": "boolean", "optional": true, "status": "current", "since": 4, "meaning": "the computer refused the latest switch, as no device it trusts signed it; it takes it once one does. Absent: not refused" }
+        "since": { "type": "integer", "optional": true, "meaning": "unix seconds: since when it uses it" }
       }
     },
     "AuditQuery": {
@@ -181,7 +158,7 @@
       "meaning": "The session holding a computer (established or still connecting), as its host reports it.",
       "fields": {
         "session": { "type": "string", "optional": false, "meaning": "session id" },
-        "cred": { "type": "string", "optional": true, "meaning": "the controller's device credential, as the host verified it" },
+        "cred": { "type": "string", "optional": true, "meaning": "the controller's sign-in id, as the host verified it" },
         "name": { "type": "string", "optional": false, "meaning": "the controller's device name, as the host knows it" },
         "user": { "type": "string", "optional": false, "meaning": "the controller's account id, as the server gave it in the offer" },
         "established": { "type": "boolean", "optional": false, "meaning": "the control channel opened; false: still connecting" },
@@ -264,14 +241,6 @@
         "opens": {"type": "boolean", "optional": true, "meaning": "Whether a link opens as a directory."}
       }
     },
-    "KeptTerminal": {
-      "meaning": "The last attachment to a terminal that is still running and has nobody attached.",
-      "fields": {
-        "since": { "type": "integer", "optional": false, "meaning": "unix seconds when the device left the terminal" },
-        "name": { "type": "string", "optional": false, "meaning": "the device name" },
-        "cred": { "type": "string", "optional": true, "meaning": "the verified device credential, only from host to server" }
-      }
-    },
     "TerminalStatus": {
       "meaning": "A running terminal and its last attachment.",
       "fields": {
@@ -279,9 +248,9 @@
         "since": { "type": "integer", "optional": false, "meaning": "unix seconds when the shell was started" },
         "attached": { "type": "boolean", "optional": false, "meaning": "the terminal is in use" },
         "name": { "type": "string", "optional": false, "meaning": "the last attached device's name or This computer" },
-        "cred": { "type": "string", "optional": true, "meaning": "the verified device credential, only from host to server" },
+        "cred": { "type": "string", "optional": true, "meaning": "the last holder's verified sign-in id, only from host to server" },
         "left": { "type": "integer", "optional": true, "meaning": "unix seconds when the holder left, while detached" },
-        "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal. Sent on both signaling hops with terminal-takeover" }
+        "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" }
       }
     },
     "TerminalPresentation": {
@@ -291,9 +260,9 @@
         "since": { "type": "integer", "optional": false, "meaning": "unix seconds when the shell was started" },
         "attached": { "type": "boolean", "optional": false, "meaning": "the terminal is in use" },
         "name": { "type": "string", "optional": false, "meaning": "the last attached device's name or This computer" },
-        "cred": { "type": "string", "optional": true, "meaning": "the verified device credential, only from host to server" },
+        "cred": { "type": "string", "optional": true, "meaning": "the last holder's verified sign-in id, only from host to server" },
         "left": { "type": "integer", "optional": true, "meaning": "unix seconds when the holder left, while detached" },
-        "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal. Sent on both signaling hops with terminal-takeover" },
+        "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" },
         "title": { "type": "string", "optional": true, "meaning": "shell title, authenticated control and local status only" },
         "last_output": { "type": "integer", "optional": true, "meaning": "Unix seconds of the most recent PTY output, authenticated control and local status only" },
         "bell": { "type": "boolean", "optional": true, "meaning": "a bell has rung since attachment, authenticated control and local status only" }
@@ -302,7 +271,6 @@
     "Approval": {
       "meaning": "An AI client waiting for approval.",
       "fields": {
-        "kind": { "type": "string", "enum": ["browser"], "optional": false, "meaning": "the AI session record type" },
         "id": { "type": "string", "optional": false, "meaning": "record id" },
         "label": { "type": "string", "optional": false, "meaning": "AI client label" },
         "ip": { "type": "string", "optional": false, "meaning": "where the request came from" },
@@ -484,7 +452,7 @@
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer" },
             "mode": { "type": "string", "enum": ["unified"], "optional": true, "meaning": "One desktop and workspace connection, covered by the v4 proof." },
             "view": { "type": "View", "optional": false, "meaning": "the viewer constraints now, so the host starts the picture at that size while the connection is set up (not signed: the view on the control channel confirms it)" },
-            "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "id of the display to start on, sent when the host advertises start-display" },
+            "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "id of the display to start on" },
             "force": { "type": "boolean", "optional": true, "meaning": "take over a running session (signed)" },
             "auth": { "type": "OfferAuth", "optional": true, "meaning": "absent when this browser has no key; the host decides" }
           }
@@ -577,10 +545,8 @@
             "holder": { "type": "Holder", "optional": true, "meaning": "the session holding the computer, established or still connecting; absent: nobody" },
             "ai_session": { "type": "Holder", "optional": true, "status": "current", "since": 4, "meaning": "the AI client's session on the AI seat, beside the holder; absent: none" },
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
-            "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url resume nonce while a local AI Stop is in effect" },
-            "ai_refused": { "type": "integer", "optional": true, "status": "current", "since": 4, "meaning": "the time of the newest AI switch it refused, as no device it trusts signed it; absent: none" },
+            "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url nonce of the newest local AI Stop; an enable counts only when signed with it" },
             "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
-            "kept_terminal": { "type": "KeptTerminal", "optional": true, "status": "current", "since": 4, "meaning": "the most recently detached terminal still running" },
             "terminals": { "type": "array", "items": "TerminalStatus", "optional": true, "since": 5, "meaning": "all running browser terminals, sent to a server with terminals" }
           }
         },
@@ -717,8 +683,8 @@
             "epoch": { "type": "integer", "optional": false, "meaning": "0: the offer" },
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer" },
             "mode": { "type": "string", "enum": ["unified"], "optional": true, "meaning": "One desktop and workspace connection, covered by the v4 proof." },
-            "ice": { "type": "array", "items": "ICEServer", "optional": false, "meaning": "STUN and TURN servers" },
-            "view": { "type": "View", "optional": false, "meaning": "the browser's viewer constraints, as it sent them" },
+            "ice": { "type": "array", "items": "ICEServer", "optional": true, "meaning": "STUN and TURN servers; absent: none configured" },
+            "view": { "type": "View", "optional": true, "meaning": "the browser's viewer constraints, as it sent them; absent: an AI client's offer" },
             "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "the initial display id, as the browser sent it; absent or unknown: the primary display" },
             "force": { "type": "boolean", "optional": true, "meaning": "take over a running session" },
             "user": { "type": "string", "optional": false, "meaning": "the browser's account id (never its sign-in name), from its login" },
@@ -1114,68 +1080,6 @@
         }
       ]
     },
-    "browse": {
-      "transport": "Reliable, ordered WebRTC data channel browse; JSON text, one request awaiting a reply at a time",
-      "discriminator": "t",
-      "max_bytes": 65536,
-      "messages": [
-        {
-          "type": "list", "directions": ["browser->host"],
-          "meaning": "List the requested directory, starting at home when path is absent.",
-          "fields": {
-            "path": {"type": "array", "optional": true, "meaning": "Absolute path as base64url components, or [] for root.", "items": "string"},
-            "cursor": {"type": "string", "optional": true, "meaning": "Opaque cursor from the previous listing for this path."}
-          }
-        },
-        {
-          "type": "mkdir", "directions": ["browser->host"],
-          "meaning": "Create an empty directory.",
-          "fields": {
-            "path": {"type": "array", "optional": false, "meaning": "Absolute path as base64url components, or [] for root.", "items": "string"},
-            "name": {"type": "string", "optional": false, "meaning": "A new UTF-8 name, one path component."}
-          }
-        },
-        {
-          "type": "rename", "directions": ["browser->host"],
-          "meaning": "Rename an entry in the same directory.",
-          "fields": {
-            "path": {"type": "array", "optional": false, "meaning": "Absolute path as base64url components, or [] for root.", "items": "string"},
-            "entry": {"type": "string", "optional": false, "meaning": "The current entry’s encoded name from its listing."},
-            "name": {"type": "string", "optional": false, "meaning": "A new UTF-8 name, one path component."}
-          }
-        },
-        {
-          "type": "delete", "directions": ["browser->host"],
-          "meaning": "Remove an entry, requiring an empty directory and never following the final link.",
-          "fields": {
-            "path": {"type": "array", "optional": false, "meaning": "Absolute path as base64url components, or [] for root.", "items": "string"},
-            "entry": {"type": "string", "optional": false, "meaning": "The current entry’s encoded name from its listing."}
-          }
-        },
-        {
-          "type": "listing", "directions": ["host->browser"],
-          "meaning": "A page in folder-first bytewise name order. Cursor is absent at the end.",
-          "fields": {
-            "path": {"type": "array", "optional": false, "meaning": "Absolute path as base64url components, or [] for root.", "items": "string"},
-            "entries": {"type": "array", "optional": false, "meaning": "Entries on this page.", "items": "FileEntry"},
-            "roots": {"type": "boolean", "optional": true, "meaning": "Entries are filesystem roots and cannot be changed here."},
-            "cursor": {"type": "string", "optional": true, "meaning": "Opaque cursor from the previous listing for this path."}
-          }
-        },
-        {
-          "type": "changed", "directions": ["host->browser"],
-          "meaning": "A change to the directory succeeded.",
-          "fields": {}
-        },
-        {
-          "type": "error", "directions": ["host->browser"],
-          "meaning": "The requested filesystem operation failed.",
-          "fields": {
-            "why": {"type": "string", "optional": false, "meaning": "Reason for the failure.", "enum": ["not_found", "denied", "exists", "not_empty", "invalid_name", "invalid_path", "busy", "in_use", "io"]}
-          }
-        }
-      ]
-    },
     "file-content": {
       "discriminator": "t",
       "max_bytes": 16384,
@@ -1445,8 +1349,8 @@
       "header_bytes": 12,
       "window_bytes": 65488,
       "messages": [
-        {"type": "upload", "directions": ["browser->host"], "meaning": "Offer a file. An existing regular file requires confirmation before granting credit.", "fields": {"id": {"type": "integer", "optional": false}, "path": {"type": "array", "optional": false, "items": "string"}, "name": {"type": "string", "optional": false}, "size": {"type": "integer", "optional": false}, "folder_stamp": {"type": "string", "optional": true}}},
-        {"type": "download", "directions": ["browser->host"], "meaning": "Open one regular file. Refuse a size above limit when supplied.", "fields": {"id": {"type": "integer", "optional": false}, "path": {"type": "array", "optional": false, "items": "string"}, "entry": {"type": "string", "optional": false}, "limit": {"type": "integer", "optional": true}, "entry_stamp": {"type": "string", "optional": true}}},
+        {"type": "upload", "directions": ["browser->host"], "meaning": "Offer a file. An existing regular file requires confirmation before granting credit.", "fields": {"id": {"type": "integer", "optional": false}, "path": {"type": "array", "optional": false, "items": "string"}, "name": {"type": "string", "optional": false}, "size": {"type": "integer", "optional": false}, "folder_stamp": {"type": "string", "optional": false}}},
+        {"type": "download", "directions": ["browser->host"], "meaning": "Open one regular file. Refuse a size above limit when supplied.", "fields": {"id": {"type": "integer", "optional": false}, "path": {"type": "array", "optional": false, "items": "string"}, "entry": {"type": "string", "optional": false}, "limit": {"type": "integer", "optional": true}, "entry_stamp": {"type": "string", "optional": false}}},
         {"type": "resume", "directions": ["browser->host"], "meaning": "Continue a previously acknowledged transfer on a fresh channel.", "fields": {"id": {"type": "integer", "optional": false}}},
         {"type": "conflict", "directions": ["host->browser"], "meaning": "Ask about a regular file at the destination. Modified is Unix seconds. A changed destination requires a new answer.", "fields": {"id": {"type": "integer", "optional": false}, "size": {"type": "integer", "optional": false}, "modified": {"type": "integer", "optional": false}, "changed": {"type": "boolean", "optional": true}}},
         {"type": "replace", "directions": ["browser->host"], "meaning": "Approve replacing a regular file at the destination.", "fields": {"id": {"type": "integer", "optional": false}}},
@@ -1466,17 +1370,17 @@
       "output_window_bytes": 131072,
       "input_window_bytes": 65536,
       "messages": [
-        {"type": "open", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Returns to the most recently detached terminal or starts one if none is kept. Sending id and new together, or take without id, is a protocol error.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}, "id": {"type": "integer", "optional": true, "since": 5, "meaning": "return to this terminal when both peers have terminals"}, "new": {"type": "boolean", "optional": true, "since": 5, "meaning": "true starts a new terminal when both peers have terminals"}, "take": {"type": "boolean", "optional": true, "since": 5, "meaning": "true with id takes the attachment from its current holder when both peers have terminal-takeover"}}},
-        {"type": "opened", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The terminal is attached. Follows open and precedes output.", "fields": {"id": {"type": "integer", "optional": true, "since": 5, "meaning": "the attached terminal ID, sent to browsers with terminals"}, "replay": {"type": "integer", "optional": true, "meaning": "bytes of replay before live output; present when returning to a shell"}, "dropped": {"type": "boolean", "optional": true, "meaning": "older output was discarded from replay"}}},
+        {"type": "open", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Returns to the most recently detached terminal or starts one if none is kept. Sending id and new together, or take without id, is a protocol error.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}, "id": {"type": "integer", "optional": true, "since": 5, "meaning": "return to this terminal"}, "new": {"type": "boolean", "optional": true, "since": 5, "meaning": "true starts a new terminal"}, "take": {"type": "boolean", "optional": true, "since": 5, "meaning": "true with id takes the attachment from its current holder, on a host with desk and workspace"}}},
+        {"type": "opened", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The terminal is attached. Follows open and precedes output.", "fields": {"id": {"type": "integer", "optional": true, "since": 5, "meaning": "the attached terminal ID"}, "replay": {"type": "integer", "optional": true, "meaning": "bytes of replay before live output; present when returning to a shell"}, "dropped": {"type": "boolean", "optional": true, "meaning": "older output was discarded from replay"}}},
         {"type": "resize", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Changes the shell's terminal size.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}}},
         {"type": "ack", "status": "current", "since": 4, "directions": ["browser->host", "host->browser"], "meaning": "Returns credit after the receiver consumes bytes: output processed by the emulator or input written to the PTY.", "fields": {"bytes": {"type": "integer", "optional": false, "meaning": "newly consumed bytes, between 1 and the remaining unacknowledged byte count"}}},
-        {"type": "close", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Leaves the terminal channel. Hosts with terminal-keep detach; older hosts end the shell.", "fields": {}},
-        {"type": "terminate", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Ends the attached shell and its jobs on a host with terminal-keep.", "fields": {}},
-        {"type": "released", "status": "new", "since": 5, "directions": ["host->browser"], "meaning": "Acknowledges close after releasing the attachment. Sent with terminal-release.", "fields": {}},
+        {"type": "close", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Leaves the terminal channel; the shell keeps running, detached.", "fields": {}},
+        {"type": "terminate", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Ends the attached shell and its jobs.", "fields": {}},
+        {"type": "released", "status": "new", "since": 5, "directions": ["host->browser"], "meaning": "Acknowledges a browser's close after releasing the attachment.", "fields": {}},
         {"type": "closed", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "Acknowledges terminate after the shell and jobs are closed.", "fields": {}},
-        {"type": "detached", "status": "current", "since": 5, "directions": ["host->browser"], "meaning": "The terminal was taken over. Only the attachment ends. Sent to a peer with terminal-takeover. Older peers receive error io.", "fields": {"reason": {"type": "string", "enum": ["taken"], "optional": false}}},
+        {"type": "detached", "status": "current", "since": 5, "directions": ["host->browser"], "meaning": "The terminal was taken over. Only the attachment ends.", "fields": {"reason": {"type": "string", "enum": ["taken"], "optional": false}}},
         {"type": "exit", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The shell ended. All output precedes this message.", "fields": {"code": {"type": "integer", "optional": false, "meaning": "process exit code, or negative signal number"}}},
-        {"type": "error", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "A terminal operation failed or the attachment was taken over by the computer.", "fields": {"why": {"type": "string", "enum": ["open", "close", "io", "protocol"], "optional": false, "meaning": "open: could not start the shell, or the terminal requested by ID no longer exists or is attached elsewhere; close: could not end the shell and its jobs, attachment stays open; io: PTY I/O failed, or the computer took the terminal from a peer without terminal-takeover; protocol: invalid terminal message"}}}
+        {"type": "error", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "A terminal operation failed or the attachment was taken over by the computer.", "fields": {"why": {"type": "string", "enum": ["open", "close", "io", "protocol"], "optional": false, "meaning": "open: could not start the shell, or the terminal requested by ID no longer exists or is attached elsewhere; close: could not end the shell and its jobs, attachment stays open; io: PTY I/O failed, or the computer took the terminal on a host without desk; protocol: invalid terminal message"}}}
       ]
     },
     "terminal-pane": {
@@ -1490,25 +1394,12 @@
       ]
     },
     "ipc": {
-      "transport": "Named pipe between DeskwayNet (network service) and the Deskway agent (Windows), after the HMAC handshake. Frames: tag 0 = JSON (these messages), tag 1 = encoded video frame (agent->service), tag 3 = blob, bytes of the transfer named by the last FilesReceive/ClipboardData. Both ends are the same build.",
+      "transport": "Named pipe between DeskwayNet (network service) and the Deskway agent (Windows), after the HMAC handshake. Frames: tag 0 = JSON (these messages), tag 1 = encoded video frame (agent->service), tag 3 = blob, bytes of the clipboard data named by the last ClipboardData. Both ends are the same build.",
       "discriminator": "t",
       "messages": [
         { "type": "VideoStart", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "Starts picture capture and encoding for the current desk holder.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session that holds the desk" }, "generation": { "type": "integer", "optional": false, "meaning": "session capture generation" }, "view": { "type": "Constraints", "optional": false, "meaning": "the viewer's constraints to start at (w, h, max_w, max_h, fps, level as ViewConstraints)" }, "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "the initial display id, or null for the primary display" } } },
         { "type": "Audio", "enum": "PlatformCall", "status": "current", "since": 5, "directions": ["service->agent"], "meaning": "Capture and encode sound while the session holds the computer.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting" }, "on": { "type": "boolean", "optional": false, "meaning": "capture sound" } } },
         { "type": "Audio", "enum": "PlatformEvent", "status": "current", "since": 5, "directions": ["agent->service"], "meaning": "One 20 ms stereo Opus packet.", "fields": { "data": { "type": "array", "items": "integer", "optional": false, "meaning": "encoded bytes" }, "pts": { "type": "integer", "optional": false, "meaning": "position since capture started, in samples at 48 kHz" } } },
-        { "type": "CaptureUpdate", "enum": "PlatformEvent", "status": "new", "since": 5, "directions": ["agent->service"], "meaning": "A picture or sound capture event belonging to one session and generation.", "fields": { "session": { "type": "string", "optional": false }, "generation": { "type": "integer", "optional": false }, "event": { "type": "any", "optional": false } } },
-        { "type": "DeskClaim", "enum": "PlatformCall", "status": "new", "since": 5, "directions": ["service->agent"], "meaning": "Admits the desktop session independently of capture.", "fields": { "session": { "type": "string", "optional": false } } },
-        { "type": "VideoPause", "enum": "PlatformCall", "status": "new", "since": 5, "directions": ["service->agent"], "meaning": "Stops desktop capture while keeping the session.", "fields": { "session": { "type": "string", "optional": false } } },
-        { "type": "VideoStop", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "The session ended: if it holds the computer, capture stops and what it held is released; otherwise nothing happens.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session that ended" } } },
-        { "type": "Keyframe", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Encode a keyframe next.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" } } },
-        {
-          "type": "NetworkBehind", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "What the computer sends is queuing up: encoding waits until it drains, then encodes the screen as it is.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" }, "behind": { "type": "boolean", "optional": false, "meaning": "true while the queue is full" } }
-        },
-        {
-          "type": "Bitrate", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Target bitrate from bandwidth estimation.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" }, "bps": { "type": "integer", "optional": false, "meaning": "bits per second" } }
-        },
         {
           "type": "ViewConstraints", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "The viewer's constraints (control view) and the negotiated level; 0 means not known yet.",
           "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
@@ -1521,74 +1412,6 @@
           }
         },
         {
-          "type": "ChooseDisplay", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Capture this display.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" }, "id": { "type": "string", "optional": false, "meaning": "display id" } }
-        },
-        {
-          "type": "LocalCursor", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Leave the pointer out of the video and report it instead.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" }, "on": { "type": "boolean", "optional": false, "meaning": "browser draws it" } }
-        },
-        {
-          "type": "Thumbnails", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Capture one preview of each display (or stop).",
-          "fields": { "on": { "type": "boolean", "optional": false, "meaning": "capture" } }
-        },
-        {
-          "type": "Key", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "A key by position.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
-            "code": { "type": "string", "optional": false, "meaning": "KeyboardEvent.code" },
-            "down": { "type": "boolean", "optional": false, "meaning": "down" }
-          }
-        },
-        {
-          "type": "Char", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "A character with modifiers, resolved with the host's layout.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
-            "ch": { "type": "string", "optional": false, "meaning": "one character" },
-            "mods": { "type": "Mods", "optional": false, "meaning": "modifiers" }
-          }
-        },
-        {
-          "type": "Text", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Type text.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" }, "text": { "type": "string", "optional": false, "meaning": "the text" } }
-        },
-        {
-          "type": "SyncKeys", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Match toggle keys and modifiers.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
-            "locks": { "type": "Locks", "optional": false, "meaning": "toggle keys" },
-            "mods": { "type": "Mods", "optional": false, "meaning": "modifiers" }
-          }
-        },
-        {
-          "type": "Button", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "A mouse button.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
-            "button": { "type": "integer", "optional": false, "meaning": "0 left, 1 middle, 2 right" },
-            "down": { "type": "boolean", "optional": false, "meaning": "down" }
-          }
-        },
-        {
-          "type": "MoveTo", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Absolute move on the captured display.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
-            "x": { "type": "number", "optional": false, "meaning": "0..1" },
-            "y": { "type": "number", "optional": false, "meaning": "0..1" },
-            "seq": { "type": "integer", "optional": false, "meaning": "the browser's move sequence" }
-          }
-        },
-        {
-          "type": "MoveBy", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Relative move.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
-            "dx": { "type": "number", "optional": false, "meaning": "pixels" },
-            "dy": { "type": "number", "optional": false, "meaning": "pixels" },
-            "seq": { "type": "integer", "optional": false, "meaning": "the browser's move sequence" }
-          }
-        },
-        {
-          "type": "Wheel", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Scroll.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
-            "dx": { "type": "number", "optional": false, "meaning": "pixels" },
-            "dy": { "type": "number", "optional": false, "meaning": "pixels" }
-          }
-        },
-        { "type": "ReleaseAll", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Lift every key and button held.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" } } },
-        {
           "type": "ClipboardAnnounce", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "The browser owns the clipboard: put placeholders on the OS clipboard (delayed rendering).",
           "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
             "gen": { "type": "integer", "optional": false, "meaning": "generation" },
@@ -1596,7 +1419,7 @@
           }
         },
         {
-          "type": "ClipboardProvide", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "Answers a ClipboardRender with inline text or HTML; neither: answer the OS with nothing. Pictures and data over 48 KB arrive as FilesReceive with gen instead.",
+          "type": "ClipboardProvide", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "Answers a ClipboardRender with inline text or HTML; neither: answer the OS with nothing. Pictures and data over 48 KB arrive on the file channel (FileMessage, FileData) with gen instead.",
           "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
             "gen": { "type": "integer", "optional": false, "meaning": "generation" },
             "format": { "type": "string", "enum": ["text", "html", "image", "files"], "optional": false, "meaning": "format kind" },
@@ -1618,90 +1441,11 @@
           "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" }, "on": { "type": "boolean", "optional": false, "meaning": "sharing" } }
         },
         {
-          "type": "FilesReceive", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Files or an image arrive; the bytes follow as blobs.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
-            "id": { "type": "string", "optional": false, "meaning": "transfer id" },
-            "kind": { "type": "string", "enum": ["files", "image", "text", "html"], "optional": false, "meaning": "what arrives; text and html only with gen" },
-            "items": { "type": "array", "items": "Item", "optional": false, "meaning": "names and sizes" },
-            "gen": { "type": "integer", "optional": true, "meaning": "answers a clipboard render of this generation" }
-          }
-        },
-        {
-          "type": "FilesCancel", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Gives up a transfer; half files are removed.",
-          "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" }, "id": { "type": "string", "optional": false, "meaning": "transfer id" } }
-        },
-        {
-          "type": "KeepAwake", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Hold or release the keep-awake request.",
-          "fields": { "on": { "type": "boolean", "optional": false, "meaning": "keep awake" } }
-        },
-        { "type": "LockScreen", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Lock the computer.", "fields": {} },
-        {
-          "type": "AutoLock", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Lock by itself if the network side disappears during a session.",
-          "fields": { "on": { "type": "boolean", "optional": false, "meaning": "auto lock" } }
-        },
-        {
-          "type": "AutoStart", "enum": "PlatformCall", "status": "new", "since": 2, "directions": ["service->agent"], "meaning": "Start with Windows or not (the services' start type).",
-          "fields": { "on": { "type": "boolean", "optional": false, "meaning": "start with Windows" } }
-        },
-        {
-          "type": "DisplayOpened", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "Capture runs on this display.",
-          "fields": { "display": { "type": "Display", "optional": false, "meaning": "the display" } }
-        },
-        {
-          "type": "DisplaysChanged", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "Displays were attached, removed or rearranged.",
-          "fields": {
-            "list": { "type": "array", "items": "Display", "optional": false, "meaning": "attached displays" },
-            "current": { "type": "string", "optional": true, "meaning": "id of the display captured, during a session" }
-          }
-        },
-        {
           "type": "EncodedSize", "enum": "PlatformEvent", "status": "current", "since": 2, "directions": ["agent->service"], "meaning": "A new encoder runs (start, new constraints, display switched or turned).",
           "fields": {
             "w": { "type": "integer", "optional": false, "meaning": "encoded width" },
             "h": { "type": "integer", "optional": false, "meaning": "encoded height" },
             "max_bitrate": { "type": "integer", "optional": false, "meaning": "the most this size uses, bits per second: the bandwidth estimate probes up to it" }
-          }
-        },
-        {
-          "type": "CaptureAvailable", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "Whether anything can be captured.",
-          "fields": { "on": { "type": "boolean", "optional": false, "meaning": "available" } }
-        },
-        {
-          "type": "CursorShape", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "The pointer's shape.",
-          "fields": {
-            "w": { "type": "integer", "optional": false, "meaning": "width" },
-            "h": { "type": "integer", "optional": false, "meaning": "height" },
-            "hx": { "type": "integer", "optional": false, "meaning": "hotspot x" },
-            "hy": { "type": "integer", "optional": false, "meaning": "hotspot y" },
-            "rgba": { "type": "string", "optional": false, "meaning": "RGBA pixels, base64" }
-          }
-        },
-        {
-          "type": "CursorPos", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "The pointer's position.",
-          "fields": {
-            "x": { "type": "number", "optional": false, "meaning": "0..1" },
-            "y": { "type": "number", "optional": false, "meaning": "0..1" },
-            "visible": { "type": "boolean", "optional": false, "meaning": "visible" },
-            "seq": { "type": "integer", "optional": false, "meaning": "last move sequence applied when the position was read" }
-          }
-        },
-        {
-          "type": "Thumbnail", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "A preview picture.",
-          "fields": {
-            "screen": { "type": "string", "optional": false, "meaning": "display id" },
-            "data": { "type": "string", "optional": false, "meaning": "JPEG, base64" }
-          }
-        },
-        {
-          "type": "InputDesktop", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "The input desktop changed.",
-          "fields": { "name": { "type": "string", "optional": false, "meaning": "desktop name" } }
-        },
-        {
-          "type": "LayoutChanged", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "The keyboard layout and its key labels.",
-          "fields": {
-            "name": { "type": "string", "optional": false, "meaning": "layout name" },
-            "labels": { "type": "map", "values": "string", "optional": false, "meaning": "code -> label" },
-            "shift": { "type": "map", "values": "string", "optional": false, "meaning": "code -> label with Shift" }
           }
         },
         {
@@ -1743,31 +1487,6 @@
             "gen": { "type": "integer", "optional": false, "meaning": "generation" },
             "id": { "type": "string", "optional": false, "meaning": "request id" },
             "why": { "type": "string", "enum": ["cancelled", "gone", "denied", "big", "unsupported", "io"], "optional": false, "meaning": "why" }
-          }
-        },
-        {
-          "type": "FilesReady", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "Send the bytes.",
-          "fields": { "id": { "type": "string", "optional": false, "meaning": "transfer id" } }
-        },
-        {
-          "type": "FilesDone", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "All bytes are in place.",
-          "fields": {
-            "id": { "type": "string", "optional": false, "meaning": "transfer id" },
-            "names": { "type": "array", "items": "string", "optional": false, "meaning": "file names as saved" }
-          }
-        },
-        {
-          "type": "FilesFailed", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "A transfer failed.",
-          "fields": {
-            "id": { "type": "string", "optional": false, "meaning": "transfer id" },
-            "why": { "type": "string", "enum": ["big", "locked", "io", "gone", "unsupported", "timeout", "size", "image"], "optional": false, "meaning": "as the file channel's err" }
-          }
-        },
-        {
-          "type": "Note", "enum": "PlatformEvent", "status": "new", "since": 2, "directions": ["agent->service"], "meaning": "A line for the on-screen indicator, or none.",
-          "fields": {
-            "text": { "type": "string", "optional": true, "meaning": "absent: clear the line" },
-            "folder": { "type": "string", "optional": true, "meaning": "a folder to open" }
           }
         }
       ]

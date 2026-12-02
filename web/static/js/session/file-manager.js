@@ -1,4 +1,4 @@
-import { BROWSE_MAX_BYTES, CAPS, validate } from '../proto.js';
+import { CHANNEL, FILE_MANAGER_MAX_BYTES, validate } from '../proto.js';
 import { shownError } from '../dialogs.js';
 
 const DEADLINE = 35_000;
@@ -25,7 +25,7 @@ export class FileManager {
       const timer = setTimeout(() => this.settle(r, null, 'io'), DEADLINE);
       this.pending.set(r, { resolve, reject, expects, timer });
       const frame = JSON.stringify({ t, r, ...fields });
-      if (new TextEncoder().encode(frame).byteLength > BROWSE_MAX_BYTES) {
+      if (new TextEncoder().encode(frame).byteLength > FILE_MANAGER_MAX_BYTES) {
         this.settle(r, null, 'limit');
         return;
       }
@@ -36,10 +36,10 @@ export class FileManager {
 
   receive(data) {
     let reply;
-    if (typeof data === 'string' && data.length <= BROWSE_MAX_BYTES) {
+    if (typeof data === 'string' && data.length <= FILE_MANAGER_MAX_BYTES) {
       try { reply = JSON.parse(data); } catch { /* malformed frame */ }
     }
-    if (validate(CAPS.FILE_MANAGER, reply, { direction: 'host->browser' })) {
+    if (validate(CHANNEL.FILE_MANAGER, reply, { direction: 'host->browser' })) {
       this.close();
       this.channel.close();
       return;

@@ -1,8 +1,8 @@
 // A paged directory in the data-only session.
 import { h, emptyState } from '../dom.js';
-import { dialog, formDialog, shownError } from '../dialogs.js';
-import { t } from '../i18n.js';
-import { CAPS, BrowseMsg as Msg, BROWSE_MAX_BYTES, validate } from '../proto.js';
+import { formDialog, shownError } from '../dialogs.js';
+import { dateTimeText, fmtSize, numberText, t } from '../i18n.js';
+import { CAPS, CHANNEL } from '../proto.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { crumbs, decodeName, displayName, entryActions, permissions, safeText } from './file-listing.js';
 import { FileManager } from './file-manager.js';
@@ -13,9 +13,6 @@ import { FileEditor } from './file-editor.js';
 import { sendToComputer } from './file-relay.js';
 import { droppedTree, folderTargets, pickedTree } from './folder-upload.js';
 
-const bytes = new Intl.NumberFormat(undefined, { style: 'unit', unit: 'byte', unitDisplay: 'short' });
-const modified = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const number = new Intl.NumberFormat();
 const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
 
 export class FilesView {
@@ -75,21 +72,19 @@ export class FilesView {
     this.update();
   }
 
-  applyManagerCaps(pc) {
-    if (!this.s.hasCap(CAPS.FILE_MANAGER) || this.manager) return;
-    const manager = new FileManager(pc.createDataChannel(CAPS.FILE_MANAGER), () => {
+  connect(pc) {
+    if (this.manager) return;
+    const manager = new FileManager(pc.createDataChannel(CHANNEL.FILE_MANAGER), () => {
       if (this.manager !== manager) return;
       this.managerChanged();
     });
     this.manager = manager;
-    if (this.s.hasCap(CAPS.FILE_CONTENT) && this.s.hasCap(CAPS.FILE_TRANSFER)) {
-      this.contentPC = pc;
-      this.createContent();
-    }
+    this.contentPC = pc;
+    this.createContent();
   }
 
   createContent() {
-    const channel = this.contentPC.createDataChannel(CAPS.FILE_CONTENT);
+    const channel = this.contentPC.createDataChannel(CHANNEL.FILE_CONTENT);
     const content = new FileContent(channel);
     this.content = content;
     channel.addEventListener('open', () => {
@@ -113,7 +108,10 @@ export class FilesView {
   managerChanged() {
     if (this.manager.ready) this.installManagerControls();
     this.drawPath();
-    if (this.started) this.open(this.path);
+    if (!this.manager.ready) {
+      this.fail();
+      if (!this.el.hidden) this.s.firstContent();
+    } else if (this.started) this.open(this.path);
     this.update();
     this.transfers.next();
   }
@@ -185,7 +183,7 @@ export class FilesView {
   space(volume) {
     if (volume?.free === undefined) return '';
     return t(volume.total === undefined ? 'files.free' : 'files.freeTotal', {
-      label: safeText(volume.label), free: bytes.format(volume.free), total: bytes.format(volume.total ?? 0),
+      label: safeText(volume.label), free: fmtSize(volume.free), total: fmtSize(volume.total ?? 0),
     });
   }
 
@@ -267,7 +265,7 @@ export class FilesView {
         const update = await manager.request('job_next', { job: search.job }, 'job_update');
         if (this.search !== search) return;
         for (const { dir, row } of update.hits || []) this.rows.append(this.row(row.entry, row, dir, true));
-        const progress = t('files.searchCount', { found: number.format(update.counts.items), checked: number.format(update.counts.checked) });
+        const progress = t('files.searchCount', { found: numberText(update.counts.items), checked: numberText(update.counts.checked) });
         const status = update.stop ? `${progress} · ${t(`files.searchStop.${update.stop}`)}` : progress;
         this.showNotice(status);
         if (update.state !== 'running') {
@@ -283,23 +281,6 @@ export class FilesView {
     }
   }
 
-  attach(channel) {
-    this.channel = channel;
-    channel.addEventListener('open', () => {
-      if (this.channel !== channel) return;
-      if (this.started) this.open(this.path);
-      this.update();
-    });
-    channel.addEventListener('message', ({ data }) => {
-      if (this.channel === channel) this.receive(data);
-    });
-    channel.addEventListener('close', () => {
-      if (this.channel !== channel) return;
-      this.fail();
-      if (!this.el.hidden) this.s.firstContent();
-    });
-  }
-
   detach() {
     this.cancelSearch();
     this.clearSelection();
@@ -309,11 +290,10 @@ export class FilesView {
     this.content?.channel.close();
     this.manager = this.content = null;
     this.contentPC = null;
-    this.channel = null;
     this.fail();
   }
 
-  get ready() { return this.channel?.readyState === 'open' && this.s.connected; }
+  get ready() { return !!this.manager?.ready && this.s.connected; }
 
   get canUpload() { return this.ready && this.listed && !this.roots && this.transfers.ready; }
 
@@ -328,16 +308,10 @@ export class FilesView {
       if (!files(e)) return;
       e.preventDefault();
       if (!this.canUpload) return;
-      const items = [...e.dataTransfer.items].filter((item) => item.kind === 'file');
-      if (this.manager?.ready && this.dir) {
-        const roots = items.map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
-        const files = [...e.dataTransfer.files];
-        this.uploadFolder(this.dir, () => droppedTree(roots, files));
-        return;
-      }
-      const dropped = items.filter((item) => !item.webkitGetAsEntry?.()?.isDirectory)
-        .map((item) => item.getAsFile()).filter(Boolean);
-      this.transfers.upload(this.path, dropped);
+      const roots = [...e.dataTransfer.items].filter((item) => item.kind === 'file')
+        .map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
+      const files = [...e.dataTransfer.files];
+      this.uploadFolder(this.dir, () => droppedTree(roots, files));
     });
   }
 
@@ -353,7 +327,7 @@ export class FilesView {
 
   update() {
     const ready = this.ready;
-    this.upload.hidden = !this.s.hasCap(CAPS.FILE_TRANSFER);
+    this.upload.hidden = !this.s.hasCap(CAPS.WORKSPACE);
     this.upload.disabled = !this.canUpload;
     this.refresh.disabled = !ready;
     if (this.preview) {
@@ -361,7 +335,7 @@ export class FilesView {
       this.searchButton.hidden = !enhanced;
       this.searchButton.disabled = !this.dir;
       this.sortMenu.el.hidden = !enhanced;
-      this.uploadMenu.el.hidden = !enhanced || !this.s.hasCap(CAPS.FILE_TRANSFER);
+      this.uploadMenu.el.hidden = !enhanced || !this.s.hasCap(CAPS.WORKSPACE);
       this.uploadMenu.el.querySelector('button').disabled = !this.canUpload;
       if (!this.uploadMenu.el.hidden) this.upload.hidden = true;
     }
@@ -434,13 +408,12 @@ export class FilesView {
   async load(cursor) {
     const generation = this.generation;
     try {
-      const manager = this.manager?.ready && this.manager;
-      const result = manager
-        ? await manager.request('list', { path: this.path, cursor, sort: this.sort, hidden: this.hidden, folders_only: false }, 'listing')
-        : await this.request({ t: Msg.LIST, path: this.path, cursor }, Msg.LISTING);
+      // A reconnect drops the manager until the new one opens.
+      if (!this.manager?.ready) throw shownError('files.disconnected');
+      const result = await this.manager.request('list', { path: this.path, cursor, sort: this.sort, hidden: this.hidden, folders_only: false }, 'listing');
       if (generation !== this.generation) return;
       if (!cursor) {
-        this.path = manager ? (result.dir?.path || []) : result.path;
+        this.path = result.dir?.path || [];
         this.dir = result.dir;
         this.lastFolder = crumbs(this.path || []).at(-1)?.label;
         this.listed = true;
@@ -448,14 +421,10 @@ export class FilesView {
         this.drawPath();
       }
       this.cursor = result.cursor;
-      this.rows.append(...(manager ? result.rows.map((row) => this.row(row.entry, row, result.dir))
-        : result.entries.map((entry) => this.row(entry))));
-      if (manager) {
-        const space = this.space(result.volume);
-        this.footer.replaceChildren(h('span', { class: 'space' }, space),
-          t('files.items', { n: number.format(result.count) }));
-        this.footer.hidden = false;
-      }
+      this.rows.append(...result.rows.map((row) => this.row(row.entry, row, result.dir)));
+      this.footer.replaceChildren(h('span', { class: 'space' }, this.space(result.volume)),
+        t('files.items', { n: numberText(result.count) }));
+      this.footer.hidden = false;
       this.showNotice('', { empty: !this.cursor && !this.rows.childElementCount });
     } catch (error) {
       if (generation !== this.generation) return;
@@ -477,13 +446,13 @@ export class FilesView {
       this.entryMenu = menu;
       const ref = managed?.ref;
       const valid = entry.kind === 'file' || entry.kind === 'folder';
-      const downloadable = entry.kind === 'file' ? this.transfers.ready : entry.kind === 'folder' && this.content?.ready;
+      const downloadable = ref && (entry.kind === 'file' ? this.transfers.ready : entry.kind === 'folder' && this.content?.ready);
       const archive = entry.kind === 'file' && /[.]zip$/i.test(decodeName(entry.name).value || '');
       return [
         actions.includes('open') && item(t('files.open'), open),
         preview && item(t('files.preview'), () => this.preview.show(managed)),
         ref && this.editable(managed) && item(t('files.edit'), () => this.editor.open(managed)),
-        downloadable && item(t('files.download'), () => ref ? this.actions.download([managed]) : this.download(entry, path)),
+        downloadable && item(t('files.download'), () => this.actions.download([managed])),
         this.openable(managed) && item(t('files.openDefault'), () => this.openDefault(ref)),
         actions.includes('rename') && item(t('common.rename'), () => this.nameDialog(path, entry, ref)),
         ref && valid && item(t('files.moveTo'), () => this.actions.pick('move', [managed])),
@@ -491,8 +460,7 @@ export class FilesView {
         ref && valid && item(t('files.compress'), () => this.actions.zip([managed])),
         ref && archive && item(t('files.extract'), () => this.actions.extract(managed)),
         ref && valid && this.content?.ready && item(t('files.send'), () => sendToComputer(this, [managed])),
-        actions.includes('delete') && item(t('files.delete'),
-          () => ref ? this.actions.remove([managed]) : this.confirmDelete(path, entry, name), { danger: true }),
+        ref && actions.includes('delete') && item(t('files.delete'), () => this.actions.remove([managed]), { danger: true }),
       ];
     }, { floating: true });
     const nameText = h('bdi', {}, name);
@@ -512,8 +480,8 @@ export class FilesView {
       h('div', { class: 'files-label' }, this.preview?.marker(managed) || h('span', { class: `files-mark ${entry.kind}`, 'aria-hidden': 'true' }), label,
         target ? h('span', { class: 'files-target', title: target }, '→ ', h('bdi', {}, target)) : null),
       h('div', { class: 'files-meta' }, search ? [crumbs(path).map(({ label }) => label).join(' › '), ' · '] : null,
-        t(`files.kind.${entry.kind}`), ' · ', bytes.format(entry.size),
-        entry.modified === undefined ? null : [' · ', modified.format(entry.modified * 1000)]),
+        t(`files.kind.${entry.kind}`), ' · ', fmtSize(entry.size),
+        entry.modified === undefined ? null : [' · ', dateTimeText(entry.modified * 1000)]),
       h('div', { class: 'files-mode' },
         entry.attributes?.map((attribute) => t('files.attribute.' + attribute)).join(' · ')
           ?? (entry.mode === undefined ? '' : permissions(entry)),
@@ -542,9 +510,9 @@ export class FilesView {
     this.selection.hidden = !rows.length;
     if (!rows.length) return;
     const sum = rows.reduce((size, { entry }) => entry.kind === 'file' ? size + entry.size : size, 0);
-    const total = bytes.format(sum);
+    const total = fmtSize(sum);
     const valid = this.transferable(rows);
-    const summary = t('files.selected', { n: number.format(rows.length), size: total });
+    const summary = t('files.selected', { n: numberText(rows.length), size: total });
     const options = [
       ['download', () => this.actions.download(rows), valid && (rows.length === 1 && rows[0].entry.kind === 'file'
         ? this.transfers.ready : this.content?.ready)],
@@ -566,7 +534,7 @@ export class FilesView {
 
   download(entry, path, stamp) {
     const name = displayName(entry.name);
-    this.transfers.download(path, entry.name, name, decodeName(entry.name).value ?? name, this.s.hasCap(CAPS.FILE_CONTENT), stamp);
+    this.transfers.download(path, entry.name, name, decodeName(entry.name).value ?? name, stamp);
   }
 
   openable(row) {
@@ -579,43 +547,18 @@ export class FilesView {
   }
 
   nameDialog(path, entry, ref) {
-    if (!this.ready || !path) return;
+    if (!this.ready || !(ref || !entry && this.dir)) return;
     const seed = entry ? decodeName(entry.name).value : '';
     const input = h('input', { class: 'input', value: seed && seed === safeText(seed) ? seed : '', required: true });
     formDialog(t(entry ? 'common.rename' : 'files.mkdir'), null,
       [h('label', { class: 'field-label' }, t('common.name'), input)], t('common.save'), async () => {
         if (entry && input.value === seed) return;
-        if (this.manager?.ready && (ref || !entry && this.dir)) {
-          if (ref) await this.manager.request('rename', { entry: ref, name: input.value });
-          else await this.manager.request('mkdir', { dir: this.dir, name: input.value }, 'directory');
-          await this.open(this.path);
-          return;
-        }
-        const message = entry
-          ? { t: Msg.RENAME, path, entry: entry.name, name: input.value }
-          : { t: Msg.MKDIR, path, name: input.value };
-        await this.change(message);
+        if (!this.manager?.ready) throw shownError('files.disconnected');
+        if (ref) await this.manager.request('rename', { entry: ref, name: input.value });
+        else await this.manager.request('mkdir', { dir: this.dir, name: input.value }, 'directory');
+        await this.open(this.path);
       });
     input.select();
-  }
-
-  confirmDelete(path, entry, name) {
-    if (!this.ready) return;
-    dialog(t('files.delete'), h('p', { class: 'files-confirm' }, t('files.confirmDelete', { name })), [
-      { label: t('common.cancel') },
-      { label: t('files.delete'), danger: true, run: async () => {
-        try {
-          await this.change({ t: Msg.DELETE, path, entry: entry.name });
-        } catch (e) { this.showNotice(e.message); }
-      } },
-    ]);
-  }
-
-  change(message) {
-    return this.enqueue(async () => {
-      await this.request(message, Msg.CHANGED);
-      await this.loadFolder(message.path);
-    });
   }
 
   enqueue(action, automatic = false) {
@@ -634,32 +577,6 @@ export class FilesView {
     return result;
   }
 
-  request(message, expects) {
-    if (!this.ready) return Promise.reject(shownError('files.disconnected'));
-    return new Promise((resolve, reject) => {
-      try {
-        this.channel.send(JSON.stringify(message));
-        this.pending = { expects, resolve, reject };
-      } catch {
-        reject(shownError('files.disconnected'));
-      }
-    });
-  }
-
-  receive(data) {
-    const pending = this.pending;
-    this.pending = null;
-    if (!pending) return;
-    let reply;
-    if (typeof data === 'string' && data.length <= BROWSE_MAX_BYTES) {
-      try { reply = JSON.parse(data); } catch { /* invalid reply */ }
-    }
-    if (validate('browse', reply)) pending.reject(shownError('files.error.io'));
-    else if (reply.t === Msg.ERROR) pending.reject(shownError(`files.error.${reply.why}`));
-    else if (reply.t === pending.expects) pending.resolve(reply);
-    else pending.reject(shownError('files.error.io'));
-  }
-
   showNotice(text, { empty = false } = {}) {
     this.notice.textContent = text;
     this.notice.hidden = !text;
@@ -667,8 +584,6 @@ export class FilesView {
   }
 
   fail() {
-    this.pending?.reject(shownError('files.disconnected'));
-    this.pending = null;
     this.showNotice(t('files.disconnected'));
     this.update();
   }

@@ -10,7 +10,6 @@
 //! are built for this crate's tests and, with the `contract` feature, for the contract tests of
 //! the crates that build on it (the host checks its agent pipe against them).
 
-pub mod browse;
 pub mod challenge;
 pub mod control;
 pub mod crypto;
@@ -34,46 +33,31 @@ mod tests;
 /// The protocol version this build speaks. Version 1 is everything before `hello` existed.
 pub const PROTOCOL_VERSION: u32 = 7;
 
-/// The oldest host protocol supported by this release.
-#[cfg(any(test, feature = "contract"))]
-pub const MIN_VERSION: u32 = PROTOCOL_VERSION;
-
 /// Shared maximum frame size for terminal and file data.
 pub const DATA_CHUNK: usize = 16 * 1024;
 
-/// Capability names a host can announce in its `hello`. Which ones a given host announces
-/// depends on its platform and settings (a view-only host leaves out `input`).
+/// Capability names. A capability exists only while some peer of the current protocol may
+/// leave it out (docs/protocol.md, "Versions and capabilities").
 pub mod caps {
+    /// The host takes input and files; a view-only host leaves it out.
     pub const INPUT: &str = "input";
-    pub const FILES: &str = "files";
-    pub const CLIPBOARD: &str = "clipboard";
-    pub const AUDIO: &str = "audio";
-    pub const CURSOR: &str = "cursor";
-    pub const DISPLAYS: &str = "displays";
-    pub const START_DISPLAY: &str = "start-display";
-    pub const RELMOUSE: &str = "relmouse";
-    pub const LAYOUT: &str = "layout";
-    pub const CHARS: &str = "chars";
-    pub const CAPTURE: &str = "capture";
+    /// The host has a desktop: the picture, clipboard, displays and input desktop.
     pub const DESK: &str = "desk";
-    pub const TERMINAL: &str = "terminal";
-    pub const TERMINAL_KEEP: &str = "terminal-keep";
-    pub const TERMINAL_TAKEOVER: &str = "terminal-takeover";
-    pub const TERMINALS: &str = "terminals";
-    pub const TERMINAL_RELEASE: &str = "terminal-release";
-    pub const TERMINAL_STATUS: &str = "terminal-status";
-    pub const UNIFIED_SESSION: &str = "unified-session";
-    pub const BROWSE: &str = "browse";
-    pub const FILE_TRANSFER: &str = "file-transfer";
-    pub const FILE_MANAGER: &str = "file-manager";
-    pub const FILE_CONTENT: &str = "file-content";
-    /// It takes AI clients (docs/architecture.md, "AI control").
-    pub const AI: &str = "ai";
-    pub const RELAY_RTT: &str = "relay-rtt";
-    pub const MULTI_RELAY: &str = "multi-relay";
+    /// The host sends its sound (its setting).
+    pub const AUDIO: &str = "audio";
+    /// The host offers the browser workspace: terminals and files.
+    pub const WORKSPACE: &str = "workspace";
+    /// The host reports load and latency when asked.
     pub const VITALS: &str = "vitals";
+    /// The server pushes session ICE with several relays (its setting).
+    pub const MULTI_RELAY: &str = "multi-relay";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, FILES, CLIPBOARD, AUDIO, CURSOR, DISPLAYS, START_DISPLAY, RELMOUSE, LAYOUT, CHARS, CAPTURE, DESK, TERMINAL, TERMINAL_KEEP, TERMINALS, TERMINAL_TAKEOVER, TERMINAL_RELEASE, TERMINAL_STATUS, UNIFIED_SESSION, BROWSE, FILE_TRANSFER, FILE_MANAGER, FILE_CONTENT, AI, RELAY_RTT, MULTI_RELAY, VITALS];
+    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, VITALS, MULTI_RELAY];
+
+    /// A desktop host with a workspace hands terminals between the browser and the computer.
+    pub fn takeover(caps: &[String]) -> bool {
+        [DESK, WORKSPACE].iter().all(|cap| caps.iter().any(|c| c == cap))
+    }
 }
 
 /// Declares one channel's messages as an internally tagged serde enum and its table of

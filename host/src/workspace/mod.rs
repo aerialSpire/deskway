@@ -2,7 +2,6 @@
 //! and arguments from proto/tools.json. The Windows user worker carries the same requests
 //! over its pipe; Linux and macOS run them in-process.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -162,6 +161,10 @@ impl Code {
     }
 }
 
+/// What an AI client is told when nobody is signed in at the computer: what happened, and what
+/// to do next. AI-facing texts are English, whatever the computer's language.
+pub const NO_USER_SESSION: (&str, &str) = ("nobody is signed in at this computer", "Sign in at its sign-in screen first (screenshot, then type).");
+
 /// Why a request was not carried out: a code, what happened, and what to do next.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct WorkError {
@@ -178,8 +181,6 @@ impl WorkError {
 
 pub type Answer = Result<Value, WorkError>;
 
-/// A local filesystem operation and its resolved path for the host's journal.
-pub type BrowseFiles = Arc<dyn Fn(wire::browse::Browse, &dyn Fn() -> bool) -> (PathBuf, wire::browse::Browse) + Send + Sync>;
 pub type ManageFiles = Arc<dyn Fn(wire::file_manager::Request, &dyn Fn() -> bool) -> wire::file_manager::Reply + Send + Sync>;
 pub type ReadContent = Arc<dyn Fn(&str, u64, usize, &dyn Fn() -> bool) -> Result<Vec<u8>, wire::file_manager::Error> + Send + Sync>;
 
@@ -207,10 +208,10 @@ pub enum ContentResult {
 pub use file_transfer::{Conflict, Download, FileTransfers, StampedFile, StampedRequest, Upload};
 mod file_transfer;
 
-#[cfg(browser_workspace)]
 pub(crate) use files::transfer::sweep_home;
+#[cfg(test)]
+pub(crate) use files::transfer::upload as staged_upload;
 
-#[cfg(browser_workspace)]
 pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserState>) -> Browser {
     let access = state.clone();
     Browser { state, bind: Arc::new(move |id| {
@@ -221,10 +222,9 @@ pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserSt
         let work = manager.clone();
         let stamped = manager.clone();
         let close_manager = manager.clone();
-        let mut transfers = files::transfer::files();
-        transfers.stamped = Some(Arc::new(move |request, allowed| stamped.lock().unwrap().stamped(request, allowed)));
+        let transfers: FileTransfers = Arc::new(move |request, allowed| stamped.lock().unwrap().stamped(request, allowed));
         Some(BrowserUser {
-            open: open.clone(), browse: Arc::new(files::browse::call), transfers,
+            open: open.clone(), transfers,
             #[cfg(desktop_host)]
             open_url: Arc::new(|url, allowed| {
                 terminal_url(&url).is_some_and(|url| allowed() && crate::platform::ui::open_browser(url.as_str()).is_ok())
@@ -233,7 +233,6 @@ pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserSt
             close_manager: Arc::new(move || close_manager.lock().unwrap().close()),
             work_content: Arc::new(move |request, allowed| work.lock().unwrap().content(request, allowed)),
             read_content: Arc::new(move |handle, offset, length, allowed| content.lock().unwrap().read(handle, offset, length, allowed)),
-            #[cfg(windows)]
             send_guard: None,
             #[cfg(windows)]
             _lease: None,
@@ -241,7 +240,6 @@ pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserSt
     }) }
 }
 
-#[cfg(browser_workspace)]
 pub(crate) use files::manager::Manager as FileManager;
 
 pub type BrowserState = dyn Fn() -> crate::platform::WorkspaceState + Send + Sync;
@@ -268,7 +266,6 @@ pub fn terminal_url(text: &str) -> Option<url::Url> {
 #[derive(Clone)]
 pub struct BrowserUser {
     pub open: crate::platform::OpenPty,
-    pub browse: BrowseFiles,
     pub manage: ManageFiles,
     pub close_manager: Arc<dyn Fn() + Send + Sync>,
     pub read_content: ReadContent,
@@ -276,7 +273,6 @@ pub struct BrowserUser {
     pub transfers: FileTransfers,
     #[cfg(desktop_host)]
     pub open_url: OpenUrl,
-    #[cfg(windows)]
     pub(crate) send_guard: Option<peer::net::SendGuard>,
     #[cfg(windows)]
     pub(crate) _lease: Option<Arc<dyn Send + Sync>>,

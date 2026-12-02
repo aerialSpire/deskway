@@ -51,6 +51,11 @@ impl Nonces {
             None => false,
         }
     }
+
+    /// Uses up the nonce of `session` for an offer that carries none it could check.
+    pub fn discard(&mut self, session: &str) {
+        self.issued.remove(session);
+    }
 }
 
 /// The session holding the computer and who it is.

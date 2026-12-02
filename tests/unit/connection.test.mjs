@@ -76,9 +76,9 @@ let ids = 0;
 // A connection to computer `pc1` and everything it talks to; `verdict` is what checking an
 // answer says.
 function setup({ force = false, verdict = 'ok', socketOpen = true, dataOnly = false, device = { id: 'pc1' },
-  serverMultiRelay = false, serverUnified = false, defaultIce = [] } = {}) {
+  serverMultiRelay = false, defaultIce = [] } = {}) {
   const socket = { open: socketOpen, sent: [], isOpen() { return this.open; }, send(m) { this.sent.push(m); },
-    hasCap: (cap) => (serverMultiRelay && cap === CAPS.MULTI_RELAY) || (serverUnified && cap === CAPS.UNIFIED_SESSION) };
+    hasCap: (cap) => serverMultiRelay && cap === CAPS.MULTI_RELAY };
   const timers = fakeTimers();
   let peer = null;
   const env = { socket, timers, verdict, signed: [] };
@@ -157,15 +157,14 @@ test('the first desktop offer uses the remembered display when the host can star
     { id: 'secondary', x: 640, y: 0, w: 640, h: 400 },
   ];
   const cases = [
-    { id: 'known', startDisplay: true, wanted: 'secondary', display: 'secondary' },
-    { id: 'missing', startDisplay: true, wanted: 'gone' },
-    { id: 'stale', startDisplay: true, wanted: 'secondary', deviceDisplays: [list[0]], switchTo: 'secondary' },
-    { id: 'none', startDisplay: true },
-    { id: 'legacy', startDisplay: false, wanted: 'secondary', switchTo: 'secondary' },
-    { id: 'terminal', startDisplay: true, wanted: 'secondary', dataOnly: true },
+    { id: 'known', wanted: 'secondary', display: 'secondary' },
+    { id: 'missing', wanted: 'gone' },
+    { id: 'stale', wanted: 'secondary', deviceDisplays: [list[0]], switchTo: 'secondary' },
+    { id: 'none' },
+    { id: 'terminal', wanted: 'secondary', dataOnly: true },
   ];
-  for (const { id, startDisplay, wanted, display, switchTo, dataOnly, deviceDisplays = list } of cases) {
-    const caps = startDisplay ? [CAPS.DISPLAYS, CAPS.START_DISPLAY] : [CAPS.DISPLAYS];
+  for (const { id, wanted, display, switchTo, dataOnly, deviceDisplays = list } of cases) {
+    const caps = [CAPS.DESK];
     const device = { id, caps, displays: deviceDisplays };
     // The detail page remembers the clicked display before opening the session.
     if (wanted) rememberDisplay(id, wanted);
@@ -280,7 +279,7 @@ test('the channel opening is active, and the connect deadline is gone', async ()
 const mainRelay = { urls: ['turns:desk.example:443?transport=tcp'], username: 'main', credential: 'one' };
 const regionalRelay = { urls: ['turn:203.0.113.9:3478?transport=tcp'], username: 'region', credential: 'two' };
 const scoped = {
-  device: { id: 'multi-relay-test', caps: [CAPS.MULTI_RELAY] }, serverMultiRelay: true,
+  device: { id: 'multi-relay-test' }, serverMultiRelay: true,
   defaultIce: [mainRelay], ice: [mainRelay, regionalRelay],
 };
 
@@ -289,7 +288,6 @@ test('the initial peer uses the first session ICE or falls back to global ICE', 
     ['session ICE arrives first', scoped, true, scoped.ice],
     ['an empty session list replaces global ICE', scoped, true, []],
     ['nonce arrives first', scoped, true, null],
-    ['the device lacks the cap', { ...scoped, device: { id: 'legacy' } }, false, null],
     ['the server lacks the cap', { ...scoped, serverMultiRelay: false }, false, null],
   ]) {
     await t.test(name, async () => {
@@ -513,8 +511,8 @@ test('a relay offers a fresh admission and a busy destination leaves the first r
   assert.equal(first.state, 'active');
   first.end('left');
 
-  const unifiedDevice = { ...device, caps: [CAPS.UNIFIED_SESSION, CAPS.FILE_MANAGER, CAPS.FILE_TRANSFER] };
-  const unifiedServer = setup({ serverUnified: true });
+  const unifiedDevice = { ...device, caps: [CAPS.DESK, CAPS.WORKSPACE] };
+  const unifiedServer = setup();
   const unified = openDestination(unifiedServer.c, unifiedDevice, () => {}, () => {});
   await settle();
   unified.onSignal({ type: 'nonce', session: unified.id, nonce: 'relay-nonce' });
@@ -526,7 +524,6 @@ test('a relay offers a fresh admission and a busy destination leaves the first r
   await settle();
   unified.channels.input.open();
   assert.equal(unified.channels.input.label, 'control');
-  assert.ok(!unified.channels.input.sent[0].caps.includes(CAPS.UNIFIED_SESSION));
   unified.end('left');
 
   const returning = await offered({ device, dataOnly: true });

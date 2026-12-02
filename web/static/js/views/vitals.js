@@ -4,8 +4,6 @@ import { t } from '../i18n.js';
 import { CAPS } from '../proto.js';
 import { tipText } from './tip.js';
 
-const VITALS_SINCE = 5;
-
 export function latency(d) {
   const rtt = d.online ? d.vitals?.rtt : undefined;
   if (!Number.isFinite(rtt)) return null;
@@ -60,8 +58,8 @@ function cpuModel(machine) {
 
 export function vitalsBars(d, { detail = false } = {}) {
   const unavailable = !d.online;
-  // The server saves the version. Capabilities are only sent for the live connection.
-  const supportsVitals = d.caps?.includes(CAPS.VITALS) ?? (d.version >= VITALS_SINCE);
+  // Capabilities are only sent for the live connection; a computer that never connected has none.
+  const supportsVitals = d.caps?.includes(CAPS.VITALS) ?? !!d.version;
   if (unavailable ? !supportsVitals : !d.vitals) return null;
   const { cpu, memory = { total: d.machine?.memory }, disks = [] } = d.vitals ?? {};
   const shownDisks = detail && disks.length ? disks : [disks.find((disk) => disk.system === true)];

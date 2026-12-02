@@ -91,6 +91,20 @@ test('the latest language wins when an earlier catalog fetch finishes last', asy
   assert.equal(t('test.label'), 'English');
 });
 
+test('sizes scale from bytes to terabytes in the chosen language', async (test) => {
+  globalThis.matchMedia = () => ({ matches: false });
+  globalThis.document = { documentElement: {} };
+  test.mock.method(globalThis, 'fetch', async (url) => ({
+    ok: true, json: async () => JSON.parse(readFileSync(join(web, url), 'utf8')),
+  }));
+  const { fmtSize, setLanguage } = await import('../../web/static/js/i18n.js');
+  assert.equal(await setLanguage('zh-Hant'), true);
+  for (const [n, text] of [[0, '0 位元組'], [1023, '1,023 位元組'], [1024, '1 KB'], [5 * 1024 ** 2, '5.0 MB'],
+    [536870912000, '500.0 GB'], [3 * 1024 ** 4, '3.0 TB']]) {
+    assert.equal(fmtSize(n), text, String(n));
+  }
+});
+
 // JS with its comments taken out. Strings, template literals and regular expressions are
 // kept, so a comment marker inside one is not taken for a comment.
 function stripJs(src) {
@@ -211,6 +225,29 @@ noChinese(join(host, 'src'), 'host', [
   ...files(join(host, 'src'), (f) => f.endsWith('.rs') && !/(^|\/)tests\.rs$/.test(f)).map((f) => [f, stripRust]),
   ...files(join(host, 'src'), (f) => f.endsWith('.html')).map((f) => [f, stripHtml]),
 ]);
+
+// Every key some source names: quoted whole, or built from a quoted prefix (`files.kind.${kind}`,
+// 'files.' + key, "terminal.{action}" in a Rust format string). Otherwise unused keys pile up.
+const unnamed = (dir, sources) => {
+  const text = sources.map((file) => readFileSync(file, 'utf8')).join('\n');
+  const named = new Set([...text.matchAll(/['"`=,]([a-z][A-Za-z]*(?:\.[A-Za-z][\w-]*)+)['"`,]/g)].map((m) => m[1]));
+  const prefixes = [...text.matchAll(/['"`]([a-z][A-Za-z]*(?:\.[A-Za-z][\w-]*)*\.)(?:['"`]\s*\+|\$\{|\{)/g)].map((m) => m[1]);
+  const catalog = JSON.parse(readFileSync(join(dir, 'en.json'), 'utf8'));
+  return Object.keys(catalog).filter((key) => {
+    const base = key.replace(/\.(one|other)$/, '');
+    return !named.has(key) && !named.has(base) && !prefixes.some((prefix) => key.startsWith(prefix));
+  });
+};
+// The server's local guide page reads the web catalogs too; the host's examples draw macOS texts.
+check('web: every key is named by the client', unnamed(join(web, 'i18n'), [
+  ...files(join(web, 'js'), (f) => f.endsWith('.js') && !f.startsWith('vendor/')).map((f) => join(web, 'js', f)),
+  join(web, 'index.html'),
+  ...files(join(web, 'local'), (f) => /\.(html|js)$/.test(f)).map((f) => join(web, 'local', f)),
+]));
+check('host: every key is named by the host', unnamed(join(host, 'i18n'), [
+  ...files(join(host, 'src'), (f) => /\.(rs|js|html)$/.test(f)).map((f) => join(host, 'src', f)),
+  ...files(join(host, 'examples'), (f) => f.endsWith('.rs')).map((f) => join(host, 'examples', f)),
+]));
 
 // The strippers themselves: what they keep and what they drop.
 {

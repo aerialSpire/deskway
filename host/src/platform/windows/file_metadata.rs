@@ -206,12 +206,7 @@ pub fn valid_name(name: &str) -> bool {
     {
         return false;
     }
-    let stem = name.split('.').next().unwrap_or_default().trim_end_matches(' ').to_ascii_uppercase();
-    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") {
-        return false;
-    }
-    !stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT"))
-        .is_some_and(|number| matches!(number, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
+    !crate::platform::reserved_device_name(name)
 }
 
 fn drive(name: &OsStr) -> Option<u8> {

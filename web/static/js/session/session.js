@@ -6,7 +6,7 @@ import { t } from '../i18n.js';
 import { socket, iceServers } from '../net.js';
 import { proveOffer, checkAnswer, currentRoots } from '../controller-login.js';
 import { updateID } from '../host-key.js';
-import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control } from '../proto.js';
+import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control, takeover } from '../proto.js';
 import { dialog } from '../dialogs.js';
 import { Connection, supportsUnified } from './connection.js';
 import { chosenDisplay } from './displays.js';
@@ -38,7 +38,7 @@ export class Session {
 
     this.notice = h('div', { class: 'notice dark passive', hidden: true, role: 'status' });
     this.stack = h('div', { class: 'stack' }, this.notice);
-    this.mode = supportsUnified(device, socket) ? 'unified' : view === 'desktop' ? 'desktop' : 'data';
+    this.mode = supportsUnified(device) ? 'unified' : view === 'desktop' ? 'desktop' : 'data';
     this.currentView = view;
     const desktop = this.mode !== 'data';
     const workspace = this.mode !== 'desktop';
@@ -203,9 +203,7 @@ export class Session {
       this.toolbar.route('connected');
       this.connectionStats.start(this.connection.pc);
       if (!this.helloSent) {
-        const caps = [...(this.workspace?.helloCaps ?? [])];
-        if (this.mode === 'unified') caps.push(CAPS.UNIFIED_SESSION);
-        this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
+        this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [] });
       }
       this.workspace?.active();
       if (this.currentView === 'desktop') this.desktop.active();
@@ -253,7 +251,6 @@ export class Session {
     this.readmitting = false;
     const first = !this.caps;
     this.caps = new Set(Array.isArray(m.caps) ? m.caps : []);
-    if (this.mode === 'unified' && !this.hasCap(CAPS.UNIFIED_SESSION)) { this.connection.end('failed'); return; }
     this.desktop?.applyCaps(first);
     this.workspace?.applyCaps();
     if (this.closed) return;
@@ -306,6 +303,7 @@ export class Session {
 
   // Capabilities for the open session, from the control-channel hello.
   hasCap(cap) { return !!this.caps && this.caps.has(cap); }
+  get takeover() { return takeover([...(this.caps ?? [])]); }
 
   updateRemoteControls() {
     const ready = this.connected && !!this.caps && (this.content.controlsReady ?? true);

@@ -72,16 +72,6 @@ impl PasswordKeys {
     }
 }
 
-pub fn valid_password(password: &str) -> bool {
-    if !password_characters(password) {
-        return false;
-    }
-    let password = ComposingNormalizer::new_nfc().normalize(password);
-    password.chars().count() >= 8
-        && password.chars().any(char::is_alphabetic)
-        && password.chars().any(|character| character.is_ascii_digit())
-}
-
 fn password_characters(password: &str) -> bool {
     static ASSIGNED: LazyLock<Vec<[u32; 2]>> = LazyLock::new(|| {
         let module = include_str!("../../../proto/password-unicode.js");
@@ -184,11 +174,9 @@ mod tests {
             serde_json::from_str(include_str!("../../../proto/host-key-vectors.json")).unwrap();
         let salt = decode(v.salt).unwrap();
         for password in &v.rejected_passwords {
-            assert!(!valid_password(password));
             assert!(PasswordKeys::derive(password, &salt, v.server_id).is_none());
         }
         for p in &v.long_passwords {
-            assert!(valid_password(&p.password));
             let keys = PasswordKeys::derive(&p.password, &salt, v.server_id).unwrap();
             assert_eq!(encode(&keys.login), p.login);
             assert_eq!(encode(&keys.host_root), p.host_root);

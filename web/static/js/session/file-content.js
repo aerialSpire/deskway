@@ -1,5 +1,5 @@
 import { CAPS, FILE_TRANSFER_FRAME as FRAME, FILE_TRANSFER_HEADER as HEADER,
-  FILE_TRANSFER_WINDOW as WINDOW, validate } from '../proto.js';
+  FILE_TRANSFER_WINDOW as WINDOW, validate, CHANNEL } from '../proto.js';
 import { shownError } from '../dialogs.js';
 import { Credit } from './credit.js';
 import { Sha256 } from './sha256.js';
@@ -165,7 +165,7 @@ export class FileContent {
     if (typeof data === 'string' && data.length <= FRAME) {
       try { m = JSON.parse(data); } catch { /* invalid frame */ }
     }
-    if (validate(CAPS.FILE_CONTENT, m, { direction: 'host->browser' }) || m.id !== task.id) return this.protocol(task);
+    if (validate(CHANNEL.FILE_CONTENT, m, { direction: 'host->browser' }) || m.id !== task.id) return this.protocol(task);
     if (task.cancelled) {
       if (['error', 'timeout', 'done', 'text_changed', 'text_saved'].includes(m.t)) this.end(task);
       return;

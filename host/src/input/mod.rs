@@ -23,8 +23,6 @@ pub use keys::Key;
 
 /// The capabilities this input module gives a host that takes input, for its `hello` (which
 /// the session lifecycle sends).
-pub const CAPS: &[&str] = &[wire::caps::RELMOUSE, wire::caps::LAYOUT, wire::caps::CHARS];
-
 fn unit(v: f64) -> f64 {
     // The comparison form also maps NaN to 0.
     if !(v > 0.0) {

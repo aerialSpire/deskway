@@ -1,12 +1,12 @@
 package server
 
 import (
+	"deskway/internal/proto"
 	"log"
 	"net/http"
 	"slices"
 	"strings"
-
-	"deskway/internal/proto"
+	"unicode/utf8"
 )
 
 // Computers: enrolling with the account password or an admin link, leaving with their own token, and what their
@@ -48,7 +48,7 @@ func (s *Server) handleComputerRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(body.Name)
-	if name == "" || len([]rune(name)) > 40 {
+	if name == "" || utf8.RuneCountInString(name) > maxDeviceName {
 		http.Error(w, "invalid name", http.StatusBadRequest)
 		return
 	}
@@ -114,8 +114,6 @@ func (s *Server) dropComputer(id string) {
 func (s *Server) deviceList(c *conn) []proto.Device {
 	s.mu.Lock()
 	list := s.store.DevicesFor(c.user)
-	showTerminals := slices.Contains(c.caps, proto.CapTerminals)
-	showTakeover := slices.Contains(c.caps, proto.CapTerminalTakeover)
 	holders := make([]*proto.Holder, len(list))
 	for i := range list {
 		d := &list[i]
@@ -124,13 +122,10 @@ func (s *Server) deviceList(c *conn) []proto.Device {
 			d.Machine, d.Vitals = h.machine, h.vitals
 			holders[i] = h.holder
 			if !c.ai {
-				d.KeptTerminal = h.keptTerminal
-				if showTerminals {
-					d.Terminals = h.terminals
-				}
+				d.Terminals = h.terminals
 				d.WorkspaceAccess = h.workspaceAccess
 			}
-			d.AI = aiView(d.AI, h.aiState, h.aiRefused, h.aiHolder)
+			d.AI = aiView(d.AI, h.aiState, h.aiHolder)
 		}
 		d.Displays = s.displays[d.ID]
 		d.Here = c.here[d.ID]
@@ -140,34 +135,23 @@ func (s *Server) deviceList(c *conn) []proto.Device {
 		if h != nil {
 			list[i].Controller = s.controllerFor(c, h)
 		}
-		if kept := list[i].KeptTerminal; kept != nil {
-			terminal := s.terminalFor(c.user, *kept)
-			list[i].KeptTerminal = &terminal
-		}
 		list[i].Terminals = slices.Clone(list[i].Terminals)
 		for j := range list[i].Terminals {
 			terminal := &list[i].Terminals[j]
-			terminal.KeptTerminal = s.terminalFor(c.user, terminal.KeptTerminal)
-			terminal.Here = terminal.Here && showTakeover
+			if name := s.store.BrowserName(c.user, terminal.Cred); name != "" {
+				terminal.Name = name
+			}
+			terminal.Cred = ""
 		}
 	}
 	return list
 }
 
-func (s *Server) terminalFor(user string, terminal proto.KeptTerminal) proto.KeptTerminal {
-	if name := s.store.BrowserName(user, terminal.Cred); name != "" {
-		terminal.Name = name
-	}
-	terminal.Cred = ""
-	return terminal
-}
-
 // aiView is AI clients on an online computer as its account sees it: the switch the server
 // keeps (signed), with what the computer itself says it allows now (stopped there, or a switch
-// it has not taken, or refused: `refused`, the time of the newest switch it refused) and the AI
-// client using it. Separate from the controller: an AI client is
+// it has not taken) and the AI client using it. Separate from the controller: an AI client is
 // beside the person, never someone to take over from.
-func aiView(sw *proto.AiView, state string, refused int64, holder *proto.Holder) *proto.AiView {
+func aiView(sw *proto.AiView, state string, holder *proto.Holder) *proto.AiView {
 	if sw == nil && state == "" && holder == nil {
 		return nil
 	}
@@ -178,7 +162,6 @@ func aiView(sw *proto.AiView, state string, refused int64, holder *proto.Holder)
 	if state != "" {
 		v.State = state
 	}
-	v.Refused = sw != nil && refused != 0 && refused == sw.TS
 	if holder != nil {
 		v.Name, v.Since = holder.Name, holder.Since
 	}
@@ -186,7 +169,7 @@ func aiView(sw *proto.AiView, state string, refused int64, holder *proto.Holder)
 }
 
 // controllerFor is who holds a computer as browser c sees it (docs/session-lifecycle.md, "Who
-// controls"): its own device is told by the device credential the host verified, never by a
+// controls"): its own device is told by the sign-in id the host verified, never by a
 // name. Only the computer's account reaches it, so the holder is always of c's account.
 func (s *Server) controllerFor(c *conn, h *proto.Holder) *proto.Controller {
 	return &proto.Controller{

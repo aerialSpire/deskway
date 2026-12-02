@@ -65,8 +65,8 @@ export class ClipboardUi {
     }
     const picker = this.filePicker();
     // Only what the computer says it can do: the shared clipboard, sending files.
-    const shared = this.s.hasCap(CAPS.CLIPBOARD);
-    const files = this.s.hasCap(CAPS.FILES);
+    const shared = this.s.hasCap(CAPS.DESK);
+    const files = this.s.hasCap(CAPS.INPUT);
     return h('div', { class: 'panel clip' },
       shared ? h('div', { class: 'clip-share' },
         h('div', {}, h('div', { class: 'clip-title' }, t('clip.share')),

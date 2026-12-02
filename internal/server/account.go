@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 )
 
 // The account page: the names and the password. A change to a name or a
@@ -83,7 +84,7 @@ func (s *Server) handleDisplay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(body.Display)
-	if name == "" || len([]rune(name)) > 20 {
+	if name == "" || utf8.RuneCountInString(name) > maxDisplayName {
 		http.Error(w, "invalid name", http.StatusBadRequest)
 		return
 	}

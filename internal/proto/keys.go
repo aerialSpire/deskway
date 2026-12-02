@@ -12,19 +12,19 @@ import (
 // RoleAI identifies an AI client key.
 const RoleAI = "ai"
 
-// BrowserKey is the public key a device signs with, as the computers check it: a browser's, or
-// an AI client's (Role "ai"). The server only stores it.
+// BrowserKey is the public key an AI client signs with, as the computers check it. The server
+// only stores it.
 type BrowserKey struct {
 	Cred string `json:"cred"` // credential id, base64url
 	Alg  int64  `json:"alg"`
 	Key  string `json:"key"` // SubjectPublicKeyInfo, base64
 	Name string `json:"name"`
-	Role string `json:"role,omitempty"` // RoleAI, or empty for a browser
+	Role string `json:"role,omitempty"` // RoleAI
 }
 
-// Valid reports whether the key is one computers can check, within the server's size limits.
+// Valid reports whether the key is an AI client's P-256 key, within the server's size limits.
 func (k *BrowserKey) Valid() bool {
-	return k != nil && k.Cred != "" && len(k.Cred) <= 1024 && (k.Alg == -7 || k.Alg == -257) && k.Key != "" && len(k.Key) <= 2048 && len(k.Name) <= 120 && (k.Role == "" || k.Role == RoleAI)
+	return k != nil && k.Cred != "" && len(k.Cred) <= 1024 && k.Alg == -7 && k.Key != "" && len(k.Key) <= 2048 && len(k.Name) <= 120 && k.Role == RoleAI
 }
 
 // AILogin is what an approved AI client signs to sign in again, without the account password:

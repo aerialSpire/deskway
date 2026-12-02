@@ -2,7 +2,7 @@
 import { h } from '../dom.js';
 import { CONTROLLER_MAC, orientation, store } from '../env.js';
 import { t } from '../i18n.js';
-import { CAPS, Control, TerminalMsg as Msg } from '../proto.js';
+import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
 import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalChannel } from './terminal-channel.js';
@@ -29,14 +29,14 @@ export class TerminalView {
   get controlsReady() { return !!this.stream?.running && !this.switching; }
   get blocked() { return !this.controlsReady; }
   get keeps() {
-    return this.s.caps ? this.s.hasCap(CAPS.TERMINAL_KEEP) : this.s.device.caps?.includes(CAPS.TERMINAL_KEEP);
+    return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE);
   }
   get canClose() { return !!this.stream?.attached && !this.stream.closing && !this.switching; }
-  get canSwitch() { return this.s.connected && this.s.hasCap(CAPS.TERMINALS) && !!this.stream && !this.switching && !this.stream.closing; }
+  get canSwitch() { return this.s.connected && this.s.hasCap(CAPS.WORKSPACE) && !!this.stream && !this.switching && !this.stream.closing; }
   // A switch owns the next open as soon as the user chooses it.
   get selection() { return this.switching ? this.target : this.stream?.id ?? this.target; }
   get connectingNotice() {
-    if (this.opened || this.selection != null || (this.selection === undefined && !this.emulator && this.s.device.kept_terminal)) {
+    if (this.opened || this.selection != null || (this.selection === undefined && !this.emulator && this.s.device.terminals?.some((terminal) => terminal.left))) {
       return 'terminal.reconnecting';
     }
   }
@@ -66,7 +66,7 @@ export class TerminalView {
     if (this.xterm) this.mountEmulator();
     this.status.hidden = true;
     this.switching = false;
-    this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done), (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.TERMINAL_RELEASE) ?? false));
+    this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done), (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false));
     terminal.onopen = () => this.active();
   }
 
@@ -92,15 +92,15 @@ export class TerminalView {
     this.s.updateRemoteControls();
     stream.leave(() => {
       if (this.s.closed || this.stream !== stream) return;
-      this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CAPS.TERMINAL) }, take);
+      this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CHANNEL.TERMINAL) }, take);
       if (!this.s.stage.hidden) this.s.setWaiting(t(this.waiting));
       this.active();
     });
   }
 
   resume() {
-    if (this.s.mode === 'unified' && !this.stream && this.s.connected && this.s.hasCap(CAPS.TERMINAL)) {
-      this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CAPS.TERMINAL) }, this.take);
+    if (this.s.mode === 'unified' && !this.stream && this.s.connected && this.s.hasCap(CAPS.WORKSPACE)) {
+      this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CHANNEL.TERMINAL) }, this.take);
     }
     this.active();
   }
@@ -141,7 +141,7 @@ export class TerminalView {
   }
 
   get canOpenUrl() {
-    return this.s.mode === 'unified' && this.s.hasCap(CAPS.UNIFIED_SESSION) && this.s.hasCap(CAPS.INPUT)
+    return this.s.mode === 'unified' && this.s.hasCap(CAPS.INPUT)
       && Number.isSafeInteger(this.stream?.id) && this.stream.running;
   }
 
@@ -181,9 +181,9 @@ export class TerminalView {
 
   active() {
     if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
-    if (this.switching || !this.s.connected || !this.s.hasCap(CAPS.TERMINAL) || this.stream?.channel.readyState !== 'open') return;
+    if (this.switching || !this.s.connected || !this.s.hasCap(CAPS.WORKSPACE) || this.stream?.channel.readyState !== 'open') return;
     if (this.s.stage.hidden) {
-      if ((this.opened || (this.s.hasCap(CAPS.TERMINALS) && this.target !== undefined)) && this.emulator) this.size();
+      if ((this.opened || (this.s.hasCap(CAPS.WORKSPACE) && this.target !== undefined)) && this.emulator) this.size();
       return;
     }
     if (!this.loading) this.loading = this.load();
@@ -243,12 +243,12 @@ export class TerminalView {
   fit() {
     if (!this.fitter || !this.el.clientWidth || !this.el.clientHeight) return;
     this.fitter.fit();
-    if (this.stream && this.s.connected && !this.switching && this.s.hasCap(CAPS.TERMINAL)) this.size();
+    if (this.stream && this.s.connected && !this.switching && this.s.hasCap(CAPS.WORKSPACE)) this.size();
   }
 
   size() {
-    const target = this.s.hasCap(CAPS.TERMINALS) ? this.target : undefined;
-    if (this.stream.size(this.emulator.rows, this.emulator.cols, target, this.take && this.s.hasCap(CAPS.TERMINAL_TAKEOVER))) {
+    const target = this.s.hasCap(CAPS.WORKSPACE) ? this.target : undefined;
+    if (this.stream.size(this.emulator.rows, this.emulator.cols, target, this.take && this.s.takeover)) {
       this.take = false;
     }
   }
@@ -318,7 +318,7 @@ export class TerminalView {
       this.emulator = this.fitter = null;
       this.taken?.(id);
     } else {
-      const why = m.why === 'open' && this.target != null && this.s.hasCap(CAPS.TERMINALS) ? 'return' : m.why;
+      const why = m.why === 'open' && this.target != null && this.s.hasCap(CAPS.WORKSPACE) ? 'return' : m.why;
       if (m.t === Msg.EXIT || (m.why !== 'close' && this.stream.channel.readyState === 'open')) {
         this.opened = false;
         this.target = this.stream.id = undefined;

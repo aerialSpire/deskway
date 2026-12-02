@@ -84,10 +84,22 @@ fn must_fail<T: DeserializeOwned + Debug>(what: &str, v: &Value) {
 // ---- channels ----
 
 fn check_channel<T: Serialize + DeserializeOwned + Debug>(channel: &str, table: &[(&str, &[&str])], kind: fn(&T) -> &'static str) {
+    check_channel_except::<T>(channel, table, kind, &[]);
+}
+
+/// As `check_channel`, for the messages of `channel` other than those of `other`, another
+/// channel's type that the receiver reads first.
+fn check_channel_except<T: Serialize + DeserializeOwned + Debug>(channel: &str, table: &[(&str, &[&str])], kind: fn(&T) -> &'static str, other: &[(&str, &[&str])]) {
     let def = def();
     let ch = &def["channels"][channel];
     let tag = ch["discriminator"].as_str().expect("discriminator");
-    let messages: Vec<&Value> = ch["messages"].as_array().unwrap().iter().collect();
+    let (theirs, messages): (Vec<&Value>, Vec<&Value>) = ch["messages"].as_array().unwrap().iter()
+        .partition(|m| other.iter().any(|(t, _)| m["type"] == *t));
+    for m in theirs {
+        let fields: BTreeSet<&str> = m["fields"].as_object().unwrap().keys().map(String::as_str).collect();
+        let (_, expected) = other.iter().find(|(t, _)| m["type"] == *t).unwrap();
+        assert_eq!(fields, expected.iter().copied().collect(), "{channel} {}: fields differ from the other channel's", m["type"]);
+    }
 
     let wanted: BTreeMap<String, BTreeSet<String>> = messages.iter().map(|m| (m["type"].as_str().unwrap().to_string(), m["fields"].as_object().unwrap().keys().cloned().collect())).collect();
     let have: BTreeMap<String, BTreeSet<String>> = table.iter().map(|(t, f)| (t.to_string(), f.iter().map(|s| s.to_string()).collect())).collect();
@@ -131,7 +143,8 @@ fn signaling_host_matches_the_definition() {
 
 #[test]
 fn control_matches_the_definition() {
-    check_channel::<Control>("control", Control::TYPES, Control::kind);
+    // The reliable channel repeats the last move of a motion: the host reads it as a `Move`.
+    check_channel_except::<Control>("control", Control::TYPES, Control::kind, Move::TYPES);
 }
 
 #[test]
@@ -153,17 +166,6 @@ fn terminal_matches_the_definition() {
     assert_eq!(def["channels"]["terminal"]["output_window_bytes"], OUTPUT_WINDOW);
     assert_eq!(def["channels"]["terminal"]["input_window_bytes"], INPUT_WINDOW);
     assert_eq!(TerminalError::VALUES, values(field(&def, "terminal", "error", "why")));
-}
-
-#[test]
-fn browse_matches_the_definition() {
-    use super::browse::{Browse, BrowseError, FileEntry, FileKind, MAX_BYTES};
-    check_channel::<Browse>("browse", Browse::TYPES, Browse::kind);
-    check_struct::<FileEntry>("FileEntry", FileEntry::FIELDS);
-    let def = def();
-    assert_eq!(def["channels"]["browse"]["max_bytes"], MAX_BYTES);
-    assert_eq!(BrowseError::VALUES, values(field(&def, "browse", "error", "why")));
-    assert_eq!(FileKind::VALUES, values(&def["types"]["FileEntry"]["fields"]["kind"]));
 }
 
 #[test]
@@ -231,6 +233,8 @@ fn file_manager_matches_the_definition() {
     check_struct::<FilePlace>("FilePlace", FilePlace::FIELDS);
     check_struct::<SearchHit>("SearchHit", SearchHit::FIELDS);
     check_struct::<FileCounts>("FileCounts", FileCounts::FIELDS);
+    check_struct::<FileEntry>("FileEntry", FileEntry::FIELDS);
+    assert_eq!(FileKind::VALUES, values(&def["types"]["FileEntry"]["fields"]["kind"]));
 }
 
 // ---- shared types and value sets ----
@@ -262,7 +266,6 @@ fn shared_types_match_the_definition() {
     check_struct::<OfferAuth>("OfferAuth", OfferAuth::FIELDS);
     check_struct::<AnswerAuth>("AnswerAuth", AnswerAuth::FIELDS);
     check_struct::<Holder>("Holder", Holder::FIELDS);
-    check_struct::<KeptTerminal>("KeptTerminal", KeptTerminal::FIELDS);
     check_struct::<TerminalStatus>("TerminalStatus", TerminalStatus::FIELDS);
     check_struct::<Mods>("Mods", Mods::FIELDS);
     check_struct::<Locks>("Locks", Locks::FIELDS);
@@ -292,7 +295,6 @@ fn value_sets_match_the_definition() {
     assert_eq!(FormatKind::VALUES, values(&t("Format", "kind")));
     assert_eq!(TransferKind::VALUES, values(field(&def, "file", "put", "kind")));
     assert_eq!(TransferError::VALUES, values(field(&def, "file", "err", "why")));
-    assert_eq!(TransferError::VALUES, values(field(&def, "ipc", "FilesFailed", "why")));
     assert_eq!(Reason::VALUES, values(field(&def, "signaling.host", "bye", "reason")));
     assert_eq!(Reason::VALUES, values(field(&def, "signaling.browser", "bye", "reason")));
     assert_eq!(AuthKind::VALUES, values(&t("OfferAuth", "k")));
@@ -305,9 +307,8 @@ fn version_and_capabilities_match_the_definition() {
     let def = def();
     let version: Value = serde_json::from_str(include_str!("../../../proto/version.json")).unwrap();
     assert_eq!(version["protocol_version"], super::PROTOCOL_VERSION);
-    assert_eq!(version["protocol_version"], super::MIN_VERSION);
-    let host: Vec<&str> = def["capabilities"].as_array().unwrap().iter().filter(|c| c["who"] == "host").map(|c| c["name"].as_str().unwrap()).collect();
-    assert_eq!(super::caps::ALL, host);
+    let names: Vec<&str> = def["capabilities"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(super::caps::ALL, names);
 }
 
 // ---- golden vectors ----
@@ -355,5 +356,4 @@ fn the_tools_are_defined_once_each_with_an_object_schema() {
         assert!(!t.description.is_empty(), "{}", t.name);
         assert!(t.input["properties"].get("computer").is_none(), "{}: computer is the deskway command's, not a tool's", t.name);
     }
-    assert!(crate::tools::all().iter().all(|t| t.batch >= 1));
 }

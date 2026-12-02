@@ -9,7 +9,7 @@ import * as proto from '../../web/static/js/proto.js';
 
 const def = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../proto/messages.json', import.meta.url)), 'utf8'));
 // The channels the browser speaks; signaling.host and ipc are the host's and the server's.
-const BROWSER_CHANNELS = ['signaling.browser', 'control', 'move', 'file', 'terminal', 'browse', 'file-transfer', 'file-manager', 'file-content'];
+const BROWSER_CHANNELS = ['signaling.browser', 'control', 'move', 'file', 'terminal', 'file-transfer', 'file-manager', 'file-content'];
 const SHORT = { string: 's', integer: 'i', number: 'n', boolean: 'b', object: 'o', any: 'a' };
 
 // The definition's field, written as a proto.js spec.
@@ -48,7 +48,9 @@ test('version and capabilities', () => {
   const version = JSON.parse(fs.readFileSync(new URL('../../proto/version.json', import.meta.url), 'utf8'));
   assert.equal(proto.PROTOCOL_VERSION, version.protocol_version);
   assert.equal(proto.MIN_VERSION, version.protocol_version);
-  assert.deepEqual(Object.values(proto.CAPS), def.capabilities.filter((c) => c.who === 'host').map((c) => c.name));
+  assert.deepEqual(Object.values(proto.CAPS), def.capabilities.map((c) => c.name));
+  assert.deepEqual(Object.values(proto.CHANNEL).sort(), ['file-content', 'file-manager', 'file-transfer', 'terminal']);
+  for (const name of Object.values(proto.CHANNEL)) assert.ok(def.channels[name], name);
 });
 
 test('audio control vectors carry the browser setting', () => {
@@ -110,7 +112,7 @@ test('device lists accept a detached terminal with and without a last holder at 
 
 test('type constants', () => {
   assert.deepEqual(Object.values(proto.PaneMsg).sort(), def.channels['terminal-pane'].messages.map((m) => m.type).sort());
-  const constants = { 'signaling.browser': proto.Signal, control: proto.Control, move: proto.Move, file: proto.FileMsg, terminal: proto.TerminalMsg, browse: proto.BrowseMsg, 'file-transfer': proto.FileTransferMsg };
+  const constants = { 'signaling.browser': proto.Signal, control: proto.Control, move: proto.Move, file: proto.FileMsg, terminal: proto.TerminalMsg, 'file-transfer': proto.FileTransferMsg };
   for (const [name, c] of Object.entries(constants)) {
     assert.deepEqual(Object.values(c).sort(), def.channels[name].messages.map((m) => m.type).sort(), `${name} constants`);
   }
@@ -118,7 +120,7 @@ test('type constants', () => {
   assert.equal(proto.FILE_TRANSFER_FRAME, transfer.max_bytes);
   assert.equal(proto.FILE_TRANSFER_HEADER, transfer.header_bytes);
   assert.equal(proto.FILE_TRANSFER_WINDOW, transfer.window_bytes);
-  assert.equal(proto.BROWSE_MAX_BYTES, def.channels.browse.max_bytes);
+  assert.equal(proto.FILE_MANAGER_MAX_BYTES, def.channels['file-manager'].max_bytes);
   assert.equal(proto.TERMINAL_FRAME, def.channels.terminal.max_bytes);
   assert.equal(proto.TERMINAL_OUTPUT_WINDOW, def.channels.terminal.output_window_bytes);
   assert.equal(proto.TERMINAL_INPUT_WINDOW, def.channels.terminal.input_window_bytes);

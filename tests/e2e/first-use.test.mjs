@@ -1,26 +1,16 @@
 // A fresh account enrolls three Windows computers with the account password, the last on a later visit.
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { SCREENS, TAKE_OVER, lit, q, issueAdminLink, openSetup, signIn, submitSetup, sleep, t } from './harness.mjs';
+import { SCREENS, TAKE_OVER, lit, q, issueAdminLink, openSetup, signIn, submitSetup, sleep, t, waitFor, clickLabel, startProgram, freshServer } from './harness.mjs';
 
 const runCommand = promisify(execFile);
 const title = `document.querySelector('.dialog h2')?.textContent`;
 const connected = `s?.info().state === 'active' && s.info().connection === 'connected' && s.info().input === 'open'`;
 const user = 'first-use';
 const password = 'first-use own password 42';
-
-async function waitFor(read, label) {
-  const until = Date.now() + 15000;
-  while (Date.now() < until) {
-    const value = await read();
-    if (value) return value;
-    await sleep(150);
-  }
-  throw new Error(`timed out waiting for ${label}`);
-}
 
 async function command(exe, args, env = process.env) {
   const { stdout } = await runCommand(exe, args, { env, encoding: 'utf8', windowsHide: true, timeout: 30000 });
@@ -56,16 +46,12 @@ async function observeOffers(p) {
   return byDevice;
 }
 
-async function click(p, selector, label) {
-  if (!await p.clickText(selector, label, { exact: true })) throw new Error(`could not click ${label}`);
-}
-
 async function openComputer(h, p, computer, id, offers, host) {
-  await click(p, '.card-open', computer);
+  await clickLabel(p, '.card-open', computer);
   await p.until(SCREENS, `${computer}’s screen button`);
   await p.eval(TAKE_OVER);
   if (await p.eval(`${title} === ${q('here.confirmTitle')}`)) {
-    await click(p, '.dialog button', t('here.confirmGo'));
+    await clickLabel(p, '.dialog button', t('here.confirmGo'));
   }
   await p.until(`(${connected}) || !!(${title})`, `${computer}’s session to connect or end`, 35000);
   const first = offers.get(id);
@@ -74,12 +60,12 @@ async function openComputer(h, p, computer, id, offers, host) {
   h.check(`${computer}’s first offer is admitted`, first?.admitted || reply?.type === 'answer', reply?.type === 'bye' && !first?.admitted ? reply.reason : '');
   h.check(`${computer} connects on the first offer`, reply?.type === 'answer' && up, up ? '' : host.log.trim());
   if (up) {
-    await click(p, '.toolbar button', t('tb.disconnect'));
+    await clickLabel(p, '.toolbar button', t('tb.disconnect'));
     await p.until(`${title} === ${q('leave.title', { name: computer })}`, 'the disconnect confirmation');
-    await click(p, '.dialog button', t('tb.disconnect'));
+    await clickLabel(p, '.dialog button', t('tb.disconnect'));
     await p.until(`!document.querySelector('.session')`, 'the session to close');
   } else {
-    await click(p, '.dialog button', t('common.back'));
+    await clickLabel(p, '.dialog button', t('common.back'));
   }
 }
 
@@ -87,11 +73,11 @@ async function turnOnAI(h, p, id, computer) {
   const ai = `document.querySelector('[data-ai=${lit(id)}]')`;
   await p.until(`${ai}?.getAttribute('aria-checked') === 'false'`, 'the new computer’s AI switch to be off');
   await p.eval(`${ai}.click()`);
-  await click(p, '.dialog button', t('devices.allow'));
+  await clickLabel(p, '.dialog button', t('devices.allow'));
   const checked = `${ai}?.getAttribute('aria-checked') === 'true'`;
-  await p.until(`${checked} || ${title} === ${q('devices.notChanged')} || !!document.querySelector('[data-ai-refused=${lit(id)}]')`, 'the computer to accept or refuse AI');
+  await p.until(`${checked} || ${title} === ${q('devices.notChanged')}`, 'the computer to accept or refuse AI');
   h.check(`${computer} accepts the AI setting`, await p.eval(checked));
-  if (await p.eval(`${title} === ${q('devices.notChanged')}`)) await click(p, '.dialog button', t('common.ok'));
+  if (await p.eval(`${title} === ${q('devices.notChanged')}`)) await clickLabel(p, '.dialog button', t('common.gotIt'));
 }
 
 export const area = {
@@ -107,18 +93,14 @@ export const area = {
     const dir = mkdtempSync(join(tmpdir(), 'deskway-first-use-'));
     const stateFile = join(dir, 'state.json');
     const children = [];
-    const start = (exe, args, env = process.env) => {
-      const proc = spawn(exe, args, { env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-      const child = { proc, log: '', closed: new Promise((done) => proc.once('close', done)) };
+    const start = (exe, args, env) => {
+      const child = startProgram(exe, args, env);
       children.push(child);
-      proc.stderr.setEncoding('utf8').on('data', (line) => { child.log += line; });
-      proc.on('error', (err) => { child.log += String(err); });
       return child;
     };
 
     try {
-      const server = start(serverExe, ['-listen', `127.0.0.1:${address.port}`, '-data', stateFile]);
-      await waitFor(async () => server.log.includes('listening on') && (await fetch(url, { signal: AbortSignal.timeout(1000) }).catch(() => null))?.ok, 'the fresh server');
+      children.push(await freshServer(serverExe, url, stateFile));
 
       let p = await h.newPage();
       let offers = await observeOffers(p);
@@ -180,8 +162,7 @@ export const area = {
       h.check('redeeming a reset revokes sessions and requires sign-in at each computer', true);
       await h.dropContext(returning);
     } finally {
-      for (const child of children.reverse()) child.proc.kill();
-      await Promise.all(children.map(({ closed }) => closed));
+      await Promise.all(children.reverse().map((child) => child.stop()));
       rmSync(dir, { recursive: true, force: true });
     }
   },

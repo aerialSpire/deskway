@@ -136,7 +136,7 @@ export class Clipboard {
   }
 
   toggleShare() {
-    if (this.s.hasCap(CAPS.CLIPBOARD)) this.s.send({ t: Control.CLIP_SHARE, on: !this.share });
+    if (this.s.hasCap(CAPS.DESK)) this.s.send({ t: Control.CLIP_SHARE, on: !this.share });
   }
 
   // Nothing of either side is kept: sharing went off, or the connection went.
@@ -234,7 +234,7 @@ export class Clipboard {
   }
 
   canShare() {
-    return this.share && this.s.connected && this.s.hasCap(CAPS.CLIPBOARD);
+    return this.share && this.s.connected && this.s.hasCap(CAPS.DESK);
   }
 
   async announce(local, paste = null) {

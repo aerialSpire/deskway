@@ -301,8 +301,6 @@ struct Host {
     quit: bool,
     desktop: Option<Desktop>,
     terminal: Option<Terminals>,
-    server_terminals: bool,
-    server_terminal_takeover: bool,
     status_pending: bool,
     hello_pending: bool,
     browser: Option<crate::workspace::Browser>,
@@ -346,22 +344,12 @@ struct Host {
     #[cfg(desktop_host)]
     clear_account: bool,
     pending_account: Option<crate::config::Account>,
-    key_stop: Arc<Mutex<Option<String>>>,
     ai_stop_save_failed: bool,
     pending_clip_share: Option<bool>,
     authority: LiveAuthority,
     pages: HashMap<(String, String), Instant>,
     session_logins: HashMap<String, String>,
     settings: Arc<Settings>,
-}
-
-fn save_with_stop(settings: &Settings, marker: &Mutex<Option<String>>, next: &Enrollment) -> Result<()> {
-    let mut next = next.clone();
-    let stop = marker.lock().unwrap().clone();
-    if let Some(resume) = stop {
-        next.merge_ai_stop(&resume);
-    }
-    settings.update_enrollment(&next)
 }
 
 enum KeySync {
@@ -402,9 +390,8 @@ impl Host {
 
     fn features(&self) -> Features {
         Features {
-            desktop: self.desktop.as_ref().map(|d| d.features), terminal: self.browser.is_some(),
-            work: self.workspace.is_some(), browse: self.browser.is_some(),
-            file_transfers: self.browser.is_some(), view_only: self.view_only,
+            desktop: self.desktop.as_ref().map(|d| d.features), browser: self.browser.is_some(),
+            work: self.workspace.is_some(), view_only: self.view_only,
         }
     }
 
@@ -512,8 +499,6 @@ impl Host {
 
     fn start_signaling(&mut self) {
         self.hello_pending = false;
-        self.server_terminals = false;
-        self.server_terminal_takeover = false;
         self.status_changed();
     }
 
@@ -528,19 +513,8 @@ impl Host {
             return None;
         }
         let (holder, ai) = (self.sessions.of(Seat::Desk).holder(), self.sessions.of(Seat::Ai).holder());
-        let ai_refused = None;
-        let mut terminals = self.terminal.as_ref().map(Terminals::status);
-        let kept_terminal = terminals.iter().flatten().find_map(|terminal| Some(types::KeptTerminal {
-            since: terminal.left?, name: terminal.name.clone(), cred: terminal.cred.clone(),
-        }));
-        if !self.server_terminals {
-            terminals = None;
-        } else if !self.server_terminal_takeover {
-            for terminal in terminals.iter_mut().flatten() {
-                terminal.here = None;
-            }
-        }
-        Some(Wire::Status { displays: self.displays.clone(), holder, ai, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), ai_refused, kept_terminal, terminals, workspace_access: self.workspace_access() })
+        let terminals = self.terminal.as_ref().map(Terminals::status);
+        Some(Wire::Status { displays: self.displays.clone(), holder, ai, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access() })
     }
 
     /// Ends the session on `seat`; the session tells its other end why. A controller taken over
@@ -633,10 +607,9 @@ impl Host {
         let tx = self.key_tx.clone();
         let revision = self.key_revision;
         let latch = self.key_latch;
-        let key_stop = Arc::clone(&self.key_stop);
         self.key_worker = Some(std::thread::spawn(move || {
             let result = (|| {
-                let save = |next: &Enrollment| save_with_stop(&settings, &key_stop, next);
+                let save = |next: &Enrollment| settings.update_enrollment(next);
                 if latch != KeyStatus::Ready {
                     enrollment.latch(latch, &save)?;
                     return Ok((latch, LiveAuthority::default()));
@@ -674,9 +647,9 @@ impl Host {
                 if let Some(worker) = self.key_worker.take() {
                     let _ = worker.join();
                 }
+                // A Stop pressed while the worker ran is in this thread's enrollment only.
                 let mut enrollment = enrollment;
-                let stop = self.key_stop.lock().unwrap().clone();
-                if let Some(resume) = stop {
+                if let Some(resume) = self.ai_resume().map(str::to_owned) {
                     enrollment.merge_ai_stop(&resume);
                 }
                 self.cfg.enrollment = Some(enrollment);
@@ -715,8 +688,8 @@ impl Host {
 
     fn save_ai_stop(&mut self) {
         let Some(enrollment) = &self.cfg.enrollment else { return };
-        let Some(resume) = self.key_stop.lock().unwrap().clone() else { return };
-        self.ai_stop_save_failed = match self.settings.merge_ai_stop(&enrollment.host, &enrollment.token, &resume) {
+        let Some(resume) = enrollment.ai_resume() else { return };
+        self.ai_stop_save_failed = match self.settings.merge_ai_stop(&enrollment.host, &enrollment.token, resume) {
             Ok(()) => false,
             Err(error) => {
                 eprintln!("could not save the AI Stop: {error:#}");
@@ -750,34 +723,36 @@ impl Host {
         self.send(&Wire::Nonce { session: session.to_string(), nonce });
     }
 
-    fn on_offer(&mut self, m: &Value) {
-        let session = m["session"].as_str().unwrap_or_default().to_string();
+    fn on_offer(&mut self, offer: Wire) {
+        let Wire::Offer { session, epoch, sdp, mode, ice, view, display, force, user, login, from, auth } = offer else { return };
         if !self.remote_access {
             return self.bye(&session, Reason::RemoteOff);
         }
-        let sdp = m["sdp"].as_str().unwrap_or_default().to_string();
         // The offer of a session holding a seat, again (its answer may not have arrived): the
         // session answers that epoch again. Only the end that started it can send on its id
         // (the server routes by session), and nothing new is admitted.
         if let Some((_, cur)) = self.sessions.find(&session) {
-            if self.session_logins.get(&session).is_some_and(|login| m["login_id"] != login.as_str()) {
+            if self.session_logins.get(&session).is_some_and(|held| *held != login) {
                 return self.bye(&session, Reason::Auth);
             }
-            let epoch = m["epoch"].as_u64().unwrap_or_default() as u32;
             let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice: None });
             return;
         }
         if let Some(reason) = self.admission_problem() {
             return self.bye(&session, reason);
         }
-        let force = m["force"].as_bool().unwrap_or(false);
+        let force = force.unwrap_or(false);
         // The nonce issued for this session is used up by this offer, whatever its fate.
-        let nonce = m["auth"]["nonce"].as_str().unwrap_or_default().to_string();
+        let Some(auth) = auth else {
+            self.nonces.discard(&session);
+            return self.bye(&session, Reason::Auth);
+        };
+        let nonce = auth.nonce.clone();
         let nonce_ok = self.nonces.take(&session, &nonce, Instant::now());
         let data_only = session::data::data_only(&sdp);
-        let unified = match m.get("mode") {
+        let unified = match mode.as_deref() {
             None => false,
-            Some(mode) if mode == "unified" && !data_only => true,
+            Some("unified") if !data_only => true,
             _ => return self.bye(&session, Reason::Forbidden),
         };
         let lacks_permissions = || self.desktop.as_ref().is_some_and(|d| !(d.can_host)());
@@ -790,29 +765,28 @@ impl Host {
         let mut answer_mac: Option<Box<dyn Fn(&str, &str) -> types::AnswerAuth + Send>> = None;
         let Some(enrollment) = self.cfg.enrollment.clone() else { return self.bye(&session, Reason::Auth) };
         let verified = {
-            if !nonce_ok || m["user"] != enrollment.account {
+            if !nonce_ok || user != enrollment.account {
                 return self.bye(&session, Reason::Auth);
             }
-            let auth = &m["auth"];
-            let login = m["login_id"].as_str().unwrap_or_default().to_string();
-            let page = auth["page"].as_str().unwrap_or_default().to_string();
+            let login = login.clone();
+            let page = auth.page.clone().unwrap_or_default();
             let mode = if unified { "unified" } else if data_only { "data" } else { "desktop" };
-            let epoch = auth["key_epoch"].as_u64().unwrap_or_default();
+            let epoch = auth.key_epoch;
             let auth_session = session.clone();
             let (account, host) = (enrollment.account.clone(), enrollment.host.clone());
-            let ai = auth["ai_id"].as_str().unwrap_or_default();
-            let grant = auth["grant"].as_str().unwrap_or_default();
+            let ai = auth.ai_id.as_deref().unwrap_or_default();
+            let grant = auth.grant.as_deref().unwrap_or_default();
             let context = OfferContext {
                 account: &account, host: &host, epoch, login: &login, session: &auth_session,
                 nonce: &nonce, takeover: force, page: &page, mode, ai, grant,
             };
             let now = Instant::now();
-            match auth["k"].as_str() {
-                Some("host-mac") => {
+            match auth.k {
+                types::AuthKind::HostMac => {
                     let (continued, id) = page.split_at_checked(1).unwrap_or_default();
                     if !matches!(continued, "+" | "=") || wire::host_key::decode::<16>(id).is_none()
                         || !self.authority.logins.contains(&login)
-                        || !enrollment.controller_offer(&context, &sdp, auth["mac"].as_str().unwrap_or_default()) {
+                        || !enrollment.controller_offer(&context, &sdp, auth.mac.as_deref().unwrap_or_default()) {
                         return self.bye(&session, Reason::Auth);
                     }
                     let page_key = (login.clone(), id.to_string());
@@ -833,25 +807,24 @@ impl Host {
                         }
                     }));
                     crate::auth::offers::Verified {
-                        controller: login, name: m["from"].as_str().unwrap_or("Browser").into(),
+                        controller: login, name: from.as_deref().unwrap_or("Browser").into(),
                         role: types::Role::Browser, since: now, page: id.to_string(),
                     }
                 }
-                Some("ai-v3") => {
+                types::AuthKind::AiV3 => {
                     if !matches!(enrollment.ai_access(), AiAccess::On { .. }) {
                         return self.bye(&session, Reason::AiOff);
                     }
                     let Some(key) = enrollment.grant(ai, grant) else { return self.bye(&session, Reason::Auth) };
                     if !self.authority.grants.contains(grant) || epoch != enrollment.epoch ||
-                        !crate::auth::verify_ai_signature(&key.key, &context.offer(&sdp), auth["sig"].as_str().unwrap_or_default()) {
+                        !crate::auth::verify_ai_signature(&key.key, &context.offer(&sdp), auth.sig.as_deref().unwrap_or_default()) {
                         return self.bye(&session, Reason::Auth);
                     }
                     crate::auth::offers::Verified {
-                        controller: grant.into(), name: m["from"].as_str().unwrap_or("AI").into(),
+                        controller: grant.into(), name: from.as_deref().unwrap_or("AI").into(),
                         role: types::Role::Ai, since: now, page: String::new(),
                     }
                 }
-                _ => return self.bye(&session, Reason::Auth),
             }
         };
         let seat = Seat::of(verified.role);
@@ -921,11 +894,12 @@ impl Host {
             Some(mode) => {
                 let mut caps = match mode {
                     BrowserSession::Desktop(_) => features.desk_caps(self.sound),
+                    // With desk, the data session's browser knows terminals can be handed over.
+                    BrowserSession::Data if features.desktop.is_some() => [wire::caps::DESK.to_owned()].into_iter().chain(features.data_caps()).collect(),
                     BrowserSession::Data => features.data_caps(),
                 };
                 if unified {
                     caps.extend(features.data_caps());
-                    caps.push(wire::caps::UNIFIED_SESSION.into());
                 }
                 vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }]
             }
@@ -938,8 +912,8 @@ impl Host {
         } else {
             return self.bye(&session, Reason::Auth);
         };
-        let stun = peer::stun::urls(&m["ice"]);
-        let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun, turn: peer::turn::servers(&m["ice"]), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
+        let ice = serde_json::to_value(ice).expect("ICE servers serialize");
+        let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(&ice), turn: peer::turn::servers(&ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
         let workspace = data_user.map(|(user, browser)| {
             let lease = self.terminal.as_ref().expect("a workspace was admitted")
                 .admit_user(session.clone(), name.clone(), verified.controller.clone(), verified.page.clone(), user);
@@ -952,8 +926,8 @@ impl Host {
                 let tx = (features.spawn)(params, DeskParams {
                     session: session.clone(),
                     offer: sdp,
-                    view: serde_json::from_value(m["view"].clone()).ok(),
-                    display: m["display"].as_str().map(str::to_owned),
+                    view,
+                    display,
                     platform: desktop.platform.clone(),
                     view_only: self.view_only,
                     clip_share: self.clip_share,
@@ -994,8 +968,7 @@ impl Host {
         if !matches!(browser, Some(BrowserSession::Data)) {
             eprintln!("session started by {name} ({seat:?} seat)");
         }
-        let user = m["user"].as_str().unwrap_or_default().to_string();
-        self.session_logins.insert(session.clone(), m["login_id"].as_str().unwrap_or_default().to_string());
+        self.session_logins.insert(session.clone(), login);
         // Holding the seat, still connecting: the status names it so from now on.
         self.sessions.of_mut(seat).start(Entry { id: session, name, user, controller: verified.controller.clone(), since: crate::auth::unix_now(), handle: tx });
         self.status_changed();
@@ -1004,22 +977,17 @@ impl Host {
     /// Returns whether the message requests a vitals sample.
     fn on_message(&mut self, text: &str) -> bool {
         let Ok(m) = serde_json::from_str::<Value>(text) else { return false };
-        let session = m["session"].as_str().unwrap_or_default();
+        let session = m["session"].as_str().unwrap_or_default().to_owned();
         match m["type"].as_str().unwrap_or_default() {
-            // Send the new status field once the server says it understands it.
-            "hello" => {
-                if let Ok(Wire::Hello { caps, .. }) = serde_json::from_value(m) {
-                    let terminals = caps.iter().any(|cap| cap == wire::caps::TERMINALS);
-                    let takeover = caps.iter().any(|cap| cap == wire::caps::TERMINAL_TAKEOVER);
-                    if (self.server_terminals, self.server_terminal_takeover) != (terminals, takeover) {
-                        self.server_terminals = terminals;
-                        self.server_terminal_takeover = takeover;
-                        self.status_changed();
-                    }
-                }
-            }
             "host-authority" => {
-                if let (Some(enrollment), Ok(snapshot)) = (&self.cfg.enrollment, serde_json::from_value(m)) {
+                let Ok(Wire::HostAuthority { status, epoch, logins, grants }) = serde_json::from_value::<Wire>(m) else { return false };
+                let Ok(status) = serde_json::from_value::<KeyStatus>(Value::String(status)) else { return false };
+                // The signaling socket carries no queue: the key sync fetches it.
+                let snapshot = Snapshot {
+                    status, epoch: epoch.unwrap_or_default(), logins: logins.into_iter().collect(),
+                    grants: grants.into_iter().collect(), queue: Vec::new(),
+                };
+                if let Some(enrollment) = &self.cfg.enrollment {
                     self.reconcile_authority(enrollment.live_authority(&snapshot));
                     self.apply_key_latch(snapshot.status);
                     self.key_online = true;
@@ -1045,29 +1013,35 @@ impl Host {
                 self.apply_key_latch(KeyStatus::Removed);
             }
             "challenge" => self.on_challenge(&m),
-            "offer" => self.on_offer(&m),
+            // A malformed offer is refused; it has used up its session's nonce.
+            "offer" => match serde_json::from_value::<Wire>(m) {
+                Ok(offer @ Wire::Offer { .. }) => self.on_offer(offer),
+                _ => {
+                    self.nonces.discard(&session);
+                    self.bye(&session, Reason::Auth);
+                }
+            },
             "restart" => {
-                if self.session_logins.get(session).is_some_and(|login| m["login_id"] != login.as_str()) {
-                    self.bye(session, Reason::Auth);
+                let Ok(Wire::Restart { login, epoch, sdp, ice, .. }) = serde_json::from_value::<Wire>(m) else { return false };
+                if self.session_logins.get(&session).is_some_and(|held| *held != login) {
+                    self.bye(&session, Reason::Auth);
                     return false;
                 }
-                if let (Some((_, cur)), Some(sdp)) = (self.sessions.find(session), m["sdp"].as_str()) {
-                    let epoch = m["epoch"].as_u64().unwrap_or_default() as u32;
-                    let ice = m.get("ice").filter(|ice| ice.is_array()).cloned();
-                    let _ = cur.handle.send(SessionEvent::Negotiate { sdp: sdp.to_string(), epoch, ice });
+                if let Some((_, cur)) = self.sessions.find(&session) {
+                    let ice = ice.map(|ice| serde_json::to_value(ice).expect("ICE servers serialize"));
+                    let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice });
                 }
             }
             "candidate" => {
-                if let Some((_, cur)) = self.sessions.find(session) {
-                    if let Some(c) = m["candidate"]["candidate"].as_str().filter(|c| !c.is_empty()) {
-                        let _ = cur.handle.send(SessionEvent::RemoteCandidate(c.to_string()));
-                    }
+                let Ok(Wire::Candidate { candidate, .. }) = serde_json::from_value::<Wire>(m) else { return false };
+                if let Some((_, cur)) = self.sessions.find(&session).filter(|_| !candidate.candidate.is_empty()) {
+                    let _ = cur.handle.send(SessionEvent::RemoteCandidate(candidate.candidate));
                 }
             }
             // The browser ends its session through the server (its channel never opened, or
             // cannot carry it now).
             "bye" => {
-                if let Some((_, cur)) = self.sessions.find(session) {
+                if let Some((_, cur)) = self.sessions.find(&session) {
                     let reason = serde_json::from_value(m["reason"].clone()).unwrap_or(Reason::Left);
                     let _ = cur.handle.send(SessionEvent::PeerBye(reason));
                 }
@@ -1258,8 +1232,6 @@ impl Host {
                 let stopped = self.cfg.enrollment.as_mut().is_some_and(Enrollment::stop_ai);
                 if stopped {
                     self.end_seat(Seat::Ai, End::plain(Reason::AiOff));
-                    let resume = self.ai_resume().map(str::to_owned);
-                    *self.key_stop.lock().unwrap() = resume;
                     self.save_ai_stop();
                     self.publish_status();
                 } else {
@@ -1720,8 +1692,6 @@ impl Host {
             quit: false,
             desktop,
             terminal,
-            server_terminals: false,
-            server_terminal_takeover: false,
             status_pending: false,
             hello_pending: false,
             workspace_state,
@@ -1754,7 +1724,6 @@ impl Host {
             #[cfg(desktop_host)]
             clear_account: false,
             pending_account: None,
-            key_stop: Arc::new(Mutex::new(None)),
             ai_stop_save_failed: false,
             pending_clip_share: None,
             authority: LiveAuthority::default(),
@@ -2088,23 +2057,17 @@ mod tests {
             let transport = trust.then(|| TransportKey::open(&dir).unwrap());
             let desktop = features.desktop.map(|features| DesktopParams { features, platform, events, can_host: Box::new(move || can_host) });
             let workspace = features.work.then(|| Arc::new(crate::workspace::Local::default()) as Arc<dyn crate::workspace::Workspace>);
-            let p = Params { cfg, view_only: features.view_only, desktop, browser: features.terminal.then(|| crate::workspace::Browser {
+            let p = Params { cfg, view_only: features.view_only, desktop, browser: features.browser.then(|| crate::workspace::Browser {
                 state: Arc::new(|| WorkspaceState::READY),
                 bind: Arc::new(|_| Some(crate::workspace::BrowserUser {
                     #[cfg(desktop_host)]
                     open_url: Arc::new(|_, _| false),
                     open: Arc::new(|_, _| panic!("admission alone must not start a shell")),
-                    browse: Arc::new(|_, _| unreachable!()),
                     manage: Arc::new(|_, _| unreachable!()),
                     close_manager: Arc::new(|| {}),
                     work_content: Arc::new(|_, _| Err(wire::file_manager::Error::Unsupported)),
                     read_content: Arc::new(|_, _, _, _| unreachable!()),
-                    transfers: crate::workspace::FileTransfers {
-                        stamped: None,
-                        path: Arc::new(|_, _, _, _| unreachable!()), upload: Arc::new(|_, _, _| unreachable!()),
-                        download: Arc::new(|_, _| unreachable!()),
-                    },
-                    #[cfg(windows)]
+                    transfers: Arc::new(|_, _| unreachable!()),
                     send_guard: None,
                     #[cfg(windows)]
                     _lease: None,
@@ -2150,8 +2113,9 @@ mod tests {
             sent
         }
 
-        fn offer(&mut self, auth: Value) -> Value {
-            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u", "auth": auth }).to_string());
+        fn offer(&mut self) -> Value {
+            let auth = json!({ "k": "host-mac", "nonce": "unissued", "key_epoch": 0 });
+            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u", "login_id": "phone", "auth": auth }).to_string());
             self.sent().pop().expect("an answer to the offer")
         }
 
@@ -2440,11 +2404,11 @@ mod tests {
     #[test]
     fn offers_are_refused_with_the_reason_the_browser_shows() {
         let mut t = Test::new("refuse", true, false);
-        assert_eq!(t.offer(json!({})), json!({ "type": "bye", "session": "s1", "reason": "auth" }), "no enrollment: nobody is let in");
+        assert_eq!(t.offer(), json!({ "type": "bye", "session": "s1", "reason": "auth" }), "no enrollment: nobody is let in");
         let mut t = Test::new("unsigned", true, true);
-        assert_eq!(t.offer(json!({}))["reason"], "auth", "no proof was supplied");
+        assert_eq!(t.offer()["reason"], "auth", "no proof holds");
         let mut t = Test::new("permissions", false, true);
-        assert_eq!(t.offer(json!({}))["reason"], "permissions");
+        assert_eq!(t.offer()["reason"], "permissions");
     }
 
     #[test]
@@ -2462,8 +2426,6 @@ mod tests {
             if features.desktop.is_some() {
                 expected.push(wire::caps::AUDIO.into());
             }
-            expected.push(wire::caps::RELAY_RTT.into());
-            expected.push(wire::caps::MULTI_RELAY.into());
             if t.host.machine.is_some() {
                 expected.push(wire::caps::VITALS.into());
             }
@@ -2489,7 +2451,7 @@ mod tests {
             (3, WorkspaceState::READY, true, Some(Reason::ViewOnly)),
         ] {
             let mut t = Test::with_features(&format!("workspace-{index}"), true, true, Features {
-                desktop: Some(crate::platform::TEST_DESKTOP), terminal: true, work: true, view_only,
+                desktop: Some(crate::platform::TEST_DESKTOP), browser: true, work: true, view_only,
                 ..Features::default()
             });
             let state = Arc::new(Mutex::new(native));
@@ -2544,7 +2506,7 @@ mod tests {
             WorkspaceState { user: Some(2), locked: false },
         ] {
             let mut t = Test::with_features("queued-unlock", false, true, Features {
-                desktop: Some(crate::platform::TEST_DESKTOP), terminal: true, ..Features::default()
+                desktop: Some(crate::platform::TEST_DESKTOP), browser: true, ..Features::default()
             });
             let phone = t.controller_key();
             t.host.auto_lock = true;
@@ -2587,11 +2549,11 @@ mod tests {
         for (case, features, cap) in [
             ("terminal-desktop", Features { desktop: Some(crate::platform::TEST_DESKTOP), ..Features::default() }, false),
             ("terminal-headless", Features { work: true, ..Features::default() }, false),
-            ("terminal-linux", Features { terminal: true, work: true, ..Features::default() }, true),
+            ("terminal-linux", Features { browser: true, work: true, ..Features::default() }, true),
         ] {
             let mut t = Test::with_features(case, true, true, features);
             let Wire::Hello { caps, .. } = t.host.hello() else { panic!("expected hello") };
-            assert_eq!(caps.iter().any(|c| c == wire::caps::TERMINAL), cap);
+            assert_eq!(caps.iter().any(|c| c == wire::caps::WORKSPACE), cap);
             let phone = t.controller_key();
             for (id, sdp) in [("unsigned-picture", "v=0"), ("unsigned-terminal", TERMINAL_SDP)] {
                 t.host.on_message(&json!({ "type": "offer", "session": id, "sdp": sdp }).to_string());
@@ -2663,13 +2625,30 @@ mod tests {
     }
 
     #[test]
+    fn a_malformed_offer_is_refused_before_any_check() {
+        let mut t = Test::new("malformed", true, true);
+        let auth = json!({ "k": "host-mac", "nonce": "n", "key_epoch": 0 });
+        let offer = json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "phone", "auth": auth });
+        for (case, field, value) in [
+            ("no proof", "auth", Value::Null), ("no login", "login_id", Value::Null),
+            ("an epoch that is no number", "epoch", json!("0")), ("an unknown proof", "auth", json!({ "k": "other", "nonce": "n", "key_epoch": 0 })),
+        ] {
+            let mut bad = offer.clone();
+            if value.is_null() { bad.as_object_mut().unwrap().remove(field); } else { bad[field] = value; }
+            t.host.on_message(&bad.to_string());
+            assert_eq!(t.sent(), [json!({ "type": "bye", "session": "s1", "reason": "auth" })], "{case}");
+            assert!(t.host.sessions.of(Seat::Desk).current().is_none(), "{case}");
+        }
+    }
+
+    #[test]
     fn a_repeated_offer_goes_to_the_session_that_holds_the_computer() {
         let mut t = Test::new("repeat", true, true);
         let rx = t.holding("c1");
-        t.host.on_message(&json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u", "auth": {} }).to_string());
+        t.host.on_message(&json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "c1", "auth": { "k": "host-mac", "nonce": "n", "key_epoch": 0 } }).to_string());
         assert!(matches!(rx.try_recv(), Ok(SessionEvent::Negotiate { epoch: 0, .. })), "answered again by the session, not admitted anew");
         assert!(t.sent().is_empty(), "no refusal, no new nonce used");
-        t.host.on_message(&json!({ "type": "restart", "session": "s1", "epoch": 3, "sdp": "v=0" }).to_string());
+        t.host.on_message(&json!({ "type": "restart", "session": "s1", "login_id": "c1", "epoch": 3, "sdp": "v=0" }).to_string());
         assert!(matches!(rx.try_recv(), Ok(SessionEvent::Negotiate { epoch: 3, .. })));
         t.host.on_message(&json!({ "type": "bye", "session": "s1", "reason": "failed" }).to_string());
         assert!(matches!(rx.try_recv(), Ok(SessionEvent::PeerBye(Reason::Failed))), "the browser's bye with its reason");
@@ -2686,31 +2665,6 @@ mod tests {
         let sent = t.sent();
         assert_eq!(statuses(&sent).len(), 1);
         assert!(statuses(&sent)[0].get("holder").is_none(), "nobody holds it: no holder");
-    }
-
-    #[test]
-    fn terminal_status_follows_the_current_signaling_hello() {
-        let mut t = Test::with_features("status-reconnect", false, false, Features {
-            terminal: true, ..Features::default()
-        });
-        let hello = |caps: &[&str]| json!({ "type": "hello", "version": 5, "caps": caps }).to_string();
-        t.host.start_signaling();
-        t.host.on_message(&hello(&[wire::caps::TERMINALS, wire::caps::TERMINAL_TAKEOVER]));
-        let sent = t.sent();
-        assert_eq!(statuses(&sent).len(), 1);
-        assert_eq!(statuses(&sent)[0]["terminals"], json!([]));
-
-        // An update arrives while offline, when the last server's capabilities are still known.
-        t.host.on_update(SessionUpdate::TerminalChanged);
-        t.host.start_signaling();
-        let sent = t.sent();
-        assert_eq!(statuses(&sent).len(), 1);
-        assert!(statuses(&sent)[0].get("terminals").is_none());
-
-        t.host.on_message(&hello(&[wire::caps::TERMINALS]));
-        let sent = t.sent();
-        assert_eq!(statuses(&sent).len(), 1);
-        assert_eq!(statuses(&sent)[0]["terminals"], json!([]));
     }
 
     #[test]
@@ -2731,8 +2685,9 @@ mod tests {
     fn an_off_host_refuses_every_new_connection() {
         for desktop in [None, Some(crate::platform::TEST_DESKTOP)] {
             let mut t = Test::with_remote_access("remote-off", false, true, Features { desktop, ..Features::default() }, false);
-            for kind in ["challenge", "offer"] {
-                t.host.on_message(&json!({ "type": kind, "session": kind }).to_string());
+            let offer = json!({ "type": "offer", "session": "offer", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "phone", "auth": { "k": "host-mac", "nonce": "n", "key_epoch": 0 } });
+            for (kind, message) in [("challenge", json!({ "type": "challenge", "session": "challenge" })), ("offer", offer)] {
+                t.host.on_message(&message.to_string());
                 assert_eq!(t.sent(), [json!({ "type": "bye", "session": kind, "reason": "remote_off" })]);
             }
             assert!(t.host.pages.is_empty());
@@ -2930,18 +2885,22 @@ mod tests {
     }
 
     #[test]
-    fn a_key_sync_save_keeps_the_stop_marker() {
-        let mut t = Test::new("ai-stop-marker", true, true);
+    fn a_stop_pressed_during_key_sync_survives_its_save_and_its_result() {
+        let mut t = Test::new("ai-stop-sync", true, true);
         let [phone, ..] = t.grant_ai();
         t.switch(&phone, true, 10);
-        let next = t.host.cfg.enrollment.as_ref().unwrap();
-        assert_eq!(next.ai_access(), AiAccess::On { admin: false });
-        let resume = wire::challenge::new_nonce();
-        let marker = Mutex::new(Some(resume.clone()));
-        save_with_stop(&t.host.settings, &marker, next).unwrap();
+        let read_by_worker = t.host.cfg.enrollment.clone().unwrap();
+        t.host.on_control(Control::StopAi);
+        let resume = t.host.ai_resume().unwrap().to_owned();
+
+        t.host.settings.update_enrollment(&read_by_worker).unwrap();
         let saved = t.host.settings.load().unwrap().enrollment.unwrap();
-        assert_eq!(saved.ai_resume(), Some(resume.as_str()));
-        assert_eq!(saved.ai_access(), AiAccess::Stopped);
+        assert_eq!((saved.ai_resume(), saved.ai_access()), (Some(resume.as_str()), AiAccess::Stopped));
+
+        let revision = t.host.key_revision;
+        t.host.on_key_sync(KeySync::Finished(revision, read_by_worker, Err(anyhow::anyhow!("offline"))));
+        assert_eq!(t.host.ai_state(), types::AiState::Stopped);
+        assert_eq!(t.host.ai_resume(), Some(resume.as_str()));
     }
 
     #[test]

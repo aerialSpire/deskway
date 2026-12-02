@@ -21,7 +21,8 @@ use wire::file_manager::{
 use super::archive;
 use super::engine::partial_name;
 use super::engine::{encode, new_name};
-use super::manager::{browse_error, check, io_error, BoundDir, Manager, Search};
+use super::engine::io_error;
+use super::manager::{check, BoundDir, Manager, Search};
 use super::transfer::Staged;
 use crate::platform::file_metadata as native;
 use crate::workspace::Upload;
@@ -285,13 +286,6 @@ pub(super) fn item_kind(meta: &Metadata) -> Result<ItemKind, Error> {
     }
 }
 
-pub(super) fn transfer_error(error: wire::file_transfer::Error) -> Error {
-    serde_json::to_value(error)
-        .ok()
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or(Error::Io)
-}
-
 pub(super) fn copy_bytes(
     reader: &mut impl Read,
     writer: &mut impl Write,
@@ -473,7 +467,7 @@ impl Job {
                 target,
                 name,
             } => {
-                let name = new_name(&name).map_err(browse_error)?.to_os_string();
+                let name = new_name(&name)?.to_os_string();
                 if !name
                     .to_str()
                     .is_some_and(|name| name.to_ascii_lowercase().ends_with(".zip"))
@@ -502,7 +496,7 @@ impl Job {
                     .as_deref()
                     .map(new_name)
                     .transpose()
-                    .map_err(browse_error)?;
+                    ?;
                 let mut folders = HashMap::new();
                 if let Some(name) = new_folder {
                     actions.push_back(Action::ExtractRoot(target, name.to_os_string()));
@@ -632,7 +626,7 @@ impl Batch {
                         *active = archive;
                     }
                     let finished = result.and_then(|mut output| {
-                        output.publish_checked(allowed).map_err(transfer_error)?;
+                        output.publish_checked(allowed).map_err(Error::from)?;
                         Ok(())
                     });
                     match finished {
@@ -856,7 +850,7 @@ impl Batch {
                     output,
                     move |_, output, allowed, progress| {
                         let mut writer =
-                            zip::ZipWriter::new(output.file().map_err(transfer_error)?);
+                            zip::ZipWriter::new(output.file().map_err(Error::from)?);
                         archive::write(
                             &mut writer,
                             &sources,
@@ -945,7 +939,7 @@ impl Batch {
                 archive.take(),
                 output,
                 move |archive, output, allowed, progress| {
-                    let file = output.file().map_err(transfer_error)?;
+                    let file = output.file().map_err(Error::from)?;
                     archive
                         .as_mut()
                         .ok_or(Error::Protocol)?
@@ -1136,14 +1130,14 @@ fn stage(
         size,
     );
     if let Some(approved) = approved {
-        if out.conflict(allowed).map_err(transfer_error)?.is_none()
+        if out.conflict(allowed).map_err(Error::from)?.is_none()
             || snapshot(&folder.path()?.join(name))?.as_ref() != Some(approved)
         {
             return Err(Error::Changed);
         }
-        out.accept_conflict(allowed).map_err(transfer_error)?;
+        out.accept_conflict(allowed).map_err(Error::from)?;
     }
-    out.prepare(allowed).map_err(transfer_error)?;
+    out.prepare(allowed).map_err(Error::from)?;
     Ok(out)
 }
 
@@ -1208,12 +1202,12 @@ impl Copying {
                 if self.remaining > 0 {
                     let mut bytes = vec![0; self.remaining.min(STEP_BYTES as u64) as usize];
                     self.file.read_exact(&mut bytes).map_err(io_error)?;
-                    self.output.write(&bytes, allowed).map_err(transfer_error)?;
+                    self.output.write(&bytes, allowed).map_err(Error::from)?;
                     self.digest.update(&bytes);
                     self.remaining -= bytes.len() as u64;
                     counts.bytes += bytes.len() as u64;
                 } else {
-                    let output = self.output.file().map_err(transfer_error)?;
+                    let output = self.output.file().map_err(Error::from)?;
                     if output.metadata().map_err(io_error)?.len() != size {
                         return Err(Error::Size);
                     }
@@ -1222,7 +1216,7 @@ impl Copying {
                 }
             }
             CopyPhase::VerifyOutput(hash) => {
-                if hash.advance(self.output.file().map_err(transfer_error)?, &self.digest)? {
+                if hash.advance(self.output.file().map_err(Error::from)?, &self.digest)? {
                     self.check_source()?;
                     if self.moving {
                         self.phase = CopyPhase::VerifySource {
@@ -1230,7 +1224,7 @@ impl Copying {
                             published: None,
                         };
                     } else {
-                        self.output.publish_checked(allowed).map_err(transfer_error)?;
+                        self.output.publish_checked(allowed).map_err(Error::from)?;
                         return Ok(true);
                     }
                 }
@@ -1241,7 +1235,7 @@ impl Copying {
                     self.check_source()?;
                     check(allowed)?;
                     if let Some(identity) = published {
-                        let pin = self.output.pin_published(identity).map_err(transfer_error)?;
+                        let pin = self.output.pin_published(identity).map_err(Error::from)?;
                         let mut file = native::open_pinned(&pin).map_err(io_error)?;
                         self.phase = CopyPhase::VerifyPublished {
                             hash: Hashing::rewind(&mut file, size)?,
@@ -1250,9 +1244,9 @@ impl Copying {
                             identity,
                         };
                     } else {
-                        let identity = native::identity(self.output.file().map_err(transfer_error)?)
+                        let identity = native::identity(self.output.file().map_err(Error::from)?)
                             .map_err(io_error)?;
-                        self.output.publish_checked(allowed).map_err(transfer_error)?;
+                        self.output.publish_checked(allowed).map_err(Error::from)?;
                         self.phase = CopyPhase::VerifySource {
                             hash: Hashing::rewind(&mut self.file, size)
                                 .map_err(|_| Error::Unconfirmed)?,
@@ -1265,7 +1259,7 @@ impl Copying {
                 let (identity, modified) = (*identity, *modified);
                 if hash.advance(file, &self.digest)? {
                     self.check_source()?;
-                    let published = self.output.pin_published(identity).map_err(transfer_error)?;
+                    let published = self.output.pin_published(identity).map_err(Error::from)?;
                     if published.metadata().and_then(|meta| meta.modified()).map_err(io_error)? != modified {
                         return Err(Error::Changed);
                     }

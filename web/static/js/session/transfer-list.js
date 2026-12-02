@@ -1,11 +1,9 @@
 import { dialog } from '../dialogs.js';
 import { h, ICONS, svg } from '../dom.js';
-import { dateText, fmtSize, t, timeText } from '../i18n.js';
+import { dateText, fmtSize, numberText, t, timeText } from '../i18n.js';
 import { DOWNLOAD_LIMIT } from './download-file.js';
 import { Progress, percent } from './progress.js';
 
-const number = new Intl.NumberFormat();
-const sizeText = (bytes) => bytes < 1024 ? t('files.transfer.byteSize', { size: number.format(Math.round(bytes)) }) : fmtSize(bytes);
 const errors = {
   changed: 'changed', limit: 'limit', not_regular: 'notRegular', integrity: 'integrity',
   expired: 'expired', size: 'size', local_io: 'localIo', unconfirmed: 'unconfirmed',
@@ -72,9 +70,9 @@ export class TransferList {
         actions: [action('common.cancel', this.transfers.stop)] };
     }
     if (job.phase === 'ended') {
-      if (job.save) return { label: name, detail: t('files.transfer.readyToSave', { size: sizeText(job.size) }),
+      if (job.save) return { label: name, detail: t('files.transfer.readyToSave', { size: fmtSize(job.size) }),
         tone: 'ok', actions: [{ text: t('common.save'), run: job.save }], close: dismiss };
-      if (!job.problem) return { label: name, detail: t('files.transfer.verified', { size: sizeText(job.size) }), tone: 'ok', close: dismiss };
+      if (!job.problem) return { label: name, detail: t('files.transfer.verified', { size: fmtSize(job.size) }), tone: 'ok', close: dismiss };
       const cancelled = job.problem === 'cancelled';
       const key = errors[job.problem] ? 'files.transfer.' + errors[job.problem]
         : job.problem === 'protocol' ? 'files.error.io' : 'files.error.' + job.problem;
@@ -93,11 +91,11 @@ export class TransferList {
 
   detail(job) {
     if (job.size === undefined) return null;
-    const bytes = t('files.transfer.bytes', { done: number.format(job.done), total: number.format(job.size) });
+    const bytes = t('files.transfer.bytes', { done: numberText(job.done), total: numberText(job.size) });
     if (!job.rateStart || job.done <= job.rateStart.offset) return bytes;
     const elapsed = performance.now() - job.rateStart.at;
     if (elapsed <= 0) return bytes;
-    return t('files.transfer.rate', { bytes, rate: sizeText((job.done - job.rateStart.offset) * 1000 / elapsed) });
+    return t('files.transfer.rate', { bytes, rate: fmtSize((job.done - job.rateStart.offset) * 1000 / elapsed) });
   }
 
   moved(job) {
@@ -113,8 +111,8 @@ export class TransferList {
     this.overlay = conflictDialog({
       name,
       details: [
-        t('files.transfer.existing', { size: sizeText(existing.size), time: date(existing.modified * 1000) }),
-        t('files.transfer.incoming', { size: sizeText(file.size), time: date(file.lastModified) }),
+        t('files.transfer.existing', { size: fmtSize(existing.size), time: date(existing.modified * 1000) }),
+        t('files.transfer.incoming', { size: fmtSize(file.size), time: date(file.lastModified) }),
         t('files.transfer.replaceText'),
       ],
       choices: ['skip', 'replace'], many, answer,

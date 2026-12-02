@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use wire::file_transfer::Error;
 
@@ -25,17 +25,8 @@ pub trait Download: Send {
     fn finish(&mut self, seated: &dyn Fn() -> bool) -> Result<(), Error>;
 }
 
-type PathOp = dyn Fn(&[String], &str, bool, &dyn Fn() -> bool) -> Result<PathBuf, Error> + Send + Sync;
-type UploadOp = dyn Fn(&Path, u64, &dyn Fn() -> bool) -> Result<Box<dyn Upload>, Error> + Send + Sync;
-type DownloadOp = dyn Fn(&Path, &dyn Fn() -> bool) -> Result<Box<dyn Download>, Error> + Send + Sync;
-
-#[derive(Clone)]
-pub struct FileTransfers {
-    pub path: Arc<PathOp>,
-    pub upload: Arc<UploadOp>,
-    pub download: Arc<DownloadOp>,
-    pub stamped: Option<Arc<StampedOp>>,
-}
+/// Opens a browser upload or download in a folder or entry the file manager stamped.
+pub type FileTransfers = Arc<StampedOp>;
 
 
 #[derive(serde::Serialize, serde::Deserialize)]

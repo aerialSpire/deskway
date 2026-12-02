@@ -23,19 +23,9 @@ func (s *Server) sendApprovals(user string) {
 	defer s.mu.Unlock()
 	for c := range s.clients {
 		if c.user == user && !c.ai {
-			c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: approvalsFor(list, c.browser)})
+			c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: list})
 		}
 	}
-}
-
-// approvalsFor keeps the request on the account's other browsers.
-func approvalsFor(list []proto.Approval, browser string) []proto.Approval {
-	for i, a := range list {
-		if a.ID == browser {
-			return append(append([]proto.Approval{}, list[:i]...), list[i+1:]...)
-		}
-	}
-	return list
 }
 
 // sendAccount tells the account's computers who they belong to (its sign-in name and the name
@@ -73,7 +63,7 @@ func (s *Server) handleBrowserKeyAttach(w http.ResponseWriter, r *http.Request) 
 	if !decodeBody(w, r, 8192, &k) {
 		return
 	}
-	if !k.Valid() || k.Role != proto.RoleAI {
+	if !k.Valid() {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
@@ -111,6 +101,9 @@ func (s *Server) handleBrowserKeys(w http.ResponseWriter, r *http.Request) {
 // maxDeviceName bounds a device's name: as many characters as a computer's, and as many bytes
 // as a device key's name may hold.
 const maxDeviceName = 40
+
+// maxDisplayName bounds the name a person is shown by.
+const maxDisplayName = 20
 
 // handleBrowserRename edits the account's label for a login.
 func (s *Server) handleBrowserRename(w http.ResponseWriter, r *http.Request) {

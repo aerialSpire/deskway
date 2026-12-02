@@ -75,8 +75,19 @@ export function agoText(unix, { seen = true } = {}) {
   return new Intl.RelativeTimeFormat(LOCALES[lang]).format(-n, unit);
 }
 
-// A size in KB or MB, never 0 KB.
-export const fmtSize = (n) => (n >= 1 << 20 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+// A size in bytes, KB, MB, GB or TB.
+export function fmtSize(n) {
+  if (n < 1024) return t('size.bytes', { size: numberText(Math.max(0, Math.round(n))) });
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  for (n /= 1024; n >= 1024 && i < units.length - 1; i++) n /= 1024;
+  return i ? `${n.toFixed(1)} ${units[i]}` : `${Math.round(n)} KB`;
+}
+
+export const numberText = (n) => n.toLocaleString(LOCALES[lang]);
+
+// A moment, from milliseconds.
+export const dateTimeText = (ms) => new Date(ms).toLocaleString(LOCALES[lang], { dateStyle: 'medium', timeStyle: 'short' });
 
 // One file by its name; several by the first name and how many.
 export const filesText = (names) => (names.length > 1 ? t('xfer.files', { n: names.length, name: names[0] }) : names[0]);

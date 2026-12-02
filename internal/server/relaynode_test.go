@@ -26,7 +26,7 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), TokenHash: hashToken("tok-pc1")})
 	admin := f.signedIn("me")
 	host := f.hostSocket(f.srv.URL, "pc1")
-	host.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapRelayRTT}})
+	host.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}})
 	initial := host.next(proto.TypeRelayList)
 	if got := initial.Relays; got == nil || len(*got) != 1 || (*got)[mainRelayID] != mainAddr {
 		t.Fatalf("initial relay list = %v", got)
@@ -160,14 +160,14 @@ func TestSessionICEUsesTheMainAndOnlineRegionalRelay(t *testing.T) {
 	report := relayReport{ID: relay.ID, TS: at, MAC: relayReportMAC(relay.Secret, relay.ID, at)}
 	want(t, "online relay", f.status(f.srv.Client(), "POST", "/api/relays/report", report), 204)
 	host := f.hostSocket(f.srv.URL, "pc1")
-	host.send(proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapRelayRTT, proto.CapMultiRelay}})
+	host.send(proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}})
 	host.next(proto.TypeRelayList) // The host's caps have been recorded.
 	browser := f.browserSocket(f.srv.URL, admin)
 	if m := browser.next(proto.TypeHello); !slices.Contains(m.Caps, proto.CapMultiRelay) {
 		t.Fatal("server did not advertise multi-relay")
 	}
 	browser.next(proto.TypeICE) // Global ICE precedes the session setup.
-	browser.send(proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapMultiRelay}})
+	browser.send(proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}})
 	const sid = "dual-relay"
 	const mainTLS = "turns:desk.example:443?transport=tcp"
 	regionalTCP := "turn:" + relay.PublicIP + ":3478?transport=tcp"

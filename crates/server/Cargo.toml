@@ -3,6 +3,7 @@ name = "deskway-server-connection"
 version.workspace = true
 edition = "2021"
 license.workspace = true
+rust-version.workspace = true
 publish = false
 
 [dependencies]

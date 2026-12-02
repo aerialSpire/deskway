@@ -116,7 +116,7 @@ export const area = {
     await a.eval(`document.querySelector('.card-open').click()`);
     await a.until(preview.ready, 'the detail preview for the reported displays');
     const terminalShown = await a.eval(`[...document.querySelectorAll('[data-page="detail"] button')].some((b) => b.getClientRects().length > 0 && b.textContent === ${q('terminal.label')})`);
-    h.check('the Terminal entry is shown exactly when the computer announces the terminal capability', terminalShown === caps.includes('terminal'));
+    h.check('the Terminal entry is shown exactly when the computer announces the workspace capability', terminalShown === caps.includes('workspace'));
     h.check('card opens detail, not a session', await a.eval(`!document.querySelector('.session')`));
     if (multi) {
       await checkDisplayMap(h, a, computer, displays);
@@ -260,7 +260,7 @@ export const area = {
     }
     await viewSizes(h, a);
     // Pointer: the host stops drawing it into the video and reports it instead.
-    if (caps.includes('cursor')) {
+    if (caps.includes('desk')) {
       const point = await a.eval(`(() => {
         const rectangle = document.querySelector('.desktop-surface video').getBoundingClientRect();
         return { x: rectangle.x + rectangle.width / 2, y: rectangle.y + rectangle.height / 2 };

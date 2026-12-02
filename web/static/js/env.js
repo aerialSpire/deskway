@@ -10,7 +10,6 @@ const kept = (storage) => ({
 // Kept in this browser until cleared.
 export const store = kept(() => localStorage);
 // Kept in this tab only, until it closes.
-export const sessionStore = kept(() => sessionStorage);
 
 export const buzz = (ms) => { if (navigator.vibrate) navigator.vibrate(ms); };
 

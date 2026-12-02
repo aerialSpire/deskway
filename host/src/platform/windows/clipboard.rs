@@ -186,7 +186,8 @@ pub fn dropfiles(paths: &[PathBuf]) -> Vec<u8> {
     d
 }
 
-fn secure_desktop() -> bool {
+/// The lock screen or a secure prompt has the input, not the person's desktop.
+fn off_the_default_desktop() -> bool {
     super::desktop::input() != Desk::Default
 }
 
@@ -258,6 +259,18 @@ fn dropped_paths() -> Vec<PathBuf> {
     }
 }
 
+/// The files among dropped paths, as the browser is told of them: folders and entries that
+/// can't be read are left out, and item i announced is entry i here.
+fn announced_files(paths: &[PathBuf]) -> Vec<(&PathBuf, Item)> {
+    paths
+        .iter()
+        .filter_map(|p| {
+            let m = super::user::as_user(|| std::fs::metadata(p)).ok().filter(|m| m.is_file())?;
+            Some((p, Item { n: p.file_name()?.to_string_lossy().into_owned(), s: m.len() }))
+        })
+        .collect()
+}
+
 /// The first bytes of a block, without copying the rest (a bitmap can be large).
 fn peek(format: u32, n: usize) -> Option<Vec<u8>> {
     unsafe {
@@ -310,15 +323,10 @@ fn describe(hwnd: HWND) -> Option<(Vec<Format>, Option<String>, u32)> {
         let _ = CloseClipboard();
     }
     if !paths.is_empty() {
-        // Folders are not sent: only the files among them are listed.
-        let items: Vec<Item> = paths
-            .iter()
-            .filter_map(|p| {
-                let m = super::user::as_user(|| std::fs::metadata(p)).ok().filter(|m| m.is_file())?;
-                Some(Item { n: p.file_name()?.to_string_lossy().into_owned(), s: m.len() })
-            })
-            .collect();
-        formats.push(Format { items: Some(items), ..Format::of(FormatKind::Files) });
+        let items: Vec<Item> = announced_files(&paths).into_iter().map(|(_, item)| item).collect();
+        if !items.is_empty() {
+            formats.push(Format { items: Some(items), ..Format::of(FormatKind::Files) });
+        }
         // Files also as their full paths, for targets that take text only.
         if !formats.iter().any(|f| f.kind == FormatKind::Text) {
             let t = clipboard::paths_text(&paths);
@@ -332,7 +340,7 @@ fn describe(hwnd: HWND) -> Option<(Vec<Format>, Option<String>, u32)> {
 fn on_update(hwnd: HWND) {
     // Never read while sharing is off, from the lock screen or a secure prompt, or what this
     // window put there itself.
-    if !ON.load(Ordering::SeqCst) || is_mine(hwnd) || secure_desktop() {
+    if !ON.load(Ordering::SeqCst) || is_mine(hwnd) || off_the_default_desktop() {
         return;
     }
     let Some((formats, text, seq)) = describe(hwnd) else { return };
@@ -400,7 +408,7 @@ fn run_commands(hwnd: HWND) {
         match cmd {
             Cmd::Announce(gen, formats) => {
                 // Nothing goes onto the clipboard of the lock screen or a secure prompt.
-                let why = if !ON.load(Ordering::SeqCst) || secure_desktop() {
+                let why = if !ON.load(Ordering::SeqCst) || off_the_default_desktop() {
                     Some(ClipboardError::Denied)
                 } else if !open(hwnd) {
                     Some(ClipboardError::Io)
@@ -445,7 +453,7 @@ fn run_commands(hwnd: HWND) {
                 let _ = reply.send(read_raw(hwnd, kind));
             }
             Cmd::Put(items, reply) => {
-                let ok = !secure_desktop() && open(hwnd) && unsafe {
+                let ok = !off_the_default_desktop() && open(hwnd) && unsafe {
                     let _ = EmptyClipboard();
                     let ok = items.iter().all(|(f, d)| set(*f, d));
                     let _ = CloseClipboard();
@@ -468,7 +476,7 @@ fn announced(gen: u64, why: Option<ClipboardError>) {
 }
 
 fn read_raw(hwnd: HWND, kind: FormatKind) -> Result<Raw, ClipboardError> {
-    if !ON.load(Ordering::SeqCst) || secure_desktop() {
+    if !ON.load(Ordering::SeqCst) || off_the_default_desktop() {
         return Err(ClipboardError::Denied);
     }
     if !open(hwnd) {
@@ -601,7 +609,8 @@ impl clipboard::Native for Clipboard {
                 Ok(Read::Bytes { name: "image.png".into(), mime: "image/png".into(), data: png })
             }
             Raw::Paths(paths) => {
-                let path = paths.get(i.unwrap_or(0) as usize).ok_or(ClipboardError::Gone)?;
+                let files = announced_files(&paths);
+                let (path, _) = files.get(i.unwrap_or(0) as usize).ok_or(ClipboardError::Gone)?;
                 // Read as the person signed in, never as SYSTEM.
                 super::user::as_user(|| Ok(Read::file(path))).unwrap_or(Err(ClipboardError::Io))
             }
@@ -624,6 +633,18 @@ mod tests {
     use super::*;
     use crate::clipboard::Native;
     use std::time::Duration;
+
+    #[test]
+    fn announced_files_skip_folders_so_item_indexes_match() {
+        let dir = std::env::temp_dir().join(format!("deskway-announced-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("folder")).unwrap();
+        std::fs::write(dir.join("a.txt"), b"abc").unwrap();
+        let paths = [dir.join("folder"), dir.join("a.txt"), dir.join("missing.txt")];
+        let files = announced_files(&paths);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!((files[0].0, files[0].1.n.as_str(), files[0].1.s), (&paths[1], "a.txt", 3));
+    }
 
     #[test]
     fn text_for_windows_has_crlf_line_ends() {

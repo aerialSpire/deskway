@@ -32,8 +32,8 @@ export const area = {
       h.skip('real host clipboard exchange', 'the clipboard fixture uses local Windows PowerShell and Windows Forms');
       return;
     }
-    if (!computer.caps?.includes('clipboard')) {
-      h.skip('real host clipboard exchange', 'the computer does not announce the clipboard capability');
+    if (!computer.caps?.includes('desk')) {
+      h.skip('real host clipboard exchange', 'the computer has no desktop');
       return;
     }
     const dir = mkdtempSync(join(tmpdir(), 'deskway-clip-'));

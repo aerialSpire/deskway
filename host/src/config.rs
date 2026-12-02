@@ -203,12 +203,6 @@ impl Config {
         Ok(config)
     }
 
-    pub fn save(&self) -> Result<()> {
-        let dir = dir()?;
-        let _write = lock_config(&dir)?;
-        self.write_sign_in(&dir)
-    }
-
     /// Update just the selected settings. The panel and session can write independently.
     pub fn update(change: impl FnOnce(&mut Self)) -> Result<Self> {
         Self::update_in(&dir()?, change)

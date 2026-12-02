@@ -12,9 +12,7 @@ export const area = {
       h.skip('computer vitals on the list and detail pages', 'the computer does not announce the vitals capability');
       return;
     }
-    const kept = computer.kept_terminal && !caps.includes('terminals');
-    const actions = caps.includes('terminal') && !['view_only', 'no_user_session'].includes(computer.workspace_access)
-      && (!kept || caps.includes('browse'));
+    const actions = caps.includes('workspace') && !['view_only', 'no_user_session'].includes(computer.workspace_access);
     await a.until(`!!document.querySelector('.card .vitals .gauge')`, 'the computer reports vitals');
     // The first sample can precede the first keepalive pong. Reopen the overview after
     // the existing preview expires to see the next sample.

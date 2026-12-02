@@ -116,12 +116,6 @@ func (s *Server) sessionICE(account string, client, host *conn) *[]proto.ICEServ
 	if !s.multiRelay {
 		return nil
 	}
-	s.mu.Lock()
-	supported := slices.Contains(client.caps, proto.CapMultiRelay) && slices.Contains(host.caps, proto.CapMultiRelay)
-	s.mu.Unlock()
-	if !supported {
-		return nil
-	}
 	nodes, rtts := s.relayMeasurements(host)
 	first := s.turn
 	if first.PublicIP == "" {

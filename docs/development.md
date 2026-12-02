@@ -18,7 +18,7 @@ Read [Architecture](architecture.md) before changing code. See the [contribution
 
 ## Build from source
 
-Install Go 1.26 or later and stable Rust. Building the Host on Windows or macOS also requires
+Install Go 1.26 or later and Rust 1.95 or later. Building the Host on Windows or macOS also requires
 CMake. The browser tests require Node.js 22 or later.
 
 ```sh
@@ -39,12 +39,16 @@ See the Host guides for [Windows](install-host-windows.md), [macOS](install-host
 Run the local tests with these commands.
 
 ```sh
-go test ./internal/...
+go test ./...
 cargo test --workspace --locked
 node --test tests/unit/*.test.mjs tests/contract/*.test.mjs
 ```
 
-The [Tests workflow](../.github/workflows/test.yml) runs on every pull request. It runs the Go and browser tests on Linux, runs Rust tests on Windows, macOS and Linux, and checks the Intel macOS Host and CLI builds.
+The [Tests workflow](../.github/workflows/test.yml) runs on every pull request. It runs the Go and browser tests on Linux, checks Go formatting and known vulnerabilities (govulncheck), runs Rust tests on Windows, macOS and Linux, and checks the Intel macOS Host and CLI builds.
+
+Go code is formatted with gofmt. Rust code is not run through rustfmt: the code keeps its own
+dense style, and a whole-tree reformat would bury the history of every line. Match the style of
+the file you edit.
 The [end-to-end tests](../tests/e2e/run.mjs) drive a real browser against a running server and host.
 To try the whole system on one Windows computer, run [`scripts/try-local.ps1`](../scripts/try-local.ps1).
 
