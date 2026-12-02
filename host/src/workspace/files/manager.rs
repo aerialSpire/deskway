@@ -18,7 +18,7 @@ use wire::file_manager::{
 };
 
 use super::engine::partial_name;
-use super::engine::{component, describe, directory, encode, io_error, lock_partial, new_name};
+use super::engine::{component, describe, directory, encode, io_error, lock_partial, new_name, MAX_DEPTH};
 use super::transfer::Staged;
 use super::{archive, jobs::Job};
 use crate::platform::file_metadata as native;
@@ -28,7 +28,6 @@ const PAGE: usize = 128;
 const INDEX_ENTRIES: usize = 200_000;
 const INDEX_BYTES: usize = 32 * 1024 * 1024;
 const INDEX_TTL: Duration = Duration::from_secs(90);
-const MAX_DEPTH: usize = 64;
 const JOB_LIMIT: usize = 8;
 const CONTENT_LIMIT: usize = 12;
 const EDIT_TTL: Duration = Duration::from_secs(3600);

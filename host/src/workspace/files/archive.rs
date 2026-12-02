@@ -15,7 +15,8 @@ use wire::file_manager::{Error, ItemKind};
 use zip::{result::ZipError, write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
 use super::engine::partial_name;
-use super::jobs::{copy_bytes, item_kind, Node, WalkPolicy, MAX_DEPTH, MAX_ITEMS};
+use super::engine::MAX_DEPTH;
+use super::jobs::{copy_bytes, item_kind, Node, WalkPolicy, MAX_ITEMS};
 use super::engine::io_error;
 use super::manager::check;
 use crate::platform::file_metadata as native;
