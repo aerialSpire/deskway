@@ -490,9 +490,17 @@ $('search-close').onclick = () => { hideSearch(); focused()?.term?.focus(); };
 for (const [id, cmd] of [['minimize', 'minimize'], ['maximize', 'toggle-maximize'], ['window-close', 'close']]) {
   $(id).onclick = () => send({ cmd });
 }
+// Moving the window takes the mouse until the button is up, so the page never sees a double
+// click there: a second press soon after the first maximizes or restores instead.
+const DOUBLE_PRESS_MS = 500;
+let lastPress = -Infinity;
 for (const id of ['drag', 'brand']) {
-  $(id).onpointerdown = (event) => { if (event.button === 0) send({ cmd: 'drag' }); };
-  $(id).ondblclick = () => send({ cmd: 'toggle-maximize' });
+  $(id).onpointerdown = (event) => {
+    if (event.button !== 0) return;
+    const double = event.timeStamp - lastPress < DOUBLE_PRESS_MS;
+    lastPress = double ? -Infinity : event.timeStamp;
+    send({ cmd: double ? 'toggle-maximize' : 'drag' });
+  };
 }
 let sentRegions;
 function hitRegions() {
