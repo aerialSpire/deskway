@@ -25,7 +25,7 @@ use crate::session::SessionUpdate;
 use super::{replay::{History, Presentation}, Notify, Replay};
 
 #[cfg(test)]
-pub(in crate::session) use tests::fake_pty;
+pub(in crate::session) use tests::{fake_pty, fake_pty_with_shell};
 
 const RETURN_GRACE: Duration = Duration::from_secs(60);
 
@@ -68,7 +68,7 @@ impl Registry {
         initial: WorkspaceState, view_only: bool, updates: Wake<SessionUpdate>,
     ) -> Self {
         let (wake, ready) = mpsc::sync_channel(1);
-        let state = Mutex::new(State { user: initial.user, workspace: Some(initial), ..State::default() });
+        let state = Mutex::new(State { workspace: Some(initial), ..State::default() });
         let shared = Arc::new(Shared {
             ptys, settings, access, view_only, updates, state, wake,
             #[cfg(any(desktop_host, test))]
@@ -122,7 +122,8 @@ impl Registry {
 
     pub fn workspace_changed(&self, next: WorkspaceState) {
         let mut state = self.shared.state.lock().unwrap();
-        let reason = if state.user.is_some() && state.user != next.user {
+        let previous_user = state.workspace.and_then(|workspace| workspace.user);
+        let reason = if previous_user.is_some() && previous_user != next.user {
             state.close_all(Closed::UserChanged);
             None
         } else {
@@ -132,7 +133,6 @@ impl Registry {
             state.workspace = Some(next);
             state.workspace_revision += 1;
         }
-        state.user = next.user;
         if let Some(reason) = reason {
             let local: Vec<_> = state.terminals.iter().filter_map(|(&id, kept)| {
                 matches!(&kept.place, Place::Attached { holder, .. } if holder.pane().is_some()).then_some(id)
@@ -268,7 +268,7 @@ impl LocalTerminals {
     pub fn user(&self) -> Option<u64> {
         let state = self.0.state.lock().unwrap();
         if state.stopping { return None; }
-        state.user
+        state.workspace?.user
     }
 
     pub fn lease(&self, user: u64) -> Option<Lease> {
@@ -356,7 +356,7 @@ impl Shared {
 
     fn refusal(&self, state: &State, user: u64) -> Option<Reason> {
         if state.stopping { return Some(Reason::Failed); }
-        if state.user != Some(user) { return Some(Reason::UserChanged); }
+        if state.workspace.and_then(|workspace| workspace.user) != Some(user) { return Some(Reason::UserChanged); }
         self.live_refusal(user)
     }
 }
@@ -493,9 +493,12 @@ impl Lease {
         let ptys = (self.shared.ptys)(self.user).ok_or(io::ErrorKind::PermissionDenied)?;
         let preferred = match &change {
             Some(id) => Some(id.clone()),
-            None => settings.interactive_shell().map_err(io::Error::other)?,
+            None => settings.interactive_shell()
+                .inspect_err(|error| eprintln!("read interactive shell preference: {error:#}"))
+                .map_err(io::Error::other)?,
         };
-        let snapshot = (ptys.shells)(preferred)?;
+        let snapshot = (ptys.shells)(preferred)
+            .inspect_err(|error| eprintln!("read workspace shell settings: {error}"))?;
         let state = self.shared.state.lock().unwrap();
         if state.workspace_revision != revision || !self.settings_allowed(&state) {
             return Err(io::ErrorKind::PermissionDenied.into());
@@ -504,7 +507,9 @@ impl Lease {
             if !snapshot.shells.iter().any(|shell| shell.id == id) {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
-            settings.set_interactive_shell(id).map_err(io::Error::other)?;
+            settings.set_interactive_shell(id)
+                .inspect_err(|error| eprintln!("save interactive shell preference: {error:#}"))
+                .map_err(io::Error::other)?;
         }
         Ok((revision, snapshot))
     }
@@ -513,7 +518,7 @@ impl Lease {
     pub(super) fn shell_name(&self, id: u64) -> Option<String> {
         let state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return None; }
-        state.terminals.get(&id)?.shell.name.clone()
+        state.terminals.get(&id)?.shell.pty.shell_choice().map(|shell| shell.name.clone())
     }
 
     pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify) -> io::Result<Option<Attachment>> {
@@ -524,8 +529,11 @@ impl Lease {
         let before = state.terminals.len();
         let info = state.attach(&self.holder, &self.identity, target, (Instant::now(), SystemTime::now()), notify, || {
             let ptys = (self.shared.ptys)(self.user).ok_or(io::ErrorKind::PermissionDenied)?;
-            let preferred = self.shared.settings.as_ref().map(|settings| settings.interactive_shell())
-                .transpose().map_err(io::Error::other)?.flatten();
+            let preferred = self.shared.settings.as_ref().and_then(|settings| {
+                settings.interactive_shell()
+                    .inspect_err(|error| eprintln!("read interactive shell preference: {error:#}"))
+                    .ok().flatten()
+            });
             Shell::new((ptys.open)(preferred, rows, cols)?, self.shared.wake.clone())
         }).map(|attached| attached.map(|(key, shell, returned)| Attachment {
             key, replay: returned.then(|| Replay::new(&shell.replay)), dropped: shell.replay.dropped,
@@ -575,7 +583,6 @@ impl Lease {
 
 #[derive(Default)]
 struct State {
-    user: Option<u64>,
     workspace: Option<WorkspaceState>,
     workspace_revision: u64,
     seat: Option<String>,
@@ -922,7 +929,7 @@ impl Kept {
     fn present(&self, mut status: TerminalStatus) -> TerminalPresentation {
         status.cred = None;
         TerminalPresentation {
-            shell: self.shell.name.clone(),
+            shell: self.shell.pty.shell_choice().map(|shell| shell.name.clone()),
             status,
             title: self.shell.presentation.title.clone(),
             last_output: self.shell.presentation.last_output,
@@ -982,7 +989,6 @@ fn unix_seconds(wall: SystemTime) -> u64 {
 }
 
 pub(super) struct Shell {
-    name: Option<String>,
     // Drop the receiver before the PTY so a reader blocked on the bounded queue can exit.
     events: Receiver<PtyEvent>,
     ready: Arc<AtomicBool>,
@@ -1013,8 +1019,7 @@ impl Shell {
         })?;
         let mut presentation = Presentation::default();
         presentation.cwd = pty.launch_directory().map(|path| path.to_string_lossy().into_owned());
-        let name = pty.shell_choice().map(|shell| shell.name.clone());
-        Ok(Self { name, events, ready, pending: None, offset: 0, pty, replay: History::default(), presentation })
+        Ok(Self { events, ready, pending: None, offset: 0, pty, replay: History::default(), presentation })
     }
 
     pub(super) fn output(&mut self, capacity: usize, send: impl FnOnce(&[u8]) -> anyhow::Result<bool>) -> anyhow::Result<(usize, Option<i32>)> {
@@ -1073,10 +1078,14 @@ mod tests {
         drops: usize,
     }
 
-    struct FakePty(Arc<Mutex<Process>>);
+    struct FakePty(Arc<Mutex<Process>>, Option<wire::types::ShellChoice>);
 
     pub(in crate::session) fn fake_pty() -> Box<dyn Pty> {
-        Box::new(FakePty(Arc::new(Mutex::new(Process::default()))))
+        Box::new(FakePty(Arc::default(), None))
+    }
+
+    pub(in crate::session) fn fake_pty_with_shell(shell: wire::types::ShellChoice) -> Box<dyn Pty> {
+        Box::new(FakePty(Arc::default(), Some(shell)))
     }
 
     impl Process {
@@ -1099,6 +1108,7 @@ mod tests {
     }
 
     impl Pty for FakePty {
+        fn shell_choice(&self) -> Option<&wire::types::ShellChoice> { self.1.as_ref() }
         fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
             self.0.lock().unwrap().events = Some(events);
             Ok(())
@@ -1175,7 +1185,7 @@ mod tests {
     fn open_fake(state: &mut State, now: Instant) -> (u64, Arc<Mutex<Process>>) {
         let process = Arc::new(Mutex::new(Process::default()));
         let (key, _, returned) = state.attach(&desk("one"), &device("Phone", "cred1"), Selection::New, (now, UNIX_EPOCH + Duration::from_secs(100)), Arc::new(|| {}),
-            || Shell::new(Box::new(FakePty(process.clone())), mpsc::sync_channel(1).0))
+            || Shell::new(Box::new(FakePty(process.clone(), None)), mpsc::sync_channel(1).0))
             .unwrap().unwrap();
         assert!(!returned);
         (key.terminal, process)
@@ -1225,7 +1235,7 @@ mod tests {
             let registry = Registry::new(move |_, _| {
                 let process = Arc::new(Mutex::new(Process::default()));
                 opened.send(process.clone()).unwrap();
-                Ok(Box::new(FakePty(process)))
+                Ok(Box::new(FakePty(process, None)))
             }, updates);
             let desk = registry.admit("one".into(), "Phone".into(), "cred".into());
             let local = registry.local_handle();
@@ -1346,7 +1356,7 @@ mod tests {
             let open = Mutex::new(processes.clone().into_iter());
             let native = state.clone();
             let registry = Registry::test_guarded(
-                Arc::new(move |_, _, _| Ok(Box::new(FakePty(open.lock().unwrap().next().unwrap())))),
+                Arc::new(move |_, _, _| Ok(Box::new(FakePty(open.lock().unwrap().next().unwrap(), None)))),
                 Arc::new(move || *native.lock().unwrap()), WorkspaceState::READY, false, updates.clone(),
             );
             let lease = registry.admit("one".into(), "Phone".into(), "cred".into());
@@ -1392,7 +1402,7 @@ mod tests {
             })
         };
         let open = process.clone();
-        let registry = Registry::test_guarded(Arc::new(move |_, _, _| Ok(Box::new(FakePty(open.clone())))), access, WorkspaceState::READY, false, updates);
+        let registry = Registry::test_guarded(Arc::new(move |_, _, _| Ok(Box::new(FakePty(open.clone(), None)))), access, WorkspaceState::READY, false, updates);
         for (id, withhold) in [("live", true), ("replay", true), ("return", false)] {
             locked.store(false, Ordering::Relaxed);
             let mut terminal = Terminal::new(registry.admit(id.into(), "browser".into(), "device".into()), || {});
@@ -1433,7 +1443,7 @@ mod tests {
             let (updates, _) = Waker::default().channel();
             let process = Arc::new(Mutex::new(Process::default()));
             let open = process.clone();
-            let registry = Registry::new(move |_, _| Ok(Box::new(FakePty(open.clone()))), updates);
+            let registry = Registry::new(move |_, _| Ok(Box::new(FakePty(open.clone(), None))), updates);
             let lease = registry.admit("session".into(), "browser".into(), "device".into());
             let mut terminal = Terminal::new(lease, || {});
             terminal.open(24, 80, Selection::New);

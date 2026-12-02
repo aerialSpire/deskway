@@ -681,6 +681,13 @@ mod tests {
     /// `labels`: why the session ended it through the server, within `within`; None when it
     /// did not.
     pub(super) fn ended_by<R: Role>(role: R, labels: &[&str], within: Duration) -> Option<String> {
+        exchange(|_| role, labels, within, |_, _| false)
+    }
+
+    pub(super) fn exchange<R: Role>(
+        role: impl FnOnce(Sender<SessionEvent>) -> R, labels: &[&str], within: Duration,
+        mut done: impl FnMut(&mut Rtc, Event) -> bool,
+    ) -> Option<String> {
         use str0m::change::SdpAnswer;
         let (out, sent) = Waker::default().channel();
         let (updates, _heard) = Waker::default().channel();
@@ -702,7 +709,7 @@ mod tests {
             sign: Box::new(|_, _| AnswerAuth { sig: String::new(), hk: String::new() }),
             greeting: Vec::new(),
         };
-        let _session = spawn(p, |_| role);
+        let _session = spawn(p, role);
         let mut pending = Some(pending);
         let end = Instant::now() + within;
         while Instant::now() < end {
@@ -722,7 +729,9 @@ mod tests {
                 match rtc.poll_output().unwrap() {
                     Output::Timeout(t) => break t,
                     Output::Transmit(t) => net.transmit(&t),
-                    Output::Event(_) => {}
+                    Output::Event(event) => {
+                        if done(&mut rtc, event) { return None; }
+                    }
                 }
             };
             match net_rx.recv_timeout(next.saturating_duration_since(Instant::now()).min(Duration::from_millis(20))) {

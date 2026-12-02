@@ -1424,9 +1424,13 @@
       "discriminator": "t",
       "messages": [
         {"type":"bind","status":"new","since":5,"directions":["panel->host"],"meaning":"Binds a persistent pane. A null ID creates a terminal.","fields":{"id":{"type":"integer","nullable":true,"optional":false},"rows":{"type":"integer","optional":false},"cols":{"type":"integer","optional":false}}},
-        {"type":"bound","status":"new","since":5,"directions":["host->panel"],"meaning":"Confirms the pane's terminal ID.","fields":{"id":{"type":"integer","optional":false}}},
+        {"type":"bound","status":"new","since":5,"directions":["host->panel"],"meaning":"Confirms the pane's terminal ID and may include its shell display name.","fields":{"id":{"type":"integer","optional":false},"shell":{"type":"string","optional":true}}},
         {"type":"attach-ready","status":"new","since":5,"directions":["host->panel"],"meaning":"The bound pane can open a fresh attachment.","fields":{"id":{"type":"integer","optional":false}}},
-        {"type":"take-pane","status":"new","since":5,"directions":["panel->host"],"meaning":"A confirmed takeover against the revision in the pane status.","fields":{"id":{"type":"integer","optional":false},"holder_rev":{"type":"integer","optional":false},"rows":{"type":"integer","optional":false},"cols":{"type":"integer","optional":false}}}
+        {"type":"take-pane","status":"new","since":5,"directions":["panel->host"],"meaning":"A confirmed takeover against the revision in the pane status.","fields":{"id":{"type":"integer","optional":false},"holder_rev":{"type":"integer","optional":false},"rows":{"type":"integer","optional":false},"cols":{"type":"integer","optional":false}}},
+        {"type":"shells","status":"new","since":7,"directions":["panel->host"],"meaning":"Read the shell choices and start directory without binding a pane.","fields":{}},
+        {"type":"shell-settings","status":"new","since":7,"directions":["host->panel"],"meaning":"One reply to shells. A failed read sends an empty list and omits current and directory.","fields":{"shells":{"type":"array","items":"ShellChoice","optional":false},"current":{"type":"ShellChoice","optional":true},"directory":{"type":"string","optional":true}}},
+        {"type":"set-shell","status":"new","since":7,"directions":["panel->host"],"meaning":"Save a detected shell for new interactive terminals without binding a pane.","fields":{"seq":{"type":"integer","optional":false},"id":{"type":"string","optional":false}}},
+        {"type":"set-shell-result","status":"new","since":7,"directions":["host->panel"],"meaning":"Acknowledges the preference write.","fields":{"seq":{"type":"integer","optional":false},"ok":{"type":"boolean","optional":false}}}
       ]
     },
     "ipc": {

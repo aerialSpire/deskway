@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::fmt::Write;
 
-use super::osc::{Boundary, Scanner, drive_directory, file_directory};
+use super::osc::{Boundary, Scanner, file_directory};
 
 pub(super) const LIMIT: usize = 1024 * 1024;
 #[derive(Default)]
@@ -47,7 +47,7 @@ const TITLE_LIMIT: usize = 256;
 /// Presentation scans only newly consumed PTY bytes, at the same parser boundaries as replay.
 #[derive(Default)]
 pub(super) struct Presentation {
-    parser: Scanner,
+    parser: Scanner<false>,
     pub title: Option<String>,
     pub cwd: Option<String>,
     pub last_output: Option<u64>,
@@ -68,11 +68,6 @@ impl Presentation {
                 }
                 "7" => {
                     if let Some((_, path)) = file_directory(text) { self.cwd = Some(path); }
-                }
-                "9" => {
-                    if let Some(path) = text.strip_prefix("9;").filter(|path| drive_directory(path)) {
-                        self.cwd = Some(path.to_owned());
-                    }
                 }
                 _ => {}
             }
@@ -98,6 +93,17 @@ mod tests {
         assert_eq!(presentation.last_output, Some(11));
         presentation.append(b"\x1b]2;invalid\x00title\x07", 12);
         assert_eq!(presentation.title.as_deref(), Some("task title"));
+
+        for (report, cwd) in [
+            ("7;file://remote name/C:relative", "C:relative"),
+            ("7;file:///Work/a b#c", "/Work/a b#c"),
+            ("7;file:///Work/old framing\x1b \\", "/Work/old framing"),
+            ("7;file:///Work/%0A", "/Work/old framing"),
+            (r"9;9;C:\Work", "/Work/old framing"),
+        ] {
+            presentation.append(format!("\x1b]{report}\x07").as_bytes(), 13);
+            assert_eq!(presentation.cwd.as_deref(), Some(cwd), "{report}");
+        }
     }
 
     #[test]

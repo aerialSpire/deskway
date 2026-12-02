@@ -177,11 +177,12 @@ impl Directories {
     }
 
     pub fn start_directory(&self, home: &Path) -> PathBuf {
-        self.update(|state| {
+        let candidate = self.update(|state| {
             #[cfg(unix)]
             state.sample();
-            state.tracker.last.as_deref().filter(|path| path.is_dir()).unwrap_or(home).to_path_buf()
-        })
+            state.tracker.last.clone()
+        });
+        candidate.filter(|path| path.is_dir()).unwrap_or_else(|| home.to_path_buf())
     }
 
     pub fn opened(self: &Arc<Self>, directory: PathBuf, #[cfg(unix)] sample: Sample) -> DirectoryUse {
@@ -275,10 +276,13 @@ fn run(shared: &(Mutex<State>, Condvar), path: Option<PathBuf>) {
             state.changed(before);
         }
         if state.save.is_some_and(|deadline| state.stopped || deadline <= now) {
-            let cwd = state.tracker.last.as_ref().and_then(|cwd| cwd.to_str()).map(str::to_owned);
+            let cwd = match &state.tracker.last {
+                Some(cwd) => cwd.to_str().map(|cwd| Some(cwd.to_owned())),
+                None => Some(None),
+            };
             state.save = None;
             drop(state);
-            if let Some(path) = &path {
+            if let (Some(path), Some(cwd)) = (&path, cwd) {
                 if let Err(error) = save(path, cwd) { eprintln!("interactive-cwd.json: {error}"); }
             }
             state = lock.lock().unwrap();

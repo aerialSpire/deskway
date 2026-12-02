@@ -108,17 +108,20 @@ impl Boundary {
 const OSC_LIMIT: usize = 4096;
 
 /// The same VT boundaries used for replay, with a bounded OSC payload.
+/// Strict framing is used for Windows directory tracking. Presentation keeps its historical framing.
 #[derive(Default)]
-pub(crate) struct Scanner {
+pub(crate) struct Scanner<const STRICT: bool> {
     parser: Boundary,
     osc: Vec<u8>,
     invalid: bool,
 }
 
-impl Scanner {
+impl<const STRICT: bool> Scanner<STRICT> {
     pub(crate) fn append(&mut self, bytes: &[u8], mut osc: impl FnMut(&str)) -> bool {
         use Escape::*;
         let mut bell = false;
+        // Tracking allows the lead byte of a C1 terminator after a full payload.
+        let capacity = OSC_LIMIT + usize::from(STRICT);
         for &byte in bytes {
             bell |= self.parser.ground() && byte == 7;
             let in_osc = self.parser.escape == Osc;
@@ -140,11 +143,10 @@ impl Scanner {
             } else if started {
                 self.osc.clear();
                 self.invalid = false;
-            } else if was_after_escape {
+            } else if STRICT && was_after_escape {
                 self.invalid = true;
             } else if in_osc && self.parser.escape == Osc {
-                // Allow one extra byte for the UTF-8 lead byte of a C1 terminator.
-                if self.osc.len() > OSC_LIMIT || byte < 0x20 || byte == 0x7f {
+                if self.osc.len() == capacity || byte < 0x20 || byte == 0x7f {
                     self.invalid = true;
                 } else if !self.invalid {
                     self.osc.push(byte);
@@ -157,7 +159,6 @@ impl Scanner {
 
 pub(super) fn file_directory(uri: &str) -> Option<(&str, String)> {
     let (host, path) = uri.strip_prefix("file://")?.split_once('/')?;
-    if host.chars().any(|ch| ch.is_control() || ch.is_whitespace()) { return None; }
     let mut decoded = vec![b'/'];
     let mut bytes = path.bytes();
     while let Some(byte) = bytes.next() {
@@ -177,6 +178,7 @@ pub(super) fn file_directory(uri: &str) -> Option<(&str, String)> {
     Some((host, path))
 }
 
+#[cfg(any(windows, test))]
 pub(crate) fn drive_directory(path: &str) -> bool {
     matches!(path.as_bytes(), [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic())
         && !path.chars().any(char::is_control)
@@ -227,7 +229,7 @@ mod tests {
             (long.as_bytes(), None),
         ] {
             for split in 0..=bytes.len() {
-                let mut scanner = Scanner::default();
+                let mut scanner = Scanner::<true>::default();
                 let mut directory = None;
                 for part in [&bytes[..split], &bytes[split..]] {
                     scanner.append(part, |osc| directory = reported_directory(osc, Some("host")));

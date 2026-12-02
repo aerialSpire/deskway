@@ -198,7 +198,7 @@ function shellReply(event) {
     shellSnapshot = event;
   } else if (request.t === Control.SET_SHELL && event.t === Control.SET_SHELL_RESULT && request.seq === event.seq) {
     shellFailed = !event.ok;
-    if (event.ok) { queryShell({ t: Control.SHELLS }); return; }
+    if (settings.open && event.ok) { queryShell({ t: Control.SHELLS }); return; }
   } else return;
   shellRequest = undefined;
   renderShellSelection();
@@ -523,11 +523,11 @@ document.addEventListener('pointerdown', (event) => {
   if (!$('tab-menu').hidden && !$('tab-menu').contains(event.target) && !$('tab-list').contains(event.target)) setMenu(false);
 });
 $('gear').onclick = () => {
-  shellSnapshot = undefined;
+  if (!shellRequest) shellSnapshot = undefined;
   shellFailed = false;
   renderSettings();
   settings.showModal();
-  queryShell({ t: Control.SHELLS });
+  if (!shellRequest) queryShell({ t: Control.SHELLS });
 };
 $('new-shell').onchange = () => {
   const id = $('new-shell').value;
@@ -537,8 +537,10 @@ $('new-shell').onchange = () => {
 };
 $('settings-close').onclick = () => settings.close();
 settings.onclose = () => {
-  if (shellRequest) send({ cmd: 'disconnect', id: shellRequest.link });
-  shellRequest = undefined;
+  if (shellRequest?.request.t === Control.SHELLS) {
+    send({ cmd: 'disconnect', id: shellRequest.link });
+    shellRequest = undefined;
+  }
   recording = undefined;
   $('shortcut-warning').hidden = true;
   focused()?.term?.focus();

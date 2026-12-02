@@ -1,6 +1,6 @@
 //! The Mac's administrator prompt and native process enumeration.
 
-use std::ffi::{CStr, OsStr};
+use std::ffi::OsStr;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
@@ -57,8 +57,9 @@ pub(super) fn cwd(pid: libc::pid_t) -> Option<PathBuf> {
     let written = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, (&mut info as *mut libc::proc_vnodepathinfo).cast(), size) };
     if written != size { return None; }
     let bytes = info.pvi_cdir.vip_path.as_flattened();
-    let bytes = unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), bytes.len()) };
-    let path = PathBuf::from(OsStr::from_bytes(CStr::from_bytes_until_nul(bytes).ok()?.to_bytes()));
+    let end = bytes.iter().position(|&byte| byte == 0)?;
+    let bytes: Vec<_> = bytes[..end].iter().map(|&byte| byte as u8).collect();
+    let path = PathBuf::from(OsStr::from_bytes(&bytes));
     path.is_absolute().then_some(path)
 }
 

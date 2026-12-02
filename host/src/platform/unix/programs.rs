@@ -314,15 +314,15 @@ pub(crate) fn browser_shells(
         open: Arc::new(move |preferred, rows, cols| {
             let catalog = catalog()?;
             let entry = catalog.effective(preferred.as_deref());
-            let build = || {
-                let mut command = Command::new(&entry.executable);
-                command.arg("-l");
-                prepare(command)
-            };
             let home = home()?;
-            let mut command = build();
-            command.current_dir(directories.start_directory(&home));
-            let mut pty = browser_pty(command, build, &home, rows, cols, allowed)?;
+            let directory = directories.start_directory(&home);
+            let start = |directory: &Path| {
+                BrowserPty::start(prepare(interactive_launch(&entry.executable, directory)), rows, cols, allowed)
+            };
+            let mut pty = match start(&directory) {
+                Err(_) if directory != home && allowed() => start(&home)?,
+                result => result?,
+            };
             let child = pty.child.clone();
             let directory = pty.launch_directory.clone().unwrap_or(home);
             pty.directory = Some(Arc::new(directories.opened(directory, Box::new(move || {
@@ -335,20 +335,10 @@ pub(crate) fn browser_shells(
     }
 }
 
-fn browser_pty(
-    mut command: Command, retry: impl FnOnce() -> Command, home: &Path,
-    rows: u16, cols: u16, allowed: fn() -> bool,
-) -> io::Result<BrowserPty> {
-    if command.get_current_dir().is_none() { command.current_dir(home); }
-    let retry_in_home = command.get_current_dir() != Some(home);
-    match BrowserPty::start(command, rows, cols, allowed) {
-        Err(_) if retry_in_home && allowed() => {
-            let mut command = retry();
-            command.current_dir(home);
-            BrowserPty::start(command, rows, cols, allowed)
-        }
-        result => result,
-    }
+fn interactive_launch(executable: &Path, directory: &Path) -> Command {
+    let mut command = Command::new(executable);
+    command.arg("-l").current_dir(directory);
+    command
 }
 
 struct BrowserPty {
@@ -725,6 +715,20 @@ mod tests {
     use crate::workspace::procs::Table;
 
     use crate::platform::pty::{test_events, PtyEvent};
+
+    #[test]
+    fn interactive_launch_uses_the_selected_program_and_directory() {
+        for (program, directory) in [
+            ("/bin/sh", "/home/user"),
+            ("/bin/zsh", "/work/a directory"),
+            ("/usr/local/bin/bash", "/"),
+        ] {
+            let command = interactive_launch(Path::new(program), Path::new(directory));
+            assert_eq!(command.get_program(), OsStr::new(program));
+            assert!(command.get_args().eq([OsStr::new("-l")]));
+            assert_eq!(command.get_current_dir(), Some(Path::new(directory)));
+        }
+    }
 
     #[test]
     fn probe_path_uses_the_last_non_empty_line() {

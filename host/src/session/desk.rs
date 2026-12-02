@@ -401,6 +401,7 @@ impl Role for Desk {
     }
 
     fn control_open(&mut self, cx: &mut Cx) {
+        if let Some(workspace) = &mut self.workspace { workspace.control_open(cx); }
         for m in [&self.displays_msg, &self.layout_msg, &self.desktop_msg].into_iter().flatten() {
             send(cx.rtc, cx.control(), m);
         }
@@ -457,8 +458,12 @@ impl Role for Desk {
     }
 
     fn rtc_event(&mut self, cx: &mut Cx, e: Event) {
-        if let (&Event::ChannelClose(id), Some(workspace)) = (&e, &mut self.workspace) {
-            workspace.rtc_event(cx, Event::ChannelClose(id));
+        if let Some(workspace) = &mut self.workspace {
+            match e {
+                Event::ChannelClose(id) => workspace.rtc_event(cx, Event::ChannelClose(id)),
+                Event::ChannelBufferedAmountLow(id) if cx.control() == Some(id) => workspace.rtc_event(cx, Event::ChannelBufferedAmountLow(id)),
+                _ => {}
+            }
         }
         match e {
             Event::Connected => {

@@ -151,8 +151,7 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
     }
     if let Some(c) = command {
         // As UTF-16 in base64: the command line takes it whatever quotes it has.
-        let utf16: Vec<u8> = c.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        line.push(format!(" -EncodedCommand {}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, utf16)));
+        line.push(format!(" -EncodedCommand {}", encode_powershell(c)));
     }
     let (mut program, mut input, output) = start_console(&line, cwd.map(OsStr::new), cols, rows, None, None)?;
     program.input = Some(match PtyInput::start(move |bytes| input.write_all(bytes), Arc::new(|| {})) {
@@ -393,6 +392,11 @@ function global:prompt {
 "#;
 const BASH_PROMPT: &str = r#"printf '\033]9;9;%s\033\\' "$(builtin pwd -W)""#;
 
+fn encode_powershell(source: &str) -> String {
+    let utf16: Vec<u8> = source.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    base64::Engine::encode(&base64::engine::general_purpose::STANDARD, utf16)
+}
+
 fn interactive_launch(shell: &ShellEntry, init: Option<&str>, bash_prompt: Option<OsString>) -> (OsString, Vec<(&'static str, OsString)>) {
     let (args, env) = match shell.choice.id.as_str() {
         "cmd" => ("/k".to_owned(), vec![("PROMPT", r"$E]9;9;$P$E\$P$G".into())]),
@@ -404,8 +408,7 @@ fn interactive_launch(shell: &ShellEntry, init: Option<&str>, bash_prompt: Optio
         }
         _ => {
             let source = format!("{}\n{POWERSHELL_PROMPT}", init.unwrap_or_default());
-            let utf16: Vec<u8> = source.encode_utf16().flat_map(u16::to_le_bytes).collect();
-            let encoded = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, utf16);
+            let encoded = encode_powershell(&source);
             (format!("-NoLogo -NoExit -EncodedCommand {encoded}"), Vec::new())
         }
     };
@@ -538,7 +541,7 @@ impl Pty for BrowserPty {
             return Err(error);
         }
         if let Some(directory) = self.directory.clone() {
-            let mut scanner = Scanner::default();
+            let mut scanner = Scanner::<true>::default();
             let computer = super::computer_name();
             let mut output = events.output;
             events.output = Box::new(move |event| {
@@ -715,15 +718,21 @@ fn interactive_catalog_and_start_lines() {
 fn check_directory_hook(id: &str) {
     use crate::platform::pty::{PtyEvent, test_events};
     use std::time::Duration;
-    if std::env::var_os("DESKWAY_CONPTY_SHELL_TESTS").is_none() { return; }
     let catalog = windows_catalog(pwsh_candidates(), &super::known_folder(super::KnownFolder::ProgramFiles),
         &super::known_folder(super::KnownFolder::System), git_installations(), Path::is_file).unwrap();
     let shell = catalog.effective(Some(id));
     assert_eq!(shell.choice.id, id, "the CI runner needs {id}");
     let home = std::env::temp_dir().join(format!("deskway-conpty-{}", wire::crypto::hex(&wire::crypto::random::<8>())));
     std::fs::create_dir_all(home.join("child")).unwrap();
-    let init = "Remove-Module PSReadLine -ErrorAction SilentlyContinue\nfunction global:prompt { 'Fixture> ' }";
-    let (line, mut env) = interactive_launch(shell, Some(init), None);
+    let (line, mut env) = interactive_launch(shell, None, None);
+    if matches!(id, "powershell" | "pwsh") {
+        let edition = if id == "powershell" { "WindowsPowerShell" } else { "PowerShell" };
+        let profiles = home.join("Documents").join(edition);
+        std::fs::create_dir_all(&profiles).unwrap();
+        std::fs::write(profiles.join("Microsoft.PowerShell_profile.ps1"),
+            "Remove-Module PSReadLine -ErrorAction SilentlyContinue\nfunction global:prompt { 'Fixture> ' }\n").unwrap();
+        env.extend([("USERPROFILE", home.as_os_str().to_owned()), ("PSExecutionPolicyPreference", "RemoteSigned".into())]);
+    }
     if id == "git-bash" {
         env.extend([("HOME", home.as_os_str().to_owned()), ("HISTFILE", "/dev/null".into())]);
     }
@@ -767,16 +776,20 @@ fn check_directory_hook(id: &str) {
 
 #[cfg(test)]
 #[test]
-fn cmd_reports_its_directory() { check_directory_hook("cmd"); }
+#[ignore = "requires headless Windows ConPTY and Command Prompt"]
+fn conpty_shell_cmd() { check_directory_hook("cmd"); }
 
 #[cfg(test)]
 #[test]
-fn windows_powershell_reports_its_directory() { check_directory_hook("powershell"); }
+#[ignore = "requires headless Windows ConPTY and Windows PowerShell"]
+fn conpty_shell_windows_powershell() { check_directory_hook("powershell"); }
 
 #[cfg(test)]
 #[test]
-fn powershell_7_reports_its_directory() { check_directory_hook("pwsh"); }
+#[ignore = "requires headless Windows ConPTY and PowerShell 7"]
+fn conpty_shell_powershell_7() { check_directory_hook("pwsh"); }
 
 #[cfg(test)]
 #[test]
-fn git_bash_reports_its_directory_and_exits_the_job() { check_directory_hook("git-bash"); }
+#[ignore = "requires headless Windows ConPTY and Git Bash"]
+fn conpty_shell_git_bash_exits_the_job() { check_directory_hook("git-bash"); }

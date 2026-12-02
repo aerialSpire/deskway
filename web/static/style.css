@@ -591,7 +591,7 @@ img, svg { -webkit-user-drag: none; }
 /* Floating panels: under the toolbar, over the screen, never moving it. --toolbar-h is the
    toolbar's height, set when a panel opens (toolbar.js placePanels). */
 .panels {
-  position: absolute; z-index: 9; top: calc(max(var(--s2), env(safe-area-inset-top)) + var(--toolbar-h) + var(--s1)); left: 50%; transform: translateX(-50%);
+  position: absolute; z-index: 9; top: calc(max(var(--s2), env(safe-area-inset-top)) + var(--toolbar-h) + var(--s1)); inset-inline: 0; margin-inline: auto;
   width: min(440px, calc(100vw - var(--s4))); max-height: calc(100% - var(--toolbar-h) - var(--s6) - env(safe-area-inset-top)); overflow-y: auto;
 }
 .panels:empty { display: none; }

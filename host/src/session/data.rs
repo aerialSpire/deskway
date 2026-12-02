@@ -130,35 +130,24 @@ impl Data {
 
     fn request_shells(&mut self, channel: ChannelId, change: Option<(u32, String)>) {
         if !self.shells || self.shell_request.is_some() { return; }
-        let mut pending = Some(ShellReply::failed(change.as_ref().map(|(seq, _)| *seq)));
-        if let Some(slot) = WorkerSlot::for_files() {
-            let (lease, own) = (self.lease.clone(), self.own.clone());
-            if std::thread::Builder::new().name("shell-settings".into()).spawn(move || {
-                let _slot = slot;
-                let reply = lease.shell_reply(change);
-                let _ = own.send(SessionEvent::ShellReply { channel, reply });
-            }).is_ok() {
-                pending = None;
-            }
-        }
+        let seq = change.as_ref().map(|(seq, _)| *seq);
+        let (lease, own) = (self.lease.clone(), self.own.clone());
+        let pending = std::thread::Builder::new().name("shell-settings".into()).spawn(move || {
+            let reply = lease.shell_reply(change);
+            let _ = own.send(SessionEvent::ShellReply { channel, reply });
+        }).err().map(|_| ShellReply::failed(seq));
         self.shell_request = Some((channel, pending));
     }
 
-    fn poll_shell_reply(&mut self, cx: &mut Cx) -> Option<Instant> {
-        let (id, reply) = self.shell_request.as_ref()?;
-        if cx.control() != Some(*id) || !self.shells {
-            self.shell_request = None;
-            return None;
-        }
-        let reply = reply.as_ref()?;
+    fn flush_shell_reply(&mut self, cx: &mut Cx) -> Option<Instant> {
+        let (id, Some(reply)) = self.shell_request.as_ref()? else { return None; };
+        if !cx.active() || cx.control() != Some(*id) { return None; }
         let mut channel = cx.rtc.channel(*id)?;
-        if channel.buffered_amount() > wire::DATA_CHUNK {
-            return Some(Instant::now() + Duration::from_millis(50));
-        }
+        if channel.buffered_amount() > wire::DATA_CHUNK { return None; }
         let sent = self.lease.publish_shell_reply(reply, |bytes| channel.write(false, bytes));
-        if matches!(sent, Ok(false)) { return Some(Instant::now() + Duration::from_millis(50)); }
+        if matches!(sent, Ok(false)) { return None; }
         self.shell_request = None;
-        None
+        sent.is_ok().then(Instant::now)
     }
 
     fn open_terminal(&mut self, id: ChannelId) -> bool {
@@ -244,6 +233,12 @@ impl Role for Data {
         false
     }
 
+    fn control_open(&mut self, cx: &mut Cx) {
+        if let Some(mut channel) = cx.control().and_then(|id| cx.rtc.channel(id)) {
+            channel.set_buffered_amount_low_threshold(wire::DATA_CHUNK);
+        }
+    }
+
     fn channel_data(&mut self, cx: &mut Cx, d: ChannelData) -> bool {
         if cx.control() == Some(d.id) && !d.binary {
             match serde_json::from_slice(&d.data) {
@@ -253,8 +248,8 @@ impl Role for Data {
                         let takeover = greeting.iter().any(|message| {
                             matches!(message, Control::Hello { caps, .. } if wire::caps::takeover(caps))
                         });
-                        self.shells = greeting.iter().any(|message| {
-                            matches!(message, Control::Hello { caps: host, .. } if wire::caps::shells(host, &caps))
+                        self.shells = caps.iter().any(|cap| cap == wire::caps::SHELLS) && greeting.iter().any(|message| {
+                            matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::SHELLS))
                         });
                         self.terminal.negotiate(takeover, true);
                         self.status = Some(StatusStream::default());
@@ -296,6 +291,9 @@ impl Role for Data {
     }
 
     fn rtc_event(&mut self, cx: &mut Cx, e: Event) {
+        if matches!(e, Event::ChannelBufferedAmountLow(id) if cx.control() == Some(id)) {
+            self.flush_shell_reply(cx);
+        }
         if let Event::ChannelClose(id) = e {
             if self.shell_request.as_ref().is_some_and(|(current, _)| *current == id) {
                 self.shell_request = None;
@@ -333,7 +331,7 @@ impl Role for Data {
 
     fn before_wait(&mut self, cx: &mut Cx, _: usize) -> Option<Instant> {
         if !cx.active() { return None; }
-        let shells = self.poll_shell_reply(cx);
+        let shells = self.flush_shell_reply(cx);
         if !self.authenticated() { return shells; }
         let status = self.status.as_mut().and_then(|status| status.poll(cx, &self.lease, self.shells));
         let terminal = self.poll_terminal(cx);
@@ -474,5 +472,73 @@ mod tests {
             }
         }
         assert_eq!(registry.status().len(), 1);
+    }
+
+    #[test]
+    fn shell_frames_require_both_control_hellos() {
+        use serde_json::{Value, json};
+        use wire::types::ShellChoice;
+
+        let hello = |shells| Control::Hello {
+            version: wire::PROTOCOL_VERSION,
+            caps: if shells { vec![wire::caps::SHELLS.into()] } else { Vec::new() },
+        };
+        for (host, browser, expected) in [(true, true, true), (true, false, false), (false, true, false)] {
+            let (updates, _) = Waker::default().channel();
+            let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty_with_shell(ShellChoice {
+                id: "cmd".into(), name: "Command Prompt".into(),
+            })), updates);
+            let mut data = admitted(&registry, "s1");
+            data.greeting = Some(vec![hello(host)]);
+            let (mut control, mut terminal) = (None, None);
+            let (mut initial_status, mut opened, mut row_seen) = (false, false, false);
+            let mut replies = Vec::new();
+            let set = Control::SetShell { seq: 7, id: "cmd".into() };
+            let end = super::super::tests::exchange(|own| { data.own = own; data },
+                &["control", wire::terminal::CHANNEL], Duration::from_secs(8), |rtc, event| {
+                match event {
+                    Event::ChannelOpen(id, label) if label == "control" => {
+                        control = Some(id);
+                        super::super::send_message(rtc, control, &hello(browser));
+                    }
+                    Event::ChannelOpen(id, label) if label == wire::terminal::CHANNEL => terminal = Some(id),
+                    Event::ChannelData(frame) if Some(frame.id) == control => {
+                        let message: Value = serde_json::from_slice(&frame.data).unwrap();
+                        match message["t"].as_str().unwrap() {
+                            "terminal-list" => {
+                                let rows = message["terminals"].as_array().unwrap();
+                                initial_status = true;
+                                if let Some(row) = rows.first() {
+                                    assert_eq!(row.get("shell"), expected.then(|| json!("Command Prompt")).as_ref());
+                                    row_seen = true;
+                                }
+                            }
+                            "shell-settings" | "set-shell-result" => {
+                                assert!(expected, "unexpected reply with host={host} browser={browser}: {message}");
+                                if message["t"] == "shell-settings" {
+                                    super::super::send_message(rtc, control, &set);
+                                }
+                                replies.push(message);
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => {}
+                }
+                if let Some(id) = terminal.filter(|_| initial_status && !opened) {
+                    opened = true;
+                    super::super::send_message(rtc, control, &Control::Shells {});
+                    if !expected { super::super::send_message(rtc, control, &set); }
+                    assert!(rtc.channel(id).unwrap().write(false, br#"{"t":"open","rows":24,"cols":80}"#).unwrap());
+                }
+                row_seen && (!expected || replies.len() >= 2)
+            });
+            assert!(end.is_none() && row_seen, "no terminal row with host={host} browser={browser}: {end:?}");
+            if expected {
+                assert_eq!(replies, [json!({"t":"shell-settings", "shells":[]}), json!({"t":"set-shell-result", "seq":7, "ok":false})]);
+            } else {
+                assert!(replies.is_empty());
+            }
+        }
     }
 }

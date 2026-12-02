@@ -572,7 +572,10 @@ impl Worker {
             };
         }
         match op {
-            Operation::OpenLease => value(if allowed() { self.insert(Resource::Lease(crate::workspace::FileManager::default())) } else { Err(Error::Cancelled) }),
+            Operation::OpenLease => {
+                user.and_then(|user| (self.browser.bind)(user)).ok_or_else(invalid)?;
+                value(if allowed() { self.insert(Resource::Lease(crate::workspace::FileManager::default())) } else { Err(Error::Cancelled) })
+            }
             Operation::OpenPty { rows, cols, preferred } => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user)).ok_or(PtyError::Denied)?;
                 let pty = (ptys.open)(preferred, rows, cols).map_err(PtyError::from)?;

@@ -372,6 +372,7 @@ terminals on the computer. The host rejects changes without workspace access, in
 sessions. The host replies with `set-shell-result{seq, ok}`. After success the browser reads
 `shells{}` again. The host window uses the same request and reply shapes on the authenticated pane
 route. The pane driver writes one reply and closes that connection without binding a terminal.
+Closing the settings dialog cancels its pending read. A shell change already in progress continues.
 
 A unified controller with desktop input permission and the current terminal attachment can send
 `open-terminal-url{seq, id, url}` from the terminal link menu. The host accepts absolute
@@ -457,7 +458,8 @@ continue. The new attachment receives any pending PTY output and exit code.
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per
 pane. On Windows, its dedicated UI-pipe connection starts with the JSON request
 `"TerminalPane"`. Subsequent frames use a 32-bit little-endian length, a tag (0 for JSON, 1
-for PTY bytes) and up to 16 KiB of payload. macOS uses an in-process connection. The window
+for PTY bytes) and up to 16 KiB of payload. macOS uses an in-process connection. The host replies to
+`bind` with `bound{id, shell?}`, which can include the shell display name assigned at launch. The window
 drains queued frames after the driver finishes.
 
 The host accepts `terminate` only from an attached session and replies

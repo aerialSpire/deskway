@@ -63,10 +63,6 @@ pub mod caps {
     #[cfg(any(test, feature = "contract"))]
     pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, VITALS, MULTI_RELAY];
 
-    pub fn shells(host: &[String], browser: &[String]) -> bool {
-        [host, browser].iter().all(|caps| caps.iter().any(|cap| cap == SHELLS))
-    }
-
     /// A desktop host with a workspace hands terminals between the browser and the computer.
     pub fn takeover(caps: &[String]) -> bool {
         [DESK, WORKSPACE].iter().all(|cap| caps.iter().any(|c| c == cap))
