@@ -300,6 +300,20 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     select.dispatchEvent(new Event(${lit('change')}));
   })()`);
 
+  await t.test('a terminal wider than the window does not widen the page', async () => {
+    await loadSettings('en', 640, 480);
+    assert.deepEqual(await page.eval(`(() => {
+      const pane = document.createElement(${lit('section')});
+      pane.className = ${lit('pane')};
+      pane.append(Object.assign(document.createElement(${lit('div')}), { style: ${lit('width: 2000px; height: 10px')} }));
+      document.getElementById(${lit('panes')}).append(pane);
+      const page = document.documentElement;
+      const overflow = [page.scrollWidth - page.clientWidth, pane.getBoundingClientRect().right <= page.clientWidth];
+      pane.remove();
+      return overflow;
+    })()`), [0, true]);
+  });
+
   await t.test('one reply per link, closing during a change, and Restore defaults', async () => {
     await loadSettings('en', 640, 480);
     const close = () => page.eval(`new Promise((resolve) => {
