@@ -117,7 +117,7 @@ pub fn run() -> Result<()> {
     receive_signals(signals, control, settings.clone())?;
     let problem = RefCell::new(None);
     signal::run(signal::Params {
-        cfg, view_only: false, desktop: None, browser: Some(crate::workspace::local_browser(Arc::new(programs::open_pty), Arc::new(|| super::WorkspaceState::READY))),
+        cfg, view_only: false, desktop: None, browser: Some(crate::workspace::local_browser(programs::browser_shells(), Arc::new(|| super::WorkspaceState::READY))),
         notify: Box::new(move |status| {
             if *problem.borrow() != status.problem {
                 if let Some(message) = status.problem.as_deref() {

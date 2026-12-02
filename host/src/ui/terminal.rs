@@ -65,6 +65,8 @@ enum Request {
     Paste { id: u64 },
     Drag,
     #[cfg(windows)]
+    Resize { direction: ResizeDirection },
+    #[cfg(windows)]
     Regions { maximize: [f64; 4], drag: [[f64; 4]; 2] },
     ToggleMaximize,
     Minimize,
@@ -72,6 +74,29 @@ enum Request {
     Connect { id: u64 },
     Disconnect { id: u64 },
     Send { id: u64, binary: bool, data: String },
+}
+
+#[cfg(windows)]
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum ResizeDirection {
+    North, East, South, West, NorthEast, NorthWest, SouthEast, SouthWest,
+}
+
+#[cfg(windows)]
+impl From<ResizeDirection> for tao::window::ResizeDirection {
+    fn from(direction: ResizeDirection) -> Self {
+        match direction {
+            ResizeDirection::North => Self::North,
+            ResizeDirection::East => Self::East,
+            ResizeDirection::South => Self::South,
+            ResizeDirection::West => Self::West,
+            ResizeDirection::NorthEast => Self::NorthEast,
+            ResizeDirection::NorthWest => Self::NorthWest,
+            ResizeDirection::SouthEast => Self::SouthEast,
+            ResizeDirection::SouthWest => Self::SouthWest,
+        }
+    }
 }
 
 pub(super) struct TerminalWindow {
@@ -91,7 +116,7 @@ impl TerminalWindow {
             .with_title("Deskway Shell")
             .with_visible(false)
             .with_inner_size(LogicalSize::new(800.0, 500.0))
-            .with_min_inner_size(LogicalSize::new(360.0, 240.0));
+            .with_min_inner_size(LogicalSize::new(640.0, 480.0));
         #[cfg(target_os = "macos")]
         let builder = {
             use tao::platform::macos::WindowBuilderExtMacOS;
@@ -147,6 +172,13 @@ impl TerminalWindow {
     pub fn relabel(&self) {
         if self.ready {
             self.script(&format!("setLang({})", i18n::page_data()));
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn window_changed(&self) {
+        if self.ready {
+            self.script(&format!("setShellMaximized({})", self.window.is_maximized()));
         }
     }
 
@@ -212,6 +244,8 @@ impl TerminalWindow {
                         #[cfg(windows)]
                         let inset = 0.0;
                         self.script(&format!("initShell({}, {}, {}, {inset})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state)));
+                        #[cfg(windows)]
+                        self.window_changed();
                         self.update(status);
                     }
                     Request::Connect { id } if self.ready && status.is_some_and(|s| s.terminals.is_some()) => {
@@ -236,7 +270,15 @@ impl TerminalWindow {
                         }
                     }
                     Request::Drag => { let _ = self.window.drag_window(); }
-                    Request::ToggleMaximize => self.window.set_maximized(!self.window.is_maximized()),
+                    #[cfg(windows)]
+                    Request::Resize { direction } if !self.window.is_maximized() => {
+                        let _ = self.window.drag_resize_window(direction.into());
+                    }
+                    Request::ToggleMaximize => {
+                        self.window.set_maximized(!self.window.is_maximized());
+                        #[cfg(windows)]
+                        self.window_changed();
+                    }
                     Request::Minimize => self.window.set_minimized(true),
                     Request::Close => {
                         let _ = self.proxy.send_event(UiEvent::TerminalClose(self.generation));

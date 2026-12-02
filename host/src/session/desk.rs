@@ -357,6 +357,10 @@ impl Role for Desk {
         }
     }
 
+    fn shell_reply(&mut self, channel: ChannelId, reply: super::terminal::registry::ShellReply) {
+        if let Some(workspace) = &mut self.workspace { workspace.shell_reply(channel, reply); }
+    }
+
     fn file_manager_reply(&mut self, text: Vec<u8>) {
         if let Some(workspace) = &mut self.workspace {
             workspace.file_manager_reply(text);
@@ -397,6 +401,7 @@ impl Role for Desk {
     }
 
     fn control_open(&mut self, cx: &mut Cx) {
+        if let Some(workspace) = &mut self.workspace { workspace.control_open(cx); }
         for m in [&self.displays_msg, &self.layout_msg, &self.desktop_msg].into_iter().flatten() {
             send(cx.rtc, cx.control(), m);
         }
@@ -429,6 +434,9 @@ impl Role for Desk {
                         }
                         return ended;
                     }
+                    Ok(Control::Shells {} | Control::SetShell { .. }) if !d.binary => {
+                        return workspace.channel_data(cx, d);
+                    }
                     Ok(Control::OpenTerminalUrl { seq, id, url })
                         if !d.binary && !self.view_only && cx.active() && workspace.authenticated() =>
                     {
@@ -450,8 +458,12 @@ impl Role for Desk {
     }
 
     fn rtc_event(&mut self, cx: &mut Cx, e: Event) {
-        if let (&Event::ChannelClose(id), Some(workspace)) = (&e, &mut self.workspace) {
-            workspace.rtc_event(cx, Event::ChannelClose(id));
+        if let Some(workspace) = &mut self.workspace {
+            match e {
+                Event::ChannelClose(id) => workspace.rtc_event(cx, Event::ChannelClose(id)),
+                Event::ChannelBufferedAmountLow(id) if cx.control() == Some(id) => workspace.rtc_event(cx, Event::ChannelBufferedAmountLow(id)),
+                _ => {}
+            }
         }
         match e {
             Event::Connected => {

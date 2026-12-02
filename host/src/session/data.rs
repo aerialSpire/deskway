@@ -13,7 +13,7 @@ use str0m::Event;
 use wire::control::Control;
 use wire::types::{Reason, TerminalPresentation};
 
-use super::terminal::{self, registry::{Lease, Release}, Port, Terminal};
+use super::terminal::{self, registry::{Lease, Release, ShellReply}, Port, Terminal};
 use super::file_manager::FileManager;
 use super::{file_transfer::{Page, Transfers}, Cx, Role, SessionEvent};
 use crate::workspace::BrowserUser;
@@ -62,7 +62,8 @@ pub struct Data {
     content: Option<Transfers>,
     _browser: Option<BrowserUser>,
     status: Option<StatusStream>,
-    #[cfg(desktop_host)]
+    shells: bool,
+    shell_request: Option<(ChannelId, Option<ShellReply>)>,
     own: Sender<SessionEvent>,
     #[cfg(desktop_host)]
     last_url: Option<u32>,
@@ -81,12 +82,13 @@ impl Data {
             manager: Some(FileManager::new(browser.manage.clone(), browser.close_manager.clone(), lease.clone(), own.clone())),
             content: Some(Transfers::content(browser.transfers.clone(), browser.read_content.clone(), browser.work_content.clone(), lease.clone(), own.clone())),
             transfers: Some(Transfers::new(browser.transfers.clone(), page, lease, own.clone())),
-            #[cfg(desktop_host)]
             own,
             #[cfg(desktop_host)]
             last_url: None,
             _browser: Some(browser),
             status: None,
+            shells: false,
+            shell_request: None,
         }
     }
 
@@ -124,6 +126,28 @@ impl Data {
         } else {
             let _ = own.send(SessionEvent::TerminalUrlResult { seq, ok: false });
         }
+    }
+
+    fn request_shells(&mut self, channel: ChannelId, change: Option<(u32, String)>) {
+        if !self.shells || self.shell_request.is_some() { return; }
+        let seq = change.as_ref().map(|(seq, _)| *seq);
+        let (lease, own) = (self.lease.clone(), self.own.clone());
+        let pending = std::thread::Builder::new().name("shell-settings".into()).spawn(move || {
+            let reply = lease.shell_reply(change);
+            let _ = own.send(SessionEvent::ShellReply { channel, reply });
+        }).err().map(|_| ShellReply::failed(seq));
+        self.shell_request = Some((channel, pending));
+    }
+
+    fn flush_shell_reply(&mut self, cx: &mut Cx) -> Option<Instant> {
+        let (id, Some(reply)) = self.shell_request.as_ref()? else { return None; };
+        if !cx.active() || cx.control() != Some(*id) { return None; }
+        let mut channel = cx.rtc.channel(*id)?;
+        if channel.buffered_amount() > wire::DATA_CHUNK { return None; }
+        let sent = self.lease.publish_shell_reply(reply, |bytes| channel.write(false, bytes));
+        if matches!(sent, Ok(false)) { return None; }
+        self.shell_request = None;
+        sent.is_ok().then(Instant::now)
     }
 
     fn open_terminal(&mut self, id: ChannelId) -> bool {
@@ -209,14 +233,23 @@ impl Role for Data {
         false
     }
 
+    fn control_open(&mut self, cx: &mut Cx) {
+        if let Some(mut channel) = cx.control().and_then(|id| cx.rtc.channel(id)) {
+            channel.set_buffered_amount_low_threshold(wire::DATA_CHUNK);
+        }
+    }
+
     fn channel_data(&mut self, cx: &mut Cx, d: ChannelData) -> bool {
         if cx.control() == Some(d.id) && !d.binary {
             match serde_json::from_slice(&d.data) {
-                Ok(Control::Hello { .. }) => {
+                Ok(Control::Hello { caps, .. }) => {
                     // The browser opens the shell after our hello, with its caps already known.
                     if let Some(greeting) = self.greeting.take() {
                         let takeover = greeting.iter().any(|message| {
                             matches!(message, Control::Hello { caps, .. } if wire::caps::takeover(caps))
+                        });
+                        self.shells = caps.iter().any(|cap| cap == wire::caps::SHELLS) && greeting.iter().any(|message| {
+                            matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::SHELLS))
                         });
                         self.terminal.negotiate(takeover, true);
                         self.status = Some(StatusStream::default());
@@ -229,6 +262,8 @@ impl Role for Data {
                         }
                     }
                 }
+                Ok(Control::Shells {}) if cx.active() => self.request_shells(d.id, None),
+                Ok(Control::SetShell { seq, id }) if cx.active() => self.request_shells(d.id, Some((seq, id))),
                 Ok(Control::End { reason, .. }) => return cx.signal(Signal::PeerEnded(reason)),
                 _ => {}
             }
@@ -256,13 +291,25 @@ impl Role for Data {
     }
 
     fn rtc_event(&mut self, cx: &mut Cx, e: Event) {
+        if matches!(e, Event::ChannelBufferedAmountLow(id) if cx.control() == Some(id)) {
+            self.flush_shell_reply(cx);
+        }
         if let Event::ChannelClose(id) = e {
+            if self.shell_request.as_ref().is_some_and(|(current, _)| *current == id) {
+                self.shell_request = None;
+            }
             if self.close_terminal(id, cx.lost_at().unwrap_or_else(Instant::now)) { return; }
             if self.manager.as_ref().is_some_and(|m| m.channel == Some(id)) { self.manager = None; }
             if let Some(content) = self.content.as_mut().filter(|t| t.channel() == Some(id)) { content.ended(Reason::Left); }
             if let Some(transfer) = self.transfers.as_mut().filter(|t| t.channel() == Some(id)) {
                 transfer.detach();
             }
+        }
+    }
+
+    fn shell_reply(&mut self, channel: ChannelId, reply: ShellReply) {
+        if let Some((id, pending)) = &mut self.shell_request {
+            if *id == channel && pending.is_none() { *pending = Some(reply); }
         }
     }
 
@@ -283,15 +330,15 @@ impl Role for Data {
     }
 
     fn before_wait(&mut self, cx: &mut Cx, _: usize) -> Option<Instant> {
-        if !cx.active() || !self.authenticated() {
-            return None;
-        }
-        let status = self.status.as_mut().and_then(|status| status.poll(cx, &self.lease));
+        if !cx.active() { return None; }
+        let shells = self.flush_shell_reply(cx);
+        if !self.authenticated() { return shells; }
+        let status = self.status.as_mut().and_then(|status| status.poll(cx, &self.lease, self.shells));
         let terminal = self.poll_terminal(cx);
         let transfer = self.transfers.as_mut().and_then(|t| t.poll(cx));
         let manager = self.manager.as_mut().and_then(|m| m.poll(cx));
         let content = self.content.as_mut().and_then(|t| t.poll(cx));
-        terminal.into_iter().chain(transfer).chain(manager).chain(content).chain(status).min()
+        terminal.into_iter().chain(transfer).chain(manager).chain(content).chain(status).chain(shells).min()
     }
 }
 
@@ -304,12 +351,15 @@ struct StatusStream {
 }
 
 impl StatusStream {
-    fn poll(&mut self, cx: &mut Cx, lease: &Lease) -> Option<Instant> {
+    fn poll(&mut self, cx: &mut Cx, lease: &Lease, shells: bool) -> Option<Instant> {
         let id = cx.control()?;
         let mut channel = cx.rtc.channel(id)?;
         let now = Instant::now();
         if self.pending.is_empty() && self.next.is_none_or(|next| now >= next) {
-            let rows = lease.presentation()?;
+            let mut rows = lease.presentation()?;
+            if !shells {
+                for row in &mut rows { row.shell = None; }
+            }
             if self.last.as_ref() != Some(&rows) {
                 self.revision += 1;
                 self.pending = status_batches(self.revision, &rows)?;
@@ -390,7 +440,8 @@ mod tests {
             content: None,
             _browser: None,
             status: None,
-            #[cfg(desktop_host)]
+            shells: false,
+            shell_request: None,
             own: std::sync::mpsc::channel().0,
             #[cfg(desktop_host)]
             last_url: None,
@@ -421,5 +472,73 @@ mod tests {
             }
         }
         assert_eq!(registry.status().len(), 1);
+    }
+
+    #[test]
+    fn shell_frames_require_both_control_hellos() {
+        use serde_json::{Value, json};
+        use wire::types::ShellChoice;
+
+        let hello = |shells| Control::Hello {
+            version: wire::PROTOCOL_VERSION,
+            caps: if shells { vec![wire::caps::SHELLS.into()] } else { Vec::new() },
+        };
+        for (host, browser, expected) in [(true, true, true), (true, false, false), (false, true, false)] {
+            let (updates, _) = Waker::default().channel();
+            let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty_with_shell(ShellChoice {
+                id: "cmd".into(), name: "Command Prompt".into(),
+            })), updates);
+            let mut data = admitted(&registry, "s1");
+            data.greeting = Some(vec![hello(host)]);
+            let (mut control, mut terminal) = (None, None);
+            let (mut initial_status, mut opened, mut row_seen) = (false, false, false);
+            let mut replies = Vec::new();
+            let set = Control::SetShell { seq: 7, id: "cmd".into() };
+            let end = super::super::tests::exchange(|own| { data.own = own; data },
+                &["control", wire::terminal::CHANNEL], Duration::from_secs(8), |rtc, event| {
+                match event {
+                    Event::ChannelOpen(id, label) if label == "control" => {
+                        control = Some(id);
+                        super::super::send_message(rtc, control, &hello(browser));
+                    }
+                    Event::ChannelOpen(id, label) if label == wire::terminal::CHANNEL => terminal = Some(id),
+                    Event::ChannelData(frame) if Some(frame.id) == control => {
+                        let message: Value = serde_json::from_slice(&frame.data).unwrap();
+                        match message["t"].as_str().unwrap() {
+                            "terminal-list" => {
+                                let rows = message["terminals"].as_array().unwrap();
+                                initial_status = true;
+                                if let Some(row) = rows.first() {
+                                    assert_eq!(row.get("shell"), expected.then(|| json!("Command Prompt")).as_ref());
+                                    row_seen = true;
+                                }
+                            }
+                            "shell-settings" | "set-shell-result" => {
+                                assert!(expected, "unexpected reply with host={host} browser={browser}: {message}");
+                                if message["t"] == "shell-settings" {
+                                    super::super::send_message(rtc, control, &set);
+                                }
+                                replies.push(message);
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => {}
+                }
+                if let Some(id) = terminal.filter(|_| initial_status && !opened) {
+                    opened = true;
+                    super::super::send_message(rtc, control, &Control::Shells {});
+                    if !expected { super::super::send_message(rtc, control, &set); }
+                    assert!(rtc.channel(id).unwrap().write(false, br#"{"t":"open","rows":24,"cols":80}"#).unwrap());
+                }
+                row_seen && (!expected || replies.len() >= 2)
+            });
+            assert!(end.is_none() && row_seen, "no terminal row with host={host} browser={browser}: {end:?}");
+            if expected {
+                assert_eq!(replies, [json!({"t":"shell-settings", "shells":[]}), json!({"t":"set-shell-result", "seq":7, "ok":false})]);
+            } else {
+                assert!(replies.is_empty());
+            }
+        }
     }
 }

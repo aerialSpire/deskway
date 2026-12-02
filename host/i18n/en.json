@@ -64,6 +64,8 @@
   "terminal.settings": "Settings",
   "terminal.font": "Font",
   "terminal.text_size": "Text size",
+  "terminal.new_shell": "New terminals use",
+  "terminal.shell_set_failed": "Could not change the shell for new terminals.",
   "terminal.scrollback": "Scrollback lines",
   "terminal.shortcuts": "Shortcuts",
   "terminal.restore": "Restore defaults",

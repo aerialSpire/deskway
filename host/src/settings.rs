@@ -170,6 +170,16 @@ impl Settings {
     }
 
     /// The settings as saved now.
+    pub fn interactive_shell(&self) -> Result<Option<String>> {
+        Ok(self.load()?.interactive_shell)
+    }
+
+    pub fn set_interactive_shell(&self, id: String) -> Result<()> {
+        Config::update_in(&self.dir, |current| current.interactive_shell = Some(id))
+            .with_context(|| t("err.save_settings"))?;
+        Ok(())
+    }
+
     pub fn load(&self) -> Result<Config> {
         Config::load_from(&self.dir).context("cannot read settings")
     }

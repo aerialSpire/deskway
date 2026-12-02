@@ -4,7 +4,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Write};
-use std::os::windows::ffi::OsStrExt;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::io::{AsRawHandle, BorrowedHandle, FromRawHandle};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -22,7 +22,10 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::platform::Pty;
-use crate::platform::pty::{PtyEvents, PtyInput};
+use crate::platform::pty::{PtyEvent, PtyEvents, PtyInput};
+use crate::platform::shells::{BrowserPtys, Catalog, Directories, DirectoryUse, ShellEntry, home};
+use crate::session::terminal::osc::{Scanner, reported_directory};
+use wire::types::ShellChoice;
 use crate::workspace::procs::{Program, Started};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -56,25 +59,35 @@ fn rights(elevated_asked: bool) -> std::io::Result<()> {
     Ok(())
 }
 
-/// PowerShell for both AI programs and browser terminals.
+/// PowerShell for AI programs. Interactive terminals detect their catalog in the user workspace.
 fn powershell() -> &'static Path {
     static POWERSHELL: OnceLock<PathBuf> = OnceLock::new();
     POWERSHELL.get_or_init(|| {
-        let path = std::env::var_os("PATH");
-        // Resolve relative PATH entries before passing the executable to either launch API.
-        let candidates = path.iter().flat_map(std::env::split_paths)
-            .filter_map(|dir| std::path::absolute(dir.join("pwsh.exe")).ok());
         let program_files = super::known_folder(super::KnownFolder::ProgramFiles);
         let system = super::known_folder(super::KnownFolder::System);
-        select_powershell(candidates, &program_files, &system, Path::is_file)
+        select_powershell(pwsh_candidates(), &program_files, &system, Path::is_file)
     })
 }
 
-fn select_powershell(path_candidates: impl IntoIterator<Item = PathBuf>, program_files: &Path, system: &Path, mut is_file: impl FnMut(&Path) -> bool) -> PathBuf {
+fn pwsh_candidates() -> impl Iterator<Item = PathBuf> {
+    // Resolve relative PATH entries before passing an executable to either launch API.
+    let path = std::env::var_os("PATH");
+    path.iter().flat_map(std::env::split_paths).filter_map(|dir| std::path::absolute(dir.join("pwsh.exe")).ok())
+        .collect::<Vec<_>>().into_iter()
+}
+
+fn windows_powershell(system: &Path) -> PathBuf {
+    system.join(r"WindowsPowerShell\v1.0\powershell.exe")
+}
+
+fn find_pwsh(path_candidates: impl IntoIterator<Item = PathBuf>, program_files: &Path, mut is_file: impl FnMut(&Path) -> bool) -> Option<PathBuf> {
     path_candidates.into_iter()
         .chain(std::iter::once(program_files.join(r"PowerShell\7\pwsh.exe")))
         .find(|candidate| is_file(candidate))
-        .unwrap_or_else(|| system.join(r"WindowsPowerShell\v1.0\powershell.exe"))
+}
+
+fn select_powershell(path_candidates: impl IntoIterator<Item = PathBuf>, program_files: &Path, system: &Path, is_file: impl FnMut(&Path) -> bool) -> PathBuf {
+    find_pwsh(path_candidates, program_files, is_file).unwrap_or_else(|| windows_powershell(system))
 }
 
 #[cfg(test)]
@@ -99,8 +112,12 @@ fn powershell_prefers_path_then_program_files_then_windows_powershell() {
 }
 
 fn powershell_line(args: &str) -> OsString {
+    launch_line(powershell(), args)
+}
+
+fn launch_line(executable: &Path, args: &str) -> OsString {
     let mut line = OsString::from("\"");
-    line.push(powershell());
+    line.push(executable);
     line.push("\" ");
     line.push(args);
     line
@@ -134,10 +151,9 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
     }
     if let Some(c) = command {
         // As UTF-16 in base64: the command line takes it whatever quotes it has.
-        let utf16: Vec<u8> = c.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        line.push(format!(" -EncodedCommand {}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, utf16)));
+        line.push(format!(" -EncodedCommand {}", encode_powershell(c)));
     }
-    let (mut program, mut input, output) = start_console(&line, cwd.map(OsStr::new), cols, rows, None)?;
+    let (mut program, mut input, output) = start_console(&line, cwd.map(OsStr::new), cols, rows, None, None)?;
     program.input = Some(match PtyInput::start(move |bytes| input.write_all(bytes), Arc::new(|| {})) {
         Ok(writer) => writer,
         Err(error) => {
@@ -148,8 +164,8 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
     Ok(Started { program: Box::new(program), output: vec![Box::new(output)] })
 }
 
-fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browser: Option<(&Job, &dyn Fn() -> bool)>) -> io::Result<(Terminal, File, File)> {
-    use windows::Win32::System::Threading::{ResumeThread, CREATE_SUSPENDED};
+fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browser: Option<(&Job, &dyn Fn() -> bool)>, environment: Option<&[u16]>) -> io::Result<(Terminal, File, File)> {
+    use windows::Win32::System::Threading::{ResumeThread, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT};
     let (cols, rows) = (i16::try_from(cols).map_err(io::Error::other)?, i16::try_from(rows).map_err(io::Error::other)?);
     unsafe {
         let (mut in_read, mut in_write, mut out_read, mut out_write) = (HANDLE::default(), HANDLE::default(), HANDLE::default(), HANDLE::default());
@@ -181,7 +197,10 @@ fn start_console(line: &OsStr, cwd: Option<&OsStr>, cols: u16, rows: u16, browse
             let create = |flags: u32| {
                 let mut cmd: Vec<u16> = line.encode_wide().chain([0]).collect();
                 let mut pi = PROCESS_INFORMATION::default();
-                CreateProcessW(None, Some(PWSTR(cmd.as_mut_ptr())), None, None, false, EXTENDED_STARTUPINFO_PRESENT | PROCESS_CREATION_FLAGS(flags), None, dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())), &si.StartupInfo, &mut pi).map(|()| pi)
+                let flags = EXTENDED_STARTUPINFO_PRESENT | PROCESS_CREATION_FLAGS(flags)
+                    | environment.map_or(PROCESS_CREATION_FLAGS(0), |_| CREATE_UNICODE_ENVIRONMENT);
+                CreateProcessW(None, Some(PWSTR(cmd.as_mut_ptr())), None, None, false, flags,
+                    environment.map(|block| block.as_ptr().cast()), dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())), &si.StartupInfo, &mut pi).map(|()| pi)
             };
             if let Some((job, allowed)) = browser {
                 let pi = create(CREATE_SUSPENDED.0)?;
@@ -321,26 +340,142 @@ impl Drop for Job {
     }
 }
 
-pub(super) fn open_pty(command: Option<&str>, rows: u16, cols: u16, allowed: impl Fn() -> bool + Send + Sync + 'static) -> io::Result<Box<dyn Pty>> {
-    if !allowed() {
-        return Err(io::ErrorKind::PermissionDenied.into());
-    }
-    let home = std::env::home_dir().ok_or(io::ErrorKind::NotFound)?;
-    let line = command.map_or_else(|| powershell_line("-NoLogo -NoProfile"), OsString::from);
-    browser_pty(&line, &home, rows, cols, allowed)
+fn git_installations() -> impl Iterator<Item = PathBuf> {
+    use windows::core::w;
+    use windows::Win32::System::Registry::*;
+    let native = if cfg!(target_pointer_width = "64") { RRF_SUBKEY_WOW6464KEY } else { RRF_SUBKEY_WOW6432KEY };
+    let other = if native == RRF_SUBKEY_WOW6464KEY { RRF_SUBKEY_WOW6432KEY } else { RRF_SUBKEY_WOW6464KEY };
+    [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER].into_iter().flat_map(move |hive| {
+        [native, other].into_iter().filter_map(move |view| {
+            let read = |data, size| unsafe {
+                RegGetValueW(hive, w!("SOFTWARE\\GitForWindows"), w!("InstallPath"), view | RRF_RT_REG_SZ, None, data, Some(size))
+            };
+            let mut size = 0;
+            read(None, &mut size).ok().ok()?;
+            let mut data = vec![0u16; (size as usize).div_ceil(2)];
+            read(Some(data.as_mut_ptr().cast()), &mut size).ok().ok()?;
+            let end = data.iter().position(|&unit| unit == 0)?;
+            let dir = PathBuf::from(OsString::from_wide(&data[..end]));
+            dir.is_absolute().then_some(dir)
+        })
+    })
 }
 
-fn browser_pty(line: &OsStr, home: &Path, rows: u16, cols: u16, allowed: impl Fn() -> bool + Send + Sync + 'static) -> io::Result<Box<dyn Pty>> {
+fn windows_catalog(
+    path: impl IntoIterator<Item = PathBuf>, program_files: &Path, system: &Path,
+    git: impl IntoIterator<Item = PathBuf>, is_file: impl Fn(&Path) -> bool,
+) -> io::Result<Catalog> {
+    let pwsh = find_pwsh(path, program_files, &is_file);
+    let powershell = windows_powershell(system);
+    let cmd = system.join("cmd.exe");
+    let bash = git.into_iter().map(|dir| dir.join(r"bin\bash.exe")).find(|path| is_file(path));
+    Catalog::new([
+        pwsh.map(|path| ShellEntry::new("pwsh", "PowerShell 7", path)),
+        is_file(&powershell).then(|| ShellEntry::new("powershell", "Windows PowerShell", powershell)),
+        is_file(&cmd).then(|| ShellEntry::new("cmd", "Command Prompt", cmd)),
+        bash.map(|path| ShellEntry::new("git-bash", "Git Bash", path)),
+    ].into_iter().flatten())
+}
+
+const POWERSHELL_PROMPT: &str = r#"
+$global:__DeskwayOriginalPrompt = (Get-Item Function:\prompt).ScriptBlock
+function global:prompt {
+    $rendered = & $global:__DeskwayOriginalPrompt
+    try {
+        $here = Microsoft.PowerShell.Management\Get-Location
+        if ($here.Provider.Name -eq 'FileSystem') {
+            [Console]::Write(([char]27 + ']9;9;' + $here.ProviderPath + [char]27 + '\'))
+        }
+    } catch {}
+    $rendered
+}
+"#;
+const BASH_PROMPT: &str = r#"printf '\033]9;9;%s\033\\' "$(builtin pwd -W)""#;
+
+fn encode_powershell(source: &str) -> String {
+    let utf16: Vec<u8> = source.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    base64::Engine::encode(&base64::engine::general_purpose::STANDARD, utf16)
+}
+
+fn interactive_launch(shell: &ShellEntry, init: Option<&str>, bash_prompt: Option<OsString>) -> (OsString, Vec<(&'static str, OsString)>) {
+    let (args, env) = match shell.choice.id.as_str() {
+        "cmd" => ("/k".to_owned(), vec![("PROMPT", r"$E]9;9;$P$E\$P$G".into())]),
+        "git-bash" => {
+            let mut prompt = bash_prompt.filter(|value| !value.is_empty()).unwrap_or_default();
+            if !prompt.is_empty() { prompt.push("\n"); }
+            prompt.push(BASH_PROMPT);
+            ("--login -i".to_owned(), vec![("TERM", "xterm-256color".into()), ("PROMPT_COMMAND", prompt)])
+        }
+        _ => {
+            let source = format!("{}\n{POWERSHELL_PROMPT}", init.unwrap_or_default());
+            let encoded = encode_powershell(&source);
+            (format!("-NoLogo -NoExit -EncodedCommand {encoded}"), Vec::new())
+        }
+    };
+    (launch_line(&shell.executable, &args), env)
+}
+
+fn environment_block(overrides: Vec<(&str, OsString)>) -> Option<Vec<u16>> {
+    if overrides.is_empty() { return None; }
+    let key = |name: &OsStr| name.to_string_lossy().to_uppercase();
+    let mut env = std::collections::BTreeMap::new();
+    for (name, value) in std::env::vars_os() {
+        env.insert(key(&name), (name, value));
+    }
+    for (name, value) in overrides {
+        env.insert(name.to_owned(), (name.into(), value));
+    }
+    let mut block = Vec::new();
+    for (name, value) in env.into_values() {
+        block.extend(name.encode_wide().chain([b'=' as u16]).chain(value.encode_wide()).chain([0]));
+    }
+    block.push(0);
+    Some(block)
+}
+
+pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, allowed: Arc<dyn Fn() -> bool + Send + Sync>) -> BrowserPtys {
+    let directories = Directories::new(profile);
+    let catalog = || windows_catalog(pwsh_candidates(), &super::known_folder(super::KnownFolder::ProgramFiles),
+        &super::known_folder(super::KnownFolder::System), git_installations(), Path::is_file);
+    let preview = directories.clone();
+    BrowserPtys {
+        shells: Arc::new(move |preferred| catalog()?.snapshot(preferred.as_deref(), &preview)),
+        open: Arc::new(move |preferred, rows, cols| {
+            if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
+            let catalog = catalog()?;
+            let entry = catalog.effective(preferred.as_deref());
+            let (line, env) = interactive_launch(entry, init.as_deref(), std::env::var_os("PROMPT_COMMAND"));
+            let env = environment_block(env);
+            let home = home()?;
+            let directory = directories.start_directory(&home);
+            let open = |directory| browser_pty(&line, directory, rows, cols, allowed.clone(), env.as_deref());
+            let mut pty = match open(&directory) {
+                Err(_) if directory != home && allowed() => open(&home)?,
+                result => result?,
+            };
+            pty.directory = Some(Arc::new(directories.opened(pty.launch_directory.clone())));
+            pty.shell = Some(entry.choice.clone());
+            Ok(Box::new(pty))
+        }),
+    }
+}
+
+fn browser_pty(
+    line: &OsStr, directory: &Path, rows: u16, cols: u16,
+    allowed: Arc<dyn Fn() -> bool + Send + Sync>, environment: Option<&[u16]>,
+) -> io::Result<BrowserPty> {
     let job = Job::new()?;
-    let (terminal, writer, output) = start_console(line, Some(home.as_os_str()), cols, rows, Some((&job, &allowed)))?;
-    Ok(Box::new(BrowserPty {
+    let (terminal, writer, output) = start_console(line, Some(directory.as_os_str()), cols, rows, Some((&job, &*allowed)), environment)?;
+    Ok(BrowserPty {
         terminal, writer: Some(writer), output: Some(output), input: None, job: Arc::new(job),
-        console: Arc::default(), allowed: Arc::new(allowed), launch_directory: home.to_path_buf(),
-    }))
+        console: Arc::default(), allowed, launch_directory: directory.to_path_buf(), directory: None, shell: None,
+    })
 }
 
 struct BrowserPty {
-    launch_directory: std::path::PathBuf,
+    launch_directory: PathBuf,
+    directory: Option<Arc<DirectoryUse>>,
+    shell: Option<ShellChoice>,
     terminal: Terminal,
     writer: Option<File>,
     output: Option<File>,
@@ -359,6 +494,9 @@ impl Write for BrowserPty {
             // The reader still owns any final output and will report the exit in order.
             return Err(io::ErrorKind::WouldBlock.into());
         }
+        if result.as_ref().is_ok_and(|&bytes| bytes > 0) {
+            if let Some(directory) = &self.directory { directory.used(); }
+        }
         result
     }
 
@@ -366,8 +504,9 @@ impl Write for BrowserPty {
 }
 
 impl Pty for BrowserPty {
+    fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&Path> { Some(&self.launch_directory) }
-    fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
+    fn listen(&mut self, mut events: PtyEvents) -> io::Result<()> {
         let output = self.output.take().ok_or(io::ErrorKind::AlreadyExists)?;
         let mut writer = self.writer.take().expect("new terminal has input");
         let process = unsafe { BorrowedHandle::borrow_raw(self.terminal.process.0) }.try_clone_to_owned()?;
@@ -400,6 +539,19 @@ impl Pty for BrowserPty {
         if let Err(error) = waiter {
             self.terminal.console = self.console.lock().unwrap().take();
             return Err(error);
+        }
+        if let Some(directory) = self.directory.clone() {
+            let mut scanner = Scanner::<true>::default();
+            let computer = super::computer_name();
+            let mut output = events.output;
+            events.output = Box::new(move |event| {
+                if let PtyEvent::Bytes(bytes) = &event {
+                    scanner.append(bytes, |osc| {
+                        if let Some(path) = reported_directory(osc, computer.as_deref()) { directory.reported(path.into()); }
+                    });
+                }
+                output(event)
+            });
         }
         std::thread::Builder::new().name("conpty-output".into()).spawn(move || {
             events.read(output, || exited.recv().map_err(io::Error::other)?);
@@ -444,7 +596,7 @@ impl Drop for BrowserPty {
 fn a_suspended_shell_is_rejected_if_the_console_locks_during_start() {
     let home = std::env::temp_dir();
     let line = powershell_line("-NoLogo -NoProfile");
-    let error = browser_pty(&line, &home, 24, 80, || false).err().unwrap();
+    let error = browser_pty(&line, &home, 24, 80, Arc::new(|| false), None).err().unwrap();
     assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
 }
 
@@ -473,7 +625,7 @@ fn plain_shell() -> OsString {
 fn browser_conpty_exchanges_utf8_and_resizes() {
     let dir = std::env::temp_dir();
     let line = plain_shell();
-    let mut pty = browser_pty(&line, &dir, 24, 80, || true).unwrap();
+    let mut pty = browser_pty(&line, &dir, 24, 80, Arc::new(|| true), None).unwrap();
     let (listener, events) = crate::platform::pty::test_events();
     pty.listen(listener).unwrap();
     let mut output = Vec::new();
@@ -502,7 +654,7 @@ fn browser_conpty_exchanges_utf8_and_resizes() {
 #[test]
 fn browser_conpty_ctrl_c_interrupts_powershell() {
     let dir = std::env::temp_dir();
-    let mut pty = browser_pty(&plain_shell(), &dir, 24, 120, || true).unwrap();
+    let mut pty = browser_pty(&plain_shell(), &dir, 24, 120, Arc::new(|| true), None).unwrap();
     let (listener, events) = crate::platform::pty::test_events();
     pty.listen(listener).unwrap();
     let mut output = Vec::new();
@@ -515,3 +667,133 @@ fn browser_conpty_ctrl_c_interrupts_powershell() {
     pty.write_all(b"Write-Output ('interrupt-' + 'returned')\r").unwrap();
     wait_for_conpty_output(&events, &mut output, "interrupt-returned");
 }
+
+#[cfg(test)]
+#[test]
+fn interactive_catalog_and_start_lines() {
+    let system = Path::new(r"D:\System");
+    let program_files = Path::new(r"D:\Program Files");
+    let path = r"D:\Tools\pwsh.exe";
+    let installed = r"D:\Program Files\PowerShell\7\pwsh.exe";
+    let powershell = r"D:\System\WindowsPowerShell\v1.0\powershell.exe";
+    let cmd = r"D:\System\cmd.exe";
+    let bash = r"D:\Git\bin\bash.exe";
+    let other_bash = r"E:\Git\bin\bash.exe";
+    for (files, preferred, expected) in [
+        (&[path, installed, powershell, cmd, bash, other_bash][..], None, ("pwsh", path)),
+        (&[installed, powershell], Some("missing"), ("pwsh", installed)),
+        (&[powershell, cmd], None, ("powershell", powershell)),
+        (&[path, cmd], Some("cmd"), ("cmd", cmd)),
+        (&[powershell, bash, other_bash], Some("git-bash"), ("git-bash", bash)),
+        (&[powershell, other_bash], Some("git-bash"), ("git-bash", other_bash)),
+    ] {
+        let catalog = windows_catalog([path.into()], program_files, system, [r"D:\Git".into(), r"E:\Git".into()], |candidate| {
+            files.iter().any(|file| candidate == Path::new(file))
+        }).unwrap();
+        let entry = catalog.effective(preferred);
+        assert_eq!((entry.choice.id.as_str(), entry.executable.as_path()), (expected.0, Path::new(expected.1)));
+        let (line, env) = interactive_launch(entry, Some("Write-Output '\u{6587}\u{5b57}'"), Some("printf existing".into()));
+        let line = line.to_str().unwrap().strip_prefix(&format!("\"{}\" ", expected.1)).unwrap();
+        match expected.0 {
+            "cmd" => {
+                assert_eq!(line, "/k");
+                assert_eq!(env, [("PROMPT", r"$E]9;9;$P$E\$P$G".into())]);
+            }
+            "git-bash" => {
+                assert_eq!(line, "--login -i");
+                assert_eq!(env, [("TERM", "xterm-256color".into()), ("PROMPT_COMMAND", format!("printf existing\n{BASH_PROMPT}").into())]);
+            }
+            _ => {
+                let payload = line.strip_prefix("-NoLogo -NoExit -EncodedCommand ").unwrap();
+                let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, payload).unwrap();
+                let units = bytes.chunks_exact(2).map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]])).collect::<Vec<_>>();
+                assert_eq!(String::from_utf16(&units).unwrap(), format!("Write-Output '\u{6587}\u{5b57}'\n{POWERSHELL_PROMPT}"));
+                assert!(env.is_empty());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+fn check_directory_hook(id: &str) {
+    use crate::platform::pty::{PtyEvent, test_events};
+    use std::time::Duration;
+    let catalog = windows_catalog(pwsh_candidates(), &super::known_folder(super::KnownFolder::ProgramFiles),
+        &super::known_folder(super::KnownFolder::System), git_installations(), Path::is_file).unwrap();
+    let shell = catalog.effective(Some(id));
+    assert_eq!(shell.choice.id, id, "the CI runner needs {id}");
+    let home = std::env::temp_dir().join(format!("deskway-conpty-{}", wire::crypto::hex(&wire::crypto::random::<8>())));
+    // Git Bash enters the directory named by its TERM, so its report also proves the value.
+    let child = if id == "git-bash" { "xterm-256color" } else { "child" };
+    std::fs::create_dir_all(home.join(child)).unwrap();
+    // The shells report the long path; the temporary directory can be given in its short form.
+    let home = home.canonicalize().unwrap();
+    let home = home.to_str().and_then(|path| path.strip_prefix(r"\\?\")).map_or(home.clone(), PathBuf::from);
+    let (line, mut env) = interactive_launch(shell, None, None);
+    if matches!(id, "powershell" | "pwsh") {
+        let edition = if id == "powershell" { "WindowsPowerShell" } else { "PowerShell" };
+        let profiles = home.join("Documents").join(edition);
+        std::fs::create_dir_all(&profiles).unwrap();
+        std::fs::write(profiles.join("Microsoft.PowerShell_profile.ps1"),
+            "Remove-Module PSReadLine -ErrorAction SilentlyContinue\nfunction global:prompt { 'Fixture> ' }\n").unwrap();
+        env.extend([("USERPROFILE", home.as_os_str().to_owned()), ("PSExecutionPolicyPreference", "RemoteSigned".into())]);
+    }
+    if id == "git-bash" {
+        env.extend([("HOME", home.as_os_str().to_owned()), ("HISTFILE", "/dev/null".into())]);
+    }
+    let env = environment_block(env);
+    let mut pty = browser_pty(&line, &home, 24, 100, Arc::new(|| true), env.as_deref()).unwrap();
+    let (listener, events) = test_events();
+    pty.listen(listener).unwrap();
+    let mut output = Vec::new();
+    let (prompt, cd) = match id {
+        "cmd" => (">", "cd child\r"),
+        "git-bash" => ("$ ", "cd \"$TERM\"\r"),
+        _ => ("Fixture> ", "Set-Location child\r"),
+    };
+    wait_for_conpty_output(&events, &mut output, prompt);
+    pty.write_all(cd.as_bytes()).unwrap();
+    let child = home.join(child).to_string_lossy().into_owned();
+    let child = if id == "git-bash" { child.replace('\\', "/") } else { child };
+    wait_for_conpty_output(&events, &mut output, &format!("\x1b]9;9;{child}\x1b\\"));
+    pty.write_all(b"exit\r").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(PtyEvent::Bytes(_)) => {}
+            Ok(PtyEvent::Exit(code)) => { assert_eq!(code, 0); break; }
+            other => panic!("expected exit: {other:?}"),
+        }
+    }
+    if id == "git-bash" {
+        let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        unsafe {
+            QueryInformationJobObject(Some(pty.job.0), JobObjectBasicAccountingInformation,
+                (&mut accounting as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32, None).unwrap();
+        }
+        assert_eq!(accounting.ActiveProcesses, 0);
+    }
+    drop(pty);
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires headless Windows ConPTY and Command Prompt"]
+fn conpty_shell_cmd() { check_directory_hook("cmd"); }
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires headless Windows ConPTY and Windows PowerShell"]
+fn conpty_shell_windows_powershell() { check_directory_hook("powershell"); }
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires headless Windows ConPTY and PowerShell 7"]
+fn conpty_shell_powershell_7() { check_directory_hook("pwsh"); }
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires headless Windows ConPTY and Git Bash"]
+fn conpty_shell_git_bash_exits_the_job() { check_directory_hook("git-bash"); }

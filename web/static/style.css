@@ -591,7 +591,7 @@ img, svg { -webkit-user-drag: none; }
 /* Floating panels: under the toolbar, over the screen, never moving it. --toolbar-h is the
    toolbar's height, set when a panel opens (toolbar.js placePanels). */
 .panels {
-  position: absolute; z-index: 9; top: calc(max(var(--s2), env(safe-area-inset-top)) + var(--toolbar-h) + var(--s1)); left: 50%; transform: translateX(-50%);
+  position: absolute; z-index: 9; top: calc(max(var(--s2), env(safe-area-inset-top)) + var(--toolbar-h) + var(--s1)); inset-inline: 0; margin-inline: auto;
   width: min(440px, calc(100vw - var(--s4))); max-height: calc(100% - var(--toolbar-h) - var(--s6) - env(safe-area-inset-top)); overflow-y: auto;
 }
 .panels:empty { display: none; }
@@ -769,6 +769,7 @@ img, svg { -webkit-user-drag: none; }
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
 .terminal-picker .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
 .terminal-picker .view-row .text { min-width: 0; }
+.terminal-picker .floating-menu { position: fixed; }
 .terminal-stepper { display: inline-flex; align-items: center; gap: var(--s2); }
 
 .terminal-emulator { flex: 1; min-height: 0; touch-action: none; }

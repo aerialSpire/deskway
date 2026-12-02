@@ -31,6 +31,8 @@ pub struct Config {
     /// system's UI language.
     #[serde(default)]
     pub lang: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interactive_shell: Option<String>,
     /// Keeps the computer from sleeping while Deskway runs (`power`). The display may still
     /// turn off; a closed laptop lid follows the system's setting.
     #[serde(default)]
@@ -366,6 +368,7 @@ impl Config {
             cfg.sound = previous.sound;
             cfg.clip_share = previous.clip_share;
             cfg.lang = previous.lang;
+            cfg.interactive_shell = previous.interactive_shell;
             cfg.prevent_sleep = previous.prevent_sleep;
         } else {
             Config::forget_locked(dir)?;

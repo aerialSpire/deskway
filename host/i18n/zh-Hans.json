@@ -65,6 +65,8 @@
   "terminal.settings": "设置",
   "terminal.font": "字体",
   "terminal.text_size": "文字大小",
+  "terminal.new_shell": "新终端使用",
+  "terminal.shell_set_failed": "无法更改新终端使用的 shell。",
   "terminal.scrollback": "历史行数",
   "terminal.shortcuts": "快捷键",
   "terminal.restore": "恢复默认",

@@ -1611,11 +1611,7 @@ impl Host {
         }).unzip();
         let workspace_state = browser.as_ref().map_or(WorkspaceState::READY, |b| (b.state)());
         let terminal = browser.as_ref().map(|b| {
-            let bind = b.bind.clone();
-            Terminals::guarded(Arc::new(move |user, rows, cols| {
-                let browser = bind(user).ok_or(ErrorKind::PermissionDenied)?;
-                (browser.open)(rows, cols)
-            }), b.state.clone(), workspace_state, view_only, updates_tx.clone())
+            Terminals::guarded(b.ptys.clone(), Some(settings.clone()), b.state.clone(), workspace_state, view_only, updates_tx.clone())
         });
         #[cfg(desktop_host)]
         local_terminals.publish(terminal.as_ref().map(Terminals::local_handle));
@@ -2001,10 +1997,10 @@ mod tests {
             let workspace = features.work.then(|| Arc::new(crate::workspace::Local::default()) as Arc<dyn crate::workspace::Workspace>);
             let p = Params { cfg, view_only: features.view_only, desktop, browser: features.browser.then(|| crate::workspace::Browser {
                 state: Arc::new(|| WorkspaceState::READY),
+                ptys: Arc::new(|_| Some(crate::platform::shells::BrowserPtys::testing(|_, _| panic!("admission alone must not start a shell")))),
                 bind: Arc::new(|_| Some(crate::workspace::BrowserUser {
                     #[cfg(desktop_host)]
                     open_url: Arc::new(|_, _| false),
-                    open: Arc::new(|_, _| panic!("admission alone must not start a shell")),
                     manage: Arc::new(|_, _| unreachable!()),
                     close_manager: Arc::new(|| {}),
                     work_content: Arc::new(|_, _| Err(wire::file_manager::Error::Unsupported)),

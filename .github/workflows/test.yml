@@ -72,6 +72,10 @@ jobs:
         run: |
           rustup default stable
           cargo test --workspace --locked
+      - name: Interactive shells in headless ConPTY
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cargo test --locked -p deskway-host conpty_shell_ -- --ignored
       - name: Intel macOS host builds
         if: runner.os == 'macOS'
         shell: bash

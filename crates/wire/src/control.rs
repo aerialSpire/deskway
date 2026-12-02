@@ -1,6 +1,6 @@
 //! `control`: the reliable, ordered data channel ("input").
 
-use super::types::{Display, Format, FormatKind, Labels, Locks, Mods, ClipboardError, Reason, TerminalPresentation};
+use super::types::{Display, Format, FormatKind, Labels, Locks, Mods, ClipboardError, Reason, ShellChoice, TerminalPresentation};
 use super::{wire_enum, wire_values};
 
 wire_values! {
@@ -43,6 +43,16 @@ wire_enum! {
         "desktop-video-state" => DesktopVideoState { "seq" seq: u32, "state" state: DesktopVideoState },
         "open-terminal-url" => OpenTerminalUrl { "seq" seq: u32, "id" id: u64, "url" url: String },
         "open-terminal-url-result" => OpenTerminalUrlResult { "seq" seq: u32, "ok" ok: bool },
+        "shells" => Shells {},
+        "shell-settings" => ShellSettings {
+            "shells" shells: Vec<ShellChoice>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "current" current: Option<ShellChoice>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "directory" directory: Option<String>,
+        },
+        "set-shell" => SetShell { "seq" seq: u32, "id" id: String },
+        "set-shell-result" => SetShellResult { "seq" seq: u32, "ok" ok: bool },
         "terminal-list" => TerminalList { "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation> },
         "capture" => Capture { "v" state: CaptureState },
         "desk" => Desk { "v" name: String },

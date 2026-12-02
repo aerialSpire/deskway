@@ -67,6 +67,7 @@ pub enum SessionEvent {
     TerminalUrlResult { seq: u32, ok: bool },
     /// The terminal has output, exited, or can accept more input.
     TerminalReady,
+    ShellReply { channel: ChannelId, reply: terminal::registry::ShellReply },
     /// A tunnel's connection gave bytes, or closed (`peer::pipe`).
     Pipe(PipeEvent),
 }
@@ -152,6 +153,7 @@ pub trait Role: Send + 'static {
     fn mcp_reply(&mut self, _cx: &mut Cx, _text: String) {}
     #[cfg(desktop_host)]
     fn terminal_url_result(&mut self, _cx: &mut Cx, _seq: u32, _ok: bool) {}
+    fn shell_reply(&mut self, _channel: ChannelId, _reply: terminal::registry::ShellReply) {}
     fn file_manager_reply(&mut self, _text: Vec<u8>) {}
     /// A tunnel's connection gave bytes, or closed.
     fn pipe(&mut self, _cx: &mut Cx, _e: PipeEvent) {}
@@ -486,6 +488,7 @@ impl<R: Role> Session<R> {
             SessionEvent::Mcp(text) => self.role.mcp_reply(cx!(self, rtc), text),
             #[cfg(desktop_host)]
             SessionEvent::TerminalUrlResult { seq, ok } => self.role.terminal_url_result(cx!(self, rtc), seq, ok),
+            SessionEvent::ShellReply { channel, reply } => self.role.shell_reply(channel, reply),
             SessionEvent::FileManager(text) => self.role.file_manager_reply(text),
             SessionEvent::TransferReady | SessionEvent::TerminalReady => {}
             SessionEvent::Pipe(e) => self.role.pipe(cx!(self, rtc), e),
@@ -678,6 +681,13 @@ mod tests {
     /// `labels`: why the session ended it through the server, within `within`; None when it
     /// did not.
     pub(super) fn ended_by<R: Role>(role: R, labels: &[&str], within: Duration) -> Option<String> {
+        exchange(|_| role, labels, within, |_, _| false)
+    }
+
+    pub(super) fn exchange<R: Role>(
+        role: impl FnOnce(Sender<SessionEvent>) -> R, labels: &[&str], within: Duration,
+        mut done: impl FnMut(&mut Rtc, Event) -> bool,
+    ) -> Option<String> {
         use str0m::change::SdpAnswer;
         let (out, sent) = Waker::default().channel();
         let (updates, _heard) = Waker::default().channel();
@@ -699,7 +709,7 @@ mod tests {
             sign: Box::new(|_, _| AnswerAuth { sig: String::new(), hk: String::new() }),
             greeting: Vec::new(),
         };
-        let _session = spawn(p, |_| role);
+        let _session = spawn(p, role);
         let mut pending = Some(pending);
         let end = Instant::now() + within;
         while Instant::now() < end {
@@ -719,7 +729,9 @@ mod tests {
                 match rtc.poll_output().unwrap() {
                     Output::Timeout(t) => break t,
                     Output::Transmit(t) => net.transmit(&t),
-                    Output::Event(_) => {}
+                    Output::Event(event) => {
+                        if done(&mut rtc, event) { return None; }
+                    }
                 }
             };
             match net_rx.recv_timeout(next.saturating_duration_since(Instant::now()).min(Duration::from_millis(20))) {

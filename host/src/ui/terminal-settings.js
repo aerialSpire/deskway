@@ -26,6 +26,12 @@ export function defaults(mac, fonts) {
   };
 }
 
+export function shellSelection(snapshot, pending) {
+  const choices = snapshot?.shells ?? [];
+  const current = choices.find(({ id }) => id === snapshot?.current?.id)?.id;
+  return { choices, current, disabled: pending || current === undefined };
+}
+
 export const textSize = (value) => Math.min(32, Math.max(8, Math.round(value)));
 
 export function preferences(saved, mac, fonts) {

@@ -362,7 +362,7 @@ unsafe extern "system" fn remove_shell_child(window: HWND, data: LPARAM) -> wind
 }
 
 unsafe extern "system" fn shell_frame(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, data: usize) -> LRESULT {
-    use windows::Win32::Foundation::{POINT, RECT};
+    use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST, ScreenToClient};
     use windows::Win32::UI::Shell::DefSubclassProc;
 
@@ -386,41 +386,17 @@ unsafe extern "system" fn shell_frame(window: HWND, message: u32, w: WPARAM, l: 
     if message == WM_NCHITTEST {
         let screen = POINT { x: l.0 as i16 as i32, y: (l.0 >> 16) as i16 as i32 };
         let dpi = GetDpiForWindow(state.window).max(96);
-        let mut rect = RECT::default();
-        let hit = if !IsZoomed(state.window).as_bool() && GetWindowRect(state.window, &mut rect).is_ok() {
-            let pad = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-            let x = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + pad;
-            let y = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + pad;
-            let horizontal = if screen.x < rect.left + x { HTLEFT }
-                else if screen.x >= rect.right - x { HTRIGHT } else { HTCLIENT };
-            let vertical = if screen.y < rect.top + y { HTTOP }
-                else if screen.y >= rect.bottom - y { HTBOTTOM } else { HTCLIENT };
-            match (horizontal, vertical) {
-                (HTLEFT, HTTOP) => HTTOPLEFT,
-                (HTRIGHT, HTTOP) => HTTOPRIGHT,
-                (HTLEFT, HTBOTTOM) => HTBOTTOMLEFT,
-                (HTRIGHT, HTBOTTOM) => HTBOTTOMRIGHT,
-                (HTCLIENT, vertical) => vertical,
-                (horizontal, _) => horizontal,
-            }
-        } else {
-            HTCLIENT
+        let mut point = screen;
+        let _ = ScreenToClient(state.window, &mut point);
+        let x = f64::from(point.x) * 96.0 / f64::from(dpi);
+        let y = f64::from(point.y) * 96.0 / f64::from(dpi);
+        let in_rect = |[left, top, width, height]: [f64; 4]| {
+            x >= left && y >= top && x < left + width && y < top + height
         };
-        let hit = if hit != HTCLIENT {
-            hit
-        } else {
-            let mut point = screen;
-            let _ = ScreenToClient(state.window, &mut point);
-            let x = f64::from(point.x) * 96.0 / f64::from(dpi);
-            let y = f64::from(point.y) * 96.0 / f64::from(dpi);
-            let in_rect = |[left, top, width, height]: [f64; 4]| {
-                x >= left && y >= top && x < left + width && y < top + height
-            };
-            let regions = state.regions.borrow();
-            if in_rect(regions.maximize) { HTMAXBUTTON }
+        let regions = state.regions.borrow();
+        let hit = if in_rect(regions.maximize) { HTMAXBUTTON }
             else if regions.drag.into_iter().any(in_rect) { HTCAPTION }
-            else { HTCLIENT }
-        };
+            else { HTCLIENT };
         if hit != HTCLIENT {
             return LRESULT(if root { hit as isize } else { HTTRANSPARENT as isize });
         }

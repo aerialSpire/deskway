@@ -56,6 +56,7 @@ const (
 const (
 	CapDesk       = "desk"
 	CapWorkspace  = "workspace"
+	CapShells     = "shells"
 	CapVitals     = "vitals"
 	CapMultiRelay = "multi-relay"
 )

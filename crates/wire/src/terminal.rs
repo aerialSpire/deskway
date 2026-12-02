@@ -58,6 +58,8 @@ wire_enum! {
 #[derive(Debug, serde::Deserialize)]
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum PaneRequest {
+    Shells,
+    SetShell { seq: u32, id: String },
     Bind { id: Option<u64>, rows: u16, cols: u16 },
     TakePane { id: u64, holder_rev: u64, rows: u16, cols: u16 },
 }
@@ -65,6 +67,6 @@ pub enum PaneRequest {
 #[derive(Debug, serde::Serialize)]
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum PaneEvent {
-    Bound { id: u64 },
+    Bound { id: u64, #[serde(skip_serializing_if = "Option::is_none")] shell: Option<String> },
     AttachReady { id: u64 },
 }

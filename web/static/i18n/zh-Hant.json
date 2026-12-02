@@ -560,6 +560,8 @@
   "terminal.openView": "開啟",
   "terminal.switchView": "切換檢視",
   "terminal.textSize": "文字大小",
+  "terminal.newShell": "新終端機使用",
+  "terminal.shellSetFailed": "無法變更新終端機使用的 Shell。",
   "terminal.scrollback": "終端機歷史行數",
   "terminal.search": "搜尋",
   "terminal.previous": "上一個符合項目",

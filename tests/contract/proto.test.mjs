@@ -113,7 +113,12 @@ test('device lists accept a detached terminal with and without a last holder at 
 });
 
 test('type constants', () => {
-  assert.deepEqual(Object.values(proto.PaneMsg).sort(), def.channels['terminal-pane'].messages.map((m) => m.type).sort());
+  const pane = def.channels['terminal-pane'].messages;
+  assert.deepEqual(Object.values(proto.PaneMsg).sort(), pane.map((m) => m.type).sort());
+  for (const type of [proto.PaneMsg.SHELLS, proto.PaneMsg.SHELL_SETTINGS, proto.PaneMsg.SET_SHELL, proto.PaneMsg.SET_SHELL_RESULT]) {
+    const message = pane.find((m) => m.type === type);
+    assert.deepEqual(specsOf(message.fields), proto.CHANNELS.control.messages[type].fields);
+  }
   const constants = { 'signaling.browser': proto.Signal, control: proto.Control, move: proto.Move, file: proto.FileMsg, terminal: proto.TerminalMsg, 'file-transfer': proto.FileTransferMsg };
   for (const [name, c] of Object.entries(constants)) {
     assert.deepEqual(Object.values(c).sort(), def.channels[name].messages.map((m) => m.type).sort(), `${name} constants`);
