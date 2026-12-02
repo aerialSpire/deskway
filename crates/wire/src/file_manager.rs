@@ -138,6 +138,20 @@ wire_values! {
     }
 }
 
+impl From<crate::file_transfer::Error> for Error {
+    /// A transfer's failure as a file job reports it: every transfer error is a file error.
+    fn from(error: crate::file_transfer::Error) -> Self {
+        use crate::file_transfer::Error as T;
+        match error {
+            T::NotFound => Self::NotFound, T::Denied => Self::Denied, T::Exists => Self::Exists,
+            T::InvalidName => Self::InvalidName, T::InvalidPath => Self::InvalidPath, T::Busy => Self::Busy,
+            T::Io => Self::Io, T::NotRegular => Self::NotRegular, T::Changed => Self::Changed, T::Size => Self::Size,
+            T::Limit => Self::Limit, T::Protocol => Self::Protocol, T::Cancelled => Self::Cancelled,
+            T::Integrity => Self::Integrity, T::Expired => Self::Expired, T::Unconfirmed => Self::Unconfirmed,
+        }
+    }
+}
+
 wire_struct! {
     pub struct FileDir {
         "path" path: Vec<String>,

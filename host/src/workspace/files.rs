@@ -9,14 +9,13 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde_json::{json, Value};
 
-use crate::i18n::t;
 use crate::workspace::{Answer, Code, WorkError, READ_MOST};
 
 impl WorkError {
     fn io(path: &str, e: std::io::Error) -> WorkError {
         let (code, next) = match e.kind() {
             std::io::ErrorKind::NotFound => (Code::NotFound, "Check the path (fs_list its folder)."),
-            std::io::ErrorKind::PermissionDenied => return WorkError::new(Code::Denied, format!("{path}: {e}"), t("mcp.file_permission")),
+            std::io::ErrorKind::PermissionDenied => (Code::Denied, "Check the workspace user's permissions on this path."),
             std::io::ErrorKind::AlreadyExists => (Code::Exists, "Choose another name, or delete it first."),
             std::io::ErrorKind::DirectoryNotEmpty => (Code::NotEmpty, "Pass recursive to delete it with what is in it."),
             _ => (Code::Io, "Try again, or another path."),

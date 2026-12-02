@@ -837,12 +837,7 @@ fn zip_download(
                     }))?;
                 }
             } else {
-                let Packet::Text(Msg::Ack { offset, .. }) = io.receive()? else { return Err(Error::Protocol) };
-                let from = sent - credit.outstanding() as u64;
-                let bytes = offset.checked_sub(from).and_then(|n| usize::try_from(n).ok()).ok_or(Error::Protocol)?;
-                if !credit.acknowledge(bytes) {
-                    return Err(Error::Protocol);
-                }
+                acknowledged(io, sent, &mut credit)?;
             }
         }
         io.text(Msg::Finish { id, offset: sent, sha256: wire::crypto::hex(&hash.finalize()) })?;
@@ -899,16 +894,19 @@ fn read_download(id: u32, size: u64, offset: u64, file: &mut dyn Download, io: &
             io.send(Packet::Data(frame))?;
             sent += bytes as u64;
         } else {
-            let Packet::Text(Msg::Ack { offset, .. }) = io.receive()? else { return Err(Error::Protocol) };
-            let from = sent - credit.outstanding() as u64;
-            let bytes = offset.checked_sub(from).and_then(|n| usize::try_from(n).ok()).ok_or(Error::Protocol)?;
-            if !credit.acknowledge(bytes) {
-                return Err(Error::Protocol);
-            }
+            acknowledged(io, sent, &mut credit)?;
         }
     }
     file.finish(&seated)?;
     Ok(wire::crypto::hex(&hash.finalize()))
+}
+
+/// Takes the receiver's ack of what was sent so far and frees the credit it covers.
+fn acknowledged(io: &Pipe, sent: u64, credit: &mut Credit) -> Result<(), Error> {
+    let Packet::Text(Msg::Ack { offset, .. }) = io.receive()? else { return Err(Error::Protocol) };
+    let from = sent - credit.outstanding() as u64;
+    let bytes = offset.checked_sub(from).and_then(|n| usize::try_from(n).ok()).ok_or(Error::Protocol)?;
+    if credit.acknowledge(bytes) { Ok(()) } else { Err(Error::Protocol) }
 }
 
 fn chunk(left: u64) -> usize {

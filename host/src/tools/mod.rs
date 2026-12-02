@@ -56,7 +56,8 @@ pub struct Ctx {
 
 impl Ctx {
     pub(super) fn user_workspace(&self) -> Result<&dyn crate::workspace::Workspace, ToolError> {
-        self.workspace.as_deref().ok_or_else(|| ToolError::new("no_user_session", "nobody is signed in at this computer", "Sign in at its sign-in screen first."))
+        let (message, next) = crate::workspace::NO_USER_SESSION;
+        self.workspace.as_deref().ok_or_else(|| ToolError::new("no_user_session", message, next))
     }
 
     /// The host's facts, with the workspace user's availability read at call time.

@@ -161,6 +161,10 @@ impl Code {
     }
 }
 
+/// What an AI client is told when nobody is signed in at the computer: what happened, and what
+/// to do next. AI-facing texts are English, whatever the computer's language.
+pub const NO_USER_SESSION: (&str, &str) = ("nobody is signed in at this computer", "Sign in at its sign-in screen first (screenshot, then type).");
+
 /// Why a request was not carried out: a code, what happened, and what to do next.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct WorkError {

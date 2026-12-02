@@ -517,7 +517,7 @@ impl Manager {
                     name.clone(),
                     data.len() as u64,
                 );
-                let transfer = super::jobs::transfer_error;
+                let transfer = Error::from;
                 output.prepare(allowed).map_err(transfer)?;
                 output.write(&data, allowed).map_err(transfer)?;
                 output
