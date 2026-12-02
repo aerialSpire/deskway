@@ -65,6 +65,8 @@
   "terminal.settings": "設定",
   "terminal.font": "字型",
   "terminal.text_size": "文字大小",
+  "terminal.new_shell": "新終端機使用",
+  "terminal.shell_set_failed": "無法變更新終端機使用的 Shell。",
   "terminal.scrollback": "歷史行數",
   "terminal.shortcuts": "快速鍵",
   "terminal.restore": "恢復預設值",

@@ -214,9 +214,14 @@ pub(crate) use files::transfer::sweep_home;
 #[cfg(test)]
 pub(crate) use files::transfer::upload as staged_upload;
 
-pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserState>) -> Browser {
+pub(crate) fn local_browser(ptys: crate::platform::shells::BrowserPtys, state: Arc<BrowserState>) -> Browser {
+    let terminal_access = state.clone();
+    let ptys = Arc::new(move |id| {
+        let now = terminal_access();
+        (now.user == Some(id) && now.refusal(false).is_none()).then(|| ptys.clone())
+    });
     let access = state.clone();
-    Browser { state, bind: Arc::new(move |id| {
+    Browser { state, ptys, bind: Arc::new(move |id| {
         let now = access();
         if now.user != Some(id) || now.refusal(false).is_some() { return None; }
         let manager = Arc::new(std::sync::Mutex::new(FileManager::default()));
@@ -226,7 +231,7 @@ pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserSt
         let close_manager = manager.clone();
         let transfers: FileTransfers = Arc::new(move |request, allowed| stamped.lock().unwrap().stamped(request, allowed));
         Some(BrowserUser {
-            open: open.clone(), transfers,
+            transfers,
             #[cfg(desktop_host)]
             open_url: Arc::new(|url, allowed| {
                 terminal_url(&url).is_some_and(|url| allowed() && crate::platform::ui::open_browser(url.as_str()).is_ok())
@@ -248,6 +253,7 @@ pub type BrowserState = dyn Fn() -> crate::platform::WorkspaceState + Send + Syn
 
 pub struct Browser {
     pub state: Arc<BrowserState>,
+    pub(crate) ptys: crate::platform::shells::BindPtys,
     pub bind: Arc<dyn Fn(u64) -> Option<BrowserUser> + Send + Sync>,
 }
 
@@ -267,7 +273,6 @@ pub fn terminal_url(text: &str) -> Option<url::Url> {
 
 #[derive(Clone)]
 pub struct BrowserUser {
-    pub open: crate::platform::OpenPty,
     pub manage: ManageFiles,
     pub close_manager: Arc<dyn Fn() + Send + Sync>,
     pub read_content: ReadContent,

@@ -677,6 +677,12 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
         };
         match event {
+            #[cfg(windows)]
+            Event::WindowEvent { event: WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, window_id, .. }
+                if terminal.as_ref().is_some_and(|terminal| terminal.window.id() == window_id) =>
+            {
+                if let Some(terminal) = &terminal { terminal.window_changed(); }
+            }
             Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, window_id, .. }
                 if indicator.as_ref().is_some_and(|i| i.window.id() == window_id) =>
             {

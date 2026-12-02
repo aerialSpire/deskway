@@ -23,6 +23,7 @@ export class Toolbar {
     this.isFull = false;
     this.hover = false;
     this.builders = {};
+    this.openPanelHooks = {};
     this.buttons = {};
     this.routeText = h('span', {}, t('route.connecting'));
     this.routeDot = h('span', { class: 'dot', 'aria-hidden': 'true' });
@@ -119,7 +120,8 @@ export class Toolbar {
   }
 
   // A panel opened by `button`, its contents made by `build()` each time it opens.
-  addPanel(kind, button, build) {
+  addPanel(kind, button, build, onOpen) {
+    this.openPanelHooks[kind] = onOpen;
     this.buttons[kind] = button;
     this.builders[kind] = build;
   }
@@ -135,6 +137,7 @@ export class Toolbar {
     this.panelKind = kind;
     this.panelExpanded(kind, true);
     this.placePanels();
+    this.openPanelHooks[kind]?.();
     this.panels.append(this.builders[kind]());
   }
 

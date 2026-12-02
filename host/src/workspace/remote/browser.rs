@@ -16,11 +16,13 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use wire::file_manager as manager;
 use wire::file_transfer::{Error, CHUNK};
 use wire::terminal::FRAME;
+use wire::types::ShellChoice;
 
 use super::{Link, Remote, Reply, RequestOp};
 use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::service::ipc::Pipe;
 use crate::platform::{Pty, WorkspaceState};
+use crate::platform::shells::{BrowserPtys, ShellSnapshot};
 use crate::platform::workspace::{WorkspaceActivity, WorkspaceUse};
 use crate::workspace::{Answer, Browser, BrowserUser, Code, Conflict, ContentWork, ContentResult, Download, StampedFile, StampedRequest, Upload, WorkError};
 
@@ -35,7 +37,8 @@ pub(super) enum Operation {
     Stamped { lease: u64, request: StampedRequest },
     ContentWork { lease: u64, request: ContentWork },
     ContentRead { lease: u64, handle: String, offset: u64, length: usize },
-    OpenPty { rows: u16, cols: u16 },
+    OpenPty { rows: u16, cols: u16, preferred: Option<String> },
+    ShellSettings { preferred: Option<String> },
     OpenTerminalUrl { url: String },
     ListenPty { resource: u64 },
     PtyConsumed { resource: u64 },
@@ -113,19 +116,29 @@ impl Remote {
     pub fn browser(self: &Arc<Self>) -> Browser {
         let state = self.clone();
         let bound = self.clone();
+        let terminals = self.clone();
         Browser {
             state: Arc::new(move || state.worker.lock().unwrap().as_ref()
                 .map_or(WorkspaceState::NO_USER, |link| link.state.lock().unwrap().current)),
+            ptys: Arc::new(move |user| {
+                let (link, allowed) = terminals.checked_browser_link(user)?;
+                Some(link.browser_ptys(allowed))
+            }),
             bind: Arc::new(move |user| {
-                let link = bound.worker.lock().unwrap().clone()?;
-                let allowed = {
-                    let state = link.state.lock().unwrap();
-                    if state.current.user != Some(user) || !state.allowed.load(Ordering::Acquire) { return None; }
-                    state.allowed.clone()
-                };
+                let (link, allowed) = bound.checked_browser_link(user)?;
                 link.browser_user(allowed)
             }),
         }
+    }
+
+    fn checked_browser_link(&self, user: u64) -> Option<(Arc<Link>, Arc<AtomicBool>)> {
+        let link = self.worker.lock().unwrap().clone()?;
+        let allowed = {
+            let state = link.state.lock().unwrap();
+            if state.current.user != Some(user) || !state.allowed.load(Ordering::Acquire) { return None; }
+            state.allowed.clone()
+        };
+        Some((link, allowed))
     }
 }
 
@@ -146,9 +159,34 @@ impl Link {
         if !(listener.output)(event) { terminals.remove(&resource); }
     }
 
+    fn browser_ptys(self: Arc<Self>, allowed: Arc<AtomicBool>) -> BrowserPtys {
+        let worker = self.clone();
+        let can_open = allowed.clone();
+        BrowserPtys {
+            open: Arc::new(move |preferred, rows, cols| {
+                if !can_open.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
+                let opened = self.browser_request::<Result<PtyOpened, PtyError>>(Operation::OpenPty { rows, cols, preferred }, None)
+                    .map_err(|_| io::ErrorKind::BrokenPipe)??;
+                let pty = ResourceLink {
+                    link: self.clone(), id: opened.id, shell: opened.shell,
+                    launch_directory: opened.launch_directory.as_deref().map(path),
+                };
+                if !can_open.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
+                Ok(Box::new(pty))
+            }),
+            shells: Arc::new(move |preferred| {
+                if !allowed.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
+                let snapshot = worker.browser_request::<Result<ShellSnapshot, PtyError>>(Operation::ShellSettings { preferred }, Some(PUBLISH_REPLY_TIMEOUT))
+                    .map_err(|_| io::ErrorKind::BrokenPipe)??;
+                if !allowed.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
+                Ok(snapshot)
+            }),
+        }
+    }
+
     fn browser_user(self: Arc<Self>, allowed: Arc<AtomicBool>) -> Option<BrowserUser> {
         let id = self.browser_request::<Result<u64, Error>>(Operation::OpenLease, None).ok()?.ok()?;
-        let lease = Arc::new(ResourceLink { link: self.clone(), id, launch_directory: None });
+        let lease = Arc::new(ResourceLink { link: self.clone(), id, launch_directory: None, shell: None });
         let open_url = self.clone();
         let (manage, read, content) = (self.clone(), self.clone(), self.clone());
         let close_manager = self.clone();
@@ -158,11 +196,6 @@ impl Link {
         Some(BrowserUser {
             open_url: Arc::new(move |url, seated| {
                 seated() && open_url.browser_request::<bool>(Operation::OpenTerminalUrl { url }, Some(PUBLISH_REPLY_TIMEOUT)).unwrap_or(false)
-            }),
-            open: Arc::new(move |rows, cols| {
-                let (id, launch_directory) = self.browser_request::<Result<(u64, Option<Vec<u16>>), PtyError>>(Operation::OpenPty { rows, cols }, None)
-                    .map_err(|_| io::ErrorKind::BrokenPipe)??;
-                Ok(Box::new(ResourceLink { link: self.clone(), id, launch_directory: launch_directory.as_deref().map(path) }))
             }),
             manage: Arc::new(move |request, seated| {
                 let r = request.id();
@@ -204,7 +237,7 @@ impl Link {
             transfers: Arc::new(move |request, seated| {
                 let (name, resource, size): (Vec<u16>, u64, Option<u64>) =
                     stamped.files(Operation::Stamped { lease: id, request }, seated)?;
-                let resource = ResourceLink { link: stamped.clone(), id: resource, launch_directory: None };
+                let resource = ResourceLink { link: stamped.clone(), id: resource, launch_directory: None, shell: None };
                 let file = match size {
                     Some(size) => StampedFile::Download(Box::new(Source { resource, size })),
                     None => StampedFile::Upload(Box::new(resource)),
@@ -230,10 +263,18 @@ impl Link {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+struct PtyOpened {
+    id: u64,
+    launch_directory: Option<Vec<u16>>,
+    shell: Option<ShellChoice>,
+}
+
 struct ResourceLink {
     link: Arc<Link>,
     id: u64,
     launch_directory: Option<PathBuf>,
+    shell: Option<ShellChoice>,
 }
 
 impl ResourceLink {
@@ -313,6 +354,7 @@ impl Write for ResourceLink {
 }
 
 impl Pty for ResourceLink {
+    fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&Path> { self.launch_directory.as_deref() }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         self.link.terminals.lock().unwrap().insert(self.id, events);
@@ -529,16 +571,29 @@ impl Worker {
                 _ => unreachable!(),
             };
         }
-        let Some(browser) = user.and_then(|user| (self.browser.bind)(user)) else { return Err(invalid()); };
         match op {
-            Operation::OpenLease => value(if allowed() { self.insert(Resource::Lease(crate::workspace::FileManager::default())) } else { Err(Error::Cancelled) }),
-            Operation::OpenPty { rows, cols } => value(if allowed() {
-                (browser.open)(rows, cols).map_err(PtyError::from).and_then(|pty| {
-                    let directory = pty.launch_directory().map(wide);
-                    self.insert(Resource::Pty(pty)).map(|id| (id, directory)).map_err(|_| PtyError::Io)
-                })
-            } else { Err(PtyError::Denied) }),
-            Operation::OpenTerminalUrl { url } => value((browser.open_url)(url, &allowed)),
+            Operation::OpenLease => {
+                user.and_then(|user| (self.browser.bind)(user)).ok_or_else(invalid)?;
+                value(if allowed() { self.insert(Resource::Lease(crate::workspace::FileManager::default())) } else { Err(Error::Cancelled) })
+            }
+            Operation::OpenPty { rows, cols, preferred } => value((|| {
+                let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user)).ok_or(PtyError::Denied)?;
+                let pty = (ptys.open)(preferred, rows, cols).map_err(PtyError::from)?;
+                if !allowed() { return Err(PtyError::Denied); }
+                let launch_directory = pty.launch_directory().map(wide);
+                let shell = pty.shell_choice().cloned();
+                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, launch_directory, shell }).map_err(|_| PtyError::Io)
+            })()),
+            Operation::ShellSettings { preferred } => value((|| {
+                let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user)).ok_or(PtyError::Denied)?;
+                let snapshot = (ptys.shells)(preferred).map_err(PtyError::from)?;
+                if !allowed() { return Err(PtyError::Denied); }
+                Ok(snapshot)
+            })()),
+            Operation::OpenTerminalUrl { url } => {
+                let browser = user.and_then(|user| (self.browser.bind)(user)).ok_or_else(invalid)?;
+                value((browser.open_url)(url, &allowed))
+            }
             Operation::Step { .. } | Operation::Close { .. } | Operation::ListenPty { .. } | Operation::PtyConsumed { .. } |
             Operation::Manager { .. } | Operation::CloseManager { .. } | Operation::ManagerPermission { .. } | Operation::ContentRead { .. } | Operation::ContentWork { .. } | Operation::Stamped { .. } => unreachable!(),
         }
@@ -616,7 +671,7 @@ mod tests {
         let echoed = Arc::new(Mutex::new(None));
         let echo = echoed.clone();
         let browser = crate::workspace::local_browser(
-            Arc::new(move |_, _| Ok(Box::new(EchoPty(echo.clone())))),
+            BrowserPtys::testing(move |_, _| Ok(Box::new(EchoPty(echo.clone())))),
             Arc::new(move || *current.lock().unwrap()),
         );
         client.send_json(&super::super::Reply::Workspace(WorkspaceState::READY)).unwrap();
@@ -653,7 +708,7 @@ mod tests {
         assert!(!usage.recv_timeout(Duration::from_secs(5)).unwrap());
         assert!(worker.resources.lock().unwrap().is_empty());
         let user = (browser.bind)(0).unwrap();
-        let mut pty = (user.open)(24, 80).unwrap();
+        let mut pty = ((browser.ptys)(0).unwrap().open)(None, 24, 80).unwrap();
         let (listener, events) = crate::platform::pty::test_events();
         pty.listen(listener).unwrap();
         assert_eq!(pty.write(b"pty bytes").unwrap(), 9);

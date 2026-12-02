@@ -167,8 +167,8 @@ fn run_host(
         if lock.is_none() {
             crate::platform::workspace::sweep_home();
         }
-        let command = std::env::var("DESKWAY_TEST_WORKSPACE_SHELL").ok();
-        let browser = crate::platform::workspace::browser(lock, command);
+        let powershell_init = std::env::var("DESKWAY_TEST_WORKSPACE_POWERSHELL_INIT").ok();
+        let browser = crate::platform::workspace::browser(lock, powershell_init);
         let state = browser.state.clone();
         let own = ipc::WorkspaceIdentity::own()?;
         (Arc::new(crate::workspace::Local::default()), None, browser,

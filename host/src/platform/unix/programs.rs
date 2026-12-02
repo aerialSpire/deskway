@@ -1,13 +1,14 @@
 //! Unix programs use a login shell, with pipes or a controlling terminal of their own.
 
 use std::collections::{HashSet, VecDeque};
-use std::ffi::{OsStr, OsString};
+use std::ffi::{CString, OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
@@ -18,6 +19,8 @@ use wire::terminal::{FRAME, OUTPUT_WINDOW};
 
 use crate::i18n::t;
 use crate::platform::Pty;
+use crate::platform::shells::{BrowserPtys, Directories, DirectoryUse, home, unix_catalog};
+use wire::types::ShellChoice;
 use crate::platform::pty::{PtyEvent, PtyEvents};
 use crate::workspace::procs::{Program, Started};
 
@@ -292,14 +295,56 @@ fn write_input(input: &mut File, mut bytes: &[u8], deadline: Instant) -> io::Res
     Ok(())
 }
 
-pub fn browser_pty(mut command: Command, rows: u16, cols: u16, allowed: impl Fn() -> bool + Send + Sync + 'static) -> io::Result<Box<dyn Pty>> {
-    let home = std::env::home_dir().ok_or(io::ErrorKind::NotFound)?;
-    command.current_dir(home);
-    Ok(Box::new(BrowserPty::start(command, rows, cols, allowed)?))
+pub(crate) fn browser_shells(
+    fallback: &'static str,
+    prepare: fn(Command) -> Command,
+    cwd: fn(libc::pid_t) -> Option<PathBuf>,
+    allowed: fn() -> bool,
+) -> BrowserPtys {
+    let directories = Directories::new(crate::config::dir().ok());
+    let catalog = move || unix_catalog(
+        &std::fs::read("/etc/shells").unwrap_or_default(), std::env::var("SHELL").ok().as_deref(), fallback,
+        |path| path.is_file() && CString::new(path.as_os_str().as_bytes())
+            .is_ok_and(|path| unsafe { libc::access(path.as_ptr(), libc::X_OK) == 0 }),
+        |path| path.canonicalize().ok(),
+    );
+    let preview = directories.clone();
+    BrowserPtys {
+        shells: Arc::new(move |preferred| catalog()?.snapshot(preferred.as_deref(), &preview)),
+        open: Arc::new(move |preferred, rows, cols| {
+            let catalog = catalog()?;
+            let entry = catalog.effective(preferred.as_deref());
+            let home = home()?;
+            let directory = directories.start_directory(&home);
+            let start = |directory: &Path| {
+                BrowserPty::start(prepare(interactive_launch(&entry.executable, directory)), rows, cols, allowed)
+            };
+            let mut pty = match start(&directory) {
+                Err(_) if directory != home && allowed() => start(&home)?,
+                result => result?,
+            };
+            let child = pty.child.clone();
+            let directory = pty.launch_directory.clone().unwrap_or(home);
+            pty.directory = Some(Arc::new(directories.opened(directory, Box::new(move || {
+                let slot = child.lock().unwrap();
+                slot.as_ref().and_then(|child| cwd(child.id() as libc::pid_t))
+            }))));
+            pty.shell = Some(entry.choice.clone());
+            Ok(Box::new(pty))
+        }),
+    }
+}
+
+fn interactive_launch(executable: &Path, directory: &Path) -> Command {
+    let mut command = Command::new(executable);
+    command.arg("-l").current_dir(directory);
+    command
 }
 
 struct BrowserPty {
-    launch_directory: Option<std::path::PathBuf>,
+    launch_directory: Option<PathBuf>,
+    shell: Option<ShellChoice>,
+    directory: Option<Arc<DirectoryUse>>,
     master: Option<File>,
     child: Arc<Mutex<Option<Child>>>,
     allowed: Arc<dyn Fn() -> bool + Send + Sync>,
@@ -316,7 +361,7 @@ impl BrowserPty {
             if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
             Ok(())
         })?;
-        Ok(Self { launch_directory, master: Some(master), child: Arc::new(Mutex::new(Some(child))), allowed: Arc::new(allowed),
+        Ok(Self { launch_directory, shell: None, directory: None, master: Some(master), child: Arc::new(Mutex::new(Some(child))), allowed: Arc::new(allowed),
             input: None, reader: None, waiter: None })
     }
 }
@@ -491,6 +536,9 @@ impl Write for BrowserPty {
         {
             return Err(io::ErrorKind::WouldBlock.into());
         }
+        if result.as_ref().is_ok_and(|&bytes| bytes > 0) {
+            if let Some(directory) = &self.directory { directory.used(); }
+        }
         result
     }
 
@@ -498,8 +546,9 @@ impl Write for BrowserPty {
 }
 
 impl Pty for BrowserPty {
+    fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&std::path::Path> { self.launch_directory.as_deref() }
-    fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
+    fn listen(&mut self, mut events: PtyEvents) -> io::Result<()> {
         if self.waiter.is_some() { return Err(io::ErrorKind::AlreadyExists.into()); }
         let master = self.master.as_ref().unwrap();
         let reader = master.try_clone()?;
@@ -526,6 +575,13 @@ impl Pty for BrowserPty {
             let _ = status.send(result);
             let _ = exit_wake.shutdown(Shutdown::Write);
         })?);
+        if let Some(directory) = self.directory.clone() {
+            let mut output = events.output;
+            events.output = Box::new(move |event| {
+                if matches!(&event, PtyEvent::Bytes(_)) { directory.output(); }
+                output(event)
+            });
+        }
         let reader = thread::Builder::new().name("pty-output".into()).spawn(move || read_output(reader, ready, exited, events))?;
         self.reader = Some((wake, reader));
         Ok(())
@@ -659,6 +715,20 @@ mod tests {
     use crate::workspace::procs::Table;
 
     use crate::platform::pty::{test_events, PtyEvent};
+
+    #[test]
+    fn interactive_launch_uses_the_selected_program_and_directory() {
+        for (program, directory) in [
+            ("/bin/sh", "/home/user"),
+            ("/bin/zsh", "/work/a directory"),
+            ("/usr/local/bin/bash", "/"),
+        ] {
+            let command = interactive_launch(Path::new(program), Path::new(directory));
+            assert_eq!(command.get_program(), OsStr::new(program));
+            assert!(command.get_args().eq([OsStr::new("-l")]));
+            assert_eq!(command.get_current_dir(), Some(Path::new(directory)));
+        }
+    }
 
     #[test]
     fn probe_path_uses_the_last_non_empty_line() {

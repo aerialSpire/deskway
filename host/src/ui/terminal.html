@@ -38,7 +38,7 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 .pane { position: relative; background: var(--screen); color: var(--dark-ink); border: 1px solid transparent; border-radius: var(--r-control); overflow: hidden; }
 .pane.focused { border-color: var(--accent); }
 .pane-label { display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3); font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key); }
-.pane-label b { flex: none; }
+.pane-label b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .emulator { flex: 1; min-height: 0; padding: var(--s1) var(--s2); }
 .pane-taken { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); }
 .pane-taken > div { padding: var(--s4); text-align: center; background: var(--dark); border-radius: var(--r-box); }
@@ -50,13 +50,43 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 #tab-menu small { color: var(--quiet); }
 dialog { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-box); max-width: calc(100% - 36px); max-height: calc(100% - 36px); }
 dialog::backdrop { background: var(--scrim); }
-#settings, #confirm { width: 420px; }
+#confirm { width: 420px; }
+#settings { box-sizing: border-box; width: 600px; height: 440px; padding: var(--s4); }
+#settings[open] { display: flex; flex-direction: column; gap: var(--s2); }
+.settings-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); flex: 1; }
+.settings-columns h3 { margin: 0; min-height: var(--s5); line-height: var(--lh-tight); }
+#settings .dialog-actions { margin: 0; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
-.dialog-head h2 { margin: 0; }
-.set-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
-#font, #scrollback { width: min(200px, 55%); }
-#sample { background: var(--screen); color: var(--dark-ink); padding: var(--s3); }
-#shortcut-warning { color: var(--warn); }
+.dialog-head h2 { margin: 0; line-height: var(--lh-tight); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s1) 0; border-bottom: 1px solid var(--line); }
+#new-shell, #font, #scrollback { height: var(--h-compact); min-width: 0; width: 50%; padding-inline: var(--s2); }
+#size { white-space: nowrap; }
+#shortcuts .btn { min-height: var(--s5); max-width: 62%; padding-inline: var(--s2); overflow-wrap: anywhere; }
+#shortcuts .set-row > span { line-height: var(--lh-tight); }
+#shortcut-warning, #shell-warning { color: var(--warn); line-height: var(--lh-tight); }
+#shortcut-warning { margin: 0; min-height: calc(3 * var(--fs-caption) * var(--lh-tight)); font-size: var(--fs-caption); }
+#shell-warning { margin: var(--s1) 0 0; font-size: var(--fs-small); }
+#shortcut-warning[hidden] { display: block !important; visibility: hidden; }
+#sample { background: var(--screen); color: var(--dark-ink); padding: var(--s3); overflow: hidden; text-overflow: ellipsis; }
+.windows:not(.maximized) .hbar { margin-top: var(--s1); }
+#resize-strips { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+.maximized #resize-strips, body:has(dialog[open]) #resize-strips { display: none; }
+#resize-strips > div { position: absolute; pointer-events: auto; touch-action: none; }
+[data-direction="north"], [data-direction="south"] { inset-inline: var(--s1); height: var(--s1); }
+[data-direction="east"], [data-direction="west"] { inset-block: var(--s1); width: var(--s1); }
+[data-direction*="-"] { width: var(--s1); height: var(--s1); }
+[data-direction^="north"] { top: 0; }
+[data-direction^="south"] { bottom: 0; }
+[data-direction$="west"] { left: 0; }
+[data-direction$="east"] { right: 0; }
+[data-direction="north"] { cursor: n-resize; }
+[data-direction="south"] { cursor: s-resize; }
+[data-direction="east"] { cursor: e-resize; }
+[data-direction="west"] { cursor: w-resize; }
+[data-direction="north-east"] { cursor: ne-resize; }
+[data-direction="north-west"] { cursor: nw-resize; }
+[data-direction="south-east"] { cursor: se-resize; }
+[data-direction="south-west"] { cursor: sw-resize; }
 </style>
 </head>
 <body>
@@ -74,17 +104,26 @@ dialog::backdrop { background: var(--scrim); }
 <div id="tab-menu" hidden></div>
 <p id="status" role="status" hidden></p>
 <main id="pane-area"><div id="panes"></div></main>
+<div id="resize-strips" aria-hidden="true"></div>
 <dialog id="settings" aria-labelledby="settings-title">
   <div class="dialog-head">
     <h2 id="settings-title" data-i18n="terminal.settings"></h2>
     <button id="settings-close" class="btn icon compact" type="button"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
   </div>
-  <div class="set-row"><label for="font" data-i18n="terminal.font"></label><select id="font" class="input"></select></div>
-  <div class="set-row"><span data-i18n="terminal.text_size"></span><span><button id="smaller" class="btn compact" type="button">−</button> <output id="size"></output> <button id="larger" class="btn compact" type="button">+</button></span></div>
-  <div class="set-row"><label for="scrollback" data-i18n="terminal.scrollback"></label><select id="scrollback" class="input"></select></div>
-  <pre id="sample">$ git status  0Oo1lI</pre>
-  <h3 data-i18n="terminal.shortcuts"></h3>
-  <div id="shortcuts"></div><p id="shortcut-warning" role="status" hidden></p>
+  <div class="settings-columns">
+    <div>
+      <div class="set-row"><label for="new-shell" data-i18n="terminal.new_shell"></label><select id="new-shell" class="input" disabled></select></div>
+      <div class="set-row"><label for="font" data-i18n="terminal.font"></label><select id="font" class="input"></select></div>
+      <div class="set-row"><span data-i18n="terminal.text_size"></span><span><button id="smaller" class="btn compact" type="button">−</button> <output id="size"></output> <button id="larger" class="btn compact" type="button">+</button></span></div>
+      <div class="set-row"><label for="scrollback" data-i18n="terminal.scrollback"></label><select id="scrollback" class="input"></select></div>
+      <pre id="sample">$ git status  0Oo1lI</pre>
+      <p id="shell-warning" role="status" hidden></p>
+    </div>
+    <div>
+      <h3 data-i18n="terminal.shortcuts"></h3>
+      <div id="shortcuts"></div><p id="shortcut-warning" role="status" hidden></p>
+    </div>
+  </div>
   <form method="dialog" class="dialog-actions"><button id="restore" type="button" class="btn text" data-i18n="terminal.restore"></button><button class="btn primary" data-i18n="terminal.done"></button></form>
 </dialog>
 <template id="close-icon">

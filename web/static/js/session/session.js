@@ -218,7 +218,7 @@ export class Session {
       this.toolbar.route('connected');
       this.connectionStats.start(this.connection.pc);
       if (!this.helloSent) {
-        this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [] });
+        this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: this.workspace ? [CAPS.SHELLS] : [] });
       }
       this.workspace?.active();
       if (this.currentView === 'desktop') this.desktop.active();
@@ -247,6 +247,8 @@ export class Session {
     // decided from the hello only.
     if (!this.caps) return;
     if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList(m);
+    else if (m.t === Control.SHELL_SETTINGS) this.workspace?.shellSettings(m);
+    else if (m.t === Control.SET_SHELL_RESULT) this.workspace?.shellSetResult(m);
     else if (m.t === Control.OPEN_TERMINAL_URL_RESULT && this.mode === 'unified') this.workspace?.terminal.urlResult(m);
     else if (this.mode === 'unified' && m.t === Control.DESKTOP_VIDEO_STATE) {
       if (m.seq === this.videoSeq && this.currentView === 'desktop') {

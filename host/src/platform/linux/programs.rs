@@ -4,7 +4,9 @@ use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 
-use crate::platform::Pty;
+use std::path::PathBuf;
+
+use crate::platform::shells::BrowserPtys;
 use crate::platform::unix::programs;
 use crate::workspace::procs::Started;
 
@@ -20,8 +22,12 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
     programs::terminal(shell(command, cwd, elevated)?, cols, rows)
 }
 
-pub(super) fn open_pty(rows: u16, cols: u16) -> io::Result<Box<dyn Pty>> {
-    programs::browser_pty(shell(None, None, false)?, rows, cols, || true)
+pub(super) fn browser_shells() -> BrowserPtys {
+    programs::browser_shells("/bin/sh", prepare_child, cwd, || true)
+}
+
+fn cwd(pid: libc::pid_t) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 
 fn shell(command: Option<&str>, cwd: Option<&str>, elevated: bool) -> io::Result<Command> {

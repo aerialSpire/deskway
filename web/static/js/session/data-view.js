@@ -2,8 +2,9 @@
 import { dialog } from '../dialogs.js';
 import { h, ICONS, svg } from '../dom.js';
 import { agoText, t } from '../i18n.js';
-import { CAPS, validate, CHANNEL } from '../proto.js';
+import { CAPS, Control, validate, CHANNEL } from '../proto.js';
 import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
+import { dropdown } from '../views/menu.js';
 import { FilesView } from './files-view.js';
 import { FileTransfers } from './file-transfers.js';
 import { TerminalView } from './terminal-view.js';
@@ -52,7 +53,7 @@ export class DataView {
 
   bind() {
     this.terminal.bind();
-    this.s.toolbar.addPanel('terminals', this.viewButton, () => this.terminalPanel());
+    this.s.toolbar.addPanel('terminals', this.viewButton, () => this.terminalPanel(), () => this.openShellPanel());
     this.show(this.currentView);
   }
 
@@ -135,16 +136,72 @@ export class DataView {
       this.canBrowse ? viewRow('files', 'files.label', this.files.lastFolder) : null,
       fallback ? viewRow('terminal', 'terminal.label') : null,
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
-      rows.map(({ text, label, run, disabled, title, lastOutput, bell }) => {
+      rows.map(({ text, label, run, disabled, title, lastOutput, bell, shell, split }) => {
         const detail = [title, lastOutput, bell].filter(Boolean).join(' · ');
-        return h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, text,
+        const heading = split && this.s.hasCap(CAPS.SHELLS)
+          ? [split[0], ' ', h('span', { class: 'tag' }, shell), split[1]] : text;
+        return h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, heading,
           detail ? h('small', { class: 'sub' }, detail) : null),
         h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + text, disabled, onclick: run }, label));
       }),
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('button', { class: 'btn compact block', type: 'button', onclick: newTerminal.run }, newTerminal.label) : null,
+      this.shellRow(),
       search,
       this.currentView === 'terminal' ? this.terminal.fontStepper() : null);
+  }
+
+  openShellPanel() {
+    this.shellFailed = false;
+    this.shellReadOnOpen = true;
+    this.readShellSettings();
+  }
+
+  readShellSettings() {
+    if (!this.s.connected || !this.s.hasCap(CAPS.SHELLS) || this.shellPending !== undefined) return;
+    if (!this.shellReading) this.shellReading = this.s.send({ t: Control.SHELLS });
+    if (this.shellReading) this.shellReadOnOpen = false;
+  }
+
+  shellSettings(message) {
+    if (!this.s.hasCap(CAPS.SHELLS) || !this.shellReading || validate('control', message)) return;
+    this.shellReading = false;
+    this.shellSnapshot = message;
+    this.s.toolbar.refreshPanel('terminals');
+  }
+
+  setShell(id) {
+    if (!this.s.connected || !this.s.hasCap(CAPS.SHELLS) || this.shellReading || this.shellPending !== undefined
+        || id === this.shellSnapshot?.current?.id) return;
+    const seq = this.shellSequence = ((this.shellSequence ?? 0) + 1) >>> 0;
+    this.shellFailed = !this.s.send({ t: Control.SET_SHELL, seq, id });
+    if (!this.shellFailed) this.shellPending = seq;
+    this.s.toolbar.refreshPanel('terminals');
+  }
+
+  shellSetResult(message) {
+    if (!this.s.hasCap(CAPS.SHELLS) || validate('control', message) || message.seq !== this.shellPending) return;
+    this.shellPending = undefined;
+    this.shellFailed = !message.ok;
+    if (message.ok) this.readShellSettings();
+    this.s.toolbar.refreshPanel('terminals');
+  }
+
+  shellRow() {
+    const snapshot = this.shellSnapshot;
+    if (!this.s.hasCap(CAPS.SHELLS) || !snapshot?.current || snapshot.shells.length < 2) return null;
+    const { current, directory, shells } = snapshot;
+    const label = t('terminal.newShell');
+    const button = h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + current.name,
+      disabled: this.shellReading || this.shellPending !== undefined }, current.name, svg(ICONS.chevron));
+    const menu = dropdown('terminal-shell:' + this.s.id, button,
+      (item) => shells.map(({ id, name }) => item(name, () => this.setShell(id), { checked: id === current.id })),
+      { floating: true });
+    return h('div', { class: 'notice view-row' },
+      h('span', { class: 'text' }, label,
+        directory ? h('small', { class: 'sub' }, directory) : null,
+        this.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null),
+      menu.el);
   }
 
   terminalTaken(id) {
@@ -198,12 +255,19 @@ export class DataView {
 
   applyCaps() {
     if (!this.s.hasCap(CAPS.WORKSPACE)) { this.s.connection.end('no_terminal'); return; }
+    if (!this.s.hasCap(CAPS.SHELLS)) this.clearShellSettings();
+    this.readOpenedShellPanel();
     this.files.connect(this.s.connection.pc);
     this.openTransfers();
     this.show(this.currentView);
   }
 
+  readOpenedShellPanel() {
+    if (this.shellReadOnOpen && this.s.toolbar?.panelKind === 'terminals') this.readShellSettings();
+  }
+
   active() {
+    this.readOpenedShellPanel();
     this.openTransfers();
     this.transfers.next();
     this.files.update();
@@ -221,7 +285,14 @@ export class DataView {
     }
   }
 
+  clearShellSettings() {
+    this.shellSnapshot = this.shellPending = undefined;
+    this.shellReading = this.shellFailed = this.shellReadOnOpen = false;
+  }
+
   reconnect() {
+    this.clearShellSettings();
+    this.shellReadOnOpen = this.s.toolbar?.panelKind === 'terminals';
     this.recover();
     this.revision = this.pendingRevision = undefined;
     this.pendingRows = this.rows = undefined;

@@ -1,12 +1,10 @@
 //! The capabilities, seats and AI tools offered by this host.
-use std::io;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
 use wire::types::{Reason, View};
 
 use super::Platform;
-use super::Pty;
 use crate::wake::Wake;
 use crate::session::{self, SessionEvent};
 use crate::tools::{Group, Tool, TOOLS};
@@ -45,8 +43,6 @@ pub struct DesktopFeatures {
     pub spawn: fn(session::Params, DeskParams) -> Sender<SessionEvent>,
     pub ai_awake: fn(bool),
 }
-
-pub type OpenPty = Arc<dyn Fn(u16, u16) -> io::Result<Box<dyn Pty>> + Send + Sync>;
 
 /// Identity of the current sign-in and whether it accepts browser workspace access.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -118,7 +114,7 @@ impl Features {
     }
 
     pub fn data_caps(self) -> Vec<String> {
-        if self.browser && !self.view_only { vec![wire::caps::WORKSPACE.into()] } else { Vec::new() }
+        if self.browser && !self.view_only { vec![wire::caps::WORKSPACE.into(), wire::caps::SHELLS.into()] } else { Vec::new() }
     }
 
     fn table(self) -> impl Iterator<Item = &'static (Group, &'static str, Tool)> {

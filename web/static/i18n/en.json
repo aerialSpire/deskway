@@ -560,6 +560,8 @@
   "terminal.openView": "Open",
   "terminal.switchView": "Switch view",
   "terminal.textSize": "Text size",
+  "terminal.newShell": "New terminals use",
+  "terminal.shellSetFailed": "Could not change the shell for new terminals.",
   "terminal.scrollback": "Terminal scrollback lines",
   "terminal.search": "Search",
   "terminal.previous": "Previous match",
