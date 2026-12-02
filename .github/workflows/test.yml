@@ -23,6 +23,11 @@ jobs:
         run: |
           go vet ./...
           go test ./...
+      - name: Go formatting and known vulnerabilities
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "Run gofmt on:" >&2; echo "$unformatted" >&2; exit 1; fi
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - name: Test the server installer
         run: sh tests/shell/install-server.test.sh
 

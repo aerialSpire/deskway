@@ -1,10 +1,10 @@
 {
   "notes": [
     "The single definition of every Deskway message. Go (internal/proto), Rust (crates/wire) and JS (web/static/js/proto.js) are checked against it by contract tests. docs/protocol.md is the readable version.",
-    "version.json defines the current protocol version. The minimum supported host version is current minus one.",
+    "version.json defines the current protocol version. Every peer speaks exactly that version: there is no compatibility with another (docs/protocol.md, Versions and capabilities).",
     "Field types: string, integer, number, boolean, object, array (with items), map (object with arbitrary keys, with values), any, or the name of an entry in types. enum restricts a string.",
     "status: current = on the wire today (possibly with new fields, which carry their own status); new = introduced in the version named by since.",
-    "Receivers ignore fields they do not know. Senders only send what the peer's version and caps allow."
+    "Receivers ignore fields they do not know. Senders only send what the peer's caps allow."
   ],
   "capabilities": [
     { "name": "input", "who": "host", "meaning": "The host takes input and files. Absent: view-only host; the browser hides input controls and sends no input." },
@@ -452,7 +452,7 @@
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer" },
             "mode": { "type": "string", "enum": ["unified"], "optional": true, "meaning": "One desktop and workspace connection, covered by the v4 proof." },
             "view": { "type": "View", "optional": false, "meaning": "the viewer constraints now, so the host starts the picture at that size while the connection is set up (not signed: the view on the control channel confirms it)" },
-            "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "id of the display to start on, sent when the host advertises start-display" },
+            "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "id of the display to start on" },
             "force": { "type": "boolean", "optional": true, "meaning": "take over a running session (signed)" },
             "auth": { "type": "OfferAuth", "optional": true, "meaning": "absent when this browser has no key; the host decides" }
           }
@@ -1374,11 +1374,11 @@
         {"type": "opened", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The terminal is attached. Follows open and precedes output.", "fields": {"id": {"type": "integer", "optional": true, "since": 5, "meaning": "the attached terminal ID, sent to browsers with terminals"}, "replay": {"type": "integer", "optional": true, "meaning": "bytes of replay before live output; present when returning to a shell"}, "dropped": {"type": "boolean", "optional": true, "meaning": "older output was discarded from replay"}}},
         {"type": "resize", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Changes the shell's terminal size.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}}},
         {"type": "ack", "status": "current", "since": 4, "directions": ["browser->host", "host->browser"], "meaning": "Returns credit after the receiver consumes bytes: output processed by the emulator or input written to the PTY.", "fields": {"bytes": {"type": "integer", "optional": false, "meaning": "newly consumed bytes, between 1 and the remaining unacknowledged byte count"}}},
-        {"type": "close", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Leaves the terminal channel. Hosts with terminal-keep detach; older hosts end the shell.", "fields": {}},
-        {"type": "terminate", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Ends the attached shell and its jobs on a host with terminal-keep.", "fields": {}},
-        {"type": "released", "status": "new", "since": 5, "directions": ["host->browser"], "meaning": "Acknowledges close after releasing the attachment. Sent with terminal-release.", "fields": {}},
+        {"type": "close", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Leaves the terminal channel; the shell keeps running, detached.", "fields": {}},
+        {"type": "terminate", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Ends the attached shell and its jobs.", "fields": {}},
+        {"type": "released", "status": "new", "since": 5, "directions": ["host->browser"], "meaning": "Acknowledges a browser's close after releasing the attachment.", "fields": {}},
         {"type": "closed", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "Acknowledges terminate after the shell and jobs are closed.", "fields": {}},
-        {"type": "detached", "status": "current", "since": 5, "directions": ["host->browser"], "meaning": "The terminal was taken over. Only the attachment ends. Sent to a peer with terminal-takeover. Older peers receive error io.", "fields": {"reason": {"type": "string", "enum": ["taken"], "optional": false}}},
+        {"type": "detached", "status": "current", "since": 5, "directions": ["host->browser"], "meaning": "The terminal was taken over. Only the attachment ends.", "fields": {"reason": {"type": "string", "enum": ["taken"], "optional": false}}},
         {"type": "exit", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The shell ended. All output precedes this message.", "fields": {"code": {"type": "integer", "optional": false, "meaning": "process exit code, or negative signal number"}}},
         {"type": "error", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "A terminal operation failed or the attachment was taken over by the computer.", "fields": {"why": {"type": "string", "enum": ["open", "close", "io", "protocol"], "optional": false, "meaning": "open: could not start the shell, or the terminal requested by ID no longer exists or is attached elsewhere; close: could not end the shell and its jobs, attachment stays open; io: PTY I/O failed, or the computer took the terminal from a peer without terminal-takeover; protocol: invalid terminal message"}}}
       ]

@@ -16,14 +16,13 @@ which defines every signed or MACed string. The Go
 | `control` | browser and host | reliable, ordered data channel `input` for a picture, `control` for a data-only browser session | `t` |
 | `move` | browser and host | data channel `move`: unordered, no retransmits | `t` |
 | `file` | browser and host | data channel `file`: reliable; text = messages, binary = bytes of the one transfer active in that direction | `t` |
-| `browse` | browser and host | reliable, ordered data channel `browse` with paged directory listings and folder operations | `t` |
 | `file-transfer` | browser and host | reliable, ordered data channel `file-transfer` for regular file uploads and downloads | `t` |
 | `file-manager` | browser and host | reliable, ordered file metadata and job requests | `t` |
 | `file-content` | browser and host | reliable, ordered reads from open file handles, using file-transfer framing | `t` |
 | `terminal` | browser and host, or host and local window | reliable ordered data channel `terminal` or local stream. Text carries JSON and binary carries raw PTY bytes | `t` |
 | `ai` | AI client and host | data channel `ai`: reliable, ordered; MCP JSON-RPC in fragments (AI sessions) | JSON-RPC |
 | `tunnel:<port>` | AI client and host | data channel: reliable, ordered; the bytes of one TCP connection to a loopback port (AI sessions) | none |
-| `ipc` | Windows network service and agent | named pipe; length-prefixed bincode frames of `platform::Call` (service to agent) and `PlatformEvent` (agent to service), after an HMAC handshake; video frames and transfer bytes are raw frames | `t` |
+| `ipc` | Windows network service and agent | named pipe; length-prefixed bincode frames of `platform::Call` (service to agent) and `PlatformEvent` (agent to service), after an HMAC handshake; video frames and clipboard bytes are raw frames | `t` |
 
 Both picture modes use the H.264 video track.
 
@@ -36,9 +35,11 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 7.** The server requires the current version on both signaling sockets. The host
-  requires the current version during session negotiation. Any change to what the AI client uses
-  from the server, whether HTTP API or signaling, must raise the protocol version.
+- **Protocol 7, in lockstep.** The server requires the current version on both signaling
+  sockets, the host requires it during session negotiation, and the web client comes from the
+  server. No peer carries code for another protocol version: no fallback, no compatibility
+  field, no migration. A change an older peer cannot follow raises the protocol version, and
+  so does any change to what the AI client uses from the server, whether HTTP API or signaling.
 
 - Each connection exchanges `hello {version, caps}`. On the host signaling socket, the server
   first sends `host-authority` with the enrollment status, epoch and current login and AI grant IDs.
@@ -52,39 +53,22 @@ A type name has the same meaning everywhere. When the same name appears on two c
   `machine` once its hello arrives. The server checks the protocol at signaling upgrade and in hello. The browser also checks the host's authoritative
   control-channel `hello`. The browser waits for that `hello` before handling other host messages,
   including pointer positions that can arrive first on the move channel.
-- Optional features are gated by capabilities. The browser adapts to
+- Capabilities say what a peer of the current protocol may leave out. The browser adapts to
   `caps` and never infers support from the OS name, the browser, timing or a missing reply:
-  | Cap | Without it |
-  |---|---|
-  | `input` | view only: no input is sent, input controls are hidden |
-  | `files` | no file sending, no drop target |
-  | `clipboard` | no shared clipboard; `clipshare` and `cb*` are not sent |
-  | `audio` | no audio transceiver offered, sound control hidden |
-  | `cursor` | the pointer stays in the video; no `lc` |
-  | `displays` | no display switching |
-  | `start-display` | the host starts on the primary display and the browser restores its choice on the control channel if `displays` is supported |
-  | `relmouse` | no Pointer Lock mode |
-  | `layout` | the on-screen keyboard draws default labels |
-  | `chars` | characters with modifiers are not sent as `kc` |
-  | `capture` | no "no display" state |
-  | `desk` | no lock-screen note |
-  | `terminal` | no browser terminal |
-  | `terminal-keep` | the browser terminal ends with its session |
-  | `terminals` | no terminal list, return by ID or explicit new terminal |
-  | `terminal-takeover` | occupied terminal IDs are refused and the list uses the last holder's name |
-  | `browse` | no file view on the data-only browser session |
-  | `file-transfer` | Files has browsing and folder operations only |
-  | `file-manager` | Files uses the legacy browse channel |
-  | `file-content` | Files uses ordinary transfers and the browser’s regular save options |
-  | `ai` | no AI seat: AI clients cannot use the computer |
-  | `relay-rtt` | the host's signaling socket does not receive `relay-list` |
-  | `multi-relay` | the server, controller (browser or CLI), and host all declare this capability. If any lack it, the controller and host use their legacy ICE configurations |
-  | `vitals` | the server omits `vitals` on preview requests |
-- A newer peer sends a new message or field only when the other side's version or capabilities
-  show that it is understood. Receivers ignore unknown fields.
-- To add a message or field, add it to `messages.json` with its `since` and update the
-  implementations that use it. When a change requires a protocol bump, update `protocol_version`
-  in `version.json` and the constants checked against it.
+  | Cap | Who | Without it |
+  |---|---|---|
+  | `input` | host | view only: no input or files are sent, input controls are hidden |
+  | `desk` | host | no desktop: no picture, shared clipboard, display switching or lock-screen note |
+  | `audio` | host | no audio transceiver offered, sound control hidden |
+  | `workspace` | host | no browser terminal or Files. With `desk`, terminals can be handed between the browser and the computer, and one unified session carries the desktop and the workspace |
+  | `vitals` | host | the server omits `vitals` on preview requests |
+  | `multi-relay` | server | the controller and host use the global ICE configuration |
+- A capability exists only while some current peer may leave it out. When every current peer
+  has a feature, its capability and the checks for it are removed. Receivers ignore unknown
+  fields.
+- To add a message or field, add it to `messages.json` and update the implementations that use
+  it. When a change requires a protocol bump, update `protocol_version` in `version.json` and
+  the constants checked against it.
 
 On the host signaling socket, `relay-list {probe, relays}` gives STUN addresses by relay ID
 on connect. When a node comes online or is removed, the server sends an update if the
@@ -313,50 +297,19 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   and put on the clipboard; an image is only put on the clipboard. The end of a download is
   `fin`, because the name `end` is already used for the control channel's session end.
 
-## Browser files
-
-The browser offers Files when the live signaling hello reports `browse`. After the signed
-answer and the control hello confirm the host and its capabilities, the browser opens the
-`browse` channel on that peer connection. The channel carries JSON text and accepts one
-request awaiting a reply. A request or reply is at most 64 KiB.
-
-`list` with no `path` starts at the host user's home. A path is an array of unpadded base64url
-components. The empty array is the root. On Unix the root is `/` and the tokens preserve the
-original bytes. macOS resolves existing names and rename collisions using the volume's
-case and normalization rules.
-On Windows the first token of a filesystem path is a drive or UNC share. Windows names use
-UTF-8 where possible, and a 0xff byte followed by UTF-16LE units for names with unpaired
-surrogates. The drive listing has `roots:true` and supports navigation. The host resolves the
-directory on the first page, and `listing` returns that path, entries and an optional cursor.
-Entries identified as directories by the directory scan come first, with each group ordered
-by name bytes. The cursor starts the next page strictly after the last key, even if that entry is
-deleted. A name inserted before the cursor will appear after refreshing the directory.
-Listing a very large folder page by page costs one pass over its directory entries per page.
-The browser sends the resolved path when requesting the next page or changing an entry.
-
-`mkdir`, `rename` and `delete` reply with `changed` on success or `error{why}` on failure.
-New names are one UTF-8 path component. The browser uses the listed name token to act on a
-file with a non-UTF-8 name. Directory deletion requires an empty directory. Deleting a
-symbolic link or Windows junction removes the link itself. Entries carry Unix `mode`
-and `owner` where available, or an `attributes` list containing any of `read_only`,
-`hidden` and `system`. A filesystem failure stays on the browse channel. This includes macOS
-privacy denials, which appear as `error{why:"denied"}` at the requested folder.
-When the host's two filesystem workers are occupied, the host replies with `error{why:"busy"}`
-on the browse channel. A worker stays occupied until its call returns.
-
 ## Browser file transfers
 
 The browser opens a separate reliable, ordered `file-transfer` channel after the control hello
-confirms the capability. There is one active transfer. Attempts use increasing nonzero 32-bit
+confirms `workspace`. There is one active transfer. Attempts use increasing nonzero 32-bit
 IDs in the browser page, with the same ID across reconnects for the same attempt. Each binary
 frame starts with that ID and a 64-bit offset from the start, both unsigned
 big-endian, and carries up to 16,372 bytes. The complete frame is at most 16 KiB. A receiver
 grants four payloads of credit initially and returns credit through the absolute offset in
 `ack` after consuming data. A sender waits for credit before reading any further. The host
-services the terminal and browse channels before queuing another transfer frame. Waiting for
+services the terminal and file manager channels before queuing another transfer frame. Waiting for
 data, credit or a reply times out after 30 seconds and interrupts the channel attempt.
 
-- For `upload{id,path,name,size}`, the host validates the destination and stages the file before
+- For `upload{id,path,name,size,folder_stamp}`, the host validates the destination and stages the file before
   sending `ready{id,size,offset}`, which grants initial credit at the staged offset. An existing
   regular file instead prompts with `conflict{id,size,modified}` (Unix seconds). The browser
   answers `replace{id}` or `cancel{id}`. The host acknowledges writes and the browser sends
@@ -369,9 +322,8 @@ data, credit or a reply times out after 30 seconds and interrupts the channel at
   approved destination changes in identity, modification time or size, the host sends a new `conflict` with `changed:true` and waits for a fresh answer. Interrupting
   that question keeps the original approval, and a resumed attempt checks the destination
   and asks again if it still differs.
-  Only regular files are eligible for replacement. Browse reports `in_use` when a rename or
-  delete targets a live partial upload.
-- For `download{id,path,entry,limit?}`, the host opens one regular file and checks its size
+  Only regular files are eligible for replacement.
+- For `download{id,path,entry,limit?,entry_stamp}`, the host opens one regular file and checks its size
   against the optional byte limit. It replies `ready{id,size,offset:0}`. The browser grants initial
   credit with `start{id,offset}` at its written offset and acknowledges bytes as it consumes them.
   The host checks the original size and modification time, hashes the open file to EOF, and
@@ -390,29 +342,25 @@ data, credit or a reply times out after 30 seconds and interrupts the channel at
 
 ## Unified browser sessions
 
-A signaling server and host that advertise the `unified-session` capability accept
-`mode: "unified"` on the initial offer. The offer and answer bind this mode in their
-authenticated transcripts. Each fresh offer uses a fresh host nonce. The host checks desktop
-and workspace access before admission. ICE restart keeps
-the media shape and admitted mode. Either hop can omit the capability to keep the separate
-desktop and data-only session modes.
+A host that announces both `desk` and `workspace` accepts `mode: "unified"` on the initial
+offer. The offer and answer bind this mode in their authenticated transcripts. Each fresh offer
+uses a fresh host nonce. The host checks desktop and workspace access before admission. ICE
+restart keeps the media shape and admitted mode.
 
 The offer has one receive-only video transceiver and a receive-only audio transceiver when the
 host advertises `audio`. The reliable ordered `input` channel carries
 control, `move` carries lossy pointer data, and `file` handles desktop clipboard and drop.
-The same peer opens `terminal`, `browse`, `file-transfer`, `file-manager`, and `file-content`
-under the same capability rules as a data-only peer. The control hello confirms
-`unified-session`. Capture starts paused. A `desktop-video{seq, show}` request
+The same peer opens `terminal`, `file-transfer`, `file-manager`, and `file-content` as a
+data-only peer does. Capture starts paused. A `desktop-video{seq, show}` request
 starts or pauses desktop capture and encoding while the desk seat stays admitted. Sound follows
 the same request when it is negotiated and enabled by both sides. The host acknowledges with
 `desktop-video-state{seq, state}` using `paused`, `starting`, `ready`, or `no-display`.
 The host and browser ignore superseded sequences. Resuming begins with a keyframe.
 
-With both peers advertising `terminal-status`, the host sends authenticated
-`terminal-list{rev, more, terminals}` frames below 16 KiB. A browser applies a revision when
+The host sends authenticated `terminal-list{rev, more, terminals}` frames below 16 KiB. A browser applies a revision when
 its final batch arrives. Rows may include a shell title, last output time in Unix seconds and
 a bell flag. Shell titles and directories stay within authenticated control and the local
-pane status. Signaling carries only the legacy terminal status fields.
+pane status. Signaling carries only the status fields of each terminal.
 
 A unified controller with desktop input permission and the current terminal attachment can send
 `open-terminal-url{seq, id, url}` from the terminal link menu. The host accepts absolute
@@ -422,10 +370,18 @@ The result indicates whether the operating system accepted the dispatch.
 
 ## File manager and content
 
-Within protocol 5, the browser and host announce `file-manager` in their control hello before
-using the channel. `file-content` additionally requires `file-transfer`. Directory and entry
-references are scoped to the admitted workspace lease. Metadata messages carry a browser request
-number `r` and have a 64 KiB frame limit.
+The browser opens the `file-manager` and `file-content` channels after the control hello
+confirms `workspace`. Directory and entry references are scoped to the admitted workspace lease.
+Metadata messages carry a browser request number `r` and have a 64 KiB frame limit.
+
+A path is an array of unpadded base64url components; the empty array is the root. On Unix the
+root is `/` and the tokens preserve the original bytes. macOS resolves existing names and rename
+collisions using the volume's case and normalization rules. On Windows the first token of a
+filesystem path is a drive or UNC share, names use UTF-8 where possible and a 0xff byte followed
+by UTF-16LE units for names with unpaired surrogates, and the drive listing has `roots:true`.
+Entries carry Unix `mode` and `owner` where available, or an `attributes` list containing any of
+`read_only`, `hidden` and `system`. A macOS privacy denial appears as `denied` at the requested
+folder. When the host's two filesystem workers are occupied, requests answer `busy`.
 
 - `list` builds a sorted, bounded index. An opaque cursor is valid for the same lease, directory
   identity, sort order, and visibility options. Folders stay first in both directions. A stale
@@ -456,15 +412,13 @@ number `r` and have a 64 KiB frame limit.
   verifies the declared size and SHA-256. `text_saved` returns a new revision.
   `text_changed` supplies the current version for a fresh attempt. An `overwrite` value
   approves that version only.
-- Upgraded transfers include an optional `folder_stamp` on uploads or `entry_stamp` on
-  downloads. The workspace validates the stamp while pinning the object. Legacy transfers
-  continue to use native path tokens alone.
+- Every transfer names the `folder_stamp` of its destination folder or the `entry_stamp` of the
+  file it reads, from a listing. The workspace validates the stamp while pinning the object.
 
 ## Terminal
 
-The browser offers a terminal when the live host advertises `terminal`, verifies
-the answer as usual, and waits for the control hello to confirm the capability. These additions
-are gated by that capability within protocol 4.
+The browser offers a terminal when the live host advertises `workspace`, verifies the answer as
+usual, and waits for the control hello to confirm the capability.
 
 The browser sends `open{rows, cols, id?, new?, take?}` the first time the Terminal view is shown and can
 size the emulator. Without a selector, the host returns to the most recently detached shell
@@ -480,17 +434,13 @@ changes the attached PTY size. Ending the desk session, losing the terminal chan
 sending `close` detaches the browser. An ICE restart on the same connection preserves its
 attachment and credit.
 
-The `terminals` additions are capability-gated within protocol 5. The server and browser
-announce `terminals` in their signaling hellos to receive the list. The browser also
-announces it in the data session's control hello. The host waits for that hello before
-sending its own. Both peers must announce `terminals` on control to use `open.id` or
-`open.new` and receive `opened.id`.
+The host waits for the browser's control hello before sending its own. `opened` always
+carries the terminal's `id`.
 
-Windows and macOS hosts with a terminal workspace announce `terminal-takeover`. A browser
-that also announces it on control can send `open{id, take: true}` to take the shell from
-its holder at execution. The displaced attachment receives `detached{reason: "taken"}`.
-A browser without the capability receives `error{why: "io"}` when the computer takes
-its terminal. This ends only the attachment. The desk session, Files and active transfers
+On a host with `desk` and `workspace` (Windows and macOS), a browser can send
+`open{id, take: true}` to take the shell from its holder at execution. The displaced attachment
+receives `detached{reason: "taken"}`, as does a browser whose terminal the computer takes. This
+ends only the attachment. The desk session, Files and active transfers
 continue. The new attachment receives any pending PTY output and exit code.
 
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per
@@ -499,12 +449,12 @@ pane. On Windows, its dedicated UI-pipe connection starts with the JSON request
 for PTY bytes) and up to 16 KiB of payload. macOS uses an in-process connection. The window
 drains queued frames after the driver finishes.
 
-A host with `terminal-keep` accepts `terminate` only from an attached session and replies
+The host accepts `terminate` only from an attached session and replies
 with `closed` after the shell and jobs are gone. On failure it sends `error{why: "close"}`
 and keeps the attachment. The host sends `exit{code}` after the final output, using a negative
 number for a signal. Once the browser has processed the preceding output, `closed` or `exit`
 completes a requested close. Otherwise the browser shows the exit result. An attachment
-failure carries `error{why}`. On older hosts the shell ends with the session.
+failure carries `error{why}`.
 
 The host keeps the most recent 256 KiB (262,144 bytes) of output per PTY in memory and keeps
 draining each PTY while detached. When trimming, it tracks UTF-8 continuation bytes and
@@ -522,18 +472,15 @@ UTF-8 bytes and replay restores the modes observed in ConPTY's output. ConPTY ca
 bracketed-paste markers for a program without virtual terminal input enabled, in which case
 the paste arrives as text.
 
-Host `status` carries `terminals` to a server with that capability. Each entry has `id`,
+Host `status` carries `terminals`. Each entry has `id`,
 `since` (creation time in Unix seconds), `attached`, `name` and the verified `cred` when
 available. `here: true` means the window at the computer was the last holder. `attached`
 tells whether it still holds the terminal. For that holder, `name` is `This computer` in
-the host's language and `cred` is absent. The host sends `here` to a server with
-`terminal-takeover` and the server forwards it to a browser with that capability. The
-browser uses its own language for a terminal left at the computer when it receives `here`.
-Without `here`, it uses `name`. While detached, `left` gives the departure time in Unix seconds.
-The host also reports the most recently detached shell still running in `kept_terminal`, with
-its departure time in `since`. The server resolves the current device names and forwards both reports
-without credentials in the account's `devices` list. Browsers with `terminals` receive the
-full list. AI clients receive neither report. The host measures each shell's 24-hour
+the host's language and `cred` is absent. The server forwards `here` from a host with `desk`
+and `workspace`. The browser uses its own language for a terminal left at the computer when it
+receives `here`. Without `here`, it uses `name`. While detached, `left` gives the departure time
+in Unix seconds. The server resolves the current device names and forwards the list without
+sign-in ids in the account's `devices` list. AI clients do not receive it. The host measures each shell's 24-hour
 detached lifetime with a monotonic clock.
 
 Messages are at most 16 KiB so one message cannot monopolize the SCTP association. The PTY
@@ -547,10 +494,10 @@ for four full frames while bounding the host's pending input. It queues the rema
 of a paste and sends it in order as the host returns credit with `ack{bytes}` after writing
 those bytes to the PTY.
 
-When both ends advertise `terminal-release`, the host sends `released` after committing an
-explicit `close`. The browser waits for that receipt before closing the channel or opening its
-successor. A terminal stream lost with that capability can be reserved for its controller
-for 60 seconds from the first observed loss. An explicit release returns a bound pane immediately.
+The host sends a browser `released` after committing an explicit `close`. The browser waits
+for that receipt before closing the channel or opening its successor. A browser's terminal
+stream that is lost can be reserved for its controller for 60 seconds from the first observed
+loss. An explicit release returns a bound pane immediately.
 
 ## AI sessions
 
@@ -602,7 +549,7 @@ note). They are sent as length-prefixed bincode frames (`service/ipc.rs`). Both 
 the same build, so there is no version exchange; the HMAC handshake comes first. `VideoStart`
 carries the viewer's constraints and the optional initial display id. A new platform
 capability needs one call, one event and two implementations. The host's proto tests check the
-`ipc` entries of `proto/messages.json` that are marked current against these enums.
+`ipc` entries of `proto/messages.json` against these enums.
 
 ## Authenticated transcripts
 
