@@ -408,6 +408,8 @@ export class FilesView {
   async load(cursor) {
     const generation = this.generation;
     try {
+      // A reconnect drops the manager until the new one opens.
+      if (!this.manager?.ready) throw shownError('files.disconnected');
       const result = await this.manager.request('list', { path: this.path, cursor, sort: this.sort, hidden: this.hidden, folders_only: false }, 'listing');
       if (generation !== this.generation) return;
       if (!cursor) {
@@ -551,6 +553,7 @@ export class FilesView {
     formDialog(t(entry ? 'common.rename' : 'files.mkdir'), null,
       [h('label', { class: 'field-label' }, t('common.name'), input)], t('common.save'), async () => {
         if (entry && input.value === seed) return;
+        if (!this.manager?.ready) throw shownError('files.disconnected');
         if (ref) await this.manager.request('rename', { entry: ref, name: input.value });
         else await this.manager.request('mkdir', { dir: this.dir, name: input.value }, 'directory');
         await this.open(this.path);

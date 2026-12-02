@@ -365,6 +365,7 @@ mod tests {
     use super::*;
     use std::ffi::OsStr;
     use std::os::unix::{fs::symlink, net::UnixListener};
+    use std::path::PathBuf;
 
     struct Folder(PathBuf);
 
