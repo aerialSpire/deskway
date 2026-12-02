@@ -4,6 +4,7 @@ import { CAPS } from '/js/proto.js';
 import { DataView } from '/js/session/data-view.js';
 import { Keyboard } from '/js/session/keyboard.js';
 import { OnscreenKeyboard } from '/js/session/onscreen-keyboard.js';
+import { Toolbar } from '/js/session/toolbar.js';
 import { TerminalView } from '/js/session/terminal-view.js';
 import { state } from '/js/state.js';
 import { renderPreferences } from '/js/views/preferences.js';
@@ -18,17 +19,21 @@ const caps = new Set([CAPS.WORKSPACE]);
 const device = { caps: [...caps], terminals: [{ id: 1, attached: true }] };
 const sent = [];
 const sizes = [];
+const control = [];
 const decoder = new TextDecoder();
 // The session shell and the transport are test doubles. Terminal output and input run through
 // the actual view, emulator and keyboard, with the same elements and styles as the session.
 const s = {
   root, stage, stack, caps, device, connected: true,
   hasCap: (cap) => caps.has(cap),
+  send: (message) => { control.push(message); return true; },
   toolbar: {
     panels,
     fit() {}, show() {}, hide() {},
-    closePanel: () => panels.replaceChildren(),
+    closePanel() { this.panelKind = null; panels.replaceChildren(); },
     refreshPanel() { if (panels.firstElementChild) openPanel(); },
+    panelExpanded() {}, placePanels() {},
+    togglePanel: Toolbar.prototype.togglePanel,
   },
   updateRemoteControls() {}, firstContent() {}, ready() {},
   layout() { this.osk.layout(); },
@@ -57,12 +62,26 @@ terminal.fit();
 stage.focus();
 
 function openPanel() { panels.replaceChildren(data.terminalPanel()); }
+Object.assign(s.toolbar, {
+  s,
+  buttons: { terminals: data.viewButton },
+  builders: { terminals: () => data.terminalPanel() },
+  openPanelHooks: { terminals: () => data.openShellPanel() },
+});
 
 window.fixture = {
   term: terminal.emulator,
   sent, sizes,
   openKeyboard: () => s.osk.toggle(true),
   openPanel,
+  control,
+  toggleShellPanel: () => s.toolbar.togglePanel('terminals'),
+  shellsCap(on) { if (on) caps.add(CAPS.SHELLS); else caps.delete(CAPS.SHELLS); },
+  shellMessage(message) {
+    if (message.t === 'terminal-list') data.terminalList(message);
+    else if (message.t === 'shell-settings') data.shellSettings(message);
+    else data.shellSetResult(message);
+  },
   show: (view) => data.show(view),
   exit: () => terminal.onStatus({ t: 'exit', code: 0 }),
   write: (text) => new Promise((done) => terminal.emulator.write(text, done)),

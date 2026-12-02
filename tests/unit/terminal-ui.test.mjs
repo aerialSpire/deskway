@@ -73,3 +73,19 @@ test('a terminal left at this computer uses the browser wording when marked here
     assert.deepEqual(calls, [[7]]);
   }
 });
+
+test('a shell tag splits the existing localized row directly after the terminal number', () => {
+  const device = { terminals: [{ id: 7, attached: true, name: 'Phone', shell: 'Git Bash' }] };
+  const variants = [
+    ['Terminal {id} · {name} is using it.', ['Terminal 7', ' · Phone is using it.']],
+    ['终端 {id} · {name} 正在使用。', ['终端 7', ' · Phone 正在使用。']],
+    ['終端機 {id} · {name} 正在使用。', ['終端機 7', ' · Phone 正在使用。']],
+  ];
+  for (const [copy, split] of variants) {
+    const t = (_, args) => args ? copy.replace('{id}', args.id).replace('{name}', args.name) : '';
+    const { rows: [row] } = terminalActions(device, t, null, () => {});
+    assert.equal(row.shell, 'Git Bash');
+    assert.deepEqual(row.split, split);
+    assert.equal(row.text, split.join(''));
+  }
+});

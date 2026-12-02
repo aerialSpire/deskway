@@ -70,6 +70,10 @@ pub fn known_folder(which: KnownFolder) -> PathBuf {
     }))
 }
 
+fn interactive_profile() -> Option<PathBuf> {
+    known_path(&windows::Win32::UI::Shell::FOLDERID_LocalAppData).map(|path| path.join("Deskway"))
+}
+
 fn known_path(id: &windows::core::GUID) -> Option<PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     use windows::Win32::UI::Shell::{SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};

@@ -209,6 +209,7 @@ pub fn prepare_enrollment(server: &str, user: &str, password: &str, name: &str) 
         sound: true,
         clip_share: false,
         lang: None,
+        interactive_shell: None,
         prevent_sleep: cfg!(target_os = "macos"),
         account: Some(config::Account { user: user.to_string(), display: String::new() }),
         #[cfg(target_os = "macos")]

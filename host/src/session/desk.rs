@@ -357,6 +357,10 @@ impl Role for Desk {
         }
     }
 
+    fn shell_reply(&mut self, channel: ChannelId, reply: super::terminal::registry::ShellReply) {
+        if let Some(workspace) = &mut self.workspace { workspace.shell_reply(channel, reply); }
+    }
+
     fn file_manager_reply(&mut self, text: Vec<u8>) {
         if let Some(workspace) = &mut self.workspace {
             workspace.file_manager_reply(text);
@@ -428,6 +432,9 @@ impl Role for Desk {
                             self.clipboard_do(cx, self.clip.start());
                         }
                         return ended;
+                    }
+                    Ok(Control::Shells {} | Control::SetShell { .. }) if !d.binary => {
+                        return workspace.channel_data(cx, d);
                     }
                     Ok(Control::OpenTerminalUrl { seq, id, url })
                         if !d.binary && !self.view_only && cx.active() && workspace.authenticated() =>

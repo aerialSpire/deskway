@@ -119,7 +119,9 @@ pub fn sweep_home() {
     }
 }
 
-pub fn browser(test_lock: Option<PathBuf>, command: Option<String>) -> Browser {
+pub fn browser(test_lock: Option<PathBuf>, powershell_init: Option<String>) -> Browser {
+    let profile = test_lock.as_ref().and_then(|lock| lock.parent().map(std::path::Path::to_path_buf))
+        .or_else(super::interactive_profile);
     let state = Arc::new(move || {
         let mut state = current();
         if test_lock.as_ref().is_some_and(|path| std::fs::read_to_string(path).is_ok_and(|s| s.trim() == "locked")) {
@@ -128,15 +130,8 @@ pub fn browser(test_lock: Option<PathBuf>, command: Option<String>) -> Browser {
         state
     });
     let current = state.clone();
-    let open = Arc::new(move |rows, cols| {
-        let state = current.clone();
-        let user = state().user;
-        super::programs::open_pty(command.as_deref(), rows, cols, move || {
-            let now = state();
-            now.user == user && now.refusal(false).is_none()
-        })
-    });
-    workspace::local_browser(open, state)
+    let ptys = super::programs::browser_shells(profile, powershell_init, Arc::new(move || current().refusal(false).is_none()));
+    workspace::local_browser(ptys, state)
 }
 
 thread_local! {

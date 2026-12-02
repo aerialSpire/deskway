@@ -1,6 +1,9 @@
 //! The Mac's administrator prompt and native process enumeration.
 
+use std::ffi::{CStr, OsStr};
 use std::io;
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
 use std::process::{Child, Command};
 
 use crate::platform::unix::programs;
@@ -46,6 +49,17 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
 
 pub(super) fn shell(command: Option<&str>, cwd: Option<&str>) -> Command {
     programs::shell("/bin/zsh", command, cwd, std::convert::identity)
+}
+
+pub(super) fn cwd(pid: libc::pid_t) -> Option<PathBuf> {
+    let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
+    let size = size_of::<libc::proc_vnodepathinfo>() as libc::c_int;
+    let written = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, (&mut info as *mut libc::proc_vnodepathinfo).cast(), size) };
+    if written != size { return None; }
+    let bytes = info.pvi_cdir.vip_path.as_flattened();
+    let bytes = unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), bytes.len()) };
+    let path = PathBuf::from(OsStr::from_bytes(CStr::from_bytes_until_nul(bytes).ok()?.to_bytes()));
+    path.is_absolute().then_some(path)
 }
 
 pub fn session_members(id: libc::pid_t) -> io::Result<Vec<libc::pid_t>> {

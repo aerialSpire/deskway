@@ -185,7 +185,7 @@ pub(crate) fn connect(lease: Lease) -> Connection {
         let mut announced = false;
         let mut event = None;
         while !driver.closed() {
-            if !lease.accessible() { driver.discard_output(); break; }
+            if bound.is_some() && !lease.accessible() { driver.discard_output(); break; }
 
             if let Some(message) = &event {
                 let bytes = serde_json::to_vec(message).expect("pane event serializes");
@@ -201,7 +201,16 @@ pub(crate) fn connect(lease: Lease) -> Connection {
             if let Some(frame) = frame {
                 let pane = (!frame.binary).then(|| serde_json::from_slice::<PaneRequest>(&frame.bytes).ok()).flatten();
                 match (bound, pane) {
-                    (None, Some(PaneRequest::Bind { id, rows, cols })) if rows > 0 && cols > 0 => {
+                    (None, Some(pane @ (PaneRequest::Shells | PaneRequest::SetShell { .. }))) => {
+                        let change = match pane {
+                            PaneRequest::SetShell { seq, id } => Some((seq, id)),
+                            _ => None,
+                        };
+                        let reply = lease.shell_reply(change);
+                        let _ = lease.publish_shell_reply(&reply, |bytes| driver.write(false, bytes));
+                        break;
+                    }
+                    (None, Some(PaneRequest::Bind { id, rows, cols })) if rows > 0 && cols > 0 && lease.accessible() => {
                         if let Some(id) = id {
                             if !lease.bind(id, notify.clone()) { break; }
                             bound = Some(id);
@@ -210,7 +219,7 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                             bound = terminal.attachment.as_ref().map(|key| key.terminal);
                         }
                         if let Some(id) = bound {
-                            event = Some(PaneEvent::Bound { id });
+                            event = Some(PaneEvent::Bound { id, shell: lease.shell_name(id) });
                             continue;
                         }
                     }

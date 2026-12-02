@@ -364,3 +364,32 @@ fn the_tools_are_defined_once_each_with_an_object_schema() {
         assert!(t.input["properties"].get("computer").is_none(), "{}: computer is the deskway command's, not a tool's", t.name);
     }
 }
+
+#[test]
+fn interactive_shell_settings_use_the_capability_in_both_directions() {
+    let supported = [super::caps::SHELLS.to_owned()];
+    for (host, browser, expected) in [
+        (&supported[..], &supported[..], true),
+        (&supported[..], &[][..], false),
+        (&[][..], &supported[..], false),
+        (&[][..], &[][..], false),
+    ] {
+        assert_eq!(super::caps::shells(host, browser), expected);
+    }
+
+    for message in [
+        serde_json::json!({"t": "shells"}),
+        serde_json::json!({"t": "shell-settings", "shells": []}),
+        serde_json::json!({"t": "shell-settings", "shells": [{"id":"cmd", "name":"Command Prompt"}],
+            "current": {"id":"cmd", "name":"Command Prompt"}, "directory": r"C:\Work"}),
+        serde_json::json!({"t": "set-shell", "seq": 1, "id": "cmd"}),
+        serde_json::json!({"t": "set-shell-result", "seq": 1, "ok": true}),
+        serde_json::json!({"t": "terminal-list", "rev": 1, "more": false, "terminals": [
+            {"id": 1, "since": 1, "attached": true, "name": "Device"},
+            {"id": 2, "since": 1, "attached": true, "name": "Device", "shell": "Command Prompt"}
+        ]}),
+    ] {
+        let control: Control = serde_json::from_value(message.clone()).unwrap();
+        assert_eq!(serde_json::to_value(control).unwrap(), message);
+    }
+}

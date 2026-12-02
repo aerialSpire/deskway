@@ -3,9 +3,9 @@ import { FitAddon } from './vendor/addon-fit.mjs';
 import { SCROLLBACK_VALUES, scrollback } from '../../../web/static/js/terminal-scrollback.js';
 import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
-import { PaneMsg, TerminalMsg } from './js/proto.js';
+import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
 import { clampRatio, emptyLayout, leaves, reduceLayout } from './terminal-layout.js';
-import { actions, chord, chordLabel, defaults, preferences, textSize } from './terminal-settings.js';
+import { actions, chord, chordLabel, defaults, preferences, shellSelection, textSize } from './terminal-settings.js';
 
 const encoder = new TextEncoder();
 const panes = new Map();
@@ -16,6 +16,7 @@ const confirm = $('confirm');
 const settings = $('settings');
 let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
 let fonts = [], mac = false, prefs, recording, visibleTree;
+let shellRequest, shellSnapshot, shellFailed = false;
 const selected = () => layout.tabs.find(({ id }) => id === layout.selected);
 const focused = () => panes.get(selected()?.focus);
 const searchLabels = () => ({ search: t('terminal.search'), previous: t('terminal.previous'), next: t('terminal.next'), close: t('common.close') });
@@ -174,7 +175,40 @@ function disconnect(pane) {
   panes.delete(pane.id);
 }
 
+function queryShell(request) {
+  shellRequest = { link: ++serial, request };
+  renderShellSelection();
+  send({ cmd: 'connect', id: shellRequest.link });
+}
+
+function renderShellSelection() {
+  const select = $('new-shell');
+  const { choices, current, disabled } = shellSelection(shellSnapshot, !!shellRequest);
+  select.replaceChildren(...choices.map(({ id, name }) => h('option', { value: id }, name)));
+  select.value = current ?? '';
+  select.disabled = disabled;
+  $('shell-warning').hidden = !shellFailed;
+  $('shell-warning').textContent = shellFailed ? t('terminal.shell_set_failed') : '';
+}
+
+function shellReply(event) {
+  if (validate('control', event)) return;
+  const { request } = shellRequest;
+  if (request.t === Control.SHELLS && event.t === Control.SHELL_SETTINGS) {
+    shellSnapshot = event;
+  } else if (request.t === Control.SET_SHELL && event.t === Control.SET_SHELL_RESULT && request.seq === event.seq) {
+    shellFailed = !event.ok;
+    if (event.ok) { queryShell({ t: Control.SHELLS }); return; }
+  } else return;
+  shellRequest = undefined;
+  renderShellSelection();
+}
+
 window.terminalConnected = (id) => {
+  if (id === shellRequest?.link) {
+    send({ cmd: 'send', id, binary: false, data: JSON.stringify(shellRequest.request) });
+    return;
+  }
   const pane = links.get(id);
   if (!pane) return;
   pane.channel.readyState = 'open';
@@ -185,11 +219,16 @@ window.terminalConnected = (id) => {
 };
 
 window.terminalMessage = (id, binary, data) => {
+  if (id === shellRequest?.link) {
+    if (!binary) shellReply(JSON.parse(data));
+    return;
+  }
   const pane = links.get(id);
   if (!pane) return;
   if (!binary) {
     const event = JSON.parse(data);
     if (event.t === PaneMsg.BOUND) {
+      pane.shell = event.shell;
       if (pane.id === null) {
         pane.id = event.id;
         panes.set(pane.id, pane);
@@ -197,6 +236,8 @@ window.terminalMessage = (id, binary, data) => {
         pending = undefined;
         change({ ...pane.target, type: 'open', id: pane.id });
         reconcile();
+      } else {
+        render();
       }
       return;
     }
@@ -210,6 +251,13 @@ window.terminalMessage = (id, binary, data) => {
 };
 
 window.terminalEnded = (id) => {
+  if (id === shellRequest?.link) {
+    shellFailed = shellRequest.request.t === Control.SET_SHELL;
+    if (!shellFailed) shellSnapshot = undefined;
+    shellRequest = undefined;
+    renderShellSelection();
+    return;
+  }
   const pane = links.get(id);
   if (!pane) return;
   pane.channel.readyState = 'closed';
@@ -307,7 +355,9 @@ function render() {
     pane.who.textContent = row ? t('terminal.window_using', { device: row.name }) : '';
     pane.button.textContent = t('terminal.window_take');
     pane.label.hidden = ids.length < 2 || !visible.has(id);
-    if (!pane.label.hidden) pane.label.replaceChildren(h('b', {}, t('terminal.window_tab', { id })),
+    const shell = pane.shell ?? row?.shell;
+    const heading = t('terminal.window_tab', { id });
+    if (!pane.label.hidden) pane.label.replaceChildren(h('b', {}, shell ? heading + ' · ' + shell : heading),
       h('span', {}, row?.title ? '· ' + row.title : ''));
   }
 
@@ -382,6 +432,7 @@ window.setTerminalStatus = (list, locked, incarnation) => {
 };
 
 function renderSettings() {
+  renderShellSelection();
   $('font').value = prefs.family;
   $('size').value = prefs.size;
   const number = new Intl.NumberFormat(lang() === 'zh-Hant' ? 'zh-TW' : lang());
@@ -390,8 +441,9 @@ function renderSettings() {
   $('sample').style.fontFamily = family();
   $('sample').style.fontSize = prefs.size + 'px';
   $('shortcuts').replaceChildren(...actions.map((action) => {
-    const button = h('button', { type: 'button', class: 'btn compact' },
-      action === recording ? t('terminal.record') : chordLabel(prefs.bindings[action], mac));
+    const recordingThis = action === recording;
+    const button = h('button', { type: 'button', class: recordingThis ? 'btn compact recording' : 'btn compact' },
+      recordingThis ? t('terminal.record') : chordLabel(prefs.bindings[action], mac));
     button.onclick = () => {
       recording = action;
       $('shortcut-warning').hidden = true;
@@ -471,9 +523,27 @@ $('tab-list').onclick = () => setMenu($('tab-menu').hidden);
 document.addEventListener('pointerdown', (event) => {
   if (!$('tab-menu').hidden && !$('tab-menu').contains(event.target) && !$('tab-list').contains(event.target)) setMenu(false);
 });
-$('gear').onclick = () => { renderSettings(); settings.showModal(); };
+$('gear').onclick = () => {
+  shellSnapshot = undefined;
+  shellFailed = false;
+  renderSettings();
+  settings.showModal();
+  queryShell({ t: Control.SHELLS });
+};
+$('new-shell').onchange = () => {
+  const id = $('new-shell').value;
+  if (shellRequest || id === shellSnapshot?.current?.id) return;
+  shellFailed = false;
+  queryShell({ t: Control.SET_SHELL, seq: (serial + 1) >>> 0, id });
+};
 $('settings-close').onclick = () => settings.close();
-settings.onclose = () => { recording = undefined; $('shortcut-warning').hidden = true; focused()?.term?.focus(); };
+settings.onclose = () => {
+  if (shellRequest) send({ cmd: 'disconnect', id: shellRequest.link });
+  shellRequest = undefined;
+  recording = undefined;
+  $('shortcut-warning').hidden = true;
+  focused()?.term?.focus();
+};
 $('font').onchange = () => { prefs.family = $('font').value; applyPreferences(); };
 $('smaller').onclick = () => { prefs.size = textSize(prefs.size - 1); applyPreferences(); };
 $('larger').onclick = () => { prefs.size = textSize(prefs.size + 1); applyPreferences(); };
@@ -515,10 +585,25 @@ const layoutObserver = new ResizeObserver(() => {
 });
 for (const id of ['panes', 'drag', 'brand', 'maximize']) layoutObserver.observe($(id));
 
+const resizeDirections = ['north', 'east', 'south', 'west', 'north-east', 'north-west', 'south-east', 'south-west'];
+window.setShellMaximized = (on) => document.body.classList.toggle('maximized', on);
+
 window.initShell = (isMac, installed, saved, inset) => {
   fonts = installed;
   mac = isMac;
   document.body.classList.toggle('mac', mac);
+  document.body.classList.toggle('windows', !mac);
+  if (!mac && !$('resize-strips').childElementCount) {
+    for (const direction of resizeDirections) {
+      const strip = h('div', { 'data-direction': direction });
+      strip.onpointerdown = (event) => {
+        if (event.button !== 0 || !event.isPrimary || settings.open || confirm.open
+            || document.body.classList.contains('maximized')) return;
+        send({ cmd: 'resize', direction });
+      };
+      $('resize-strips').append(strip);
+    }
+  }
   if (mac) document.querySelector('.hbar').style.paddingLeft = inset + 'px';
   $('brand').hidden = $('caption').hidden = mac;
   restored = saved?.version === 1 ? saved : undefined;

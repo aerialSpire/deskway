@@ -218,4 +218,145 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   });
 
   assert.deepEqual(page.errors, []);
+
+  await run('the shell picker reads on open and reads again only after a successful change', async () => {
+    const shells = [{ id: 'cmd', name: 'Command Prompt' }, { id: 'git-bash', name: 'Git Bash' }];
+    const message = (frame) => page.eval(`fixture.shellMessage(${lit(frame)})`);
+    const read = { t: 'shells' };
+    const snapshot = (choices, current = choices[0]) => ({ t: 'shell-settings', shells: choices, current, directory: 'C:\\Work' });
+    const toggle = () => page.eval('fixture.toggleShellPanel()');
+    const control = () => page.eval('fixture.control');
+    const choose = (name) => page.eval(`[...document.querySelectorAll(${lit('.terminal-picker [role=menuitemradio]')})]
+      .find((item) => item.textContent === ${lit(name)}).click()`);
+    const openMenu = () => page.eval(`document.querySelector(${lit('.terminal-picker [aria-haspopup=menu]')}).click()`);
+
+    await toggle();
+    assert.deepEqual(await control(), []);
+    await toggle();
+    await page.eval(`fixture.shellsCap(${lit(true)})`);
+    await toggle();
+    await message(snapshot(shells.slice(0, 1)));
+    assert.equal(await page.eval(exists('.terminal-picker [aria-haspopup=menu]')), false);
+    await toggle();
+    await toggle();
+    assert.deepEqual(await control(), [read, read]);
+    await message(snapshot(shells));
+    assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.terminal-picker')}).children]
+      .slice(-4, -1).map((row) => row.firstElementChild?.firstChild.textContent ?? row.textContent)`),
+      ['New terminal', 'New terminals use', 'Search']);
+    assert.equal(await page.eval(`document.querySelector(${lit('.terminal-picker .sub')}).textContent`), 'C:\\Work');
+    await openMenu();
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.terminal-picker [role=menuitemradio]')})]
+      .map((item) => [item.textContent, item.getAttribute('aria-checked')])`), [['Command Prompt', 'true'], ['Git Bash', 'false']]);
+    await choose('Git Bash');
+    assert.equal(await page.eval(`document.querySelector(${lit('.terminal-picker [aria-haspopup=menu]')}).disabled`), true);
+    await message({ t: 'set-shell-result', seq: 1, ok: false });
+    assert.equal(await page.eval(`document.querySelector(${lit('.terminal-picker [role=status]')}).textContent`),
+      'Could not change the shell for new terminals.');
+    await openMenu();
+    await choose('Git Bash');
+    await message({ t: 'set-shell-result', seq: 2, ok: true });
+    assert.deepEqual(await control(), [read, read, { t: 'set-shell', seq: 1, id: 'git-bash' },
+      { t: 'set-shell', seq: 2, id: 'git-bash' }, read]);
+    await message(snapshot(shells, shells[1]));
+    await message({ t: 'terminal-list', rev: 1, more: false, terminals: [
+      { id: 1, since: 1, name: 'Phone', attached: true, shell: 'Git Bash' },
+    ] });
+    assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.terminal-picker .tag')}).parentElement.childNodes]
+      .map((node) => node.textContent)`), ['Terminal 1', ' ', 'Git Bash', ' · Phone is using it.']);
+    await toggle();
+    await toggle();
+    await message({ t: 'shell-settings', shells: [] });
+    assert.equal(await page.eval(exists('.terminal-picker [aria-haspopup=menu]')), false);
+  });
+
+});
+
+
+test('host terminal settings fit in every language and use one reply per pane link', { timeout: 45000 }, async (t) => {
+  const { page, loadSettings } = await launch(t);
+  const evalClick = (id) => page.eval(`document.getElementById(${lit(id)}).click()`);
+  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#new-shell, #font, #size, #scrollback, #sample, #shortcuts')})]
+    .map((control) => control.id)`);
+  const frames = () => page.eval(`bridge.filter((m) => m.cmd === ${lit('send')}).map((m) => JSON.parse(m.data))`);
+  const openLink = () => page.eval(`bridge.findLast((m) => m.cmd === ${lit('connect')}).id`);
+  const shell = (id, name) => ({ id, name });
+  const shells = [shell('cmd', 'Command Prompt'), shell('pwsh', 'PowerShell 7')];
+  const snapshot = (current) => ({ t: 'shell-settings', shells, current });
+  const reply = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))}); terminalEnded(${lit(link)})`);
+  const connected = (link) => page.eval(`terminalConnected(${lit(link)})`);
+  const selection = () => page.eval(`[document.getElementById(${lit('new-shell')}).value, document.getElementById(${lit('new-shell')}).disabled]`);
+  const choose = (id) => page.eval(`(() => {
+    const select = document.getElementById(${lit('new-shell')});
+    select.value = ${lit(id)};
+    select.dispatchEvent(new Event(${lit('change')}));
+  })()`);
+
+  for (const [lang, label] of [
+    ['en', 'New terminals use'], ['zh-Hans', '新终端使用'], ['zh-Hant', '新終端機使用'],
+  ]) {
+    for (const [width, height] of [[640, 480], [800, 500]]) {
+      await loadSettings(lang, width, height);
+      assert.equal(await page.eval(`document.querySelector(${lit('label[for=new-shell]')}).textContent`), label);
+      if (lang === 'en' && width === 640) {
+        const directions = ['north', 'east', 'south', 'west', 'north-east', 'north-west', 'south-east', 'south-west'];
+        assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#resize-strips > div')})].map((strip) => {
+          strip.dispatchEvent(new PointerEvent(${lit('pointerdown')}, { button: 0, isPrimary: true }));
+          return [strip.dataset.direction, getComputedStyle(strip).cursor];
+        })`), directions.map((dir) => [dir, dir.split('-').map((part) => part[0]).join('') + '-resize']));
+        assert.deepEqual(await page.eval(`bridge.filter((m) => m.cmd === ${lit('resize')}).map((m) => m.direction)`), directions);
+        assert.equal(await page.eval(`setShellMaximized(true); getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
+        await page.eval('setShellMaximized(false)');
+      }
+      await evalClick('gear');
+      assert.deepEqual(await selection(), ['', true]);
+      assert.deepEqual(await controls(), ['new-shell', 'font', 'size', 'scrollback', 'sample', 'shortcuts']);
+      assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
+      const link = await openLink();
+      await connected(link);
+      assert.deepEqual(await frames(), [{ t: 'shells' }]);
+      await reply(link, snapshot(shells[0]));
+      assert.deepEqual(await selection(), ['cmd', false]);
+      await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
+        document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);
+      assert.equal(await page.eval(`document.getElementById(${lit('shortcut-warning')}).hidden`), false);
+      const bounds = await page.eval(`(() => {
+        const dialog = document.getElementById(${lit('settings')});
+        const rect = dialog.getBoundingClientRect();
+        const columns = dialog.querySelector(${lit('.settings-columns')}).getBoundingClientRect();
+        const actions = dialog.querySelector(${lit('.dialog-actions')}).getBoundingClientRect();
+        return [rect.x, rect.y, rect.width, rect.height, dialog.scrollWidth - dialog.clientWidth,
+          dialog.scrollHeight - dialog.clientHeight, columns.bottom <= actions.top];
+      })()`);
+      assert.deepEqual(bounds, [(width - 600) / 2, (height - 440) / 2, 600, 440, 0, 0, true], lang);
+      if (lang === 'en' && width === 640) {
+        await choose('pwsh');
+        assert.deepEqual(await selection(), ['cmd', true]);
+        const rejected = await openLink();
+        await connected(rejected);
+        const set = (await frames()).at(-1);
+        assert.deepEqual(set, { t: 'set-shell', seq: rejected, id: 'pwsh' });
+        await reply(rejected, { t: 'set-shell-result', seq: set.seq, ok: false });
+        assert.deepEqual(await selection(), ['cmd', false]);
+        assert.equal(await page.eval(`document.getElementById(${lit('shell-warning')}).hidden`), false);
+        await choose('pwsh');
+        const accepted = await openLink();
+        await connected(accepted);
+        await reply(accepted, { t: 'set-shell-result', seq: accepted, ok: true });
+        assert.deepEqual(await selection(), ['cmd', true]);
+        const readAgain = await openLink();
+        assert.notEqual(readAgain, accepted);
+        await connected(readAgain);
+        await reply(readAgain, snapshot(shells[1]));
+        assert.deepEqual(await selection(), ['pwsh', false]);
+        await evalClick('restore');
+        assert.deepEqual(await selection(), ['pwsh', false]);
+      }
+      await evalClick('settings-close');
+      await page.until(`!document.getElementById(${lit('settings')}).open`, 'settings closed');
+      await evalClick('gear');
+      await reply(await openLink(), { t: 'shell-settings', shells: [] });
+      assert.deepEqual(await selection(), ['', true]);
+    }
+  }
 });

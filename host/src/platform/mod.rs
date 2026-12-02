@@ -18,8 +18,9 @@ use wire::types::{ClipboardError, FormatKind, Item, Labels, Locks, Mods};
 use crate::display::DisplayInfo;
 
 mod features;
-pub use features::{BrowserSession, DeskParams, DeskWorkspace, DesktopFeatures, Features, OpenPty, WorkspaceState};
+pub use features::{BrowserSession, DeskParams, DeskWorkspace, DesktopFeatures, Features, WorkspaceState};
 pub(crate) mod pty;
+pub(crate) mod shells;
 pub use pty::Pty;
 
 #[cfg(all(test, desktop_host))]

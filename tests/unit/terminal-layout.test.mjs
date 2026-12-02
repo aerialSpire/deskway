@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyLayout, leaves, reduceLayout } from '../../host/src/ui/terminal-layout.js';
-import { chord, defaults, preferences } from '../../host/src/ui/terminal-settings.js';
+import { chord, defaults, preferences, shellSelection } from '../../host/src/ui/terminal-settings.js';
 
 test('external shells append without focus and busy panes return after their tab closes', () => {
   let layout = reduceLayout(emptyLayout(), { type: 'open', id: 1 });
@@ -27,4 +27,18 @@ test('settings normalize recorded shortcuts and use the installed font fallback'
     assert.equal(chord({ ...key, code: 'KeyF', isComposing: true }), '');
     assert.deepEqual(preferences({ family: 'Removed', bindings: { ...original.bindings, copy: original.bindings.search } }, mac, ['A Mono']), original);
   }
+});
+
+test('the shell select shows the last read choice until a new snapshot arrives', () => {
+  const choices = [{ id: 'cmd', name: 'Command Prompt' }, { id: 'pwsh', name: 'PowerShell 7' }];
+  for (const [snapshot, pending, current, disabled] of [
+    [undefined, true, undefined, true],
+    [{ shells: [] }, false, undefined, true],
+    [{ shells: choices, current: choices[0] }, false, 'cmd', false],
+    [{ shells: choices, current: choices[0] }, true, 'cmd', true],
+    [{ shells: choices, current: choices[1] }, false, 'pwsh', false],
+  ]) {
+    assert.deepEqual(shellSelection(snapshot, pending), { choices: snapshot?.shells ?? [], current, disabled });
+  }
+  assert.equal(defaults(false, []).shell, undefined);
 });

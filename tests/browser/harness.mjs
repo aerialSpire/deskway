@@ -5,6 +5,8 @@ import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lit, Page, spawnHeadlessChrome, waitFor } from '../e2e/harness.mjs';
 
+const hostRoot = fileURLToPath(new URL('../../host/', import.meta.url));
+const terminalPage = '/host/src/ui/terminal.html';
 const staticRoot = fileURLToPath(new URL('../../web/static/', import.meta.url));
 const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
 const chrome = process.env.CHROME || {
@@ -24,7 +26,23 @@ export async function launch(t) {
     files.set('/' + relative(staticRoot, path).split(sep).join('/'), path);
   }
   const server = createServer(async (req, res) => {
-    const path = files.get(req.url.split('?')[0]);
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === terminalPage) {
+      const requested = url.searchParams.get('lang');
+      const lang = ['en', 'zh-Hans', 'zh-Hant'].includes(requested) ? requested : 'en';
+      const dict = JSON.parse(await readFile(join(hostRoot, 'i18n', lang + '.json'), 'utf8'));
+      const pageScript = await readFile(join(hostRoot, 'src/ui/page.js'), 'utf8');
+      const page = await readFile(join(hostRoot, 'src/ui/terminal.html'), 'utf8');
+      const bridge = `window.I18N = ${lit({ lang, dict })};
+        window.bridge = [];
+        window.ipc = { postMessage: (text) => bridge.push(JSON.parse(text)) };`;
+      res.writeHead(200, { 'Content-Type': 'text/html' }).end(page.replace('<!--design-->', '<link rel="stylesheet" href="/design.css">')
+        .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script>`));
+      return;
+    }
+    const native = url.pathname.match(/^\/host\/src\/ui\/(terminal(?:-layout|-settings)?\.js)$/);
+    const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=js\/|vendor\/)/, '/').replace(/^\/web\/static\//, '/');
+    const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
     const bytes = path && await readFile(path).catch(() => null);
     if (!bytes) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'Content-Type': types[extname(path)] || 'application/octet-stream' }).end(bytes);
@@ -58,6 +76,15 @@ export async function launch(t) {
   let loadNumber = 0;
   return {
     page,
+    async loadSettings(lang, w, h) {
+      await page.metrics(w, h, false);
+      const visit = new URL(terminalPage, url);
+      visit.searchParams.set('lang', lang);
+      visit.searchParams.set('run', ++loadNumber);
+      await page.send('Page.navigate', { url: visit.href });
+      await page.until(`location.href === ${lit(visit.href)} && bridge.some((m) => m.cmd === ${lit('ready')})`, 'host terminal fixture');
+      await page.eval(`initShell(false, ${lit(['Consolas', 'Cascadia Mono'])}, null, 0)`);
+    },
     async load() {
       const visit = `${url}?run=${++loadNumber}`;
       await page.send('Page.navigate', { url: visit });

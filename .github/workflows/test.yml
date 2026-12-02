@@ -68,6 +68,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Host, CLI and shared crates
+        env:
+          DESKWAY_CONPTY_SHELL_TESTS: ${{ runner.os == 'Windows' && '1' || '' }}
         shell: bash
         run: |
           rustup default stable

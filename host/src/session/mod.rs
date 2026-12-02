@@ -67,6 +67,7 @@ pub enum SessionEvent {
     TerminalUrlResult { seq: u32, ok: bool },
     /// The terminal has output, exited, or can accept more input.
     TerminalReady,
+    ShellReply { channel: ChannelId, reply: terminal::registry::ShellReply },
     /// A tunnel's connection gave bytes, or closed (`peer::pipe`).
     Pipe(PipeEvent),
 }
@@ -152,6 +153,7 @@ pub trait Role: Send + 'static {
     fn mcp_reply(&mut self, _cx: &mut Cx, _text: String) {}
     #[cfg(desktop_host)]
     fn terminal_url_result(&mut self, _cx: &mut Cx, _seq: u32, _ok: bool) {}
+    fn shell_reply(&mut self, _channel: ChannelId, _reply: terminal::registry::ShellReply) {}
     fn file_manager_reply(&mut self, _text: Vec<u8>) {}
     /// A tunnel's connection gave bytes, or closed.
     fn pipe(&mut self, _cx: &mut Cx, _e: PipeEvent) {}
@@ -486,6 +488,7 @@ impl<R: Role> Session<R> {
             SessionEvent::Mcp(text) => self.role.mcp_reply(cx!(self, rtc), text),
             #[cfg(desktop_host)]
             SessionEvent::TerminalUrlResult { seq, ok } => self.role.terminal_url_result(cx!(self, rtc), seq, ok),
+            SessionEvent::ShellReply { channel, reply } => self.role.shell_reply(channel, reply),
             SessionEvent::FileManager(text) => self.role.file_manager_reply(text),
             SessionEvent::TransferReady | SessionEvent::TerminalReady => {}
             SessionEvent::Pipe(e) => self.role.pipe(cx!(self, rtc), e),

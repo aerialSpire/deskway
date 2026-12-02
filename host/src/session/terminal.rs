@@ -17,6 +17,7 @@ use replay::History;
 pub mod registry;
 #[cfg(desktop_host)]
 pub(crate) mod local;
+pub(crate) mod osc;
 mod replay;
 use super::credit::Credit;
 

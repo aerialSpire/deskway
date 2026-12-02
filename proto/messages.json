@@ -15,6 +15,7 @@
     { "name": "desk", "who": "host", "meaning": "The host has a desktop: the picture, the shared clipboard, its displays and which input desktop is active." },
     { "name": "audio", "who": "host", "meaning": "This computer sends its sound on an audio track the browser offers." },
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
+    { "name": "shells", "who": "host and browser", "meaning": "Both live control hellos must advertise this capability for interactive shell settings and shell names on terminal rows." },
     { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." },
     { "name": "multi-relay", "who": "server", "meaning": "The server pushes session ICE with several relays after the challenge." }
   ],
@@ -257,6 +258,12 @@
         "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" }
       }
     },
+    "ShellChoice": {
+      "fields": {
+        "id": { "type": "string", "optional": false, "meaning": "The host's stable identifier for a detected shell." },
+        "name": { "type": "string", "optional": false, "meaning": "The shell's display name." }
+      }
+    },
     "TerminalPresentation": {
       "meaning": "A terminal row on authenticated control, with shell display metadata.",
       "fields": {
@@ -267,6 +274,7 @@
         "cred": { "type": "string", "optional": true, "meaning": "the last holder's verified sign-in id, only from host to server" },
         "left": { "type": "integer", "optional": true, "meaning": "unix seconds when the holder left, while detached" },
         "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" },
+        "shell": { "type": "string", "optional": true, "meaning": "Shell display name fixed at launch, sent only when both control hellos advertise shells." },
         "title": { "type": "string", "optional": true, "meaning": "shell title, authenticated control and local status only" },
         "last_output": { "type": "integer", "optional": true, "meaning": "Unix seconds of the most recent PTY output, authenticated control and local status only" },
         "bell": { "type": "boolean", "optional": true, "meaning": "a bell has rung since attachment, authenticated control and local status only" }
@@ -883,6 +891,30 @@
         {
           "type": "open-terminal-url-result", "status": "new", "since": 5, "directions": ["host->browser"],
           "meaning": "Whether the operating system accepted the link dispatch.",
+          "fields": { "seq": { "type": "integer", "optional": false }, "ok": { "type": "boolean", "optional": false } }
+        },
+        {
+          "type": "shells", "status": "new", "since": 7, "directions": ["browser->host"],
+          "meaning": "Read the interactive shell choices and start directory for new terminals.",
+          "fields": {}
+        },
+        {
+          "type": "shell-settings", "status": "new", "since": 7, "directions": ["host->browser"],
+          "meaning": "One reply to shells. A failed read sends an empty list and omits current and directory.",
+          "fields": {
+            "shells": { "type": "array", "items": "ShellChoice", "optional": false },
+            "current": { "type": "ShellChoice", "optional": true },
+            "directory": { "type": "string", "optional": true }
+          }
+        },
+        {
+          "type": "set-shell", "status": "new", "since": 7, "directions": ["browser->host"],
+          "meaning": "Save a detected shell as the computer's preference for new interactive terminals.",
+          "fields": { "seq": { "type": "integer", "optional": false }, "id": { "type": "string", "optional": false } }
+        },
+        {
+          "type": "set-shell-result", "status": "new", "since": 7, "directions": ["host->browser"],
+          "meaning": "Acknowledges a preference write. Read shells again to get the resulting state.",
           "fields": { "seq": { "type": "integer", "optional": false }, "ok": { "type": "boolean", "optional": false } }
         },
         {

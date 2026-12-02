@@ -61,6 +61,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `desk` | host | no desktop: no picture, shared clipboard, display switching or lock-screen note |
   | `audio` | host | no audio transceiver offered, sound control hidden |
   | `workspace` | host | no browser terminal or Files. With `desk`, terminals can be handed between the browser and the computer, and one unified session carries the desktop and the workspace |
+  | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |
   | `vitals` | host | the server omits `vitals` on preview requests |
   | `multi-relay` | server | the controller and host use the global ICE configuration |
 - A capability exists only while some current peer may leave it out. When every current peer
@@ -359,7 +360,18 @@ The host and browser ignore superseded sequences. Resuming begins with a keyfram
 The host sends authenticated `terminal-list{rev, more, terminals}` frames below 16 KiB. A browser applies a revision when
 its final batch arrives. Rows may include a shell title, last output time in Unix seconds and
 a bell flag. Shell titles and directories stay within authenticated control and the local
-pane status. Signaling carries only the status fields of each terminal.
+pane status. Signaling carries only the status fields of each terminal. With `shells` in both live
+control hellos, a row may also include `shell`, the display name assigned to that terminal at launch.
+
+On the authenticated control link in either workspace mode, the browser sends `shells{}` when it
+opens the terminal picker. The host replies once with `shell-settings{shells, current?, directory?}`.
+Choices are `{id, name}` records, capped at 16. The current choice is the effective shell, and the
+directory is the start location resolved at the time of the read. A failed read returns an empty
+list and omits both optional fields. `set-shell{seq, id}` saves a detected choice for future interactive
+terminals on the computer. The host rejects changes without workspace access, including view-only
+sessions. The host replies with `set-shell-result{seq, ok}`. After success the browser reads
+`shells{}` again. The host window uses the same request and reply shapes on the authenticated pane
+route. The pane driver writes one reply and closes that connection without binding a terminal.
 
 A unified controller with desktop input permission and the current terminal attachment can send
 `open-terminal-url{seq, id, url}` from the terminal link menu. The host accepts absolute

@@ -52,6 +52,8 @@ pub mod caps {
     pub const DESK: &str = "desk";
     /// The host sends its sound (its setting).
     pub const AUDIO: &str = "audio";
+    /// Both sides support interactive shell settings on the live control link.
+    pub const SHELLS: &str = "shells";
     /// The host offers the browser workspace: terminals and files.
     pub const WORKSPACE: &str = "workspace";
     /// The host reports load and latency when asked.
@@ -59,7 +61,11 @@ pub mod caps {
     /// The server pushes session ICE with several relays (its setting).
     pub const MULTI_RELAY: &str = "multi-relay";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, VITALS, MULTI_RELAY];
+    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, VITALS, MULTI_RELAY];
+
+    pub fn shells(host: &[String], browser: &[String]) -> bool {
+        [host, browser].iter().all(|caps| caps.iter().any(|cap| cap == SHELLS))
+    }
 
     /// A desktop host with a workspace hands terminals between the browser and the computer.
     pub fn takeover(caps: &[String]) -> bool {

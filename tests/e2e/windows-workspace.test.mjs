@@ -155,7 +155,7 @@ export const area = {
       ...process.env, APPDATA: roaming, LOCALAPPDATA: localData, USERPROFILE: home, HOME: home,
       DESKWAY_HOME: home, DESKWAY_TEST_WORKSPACE_LOCK: lock,
       // PSReadLine finds the Windows roaming folder even with APPDATA set.
-      DESKWAY_TEST_WORKSPACE_SHELL: "powershell.exe -NoLogo -NoProfile -NoExit -Command Set-PSReadLineOption -HistorySavePath (Join-Path $env:APPDATA 'workspace-history.txt')",
+      DESKWAY_TEST_WORKSPACE_POWERSHELL_INIT: "Set-PSReadLineOption -HistorySavePath (Join-Path $env:APPDATA 'workspace-history.txt')",
     };
     const exec = (exe, args, env) => command(exe, args, { env, windowsHide: true, timeout: 30000, encoding: 'utf8' });
     let server;
@@ -174,7 +174,7 @@ export const area = {
       await exec(hostExe, ['remote-access', 'on'], env);
       const configPath = join(home, 'host.json');
       const config = JSON.parse(readFileSync(configPath, 'utf8'));
-      writeFileSync(configPath, JSON.stringify({ ...config, clip_share: true }));
+      writeFileSync(configPath, JSON.stringify({ ...config, clip_share: true, interactive_shell: 'powershell' }));
       const { id } = config;
       const device = `d.devices().find(x => x.id === ${lit(id)})`;
       host = startProgram(hostExe, ['net', '--dev'], env);

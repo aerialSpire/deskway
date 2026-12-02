@@ -1,17 +1,24 @@
 // Terminal notices and actions.
 export function terminalActions(device, t, ago, open, current, takeover) {
-  const rows = (device?.terminals ?? []).map(({ id, name, left, attached, here, title, last_output, bell }) => {
+  const rows = (device?.terminals ?? []).map(({ id, name, left, attached, here, title, last_output, bell, shell }) => {
     const presentation = {
       ...(title && { title }),
       ...(last_output && { lastOutput: t('terminal.outputAgo', { ago: ago(last_output) }) }),
       ...(bell && { bell: t('terminal.bell') }),
     };
-    if (attached && here && takeover) {
-      return { ...presentation, text: t('terminal.here', { id }), label: t('terminal.takeOver'), run: () => open(id, true) };
+    const take = attached && here && takeover;
+    const key = take ? 'terminal.here' : attached ? 'terminal.attached' : here ? 'terminal.detachedHere' : 'terminal.detached';
+    const args = take ? { id } : attached ? { id, name }
+      : here ? { id, ago: ago(left) } : { id, name, ago: ago(left) };
+    const text = t(key, args);
+    if (shell) {
+      const mark = '\u0001';
+      const split = t(key, { ...args, id: id + mark }).split(mark);
+      if (split.length === 2) Object.assign(presentation, { shell, split });
     }
-    const text = attached ? t('terminal.attached', { id, name })
-      : here ? t('terminal.detachedHere', { id, ago: ago(left) })
-        : t('terminal.detached', { id, name, ago: ago(left) });
+    if (take) {
+      return { ...presentation, text, label: t('terminal.takeOver'), run: () => open(id, true) };
+    }
     return {
       ...presentation,
       text,

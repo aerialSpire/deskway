@@ -769,6 +769,7 @@ img, svg { -webkit-user-drag: none; }
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
 .terminal-picker .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
 .terminal-picker .view-row .text { min-width: 0; }
+.terminal-picker .floating-menu { position: fixed; }
 .terminal-stepper { display: inline-flex; align-items: center; gap: var(--s2); }
 
 .terminal-emulator { flex: 1; min-height: 0; touch-action: none; }
