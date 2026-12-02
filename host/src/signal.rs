@@ -350,6 +350,9 @@ struct Host {
     browser: Option<crate::workspace::Browser>,
     workspace_state: WorkspaceState,
     transfers: session::file_transfer::Registry,
+    /// Overview requests received on this socket while the remote gate was closed.
+    previews_pending: bool,
+    vitals_pending: bool,
     machine: Option<types::Machine>,
     sampling: Option<Receiver<Option<Sample>>>,
     out_tx: Wake<String>,
@@ -609,7 +612,22 @@ impl Host {
 
     fn start_signaling(&mut self) {
         self.hello_pending = false;
+        self.previews_pending = false;
+        self.vitals_pending = false;
         self.status_changed();
+    }
+
+    /// Starts pending previews and returns whether a vitals sample was requested.
+    fn serve_pending_overview(&mut self) -> bool {
+        if self.quit || !self.remote_enabled() {
+            return false;
+        }
+        if std::mem::take(&mut self.previews_pending) {
+            if let Some(desk) = &self.desktop {
+                desk.platform.thumbnails(true);
+            }
+        }
+        std::mem::take(&mut self.vitals_pending)
     }
 
     fn take_hello(&mut self) -> Option<Wire> {
@@ -1103,12 +1121,18 @@ impl Host {
                     let _ = cur.handle.send(SessionEvent::PeerBye(reason));
                 }
             }
-            "thumbs" if self.remote_enabled() => {
+            "thumbs" => {
                 if let Ok(Wire::Thumbs { on, vitals }) = serde_json::from_value(m) {
-                    if let Some(desk) = &self.desktop {
-                        desk.platform.thumbnails(on);
+                    let sample = on && vitals == Some(true) && self.machine.is_some();
+                    if self.remote_enabled() {
+                        self.previews_pending = false;
+                        if let Some(desk) = &self.desktop {
+                            desk.platform.thumbnails(on);
+                        }
+                        return sample;
                     }
-                    return on && vitals == Some(true) && self.machine.is_some();
+                    self.previews_pending = on;
+                    self.vitals_pending |= sample;
                 }
             }
             // Who this computer belongs to, for the panel.
@@ -1679,6 +1703,7 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
             alive::Due::Gone => anyhow::bail!("the server said nothing for {}s", alive::SILENT.as_secs()),
         }
         q.drain_local(host, None);
+        sample_requested |= host.serve_pending_overview() && !sampling_here;
         if let Some(samples) = &host.sampling {
             let result = samples.try_recv();
             if !matches!(result, Err(TryRecvError::Empty)) {
@@ -1798,6 +1823,8 @@ impl Host {
             workspace_state,
             browser,
             transfers: Default::default(),
+            previews_pending: false,
+            vitals_pending: false,
             machine: vitals::machine(),
             sampling: None,
             out_tx,
@@ -2884,6 +2911,33 @@ mod tests {
     #[cfg(windows)]
     mod presence {
         use super::*;
+
+        #[test]
+        fn reopening_the_gate_serves_pending_overview_requests_on_the_same_socket() {
+            let ready = WorkspaceState { user: Some(1), locked: false };
+            for (vitals, reconnect) in [(false, false), (true, false), (true, true)] {
+                let mut t = with_panel_presence("pending-overview", ready, &[]);
+                t.host.machine = Some(types::Machine { cpu: "Test CPU".into(), cores: 1, threads: 1, memory: 1 });
+                t.host.start_signaling();
+                let request = json!({ "type": "thumbs", "on": true, "vitals": vitals }).to_string();
+                assert!(!t.q.on_message(&mut t.host, &request));
+                assert!(!t.q.on_message(&mut t.host, r#"{"type":"thumbs","on":true}"#));
+                assert!(!t.host.serve_pending_overview());
+                let previews = || t.calls.0.lock().unwrap().iter()
+                    .filter(|call| **call == Call::Thumbnails { on: true }).count();
+                assert_eq!(previews(), 0);
+
+                if reconnect {
+                    t.host.start_signaling();
+                }
+                t.control.send(Control::PanelsChanged(vec![test_panel(1)])).unwrap();
+                t.q.drain_control(&mut t.host, None);
+                assert!(t.host.remote_enabled());
+                assert_eq!(t.host.serve_pending_overview(), vitals && !reconnect);
+                assert!(!t.host.serve_pending_overview());
+                assert_eq!(previews(), usize::from(!reconnect));
+            }
+        }
 
         #[test]
         fn the_initial_gate_uses_the_connected_panels_and_console_user() {

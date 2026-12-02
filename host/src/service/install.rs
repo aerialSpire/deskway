@@ -401,7 +401,6 @@ fn create_or_update(m: &ServiceManager, info: &ServiceInfo, description: &str) -
 }
 
 fn restrict_network_controls(svc: &windows_service::service::Service) -> Result<()> {
-    use windows::Win32::System::SystemServices::*;
     unsafe {
         let handle = SC_HANDLE(svc.raw_handle());
         let mut needed = 0;
@@ -417,15 +416,23 @@ fn restrict_network_controls(svc: &windows_service::service::Service) -> Result<
         GetSecurityDescriptorDacl(descriptor, &mut present, &mut dacl, &mut windows::core::BOOL(0))?;
         anyhow::ensure!(present.as_bool() && !dacl.is_null(), "DeskwayNet does not have a DACL to restrict");
 
+        if strip_network_control_grants(dacl)? {
+            SetServiceObjectSecurity(handle, DACL_SECURITY_INFORMATION, descriptor).context("restrict DeskwayNet service controls")?;
+        }
+    }
+    Ok(())
+}
+
+fn strip_network_control_grants(dacl: *mut ACL) -> Result<bool> {
+    use windows::Win32::System::SystemServices::*;
+    unsafe {
         let mut changed = false;
         for index in 0..u32::from((*dacl).AceCount) {
             let mut ace = std::ptr::null_mut();
             GetAce(dacl, index, &mut ace)?;
             let sid_offset = match u32::from((*ace.cast::<ACE_HEADER>()).AceType) {
-                ACCESS_ALLOWED_ACE_TYPE | ACCESS_DENIED_ACE_TYPE
-                | ACCESS_ALLOWED_CALLBACK_ACE_TYPE | ACCESS_DENIED_CALLBACK_ACE_TYPE => offset_of!(ACCESS_ALLOWED_ACE, SidStart),
-                ACCESS_ALLOWED_OBJECT_ACE_TYPE | ACCESS_DENIED_OBJECT_ACE_TYPE
-                | ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE | ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE => {
+                ACCESS_ALLOWED_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_ACE_TYPE => offset_of!(ACCESS_ALLOWED_ACE, SidStart),
+                ACCESS_ALLOWED_OBJECT_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE => {
                     let flags = (*ace.cast::<ACCESS_ALLOWED_OBJECT_ACE>()).Flags;
                     let guids = (flags & (ACE_OBJECT_TYPE_PRESENT | ACE_INHERITED_OBJECT_TYPE_PRESENT)).0.count_ones();
                     offset_of!(ACCESS_ALLOWED_OBJECT_ACE, ObjectType) + guids as usize * size_of::<windows::core::GUID>()
@@ -449,11 +456,38 @@ fn restrict_network_controls(svc: &windows_service::service::Service) -> Result<
             *mask &= !SERVICE_USER_DEFINED_CONTROL;
             changed = true;
         }
-        if changed {
-            SetServiceObjectSecurity(handle, DACL_SECURITY_INFORMATION, descriptor).context("restrict DeskwayNet service controls")?;
-        }
+        Ok(changed)
     }
-    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn network_control_restriction_edits_only_untrusted_allow_entries() {
+    let acl = |allow: &str, restrict: bool| unsafe {
+        // Keep an explicit denial for Interactive even when another ACE needs editing.
+        let sddl = HSTRING::from(format!("D:(D;;0x30000100;;;IU){allow}"));
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(&sddl, SDDL_REVISION_1, &mut sd, None).unwrap();
+        let mut dacl = std::ptr::null_mut();
+        let mut present = windows::core::BOOL(0);
+        GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut windows::core::BOOL(0)).unwrap();
+        assert!(present.as_bool() && !dacl.is_null());
+        let changed = restrict && strip_network_control_grants(dacl).unwrap();
+        let bytes = std::slice::from_raw_parts(dacl.cast::<u8>(), usize::from((*dacl).AclSize)).to_vec();
+        let _ = LocalFree(Some(HLOCAL(sd.0)));
+        (changed, bytes)
+    };
+    for (allow, expected) in [
+        ("", ""),
+        ("(A;;0x2018D;;;AU)", "(A;;0x2008D;;;AU)"),
+        ("(A;;0x20000004;;;AU)", "(A;;0x20074;;;AU)"), // generic execute and query status
+        ("(A;;0x10000100;;;AU)", "(A;;0xF00FF;;;AU)"), // generic all and user-defined control
+        ("(A;;0x2008D;;;AU)", "(A;;0x2008D;;;AU)"),
+        ("(A;;0x10000100;;;BA)", "(A;;0x10000100;;;BA)"),
+        ("(A;;0x20000100;;;SY)", "(A;;0x20000100;;;SY)"),
+    ] {
+        assert_eq!(acl(allow, true), (allow != expected, acl(expected, false).1), "{allow}");
+    }
 }
 
 fn recovery_actions() -> ServiceFailureActions {
