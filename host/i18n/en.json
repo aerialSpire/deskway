@@ -209,6 +209,7 @@
   "ui.indicator_title": "Deskway Host notice",
   "ui.transfer_title": "Deskway Host file transfer",
   "tray.open": "Open Deskway Host",
+  "tray.terminal": "Open Deskway Shell",
   "tray.quit": "Quit",
   "problem.tls": "Can't make a secure connection to the server",
   "problem.dns": "Can't find the server address",

@@ -210,6 +210,7 @@
   "ui.indicator_title": "Deskway Host 提示",
   "ui.transfer_title": "Deskway Host 檔案傳輸",
   "tray.open": "開啟 Deskway Host",
+  "tray.terminal": "開啟 Deskway 終端機",
   "tray.quit": "結束",
   "problem.tls": "無法和伺服器建立加密連線",
   "problem.dns": "找不到伺服器位址",
