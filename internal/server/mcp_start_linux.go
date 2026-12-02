@@ -115,7 +115,7 @@ func (s *Server) EnableRemoteMCP(origin string) error {
 		}
 		out, err := run(ctx, id, "--prepare", "--server", m.issuer, "--user", user, "--name", name)
 		if err == nil && json.Unmarshal(out, &d) == nil && validMCPID(d.ID, 64) &&
-			d.Device.Valid() && d.Device.Role == proto.RoleAI && d.Device.Name == name {
+			d.Device.Valid() && d.Device.Name == name {
 			d.Profile = id
 			return d, nil
 		}

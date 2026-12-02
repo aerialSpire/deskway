@@ -257,11 +257,11 @@ func TestTheAccountSeesTheSwitchAsTheComputerHoldsItAndWhoUsesIt(t *testing.T) {
 	on := &proto.AiView{State: proto.AIOn, TS: 5}
 	claude := &proto.Holder{Session: "A1", Name: "Claude", Since: 9}
 	for _, c := range []struct {
-		name    string
-		sw      *proto.AiView
+		name   string
+		sw     *proto.AiView
 		state  string
 		holder *proto.Holder
-		want    *proto.AiView
+		want   *proto.AiView
 	}{
 		{"never set", nil, "", nil, nil},
 		{"never set, the computer says off", nil, proto.AIOff, nil, &proto.AiView{State: proto.AIOff}},

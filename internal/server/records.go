@@ -16,11 +16,10 @@ import (
 // HTTP answers.
 
 var (
-	errTooMany       = errors.New("too many AI clients waiting for approval")
-	errComputers     = errors.New("this account has as many computers as it may have")
-	errStale         = errors.New("a newer AI switch is already set for this computer")
-	errNoBrowser     = errors.New("no such browser")
-	errApprovalProof = errors.New("approval requires signed device changes")
+	errTooMany   = errors.New("too many AI clients waiting for approval")
+	errComputers = errors.New("this account has as many computers as it may have")
+	errStale     = errors.New("a newer AI switch is already set for this computer")
+	errNoBrowser = errors.New("no such browser")
 )
 
 // ---- accounts ----
@@ -431,31 +430,17 @@ func (s *Store) ApprovedBrowsers(user string) []BrowserInfo {
 	return rows
 }
 
-// BrowserLogin is what a password login finds for this browser.
-type BrowserLogin int
-
-const (
-	LoginNew      BrowserLogin = iota // no record of this account here
-	LoginWaiting                      // asked before, not approved yet
-	LoginApproved                     // approved: signed in again
-)
-
-// LoginBrowser looks at the browser's record for a password login by user as role (an AI
-// client's, or a browser's); an approved one is marked seen.
-func (s *Store) LoginBrowser(id, user, role string, now int64) (BrowserLogin, error) {
+// MarkAISeen notes that an approved AI client signed in again: its key was just checked.
+func (s *Store) MarkAISeen(id string, now int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rec := s.Browsers[id]
-	switch {
-	case rec == nil || rec.Owner != user || rec.Role != role:
-		return LoginNew, nil
-	case rec.Approved:
-		rec.LastSeen = now
-		rec.Pickup = false
-		return LoginApproved, s.saveLocked()
-	default:
-		return LoginWaiting, nil
+	if rec == nil || rec.Role != proto.RoleAI || !rec.Approved {
+		return errNoBrowser
 	}
+	rec.LastSeen = now
+	rec.Pickup = false
+	return s.saveLocked()
 }
 
 // AIClient tells what the server knows of the browser record as user's AI client: its key, and
@@ -597,7 +582,7 @@ func (s *Store) Approvals(user string, ttl time.Duration) []proto.Approval {
 	list := []proto.Approval{}
 	for id, b := range s.Browsers {
 		if b.Owner == user && waitingBrowser(b) && time.Since(time.Unix(b.Created, 0)) <= ttl {
-			list = append(list, proto.Approval{Kind: "browser", ID: id, Label: b.Label, IP: b.IP, Created: b.Created, Device: approvalKey(b)})
+			list = append(list, proto.Approval{ID: id, Label: b.Label, IP: b.IP, Created: b.Created, Device: approvalKey(b)})
 		}
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Created < list[j].Created })

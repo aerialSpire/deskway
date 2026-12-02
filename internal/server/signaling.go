@@ -205,7 +205,7 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: caps, Build: s.build})
 	c.send(proto.Msg{Type: proto.TypeDevices, Devices: s.deviceList(c)})
 	if !c.ai {
-		c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: approvalsFor(s.store.Approvals(c.user, pendingBrowserTTL), c.browser)})
+		c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: s.store.Approvals(c.user, pendingBrowserTTL)})
 	}
 	go s.sendICE(ctx, c)
 

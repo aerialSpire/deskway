@@ -87,7 +87,7 @@ export const area = {
     // with its hash; copying it starts the 10 minutes. This computer's clipboard is stubbed.
     await a.v(`d.show('devices')`);
     const pending = {
-      kind: 'browser', id: 'dialog-approval', label: 'AI test', ip: '127.0.0.1',
+      id: 'dialog-approval', label: 'AI test', ip: '127.0.0.1',
       created: Math.floor(Date.now() / 1000),
       device: { role: 'ai', name: 'AI test', cred: 'test-credential', alg: -7, key: 'first key' },
     };

@@ -38,9 +38,6 @@ pub enum PanelRequest {
     Disconnect,
     /// Turn off remote access at this computer.
     DisableRemoteAccess,
-    /// Show a QR code that adds a phone or computer.
-    /// The person's answer to a device asking to be let in.
-    /// Removes devices here: these ids, or all of them.
     /// Stop AI control here, until a browser of the account allows it again.
     StopAi,
     #[cfg(desktop_host)]

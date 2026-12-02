@@ -90,8 +90,8 @@ fn computers(list: &Value) -> Value {
     )
 }
 
-/// Whether computer `d` carries out tool `name`: as its hello said; an older computer that
-/// said nothing is left to answer for itself.
+/// Whether computer `d` carries out tool `name`: as its hello said; a computer that never
+/// connected has said nothing and is left to answer for itself.
 fn carries(d: &Value, name: &str) -> bool {
     d["tools"].as_array().is_none_or(|t| t.iter().any(|x| x == name))
 }

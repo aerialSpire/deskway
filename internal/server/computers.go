@@ -169,7 +169,7 @@ func aiView(sw *proto.AiView, state string, holder *proto.Holder) *proto.AiView 
 }
 
 // controllerFor is who holds a computer as browser c sees it (docs/session-lifecycle.md, "Who
-// controls"): its own device is told by the device credential the host verified, never by a
+// controls"): its own device is told by the sign-in id the host verified, never by a
 // name. Only the computer's account reaches it, so the holder is always of c's account.
 func (s *Server) controllerFor(c *conn, h *proto.Holder) *proto.Controller {
 	return &proto.Controller{

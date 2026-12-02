@@ -23,19 +23,9 @@ func (s *Server) sendApprovals(user string) {
 	defer s.mu.Unlock()
 	for c := range s.clients {
 		if c.user == user && !c.ai {
-			c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: approvalsFor(list, c.browser)})
+			c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: list})
 		}
 	}
-}
-
-// approvalsFor keeps the request on the account's other browsers.
-func approvalsFor(list []proto.Approval, browser string) []proto.Approval {
-	for i, a := range list {
-		if a.ID == browser {
-			return append(append([]proto.Approval{}, list[:i]...), list[i+1:]...)
-		}
-	}
-	return list
 }
 
 // sendAccount tells the account's computers who they belong to (its sign-in name and the name
@@ -73,7 +63,7 @@ func (s *Server) handleBrowserKeyAttach(w http.ResponseWriter, r *http.Request) 
 	if !decodeBody(w, r, 8192, &k) {
 		return
 	}
-	if !k.Valid() || k.Role != proto.RoleAI {
+	if !k.Valid() {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}

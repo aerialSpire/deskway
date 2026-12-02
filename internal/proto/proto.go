@@ -70,14 +70,13 @@ func Takeover(caps []string) bool {
 // admission proof. The server never interprets it: the host and browser verify it themselves.
 const MaxAuth = 16 << 10
 
-// Approval is a computer or a browser key waiting for an approved browser to let it in.
+// Approval is an AI client waiting for a browser of its account to let it in.
 type Approval struct {
-	Kind    string `json:"kind"` // "browser", the AI session record type
 	ID      string `json:"id"`
 	Label   string `json:"label"`
 	IP      string `json:"ip"`
 	Created int64  `json:"created"`
-	// Device is the new browser's device key, for the approving device to sign.
+	// Device is the AI client's key, for the approving browser to sign.
 	Device json.RawMessage `json:"device,omitempty"`
 }
 
@@ -174,7 +173,7 @@ type AiView struct {
 // reports it.
 type Holder struct {
 	Session     string `json:"session"`
-	Cred        string `json:"cred,omitempty"` // the controller's device credential, if known
+	Cred        string `json:"cred,omitempty"` // the controller's sign-in id, if known
 	Name        string `json:"name"`           // the controller's device name
 	User        string `json:"user"`           // the controller's account id
 	Established bool   `json:"established"`
@@ -183,13 +182,13 @@ type Holder struct {
 
 // TerminalStatus describes a running terminal and its last attachment.
 type TerminalStatus struct {
-	Since        int64  `json:"since"` // the shell's creation time
-	Name         string `json:"name"`
-	Cred         string `json:"cred,omitempty"` // host status only
-	ID           uint64 `json:"id"`
-	Attached     bool   `json:"attached"`
-	Left         int64  `json:"left,omitempty"`
-	Here         bool   `json:"here,omitempty"` // the last holder was the computer
+	Since    int64  `json:"since"` // the shell's creation time
+	Name     string `json:"name"`
+	Cred     string `json:"cred,omitempty"` // host status only
+	ID       uint64 `json:"id"`
+	Attached bool   `json:"attached"`
+	Left     int64  `json:"left,omitempty"`
+	Here     bool   `json:"here,omitempty"` // the last holder was the computer
 }
 
 // Controller is who holds a computer, as one browser of its account sees it.
@@ -262,7 +261,7 @@ type Msg struct {
 	Page       json.RawMessage `json:"page,omitempty"`   // audit: a page of them, from the computer
 
 	WorkspaceAccess string           `json:"workspace_access,omitempty"`
-	Terminals       []TerminalStatus `json:"terminals,omitempty"`     // status: all running browser terminals
+	Terminals       []TerminalStatus `json:"terminals,omitempty"` // status: all running browser terminals
 
 	Relays    *map[string]string `json:"relays,omitempty"` // relay-list: STUN addresses by ID; send even when empty
 	RelayRTTs map[string]int     `json:"rtts,omitempty"`   // relay-rtts: milliseconds by relay ID

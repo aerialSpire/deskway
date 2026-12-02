@@ -158,7 +158,7 @@
       "meaning": "The session holding a computer (established or still connecting), as its host reports it.",
       "fields": {
         "session": { "type": "string", "optional": false, "meaning": "session id" },
-        "cred": { "type": "string", "optional": true, "meaning": "the controller's device credential, as the host verified it" },
+        "cred": { "type": "string", "optional": true, "meaning": "the controller's sign-in id, as the host verified it" },
         "name": { "type": "string", "optional": false, "meaning": "the controller's device name, as the host knows it" },
         "user": { "type": "string", "optional": false, "meaning": "the controller's account id, as the server gave it in the offer" },
         "established": { "type": "boolean", "optional": false, "meaning": "the control channel opened; false: still connecting" },
@@ -248,7 +248,7 @@
         "since": { "type": "integer", "optional": false, "meaning": "unix seconds when the shell was started" },
         "attached": { "type": "boolean", "optional": false, "meaning": "the terminal is in use" },
         "name": { "type": "string", "optional": false, "meaning": "the last attached device's name or This computer" },
-        "cred": { "type": "string", "optional": true, "meaning": "the verified device credential, only from host to server" },
+        "cred": { "type": "string", "optional": true, "meaning": "the last holder's verified sign-in id, only from host to server" },
         "left": { "type": "integer", "optional": true, "meaning": "unix seconds when the holder left, while detached" },
         "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" }
       }
@@ -260,7 +260,7 @@
         "since": { "type": "integer", "optional": false, "meaning": "unix seconds when the shell was started" },
         "attached": { "type": "boolean", "optional": false, "meaning": "the terminal is in use" },
         "name": { "type": "string", "optional": false, "meaning": "the last attached device's name or This computer" },
-        "cred": { "type": "string", "optional": true, "meaning": "the verified device credential, only from host to server" },
+        "cred": { "type": "string", "optional": true, "meaning": "the last holder's verified sign-in id, only from host to server" },
         "left": { "type": "integer", "optional": true, "meaning": "unix seconds when the holder left, while detached" },
         "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" },
         "title": { "type": "string", "optional": true, "meaning": "shell title, authenticated control and local status only" },
@@ -271,7 +271,6 @@
     "Approval": {
       "meaning": "An AI client waiting for approval.",
       "fields": {
-        "kind": { "type": "string", "enum": ["browser"], "optional": false, "meaning": "the AI session record type" },
         "id": { "type": "string", "optional": false, "meaning": "record id" },
         "label": { "type": "string", "optional": false, "meaning": "AI client label" },
         "ip": { "type": "string", "optional": false, "meaning": "where the request came from" },
