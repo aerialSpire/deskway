@@ -441,9 +441,8 @@ function renderSettings() {
   $('sample').style.fontFamily = family();
   $('sample').style.fontSize = prefs.size + 'px';
   $('shortcuts').replaceChildren(...actions.map((action) => {
-    const recordingThis = action === recording;
-    const button = h('button', { type: 'button', class: recordingThis ? 'btn compact recording' : 'btn compact' },
-      recordingThis ? t('terminal.record') : chordLabel(prefs.bindings[action], mac));
+    const button = h('button', { type: 'button', class: 'btn compact' },
+      action === recording ? t('terminal.record') : chordLabel(prefs.bindings[action], mac));
     button.onclick = () => {
       recording = action;
       $('shortcut-warning').hidden = true;
