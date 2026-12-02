@@ -1,7 +1,6 @@
 //! Installing the services. Runs elevated, once, with the person's approval (UAC).
 
 use std::ffi::OsString;
-use std::mem::offset_of;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -400,93 +399,40 @@ fn create_or_update(m: &ServiceManager, info: &ServiceInfo, description: &str) -
     Ok(svc)
 }
 
+// The service's own access list: SYSTEM and Administrators control it; interactive and service
+// logons can query it (the panel asks for its state and start type) and nothing else. The default
+// list would let any signed-in account send the user-defined controls (`CLOSE_PANELS`,
+// `CLOSE_WORKSPACES`).
+const NET_SERVICE_DACL: &str = "D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLORC;;;IU)(A;;CCLCSWLORC;;;SU)";
+
 fn restrict_network_controls(svc: &windows_service::service::Service) -> Result<()> {
     unsafe {
-        let handle = SC_HANDLE(svc.raw_handle());
-        let mut needed = 0;
-        let result = QueryServiceObjectSecurity(handle, DACL_SECURITY_INFORMATION.0, None, 0, &mut needed);
-        if let Err(e) = result {
-            if e.code() != ERROR_INSUFFICIENT_BUFFER.to_hresult() { return Err(e.into()); }
-        }
-        let mut buffer = vec![0u32; (needed as usize).div_ceil(size_of::<u32>())];
-        let descriptor = PSECURITY_DESCRIPTOR(buffer.as_mut_ptr().cast());
-        QueryServiceObjectSecurity(handle, DACL_SECURITY_INFORMATION.0, Some(descriptor), needed, &mut needed)?;
-        let mut present = windows::core::BOOL(0);
-        let mut dacl = std::ptr::null_mut();
-        GetSecurityDescriptorDacl(descriptor, &mut present, &mut dacl, &mut windows::core::BOOL(0))?;
-        anyhow::ensure!(present.as_bool() && !dacl.is_null(), "DeskwayNet does not have a DACL to restrict");
-
-        if strip_network_control_grants(dacl)? {
-            SetServiceObjectSecurity(handle, DACL_SECURITY_INFORMATION, descriptor).context("restrict DeskwayNet service controls")?;
-        }
-    }
-    Ok(())
-}
-
-fn strip_network_control_grants(dacl: *mut ACL) -> Result<bool> {
-    use windows::Win32::System::SystemServices::*;
-    unsafe {
-        let mut changed = false;
-        for index in 0..u32::from((*dacl).AceCount) {
-            let mut ace = std::ptr::null_mut();
-            GetAce(dacl, index, &mut ace)?;
-            let sid_offset = match u32::from((*ace.cast::<ACE_HEADER>()).AceType) {
-                ACCESS_ALLOWED_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_ACE_TYPE => offset_of!(ACCESS_ALLOWED_ACE, SidStart),
-                ACCESS_ALLOWED_OBJECT_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE => {
-                    let flags = (*ace.cast::<ACCESS_ALLOWED_OBJECT_ACE>()).Flags;
-                    let guids = (flags & (ACE_OBJECT_TYPE_PRESENT | ACE_INHERITED_OBJECT_TYPE_PRESENT)).0.count_ones();
-                    offset_of!(ACCESS_ALLOWED_OBJECT_ACE, ObjectType) + guids as usize * size_of::<windows::core::GUID>()
-                }
-                _ => continue,
-            };
-            let mask = &mut *ace.byte_add(offset_of!(ACCESS_ALLOWED_ACE, Mask)).cast::<u32>();
-            if *mask & (SERVICE_USER_DEFINED_CONTROL | GENERIC_EXECUTE.0 | GENERIC_ALL.0) == 0 { continue; }
-            let sid = PSID(ace.byte_add(sid_offset));
-            if IsWellKnownSid(sid, WinLocalSystemSid).as_bool() || IsWellKnownSid(sid, WinBuiltinAdministratorsSid).as_bool() {
-                continue;
-            }
-            // Expand only generic rights that include SERVICE_USER_DEFINED_CONTROL.
-            if *mask & GENERIC_ALL.0 != 0 {
-                *mask = (*mask & !GENERIC_ALL.0) | SERVICE_ALL_ACCESS;
-            }
-            if *mask & GENERIC_EXECUTE.0 != 0 {
-                *mask = (*mask & !GENERIC_EXECUTE.0) | ServiceAccess::READ_CONTROL.bits()
-                    | SERVICE_START | SERVICE_STOP | SERVICE_PAUSE_CONTINUE;
-            }
-            *mask &= !SERVICE_USER_DEFINED_CONTROL;
-            changed = true;
-        }
-        Ok(changed)
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(NET_SERVICE_DACL), SDDL_REVISION_1, &mut sd, None)?;
+        let result = SetServiceObjectSecurity(SC_HANDLE(svc.raw_handle()), DACL_SECURITY_INFORMATION, sd);
+        let _ = LocalFree(Some(HLOCAL(sd.0)));
+        result.context("restrict DeskwayNet service controls")
     }
 }
 
 #[cfg(test)]
 #[test]
-fn network_control_restriction_edits_only_untrusted_allow_entries() {
-    let acl = |allow: &str, restrict: bool| unsafe {
-        // Keep an explicit denial for Interactive even when another ACE needs editing.
-        let sddl = HSTRING::from(format!("D:(D;;0x30000100;;;IU){allow}"));
+fn only_system_and_administrators_get_the_custom_controls() {
+    // Each entry is "(A;;<rights>;;;<who>)"; CR is the user-defined-control right, CC and LC the
+    // two queries the panel needs.
+    let entries: Vec<(&str, &str)> = NET_SERVICE_DACL.trim_start_matches("D:").split_terminator(')')
+        .map(|entry| { let parts: Vec<&str> = entry.trim_start_matches('(').split(';').collect(); (parts[5], parts[2]) })
+        .collect();
+    assert_eq!(entries.iter().map(|(who, _)| *who).collect::<Vec<_>>(), ["SY", "BA", "IU", "SU"]);
+    let has = |rights: &str, right: &str| rights.as_bytes().chunks(2).any(|pair| pair == right.as_bytes());
+    for (who, rights) in entries {
+        assert_eq!(has(rights, "CR"), matches!(who, "SY" | "BA"), "{who}");
+        assert!(has(rights, "CC") && has(rights, "LC"), "{who}");
+    }
+    unsafe {
         let mut sd = PSECURITY_DESCRIPTOR::default();
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(&sddl, SDDL_REVISION_1, &mut sd, None).unwrap();
-        let mut dacl = std::ptr::null_mut();
-        let mut present = windows::core::BOOL(0);
-        GetSecurityDescriptorDacl(sd, &mut present, &mut dacl, &mut windows::core::BOOL(0)).unwrap();
-        assert!(present.as_bool() && !dacl.is_null());
-        let changed = restrict && strip_network_control_grants(dacl).unwrap();
-        let bytes = std::slice::from_raw_parts(dacl.cast::<u8>(), usize::from((*dacl).AclSize)).to_vec();
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(NET_SERVICE_DACL), SDDL_REVISION_1, &mut sd, None).unwrap();
         let _ = LocalFree(Some(HLOCAL(sd.0)));
-        (changed, bytes)
-    };
-    for (allow, expected) in [
-        ("", ""),
-        ("(A;;0x2018D;;;AU)", "(A;;0x2008D;;;AU)"),
-        ("(A;;0x20000004;;;AU)", "(A;;0x20074;;;AU)"), // generic execute and query status
-        ("(A;;0x10000100;;;AU)", "(A;;0xF00FF;;;AU)"), // generic all and user-defined control
-        ("(A;;0x2008D;;;AU)", "(A;;0x2008D;;;AU)"),
-        ("(A;;0x10000100;;;BA)", "(A;;0x10000100;;;BA)"),
-        ("(A;;0x20000100;;;SY)", "(A;;0x20000100;;;SY)"),
-    ] {
-        assert_eq!(acl(allow, true), (allow != expected, acl(expected, false).1), "{allow}");
     }
 }
 
