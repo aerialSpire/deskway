@@ -64,6 +64,7 @@
   "terminal.settings": "Settings",
   "terminal.font": "Font",
   "terminal.text_size": "Text size",
+  "terminal.scrollback": "Scrollback lines",
   "terminal.shortcuts": "Shortcuts",
   "terminal.restore": "Restore defaults",
   "terminal.done": "Done",

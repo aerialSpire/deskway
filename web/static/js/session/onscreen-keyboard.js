@@ -289,10 +289,15 @@ export class OnscreenKeyboard {
   layout() {
     const pad = this.keypad;
     const view = visibleArea();
-    const area = this.ime && keyboardArea(view, document.documentElement.clientHeight,
-      this.imeStart, navigator.virtualKeyboard?.boundingRect);
+    const search = this.s.content.searchFocused;
+    const area = (this.ime || search) && keyboardArea(view, document.documentElement.clientHeight,
+      this.imeStart ?? view, navigator.virtualKeyboard?.boundingRect);
     if (!area && this.imeShown) this.stopIme();
-    this.imeShown = !!area;
+    this.imeShown = this.ime && !!area;
+    if (search && area) {
+      this.s.content.placeIme(area, area.y + area.h);
+      return;
+    }
 
     if (pad) {
       pad.classList.toggle('ime', this.imeShown);

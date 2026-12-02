@@ -455,7 +455,7 @@ number for a signal. Once the browser has processed the preceding output, `close
 completes a requested close. Otherwise the browser shows the exit result. An attachment
 failure carries `error{why}`.
 
-The host keeps the most recent 256 KiB (262,144 bytes) of output per PTY in memory and keeps
+The host keeps the most recent 1 MiB (1,048,576 bytes) of output per PTY in memory and keeps
 draining each PTY while detached. When trimming, it tracks UTF-8 continuation bytes and
 the terminal parser's escape states and discards through the next ground boundary. This
 also discards an escape string longer than the whole buffer. On return, an `opened` message

@@ -39,6 +39,7 @@ export class DataView {
   }
 
   get filesVisible() { return this.currentView === 'files'; }
+  get searchFocused() { return this.terminal.searchFocused; }
   get canBrowse() { return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE); }
   get hasTerminal() { return this.terminal.opened || !!this.terminal.stream?.attached; }
   get keeps() { return this.terminal.keeps; }
@@ -56,8 +57,9 @@ export class DataView {
   }
 
   show(view) {
-    if (this.currentView === 'terminal' && view !== 'terminal' && this.s.mode === 'unified') {
-      this.terminal.suspend();
+    if (this.currentView === 'terminal' && view !== 'terminal') {
+      if (this.s.mode === 'unified') this.terminal.suspend();
+      else this.terminal.closeTerminalTools();
     }
     this.currentView = view;
     const files = this.filesVisible;
@@ -122,6 +124,12 @@ export class DataView {
         } }, t(current ? 'terminal.currentView' : 'terminal.openView')));
     };
     const fallback = !this.s.hasCap(CAPS.WORKSPACE) && this.currentView !== 'terminal';
+    const search = this.currentView === 'terminal' ? h('div', { class: 'notice view-row' },
+      h('span', { class: 'text' }, t('terminal.search')),
+      h('button', { class: 'btn compact', type: 'button', disabled: !this.terminal.canSearch, onclick: () => {
+        this.s.toolbar.closePanel();
+        this.terminal.openSearch();
+      } }, t('terminal.openView'))) : null;
     return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
       this.s.mode === 'unified' ? viewRow('desktop', 'terminal.desktop', this.s.video.pictureBtn.textContent) : null,
       this.canBrowse ? viewRow('files', 'files.label', this.files.lastFolder) : null,
@@ -135,6 +143,7 @@ export class DataView {
       }),
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('button', { class: 'btn compact block', type: 'button', onclick: newTerminal.run }, newTerminal.label) : null,
+      search,
       this.currentView === 'terminal' ? this.terminal.fontStepper() : null);
   }
 

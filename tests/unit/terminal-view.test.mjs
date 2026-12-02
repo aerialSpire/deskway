@@ -41,10 +41,10 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   }
   class Fitter { fit() {} }
   const terminal = Object.assign(Object.create(TerminalView.prototype), {
-    s, status: {}, el: new Element("div"), fitter: new Fitter(), loading: Promise.resolve(),
+    s, status: {}, el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
     font: 14, xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
-  Object.assign(terminal.el, { clientWidth: 1, clientHeight: 1 });
+  Object.assign(terminal.screen, { clientWidth: 1, clientHeight: 1 });
   data.terminal = terminal;
   Object.defineProperty(s, 'blocked', { get: () => data.blocked });
   const makeChannel = () => {
