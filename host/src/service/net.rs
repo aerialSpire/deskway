@@ -255,7 +255,7 @@ fn finish_enrollment(dir: &std::path::Path, hub_states: Receiver<local_server::S
         let previous = Config::previous_in(dir).filter(|current| !handoff.draft.config.same_account(current));
         Config::settle_in(dir, handoff.draft.commit(dir)?)?;
         if let Some(previous) = previous {
-            let _ = crate::withdraw(&previous);
+            crate::leave_previous_account(&previous);
         }
         Ok(())
     })();
