@@ -157,7 +157,7 @@ impl Forward for Local {
             Call::VideoStart { session, generation, view, display } => {
                 if s.owner.as_deref() == Some(session.as_str()) {
                     s.capture_generation = Some(generation);
-                    let _ = self.video.send(video::Command::Start { view, display, stamp: Some((session, generation)) });
+                    let _ = self.video.send(video::Command::Start { view, display, stamp: (session, generation) });
                 }
             }
             Call::VideoPause { .. } => {
