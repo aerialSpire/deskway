@@ -52,12 +52,7 @@ use registry::{Admit, Entry, Nonces};
 use seats::{Seat, Seats};
 
 pub(crate) fn latency_bars(ms: u64) -> u8 {
-    match ms {
-        0..=29 => 4,
-        30..=79 => 3,
-        80..=149 => 2,
-        _ => 1,
-    }
+    4 - wire::LATENCY_BARS_MS.iter().filter(|&&bound| ms >= bound).count() as u8
 }
 
 /// What the panel shows, wherever the host runs.
@@ -2281,6 +2276,8 @@ mod tests {
             }
             server.send(WsMessage::text(request.to_string())).unwrap();
             if want {
+                // A real sample of the system: under a full test run it can take a while.
+                server.get_mut().set_read_timeout(Some(SAMPLE_WAIT)).unwrap();
                 let report = read_signal(&mut server);
                 assert_eq!(report["type"], "vitals");
                 assert!(report["cpu"].is_number() && report["memory"].is_object() && report["disks"].is_array());
@@ -2308,10 +2305,20 @@ mod tests {
             if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)));
 
         finish_old_sample.send(None).unwrap();
-        server.get_mut().set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        server.get_mut().set_read_timeout(Some(SAMPLE_WAIT)).unwrap();
         assert_eq!(read_signal(&mut server)["type"], "vitals");
         control.send(Control::Quit).unwrap();
         done.recv_timeout(Duration::from_secs(2)).unwrap().unwrap();
+    }
+
+    /// How long a test waits for the host's real CPU, memory and disk sample.
+    const SAMPLE_WAIT: Duration = Duration::from_secs(15);
+
+    #[test]
+    fn latency_bars_follow_the_shared_bounds() {
+        for (ms, bars) in [(0, 4), (29, 4), (30, 3), (79, 3), (80, 2), (149, 2), (150, 1), (5000, 1)] {
+            assert_eq!(latency_bars(ms), bars, "{ms} ms");
+        }
     }
 
     fn read_signal(server: &mut WebSocket<TcpStream>) -> Value {

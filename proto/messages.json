@@ -6,6 +6,10 @@
     "status: current = on the wire today (possibly with new fields, which carry their own status); new = introduced in the version named by since.",
     "Receivers ignore fields they do not know. Senders only send what the peer's caps allow."
   ],
+  "constants": {
+    "clipboard_inline_bytes": { "value": 49152, "meaning": "clipboard text and HTML up to this many bytes travel inline in cb and cbdata; larger data goes on the file channel" },
+    "latency_bars_ms": { "value": [30, 80, 150], "meaning": "signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1" }
+  },
   "capabilities": [
     { "name": "input", "who": "host", "meaning": "The host takes input and files. Absent: view-only host; the browser hides input controls and sends no input." },
     { "name": "desk", "who": "host", "meaning": "The host has a desktop: the picture, the shared clipboard, its displays and which input desktop is active." },
