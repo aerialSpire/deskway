@@ -5,12 +5,11 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/binary"
 	"fmt"
 	"math/big"
 )
 
-// RoleAI identifies the AI client key and binds its six comparison digits.
+// RoleAI identifies an AI client key.
 const RoleAI = "ai"
 
 // BrowserKey is the public key a device signs with, as the computers check it: a browser's, or
@@ -26,22 +25,6 @@ type BrowserKey struct {
 // Valid reports whether the key is one computers can check, within the server's size limits.
 func (k *BrowserKey) Valid() bool {
 	return k != nil && k.Cred != "" && len(k.Cred) <= 1024 && (k.Alg == -7 || k.Alg == -257) && k.Key != "" && len(k.Key) <= 2048 && len(k.Name) <= 120 && (k.Role == "" || k.Role == RoleAI)
-}
-
-// Code is the six digits the device and the one approving it both show. Each side computes
-// them from the key (and an AI client's role) without trusting the server.
-func (k BrowserKey) Code() string {
-	s := "deskway-code-v1\n" + k.Key
-	if k.Role == RoleAI {
-		s = "deskway-code-v2\n" + RoleAI + "\n" + k.Key
-	}
-	return sixDigits(s)
-}
-
-// sixDigits is the first four bytes of the text's SHA-256, big-endian, modulo 10^6, zero-padded.
-func sixDigits(s string) string {
-	h := sha256.Sum256([]byte(s))
-	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(h[:4])%1_000_000)
 }
 
 // AILogin is what an approved AI client signs to sign in again, without the account password:

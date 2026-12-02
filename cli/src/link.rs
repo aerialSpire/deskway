@@ -102,7 +102,8 @@ pub fn refusal(reason: Option<Reason>, computer: &str) -> (&'static str, String,
 
 /// An MCP error result, as a tool's would be.
 pub fn error_result(code: &str, message: &str, next: &str) -> Value {
-    json!({ "content": [{ "type": "text", "text": format!("{code}: {message} Next: {next}") }], "structuredContent": { "error": code, "message": message, "next": next }, "isError": true })
+    let text = if next.is_empty() { message.to_string() } else { format!("{code}: {message} Next: {next}") };
+    json!({ "content": [{ "type": "text", "text": text }], "structuredContent": { "error": code, "message": message, "next": next }, "isError": true })
 }
 
 fn call_refusal(code: &str, message: &str, next: &str, sent: bool) -> Value {

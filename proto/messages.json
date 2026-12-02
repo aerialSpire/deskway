@@ -306,7 +306,6 @@
         "id": { "type": "string", "optional": false, "meaning": "record id" },
         "label": { "type": "string", "optional": false, "meaning": "AI client label" },
         "ip": { "type": "string", "optional": false, "meaning": "where the request came from" },
-        "code": { "type": "string", "optional": true, "meaning": "six digits for the AI client and the approving browser" },
         "created": { "type": "integer", "optional": false, "meaning": "unix seconds" },
         "device": { "type": "any", "optional": true, "meaning": "the AI client's public key and identity {cred, alg, key, name, role}" }
       }
@@ -578,6 +577,7 @@
             "holder": { "type": "Holder", "optional": true, "meaning": "the session holding the computer, established or still connecting; absent: nobody" },
             "ai_session": { "type": "Holder", "optional": true, "status": "current", "since": 4, "meaning": "the AI client's session on the AI seat, beside the holder; absent: none" },
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
+            "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url resume nonce while a local AI Stop is in effect" },
             "ai_refused": { "type": "integer", "optional": true, "status": "current", "since": 4, "meaning": "the time of the newest AI switch it refused, as no device it trusts signed it; absent: none" },
             "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
             "kept_terminal": { "type": "KeptTerminal", "optional": true, "status": "current", "since": 4, "meaning": "the most recently detached terminal still running" },

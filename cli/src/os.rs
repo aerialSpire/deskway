@@ -12,8 +12,7 @@ use anyhow::{Context, Result};
 /// What it says goes to proxy.log beside its other files.
 pub fn start_proxy() -> Result<()> {
     let log = std::fs::File::create(crate::store::dir()?.join("proxy.log")).context("the proxy's log")?;
-    // The program file as it is now, which an update may have replaced since this one started.
-    let mut c = Command::new(crate::update::program());
+    let mut c = Command::new(std::env::current_exe().context("locate deskway")?);
     c.arg("proxy").stdin(Stdio::null()).stdout(Stdio::null()).stderr(log);
     detach(&mut c);
     c.spawn().context("start the proxy")?;

@@ -90,17 +90,46 @@ func TestAnAIClientRegistersAndIsApproved(t *testing.T) {
 	want(t, "an AI client asks", f.status(c, "POST", "/api/login/ai", map[string]any{"user": "me"}), http.StatusAccepted)
 	asBrowser := map[string]any{"cred": "YWkx", "alg": -7, "key": d.key["key"], "name": "x"}
 	want(t, "an AI client's record takes no browser key", f.status(c, "POST", "/api/login/device", asBrowser), http.StatusBadRequest)
-	var got struct{ Code string }
-	_ = json.NewDecoder(f.do(c, "POST", "/api/login/device", d.key).Body).Decode(&got)
-	if want := (proto.BrowserKey{Key: d.key["key"].(string), Role: proto.RoleAI}).Code(); got.Code != want || f.pending()[0].Code != want {
-		t.Fatalf("code %s, approval %s: want the AI client's code-v2 %s", got.Code, f.pending()[0].Code, want)
-	}
+	want(t, "it attaches its key", f.status(c, "POST", "/api/login/device", d.key), http.StatusOK)
 	f.keyApproval(me, f.pending()[0].ID, d)
 	approved := f.s.store.keyApprovals(f.id("me"))
 	if len(approved) != 1 || approved[0].AI != d.key["cred"] {
 		t.Fatalf("approved identities: %+v", approved)
 	}
 
+}
+
+func TestAISwitchPlanReturnsTheCurrentResumeNonce(t *testing.T) {
+	f := newFixture(t)
+	me := f.signedIn("me")
+	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), Name: "PC", KeyStatus: hostReady, KeyEpoch: 1})
+	host := fakeConn("", "")
+	host.deviceID = "pc1"
+	f.s.mu.Lock()
+	f.s.hosts[host.deviceID] = host
+	f.s.mu.Unlock()
+
+	resume := proto.EncodeKey([]byte("0123456789abcdef"))
+	for _, status := range []proto.Msg{
+		{AIState: proto.AIOn},
+		{AIState: proto.AIStopped, AIResume: resume},
+		{AIState: proto.AIOff, AIResume: resume},
+		{AIState: proto.AIOn, AIResume: resume},
+	} {
+		f.s.onStatus(host, status)
+		res := f.do(me, "GET", "/api/computers/pc1/ai", nil)
+		want(t, "switch plan", res.StatusCode, http.StatusOK)
+		var plan map[string]json.RawMessage
+		err := json.NewDecoder(res.Body).Decode(&plan)
+		res.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status.AIResume != "" && string(plan["resume"]) != "\""+resume+"\"" ||
+			status.AIResume == "" && plan["resume"] != nil {
+			t.Fatalf("state %q: resume = %s", status.AIState, plan["resume"])
+		}
+	}
 }
 
 func TestAnAIClientsLoginReachesOnlyWhatItNeeds(t *testing.T) {
@@ -115,7 +144,7 @@ func TestAnAIClientsLoginReachesOnlyWhatItNeeds(t *testing.T) {
 	}{
 		{"GET", "/api/me", nil, http.StatusOK},
 		{"GET", "/api/devices", nil, http.StatusOK},
-		{"GET", "/api/ai/clients", nil, http.StatusOK},
+		{"GET", "/api/ai/clients", nil, http.StatusForbidden},
 		{"POST", "/api/approvals", map[string]any{"kind": "browser", "id": "x", "allow": true}, http.StatusForbidden},
 		{"POST", "/api/approvals/request", nil, http.StatusMethodNotAllowed},
 		{"POST", "/api/computers/pc1/ai", map[string]any{"ai": true, "proof": testProof}, http.StatusForbidden},

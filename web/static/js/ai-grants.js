@@ -53,7 +53,7 @@ export async function setAi(host, allow, admin) {
   const response = await api('GET', endpoint);
   if (response.status === 409) throw new AiSignInRequired();
   if (!response.ok) throw new Error('switch plan unavailable');
-  const { epoch, counter, missing } = await response.json();
+  const { epoch, counter, missing, resume } = await response.json();
   if (epoch !== roots.epoch) throw new Error('password changed');
   const grants = [];
   if (allow) {
@@ -61,6 +61,8 @@ export async function setAi(host, allow, admin) {
       if (await verified(roots, record)) grants.push(await signedUpdate(roots, host, grantFields(record, 'ai-grant')));
     }
   }
-  const update = await signedUpdate(roots, host, { kind: 'ai-switch', counter: counter + 1, allow, admin });
+  const update = await signedUpdate(roots, host, {
+    kind: 'ai-switch', counter: counter + 1, allow, admin, ...(allow && resume && { resume }),
+  });
   if (!(await api('POST', endpoint, { switch: update, grants })).ok) throw new Error('switch failed');
 }

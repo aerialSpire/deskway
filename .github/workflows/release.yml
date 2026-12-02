@@ -251,26 +251,23 @@ jobs:
       # Use the same Go toolchain as the legal job that prepares the release notices.
       - name: Build the Linux server (x86-64 and ARM64)
         shell: bash
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          git check-ref-format "refs/tags/$RELEASE_TAG"
-          # Repository and tag, followed by sha256sum output for the final client artifacts.
           read -r -a client_files <<< "$AI_CLIENT_ASSETS"
-          stamp=$(
-            cd "$RUNNER_TEMP/server-clients" || exit 1
-            { printf '%s\n' "$GITHUB_REPOSITORY" "$RELEASE_TAG"; sha256sum --binary -- "${client_files[@]}"; } | base64 -w0
-          )
           bins="$RUNNER_TEMP/server-bin"
           out="$RUNNER_TEMP/release-server"
-          mkdir -p "$out" "$bins"
+          mkdir -p "$out" "$bins/clients"
           install -m 644 LICENSE web/static/legal/THIRD-PARTY-NOTICES.txt "$bins/"
+          (
+            cd "$RUNNER_TEMP/server-clients"
+            install -m 755 "${client_files[@]}" "$bins/clients/"
+          )
           for arch in amd64 arm64; do
             CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
-              -ldflags "-s -w -X deskway/internal/server.clientReleaseStamp=$stamp" \
+              -ldflags "-s -w -X deskway/internal/server.releaseRepository=$GITHUB_REPOSITORY" \
               -o "$bins/linux-$arch/deskway-server" ./cmd/deskway-server
             pkg="$RUNNER_TEMP/pkg/deskway-server-linux-$arch"
             mkdir -p "$pkg"
+            cp -R "$bins/clients" "$pkg/"
             install -m 755 "$bins/linux-$arch/deskway-server" "$pkg/deskway-server"
             install -m 644 "$bins/LICENSE" "$bins/THIRD-PARTY-NOTICES.txt" deploy/systemd/deskway.service "$pkg/"
             tar -czf "$out/deskway-server-linux-$arch.tar.gz" --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP/pkg" "deskway-server-linux-$arch"

@@ -99,7 +99,7 @@ function updateTranscript(account, host, update) {
     case 'ai-removal':
       return fields(...prefix, update.ai_id, update.grant);
     case 'ai-switch':
-      return fields(...prefix, String(update.counter), bit(update.allow), bit(update.admin));
+      return fields(...prefix, String(update.counter), bit(update.allow), bit(update.admin), update.resume ?? '');
     default:
       throw new Error('invalid key update');
   }

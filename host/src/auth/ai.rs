@@ -1,4 +1,4 @@
-//! Local AI Stop holds through a restart until a newer authenticated switch is applied.
+//! Local AI Stop holds through a restart until an enable authenticates its resume nonce.
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AiState {
@@ -7,10 +7,10 @@ pub enum AiState {
     Stopped,
 }
 
-pub(super) fn state(counter: u64, allowed: bool, admin: bool, stopped: Option<u64>) -> AiState {
+pub(super) fn state(allowed: bool, admin: bool, stopped: bool) -> AiState {
     if !allowed {
         AiState::Off
-    } else if stopped.is_some_and(|stopped| stopped >= counter) {
+    } else if stopped {
         AiState::Stopped
     } else {
         AiState::On { admin }

@@ -520,34 +520,29 @@ func (s *Store) saveApprovalsLocked(before map[string]*BrowserRecord) error {
 	return nil
 }
 
-// AskApproval records that the browser (an AI client for RoleAI) waits for approval and returns
-// its code. When the list is full, a new device request replaces the oldest request.
-func (s *Store) AskApproval(id string, waiting BrowserRecord) (string, error) {
+// AskApproval records a device waiting for approval. When the list is full, a new device request replaces the oldest request.
+func (s *Store) AskApproval(id string, waiting BrowserRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.askApprovalLocked(id, waiting)
-}
-
-func (s *Store) askApprovalLocked(id string, waiting BrowserRecord) (string, error) {
 	current := s.Browsers[id]
 	if current != nil && current.Approved {
 		// Another browser may have approved it since the login checked.
-		return "", nil
+		return nil
 	}
 	before := make(map[string]*BrowserRecord)
 	oldest := s.fullApprovalsLocked(waiting.Owner, id, time.Now(), pendingBrowserTTL, before)
 	if current != nil && current.Owner == waiting.Owner && current.Role == waiting.Role {
 		if current.Created != 0 {
-			// Asking again keeps the key and code and restarts the wait.
+			// Asking again keeps the key and restarts the wait.
 			created := waiting.Created
 			waiting = *current
 			waiting.Created = created
 		} else if oldest != "" {
 			if err := s.saveApprovalsLocked(before); err != nil {
-				return "", err
+				return err
 			}
-			return "", errTooMany
+			return errTooMany
 		}
 	}
 	if oldest != "" {
@@ -557,9 +552,9 @@ func (s *Store) askApprovalLocked(id string, waiting BrowserRecord) (string, err
 	before[id] = current
 	s.Browsers[id] = &waiting
 	if err := s.saveApprovalsLocked(before); err != nil {
-		return "", err
+		return err
 	}
-	return waiting.Code, nil
+	return nil
 }
 
 // Pickup is what a waiting browser finds when it checks.
@@ -602,7 +597,7 @@ func (s *Store) Approvals(user string, ttl time.Duration) []proto.Approval {
 	list := []proto.Approval{}
 	for id, b := range s.Browsers {
 		if b.Owner == user && waitingBrowser(b) && time.Since(time.Unix(b.Created, 0)) <= ttl {
-			list = append(list, proto.Approval{Kind: "browser", ID: id, Label: b.Label, IP: b.IP, Code: b.Code, Created: b.Created, Device: approvalKey(b)})
+			list = append(list, proto.Approval{Kind: "browser", ID: id, Label: b.Label, IP: b.IP, Created: b.Created, Device: approvalKey(b)})
 		}
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Created < list[j].Created })
@@ -634,7 +629,7 @@ func (s *Store) AttachAIKey(id string, key proto.BrowserKey, now int64) (string,
 	}
 	err := s.saveKeyChangesLocked(func() {
 		next := *rec
-		next.Key, next.Code = &key, key.Code()
+		next.Key = &key
 		s.Browsers[id] = &next
 	})
 	return rec.Owner, err

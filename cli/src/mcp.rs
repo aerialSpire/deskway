@@ -55,6 +55,9 @@ pub fn reply(id: &Value, result: Value) -> Value {
 }
 
 fn text_result(v: &Value) -> Value {
+    if v["isError"] == true {
+        return v.clone();
+    }
     json!({ "content": [{ "type": "text", "text": v.to_string() }], "structuredContent": { "result": v }, "isError": false })
 }
 
@@ -88,7 +91,6 @@ pub fn handle(m: &Value, access: Access, ask: impl Fn(Value) -> Result<Value>) -
                     match ask(json!({ "op": "call", "computer": computer, "request": request })) {
                         Ok(a) if a["result"]["isError"] == true => a,
                         Ok(_) => match ask(json!({ "op": "tunnel", "computer": computer, "port": args["port"], "local_port": args["local_port"] })) {
-                            Ok(v) if v["isError"] == true => reply(&id, v),
                             Ok(v) => reply(&id, text_result(&v)),
                             Err(e) => fail(e),
                         },

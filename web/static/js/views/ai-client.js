@@ -2,27 +2,20 @@
 import { $app, h, ICONS, copyableCode, copyText, emptyState } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
-import { keyCode } from '../auth-messages.js';
 import { state, navigate, render } from '../state.js';
-import { pageHead, updateNote, aiSupported, codeBox, deviceLink } from './common.js';
+import { pageHead, updateNote, aiSupported, deviceLink } from './common.js';
 import { accountMenu } from './account.js';
-import { deviceOf, answerDevice } from './approvals.js';
+import { inlineApproval, isAIRequest } from './approvals.js';
 import { openAiRemote } from './ai-remote.js';
 
 // Where the program goes on the AI's computer: its user folder, no administrator rights.
 const PATH = { windows: '%LOCALAPPDATA%\\Deskway\\bin\\deskway.exe', unix: '~/.deskway/bin/deskway' };
-const FILE_ERROR = new Map([
-  ['download', 'aiclient.fileError.download'],
-  ['checksum', 'aiclient.fileError.checksum'],
-  ['storage', 'aiclient.fileError.storage'],
-]);
-
-const page = { from: ['devices'], mode: null, files: null, fileErrors: {}, until: 0, copied: false, copyFailed: false, open: false, manual: false, codes: {} };
+const page = { from: ['devices'], mode: null, files: null, until: 0, copied: false, copyFailed: false, open: false, manual: false };
 let timer = 0;
 let remote;
 
 function startPage(from = ['devices']) {
-  Object.assign(page, { from, mode: null, files: null, fileErrors: {}, until: 0, copied: false, copyFailed: false, open: false, manual: false });
+  Object.assign(page, { from, mode: null, files: null, until: 0, copied: false, copyFailed: false, open: false, manual: false });
   remote = openAiRemote(state.me, () => {
     if (page.mode === null) choose(pendingRequest() ? 'local' : 'remote');
   });
@@ -46,12 +39,11 @@ export const addAiClientRow = (sub, className) =>
 
 async function load(watcher) {
   try {
-    const [programs, win] = await Promise.all([api('GET', '/api/ai/clients?details=1'), api('GET', '/api/ai/window')]);
-    const { files, errors } = programs.ok ? await programs.json() : { files: [], errors: {} };
+    const [programs, win] = await Promise.all([api('GET', '/api/ai/clients'), api('GET', '/api/ai/window')]);
+    const files = programs.ok ? await programs.json() : [];
     const signInWindow = win.ok ? await win.json() : null;
     if (watcher !== remote) return;
     page.files = files;
-    page.fileErrors = errors;
     if (signInWindow) page.until = signInWindow.until;
   } catch (e) {
     if (watcher !== remote || signedOut(e)) return;
@@ -96,36 +88,19 @@ function choose(mode) {
 
 function stepPrompt() {
   if (!page.files) return h('p', { class: 'hint' }, t('common.loading'));
-  const notes = Object.entries(page.fileErrors).map(([file, reason]) =>
-    h('p', { class: 'hint ai-note' }, t(FILE_ERROR.get(reason) ?? 'aiclient.fileError.generic', { file })));
   if (!page.files.length) return [
     h('p', { class: 'hint ai-note' }, t('aiclient.noFiles')),
-    ...(notes.length ? notes : [h('p', { class: 'hint ai-note' }, t('aiclient.noFilesLocal'))]),
+    h('p', { class: 'hint ai-note' }, t('aiclient.noFilesLocal')),
   ];
-  return [...notes, h('div', { class: `ai-prompt ${page.open ? 'open' : ''}` },
+  return h('div', { class: `ai-prompt ${page.open ? 'open' : ''}` },
     h('pre', { class: 'ai-prompt-text' }, prompt()),
     h('div', { class: 'ai-prompt-bar' },
       h('button', { class: 'btn text compact', type: 'button', 'aria-expanded': String(page.open), onclick: () => { page.open = !page.open; render(); } }, t(page.open ? 'aiclient.less' : 'aiclient.more')),
       h('button', { class: 'btn primary compact', type: 'button', onclick: copy }, t(page.copied ? 'aiclient.copied' : 'aiclient.copy'))),
-    page.copyFailed ? h('div', { class: 'error', role: 'alert' }, t('aiclient.copyFailed')) : null)];
+    page.copyFailed ? h('div', { class: 'error', role: 'alert' }, t('aiclient.copyFailed')) : null);
 }
 
-const pendingRequest = () => state.approvals.findLast((a) => deviceOf(a)?.role === 'ai');
-
-// The newest AI client waiting, with its digits beside Deny and Approve.
-function request(a) {
-  if (!a) return null;
-  const dev = deviceOf(a);
-  if (!page.codes[a.id]) keyCode(dev.key, dev.role).then((code) => { page.codes[a.id] = code; if (state.view === 'aiclient') render(); });
-  const answer = (allow) => async () => { await answerDevice(a, dev, allow); render(); };
-  return h('div', { class: 'ai-request', 'data-approval': a.id },
-    h('div', {}, t('aiclient.request', { name: dev.name })),
-    page.codes[a.id] ? codeBox(page.codes[a.id], page.codes[a.id]) : null,
-    h('div', { class: 'ai-request-bar' },
-      h('span', { class: 'hint' }, t('aiclient.match')),
-      h('button', { class: 'btn compact', type: 'button', onclick: answer(false) }, t('common.deny')),
-      h('button', { class: 'btn primary compact', type: 'button', onclick: answer(true) }, t('common.approve'))));
-}
+const pendingRequest = () => state.approvals.findLast(isAIRequest);
 
 const left = () => {
   const s = Math.max(0, page.until - now());
@@ -133,7 +108,7 @@ const left = () => {
 };
 
 function stepApprove(pending) {
-  const asked = request(pending);
+  const asked = inlineApproval(pending);
   if (asked) return asked;
   if (page.until > now()) {
     return h('div', {},
@@ -201,11 +176,13 @@ export function renderAiClient() {
   if (!remote) startPage();
   clearInterval(timer);
   const pending = pendingRequest();
-  // A local AI client waiting for its digits can be answered only in the local steps.
+  // A local AI client waiting for approval can be answered only in the local steps.
   if (pending) page.mode = 'local';
   const local = page.mode === 'local';
   const online = page.mode === 'remote';
   const canCopy = !!page.files?.length;
+  const active = document.activeElement;
+  const codeInput = active?.matches('.ai-request input') && active;
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'aiclient' },
     pageHead(accountMenu(), t('aiclient.title'), { back: page.from }), updateNote(),
     h('div', { class: 'note-box ai-scope' }, h('div', {}, h('b', {}, t('aiclient.scopeTitle')), t('aiclient.scopeText'))),
@@ -217,6 +194,7 @@ export function renderAiClient() {
       modeCard('remote', 'remote.title', 'remote.tag', 'remote.intro', !!state.me.remote_mcp, ...remote.card(() => choose('remote')))),
     h('p', { class: 'hint ai-note' }, t('aiclient.codex')),
     local ? localDetail(pending) : online ? remote.detail() : null));
+  if (codeInput?.isConnected) codeInput.focus({ preventScroll: true });
   remote.watch(online, page.mode === null);
   // The time left, each second; at its end the step says the window has closed.
   if (local && page.until > now()) {

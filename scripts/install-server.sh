@@ -153,6 +153,8 @@ case "$domain" in ''|-*|*[!a-zA-Z0-9.-]*) die "$usage" ;; esac
 [ "$(id -u)" = 0 ] && [ -d /run/systemd/system ] && [ -r /etc/systemd/system ] || die "$root_help"
 
 binary=/usr/local/bin/deskway-server
+clients=/usr/local/share/deskway/clients
+AI_CLIENT_ASSETS='deskway-windows-x64.exe deskway-macos-arm64 deskway-macos-x64 deskway-linux-x64 deskway-linux-arm64'
 data=/var/lib/deskway
 state_path="$data/state.json"
 unit=/etc/systemd/system/deskway.service
@@ -188,7 +190,7 @@ if [ "$remote_mcp" != keep ]; then
 fi
 
 check_mcp() {
-  run "$mcp_check_help" runuser -u "$1" -- "$binary" remote-mcp-check -data "$state_path"
+  run "$mcp_check_help" runuser -u "$1" -- "$staged/bin/deskway-server" remote-mcp-check -data "$state_path"
 }
 
 announce_mcp() {
@@ -237,8 +239,62 @@ download_release() {
   run "$release_help" curl -q -fLsS --proto '=https' --proto-redir '=https' -o SHA256SUMS "$base/SHA256SUMS"
   awk -v asset="$archive" '$2 == asset || $2 == "*" asset' SHA256SUMS |
     sha256sum --check --strict - || die "$verify_help"
-  run "$verify_help" tar -xzf "$archive" "$package/deskway-server" "$package/deskway.service"
+  set -- "$package/deskway-server" "$package/deskway.service"
+  for asset in $AI_CLIENT_ASSETS; do
+    set -- "$@" "$package/clients/$asset"
+  done
+  run "$verify_help" tar -xzf "$archive" "$@"
   candidate="$work/$package/deskway-server"
+}
+
+stage_release() {
+  # Give the candidate the installed directory layout for the remote MCP preflight.
+  run "$storage_help" install -d -m 755 "$(dirname -- "$clients")"
+  staged=$(mktemp -d "$clients.XXXXXX") || die "$storage_help"
+  trap 'rm -rf -- "$work" "$staged"' 0
+  bundle="$staged/share/deskway/clients"
+  run "$storage_help" install -d -m 755 -o root -g root "$staged" "$staged/bin" "$staged/share" "$staged/share/deskway" "$bundle"
+  run "$storage_help" install -m 755 -o root -g root "$candidate" "$staged/bin/deskway-server"
+  source_clients="$work/$package/clients"
+  for asset in $AI_CLIENT_ASSETS; do
+    source="$source_clients/$asset"
+    [ -f "$source" ] && [ ! -L "$source" ] || die "$verify_help"
+    run "$storage_help" install -m 755 -o root -g root "$source" "$bundle/$asset"
+  done
+}
+
+install_release() {
+  # Keep each rename on its destination filesystem.
+  next=$(mktemp "$binary.XXXXXX") || die "$storage_help"
+  trap 'rm -rf -- "$work" "$staged"; rm -f -- "$next"' 0
+  run "$storage_help" install -m 755 -o root -g root "$staged/bin/deskway-server" "$next"
+  # Restore the previous bundle on failure or interruption until the binary is in place.
+  trap 'cleanup_release' 0
+  if [ -e "$clients" ] || [ -L "$clients" ]; then
+    run "$storage_help" mv -T -- "$clients" "$staged/old"
+  fi
+  run "$storage_help" mv -T -- "$bundle" "$clients"
+  run "$storage_help" mv -fT -- "$next" "$binary"
+}
+
+restore_clients() {
+  [ -e "$next" ] || return 0
+  if [ ! -e "$bundle" ]; then
+    mv -T -- "$clients" "$bundle" || return 1
+  fi
+  if [ -e "$staged/old" ] || [ -L "$staged/old" ]; then
+    mv -T -- "$staged/old" "$clients" || return 1
+  fi
+}
+
+cleanup_release() {
+  if restore_clients; then
+    rm -rf -- "$staged"
+  else
+    printf '%s (%s)\n' "$storage_help" "$staged" >&2
+  fi
+  rm -rf -- "$work"
+  rm -f -- "$next"
 }
 
 # Read the loaded command so a drop-in's state path is checked too. Only an unambiguous
@@ -281,14 +337,11 @@ if [ -f "$unit" ]; then
   printf '%s\n' "$upgrade"
   download_release
   check_state
-  # Stage beside the installed binary so the replacement is an atomic rename.
-  next=$(mktemp "$binary.XXXXXX") || die "$storage_help"
-  trap 'rm -rf -- "$work"; rm -f -- "$next"' 0
-  run "$storage_help" install -m 755 "$candidate" "$next"
-  run "$storage_help" mv -f -- "$next" "$binary"
+  stage_release
   if [ "$remote_mcp" = --remote-mcp ]; then
     check_mcp "${service_user:-root}"
   fi
+  install_release
   if [ "$remote_mcp" != keep ] && [ "$current_start" != "${current_start% -remote-mcp}$mcp_flag" ]; then
     run "$storage_help" cp -p "$unit" "$work/previous.service"
     sed -e "$mcp_edit" "$work/previous.service" > "$work/deskway.service" || die "$storage_help"
@@ -326,11 +379,12 @@ fi
 run "$storage_help" install -d -m 700 -o deskway -g deskway "$data"
 printf '%s\n' "$install_binary"
 check_state
-run "$storage_help" install -m 755 "$candidate" "$binary"
+stage_release
 if [ "$remote_mcp" = --remote-mcp ]; then
   check_mcp deskway
   run "$storage_help" install -d -m 755 -o deskway -g deskway "$data/clients"
 fi
+install_release
 printf '%s\n' "$install_unit"
 run "$storage_help" install -m 644 deskway.service "$unit"
 run "$enable_help" systemctl daemon-reload
