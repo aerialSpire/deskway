@@ -14,8 +14,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"deskway/internal/proto"
 )
 
 func removeMCPProfileDir(path string) error {
