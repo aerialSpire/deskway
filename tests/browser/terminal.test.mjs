@@ -314,6 +314,35 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     })()`), [0, true]);
   });
 
+  await t.test('a pane left alone after a split fills the window again', async () => {
+    await loadSettings('en', 800, 500);
+    const openPane = async (id, how) => {
+      await page.eval(how);
+      const link = await openLink();
+      await page.eval(`terminalConnected(${lit(link)}); terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'bound', id }))})`);
+    };
+    const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
+    const widths = () => page.eval(`[...document.querySelectorAll(${lit('#panes .pane')})].map((pane) => Math.round(pane.getBoundingClientRect().width))`);
+    await status();
+    await openPane(1, `document.getElementById(${lit('add')}).click()`);
+    await status(1);
+    await openPane(2, `document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyD')}, altKey: true, shiftKey: true }))`);
+    await status(1, 2);
+    assert.deepEqual(await widths(), [394, 394]);
+    await status(1);
+    assert.deepEqual(await widths(), [792]);
+  });
+
+  await t.test('a press outside the settings closes them; one inside does not', async () => {
+    await loadSettings('en', 640, 480);
+    const open = () => page.eval(`document.getElementById(${lit('settings')}).open`);
+    await evalClick('gear');
+    await click(page, [320, 40]);
+    assert.equal(await open(), true);
+    await click(page, [8, 240]);
+    assert.equal(await open(), false);
+  });
+
   await t.test('one reply per link, closing during a change, and Restore defaults', async () => {
     await loadSettings('en', 640, 480);
     const close = () => page.eval(`new Promise((resolve) => {

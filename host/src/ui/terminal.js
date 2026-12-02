@@ -295,7 +295,12 @@ function showFocus() {
 }
 
 function splitView(tree, tab, path = []) {
-  if (typeof tree === 'number') return panes.get(tree).el;
+  if (typeof tree === 'number') {
+    const { el } = panes.get(tree);
+    // A pane that was in a split keeps that share; alone again, it fills its place.
+    el.style.flex = '';
+    return el;
+  }
   const first = splitView(tree.first, tab, [...path, 'first']);
   const second = splitView(tree.second, tab, [...path, 'second']);
   const seam = h('div', { class: 'gap' });
@@ -536,6 +541,11 @@ $('new-shell').onchange = () => {
   queryShell({ t: Control.SET_SHELL, seq: (serial + 1) >>> 0, id });
 };
 $('settings-close').onclick = () => settings.close();
+// A press outside the dialog closes it. A press on its backdrop is told to the dialog itself.
+settings.onpointerdown = (event) => {
+  const { left, top, right, bottom } = settings.getBoundingClientRect();
+  if (event.target === settings && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)) settings.close();
+};
 settings.onclose = () => {
   if (shellRequest?.request.t === Control.SHELLS) {
     send({ cmd: 'disconnect', id: shellRequest.link });
