@@ -43,16 +43,27 @@ authenticated control channel. Signaling and server state carry each terminal's 
 
 | Platform | Processes |
 |---|---|
-| Windows | `DeskwayNet` (network service, low privilege): signaling, sessions, WebRTC, AI clients' tool calls. `Deskway` agent (SYSTEM, in the console session): the `Platform` implementation. User worker (`deskway-host worker`, as the person signed in at the console, started by the `Deskway` service): the ordinary workspace (browser Terminal and Files, AI programs, files, clipboard text, apps and windows). Admin worker (`worker --admin`, the same with the person's elevated token, only while administrator rights are allowed). Panel/tray per signed-in user. |
+| Windows | `DeskwayNet` (network service, low privilege): signaling, sessions, WebRTC, AI clients' tool calls. `Deskway` agent (SYSTEM, in the console session): the `Platform` implementation. User worker (`deskway-host worker`, as the person signed in at the console, started by the `Deskway` service): the ordinary workspace (browser Terminal and Files, AI programs, files, clipboard text, apps and windows). Admin worker (`worker --admin`, the same with the person's elevated token, only while administrator rights are allowed). Panel/tray started by the `Deskway` service as the user signed in at the console. |
 | macOS | One process: everything, `Platform` and the workspace implemented in-process. |
 | Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, the desk seat's terminals, and the AI seat with its in-process workspace for commands, files and tunnels. |
 | AI client's machine | `deskway` (cli/): `login`, `mcp` for MCP over stdio, `gateway` for MCP over HTTP, and a proxy that holds the profile's sign-in and a link to each computer in use. Clients share the profile's proxy by default. A supervised gateway can own its proxy in-process. |
 
-Each platform has exactly one process model. The network service talks to the agent only
-through `platform::Remote`, a generic proxy that implements `Platform` over the IPC pipe (calls
-travel in one direction, events in the other). A new platform capability consists of one trait
-method, one event and two implementations; the proxy forwards it without any feature-specific
-code.
+Each platform has exactly one process model. The network service uses `platform::Remote` to send
+`Platform` calls to the agent process over IPC and receive platform events. A new platform
+capability consists of one trait method, one event and two implementations. The proxy forwards
+it without any feature-specific code.
+
+On installed Windows hosts, the signaling host combines the remote access switch with the
+console user and the matching panel's UI pipe connection. Panel joins and departures use the
+host control queue. Panel loss ends both seats and discards offers, nonces, page bindings,
+reservations and transfers. The gate also covers previews, vitals and remote audit reads. Switching
+console users ends both seats before the new user's panel is considered. A signed-in, locked
+desktop remains reachable with its panel connected.
+
+The agent service checks panel presence on the existing UI pipe, including before enrollment.
+It starts the panel with the console user's token outside its jobs, tries up to three times, then
+stops the services if the panel still cannot connect. The tray's confirmed Quit stops both services
+before the panel exits.
 
 ## Shared crates (`crates/`)
 
@@ -491,8 +502,8 @@ programs (`run`, `proc_start` in a terminal, `proc_write`, `proc_read`, `proc_ki
 `proc_list`); files (`fs_list`, `fs_stat`, `fs_read`, `fs_write`, `fs_hash`, `fs_move`,
 `fs_delete`); clipboard text (`clipboard_get`, `clipboard_set`); `tunnel`; apps and windows
 (`windows`, `window_act`, `app_list`, `app_open`, `app_quit`); and controls (`ui_tree`,
-`ui_act`). When nobody is signed in, only tools with `needs_user: false` work, so that an AI
-client can type a password at the sign-in screen.
+`ui_act`). On Windows the session requires a user signed in at the console and their panel
+connected.
 
 ### The gate
 

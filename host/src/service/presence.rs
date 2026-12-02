@@ -1,0 +1,108 @@
+//! Panel supervision on the agent's existing tick. A missing reply is different from a
+//! negative reply: while DeskwayNet is unavailable, the retry clock is paused.
+
+use std::time::{Duration, Instant};
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Action {
+    Start,
+    StopServices,
+}
+
+#[derive(Default)]
+pub struct Presence {
+    sign_in: Option<(u32, i64)>,
+    last_reply: Option<Instant>,
+    waited: Duration,
+    present_since: Option<Instant>,
+    tries: usize,
+    stopping: bool,
+}
+
+impl Presence {
+    pub fn tick(&mut self, sign_in: Option<(u32, i64)>, present: Option<bool>, now: Instant) -> Option<Action> {
+        // A stop already requested still needs confirmation, even if the pipe is now gone.
+        if self.stopping {
+            return Some(Action::StopServices);
+        }
+        if self.sign_in != sign_in {
+            *self = Self { sign_in, ..Self::default() };
+        }
+        sign_in?;
+        let Some(present) = present else {
+            self.last_reply = None;
+            self.present_since = None;
+            return None;
+        };
+        if let Some(last) = self.last_reply.replace(now) {
+            self.waited += now.saturating_duration_since(last);
+        }
+        if present {
+            let since = *self.present_since.get_or_insert(now);
+            if now.saturating_duration_since(since) >= Duration::from_secs(15) {
+                self.tries = 0;
+            }
+            return None;
+        }
+        self.present_since = None;
+        let waits = [0, 5, 10, 20];
+        if self.waited < Duration::from_secs(waits[self.tries]) {
+            return None;
+        }
+        if self.tries == waits.len() - 1 {
+            self.stopping = true;
+            return Some(Action::StopServices);
+        }
+        self.tries += 1;
+        self.waited = Duration::ZERO;
+        Some(Action::Start)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn panel_tries_use_the_console_sign_in_and_the_network_service_answers() {
+    use Action::{Start, StopServices};
+    let a = Some((1, 100));
+    let b = Some((1, 200));
+    let no = Some(false);
+    let yes = Some(true);
+    for (scenario, steps) in [
+        ("three failures and a retry of a failed stop", &[
+            (0, a, no, Some(Start)), (4, a, no, None), (5, a, no, Some(Start)),
+            (14, a, no, None), (15, a, no, Some(Start)), (34, a, no, None),
+            (35, a, no, Some(StopServices)), (37, a, None, Some(StopServices)),
+        ][..]),
+        ("continuous presence restores the first try", &[
+            (0, a, no, Some(Start)), (5, a, no, Some(Start)), (6, a, yes, None),
+            (20, a, yes, None), (21, a, yes, None), (22, a, no, Some(Start)),
+            (27, a, no, Some(Start)),
+        ]),
+        ("short presence does not restore the first try", &[
+            (0, a, no, Some(Start)), (2, a, yes, None), (4, a, no, None), (5, a, no, Some(Start)),
+        ]),
+        ("a new sign-in starts over", &[
+            (0, a, no, Some(Start)), (2, b, no, Some(Start)), (4, None, no, None),
+            (6, None, no, None), (8, a, no, Some(Start)),
+        ]),
+        ("no answer cannot start a try or stop the services", &[
+            (0, a, None, None), (40, a, None, None), (100, a, no, Some(Start)),
+            (102, a, no, None), (104, a, None, None), (140, a, None, None),
+            (150, a, no, None), (153, a, no, Some(Start)), (163, a, no, Some(Start)),
+            (183, a, None, None), (300, a, None, None), (301, a, no, None),
+            (321, a, no, Some(StopServices)),
+        ]),
+        ("no answer breaks continuous presence", &[
+            (0, a, no, Some(Start)), (5, a, no, Some(Start)), (6, a, yes, None),
+            (20, a, yes, None), (21, a, None, None), (22, a, yes, None), (23, a, no, Some(Start)),
+            (28, a, no, None),
+        ]),
+    ] {
+        let mut presence = Presence::default();
+        let start = Instant::now();
+        for &(second, sign_in, present, ref expected) in steps {
+            assert_eq!(&presence.tick(sign_in, present, start + Duration::from_secs(second)), expected,
+                "{scenario} at {second}s");
+        }
+    }
+}

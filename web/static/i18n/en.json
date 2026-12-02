@@ -608,6 +608,8 @@
   "session.permissionsText": "Open Deskway on this Mac, grant Screen Recording and Accessibility as its panel asks, then connect again.",
   "session.endedTitle": "Disconnected",
   "session.endedText": "Someone at this computer ended the connection; programs keep running.",
+  "session.noUserSession": "Sign in to Windows on that computer first.",
+  "session.panelUnavailable": "Deskway Host can’t show that this computer is being controlled. Try again in a moment.",
   "session.remoteOff": "Remote access is turned off on this computer. It can only be turned on there.",
   "session.failedTitle": "The connection was lost",
   "session.failedText": "The network to this computer didn’t come back. Programs on the computer keep running.",

@@ -138,6 +138,8 @@ fn describe(e: &anyhow::Error) -> String {
 #[derive(Debug, PartialEq)]
 pub enum Control {
     WorkspaceChanged(WorkspaceState),
+    #[cfg(windows)]
+    PanelsChanged(Vec<crate::service::ipc::WorkspaceIdentity>),
     Disconnect,
     SetAutoLock(bool),
     SetSound(bool),
@@ -267,6 +269,8 @@ pub struct Params {
     pub view_only: bool,
     pub desktop: Option<DesktopParams>,
     pub browser: Option<crate::workspace::Browser>,
+    #[cfg(windows)]
+    pub panel_presence: Option<PanelPresence>,
     pub notify: Notifier,
     #[cfg(desktop_host)]
     pub local_terminals: LocalSlot,
@@ -278,14 +282,27 @@ pub struct Params {
     pub admin: Option<Arc<dyn crate::workspace::Workspace>>,
 }
 
+#[cfg(windows)]
+pub struct PanelPresence {
+    pub user: crate::service::net::PanelUser,
+    pub panels: Vec<crate::service::ipc::WorkspaceIdentity>,
+    pub console_session: fn() -> u32,
+}
+
 struct Host {
     cfg: Config,
     view_only: bool,
     auto_lock: bool,
     sound: bool,
     clip_share: bool,
-    /// Whether this computer accepts remote connections.
+    /// The person's remote access switch.
     remote_access: bool,
+    /// Why the Windows console cannot accept remote connections, independently of the switch.
+    presence: Option<Reason>,
+    #[cfg(windows)]
+    panel_presence: Option<PanelPresence>,
+    #[cfg(windows)]
+    panel_session: Option<u32>,
     /// The session's browser asks to switch the shared clipboard.
     share_tx: Wake<bool>,
     online: bool,
@@ -352,6 +369,48 @@ enum KeySync {
 }
 
 impl Host {
+    fn remote_refusal(&self) -> Option<Reason> {
+        if self.remote_access { self.presence } else { Some(Reason::RemoteOff) }
+    }
+
+    fn remote_enabled(&self) -> bool {
+        self.remote_refusal().is_none()
+    }
+
+    #[cfg(windows)]
+    fn presence_for(state: WorkspaceState, source: Option<&PanelPresence>) -> (Option<Reason>, Option<u32>) {
+        let Some(source) = source else { return (None, None) };
+        let Some(user) = state.user else { return (Some(Reason::NoUserSession), None) };
+        match source.panels.iter().find(|panel| (source.user)(panel) == Some(user)) {
+            Some(panel) => (None, Some(panel.session())),
+            None => (Some(Reason::PanelUnavailable), None),
+        }
+    }
+
+    #[cfg(windows)]
+    fn switched_to_connected_console(&self, source: &PanelPresence) -> bool {
+        // During a switch, the old worker can report no user before the new one connects.
+        // If the new console already has a panel, the closure is still a user change.
+        let Some(previous) = self.panel_session else { return false };
+        let now = (source.console_session)();
+        now != u32::MAX && now != previous && source.panels.iter().any(|panel| panel.session() == now)
+    }
+
+    #[cfg(windows)]
+    fn refresh_presence(&mut self, changed_user: bool) -> bool {
+        let was_open = self.remote_enabled();
+        let user_changed = changed_user && was_open;
+        if user_changed {
+            self.close_remote(Reason::UserChanged);
+        }
+        (self.presence, self.panel_session) = Self::presence_for(self.workspace_state, self.panel_presence.as_ref());
+        if let Some(reason) = self.remote_refusal().filter(|_| was_open && !user_changed) {
+            self.close_remote(reason);
+            return true;
+        }
+        user_changed
+    }
+
     fn workspace_access(&self) -> Option<Reason> {
         self.browser.as_ref()?;
         self.workspace_state.refusal(self.view_only)
@@ -364,6 +423,11 @@ impl Host {
             return;
         }
         let changed_user = previous.user.is_some() && previous.user != next.user;
+        #[cfg(windows)]
+        if let Some(source) = &self.panel_presence {
+            let changed = changed_user && (next.user.is_some() || self.switched_to_connected_console(source));
+            self.refresh_presence(changed);
+        }
         let reason = if changed_user && next.user.is_some() { Some(Reason::UserChanged) }
             else { next.refusal(self.view_only) };
         if let (Some(terminal), Some(reason)) = (&self.terminal, reason) {
@@ -707,8 +771,8 @@ impl Host {
         if session.is_empty() || session.len() > 64 {
             return;
         }
-        if !self.remote_access {
-            return self.bye(session, Reason::RemoteOff);
+        if let Some(reason) = self.remote_refusal() {
+            return self.bye(session, reason);
         }
         if let Some(reason) = self.admission_problem() {
             return self.bye(session, reason);
@@ -719,8 +783,8 @@ impl Host {
 
     fn on_offer(&mut self, offer: Wire) {
         let Wire::Offer { session, epoch, sdp, mode, ice, view, display, force, user, login, from, auth } = offer else { return };
-        if !self.remote_access {
-            return self.bye(&session, Reason::RemoteOff);
+        if let Some(reason) = self.remote_refusal() {
+            return self.bye(&session, reason);
         }
         // The offer of a session holding a seat, again (its answer may not have arrived): the
         // session answers that epoch again. Only the end that started it can send on its id
@@ -987,7 +1051,7 @@ impl Host {
                     let _ = cur.handle.send(SessionEvent::PeerBye(reason));
                 }
             }
-            "thumbs" if self.remote_access => {
+            "thumbs" if self.remote_enabled() => {
                 if let Ok(Wire::Thumbs { on, vitals }) = serde_json::from_value(m) {
                     if let Some(desk) = &self.desktop {
                         desk.platform.thumbnails(on);
@@ -1004,7 +1068,7 @@ impl Host {
             "locate" => self.on_locate(&m),
             "relay-list" => self.on_relay_list(m),
             // A browser of the account reads what AI clients did here, a page at a time.
-            "auditreq" if self.remote_access => {
+            "auditreq" if self.remote_enabled() => {
                 if let Ok(Wire::AuditRequest { probe, query }) = serde_json::from_value::<Wire>(m.clone()) {
                     let mut q: crate::audit::Query = serde_json::from_value(query).unwrap_or_default();
                     q.limit = q.limit.clamp(1, 200);
@@ -1107,7 +1171,7 @@ impl Host {
             other => other,
         };
         match e {
-            PlatformEvent::Thumbnail { display, jpeg } if self.remote_access => {
+            PlatformEvent::Thumbnail { display, jpeg } if self.remote_enabled() => {
                 if let Some(ws) = ws {
                     use base64::Engine;
                     let data = base64::engine::general_purpose::STANDARD.encode(&jpeg.0);
@@ -1145,6 +1209,15 @@ impl Host {
     fn on_control(&mut self, c: Control) {
         match c {
             Control::WorkspaceChanged(state) => self.workspace_changed(state),
+            #[cfg(windows)]
+            Control::PanelsChanged(panels) => {
+                if let Some(source) = &mut self.panel_presence {
+                    source.panels = panels;
+                    if self.refresh_presence(false) {
+                        self.status_changed();
+                    }
+                }
+            }
             // The panel's Disconnect is the person's session.
             Control::Disconnect => self.end_seat(Seat::Desk, End::plain(Reason::Ended)),
             Control::SetAutoLock(on) => {
@@ -1216,26 +1289,30 @@ impl Host {
         [self.workspace.clone(), self.admin.clone()]
     }
 
-    /// Applies the computer's switch and revokes everything a remote connection can keep.
+    /// Revokes everything a remote connection can keep.
+    fn close_remote(&mut self, reason: Reason) {
+        self.nonces = Nonces::default();
+        self.pages.clear();
+        for seat in Seat::BOTH {
+            self.end_seat(seat, End::plain(reason));
+            if let Some(id) = self.sessions.of(seat).current().map(|entry| entry.id.clone()) {
+                self.release_seat(seat, &id);
+                self.replaced.push(id);
+            }
+        }
+        if let Some(terminal) = &self.terminal {
+            terminal.release_reservations();
+        }
+        self.transfers.clear();
+        if let Some(desk) = &self.desktop {
+            desk.platform.thumbnails(false);
+        }
+    }
+
     fn set_remote_access(&mut self, on: bool) {
         self.remote_access = on;
         if !on {
-            self.nonces = Nonces::default();
-            self.pages.clear();
-            for seat in Seat::BOTH {
-                self.end_seat(seat, End::plain(Reason::RemoteOff));
-                if let Some(id) = self.sessions.of(seat).current().map(|entry| entry.id.clone()) {
-                    self.release_seat(seat, &id);
-                    self.replaced.push(id);
-                }
-            }
-            if let Some(terminal) = &self.terminal {
-                terminal.release_reservations();
-            }
-            self.transfers.clear();
-            if let Some(desk) = &self.desktop {
-                desk.platform.thumbnails(false);
-            }
+            self.close_remote(Reason::RemoteOff);
             for workspace in [&self.workspace, &self.admin].into_iter().flatten() {
                 let workspace = workspace.clone();
                 std::thread::spawn(move || {
@@ -1536,7 +1613,7 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
             if !matches!(result, Err(TryRecvError::Empty)) {
                 host.sampling = None;
                 // A sample from an old connection must never be sent on its replacement.
-                if std::mem::take(&mut sampling_here) && host.remote_access {
+                if std::mem::take(&mut sampling_here) && host.remote_enabled() {
                     if let Ok(Some(sample)) = result {
                         ws.send(WsMessage::text(serde_json::to_string(&sample.message(alive.rtt()))?))?;
                     }
@@ -1544,7 +1621,7 @@ fn serve(ws: &mut Socket, host: &mut Host, q: &Queues) -> Result<()> {
             }
         }
         // If a worker survived a reconnect, wait for it before sampling for this socket.
-        if sample_requested && !host.remote_access {
+        if sample_requested && !host.remote_enabled() {
             sample_requested = false;
         }
         if sample_requested && host.sampling.is_none() {
@@ -1596,6 +1673,8 @@ impl Host {
     /// folder (None refuses every offer).
     fn new(p: Params, transport: Option<TransportKey>, controls: Controls) -> (Host, Queues) {
         let Params { cfg, view_only, desktop, browser, notify, settings, workspace, admin,
+            #[cfg(windows)]
+            panel_presence,
             #[cfg(desktop_host)]
             local_terminals,
         } = p;
@@ -1610,6 +1689,8 @@ impl Host {
             (Desktop { features: d.features, platform: d.platform, router, can_host: d.can_host }, events)
         }).unzip();
         let workspace_state = browser.as_ref().map_or(WorkspaceState::READY, |b| (b.state)());
+        #[cfg(windows)]
+        let (presence, panel_session) = Self::presence_for(workspace_state, panel_presence.as_ref());
         let terminal = browser.as_ref().map(|b| {
             Terminals::guarded(b.ptys.clone(), Some(settings.clone()), b.state.clone(), workspace_state, view_only, updates_tx.clone())
         });
@@ -1621,6 +1702,14 @@ impl Host {
             sound: cfg.sound,
             clip_share: cfg.clip_share,
             remote_access: cfg.remote_access,
+            #[cfg(windows)]
+            presence,
+            #[cfg(not(windows))]
+            presence: None,
+            #[cfg(windows)]
+            panel_presence,
+            #[cfg(windows)]
+            panel_session,
             cfg,
             share_tx,
             online: false,
@@ -1978,6 +2067,10 @@ mod tests {
 
         /// Builds a test host with the switch already saved in its config.
         fn with_remote_access(name: &str, can_host: bool, trust: bool, features: Features, remote_access: bool) -> Test {
+            Self::with_params(name, can_host, trust, features, remote_access, |_| {})
+        }
+
+        fn with_params(name: &str, can_host: bool, trust: bool, features: Features, remote_access: bool, prepare: impl FnOnce(&mut Params)) -> Test {
             let dir = std::env::temp_dir().join(format!("deskway-signal-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
@@ -1995,7 +2088,7 @@ mod tests {
             let transport = trust.then(|| TransportKey::open(&dir).unwrap());
             let desktop = features.desktop.map(|features| DesktopParams { features, platform, events, can_host: Box::new(move || can_host) });
             let workspace = features.work.then(|| Arc::new(crate::workspace::Local::default()) as Arc<dyn crate::workspace::Workspace>);
-            let p = Params { cfg, view_only: features.view_only, desktop, browser: features.browser.then(|| crate::workspace::Browser {
+            let mut p = Params { cfg, view_only: features.view_only, desktop, browser: features.browser.then(|| crate::workspace::Browser {
                 state: Arc::new(|| WorkspaceState::READY),
                 ptys: Arc::new(|_| Some(crate::platform::shells::BrowserPtys::testing(|_, _| panic!("admission alone must not start a shell")))),
                 bind: Arc::new(|_| Some(crate::workspace::BrowserUser {
@@ -2011,9 +2104,12 @@ mod tests {
                     _lease: None,
                 })),
             }), notify: Box::new(move |s| to.lock().unwrap().push(s)),
+                #[cfg(windows)]
+                panel_presence: None,
                 #[cfg(desktop_host)]
                 local_terminals: LocalSlot::default(),
                 settings: Arc::new(settings), workspace, admin: None };
+            prepare(&mut p);
             let (mut host, q) = Host::new(p, transport, control_rx);
             host.key_ready = trust;
             if trust {
@@ -2690,6 +2786,111 @@ mod tests {
         assert!(t.shown.lock().unwrap().last().unwrap().remote_access);
         t.host.on_message(r#"{"type":"challenge","session":"new"}"#);
         assert_eq!(t.sent()[0]["type"], "nonce");
+    }
+
+    #[cfg(windows)]
+    fn with_panel_presence(name: &str, state: WorkspaceState, present: &[u64]) -> Test {
+        let features = Features { desktop: Some(crate::platform::TEST_DESKTOP), browser: true, ..Features::default() };
+        Test::with_params(name, true, true, features, true, |p| {
+            p.browser.as_mut().unwrap().state = Arc::new(move || state);
+            let panels = present.iter().copied().map(test_panel).collect();
+            p.panel_presence = Some(PanelPresence {
+                user: Arc::new(|panel| [1, 2].into_iter().find(|&id| test_panel(id).matches(panel))),
+                panels,
+                console_session: || 1,
+            });
+        })
+    }
+
+    #[cfg(windows)]
+    fn test_panel(user: u64) -> crate::service::ipc::WorkspaceIdentity {
+        serde_json::from_value(json!({ "sid": format!("S-1-5-21-{user}"), "session": user })).unwrap()
+    }
+
+    #[cfg(windows)]
+    mod presence {
+        use super::*;
+
+        #[test]
+        fn the_initial_gate_uses_the_connected_panels_and_console_user() {
+            let ready = WorkspaceState { user: Some(1), locked: false };
+            for (state, panels, refusal) in [
+                (WorkspaceState::NO_USER, &[1, 2][..], Some(Reason::NoUserSession)),
+                (ready, &[], Some(Reason::PanelUnavailable)),
+                (ready, &[2], Some(Reason::PanelUnavailable)),
+                (ready, &[1, 2], None),
+                (WorkspaceState { locked: true, ..ready }, &[1], None),
+            ] {
+                let mut t = with_panel_presence("initial-presence", state, panels);
+                assert_eq!(t.host.remote_refusal(), refusal);
+                t.host.set_remote_access(false);
+                assert_eq!(t.host.remote_refusal(), Some(Reason::RemoteOff));
+                t.host.set_remote_access(true);
+                assert_eq!(t.host.remote_refusal(), refusal);
+            }
+        }
+
+        #[test]
+        fn losing_the_console_panel_clears_both_seats_and_requires_a_fresh_offer() {
+            for (state, panels, expected) in [
+                (WorkspaceState { user: Some(1), locked: false }, vec![test_panel(2)], Reason::PanelUnavailable),
+                (WorkspaceState::NO_USER, vec![test_panel(1)], Reason::NoUserSession),
+            ] {
+                let ready = WorkspaceState { user: Some(1), locked: false };
+                let mut t = with_panel_presence("panel-loss", ready, &[1]);
+                let desk = t.seated(Seat::Desk, "desk", PHONE);
+                let ai = t.seated(Seat::Ai, "ai", CLAUDE);
+                let (user, ops) = channel();
+                t.host.workspace = Some(Arc::new(WorkspaceCalls(user)));
+                t.host.pages.insert((PHONE.into(), "page".into()), Instant::now() + Duration::from_secs(60));
+                let old_nonce = t.host.nonces.issue("old-offer", Instant::now());
+                t.control.send(Control::WorkspaceChanged(state)).unwrap();
+                t.control.send(Control::PanelsChanged(panels)).unwrap();
+                let offer = json!({ "type": "offer", "session": "desk", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "phone" });
+                t.q.on_message(&mut t.host, &offer.to_string());
+                for seat in [&desk, &ai] {
+                    assert_eq!(reason(seat), Some(expected));
+                }
+                assert_eq!(t.sent(), [json!({ "type": "bye", "session": "desk", "reason": expected })]);
+                assert!(Seat::BOTH.into_iter().all(|seat| t.host.sessions.of(seat).current().is_none()));
+                assert!(t.host.pages.is_empty());
+                assert!(matches!(ops.try_recv(), Err(TryRecvError::Empty)));
+                t.host.on_message(r#"{"type":"challenge","session":"old-offer"}"#);
+                assert_eq!(t.sent(), [json!({ "type": "bye", "session": "old-offer", "reason": expected })]);
+                assert!(!t.host.on_message(r#"{"type":"thumbs","on":true,"vitals":true}"#));
+                t.host.on_message(r#"{"type":"auditreq","probe":"audit","query":{}}"#);
+                assert!(t.sent().is_empty());
+
+                t.control.send(Control::PanelsChanged(vec![test_panel(1)])).unwrap();
+                t.control.send(Control::WorkspaceChanged(ready)).unwrap();
+                t.q.drain_control(&mut t.host, None);
+                assert!(t.host.remote_enabled());
+                assert!(!t.host.nonces.take("old-offer", &old_nonce, Instant::now()));
+                assert_eq!(t.offer()["reason"], "auth");
+                t.host.on_message(r#"{"type":"challenge","session":"old-offer"}"#);
+                assert_eq!(t.sent()[0]["type"], "nonce");
+            }
+        }
+
+        #[test]
+        fn changing_the_console_user_ends_both_seats_even_with_both_panels_connected() {
+            let ready = WorkspaceState { user: Some(1), locked: false };
+            for worker_reconnects in [false, true] {
+                let mut t = with_panel_presence("panel-user-change", ready, &[1, 2]);
+                let desk = t.seated(Seat::Desk, "desk", PHONE);
+                let ai = t.seated(Seat::Ai, "ai", CLAUDE);
+                t.host.panel_presence.as_mut().unwrap().console_session = || 2;
+                if worker_reconnects {
+                    t.host.on_control(Control::WorkspaceChanged(WorkspaceState::NO_USER));
+                    assert_eq!(t.host.remote_refusal(), Some(Reason::NoUserSession));
+                }
+                t.host.on_control(Control::WorkspaceChanged(WorkspaceState { user: Some(2), ..ready }));
+                assert_eq!(reason(&desk), Some(Reason::UserChanged));
+                assert_eq!(reason(&ai), Some(Reason::UserChanged));
+                assert!(t.host.remote_enabled());
+                assert!(Seat::BOTH.into_iter().all(|seat| t.host.sessions.of(seat).current().is_none()));
+            }
+        }
     }
 
     #[test]

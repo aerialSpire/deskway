@@ -19,7 +19,7 @@ use anyhow::{bail, ensure, Context, Result};
 use bincode::Options;
 use hmac::{Hmac, Mac};
 use serde::de::DeserializeOwned;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use windows::core::{HSTRING, PWSTR};
 use windows::Win32::Foundation::*;
@@ -65,15 +65,16 @@ fn own_token() -> Result<Event> {
     Ok(token)
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceIdentity {
     sid: String,
     session: u32,
+    #[serde(skip)]
     _elevated: bool,
 }
 
 impl WorkspaceIdentity {
-    fn read(token: HANDLE) -> Result<Self> {
+    pub(super) fn read(token: HANDLE) -> Result<Self> {
         let mut session = 0u32;
         let mut elevation = TOKEN_ELEVATION::default();
         unsafe {
@@ -87,6 +88,10 @@ impl WorkspaceIdentity {
 
     pub fn own() -> Result<Self> {
         Self::read(own_token()?.0)
+    }
+
+    pub fn session(&self) -> u32 {
+        self.session
     }
 
     pub fn matches(&self, client: &WorkspaceIdentity) -> bool {
@@ -337,7 +342,7 @@ impl Pipe {
         }
     }
 
-    fn io(&self, buf: &mut [u8], write: bool) -> Result<usize> {
+    fn io(&self, buf: &mut [u8], write: bool, deadline: Option<std::time::Instant>) -> Result<usize> {
         unsafe {
             let ev = Event(CreateEventW(None, true, false, None)?);
             let mut ov = OVERLAPPED { hEvent: ev.0, ..Default::default() };
@@ -353,21 +358,26 @@ impl Pipe {
                 Err(e) => return Err(e.into()),
             }
             let mut n = 0u32;
-            if write && WaitForSingleObject(ev.0, WRITE_TIMEOUT_MS.load(std::sync::atomic::Ordering::Relaxed)) == WAIT_TIMEOUT {
+            let timeout = if write {
+                Some(WRITE_TIMEOUT_MS.load(std::sync::atomic::Ordering::Relaxed))
+            } else {
+                deadline.map(|until| until.saturating_duration_since(std::time::Instant::now()).as_millis() as u32)
+            };
+            if timeout.is_some_and(|ms| WaitForSingleObject(ev.0, ms) == WAIT_TIMEOUT) {
                 // Cancelled, and waited for: the system is done with `ov` and `buf` after this.
                 let _ = CancelIoEx(self.h, Some(&ov));
                 let _ = GetOverlappedResult(self.h, &ov, &mut n, true);
                 self.cut();
-                bail!("pipe write timed out: the other end is not reading");
+                bail!("pipe {} timed out", if write { "write" } else { "read" });
             }
             GetOverlappedResult(self.h, &ov, &mut n, true)?;
             Ok(n as usize)
         }
     }
 
-    fn read_exact(&self, mut buf: &mut [u8]) -> Result<()> {
+    fn read_exact(&self, mut buf: &mut [u8], deadline: Option<std::time::Instant>) -> Result<()> {
         while !buf.is_empty() {
-            let n = self.io(buf, false)?;
+            let n = self.io(buf, false, deadline)?;
             ensure!(n > 0, "pipe closed");
             buf = &mut buf[n..];
         }
@@ -378,7 +388,7 @@ impl Pipe {
         let _one = self.writing.lock().unwrap_or_else(|e| e.into_inner());
         let mut off = 0;
         while off < data.len() {
-            let n = self.io(&mut data[off..], true)?;
+            let n = self.io(&mut data[off..], true, None)?;
             ensure!(n > 0, "pipe closed");
             off += n;
         }
@@ -394,13 +404,13 @@ impl Pipe {
         self.write_all(b)
     }
 
-    fn read_frame(&self, limit: usize) -> Result<(u8, Vec<u8>)> {
+    fn read_frame(&self, limit: usize, deadline: Option<std::time::Instant>) -> Result<(u8, Vec<u8>)> {
         let mut head = [0u8; 5];
-        self.read_exact(&mut head)?;
+        self.read_exact(&mut head, deadline)?;
         let len = u32::from_le_bytes(head[..4].try_into().unwrap()) as usize;
         ensure!(len <= limit.min(MAX_FRAME), "frame too large");
         let mut payload = vec![0u8; len];
-        self.read_exact(&mut payload)?;
+        self.read_exact(&mut payload, deadline)?;
         Ok((head[4], payload))
     }
 
@@ -410,7 +420,7 @@ impl Pipe {
     }
 
     pub fn recv<T: DeserializeOwned>(&self) -> Result<T> {
-        let (tag, payload) = self.read_frame(MAX_FRAME)?;
+        let (tag, payload) = self.read_frame(MAX_FRAME, None)?;
         ensure!(tag == TAG_BINARY, "unexpected frame type {tag}");
         decode(&payload)
     }
@@ -423,7 +433,15 @@ impl Pipe {
     }
 
     pub fn recv_json<T: DeserializeOwned>(&self) -> Result<T> {
-        let (tag, payload) = self.read_frame(MAX_FRAME)?;
+        self.read_json(MAX_FRAME, None)
+    }
+
+    pub(super) fn recv_presence(&self, deadline: std::time::Instant) -> Result<bool> {
+        self.read_json(5, Some(deadline))
+    }
+
+    fn read_json<T: DeserializeOwned>(&self, limit: usize, deadline: Option<std::time::Instant>) -> Result<T> {
+        let (tag, payload) = self.read_frame(limit, deadline)?;
         ensure!(tag == TAG_JSON, "unexpected frame type {tag}");
         serde_json::from_slice(&payload).context("bad message")
     }
@@ -437,7 +455,7 @@ impl Pipe {
     }
 
     pub fn recv_frame(&self, limit: usize) -> Result<(bool, Vec<u8>)> {
-        let (tag, bytes) = self.read_frame(limit)?;
+        let (tag, bytes) = self.read_frame(limit, None)?;
         ensure!(tag == TAG_JSON || tag == TAG_BINARY, "unexpected frame type {tag}");
         Ok((tag == TAG_BINARY, bytes))
     }
@@ -477,7 +495,7 @@ impl Pipe {
     }
 
     fn recv_raw(&self, len: usize) -> Result<Vec<u8>> {
-        let (tag, payload) = self.read_frame(MAX_FRAME)?;
+        let (tag, payload) = self.read_frame(MAX_FRAME, None)?;
         ensure!(tag == TAG_HANDSHAKE && payload.len() == len, "bad handshake");
         Ok(payload)
     }

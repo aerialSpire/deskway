@@ -148,7 +148,7 @@ fn run_host(
     crate::i18n::from_config();
     PANELS.status(Status::offline(&cfg));
     let (control_tx, control_rx) = signal::control_channel();
-    *HOST.lock().unwrap() = Some(control_tx.clone());
+    let host_queue = control_tx.clone();
 
     let (settings, awake) = Settings::start(dir.to_path_buf(), &cfg, Some(platform.clone()), control_tx.clone());
     if let Err(e) = awake {
@@ -172,7 +172,7 @@ fn run_host(
         let state = browser.state.clone();
         let own = ipc::WorkspaceIdentity::own()?;
         (Arc::new(crate::workspace::Local::default()), None, browser,
-            Box::new(move |panel| own.matches(panel).then(|| state().user).flatten()))
+            Arc::new(move |panel| own.matches(panel).then(|| state().user).flatten()))
     } else {
         use super::worker::Kind;
         use crate::workspace::remote::Remote;
@@ -182,7 +182,7 @@ fn run_host(
         serve_worker(admin.clone(), Kind::Admin)?;
         let browser = user.browser();
         let terminals = user.clone();
-        (user, Some(admin), browser, Box::new(move |panel| terminals.terminal_user(panel)))
+        (user, Some(admin), browser, Arc::new(move |panel| terminals.terminal_user(panel)))
     };
     let _watch = if dev {
         Some(crate::platform::workspace::WorkspaceWatch::start(browser.state.clone(), move |state| {
@@ -194,8 +194,14 @@ fn run_host(
     let workspace = Some(workspace);
     let desktop = Some(signal::DesktopParams { features: crate::platform::DESKTOP, platform, events: platform_events, can_host: Box::new(|| true) });
     let local_terminals = LocalSlot::default();
-    *PANELS.terminals.lock().unwrap() = Some(PanelTerminals { local: local_terminals.clone(), user: terminal_user });
-    let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin };
+    *PANELS.terminals.lock().unwrap() = Some(PanelTerminals { local: local_terminals.clone(), user: terminal_user.clone() });
+    let panels = PANELS.start_host(host_queue);
+    let panel_presence = (!dev).then(|| signal::PanelPresence {
+        user: terminal_user,
+        panels,
+        console_session: || unsafe { windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId() },
+    });
+    let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin, panel_presence };
     if !STOPPING.load(Ordering::Acquire) {
         if let Err(error) = signal::run(params, control_rx) {
             eprintln!("host stopped: {error:#}");
@@ -283,7 +289,7 @@ fn signed_in() -> Option<Config> {
     None
 }
 
-type PanelUser = Box<dyn Fn(&ipc::WorkspaceIdentity) -> Option<u64> + Send + Sync>;
+pub(crate) type PanelUser = Arc<dyn Fn(&ipc::WorkspaceIdentity) -> Option<u64> + Send + Sync>;
 
 struct PanelTerminals {
     local: LocalSlot,
@@ -358,27 +364,68 @@ impl Panels {
         let now = self.list.lock().unwrap().clone();
         for panel in now {
             if self.send_to(&panel, m).is_err() {
-                self.leave(&panel.pipe);
+                self.drop_panel(&panel.pipe);
             }
         }
     }
 
-    fn join(&self, panel: Panel) {
+    fn join(&self, panel: Panel) -> Result<()> {
         let latest = self.latest.lock().unwrap();
-        self.list.lock().unwrap().push(panel.clone());
         if let Some(m) = latest.as_ref() {
-            let _ = self.send_to(&panel, m);
+            self.send_to(&panel, m)?;
         }
-        let root_problem = self.root_problem.lock().unwrap().clone();
-        let _ = panel.pipe.send_json(&ToPanel::RootProblem(root_problem));
-        if let Some(state) = self.local.lock().unwrap().clone() {
-            let _ = panel.pipe.send_json(&ToPanel::Local(state));
+        let root_problem = self.root_problem.lock().unwrap();
+        panel.pipe.send_json(&ToPanel::RootProblem(root_problem.clone()))?;
+        let local = self.local.lock().unwrap();
+        if let Some(state) = local.clone() {
+            panel.pipe.send_json(&ToPanel::Local(state))?;
         }
+        // Keep the initial messages and list insertion ordered with broadcasts.
+        let mut list = self.list.lock().unwrap();
+        list.push(panel);
+        Self::changed(&list);
+        Ok(())
     }
 
     fn leave(&self, p: &Arc<Pipe>) {
-        self.list.lock().unwrap().retain(|c| !Arc::ptr_eq(&c.pipe, p));
-        self.left.notify_all();
+        let mut list = self.list.lock().unwrap();
+        let before = list.len();
+        list.retain(|c| !Arc::ptr_eq(&c.pipe, p));
+        if list.len() != before {
+            Self::changed(&list);
+            self.left.notify_all();
+        }
+    }
+
+    fn drop_panel(&self, pipe: &Arc<Pipe>) {
+        self.leave(pipe);
+        pipe.cancel();
+    }
+
+    fn reply(&self, pipe: &Arc<Pipe>, message: ToPanel) {
+        if pipe.send_json(&message).is_err() {
+            self.drop_panel(pipe);
+        }
+    }
+
+    fn identities(list: &[Panel]) -> Vec<ipc::WorkspaceIdentity> {
+        list.iter().filter_map(|p| p.identity.clone()).collect()
+    }
+
+    fn start_host(&self, control: Wake<Control>) -> Vec<ipc::WorkspaceIdentity> {
+        let list = self.list.lock().unwrap();
+        *HOST.lock().unwrap() = Some(control);
+        Self::identities(&list)
+    }
+
+    fn changed(list: &[Panel]) {
+        if let Some(host) = HOST.lock().unwrap().as_ref() {
+            let _ = host.send(Control::PanelsChanged(Self::identities(list)));
+        }
+    }
+
+    fn contains(&self, identity: &ipc::WorkspaceIdentity) -> bool {
+        self.list.lock().unwrap().iter().any(|panel| panel.identity.as_ref().is_some_and(|p| p.matches(identity)))
     }
 
     /// Asks every panel to quit and waits until they have closed their pipes, or `wait` ends.
@@ -491,6 +538,7 @@ fn dev_clear_sign_in(dir: &std::path::Path) -> Result<()> {
 #[derive(Serialize, Deserialize)]
 enum StreamRequest {
     TerminalPane,
+    PanelPresent(ipc::WorkspaceIdentity),
 }
 
 #[derive(Deserialize)]
@@ -565,13 +613,24 @@ fn serve_ui(dev: bool, settings: Arc<Mutex<Option<Arc<Settings>>>>, local: Weak<
             let agent = agent.clone();
             std::thread::spawn(move || {
                 let Ok(first) = pipe.recv_json::<UiRequest>() else { return };
-                let identity = pipe.client_identity().ok();
                 let first = match first {
-                    UiRequest::Stream(StreamRequest::TerminalPane) => return serve_terminal(pipe, identity),
+                    UiRequest::Stream(StreamRequest::TerminalPane) => {
+                        let identity = pipe.client_identity().ok();
+                        return serve_terminal(pipe, identity);
+                    }
+                    UiRequest::Stream(StreamRequest::PanelPresent(console)) => {
+                        if !dev && pipe.client_sid().is_ok_and(|sid| sid == "S-1-5-18") {
+                            let _ = pipe.send_json(&PANELS.contains(&console));
+                        }
+                        return;
+                    }
                     UiRequest::Panel(request) => request,
                 };
                 let pipe = Arc::new(pipe);
-                PANELS.join(Panel { pipe: pipe.clone(), identity });
+                let identity = pipe.client_identity().ok();
+                if PANELS.join(Panel { pipe: pipe.clone(), identity }).is_err() {
+                    return;
+                }
                 let admin_link_allowed = || -> Result<bool> {
                     let owner = if dev {
                         Some(ipc::own_sid()?)
@@ -584,23 +643,23 @@ fn serve_ui(dev: bool, settings: Arc<Mutex<Option<Arc<Settings>>>>, local: Weak<
                     if r == PanelRequest::LocalOwner {
                         let owner = local_server::localized(pipe.client_sid(), "local.owner_failed")
                             .map_err(|e| e.to_string());
-                        let _ = pipe.send_json(&ToPanel::LocalOwner(owner));
+                        PANELS.reply(&pipe, ToPanel::LocalOwner(owner));
                         continue;
                     }
                     if r == PanelRequest::LocalAccess {
-                        let _ = pipe.send_json(&ToPanel::LocalAccess(admin_link_allowed().unwrap_or(false)));
+                        PANELS.reply(&pipe, ToPanel::LocalAccess(admin_link_allowed().unwrap_or(false)));
                         continue;
                     }
                     if let PanelRequest::Local(request) = r {
                         use local_server::Request::*;
                         if matches!(request, Start | StopAndDelete) && !dev {
-                            let _ = pipe.send_json(&ToPanel::LocalReply(request, Err(crate::i18n::t("err.need_admin"))));
+                            PANELS.reply(&pipe, ToPanel::LocalReply(request, Err(crate::i18n::t("err.need_admin"))));
                         } else if request == Setup && !admin_link_allowed().unwrap_or(false) {
-                            let _ = pipe.send_json(&ToPanel::LocalReply(request, Err(crate::i18n::t("local.link_restricted"))));
+                            PANELS.reply(&pipe, ToPanel::LocalReply(request, Err(crate::i18n::t("local.link_restricted"))));
                         } else if let Some(local) = local.upgrade() {
                             let reply = pipe.clone();
                             local.request(request, None, move |r| {
-                                let _ = reply.send_json(&ToPanel::LocalReply(request, r));
+                                PANELS.reply(&reply, ToPanel::LocalReply(request, r));
                             });
                         }
                         continue;
@@ -614,7 +673,7 @@ fn serve_ui(dev: bool, settings: Arc<Mutex<Option<Arc<Settings>>>>, local: Weak<
                             let result = crate::config::dir()
                                 .and_then(|dir| Config::sign_out().and_then(|()| dev_clear_sign_in(&dir)))
                                 .map_err(|e| format!("{e:#}"));
-                            let _ = pipe.send_json(&ToPanel::DevLeft(result));
+                            PANELS.reply(&pipe, ToPanel::DevLeft(result));
                         }
                         continue;
                     }
@@ -647,6 +706,12 @@ pub fn installed() -> bool {
     ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
         .and_then(|m| m.open_service(NET_SERVICE, ServiceAccess::QUERY_STATUS))
         .is_ok()
+}
+
+pub(super) fn panel_present(console: ipc::WorkspaceIdentity) -> Result<bool> {
+    let pipe = UiClient::open_pipe(false)?;
+    pipe.send_json(&StreamRequest::PanelPresent(console))?;
+    pipe.recv_presence(std::time::Instant::now() + Duration::from_secs(1))
 }
 
 /// The panel's end of the pipe.
@@ -716,5 +781,11 @@ mod tests {
         let st = Status { prevent_sleep: true, ..Status::default() };
         let back: ToPanel = serde_json::from_str(&serde_json::to_string(&ToPanel::Status(st)).unwrap()).unwrap();
         assert!(matches!(back, ToPanel::Status(s) if s.prevent_sleep));
+        let identity: ipc::WorkspaceIdentity = serde_json::from_value(serde_json::json!({
+            "sid": "S-1-5-21-1001", "session": 3
+        })).unwrap();
+        let query = serde_json::to_string(&StreamRequest::PanelPresent(identity.clone())).unwrap();
+        let back: UiRequest = serde_json::from_str(&query).unwrap();
+        assert!(matches!(back, UiRequest::Stream(StreamRequest::PanelPresent(console)) if console.matches(&identity)));
     }
 }

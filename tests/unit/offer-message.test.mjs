@@ -29,17 +29,26 @@ for (const [reason, details, desktop, terminal, files = terminal] of [
   ['ended', { established: true, via: 'bye' }, { ...restarted, text: 'session.restartedText' }, { ...restarted, text: 'terminal.ended' }, { ...restarted, text: 'files.ended' }],
   ['no_terminal', {}, unavailable, unavailable],
   ['locked', {}, { ...ended, action: 'desktop', text: 'detail.workspaceLocked' }, { ...ended, action: 'desktop', text: 'detail.workspaceLocked' }],
-  ['no_user_session', {}, { ...ended, action: 'desktop', text: 'detail.workspaceNoUser' }, { ...ended, action: 'desktop', text: 'detail.workspaceNoUser' }],
+  ['no_user_session', {}, { ...ended, text: 'session.noUserSession' }, { ...ended, action: 'desktop', text: 'detail.workspaceNoUser' }],
+  ['panel_unavailable', {}, { ...ended, text: 'session.panelUnavailable' }, { ...ended, text: 'session.panelUnavailable' }],
   ['user_changed', {}, { ...ended, text: 'detail.workspaceUserChanged' }, { ...ended, text: 'detail.workspaceUserChanged' }],
   ['view_only', {}, { title: 'audit.code.view_only' }, { title: 'audit.code.view_only' }],
   ['permissions', {}, permissions, permissions],
 ]) {
   for (const [view, expected] of [['desktop', desktop], ['terminal', terminal], ['files', files]]) {
     test(`${view} shows the message and action for ${reason}${details.via ? ' via ' + details.via : ''}`, () => {
-      assert.deepEqual(offerMessage({ reason, ...details }, { view, headless: view !== 'desktop', t, time }), expected);
+      assert.deepEqual(offerMessage({ reason, ...details }, { view, headless: false, t, time }), expected);
     });
   }
 }
+
+test('no-user refusals only offer the desktop when it is reachable', () => {
+  for (const view of ['terminal', 'files']) {
+    const refusal = { reason: 'no_user_session' };
+    assert.deepEqual(offerMessage(refusal, { view, os: 'windows', t, time }), { ...ended, text: 'session.noUserSession' });
+    assert.deepEqual(offerMessage(refusal, { view, headless: true, t, time }), { ...ended, text: 'detail.workspaceNoUser' });
+  }
+});
 
 test('the detail page disables unavailable actions and keeps the lock notice in place', () => {
   for (const [online, workspace_access, notice, available, disabled] of [

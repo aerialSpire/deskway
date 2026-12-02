@@ -132,6 +132,8 @@ pub enum PageMessage {
     AllowRemote,
     /// The person's answer to the panel's confirmation.
     RemoteAnswer { allow: bool },
+    #[cfg(windows)]
+    QuitAnswer { allow: bool },
     OpenTerminal,
     /// Stop AI control here (the indicator's and the panel's Stop AI control).
     StopAi,
@@ -210,8 +212,7 @@ trait Backend {
     /// One of the backend's own events. True if the panel goes on (and is drawn again), false
     /// if it quits.
     fn event(&mut self, e: BackendEvent) -> bool;
-    /// Quit was chosen in the tray. True if the panel quits now; false if it quits once the
-    /// backend says so (an event that returns false).
+    /// Quit was chosen in the tray. True if the panel can quit now.
     fn quit(&mut self) -> bool;
 }
 
@@ -719,6 +720,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, window_id, .. } if panel.window().is_some_and(|window| window.id() == window_id) => {
                 app.remote_answer(false);
+                #[cfg(windows)]
+                app.backend.cancel_quit();
                 // Closing the panel never stops the host: it keeps running in the tray.
                 panel.hide(terminal.is_some());
             }
@@ -772,12 +775,23 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     panel.render(&app);
                 } else if id == terminal_id {
                     open_terminal(&mut terminal, &mut terminal_generation, &app, target, &mut ctx, &proxy);
-                } else if id == quit_id && app.backend.quit() {
-                    terminal = None;
-                    panel.release();
-                    // Lets the signaling thread tell the viewer, so it does not keep reconnecting.
-                    std::thread::sleep(std::time::Duration::from_millis(300));
-                    *flow = ControlFlow::Exit;
+                } else if id == quit_id {
+                    if app.backend.quit() {
+                        terminal = None;
+                        panel.release();
+                        // Lets the signaling thread tell the viewer, so it does not keep reconnecting.
+                        std::thread::sleep(std::time::Duration::from_millis(300));
+                        *flow = ControlFlow::Exit;
+                    } else {
+                        #[cfg(windows)]
+                        {
+                            panel.show(target, &mut ctx, &proxy);
+                            if panel.page.is_none() {
+                                app.backend.cancel_quit();
+                            }
+                            panel.render(&app);
+                        }
+                    }
                 }
             }
             Event::UserEvent(UiEvent::Status(st)) => {
@@ -860,6 +874,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     }
                     PageMessage::Close => {
                         app.remote_answer(false);
+                        #[cfg(windows)]
+                        app.backend.cancel_quit();
                         panel.hide(terminal.is_some());
                     }
                     PageMessage::AllowRemote if app.remote.is_none() => {

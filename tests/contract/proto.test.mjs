@@ -135,6 +135,17 @@ test('type constants', () => {
   assert.equal(proto.TERMINAL_REPLAY_MAX, def.channels.terminal.replay_max_bytes);
 });
 
+test('panel_unavailable is a session reason on bye and end', () => {
+  const reason = 'panel_unavailable';
+  assert.ok(proto.REASONS.includes(reason));
+  for (const name of ['signaling.host', 'signaling.browser', 'control']) {
+    const channel = def.channels[name];
+    const type = name === 'control' ? 'end' : 'bye';
+    assert.ok(channel.messages.find((m) => m.type === type).fields.reason.enum.includes(reason));
+  }
+  assert.ok(!def.types.Device.fields.workspace_access.enum.includes(reason));
+});
+
 test('the validator accepts what the definition allows and refuses the rest', () => {
   for (const name of BROWSER_CHANNELS) {
     const ch = def.channels[name];

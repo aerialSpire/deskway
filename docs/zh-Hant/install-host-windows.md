@@ -2,7 +2,7 @@
 
 [English](../install-host-windows.md) · [简体中文](../zh-Hans/install-host-windows.md) · 繁體中文
 
-在需要遠端控制的電腦上安裝 Deskway Host。它在 Windows 上作為系統服務執行，因此在鎖定畫面和登入畫面也能連線。
+在需要遠端控制的電腦上安裝 Deskway Host。Windows 啟動後，須先有人在電腦上登入，才能從遠端連線。只要該使用者的 Deskway Host 面板保持連線，鎖定畫面後仍可連線。
 
 安裝前請準備：
 
@@ -28,7 +28,9 @@
 2. 點選「安裝」。Windows 請求管理員權限時，選擇「是」。
 3. 面板顯示「線上」後，電腦會出現在瀏覽器的電腦清單中。
 
-在通知區域圖示中選擇「結束」會停止 Deskway Host，需要 Windows 管理員核准。之後這台電腦會顯示為離線、無法遠端連線，直到 Windows 重新啟動或再次開啟 Deskway Host。
+面板中斷連線時，所有遠端工作階段都會結束。Deskway 代理程式的服務最多會嘗試啟動面板三次。如果面板仍無法連線，兩項 Deskway 服務都會停止，電腦將離線。服務可隨 Windows 啟動，也可在再次開啟 Deskway Host 時啟動。
+
+在通知區域圖示中選擇「結束」後，Deskway 會先詢問是否停止服務。確認並核准 Windows 管理員權限提示後，兩項服務將停止，面板會關閉，電腦將離線。
 
 如需連線[本機伺服器](self-hosting.md#local-mode)，在「在這個網路中找到」中選擇伺服器，即可填入「伺服器位址」。只有一個結果時會自動選取。也可以從本機伺服器的啟動記錄取得指紋，貼上完整的 `https://name.local:port#ca=<64 hex digits>` 位址。Host 會在自己的連線中使用驗證過的根憑證。如需在本機瀏覽器中開啟該伺服器，請按[憑證指南](self-hosting.md#local-mode)操作。
 

@@ -514,9 +514,8 @@ fn main() -> Result<()> {
         None | Some("--at-login" | "--dev") => {
             let at_login = args.iter().any(|a| a == "--at-login");
             let dev = cfg!(windows) && args.iter().any(|a| a == "--dev");
-            // Automatic start turned off: nothing at all runs at sign-in.
             #[cfg(windows)]
-            if at_login && (!net::installed() || install::autostart() == Some(false)) {
+            if at_login && !net::installed() {
                 return Ok(());
             }
             platform::platform_init();

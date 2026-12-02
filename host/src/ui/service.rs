@@ -64,7 +64,9 @@ pub struct Service {
     after_leave: Option<Request>,
     leaving: bool,
     start_switch: Option<bool>,
-    /// Quit was chosen: the services are being stopped, and the panel quits once they are.
+    quit_confirmation: bool,
+    quit_failed: bool,
+    /// Quit was confirmed and the elevated stop is in progress.
     quitting: bool,
 }
 
@@ -72,7 +74,11 @@ impl Service {
     pub fn new(proxy: EventLoopProxy<UiEvent>, at_login: bool, dev: bool) -> Service {
         let mut local = super::local::Panel::default();
         local.link_allowed = Some(false);
-        Service { proxy, client: Arc::new(Mutex::new(None)), running: false, checked: false, starting: false, at_login, signed_out: false, kept: None, busy: false, error: String::new(), root_problem: None, dev, local, after_leave: None, leaving: false, start_switch: None, quitting: false }
+        Service { proxy, client: Arc::new(Mutex::new(None)), running: false, checked: false, starting: false, at_login, signed_out: false, kept: None, busy: false, error: String::new(), root_problem: None, dev, local, after_leave: None, leaving: false, start_switch: None, quit_confirmation: false, quit_failed: false, quitting: false }
+    }
+
+    pub fn cancel_quit(&mut self) {
+        self.quit_confirmation = false;
     }
 
     fn send(&self, r: PanelRequest) -> bool {
@@ -290,6 +296,7 @@ impl Backend for Service {
             "root_problem": super::root_problem(self.root_problem.as_deref()),
             "service": true, "service_running": self.running, "service_checked": self.checked,
             "starting": self.starting, "autostart": install::autostart(),
+            "quit_confirmation": self.quit_confirmation, "quit_failed": self.quit_failed,
             "local": self.local.view(),
         })
     }
@@ -318,6 +325,13 @@ impl Backend for Service {
 
     fn page(&mut self, m: PageMessage) -> bool {
         match m {
+            PageMessage::QuitAnswer { allow } if self.quit_confirmation => {
+                self.cancel_quit();
+                if allow {
+                    self.quitting = true;
+                    self.admin("stop", "stop");
+                }
+            }
             PageMessage::StartService if !self.starting => self.start_service(),
             PageMessage::Login { server, user, password } if !self.busy && self.local.state.as_ref().is_none_or(|s| !s.enabled || s.address.as_deref() == Some(&server)) => self.sign_in(server, user, password),
             PageMessage::Leave if !self.busy && !self.local.state.as_ref().is_some_and(|s| s.enabled) => {
@@ -358,9 +372,9 @@ impl Backend for Service {
             // Deskway is being installed again or removed: this panel quits by itself.
             BackendEvent::Exit => false,
             BackendEvent::Admin(what, ok) => {
-                // Stopped: the panel quits with them. Declined or failed: everything stays.
                 if what == "stop" {
                     self.quitting = false;
+                    self.quit_failed = !ok;
                     return !ok;
                 }
                 // Declined or failed: the panel offers the button again.
@@ -441,16 +455,13 @@ impl Backend for Service {
         }
     }
 
-    /// Quitting stops the services too, so this computer is offline and cannot be reached until
-    /// Windows starts again or someone opens Deskway Host; the administrator confirms it. A
-    /// development panel leaves the installed services alone.
     fn quit(&mut self) -> bool {
-        if self.dev {
+        if self.dev || !crate::service::net::installed() {
             return true;
         }
         if !self.quitting {
-            self.quitting = true;
-            self.admin("stop", "stop");
+            self.quit_failed = false;
+            self.quit_confirmation = true;
         }
         false
     }
