@@ -337,6 +337,10 @@ img, svg { -webkit-user-drag: none; }
 .ai-wait { margin-top: var(--s3); display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
 .ai-step .ai-wait + .hint { margin-top: var(--s1); font-size: var(--fs-caption); }
 .ai-request { margin-top: var(--s3); padding: var(--s3) var(--s4); border: 1px solid var(--accent); border-radius: var(--r-box); background: var(--accent-soft); }
+/* The request's lines under its title: small, like the other help text of this page, and apart from the field. */
+.ai-request .hint { font-size: var(--fs-small); }
+.ai-request .field-label { margin-top: var(--s3); }
+.ai-request .field-label + .hint { margin-top: var(--s2); }
 .ai-request-bar { margin-top: var(--s3); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
 .ai-computers { margin-top: var(--s3); border: 1px solid var(--line); border-radius: var(--r-box); }
 .ai-computer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-height: var(--h-control); padding: var(--s2) var(--s4); }
