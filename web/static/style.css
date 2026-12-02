@@ -221,9 +221,10 @@ img, svg { -webkit-user-drag: none; }
 /* ---- A computer ---- */
 .computer-actions { margin-top: var(--s3); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
 .terminal-kept { margin-top: var(--s3); overflow-wrap: anywhere; }
-.terminal-kept > .notice + .notice, .terminal-picker > .notice + .notice { margin-top: var(--s2); }
+.terminal-kept > .notice + .notice { margin-top: var(--s2); }
 .terminal-picker { overflow-wrap: anywhere; }
-.terminal-picker > .btn { margin-top: var(--s2); }
+/* Every row the same distance from the one above it, whatever kind it is. */
+.terminal-picker > * + * { margin-top: var(--s2); }
 /* Its screens: at most this high, so what is under them starts on the first screen. */
 :root { --preview-h: 45vh; }
 .preview {

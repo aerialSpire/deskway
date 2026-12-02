@@ -419,7 +419,7 @@ impl Backend for InProcess {
                 }
                 if !local_cleanup && after_leave.is_none() {
                     let _ = crate::power::prevent_sleep(false);
-                    self.settings_error = platform::ui::set_login(false).with_context(|| t("err.mac_login_off")).err().map(|e| format!("{e:#}")).unwrap_or_default();
+                    stop_opening_at_login();
                 }
                 // No host runs now: nothing is shown as controlled.
                 let _ = self.proxy.send_event(UiEvent::Status(None));
@@ -449,6 +449,11 @@ impl Backend for InProcess {
                         }
                     }
                 }
+                // Signed out and no local service: nothing here needs to open at login (a login
+                // item left by an earlier install or sign-out included).
+                if self.cfg.is_none() && !state.enabled && platform::ui::login_status().registered() {
+                    stop_opening_at_login();
+                }
                 self.local.state = Some(state);
                 true
             }
@@ -466,6 +471,14 @@ impl Backend for InProcess {
         }
         self.local_handle.take();
         true
+    }
+}
+
+/// Signed out, the Mac need not open Deskway Host at login. Best effort: if it still does, it
+/// opens signed out, reaching no one, and signing in sets the login item again.
+fn stop_opening_at_login() {
+    if let Err(e) = platform::ui::set_login(false) {
+        eprintln!("{:#}", e.context(t("err.mac_login_off")));
     }
 }
 

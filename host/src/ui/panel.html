@@ -52,7 +52,7 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
 .hub-row.bad > .text { color: var(--danger); white-space: normal; }
 .local-alternative { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--line); }
 .local-alternative .note { margin-top: var(--s2); line-height: var(--lh-body); }
-#local-confirm .spinner { width: 12px; height: 12px; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); border-top-color: var(--on-accent); }
+#local-confirm .spinner, #submit .spinner { width: 12px; height: 12px; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); border-top-color: var(--on-accent); }
 #local-stop-options { margin-top: var(--s4); }
 #local-stop-options .note { margin-left: var(--s6); margin-top: var(--s1); }
 #local-dialog-error { margin-top: var(--s3); }
@@ -155,7 +155,7 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
         <label><span data-i18n="login.password"></span><input class="input" id="password" type="password" autocomplete="current-password" required></label>
       </div>
       <div class="error" id="error" role="alert"></div>
-      <button class="btn primary block" id="submit" type="submit" data-i18n="login.submit"></button>
+      <button class="btn primary block" id="submit" type="submit"><span class="spinner" aria-hidden="true" hidden></span><span></span></button>
       <div class="local-alternative" id="local-alternative" hidden>
         <button class="btn block" id="local-signed-out" type="button" data-i18n="local.run_here"></button>
         <span class="note" id="local-alternative-note"></span>
@@ -211,11 +211,10 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
           </div>
           <button class="btn text compact" id="reopen-for-permissions" type="button" hidden data-i18n="mac.reopen"></button>
         </div>
-        <div class="row" role="group" aria-labelledby="full-disk-access-label">
+        <div class="row" id="full-disk-access" role="group" aria-labelledby="full-disk-access-label">
           <div>
             <div class="permission-row">
               <span id="full-disk-access-label" data-i18n="mac.full_disk_access"></span>
-              <span class="note" id="full-disk-access-status" role="status"></span>
             </div>
             <div id="full-disk-access-offer">
               <p class="note" data-i18n="mac.full_disk_access_hint"></p>
@@ -224,10 +223,6 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
             </div>
           </div>
         </div>
-      </div>
-      <div id="login-cleanup" hidden>
-        <p class="sub" id="login-cleanup-status" role="status"></p>
-        <button class="btn text compact" id="login-cleanup-retry" type="button" data-i18n="mac.login_cleanup_retry"></button>
       </div>
       <div class="error" id="mac-error" role="alert" hidden></div>
     </section>
@@ -499,18 +494,16 @@ window.render = (s) => {
   const localOn = !!s.local?.state?.enabled;
   const ownLocal = !!s.local?.state?.own;
   const permissions = $('mac-permissions');
-  permissions.hidden = !s.mac;
+  permissions.hidden = !s.mac || !s.enrolled;
   if (s.mac) {
     if (!macDragObserved) {
       observeMacDragRegion();
       macDragObserved = true;
     }
-    const abovePermissions = s.enrolled ? $('problem') : $('login-help');
-    if (permissions.previousElementSibling !== abovePermissions) abovePermissions.after(permissions);
+    if (permissions.previousElementSibling !== $('problem')) $('problem').after(permissions);
     $('permissions').hidden = s.mac.screen && s.mac.accessibility;
-    $('full-disk-access-status').textContent = s.mac.full_disk_access ? t('mac.full_disk_access_on') : t('mac.full_disk_access_off');
-    $('full-disk-access-offer').hidden = s.mac.full_disk_access;
-    $('reopen-for-full-disk-access').hidden = s.mac.full_disk_access || !s.mac.full_disk_access_settings_opened;
+    $('full-disk-access').hidden = s.mac.full_disk_access;
+    $('reopen-for-full-disk-access').hidden = !s.mac.full_disk_access_settings_opened;
     $('screen-request').hidden = s.mac.screen;
     $('screen-granted').hidden = !s.mac.screen;
     $('accessibility-request').hidden = s.mac.accessibility;
@@ -522,16 +515,8 @@ window.render = (s) => {
     $('screen-settings').hidden = !screenRequested;
     $('reopen-for-permissions').hidden = !screenRequested;
     $('accessibility-settings').hidden = !accessibilityRequested;
-    // Signed out while still opening at login: offer to undo that.
-    const registered = s.mac.login === 'enabled' || s.mac.login === 'approval';
-    const cleanup = $('login-cleanup');
-    if (cleanup.previousElementSibling !== $('login')) $('login').after(cleanup);
-    cleanup.hidden = !!s.enrolled || !registered || localOn;
-    $('login-cleanup-status').textContent = t('mac.cleanup');
     $('mac-error').hidden = !s.mac.error;
     $('mac-error').textContent = s.mac.error;
-  } else {
-    $('login-cleanup').hidden = true;
   }
   $('lock-row').hidden = !!s.mac || !s.enrolled;
   $('sound-row').hidden = !s.enrolled;
@@ -551,13 +536,14 @@ window.render = (s) => {
       ui.leaving = false;
     }
     $('error').textContent = s.error || '';
-    $('submit').disabled = !!s.busy;
   }
   if (s.enrolled) $('title').textContent = s.name;
-  if (ui.hubSignIn) {
-    $('error').textContent = s.error || '';
-    $('submit').disabled = !!s.busy;
-  }
+  if (ui.hubSignIn) $('error').textContent = s.error || '';
+  // Signing in can take a while: the button says so until it ends.
+  $('submit').disabled = !!s.busy;
+  $('submit').setAttribute('aria-busy', !!s.busy);
+  $('submit').firstElementChild.hidden = !s.busy;
+  $('submit').lastElementChild.textContent = t(s.busy ? 'login.signing_in' : 'login.submit');
   if (!s.mac) $('lock').setAttribute('aria-checked', s.auto_lock);
   let text = t('status.online'), dot = 'ok';
   if (s.mac && (!s.mac.screen || !s.mac.accessibility)) { text = t('status.mac_permissions'); dot = 'warn'; }
@@ -718,7 +704,6 @@ for (const cmd of ['screen-request', 'accessibility-request', 'screen-settings',
   $(cmd).addEventListener('click', () => send({ cmd }));
 }
 $('reopen-for-full-disk-access').addEventListener('click', () => send({ cmd: 'reopen-for-permissions' }));
-$('login-cleanup-retry').addEventListener('click', () => send({ cmd: 'autostart', on: false }));
 send({ cmd: 'ready' });
 </script>
 </body>

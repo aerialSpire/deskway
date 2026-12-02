@@ -66,13 +66,10 @@ export function openSession(d, force, view = 'desktop', target) {
   // An offer can replace a session still starting under the cover. It uses the same back entry.
   const replacesLaunch = launching && state.view === 'session' && history.state?.deskway === 'session';
   setView('session', d.id);
-  // Full screen needs a tap; a computer's own window takes it over as it opens, without one:
-  // there “Full screen” is pressed by hand.
-  const full = !ownComputer || (navigator.userActivation?.isActive ?? true);
   const onFirstContent = launching ? () => finishOwnLaunch(() => {
     if (currentSession() === s && !s.stage.hidden && !dialogOpen()) s.stage.focus({ preventScroll: true });
   }) : null;
-  const s = new Session(live || d, { force, view, target, deviceStatus, full, onFirstContent, onEnd: (end) => ended(s, end) });
+  const s = new Session(live || d, { force, view, target, deviceStatus, onFirstContent, onEnd: (end) => ended(s, end) });
   setCurrentSession(s);
   // The phone's back gesture (or the browser's back button) ends this session, like “Disconnect”.
   const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: true };
