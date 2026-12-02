@@ -723,7 +723,9 @@ fn check_directory_hook(id: &str) {
     let shell = catalog.effective(Some(id));
     assert_eq!(shell.choice.id, id, "the CI runner needs {id}");
     let home = std::env::temp_dir().join(format!("deskway-conpty-{}", wire::crypto::hex(&wire::crypto::random::<8>())));
-    std::fs::create_dir_all(home.join("child")).unwrap();
+    // Git Bash enters the directory named by its TERM, so its report also proves the value.
+    let child = if id == "git-bash" { "xterm-256color" } else { "child" };
+    std::fs::create_dir_all(home.join(child)).unwrap();
     // The shells report the long path; the temporary directory can be given in its short form.
     let home = home.canonicalize().unwrap();
     let home = home.to_str().and_then(|path| path.strip_prefix(r"\\?\")).map_or(home.clone(), PathBuf::from);
@@ -746,15 +748,14 @@ fn check_directory_hook(id: &str) {
     let mut output = Vec::new();
     let (prompt, cd) = match id {
         "cmd" => (">", "cd child\r"),
-        "git-bash" => ("$ ", "printf '%s\\n' \"$TERM\"; cd child\r"),
+        "git-bash" => ("$ ", "cd \"$TERM\"\r"),
         _ => ("Fixture> ", "Set-Location child\r"),
     };
     wait_for_conpty_output(&events, &mut output, prompt);
     pty.write_all(cd.as_bytes()).unwrap();
-    let child = home.join("child").to_string_lossy().into_owned();
+    let child = home.join(child).to_string_lossy().into_owned();
     let child = if id == "git-bash" { child.replace('\\', "/") } else { child };
     wait_for_conpty_output(&events, &mut output, &format!("\x1b]9;9;{child}\x1b\\"));
-    if id == "git-bash" { assert!(String::from_utf8_lossy(&output).contains("xterm-256color")); }
     pty.write_all(b"exit\r").unwrap();
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
