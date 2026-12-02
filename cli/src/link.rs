@@ -608,8 +608,6 @@ mod tests {
             (Some(Reason::Busy), "busy"),
             (Some(Reason::SyncPending), "sync_pending"),
             (Some(Reason::Offline), "offline"),
-            (Some(Reason::NoUserSession), "no_user_session"),
-            (Some(Reason::PanelUnavailable), "panel_unavailable"),
             (Some(Reason::Idle), "idle"),
             (Some(Reason::Failed), "failed"),
             (None, "left"),

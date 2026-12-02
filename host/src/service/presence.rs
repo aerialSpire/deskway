@@ -21,23 +21,20 @@ pub struct Presence {
 
 impl Presence {
     pub fn tick(&mut self, sign_in: Option<(u32, i64)>, present: Option<bool>, now: Instant) -> Option<Action> {
-        // A stop already requested still needs confirmation, even if the pipe is now gone.
-        if self.stopping {
-            return Some(Action::StopServices);
-        }
-        if self.sign_in != sign_in {
+        if sign_in.is_some() && self.sign_in != sign_in {
             *self = Self { sign_in, ..Self::default() };
         }
-        sign_in?;
-        let Some(present) = present else {
+        let Some(present) = present.filter(|_| sign_in.is_some()) else {
             self.last_reply = None;
             self.present_since = None;
-            return None;
+            // A stop already requested still needs confirmation if the pipe or console is gone.
+            return self.stopping.then_some(Action::StopServices);
         };
         if let Some(last) = self.last_reply.replace(now) {
             self.waited += now.saturating_duration_since(last);
         }
         if present {
+            self.stopping = false;
             let since = *self.present_since.get_or_insert(now);
             if now.saturating_duration_since(since) >= Duration::from_secs(15) {
                 self.tries = 0;
@@ -71,15 +68,21 @@ fn panel_tries_use_the_console_sign_in_and_the_network_service_answers() {
         ("three failures and a retry of a failed stop", &[
             (0, a, no, Some(Start)), (4, a, no, None), (5, a, no, Some(Start)),
             (14, a, no, None), (15, a, no, Some(Start)), (34, a, no, None),
-            (35, a, no, Some(StopServices)), (37, a, None, Some(StopServices)),
+            (35, a, no, Some(StopServices)), (37, None, None, Some(StopServices)),
+            (39, a, None, Some(StopServices)), (40, b, no, Some(Start)),
         ][..]),
+        ("a positive reply cancels a pending stop", &[
+            (0, a, no, Some(Start)), (5, a, no, Some(Start)), (15, a, no, Some(Start)),
+            (35, a, no, Some(StopServices)), (36, a, yes, None), (37, a, None, None),
+        ]),
         ("continuous presence restores the first try", &[
             (0, a, no, Some(Start)), (5, a, no, Some(Start)), (6, a, yes, None),
             (20, a, yes, None), (21, a, yes, None), (22, a, no, Some(Start)),
             (27, a, no, Some(Start)),
         ]),
-        ("short presence does not restore the first try", &[
-            (0, a, no, Some(Start)), (2, a, yes, None), (4, a, no, None), (5, a, no, Some(Start)),
+        ("presence lost at 14 seconds does not restore the first try", &[
+            (0, a, no, Some(Start)), (5, a, no, Some(Start)), (6, a, yes, None),
+            (20, a, no, Some(Start)), (25, a, no, None), (40, a, no, Some(StopServices)),
         ]),
         ("a new sign-in starts over", &[
             (0, a, no, Some(Start)), (2, b, no, Some(Start)), (4, None, no, None),
@@ -95,6 +98,11 @@ fn panel_tries_use_the_console_sign_in_and_the_network_service_answers() {
         ("no answer breaks continuous presence", &[
             (0, a, no, Some(Start)), (5, a, no, Some(Start)), (6, a, yes, None),
             (20, a, yes, None), (21, a, None, None), (22, a, yes, None), (23, a, no, Some(Start)),
+            (28, a, no, None),
+        ]),
+        ("a missing console sample breaks continuous presence", &[
+            (0, a, no, Some(Start)), (5, a, no, Some(Start)), (6, a, yes, None),
+            (20, a, yes, None), (21, None, None, None), (22, a, yes, None), (23, a, no, Some(Start)),
             (28, a, no, None),
         ]),
     ] {

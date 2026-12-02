@@ -252,6 +252,7 @@ impl WorkspaceWatch {
                 WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(instance.into()), None) else { return; };
             let registered = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION).is_ok();
             let thread = GetCurrentThreadId();
+            let worker = watched.is_some();
             // Without WTS notifications, poll continuously for lock and sign-in changes.
             let initially_in_use = !registered || watched.is_none_or(|activity| activity.watch(move |in_use| {
                 let _ = PostThreadMessageW(thread, WM_WORKSPACE_USE, WPARAM(usize::from(in_use)), LPARAM(0));
@@ -279,6 +280,7 @@ impl WorkspaceWatch {
                 match session {
                     Some(WTS_SESSION_LOCK) => next.locked = true,
                     Some(WTS_SESSION_LOGOFF) => next = WorkspaceState::NO_USER,
+                    Some(WTS_CONSOLE_DISCONNECT) if worker => next = WorkspaceState::NO_USER,
                     _ => {}
                 }
                 changed(next);

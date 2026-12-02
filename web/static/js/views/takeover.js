@@ -175,7 +175,7 @@ function showOfferMessage(d, view, { action, title, text, go }, target) {
 
 function show(d, end, view, target) {
   const { reason } = end;
-  const message = offerMessage(end, { view, headless: noDesktop(d), os: d.os, t, time: () => timeText(new Date()) });
+  const message = offerMessage(end, { view, headless: noDesktop(d), t, time: () => timeText(new Date()) });
   if (message) { showOfferMessage(d, view, message, target); return; }
   switch (reason) {
     case 'left':

@@ -42,6 +42,8 @@ use crate::settings::{PanelRequest, Settings};
 use crate::vitals::{self, Sample};
 use crate::wake::{Wake, Waker, WeakWake};
 use crate::workspace::Op;
+#[cfg(windows)]
+use crate::service::ipc::WorkspaceIdentity;
 
 mod alive;
 mod registry;
@@ -139,7 +141,11 @@ fn describe(e: &anyhow::Error) -> String {
 pub enum Control {
     WorkspaceChanged(WorkspaceState),
     #[cfg(windows)]
-    PanelsChanged(Vec<crate::service::ipc::WorkspaceIdentity>),
+    ConsoleWorkspaceChanged(WorkspaceState, Option<WorkspaceIdentity>),
+    #[cfg(windows)]
+    PanelsChanged(Vec<WorkspaceIdentity>),
+    #[cfg(windows)]
+    ConsoleAgent(u32, AgentReady),
     Disconnect,
     SetAutoLock(bool),
     SetSound(bool),
@@ -284,9 +290,36 @@ pub struct Params {
 
 #[cfg(windows)]
 pub struct PanelPresence {
-    pub user: crate::service::net::PanelUser,
-    pub panels: Vec<crate::service::ipc::WorkspaceIdentity>,
+    pub workspace: (WorkspaceState, Option<WorkspaceIdentity>),
+    pub panels: Vec<WorkspaceIdentity>,
     pub console_session: fn() -> u32,
+}
+
+#[cfg(windows)]
+pub struct AgentReady {
+    platform: Arc<crate::platform::Remote>,
+    ready: Arc<Sender<()>>,
+}
+
+#[cfg(windows)]
+impl std::fmt::Debug for AgentReady {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AgentReady").finish_non_exhaustive()
+    }
+}
+
+#[cfg(windows)]
+impl PartialEq for AgentReady {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.ready, &other.ready)
+    }
+}
+
+#[cfg(windows)]
+impl AgentReady {
+    pub fn new(platform: Arc<crate::platform::Remote>, ready: Sender<()>) -> Self {
+        Self { platform, ready: Arc::new(ready) }
+    }
 }
 
 struct Host {
@@ -302,7 +335,7 @@ struct Host {
     #[cfg(windows)]
     panel_presence: Option<PanelPresence>,
     #[cfg(windows)]
-    panel_session: Option<u32>,
+    console_agent: Option<(u32, AgentReady)>,
     /// The session's browser asks to switch the shared clipboard.
     share_tx: Wake<bool>,
     online: bool,
@@ -378,37 +411,61 @@ impl Host {
     }
 
     #[cfg(windows)]
-    fn presence_for(state: WorkspaceState, source: Option<&PanelPresence>) -> (Option<Reason>, Option<u32>) {
-        let Some(source) = source else { return (None, None) };
-        let Some(user) = state.user else { return (Some(Reason::NoUserSession), None) };
-        match source.panels.iter().find(|panel| (source.user)(panel) == Some(user)) {
-            Some(panel) => (None, Some(panel.session())),
-            None => (Some(Reason::PanelUnavailable), None),
+    fn presence_for(source: &PanelPresence, console: u32) -> Option<Reason> {
+        let Some(identity) = source.workspace.1.as_ref().filter(|identity| {
+            console != u32::MAX && identity.session() == console
+        }) else { return Some(Reason::NoUserSession) };
+        (!source.panels.iter().any(|panel| panel.matches(identity))).then_some(Reason::PanelUnavailable)
+    }
+
+    #[cfg(windows)]
+    fn refresh_presence(&mut self, workspace: Option<(WorkspaceState, Option<WorkspaceIdentity>)>) -> bool {
+        let Some(source) = &self.panel_presence else { return false };
+        self.refresh_console_presence((source.console_session)(), workspace)
+    }
+
+    #[cfg(windows)]
+    fn refresh_console_presence(&mut self, console: u32, workspace: Option<(WorkspaceState, Option<WorkspaceIdentity>)>) -> bool {
+        let Some(source) = &mut self.panel_presence else { return false };
+        let switched_console = source.workspace.1.as_ref().is_some_and(|old| old.session() != console);
+        let mut changed_user = false;
+        if let Some(next) = workspace {
+            changed_user = source.workspace.0.user.is_some() && next.0.user.is_some()
+                && (source.workspace.0.user != next.0.user || source.workspace.1 != next.1);
+            source.workspace = next;
         }
-    }
-
-    #[cfg(windows)]
-    fn switched_to_connected_console(&self, source: &PanelPresence) -> bool {
-        // During a switch, the old worker can report no user before the new one connects.
-        // If the new console already has a panel, the closure is still a user change.
-        let Some(previous) = self.panel_session else { return false };
-        let now = (source.console_session)();
-        now != u32::MAX && now != previous && source.panels.iter().any(|panel| panel.session() == now)
-    }
-
-    #[cfg(windows)]
-    fn refresh_presence(&mut self, changed_user: bool) -> bool {
+        let presence = Self::presence_for(source, console);
         let was_open = self.remote_enabled();
-        let user_changed = changed_user && was_open;
-        if user_changed {
+        self.presence = presence;
+        if was_open && (switched_console || changed_user) {
             self.close_remote(Reason::UserChanged);
+            return true;
         }
-        (self.presence, self.panel_session) = Self::presence_for(self.workspace_state, self.panel_presence.as_ref());
-        if let Some(reason) = self.remote_refusal().filter(|_| was_open && !user_changed) {
+        if let Some(reason) = self.remote_refusal().filter(|_| was_open) {
             self.close_remote(reason);
             return true;
         }
-        user_changed
+        false
+    }
+
+    #[cfg(windows)]
+    fn ready_console_agent(&mut self) {
+        let Some((session, _)) = self.console_agent.as_ref() else { return };
+        let session = *session;
+        let console = self.panel_presence.as_ref().map_or(u32::MAX, |source| (source.console_session)());
+        if self.quit || session != console || console == u32::MAX {
+            self.console_agent = None;
+            return;
+        }
+        if self.refresh_console_presence(console, None) {
+            self.status_changed();
+        }
+        // Retired desk threads can still send platform calls until they report Ended.
+        if !self.replaced.is_empty() { return; }
+        let (_, agent) = self.console_agent.take().unwrap();
+        let desk = self.sessions.of(Seat::Desk).current().map(|desk| desk.id.as_str());
+        agent.platform.retain_desk_replay(desk);
+        let _ = agent.ready.send(());
     }
 
     fn workspace_access(&self) -> Option<Reason> {
@@ -423,11 +480,6 @@ impl Host {
             return;
         }
         let changed_user = previous.user.is_some() && previous.user != next.user;
-        #[cfg(windows)]
-        if let Some(source) = &self.panel_presence {
-            let changed = changed_user && (next.user.is_some() || self.switched_to_connected_console(source));
-            self.refresh_presence(changed);
-        }
         let reason = if changed_user && next.user.is_some() { Some(Reason::UserChanged) }
             else { next.refusal(self.view_only) };
         if let (Some(terminal), Some(reason)) = (&self.terminal, reason) {
@@ -1210,13 +1262,26 @@ impl Host {
         match c {
             Control::WorkspaceChanged(state) => self.workspace_changed(state),
             #[cfg(windows)]
+            Control::ConsoleWorkspaceChanged(state, identity) => {
+                let closed = self.refresh_presence(Some((state, identity)));
+                if closed && self.workspace_state == state {
+                    self.status_changed();
+                }
+                self.workspace_changed(state);
+            }
+            #[cfg(windows)]
             Control::PanelsChanged(panels) => {
                 if let Some(source) = &mut self.panel_presence {
                     source.panels = panels;
-                    if self.refresh_presence(false) {
+                    if self.refresh_presence(None) {
                         self.status_changed();
                     }
                 }
+            }
+            #[cfg(windows)]
+            Control::ConsoleAgent(session, ready) => {
+                self.console_agent = Some((session, ready));
+                self.ready_console_agent();
             }
             // The panel's Disconnect is the person's session.
             Control::Disconnect => self.end_seat(Seat::Desk, End::plain(Reason::Ended)),
@@ -1519,6 +1584,10 @@ impl Queues {
             announced |= c == Control::ServerAnnounced;
             host.on_control(c);
         }
+        #[cfg(windows)]
+        if host.refresh_presence(None) {
+            host.status_changed();
+        }
         announced
     }
 
@@ -1534,6 +1603,8 @@ impl Queues {
         while let Ok(u) = self.updates.try_recv() {
             host.on_update(u);
         }
+        #[cfg(windows)]
+        host.ready_console_agent();
         while let Ok(on) = self.share.try_recv() {
             host.browser_set_clip_share(on);
         }
@@ -1688,9 +1759,13 @@ impl Host {
             d.platform.auto_lock(cfg.auto_lock);
             (Desktop { features: d.features, platform: d.platform, router, can_host: d.can_host }, events)
         }).unzip();
-        let workspace_state = browser.as_ref().map_or(WorkspaceState::READY, |b| (b.state)());
+        let initial_workspace = || browser.as_ref().map_or(WorkspaceState::READY, |b| (b.state)());
+        #[cfg(not(windows))]
+        let workspace_state = initial_workspace();
         #[cfg(windows)]
-        let (presence, panel_session) = Self::presence_for(workspace_state, panel_presence.as_ref());
+        let workspace_state = panel_presence.as_ref().map_or_else(initial_workspace, |p| p.workspace.0);
+        #[cfg(windows)]
+        let presence = panel_presence.as_ref().and_then(|p| Self::presence_for(p, (p.console_session)()));
         let terminal = browser.as_ref().map(|b| {
             Terminals::guarded(b.ptys.clone(), Some(settings.clone()), b.state.clone(), workspace_state, view_only, updates_tx.clone())
         });
@@ -1709,7 +1784,7 @@ impl Host {
             #[cfg(windows)]
             panel_presence,
             #[cfg(windows)]
-            panel_session,
+            console_agent: None,
             cfg,
             share_tx,
             online: false,
@@ -2792,10 +2867,9 @@ mod tests {
     fn with_panel_presence(name: &str, state: WorkspaceState, present: &[u64]) -> Test {
         let features = Features { desktop: Some(crate::platform::TEST_DESKTOP), browser: true, ..Features::default() };
         Test::with_params(name, true, true, features, true, |p| {
-            p.browser.as_mut().unwrap().state = Arc::new(move || state);
             let panels = present.iter().copied().map(test_panel).collect();
             p.panel_presence = Some(PanelPresence {
-                user: Arc::new(|panel| [1, 2].into_iter().find(|&id| test_panel(id).matches(panel))),
+                workspace: (state, state.user.map(test_panel)),
                 panels,
                 console_session: || 1,
             });
@@ -2842,9 +2916,10 @@ mod tests {
                 let ai = t.seated(Seat::Ai, "ai", CLAUDE);
                 let (user, ops) = channel();
                 t.host.workspace = Some(Arc::new(WorkspaceCalls(user)));
-                t.host.pages.insert((PHONE.into(), "page".into()), Instant::now() + Duration::from_secs(60));
-                let old_nonce = t.host.nonces.issue("old-offer", Instant::now());
-                t.control.send(Control::WorkspaceChanged(state)).unwrap();
+                let now = Instant::now();
+                t.host.pages.insert((PHONE.into(), "page".into()), now + Duration::from_secs(60));
+                let old_nonce = t.host.nonces.issue("old-offer", now);
+                t.control.send(Control::ConsoleWorkspaceChanged(state, state.user.map(test_panel))).unwrap();
                 t.control.send(Control::PanelsChanged(panels)).unwrap();
                 let offer = json!({ "type": "offer", "session": "desk", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "phone" });
                 t.q.on_message(&mut t.host, &offer.to_string());
@@ -2862,34 +2937,68 @@ mod tests {
                 assert!(t.sent().is_empty());
 
                 t.control.send(Control::PanelsChanged(vec![test_panel(1)])).unwrap();
-                t.control.send(Control::WorkspaceChanged(ready)).unwrap();
+                t.control.send(Control::ConsoleWorkspaceChanged(ready, Some(test_panel(1)))).unwrap();
                 t.q.drain_control(&mut t.host, None);
                 assert!(t.host.remote_enabled());
-                assert!(!t.host.nonces.take("old-offer", &old_nonce, Instant::now()));
+                assert!(!t.host.nonces.take("old-offer", &old_nonce, now));
                 assert_eq!(t.offer()["reason"], "auth");
-                t.host.on_message(r#"{"type":"challenge","session":"old-offer"}"#);
-                assert_eq!(t.sent()[0]["type"], "nonce");
+                t.signed_offer(&t.controller_key(), "fresh", false);
+                assert_eq!(t.host.sessions.of(Seat::Desk).current().unwrap().id, "fresh");
             }
         }
 
         #[test]
         fn changing_the_console_user_ends_both_seats_even_with_both_panels_connected() {
             let ready = WorkspaceState { user: Some(1), locked: false };
-            for worker_reconnects in [false, true] {
-                let mut t = with_panel_presence("panel-user-change", ready, &[1, 2]);
+            for (worker_reconnects, agent_first, panels) in [
+                (false, false, &[1, 2][..]),
+                (true, false, &[1, 2]),
+                (true, true, &[1, 2]),
+                (true, true, &[1]),
+            ] {
+                let mut t = with_panel_presence("panel-user-change", ready, panels);
                 let desk = t.seated(Seat::Desk, "desk", PHONE);
                 let ai = t.seated(Seat::Ai, "ai", CLAUDE);
                 t.host.panel_presence.as_mut().unwrap().console_session = || 2;
+                let wait = agent_first.then(|| {
+                    let (ready, wait) = channel();
+                    let platform = crate::platform::Remote::new(channel().0);
+                    t.host.on_control(Control::ConsoleAgent(2, AgentReady::new(platform, ready)));
+                    assert_eq!(t.host.remote_refusal(), Some(Reason::NoUserSession));
+                    assert_eq!(wait.try_recv(), Err(TryRecvError::Empty));
+                    wait
+                });
                 if worker_reconnects {
-                    t.host.on_control(Control::WorkspaceChanged(WorkspaceState::NO_USER));
+                    t.host.on_control(Control::ConsoleWorkspaceChanged(WorkspaceState::NO_USER, None));
                     assert_eq!(t.host.remote_refusal(), Some(Reason::NoUserSession));
                 }
-                t.host.on_control(Control::WorkspaceChanged(WorkspaceState { user: Some(2), ..ready }));
+                let new_workspace = || Control::ConsoleWorkspaceChanged(WorkspaceState { user: Some(2), ..ready }, Some(test_panel(2)));
+                if !agent_first {
+                    t.host.on_control(new_workspace());
+                }
                 assert_eq!(reason(&desk), Some(Reason::UserChanged));
                 assert_eq!(reason(&ai), Some(Reason::UserChanged));
-                assert!(t.host.remote_enabled());
+                if let Some(wait) = wait {
+                    t.host.on_update(SessionUpdate::Ended("desk".into()));
+                    t.host.on_update(SessionUpdate::Ended("ai".into()));
+                    t.q.drain_local(&mut t.host, None);
+                    assert_eq!(wait.try_recv(), Ok(()));
+                }
+                if agent_first {
+                    t.host.on_control(new_workspace());
+                }
+                assert_eq!(t.host.remote_enabled(), panels.contains(&2));
                 assert!(Seat::BOTH.into_iter().all(|seat| t.host.sessions.of(seat).current().is_none()));
             }
+
+            let mut t = with_panel_presence("console-detached", ready, &[1]);
+            let desk = t.seated(Seat::Desk, "desk", PHONE);
+            let ai = t.seated(Seat::Ai, "ai", CLAUDE);
+            t.host.panel_presence.as_mut().unwrap().console_session = || u32::MAX;
+            t.q.drain_control(&mut t.host, None);
+            assert_eq!(t.host.remote_refusal(), Some(Reason::NoUserSession));
+            assert_eq!(reason(&desk), Some(Reason::UserChanged));
+            assert_eq!(reason(&ai), Some(Reason::UserChanged));
         }
     }
 

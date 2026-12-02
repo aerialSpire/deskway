@@ -49,9 +49,9 @@ authenticated control channel. Signaling and server state carry each terminal's 
 | AI client's machine | `deskway` (cli/): `login`, `mcp` for MCP over stdio, `gateway` for MCP over HTTP, and a proxy that holds the profile's sign-in and a link to each computer in use. Clients share the profile's proxy by default. A supervised gateway can own its proxy in-process. |
 
 Each platform has exactly one process model. The network service uses `platform::Remote` to send
-`Platform` calls to the agent process over IPC and receive platform events. A new platform
-capability consists of one trait method, one event and two implementations. The proxy forwards
-it without any feature-specific code.
+`Platform` calls to the agent process over IPC and receive platform events. A new platform capability consists of one trait
+method, one event and two implementations; the proxy forwards it without any feature-specific
+code.
 
 On installed Windows hosts, the signaling host combines the remote access switch with the
 console user and the matching panel's UI pipe connection. Panel joins and departures use the

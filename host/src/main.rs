@@ -519,6 +519,7 @@ fn main() -> Result<()> {
                 return Ok(());
             }
             platform::platform_init();
+            #[cfg(target_os = "macos")]
             if !dev && !platform::first_instance() {
                 return Ok(());
             }

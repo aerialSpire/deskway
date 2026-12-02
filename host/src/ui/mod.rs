@@ -610,9 +610,37 @@ fn tray_icon(badge: Option<TrayBadge>) -> Result<Icon> {
 }
 
 pub fn run(at_login: bool, dev: bool) -> Result<()> {
+    #[cfg(windows)]
+    let open_panel = if dev { None } else {
+        use std::os::windows::io::FromRawHandle;
+        use windows::Win32::System::Threading::{CreateEventW, SetEvent};
+        // Open the event before taking the mutex so a second launch can signal during startup.
+        let event = unsafe { CreateEventW(None, false, false, windows::core::w!("Local\\DeskwayHostOpenPanel"))? };
+        let owned = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(event.0) };
+        if !crate::platform::first_instance() {
+            if !at_login {
+                unsafe { SetEvent(event)? };
+            }
+            return Ok(());
+        }
+        Some(owned)
+    };
+
     let mut event_loop = EventLoopBuilder::<UiEvent>::with_user_event().build();
     native::configure_event_loop(&mut event_loop);
     let proxy = event_loop.create_proxy();
+    #[cfg(windows)]
+    if let Some(event) = open_panel {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::{WaitForSingleObject, INFINITE};
+        let open = proxy.clone();
+        std::thread::Builder::new().name("open-panel".into()).spawn(move || {
+            while unsafe { WaitForSingleObject(HANDLE(event.as_raw_handle()), INFINITE) } == WAIT_OBJECT_0 {
+                if open.send_event(UiEvent::TrayOpen).is_err() { break; }
+            }
+        })?;
+    }
 
     let data_dir = crate::config::dir()?.join("webview");
     let mut ctx = WebContext::new(Some(data_dir));

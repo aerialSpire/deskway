@@ -11,7 +11,7 @@
 //!
 //! `DeskwayNet` runs as the virtual account `NT SERVICE\DeskwayNet` and hosts [`net`].
 
-use std::ffi::OsString;
+use std::ffi::{c_void, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -20,8 +20,9 @@ use anyhow::{bail, Context, Result};
 use windows::core::{HSTRING, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::*;
+use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
 use windows::Win32::System::JobObjects::*;
-use windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
+use windows::Win32::System::RemoteDesktop::{WTSGetActiveConsoleSessionId, WTSQueryUserToken};
 use windows::Win32::System::Threading::*;
 use windows_service::service::{ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState, ServiceStatus, ServiceType};
 use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
@@ -176,15 +177,25 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
             Ok(false) | Err(RecvTimeoutError::Timeout) => {}
         }
         let session = unsafe { WTSGetActiveConsoleSessionId() };
-        if session == u32::MAX {
-            continue; // between sessions
+        if session != u32::MAX {
+            agent.keep(session, || launch_agent(&exe, session, &job));
         }
-        agent.keep(session, || launch_agent(&exe, session, &job));
-        let console = console_token(session).ok();
+        let console = match console_token(session) {
+            Ok(console) => console,
+            Err(error) => {
+                eprintln!("cannot identify the console user: {error:#}");
+                None
+            }
+        };
         let sign_in = console.as_ref().map(|(_, logon)| (session, *logon));
         let present = console.as_ref().and_then(|(token, _)| {
-            let identity = ipc::WorkspaceIdentity::read(token.0).ok()?;
-            net::panel_present(identity).ok()
+            match ipc::WorkspaceIdentity::read(token.0) {
+                Ok(identity) => net::panel_present(identity).ok(),
+                Err(error) => {
+                    eprintln!("cannot read the console user identity: {error:#}");
+                    None
+                }
+            }
         });
         match presence.tick(sign_in, present, Instant::now()) {
             Some(presence::Action::Start) => {
@@ -194,6 +205,9 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
             }
             Some(presence::Action::StopServices) if install::stop_network_now() => break,
             _ => {}
+        }
+        if session == u32::MAX {
+            continue; // between sessions
         }
         // Enrollment runs in DeskwayNet before it accepts workspace connections.
         if machine.join(install::ENROLLMENT_HANDOFF).exists() {
@@ -355,39 +369,64 @@ impl Drop for Owned {
     }
 }
 
-fn console_token(session: u32) -> Result<(Owned, i64)> {
-    use windows::Win32::System::RemoteDesktop::WTSQueryUserToken;
+fn user_token(session: u32) -> windows::core::Result<Owned> {
+    let mut token = HANDLE::default();
+    unsafe { WTSQueryUserToken(session, &mut token)? };
+    Ok(Owned(token))
+}
+
+fn console_token(session: u32) -> Result<Option<(Owned, i64)>> {
+    if session == u32::MAX {
+        return Ok(None);
+    }
+    let token = match user_token(session) {
+        Ok(token) => token,
+        Err(error) if error.code() == ERROR_NO_TOKEN.to_hresult() => return Ok(None),
+        Err(error) => return Err(error).context("query the console user token"),
+    };
     unsafe {
-        let mut token = HANDLE::default();
-        WTSQueryUserToken(session, &mut token)?;
-        let token = Owned(token);
         let mut stats = TOKEN_STATISTICS::default();
         GetTokenInformation(token.0, TokenStatistics, Some((&mut stats as *mut TOKEN_STATISTICS).cast()),
             size_of::<TOKEN_STATISTICS>() as u32, &mut 0)?;
         let logon = (i64::from(stats.AuthenticationId.HighPart) << 32) | i64::from(stats.AuthenticationId.LowPart);
-        Ok((token, logon))
+        Ok(Some((token, logon)))
     }
+}
+
+struct EnvironmentBlock(*mut c_void);
+
+impl EnvironmentBlock {
+    fn new(token: &Owned) -> Result<Self> {
+        let mut block = std::ptr::null_mut();
+        unsafe { CreateEnvironmentBlock(&mut block, Some(token.0), false) }.context("their environment")?;
+        Ok(Self(block))
+    }
+}
+
+impl Drop for EnvironmentBlock {
+    fn drop(&mut self) {
+        unsafe { let _ = DestroyEnvironmentBlock(self.0); }
+    }
+}
+
+fn user_startup() -> STARTUPINFOW {
+    STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32,
+        lpDesktop: PWSTR(windows::core::w!("winsta0\\default").0.cast_mut()), ..Default::default() }
 }
 
 /// Starts the ordinary tray panel as the console user, with no inherited handles or job.
 fn launch_panel(exe: &Path, token: &Owned) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
     let app = HSTRING::from(exe.as_os_str());
     let dir = HSTRING::from(exe.parent().unwrap().as_os_str());
     let mut cmd: Vec<u16> = ['"' as u16].into_iter().chain(exe.as_os_str().encode_wide())
         .chain("\" --at-login\0".encode_utf16()).collect();
-    let mut desktop: Vec<u16> = "winsta0\\default\0".encode_utf16().collect();
-    let startup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32,
-        lpDesktop: PWSTR(desktop.as_mut_ptr()), ..Default::default() };
+    let startup = user_startup();
+    let env = EnvironmentBlock::new(token)?;
     let mut process = PROCESS_INFORMATION::default();
     unsafe {
-        let mut env = std::ptr::null_mut();
-        CreateEnvironmentBlock(&mut env, Some(token.0), false).context("their environment")?;
-        let created = CreateProcessAsUserW(Some(token.0), &app, Some(PWSTR(cmd.as_mut_ptr())), None, None,
-            false, CREATE_UNICODE_ENVIRONMENT, Some(env), &dir, &startup, &mut process);
-        let _ = DestroyEnvironmentBlock(env);
-        created?;
+        CreateProcessAsUserW(Some(token.0), &app, Some(PWSTR(cmd.as_mut_ptr())), None, None,
+            false, CREATE_UNICODE_ENVIRONMENT, Some(env.0), &dir, &startup, &mut process)?;
         let _process = Owned(process.hProcess);
         let _thread = Owned(process.hThread);
     }
@@ -452,23 +491,16 @@ unsafe fn admin_token(user: HANDLE) -> Result<Owned> {
 /// to the worker on its standard input, the one handle it inherits.
 fn launch_worker(exe: &Path, session: u32, job: &KillJob, kind: worker::Kind) -> Result<Child> {
     use windows::Win32::Storage::FileSystem::WriteFile;
-    use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
     use windows::Win32::System::Pipes::CreatePipe;
-    use windows::Win32::System::RemoteDesktop::WTSQueryUserToken;
     // A piped user program can leave this worker's job, but stays in the account job.
     let workspace = KillJob::new(kind == worker::Kind::User)?;
     unsafe {
-        let mut user = HANDLE::default();
-        WTSQueryUserToken(session, &mut user).context("nobody is signed in")?;
+        let person = user_token(session).context("query the console user token")?;
         let user = match kind {
-            worker::Kind::User => Owned(user),
-            worker::Kind::Admin => {
-                let person = Owned(user);
-                admin_token(person.0)?
-            }
+            worker::Kind::User => person,
+            worker::Kind::Admin => admin_token(person.0)?,
         };
-        let mut env = std::ptr::null_mut();
-        CreateEnvironmentBlock(&mut env, Some(user.0), false).context("their environment")?;
+        let env = EnvironmentBlock::new(&user)?;
 
         let inherit = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: std::ptr::null_mut(), bInheritHandle: true.into() };
         let (mut read, mut write) = (HANDLE::default(), HANDLE::default());
@@ -485,10 +517,8 @@ fn launch_worker(exe: &Path, session: u32, job: &KillJob, kind: worker::Kind) ->
         let handles = [read.0];
         UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize, Some(handles.as_ptr() as _), size_of::<HANDLE>(), None, None)?;
 
-        let mut desktop: Vec<u16> = "winsta0\\default\0".encode_utf16().collect();
-        let mut si = STARTUPINFOEXW::default();
+        let mut si = STARTUPINFOEXW { StartupInfo: user_startup(), ..Default::default() };
         si.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
-        si.StartupInfo.lpDesktop = PWSTR(desktop.as_mut_ptr());
         si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
         si.StartupInfo.hStdInput = read.0;
         si.lpAttributeList = attrs;
@@ -504,13 +534,12 @@ fn launch_worker(exe: &Path, session: u32, job: &KillJob, kind: worker::Kind) ->
             None,
             true,
             EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
-            Some(env),
+            Some(env.0),
             &dir,
             &si.StartupInfo,
             &mut pi,
         );
         DeleteProcThreadAttributeList(attrs);
-        let _ = DestroyEnvironmentBlock(env);
         r.context("CreateProcessAsUser")?;
         let child = Child(pi.hProcess, Some(workspace));
         let started = (|| -> Result<()> {

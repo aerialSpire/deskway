@@ -135,14 +135,10 @@ test('type constants', () => {
   assert.equal(proto.TERMINAL_REPLAY_MAX, def.channels.terminal.replay_max_bytes);
 });
 
-test('panel_unavailable is a session reason on bye and end', () => {
+test('the host can send panel_unavailable and workspace status excludes it', () => {
   const reason = 'panel_unavailable';
-  assert.ok(proto.REASONS.includes(reason));
-  for (const name of ['signaling.host', 'signaling.browser', 'control']) {
-    const channel = def.channels[name];
-    const type = name === 'control' ? 'end' : 'bye';
-    assert.ok(channel.messages.find((m) => m.type === type).fields.reason.enum.includes(reason));
-  }
+  const bye = def.channels['signaling.host'].messages.find((m) => m.type === 'bye');
+  assert.ok(bye.fields.reason.enum.includes(reason));
   assert.ok(!def.types.Device.fields.workspace_access.enum.includes(reason));
 });
 

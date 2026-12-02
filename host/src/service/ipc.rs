@@ -69,21 +69,16 @@ fn own_token() -> Result<Event> {
 pub struct WorkspaceIdentity {
     sid: String,
     session: u32,
-    #[serde(skip)]
-    _elevated: bool,
 }
 
 impl WorkspaceIdentity {
     pub(super) fn read(token: HANDLE) -> Result<Self> {
         let mut session = 0u32;
-        let mut elevation = TOKEN_ELEVATION::default();
         unsafe {
             GetTokenInformation(token, TokenSessionId, Some((&mut session as *mut u32).cast()),
                 size_of::<u32>() as u32, &mut 0)?;
-            GetTokenInformation(token, TokenElevation, Some((&mut elevation as *mut TOKEN_ELEVATION).cast()),
-                size_of::<TOKEN_ELEVATION>() as u32, &mut 0)?;
         }
-        Ok(Self { sid: token_sid(token)?, session, _elevated: elevation.TokenIsElevated != 0 })
+        Ok(Self { sid: token_sid(token)?, session })
     }
 
     pub fn own() -> Result<Self> {
@@ -96,23 +91,22 @@ impl WorkspaceIdentity {
 
     pub fn matches(&self, client: &WorkspaceIdentity) -> bool {
         // Either token of the same Windows account in the same session can use the ordinary worker.
-        (self.sid.as_str(), self.session) == (client.sid.as_str(), client.session)
+        self == client
     }
 }
 
 #[cfg(test)]
 #[test]
 fn terminal_identity_matches_the_worker_account_and_session() {
-    let identity = |sid: &str, session, elevated| WorkspaceIdentity { sid: sid.into(), session, _elevated: elevated };
-    let worker = identity("S-1-5-21-1001", 3, false);
-    for (sid, session, elevated, matches) in [
-        ("S-1-5-21-1001", 3, false, true),
-        ("S-1-5-21-1001", 3, true, true),
-        ("S-1-5-21-1001", 4, false, false),
-        ("S-1-5-21-1002", 3, true, false),
-        ("S-1-5-18", 0, true, false),
+    let identity = |sid: &str, session| WorkspaceIdentity { sid: sid.into(), session };
+    let worker = identity("S-1-5-21-1001", 3);
+    for (sid, session, matches) in [
+        ("S-1-5-21-1001", 3, true),
+        ("S-1-5-21-1001", 4, false),
+        ("S-1-5-21-1002", 3, false),
+        ("S-1-5-18", 0, false),
     ] {
-        assert_eq!(worker.matches(&identity(sid, session, elevated)), matches);
+        assert_eq!(worker.matches(&identity(sid, session)), matches);
     }
 }
 
@@ -368,7 +362,10 @@ impl Pipe {
                 let _ = CancelIoEx(self.h, Some(&ov));
                 let _ = GetOverlappedResult(self.h, &ov, &mut n, true);
                 self.cut();
-                bail!("pipe {} timed out", if write { "write" } else { "read" });
+                if write {
+                    bail!("pipe write timed out: the other end is not reading");
+                }
+                bail!("pipe read timed out");
             }
             GetOverlappedResult(self.h, &ov, &mut n, true)?;
             Ok(n as usize)
@@ -436,11 +433,7 @@ impl Pipe {
         self.read_json(MAX_FRAME, None)
     }
 
-    pub(super) fn recv_presence(&self, deadline: std::time::Instant) -> Result<bool> {
-        self.read_json(5, Some(deadline))
-    }
-
-    fn read_json<T: DeserializeOwned>(&self, limit: usize, deadline: Option<std::time::Instant>) -> Result<T> {
+    pub(super) fn read_json<T: DeserializeOwned>(&self, limit: usize, deadline: Option<std::time::Instant>) -> Result<T> {
         let (tag, payload) = self.read_frame(limit, deadline)?;
         ensure!(tag == TAG_JSON, "unexpected frame type {tag}");
         serde_json::from_slice(&payload).context("bad message")
@@ -462,6 +455,12 @@ impl Pipe {
 
     pub fn client_identity(&self) -> Result<WorkspaceIdentity> {
         WorkspaceIdentity::read(self.client_token()?.0)
+    }
+
+    pub(super) fn client_session(&self) -> Result<u32> {
+        let mut session = 0;
+        unsafe { GetNamedPipeClientSessionId(self.h, &mut session)? };
+        Ok(session)
     }
 
     /// The authenticated identity of the last panel message, never a SID supplied in JSON.

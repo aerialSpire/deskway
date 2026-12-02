@@ -24,7 +24,7 @@ export function workspaceNotice(reason, t) {
   }
 }
 
-export function offerMessage({ reason, by, same, controller, established, cause, via }, { view, headless, os, t, time }) {
+export function offerMessage({ reason, by, same, controller, established, cause, via }, { view, headless, t, time }) {
   const endedText = (desktop) => t(view === 'terminal' ? 'terminal.ended' : view === 'files' ? 'files.ended' : desktop);
   switch (reason) {
     case 'failed':
@@ -52,8 +52,8 @@ export function offerMessage({ reason, by, same, controller, established, cause,
       return { title: t('session.authTitle'), text: t('session.signInAgain') };
     case 'locked': return { action: 'desktop', title: t('session.endedTitle'), text: workspaceNotice(reason, t) };
     case 'no_user_session':
-      if (view === 'desktop' || os === 'windows') return { title: t('session.endedTitle'), text: t('session.noUserSession') };
-      return { ...(headless ? {} : { action: 'desktop' }), title: t('session.endedTitle'), text: workspaceNotice(reason, t) };
+      if (view === 'desktop') return { title: t('session.endedTitle'), text: t('session.noUserSession') };
+      return { action: 'desktop', title: t('session.endedTitle'), text: workspaceNotice(reason, t) };
     case 'user_changed': return { title: t('session.endedTitle'), text: t('detail.workspaceUserChanged') };
     case 'view_only': return { title: workspaceNotice(reason, t) };
     case 'no_terminal': return { title: t('terminal.unavailable') };
