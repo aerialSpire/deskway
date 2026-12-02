@@ -459,12 +459,13 @@ impl Backend for InProcess {
         }
     }
 
-    fn quit(&mut self) {
+    fn quit(&mut self) -> bool {
         self.workspace_watch = None;
         if let Some(host) = self.signal.lock().unwrap().as_ref() {
             let _ = host.control.send(Control::Quit);
         }
         self.local_handle.take();
+        true
     }
 }
 

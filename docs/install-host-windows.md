@@ -34,6 +34,10 @@ To build it yourself instead, see [Building from source](#building-from-source).
 Deskway Host now starts with Windows. Look for the white tile with the three-colour D in the
 notification area (system tray).
 
+Choosing **Quit** from the tray icon stops Deskway Host once Windows has administrator approval.
+The computer then shows as offline and cannot be reached until Windows restarts or you open
+Deskway Host again.
+
 ## 3. Sign in this computer
 
 The Deskway Host panel opens when installation finishes. To open it later, choose
