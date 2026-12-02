@@ -42,6 +42,7 @@ const s = {
     togglePanel: Toolbar.prototype.togglePanel,
   },
   updateRemoteControls: Session.prototype.updateRemoteControls,
+  remoteControlsReady: Session.prototype.remoteControlsReady,
   firstContent: Session.prototype.firstContent,
   setWaiting: Session.prototype.setWaiting,
   showNotice: Session.prototype.showNotice,

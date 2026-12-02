@@ -56,13 +56,14 @@ export class OnscreenKeyboard {
   }
 
   followWindow() {
-    if (this.byItself) this.show(orientation() === 'portrait' && store.get('deskway.hwkbd') !== '1');
+    if (this.byItself) this.show(orientation() === 'portrait' && !this.hardwareKeyboard && store.get('deskway.hwkbd') !== '1');
   }
 
   show(show) {
     if (show === !!this.keypad) return;
     if (show) {
       this.keypad = this.build();
+      this.keypad.toggleAttribute('inert', !this.s.remoteControlsReady());
       this.s.root.append(this.keypad);
     } else {
       this.stopIme();
@@ -79,6 +80,7 @@ export class OnscreenKeyboard {
   // A key pressed on a physical keyboard: this device has one. The on-screen keyboard, if it
   // came up by itself, goes away; next time it does not come up.
   noteHardwareKeyboard() {
+    this.hardwareKeyboard = true;
     if (store.get('deskway.hwkbd') !== '1') store.set('deskway.hwkbd', '1');
     this.followWindow();
   }

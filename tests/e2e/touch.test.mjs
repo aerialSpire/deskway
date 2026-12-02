@@ -282,12 +282,13 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   h.check('the keyboard is moved up by its bar, remembered, and the screen stays put', await m.eval(`!!localStorage.getItem('deskway.kb.portrait') && document.querySelector('.keypad').getBoundingClientRect().bottom < innerHeight - 150`) && stageBefore === await m.eval(`JSON.stringify(document.querySelector('.stage').getBoundingClientRect())`) && await sent() === '[]', await sent());
   await m.v(`(localStorage.removeItem('deskway.kb.portrait'), s.layout())`);
   await m.shot('phone-keyboard', 390, 844);
+  await m.v(`s.keyboard(true)`);
   await m.shot('phone-keyboard-landscape', 844, 390);
   await m.metrics(844, 390, true);
   await sleep(200);
   await m.v(`s.layout()`);
   const sideways = await keyProblems(20);
-  h.check('held sideways, every key is on screen and not covered', sideways === '', sideways);
+  h.check('held sideways, every key is on screen and not covered', await m.v(`!!document.querySelector('.keypad .kb-key')`) && sideways === '', sideways);
   await m.metrics(390, 844, true);
   await sleep(200);
   await m.v(`s.layout()`);
@@ -392,6 +393,8 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   h.check('the toolbar says when the remote computer is locked', await m.v(`!s.el.lockNote.hidden && s.el.lockNote.offsetWidth > 0`));
   await m.v(`s.fromHost({ t: 'desk', v: 'default' })`);
   h.check('the lock note goes away after unlocking', await m.v(`s.el.lockNote.hidden`));
+  await m.metrics(390, 844, true);
+  await m.until(`!!document.querySelector('.keypad')`, 'automatic keyboard back in portrait');
   await m.v(`s.focus()`);
   await m.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, text: 'a' });
   await m.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });

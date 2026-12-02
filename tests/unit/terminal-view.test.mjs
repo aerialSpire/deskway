@@ -12,6 +12,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
     stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {}, osk: { toggle() {} },
+    toolbar: { refreshPanel() {} },
     ready() { this.waiting = null; },
     firstContent() {},
     setWaiting(notice) { this.waiting = notice; },
@@ -28,7 +29,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
     onData() {}
     onBinary() {}
     onScroll() { return { dispose() {} }; }
-    onRender() { return { dispose() {} }; }
+    onRender(callback) { this.render = callback; return { dispose() {} }; }
     registerLinkProvider() { return { dispose() {} }; }
     dispose() { this.disposed = true; }
     reset() { this.output = ''; }
@@ -45,6 +46,12 @@ function setup(view = 'files', { queueWrites = false } = {}) {
     font: 14, xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
   Object.assign(terminal.screen, { clientWidth: 1, clientHeight: 1 });
+  const classes = new Set();
+  terminal.screen.classList = {
+    add: (...names) => names.forEach((name) => classes.add(name)),
+    remove: (...names) => names.forEach((name) => classes.delete(name)),
+    contains: (name) => classes.has(name),
+  };
   data.terminal = terminal;
   Object.defineProperty(s, 'blocked', { get: () => data.blocked });
   const makeChannel = () => {
@@ -143,7 +150,7 @@ test('readmission during a switch keeps queued writes out of the new terminal', 
   assert.deepEqual(next.sent.at(-1), { t: 'ack', bytes: 10 });
 });
 
-test('terminal switch progress follows stage visibility and clears on open', () => {
+test('terminal switch progress clears at reveal only for the visible terminal', () => {
   for (const [hiddenOnClose, hiddenOnOpen] of [[false, false], [true, true], [false, true]]) {
     const { s, terminal, connect, makeChannel } = setup('terminal');
     const first = connect();
@@ -157,8 +164,11 @@ test('terminal switch progress follows stage visibility and clears on open', () 
     assert.equal(s.waiting, hiddenOnClose ? null : 'terminal.reconnecting');
 
     s.stage.hidden = hiddenOnOpen;
+    if (hiddenOnOpen) s.setWaiting('files notice');
     next.receive({ t: 'opened', id: 9 });
-    assert.equal(s.waiting, null);
+    assert.equal(s.waiting, hiddenOnOpen ? 'files notice' : 'terminal.reconnecting');
+    terminal.emulator.render();
+    assert.equal(s.waiting, hiddenOnOpen ? 'files notice' : null);
   }
 });
 

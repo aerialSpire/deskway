@@ -195,7 +195,8 @@ export class TerminalView {
         h('button', { type: 'button', class: 'btn compact', 'aria-label': t('terminal.larger'), onclick: () => this.setFont(this.font + 1) }, '+')));
   }
 
-  get canSearch() { return this.emulator?.buffer?.active.type === 'normal' && !this.switching; }
+  get revealed() { return !!this.emulator && !this.screen.classList.contains('unrendered'); }
+  get canSearch() { return this.revealed && this.emulator.buffer.active.type === 'normal' && !this.switching; }
   get searchFocused() { return this.search?.input === document.activeElement; }
 
   openSearch() {
@@ -238,7 +239,6 @@ export class TerminalView {
 
   localKey(e) {
     if (this.el.hidden || e.isComposing || (e.target !== this.s.osk.typer && !this.s.stage.contains(e.target))) return;
-    if (e.target.closest('.terminal-selection-text')) return;
     const search = e.code === 'KeyF' && !e.altKey
       && ((e.ctrlKey && e.shiftKey && !e.metaKey) || (CONTROLLER_MAC && e.metaKey && !e.ctrlKey && !e.shiftKey));
     if (!search && !(e.key === 'Escape' && this.toolKey(e.key))) return;
@@ -387,19 +387,13 @@ export class TerminalView {
   onStatus(m) {
     if (m.t === Msg.CLOSED) { this.s.leave(); return; }
     if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
-    if (m.why === 'close' && this.stream.replayLeft && !this.s.stage.hidden) {
-      this.s.setWaiting(t(this.waiting));
-    } else if (m.t === Msg.OPENED || !this.s.stage.hidden) this.s.ready();
+    if (m.why === 'close' && !this.revealed && this.terminalVisible) this.s.setWaiting(t(this.waiting));
+    else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) this.s.ready();
     if (m.t === Msg.OPENED) {
       this.opened = true;
       this.fit();
-      // Bring xterm within the viewport so it can render the completed replay before showing it.
-      const render = this.emulator.onRender(() => {
-        render.dispose();
-        this.screen.classList.remove('unrendered');
-      });
-      this.screen.classList.remove('pending');
-      if (m.dropped) this.s.note(t('terminal.dropped'));
+      this.reveal();
+      if (m.dropped) this.s.note(t('terminal.dropped'), undefined, { passive: true });
     } else if (m.t === Msg.DETACHED) {
       const id = this.stream.id;
       this.opened = false;
@@ -411,6 +405,7 @@ export class TerminalView {
       this.emulator = this.fitter = null;
       this.taken?.(id);
     } else {
+      if (m.why !== 'close') this.reveal();
       const why = m.why === 'open' && this.target != null && this.s.hasCap(CAPS.WORKSPACE) ? 'return' : m.why;
       if (m.t === Msg.EXIT || (m.why !== 'close' && this.stream.channel.readyState === 'open')) {
         this.opened = false;
@@ -423,6 +418,23 @@ export class TerminalView {
       this.showStatus(text);
     }
     if (!this.s.closed) this.s.updateRemoteControls();
+  }
+
+  get terminalVisible() { return !this.el.hidden && !this.s.stage.hidden; }
+
+  reveal() {
+    const { emulator, stream } = this;
+    if (!emulator || !this.screen.classList.contains('pending')) return;
+    // Bring xterm within the viewport so it can render the received output before showing it.
+    const render = emulator.onRender(() => {
+      render.dispose();
+      if (this.emulator !== emulator) return;
+      this.screen.classList.remove('unrendered');
+      if (this.stream !== stream || this.switching || this.s.closed) return;
+      if (this.terminalVisible) this.s.ready();
+      this.s.toolbar.refreshPanel('terminals');
+    });
+    this.screen.classList.remove('pending');
   }
 
   // The on-screen keyboard comes up by itself once, on entry (onscreen-keyboard.js openByItself).

@@ -186,8 +186,8 @@ export class Session {
   }
 
   // A short note in the column at the top right, gone after a moment.
-  note(text, ms = 3000) {
-    const el = h('div', { class: 'notice dark', role: 'status' }, text);
+  note(text, ms = 3000, { passive = false } = {}) {
+    const el = h('div', { class: passive ? 'notice dark passive' : 'notice dark', role: 'status' }, text);
     this.stack.append(el);
     setTimeout(() => el.remove(), ms);
   }
@@ -322,8 +322,10 @@ export class Session {
   hasCap(cap) { return !!this.caps && this.caps.has(cap); }
   get takeover() { return takeover([...(this.caps ?? [])]); }
 
+  remoteControlsReady() { return this.connected && !!this.caps && (this.content.controlsReady ?? true); }
+
   updateRemoteControls() {
-    const ready = this.connected && !!this.caps && (this.content.controlsReady ?? true);
+    const ready = this.remoteControlsReady();
     this.toolbar.setRemoteAvailable(ready);
     this.osk.keypad?.toggleAttribute('inert', !ready);
     this.content.updateControls?.(ready);

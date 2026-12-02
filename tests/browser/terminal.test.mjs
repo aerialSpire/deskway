@@ -28,6 +28,13 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await press(code, true, options);
     await press(code, false, options);
   };
+  const searchKey = async () => {
+    await press('ControlLeft', true);
+    await press('ShiftLeft', true);
+    await key('KeyF', { key: 'F' });
+    await press('ShiftLeft', false);
+    await press('ControlLeft', false);
+  };
   const mouseClick = async (selector) => click(page, await centre(page, selector));
   const tapElement = async (selector) => tap(page, await centre(page, selector));
   const hold = async (at, selector) => {
@@ -37,7 +44,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   };
   const run = async (name, body) => t.test(name, async () => { await load(); await body(); });
 
-  await t.test('terminal layout and waiting notice appear before replay, then only the latest output appears', async () => {
+  for (const [name, result, rotate] of [
+    ['layout and waiting notice stay through replay until the latest output is revealed', 'complete', false],
+    ['interrupted replay reveals written output and keeps the error', 'error', false],
+    ['a keypad remounted during replay stays inert through the last write', 'complete', true],
+  ]) await t.test(name, async () => {
     await load({ attach: true });
     const first = 'earlier replay line\r\n';
     const last = 'last replay line';
@@ -45,28 +56,52 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     const screen = `document.querySelector(${lit('.terminal-emulator')})`;
     const notice = `document.querySelector(${lit('.stack > .notice.passive:first-child')})`;
     const keyboard = `document.querySelector(${lit('.keypad')})`;
+    const searchControl = `document.querySelector(${lit(searchButton)})`;
     const visible = `getComputedStyle(${screen}).visibility === ${lit('visible')}
       && ${screen}.getBoundingClientRect().left < ${surface}.getBoundingClientRect().right`;
     await page.until(exists('.session[data-laid-out] .keypad'), 'session layout and on-screen keyboard');
     assert.ok(await page.eval(`!${notice}.hidden && ${keyboard}.inert && ${screen}.clientHeight > 0
       && ${surface}.getBoundingClientRect().bottom <= ${keyboard}.getBoundingClientRect().top`));
     await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1, replay: first.length + last.length })});
-      window.replayReveals = [];
+      window.replayReveals = []; window.replayWaiting = [];
       new MutationObserver(() => {
         if (${visible}) replayReveals.push(document.querySelector(${lit('.xterm-rows')}).textContent);
+        else if (!${screen}.classList.contains(${lit('pending')})) replayWaiting.push(!${notice}.hidden);
       }).observe(${screen}, { attributeFilter: ${lit(['class'])} });`);
-    await page.eval(`fixture.receive(${lit(first)})`);
+    if (result === 'error') {
+      const status = `document.querySelector(${lit('.terminal-status')})`;
+      assert.ok(await page.eval(`fixture.receive(${lit(first)}); fixture.receive(${lit({ t: 'error', why: 'io' })});
+        !(${visible}) && !${notice}.hidden && ${status}.hidden`));
+      await page.until(`(${visible}) && ${notice}.hidden && !${status}.hidden`, 'partial replay and error revealed');
+      assert.match(await page.eval('replayReveals.join(\'\')'), /earlier replay line/);
+      assert.ok(await page.eval(`${status}.textContent === ${q('terminal.error.io')}`));
+      return;
+    }
+    await page.eval(`fixture.receive(${lit(first)}); fixture.openPanel()`);
     await page.until(`fixture.frames.some((frame) => frame.t === ${lit('ack')} && frame.bytes === ${lit(first.length)})`, 'first replay frame written');
     assert.ok(await page.eval(`!(${visible}) && !${notice}.hidden && ${keyboard}.inert`));
     assert.deepEqual(await page.eval('replayReveals'), []);
+    assert.ok(await page.eval(`${searchControl}.disabled`));
+    await searchKey();
+    assert.equal(await page.eval(exists(search)), false);
     await key('KeyA');
     assert.equal(await output(), '');
+    if (rotate) {
+      await page.metrics(844, 390, true);
+      await page.eval('fixture.layout()');
+      await page.until(`!${keyboard}`, 'automatic keypad hidden in landscape');
+      await page.metrics(390, 844, true);
+      await page.eval('fixture.layout()');
+      await page.until(`${keyboard}?.inert`, 'returning keypad is inert during replay');
+    }
 
     await page.eval(`fixture.receive(${lit(last)})`);
     await page.until(`(${visible}) && ${notice}.hidden && !${keyboard}.inert && replayReveals.length > 0`, 'completed replay revealed');
     const reveals = await page.eval('replayReveals');
+    assert.deepEqual(await page.eval('replayWaiting'), [true]);
     assert.equal(reveals.length, 1);
     assert.ok(reveals[0].includes(last));
+    assert.equal(await page.eval(`${searchControl}.disabled`), false);
   });
 
   await t.test('the keyboard that came up by itself follows the window; one opened by hand stays', async () => {
@@ -103,7 +138,21 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       .find((el) => el.textContent === ${q('terminal.dropped')})`;
     await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1, dropped: true })});`);
     await page.until(`!!(${note}) && !(${note}).hidden`, 'discarded output notice');
+    assert.equal(await page.eval(`getComputedStyle(${note}).pointerEvents`), 'none');
     await page.until(`!(${note})`, 'discarded output notice removed');
+  });
+
+  await run('a physical key dismisses the automatic keypad even when storage is blocked', async () => {
+    await page.eval(`Storage.prototype.setItem = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
+      fixture.keyboardByItself();`);
+    assert.ok(await page.eval(exists('.keypad')));
+    await key('KeyA');
+    assert.equal(await page.eval(exists('.keypad')), false);
+    for (const [w, h] of [[844, 390], [390, 844]]) {
+      await page.metrics(w, h, true);
+      await page.eval('fixture.layout()');
+    }
+    assert.equal(await page.eval(exists('.keypad')), false);
   });
 
   const rowHeight = () => page.eval(`document.querySelector(${lit('.xterm-rows > div')}).getBoundingClientRect().height`);
@@ -144,21 +193,43 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     });
   }
 
-  await run('a flick keeps scrolling after lift and a new touch stops it', async () => {
-    await write(scrollRows(300));
-    await touch(page, 'touchStart', [[160, 400]]);
-    for (let y = 460; y <= 640; y += 60) await touch(page, 'touchMove', [[160, y]]);
-    const draggedTo = await viewportY();
-    await touch(page, 'touchEnd', []);
-    assert.ok(await scrollsWithin(draggedTo, 350), 'the flick moves beyond the drag');
-    assert.ok(await viewportY() < draggedTo, 'the flick continues in the drag direction');
-
-    await touch(page, 'touchStart', [[160, 640]]);
-    try {
+  for (const stop of ['new touch', 'latest output']) {
+    await run(`a flick keeps scrolling after lift and ${stop} stops it`, async () => {
+      await write(scrollRows(300));
+      const start = Date.now() / 1000;
+      const fling = (type, touchPoints, ms) => page.send('Input.dispatchTouchEvent', {
+        type, touchPoints, timestamp: start + ms / 1000,
+      });
+      await fling('touchStart', [{ x: 160, y: 400 }], 0);
+      for (let i = 1; i <= 4; i++) await fling('touchMove', [{ x: 160, y: 400 + 60 * i }], 16 * i);
+      const draggedTo = await viewportY();
+      // Step the animation in the page, so it cannot finish between DevTools calls.
+      await page.eval(`(() => {
+        let now = performance.now(), id = 0;
+        const callbacks = new Map();
+        performance.now = () => now;
+        window.requestAnimationFrame = (callback) => { callbacks.set(++id, callback); return id; };
+        window.cancelAnimationFrame = (id) => callbacks.delete(id);
+        window.stepFlick = () => {
+          now += 24;
+          for (const id of [...callbacks.keys()]) {
+            const callback = callbacks.get(id);
+            if (callbacks.delete(id)) callback(now);
+          }
+          return ${buffer}.viewportY;
+        };
+      })()`);
+      await fling('touchEnd', [], 80);
+      const moving = await page.eval('[stepFlick(), stepFlick()]');
+      assert.ok(moving[0] < draggedTo && moving[1] < moving[0], 'the flick is still moving in the drag direction');
+      if (stop === 'new touch') await touch(page, 'touchStart', [[160, 640]]);
+      else await mouseClick('.terminal-bottom');
       const stoppedAt = await viewportY();
-      assert.equal(await scrollsWithin(stoppedAt, 350), false, 'the new touch stops the flick');
-    } finally { await touch(page, 'touchEnd', []); }
-  });
+      assert.equal(stoppedAt, stop === 'new touch' ? moving[1] : await page.eval(`${buffer}.baseY`));
+      assert.deepEqual(await page.eval('[stepFlick(), stepFlick()]'), [stoppedAt, stoppedAt]);
+      if (stop === 'new touch') await touch(page, 'touchEnd', []);
+    });
+  }
 
   for (const [name, screen, mode, up, down] of [
     ['alternate screen', enterAlt, '', /\x1b\[A/g, /\x1b\[B/g],
@@ -286,6 +357,22 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     }
   });
 
+  await run('selection text keeps its default keys and responds to Escape and the search shortcut', async () => {
+    await write('select this text');
+    for (const close of [() => key('Escape'), searchKey]) {
+      await hold(await cell(3, 0), overlay);
+      const text = `document.querySelector(${lit('.terminal-selection-text')})`;
+      assert.ok(await page.eval(`${text}.tabIndex = -1; ${text}.focus();
+        document.activeElement === ${text} && ${text}.dispatchEvent(new KeyboardEvent('keydown', {
+          bubbles: true, cancelable: true, key: 'ArrowUp', code: 'ArrowUp',
+        }))`));
+      await close();
+      await page.until(`!${exists(overlay)}`, 'selection closed from its text');
+    }
+    assert.ok(await page.eval(exists(search)));
+    assert.equal(await output(), '');
+  });
+
   await run('search overlays the emulator without resizing it and navigates history above the keyboard', async () => {
     await write('needle old\r\n' + scrollRows(90) + 'needle new');
     await page.eval('fixture.openPanel()');
@@ -342,6 +429,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
         });`,
       })).result.identifier;
       await load();
+      await page.until(`!document.querySelector(${lit('.terminal-emulator')}).classList.contains(${lit('unrendered')})`, 'terminal revealed');
       if (profile) {
         await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: profile });
         assert.equal(await page.eval("import('/js/env.js').then((env) => env.CONTROLLER_MAC)"), true);

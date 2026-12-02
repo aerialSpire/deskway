@@ -88,7 +88,7 @@ export class DataView {
     } else {
       this.terminal.resume();
       const stream = this.terminal.stream;
-      if (this.s.connected && stream?.phase !== 'done' && (!stream?.attached || stream.replayLeft)) {
+      if (this.s.connected && stream?.phase !== 'done' && (!stream?.attached || !this.terminal.revealed)) {
         this.s.setWaiting(t(this.terminal.waiting));
       }
       this.s.stage.focus({ preventScroll: true });

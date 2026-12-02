@@ -1,4 +1,4 @@
-import { h } from '../dom.js';
+import { copyText, h } from '../dom.js';
 import { t } from '../i18n.js';
 
 const THRESHOLD = 6;
@@ -259,7 +259,7 @@ export class TerminalInteraction {
     }, t('terminal.openLink')) : null;
     const copy = h('button', {
       type: 'button', class: 'btn', role: 'menuitem',
-      onclick: () => { this.closeMenu(); navigator.clipboard.writeText(value).catch(() => {}); },
+      onclick: () => { this.closeMenu(); copyText(value); },
     }, t('terminal.copyLink'));
     this.menu = h('div', { class: 'terminal-url-menu', role: 'menu' },
       h('div', { class: 'terminal-url-destination' }, url.href), open, copy);
