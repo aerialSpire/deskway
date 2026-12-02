@@ -284,6 +284,7 @@ function tabLabel(tab) {
 
 function select(id) {
   setMenu(false);
+  setSplitMenu(false);
   search.close();
   change({ type: 'select', id });
   focused()?.term?.focus();
@@ -326,23 +327,27 @@ function splitView(tree, tab, path = []) {
 }
 
 // The two ways to split the focused pane, with their shortcuts, under the selected tab's button.
-function splitMenu(button) {
+// It stays open while the window is drawn again, and closes with the tab it belongs to.
+function setSplitMenu(show) {
   const menu = $('split-menu');
-  if (!menu.hidden) { menu.hidden = true; return; }
+  const button = $('split');
+  if (menu.hidden === !show) return;
+  menu.hidden = !show;
+  button?.setAttribute('aria-expanded', String(show));
+  if (!show) return;
   menu.replaceChildren(...['right', 'down'].map((action) => {
     const item = h('button', { class: 'menu-item', type: 'button', role: 'menuitem' },
       h('span', {}, actionName(action)), h('small', {}, chordLabel(prefs.bindings[action], mac)));
-    item.onclick = () => { menu.hidden = true; shortcutActions[action](); };
+    item.onclick = () => { setSplitMenu(false); shortcutActions[action](); };
     return item;
   }));
-  menu.hidden = false;
   const { left, bottom } = button.getBoundingClientRect();
   menu.style.left = Math.max(0, Math.min(left, innerWidth - menu.offsetWidth)) + 'px';
   menu.style.top = bottom + 'px';
+  menu.firstChild.focus();
 }
 
 function render() {
-  $('split-menu').hidden = true;
   $('tabs').replaceChildren(...layout.tabs.map((tab) => {
     const el = h('div', { class: 'tab', role: 'tab', tabindex: '0', 'aria-selected': String(tab.id === layout.selected) }, tabLabel(tab));
     el.onclick = () => select(tab.id);
@@ -355,12 +360,13 @@ function render() {
     if (tab.id === layout.selected) {
       const close = h('button', { class: 'x', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
       close.onclick = (event) => { event.stopPropagation(); closeTab(tab); };
-      const split = h('button', { class: 'x split', type: 'button', 'aria-label': t('terminal.split'), 'aria-haspopup': 'menu' }, $('split-icon').content.cloneNode(true));
-      split.onclick = (event) => { event.stopPropagation(); splitMenu(split); };
+      const split = h('button', { class: 'x', id: 'split', type: 'button', 'aria-label': t('terminal.split'), 'aria-haspopup': 'menu', 'aria-expanded': String(!$('split-menu').hidden) }, $('split-icon').content.cloneNode(true));
+      split.onclick = (event) => { event.stopPropagation(); setSplitMenu($('split-menu').hidden); };
       el.append(split, close);
     }
     return el;
   }));
+  if (!$('split')) setSplitMenu(false);
   $('tab-menu').replaceChildren(...layout.tabs.map((tab) => {
     const row = status(tab.focus);
     const button = h('button', { class: 'btn compact', type: 'button' }, tabLabel(tab), row?.cwd ? h('small', {}, row.cwd) : null);
@@ -384,6 +390,8 @@ function render() {
     const heading = t('terminal.window_tab', { id });
     if (!pane.label.hidden) {
       const close = h('button', { class: 'x', type: 'button', 'aria-label': t('terminal.close_pane'), hidden: busy(row) }, $('close-icon').content.cloneNode(true));
+      // A press does not take the focus from the terminal, so a cancelled close leaves typing where it was.
+      close.onpointerdown = (event) => event.preventDefault();
       close.onclick = () => closePane(pane);
       pane.label.replaceChildren(h('b', {}, shell ? heading + ' · ' + shell : heading),
         h('span', {}, row?.title ? '· ' + row.title : ''), close);
@@ -515,8 +523,16 @@ window.terminalPaste = (id, text) => {
 
 document.addEventListener('keydown', (event) => {
   if (!prefs) return;
-  if (event.key === 'Escape' && !$('split-menu').hidden) {
-    $('split-menu').hidden = true;
+  if (!$('split-menu').hidden && ['Escape', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      setSplitMenu(false);
+      $('split')?.focus();
+    } else {
+      const items = [...$('split-menu').children];
+      items[(items.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    }
     return;
   }
   if (recording && settings.open) {
@@ -554,7 +570,7 @@ $('add').onclick = () => open();
 $('tab-list').onclick = () => setMenu($('tab-menu').hidden);
 document.addEventListener('pointerdown', (event) => {
   if (!$('tab-menu').hidden && !$('tab-menu').contains(event.target) && !$('tab-list').contains(event.target)) setMenu(false);
-  if (!$('split-menu').contains(event.target) && !event.target.closest?.('.split')) $('split-menu').hidden = true;
+  if (!$('split-menu').contains(event.target) && !$('split')?.contains(event.target)) setSplitMenu(false);
 });
 $('gear').onclick = () => {
   if (!shellRequest) shellSnapshot = undefined;

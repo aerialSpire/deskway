@@ -348,9 +348,17 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
       [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.x')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
 
-    await page.eval(`document.querySelector(${lit('.tab .split')}).click()`);
+    await page.eval(`document.getElementById(${lit('split')}).click()`);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>
       [...item.children].map((part) => part.textContent))`), [['Split right', 'Alt+Shift+D'], ['Split down', 'Alt+Shift+E']]);
+    // It stays through a status refresh, and Escape closes it without reaching the terminal.
+    const menuShown = () => page.eval(`!document.getElementById(${lit('split-menu')}).hidden`);
+    await status(1);
+    assert.equal(await menuShown(), true);
+    const sentBefore = (await frames()).length;
+    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { key: ${lit('Escape')}, code: ${lit('Escape')}, bubbles: true, cancelable: true }))`);
+    assert.deepEqual([await menuShown(), (await frames()).length, await page.eval(`document.activeElement.id`)], [false, sentBefore, 'split']);
+    await page.eval(`document.getElementById(${lit('split')}).click()`);
     await page.eval(`document.querySelector(${lit('#split-menu .menu-item')}).click()`);
     assert.notEqual(await openLink(), first);
     assert.equal(await page.eval(`document.getElementById(${lit('split-menu')}).hidden`), true);
