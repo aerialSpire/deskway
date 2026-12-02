@@ -3,17 +3,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { lit, sleep } from './harness.mjs';
-
-async function waitFor(ready, label) {
-  const end = Date.now() + 45_000;
-  do {
-    const result = await ready();
-    if (result) return result;
-    await sleep(100);
-  } while (Date.now() < end);
-  throw new Error('Timed out waiting for ' + label);
-}
+import { lit, sleep, waitFor } from './harness.mjs';
 
 const hex = (value) => Buffer.from(value, 'hex');
 
@@ -57,7 +47,7 @@ export const area = {
     h.server = spawn(resolve(h.opts.serverExe), ['-listen', '127.0.0.1:' + addr.port, '-data', state],
       { windowsHide: true, stdio: 'ignore' });
     const virtual = addr.origin + '/__deskway_file/v1/expired';
-    const missing = await waitFor(() => fetch(virtual).catch(() => null), 'the server');
+    const missing = await waitFor(() => fetch(virtual).catch(() => null), 'the server', 45_000);
     h.check('the server excludes virtual file URLs from the shell', missing.status === 404 && missing.headers.get('Cache-Control') === 'no-store');
     const page = await h.newPage();
     await page.eval('navigator.serviceWorker.register("/sw.js").then(() => true)');

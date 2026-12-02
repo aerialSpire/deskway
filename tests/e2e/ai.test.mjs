@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { sleep, clipboardStub, t, q, lit, fixed } from './harness.mjs';
+import { sleep, clipboardStub, t, q, lit, fixed, waitFor } from './harness.mjs';
 import { keyCode } from '../../web/static/js/auth-messages.js';
 
 const exeOf = (h) => join(dirname(h.opts.hostExe), process.platform === 'win32' ? 'deskway.exe' : 'deskway');
@@ -48,16 +48,6 @@ function mcpOpen(h, home) {
   };
   const close = () => new Promise((res) => { p.on('close', res); p.stdin.end(); });
   return { call, close };
-}
-
-async function waitFor(f, label, ms = 30000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    const v = await f();
-    if (v) return v;
-    await sleep(200);
-  }
-  throw new Error(`timed out waiting for: ${label}`);
 }
 
 export const area = {
