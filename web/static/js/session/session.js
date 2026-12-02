@@ -6,7 +6,7 @@ import { t } from '../i18n.js';
 import { socket, iceServers } from '../net.js';
 import { proveOffer, checkAnswer, currentRoots } from '../controller-login.js';
 import { updateID } from '../host-key.js';
-import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control } from '../proto.js';
+import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control, takeover } from '../proto.js';
 import { dialog } from '../dialogs.js';
 import { Connection, supportsUnified } from './connection.js';
 import { chosenDisplay } from './displays.js';
@@ -303,7 +303,7 @@ export class Session {
 
   // Capabilities for the open session, from the control-channel hello.
   hasCap(cap) { return !!this.caps && this.caps.has(cap); }
-  get takeover() { return this.hasCap(CAPS.DESK) && this.hasCap(CAPS.WORKSPACE); }
+  get takeover() { return takeover([...(this.caps ?? [])]); }
 
   updateRemoteControls() {
     const ready = this.connected && !!this.caps && (this.content.controlsReady ?? true);

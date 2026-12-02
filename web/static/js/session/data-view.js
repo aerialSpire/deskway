@@ -175,7 +175,7 @@ export class DataView {
     const label = this.currentView === 'desktop' ? t('terminal.desktop')
       : this.filesVisible ? t('files.label')
         : id === undefined ? t('terminal.label') : t('terminal.numbered', { id });
-    const hidden = !this.canBrowse && !this.s.hasCap(CAPS.WORKSPACE) && this.s.mode !== 'unified';
+    const hidden = !this.canBrowse && this.s.mode !== 'unified';
     if (this.viewButton.hidden !== hidden || this.viewText.textContent !== label) {
       this.viewText.textContent = label;
       this.viewButton.hidden = hidden;

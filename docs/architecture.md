@@ -37,7 +37,7 @@ the workspace channels, including file jobs and content streams. The browser kee
 view and transfer strip mounted as it switches views. Capture updates carry the session and generation
 through the platform and Windows agent, so the desk role can discard stale updates. Shell
 presentation is produced by the PTY output scanner and published to the local pane and
-authenticated control channel. Signaling and server state use the legacy terminal projection.
+authenticated control channel. Signaling and server state carry each terminal's status fields only.
 
 ## Processes
 
@@ -751,7 +751,7 @@ The source of truth is the viewer's constraints.
   | `browsers.go` | login labels, AI registration, and account display |
   | `aiclients.go` | AI clients' sign-in without the password and the 10-minute window in which an account accepts new ones |
   | `clientprograms.go` | AI client program lookup, cache and HTTP responses |
-  | `mcp.go`, `mcp_start_linux.go` | opt-in MCP routes, public origin, Linux client preflight and profile lifecycle |
+  | `mcp.go`, `mcp_start_linux.go`, `mcp_start_other.go` | opt-in MCP routes, public origin, Linux client preflight and profile lifecycle |
   | `mcp_authorization.go`, `mcp_clients.go` | OAuth request validation, registration, metadata fetching and browser approval |
   | `mcp_progress.go` | the latest remote connection attempt per account, kept in `remoteMCP` memory and indexed by profile |
   | `mcp_store.go` | registrations and grants bound to approved device records, resource and token validation |

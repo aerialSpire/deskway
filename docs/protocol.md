@@ -195,8 +195,7 @@ host                       server (restarted)                 browser
 - The ICE servers sent to a browser, and those given to a host with an offer, carry TURN
   credentials that name the account (the browser's account, or the session's), which the relay
   uses to limit each account's traffic.
-- When the server, controller (browser or CLI), and host declare `multi-relay`, the server
-  sends `ice{session,epoch:0,ice}` to the controller before forwarding its `challenge` to the
+- When the server announces `multi-relay`, it sends `ice{session,epoch:0,ice}` to the controller before forwarding its `challenge` to the
   host. The server includes session ICE in the offer it forwards to the host.
 - Before an ICE restart, the controlling socket of a live session may request fresh settings
   with `ice{session,epoch}` for a positive epoch. The server replies with

@@ -297,7 +297,6 @@ impl Attacher {
     fn name(&self) -> Cow<'_, str> {
         match self {
             Self::Device { name, .. } => name.into(),
-            // Also the legacy row name that servers and browsers without `here` show.
             Self::Here => t("device.this_computer").into(),
         }
     }
@@ -562,7 +561,7 @@ pub enum Closed {
 }
 
 impl State {
-    // The newest departure comes first so signaling can also report the legacy terminal.
+    // The newest departure comes first.
     fn status(&self) -> Vec<TerminalStatus> {
         let mut terminals: Vec<_> = self.terminals.iter().collect();
         terminals.sort_by_key(|(&id, kept)| Reverse(kept.available().map(|left| (left.at, id))));

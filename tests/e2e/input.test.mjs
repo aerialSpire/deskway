@@ -14,9 +14,9 @@ export const area = {
     await a.v(`s.record()`);
     const recorded = () => a.v(`JSON.stringify(s.recorded().map((e) => e.t === 'k' ? e.c + (e.d ? '+' : '-') : e.t === 'sync' ? 'sync:' + Object.keys(e.mods).filter((k) => e.mods[k]).join('+') : e.t))`);
     const fresh = () => a.v(`(s.releaseAll(), s.clearRecorded(), s.focus())`);
-    // Preserve the host's workspace capabilities while substituting the input capabilities.
+    // Keep the host's other capabilities and make sure it takes input.
     const existingCaps = await a.v(`s.info().caps`);
-    const caps = [...new Set([...existingCaps, CAPS.INPUT, CAPS.RELMOUSE, CAPS.LAYOUT, CAPS.CHARS])];
+    const caps = [...new Set([...existingCaps, CAPS.INPUT])];
     const announce = (features) => a.v(`s.fromHost({ t: 'hello', version: ${PROTOCOL_VERSION}, caps: ${JSON.stringify(features)} })`);
     await announce(caps);
 
@@ -152,8 +152,6 @@ export const area = {
       h.check('leaving Pointer Lock (Esc) ends the mode and hides the drawn pointer', await a.v(`!s.info().locked && s.el.lockBtn.getAttribute('aria-pressed') === 'false' && s.el.cursor.hidden`));
     }
     await a.v(`s.hideToolbar()`);
-    await announce(caps.filter((capability) => capability !== CAPS.RELMOUSE));
-    h.check('a computer without relative moves offers no Pointer Lock', await a.v(`s.el.lockBtn.hidden`));
     await a.v(`(s.releaseAll(), s.stopRecording())`);
   },
 };
