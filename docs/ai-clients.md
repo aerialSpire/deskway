@@ -136,7 +136,9 @@ within 10 minutes:
 /full/path/to/deskway login --server https://desk.example.net --user me --name "Local AI client"
 ```
 
-Enter the code shown by the AI client and approve the request in the browser. Then add
+The command prints an approval code and ends. Enter the code and approve the request in the
+browser, then run `/full/path/to/deskway login --wait`, which ends once the request is approved.
+Then add
 `deskway mcp` to the application's MCP configuration, using its full path:
 
 ```json

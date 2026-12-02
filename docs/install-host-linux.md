@@ -42,7 +42,7 @@ This example uses the Linux user `deskway-host`. Replace the server address and 
 name with your own. Enter the account password at the prompt.
 
 ```sh
-sudo useradd --create-home --shell /bin/sh deskway-host
+sudo useradd --create-home --shell /bin/bash deskway-host
 sudo install -m 755 deskway-host /usr/local/bin/deskway-host
 sudo -H -u deskway-host /usr/local/bin/deskway-host enroll \
   --server https://desk.example.net --user me --name "Build server"

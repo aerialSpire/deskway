@@ -102,17 +102,63 @@ pub fn finish_prepared() -> Result<()> {
     }
 }
 
-/// Signs in without the account password and shows the code if approval is needed.
-pub fn login(server: &str, user: &str, name: &str, shown: impl Fn(&str)) -> Result<Account> {
+/// How `deskway login` ends: signed in, or waiting for the approval of this code.
+pub enum Login {
+    Done,
+    Pending { code: String },
+}
+
+/// Signs in without the account password. A device that needs approval is saved as waiting
+/// (its device cookie names the request; it has no session yet) and the code is returned at
+/// once, so whoever runs this can pass it on: `wait` then finishes the sign-in.
+pub fn login(server: &str, user: &str, name: &str) -> Result<Login> {
     let address = Address::parse(server)?;
     let account = Account::load().unwrap_or_default();
     let key = DeviceKey::load_or_create()?;
-    let account = sign_in(account, &address, user, name, &key, shown)?;
-    account.save()?;
-    Ok(account)
+    match sign_in(account, &address, user, name, &key)? {
+        (account, None) => {
+            account.save()?;
+            Ok(Login::Done)
+        }
+        (mut account, Some(code)) => {
+            account.session.clear();
+            account.save()?;
+            Ok(Login::Pending { code })
+        }
+    }
 }
 
-fn sign_in(mut a: Account, address: &Address, user: &str, name: &str, key: &DeviceKey, shown: impl Fn(&str)) -> Result<Account> {
+/// Waits for the approval a `login` asked for, at most as long as the request lasts.
+pub fn wait() -> Result<()> {
+    let mut a = Account::load().context("no sign-in is waiting: run `deskway login` first")?;
+    if a.signed_in() {
+        return Ok(());
+    }
+    if a.server.is_empty() || a.browser.is_empty() {
+        bail!("no sign-in is waiting: run `deskway login` first");
+    }
+    approved(&mut a, Duration::from_secs(10 * 60))?;
+    a.save()
+}
+
+/// Asks every two seconds whether the waiting request was approved; the session arrives with
+/// the answer that says so.
+fn approved(a: &mut Account, within: Duration) -> Result<()> {
+    let server = a.connection()?;
+    let http = agent(&server)?;
+    let until = Instant::now() + within;
+    while Instant::now() < until {
+        match call(a, http.get(&server.url("/api/login/status")), None)?.status() {
+            204 => return Ok(()),
+            202 => std::thread::sleep(Duration::from_secs(2)),
+            _ => bail!("the request was denied or has expired: run `deskway login` again"),
+        }
+    }
+    bail!("nobody approved this device in 10 minutes: run `deskway login` again")
+}
+
+/// Asks to sign in. Signed in at once: no code. Waiting for approval: the code to approve.
+fn sign_in(mut a: Account, address: &Address, user: &str, name: &str, key: &DeviceKey) -> Result<(Account, Option<String>)> {
     let saved_address = address.saved();
     if a.server != saved_address || a.user != user {
         let server_root = if a.server == saved_address { a.server_root } else { None };
@@ -129,7 +175,7 @@ fn sign_in(mut a: Account, address: &Address, user: &str, name: &str, key: &Devi
     let http = agent(&server)?;
     let r = ask(&mut a, &server, &http, key, false)?;
     match r.status() {
-        204 => return Ok(a),
+        204 => return Ok((a, None)),
         202 => {}
         403 => bail!("{} is not taking AI sign-ins now. On a browser signed in to this account, open My devices, then Add an AI client, copy the prompt there, and sign in within 10 minutes", a.server),
         401 => bail!("{} did not accept this device's key: remove it in My devices, then sign in again", a.server),
@@ -140,17 +186,8 @@ fn sign_in(mut a: Account, address: &Address, user: &str, name: &str, key: &Devi
     if r.status() != 200 {
         bail!("the server could not register this device's key ({})", r.status());
     }
-    shown(&key_code(&key.spki()));
-    let until = Instant::now() + Duration::from_secs(10 * 60);
-    while Instant::now() < until {
-        std::thread::sleep(Duration::from_secs(2));
-        match call(&mut a, http.get(&server.url("/api/login/status")), None)?.status() {
-            204 => return Ok(a),
-            202 => {}
-            _ => bail!("the request was denied or has expired"),
-        }
-    }
-    bail!("nobody approved this device in 10 minutes")
+    let code = key_code(&key.spki());
+    Ok((a, Some(code)))
 }
 
 #[cfg(test)]
@@ -182,21 +219,48 @@ mod tests {
             }
         });
         let key = DeviceKey::generate().unwrap();
-        let no_prompt = |_: &str| panic!("this key is already approved");
-        let account = sign_in(Account::default(), &address, "me", "Test", &key, no_prompt).unwrap();
+                let account = sign_in(Account::default(), &address, "me", "Test", &key).unwrap().0;
         assert_eq!(account.server, saved);
         assert_eq!(account.server_root.as_deref(), Some(expected_root.as_str()));
         assert_eq!(account.session, "first");
         let saved = serde_json::to_vec(&account).unwrap();
         let profile = serde_json::from_slice(&saved).unwrap();
-        let account = sign_in(profile, &address, "me", "Test", &key, no_prompt).unwrap();
+        let account = sign_in(profile, &address, "me", "Test", &key).unwrap().0;
         assert_eq!(account.session, "again");
         for server_root in [None, Some("invalid PEM".into())] {
             let profile = Account { server_root, ..account.clone() };
-            let recovered = sign_in(profile, &address, "me", "Test", &key, no_prompt).unwrap();
+            let recovered = sign_in(profile, &address, "me", "Test", &key).unwrap().0;
             assert_eq!(recovered.session, "recovered");
             assert_eq!(recovered.server_root.as_deref(), Some(expected_root.as_str()));
         }
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_device_to_approve_gets_its_code_at_once_and_a_later_wait_collects_the_session() {
+        let listener = listen();
+        let tls = TestTls::new();
+        let saved = tls.address(&listener);
+        let address = Address::parse(&saved).unwrap();
+        address.pin_root(&tls.root).unwrap();
+        let server = std::thread::spawn(move || {
+            tls.reply(&listener, "GET /local/ca.crt", "200 OK", &[], &tls.root);
+            tls.reply(&listener, "POST /api/login/ai", "202 Accepted", &["Set-Cookie: deskway_browser=waiting"], b"");
+            tls.reply(&listener, "POST /api/login/device", "200 OK", &[], b"{}");
+            // The wait: still waiting, then approved, then a request that has gone.
+            tls.reply(&listener, "GET /api/login/status", "202 Accepted", &[], b"");
+            tls.reply(&listener, "GET /api/login/status", "204 No Content", &["Set-Cookie: deskway_session=approved"], b"");
+            tls.reply(&listener, "GET /api/login/status", "410 Gone", &[], b"");
+        });
+        let key = DeviceKey::generate().unwrap();
+        let (mut account, code) = sign_in(Account::default(), &address, "me", "Test", &key).unwrap();
+        assert_eq!(code.as_deref(), Some(key_code(&key.spki()).as_str()), "the code is this key's, shown without waiting");
+        assert_eq!(account.browser, "waiting");
+        assert!(!account.signed_in());
+        approved(&mut account, Duration::from_secs(30)).unwrap();
+        assert_eq!(account.session, "approved");
+        let gone = approved(&mut account, Duration::from_secs(30)).unwrap_err();
+        assert!(format!("{gone}").contains("run `deskway login` again"), "{gone}");
         server.join().unwrap();
     }
 
