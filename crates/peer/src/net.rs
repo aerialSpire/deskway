@@ -205,7 +205,7 @@ impl<E: From<NetEvent> + Send + 'static> Net<E> {
     /// ICE restarts: this computer's own network may have changed too. Addresses that are gone
     /// lose their sockets and candidates; new ones are bound; STUN and the relays are asked
     /// again. Returns the new host candidates, to be trickled.
-    pub fn rebind(&mut self, rtc: &mut Rtc, now: Instant, ice: Option<&serde_json::Value>) -> Result<Vec<Candidate>> {
+    pub fn rebind(&mut self, rtc: &mut Rtc, now: Instant, ice: Option<&[wire::types::IceServer]>) -> Result<Vec<Candidate>> {
         self.generation += 1;
         if let Some(ice) = ice {
             let urls = stun::urls(ice);

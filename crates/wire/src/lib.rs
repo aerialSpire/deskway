@@ -11,6 +11,7 @@
 //! the crates that build on it (the host checks its agent pipe against them).
 
 pub mod challenge;
+pub mod client;
 pub mod control;
 pub mod crypto;
 pub mod file;

@@ -132,6 +132,11 @@ fn check_channel_except<T: Serialize + DeserializeOwned + Debug>(channel: &str, 
 }
 
 #[test]
+fn signaling_browser_matches_the_definition() {
+    check_channel::<crate::client::Client>("signaling.browser", crate::client::Client::TYPES, crate::client::Client::kind);
+}
+
+#[test]
 fn signaling_host_matches_the_definition() {
     check_channel::<Signal>("signaling.host", Signal::TYPES, Signal::kind);
     round_trip::<Signal>("terminal left at the computer", &json!({

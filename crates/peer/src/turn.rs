@@ -14,8 +14,9 @@ use anyhow::{anyhow, bail, Context, Result};
 use hmac::{Hmac, Mac};
 use md5::{Digest, Md5};
 use native_tls::{TlsConnector, TlsStream};
-use serde_json::Value;
 use sha1::Sha1;
+
+use wire::types::IceServer;
 
 use crate::{net::{resolve_ipv4, SendGuard}, NetEvent, Stop};
 
@@ -71,11 +72,11 @@ impl Transport {
 }
 
 /// Reads the TURN servers out of the offer's RTCIceServer list. Names are resolved at setup.
-pub fn servers(ice: &Value) -> Vec<TurnServer> {
+pub fn servers(ice: &[IceServer]) -> Vec<TurnServer> {
     let mut out = Vec::new();
-    for s in ice.as_array().into_iter().flatten() {
-        let (Some(user), Some(cred)) = (s["username"].as_str(), s["credential"].as_str()) else { continue };
-        for url in s["urls"].as_array().into_iter().flatten().filter_map(|u| u.as_str()) {
+    for s in ice {
+        let (Some(user), Some(cred)) = (s.username.as_deref(), s.credential.as_deref()) else { continue };
+        for url in &s.urls {
             let Some((scheme, rest)) = url.split_once(':') else { continue };
             let (target, query) = rest.split_once('?').unwrap_or((rest, ""));
             let (host, port) = match target.rsplit_once(':') {
@@ -750,6 +751,7 @@ mod tests {
                 "turns:localhost?transport=udp"
             ], "username": "u", "credential": "p" },
         ]);
+        let ice: Vec<IceServer> = serde_json::from_value(ice).unwrap();
         let list = servers(&ice);
         let expected = [
             ("192.0.2.1", 3478, Transport::Udp),

@@ -854,8 +854,8 @@ impl Host {
         } else {
             return self.bye(&session, Reason::Auth);
         };
-        let ice = serde_json::to_value(ice).expect("ICE servers serialize");
-        let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(&ice), turn: peer::turn::servers(&ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
+        let ice = ice.as_deref().unwrap_or_default();
+        let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(ice), turn: peer::turn::servers(ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
         let workspace = data_user.map(|(user, browser)| {
             let lease = self.terminal.as_ref().expect("a workspace was admitted")
                 .admit_user(session.clone(), name.clone(), verified.controller.clone(), verified.page.clone(), user);
@@ -970,7 +970,6 @@ impl Host {
                     return false;
                 }
                 if let Some((_, cur)) = self.sessions.find(&session) {
-                    let ice = ice.map(|ice| serde_json::to_value(ice).expect("ICE servers serialize"));
                     let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice });
                 }
             }

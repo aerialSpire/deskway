@@ -98,7 +98,7 @@ export const CHANNELS = Object.freeze({
       thumb: msg(S2B, { device: 's', screen: 's?', data: 's' }),
       challenge: msg(B2S, { session: 's', device: 's' }),
       nonce: msg(S2B, { session: 's', nonce: 's', user: 's?', login_id: 's?', auth: 'a?' }),
-      offer: msg(B2S, { session: 's', device: 's', epoch: 'i', sdp: 's', mode: 's:unified?', view: 'View', display: 's?', force: 'b?', auth: 'OfferAuth?' }),
+      offer: msg(B2S, { session: 's', device: 's', epoch: 'i', sdp: 's', mode: 's:unified?', view: 'View?', display: 's?', force: 'b?', auth: 'OfferAuth?' }),
       answer: msg(S2B, { session: 's', epoch: 'i', sdp: 's', auth: 'AnswerAuth' }),
       restart: msg(B2S, { session: 's', epoch: 'i', sdp: 's' }),
       candidate: msg(`${B2S},${S2B}`, { session: 's', candidate: 'IceCandidate' }),

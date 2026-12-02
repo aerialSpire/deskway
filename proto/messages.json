@@ -455,7 +455,7 @@
             "epoch": { "type": "integer", "optional": false, "meaning": "the negotiation's number: 0 for the offer" },
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer" },
             "mode": { "type": "string", "enum": ["unified"], "optional": true, "meaning": "One desktop and workspace connection, covered by the v4 proof." },
-            "view": { "type": "View", "optional": false, "meaning": "the viewer constraints now, so the host starts the picture at that size while the connection is set up (not signed: the view on the control channel confirms it)" },
+            "view": { "type": "View", "optional": true, "meaning": "the viewer constraints now, so the host starts the picture at that size while the connection is set up (not signed: the view on the control channel confirms it); absent: an AI client's offer" },
             "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "id of the display to start on" },
             "force": { "type": "boolean", "optional": true, "meaning": "take over a running session (signed)" },
             "auth": { "type": "OfferAuth", "optional": true, "meaning": "absent when this browser has no key; the host decides" }
