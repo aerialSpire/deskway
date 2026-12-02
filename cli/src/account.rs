@@ -104,7 +104,7 @@ pub fn finish_prepared() -> Result<()> {
 
 /// How `deskway login` ends: signed in, or waiting for the approval of this code.
 pub enum Login {
-    Done(Account),
+    Done,
     Pending { code: String },
 }
 
@@ -118,7 +118,7 @@ pub fn login(server: &str, user: &str, name: &str) -> Result<Login> {
     match sign_in(account, &address, user, name, &key)? {
         (account, None) => {
             account.save()?;
-            Ok(Login::Done(account))
+            Ok(Login::Done)
         }
         (mut account, Some(code)) => {
             account.session.clear();
@@ -129,17 +129,16 @@ pub fn login(server: &str, user: &str, name: &str) -> Result<Login> {
 }
 
 /// Waits for the approval a `login` asked for, at most as long as the request lasts.
-pub fn wait() -> Result<Account> {
+pub fn wait() -> Result<()> {
     let mut a = Account::load().context("no sign-in is waiting: run `deskway login` first")?;
     if a.signed_in() {
-        return Ok(a);
+        return Ok(());
     }
     if a.server.is_empty() || a.browser.is_empty() {
         bail!("no sign-in is waiting: run `deskway login` first");
     }
     approved(&mut a, Duration::from_secs(10 * 60))?;
-    a.save()?;
-    Ok(a)
+    a.save()
 }
 
 /// Asks every two seconds whether the waiting request was approved; the session arrives with

@@ -43,8 +43,8 @@ fn login(args: &[String]) -> Result<()> {
         return account::finish_prepared();
     }
     if args.len() == 2 && args[1] == "--wait" {
-        let a = account::wait()?;
-        eprintln!("Signed in to {} as {}. Allow AI control for each computer it may use, in My devices.", a.server, a.user);
+        account::wait()?;
+        eprintln!("Signed in. Allow AI control for each computer it may use, in My devices.");
         return Ok(());
     }
     let server = flag(args, "--server")
@@ -57,8 +57,8 @@ fn login(args: &[String]) -> Result<()> {
         return Ok(());
     }
     match account::login(&server, &user, &name)? {
-        account::Login::Done(a) => {
-            eprintln!("Signed in to {} as {}. Allow AI control for each computer it may use, in My devices.", a.server, a.user);
+        account::Login::Done => {
+            eprintln!("Signed in to {server} as {user}. Allow AI control for each computer it may use, in My devices.");
         }
         // Printed and ended at once: whoever ran this (often an AI) can pass the code on now.
         account::Login::Pending { code } => {
