@@ -1,5 +1,4 @@
 use super::*;
-use std::fs::OpenOptions;
 use std::sync::mpsc::Receiver;
 use std::sync::Mutex;
 
@@ -18,12 +17,11 @@ impl Host for Fake {
     fn downloads(&mut self) -> Option<PathBuf> {
         Some(self.dir.clone())
     }
-    fn create(&mut self, path: &Path) -> std::io::Result<FsFile> {
-        std::fs::create_dir_all(path.parent().unwrap())?;
-        OpenOptions::new().write(true).create_new(true).open(path)
+    fn make_folder(&mut self, dir: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)
     }
-    fn remove(&mut self, path: &Path) {
-        let _ = std::fs::remove_file(path);
+    fn as_user<T>(&mut self, f: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<T> {
+        f()
     }
 }
 
@@ -140,6 +138,10 @@ fn a_stalled_transfer_ends_and_leaves_nothing() {
     let mut x = Test::new("stall");
     x.t.message(r#"{"t":"put","id":"s1","kind":"files","items":[{"n":"half.bin","s":10}]}"#);
     x.t.data(b"12345");
+    let names: Vec<String> = std::fs::read_dir(x.t.host.dir.join("Deskway")).unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert!(matches!(names.as_slice(), [one] if one.starts_with(".deskway-upload-") && one.ends_with(".partial")),
+        "half a file is only a hidden partial, never under its name: {names:?}");
     x.t.tick();
     assert_eq!(x.last()["t"], "ready", "still moving: nothing happens");
     x.t.put.as_mut().unwrap().last_data = Instant::now() - STALL - Duration::from_secs(1);

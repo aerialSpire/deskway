@@ -21,14 +21,13 @@ use wire::file_manager::{
 use super::archive;
 use super::engine::partial_name;
 use super::engine::{encode, new_name};
-use super::engine::io_error;
+use super::engine::{io_error, MAX_DEPTH};
 use super::manager::{check, BoundDir, Manager, Search};
 use super::transfer::Staged;
 use crate::platform::file_metadata as native;
 use crate::workspace::Upload;
 
 pub(super) const MAX_ITEMS: usize = 20_000;
-pub(super) const MAX_DEPTH: usize = 64;
 const MAX_SELECTION: usize = 128;
 const STEP_BYTES: usize = 1024 * 1024;
 

@@ -5,7 +5,9 @@
 //!
 //! `put` (names and sizes) → `ready` → the bytes, in order → `done`. Files are written as the
 //! signed-in user into the Deskway folder in Downloads and put on the clipboard; an image goes
-//! on the clipboard only. Nothing is ever run.
+//! on the clipboard only. Nothing is ever run. Each file is written to a hidden partial file in
+//! that folder and takes its name only once all of it is in and saved, so a file under a real
+//! name is always whole.
 //!
 //! The clipboard uses the same transfers for data too large for a control message, under its
 //! request id and generation: a `put` with `gen` answers a paste waiting on this computer, and
@@ -13,13 +15,14 @@
 //! binary chunks and `fin`.
 
 use std::fs::File as FsFile;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::clipboard::{Data, Native};
+use crate::platform::file_metadata as native;
 use crate::platform::{Bytes, PlatformEvent};
 pub use crate::platform::TransferNote as Note;
 use wire::file::File;
@@ -36,9 +39,63 @@ pub trait Host {
     /// The lock screen or a secure prompt is up: nothing moves.
     fn locked(&mut self) -> bool;
     fn downloads(&mut self) -> Option<PathBuf>;
-    /// Creates a new file (never replaces one), making its folder if needed.
-    fn create(&mut self, path: &Path) -> std::io::Result<FsFile>;
-    fn remove(&mut self, path: &Path);
+    /// Makes the folder files arrive in, if it is not there yet.
+    fn make_folder(&mut self, dir: &Path) -> io::Result<()>;
+    /// Runs file work as the signed-in user.
+    fn as_user<T>(&mut self, f: impl FnOnce() -> io::Result<T>) -> io::Result<T>;
+}
+
+/// A file still arriving: a partial file in the destination folder, named as the Files
+/// uploads name theirs. It is created as the signed-in user with the folder's permissions,
+/// as the received file will have them.
+struct Incoming {
+    file: FsFile,
+    path: PathBuf,
+}
+
+impl Incoming {
+    fn start<H: Host>(host: &mut H, dir: &Path) -> io::Result<Self> {
+        host.make_folder(dir)?;
+        let path = dir.join(crate::workspace::new_partial_name());
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let file = host.as_user(|| options.open(&path))?;
+        Ok(Incoming { file, path })
+    }
+
+    /// Saves it and gives it `name`, or `name (2)`, `name (3)` … whichever is free; never
+    /// replaces a file.
+    fn publish<H: Host>(self, host: &mut H, dir: &Path, name: &str) -> io::Result<PathBuf> {
+        let Incoming { file, path } = self;
+        let saved = file.sync_all();
+        drop(file);
+        let result = saved.and_then(|()| {
+            let name = safe_name(name);
+            let p = Path::new(&name);
+            let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| name.clone());
+            let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+            for n in 1..1000 {
+                let candidate = dir.join(if n == 1 { name.clone() } else { format!("{stem} ({n}){ext}") });
+                match host.as_user(|| native::rename_new(&path, &candidate)) {
+                    Ok(()) => return Ok(candidate),
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => return Err(e),
+                }
+            }
+            Err(io::Error::other("no free name"))
+        });
+        if result.is_err() {
+            let _ = host.as_user(|| std::fs::remove_file(&path));
+        }
+        result
+    }
+
+    fn discard<H: Host>(self, host: &mut H) {
+        drop(self.file);
+        let _ = host.as_user(|| std::fs::remove_file(&self.path));
+    }
 }
 
 struct Put {
@@ -52,7 +109,8 @@ struct Put {
     got_item: u64,
     total: u64,
     got: u64,
-    file: Option<FsFile>,
+    incoming: Option<Incoming>,
+    /// The files received in full, under their names.
     paths: Vec<PathBuf>,
     dir: PathBuf,
     buf: Vec<u8>,
@@ -63,18 +121,28 @@ struct Put {
 }
 
 impl Put {
-    /// Opens the file for the current item, and finishes empty ones on the way.
-    fn open_items<H: Host>(&mut self, host: &mut H) -> std::io::Result<()> {
-        while self.idx < self.items.len() && self.file.is_none() {
-            let (path, file) = create_unique(host, &self.dir, &self.items[self.idx].n)?;
-            self.paths.push(path);
+    /// Starts the file for the current item, and finishes empty ones on the way.
+    fn open_items<H: Host>(&mut self, host: &mut H) -> io::Result<()> {
+        while self.idx < self.items.len() && self.incoming.is_none() {
+            let incoming = Incoming::start(host, &self.dir)?;
             if self.items[self.idx].s == 0 {
+                self.paths.push(incoming.publish(host, &self.dir, &self.items[self.idx].n)?);
                 self.idx += 1;
             } else {
-                self.file = Some(file);
+                self.incoming = Some(incoming);
             }
         }
         Ok(())
+    }
+
+    /// Removes what this transfer wrote: the file still arriving and the ones received.
+    fn remove<H: Host>(self, host: &mut H) {
+        if let Some(incoming) = self.incoming {
+            incoming.discard(host);
+        }
+        for path in &self.paths {
+            let _ = host.as_user(|| std::fs::remove_file(path));
+        }
     }
 
     /// Takes the next bytes: into memory for a picture or clipboard data, else into the files
@@ -92,13 +160,14 @@ impl Put {
         while !data.is_empty() {
             let size = self.items[self.idx].s;
             let n = ((size - self.got_item) as usize).min(data.len());
-            if !self.file.as_mut().is_some_and(|f| f.write_all(&data[..n]).is_ok()) {
+            if !self.incoming.as_mut().is_some_and(|f| f.file.write_all(&data[..n]).is_ok()) {
                 return Err(TransferError::Io);
             }
             self.got_item += n as u64;
             data = &data[n..];
             if self.got_item == size {
-                self.file = None;
+                let incoming = self.incoming.take().ok_or(TransferError::Io)?;
+                self.paths.push(incoming.publish(host, &self.dir, &self.items[self.idx].n).map_err(|_| TransferError::Io)?);
                 self.idx += 1;
                 self.got_item = 0;
                 self.open_items(host).map_err(|_| TransferError::Io)?;
@@ -285,7 +354,7 @@ impl<H: Host> Transfers<H> {
                 None => return self.refuse(id, TransferError::Io),
             }
         };
-        let mut put = Put { id: id.clone(), image, clip, items, idx: 0, got_item: 0, total, got: 0, file: None, paths: Vec::new(), dir, buf: Vec::new(), last_check: 0, last_note: Instant::now(), last_data: Instant::now() };
+        let mut put = Put { id: id.clone(), image, clip, items, idx: 0, got_item: 0, total, got: 0, incoming: None, paths: Vec::new(), dir, buf: Vec::new(), last_check: 0, last_note: Instant::now(), last_data: Instant::now() };
         self.note_until = None;
         let opened = if image { Ok(()) } else { put.open_items(&mut self.host) };
         self.put = Some(put);
@@ -322,10 +391,9 @@ impl<H: Host> Transfers<H> {
     fn finish(&mut self) {
         let Some(p) = self.put.take() else { return };
         if self.host.locked() {
-            for path in &p.paths {
-                self.host.remove(path);
-            }
-            return self.refuse(p.id, TransferError::Locked);
+            let id = p.id.clone();
+            p.remove(&mut self.host);
+            return self.refuse(id, TransferError::Locked);
         }
         if let Some((gen, kind)) = p.clip {
             // The paste was waiting: no note, pasting it was the person's own doing.
@@ -344,7 +412,6 @@ impl<H: Host> Transfers<H> {
             }
             self.note(Some(Note { text: crate::i18n::t("note.image"), folder: None }));
         } else {
-            drop(p.file);
             self.clipboard.put_files(&p.paths);
             let text = crate::i18n::tn("note.received", p.paths.len(), &[]);
             self.note(Some(Note { text, folder: Some(p.dir.to_string_lossy().into_owned()) }));
@@ -366,10 +433,7 @@ impl<H: Host> Transfers<H> {
             if let Some((gen, _)) = p.clip {
                 self.clipboard.provide(gen, None);
             }
-            drop(p.file);
-            for path in &p.paths {
-                self.host.remove(path);
-            }
+            p.remove(&mut self.host);
         }
     }
 }
@@ -393,23 +457,6 @@ pub fn safe_name(name: &str) -> String {
         s = s.chars().take(keep).collect::<String>() + &ext;
     }
     s
-}
-
-/// `name`, or `name (2)`, `name (3)` … whichever does not exist yet. Taken by creating it.
-fn create_unique<H: Host>(host: &mut H, dir: &Path, name: &str) -> std::io::Result<(PathBuf, FsFile)> {
-    let name = safe_name(name);
-    let p = Path::new(&name);
-    let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| name.clone());
-    let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-    for n in 1..1000 {
-        let candidate = if n == 1 { dir.join(&name) } else { dir.join(format!("{stem} ({n}){ext}")) };
-        match host.create(&candidate) {
-            Ok(f) => return Ok((candidate, f)),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e),
-        }
-    }
-    Err(std::io::Error::other("no free name"))
 }
 
 #[cfg(test)]

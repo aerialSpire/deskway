@@ -221,7 +221,7 @@ impl InProcess {
                 }
                 let cfg = Config::settle_in(&dir, cfg)?;
                 if let Some(previous) = old {
-                    let _ = crate::withdraw(&previous);
+                    crate::leave_previous_account(&previous);
                 }
                 Ok(cfg)
             })().map_err(|e| format!("{e:#}"));

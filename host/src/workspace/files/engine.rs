@@ -13,6 +13,8 @@ use wire::file_manager::{Error, FileEntry, FileKind};
 pub(super) const PREFIX: &str = ".deskway-upload-";
 pub(super) const SUFFIX: &str = ".partial";
 pub(super) const MAX_AGE: Duration = Duration::from_secs(3600);
+/// The deepest folder path the browser's file manager opens or walks.
+pub(super) const MAX_DEPTH: usize = 64;
 
 pub(super) fn entry_kind(meta: &Metadata) -> FileKind {
     if native::is_link(meta) {
@@ -118,6 +120,11 @@ pub(super) fn lock_partial(path: &Path) -> Result<Option<fs::File>, Error> {
         }
     })?;
     Ok(Some(file))
+}
+
+/// A fresh name for a file being written: hidden, and left out of every listing.
+pub(crate) fn new_partial_name() -> OsString {
+    OsString::from(format!("{PREFIX}{}{SUFFIX}", wire::crypto::hex(&wire::crypto::random::<16>())))
 }
 
 pub(super) fn partial_name(name: &OsStr) -> bool {

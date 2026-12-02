@@ -21,15 +21,10 @@ impl crate::transfer::Host for Files {
     fn downloads(&mut self) -> Option<PathBuf> {
         user::downloads()
     }
-    fn create(&mut self, path: &Path) -> std::io::Result<std::fs::File> {
-        user::as_user(|| {
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir)?;
-            }
-            std::fs::OpenOptions::new().write(true).create_new(true).open(path)
-        })
+    fn make_folder(&mut self, dir: &Path) -> std::io::Result<()> {
+        user::as_user(|| std::fs::create_dir_all(dir))
     }
-    fn remove(&mut self, path: &Path) {
-        let _ = user::as_user(|| std::fs::remove_file(path));
+    fn as_user<T>(&mut self, f: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<T> {
+        user::as_user(f)
     }
 }

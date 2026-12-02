@@ -23,6 +23,8 @@ pub mod remote;
 
 pub use local::Local;
 #[cfg(desktop_host)]
+pub(crate) use files::new_partial_name;
+#[cfg(desktop_host)]
 pub use desktop::{DesktopOp, UiAction, WindowAction};
 
 /// How long `run` waits by default.

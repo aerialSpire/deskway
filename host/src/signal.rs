@@ -25,7 +25,6 @@ use tungstenite::{Message as WsMessage, WebSocket};
 use crate::audit::Audit;
 use crate::auth::{ClientIdentity, TransportKey};
 use crate::auth::enrollment::{AiAccess, Enrollment, LiveAuthority, Snapshot, Status as KeyStatus};
-use wire::host_key::OfferContext;
 use crate::config::Config;
 use crate::discovery::{Browse, Change};
 use crate::display::DisplayInfo;
@@ -37,7 +36,7 @@ use wire::types::{self as types, Reason};
 use peer::state::End;
 use crate::session::{self, SessionEvent, SessionUpdate};
 use crate::session::terminal::registry::{Registry as Terminals, Release as TerminalRelease};
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(desktop_host)]
 use crate::session::terminal::local::LocalSlot;
 use crate::settings::{PanelRequest, Settings};
 use crate::vitals::{self, Sample};
@@ -52,12 +51,7 @@ use registry::{Admit, Entry, Nonces};
 use seats::{Seat, Seats};
 
 pub(crate) fn latency_bars(ms: u64) -> u8 {
-    match ms {
-        0..=29 => 4,
-        30..=79 => 3,
-        80..=149 => 2,
-        _ => 1,
-    }
+    4 - wire::LATENCY_BARS_MS.iter().filter(|&&bound| ms >= bound).count() as u8
 }
 
 /// What the panel shows, wherever the host runs.
@@ -103,7 +97,7 @@ pub struct Status {
 }
 
 impl Status {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(desktop_host)]
     pub fn project_terminals(&mut self, workspace: Option<(crate::session::terminal::registry::LocalTerminals, u64)>) {
         let terminals = workspace.map(|(local, user)| local.status(user));
         self.terminal_locked = matches!(terminals, Some(Err(Reason::Locked)));
@@ -274,7 +268,7 @@ pub struct Params {
     pub desktop: Option<DesktopParams>,
     pub browser: Option<crate::workspace::Browser>,
     pub notify: Notifier,
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(desktop_host)]
     pub local_terminals: LocalSlot,
     /// Where the controlling browser's clipboard switch is saved.
     pub settings: Arc<Settings>,
@@ -762,70 +756,18 @@ impl Host {
         }
         let features = self.features();
         let workspace_access = self.workspace_access();
-        let mut answer_mac: Option<Box<dyn Fn(&str, &str) -> types::AnswerAuth + Send>> = None;
-        let Some(enrollment) = self.cfg.enrollment.clone() else { return self.bye(&session, Reason::Auth) };
-        let verified = {
-            if !nonce_ok || user != enrollment.account {
-                return self.bye(&session, Reason::Auth);
-            }
-            let login = login.clone();
-            let page = auth.page.clone().unwrap_or_default();
-            let mode = if unified { "unified" } else if data_only { "data" } else { "desktop" };
-            let epoch = auth.key_epoch;
-            let auth_session = session.clone();
-            let (account, host) = (enrollment.account.clone(), enrollment.host.clone());
-            let ai = auth.ai_id.as_deref().unwrap_or_default();
-            let grant = auth.grant.as_deref().unwrap_or_default();
-            let context = OfferContext {
-                account: &account, host: &host, epoch, login: &login, session: &auth_session,
-                nonce: &nonce, takeover: force, page: &page, mode, ai, grant,
-            };
-            let now = Instant::now();
-            match auth.k {
-                types::AuthKind::HostMac => {
-                    let (continued, id) = page.split_at_checked(1).unwrap_or_default();
-                    if !matches!(continued, "+" | "=") || wire::host_key::decode::<16>(id).is_none()
-                        || !self.authority.logins.contains(&login)
-                        || !enrollment.controller_offer(&context, &sdp, auth.mac.as_deref().unwrap_or_default()) {
-                        return self.bye(&session, Reason::Auth);
-                    }
-                    let page_key = (login.clone(), id.to_string());
-                    self.pages.retain(|_, until| *until > now);
-                    if continued == "=" && !self.pages.contains_key(&page_key) {
-                        return self.bye(&session, Reason::Ended);
-                    }
-                    let nonce = nonce.clone();
-                    let (answer_login, answer_page) = (login.clone(), page.clone());
-                    answer_mac = Some(Box::new(move |offer, answer| {
-                        let context = OfferContext {
-                            account: &account, host: &host, epoch, login: &answer_login, session: &auth_session,
-                            nonce: &nonce, takeover: force, page: &answer_page, mode, ai: "", grant: "",
-                        };
-                        types::AnswerAuth {
-                            sig: enrollment.controller_answer(&context, offer, answer).unwrap_or_default(),
-                            hk: String::new(),
-                        }
-                    }));
-                    crate::auth::offers::Verified {
-                        controller: login, name: from.as_deref().unwrap_or("Browser").into(),
-                        role: types::Role::Browser, since: now, page: id.to_string(),
-                    }
-                }
-                types::AuthKind::AiV3 => {
-                    if !matches!(enrollment.ai_access(), AiAccess::On { .. }) {
-                        return self.bye(&session, Reason::AiOff);
-                    }
-                    let Some(key) = enrollment.grant(ai, grant) else { return self.bye(&session, Reason::Auth) };
-                    if !self.authority.grants.contains(grant) || epoch != enrollment.epoch ||
-                        !crate::auth::verify_ai_signature(&key.key, &context.offer(&sdp), auth.sig.as_deref().unwrap_or_default()) {
-                        return self.bye(&session, Reason::Auth);
-                    }
-                    crate::auth::offers::Verified {
-                        controller: grant.into(), name: from.as_deref().unwrap_or("AI").into(),
-                        role: types::Role::Ai, since: now, page: String::new(),
-                    }
-                }
-            }
+        let Some(enrollment) = self.cfg.enrollment.as_ref() else { return self.bye(&session, Reason::Auth) };
+        if !nonce_ok {
+            return self.bye(&session, Reason::Auth);
+        }
+        let offer = crate::auth::offers::Offer {
+            enrollment, authority: &self.authority, auth: &auth, user: &user, login: &login, session: &session,
+            from: from.as_deref(), sdp: &sdp, mode: if unified { "unified" } else if data_only { "data" } else { "desktop" },
+            takeover: force,
+        };
+        let (verified, answer_mac) = match crate::auth::offers::verify(&offer, &mut self.pages, Instant::now()) {
+            Ok(checked) => checked,
+            Err(reason) => return self.bye(&session, reason),
         };
         let seat = Seat::of(verified.role);
         if unified && (seat != Seat::Desk || !features.unified() || !session::data::unified_offer(&sdp)) {
@@ -912,8 +854,8 @@ impl Host {
         } else {
             return self.bye(&session, Reason::Auth);
         };
-        let ice = serde_json::to_value(ice).expect("ICE servers serialize");
-        let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(&ice), turn: peer::turn::servers(&ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
+        let ice = ice.as_deref().unwrap_or_default();
+        let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(ice), turn: peer::turn::servers(ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
         let workspace = data_user.map(|(user, browser)| {
             let lease = self.terminal.as_ref().expect("a workspace was admitted")
                 .admit_user(session.clone(), name.clone(), verified.controller.clone(), verified.page.clone(), user);
@@ -1028,7 +970,6 @@ impl Host {
                     return false;
                 }
                 if let Some((_, cur)) = self.sessions.find(&session) {
-                    let ice = ice.map(|ice| serde_json::to_value(ice).expect("ICE servers serialize"));
                     let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice });
                 }
             }
@@ -1655,7 +1596,7 @@ impl Host {
     /// folder (None refuses every offer).
     fn new(p: Params, transport: Option<TransportKey>, controls: Controls) -> (Host, Queues) {
         let Params { cfg, view_only, desktop, browser, notify, settings, workspace, admin,
-            #[cfg(any(windows, target_os = "macos"))]
+            #[cfg(desktop_host)]
             local_terminals,
         } = p;
         let Controls { rx: control, wake, .. } = controls;
@@ -1676,7 +1617,7 @@ impl Host {
                 (browser.open)(rows, cols)
             }), b.state.clone(), workspace_state, view_only, updates_tx.clone())
         });
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(desktop_host)]
         local_terminals.publish(terminal.as_ref().map(Terminals::local_handle));
         let host = Host {
             view_only,
@@ -1856,6 +1797,7 @@ fn clear_workspaces(workspaces: [Option<Arc<dyn crate::workspace::Workspace>>; 2
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wire::host_key::OfferContext;
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::sync::mpsc::channel;
@@ -2073,7 +2015,7 @@ mod tests {
                     _lease: None,
                 })),
             }), notify: Box::new(move |s| to.lock().unwrap().push(s)),
-                #[cfg(any(windows, target_os = "macos"))]
+                #[cfg(desktop_host)]
                 local_terminals: LocalSlot::default(),
                 settings: Arc::new(settings), workspace, admin: None };
             let (mut host, q) = Host::new(p, transport, control_rx);
@@ -2281,6 +2223,8 @@ mod tests {
             }
             server.send(WsMessage::text(request.to_string())).unwrap();
             if want {
+                // A real sample of the system: under a full test run it can take a while.
+                server.get_mut().set_read_timeout(Some(SAMPLE_WAIT)).unwrap();
                 let report = read_signal(&mut server);
                 assert_eq!(report["type"], "vitals");
                 assert!(report["cpu"].is_number() && report["memory"].is_object() && report["disks"].is_array());
@@ -2308,10 +2252,20 @@ mod tests {
             if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)));
 
         finish_old_sample.send(None).unwrap();
-        server.get_mut().set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        server.get_mut().set_read_timeout(Some(SAMPLE_WAIT)).unwrap();
         assert_eq!(read_signal(&mut server)["type"], "vitals");
         control.send(Control::Quit).unwrap();
         done.recv_timeout(Duration::from_secs(2)).unwrap().unwrap();
+    }
+
+    /// How long a test waits for the host's real CPU, memory and disk sample.
+    const SAMPLE_WAIT: Duration = Duration::from_secs(15);
+
+    #[test]
+    fn latency_bars_follow_the_shared_bounds() {
+        for (ms, bars) in [(0, 4), (29, 4), (30, 3), (79, 3), (80, 2), (149, 2), (150, 1), (5000, 1)] {
+            assert_eq!(latency_bars(ms), bars, "{ms} ms");
+        }
     }
 
     fn read_signal(server: &mut WebSocket<TcpStream>) -> Value {

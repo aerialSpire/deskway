@@ -358,7 +358,7 @@ impl WorkerSlot {
     }
 
     fn take(workers: &'static AtomicUsize) -> Option<Self> {
-        workers.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+        workers.try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
             (count < MAX_FILE_WORKERS).then_some(count + 1)
         }).ok().map(|_| Self(workers))
     }

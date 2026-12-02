@@ -24,7 +24,7 @@ pub use sync::{Act, Out, Sync};
 
 /// Text and HTML up to this size travel inline in control messages; larger data goes on the
 /// file channel. Well under the 256 KB SCTP message size every browser accepts.
-pub const INLINE_MAX: usize = 48 * 1024;
+pub const INLINE_MAX: usize = wire::CLIPBOARD_INLINE;
 
 /// How long a paste on this computer waits for the browser's data. Long enough for a
 /// permission prompt in the browser and a 20 MB picture on a slow link; a paste that waits

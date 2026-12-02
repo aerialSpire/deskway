@@ -15,7 +15,7 @@ use registry::{AttachmentId, Closed, Lease, Release, Selection, Shell};
 use replay::History;
 
 pub mod registry;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(desktop_host)]
 pub(crate) mod local;
 mod replay;
 use super::credit::Credit;
@@ -246,12 +246,12 @@ impl Terminal {
     }
 
     fn open(&mut self, rows: u16, cols: u16, target: Selection) {
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(desktop_host)]
         let (automatic, pane_take) = match target {
             Selection::Pane { revision, .. } => (revision.is_none(), revision.is_some()),
             _ => (false, false),
         };
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(not(desktop_host))]
         let (automatic, pane_take) = (false, false);
         let result = self.lease.attach(target, rows, cols, self.notify.clone());
         match result {
@@ -382,7 +382,7 @@ impl Terminal {
         self.finish(Some(Msg::Error { why: TerminalError::Io }));
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(desktop_host)]
     fn finished(&self) -> bool {
         self.done && self.reply.is_none()
     }

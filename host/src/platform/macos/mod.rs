@@ -112,11 +112,6 @@ pub fn system_language() -> Option<String> {
     ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|v| std::env::var(v).ok()).find(|v| !v.is_empty() && v != "C" && v != "POSIX")
 }
 
-/// Commands on macOS run in a terminal: the message goes there.
-pub fn message(title: &str, text: &str) {
-    println!("{title}: {text}");
-}
-
 pub fn attach_console() {}
 pub fn platform_init() {}
 

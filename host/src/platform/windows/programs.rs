@@ -296,6 +296,7 @@ pub fn kill_tree(pid: u32) -> io::Result<()> {
 
 struct Job(HANDLE);
 
+// A kernel handle this process owns, closed once on drop: any thread may use it.
 unsafe impl Send for Job {}
 // Windows permits concurrent operations on this job; the handle stays open while shared.
 unsafe impl Sync for Job {}

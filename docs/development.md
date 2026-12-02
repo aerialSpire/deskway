@@ -44,7 +44,7 @@ cargo test --workspace --locked
 node --test tests/unit/*.test.mjs tests/contract/*.test.mjs
 ```
 
-The [Tests workflow](../.github/workflows/test.yml) runs on every pull request. It runs the Go and browser tests on Linux, checks Go formatting and known vulnerabilities (govulncheck), runs Rust tests on Windows, macOS and Linux, and checks the Intel macOS Host and CLI builds.
+The [Tests workflow](../.github/workflows/test.yml) runs on every pull request. It runs the Go and browser tests on Linux, checks Go formatting and known vulnerabilities (govulncheck), runs Rust tests on Windows, macOS and Linux with compiler warnings as errors, and checks the Intel macOS Host and CLI builds.
 
 Go code is formatted with gofmt. Rust code is not run through rustfmt: the code keeps its own
 dense style, and a whole-tree reformat would bury the history of every line. Match the style of

@@ -28,7 +28,8 @@ use base64::Engine;
 use serde_json::{json, Value};
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
-use wire::types::Reason;
+use wire::client::Client;
+use wire::types::{IceServer, Reason};
 
 use crate::keys::DeviceKey;
 use crate::link::{self, LinkEvent};
@@ -128,19 +129,25 @@ fn connect(a: &Account) -> Result<WebSocket<MaybeTlsStream<TcpStream>>> {
         MaybeTlsStream::NativeTls(s) => s.get_ref().set_read_timeout(timeout)?,
         _ => {}
     }
-    ws.send(Message::text(json!({ "type": "hello", "version": wire::PROTOCOL_VERSION, "caps": [] }).to_string()))?;
+    ws.send(Message::text(text(&Client::Hello { version: wire::PROTOCOL_VERSION, caps: Vec::new(), build: None })))?;
     // Where this AI client runs, so the computer that is this machine says so (peer::here).
     if let Some(me) = peer::here::machine() {
-        ws.send(Message::text(json!({ "type": "locate", "where": [me] }).to_string()))?;
+        ws.send(Message::text(text(&Client::Locate { place: vec![me] })))?;
     }
     Ok(ws)
+}
+
+/// A signaling message as the socket carries it.
+pub(crate) fn text(m: &Client) -> String {
+    serde_json::to_string(m).expect("signaling messages serialize")
 }
 
 struct Hub {
     account: Account,
     key: Arc<DeviceKey>,
     list: Value,
-    ice: Value,
+    /// The STUN and TURN servers, once the server sent them.
+    ice: Option<Vec<IceServer>>,
     /// Computer id -> its link's session and handle.
     links: HashMap<String, (String, Sender<LinkEvent>)>,
     out_tx: Sender<String>,
@@ -150,13 +157,14 @@ struct Hub {
 
 impl Hub {
     fn on_server(&mut self, text: &str) {
-        let Ok(m) = serde_json::from_str::<Value>(text) else { return };
-        match m["type"].as_str().unwrap_or_default() {
-            "devices" => self.list = m.get("devices").cloned().unwrap_or_else(|| json!([])),
+        // A message this client does not know (a newer server's) is not for it.
+        let Ok(m) = serde_json::from_str::<Client>(text) else { return };
+        match m {
+            Client::Devices { devices } => self.list = Value::Array(devices),
             // No relays configured: the list is left out, which is an empty one.
-            "ice" if m["session"].is_null() => self.ice = m.get("ice").cloned().unwrap_or_else(|| json!([])),
-            _ => {
-                let session = m["session"].as_str().unwrap_or_default();
+            Client::Ice { ice, session: None, .. } => self.ice = Some(ice.unwrap_or_default()),
+            m => {
+                let Some(session) = m.session() else { return };
                 if let Some((_, tx)) = self.links.values().find(|(s, _)| s == session) {
                     let _ = tx.send(LinkEvent::Signal(m));
                 }
@@ -223,7 +231,7 @@ impl Hub {
     fn open(&mut self, id: &str, name: &str) {
         let session = URL_SAFE_NO_PAD.encode(wire::crypto::random::<16>());
         let (tx, rx) = channel();
-        let p = link::Params { computer: id.to_string(), name: name.to_string(), session: session.clone(), ice: self.ice.clone(), out: self.out_tx.clone(), key: self.key.clone(), ended: self.ended_tx.clone() };
+        let p = link::Params { computer: id.to_string(), name: name.to_string(), session: session.clone(), ice: self.ice.clone().unwrap_or_default(), out: self.out_tx.clone(), key: self.key.clone(), ended: self.ended_tx.clone() };
         let own = tx.clone();
         let started = std::thread::Builder::new().name(format!("link-{id}")).spawn(move || link::run(p, rx, own));
         if started.is_ok() {
@@ -233,7 +241,7 @@ impl Hub {
 
     fn attach_all(&self) {
         for (id, (session, _)) in &self.links {
-            let _ = self.out_tx.send(json!({ "type": "attach", "session": session, "device": id }).to_string());
+            let _ = self.out_tx.send(text(&Client::Attach { session: session.clone(), device: id.clone() }));
         }
     }
 
@@ -373,7 +381,7 @@ impl Owned {
 fn run_profile(account: Account, key: Arc<DeviceKey>, req_rx: Receiver<PendingRequest>, clients: &AtomicUsize) -> Result<()> {
     let (out_tx, out_rx) = channel::<String>();
     let (ended_tx, ended_rx) = channel();
-    let mut hub = Hub { account, key, list: Value::Null, ice: Value::Null, links: HashMap::new(), out_tx, ended_tx, last_call: Instant::now() };
+    let mut hub = Hub { account, key, list: Value::Null, ice: None, links: HashMap::new(), out_tx, ended_tx, last_call: Instant::now() };
     let mut delay = Duration::from_secs(1);
     let mut incompatible = false;
     loop {
@@ -463,7 +471,7 @@ fn serve(ws: &mut WebSocket<MaybeTlsStream<TcpStream>>, hub: &mut Hub, requests:
         }
         // A call waits for the device list and the STUN and TURN servers, which come right
         // after connecting.
-        if !hub.list.is_null() && !hub.ice.is_null() {
+        if !hub.list.is_null() && hub.ice.is_some() {
             while let Some((r, deadline)) = next_request(requests) {
                 if let Request::Quit(reply) = r {
                     hub.release_all();
@@ -547,6 +555,31 @@ mod tests {
         }
         assert!(next_request(&rx).is_none());
         assert_eq!(expired.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+    }
+
+    #[test]
+    fn server_messages_fill_the_hub_or_reach_their_session_s_link() {
+        let (out_tx, _) = channel();
+        let (ended_tx, _) = channel();
+        let (link, heard) = channel();
+        let mut hub = Hub {
+            account: Account::default(), key: Arc::new(DeviceKey::generate().unwrap()), list: Value::Null, ice: None,
+            links: HashMap::from([("H1".to_string(), ("s1".to_string(), link))]), out_tx, ended_tx, last_call: Instant::now(),
+        };
+        hub.on_server(r#"{"type":"devices","devices":[{"id":"H1"}]}"#);
+        assert_eq!(hub.list, json!([{ "id": "H1" }]));
+        hub.on_server(r#"{"type":"ice"}"#);
+        assert_eq!(hub.ice.as_deref(), Some(&[][..]), "no relays: an empty list, and calls may go");
+        for (text, delivered) in [
+            (r#"{"type":"bye","session":"s1","reason":"ai_off"}"#, true),
+            (r#"{"type":"ice","session":"s1","epoch":2,"ice":[{"urls":["stun:192.0.2.1"]}]}"#, true),
+            (r#"{"type":"bye","session":"s2","reason":"ai_off"}"#, false),
+            (r#"{"type":"something-newer","session":"s1"}"#, false),
+            ("not json", false),
+        ] {
+            hub.on_server(text);
+            assert_eq!(heard.try_recv().is_ok(), delivered, "{text}");
+        }
     }
 
     #[test]

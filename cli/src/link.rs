@@ -30,7 +30,8 @@ use str0m::channel::{ChannelConfig, ChannelId};
 use str0m::{Candidate, Event, Input, Output, Rtc};
 use wire::control::Control;
 use wire::mcp::{frames, Joiner};
-use wire::types::Reason;
+use wire::client::Client;
+use wire::types::{AuthKind, IceCandidate, IceServer, OfferAuth, Reason};
 
 use crate::keys::DeviceKey;
 
@@ -38,7 +39,7 @@ use crate::keys::DeviceKey;
 pub enum LinkEvent {
     Net(NetEvent),
     /// A signaling message for this session, from the server.
-    Signal(Value),
+    Signal(Client),
     /// An MCP request (JSON-RPC text without its id) and where its answer goes.
     Call { request: Value, reply: Sender<Value>, deadline: Option<Instant> },
     /// Give the computer up (release, or the proxy quitting).
@@ -71,7 +72,7 @@ pub struct Params {
     /// Its name, which messages say.
     pub name: String,
     pub session: String,
-    pub ice: Value,
+    pub ice: Vec<IceServer>,
     /// Signaling messages to send.
     pub out: Sender<String>,
     pub key: Arc<DeviceKey>,
@@ -79,8 +80,8 @@ pub struct Params {
     pub ended: Sender<(String, Option<Reason>)>,
 }
 
-fn send(out: &Sender<String>, m: Value) {
-    let _ = out.send(m.to_string());
+fn send(out: &Sender<String>, m: Client) {
+    let _ = out.send(crate::proxy::text(&m));
 }
 
 /// Why calls on a link that ended get no answer, in words for the AI client.
@@ -178,7 +179,7 @@ impl Link {
                         let _ = ch.write(false, &text);
                     }
                 }
-                Action::SendBye(End { reason, .. }) => send(&self.p.out, json!({ "type": "bye", "session": self.p.session, "reason": reason })),
+                Action::SendBye(End { reason, .. }) => send(&self.p.out, Client::bye(self.p.session.clone(), reason)),
                 Action::ReleaseInput | Action::Close => {}
             }
         }
@@ -286,13 +287,14 @@ impl Link {
             return false;
         };
         let sdp = c.to_sdp_string();
-        send(&self.p.out, json!({ "type": "candidate", "session": self.p.session, "candidate": { "candidate": sdp, "sdpMLineIndex": 0 } }));
+        let candidate = IceCandidate { candidate: sdp, sdp_mid: None, sdp_m_line_index: Some(0), username_fragment: None };
+        send(&self.p.out, Client::Candidate { session: self.p.session.clone(), candidate });
         true
     }
 
     /// The path is lost: a new negotiation on the same connection, after finding this machine's
     /// addresses again.
-    fn restart(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, ice: Option<&Value>) -> Result<()> {
+    fn restart(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, ice: Option<&[IceServer]>) -> Result<()> {
         if !matches!(self.refresh, Refresh::Disabled) {
             self.refresh = Refresh::Idle;
             self.restarted = Some(Instant::now());
@@ -309,7 +311,7 @@ impl Link {
         self.pending = Some((pending, sdp.clone()));
         self.restarted = Some(Instant::now());
         self.log(format_args!("ICE restart {}", self.epoch));
-        send(&self.p.out, json!({ "type": "restart", "session": self.p.session, "epoch": self.epoch, "sdp": sdp }));
+        send(&self.p.out, Client::Restart { session: self.p.session.clone(), epoch: self.epoch, sdp });
         Ok(())
     }
 
@@ -329,7 +331,7 @@ impl Link {
                 let epoch = self.epoch + 1;
                 let until = now + ICE_REFRESH;
                 self.refresh = Refresh::Waiting { epoch, until };
-                send(&self.p.out, json!({ "type": "ice", "session": self.p.session, "epoch": epoch }));
+                send(&self.p.out, Client::Ice { ice: None, session: Some(self.p.session.clone()), epoch: Some(epoch) });
                 return Ok(Some(until));
             }
             Refresh::Disabled => self.restart(rtc, net, None)?,
@@ -338,18 +340,17 @@ impl Link {
     }
 
     /// A signaling message for this session. True once over.
-    fn on_signal(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, m: Value) -> Result<bool> {
-        match m["type"].as_str().unwrap_or_default() {
-            "ice" => {
-                let matching = matches!(self.refresh, Refresh::Waiting { epoch, until }
-                    if Instant::now() < until && m["epoch"].as_u64() == Some(u64::from(epoch)));
-                if matching && m["ice"].is_array() {
-                    self.restart(rtc, net, Some(&m["ice"]))?;
+    fn on_signal(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, m: Client) -> Result<bool> {
+        match m {
+            Client::Ice { ice: Some(ice), epoch: Some(got), .. } => {
+                let matching = matches!(self.refresh, Refresh::Waiting { epoch, until } if Instant::now() < until && got == epoch);
+                if matching {
+                    self.restart(rtc, net, Some(&ice))?;
                 }
             }
-            "answer" if m["epoch"].as_u64() == Some(self.epoch as u64) => {
+            Client::Answer { epoch, sdp, auth, .. } if epoch == self.epoch => {
                 let Some((pending, offer)) = self.pending.take() else { return Ok(false) };
-                let (sdp, hk, sig) = (m["sdp"].as_str().unwrap_or_default(), m["auth"]["hk"].as_str().unwrap_or_default(), m["auth"]["sig"].as_str().unwrap_or_default());
+                let (sdp, hk, sig) = (sdp.as_str(), auth.hk.as_str(), auth.sig.as_str());
                 let pinned = crate::store::host_key(&self.p.computer)?;
                 if pinned.as_deref().is_some_and(|k| k != hk) || !answer_signed(&self.p.computer, &self.p.session, &offer, sdp, hk, sig) {
                     // The computer's identity is not confirmed: someone may be posing as it.
@@ -362,13 +363,12 @@ impl Link {
                 }
                 rtc.sdp_api().accept_answer(pending, SdpAnswer::from_sdp_string(sdp)?).context("accept the answer")?;
             }
-            "candidate" => {
-                if let Some(c) = m["candidate"]["candidate"].as_str().and_then(|s| Candidate::from_sdp_string(s).ok()) {
+            Client::Candidate { candidate, .. } => {
+                if let Ok(c) = Candidate::from_sdp_string(&candidate.candidate) {
                     rtc.add_remote_candidate(c);
                 }
             }
-            "bye" => {
-                let reason = serde_json::from_value(m["reason"].clone()).unwrap_or(Reason::Ended);
+            Client::Bye { reason, .. } => {
                 self.log(format_args!("the computer ended it: {}", reason.as_str()));
                 return Ok(self.signal(rtc, Signal::PeerBye(reason)));
             }
@@ -406,7 +406,7 @@ pub fn run(p: Params, rx: Receiver<LinkEvent>, tx: Sender<LinkEvent>) {
 
 struct Challenge {
     nonce: String,
-    ice: Option<Value>,
+    ice: Option<Vec<IceServer>>,
     account: String,
     login: String,
     grant: String,
@@ -415,30 +415,29 @@ struct Challenge {
 
 /// Waits for the host's nonce, collecting session ICE the server sends before it.
 fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Result<std::result::Result<Challenge, Reason>> {
-    send(&p.out, json!({ "type": "challenge", "session": p.session, "device": p.computer }));
+    send(&p.out, Client::Challenge { session: p.session.clone(), device: p.computer.clone() });
     let until = Instant::now() + peer::state::DEADLINE;
     let mut ice = None;
     loop {
         match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
-            Ok(LinkEvent::Signal(mut m)) if m["type"] == "ice" => {
-                if ice.is_none() && m["epoch"].as_u64() == Some(0) && m["ice"].is_array() {
-                    ice = Some(m["ice"].take());
-                }
+            Ok(LinkEvent::Signal(Client::Ice { ice: Some(servers), epoch: Some(0), .. })) => {
+                ice.get_or_insert(servers);
             }
-            Ok(LinkEvent::Signal(m)) if m["type"] == "nonce" => {
-                let string = |v: &Value| v.as_str().unwrap_or_default().to_string();
+            Ok(LinkEvent::Signal(Client::Nonce { nonce, user, login, auth, .. })) => {
+                // The server's grant for this AI client: its id and key epoch.
+                let auth = auth.unwrap_or_default();
                 let challenge = Challenge {
-                    nonce: string(&m["nonce"]), ice, account: string(&m["user"]),
-                    login: string(&m["login_id"]), grant: string(&m["auth"]["id"]),
-                    epoch: m["auth"]["epoch"].as_u64().unwrap_or_default(),
+                    nonce, ice, account: user.unwrap_or_default(), login: login.unwrap_or_default(),
+                    grant: auth["id"].as_str().unwrap_or_default().to_string(),
+                    epoch: auth["epoch"].as_u64().unwrap_or_default(),
                 };
                 if challenge.account.is_empty() || challenge.login.is_empty() || challenge.epoch == 0 ||
-                    wire::host_key::decode::<16>(&challenge.grant).is_none() || m["auth"]["ai_id"] != p.key.cred {
+                    wire::host_key::decode::<16>(&challenge.grant).is_none() || auth["ai_id"] != p.key.cred {
                     return Ok(Err(Reason::Auth));
                 }
                 return Ok(Ok(challenge));
             }
-            Ok(LinkEvent::Signal(m)) if m["type"] == "bye" => return Ok(Err(serde_json::from_value(m["reason"].clone()).unwrap_or(Reason::Failed))),
+            Ok(LinkEvent::Signal(Client::Bye { reason, .. })) => return Ok(Err(reason)),
             Ok(LinkEvent::Leave) => return Ok(Err(Reason::Left)),
             Ok(e) => early.push(e),
             Err(RecvTimeoutError::Timeout) => return Ok(Err(Reason::Failed)),
@@ -457,7 +456,7 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
     let own = tx.clone();
     let mut rtc = Rtc::builder().build(Instant::now());
     let refresh = if ice.is_some() { Refresh::Idle } else { Refresh::Disabled };
-    let ice = ice.as_ref().unwrap_or(&p.ice);
+    let ice = ice.as_deref().unwrap_or(&p.ice);
     let mut net = Net::start(&mut rtc, peer::stun::urls(ice), peer::turn::servers(ice), tx)?;
     let mut api = rtc.sdp_api();
     let control = api.add_channel("control".into());
@@ -468,9 +467,14 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
         account: &account, host: &p.computer, epoch, login: &login, session: &p.session,
         nonce: &nonce, takeover: false, page: "", mode: "data", ai: &p.key.cred, grant: &grant,
     };
-    let auth = json!({ "k": "ai-v3", "nonce": nonce, "key_epoch": epoch, "ai_id": p.key.cred,
-        "grant": grant, "sig": p.key.sign(&context.offer(&sdp)) });
-    send(&p.out, json!({ "type": "offer", "session": p.session, "device": p.computer, "epoch": 0, "sdp": sdp, "auth": auth }));
+    let auth = OfferAuth {
+        k: AuthKind::AiV3, nonce: nonce.clone(), key_epoch: epoch, page: None, mac: None,
+        ai_id: Some(p.key.cred.clone()), grant: Some(grant.clone()), sig: Some(p.key.sign(&context.offer(&sdp))),
+    };
+    send(&p.out, Client::Offer {
+        session: p.session.clone(), device: p.computer.clone(), epoch: 0, sdp: sdp.clone(), mode: None,
+        view: None, display: None, force: None, auth: Some(auth),
+    });
     let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh, started: Instant::now() };
     for e in early {
         if let LinkEvent::Call { request, reply, deadline } = e {

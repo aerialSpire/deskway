@@ -31,6 +31,8 @@ const CURSOR_EVERY: Duration = Duration::from_millis(33);
 pub(crate) const CURSOR_MAX: usize = 64;
 /// How often the input desktop (normal, lock screen, UAC) is checked.
 const DESK_EVERY: Duration = Duration::from_millis(500);
+/// A capture that would not open, or an encoder that would not start, is tried again after this.
+const RETRY_AFTER: Duration = Duration::from_secs(1);
 
 /// No display is attached: capture is unavailable rather than failing.
 #[derive(Debug)]
@@ -116,7 +118,7 @@ pub trait Encoder: Sized {
 
 pub enum Command {
     /// A session takes the computer, with its initial constraints and display selection.
-    Start { view: Constraints, display: Option<String>, stamp: Option<(String, u32)> },
+    Start { view: Constraints, display: Option<String>, stamp: (String, u32) },
     Stop,
     /// Changes the audio output of a native screen stream.
     #[allow(dead_code, reason = "constructed by platforms whose screen stream delivers audio")]
@@ -250,14 +252,10 @@ fn encoder_bitrate(budget: u32, ceiling: u32, share: u32) -> u32 {
     ((u64::from(available) * u64::from(share) / 100) as u32).max(available.min(64_000))
 }
 
+/// Sends a capture change to the session watching; with none watching it goes nowhere.
 fn capture_update(out: &Sender<PlatformEvent>, stamp: &Option<(String, u32)>, event: PlatformEvent) {
-    let event = match stamp {
-        Some((session, generation)) => PlatformEvent::CaptureUpdate {
-            session: session.clone(), generation: *generation, event: Box::new(event),
-        },
-        None => event,
-    };
-    let _ = out.send(event);
+    let Some((session, generation)) = stamp else { return };
+    let _ = out.send(PlatformEvent::CaptureUpdate { session: session.clone(), generation: *generation, event: Box::new(event) });
 }
 
 /// What the browser drawing its own pointer needs: shape changes and positions.
@@ -334,6 +332,8 @@ struct Pipeline<C: Capturer, E: Encoder<Frame = C::Frame>> {
     desk_checked: Instant,
     /// No display is attached: nothing to do until the system says one is.
     wait_for_display: bool,
+    /// Capture or the encoder failed: the next try waits until then, still taking commands.
+    retry_at: Option<Instant>,
 }
 
 impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
@@ -374,10 +374,21 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
             desk: None,
             desk_checked: Instant::now() - DESK_EVERY,
             wait_for_display: false,
+            retry_at: None,
         })
     }
 
     /// Nothing to capture for: the thread sleeps on its commands with nothing held open.
+    /// How long a failed capture or encoder still waits before its next try.
+    fn retry_wait(&mut self) -> Option<Duration> {
+        let wait = self.retry_at?.saturating_duration_since(Instant::now());
+        if wait.is_zero() {
+            self.retry_at = None;
+            return None;
+        }
+        Some(wait)
+    }
+
     fn idle(&self) -> bool {
         (!self.active && !self.want_thumbs && self.snapshots.is_empty()) || self.wait_for_display
     }
@@ -402,7 +413,8 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
     fn command(&mut self, cmd: Command) {
         match cmd {
             Command::Start { view, display, stamp } => {
-                self.stamp = stamp;
+                self.stamp = Some(stamp);
+                self.retry_at = None;
                 self.constraints = view;
                 self.selected = display;
                 self.wait_for_display = false;
@@ -567,7 +579,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
             Err(e) => {
                 // Lock screen or sleep: keep trying without taking down the host.
                 eprintln!("capture unavailable: {e}");
-                std::thread::sleep(Duration::from_secs(1));
+                self.retry_at = Some(Instant::now() + RETRY_AFTER);
             }
         }
         false
@@ -675,7 +687,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
             self.enc = open_encoder::<E>(&mut self.encoders, self.preferred, &target, rate);
             if self.enc.is_none() {
                 eprintln!("no usable H.264 encoder");
-                std::thread::sleep(Duration::from_secs(1));
+                self.retry_at = Some(Instant::now() + RETRY_AFTER);
                 return;
             }
             self.encoding = Some(target);
@@ -749,6 +761,12 @@ fn run<C: Capturer, E: Encoder<Frame = C::Frame>>(rx: Receiver<Command>, out: Se
                     Err(RecvTimeoutError::Timeout) => continue,
                     Err(RecvTimeoutError::Disconnected) => return Ok(()),
                 }
+            } else if let Some(wait) = p.retry_wait() {
+                match rx.recv_timeout(wait) {
+                    Ok(c) => c,
+                    Err(RecvTimeoutError::Timeout) => continue,
+                    Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                }
             } else {
                 match rx.try_recv() {
                     Ok(c) => c,
@@ -773,6 +791,18 @@ fn run<C: Capturer, E: Encoder<Frame = C::Frame>>(rx: Receiver<Command>, out: Se
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// What a capture change carries for the session the tests start, unwrapped. Anything else
+    /// passes as it came.
+    fn bare(event: PlatformEvent) -> PlatformEvent {
+        match event {
+            PlatformEvent::CaptureUpdate { session, generation, event } => {
+                assert_eq!((session.as_str(), generation), ("s", 1));
+                *event
+            }
+            event => event,
+        }
+    }
 
     static DISPLAY_ATTACHED: AtomicBool = AtomicBool::new(false);
 
@@ -860,13 +890,13 @@ mod tests {
         let (events, updates) = channel();
         let commands = spawn::<TestCapture, TestEncoder>(events, crate::input::AppliedInput::default());
         let next = || loop {
-            match updates.recv_timeout(Duration::from_secs(5)).unwrap() {
+            match bare(updates.recv_timeout(Duration::from_secs(5)).unwrap()) {
                 PlatformEvent::Desktop(_) => continue,
                 event => break event,
             }
         };
         assert_eq!(next(), PlatformEvent::DisplaysChanged(Vec::new()), "the displays are reported as it starts, before anything is captured");
-        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: None }).unwrap();
+        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1) }).unwrap();
         assert_eq!(next(), PlatformEvent::CaptureAvailable(false));
         // Nothing happens until the system says a display came.
         DISPLAY_ATTACHED.store(true, Ordering::Relaxed);
@@ -878,6 +908,40 @@ mod tests {
         assert_eq!(next(), PlatformEvent::CaptureAvailable(true));
         assert_eq!(next(), PlatformEvent::Frame(Bytes(vec![1])));
         commands.send(Command::Stop).unwrap();
+    }
+
+    /// A screen that cannot be captured for now, like a lock screen.
+    struct Locked(DisplayInfo);
+
+    impl Capturer for Locked {
+        type Frame = ();
+        type Context = ();
+
+        fn open(_: Option<&str>, _: bool) -> anyhow::Result<Self> { Err(anyhow::anyhow!("locked")) }
+        fn display(&self) -> &DisplayInfo { &self.0 }
+        fn displays() -> Vec<DisplayInfo> { Vec::new() }
+        fn pixel_size(&self) -> (usize, usize) { (0, 0) }
+        fn wait(&mut self, _: &mut (), _: Duration) -> anyhow::Result<CaptureChanges> { Ok(CaptureChanges::default()) }
+        fn has_frame(&self) -> bool { false }
+        fn snapshot(&mut self, _: &DisplayInfo, _: usize, done: Done) { done(None) }
+        fn frame(&mut self, _: &(), _: bool, _: (usize, usize)) -> anyhow::Result<&()> { Ok(&()) }
+        fn cursor_position(&self, _: &()) -> (f64, f64, bool) { (0.0, 0.0, false) }
+        fn cursor_shape(&self, _: &()) -> Option<CursorShape> { None }
+    }
+
+    #[test]
+    fn a_capture_that_fails_is_retried_later_and_a_new_session_retries_at_once() {
+        let (events, _updates) = channel();
+        let mut p = Pipeline::<Locked, TestEncoder>::new(events, Default::default()).unwrap();
+        p.command(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1) });
+        assert!(!p.open());
+        let wait = p.retry_wait().expect("a failed capture waits before trying again");
+        assert!(wait <= RETRY_AFTER);
+        p.retry_at = Some(Instant::now());
+        assert_eq!(p.retry_wait(), None, "the wait is over once its time has come");
+        assert!(!p.open());
+        p.command(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 2) });
+        assert_eq!(p.retry_wait(), None, "a new session tries at once");
     }
 
     /// Two 640x400 displays; records the size each frame is asked at.
@@ -919,10 +983,10 @@ mod tests {
         let mut p = Pipeline::<Wide, TestEncoder>::new(events, crate::input::AppliedInput::default()).unwrap();
         p.open(); // The overview already opened capture on the primary display.
         for (display, expected) in [(Some("secondary"), "secondary"), (None, "wide")] {
-            p.command(Command::Start { view: Constraints::default(), display: display.map(str::to_owned), stamp: None });
+            p.command(Command::Start { view: Constraints::default(), display: display.map(str::to_owned), stamp: ("s".into(), 1) });
             p.open();
             assert!(p.capture());
-            let current = updates.try_iter().find_map(|event| match event {
+            let current = updates.try_iter().map(bare).find_map(|event| match event {
                 PlatformEvent::Capturing { current, .. } => Some(current),
                 _ => None,
             }).expect("the first capture of the session");
@@ -934,9 +998,9 @@ mod tests {
     fn a_new_view_reconfigures_the_encoder_and_frames_follow() {
         let (events, updates) = channel();
         let commands = spawn::<Wide, TestEncoder>(events, crate::input::AppliedInput::default());
-        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: None }).unwrap();
+        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1) }).unwrap();
         let size = || loop {
-            if let PlatformEvent::EncodedSize { w, h, max_bitrate } = updates.recv_timeout(Duration::from_secs(5)).unwrap() {
+            if let PlatformEvent::EncodedSize { w, h, max_bitrate } = bare(updates.recv_timeout(Duration::from_secs(5)).unwrap()) {
                 break (w, h, max_bitrate);
             }
         };
@@ -952,7 +1016,7 @@ mod tests {
         // Turned to portrait at the same width: the same size, no new encoder.
         commands.send(Command::View(Constraints { w: 480, h: 1200, max_w: 1080, max_h: 1920, fps: 30, level: 31 })).unwrap();
         std::thread::sleep(Duration::from_millis(700));
-        assert!(!updates.try_iter().any(|e| matches!(e, PlatformEvent::EncodedSize { .. })));
+        assert!(!updates.try_iter().map(bare).any(|e| matches!(e, PlatformEvent::EncodedSize { .. })));
         commands.send(Command::Stop).unwrap();
     }
 
@@ -986,24 +1050,24 @@ mod tests {
     fn input_advances_a_changed_frame_once_and_only_after_backpressure_clears() {
         let (events, updates) = channel();
         let mut p = Pipeline::<Busy, TestEncoder>::new(events, Default::default()).unwrap();
-        p.command(Command::Start { view: Constraints { fps: SHARP_FPS, ..Default::default() }, display: None, stamp: None });
+        p.command(Command::Start { view: Constraints { fps: SHARP_FPS, ..Default::default() }, display: None, stamp: ("s".into(), 1) });
         p.dup = Some(Busy::open(None, false).unwrap());
         p.encode();
-        assert!(updates.try_iter().any(|e| matches!(e, PlatformEvent::Frame(_))));
+        assert!(updates.try_iter().map(bare).any(|e| matches!(e, PlatformEvent::Frame(_))));
         p.command(Command::Bitrate(80_000));
         p.last_encode = Instant::now() - Duration::from_millis(150);
         p.input_until = Some(Instant::now() + Duration::from_millis(500));
         assert!(p.capture());
         p.command(Command::Behind(true));
         p.encode();
-        assert!(!updates.try_iter().any(|e| matches!(e, PlatformEvent::Frame(_))));
+        assert!(!updates.try_iter().map(bare).any(|e| matches!(e, PlatformEvent::Frame(_))));
         p.command(Command::Behind(false));
         p.encode();
-        assert!(updates.try_iter().any(|e| matches!(e, PlatformEvent::Frame(_))));
+        assert!(updates.try_iter().map(bare).any(|e| matches!(e, PlatformEvent::Frame(_))));
         p.last_encode = Instant::now() - Duration::from_millis(150);
         assert!(p.capture());
         p.encode();
-        assert!(!updates.try_iter().any(|e| matches!(e, PlatformEvent::Frame(_))));
+        assert!(!updates.try_iter().map(bare).any(|e| matches!(e, PlatformEvent::Frame(_))));
     }
 
     #[test]
@@ -1021,11 +1085,11 @@ mod tests {
     fn a_network_that_falls_behind_holds_encoding_until_it_catches_up() {
         let (events, updates) = channel();
         let commands = spawn::<Busy, TestEncoder>(events, crate::input::AppliedInput::default());
-        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: None }).unwrap();
+        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1) }).unwrap();
         let frame = |within: Duration| {
             let until = Instant::now() + within;
             while let Some(left) = until.checked_duration_since(Instant::now()) {
-                if let Ok(PlatformEvent::Frame(_)) = updates.recv_timeout(left) {
+                if let Ok(PlatformEvent::Frame(_)) = updates.recv_timeout(left).map(bare) {
                     return true;
                 }
             }
@@ -1034,7 +1098,7 @@ mod tests {
         assert!(frame(Duration::from_secs(5)), "a changing screen is encoded");
         commands.send(Command::Behind(true)).unwrap();
         std::thread::sleep(Duration::from_millis(100));
-        let _ = updates.try_iter().count();
+        let _ = updates.try_iter().map(bare).count();
         assert!(!frame(Duration::from_millis(600)), "behind: nothing new is encoded");
         commands.send(Command::Behind(false)).unwrap();
         assert!(frame(Duration::from_millis(300)), "caught up: the screen as it is goes out at once");

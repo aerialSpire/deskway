@@ -1,7 +1,7 @@
 //! Files, as the workspace user: list, look at, read and write in parts, move, delete.
 
 use std::fs::{self, File};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
@@ -9,7 +9,8 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde_json::{json, Value};
 
-use crate::workspace::{Answer, Code, WorkError, READ_MOST};
+use crate::platform::file_metadata as native;
+use crate::workspace::{Answer, Code, Upload, WorkError, READ_MOST};
 
 impl WorkError {
     fn io(path: &str, e: std::io::Error) -> WorkError {
@@ -81,6 +82,10 @@ mod engine;
 mod archive;
 pub(super) mod transfer;
 
+/// The desktop's Send files names its partial files as the Files uploads do.
+#[cfg(desktop_host)]
+pub(crate) use engine::new_partial_name;
+
 #[derive(Default)]
 struct Listing {
     entries: Vec<Value>,
@@ -144,10 +149,71 @@ pub fn write(path: &str, text: Option<String>, base64: Option<String>, append: b
     if let Some(dir) = std::path::Path::new(path).parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| WorkError::io(path, e))?;
     }
-    let mut f = std::fs::OpenOptions::new().create(true).write(true).append(append).truncate(!append).open(path).map_err(|e| WorkError::io(path, e))?;
-    f.write_all(&data).map_err(|e| WorkError::io(path, e))?;
-    let size = f.metadata().map(|m| m.len()).unwrap_or_default();
+    let size = write_whole(Path::new(path), &data, append).map_err(|e| WorkError::io(path, e))?;
     Ok(json!({ "path": path, "written": data.len(), "size": size }))
+}
+
+/// Writes the file's new content (with `append`, its current bytes and then `data`) to a
+/// partial file beside it, checks and saves that, and only then puts it in place in one step:
+/// the file is as it was or entirely as written, never half. A link is written through, as
+/// opening it would: the file it points to changes. Returns the new size.
+fn write_whole(path: &Path, data: &[u8], append: bool) -> io::Result<u64> {
+    let path = match fs::canonicalize(path) {
+        Ok(path) => path,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => path.to_path_buf(),
+        Err(e) => return Err(e),
+    };
+    let dir = path.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?.to_os_string();
+    let existing = match File::open(&path) {
+        Ok(file) if file.metadata()?.is_dir() => return Err(io::ErrorKind::IsADirectory.into()),
+        Ok(file) => Some(file),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    let kept = match (&existing, append) {
+        (Some(file), true) => file.metadata()?.len(),
+        _ => 0,
+    };
+    let size = kept + data.len() as u64;
+    let folder = native::pin_directory(dir)?;
+    let mut staged = transfer::Staged::new(folder.try_clone()?, name, size);
+    let always = || true;
+    staged.prepare(&always).map_err(staged_io)?;
+    let mut sum = [0; 32];
+    if let Some(mut file) = existing.as_ref().filter(|_| append) {
+        io::copy(&mut file.take(kept), staged.file().map_err(staged_io)?)?;
+        file.seek(SeekFrom::Start(0))?;
+        sum = hash_reader(file.take(kept).chain(data), &always)?;
+    }
+    staged.write(data, &always).map_err(staged_io)?;
+    if existing.is_none() || !append {
+        sum = wire::crypto::sha256(data);
+    }
+    staged.verify(&wire::crypto::hex(&sum), &always).map_err(staged_io)?;
+    if existing.is_none() {
+        staged.publish_checked(&always).map_err(staged_io)?;
+        return Ok(size);
+    }
+    drop(existing);
+    let displaced = staged.replace_preserving().map_err(staged_io)?;
+    let previous = native::pin_child(&folder, &displaced)?;
+    let id = native::identity(&previous)?;
+    drop(previous);
+    native::remove_checked(&folder, &displaced, id, &always)?;
+    Ok(size)
+}
+
+/// A staged write's failure, as the I/O error the AI client is told.
+fn staged_io(e: wire::file_transfer::Error) -> io::Error {
+    use wire::file_transfer::Error;
+    match e {
+        Error::NotFound => io::ErrorKind::NotFound.into(),
+        Error::Denied => io::ErrorKind::PermissionDenied.into(),
+        Error::Exists => io::Error::new(io::ErrorKind::AlreadyExists, "the file appeared while it was written"),
+        Error::Unconfirmed => io::Error::other("the new content is in place, but the previous copy may remain beside it"),
+        other => io::Error::other(other.as_str()),
+    }
 }
 
 /// The file's SHA-256 and size: a copy is checked against it (`copy_to`, `copy_from`).
@@ -228,5 +294,55 @@ mod tests {
         assert_eq!(delete(&p("sub"), false).unwrap_err().code, Code::NotEmpty);
         delete(&p("sub"), true).unwrap();
         delete(&dir.display().to_string(), true).unwrap();
+    }
+
+    #[test]
+    fn a_write_puts_the_whole_new_content_in_place_and_leaves_nothing_beside_it() {
+        let dir = std::env::temp_dir().join(format!("deskway-write-{}", wire::crypto::hex(&wire::crypto::random::<8>())));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("f.txt");
+        let names = || -> Vec<String> {
+            let mut names: Vec<String> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+            names.sort();
+            names
+        };
+        for (label, before, data, append, after) in [
+            ("a new file", None, "new", false, "new"),
+            ("over a longer file", Some("old content"), "new", false, "new"),
+            ("appended", Some("old"), "+new", true, "old+new"),
+            ("appended to nothing", None, "new", true, "new"),
+            ("emptied", Some("old"), "", false, ""),
+        ] {
+            let _ = fs::remove_file(&path);
+            if let Some(before) = before {
+                fs::write(&path, before).unwrap();
+            }
+            let r = write(&path.display().to_string(), Some(data.into()), None, append).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), after, "{label}");
+            assert_eq!(r["size"], after.len(), "{label}");
+            assert_eq!(names(), ["f.txt"], "{label}: no partial or previous copy is left");
+        }
+        let folder = dir.join("folder");
+        fs::create_dir(&folder).unwrap();
+        assert!(write(&folder.display().to_string(), Some("x".into()), None, false).is_err());
+        assert!(folder.is_dir(), "a folder is never replaced by a file");
+        fs::remove_dir(&folder).unwrap();
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{symlink, PermissionsExt};
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o751)).unwrap();
+            for append in [false, true] {
+                write(&path.display().to_string(), Some("#!/bin/sh
+".into()), None, append).unwrap();
+                assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o751, "append {append}: the permissions stay");
+            }
+            let link = dir.join("link");
+            symlink(&path, &link).unwrap();
+            write(&link.display().to_string(), Some("through".into()), None, false).unwrap();
+            assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "the link stays a link");
+            assert_eq!(fs::read_to_string(&path).unwrap(), "through", "the file it points to is written");
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

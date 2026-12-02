@@ -280,17 +280,23 @@ fn server_error(e: impl std::fmt::Display) -> anyhow::Error {
     anyhow!(tf("err.cant_reach_server", &[("e", format!("{e:#}"))]))
 }
 
-/// Withdraws a sign-in that was never put to use (the service's elevated step was declined):
-/// the server forgets the computer it just added. Signing out never does this; only removing
-/// the computer from the account does.
+/// After this computer signed in to another account, removes it from the previous one, so that
+/// account does not keep an offline computer it can never reach again. Best effort: the switch
+/// is already done, and if the server cannot be reached the person can remove the computer in
+/// the previous account's My devices.
 #[cfg(desktop_host)]
-pub fn withdraw(cfg: &config::Config) -> Result<()> {
-    let server = cfg.connection()?;
-    server.http(ureq::builder().redirects(0).timeout(std::time::Duration::from_secs(3)))?
-        .post(&server.url(&format!("/api/host/leave?id={}", cfg.id)))
-        .set("Authorization", &format!("Bearer {}", cfg.token))
-        .call()?;
-    Ok(())
+pub fn leave_previous_account(previous: &config::Config) {
+    let result = (|| -> Result<()> {
+        let server = previous.connection()?;
+        server.http(ureq::builder().redirects(0).timeout(std::time::Duration::from_secs(3)))?
+            .post(&server.url(&format!("/api/host/leave?id={}", previous.id)))
+            .set("Authorization", &format!("Bearer {}", previous.token))
+            .call()?;
+        Ok(())
+    })();
+    if let Err(e) = result {
+        eprintln!("could not remove this computer from the previous account: {e:#}");
+    }
 }
 
 fn enroll_command(args: &[String]) -> Result<()> {
@@ -518,7 +524,7 @@ const RELEASE_NOTICES: &str = include_str!("../../web/static/legal/THIRD-PARTY-N
 
 /// Runs `f` against the machine-wide data when the service is installed (elevating first if
 /// needed), or against this user's data otherwise. `f` gets whether to answer in a dialog.
-#[cfg(desktop_host)]
+#[cfg(windows)]
 fn admin_command(args: &[String], f: impl FnOnce(bool) -> Result<()>) -> Result<()> {
     let dialog = args.iter().any(|a| a == "--dialog");
     // An explicit DESKWAY_HOME (tests, a second copy) means that copy's data, not the service's.

@@ -55,74 +55,38 @@ func main() {
 			os.Exit(relayCommand(os.Args[2:]))
 		}
 	}
-	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "Usage: deskway-server [flags]")
-		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server admin-link [-if-needed [-check]] [-data FILE] -url ORIGIN")
-		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server upgrade-check [-data FILE] [-state-only]")
-		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server licenses")
-		fmt.Fprintln(flag.CommandLine.Output(), "       deskway-server remote-mcp-check [-data FILE] [-clients DIR]")
-		fmt.Fprintln(flag.CommandLine.Output(), "       "+upgradeUsage)
-		fmt.Fprintln(flag.CommandLine.Output(), "       "+relayUsage)
-		flag.PrintDefaults()
+	o, err := parseOptions(os.Args[1:], os.Stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		os.Exit(0)
 	}
-	dataPath, clients := clientOptions(flag.CommandLine)
-	var (
-		listen     = flag.String("listen", "127.0.0.1:8080", "HTTP or HTTPS listen address")
-		local      = flag.Bool("local", false, "use LAN HTTPS with a local CA, without STUN or TURN")
-		guideAddr  = flag.String("guide-listen", "", "local mode's plain HTTP certificate guide listen address")
-		localName  = flag.String("local-name", "", "local mode's advertised computer name (up to 40 characters; defaults to the hostname)")
-		supervised = flag.Bool("host-supervised", false, "local mode managed by Deskway Host over stdin and stdout")
-		remoteMCP  = flag.Bool("remote-mcp", false, "allow applications to connect to this server over MCP with OAuth")
-		mcpOrigin  = flag.String("mcp-public-url", "", "public HTTPS origin for remote MCP when the server cannot infer it")
-		domain     = flag.String("domain", "", "domain name; gets a Let's Encrypt certificate automatically (listen on :443)")
-		tlsCert    = flag.String("tls-cert", "", "TLS certificate file")
-		tlsKey     = flag.String("tls-key", "", "TLS key file")
-		turnHost   = flag.String("public-host", "", "public TURN hostname for a TLS certificate without a single concrete DNS name")
-		publicIP   = flag.String("public-ip", "", "public IP; enables the TURN relay")
-		turnPort   = flag.Int("turn-port", turnDefaultPort, "TURN port (UDP and TCP)")
-		turnMin    = flag.Int("turn-min-port", turnDefaultMin, "lowest TURN relay port")
-		turnMax    = flag.Int("turn-max-port", turnDefaultMax, "highest TURN relay port")
-		turnPriv   = flag.Bool("turn-allow-private-for-tests", false, "let TURN reach private addresses; for tests on one machine only")
-		stun       = flag.String("stun", "", "comma-separated STUN URLs when TURN is off")
-		multiRelay = flag.Bool("multi-relay", false, "offer session ICE with a second relay and refresh it for ICE restarts")
-		relayMbps  = flag.Int("relay-account-mbps", 30, "each account's share of the TURN relay, both directions together, in Mbit/s")
-	)
-	flag.Parse()
-	if flag.NArg() != 0 {
-		flag.Usage()
+	if err != nil {
+		if !errors.Is(err, errUsage) {
+			fmt.Fprintln(os.Stderr, err)
+		}
 		os.Exit(2)
 	}
 	var https, guide net.Listener
-	if *local {
-		if *domain != "" || *tlsCert != "" || *tlsKey != "" || *publicIP != "" || *stun != "" || *remoteMCP {
-			log.Fatal("-local cannot be combined with -domain, -tls-cert, -tls-key, -public-ip, -stun, or -remote-mcp")
-		}
-		if *guideAddr == "" {
-			log.Fatal("-local requires -guide-listen")
-		}
-		var err error
-		https, guide, err = server.ListenLocal(*listen, *guideAddr)
+	if o.local {
+		https, guide, err = server.ListenLocal(o.listen, o.guideAddr)
 		if err != nil {
-			if *supervised {
+			if o.supervised {
 				reportHostBindError(os.Stdout, err)
 			}
 			log.Fatal(err)
 		}
-	} else if *guideAddr != "" || *localName != "" || *supervised {
-		log.Fatal("-guide-listen, -local-name and -host-supervised require -local")
 	}
 
 	// The server holds the state file for as long as it runs.
-	store, err := server.OpenStore(*dataPath)
+	store, err := server.OpenStore(o.dataPath)
 	if errors.Is(err, server.ErrLocked) {
-		log.Fatalf("%s is in use: another deskway-server is running", *dataPath)
+		log.Fatalf("%s is in use: another deskway-server is running", o.dataPath)
 	}
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer store.Close()
-	if !*local && !store.HasAdmin() {
-		log.Printf("no admin yet, run admin-link as the service user, e.g. sudo -u deskway deskway-server admin-link -data %q -url https://YOUR_DOMAIN", *dataPath)
+	if !o.local && !store.HasAdmin() {
+		log.Printf("no admin yet, run admin-link as the service user, e.g. sudo -u deskway deskway-server admin-link -data %q -url https://YOUR_DOMAIN", o.dataPath)
 	}
 
 	var (
@@ -132,15 +96,15 @@ func main() {
 		hostname    string
 	)
 	switch {
-	case *local:
+	case o.local:
 		hostname, err = server.LocalHostname()
 		if err != nil {
 			log.Fatal(err)
 		}
-		if *localName == "" {
-			*localName = hostname[:min(len(hostname), 40)]
+		if o.localName == "" {
+			o.localName = hostname[:min(len(hostname), 40)]
 		}
-		ca, err = server.OpenLocalCA(filepath.Dir(*dataPath), *localName, hostname)
+		ca, err = server.OpenLocalCA(filepath.Dir(o.dataPath), o.localName, hostname)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -152,36 +116,36 @@ func main() {
 		}
 		guideServer = &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 		tlsConfig = ca.TLSConfig()
-	case *domain != "":
+	case o.domain != "":
 		// The certificate comes through the HTTPS port itself, so port 80 can stay closed.
 		m := &autocert.Manager{
 			Prompt:     autocert.AcceptTOS,
-			HostPolicy: autocert.HostWhitelist(*domain),
-			Cache:      autocert.DirCache(filepath.Join(filepath.Dir(*dataPath), "certs")),
+			HostPolicy: autocert.HostWhitelist(o.domain),
+			Cache:      autocert.DirCache(filepath.Join(filepath.Dir(o.dataPath), "certs")),
 		}
 		tlsConfig = m.TLSConfig()
-	case *tlsCert != "":
-		cert, err := tls.LoadX509KeyPair(*tlsCert, *tlsKey)
+	case o.tlsCert != "":
+		cert, err := tls.LoadX509KeyPair(o.tlsCert, o.tlsKey)
 		if err != nil {
 			log.Fatal(err)
 		}
 		tlsConfig = &tls.Config{Certificates: []tls.Certificate{cert}, NextProtos: []string{"h2", "http/1.1"}}
 	}
 
-	turnCfg := server.TURNConfig{PublicIP: *publicIP, Port: *turnPort, Secret: store.TURNSecret, MinPort: uint16(*turnMin), MaxPort: uint16(*turnMax), AllowPrivatePeers: *turnPriv, AccountMbps: *relayMbps}
-	if *publicIP != "" {
+	turnCfg := server.TURNConfig{PublicIP: o.publicIP, Port: o.turnPort, Secret: store.TURNSecret, MinPort: uint16(o.turnMin), MaxPort: uint16(o.turnMax), AllowPrivatePeers: o.turnPriv, AccountMbps: o.relayMbps}
+	if o.publicIP != "" {
 		var secureRelay net.Listener
 		if tlsConfig != nil {
-			host := *domain
+			host := o.domain
 			if host == "" {
-				host, err = turnTLSHost(tlsConfig.Certificates[0], *turnHost)
+				host, err = turnTLSHost(tlsConfig.Certificates[0], o.turnHost)
 				if err != nil {
 					log.Fatal(err)
 				}
 			} else if net.ParseIP(host) != nil {
 				log.Fatal("TURN over TLS requires -domain to be a DNS hostname")
 			}
-			listener, err := net.Listen("tcp", *listen)
+			listener, err := net.Listen("tcp", o.listen)
 			if err != nil {
 				log.Fatal(err)
 			}
@@ -197,25 +161,25 @@ func main() {
 			log.Fatal(err)
 		}
 		defer t.Close()
-		log.Printf("TURN relay on port %d", *turnPort)
+		log.Printf("TURN relay on port %d", o.turnPort)
 		if turnCfg.TLSAddr != "" {
 			log.Printf("TURN over TLS at %s", turnCfg.TLSAddr)
 		}
 	}
 	var stunURLs []string
-	if *stun != "" {
-		stunURLs = strings.Split(*stun, ",")
+	if o.stun != "" {
+		stunURLs = strings.Split(o.stun, ",")
 	}
 
-	if *multiRelay && *local {
+	if o.multiRelay && o.local {
 		log.Print("server: -multi-relay has no effect in -local mode")
 	}
-	s := server.New(store, turnCfg, stunURLs, web.Files(), *multiRelay && !*local)
+	s := server.New(store, turnCfg, stunURLs, web.Files(), o.multiRelay && !o.local)
 	var mdns *server.MDNS
 	if ca != nil {
 		fingerprint := ca.Fingerprint()
 		guideTCP := guide.Addr().(*net.TCPAddr)
-		mdns, err = server.StartMDNS(hostname, *localName, fingerprint, https.Addr().(*net.TCPAddr), guideTCP)
+		mdns, err = server.StartMDNS(hostname, o.localName, fingerprint, https.Addr().(*net.TCPAddr), guideTCP)
 		if err != nil {
 			log.Printf("mDNS for %s.local: %v", hostname, err)
 		} else {
@@ -223,15 +187,15 @@ func main() {
 		}
 		s.EnableLocalMode(ca, uint16(guideTCP.Port), mdns)
 	}
-	s.ServeClients(clientDirectory(*dataPath, *clients))
-	if *remoteMCP {
-		origin := *mcpOrigin
+	s.ServeClients(clientDirectory(o.dataPath, o.clients))
+	if o.remoteMCP {
+		origin := o.mcpOrigin
 		if origin == "" && tlsConfig != nil {
-			host := *domain
+			host := o.domain
 			if host == "" {
-				host, _ = turnTLSHost(tlsConfig.Certificates[0], *turnHost)
+				host, _ = turnTLSHost(tlsConfig.Certificates[0], o.turnHost)
 			}
-			_, port, _ := net.SplitHostPort(*listen)
+			_, port, _ := net.SplitHostPort(o.listen)
 			if host != "" && port != "" && port != "0" {
 				if port != "443" && port != "https" {
 					host = net.JoinHostPort(host, port)
@@ -244,7 +208,7 @@ func main() {
 		}
 	}
 	srv := &http.Server{
-		Addr:              *listen,
+		Addr:              o.listen,
 		TLSConfig:         tlsConfig,
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -258,7 +222,7 @@ func main() {
 		log.Printf("guide listening on %s", guide.Addr())
 		go func() { serveErr <- guideServer.Serve(guide) }()
 	}
-	actualAddr := *listen
+	actualAddr := o.listen
 	if ca != nil {
 		actualAddr = https.Addr().String()
 	}
@@ -283,10 +247,10 @@ func main() {
 				host = "localhost"
 			}
 			origin := "https://" + net.JoinHostPort(host, port)
-			log.Printf("no admin yet, run deskway-server admin-link -data %q -url %s", *dataPath, origin)
+			log.Printf("no admin yet, run deskway-server admin-link -data %q -url %s", o.dataPath, origin)
 		}
 	}
-	if *supervised {
+	if o.supervised {
 		go serveHost(s, ca, stop)
 	}
 	var serveError error
@@ -359,6 +323,75 @@ func upgradeCheckCommand(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// errUsage is a parse failure the flag set already explained, with the usage.
+var errUsage = errors.New("usage")
+
+// options is the server's command line, checked for combinations that cannot work.
+type options struct {
+	listen, guideAddr, localName, mcpOrigin, domain, tlsCert, tlsKey string
+	turnHost, publicIP, stun, dataPath, clients                      string
+	local, supervised, remoteMCP, turnPriv, multiRelay               bool
+	turnPort, turnMin, turnMax, relayMbps                            int
+}
+
+func parseOptions(args []string, output io.Writer) (options, error) {
+	flags := flag.NewFlagSet("deskway-server", flag.ContinueOnError)
+	flags.SetOutput(output)
+	flags.Usage = func() {
+		fmt.Fprintln(output, "Usage: deskway-server [flags]")
+		fmt.Fprintln(output, "       deskway-server admin-link [-if-needed [-check]] [-data FILE] -url ORIGIN")
+		fmt.Fprintln(output, "       deskway-server upgrade-check [-data FILE] [-state-only]")
+		fmt.Fprintln(output, "       deskway-server licenses")
+		fmt.Fprintln(output, "       deskway-server remote-mcp-check [-data FILE] [-clients DIR]")
+		fmt.Fprintln(output, "       "+upgradeUsage)
+		fmt.Fprintln(output, "       "+relayUsage)
+		flags.PrintDefaults()
+	}
+	var o options
+	dataPath, clients := clientOptions(flags)
+	flags.StringVar(&o.listen, "listen", "127.0.0.1:8080", "HTTP or HTTPS listen address")
+	flags.BoolVar(&o.local, "local", false, "use LAN HTTPS with a local CA, without STUN or TURN")
+	flags.StringVar(&o.guideAddr, "guide-listen", "", "local mode's plain HTTP certificate guide listen address")
+	flags.StringVar(&o.localName, "local-name", "", "local mode's advertised computer name (up to 40 characters; defaults to the hostname)")
+	flags.BoolVar(&o.supervised, "host-supervised", false, "local mode managed by Deskway Host over stdin and stdout")
+	flags.BoolVar(&o.remoteMCP, "remote-mcp", false, "allow applications to connect to this server over MCP with OAuth")
+	flags.StringVar(&o.mcpOrigin, "mcp-public-url", "", "public HTTPS origin for remote MCP when the server cannot infer it")
+	flags.StringVar(&o.domain, "domain", "", "domain name; gets a Let's Encrypt certificate automatically (listen on :443)")
+	flags.StringVar(&o.tlsCert, "tls-cert", "", "TLS certificate file")
+	flags.StringVar(&o.tlsKey, "tls-key", "", "TLS key file")
+	flags.StringVar(&o.turnHost, "public-host", "", "public TURN hostname for a TLS certificate without a single concrete DNS name")
+	flags.StringVar(&o.publicIP, "public-ip", "", "public IP; enables the TURN relay")
+	flags.IntVar(&o.turnPort, "turn-port", turnDefaultPort, "TURN port (UDP and TCP)")
+	flags.IntVar(&o.turnMin, "turn-min-port", turnDefaultMin, "lowest TURN relay port")
+	flags.IntVar(&o.turnMax, "turn-max-port", turnDefaultMax, "highest TURN relay port")
+	flags.BoolVar(&o.turnPriv, "turn-allow-private-for-tests", false, "let TURN reach private addresses; for tests on one machine only")
+	flags.StringVar(&o.stun, "stun", "", "comma-separated STUN URLs when TURN is off")
+	flags.BoolVar(&o.multiRelay, "multi-relay", false, "offer session ICE with a second relay and refresh it for ICE restarts")
+	flags.IntVar(&o.relayMbps, "relay-account-mbps", 30, "each account's share of the TURN relay, both directions together, in Mbit/s")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return o, err
+		}
+		return o, errUsage
+	}
+	o.dataPath, o.clients = *dataPath, *clients
+	if flags.NArg() != 0 {
+		flags.Usage()
+		return o, errUsage
+	}
+	if o.local {
+		if o.domain != "" || o.tlsCert != "" || o.tlsKey != "" || o.publicIP != "" || o.stun != "" || o.remoteMCP {
+			return o, errors.New("-local cannot be combined with -domain, -tls-cert, -tls-key, -public-ip, -stun, or -remote-mcp")
+		}
+		if o.guideAddr == "" {
+			return o, errors.New("-local requires -guide-listen")
+		}
+	} else if o.guideAddr != "" || o.localName != "" || o.supervised {
+		return o, errors.New("-guide-listen, -local-name and -host-supervised require -local")
+	}
+	return o, nil
 }
 
 func clientOptions(flags *flag.FlagSet) (*string, *string) {

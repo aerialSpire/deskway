@@ -57,6 +57,8 @@ pub struct WorkspaceState {
 
 impl WorkspaceState {
     pub const READY: Self = Self { user: Some(0), locked: false };
+    /// Nobody is signed in to a session the workspace could use (the Windows host's check).
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub const NO_USER: Self = Self { user: None, locked: false };
 
     pub fn refusal(self, view_only: bool) -> Option<Reason> {
