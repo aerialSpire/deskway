@@ -37,7 +37,7 @@ use wire::types::{self as types, Reason};
 use peer::state::End;
 use crate::session::{self, SessionEvent, SessionUpdate};
 use crate::session::terminal::registry::{Registry as Terminals, Release as TerminalRelease};
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(desktop_host)]
 use crate::session::terminal::local::LocalSlot;
 use crate::settings::{PanelRequest, Settings};
 use crate::vitals::{self, Sample};
@@ -103,7 +103,7 @@ pub struct Status {
 }
 
 impl Status {
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(desktop_host)]
     pub fn project_terminals(&mut self, workspace: Option<(crate::session::terminal::registry::LocalTerminals, u64)>) {
         let terminals = workspace.map(|(local, user)| local.status(user));
         self.terminal_locked = matches!(terminals, Some(Err(Reason::Locked)));
@@ -274,7 +274,7 @@ pub struct Params {
     pub desktop: Option<DesktopParams>,
     pub browser: Option<crate::workspace::Browser>,
     pub notify: Notifier,
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(desktop_host)]
     pub local_terminals: LocalSlot,
     /// Where the controlling browser's clipboard switch is saved.
     pub settings: Arc<Settings>,
@@ -1655,7 +1655,7 @@ impl Host {
     /// folder (None refuses every offer).
     fn new(p: Params, transport: Option<TransportKey>, controls: Controls) -> (Host, Queues) {
         let Params { cfg, view_only, desktop, browser, notify, settings, workspace, admin,
-            #[cfg(any(windows, target_os = "macos"))]
+            #[cfg(desktop_host)]
             local_terminals,
         } = p;
         let Controls { rx: control, wake, .. } = controls;
@@ -1676,7 +1676,7 @@ impl Host {
                 (browser.open)(rows, cols)
             }), b.state.clone(), workspace_state, view_only, updates_tx.clone())
         });
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(desktop_host)]
         local_terminals.publish(terminal.as_ref().map(Terminals::local_handle));
         let host = Host {
             view_only,
@@ -2073,7 +2073,7 @@ mod tests {
                     _lease: None,
                 })),
             }), notify: Box::new(move |s| to.lock().unwrap().push(s)),
-                #[cfg(any(windows, target_os = "macos"))]
+                #[cfg(desktop_host)]
                 local_terminals: LocalSlot::default(),
                 settings: Arc::new(settings), workspace, admin: None };
             let (mut host, q) = Host::new(p, transport, control_rx);

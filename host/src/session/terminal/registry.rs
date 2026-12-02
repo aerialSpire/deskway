@@ -54,7 +54,7 @@ impl Registry {
         let state = Mutex::new(State { user: initial.user, ..State::default() });
         let shared = Arc::new(Shared {
             open, access, view_only, updates, state, wake,
-            #[cfg(any(windows, target_os = "macos", test))]
+            #[cfg(any(desktop_host, test))]
             epoch: {
                 let mut epoch = [0; 16];
                 getrandom::getrandom(&mut epoch).expect("terminal registry incarnation");
@@ -127,7 +127,7 @@ impl Registry {
         self.shared.end_desk(id, why);
     }
 
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(desktop_host, test))]
     pub fn local_handle(&self) -> LocalTerminals {
         LocalTerminals(self.shared.clone())
     }
@@ -170,7 +170,7 @@ struct Shared {
     updates: Wake<SessionUpdate>,
     state: Mutex<State>,
     wake: SyncSender<()>,
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(desktop_host, test))]
     epoch: String,
 }
 
@@ -238,11 +238,11 @@ impl Shared {
     }
 }
 
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(desktop_host, test))]
 #[derive(Clone)]
 pub struct LocalTerminals(Arc<Shared>);
 
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(desktop_host, test))]
 impl LocalTerminals {
     #[cfg(any(target_os = "macos", test))]
     pub fn user(&self) -> Option<u64> {
@@ -314,7 +314,7 @@ impl Attacher {
 #[derive(Clone, PartialEq, Eq)]
 enum Holder {
     Desk(String),
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(desktop_host, test))]
     Pane(u64),
 }
 
@@ -322,7 +322,7 @@ impl Holder {
     fn pane(&self) -> Option<u64> {
         match self {
             Self::Desk(_) => None,
-            #[cfg(any(windows, target_os = "macos", test))]
+            #[cfg(any(desktop_host, test))]
             Self::Pane(id) => Some(*id),
         }
     }
@@ -353,7 +353,7 @@ impl Lease {
     pub(in crate::session) fn id(&self) -> &str {
         match &self.holder {
             Holder::Desk(id) => id,
-            #[cfg(any(windows, target_os = "macos", test))]
+            #[cfg(any(desktop_host, test))]
             Holder::Pane(_) => unreachable!("files require the desk seat"),
         }
     }
@@ -375,7 +375,7 @@ impl Lease {
         self.shared.refusal(state, self.user).is_none()
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(desktop_host)]
     pub(super) fn bind(&self, terminal: u64, notify: Notify) -> bool {
         let mut state = self.shared.state.lock().unwrap();
         let Some(id) = self.holder.pane() else { return false };
@@ -386,14 +386,14 @@ impl Lease {
         true
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(desktop_host)]
     pub(super) fn pane_ready(&self, terminal: u64) -> Option<bool> {
         let state = self.shared.state.lock().unwrap();
         let kept = state.terminals.get(&terminal)?;
         Some(self.admitted(&state) && kept.available().is_some())
     }
 
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(desktop_host)]
     pub(super) fn unbind(&self, terminal: u64) {
         let mut state = self.shared.state.lock().unwrap();
         if let Some(kept) = state.terminals.get_mut(&terminal) {
@@ -476,7 +476,7 @@ struct State {
     desk_loss: Option<Instant>,
     terminals: BTreeMap<u64, Kept>,
     last_id: u64,
-    #[cfg(any(windows, target_os = "macos", test))]
+    #[cfg(any(desktop_host, test))]
     last_pane: u64,
     stopping: bool,
     presentation_pending: bool,
@@ -506,7 +506,7 @@ pub(super) struct Attachment {
 pub(super) enum Selection {
     LatestOrNew,
     Id { id: u64, take: bool },
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(desktop_host)]
     Pane { id: u64, revision: Option<u64> },
     New,
 }
@@ -584,7 +584,7 @@ impl State {
         }
         let pane = holder.pane();
         let (selection, expected_revision): (Selection, Option<u64>) = match selection {
-            #[cfg(any(windows, target_os = "macos"))]
+            #[cfg(desktop_host)]
             Selection::Pane { id, revision } => {
                 let Some(kept) = self.terminals.get(&id) else { return Ok(None) };
                 if kept.pane.as_ref().map(|p| p.id) != pane {
@@ -615,7 +615,7 @@ impl State {
                 }
                 Some(id)
             }
-            #[cfg(any(windows, target_os = "macos"))]
+            #[cfg(desktop_host)]
             Selection::Pane { .. } => unreachable!(),
             Selection::New => None,
             Selection::LatestOrNew => loop {
