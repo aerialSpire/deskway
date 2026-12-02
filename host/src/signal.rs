@@ -25,7 +25,6 @@ use tungstenite::{Message as WsMessage, WebSocket};
 use crate::audit::Audit;
 use crate::auth::{ClientIdentity, TransportKey};
 use crate::auth::enrollment::{AiAccess, Enrollment, LiveAuthority, Snapshot, Status as KeyStatus};
-use wire::host_key::OfferContext;
 use crate::config::Config;
 use crate::discovery::{Browse, Change};
 use crate::display::DisplayInfo;
@@ -757,70 +756,18 @@ impl Host {
         }
         let features = self.features();
         let workspace_access = self.workspace_access();
-        let mut answer_mac: Option<Box<dyn Fn(&str, &str) -> types::AnswerAuth + Send>> = None;
-        let Some(enrollment) = self.cfg.enrollment.clone() else { return self.bye(&session, Reason::Auth) };
-        let verified = {
-            if !nonce_ok || user != enrollment.account {
-                return self.bye(&session, Reason::Auth);
-            }
-            let login = login.clone();
-            let page = auth.page.clone().unwrap_or_default();
-            let mode = if unified { "unified" } else if data_only { "data" } else { "desktop" };
-            let epoch = auth.key_epoch;
-            let auth_session = session.clone();
-            let (account, host) = (enrollment.account.clone(), enrollment.host.clone());
-            let ai = auth.ai_id.as_deref().unwrap_or_default();
-            let grant = auth.grant.as_deref().unwrap_or_default();
-            let context = OfferContext {
-                account: &account, host: &host, epoch, login: &login, session: &auth_session,
-                nonce: &nonce, takeover: force, page: &page, mode, ai, grant,
-            };
-            let now = Instant::now();
-            match auth.k {
-                types::AuthKind::HostMac => {
-                    let (continued, id) = page.split_at_checked(1).unwrap_or_default();
-                    if !matches!(continued, "+" | "=") || wire::host_key::decode::<16>(id).is_none()
-                        || !self.authority.logins.contains(&login)
-                        || !enrollment.controller_offer(&context, &sdp, auth.mac.as_deref().unwrap_or_default()) {
-                        return self.bye(&session, Reason::Auth);
-                    }
-                    let page_key = (login.clone(), id.to_string());
-                    self.pages.retain(|_, until| *until > now);
-                    if continued == "=" && !self.pages.contains_key(&page_key) {
-                        return self.bye(&session, Reason::Ended);
-                    }
-                    let nonce = nonce.clone();
-                    let (answer_login, answer_page) = (login.clone(), page.clone());
-                    answer_mac = Some(Box::new(move |offer, answer| {
-                        let context = OfferContext {
-                            account: &account, host: &host, epoch, login: &answer_login, session: &auth_session,
-                            nonce: &nonce, takeover: force, page: &answer_page, mode, ai: "", grant: "",
-                        };
-                        types::AnswerAuth {
-                            sig: enrollment.controller_answer(&context, offer, answer).unwrap_or_default(),
-                            hk: String::new(),
-                        }
-                    }));
-                    crate::auth::offers::Verified {
-                        controller: login, name: from.as_deref().unwrap_or("Browser").into(),
-                        role: types::Role::Browser, since: now, page: id.to_string(),
-                    }
-                }
-                types::AuthKind::AiV3 => {
-                    if !matches!(enrollment.ai_access(), AiAccess::On { .. }) {
-                        return self.bye(&session, Reason::AiOff);
-                    }
-                    let Some(key) = enrollment.grant(ai, grant) else { return self.bye(&session, Reason::Auth) };
-                    if !self.authority.grants.contains(grant) || epoch != enrollment.epoch ||
-                        !crate::auth::verify_ai_signature(&key.key, &context.offer(&sdp), auth.sig.as_deref().unwrap_or_default()) {
-                        return self.bye(&session, Reason::Auth);
-                    }
-                    crate::auth::offers::Verified {
-                        controller: grant.into(), name: from.as_deref().unwrap_or("AI").into(),
-                        role: types::Role::Ai, since: now, page: String::new(),
-                    }
-                }
-            }
+        let Some(enrollment) = self.cfg.enrollment.as_ref() else { return self.bye(&session, Reason::Auth) };
+        if !nonce_ok {
+            return self.bye(&session, Reason::Auth);
+        }
+        let offer = crate::auth::offers::Offer {
+            enrollment, authority: &self.authority, auth: &auth, user: &user, login: &login, session: &session,
+            from: from.as_deref(), sdp: &sdp, mode: if unified { "unified" } else if data_only { "data" } else { "desktop" },
+            takeover: force,
+        };
+        let (verified, answer_mac) = match crate::auth::offers::verify(&offer, &mut self.pages, Instant::now()) {
+            Ok(checked) => checked,
+            Err(reason) => return self.bye(&session, reason),
         };
         let seat = Seat::of(verified.role);
         if unified && (seat != Seat::Desk || !features.unified() || !session::data::unified_offer(&sdp)) {
@@ -1851,6 +1798,7 @@ fn clear_workspaces(workspaces: [Option<Arc<dyn crate::workspace::Workspace>>; 2
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wire::host_key::OfferContext;
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::sync::mpsc::channel;
