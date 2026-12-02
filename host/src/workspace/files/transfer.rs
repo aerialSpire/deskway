@@ -140,6 +140,13 @@ impl Staged {
             return Err(Error::Integrity);
         }
         let expected = native::identity(&partial.file).map_err(io_error)?;
+        // The new content keeps the file's permissions (an executable stays executable). On
+        // Windows, ReplaceFileW keeps its attributes and security itself.
+        #[cfg(unix)]
+        {
+            let current = native::pin_child(&self.folder, &self.destination).and_then(|file| file.metadata()).map_err(io_error)?;
+            partial.file.set_permissions(current.permissions()).map_err(io_error)?;
+        }
         let backup = OsString::from(format!(".deskway-edit-backup-{}", wire::crypto::hex(&wire::crypto::random::<16>())));
         // ReplaceFileW opens the replacement itself and does not share writers.
         let Partial { file, name } = self.partial.take().ok_or(Error::Protocol)?;
