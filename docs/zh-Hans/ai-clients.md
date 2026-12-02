@@ -97,7 +97,7 @@ OAuth 错误可能带有 `error_description`，说明原因和需要检查的内
 /full/path/to/deskway login --server https://desk.example.net --user me --name "Local AI client"
 ```
 
-在浏览器中输入 AI 客户端显示的确认码并批准请求。然后在应用的 MCP 配置中加入 `deskway mcp`，使用完整路径。
+命令会输出确认码后结束。在浏览器中输入确认码并批准请求，然后运行 `/full/path/to/deskway login --wait`，批准后它就会结束。然后在应用的 MCP 配置中加入 `deskway mcp`，使用完整路径。
 
 ```json
 { "command": "/full/path/to/deskway", "args": ["mcp"] }

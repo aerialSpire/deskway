@@ -39,7 +39,7 @@ curl -fLO "$base/$package.tar.gz" &&
 範例使用 Linux 使用者 `deskway-host`。將伺服器位址和 Deskway 登入帳號換成你自己的值，依照提示輸入密碼。
 
 ```sh
-sudo useradd --create-home --shell /bin/sh deskway-host
+sudo useradd --create-home --shell /bin/bash deskway-host
 sudo install -m 755 deskway-host /usr/local/bin/deskway-host
 sudo -H -u deskway-host /usr/local/bin/deskway-host enroll \
   --server https://desk.example.net --user me --name "Build server"
