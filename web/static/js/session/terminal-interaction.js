@@ -55,7 +55,7 @@ export class TerminalInteraction {
     this.mark = h('span', { class: 'terminal-scroll-mark', 'aria-hidden': 'true', hidden: true });
     this.bottom = h('button', {
       class: 'btn compact terminal-bottom', type: 'button', hidden: true,
-      onclick: () => this.term.scrollToBottom(),
+      onclick: () => { this.cancelMotion(); this.term.scrollToBottom(); },
     }, t('terminal.latest'));
     this.el.append(this.mark, this.bottom);
     this.subscriptions = [
@@ -108,9 +108,13 @@ export class TerminalInteraction {
 
   down(event) {
     if (event.pointerType !== 'touch' || !this.term.element.contains(event.target)) return;
+    this.cancelMotion();
     this.points.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY });
     if (this.points.size === 1) {
-      this.drag = { id: event.pointerId, start: event.clientY, y: event.clientY, remainder: 0, active: false };
+      this.drag = {
+        id: event.pointerId, start: event.clientY, y: event.clientY, time: event.timeStamp,
+        remainder: 0, velocity: 0, active: false,
+      };
       this.hold = setTimeout(() => this.longPress(event), HOLD_MS);
     } else if (this.points.size === 2) {
       this.cancelHold();
@@ -140,7 +144,12 @@ export class TerminalInteraction {
       this.el.setPointerCapture(event.pointerId);
     }
     event.preventDefault();
-    this.pan(drag, event);
+    const dy = drag.y - event.clientY;
+    const elapsed = Math.max(1, event.timeStamp - drag.time);
+    drag.velocity = .6 * drag.velocity + .4 * Math.min(2, Math.max(-2, dy / elapsed));
+    drag.y = event.clientY;
+    drag.time = event.timeStamp;
+    this.pan(drag, dy, event);
   }
 
   distance() {
@@ -152,12 +161,11 @@ export class TerminalInteraction {
     return this.term.buffer.active.type === 'normal' && this.term.modes.mouseTrackingMode === 'none';
   }
 
-  pan(drag, event) {
+  pan(drag, dy, event) {
     const screen = this.el.querySelector('.xterm-screen');
     const height = screen.getBoundingClientRect().height / this.term.rows;
     if (!height) return;
-    const pixels = drag.remainder + (drag.y - event.clientY);
-    drag.y = event.clientY;
+    const pixels = drag.remainder + dy;
     const lines = Math.trunc(pixels / height);
     drag.remainder = pixels - lines * height;
     if (!lines) return;
@@ -186,6 +194,20 @@ export class TerminalInteraction {
     this.drag = null;
     if (this.pinch || drag?.active) this.noLinkUntil = Date.now() + 350;
     if (this.points.size < 2) this.pinch = null;
+    if (!drag?.active || !this.pansHistory || event.timeStamp - drag.time > 80) return;
+    let velocity = drag.velocity;
+    let from = performance.now();
+    let remaining = 350;
+    const step = (now) => {
+      const ms = Math.min(34, now - from);
+      from = now;
+      remaining -= ms;
+      velocity *= Math.pow(.86, ms / 16);
+      if (Math.abs(velocity) < .03 || remaining <= 0 || !this.pansHistory) return;
+      this.pan(drag, velocity * ms, event);
+      this.frame = requestAnimationFrame(step);
+    };
+    this.frame = requestAnimationFrame(step);
   }
 
   // Only this surface losing the finger ends the drag. Taking it over from the emulator's own
@@ -194,7 +216,13 @@ export class TerminalInteraction {
     if (event.target === this.el && this.points.has(event.pointerId)) this.cancel();
   }
 
+  cancelMotion() {
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.frame = undefined;
+  }
+
   cancel() {
+    this.cancelMotion();
     this.cancelHold();
     this.points.clear();
     this.drag = this.pinch = null;

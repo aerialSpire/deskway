@@ -79,6 +79,16 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   });
 
   const rowHeight = () => page.eval(`document.querySelector(${lit('.xterm-rows > div')}).getBoundingClientRect().height`);
+  const viewportY = () => page.eval(`${buffer}.viewportY`);
+  const scrollsWithin = (row, ms) => page.eval(`new Promise((resolve) => {
+    const deadline = performance.now() + ${lit(ms)};
+    function check(now) {
+      if (${buffer}.viewportY !== ${lit(row)}) resolve(true);
+      else if (now >= deadline) resolve(false);
+      else requestAnimationFrame(check);
+    }
+    requestAnimationFrame(check);
+  })`);
   for (const font of [14, 22, 10]) {
     await run(`a 300px drag follows the finger at ${font}px text size`, async () => {
       await write(scrollRows(300));
@@ -89,13 +99,38 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       }
       await page.until(`fixture.term.options.fontSize === ${lit(font)}`, 'target font size');
       const height = await rowHeight();
-      const before = await page.eval(`${buffer}.viewportY`);
-      await swipe(page, [160, 400], [0, 10], 30);
-      assert.equal(before - await page.eval(`${buffer}.viewportY`), Math.floor(300 / height));
+      const before = await viewportY();
+      await touch(page, 'touchStart', [[160, 400]]);
+      for (let y = 410; y <= 700; y += 10) {
+        await touch(page, 'touchMove', [[160, y]]);
+        await page.eval('new Promise(requestAnimationFrame)');
+      }
+      const pausedAt = await page.eval('performance.now()');
+      await page.until(`performance.now() - ${lit(pausedAt)} > 80`, 'pause before lifting the finger');
+      const draggedTo = before - Math.floor(300 / height);
+      assert.equal(await viewportY(), draggedTo);
+      await touch(page, 'touchEnd', []);
+      assert.equal(await scrollsWithin(draggedTo, 350), false, 'a paused drag stays where it ended');
       assert.equal(await output(), '');
       if (font !== 14) await page.eval(`localStorage.removeItem(${lit('deskway.terminalTextSize')})`);
     });
   }
+
+  await run('a flick keeps scrolling after lift and a new touch stops it', async () => {
+    await write(scrollRows(300));
+    await touch(page, 'touchStart', [[160, 400]]);
+    for (let y = 460; y <= 640; y += 60) await touch(page, 'touchMove', [[160, y]]);
+    const draggedTo = await viewportY();
+    await touch(page, 'touchEnd', []);
+    assert.ok(await scrollsWithin(draggedTo, 350), 'the flick moves beyond the drag');
+    assert.ok(await viewportY() < draggedTo, 'the flick continues in the drag direction');
+
+    await touch(page, 'touchStart', [[160, 640]]);
+    try {
+      const stoppedAt = await viewportY();
+      assert.equal(await scrollsWithin(stoppedAt, 350), false, 'the new touch stops the flick');
+    } finally { await touch(page, 'touchEnd', []); }
+  });
 
   for (const [name, screen, mode, up, down] of [
     ['alternate screen', enterAlt, '', /\x1b\[A/g, /\x1b\[B/g],
