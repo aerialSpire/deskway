@@ -94,7 +94,8 @@ export function openAiRemote(me, onRecent) {
       addressCopied = await copied;
       if (!closed) showAddressFeedback();
     });
-    return [copyableCode(address), button, error];
+    // The button last: it sits at the card's foot, level with the other card's.
+    return [copyableCode(address), error, button];
   }
 
   function drawProgress() {

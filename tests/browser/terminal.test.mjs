@@ -428,7 +428,7 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
         assert.equal(await page.eval(`setShellMaximized(true); getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
         assert.deepEqual(await maximize(), [false, true, 'Restore Down']);
         await page.eval('setShellMaximized(false)');
-        assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('brand')})).cursor`), 'default');
+        assert.deepEqual(await page.eval(`(({ cursor, userSelect }) => [cursor, userSelect])(getComputedStyle(document.getElementById(${lit('brand')})))`), ['default', 'none']);
       }
       await evalClick('gear');
       assert.deepEqual(await controls(), ['new-shell', 'scrollback', 'font', 'size', 'sample', 'shortcuts']);

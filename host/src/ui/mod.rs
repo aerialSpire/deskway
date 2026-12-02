@@ -332,6 +332,11 @@ struct App {
 }
 
 impl App {
+    /// This computer offers terminals now (the panel's button and the tray entry follow it).
+    fn offers_terminals(&self) -> bool {
+        self.status.as_ref().is_some_and(|s| s.terminals.is_some())
+    }
+
     fn state(&self) -> Value {
         let mut state = panel_state(self.status.as_ref(), self.backend.extras());
         state["remote_confirmation"] = json!(self.remote.as_ref().map(|r| json!({ "account": r.account, "server": r.server })));
@@ -511,7 +516,7 @@ fn open_terminal(
 ) {
     if let Some(window) = terminal {
         window.focus();
-    } else if app.status.as_ref().is_some_and(|s| s.terminals.is_some()) {
+    } else if app.offers_terminals() {
         *generation += 1;
         match TerminalWindow::new(target, ctx, proxy.clone(), *generation) {
             Ok(mut window) => {
@@ -616,10 +621,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     let mut panel = Panel::default();
 
     // The tray menu's own entries and their texts: open the panel, open the terminal window, quit.
-    let tray_items = ["tray.open", "tray.terminal", "tray.quit"].map(|text| (MenuItem::new(t(text), true, None), text));
-    let [open_item, terminal_item, quit_item] = tray_items.clone().map(|(item, _)| item);
-    // Enabled while this computer offers terminals.
-    terminal_item.set_enabled(false);
+    // The terminal entry is enabled while this computer offers terminals.
+    let tray_items = ["tray.open", "tray.terminal", "tray.quit"].map(|text| (MenuItem::new(t(text), text != "tray.terminal", None), text));
+    let [(open_item, _), (terminal_item, _), (quit_item, _)] = &tray_items;
     let menu = Menu::new();
     // The installed build, shown as the web client shows it on a computer's card.
     menu.append(&MenuItem::new(format!("v{}", env!("CARGO_PKG_VERSION")), false, None))?;
@@ -628,9 +632,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     let tray_status = MenuItem::new(crate::product::NAME, false, None);
     #[cfg(target_os = "macos")]
     menu.append(&tray_status)?;
-    menu.append(&open_item)?;
-    menu.append(&terminal_item)?;
-    menu.append(&quit_item)?;
+    menu.append(open_item)?;
+    menu.append(terminal_item)?;
+    menu.append(quit_item)?;
     let tray = TrayIconBuilder::new()
         .with_icon(tray_icon(None)?)
         .with_tooltip(crate::product::NAME)
@@ -785,7 +789,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     }
                 }
                 app.status = st;
-                terminal_item.set_enabled(app.status.as_ref().is_some_and(|s| s.terminals.is_some()));
+                tray_items[1].0.set_enabled(app.offers_terminals());
                 follow_language(&mut app, &panel, terminal.as_ref(), &mut indicator, &tray_items);
                 if let Some(window) = &mut terminal { window.update(app.status.as_ref()); }
                 show_controller(&app, &mut indicator, target, &mut ctx);

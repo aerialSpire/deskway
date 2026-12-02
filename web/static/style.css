@@ -208,10 +208,9 @@ img, svg { -webkit-user-drag: none; }
    or "failed" early. */
 .page-loading { min-height: 60vh; justify-content: center; }
 /* A page still loading shows it in the middle of the space under its header. */
-.page:has(> .loading) { min-height: 100dvh; display: flex; flex-direction: column; }
 .page > .loading { flex: 1; justify-content: center; }
 /* A page-level empty state fills the space after its header and controls. */
-.page:has(> .empty) { min-height: 100dvh; display: flex; flex-direction: column; }
+.page:has(> .empty, > .loading) { min-height: 100dvh; display: flex; flex-direction: column; }
 .page > .empty { flex: 1 0 auto; }
 .empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -297,7 +296,8 @@ img, svg { -webkit-user-drag: none; }
 .ai-scope { margin-top: var(--s3); max-width: 40em; }
 .ai-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); margin-top: var(--s5); }
 .ai-choice.selected { border-color: var(--accent); }
-.ai-choice .card-body, .ai-progress .card-body, .ai-progress-status { display: grid; gap: var(--s2); }
+.ai-choice .card-body, .ai-progress .card-body, .ai-progress-status { gap: var(--s2); }
+.ai-progress .card-body, .ai-progress-status { display: grid; }
 .ai-choice h2, .ai-progress h2 { font-size: var(--fs-subtitle); font-weight: 600; }
 .ai-choice .card-open { font: inherit; white-space: normal; }
 /* Side by side the two cards are as high as the taller one: each one's button sits at its foot. */
