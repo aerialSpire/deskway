@@ -80,7 +80,7 @@ Select **Desktop**, **Terminal**, or **Files** from the same session toolbar whe
 
 ### AI control
 
-- Local AI clients connect through `deskway mcp` without an account password. Compare the six-digit code and approve the client in the browser. Remote apps use the server’s HTTPS endpoint when [remote MCP](self-hosting.md#remote-mcp) is enabled.
+- Local AI clients connect through `deskway mcp` without an account password. Enter the 16-character code shown by the AI client to approve it in the browser. Remote apps use the server’s HTTPS endpoint when [remote MCP](self-hosting.md#remote-mcp) is enabled.
 - AI control is off for every computer until you turn it on. Desktop hosts show when an AI
   client is in control. A person and an AI client can use the same desktop in separate sessions. If the AI encounters a dialog that needs your confirmation, open the desktop and handle it so the AI can continue. End the AI session from the browser or at the computer without ending your own. Each host logs AI tool calls and their results.
 - The tools cover the screen, mouse and keyboard, commands and programs, files, the clipboard,

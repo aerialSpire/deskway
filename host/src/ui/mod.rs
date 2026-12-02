@@ -224,7 +224,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
         "remote_access": status.map(|s| s.remote_access),
         "online": s.online, "controller": s.controller,
         "latency": s.rtt.map(|ms| json!({ "bars": latency_bars(ms), "text": latency_text(ms) })), "version": env!("CARGO_PKG_VERSION"),
-        "ai_client": s.ai_client, "ai_state": s.ai_state,
+        "ai_client": s.ai_client, "ai_state": s.ai_state, "ai_stop_save_failed": s.ai_stop_save_failed,
         "terminal_count": s.terminals.as_ref().map(Vec::len),
         "problem": s.problem, "prevent_sleep": s.prevent_sleep,
         "keep_awake_min_battery": crate::power::MIN_BATTERY_PERCENT,

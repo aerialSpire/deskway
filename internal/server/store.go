@@ -62,7 +62,6 @@ type BrowserRecord struct {
 	Owner          string            `json:"owner"`
 	Label          string            `json:"label"`
 	IP             string            `json:"ip"`
-	Code           string            `json:"code,omitempty"`
 	Approved       bool              `json:"approved,omitempty"`
 	Pickup         bool              `json:"pickup,omitempty"` // approved, may collect one session without a new password check
 	Created        int64             `json:"created"`

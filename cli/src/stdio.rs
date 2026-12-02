@@ -30,7 +30,6 @@ pub fn answer(request: &Value) -> Result<Value> {
 
 /// Serves the AI client on stdin and stdout until it closes them, and every answer is out.
 pub fn run() -> Result<()> {
-    crate::update::in_background();
     let proxy = Proxy::connect()?;
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let mut answering = Vec::new();

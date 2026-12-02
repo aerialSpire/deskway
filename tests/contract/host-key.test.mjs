@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { b64url } from '../../web/static/js/auth-messages.js';
 import {
   answerTranscript, checkMAC, computerKey, decodeKey, fields, importMAC, keyMAC,
-  offerTranscript, passwordKeys, rekeyUpdate, validPassword,
+  macUpdate, offerTranscript, passwordKeys, rekeyUpdate, validPassword,
 } from '../../web/static/js/host-key.js';
 
 const v = JSON.parse(readFileSync(new URL('../../proto/host-key-vectors.json', import.meta.url)));
@@ -40,6 +40,14 @@ test('password derivation, offer and answer match the shared vectors', async () 
   assert.equal(await checkMAC(mac, await offerTranscript(v.context, v.offer + ' '), v.offer_tag), false);
   assert.equal(await checkMAC(mac, await answerTranscript(v.context, v.offer, v.answer + ' '), v.answer_tag), false);
   assert.equal(await checkMAC(mac, await offerTranscript(v.context, v.offer), v.answer_tag), false);
+});
+
+test('AI switch MACs match the shared vectors with and without the resume nonce', async () => {
+  const { account, host } = v.context;
+  const key = decodeKey(v.key, 32);
+  for (const { mac, ...update } of v.ai_switches) {
+    assert.equal((await macUpdate(key, account, host, update)).mac, mac);
+  }
 });
 
 test('rekey encrypts with a fresh nonce and authenticates the enrollment and epochs', async () => {

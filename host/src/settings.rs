@@ -103,6 +103,21 @@ impl Settings {
         Ok(())
     }
 
+    pub fn merge_ai_stop(&self, host: &str, token: &str, resume: &str) -> Result<()> {
+        let cfg = Config::update_in(&self.dir, |current| {
+            if current.id == host && current.token == token {
+                if let Some(enrollment) = &mut current.enrollment {
+                    enrollment.merge_ai_stop(resume);
+                }
+            }
+        })?;
+        anyhow::ensure!(
+            cfg.id == host && cfg.token == token && cfg.enrollment.is_some(),
+            "computer was signed in again"
+        );
+        Ok(())
+    }
+
     /// Carries out a request: a setting is saved, then applied; anything else goes to the host.
     pub fn handle(&self, r: PanelRequest) -> Result<()> {
         let control = match r {

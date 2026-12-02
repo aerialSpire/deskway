@@ -38,27 +38,15 @@
       "sha256": "97df4da7908d34728dc5378a2534edd0f6590e6e7f2e30207e2ec6232c9eaeca"
     },
     {
-      "format": "deskway-code-v1",
+      "format": "deskway-code-v3",
       "status": "current",
       "inputs": {
         "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAhfmF/C2RDkoJ4+WmZ5pojpPLBUr321s32bluAKC1O0ZSn3ry5dxLS3aPKhaqHZaVvRfx1hZllLyiXxlMG5XlA=="
       },
-      "string": "deskway-code-v1\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAhfmF/C2RDkoJ4+WmZ5pojpPLBUr321s32bluAKC1O0ZSn3ry5dxLS3aPKhaqHZaVvRfx1hZllLyiXxlMG5XlA==",
-      "code": "238945",
-      "signed": "nothing: the six digits are the first 4 bytes of sha256(string), big endian, mod 1000000, zero padded",
-      "sha256": "12aba5a1e9d4dad5076fd51c1c749d204023210593dcd0ed3e6fa692ffe4e06b"
-    },
-    {
-      "format": "deskway-code-v2",
-      "status": "current",
-      "inputs": {
-        "role": "ai",
-        "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAhfmF/C2RDkoJ4+WmZ5pojpPLBUr321s32bluAKC1O0ZSn3ry5dxLS3aPKhaqHZaVvRfx1hZllLyiXxlMG5XlA=="
-      },
-      "string": "deskway-code-v2\nai\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAhfmF/C2RDkoJ4+WmZ5pojpPLBUr321s32bluAKC1O0ZSn3ry5dxLS3aPKhaqHZaVvRfx1hZllLyiXxlMG5XlA==",
-      "code": "901011",
-      "signed": "nothing: the six digits are the first 4 bytes of sha256(string), big endian, mod 1000000, zero padded",
-      "sha256": "9e7b9c1305c2d9847ce4c2613810f9a2d445c806c31fdbd79769ae5bfe369ec2"
+      "string": "deskway-code-v3\nai\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAhfmF/C2RDkoJ4+WmZ5pojpPLBUr321s32bluAKC1O0ZSn3ry5dxLS3aPKhaqHZaVvRfx1hZllLyiXxlMG5XlA==",
+      "code": "BWSP-8GBY-F5FY-49KS",
+      "signed": "nothing: Crockford base32 of the first 80 bits of sha256(string)",
+      "sha256": "5f3364417e795fe2267974ecd3934c61254d9de67dd3160f5e34090e12725a54"
     },
     {
       "format": "deskway-ai-login-v1",

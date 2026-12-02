@@ -83,7 +83,8 @@ func (s *Server) handleBrowserKeyAttach(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.sendApprovals(owner)
-	writeJSON(w, map[string]string{"code": k.Code()})
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
 }
 
 // handleBrowserKeys lists the account's controller logins and AI clients, newest use first.

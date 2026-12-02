@@ -175,6 +175,7 @@ mod tests {
         answer_tag: &'a str,
         rekey: KeyUpdate,
         next_key: &'a str,
+        ai_switches: Vec<KeyUpdate>,
     }
 
     #[test]
@@ -210,6 +211,9 @@ mod tests {
             decode(v.next_key)
         );
         assert_eq!(v.rekey.open(&key, v.context.account, "other host"), None);
+        for switch in v.ai_switches {
+            assert!(switch.authenticated(&key, v.context.account, v.context.host));
+        }
     }
 }
 
@@ -281,6 +285,8 @@ pub enum KeyChange {
         allow: bool,
         #[serde(default)]
         admin: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<String>,
         mac: String,
     },
 }
@@ -356,13 +362,19 @@ impl KeyUpdate {
                 counter,
                 allow,
                 admin,
+                resume,
                 mac,
             } => (
                 self.transcript(
                     account,
                     host,
                     b"ai-switch",
-                    &[counter.to_string().as_bytes(), bit(*allow), bit(*admin)],
+                    &[
+                        counter.to_string().as_bytes(),
+                        bit(*allow),
+                        bit(*admin),
+                        resume.as_deref().unwrap_or_default().as_bytes(),
+                    ],
                 ),
                 mac,
             ),

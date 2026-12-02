@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"deskway/internal/proto"
@@ -37,7 +38,7 @@ func TestOwnerRenamesAndRemovesComputers(t *testing.T) {
 	if previews != 0 {
 		t.Fatal("the removed computer's previews are kept")
 	}
-	req, _ := http.NewRequest("GET", f.srv.URL+"/ws/host?id=pc1&v=6", nil)
+	req, _ := http.NewRequest("GET", f.srv.URL+"/ws/host?id=pc1&v="+strconv.Itoa(proto.Version), nil)
 	req.Header.Set("Authorization", "Bearer tok")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

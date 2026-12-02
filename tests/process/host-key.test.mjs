@@ -121,7 +121,7 @@ test('enrollment and rekey survive Host and server restarts', { timeout: 90000 }
   });
 
   const runServer = async () => {
-    const running = start(serverExe, ['-listen', '127.0.0.1:' + port, '-data', state, '-fetch-clients=false']);
+    const running = start(serverExe, ['-listen', '127.0.0.1:' + port, '-data', state]);
     await until(async () => (await fetch(backend).catch(() => null))?.ok, 'the server');
     return running;
   };

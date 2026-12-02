@@ -451,6 +451,10 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 	if state != proto.AIOff && state != proto.AIOn && state != proto.AIStopped {
 		state = ""
 	}
+	resume := m.AIResume
+	if _, err := proto.DecodeKey(resume, 16); err != nil {
+		resume = ""
+	}
 	s.mu.Lock()
 	if s.hosts[c.deviceID] != c {
 		s.mu.Unlock()
@@ -459,7 +463,7 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 	if len(m.Displays) > 0 && len(m.Displays) <= 4096 {
 		s.displays[c.deviceID] = m.Displays
 	}
-	c.holder, c.aiHolder, c.aiState, c.aiRefused = holder, ai, state, m.AIRefused
+	c.holder, c.aiHolder, c.aiState, c.aiResume, c.aiRefused = holder, ai, state, resume, m.AIRefused
 	takeover := slices.Contains(c.caps, proto.CapTerminalTakeover)
 	for i := range terminals {
 		terminal := &terminals[i]

@@ -8,43 +8,6 @@ import (
 	"deskway/internal/proto"
 )
 
-// The six digits match the golden vectors, for a browser (code-v1), an AI client (code-v2) .
-func TestCodesMatchTheVectors(t *testing.T) {
-	b, err := os.ReadFile("../../proto/vectors.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var all struct {
-		Vectors []struct {
-			Format string         `json:"format"`
-			Inputs map[string]any `json:"inputs"`
-			Code   string         `json:"code"`
-		} `json:"vectors"`
-	}
-	if err := json.Unmarshal(b, &all); err != nil {
-		t.Fatal(err)
-	}
-	checked := 0
-	for _, v := range all.Vectors {
-		key, _ := v.Inputs["key"].(string)
-		role, _ := v.Inputs["role"].(string)
-		var got string
-		switch v.Format {
-		case "deskway-code-v1", "deskway-code-v2":
-			got = (proto.BrowserKey{Key: key, Role: role}).Code()
-		default:
-			continue
-		}
-		if got != v.Code {
-			t.Errorf("%s: %s, want %s", v.Format, got, v.Code)
-		}
-		checked++
-	}
-	if checked != 2 {
-		t.Fatalf("checked %d code vectors, want 2", checked)
-	}
-}
-
 // AI sign-in matches their golden vectors.
 func TestAISignaturesMatchTheVectors(t *testing.T) {
 	b, err := os.ReadFile("../../proto/vectors.json")

@@ -62,7 +62,7 @@ The Rust programs form one Cargo workspace (`Cargo.toml` at the repository root,
 ```
 wire/              wire types for the server and browser channels (serde), checked against
                    proto/messages.json; challenge.rs: every string either side signs or MACs,
-                   the AI comparison digits; crypto.rs: SHA-256, hex and
+                   the AI approval code; crypto.rs: SHA-256, hex and
                    randomness; contract.rs (tests, and the `contract` feature): the definition
                    and proto/vectors.json as contract tests read them
 peer/              what a WebRTC peer needs whatever it is for: net.rs, the network paths (a
@@ -327,7 +327,7 @@ through a second admitted session. Destination backpressure controls the relay r
 ```
 main.rs            the commands: login, logout, mcp, gateway, computers, call, proxy, update
 account.rs         new clients: a browser opens the sign-in window and approves after
-                   comparing six digits (code-v2); approved clients sign in with their key
+                   the operator enters the key-bound code (code-v3); approved clients sign in with their key
 keys/              the device key (the system's key store where there is one)
 store.rs           what it keeps on this machine, in a folder only its user reads
 mcp.rs             the shared MCP tool list from proto/tools.json and tool dispatch
@@ -340,7 +340,6 @@ proxy.rs           the shared or gateway-owned proxy: the signaling socket, the 
 link.rs            one connection to one computer: offer signed with the device key, the
                    computer's signed answer checked against its pinned key, MCP in frames
 os.rs              per-platform state files, detaching the shared proxy, gateway sockets and shutdown
-update.rs          keeping the program itself up to date from the server
 copy.rs            copy_to and copy_from, done on this side
 ```
 
@@ -405,7 +404,7 @@ runs only while both remote access and the AI administrator setting allow it.
 
 ### Rules the server enforces
 
-An AI client's login may use only `GET /api/me`, `GET /api/devices`, `GET /api/ai/clients`,
+An AI client's login may use only `GET /api/me`, `GET /api/devices`,
 logout and the signaling socket, and on the socket only what a session needs.
 Its offers must use the `ai-v3` signature with its approved P-256 key
 (`internal/server/auth.go`, `signaling.go`).
@@ -420,8 +419,8 @@ user can read). Both transports number their proxy requests on a persistent conn
 The gateway keeps its connection open across HTTP requests and the computer's idle rule
 releases unused seats. Calls can overlap on either transport. When the last proxy client
 disconnects, the proxy releases every computer at once, and after 10 minutes with no client
-and no call it exits. A newly started MCP process that finds a proxy of a different version
-replaces it.
+and no call it exits. A newly started MCP process replaces a proxy that speaks a different
+protocol version.
 
 `deskway gateway --own-proxy` runs the same proxy loop in the gateway process and submits calls
 directly to its request queue. The owned proxy has no local network listener or `proxy.json`.
@@ -455,7 +454,9 @@ refused. The status reports both holders (`holder`, `ai`). In the device list, `
 describes only the desk seat and `Device.ai` the AI seat, so an AI client never triggers the
 takeover question. The page's toolbar says "{name} is also controlling this computer".
 **Disconnect** at the computer ends the desk seat, Stop ends the AI seat, and auto-lock follows only
-the desk seat.
+the desk seat. The host creates a fresh resume nonce on Stop and requires it in the MAC of every
+signed enable until the next Stop generates a new one. The host panel warns if saving the Stop
+fails, and the host retries on status changes.
 
 `platform::Local` decides which session's calls it obeys. The desk holder may make every `held`
 call; the AI holder may make only input calls. Video, clipboard and file calls are never
@@ -545,27 +546,21 @@ is append-only and is kept with the computer's enrollment (on Windows in the ser
 the person cannot write to). It is rotated to `audit.old.jsonl` once it exceeds 4 MB. It is read
 back by `audit_read` and by the account's browsers.
 
+A local Stop creates a random resume nonce and closes the AI seat. A browser receives the nonce
+through the switch plan and includes it in the MAC of each enable. The computer retains the nonce
+across switch changes and acknowledges stale enable requests without applying them.
+If it cannot save the Stop, the panel reports the failure and the host retries on a status change.
+
 ### Distribution and updates
 
-The server distributes `deskway` for each system from the `-clients` folder (by default
-`clients`, next to the state file), under the fixed names listed in
-`internal/server/clientprograms.go`. The release workflow stamps the server with the
-GitHub release tag and hashes of its final client assets. One server-owned goroutine fetches
-missing release programs at startup, verifies them and installs them atomically in the
-`.release` cache inside `-clients`, using one path per filename. The fetcher treats a cached
-program with a different SHA-256 as missing and retries failed fetches after a delay.
-Shutdown cancels the goroutine and waits for it to clean up. `-fetch-clients=false` disables
-outbound fetching. The handlers read from disk, looking for operator-supplied files first,
-then for a cached program with the expected SHA-256.
+The Linux server archive and container image bundle the release's AI clients. The server first
+looks in `-clients` (by default, `clients` beside the state file), then in
+`../share/deskway/clients` relative to its real executable. An explicit
+`deskway-server upgrade` replaces the binary and bundled clients from the verified archive.
 
-`GET /api/ai/clients` lists available programs with their SHA-256 hashes. The browser adds
-`?details=1` to also see why programs are missing.
-`GET /download/{file}` serves them to anyone, because a client downloads the program before it
-signs in. `scripts/build-ai-clients.*` builds them. `deskway mcp` compares its own file
-with the server's at start-up and every hour. If they differ, it downloads the new file,
-checks its SHA-256 and puts it in place for the next launch. On Linux a single rename replaces
-the file. On Windows and macOS the updater moves the old file aside first. `deskway update`
-does the same immediately.
+`GET /api/ai/clients` lists programs with their SHA-256 hashes for the browser's install prompt.
+`GET /download/{file}` serves the programs publicly for installation. A person upgrades the server
+and reinstalls the AI client when the protocol version changes.
 
 ## Session lifecycle
 
@@ -758,7 +753,7 @@ The source of truth is the viewer's constraints.
   | `mcp_progress.go` | the latest remote connection attempt per account, kept in `remoteMCP` memory and indexed by profile |
   | `mcp_store.go` | registrations and grants bound to approved device records, resource and token validation |
   | `mcp_gateways_linux.go` | private gateway processes for approved profiles, idle and shutdown handling, bounded HTTP forwarding |
-  | `release.go` | release stamp, checksum parsing and verified downloads shared by AI client distribution and server upgrades |
+  | `release.go` | release repository, checksum parsing and verified downloads for explicit server upgrades |
   | `selfupgrade.go` | atomic replacement of the server executable from a verified release archive |
   | `computers.go` | enroll, leave, rename, remove, the device list and who holds each computer as each browser sees it; at most `maxComputersPerUser` per account |
   | `previews.go` | preview refresh requests, cached previews and live vitals |

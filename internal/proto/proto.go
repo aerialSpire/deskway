@@ -9,7 +9,7 @@ import "encoding/json"
 // browser accepts; the server refuses no one for it and only passes a host's version on
 // (docs/protocol.md, "Versions and capabilities").
 const (
-	Version    = 6
+	Version    = 7
 	MinVersion = Version
 )
 
@@ -68,7 +68,6 @@ type Approval struct {
 	ID      string `json:"id"`
 	Label   string `json:"label"`
 	IP      string `json:"ip"`
-	Code    string `json:"code,omitempty"` // shown on both browsers so a person can compare them
 	Created int64  `json:"created"`
 	// Device is the new browser's device key, for the approving device to sign.
 	Device json.RawMessage `json:"device,omitempty"`
@@ -240,6 +239,7 @@ type Msg struct {
 	Holder     *Holder         `json:"holder,omitempty"`     // status, and a host's busy bye
 	AIHolder   *Holder         `json:"ai_session,omitempty"` // status: the AI client on the AI seat
 	AIState    string          `json:"ai_state,omitempty"`   // status: off, on or stopped
+	AIResume   string          `json:"ai_resume,omitempty"`  // status: nonce from the computer's local AI Stop
 	AIRefused  int64           `json:"ai_refused,omitempty"` // status: the time of the newest switch it refused
 	Controller *Controller     `json:"controller,omitempty"` // a busy bye to a browser
 	Host       string          `json:"host,omitempty"`       // attached, presence: online or away

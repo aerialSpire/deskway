@@ -90,6 +90,7 @@ type conn struct {
 	holder   *proto.Holder
 	aiHolder *proto.Holder
 	aiState  string
+	aiResume string
 	// The time of the newest AI switch it refused, as no device it trusts signed it; 0: none.
 	aiRefused int64
 	// A detached browser terminal, from the latest host status.
@@ -215,7 +216,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/ai/window", s.requireLogin(s.handleAIWindow))
 	mux.HandleFunc("POST /api/ai/window", s.requireLogin(s.handleAIWindow))
 	mux.HandleFunc("GET /api/ai/remote", s.requireLogin(s.handleAIRemote))
-	mux.HandleFunc("GET /api/ai/clients", s.requireClient(s.handleClients))
+	mux.HandleFunc("GET /api/ai/clients", s.requireLogin(s.handleClients))
 	mux.HandleFunc("GET /download/{file}", s.handleDownload)
 	mux.HandleFunc("GET /api/me", s.requireClient(s.handleMe))
 	mux.HandleFunc("PATCH /api/me", s.requireLogin(s.handleDisplay))

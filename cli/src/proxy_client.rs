@@ -39,17 +39,17 @@ pub fn stop_proxy() {
 
 impl Conn {
     /// Connects to the proxy, starting it if none runs. `newest`: this process was started
-    /// from the current program file, so it replaces a proxy of another version.
+    /// from the current program file, so it replaces a proxy using a different protocol.
     fn open(newest: bool) -> Result<Arc<Conn>> {
-        let own = crate::update::version();
-        let want = newest && ProxyPlace::load().is_ok_and(|p| p.version != own);
+        let own = wire::PROTOCOL_VERSION;
+        let want = newest && ProxyPlace::load().is_ok_and(|p| p.protocol != own);
         if want {
             stop_proxy();
         }
         let try_once = || -> Result<TcpStream> {
             let place = ProxyPlace::load()?;
-            if want && place.version != own {
-                bail!("the proxy of another version is still there");
+            if want && place.protocol != own {
+                bail!("the proxy using another protocol is still there");
             }
             let mut s = TcpStream::connect(("127.0.0.1", place.port))?;
             writeln!(s, "{}", json!({ "token": place.token }))?;

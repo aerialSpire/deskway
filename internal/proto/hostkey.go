@@ -203,6 +203,7 @@ type KeyUpdate struct {
 	Counter uint64 `json:"counter,omitempty"`
 	Allow   bool   `json:"allow,omitempty"`
 	Admin   bool   `json:"admin,omitempty"`
+	Resume  string `json:"resume,omitempty"`
 	MAC     string `json:"mac,omitempty"`
 }
 
@@ -216,7 +217,7 @@ func (u KeyUpdate) Transcript(account, host string) []byte {
 	case UpdateRemove:
 		fields = append(fields, u.AI, u.Grant)
 	case UpdateSwitch:
-		fields = append(fields, strconv.FormatUint(u.Counter, 10), bit(u.Allow), bit(u.Admin))
+		fields = append(fields, strconv.FormatUint(u.Counter, 10), bit(u.Allow), bit(u.Admin), u.Resume)
 	}
 	return Fields(fields...)
 }

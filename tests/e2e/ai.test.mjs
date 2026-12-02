@@ -1,7 +1,7 @@
 // An AI client on the test computer, as a person and their AI client meet it
 // (docs/architecture.md, "AI control"): `deskway login`, without the password, is refused until "Add an AI
 // client" has copied its prompt (the program to download, with its SHA-256, as the server has it);
-// then it waits, and that page asks for it by name with the digits the client shows; signed out,
+// then it waits, and the page asks for the code shown by the named client. Signed out,
 // it signs in again with its key alone; "My devices" tags it AI, and the computer's page
 // has an "Allow AI control" switch, off until the person turns it on. A call
 // before that is refused (ai_off) and after it is answered; the page says the AI client is
@@ -14,7 +14,8 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { sleep, clipboardStub, t, q, fixed } from './harness.mjs';
+import { sleep, clipboardStub, t, q, lit, fixed } from './harness.mjs';
+import { keyCode } from '../../web/static/js/auth-messages.js';
 
 const exeOf = (h) => join(dirname(h.opts.hostExe), process.platform === 'win32' ? 'deskway.exe' : 'deskway');
 
@@ -85,6 +86,28 @@ export const area = {
     // "Add an AI client", from "My devices": the prompt names this server, the account and the program
     // with its hash; copying it starts the 10 minutes. This computer's clipboard is stubbed.
     await a.v(`d.show('devices')`);
+    const pending = {
+      kind: 'browser', id: 'dialog-approval', label: 'AI test', ip: '127.0.0.1',
+      created: Math.floor(Date.now() / 1000),
+      device: { role: 'ai', name: 'AI test', cred: 'test-credential', alg: -7, key: 'first key' },
+    };
+    const sendApprovals = (approvals) => a.v(`d.serverSays(${lit({ type: 'approvals', approvals })})`);
+    await sendApprovals([pending]);
+    await a.until(`!!document.querySelector('.dialog input')`, 'the AI approval dialog');
+    const dialogCode = await keyCode(pending.device.key);
+    await a.eval(`(() => {
+      const input = document.querySelector('.dialog input');
+      input.value = ${lit(dialogCode)};
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await a.until(`document.querySelector('.dialog button.primary')?.disabled === false`, 'the original key enables approval');
+    await sendApprovals([{ ...pending, device: { ...pending.device, key: 'different key' } }]);
+    await sendApprovals([pending]);
+    h.check('a changed approval key leaves Deny even if the original key comes back', await a.eval(`
+      document.querySelector('.dialog [role="status"]:not([hidden])')?.textContent === ${q('approve.aiChanged')} &&
+      [...document.querySelectorAll('.dialog button')].map((b) => b.textContent).join('') === ${q('common.deny')}`));
+    await sendApprovals([]);
+
     await a.until(`!!document.querySelector('.device-add')`, 'Add an AI client in My devices');
     await a.eval(`document.querySelector('.device-add').click()`);
     await a.until(`!!document.querySelector('[data-ai-mode="remote"]')`, 'the two connection choices');
@@ -96,7 +119,7 @@ export const area = {
     if (me.remote_mcp) {
       await a.clickText(`${remote} button`, t('remote.copyAddress'), { exact: true });
       await a.until(`document.querySelector('${remote} .btn.primary').textContent === ${q('aiclient.copied')}`, 'the remote address copied');
-      h.check('the copied remote address is the one in My devices', await a.eval(`window.__clip.writes.at(-1)?.[1] === ${JSON.stringify(me.remote_mcp)}`));
+      h.check('the copied remote address is the one in My devices', await a.eval(`window.__clip.writes.at(-1)?.[1] === ${lit(me.remote_mcp)}`));
     } else {
       const reason = me.local_mode ? 'remote.disabledLan' : me.admin ? 'remote.disabledAdmin' : 'remote.disabledMember';
       h.check('the unavailable remote option explains why and has no copy button',
@@ -119,13 +142,19 @@ export const area = {
     h.check('copying the install prompt opens the local sign-in window', await windowUntil() > before);
     h.check('copying puts the prompt on the clipboard and starts the 10 minutes', await a.eval(`window.__clip.writes.some(([k, t]) => k === 'text' && t === document.querySelector('.ai-prompt-text').textContent) && /9:5\\d|10:00/.test(document.querySelector('.ai-wait').textContent)`));
 
-    // Signing in: the client shows six digits and waits; the page asks with the same digits, in
-    // place, not in a dialog.
     const login = signIn();
-    const digits = await waitFor(() => (login.text.match(/numbers (\d{3}) (\d{3})/) || []).slice(1).join(''), 'the client\'s digits');
-    await a.until(`!!document.querySelector('.ai-request .code')`, 'the AI client asking on the page');
-    const shown = await a.eval(`document.querySelector('.ai-request .code').textContent.replace(/\\D/g, '')`);
-    h.check('the page asks for the AI client by name, with the digits the client shows, in place', shown === digits && !(await a.eval(`!!document.querySelector('.dialog')`)) && (await a.eval(`document.querySelector('.ai-request').textContent.includes('Claude E2E')`)), `${shown} / ${digits}`);
+    const code = await waitFor(() => login.text.match(/Approval code: ([A-Z0-9-]{19})/)?.[1], "the client's code");
+    const input = "document.querySelector('.ai-request input')";
+    const approve = "document.querySelector('.ai-request button.primary')";
+    await a.until('!!' + input, 'the AI client asking on the page');
+    h.check('the page asks for the AI client by name and requires the code', await a.eval(
+      "document.querySelector('.ai-request').textContent.includes('Claude E2E') && !document.querySelector('.dialog') && " + approve + '.disabled'));
+    const enter = (value) => a.eval(`(() => { const input = ${input}; input.value = ${lit(value)};
+      input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await enter('wrong');
+    h.check('an incorrect code keeps Approve disabled', await a.eval(approve + '.disabled'));
+    await enter(code.toLowerCase().replace(/-/g, ' ').replace(/1/g, 'l').replace(/0/g, 'o'));
+    await a.until('!' + approve + '.disabled', 'the client code enables Approve');
     await a.shot('web-ai-approve', 1440, 900);
     await a.shot('web-ai-approve-phone', 390, 844);
     await a.metrics(1440, 900);
@@ -138,14 +167,14 @@ export const area = {
     // Signed out, it signs in again with its key alone: nobody approves, no window needed.
     await deskway(h, home, ['logout']).done;
     const again = await signIn().done;
-    h.check('an approved AI client signs in again with its key alone', again.code === 0 && !again.text.includes('numbers'), again.text.trim());
+    h.check('an approved AI client signs in again with its key alone', again.code === 0 && !again.text.includes('Approval code:'), again.text.trim());
 
     // "My devices" tags the AI client. The computer row opens its page.
     await a.v(`d.show('devices')`);
     await a.until(`[...document.querySelectorAll('.device-row')].some((r) => r.textContent.includes('Claude E2E') && r.textContent.includes(${q('devices.tagAI')}))`, 'the AI client in Controllers');
     h.check('My devices lists the client with the local AI client tag', true);
     await a.clickText('section .device-list.grouped .device-add', computer);
-    const sw = `document.querySelector('[data-ai=${JSON.stringify(h.hostId)}]')`;
+    const sw = `document.querySelector('[data-ai=${lit(h.hostId)}]')`;
     await a.until(`!!${sw}`, 'AI control on the computer page');
     h.check('the computer has an Allow AI control switch, off', await a.eval(`${sw}?.getAttribute('aria-checked') === 'false'`));
     await a.shot('web-detail-ai-off', 1440, 900);
@@ -164,7 +193,7 @@ export const area = {
 
     // Turned on (asked first), the same call is answered by the computer.
     await a.eval(`${sw}.click()`);
-    await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${JSON.stringify(fixed('devices.aiOnTitle'))})`, 'the confirmation');
+    await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('devices.aiOnTitle'))})`, 'the confirmation');
     await a.shot('web-ai-on-confirm', 1440, 900);
     await a.clickText('.dialog button', t('devices.allow'));
     await a.until(`${sw}?.getAttribute('aria-checked') === 'true'`, 'the switch on');
@@ -197,10 +226,10 @@ export const area = {
     const elevatedRun = { command: win ? 'Write-Output x' : 'echo x', elevated: true };
     let res = await tool('run', elevatedRun);
     h.check('elevated is refused until administrator rights are allowed', res.error === 'elevation_off', res.text.slice(0, 160));
-    const adm = `document.querySelector('[data-ai-admin=${JSON.stringify(h.hostId)}]')`;
+    const adm = `document.querySelector('[data-ai-admin=${lit(h.hostId)}]')`;
     await a.until(`!!${adm}`, 'the administrator rights switch, once AI is allowed');
     await a.eval(`${adm}.click()`);
-    await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${JSON.stringify(fixed('devices.adminOnTitle'))})`, 'asked first');
+    await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${lit(fixed('devices.adminOnTitle'))})`, 'asked first');
     await a.shot('web-admin-confirm', 1440, 900);
     await a.clickText('.dialog button', t('devices.allow'));
     await a.until(`${adm}?.getAttribute('aria-checked') === 'true'`, 'administrator rights on');
@@ -299,7 +328,7 @@ export const area = {
     const recs = res.ok ? res.v.calls : [];
     h.check('audit_read reads back the calls made here, newest first, a page at a time', recs.length === 2 && res.v.total > 2 && recs.every((x) => x.tool === 'run' && x.client === 'Claude E2E' && x.result) && recs[0].at >= recs[1].at && res.v.tools.includes('screenshot'), res.text.slice(0, 200));
     // ...and on the computer's page, below its screens, narrowed by tool.
-    await a.v(`d.show('detail', ${JSON.stringify(h.hostId)})`);
+    await a.v(`d.show('detail', ${lit(h.hostId)})`);
     const rows = `[...document.querySelectorAll('.audit .audit-call')]`;
     // Closed on entering the page: only its title, nothing asked of the computer.
     await a.until(`!!document.querySelector('.audit.closed .audit-toggle[aria-expanded="false"]')`, "the AI activity closed on the computer's page");
@@ -317,7 +346,7 @@ export const area = {
     await a.shot('ai-activity-phone', 390, 844);
     await a.metrics(1440, 900);
     await a.eval(`window.scrollTo(0, 0)`);
-    await a.eval(`(() => { const s = document.querySelector(${JSON.stringify(`.audit select[aria-label="${t('audit.tool')}"]`)}); s.value = 'run'; s.dispatchEvent(new Event('change')); })()`);
+    await a.eval(`(() => { const s = document.querySelector(${lit(`.audit select[aria-label="${t('audit.tool')}"]`)}); s.value = 'run'; s.dispatchEvent(new Event('change')); })()`);
     await a.until(`${rows}.length > 0 && ${rows}.every((r) => r.querySelector('.col-tool').textContent === 'run')`, 'only run calls', 20000);
     h.check('choosing a tool shows only its calls', true);
     // A call opens in place to what was recorded of it: its whole arguments, never content.
@@ -344,7 +373,7 @@ export const area = {
     await a.shot('web-list-ai-phone', 390, 844);
     await a.metrics(1440, 900);
     // A person's session beside the AI client: its toolbar says the AI client controls it too.
-    await a.v(`d.open(${JSON.stringify(h.hostId)})`);
+    await a.v(`d.open(${lit(h.hostId)})`);
     await a.until(`!!s && s.info().state === 'active'`, 'a session beside the AI client', 30000);
     await a.until(`!document.querySelector('.toolbar .tool-ai').hidden && document.querySelector('.toolbar .tool-ai').textContent.includes(${q('tb.aiAlso', { name: 'Claude E2E' })})`, 'the AI client in the session');
     h.check("a person's session beside the AI client says it controls the computer too", true);
@@ -360,7 +389,7 @@ export const area = {
     h.check('an AI client that closes gives the computer up at once', true);
 
     // Off again: the AI client's session ends and the next call is refused.
-    await a.v(`d.show('detail', ${JSON.stringify(h.hostId)})`);
+    await a.v(`d.show('detail', ${lit(h.hostId)})`);
     await a.until(`${sw}?.getAttribute('aria-checked') === 'true'`, 'the switch shown on');
     // The list may be drawn again under the press (the computer was just given up), which then
     // reaches a switch no longer shown: pressed once more if nothing came of it.

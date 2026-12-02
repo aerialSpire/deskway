@@ -157,6 +157,7 @@
   "panel.ai_using": "{name} 正在控制这台电脑。",
   "panel.ai_on": "已允许 AI 控制这台电脑。",
   "panel.ai_stopped": "AI 控制已停止，可在网页的电脑页中重新开启。",
+  "panel.ai_stop_save_failed": "已停止 AI 控制，但无法保存此更改。重启后，AI 控制可能会恢复。",
   "panel.remote_off": "远程访问已关闭",
   "panel.allow_remote": "允许远程连接",
   "remote.title": "允许远程连接这台电脑",

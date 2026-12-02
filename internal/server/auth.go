@@ -3,13 +3,10 @@ package server
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"log"
-	"math/big"
 	"net"
 	"net/http"
 	"strconv"
@@ -251,14 +248,6 @@ func (l *loginLimiter) reset(ip string) {
 
 // ---- signing in and out ----
 
-func compareCode() string {
-	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
-	if err != nil {
-		panic(err)
-	}
-	return fmt.Sprintf("%06d", n)
-}
-
 // browserLabel is for display only: it helps a person recognize their own browser.
 func browserLabel(ua string) string {
 	osName := "Unknown"
@@ -283,34 +272,21 @@ func browserLabel(ua string) string {
 	return browser + " · " + osName
 }
 
-// askApproval puts the browser (an AI client's, for RoleAI) on the account's list to approve
-// and answers 202 with the code to compare; token is a new browser's cookie, "" for one that
-// has asked before.
-func (s *Server) askApproval(w http.ResponseWriter, r *http.Request, id, token, user, role string, now int64) {
-	code, err := s.store.AskApproval(id, BrowserRecord{
-		Owner: user, Role: role, Label: browserLabel(r.UserAgent()), IP: clientIP(r), Code: compareCode(), Created: now,
-	})
-	if err != nil {
+// askApproval puts the AI client on the account's list to approve.
+func (s *Server) askApproval(w http.ResponseWriter, r *http.Request, id, token, user string, now int64) {
+	if err := s.store.AskApproval(id, BrowserRecord{
+		Owner: user, Role: proto.RoleAI, Label: browserLabel(r.UserAgent()), IP: clientIP(r), Created: now,
+	}); err != nil {
 		storeError(w, err)
 		return
 	}
-	s.replyBrowserWaiting(w, r, user, token, code)
-}
-
-func (s *Server) replyBrowserWaiting(w http.ResponseWriter, r *http.Request, user, token, code string) {
 	log.Printf("server: AI client waiting for approval for %s from %s", user, clientIP(r))
 	if token != "" {
 		s.setBrowserCookie(w, r, token)
 	}
 	s.sendApprovals(user)
-	writeApprovalCode(w, code)
-}
-
-func writeApprovalCode(w http.ResponseWriter, code string) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(map[string]string{"code": code})
 }
 
 // handleLoginStatus lets an AI client collect its session once, right after approval.

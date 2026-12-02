@@ -7,7 +7,6 @@
 //!   deskway computers                 the account's computers, and where AI is allowed
 //!   deskway call COMPUTER TOOL [JSON] one tool call, as an AI client would make it
 //!   deskway proxy                     the shared local proxy (started by `mcp` itself)
-//!   deskway update                    replaces this program with the server's now (deskway mcp does it by itself)
 //!   deskway licenses                  third-party notices and corresponding source
 
 mod account;
@@ -21,7 +20,6 @@ mod proxy;
 mod proxy_client;
 mod stdio;
 mod store;
-mod update;
 
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
@@ -53,8 +51,8 @@ fn login(args: &[String]) -> Result<()> {
         return Ok(());
     }
     let a = account::login(&server, &user, &name, |code| {
-        eprintln!("On a browser already signed in to this account, a request from \"{name}\" waits with the numbers {} {}.", &code[..3], &code[3..]);
-        eprintln!("Approve it there if the numbers match. Waiting…");
+        eprintln!("Approval code: {code}");
+        eprintln!("Paste or type it into the approval for \"{name}\" in a browser signed in to this account. Waiting…");
     })?;
     eprintln!("Signed in to {} as {}. Allow AI control for each computer it may use, in My devices.", a.server, a.user);
     Ok(())
@@ -88,7 +86,6 @@ fn main() {
         Some("mcp") => stdio::run(),
         Some("gateway") => gateway::run(&args[1..]),
         Some("proxy") => proxy::run(),
-        Some("update") => update::run(),
         Some("licenses") => {
             use std::io::{self, Write};
             let notices = include_bytes!("../../web/static/legal/THIRD-PARTY-NOTICES.txt");

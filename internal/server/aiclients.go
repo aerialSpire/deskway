@@ -112,7 +112,7 @@ func (s *Server) handleAILogin(w http.ResponseWriter, r *http.Request) {
 		token = randomHex(32)
 		id = hashToken(token)
 	}
-	s.askApproval(w, r, id, token, user, proto.RoleAI, now)
+	s.askApproval(w, r, id, token, user, now)
 }
 
 // signedNow checks an approved AI client's signature over the time, near the server's and

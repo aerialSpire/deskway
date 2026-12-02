@@ -36,7 +36,9 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 6.** The server requires the current version on both signaling sockets. The host requires the current version during session negotiation.
+- **Protocol 7.** The server requires the current version on both signaling sockets. The host
+  requires the current version during session negotiation. Any change to what the AI client uses
+  from the server, whether HTTP API or signaling, must raise the protocol version.
 
 - Each connection exchanges `hello {version, caps}`. On the host signaling socket, the server
   first sends `host-authority` with the enrollment status, epoch and current login and AI grant IDs.
@@ -585,9 +587,11 @@ design is described in [architecture.md](architecture.md), "AI control".
 - **Sign-in.** A new client signs in with `POST /api/login/ai {user}`, which works only while the
   account accepts AI sign-ins (`POST /api/ai/window`). An approved client sends `{ts, sig}` over
   `deskway-ai-login-v1` instead. `GET /api/ai/clients` lists the programs the server distributes,
-  as a JSON array with their SHA-256 hashes, and `GET /download/{file}` serves them.
-  `GET /api/ai/clients?details=1` returns an object with that array as `files` and an
-  `errors` object mapping unavailable filenames to `download`, `checksum` or `storage`.
+  to signed-in browsers, as a JSON array with their SHA-256 hashes. `GET /download/{file}` serves them.
+  The client posts its public key to `POST /api/login/device`. Both client and browser compute
+  the approval code from `deskway-code-v3\nai\n<key>` (SPKI base64 key), using the first 80 bits
+  of SHA-256 encoded as Crockford base32, in four groups of four. The browser signs for the key
+  it captured when it showed the request.
 
 ## IPC (Windows)
 
@@ -604,4 +608,11 @@ capability needs one call, one event and two implementations. The host's proto t
 
 The offer transcript starts with `offer-v3`, followed in order by the account ID, computer ID, source password epoch as decimal text, login ID, session ID, host nonce, takeover bit (`0` or `1`), page handle, mode, AI client ID, AI grant ID, and the raw SHA-256 digest of the offer SDP. Browser controller offers encode both AI fields as empty byte strings. AI offers fill both fields. The answer transcript starts with `answer-v3`, repeats the same fields in the same order, and appends the raw SHA-256 digest of the answer SDP. Each field is prefixed with its 32-bit big-endian byte length. The shared Go, Rust and browser vectors contain the encoded results. [Host key vectors](../proto/host-key-vectors.json)
 
-Updates use distinct domains for rekey, AI approval, AI grant, AI removal and the AI switch. Rekey wraps the new computer key with AES-GCM using a random 96-bit nonce. HKDF-SHA256 takes the old computer key and length-prefixed `rekey`, account ID, computer ID, and source epoch as info. Associated data encodes the same four fields followed by the update ID and destination epoch. Both epochs use decimal text. Hosts acknowledge updates after writing them durably.
+Updates use distinct domains for rekey, AI approval, AI grant, AI removal and the AI switch. Rekey wraps the new computer key with AES-GCM using a random 96-bit nonce. HKDF-SHA256 takes the old computer key and length-prefixed `rekey`, account ID, computer ID, and source epoch as info. Associated data encodes the same four fields followed by the update ID and destination epoch. Both epochs use decimal text. Hosts acknowledge applied updates after writing them durably.
+
+The AI switch transcript starts with `ai-switch`, followed by the account ID, computer ID,
+password epoch, update ID, counter, allow bit, admin bit, and resume nonce (an empty string when
+absent). A local Stop generates a random 16-byte base64url nonce for the new enable generation.
+The host advertises it as `ai_resume` in status, including after AI is enabled again. Every
+subsequent signed enable must include the current nonce. The host acknowledges an enable that
+fails this check without changing the switch or its counter.

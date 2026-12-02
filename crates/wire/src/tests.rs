@@ -332,12 +332,9 @@ fn challenge_produces_the_signed_formats() {
     let v = vector(&all, "deskway-answer-v1");
     assert_eq!(challenge::answer_v1(s(v, "host"), s(v, "session"), s(v, "offer"), s(v, "answer")), v["string"].as_str().unwrap());
 
-    let v = vector(&all, "deskway-code-v1");
-    assert_eq!(challenge::key_code(Role::Browser, s(v, "key")), v["code"].as_str().unwrap(), "code-v1");
-
-    let v = vector(&all, "deskway-code-v2");
-    assert_eq!(challenge::code_v2(s(v, "role"), s(v, "key")), v["string"].as_str().unwrap(), "code-v2");
-    assert_eq!(challenge::key_code(Role::Ai, s(v, "key")), v["code"].as_str().unwrap(), "code-v2 digits");
+    let v = vector(&all, "deskway-code-v3");
+    assert_eq!(challenge::code_v3(s(v, "key")), v["string"].as_str().unwrap());
+    assert_eq!(challenge::key_code(s(v, "key")), v["code"].as_str().unwrap());
     let v = vector(&all, "deskway-ai-login-v1");
     assert_eq!(challenge::ai_login_v1(s(v, "name"), v["inputs"]["ts"].as_i64().unwrap()), v["string"].as_str().unwrap(), "ai-login-v1");
 }
