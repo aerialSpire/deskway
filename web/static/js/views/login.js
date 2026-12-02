@@ -125,8 +125,7 @@ export function showLogin(message) {
     const again = $app.querySelector('.login input');
     if (again) again.value = typed;
   };
-  const licenses = h('a', { href: '/legal/THIRD-PARTY-NOTICES.txt', target: '_blank', rel: 'noopener' }, t('menu.licenses'));
-  $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw }), heading(t('login.title')), form, licenses));
+  $app.replaceChildren(h('div', { class: 'page single' }, topbar(null, { redraw }), heading(t('login.title')), form));
   finishOwnLaunch(() => user.focus());
   return error;
 }

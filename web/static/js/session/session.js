@@ -25,7 +25,7 @@ const AWAY_TEXT = { network: 'session.reconnecting', host: 'session.hostAway', s
 const FIRST_CONTENT_TIMEOUT_MS = 30_000;
 
 export class Session {
-  constructor(device, { force = false, view = 'desktop', target, deviceStatus = () => device, full = true, onFirstContent, onEnd = () => {} } = {}) {
+  constructor(device, { force = false, view = 'desktop', target, deviceStatus = () => device, onFirstContent, onEnd = () => {} } = {}) {
     this.device = device;
     this.onFirstContent = onFirstContent;
     this.onEnd = onEnd;
@@ -71,13 +71,28 @@ export class Session {
     if (!this.stage.hidden) this.stage.focus();
     this.toolbar.show();
 
-    // Taking over goes full screen, unless this device turned that off. Runs inside the tap
-    // that started the session, which browsers require.
-    if (full && store.get('deskway.autofull') !== '0') this.toolbar.toggleFullscreen();
+    // Taking over goes full screen, unless this device turned that off. A browser allows that
+    // only right after a tap or a key: a session started without one (a computer's own window,
+    // opened by the press in another) goes full screen at its first tap or key instead.
+    if (store.get('deskway.autofull') !== '0') {
+      if (navigator.userActivation?.isActive ?? true) this.toolbar.toggleFullscreen();
+      else this.fullAtFirstInput();
+    }
     // The stage reports progress until its contents are ready.
     this.setWaiting(t(this.content.connectingNotice || 'session.connecting'));
 
     this.connect(this.id, force);
+  }
+
+  // Full screen at the first tap or key that the browser counts as one (it passes on as usual).
+  fullAtFirstInput() {
+    const events = ['pointerdown', 'pointerup', 'keydown'];
+    const go = () => {
+      if (!(navigator.userActivation?.isActive ?? true)) return;
+      for (const e of events) this.root.removeEventListener(e, go, true);
+      if (!this.closed && !this.toolbar.isFull) this.toolbar.toggleFullscreen();
+    };
+    for (const e of events) this.root.addEventListener(e, go, true);
   }
 
   connect(id, force = false) {
