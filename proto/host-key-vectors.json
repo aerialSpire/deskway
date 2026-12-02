@@ -44,5 +44,26 @@
     "nonce": "AAECAwQFBgcICQoL",
     "wrapped": "ofy7_Ne2xooOTgp6u_BlIxYCbCkn2HH1Gp_ITR2rLsBa428Oto-D92-2BEItkxXU"
   },
-  "next_key": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8"
+  "next_key": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+  "ai_switches": [
+    {
+      "kind": "ai-switch",
+      "id": "ICEiIyQlJicoKSorLC0uLw",
+      "epoch": 7,
+      "counter": 3,
+      "allow": false,
+      "admin": false,
+      "mac": "-IJ5ZwyRObEfQm_nqHHEk3dELgkONSDpjkviy_Qyj9U"
+    },
+    {
+      "kind": "ai-switch",
+      "id": "MDEyMzQ1Njc4OTo7PD0-Pw",
+      "epoch": 7,
+      "counter": 4,
+      "allow": true,
+      "admin": true,
+      "resume": "AAECAwQFBgcICQoLDA0ODw",
+      "mac": "9TBz1yv2ME6VkOX3vREEJwm3Qh_nPMZd2Gup3TIFngo"
+    }
+  ]
 }

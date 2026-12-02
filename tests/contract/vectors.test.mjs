@@ -18,12 +18,11 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 // How auth-messages.js builds each format from a vector's inputs (descriptions are hashed first, as the
 // client does before signing).
 const BUILDERS = {
-  'deskway-code-v1': (i) => auth.keyCodeMessage(i.key),
-  'deskway-code-v2': (i) => auth.keyCodeMessage(i.key, i.role),
+  'deskway-code-v3': (i) => auth.keyCodeMessage(i.key),
 };
 
 // Current formats only the host, deskway and the server use: the web client neither builds nor
-// checks them (a computer's code reaches the page already made, with its approval).
+// checks them.
 const NOT_WEB = new Set(['deskway-ai-login-v1', 'deskway-answer-v1']);
 
 for (const v of all.vectors) {
@@ -38,6 +37,6 @@ for (const v of all.vectors) {
     const s = await build(structuredClone(v.inputs));
     assert.equal(s, v.string);
     assert.equal(sha(s), v.sha256);
-    if (v.code) assert.equal(await auth.keyCode(v.inputs.key, v.inputs.role), v.code);
+    if (v.code) assert.equal(await auth.keyCode(v.inputs.key), v.code);
   });
 }

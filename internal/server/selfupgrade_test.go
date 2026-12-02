@@ -19,18 +19,26 @@ import (
 
 const testServerPackage = "deskway-server-linux-amd64"
 
-func serverReleaseArchive(t *testing.T, executable string) []byte {
+const testBundledClient = "deskway-linux-x64"
+
+func serverReleaseArchive(t *testing.T, executable string, includeClients bool) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tarball := tar.NewWriter(gz)
-	if err := tarball.WriteHeader(&tar.Header{
-		Name: testServerPackage + "/deskway-server", Mode: 0o755, Size: int64(len(executable)),
-	}); err != nil {
-		t.Fatal(err)
+	files := map[string]string{"deskway-server": executable}
+	if includeClients {
+		files["clients/"+testBundledClient] = "new client"
 	}
-	if _, err := io.WriteString(tarball, executable); err != nil {
-		t.Fatal(err)
+	for name, body := range files {
+		if err := tarball.WriteHeader(&tar.Header{
+			Name: testServerPackage + "/" + name, Mode: 0o755, Size: int64(len(body)),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(tarball, body); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := tarball.Close(); err != nil {
 		t.Fatal(err)
@@ -60,16 +68,19 @@ func TestUpgradeExecutable(t *testing.T) {
 	const tag = "v2"
 	const repo = "owner/project"
 	const asset = testServerPackage + ".tar.gz"
-	archive := serverReleaseArchive(t, newBinary)
 	for _, tc := range []struct {
-		name, target string
-		mismatch     bool
+		name, target  string
+		mismatch      bool
+		missingBundle bool
+		wantErr       string
 	}{
 		{name: "latest"},
 		{name: "explicit tag", target: tag},
-		{name: "checksum mismatch", target: tag, mismatch: true},
+		{name: "checksum mismatch", target: tag, mismatch: true, wantErr: "SHA-256 mismatch"},
+		{name: "missing bundle", target: tag, missingBundle: true, wantErr: "bundled AI clients"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			archive := serverReleaseArchive(t, newBinary, !tc.missingBundle)
 			digest := sha256.Sum256(archive)
 			if tc.mismatch {
 				digest = sha256.Sum256([]byte("different archive"))
@@ -92,21 +103,45 @@ func TestUpgradeExecutable(t *testing.T) {
 			transport := &localReleaseTransport{server: release}
 			client := &http.Client{Transport: transport}
 			dir := t.TempDir()
-			path := filepath.Join(dir, "deskway-server")
+			path := filepath.Join(dir, "bin", "deskway-server")
+			if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			clients := bundledClients(path)
+			if err := os.MkdirAll(clients, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			oldClient := filepath.Join(clients, "old-client")
+			if err := os.WriteFile(oldClient, []byte("old client"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			if err := os.WriteFile(path, []byte(oldBinary), 0o755); err != nil {
 				t.Fatal(err)
 			}
 
 			version, err := upgradeExecutable(t.Context(), client, path, repo, tc.target, testServerPackage)
 			wantBinary := newBinary
-			if tc.mismatch {
+			if tc.wantErr != "" {
 				wantBinary = oldBinary
-				if err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") {
-					t.Fatalf("want checksum mismatch, got %v", err)
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("want %q, got %v", tc.wantErr, err)
 				}
 			} else if err != nil || version != tag {
 				t.Fatalf("version %q, error %v", version, err)
 			}
+			if tc.wantErr != "" {
+				if got, err := os.ReadFile(oldClient); err != nil || string(got) != "old client" {
+					t.Fatalf("previous clients after failed upgrade: %q, %v", got, err)
+				}
+			} else {
+				if _, err := os.Stat(oldClient); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("previous client set was not replaced: %v", err)
+				}
+				if got, err := os.ReadFile(filepath.Join(clients, testBundledClient)); err != nil || string(got) != "new client" {
+					t.Fatalf("installed clients: %q, %v", got, err)
+				}
+			}
+
 			const base = "https://github.com" + releasePath
 			wantURLs := []string{base + "SHA256SUMS", base + asset}
 			if tc.target == "" {
@@ -119,10 +154,36 @@ func TestUpgradeExecutable(t *testing.T) {
 			if err != nil || string(got) != wantBinary {
 				t.Fatalf("executable %q, want %q, error %v", got, wantBinary, err)
 			}
-			if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+			if files, err := os.ReadDir(filepath.Dir(path)); err != nil || len(files) != 1 {
 				t.Fatalf("executable directory has leftover files: %v, %v", files, err)
 			}
 		})
+	}
+}
+
+func TestUpgradeRestoresBundleIfBinaryReplacementFails(t *testing.T) {
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "deskway-server")
+	clients := filepath.Join(dir, "clients")
+	staged := filepath.Join(dir, "staged")
+	for _, path := range []string{clients, staged} {
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldClient := filepath.Join(clients, testBundledClient)
+	for _, file := range []struct{ path, body string }{
+		{binary, "old server"}, {oldClient, "old client"}, {filepath.Join(staged, testBundledClient), "new client"},
+	} {
+		if err := os.WriteFile(file.path, []byte(file.body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := installServerRelease(binary, filepath.Join(dir, "missing-next-binary"), clients, staged); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("install error: %v", err)
+	}
+	if got, err := os.ReadFile(oldClient); err != nil || string(got) != "old client" {
+		t.Fatalf("previous clients after failed swap: %q, %v", got, err)
 	}
 }
 

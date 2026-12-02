@@ -11,7 +11,14 @@ export real_install
 mkdir -p "$work/bin" "$work/release/deskway-server-linux-amd64"
 package="$work/release/deskway-server-linux-amd64"
 cp "$root/deploy/systemd/deskway.service" "$package/deskway.service"
+mkdir "$package/clients"
+assets='deskway-windows-x64.exe deskway-macos-arm64 deskway-macos-x64 deskway-linux-x64 deskway-linux-arm64'
+for asset in $assets; do
+  printf '%s\n' "$asset" > "$package/clients/$asset"
+done
+printf '%s\n' 'extra file' > "$package/clients/extra"
 sed -e 's|^binary=.*|binary="$fixture/bin/deskway-server"|' \
+    -e 's|^clients=.*|clients="$fixture/share/deskway/clients"|' \
     -e 's|^data=.*|data="$fixture/data"|' \
     -e 's|^unit=.*|unit="$fixture/etc/deskway.service"|' \
     -e 's|/run/systemd/system|"$fixture/run"|g' \
@@ -33,6 +40,7 @@ case "$1" in
     if [ -e "$4" ]; then grep -q '"format":2' "$4" || exit 2; fi
     ;;
   remote-mcp-check)
+    [ -f "$(dirname "$0")/../share/deskway/clients/deskway-linux-x64" ] || exit 2
     [ "$preflight" != fail ] || { echo 'remote MCP: preflight failed' >&2; exit 1; }
     ;;
 esac
@@ -58,13 +66,17 @@ exec "$@"
 SH
 cat > "$work/bin/install" <<'SH'
 #!/bin/sh
-# These fixtures run unprivileged, so omit ownership changes on the data directory.
-if [ "$1" = -d ]; then
-  for path do :; done
-  mkdir -p "$path"
-else
-  exec "$real_install" "$@"
+# The fixtures run unprivileged, so omit changes to file ownership.
+if [ "$1" = -d ] && [ "${4:-}" = -o ]; then
+  mode=$3
+  shift 7
+  set -- -d -m "$mode" "$@"
+elif [ "$1" = -m ] && [ "${3:-}" = -o ]; then
+  mode=$2
+  shift 6
+  set -- -m "$mode" "$@"
 fi
+exec "$real_install" "$@"
 SH
 cat > "$work/bin/dpkg" <<'SH'
 #!/bin/sh
@@ -132,6 +144,8 @@ while read -r case_name before option arch preflight locale fail_at expected; do
     printf '%s\n' '# installed version' >> "$fixture/bin/deskway-server"
     chmod +x "$fixture/bin/deskway-server"
     cp "$fixture/bin/deskway-server" "$fixture/binary-before"
+    mkdir -p "$fixture/share/deskway/clients"
+    printf '%s\n' 'old client' > "$fixture/share/deskway/clients/old"
     case "$before" in
       off|drop-in|environment) cp "$fixture/base" "$fixture/before" ;;
       proxy) sed '/^ExecStart=/s/-listen :443 -domain desk\.example\.net/-listen 127.0.0.1:8080/' "$fixture/base" > "$fixture/before" ;;
@@ -189,8 +203,12 @@ while read -r case_name before option arch preflight locale fail_at expected; do
       [ "$status" -eq 1 ]
       if [ "$before" = none ]; then
         [ ! -e "$fixture/etc/deskway.service" ]
+        [ ! -e "$fixture/bin/deskway-server" ]
+        [ ! -e "$fixture/share/deskway/clients" ]
       else
         cmp "$fixture/before" "$fixture/etc/deskway.service"
+        cmp "$fixture/binary-before" "$fixture/bin/deskway-server"
+        grep -Fx 'old client' "$fixture/share/deskway/clients/old" >/dev/null
       fi
       [ ! -e "$fixture/systemctl.log" ]
       grep -Fx 'remote MCP: preflight failed' "$fixture/output" >/dev/null
@@ -227,6 +245,12 @@ while read -r case_name before option arch preflight locale fail_at expected; do
         keep) cp "$fixture/before" "$fixture/expected" ;;
       esac
       cmp "$fixture/expected" "$fixture/etc/deskway.service"
+      for asset in $assets; do
+        client="$fixture/share/deskway/clients/$asset"
+        cmp "$package/clients/$asset" "$client"
+        [ ! -L "$client" ] && [ -x "$client" ]
+      done
+      [ ! -e "$fixture/share/deskway/clients/old" ] && [ ! -e "$fixture/share/deskway/clients/extra" ]
       if [ "$before" != none ]; then
         cmp "$package/deskway-server" "$fixture/bin/deskway-server"
         grep -Fx 'restart deskway.service' "$fixture/systemctl.log" >/dev/null

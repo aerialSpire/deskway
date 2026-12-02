@@ -24,31 +24,30 @@ pub fn ai_login_v1(name: &str, ts: i64) -> String {
     format!("deskway-ai-login-v1\n{name}\n{ts}")
 }
 
-/// What a device's six-digit code is made from (the first four bytes of its SHA-256).
-pub fn code_v1(key: &str) -> String {
-    format!("deskway-code-v1\n{key}")
+/// What the AI client and its approver hash to compare the public key.
+pub fn code_v3(key: &str) -> String {
+    format!("deskway-code-v3\nai\n{key}")
 }
 
-/// The same for an AI client's device, with its role: a server that called it a browser (or
-/// the other way round) would show different digits on the two sides.
-pub fn code_v2(role: &str, key: &str) -> String {
-    format!("deskway-code-v2\n{role}\n{key}")
-}
-
-/// Six digits made from a device's key (and an AI client's role). The device and whoever
-/// approves it compute them on their own, so a person can see they are looking at the same
-/// request.
-pub fn key_code(role: crate::types::Role, key: &str) -> String {
-    six_digits(&match role {
-        crate::types::Role::Browser => code_v1(key),
-        crate::types::Role::Ai => code_v2("ai", key),
-    })
-}
-
-/// The first four bytes of the text's SHA-256, big-endian, modulo 10^6, zero-padded.
-fn six_digits(text: &str) -> String {
-    let h = sha256(text.as_bytes());
-    format!("{:06}", u32::from_be_bytes(h[..4].try_into().unwrap()) % 1_000_000)
+/// The first 80 bits of SHA-256 as Crockford base32, grouped for reading.
+pub fn key_code(key: &str) -> String {
+    const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    let digest = sha256(code_v3(key).as_bytes());
+    let mut code = String::with_capacity(19);
+    let mut bits = 0u16;
+    let mut available = 0;
+    for byte in &digest[..10] {
+        bits = (bits << 8) | u16::from(*byte);
+        available += 8;
+        while available >= 5 {
+            available -= 5;
+            if matches!(code.len(), 4 | 9 | 14) {
+                code.push('-');
+            }
+            code.push(char::from(ALPHABET[usize::from((bits >> available) & 31)]));
+        }
+    }
+    code
 }
 
 /// A fresh nonce: 16 random bytes, base64url without padding.

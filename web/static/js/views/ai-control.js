@@ -17,8 +17,8 @@ export function aiControl(d) {
     addAiClientRow('aiControl.addSub', 'ai-entry'));
 }
 
-// Both permissions use one signed switch. Turning it on again after a local stop signs
-// a newer switch. Administrator rights are offered only while AI is allowed.
+// Both permissions use one signed switch. Turning AI on after a local Stop signs
+// the computer's resume nonce. Administrator rights are offered only while AI is allowed.
 function aiSettings(d) {
   const on = d.ai?.state === 'on';
   const admin = on && !!d.ai.admin;

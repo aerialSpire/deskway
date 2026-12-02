@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities a host announces; the browser offers a feature only when its cap is there.
@@ -78,7 +78,7 @@ export const TYPES = Object.freeze({
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
   TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', last_output: 'i?', bell: 'b?' },
   Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },
-  Approval: { kind: 's:browser', id: 's', label: 's', ip: 's', code: 's?', created: 'i', device: 'a?' },
+  Approval: { kind: 's:browser', id: 's', label: 's', ip: 's', created: 'i', device: 'a?' },
   IceCandidate: { candidate: 's', sdpMid: 's?', sdpMLineIndex: 'i?', usernameFragment: 's?' },
   OfferAuth: { k: 's:host-mac|ai-v3', nonce: 's', key_epoch: 'i', page: 's?', mac: 's?', ai_id: 's?', grant: 's?', sig: 's?' },
   AnswerAuth: { sig: 's', hk: 's' },

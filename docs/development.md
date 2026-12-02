@@ -66,7 +66,7 @@ Each release contains the following files.
 | File | What it is |
 |---|---|
 | `install-server.sh` | Server installer for Debian and Ubuntu with systemd |
-| `deskway-server-linux-amd64.tar.gz`, `deskway-server-linux-arm64.tar.gz` | The server for Linux on x86-64 and ARM64, with the license and the systemd unit template |
+| `deskway-server-linux-amd64.tar.gz`, `deskway-server-linux-arm64.tar.gz` | The server for Linux on x86-64 and ARM64, with the bundled AI clients, license and systemd unit template |
 | `DeskwayHost-Setup-windows-x64.exe` | Deskway Host installer for Windows (x64) |
 | `DeskwayHost-macos-universal.dmg` | Deskway Host for macOS (Apple silicon and Intel) |
 | `deskway-host-linux-amd64.tar.gz`, `deskway-host-linux-arm64.tar.gz` | Deskway Host for Linux on x86-64 and ARM64, with the license and the systemd unit template |
@@ -81,4 +81,4 @@ The same server is published as a container image, `ghcr.io/aerialspire/deskway-
 releases that are not prereleases, `latest`.
 
 The AI client files have the exact names the server expects, so a self-hosted server can use
-them unchanged ([Self-hosting, step 5](self-hosting.md#5-ai-client-programs-automatic-for-releases)).
+them unchanged ([Self-hosting, step 5](self-hosting.md#5-ai-client-programs)).

@@ -1,7 +1,7 @@
 //! Signing in as an AI client (docs/architecture.md, "Identity"), without the account
 //! password: while a browser of the account takes AI sign-ins (it opened them, on Add an AI client),
-//! a browser approves this device after comparing six digits (code-v2, made here from the key and
-//! the role, never taken from the server). Approved, it signs in again with its key alone. The server keeps this device's
+//! a browser approves this device using a code derived from its key (code-v3).
+//! Approved, it signs in again with its key alone. The server keeps this device's
 //! login to what an AI client needs; which computers it may use is each computer's AI switch.
 
 use std::time::{Duration, Instant};
@@ -11,7 +11,6 @@ use deskway_server_connection::{Address, Connection};
 use serde_json::{json, Value};
 use wire::crypto::{hex, random, sha256};
 use wire::challenge::key_code;
-use wire::types::Role;
 
 use crate::keys::DeviceKey;
 use crate::store::{Account, SignInLost};
@@ -53,28 +52,6 @@ fn ask(a: &mut Account, server: &Connection, http: &ureq::Agent, key: &DeviceKey
     let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or_default();
     let sig = key.sign(&wire::crypto::sha256(wire::challenge::ai_login_v1(&a.user, ts).as_bytes()));
     call(a, http.post(&server.url("/api/login/ai")), Some(json!({ "user": a.user, "ts": ts, "sig": sig, "renew": renew })))
-}
-
-/// A GET of the account's server as this device, signed in; its JSON answer.
-pub fn get_json(a: &mut Account, path: &str) -> Result<Value> {
-    let server = a.connection()?;
-    let r = call(a, agent(&server)?.get(&server.url(path)), None)?;
-    match r.status() {
-        200 => r.into_json().context("the server's answer"),
-        s => bail!("the server answered {s}"),
-    }
-}
-
-/// A file from the account's server, whole.
-pub fn download(a: &mut Account, path: &str) -> Result<Vec<u8>> {
-    let server = a.connection()?;
-    let r = call(a, agent(&server)?.get(&server.url(path)), None)?;
-    if r.status() != 200 {
-        bail!("the server answered {}", r.status());
-    }
-    let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut r.into_reader(), &mut bytes).context("download")?;
-    Ok(bytes)
 }
 
 /// Signs in again with this device's key, as an approved AI client does whenever its session
@@ -125,8 +102,7 @@ pub fn finish_prepared() -> Result<()> {
     }
 }
 
-/// Signs in to `server` as `user`, without the account password; `shown` gets the six digits to
-/// compare and what to do.
+/// Signs in without the account password and shows the code if approval is needed.
 pub fn login(server: &str, user: &str, name: &str, shown: impl Fn(&str)) -> Result<Account> {
     let address = Address::parse(server)?;
     let account = Account::load().unwrap_or_default();
@@ -160,13 +136,11 @@ fn sign_in(mut a: Account, address: &Address, user: &str, name: &str, key: &Devi
         429 => bail!("too many tries from here: wait a while"),
         s => bail!("the server answered {s}"),
     }
-    let mine = key_code(Role::Ai, &key.spki());
     let r = call(&mut a, http.post(&server.url("/api/login/device")), Some(device(key, name)))?;
-    let theirs = r.into_json::<Value>().ok().and_then(|v| v["code"].as_str().map(str::to_string)).unwrap_or_default();
-    if theirs != mine {
-        bail!("the server shows other digits than this device ({theirs} / {mine}): stopped, it may not be your server");
+    if r.status() != 200 {
+        bail!("the server could not register this device's key ({})", r.status());
     }
-    shown(&mine);
+    shown(&key_code(&key.spki()));
     let until = Instant::now() + Duration::from_secs(10 * 60);
     while Instant::now() < until {
         std::thread::sleep(Duration::from_secs(2));

@@ -30,7 +30,7 @@ deskway-server -local -listen :18499 -guide-listen :18498 -local-name "Office co
 
 在本機服務面板選擇「完成設定」建立管理員，再選「輸入本機服務密碼」註冊這台電腦。「開啟」會進入網頁登入畫面。
 
-要從 Deskway Host 面板加入，在「在這個網路中找到」中選擇本機伺服器。面板會將完整位址填入「伺服器位址」，只有一個結果時會自動選取。自行輸入時，請使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指紋從本機伺服器的啟動記錄取得。將位址貼到「伺服器位址」，或傳給 `deskway-host enroll --server`，再在電腦上輸入帳號密碼。若要登入 AI 用戶端，執行 `deskway login '<address>' --user me`，再到已登入的瀏覽器核對六位確認碼。
+要從 Deskway Host 面板加入，在「在這個網路中找到」中選擇本機伺服器。面板會將完整位址填入「伺服器位址」，只有一個結果時會自動選取。自行輸入時，請使用 `https://sean-asus.local:18499#ca=<64 hex digits>`，指紋從本機伺服器的啟動記錄取得。將位址貼到「伺服器位址」，或傳給 `deskway-host enroll --server`，再在電腦上輸入帳號密碼。若要登入 AI 用戶端，執行 `deskway login '<address>' --user me`，再到已登入的瀏覽器輸入 AI 用戶端顯示的確認碼。
 
 Host 和 CLI 會驗證並儲存固定的根憑證，用於各自的連線。在 Windows 或 macOS 上，若本機服務由這台 Host 執行，Host 還可以把該服務的根憑證新增到瀏覽器信任儲存區。開啟設定或帳號連結時，請按系統提示確認。Host 登出時會移除自己新增的根憑證。若要在瀏覽器中開啟另一台本機伺服器，請按該伺服器的憑證指南操作。
 
@@ -154,13 +154,13 @@ sudo install -d -m 700 -o deskway -g deskway /var/lib/deskway
 
 服務啟動後，按[第 7 步](#7-first-sign-in-and-adding-people)建立管理員帳號。
 
-<a name="5-ai-client-programs-automatic-for-releases"></a>
+<a name="5-ai-client-programs"></a>
 
-### 5. AI 用戶端程式（發行版自動下載）
+### 5. AI 用戶端程式（隨發行套件提供）
 
-發行版伺服器會在啟動時於背景從對應的 GitHub Release 下載缺少的 Windows x64、macOS 和 Linux 版 `deskway` 程式。儲存到 `/var/lib/deskway/clients/.release/<file name>` 前會驗證每個程式的 SHA-256。啟動時，伺服器會替換雜湊值與發行版不符的快取檔。自動下載需要能透過 HTTPS 存取 GitHub 及其發布檔案主機，還需要對 clients 資料夾有寫入權限，或對父目錄有寫入權限以便建立該資料夾。設定 `-fetch-clients=false` 可關閉外部下載。伺服器仍可使用雜湊值與其發行版一致的快取程式。
+Linux 發行套件內含 Windows x64、macOS 和 Linux 的 AI 用戶端。安裝程式和容器映像檔會把這些檔案放在 `/usr/local/share/deskway/clients/`。手動安裝時，請把解壓縮後的 `clients/` 資料夾複製至該處。伺服器會以實際執行檔所在目錄為基準，從 `../share/deskway/clients` 讀取這些檔案。
 
-原始碼建置、離線伺服器或自訂用戶端程式可直接將檔案放在 `/var/lib/deskway/clients`，即狀態檔案旁的 `clients` 資料夾。可用 `-clients` 指定其他位置。以下名稱須完全一致，手動放置的檔案優先使用。
+如要提供自行建置或自訂的用戶端，可直接將檔案放在 `/var/lib/deskway/clients`，即狀態檔案旁的 `clients` 資料夾。可用 `-clients` 指定其他位置。以下名稱須完全一致，手動放置的檔案優先使用。
 
 | 檔名 | 平台 |
 |---|---|
@@ -173,9 +173,9 @@ sudo install -d -m 700 -o deskway -g deskway /var/lib/deskway
 
 離線安裝發行版時，使用對應版本的發布檔案。自行建置時，在 Windows 上執行 `scripts\build-ai-clients.ps1 <folder>`，指令稿會建置 x64 版。如果已安裝 `aarch64-pc-windows-msvc` Rust 目標，也會建置 ARM64 版。`scripts/build-ai-clients.sh <folder>` 在 Mac 上建置兩個 macOS 版本，在 Linux 上則按本機架構建置。在 Debian 或 Ubuntu 上建置 Linux 版本，需要安裝 `libssl-dev` 和 `pkg-config`。將產生的檔案複製到 `/var/lib/deskway/clients`，並使用上表中的檔名。
 
-伺服器每次請求時都會讀取此資料夾，不需要重新啟動。替換為更新版本後，已設定好的 AI 用戶端會在 1 小時內自行更新，參閱 [AI 用戶端](ai-clients.md)。
+伺服器收到請求時會讀取這些資料夾。
 
-登入後（第 7 步），開啟「新增 AI 用戶端」→「本機安裝」，查看下載、驗證或儲存錯誤。展開「不用提示詞，手動接入」可查看可下載的程式。伺服器會記錄下載失敗，並在 1 分鐘後於背景重試。重新開啟頁面可查看最新狀態。
+登入後，在「新增 AI 用戶端」→「本機安裝」中可查看伺服器能提供的程式。如果缺少某個程式，請檢查檔名和讀取權限。
 
 <a name="6-start-the-service"></a>
 
@@ -286,7 +286,7 @@ sudo docker run -d --name deskway --restart unless-stopped --network host \
 sudo docker exec deskway /usr/local/bin/deskway-server admin-link -data /data/state.json -url https://desk.example.net
 ```
 
-映象會在啟動時獲取 AI 用戶端程式，快取至掛載捲上的 `/data/clients/.release`。離線架設時，在上述伺服器引數後追加 `-fetch-clients=false`。可按第 5 步把程式放到宿主機的 `/var/lib/deskway/clients`，確保 uid 65532 可讀取。
+映像檔已內含發行版 AI 用戶端。如要覆寫某個程式，請依步驟 5 將自備檔案放到宿主機的 `/var/lib/deskway/clients`，並讓 uid 65532 能夠讀取。
 
 升級時，先拉取新版本，再停止容器並備份資料。
 
@@ -295,7 +295,7 @@ sudo docker stop deskway && sudo docker rm deskway
 sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 ```
 
-若要改用自動下載，在啟動新容器前移出宿主機 `clients` 資料夾中手動放入的程式。留在該目錄裡的程式優先使用。用同一個 `docker run` 指令和新標籤啟動容器。
+如要恢復使用隨附的程式，請將對應的自備檔案移出 `clients` 資料夾。以相同的 `docker run` 指令及新版本標籤啟動容器。
 
 <a name="server-options"></a>
 
@@ -319,7 +319,6 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 | `-relay-account-mbps` | `30` | 每個中繼中各帳號可用的頻寬，雙向合計。新節點加入時會收到此值 |
 | `-stun` | | TURN 關閉時向用戶端提供的 STUN URL，使用逗號分隔 |
 | `-clients` | 狀態檔案旁的 `clients` | AI 用戶端程式目錄 |
-| `-fetch-clients` | `true` | 從伺服器對應的 GitHub Release 獲取缺少的 AI 用戶端程式。用 `-fetch-clients=false` 關閉外部下載 |
 | `-remote-mcp` | 關閉 | 允許已核准的遠端應用透過 HTTPS 存取 `/mcp` |
 | `-mcp-public-url` | 儘可能從 HTTPS 設定推斷 | 遠端 MCP 的公開 HTTPS 來源位址，例如 `https://desk.example.net` |
 
@@ -331,9 +330,9 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 
 未啟用遠端 MCP 時，「我的裝置」→「新增 AI 用戶端」仍會顯示「遠端連線」。系統管理員會看到啟動選項 `-remote-mcp`，成員會看到聯絡伺服器系統管理員的提示。在區域網路模式下，所有人都會看到提示，說明遠端 MCP 需要公開的 HTTPS 伺服器，因此在目前的模式下無法使用。
 
-安裝與伺服器同一發行版的 Deskway AI 用戶端，使用[第 5 步列出的檔名和下載目錄](#5-ai-client-programs-automatic-for-releases)。用發行版的 `SHA256SUMS` 驗證檔案，再以 `755` 權限安裝。該程式需要 glibc 2.35 或更新版本、OpenSSL 3（Debian 12 和 Ubuntu 22.04 上為 `libssl3`）及系統 CA 憑證。升級伺服器時一併更新該程式。
+遠端 MCP 使用伺服器隨附的 AI 用戶端。該程式需要 glibc 2.35 或更新版本、OpenSSL 3（Debian 12 和 Ubuntu 22.04 上為 `libssl3`）及系統 CA 憑證。如果在 `clients` 資料夾放入同名檔案，伺服器會優先使用該檔案，由管理員負責更新。
 
-- **使用安裝程式。** 執行帶 `--remote-mcp` 的[快速安裝指令](#quick-install)前，先把可執行檔案放到 `/var/lib/deskway/clients`。例如在 x64 上執行 `sudo install -D -m 755 deskway-linux-x64 /var/lib/deskway/clients/deskway-linux-x64`。已有用安裝程式架設的伺服器，可用相同引數和網域開啟，用 `--no-remote-mcp` 關閉。重新執行安裝程式時若兩個選項都省略，或執行 `deskway-server upgrade`，都會保留原設定。安裝程式只能修改保留原始空格格式、帶或不帶 `-remote-mcp` 的隨附 `ExecStart` 指令。自訂了指令或使用 `ExecStart` 覆蓋設定時，請按下文手動操作。安裝程式開啟 MCP 之前，新伺服器程式會檢查 AI 用戶端程式。如果切換後服務無法啟動，安裝程式會顯示近期記錄，恢復之前的服務單元並重新啟動。
+- **使用安裝程式。** 執行帶有 `--remote-mcp` 的[快速安裝指令](#quick-install)。已有用安裝程式架設的伺服器，可用相同引數和網域開啟，用 `--no-remote-mcp` 關閉。重新執行安裝程式時若兩個選項都省略，或執行 `deskway-server upgrade`，都會保留原設定。安裝程式只能修改保留原始空格格式、帶或不帶 `-remote-mcp` 的隨附 `ExecStart` 指令。自訂了指令或使用 `ExecStart` 覆蓋設定時，請按下文手動操作。安裝程式開啟 MCP 之前，新伺服器程式會檢查 AI 用戶端程式。如果切換後服務無法啟動，安裝程式會顯示近期記錄，恢復之前的服務單元並重新啟動。
 - **手動開啟。** 在單元的 `ExecStart` 行加入 `-remote-mcp`，再執行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart deskway`。移除引數並重復兩條指令即可關閉。要事先檢查 AI 用戶端程式，請以執行服務的使用者身分執行 `deskway-server remote-mcp-check -data /var/lib/deskway/state.json`。如果服務設定了 `-clients` 目錄，執行檢查時也要傳入。檢查使用磁碟上的程式，可在服務執行時執行。
 
 如果 HTTPS 由反向 Proxy 終止，或伺服器無法從網域或憑證推斷公開的來源位址，請在伺服器指令中設定 `-mcp-public-url https://desk.example.net`。把 `/mcp`、`/.well-known/oauth-*`、`/oauth/` 和常規網頁端路由（包括 `/api/mcp/approval` 和 `/api/ai/remote`）轉發給 Deskway。保留 `Authorization` 及 MCP 標頭，設定 `X-Forwarded-Proto: https`。伺服器的 AI 用戶端必須能存取和驗證該公開 HTTPS 來源位址，才能登入並使用訊號。
@@ -416,7 +415,9 @@ installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/do
 
 更新每台電腦上的 Deskway Host。Windows 上執行新版 `DeskwayHost-Setup-windows-x64.exe`，選擇「更新」。macOS 上退出 Deskway Host，在「應用程式」中替換 `Deskway.app`。Linux 請按[更新指南](install-host-linux.md#updating)操作。詳見[相容版本範圍](../protocol.md#versions-and-capabilities)。
 
-發行版伺服器會在啟動時獲取新版本的 AI 用戶端程式。請更新你仍想繼續提供的手動安裝檔。AI 用戶端會在 1 小時內檢查更新。瀏覽器會獲取新版網頁端，並顯示「Deskway 有新版本，重新載入後生效。」。
+手動升級時，請用驗證過的新發行套件中的 `clients/` 資料夾替換舊資料夾。安裝程式和 `deskway-server upgrade` 會替換套件隨附的程式。[用戶端資料夾](#5-ai-client-programs)裡自行放置的程式仍優先使用，請一併更換要繼續提供的檔案。
+
+只有通訊協定版本變更時，才需要重新安裝本機 AI 用戶端。請在已登入的瀏覽器開啟「我的裝置 → 新增 AI 用戶端」，把安裝提示詞再交給 AI。登入狀態和原有核准都會保留。瀏覽器載入新版網頁端時，會提示「Deskway 有新版本，重新載入後生效」。
 
 <a name="backup-and-restore"></a>
 

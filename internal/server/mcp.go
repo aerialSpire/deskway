@@ -40,7 +40,7 @@ func (s *Server) StopMCP() {
 
 // CheckRemoteMCP runs the startup preflight without opening the state file or starting the server.
 func CheckRemoteMCP(dataPath, clients string) error {
-	_, err := releaseClientPrograms(clients).checkRemoteMCP(context.Background(), mcpProfileRoot(dataPath))
+	_, err := installedClientPrograms(clients).checkRemoteMCP(context.Background(), mcpProfileRoot(dataPath))
 	return err
 }
 

@@ -75,6 +75,8 @@ pub struct Status {
     pub ai_client: Option<String>,
     /// What AI clients may do here now: "off", "on" or "stopped".
     pub ai_state: String,
+    #[serde(default)]
+    pub ai_stop_save_failed: bool,
     /// The display being shown to the controller, for the on-screen border.
     pub display: Option<DisplayInfo>,
     pub name: String,
@@ -344,12 +346,22 @@ struct Host {
     #[cfg(desktop_host)]
     clear_account: bool,
     pending_account: Option<crate::config::Account>,
-    pending_ai_stop: bool,
+    key_stop: Arc<Mutex<Option<String>>>,
+    ai_stop_save_failed: bool,
     pending_clip_share: Option<bool>,
     authority: LiveAuthority,
     pages: HashMap<(String, String), Instant>,
     session_logins: HashMap<String, String>,
     settings: Arc<Settings>,
+}
+
+fn save_with_stop(settings: &Settings, marker: &Mutex<Option<String>>, next: &Enrollment) -> Result<()> {
+    let mut next = next.clone();
+    let stop = marker.lock().unwrap().clone();
+    if let Some(resume) = stop {
+        next.merge_ai_stop(&resume);
+    }
+    settings.update_enrollment(&next)
 }
 
 enum KeySync {
@@ -427,6 +439,7 @@ impl Host {
             controller: self.sessions.of(Seat::Desk).controller(),
             ai_client: self.sessions.of(Seat::Ai).controller(),
             ai_state: self.ai_state().as_str().to_string(),
+            ai_stop_save_failed: self.ai_stop_save_failed,
             display: self.display.clone(),
             name: cfg.name,
             server: cfg.server,
@@ -455,6 +468,10 @@ impl Host {
         types::AiState::Off
     }
 
+    fn ai_resume(&self) -> Option<&str> {
+        self.cfg.enrollment.as_ref()?.ai_resume()
+    }
+
     /// The facts AI sessions read, brought up to date (`name`: the computer's, as configured).
     fn update_facts(&self, name: &str) {
         let admin = self.cfg.enrollment.as_ref().is_some_and(|enrollment| {
@@ -479,6 +496,13 @@ impl Host {
     }
 
     fn status_changed(&mut self) {
+        if self.ai_stop_save_failed {
+            self.save_ai_stop();
+        }
+        self.publish_status();
+    }
+
+    fn publish_status(&mut self) {
         if let Some(desk) = &self.desktop {
             (desk.features.ai_awake)(self.sessions.of(Seat::Ai).current().is_some());
         }
@@ -516,7 +540,7 @@ impl Host {
                 terminal.here = None;
             }
         }
-        Some(Wire::Status { displays: self.displays.clone(), holder, ai, ai_state: Some(self.ai_state()), ai_refused, kept_terminal, terminals, workspace_access: self.workspace_access() })
+        Some(Wire::Status { displays: self.displays.clone(), holder, ai, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), ai_refused, kept_terminal, terminals, workspace_access: self.workspace_access() })
     }
 
     /// Ends the session on `seat`; the session tells its other end why. A controller taken over
@@ -609,9 +633,10 @@ impl Host {
         let tx = self.key_tx.clone();
         let revision = self.key_revision;
         let latch = self.key_latch;
+        let key_stop = Arc::clone(&self.key_stop);
         self.key_worker = Some(std::thread::spawn(move || {
             let result = (|| {
-                let save = |next: &Enrollment| settings.update_enrollment(next);
+                let save = |next: &Enrollment| save_with_stop(&settings, &key_stop, next);
                 if latch != KeyStatus::Ready {
                     enrollment.latch(latch, &save)?;
                     return Ok((latch, LiveAuthority::default()));
@@ -650,13 +675,11 @@ impl Host {
                     let _ = worker.join();
                 }
                 let mut enrollment = enrollment;
-                if let Some(current) = &self.cfg.enrollment {
-                    enrollment.preserve_stop(current);
+                let stop = self.key_stop.lock().unwrap().clone();
+                if let Some(resume) = stop {
+                    enrollment.merge_ai_stop(&resume);
                 }
                 self.cfg.enrollment = Some(enrollment);
-                if std::mem::take(&mut self.pending_ai_stop) {
-                    self.save_ai_stop();
-                }
                 if let Some(account) = self.pending_account.take() {
                     self.set_account(account);
                 }
@@ -664,6 +687,7 @@ impl Host {
                     self.browser_set_clip_share(on);
                 }
                 if revision != self.key_revision {
+                    self.status_changed();
                     return;
                 }
                 match result {
@@ -689,12 +713,16 @@ impl Host {
         }
     }
 
-    fn save_ai_stop(&self) {
-        if let Some(enrollment) = &self.cfg.enrollment {
-            if let Err(error) = self.settings.update_enrollment(enrollment) {
-                eprintln!("could not keep the AI switch: {error:#}");
+    fn save_ai_stop(&mut self) {
+        let Some(enrollment) = &self.cfg.enrollment else { return };
+        let Some(resume) = self.key_stop.lock().unwrap().clone() else { return };
+        self.ai_stop_save_failed = match self.settings.merge_ai_stop(&enrollment.host, &enrollment.token, &resume) {
+            Ok(()) => false,
+            Err(error) => {
+                eprintln!("could not save the AI Stop: {error:#}");
+                true
             }
-        }
+        };
     }
 
     fn set_account(&mut self, account: crate::config::Account) {
@@ -1227,17 +1255,16 @@ impl Host {
                 }
             }
             Control::StopAi => {
-                if let Some(enrollment) = self.cfg.enrollment.as_mut() {
-                    if enrollment.stop_ai() {
-                        if self.key_worker.is_some() {
-                            self.pending_ai_stop = true;
-                        } else {
-                            self.save_ai_stop();
-                        }
-                        self.end_seat(Seat::Ai, End::plain(Reason::AiOff));
-                    }
+                let stopped = self.cfg.enrollment.as_mut().is_some_and(Enrollment::stop_ai);
+                if stopped {
+                    self.end_seat(Seat::Ai, End::plain(Reason::AiOff));
+                    let resume = self.ai_resume().map(str::to_owned);
+                    *self.key_stop.lock().unwrap() = resume;
+                    self.save_ai_stop();
+                    self.publish_status();
+                } else {
+                    self.status_changed();
                 }
-                self.status_changed();
             }
             Control::Report => self.report(),
             Control::ServerAnnounced => {}
@@ -1727,7 +1754,8 @@ impl Host {
             #[cfg(desktop_host)]
             clear_account: false,
             pending_account: None,
-            pending_ai_stop: false,
+            key_stop: Arc::new(Mutex::new(None)),
+            ai_stop_save_failed: false,
             pending_clip_share: None,
             authority: LiveAuthority::default(),
             pages: HashMap::new(),
@@ -2173,13 +2201,13 @@ mod tests {
             self.sent()
         }
 
-        fn apply_update(&mut self, id: String, change: wire::host_key::KeyChange) {
+        fn apply_update(&mut self, update: wire::host_key::KeyUpdate) {
             let snapshot = Snapshot {
                 status: crate::auth::enrollment::Status::Ready,
                 epoch: 1,
                 logins: self.host.authority.logins.clone(),
                 grants: self.host.authority.grants.clone(),
-                queue: vec![wire::host_key::KeyUpdate { id, epoch: 1, change }],
+                queue: vec![update],
             };
             let enrollment = self.host.cfg.enrollment.as_ref().unwrap();
             self.host.reconcile_authority(enrollment.live_authority(&snapshot));
@@ -2195,25 +2223,26 @@ mod tests {
         fn grant_ai(&mut self) -> [p256::ecdsa::SigningKey; 3] {
             use base64::{engine::general_purpose::STANDARD, Engine};
             use p256::pkcs8::EncodePublicKey;
-            use wire::host_key::{encode, fields, mac, KeyChange};
+            use wire::host_key::{encode, fields, mac, KeyChange, KeyUpdate};
             let keys = [7u8, 8, 9].map(|b| p256::ecdsa::SigningKey::from_slice(&[b; 32]).unwrap());
             for (index, ai) in [(1, CLAUDE), (2, CURSOR)] {
                 let key = STANDARD.encode(keys[index].verifying_key().to_public_key_der().unwrap().as_bytes());
                 let id = encode(&[index as u8; 16]);
                 let message = fields(&[b"ai-grant", b"u2", b"H1", b"1", id.as_bytes(), ai.as_bytes(), ai.as_bytes(), key.as_bytes()]);
                 self.host.authority.grants.insert(ai.into());
-                self.apply_update(id, KeyChange::AiGrant {
+                let change = KeyChange::AiGrant {
                     ai_id: ai.into(), grant: ai.into(), key, mac: encode(&mac(&[7; 32], &message)),
-                });
+                };
+                self.apply_update(KeyUpdate { id, epoch: 1, change });
             }
             keys
         }
 
         fn switch(&mut self, phone: &p256::ecdsa::SigningKey, allow: bool, counter: u64) {
-            use wire::host_key::{encode, fields, mac, KeyChange};
-            let id = encode(&[counter as u8; 16]);
-            let message = fields(&[b"ai-switch", b"u2", b"H1", b"1", id.as_bytes(), counter.to_string().as_bytes(), if allow { b"1" } else { b"0" }, b"0"]);
-            self.apply_update(id, KeyChange::AiSwitch { counter, allow, admin: false, mac: encode(&mac(&phone.to_bytes().into(), &message)) });
+            let enrollment = self.host.cfg.enrollment.as_ref().unwrap();
+            self.apply_update(crate::auth::enrollment::signed_ai_switch(
+                enrollment, &phone.to_bytes().into(), counter, allow, false, enrollment.ai_resume(),
+            ));
         }
 
         /// A session holding `seat`, established, from the device `cred`, and what it is told.
@@ -2898,6 +2927,40 @@ mod tests {
         assert_eq!(rtts.len(), 1);
         assert!(rtts.contains_key("node"));
         responder.join().unwrap();
+    }
+
+    #[test]
+    fn a_key_sync_save_keeps_the_stop_marker() {
+        let mut t = Test::new("ai-stop-marker", true, true);
+        let [phone, ..] = t.grant_ai();
+        t.switch(&phone, true, 10);
+        let next = t.host.cfg.enrollment.as_ref().unwrap();
+        assert_eq!(next.ai_access(), AiAccess::On { admin: false });
+        let resume = wire::challenge::new_nonce();
+        let marker = Mutex::new(Some(resume.clone()));
+        save_with_stop(&t.host.settings, &marker, next).unwrap();
+        let saved = t.host.settings.load().unwrap().enrollment.unwrap();
+        assert_eq!(saved.ai_resume(), Some(resume.as_str()));
+        assert_eq!(saved.ai_access(), AiAccess::Stopped);
+    }
+
+    #[test]
+    fn a_failed_stop_save_keeps_the_stop_and_retries_on_status_change() {
+        let mut t = Test::new("ai-stop-save", true, true);
+        let [phone, ..] = t.grant_ai();
+        t.switch(&phone, true, 10);
+        // Make the config unwritable to this enrollment until the next status change.
+        Config::update_in(&t.dir, |cfg| cfg.token = "other".into()).unwrap();
+        t.host.on_control(Control::StopAi);
+        let resume = t.host.ai_resume().unwrap().to_owned();
+        assert_eq!(t.host.ai_state(), types::AiState::Stopped);
+        assert!(t.shown.lock().unwrap().last().unwrap().ai_stop_save_failed);
+
+        Config::update_in(&t.dir, |cfg| cfg.token = "t".into()).unwrap();
+        t.host.status_changed();
+        assert!(!t.shown.lock().unwrap().last().unwrap().ai_stop_save_failed);
+        let saved = t.host.settings.load().unwrap().enrollment.unwrap();
+        assert_eq!(saved.ai_resume(), Some(resume.as_str()));
     }
 
     /// Stop at the computer, the switch turned off, the AI client removed: each ends the AI seat

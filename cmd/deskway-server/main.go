@@ -65,7 +65,7 @@ func main() {
 		fmt.Fprintln(flag.CommandLine.Output(), "       "+relayUsage)
 		flag.PrintDefaults()
 	}
-	dataPath, clients, fetch := clientOptions(flag.CommandLine)
+	dataPath, clients := clientOptions(flag.CommandLine)
 	var (
 		listen     = flag.String("listen", "127.0.0.1:8080", "HTTP or HTTPS listen address")
 		local      = flag.Bool("local", false, "use LAN HTTPS with a local CA, without STUN or TURN")
@@ -223,7 +223,7 @@ func main() {
 		}
 		s.EnableLocalMode(ca, uint16(guideTCP.Port), mdns)
 	}
-	s.ServeClients(clientDirectory(*dataPath, *clients), *fetch)
+	s.ServeClients(clientDirectory(*dataPath, *clients))
 	if *remoteMCP {
 		origin := *mcpOrigin
 		if origin == "" && tlsConfig != nil {
@@ -361,11 +361,10 @@ func upgradeCheckCommand(args []string) int {
 	return 0
 }
 
-func clientOptions(flags *flag.FlagSet) (*string, *string, *bool) {
+func clientOptions(flags *flag.FlagSet) (*string, *string) {
 	dataPath := flags.String("data", "deskway-data/state.json", "state file")
 	clients := flags.String("clients", "", "folder of the AI client programs to hand out (default: clients beside the state file)")
-	fetch := flags.Bool("fetch-clients", true, "fetch missing AI client programs from this server's GitHub release at startup")
-	return dataPath, clients, fetch
+	return dataPath, clients
 }
 
 func clientDirectory(dataPath, clients string) string {
@@ -377,7 +376,7 @@ func clientDirectory(dataPath, clients string) string {
 
 func remoteMCPCheckCommand(args []string) int {
 	flags := flag.NewFlagSet("remote-mcp-check", flag.ExitOnError)
-	dataPath, clients, _ := clientOptions(flags)
+	dataPath, clients := clientOptions(flags)
 	flags.Parse(args)
 	if flags.NArg() != 0 {
 		flags.Usage()

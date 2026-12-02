@@ -156,6 +156,7 @@
   "panel.ai_using": "{name} is controlling this computer.",
   "panel.ai_on": "AI control is allowed on this computer.",
   "panel.ai_stopped": "AI control is stopped. Turn it back on from this computer’s page on the web.",
+  "panel.ai_stop_save_failed": "AI control was stopped, but the change could not be saved and may be lost after a restart.",
   "panel.remote_off": "Remote access is off",
   "panel.allow_remote": "Allow remote connections",
   "remote.title": "Allow remote connections to this computer",

@@ -389,6 +389,11 @@ export const area = {
       }
       await render(base({ ai_client: 'Claude Code', ai_state: 'on' }));
       await clearSent();
+      await render(base({ ai_state: 'stopped', ai_stop_save_failed: true }));
+      h.check(`panel ${lang}: a failed Stop save warns that it may be lost after restart`, await p.eval(`
+        !document.querySelector('#ai-stop-warning').hidden &&
+        document.querySelector('#ai-stop-warning').textContent === ${lit(t['panel.ai_stop_save_failed'])}`));
+      await render(base({ ai_client: 'Claude Code', ai_state: 'on' }));
       await p.eval(`document.querySelector('#stop-ai').click()`);
       h.check(`panel ${lang}: Stop AI control asks the host to stop AI clients`, (await sent()).some((m) => m.cmd === 'stop-ai'), JSON.stringify(await sent()));
 

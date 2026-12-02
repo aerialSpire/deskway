@@ -155,14 +155,13 @@ pub fn pin_host_key(computer: &str, hk: &str) -> Result<()> {
     write(&dir, "hostkeys.json", &all)
 }
 
-/// Where the local proxy listens, the token its clients prove themselves with, and its version
-/// (`update::version`; none from a proxy older than that).
+/// Where the local proxy listens, its token and the protocol it speaks.
 #[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq)]
 pub struct ProxyPlace {
     pub port: u16,
     pub token: String,
     #[serde(default)]
-    pub version: String,
+    pub protocol: u32,
 }
 
 impl ProxyPlace {

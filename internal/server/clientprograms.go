@@ -1,21 +1,15 @@
 package server
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
-	"log"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 )
-
-const clientFetchRetry = time.Minute
 
 // The program for each system, by the names the prompt and the downloads use.
 var clientFiles = [...]struct{ OS, Arch, File string }{
@@ -27,71 +21,63 @@ var clientFiles = [...]struct{ OS, Arch, File string }{
 	{"linux", "arm64", "deskway-linux-arm64"},
 }
 
+// knownClientFile is name if it is one of clientFiles, else "".
+func knownClientFile(name string) string {
+	for _, c := range clientFiles {
+		if c.File == name {
+			return c.File
+		}
+	}
+	return ""
+}
+
 // ClientFile is one program the server has, as GET /api/ai/clients lists it.
 type ClientFile struct {
 	OS     string `json:"os"`
 	Arch   string `json:"arch"`
 	File   string `json:"file"`
-	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
 }
 
 type clientPrograms struct {
-	dir, releaseURL string
-	hashes          map[string]string
-
-	mu         sync.Mutex
-	failures   map[string]releaseFailure // Last fetch failure for each unavailable program.
-	fileHashes map[string]clientFileHash
+	dir, bundled string
+	mu           sync.Mutex
+	fileHashes   map[string]clientFileHash
 }
 
 type clientFileHash struct {
-	size int64
-	mod  time.Time
+	info os.FileInfo
 	sum  string
 }
 
-// ServeClients configures program distribution and starts fetching before serving HTTP.
-// Files placed directly in dir take priority over the release cache.
-func (s *Server) ServeClients(dir string, fetch bool) {
-	s.serveClients(releaseClientPrograms(dir), fetch, clientFetchRetry)
+// ServeClients configures program distribution before serving HTTP.
+// Files in the operator's directory take priority over bundled files.
+func (s *Server) ServeClients(dir string) {
+	s.programs = installedClientPrograms(dir)
 }
 
-func releaseClientPrograms(dir string) *clientPrograms {
-	p, err := newClientPrograms(dir, clientReleaseStamp)
+func installedClientPrograms(dir string) *clientPrograms {
+	bundled := ""
+	if path, err := realExecutable(); err == nil {
+		bundled = bundledClients(path)
+	}
+	return newClientPrograms(dir, bundled)
+}
+
+func newClientPrograms(dir, bundled string) *clientPrograms {
+	return &clientPrograms{dir: dir, bundled: bundled, fileHashes: make(map[string]clientFileHash)}
+}
+
+func realExecutable() (string, error) {
+	path, err := os.Executable()
 	if err != nil {
-		log.Printf("server: AI client release stamp: %v", err)
+		return "", err
 	}
-	return p
+	return filepath.EvalSymlinks(path)
 }
 
-func (s *Server) serveClients(p *clientPrograms, fetch bool, retry time.Duration) {
-	s.programs = p
-	if fetch && p.dir != "" && p.releaseURL != "" {
-		s.active.Go(func() { p.fetchMissing(s.ctx, retry) })
-	}
-}
-
-func newClientPrograms(dir, stamp string) (*clientPrograms, error) {
-	p := &clientPrograms{
-		dir:        dir,
-		failures:   map[string]releaseFailure{},
-		fileHashes: map[string]clientFileHash{},
-	}
-	if stamp == "" {
-		return p, nil
-	}
-	release, err := parseReleaseStamp(stamp)
-	if err != nil {
-		return p, err
-	}
-	p.hashes = release.hashes
-	p.releaseURL = releaseAssetURL(release.repo, release.tag)
-	return p, nil
-}
-
-func (p *clientPrograms) releasePath(name string) string {
-	return filepath.Join(p.dir, ".release", name)
+func bundledClients(executable string) string {
+	return filepath.Join(filepath.Dir(executable), "..", "share", "deskway", "clients")
 }
 
 type clientProgramFile struct {
@@ -101,26 +87,19 @@ type clientProgramFile struct {
 }
 
 func (p *clientPrograms) open(name string) (*clientProgramFile, error) {
-	if p == nil || p.dir == "" {
+	if p == nil {
 		return nil, nil
 	}
-	f, err := p.openClientFile(filepath.Join(p.dir, name))
-	if !errors.Is(err, os.ErrNotExist) {
-		return f, err
+	for _, dir := range []string{p.dir, p.bundled} {
+		if dir == "" {
+			continue
+		}
+		f, err := p.openClientFile(filepath.Join(dir, name))
+		if !errors.Is(err, os.ErrNotExist) {
+			return f, err
+		}
 	}
-	expected := p.hashes[name]
-	if expected == "" {
-		return nil, nil
-	}
-	f, err = p.openClientFile(p.releasePath(name))
-	if err != nil {
-		return nil, nil
-	}
-	if f.sum != expected {
-		f.Close()
-		return nil, nil
-	}
-	return f, nil
+	return nil, nil
 }
 
 func (p *clientPrograms) openClientFile(path string) (*clientProgramFile, error) {
@@ -143,7 +122,7 @@ func (p *clientPrograms) openClientFile(path string) (*clientProgramFile, error)
 		return nil, err
 	}
 	cached, ok := p.fileHashes[path]
-	if !ok || cached.size != info.Size() || !cached.mod.Equal(info.ModTime()) {
+	if !ok || !os.SameFile(cached.info, info) || cached.info.Size() != info.Size() || !cached.info.ModTime().Equal(info.ModTime()) {
 		h := sha256.New()
 		_, err := io.Copy(h, f)
 		if err == nil {
@@ -153,115 +132,30 @@ func (p *clientPrograms) openClientFile(path string) (*clientProgramFile, error)
 			f.Close()
 			return nil, err
 		}
-		cached = clientFileHash{info.Size(), info.ModTime(), hex.EncodeToString(h.Sum(nil))}
+		cached = clientFileHash{info, hex.EncodeToString(h.Sum(nil))}
 		p.fileHashes[path] = cached
 	}
 	return &clientProgramFile{f, info, cached.sum}, nil
 }
 
-func (p *clientPrograms) fetchMissing(ctx context.Context, retry time.Duration) {
-	client := &http.Client{Timeout: releaseFetchTimeout}
-	for {
-		retryNeeded := false
-		for _, c := range clientFiles {
-			if p.hashes[c.File] == "" {
-				continue
-			}
-			if ctx.Err() != nil {
-				return
-			}
-			f, openErr := p.open(c.File)
-			var failure releaseFailure
-			if f != nil {
-				f.Close()
-			} else if openErr == nil {
-				var err error
-				failure, err = p.fetch(ctx, client, c.File)
-				if err != nil && ctx.Err() == nil {
-					log.Printf("server: AI client program %s: %v", c.File, err)
-				}
-			}
-			retryNeeded = retryNeeded || openErr != nil || failure != ""
-			p.mu.Lock()
-			if failure == "" {
-				delete(p.failures, c.File)
-			} else {
-				p.failures[c.File] = failure
-			}
-			p.mu.Unlock()
-		}
-		if !retryNeeded {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(retry):
-		}
-	}
-}
-
-func (p *clientPrograms) fetch(ctx context.Context, client *http.Client, name string) (releaseFailure, error) {
-	path := p.releasePath(name)
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return releaseStorageFailed, err
-	}
-	tmp, err := os.CreateTemp(dir, ".download-*")
-	if err != nil {
-		return releaseStorageFailed, err
-	}
-	defer os.Remove(tmp.Name())
-	failure, err := downloadRelease(ctx, client, p.releaseURL+"/"+name, tmp, maxReleaseAssetSize, p.hashes[name])
-	closeErr := tmp.Close()
-	if err != nil {
-		return failure, err
-	}
-	if closeErr != nil {
-		return releaseStorageFailed, closeErr
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return releaseStorageFailed, err
-	}
-	delete(p.fileHashes, path)
-	return "", nil
-}
-
-func (s *Server) handleClients(w http.ResponseWriter, r *http.Request) {
-	details := r.URL.Query().Get("details") == "1"
-	p := s.programs
+func (s *Server) handleClients(w http.ResponseWriter, _ *http.Request) {
 	list := []ClientFile{}
-	failures := map[string]releaseFailure{}
-	if details && p != nil {
-		p.mu.Lock()
-		maps.Copy(failures, p.failures)
-		p.mu.Unlock()
-	}
 	for _, c := range clientFiles {
-		f, err := p.open(c.File)
+		f, _ := s.programs.open(c.File)
 		if f != nil {
 			f.Close()
-			list = append(list, ClientFile{c.OS, c.Arch, c.File, f.info.Size(), f.sum})
-			delete(failures, c.File)
-		} else if details && err != nil {
-			failures[c.File] = releaseStorageFailed
+			list = append(list, ClientFile{c.OS, c.Arch, c.File, f.sum})
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	if details {
-		writeJSON(w, map[string]any{"files": list, "errors": failures})
-		return
-	}
 	writeJSON(w, list)
 }
 
 // Downloads are public so a client can get the program before signing in.
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("file")
-	for _, c := range clientFiles {
-		if c.File != name {
+	for _, client := range clientFiles {
+		if name != client.File {
 			continue
 		}
 		f, _ := s.programs.open(name)

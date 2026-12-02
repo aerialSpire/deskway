@@ -58,7 +58,8 @@ The panel fills **Server address** with the full address and selects a single re
 To enter the address yourself, use `https://sean-asus.local:18499#ca=<64 hex digits>` with the
 fingerprint from the hub’s startup log. Paste the address into **Server address** or pass it to
 `deskway-host enroll --server`, then enter the account password at the computer. To sign in an
-AI client, run `deskway login '<address>' --user me` and compare its six-digit code in a signed-in browser.
+AI client, run `deskway login '<address>' --user me` and enter its code in the approval in
+a signed-in browser.
 
 Host and CLI verify and keep the pinned root for their own connections. When the Host runs
 the local service itself on Windows or macOS, it can also add that service’s root to the browser
@@ -192,19 +193,17 @@ sudo install -d -m 700 -o deskway -g deskway /var/lib/deskway
 
 After starting the service, create the admin in [step 7](#7-first-sign-in-and-adding-people).
 
-### 5. AI client programs (automatic for releases)
+### 5. AI client programs
 
-A released server downloads missing `deskway` programs for Windows x64, macOS and Linux
-from its own GitHub release in the background at startup. It verifies each
-program's SHA-256 before saving it as `/var/lib/deskway/clients/.release/<file name>`. At startup,
-the server replaces cached files whose hashes differ from the release. This needs outbound HTTPS
-to GitHub and its release asset host, and write access to the clients folder (or its parent so
-the server can create it). Set `-fetch-clients=false` to turn off outbound fetching. The server
-can still use cached programs whose hashes match its release.
+The Linux release archive includes the AI programs for Windows x64, macOS and Linux.
+The installer and Docker image put them in
+`/usr/local/share/deskway/clients/`. For a manual install, copy the archive's `clients/` folder
+there. The server locates it at `../share/deskway/clients` relative to the real executable and
+serves it from disk.
 
-For a source build, an offline server, or a custom build of a client program, you can place
-files directly in `/var/lib/deskway/clients`, the `clients` folder beside the state file.
-The `-clients` flag changes this location. Files with these exact names take priority:
+You can put custom or source-built files directly in `/var/lib/deskway/clients`, the `clients`
+folder beside the state file. The `-clients` flag changes this location. Files with these exact
+names take priority over the bundled files:
 
 | File name | For |
 |---|---|
@@ -223,14 +222,10 @@ builds for the machine's architecture on Linux. On Debian or Ubuntu, install `li
 `pkg-config` to build on Linux. Copy the results into `/var/lib/deskway/clients` with the names
 above.
 
-The server reads the folder on each request, so it does not need a restart. When you replace the
-files with a newer version, AI clients that are already set up update themselves within an hour
-(see [AI clients](ai-clients.md)).
+The server reads the folders on each request.
 
-After you sign in (step 7), open **Add an AI client → Local install** to see any download,
-verification or storage errors. Open **Connect by hand, without the prompt** for the available
-downloads. The server logs fetch failures and retries them in the background after a one-minute
-delay. Reopen the page to see the latest status.
+In **Add an AI client**, **Local install** lists the programs the server can read. Check the file
+names and permissions if a program is missing.
 
 ### 6. Start the service
 
@@ -371,10 +366,9 @@ server log. Run the link command inside the running container, then open the lin
 sudo docker exec deskway /usr/local/bin/deskway-server admin-link -data /data/state.json -url https://desk.example.net
 ```
 
-The image fetches AI client programs at startup and caches them in `/data/clients/.release`
-on the mounted volume. For offline deployments, append `-fetch-clients=false` to the server
-arguments above. You can put programs in `/var/lib/deskway/clients` on the host as described
-in step 5. They must be readable by uid 65532.
+The image contains the released AI clients. To override a bundled file, put it in
+`/var/lib/deskway/clients` on the host so it is available as `/data/clients` in the container.
+The files must be readable by uid 65532.
 
 To upgrade, pull the new version, then stop the container and back up its data:
 
@@ -383,9 +377,8 @@ sudo docker stop deskway && sudo docker rm deskway
 sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 ```
 
-To switch to automatic fetching, move any manually placed programs out of the host's `clients`
-folder before starting the new container. Programs left there take priority. Start the new
-container with the same `docker run` command and the new tag.
+To use the bundled version of a program again, move its override out of the host’s `clients`
+folder. Start the new container with the same `docker run` command and the new tag.
 
 ## Server options
 
@@ -407,7 +400,6 @@ Set these flags on the `ExecStart` line of the unit.
 | `-relay-account-mbps` | `30` | Each account's share of bandwidth per relay, both directions together. New nodes receive this value when they join |
 | `-stun` | | Comma-separated STUN URLs to hand out when TURN is off |
 | `-clients` | `clients` beside the state file | Folder of AI client programs |
-| `-fetch-clients` | `true` | Fetch missing AI client programs from the server's GitHub release. Use `-fetch-clients=false` to disable outbound fetching |
 | `-remote-mcp` | off | Let approved remote applications connect over HTTPS at `/mcp` |
 | `-mcp-public-url` | inferred from HTTPS configuration where possible | Public HTTPS origin for remote MCP, for example `https://desk.example.net` |
 
@@ -422,15 +414,11 @@ Administrators see the `-remote-mcp` startup option and members see a note to as
 server's administrator. In LAN mode, everyone sees that remote MCP needs a public HTTPS
 server and is unavailable in LAN mode.
 
-Install the matching current Deskway AI client from the same release as your server,
-using the [file names and download directory in step 5](#5-ai-client-programs-automatic-for-releases).
-Verify the file against the release's `SHA256SUMS` and install it with mode `755`. The program
-needs glibc 2.35 or later, OpenSSL 3 (`libssl3` on Debian 12 and Ubuntu 22.04), and the system
-CA certificates. Keep this executable current when you upgrade the server.
+Remote MCP uses the bundled AI client. The program needs glibc 2.35 or later, OpenSSL 3
+(`libssl3` on Debian 12 and Ubuntu 22.04), and the system CA certificates. A matching file
+placed in the clients directory overrides the bundle. The operator must keep that file current.
 
-- **With the installer**, place the executable directly in `/var/lib/deskway/clients` before
-  running the [quick install command](#quick-install) with `--remote-mcp`. For example, on x64,
-  run `sudo install -D -m 755 deskway-linux-x64 /var/lib/deskway/clients/deskway-linux-x64`.
+- **With the installer**, run the [quick install command](#quick-install) with `--remote-mcp`.
   Use the same option and domain to enable it on an existing installer-managed server, or
   use `--no-remote-mcp` to turn it off. Rerunning with neither option and running
   `deskway-server upgrade` both keep the setting. The installer can toggle only the
@@ -564,9 +552,15 @@ Update Deskway Host on each computer. On Windows, run the new
 replace `Deskway.app` in Applications. For Linux, follow [Updating](install-host-linux.md#updating).
 See [Protocol versions](protocol.md#versions-and-capabilities).
 
-The released server fetches the new release's AI client programs at startup. Update any
-manually supplied programs you want to keep serving. AI clients check for updates within an
-hour. Browsers pick up the new web client and show “A new version of Deskway is ready”.
+Replace the bundled `clients/` folder with the one from the new verified archive when upgrading
+by hand. The installer and `deskway-server upgrade` handle this for you. Files directly in the
+[clients directory](#5-ai-client-programs) still take priority, so replace custom files you
+want to keep serving.
+
+Reinstall local AI clients only when the protocol version changes. In a signed-in browser,
+open **My devices → Add an AI client** and give the install prompt to the AI again. The local
+sign-in and approval carry over. Browsers pick up the new web client and show
+“A new version of Deskway is ready”.
 
 ## Backup and restore
 

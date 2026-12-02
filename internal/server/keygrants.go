@@ -16,6 +16,7 @@ type grantChanges struct {
 type keySwitchPlan struct {
 	Epoch   uint64             `json:"epoch"`
 	Counter uint64             `json:"counter"`
+	Resume  string             `json:"resume,omitempty"`
 	Missing []proto.AIApproval `json:"missing"`
 }
 

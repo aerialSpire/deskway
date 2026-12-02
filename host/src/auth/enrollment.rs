@@ -53,10 +53,17 @@ struct Switch {
     counter: u64,
     allow: bool,
     admin: bool,
-    stopped: Option<u64>,
+    resume: Option<String>,
+    #[serde(default, rename = "ai_stopped")]
+    stopped: bool,
 }
 
 pub use super::ai::AiState as AiAccess;
+
+enum UpdateEffect {
+    Accepted,
+    Ignored,
+}
 
 impl Enrollment {
     pub fn new(account: String, host: String, token: String, epoch: u64, key: &Key) -> Self {
@@ -89,7 +96,6 @@ impl Enrollment {
 
     pub fn ai_access(&self) -> AiAccess {
         super::ai::state(
-            self.switch.counter,
             self.status() == Status::Ready && self.switch.allow,
             self.switch.admin,
             self.switch.stopped,
@@ -98,16 +104,21 @@ impl Enrollment {
 
     pub fn stop_ai(&mut self) -> bool {
         if matches!(self.ai_access(), AiAccess::On { .. }) {
-            self.switch.stopped = Some(self.switch.counter);
+            self.switch.resume = Some(wire::challenge::new_nonce());
+            self.switch.stopped = true;
             return true;
         }
         false
     }
 
-    pub fn preserve_stop(&mut self, current: &Self) {
-        if self.switch.counter == current.switch.counter && current.switch.stopped == Some(self.switch.counter)
-        {
-            self.switch.stopped = current.switch.stopped;
+    pub fn ai_resume(&self) -> Option<&str> {
+        self.switch.resume.as_deref()
+    }
+
+    pub fn merge_ai_stop(&mut self, resume: &str) {
+        if self.ai_resume() != Some(resume) {
+            self.switch.resume = Some(resume.to_owned());
+            self.switch.stopped = true;
         }
     }
 
@@ -226,13 +237,18 @@ impl Enrollment {
         for entry in &snapshot.queue {
             if self.applied.as_ref() != Some(entry) {
                 let mut state = self.clone();
-                if state.apply(entry, &snapshot.grants).is_none() {
-                    self.latch(Status::SignInAgain, &save)?;
-                    return Ok(Status::SignInAgain);
+                match state.apply(entry, &snapshot.grants) {
+                    Some(UpdateEffect::Accepted) => {
+                        state.applied = Some(entry.clone());
+                        save(&state)?;
+                        *self = state;
+                    }
+                    Some(UpdateEffect::Ignored) => {}
+                    None => {
+                        self.latch(Status::SignInAgain, &save)?;
+                        return Ok(Status::SignInAgain);
+                    }
                 }
-                state.applied = Some(entry.clone());
-                save(&state)?;
-                *self = state;
             }
             ack(&entry.id, self.epoch)?;
         }
@@ -242,7 +258,7 @@ impl Enrollment {
         Ok(self.status())
     }
 
-    fn apply(&mut self, entry: &KeyUpdate, active: &BTreeSet<String>) -> Option<()> {
+    fn apply(&mut self, entry: &KeyUpdate, active: &BTreeSet<String>) -> Option<UpdateEffect> {
         let key = self.key()?;
         if entry.epoch != self.epoch
             || self
@@ -262,7 +278,7 @@ impl Enrollment {
             self.key = host_key::encode(&updated);
             self.grants.clear();
             self.removed.clear();
-            return Some(());
+            return Some(UpdateEffect::Accepted);
         }
         if !entry.authenticated(&key, &self.account, &self.host) {
             return None;
@@ -272,7 +288,7 @@ impl Enrollment {
                 ai_id, grant, key, ..
             } => {
                 if self.removed.contains(grant) || !active.contains(grant) {
-                    return Some(());
+                    return Some(UpdateEffect::Accepted);
                 }
                 self.grants.insert(
                     grant.clone(),
@@ -290,9 +306,16 @@ impl Enrollment {
                 counter,
                 allow,
                 admin,
+                resume,
                 ..
             } => {
                 if *counter > self.switch.counter {
+                    if *allow {
+                        if self.switch.resume.is_some() && self.switch.resume != *resume {
+                            return Some(UpdateEffect::Ignored);
+                        }
+                        self.switch.stopped = false;
+                    }
                     self.switch.counter = *counter;
                     self.switch.allow = *allow;
                     self.switch.admin = *allow && *admin;
@@ -300,7 +323,7 @@ impl Enrollment {
             }
             KeyChange::Rekey { .. } => return None,
         }
-        Some(())
+        Some(UpdateEffect::Accepted)
     }
 
     pub fn require_current(&self, account: &str, host: &str, token: &str) -> Result<()> {
@@ -319,6 +342,40 @@ impl Enrollment {
 pub struct LiveAuthority {
     pub logins: BTreeSet<String>,
     pub grants: BTreeSet<String>,
+}
+
+#[cfg(test)]
+pub(crate) fn signed_ai_switch(
+    enrollment: &Enrollment,
+    key: &Key,
+    counter: u64,
+    allow: bool,
+    admin: bool,
+    resume: Option<&str>,
+) -> KeyUpdate {
+    let id = host_key::encode(&[counter as u8; 16]);
+    let message = host_key::fields(&[
+        b"ai-switch",
+        enrollment.account.as_bytes(),
+        enrollment.host.as_bytes(),
+        enrollment.epoch.to_string().as_bytes(),
+        id.as_bytes(),
+        counter.to_string().as_bytes(),
+        if allow { b"1" } else { b"0" },
+        if admin { b"1" } else { b"0" },
+        resume.unwrap_or_default().as_bytes(),
+    ]);
+    KeyUpdate {
+        id,
+        epoch: enrollment.epoch,
+        change: KeyChange::AiSwitch {
+            counter,
+            allow,
+            admin,
+            resume: resume.map(str::to_owned),
+            mac: host_key::encode(&host_key::mac(key, &message)),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -449,13 +506,13 @@ mod tests {
             counter: 1,
             allow: true,
             admin: false,
-            stopped: None,
+            ..Switch::default()
         };
         assert!(enrollment.grant("ai", "grant").is_some());
         assert!(enrollment.stop_ai());
         assert_eq!(enrollment.ai_access(), AiAccess::Stopped);
         assert!(enrollment.grant("ai", "grant").is_none());
-        enrollment.switch.counter += 1;
+        enrollment.switch.stopped = false;
         assert!(enrollment.grant("ai", "grant").is_some());
         snapshot.grants.clear();
         assert!(enrollment.live_authority(&snapshot).grants.is_empty());
@@ -464,6 +521,85 @@ mod tests {
             .unwrap();
         assert!(enrollment.removed.contains("grant"));
         assert!(enrollment.grant("ai", "grant").is_none());
+    }
+
+    #[test]
+    fn allow_switches_authenticate_the_current_enable_generation() {
+        let (mut enrollment, mut snapshot, _) = fixture();
+        let key = enrollment.key().unwrap();
+        snapshot.epoch = enrollment.epoch;
+        use AiAccess::{Off, On, Stopped};
+        let on = On { admin: false };
+        let elevated = On { admin: true };
+        let mut generation = None;
+        for (counter, stop, allow, admin, resume, expected, state, stopped) in [
+            (1, false, true, false, None, 1, &on, false),
+            (2, true, true, true, None, 1, &Stopped, true),
+            (3, false, true, true, Some(false), 1, &Stopped, true),
+            (4, false, true, false, Some(true), 4, &on, false),
+            (5, false, true, true, None, 4, &on, false),
+            (6, true, false, false, None, 6, &Off, true),
+            (7, false, true, true, None, 6, &Off, true),
+            (8, false, true, true, Some(true), 8, &elevated, false),
+        ] {
+            if stop {
+                assert!(enrollment.stop_ai());
+                assert_ne!(enrollment.ai_resume(), generation.as_deref());
+                generation = enrollment.ai_resume().map(str::to_owned);
+            }
+            let resume = match resume {
+                Some(true) => generation.as_deref(),
+                Some(false) => Some("wrong generation"),
+                None => None,
+            };
+            let update = signed_ai_switch(&enrollment, &key, counter, allow, admin, resume);
+            let id = update.id.clone();
+            snapshot.queue = vec![update];
+            let saved = Cell::new(false);
+            let acked = Cell::new(false);
+            let status = enrollment
+                .synchronize(
+                    &snapshot,
+                    |_| {
+                        saved.set(true);
+                        Ok(())
+                    },
+                    |ack, _| {
+                        assert_eq!(ack, id);
+                        acked.set(true);
+                        Ok(())
+                    },
+                )
+                .unwrap();
+            assert_eq!(status, Status::Ready, "switch {counter}");
+            assert!(acked.get(), "switch {counter}");
+            assert_eq!(saved.get(), counter == expected, "switch {counter}");
+            assert_eq!(enrollment.switch.counter, expected, "switch {counter}");
+            assert_eq!(&enrollment.ai_access(), state, "switch {counter}");
+            assert_eq!(enrollment.switch.stopped, stopped, "switch {counter}");
+            assert_eq!(
+                enrollment.ai_resume(),
+                generation.as_deref(),
+                "switch {counter}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stop_marker_only_changes_a_different_generation() {
+        for (resume, stopped, want_stopped) in [
+            (None, false, true),
+            (Some("older"), false, true),
+            (Some("current"), true, true),
+            (Some("current"), false, false),
+        ] {
+            let (mut enrollment, _, _) = fixture();
+            enrollment.switch.resume = resume.map(str::to_owned);
+            enrollment.switch.stopped = stopped;
+            enrollment.merge_ai_stop("current");
+            assert_eq!(enrollment.ai_resume(), Some("current"));
+            assert_eq!(enrollment.switch.stopped, want_stopped);
+        }
     }
 
     #[test]

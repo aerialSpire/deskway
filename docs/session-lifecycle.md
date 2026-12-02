@@ -371,6 +371,11 @@ a question, never takes over and is never taken over
 ([architecture.md](architecture.md), "Two seats side by side"). It is told about each of these
 situations through a tool error that says what to do next (`cli/src/link.rs::refusal`).
 
+A local Stop ends the AI session and records a fresh resume nonce. An enable signed before
+the Stop cannot restart AI control. A signed switch-off still applies and retains the nonce.
+Every later enable must authenticate the current nonce. The host reports a failed
+Stop save in its panel and retries when its status changes.
+
 | # | Situation | Behaviour | Test |
 |---|---|---|---|
 | E1 | AI never allowed here, or stopped at the computer | `ai_off`; nothing starts | `signal::tests::an_ai_client_takes_the_ai_seat_only_while_ai_is_on_and_beside_the_person`; e2e `ai.test.mjs::"before it is turned on, a call is refused as ai_off"` |

@@ -36,6 +36,7 @@ use crate::store::{Account, ProxyPlace};
 
 const IDLE: Duration = Duration::from_secs(10 * 60);
 const GOODBYE_WAIT: Duration = Duration::from_millis(300);
+const REINSTALL: &str = "The server was upgraded and this deskway is too old, so in a browser signed in to your account, open My devices → Add an AI client and give the prompt to your AI again to reinstall deskway (your sign-in is kept and no new approval is needed).";
 
 /// What a client asks of the proxy.
 enum Request {
@@ -109,9 +110,8 @@ fn resolve<'a>(list: &'a Value, want: &str) -> Result<&'a Value, String> {
     }
 }
 
-/// The server refused the socket because this device's session has ended.
-fn ended(e: &anyhow::Error) -> bool {
-    matches!(e.downcast_ref::<tungstenite::Error>(), Some(tungstenite::Error::Http(r)) if r.status() == 401)
+fn refused(e: &anyhow::Error, status: u16) -> bool {
+    matches!(e.downcast_ref::<tungstenite::Error>(), Some(tungstenite::Error::Http(r)) if r.status() == status)
 }
 
 fn connect(a: &Account) -> Result<WebSocket<MaybeTlsStream<TcpStream>>> {
@@ -302,7 +302,7 @@ pub fn run() -> Result<()> {
     let (account, key) = profile(&crate::store::dir()?)?;
     let listener = TcpListener::bind("127.0.0.1:0").context("listen on this machine")?;
     let token = URL_SAFE_NO_PAD.encode(wire::crypto::random::<24>());
-    ProxyPlace { port: listener.local_addr()?.port(), token: token.clone(), version: crate::update::version().to_string() }.save()?;
+    ProxyPlace { port: listener.local_addr()?.port(), token: token.clone(), protocol: wire::PROTOCOL_VERSION }.save()?;
     let (req_tx, req_rx) = channel::<PendingRequest>();
     let clients = Arc::new(AtomicUsize::new(0));
     let c = clients.clone();
@@ -375,10 +375,12 @@ fn run_profile(account: Account, key: Arc<DeviceKey>, req_rx: Receiver<PendingRe
     let (ended_tx, ended_rx) = channel();
     let mut hub = Hub { account, key, list: Value::Null, ice: Value::Null, links: HashMap::new(), out_tx, ended_tx, last_call: Instant::now() };
     let mut delay = Duration::from_secs(1);
+    let mut incompatible = false;
     loop {
         match connect(&hub.account) {
             Ok(mut ws) => {
                 delay = Duration::from_secs(1);
+                incompatible = false;
                 hub.attach_all();
                 if let Err(e) = serve(&mut ws, &mut hub, &req_rx, &out_rx, &ended_rx, clients) {
                     eprintln!("signaling lost: {e:#}");
@@ -389,7 +391,7 @@ fn run_profile(account: Account, key: Arc<DeviceKey>, req_rx: Receiver<PendingRe
             // The session has ended (it lasts 30 days): this device signs in again with its key.
             // Refused (removed in My devices, or another server's account), the proxy leaves:
             // only `deskway login` can sign it in again.
-            Err(e) if ended(&e) => match crate::account::renew(&mut hub.account) {
+            Err(e) if refused(&e, 401) => match crate::account::renew(&mut hub.account) {
                 Ok(()) => continue,
                 Err(r) => {
                     if !hub.links.is_empty() {
@@ -399,14 +401,55 @@ fn run_profile(account: Account, key: Arc<DeviceKey>, req_rx: Receiver<PendingRe
                     return Err(r).context("cannot renew the profile sign-in");
                 }
             },
+            Err(e) if refused(&e, 426) => {
+                eprintln!("{REINSTALL}");
+                hub.release_all();
+                incompatible = true;
+            }
             Err(e) => eprintln!("cannot reach the server: {e:#}"),
         }
         if clients.load(Ordering::SeqCst) == 0 && hub.links.is_empty() && hub.last_call.elapsed() > IDLE {
             return Ok(());
         }
-        std::thread::sleep(delay);
+        if incompatible {
+            if answer_incompatible_requests(&req_rx, &mut hub.last_call, delay) {
+                return Ok(());
+            }
+        } else {
+            std::thread::sleep(delay);
+        }
         delay = (delay * 2).min(Duration::from_secs(30));
     }
+}
+
+/// Answers requests until the next connection attempt. Returns true when the proxy should exit.
+fn answer_incompatible_requests(requests: &Receiver<PendingRequest>, last_call: &mut Instant, delay: Duration) -> bool {
+    let retry = Instant::now() + delay;
+    let result = link::error_result("upgrade_required", REINSTALL, "");
+    while let Some(time) = retry.checked_duration_since(Instant::now()) {
+        let (request, deadline) = match requests.recv_timeout(time) {
+            Ok(pending) => pending,
+            Err(RecvTimeoutError::Timeout) => break,
+            Err(RecvTimeoutError::Disconnected) => return true,
+        };
+        if deadline.is_some_and(|until| Instant::now() >= until) {
+            continue;
+        }
+        *last_call = Instant::now();
+        match request {
+            Request::Quit(reply) => {
+                let _ = reply.send(json!({ "quit": true }));
+                return true;
+            }
+            Request::Call { request, reply, .. } => {
+                let _ = reply.send(crate::mcp::reply(&request["id"], result.clone()));
+            }
+            Request::Computers(reply) | Request::Release { reply, .. } | Request::Tunnel { reply, .. } => {
+                let _ = reply.send(result.clone());
+            }
+        }
+    }
+    false
 }
 
 /// One signaling connection's life. Ok when the proxy should leave.
@@ -458,6 +501,34 @@ fn serve(ws: &mut WebSocket<MaybeTlsStream<TcpStream>>, hub: &mut Hub, requests:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_protocol_refusal_tells_the_ai_client_how_to_reinstall() {
+        let upstream = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let account = Account { server: format!("http://{}", upstream.server_addr()), ..Account::default() };
+        let (requests, recv) = channel();
+        let proxy = std::thread::spawn(move || {
+            run_profile(account, Arc::new(DeviceKey::generate().unwrap()), recv, &AtomicUsize::new(1))
+        });
+        let request = upstream.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(request.url(), format!("/ws/client?v={}", wire::PROTOCOL_VERSION));
+        request.respond(tiny_http::Response::empty(426)).unwrap();
+
+        let call = json!({"id": 1, "method": "tools/call", "params": {"name": "computers"}});
+        let response = crate::stdio::handle(&call, |m| {
+            let (reply, answer) = channel();
+            requests.send((Request::from_message(&m, reply).unwrap(), None)).unwrap();
+            Ok(answer.recv_timeout(Duration::from_secs(5))?)
+        }).unwrap();
+        assert_eq!(response["result"]["isError"], true);
+        assert_eq!(response["result"]["structuredContent"]["error"], "upgrade_required");
+        assert_eq!(response["result"]["content"][0]["text"], REINSTALL);
+
+        let (reply, answer) = channel();
+        requests.send((Request::Quit(reply), None)).unwrap();
+        assert_eq!(answer.recv_timeout(Duration::from_secs(5)).unwrap(), json!({ "quit": true }));
+        proxy.join().unwrap().unwrap();
+    }
 
     #[test]
     fn expired_calls_are_not_dispatched_when_signaling_returns() {

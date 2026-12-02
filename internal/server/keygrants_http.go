@@ -63,11 +63,17 @@ func (s *Server) handleDeviceRemoval(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSwitchPlan(w http.ResponseWriter, r *http.Request) {
-	plan, err := s.store.keySwitchPlan(userOf(r), r.PathValue("id"))
+	host := r.PathValue("id")
+	plan, err := s.store.keySwitchPlan(userOf(r), host)
 	if err != nil {
 		storeError(w, err)
 		return
 	}
+	s.mu.Lock()
+	if online := s.hosts[host]; online != nil {
+		plan.Resume = online.aiResume
+	}
+	s.mu.Unlock()
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, plan)
 }

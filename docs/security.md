@@ -20,7 +20,18 @@ A password change revokes browser logins and withdraws AI clients. A computer ap
 
 ## AI clients
 
-A person compares the digits for a local AI client or approves a remote MCP application through OAuth in a signed-in browser. The browser authenticates the approval and creates per-computer grants. An AI session needs an active grant, a signature from the client's P-256 key and **Allow AI control** on the computer. Administrator access is a separate permission. MCP clients verify the computer's transport key using first-contact pinning.
+A person enters the 16-character code shown by a local AI client or approves a remote MCP application through OAuth in a signed-in browser. The browser authenticates the approval and creates per-computer grants. An AI session needs an active grant, a signature from the client's P-256 key and **Allow AI control** on the computer. Administrator access is a separate permission. MCP clients verify the computer's transport key using first-contact pinning.
+
+For a local client, the browser binds the approval to the key it first received and checks the
+entered code against the first 80 bits of the key's domain-separated SHA-256 hash. A changed key
+requires denying the request and signing in again.
+
+Installing or reinstalling a local AI client requires trusting the server that supplies the
+program. After installation, only a deliberate reinstall can replace that program.
+
+When someone stops AI control on the computer, the host creates and saves a fresh resume nonce.
+Every signed enable must include that nonce until the next Stop replaces it. If saving
+fails, the host keeps AI stopped in memory, warns in the panel and retries on a status change.
 
 ## Limits
 

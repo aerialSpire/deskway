@@ -20,14 +20,16 @@ Codex supports both choices.
 A password change withdraws local and remote AI clients. After signing in with the new password, approve the clients again. Each computer checks the client grant and its local **Allow AI control** switch.
 
 A local AI client signs in with its own device key. You approve it from a signed-in browser
-after comparing a six-digit code. The server accepts new local AI sign-ins only within 10 minutes
-after you click **Copy install prompt**. Remote applications use the browser approval described below.
+by entering the 16-character code it displays. The server accepts new local AI sign-ins only
+within 10 minutes after you click **Copy install prompt**. Remote applications use the browser
+approval described below.
 
 Approval alone does not give access to any computer. AI control is off for every computer until
 you turn on **Allow AI control** in the **AI control** card on its page. While an AI client is in
 control, your browser sessions show it. On desktop hosts the person at the computer can end it
-with **Stop AI control**. Each computer keeps its own record of what AI clients did there,
-which you can read in the browser's audit view or with the `audit_read` tool.
+with **Stop AI control**. To enable control again, use the computer's web page after the Stop.
+Each computer keeps its own record of AI activity. Read it in the browser's audit view or
+with the `audit_read` tool.
 
 Administrator rights are a separate setting, **Allow administrator rights**. On Windows it
 requires the signed-in user to be an administrator. On a Mac, each use has to be confirmed at the
@@ -43,9 +45,8 @@ resets PATH, as Debian's does, drops them.
   Intel), or Linux (x64 or ARM64). On Linux, release binaries require glibc 2.35 or later, OpenSSL
   3.0, and CA certificates. Debian 12 and Ubuntu 22.04 or later provide these. Run `deskway` as
   your own user.
-- The server can provide the `deskway` program for the AI's machine. Released servers fetch the
-  programs in the background at startup. The administrator can also supply them as described in
-  [Self-hosting, step 5](self-hosting.md#5-ai-client-programs-automatic-for-releases).
+- Linux server releases include the programs for the supported platforms. An administrator can
+  supply their own files as described in [Self-hosting, step 5](self-hosting.md#5-ai-client-programs).
 - The computers to be controlled run a current version of Deskway Host. A computer with an older
   version shows "This computer's Deskway is too old for AI control".
 
@@ -55,10 +56,10 @@ resets PATH, as Debian's does, drops them.
 2. Click **Copy install prompt** and paste the prompt into your AI client. Copying starts the 10-minute
    window for new AI sign-ins.
 3. The AI client follows the prompt on its own. It downloads the `deskway` program for its
-   system from your server, checks its SHA-256 hash and runs `deskway login`, which shows six
-   digits. It then adds `deskway mcp` as an MCP server.
-4. When the request "AI client “…” wants to join" appears in the browser, compare its digits with
-   the ones the AI client gave you. Approve the request only if they match.
+   system from your server, checks its SHA-256 hash and runs `deskway login`, which shows an approval
+   code. It then adds `deskway mcp` as an MCP server.
+4. When the request appears in the browser, paste or type the code into **Code shown by the AI
+   client** to enable **Approve**.
 5. Open the page of each computer the AI may use and turn on **Allow AI control**.
 
 The connected client appears in **My devices** as **Local AI client**. For manual setup, choose
@@ -135,8 +136,8 @@ within 10 minutes:
 /full/path/to/deskway login --server https://desk.example.net --user me --name "Local AI client"
 ```
 
-Approve the request in the browser if the digits match. Then add `deskway mcp` to the
-application's MCP configuration, using its full path:
+Enter the code shown by the AI client and approve the request in the browser. Then add
+`deskway mcp` to the application's MCP configuration, using its full path:
 
 ```json
 { "command": "/full/path/to/deskway", "args": ["mcp"] }
@@ -156,7 +157,6 @@ of them allow AI control.
 | `deskway gateway --listen unix:PATH` | Serves MCP over HTTP on a private Unix socket on Linux and macOS |
 | `deskway computers` | Lists the account's computers and where AI control is allowed |
 | `deskway call COMPUTER TOOL [JSON]` | Makes one tool call, as an AI client would |
-| `deskway update` | Replaces this program with the server's version now |
 
 By default, AI clients using the same Deskway profile share one proxy and one link to each
 computer in use. A gateway started with `--own-proxy` has its own proxy and its own links.
@@ -264,13 +264,14 @@ tools' own waits and outputs after that connection is ready.
 | `window_act`, `app_open`, `app_quit`, `ui_act` | Perform an action and return a small result in normal use. `app_quit` can wait up to five seconds. |
 | `copy_to`, `copy_from`, `tunnel` | Available through stdio. |
 
-## Updates
+## Reinstalling
 
-`deskway mcp` keeps itself up to date. When it starts, and every hour after that, it compares itself
-with the program the server serves and replaces itself if they differ. The new version takes
-effect the next time the AI client starts `deskway mcp`. Released servers fetch their own
-release's programs automatically at startup. Replace files directly in `clients` only for
-programs you supply by hand. Those files take priority over the release downloads.
+Reinstall the local AI client only when a server upgrade changes the protocol version. In a
+signed-in browser, open **My devices → Add an AI client**, then copy the install prompt and
+give it to your AI again. Keep your sign-in and device key, and replace Deskway at its existing
+path. If the running program locks the file, rename the old file in place (for example to
+`deskway.old.exe`), then save the new one under the original name. The existing MCP entry
+already points to that path. Install or reinstall only from a server you trust.
 
 ## Tools
 

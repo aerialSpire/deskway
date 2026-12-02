@@ -170,6 +170,7 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
       </div>
       <button class="btn primary block" id="end" type="button" hidden></button>
       <div class="activity-row" id="ai-row" hidden><span class="dot" id="ai-dot" aria-hidden="true"></span><span class="activity-text" id="ai-line"></span><button class="btn compact" id="stop-ai" type="button"></button></div>
+      <p class="activity-text" id="ai-stop-warning" role="status" hidden></p>
       <button class="btn primary block" id="start-service" type="button" hidden data-i18n="panel.start_service"></button>
       <div class="activity-row" id="terminal-row" hidden>
         <span class="activity-text"><span data-i18n="panel.terminal"></span><span class="note" id="terminal-count" hidden></span></span>
@@ -609,6 +610,8 @@ window.render = (s) => {
   const ai = s.ai_client ? t('panel.ai_using', { name: s.ai_client }) : s.ai_state === 'on' ? t('panel.ai_on') : s.ai_state === 'stopped' ? t('panel.ai_stopped') : '';
   $('ai-row').hidden = !ai || s.remote_access === false;
   $('ai-line').textContent = ai;
+  $('ai-stop-warning').hidden = !s.ai_stop_save_failed;
+  $('ai-stop-warning').textContent = s.ai_stop_save_failed ? t('panel.ai_stop_save_failed') : '';
   $('ai-dot').className = s.ai_client ? 'dot' : 'dot off';
   $('stop-ai').hidden = s.ai_state !== 'on';
   $('stop-ai').textContent = s.ai_client ? t('overlay.disconnect') : t('panel.stop_ai');

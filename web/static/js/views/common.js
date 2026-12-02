@@ -1,6 +1,5 @@
 // Pieces every page shows (docs/design.md, Page structure): the top bar, the title, the way back,
-// a notice line, a computer's status and thumbnail, the language switcher, a setting's row, the
-// six digits two devices compare.
+// a notice line, a computer's status and thumbnail, the language switcher, and a setting's row.
 import { $app, h, svg, spinner, ICONS } from '../dom.js';
 import { dropdown } from './menu.js';
 import { gotIt, scanOpenDialog } from '../dialogs.js';
@@ -155,9 +154,6 @@ export const deviceLink = (icon, name, sub, onclick, { link = false, className =
       h('span', { class: `device-name${link ? ' link' : ''}` }, h('span', { class: 'name', title: name }, name)),
       h('span', { class: 'device-sub' }, sub)),
     h('span', { class: 'device-go', 'aria-hidden': 'true' }, '›'));
-
-// Six digits, as "123 456"; `label` is what a screen reader says instead.
-export const codeBox = (code, label) => h('div', { class: 'code', 'aria-label': label }, `${code.slice(0, 3)} ${code.slice(3)}`);
 
 export function thumbFor(d) {
   const src = state.thumbs[d.id];
