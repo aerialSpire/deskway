@@ -624,6 +624,18 @@ pub fn start_services() -> Result<()> {
     run_services(&ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?)
 }
 
+/// Quit from the tray: both services stop now, and start with Windows again as before. Their
+/// recovery actions are cleared while they stop, so the stop does not restart them, and put
+/// back afterwards in any case. Administrator.
+pub fn stop_services_now() -> Result<()> {
+    let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
+    let stopped = stop_services(&m);
+    let restored = [NET_SERVICE, AGENT_SERVICE].into_iter().try_for_each(|name| {
+        restore_recovery(&m.open_service(name, ServiceAccess::CHANGE_CONFIG).with_context(|| format!("open {name}"))?)
+    });
+    stopped.and(restored)
+}
+
 /// Starts both services, the network one first, unless one already runs.
 fn run_services(m: &ServiceManager) -> Result<()> {
     let mut errors = Vec::new();

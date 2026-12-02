@@ -210,8 +210,9 @@ trait Backend {
     /// One of the backend's own events. True if the panel goes on (and is drawn again), false
     /// if it quits.
     fn event(&mut self, e: BackendEvent) -> bool;
-    /// The panel quits from the tray.
-    fn quit(&mut self);
+    /// Quit was chosen in the tray. True if the panel quits now; false if it quits once the
+    /// backend says so (an event that returns false).
+    fn quit(&mut self) -> bool;
 }
 
 /// The panel page's state: the host's status (as it is before any arrives, if none has), with
@@ -724,10 +725,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                 if id == open_id {
                     panel.show(target, &mut ctx, &proxy);
                     panel.render(&app);
-                } else if id == quit_id {
+                } else if id == quit_id && app.backend.quit() {
                     terminal = None;
                     panel.release();
-                    app.backend.quit();
                     // Lets the signaling thread tell the viewer, so it does not keep reconnecting.
                     std::thread::sleep(std::time::Duration::from_millis(300));
                     *flow = ControlFlow::Exit;
