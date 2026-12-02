@@ -250,7 +250,7 @@ impl Writer {
                 }
             }
             Writer::Tcp { queue, queued } => {
-                if queued.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |bytes| {
+                if queued.try_update(Ordering::Relaxed, Ordering::Relaxed, |bytes| {
                     let total = bytes + m.len();
                     (total <= TCP_QUEUE_MAX).then_some(total)
                 }).is_ok() {

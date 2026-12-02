@@ -518,7 +518,7 @@ const RELEASE_NOTICES: &str = include_str!("../../web/static/legal/THIRD-PARTY-N
 
 /// Runs `f` against the machine-wide data when the service is installed (elevating first if
 /// needed), or against this user's data otherwise. `f` gets whether to answer in a dialog.
-#[cfg(desktop_host)]
+#[cfg(windows)]
 fn admin_command(args: &[String], f: impl FnOnce(bool) -> Result<()>) -> Result<()> {
     let dialog = args.iter().any(|a| a == "--dialog");
     // An explicit DESKWAY_HOME (tests, a second copy) means that copy's data, not the service's.

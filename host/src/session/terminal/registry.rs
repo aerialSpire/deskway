@@ -262,6 +262,8 @@ impl LocalTerminals {
         })
     }
 
+    /// The Windows panel's pipe checks a local pane's access with this.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn accessible(&self, user: u64) -> bool {
         self.0.refusal(&self.0.state.lock().unwrap(), user).is_none()
     }
