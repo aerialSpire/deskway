@@ -164,13 +164,14 @@ fn file_matches_the_definition() {
 
 #[test]
 fn terminal_matches_the_definition() {
-    use super::terminal::{TerminalError, FRAME, INPUT_WINDOW, OUTPUT_WINDOW};
+    use super::terminal::{ReplayEncoding, TerminalError, FRAME, INPUT_WINDOW, OUTPUT_WINDOW};
     check_channel::<Terminal>("terminal", Terminal::TYPES, Terminal::kind);
     let def = def();
     assert_eq!(def["channels"]["terminal"]["max_bytes"], FRAME);
     assert_eq!(def["channels"]["terminal"]["output_window_bytes"], OUTPUT_WINDOW);
     assert_eq!(def["channels"]["terminal"]["input_window_bytes"], INPUT_WINDOW);
     assert_eq!(TerminalError::VALUES, values(field(&def, "terminal", "error", "why")));
+    assert_eq!(ReplayEncoding::VALUES, values(field(&def, "terminal", "opened", "encoding")));
 }
 
 #[test]

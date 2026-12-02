@@ -435,6 +435,7 @@ export class TerminalView {
       this.s.toolbar.refreshPanel('terminals');
     });
     this.screen.classList.remove('pending');
+    emulator.refresh(0, emulator.rows - 1);
   }
 
   // The on-screen keyboard comes up by itself once, on entry (onscreen-keyboard.js openByItself).

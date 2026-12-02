@@ -30,6 +30,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
     onBinary() {}
     onScroll() { return { dispose() {} }; }
     onRender(callback) { this.render = callback; return { dispose() {} }; }
+    refresh() {}
     registerLinkProvider() { return { dispose() {} }; }
     dispose() { this.disposed = true; }
     reset() { this.output = ''; }

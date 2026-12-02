@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Context;
-use wire::terminal::{DetachReason, Terminal as Msg, TerminalError, FRAME, INPUT_WINDOW, OUTPUT_WINDOW};
+use wire::terminal::{DetachReason, ReplayEncoding, Terminal as Msg, TerminalError, FRAME, INPUT_WINDOW, OUTPUT_WINDOW};
 
 use crate::i18n::t;
 use wire::types::Reason;
@@ -108,15 +108,26 @@ impl Input {
 }
 
 struct Replay {
-    prefix: Vec<u8>,
+    // The complete compressed stream, or the mode prefix of a raw replay.
+    head: Vec<u8>,
+    encoding: Option<ReplayEncoding>,
     len: usize,
     sent: usize,
 }
 
 impl Replay {
-    fn new(history: &History) -> Self {
-        let prefix = history.mode_prefix();
-        Self { len: prefix.len() + history.bytes.len(), prefix, sent: 0 }
+    fn new(history: &History, gzip: bool) -> Self {
+        let head = history.mode_prefix();
+        let len = head.len() + history.bytes.len();
+        if gzip && len > 0 {
+            let (first, second) = history.bytes.as_slices();
+            if let Ok(bytes) = replay::gzip([&head, first, second]) {
+                if bytes.len() < len {
+                    return Self { len: bytes.len(), head: bytes, encoding: Some(ReplayEncoding::Gzip), sent: 0 };
+                }
+            }
+        }
+        Self { head, encoding: None, len, sent: 0 }
     }
 }
 
@@ -145,12 +156,17 @@ impl Stream {
         let capacity = self.credit.capacity(buffered);
         if let Some(replay) = &mut self.replay {
             if replay.sent < replay.len {
-                self.output.clear();
-                self.output.extend(replay.prefix.iter().chain(&shell.replay.bytes).skip(replay.sent).take(capacity));
-                let sent = !self.output.is_empty() && send(true, &self.output)?;
+                let chunk = if replay.encoding.is_some() {
+                    &replay.head[replay.sent..(replay.sent + capacity).min(replay.len)]
+                } else {
+                    self.output.clear();
+                    self.output.extend(replay.head.iter().chain(&shell.replay.bytes).skip(replay.sent).take(capacity));
+                    self.output.as_slice()
+                };
+                let sent = !chunk.is_empty() && send(true, chunk)?;
                 if sent {
-                    replay.sent += self.output.len();
-                    self.credit.window.take(self.output.len(), OUTPUT_WINDOW);
+                    replay.sent += chunk.len();
+                    self.credit.window.take(chunk.len(), OUTPUT_WINDOW);
                 }
                 self.output.clear();
                 return Ok((sent, None));
@@ -198,6 +214,7 @@ pub struct Terminal {
     takeover: bool,
     /// A browser confirms the release before its channel closes; the local pane does not.
     release_receipt: bool,
+    replay_gzip: bool,
     attachment: Option<AttachmentId>,
     stream: Option<Stream>,
     reply: Option<Msg>,
@@ -206,12 +223,13 @@ pub struct Terminal {
 
 impl Terminal {
     pub fn new(lease: Lease, notify: impl Fn() + Send + Sync + 'static) -> Self {
-        Self { lease, notify: Arc::new(notify), takeover: false, release_receipt: false, attachment: None, stream: None, reply: None, done: false }
+        Self { lease, notify: Arc::new(notify), takeover: false, release_receipt: false, replay_gzip: false, attachment: None, stream: None, reply: None, done: false }
     }
 
-    pub(super) fn negotiate(&mut self, takeover: bool, release_receipt: bool) {
+    pub(super) fn negotiate(&mut self, takeover: bool, release_receipt: bool, replay_gzip: bool) {
         self.takeover = takeover;
         self.release_receipt = release_receipt;
+        self.replay_gzip = replay_gzip;
     }
 
     fn finish(&mut self, reply: Option<Msg>) {
@@ -254,12 +272,13 @@ impl Terminal {
         };
         #[cfg(not(desktop_host))]
         let (automatic, pane_take) = (false, false);
-        let result = self.lease.attach(target, rows, cols, self.notify.clone());
+        let result = self.lease.attach(target, rows, cols, self.notify.clone(), self.replay_gzip);
         match result {
             Ok(Some(registry::Attachment { key, replay, dropped })) => {
                 self.reply = Some(Msg::Opened {
                     id: Some(key.terminal),
                     replay: replay.as_ref().map(|replay| replay.len),
+                    encoding: replay.as_ref().and_then(|replay| replay.encoding),
                     dropped: (dropped && !automatic).then_some(true),
                 });
                 self.attachment = Some(key);

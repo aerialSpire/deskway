@@ -2,10 +2,23 @@
 
 use std::collections::VecDeque;
 use std::fmt::Write;
+use std::io;
+
+use flate2::{Compression, write::GzEncoder};
 
 use super::osc::{Boundary, Scanner, file_directory};
 
 pub(super) const LIMIT: usize = 1024 * 1024;
+
+pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
+    use io::Write;
+    let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
+    for part in parts {
+        gzip.write_all(part)?;
+    }
+    gzip.finish()
+}
+
 #[derive(Default)]
 pub(super) struct History {
     pub(super) bytes: VecDeque<u8>,

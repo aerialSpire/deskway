@@ -14,6 +14,7 @@ import { ConnectionStats } from './connection-stats.js';
 import { ConnectionDetails } from './connection-details.js';
 import { Keyboard } from './keyboard.js';
 import { OnscreenKeyboard } from './onscreen-keyboard.js';
+import { supportsReplayGzip } from './terminal-channel.js';
 import { Toolbar } from './toolbar.js';
 import { Desktop } from './desktop.js';
 import { DataView } from './data-view.js';
@@ -218,7 +219,9 @@ export class Session {
       this.toolbar.route('connected');
       this.connectionStats.start(this.connection.pc);
       if (!this.helloSent) {
-        this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: this.workspace ? [CAPS.SHELLS] : [] });
+        const caps = this.workspace ? [CAPS.SHELLS] : [];
+        if (this.workspace && supportsReplayGzip()) caps.push(CAPS.REPLAY_GZIP);
+        this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
       }
       this.workspace?.active();
       if (this.currentView === 'desktop') this.desktop.active();

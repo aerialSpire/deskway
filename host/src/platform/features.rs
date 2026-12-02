@@ -114,7 +114,11 @@ impl Features {
     }
 
     pub fn data_caps(self) -> Vec<String> {
-        if self.browser && !self.view_only { vec![wire::caps::WORKSPACE.into(), wire::caps::SHELLS.into()] } else { Vec::new() }
+        if self.browser && !self.view_only {
+            vec![wire::caps::WORKSPACE.into(), wire::caps::SHELLS.into(), wire::caps::REPLAY_GZIP.into()]
+        } else {
+            Vec::new()
+        }
     }
 
     fn table(self) -> impl Iterator<Item = &'static (Group, &'static str, Tool)> {

@@ -3,6 +3,11 @@
 import { TerminalMsg as Msg, TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW, validate } from '../proto.js';
 import { Credit } from './credit.js';
 
+export function supportsReplayGzip() {
+  try { new DecompressionStream('gzip'); return true; }
+  catch { return false; }
+}
+
 export class TerminalChannel {
   constructor(channel, write, status, releaseReceipt = () => false) {
     this.channel = channel;
@@ -19,7 +24,7 @@ export class TerminalChannel {
   }
 
   get attached() { return this.phase === 'running'; }
-  get running() { return this.attached && !this.replayLeft && !this.closing && !this.releasing; }
+  get running() { return this.attached && !this.replayLeft && !this.gzip && !this.closing && !this.releasing; }
 
   send(m) {
     if (this.channel.readyState !== 'open') return false;
@@ -67,20 +72,17 @@ export class TerminalChannel {
     if (this.phase === 'done') return;
     if (data instanceof ArrayBuffer) {
       const n = data.byteLength;
+      const replayAvailable = this.gzip ? this.replayLeft : this.replayLeft - this.outputCredit.outstanding;
       if (!this.attached || n > TERMINAL_FRAME
-          || (this.replayLeft && this.outputCredit.outstanding + n > this.replayLeft) || !this.outputCredit.take(n)) {
+          || ((this.gzip || this.replayLeft) && n > replayAvailable) || !this.outputCredit.take(n)) {
         this.protocolError();
         return;
       }
-      this.write(new Uint8Array(data), () => {
-        this.outputCredit.acknowledge(n);
-        if (!this.disposed) this.send({ t: Msg.ACK, bytes: n });
-        if (this.replayLeft) {
-          this.replayLeft -= n;
-          this.reportOpened();
-        }
-        this.reportResult();
-        this.reportLeft();
+      const bytes = new Uint8Array(data);
+      if (this.gzip) this.writeGzip(bytes);
+      else this.write(bytes, () => {
+        if (this.replayLeft) this.replayLeft -= n;
+        this.written(n);
       });
       return;
     }
@@ -94,6 +96,11 @@ export class TerminalChannel {
       return;
     }
     if (m.t === Msg.OPENED && this.phase === 'opening' && (m.replay ?? 0) >= 0) {
+      if (m.encoding) {
+        if (!m.replay) { this.protocolError(); return; }
+        try { this.startGzip(); }
+        catch { this.protocolError(); return; }
+      }
       this.phase = 'running';
       this.id = m.id;
       this.replayLeft = m.replay ?? 0;
@@ -111,6 +118,54 @@ export class TerminalChannel {
     } else {
       this.protocolError();
     }
+  }
+
+  startGzip() {
+    const { readable, writable } = new DecompressionStream('gzip');
+    const gzip = this.gzip = { writer: writable.getWriter() };
+    readable.pipeTo(new WritableStream({
+      write: (bytes) => {
+        if (!this.disposed) return new Promise((done) => this.write(bytes, done));
+      },
+    })).then(() => this.finishGzip(gzip, true), () => this.finishGzip(gzip, false));
+  }
+
+  writeGzip(bytes) {
+    const n = bytes.byteLength;
+    const consumed = this.gzip.writer.write(bytes);
+    this.replayLeft -= n;
+    if (this.replayLeft) {
+      consumed.then(() => this.written(n), () => this.written(n, false));
+    } else {
+      // The host starts live I/O only after this last wire acknowledgement.
+      this.gzip.last = n;
+      consumed.catch(() => {});
+      this.closeGzip();
+    }
+  }
+
+  closeGzip() {
+    if (!this.gzip || this.gzip.closing) return;
+    this.gzip.closing = true;
+    this.gzip.writer.close().catch(() => {});
+  }
+
+  finishGzip(gzip, ok) {
+    if (!ok && this.attached && !this.disposed) this.protocolError();
+    this.gzip = null;
+    if (gzip.last) this.written(gzip.last, ok);
+    else {
+      this.reportResult();
+      this.reportLeft();
+    }
+  }
+
+  written(n, ack = true) {
+    this.outputCredit.acknowledge(n);
+    if (ack && !this.disposed) this.send({ t: Msg.ACK, bytes: n });
+    this.reportOpened();
+    this.reportResult();
+    this.reportLeft();
   }
 
   reportOpened() {
@@ -131,11 +186,12 @@ export class TerminalChannel {
     this.closing = false;
     this.queuedInput.length = 0;
     this.result = result;
+    this.closeGzip();
     this.reportResult();
   }
 
   reportResult() {
-    if (this.outputCredit.outstanding || !this.result || this.disposed) return;
+    if (this.gzip || this.outputCredit.outstanding || !this.result || this.disposed) return;
     const result = this.result;
     this.result = null;
     this.status(result);
@@ -171,7 +227,7 @@ export class TerminalChannel {
   }
 
   reportLeft() {
-    if (!this.onLeft || this.channel.readyState !== 'closed' || this.outputCredit.outstanding) return;
+    if (!this.onLeft || this.channel.readyState !== 'closed' || this.gzip || this.outputCredit.outstanding) return;
     const onLeft = this.onLeft;
     this.onLeft = null;
     onLeft();
@@ -179,6 +235,7 @@ export class TerminalChannel {
 
   dispose() {
     this.disposed = true;
+    this.closeGzip();
     this.onLeft = null;
     this.queuedInput.length = 0;
     this.channel.onmessage = null;

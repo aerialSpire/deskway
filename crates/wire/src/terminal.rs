@@ -1,4 +1,4 @@
-//! The reliable ordered terminal channel. Binary messages carry raw PTY bytes.
+//! The reliable ordered terminal channel. Binary messages carry PTY bytes, with optional gzip replay.
 
 use crate::{wire_enum, wire_values};
 
@@ -22,6 +22,12 @@ wire_values! {
     }
 }
 
+wire_values! {
+    pub enum ReplayEncoding {
+        "gzip" => Gzip,
+    }
+}
+
 wire_enum! {
     pub enum Terminal (tag "t") {
         "open" => Open {
@@ -38,6 +44,8 @@ wire_enum! {
             "id" id: Option<u64>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "replay" replay: Option<usize>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "encoding" encoding: Option<ReplayEncoding>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "dropped" dropped: Option<bool>,
         },

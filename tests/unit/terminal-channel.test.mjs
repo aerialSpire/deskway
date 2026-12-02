@@ -1,19 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
+import { EventEmitter, once } from 'node:events';
+import { gzipSync } from 'node:zlib';
+import { supportsReplayGzip, TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
 import { TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW } from '../../web/static/js/proto.js';
 
 function setup(target, take, release = false) {
   const sent = [], output = [], status = [];
+  const changes = new EventEmitter();
+  const record = (list, item) => { list.push(item); changes.emit('change'); };
   const channel = {
     readyState: 'open', bufferedAmount: 0,
-    send: (data) => sent.push(typeof data === 'string' ? JSON.parse(data) : data),
+    send: (data) => record(sent, typeof data === 'string' ? JSON.parse(data) : data),
     close() { this.readyState = 'closed'; this.onclose(); },
   };
-  const terminal = new TerminalChannel(channel, (bytes, done) => output.push({ bytes, done }), (m) => status.push(m), () => release);
+  const terminal = new TerminalChannel(channel, (bytes, done) => record(output, { bytes, done }), (m) => record(status, m), () => release);
   const receive = (m) => channel.onmessage({ data: m instanceof ArrayBuffer ? m : JSON.stringify(m) });
   terminal.size(24, 80, target, take);
-  return { terminal, channel, sent, output, status, receive };
+  const until = async (predicate) => { while (!predicate()) await once(changes, 'change'); };
+  return { terminal, channel, sent, output, status, receive, until };
 }
 
 test('open and resize use the terminal channel', () => {
@@ -84,6 +89,128 @@ test('replay consumes ordinary output credit and enables input after the emulato
   assert.deepEqual(status, [opened]);
   assert.equal(terminal.running, true);
   assert.deepEqual(sent.at(-1), { t: 'ack', bytes: 2 });
+});
+
+test('gzip capability requires a working gzip decoder', (t) => {
+  const decoder = globalThis.DecompressionStream;
+  assert.ok(supportsReplayGzip());
+  t.after(() => { globalThis.DecompressionStream = decoder; });
+  for (const unsupported of [undefined, class { constructor() { throw new Error('gzip unavailable'); } }]) {
+    globalThis.DecompressionStream = unsupported;
+    assert.equal(supportsReplayGzip(), false);
+  }
+});
+
+test('gzip replay writes decoded frames in order and credits wire bytes', { timeout: 3000 }, async () => {
+  const replay = Buffer.from('\x1b[?2004hTerminal replay 你好\r\n'.repeat(3000));
+  const compressed = gzipSync(replay);
+  for (const cuts of [[1, 3, 9, compressed.length - 7], [11, 29, compressed.length - 1]]) {
+    const { terminal, sent, output, status, receive, until } = setup();
+    const opened = { t: 'opened', replay: compressed.length, encoding: 'gzip' };
+    const frames = [...cuts, compressed.length].map((end, i) => compressed.subarray(cuts[i - 1] ?? 0, end));
+    receive(opened);
+    for (const frame of frames) receive(Uint8Array.from(frame).buffer);
+
+    const written = [];
+    for (let size = 0; size < replay.length;) {
+      await until(() => output.length > 0);
+      const { bytes, done } = output.shift();
+      written.push(bytes);
+      size += bytes.length;
+      assert.equal(terminal.running, false);
+      terminal.input(Uint8Array.of(1));
+      assert.deepEqual(status, []);
+      assert.ok(sent.slice(1).every((message) => message.t === 'ack'));
+      assert.ok(sent.slice(1).length < frames.length, 'the final frame still awaits the renderer');
+      done();
+    }
+    await until(() => status.length > 0);
+    assert.deepEqual(Buffer.concat(written), replay);
+    assert.deepEqual(sent.slice(1), frames.map((frame) => ({ t: 'ack', bytes: frame.length })));
+    assert.deepEqual(status, [opened]);
+    assert.equal(terminal.running, true);
+
+    receive(Uint8Array.of(7, 8).buffer);
+    assert.deepEqual(output[0].bytes, Uint8Array.of(7, 8));
+    output[0].done();
+    terminal.input(Uint8Array.of(9));
+    assert.deepEqual(sent.slice(-2), [{ t: 'ack', bytes: 2 }, Uint8Array.of(9)]);
+  }
+});
+
+test('gzip replay returns credit before the whole stream arrives', { timeout: 3000 }, async () => {
+  const noise = Buffer.alloc(TERMINAL_OUTPUT_WINDOW + TERMINAL_FRAME);
+  let seed = 123456789;
+  for (let i = 0; i < noise.length; i++) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    noise[i] = seed;
+  }
+  const replay = Buffer.concat([noise, Buffer.alloc(TERMINAL_OUTPUT_WINDOW)]);
+  const compressed = gzipSync(replay);
+  assert.ok(compressed.length > TERMINAL_OUTPUT_WINDOW);
+  const { sent, output, status, receive, until } = setup();
+  receive({ t: 'opened', encoding: 'gzip', replay: compressed.length });
+  const written = [];
+  let offset = 0, acknowledged = 0, acks = 1;
+  while (!status.length) {
+    while (offset < compressed.length) {
+      const end = Math.min(offset + TERMINAL_FRAME, compressed.length);
+      if (end - acknowledged > TERMINAL_OUTPUT_WINDOW) break;
+      receive(Uint8Array.from(compressed.subarray(offset, end)).buffer);
+      offset = end;
+    }
+    await until(() => sent.length > acks || output.length || status.length);
+    for (const ack of sent.slice(acks)) acknowledged += ack.bytes;
+    acks = sent.length;
+    if (output.length) {
+      const { bytes, done } = output.shift();
+      written.push(bytes);
+      done();
+    }
+  }
+  assert.equal(acknowledged, compressed.length);
+  assert.deepEqual(Buffer.concat(written), replay);
+});
+
+test('bad gzip framing ends the attachment as a protocol error', { timeout: 3000 }, async () => {
+  const valid = gzipSync('hello');
+  for (const bytes of [Uint8Array.of(1, 2, 3), valid.subarray(0, -1)]) {
+    const { terminal, channel, sent, output, status, receive, until } = setup();
+    receive({ t: 'opened', encoding: 'gzip', replay: bytes.length });
+    receive(Uint8Array.from(bytes).buffer);
+    while (!status.length) {
+      await until(() => output.length || status.length);
+      output.shift()?.done();
+    }
+    assert.deepEqual(status, [{ t: 'error', why: 'protocol' }]);
+    assert.equal(terminal.running, false);
+    assert.equal(channel.readyState, 'closed');
+    assert.equal(sent.length, 1, 'corrupt replay receives no final acknowledgement');
+  }
+});
+
+test('interrupted gzip replay drains decoded output and keeps the host error', { timeout: 3000 }, async () => {
+  const replay = Buffer.from('replay before interruption\r\n'.repeat(1600));
+  const compressed = gzipSync(replay);
+  const error = { t: 'error', why: 'io' };
+  const { output, status, receive, until } = setup();
+  receive({ t: 'opened', encoding: 'gzip', replay: compressed.length });
+  receive(Uint8Array.from(compressed.subarray(0, -8)).buffer);
+  receive(error);
+  const written = [];
+  while (!status.length) {
+    await until(() => output.length || status.length);
+    if (output.length) {
+      const { bytes, done } = output.shift();
+      written.push(bytes);
+      assert.deepEqual(status, []);
+      done();
+    }
+  }
+  assert.deepEqual(Buffer.concat(written), replay);
+  assert.deepEqual(status, [error]);
 });
 
 test('explicit close completes after confirmation or shell exit and pending output', () => {
