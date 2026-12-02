@@ -44,7 +44,11 @@ export function dropdown(key, button, items, { floating = false } = {}) {
       const anchor = button.getBoundingClientRect();
       const top = anchor.bottom + menu.offsetHeight <= innerHeight ? anchor.bottom : anchor.top - menu.offsetHeight;
       menu.style.top = `${Math.max(0, top)}px`;
-      menu.style.right = `${Math.max(0, innerWidth - anchor.right)}px`;
+      // Ends where the button ends; a button too near the left edge for that starts it instead.
+      const width = menu.offsetWidth;
+      const fits = anchor.right >= width;
+      menu.style.right = fits ? `${Math.max(0, innerWidth - anchor.right)}px` : 'auto';
+      menu.style.left = fits ? '' : `${Math.max(0, Math.min(anchor.left, innerWidth - width))}px`;
     }
     button.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', outside, true);
