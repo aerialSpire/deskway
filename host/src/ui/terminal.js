@@ -325,7 +325,24 @@ function splitView(tree, tab, path = []) {
   return root;
 }
 
+// The two ways to split the focused pane, with their shortcuts, under the selected tab's button.
+function splitMenu(button) {
+  const menu = $('split-menu');
+  if (!menu.hidden) { menu.hidden = true; return; }
+  menu.replaceChildren(...['right', 'down'].map((action) => {
+    const item = h('button', { class: 'menu-item', type: 'button', role: 'menuitem' },
+      h('span', {}, actionName(action)), h('small', {}, chordLabel(prefs.bindings[action], mac)));
+    item.onclick = () => { menu.hidden = true; shortcutActions[action](); };
+    return item;
+  }));
+  menu.hidden = false;
+  const { left, bottom } = button.getBoundingClientRect();
+  menu.style.left = Math.max(0, Math.min(left, innerWidth - menu.offsetWidth)) + 'px';
+  menu.style.top = bottom + 'px';
+}
+
 function render() {
+  $('split-menu').hidden = true;
   $('tabs').replaceChildren(...layout.tabs.map((tab) => {
     const el = h('div', { class: 'tab', role: 'tab', tabindex: '0', 'aria-selected': String(tab.id === layout.selected) }, tabLabel(tab));
     el.onclick = () => select(tab.id);
@@ -338,7 +355,9 @@ function render() {
     if (tab.id === layout.selected) {
       const close = h('button', { class: 'x', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
       close.onclick = (event) => { event.stopPropagation(); closeTab(tab); };
-      el.append(close);
+      const split = h('button', { class: 'x split', type: 'button', 'aria-label': t('terminal.split'), 'aria-haspopup': 'menu' }, $('split-icon').content.cloneNode(true));
+      split.onclick = (event) => { event.stopPropagation(); splitMenu(split); };
+      el.append(split, close);
     }
     return el;
   }));
@@ -359,11 +378,16 @@ function render() {
     pane.overlay.hidden = !busy(row);
     pane.who.textContent = row ? t('terminal.window_using', { device: row.name }) : '';
     pane.button.textContent = t('terminal.window_take');
-    pane.label.hidden = ids.length < 2 || !visible.has(id);
+    // Every pane has its heading, alone in its tab or not, and is closed from there.
+    pane.label.hidden = !visible.has(id);
     const shell = pane.shell ?? row?.shell;
     const heading = t('terminal.window_tab', { id });
-    if (!pane.label.hidden) pane.label.replaceChildren(h('b', {}, shell ? heading + ' · ' + shell : heading),
-      h('span', {}, row?.title ? '· ' + row.title : ''));
+    if (!pane.label.hidden) {
+      const close = h('button', { class: 'x', type: 'button', 'aria-label': t('terminal.close_pane'), hidden: busy(row) }, $('close-icon').content.cloneNode(true));
+      close.onclick = () => closePane(pane);
+      pane.label.replaceChildren(h('b', {}, shell ? heading + ' · ' + shell : heading),
+        h('span', {}, row?.title ? '· ' + row.title : ''), close);
+    }
   }
 
   if (visibleTree !== tab?.tree || ids.some((id) => !$('panes').contains(panes.get(id)?.el))) {
@@ -491,6 +515,10 @@ window.terminalPaste = (id, text) => {
 
 document.addEventListener('keydown', (event) => {
   if (!prefs) return;
+  if (event.key === 'Escape' && !$('split-menu').hidden) {
+    $('split-menu').hidden = true;
+    return;
+  }
   if (recording && settings.open) {
     const candidate = chord(event);
     if (!candidate && event.key !== 'Escape') return;
@@ -526,6 +554,7 @@ $('add').onclick = () => open();
 $('tab-list').onclick = () => setMenu($('tab-menu').hidden);
 document.addEventListener('pointerdown', (event) => {
   if (!$('tab-menu').hidden && !$('tab-menu').contains(event.target) && !$('tab-list').contains(event.target)) setMenu(false);
+  if (!$('split-menu').contains(event.target) && !event.target.closest?.('.split')) $('split-menu').hidden = true;
 });
 $('gear').onclick = () => {
   if (!shellRequest) shellSnapshot = undefined;

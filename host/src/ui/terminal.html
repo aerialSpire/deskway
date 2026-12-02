@@ -16,13 +16,16 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 .brand svg { width: 18px; height: 18px; }
 .tabs { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; gap: var(--s1); overflow-x: auto; scrollbar-width: none; }
 .tabs.overflow { mask-image: linear-gradient(to right, var(--ink) 96%, transparent); }
-.tab { display: flex; flex: 0 1 auto; align-items: center; gap: var(--s2); min-width: 104px; height: var(--h-compact); padding: 0 var(--s3); border: 0; border-radius: var(--r-control); background: transparent; color: var(--ink); font-size: var(--fs-small); white-space: nowrap; cursor: pointer; }
+.tab { display: flex; flex: 0 1 auto; align-items: center; gap: var(--s2); min-width: 128px; height: var(--h-compact); padding: 0 var(--s3); border: 0; border-radius: var(--r-control); background: transparent; color: var(--ink); font-size: var(--fs-small); white-space: nowrap; cursor: pointer; }
 .tab:hover { background: var(--hover); }
 .tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
 .tab-title, .pane-label span, #tab-menu small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .busy { color: var(--warn); }
-.x { display: grid; place-items: center; width: 18px; height: 18px; border: 0; background: transparent; color: var(--quiet); cursor: pointer; }
+.x { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border: 0; background: transparent; color: var(--quiet); cursor: pointer; }
 .x:hover { background: var(--hover); }
+#split-menu { position: fixed; z-index: 2; right: auto; min-width: 0; }
+#split-menu .menu-item { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); }
+#split-menu small { color: var(--quiet); }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
 .caption { display: flex; align-self: stretch; }
 .caption button { display: grid; place-items: center; width: 44px; border: 0; color: var(--ink); background: transparent; }
@@ -42,6 +45,8 @@ body:not(.maximized) #maximize > svg:last-child, .maximized #maximize > svg:firs
 .pane { position: relative; background: var(--screen); color: var(--dark-ink); border: 1px solid transparent; border-radius: var(--r-control); overflow: hidden; }
 .pane.focused { border-color: var(--accent); }
 .pane-label { display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3); font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key); }
+.pane-label .x { flex: none; margin-left: auto; color: var(--dark-quiet); }
+.pane-label .x:hover { background: var(--dark-hover); }
 .pane-label b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .emulator { flex: 1; min-height: 0; padding: var(--s1) var(--s2); }
 .pane-taken { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); }
@@ -105,6 +110,7 @@ dialog::backdrop { background: var(--scrim); }
   </div>
 </header>
 <div id="tab-menu" hidden></div>
+<div id="split-menu" class="menu" role="menu" hidden></div>
 <p id="status" role="status" hidden></p>
 <main id="pane-area"><div id="panes"></div></main>
 <div id="resize-strips" aria-hidden="true"></div>
@@ -125,6 +131,11 @@ dialog::backdrop { background: var(--scrim); }
   </div>
   <form method="dialog" class="dialog-actions"><div class="settings-status"><p id="shell-warning" role="status" hidden></p><p id="shortcut-warning" role="status" hidden></p></div><button id="restore" type="button" class="btn text" data-i18n="terminal.restore"></button><button class="btn primary" data-i18n="terminal.done"></button></form>
 </dialog>
+<template id="split-icon">
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">
+    <rect x="1.5" y="2" width="9" height="8" rx="1"/><path d="M6 2v8"/>
+  </svg>
+</template>
 <template id="close-icon">
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
     <path d="M2 2l6 6 M8 2L2 8"/>

@@ -333,6 +333,34 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     assert.deepEqual(await widths(), [792]);
   });
 
+  await t.test('every pane has its heading and closes from it after a confirmation; the tab splits the focused pane', async () => {
+    await loadSettings('en', 800, 500);
+    const say = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
+    const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
+    await status();
+    await evalClick('add');
+    const first = await openLink();
+    await page.eval(`terminalConnected(${lit(first)})`);
+    await say(first, { t: 'bound', id: 1, shell: 'Git Bash' });
+    await status(1);
+    await say(first, { t: 'attach-ready', id: 1 });
+    await say(first, { t: 'opened', id: 1, replay: 0 });
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
+      [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.x')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
+
+    await page.eval(`document.querySelector(${lit('.tab .split')}).click()`);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>
+      [...item.children].map((part) => part.textContent))`), [['Split right', 'Alt+Shift+D'], ['Split down', 'Alt+Shift+E']]);
+    await page.eval(`document.querySelector(${lit('#split-menu .menu-item')}).click()`);
+    assert.notEqual(await openLink(), first);
+    assert.equal(await page.eval(`document.getElementById(${lit('split-menu')}).hidden`), true);
+
+    await page.eval(`document.querySelector(${lit('#panes .pane-label .x')}).click()`);
+    assert.deepEqual(await page.eval(`[document.getElementById(${lit('confirm')}).open, document.getElementById(${lit('question')}).textContent]`),
+      [true, 'Close Terminal 1?']);
+    await page.eval(`document.getElementById(${lit('confirm')}).close()`);
+  });
+
   await t.test('a press outside the settings closes them; one inside does not', async () => {
     await loadSettings('en', 640, 480);
     const open = () => page.eval(`document.getElementById(${lit('settings')}).open`);

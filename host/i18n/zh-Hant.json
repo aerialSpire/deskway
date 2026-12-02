@@ -71,6 +71,7 @@
   "terminal.shortcuts": "快速鍵",
   "terminal.restore": "恢復預設值",
   "terminal.done": "完成",
+  "terminal.split": "分割",
   "terminal.right": "向右分割",
   "terminal.down": "向下分割",
   "terminal.close_pane": "關閉窗格",

@@ -70,6 +70,7 @@
   "terminal.shortcuts": "Shortcuts",
   "terminal.restore": "Restore defaults",
   "terminal.done": "Done",
+  "terminal.split": "Split",
   "terminal.right": "Split right",
   "terminal.down": "Split down",
   "terminal.close_pane": "Close pane",
