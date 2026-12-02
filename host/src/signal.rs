@@ -744,7 +744,7 @@ impl Host {
         let force = force.unwrap_or(false);
         // The nonce issued for this session is used up by this offer, whatever its fate.
         let Some(auth) = auth else {
-            self.nonces.take(&session, "", Instant::now());
+            self.nonces.discard(&session);
             return self.bye(&session, Reason::Auth);
         };
         let nonce = auth.nonce.clone();
@@ -1017,7 +1017,7 @@ impl Host {
             "offer" => match serde_json::from_value::<Wire>(m) {
                 Ok(offer @ Wire::Offer { .. }) => self.on_offer(offer),
                 _ => {
-                    self.nonces.take(&session, "", Instant::now());
+                    self.nonces.discard(&session);
                     self.bye(&session, Reason::Auth);
                 }
             },
