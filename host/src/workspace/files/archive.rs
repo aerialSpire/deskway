@@ -16,7 +16,8 @@ use zip::{result::ZipError, write::SimpleFileOptions, CompressionMethod, ZipArch
 
 use super::engine::partial_name;
 use super::jobs::{copy_bytes, item_kind, Node, WalkPolicy, MAX_DEPTH, MAX_ITEMS};
-use super::manager::{check, io_error};
+use super::engine::io_error;
+use super::manager::check;
 use crate::platform::file_metadata as native;
 
 const NAMES_BYTES: usize = 8 * 1024 * 1024;

@@ -172,7 +172,6 @@ func TestSharedTypesMatchDefinition(t *testing.T) {
 		"DiskUsage":    proto.DiskUsage{},
 		"Vitals":       proto.Vitals{},
 		"Holder":       proto.Holder{},
-		"KeptTerminal": proto.KeptTerminal{},
 		"Controller":   proto.Controller{},
 		"Approval":     proto.Approval{},
 		"ICEServer":    proto.ICEServer{},

@@ -353,7 +353,7 @@ impl Transfers {
         true
     }
 
-    fn offer(&mut self, id: u32, folder: Vec<String>, name: String, direction: Direction, stamp: Option<String>) -> bool {
+    fn offer(&mut self, id: u32, folder: Vec<String>, name: String, direction: Direction, stamp: String) -> bool {
         if id == 0 || !self.idle() {
             return false;
         }
@@ -653,7 +653,7 @@ enum OpenFile {
 
 #[derive(Default)]
 struct State {
-    initial: Option<(Vec<String>, String, Option<String>)>,
+    initial: Option<(Vec<String>, String, String)>,
     path: Option<PathBuf>,
     file: Option<OpenFile>,
     size: Option<u64>,
@@ -666,21 +666,11 @@ impl State {
     fn run(&mut self, id: u32, direction: Direction, files: FileTransfers, io: &Pipe) -> Result<(), Error> {
         let seated = || io.seated();
         if let Some((folder, name, stamp)) = self.initial.take() {
-            let (path, file) = if let Some(stamp) = stamp {
-                let request = match direction {
-                    Direction::Upload(size) => StampedRequest::Upload { path: folder, stamp, name, size },
-                    Direction::Download(_) => StampedRequest::Download { path: folder, stamp, entry: name },
-                };
-                let open = files.stamped.as_ref().ok_or(Error::Protocol)?;
-                open(request, &seated)?
-            } else {
-                let path = (files.path)(&folder, &name, matches!(direction, Direction::Upload(_)), &seated)?;
-                let file = match direction {
-                    Direction::Upload(size) => StampedFile::Upload((files.upload)(&path, size, &seated)?),
-                    Direction::Download(_) => StampedFile::Download((files.download)(&path, &seated)?),
-                };
-                (path, file)
+            let request = match direction {
+                Direction::Upload(size) => StampedRequest::Upload { path: folder, stamp, name, size },
+                Direction::Download(_) => StampedRequest::Download { path: folder, stamp, entry: name },
             };
+            let (path, file) = files(request, &seated)?;
             self.path = Some(path);
             self.file = Some(match file {
                 StampedFile::Upload(file) => OpenFile::Upload(file),
@@ -1038,9 +1028,7 @@ mod tests {
                 let state = state.clone();
                 Arc::new(move || *state.lock().unwrap())
             };
-            let browser = crate::workspace::local_browser(Arc::new(|_, _| unreachable!()), access.clone());
-            let files = (browser.bind)(0).unwrap().transfers;
-            let mut file = (files.upload)(&dest, 0, &|| true).unwrap();
+            let mut file = crate::workspace::staged_upload(&dest, 0, &|| true).unwrap();
             let (updates, _) = Waker::default().channel();
             let registry = Terminals::guarded(Arc::new(|_, _, _| unreachable!()), access, WorkspaceState::READY, false, updates);
             let mut replace = false;
@@ -1158,16 +1146,11 @@ mod tests {
         let terminals = Terminals::new(|_, _| unreachable!(), updates);
         let lease = terminals.admit("desk".into(), "browser".into(), "device".into());
         let (wake, _) = mpsc::channel();
-        let files = FileTransfers {
-            stamped: None,
-            path: Arc::new(|_, _, _, _| Ok(PathBuf::from("file"))),
-            upload: Arc::new(|_, _, _| Ok(Box::new(UnconfirmedUpload))),
-            download: Arc::new(|_, _| unreachable!()),
-        };
+        let files: FileTransfers = Arc::new(|_, _| Ok((PathBuf::from("file"), StampedFile::Upload(Box::new(UnconfirmedUpload)))));
         let mut registry = Registry::default();
         let page = registry.admit("device", "page", "desk", Instant::now() + WAIT);
         let mut transfers = Transfers::new(files, page, lease, wake);
-        assert!(transfers.offer(1, vec![], "file".into(), Direction::Upload(0), None));
+        assert!(transfers.offer(1, vec![], "file".into(), Direction::Upload(0), "stamp".into()));
         assert!(transfers.start());
         let job = transfers.job.as_ref().unwrap();
         let read = || job.output.recv_timeout(Duration::from_secs(2)).unwrap();
@@ -1225,12 +1208,7 @@ mod tests {
         let (updates, _) = Waker::default().channel();
         let terminals = Terminals::new(|_, _| unreachable!(), updates);
         let (wake, _) = mpsc::channel();
-        let files = FileTransfers {
-            stamped: None,
-            path: Arc::new(|_, _, _, _| unreachable!()),
-            upload: Arc::new(|_, _, _| unreachable!()),
-            download: Arc::new(|_, _| unreachable!()),
-        };
+        let files: FileTransfers = Arc::new(|_, _| unreachable!());
         let until = Instant::now() + Duration::from_secs(60);
         for (device, owner, restart, expected) in [
             ("one", "page", false, true),
@@ -1242,7 +1220,7 @@ mod tests {
             let page = registry.admit("one", "page", "first", until);
             let lease = terminals.admit("first".into(), "browser".into(), "one".into());
             let mut transfer = Transfers::new(files.clone(), page.clone(), lease, wake.clone());
-            assert!(transfer.offer(1, vec![], "file".into(), Direction::Upload(2), None));
+            assert!(transfer.offer(1, vec![], "file".into(), Direction::Upload(2), "stamp".into()));
             assert_eq!(registry.next_deadline(), None);
             registry.expire(until);
             assert!(page.lock().unwrap().record.is_some(), "an attached owner may still return");
@@ -1270,19 +1248,14 @@ mod tests {
         let (updates, _) = Waker::default().channel();
         let terminals = Terminals::new(|_, _| unreachable!(), updates);
         let (wake, _) = mpsc::channel();
-        let files = FileTransfers {
-            stamped: None,
-            path: Arc::new(|_, _, _, _| unreachable!()),
-            upload: Arc::new(|_, _, _| unreachable!()),
-            download: Arc::new(|_, _| unreachable!()),
-        };
+        let files: FileTransfers = Arc::new(|_, _| unreachable!());
         for reason in [Some(Reason::Left), Some(Reason::Taken), Some(Reason::Failed), Some(Reason::Locked), None] {
             let mut registry = Registry::default();
             let deadline = Instant::now() + Duration::from_secs(60);
             let page = registry.admit("one", "page", "first", deadline);
             let lease = terminals.admit("first".into(), "browser".into(), "one".into());
             let mut transfers = Transfers::new(files.clone(), page.clone(), lease, wake.clone());
-            assert!(transfers.offer(1, vec![], "file".into(), Direction::Upload(2), None));
+            assert!(transfers.offer(1, vec![], "file".into(), Direction::Upload(2), "stamp".into()));
             let record = Arc::downgrade(page.lock().unwrap().record.as_ref().unwrap());
             if let Some(reason) = reason {
                 transfers.ended(reason);

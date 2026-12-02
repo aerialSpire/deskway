@@ -2,7 +2,6 @@
 //! and arguments from proto/tools.json. The Windows user worker carries the same requests
 //! over its pipe; Linux and macOS run them in-process.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -178,8 +177,6 @@ impl WorkError {
 
 pub type Answer = Result<Value, WorkError>;
 
-/// A local filesystem operation and its resolved path for the host's journal.
-pub type BrowseFiles = Arc<dyn Fn(wire::browse::Browse, &dyn Fn() -> bool) -> (PathBuf, wire::browse::Browse) + Send + Sync>;
 pub type ManageFiles = Arc<dyn Fn(wire::file_manager::Request, &dyn Fn() -> bool) -> wire::file_manager::Reply + Send + Sync>;
 pub type ReadContent = Arc<dyn Fn(&str, u64, usize, &dyn Fn() -> bool) -> Result<Vec<u8>, wire::file_manager::Error> + Send + Sync>;
 
@@ -209,6 +206,8 @@ mod file_transfer;
 
 #[cfg(browser_workspace)]
 pub(crate) use files::transfer::sweep_home;
+#[cfg(all(test, browser_workspace))]
+pub(crate) use files::transfer::upload as staged_upload;
 
 #[cfg(browser_workspace)]
 pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserState>) -> Browser {
@@ -221,10 +220,9 @@ pub(crate) fn local_browser(open: crate::platform::OpenPty, state: Arc<BrowserSt
         let work = manager.clone();
         let stamped = manager.clone();
         let close_manager = manager.clone();
-        let mut transfers = files::transfer::files();
-        transfers.stamped = Some(Arc::new(move |request, allowed| stamped.lock().unwrap().stamped(request, allowed)));
+        let transfers: FileTransfers = Arc::new(move |request, allowed| stamped.lock().unwrap().stamped(request, allowed));
         Some(BrowserUser {
-            open: open.clone(), browse: Arc::new(files::browse::call), transfers,
+            open: open.clone(), transfers,
             #[cfg(desktop_host)]
             open_url: Arc::new(|url, allowed| {
                 terminal_url(&url).is_some_and(|url| allowed() && crate::platform::ui::open_browser(url.as_str()).is_ok())
@@ -268,7 +266,6 @@ pub fn terminal_url(text: &str) -> Option<url::Url> {
 #[derive(Clone)]
 pub struct BrowserUser {
     pub open: crate::platform::OpenPty,
-    pub browse: BrowseFiles,
     pub manage: ManageFiles,
     pub close_manager: Arc<dyn Fn() + Send + Sync>,
     pub read_content: ReadContent,

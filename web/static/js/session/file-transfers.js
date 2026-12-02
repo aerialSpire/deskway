@@ -1,6 +1,6 @@
 // The page owns the queue and the browser's transfer offsets across channels.
 import { CAPS, FileTransferMsg as Msg, FILE_TRANSFER_FRAME as FRAME, FILE_TRANSFER_HEADER as HEADER,
-  FILE_TRANSFER_WINDOW as WINDOW, validate } from '../proto.js';
+  FILE_TRANSFER_WINDOW as WINDOW, validate, CHANNEL } from '../proto.js';
 import { Credit } from './credit.js';
 import { chooseDownload } from './download-file.js';
 import { readFileChunk } from './file-chunks.js';
@@ -49,10 +49,6 @@ export class FileTransfers {
     });
   }
 
-  upload(path, files) {
-    this.uploadTree(Array.from(files, (file) => ({ path, file })));
-  }
-
   uploadTree(items, batch = {}) {
     if (!this.ready) return;
     for (const { path, file, stamp } of items) {
@@ -61,9 +57,9 @@ export class FileTransfers {
     this.next();
   }
 
-  download(path, entry, name, suggestedName, stream = false, stamp) {
-    const target = chooseDownload(suggestedName, globalThis, { stream }).catch((e) => e.name === 'AbortError' ? null : undefined);
-    this.add({ path, entry, name, suggestedName, target, stream, stamp, direction: 'download' });
+  download(path, entry, name, suggestedName, stamp) {
+    const target = chooseDownload(suggestedName).catch((e) => e.name === 'AbortError' ? null : undefined);
+    this.add({ path, entry, name, suggestedName, target, stamp, direction: 'download' });
     this.next();
   }
 
@@ -201,7 +197,7 @@ export class FileTransfers {
     if (typeof data === 'string' && data.length <= FRAME) {
       try { m = JSON.parse(data); } catch { /* invalid reply */ }
     }
-    if (validate(CAPS.FILE_TRANSFER, m)) { this.stop(job, 'protocol'); return; }
+    if (validate(CHANNEL.FILE_TRANSFER, m)) { this.stop(job, 'protocol'); return; }
     if (m.id !== job.id) return;
     if (m.t === Msg.ERROR) {
       if (job.saving) {
@@ -392,14 +388,14 @@ export class FileTransfers {
   end(job, why) {
     if (this.current !== job) return;
     this.list.closeConflict();
-    const { batch, stream } = job.request;
+    const { batch } = job.request;
     job.phase = 'ended';
     job.problem = why;
     this.current = null;
     if (why) this.abortWriter(job);
     else {
       if (job.request.file) this.uploaded(job.request.path);
-      job.request = { name: job.request.name, direction: job.request.direction, stream };
+      job.request = { name: job.request.name, direction: job.request.direction };
     }
     for (const key of ['writer', 'writes', 'hash', 'saving', 'pumping']) delete job[key];
     batch?.complete?.(why);
@@ -412,8 +408,8 @@ export class FileTransfers {
       this.add({ ...job.request, batch: {} });
       this.next();
     } else {
-      const { path, entry, name, suggestedName, stream, stamp } = job.request;
-      this.download(path, entry, name, suggestedName, stream, stamp);
+      const { path, entry, name, suggestedName, stamp } = job.request;
+      this.download(path, entry, name, suggestedName, stamp);
     }
   }
 

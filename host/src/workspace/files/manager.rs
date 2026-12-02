@@ -10,17 +10,15 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use wire::browse::{BrowseError, FileEntry, FileKind};
 use wire::crypto::{hex, random, sha256};
 use wire::file_manager::{
-    ContentPurpose, Error, FileCounts, FileDir, FilePlace, FileRef, FileRow, FileSort, JobOp,
+    ContentPurpose, Error, FileCounts, FileDir, FileEntry, FileKind, FilePlace, FileRef, FileRow, FileSort, JobOp,
     JobState, NeighborDirection, PlaceKind, Preview, Reply, Request, SearchHit, SearchStop, SortBy,
     SortDirection, JS_MAX, MAX_BYTES,
 };
 
-use super::browse::describe;
 use super::engine::partial_name;
-use super::engine::{component, directory, encode, lock_partial, new_name};
+use super::engine::{component, describe, directory, encode, io_error, lock_partial, new_name};
 use super::transfer::Staged;
 use super::{archive, jobs::Job};
 use crate::platform::file_metadata as native;
@@ -184,11 +182,11 @@ impl Manager {
             }
             Request::Rename { entry, name, .. } => {
                 let (dir, name_before, pinned) = self.bound_entry(&entry)?;
-                let name = new_name(&name).map_err(browse_error)?;
+                let name = new_name(&name)?;
                 let from = native::pinned_path(&dir.file)
                     .map_err(io_error)?
                     .join(name_before);
-                let _lock = lock_partial(&from).map_err(browse_error)?;
+                let _lock = lock_partial(&from)?;
                 verify_entry(&from, &pinned)?;
                 check(allowed)?;
                 super::move_entry(&from, &from.with_file_name(name), super::RenamePolicy::New)
@@ -641,7 +639,7 @@ impl Manager {
         if path.is_some_and(|parts| parts.len() > MAX_DEPTH) {
             return Err(Error::InvalidPath);
         }
-        let local = directory(path).map_err(browse_error)?;
+        let local = directory(path)?;
         if local.as_os_str().is_empty() {
             if cursor.is_some() {
                 return Err(Error::Stale);
@@ -865,7 +863,7 @@ impl Manager {
         }
         let names = parts
             .iter()
-            .map(|name| new_name(name).map_err(browse_error))
+            .map(|name| new_name(name))
             .collect::<Result<Vec<_>, _>>()?;
         let volume = parent.identity.0;
         for name in names {
@@ -932,7 +930,7 @@ impl Manager {
         if dir.path.len() > MAX_DEPTH {
             return Err(Error::InvalidPath);
         }
-        let local = directory(Some(&dir.path)).map_err(browse_error)?;
+        let local = directory(Some(&dir.path))?;
         if local.as_os_str().is_empty() {
             return Err(Error::InvalidPath);
         }
@@ -958,7 +956,7 @@ impl Manager {
         entry: &FileRef,
     ) -> Result<(BoundDir, std::ffi::OsString, File), Error> {
         let dir = self.bound_dir(&entry.dir)?;
-        let name = component(&entry.entry).map_err(browse_error)?;
+        let name = component(&entry.entry)?;
         if partial_name(&native::canonical_name(&name)) {
             return Err(Error::InUse);
         }
@@ -1011,32 +1009,6 @@ pub(super) fn check(allowed: &dyn Fn() -> bool) -> Result<(), Error> {
         Ok(())
     } else {
         Err(Error::Denied)
-    }
-}
-
-pub(super) fn io_error(error: io::Error) -> Error {
-    match error.kind() {
-        io::ErrorKind::NotFound => Error::NotFound,
-        io::ErrorKind::PermissionDenied => Error::Denied,
-        io::ErrorKind::NotADirectory | io::ErrorKind::InvalidInput => Error::InvalidPath,
-        io::ErrorKind::AlreadyExists => Error::Exists,
-        io::ErrorKind::Unsupported => Error::Unsupported,
-        io::ErrorKind::StorageFull => Error::NoSpace,
-        _ => Error::Io,
-    }
-}
-
-pub(super) fn browse_error(error: BrowseError) -> Error {
-    match error {
-        BrowseError::NotFound => Error::NotFound,
-        BrowseError::Denied => Error::Denied,
-        BrowseError::Exists => Error::Exists,
-        BrowseError::NotEmpty => Error::NotEmpty,
-        BrowseError::InvalidName => Error::InvalidName,
-        BrowseError::InvalidPath => Error::InvalidPath,
-        BrowseError::Busy => Error::Busy,
-        BrowseError::InUse => Error::InUse,
-        BrowseError::Io => Error::Io,
     }
 }
 

@@ -207,7 +207,7 @@ export class Pointer {
   // mouse or touchpad is attached (a capability, not a kind of device: a phone with a mouse
   // plugged in gets it too). Re-checked when a mouse comes or goes.
   syncCaps() {
-    this.lockBtn.hidden = !(this.s.hasCap(CAPS.RELMOUSE) && 'requestPointerLock' in Element.prototype && HAS_MOUSE());
+    this.lockBtn.hidden = !(this.s.hasCap(CAPS.INPUT) && 'requestPointerLock' in Element.prototype && HAS_MOUSE());
     if (!this.mouseWatch) {
       this.mouseWatch = matchMedia('(any-pointer: fine)');
       this.onMouseChange = () => this.syncCaps();

@@ -53,7 +53,7 @@ test('an open control channel reveals the own window after 30 s without a first 
     helloSent: true,
   });
   const connection = session.connection = new Connection({
-    id: 'own-window', device: { id: 'computer' }, deps: { timers: { clear() {} } },
+    id: 'own-window', device: { id: 'computer' }, deps: { timers: { clear() {} }, socket: {} },
   });
   connection.on('state', (status) => session.onState(status));
 

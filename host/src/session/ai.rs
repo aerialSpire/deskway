@@ -212,7 +212,7 @@ pub fn has_media(sdp: &str) -> bool {
 
 /// The hello on the control channel: the AI client learns the computer's version.
 pub fn hello() -> Control {
-    Control::Hello { version: wire::PROTOCOL_VERSION, caps: vec![wire::caps::AI.to_string()] }
+    Control::Hello { version: wire::PROTOCOL_VERSION, caps: Vec::new() }
 }
 
 #[cfg(test)]

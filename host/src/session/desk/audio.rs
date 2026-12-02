@@ -325,7 +325,7 @@ mod tests {
             let page = file_transfer::Registry::default().admit("device", "browser", "desk", now + Duration::from_secs(30));
             let greeting = vec![Control::Hello {
                 version: wire::PROTOCOL_VERSION,
-                caps: vec![wire::caps::UNIFIED_SESSION.into(), wire::caps::AUDIO.into()],
+                caps: vec![wire::caps::AUDIO.into()],
             }];
             role.workspace = Some(crate::session::data::Data::new(lease, browser, page, std::sync::mpsc::channel().0, greeting));
             role.video = Some(VideoState { seq: None, showing: false });
@@ -422,7 +422,7 @@ mod tests {
         let (mut link, capture, control) = connect(Some(&registry));
         send_message(&mut link.browser, Some(control), &Control::Hello {
             version: wire::PROTOCOL_VERSION,
-            caps: vec![wire::caps::UNIFIED_SESSION.into()],
+            caps: Vec::new(),
         });
         send_message(&mut link.browser, Some(control), &Control::Audio { on: true });
         link.until(|link| link.session.role.sound.wanted);

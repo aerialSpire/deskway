@@ -301,8 +301,6 @@ struct Host {
     quit: bool,
     desktop: Option<Desktop>,
     terminal: Option<Terminals>,
-    server_terminals: bool,
-    server_terminal_takeover: bool,
     status_pending: bool,
     hello_pending: bool,
     browser: Option<crate::workspace::Browser>,
@@ -392,9 +390,8 @@ impl Host {
 
     fn features(&self) -> Features {
         Features {
-            desktop: self.desktop.as_ref().map(|d| d.features), terminal: self.browser.is_some(),
-            work: self.workspace.is_some(), browse: self.browser.is_some(),
-            file_transfers: self.browser.is_some(), view_only: self.view_only,
+            desktop: self.desktop.as_ref().map(|d| d.features), browser: self.browser.is_some(),
+            work: self.workspace.is_some(), view_only: self.view_only,
         }
     }
 
@@ -502,8 +499,6 @@ impl Host {
 
     fn start_signaling(&mut self) {
         self.hello_pending = false;
-        self.server_terminals = false;
-        self.server_terminal_takeover = false;
         self.status_changed();
     }
 
@@ -518,19 +513,8 @@ impl Host {
             return None;
         }
         let (holder, ai) = (self.sessions.of(Seat::Desk).holder(), self.sessions.of(Seat::Ai).holder());
-        let ai_refused = None;
-        let mut terminals = self.terminal.as_ref().map(Terminals::status);
-        let kept_terminal = terminals.iter().flatten().find_map(|terminal| Some(types::KeptTerminal {
-            since: terminal.left?, name: terminal.name.clone(), cred: terminal.cred.clone(),
-        }));
-        if !self.server_terminals {
-            terminals = None;
-        } else if !self.server_terminal_takeover {
-            for terminal in terminals.iter_mut().flatten() {
-                terminal.here = None;
-            }
-        }
-        Some(Wire::Status { displays: self.displays.clone(), holder, ai, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), ai_refused, kept_terminal, terminals, workspace_access: self.workspace_access() })
+        let terminals = self.terminal.as_ref().map(Terminals::status);
+        Some(Wire::Status { displays: self.displays.clone(), holder, ai, ai_state: Some(self.ai_state()), ai_resume: self.ai_resume().map(str::to_owned), terminals, workspace_access: self.workspace_access() })
     }
 
     /// Ends the session on `seat`; the session tells its other end why. A controller taken over
@@ -914,7 +898,6 @@ impl Host {
                 };
                 if unified {
                     caps.extend(features.data_caps());
-                    caps.push(wire::caps::UNIFIED_SESSION.into());
                 }
                 vec![Message::Hello { version: wire::PROTOCOL_VERSION, caps }]
             }
@@ -995,18 +978,6 @@ impl Host {
         let Ok(m) = serde_json::from_str::<Value>(text) else { return false };
         let session = m["session"].as_str().unwrap_or_default();
         match m["type"].as_str().unwrap_or_default() {
-            // Send the new status field once the server says it understands it.
-            "hello" => {
-                if let Ok(Wire::Hello { caps, .. }) = serde_json::from_value(m) {
-                    let terminals = caps.iter().any(|cap| cap == wire::caps::TERMINALS);
-                    let takeover = caps.iter().any(|cap| cap == wire::caps::TERMINAL_TAKEOVER);
-                    if (self.server_terminals, self.server_terminal_takeover) != (terminals, takeover) {
-                        self.server_terminals = terminals;
-                        self.server_terminal_takeover = takeover;
-                        self.status_changed();
-                    }
-                }
-            }
             "host-authority" => {
                 if let (Some(enrollment), Ok(snapshot)) = (&self.cfg.enrollment, serde_json::from_value(m)) {
                     self.reconcile_authority(enrollment.live_authority(&snapshot));
@@ -1707,8 +1678,6 @@ impl Host {
             quit: false,
             desktop,
             terminal,
-            server_terminals: false,
-            server_terminal_takeover: false,
             status_pending: false,
             hello_pending: false,
             workspace_state,
@@ -2074,22 +2043,17 @@ mod tests {
             let transport = trust.then(|| TransportKey::open(&dir).unwrap());
             let desktop = features.desktop.map(|features| DesktopParams { features, platform, events, can_host: Box::new(move || can_host) });
             let workspace = features.work.then(|| Arc::new(crate::workspace::Local::default()) as Arc<dyn crate::workspace::Workspace>);
-            let p = Params { cfg, view_only: features.view_only, desktop, browser: features.terminal.then(|| crate::workspace::Browser {
+            let p = Params { cfg, view_only: features.view_only, desktop, browser: features.browser.then(|| crate::workspace::Browser {
                 state: Arc::new(|| WorkspaceState::READY),
                 bind: Arc::new(|_| Some(crate::workspace::BrowserUser {
                     #[cfg(desktop_host)]
                     open_url: Arc::new(|_, _| false),
                     open: Arc::new(|_, _| panic!("admission alone must not start a shell")),
-                    browse: Arc::new(|_, _| unreachable!()),
                     manage: Arc::new(|_, _| unreachable!()),
                     close_manager: Arc::new(|| {}),
                     work_content: Arc::new(|_, _| Err(wire::file_manager::Error::Unsupported)),
                     read_content: Arc::new(|_, _, _, _| unreachable!()),
-                    transfers: crate::workspace::FileTransfers {
-                        stamped: None,
-                        path: Arc::new(|_, _, _, _| unreachable!()), upload: Arc::new(|_, _, _| unreachable!()),
-                        download: Arc::new(|_, _| unreachable!()),
-                    },
+                    transfers: Arc::new(|_, _| unreachable!()),
                     #[cfg(windows)]
                     send_guard: None,
                     #[cfg(windows)]
@@ -2448,8 +2412,6 @@ mod tests {
             if features.desktop.is_some() {
                 expected.push(wire::caps::AUDIO.into());
             }
-            expected.push(wire::caps::RELAY_RTT.into());
-            expected.push(wire::caps::MULTI_RELAY.into());
             if t.host.machine.is_some() {
                 expected.push(wire::caps::VITALS.into());
             }
@@ -2475,7 +2437,7 @@ mod tests {
             (3, WorkspaceState::READY, true, Some(Reason::ViewOnly)),
         ] {
             let mut t = Test::with_features(&format!("workspace-{index}"), true, true, Features {
-                desktop: Some(crate::platform::TEST_DESKTOP), terminal: true, work: true, view_only,
+                desktop: Some(crate::platform::TEST_DESKTOP), browser: true, work: true, view_only,
                 ..Features::default()
             });
             let state = Arc::new(Mutex::new(native));
@@ -2530,7 +2492,7 @@ mod tests {
             WorkspaceState { user: Some(2), locked: false },
         ] {
             let mut t = Test::with_features("queued-unlock", false, true, Features {
-                desktop: Some(crate::platform::TEST_DESKTOP), terminal: true, ..Features::default()
+                desktop: Some(crate::platform::TEST_DESKTOP), browser: true, ..Features::default()
             });
             let phone = t.controller_key();
             t.host.auto_lock = true;
@@ -2573,11 +2535,11 @@ mod tests {
         for (case, features, cap) in [
             ("terminal-desktop", Features { desktop: Some(crate::platform::TEST_DESKTOP), ..Features::default() }, false),
             ("terminal-headless", Features { work: true, ..Features::default() }, false),
-            ("terminal-linux", Features { terminal: true, work: true, ..Features::default() }, true),
+            ("terminal-linux", Features { browser: true, work: true, ..Features::default() }, true),
         ] {
             let mut t = Test::with_features(case, true, true, features);
             let Wire::Hello { caps, .. } = t.host.hello() else { panic!("expected hello") };
-            assert_eq!(caps.iter().any(|c| c == wire::caps::TERMINAL), cap);
+            assert_eq!(caps.iter().any(|c| c == wire::caps::WORKSPACE), cap);
             let phone = t.controller_key();
             for (id, sdp) in [("unsigned-picture", "v=0"), ("unsigned-terminal", TERMINAL_SDP)] {
                 t.host.on_message(&json!({ "type": "offer", "session": id, "sdp": sdp }).to_string());
@@ -2672,31 +2634,6 @@ mod tests {
         let sent = t.sent();
         assert_eq!(statuses(&sent).len(), 1);
         assert!(statuses(&sent)[0].get("holder").is_none(), "nobody holds it: no holder");
-    }
-
-    #[test]
-    fn terminal_status_follows_the_current_signaling_hello() {
-        let mut t = Test::with_features("status-reconnect", false, false, Features {
-            terminal: true, ..Features::default()
-        });
-        let hello = |caps: &[&str]| json!({ "type": "hello", "version": 5, "caps": caps }).to_string();
-        t.host.start_signaling();
-        t.host.on_message(&hello(&[wire::caps::TERMINALS, wire::caps::TERMINAL_TAKEOVER]));
-        let sent = t.sent();
-        assert_eq!(statuses(&sent).len(), 1);
-        assert_eq!(statuses(&sent)[0]["terminals"], json!([]));
-
-        // An update arrives while offline, when the last server's capabilities are still known.
-        t.host.on_update(SessionUpdate::TerminalChanged);
-        t.host.start_signaling();
-        let sent = t.sent();
-        assert_eq!(statuses(&sent).len(), 1);
-        assert!(statuses(&sent)[0].get("terminals").is_none());
-
-        t.host.on_message(&hello(&[wire::caps::TERMINALS]));
-        let sent = t.sent();
-        assert_eq!(statuses(&sent).len(), 1);
-        assert_eq!(statuses(&sent)[0]["terminals"], json!([]));
     }
 
     #[test]

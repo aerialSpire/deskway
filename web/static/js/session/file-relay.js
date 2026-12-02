@@ -3,7 +3,7 @@ import { dialog, shownError } from '../dialogs.js';
 import { randomId } from '../env.js';
 import { updateID } from '../host-key.js';
 import { fmtSize, t } from '../i18n.js';
-import { CAPS, Control, PROTOCOL_VERSION } from '../proto.js';
+import { CAPS, Control, PROTOCOL_VERSION, CHANNEL } from '../proto.js';
 import { state } from '../state.js';
 import { Connection } from './connection.js';
 import { FileManager } from './file-manager.js';
@@ -12,8 +12,7 @@ import { folderPicker } from './folder-picker.js';
 import { folderTargets } from './folder-upload.js';
 
 export const relayConnections = new Map();
-const needed = [CAPS.FILE_MANAGER, CAPS.FILE_TRANSFER];
-const support = (caps) => needed.every((cap) => caps?.includes(cap));
+const support = (caps) => !!caps?.includes(CAPS.WORKSPACE);
 
 function computerPicker(source, signal) {
   if (signal.aborted) return Promise.resolve(null);
@@ -56,8 +55,7 @@ export function openDestination(source, device, transfersReady, ended) {
     ended(result.reason);
   });
   connection.on('channels', ({ input }) => {
-    const caps = [CAPS.BROWSE, ...needed];
-    const sayHello = () => input.send(JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION, caps }));
+    const sayHello = () => input.send(JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [] }));
     input.addEventListener('open', sayHello);
     input.addEventListener('message', ({ data }) => {
       let message;
@@ -67,11 +65,11 @@ export function openDestination(source, device, transfersReady, ended) {
         connection.end('failed');
         return;
       }
-      manager = new FileManager(connection.pc.createDataChannel(CAPS.FILE_MANAGER), () => {
+      manager = new FileManager(connection.pc.createDataChannel(CHANNEL.FILE_MANAGER), () => {
         if (manager.ready && uploads.ready) transfersReady({ manager, uploads });
         if (!manager.ready && !connection.ended) connection.end('failed');
       });
-      uploads.attach(connection.pc.createDataChannel(CAPS.FILE_TRANSFER));
+      uploads.attach(connection.pc.createDataChannel(CHANNEL.FILE_TRANSFER));
     });
   });
   void connection.start().catch(() => connection.end('failed'));

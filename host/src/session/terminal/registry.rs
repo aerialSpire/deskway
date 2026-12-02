@@ -1201,16 +1201,15 @@ mod tests {
 
     #[test]
     fn a_displaced_stream_reports_loss_with_the_negotiated_message() {
-        for (caps, expected) in [
-            (vec![wire::caps::TERMINALS.into()], serde_json::json!({"t":"error","why":"io"})),
-            (vec![wire::caps::TERMINALS.into(), wire::caps::TERMINAL_TAKEOVER.into()],
-                serde_json::json!({"t":"detached","reason":"taken"})),
+        for (takeover, expected) in [
+            (false, serde_json::json!({"t":"error","why":"io"})),
+            (true, serde_json::json!({"t":"detached","reason":"taken"})),
         ] {
             let (updates, _) = Waker::default().channel();
             let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
             let desk = registry.admit("one".into(), "Phone".into(), "cred".into());
             let mut terminal = Terminal::new(desk, || {});
-            terminal.negotiate(&caps, true);
+            terminal.negotiate(takeover, true);
             terminal.open(24, 80, Selection::New);
             let local = registry.local_handle();
             let here = local.lease(local.user().unwrap()).unwrap();
@@ -1329,7 +1328,7 @@ mod tests {
             terminal.open(24, 80, Selection::New);
             let mut port = FakePort::default();
             assert!(!terminal.pump(&mut port).unwrap());
-            assert_eq!(port.writes, [(false, br#"{"t":"opened"}"#.to_vec())]);
+            assert_eq!(port.writes, [(false, br#"{"t":"opened","id":1}"#.to_vec())]);
             port.writes.clear();
 
             process.lock().unwrap().emit(event);

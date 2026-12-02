@@ -1,7 +1,7 @@
 // A computer's page: its name with the way back and its ⋯, its status, and its picture (or its
 // displays, where they sit), followed by the available actions, vitals, AI control and activity.
 import { $app, h, loading } from '../dom.js';
-import { agoText, currentLang, t } from '../i18n.js';
+import { currentLang, t } from '../i18n.js';
 import { state, device, setView } from '../state.js';
 import { statusLine, staleNote, thumbFor, pageHead, updateNote, hereTag, noDesktop } from './common.js';
 import { accountMenu } from './account.js';
@@ -12,15 +12,11 @@ import { auditSection } from './audit.js';
 import { aiControl } from './ai-control.js';
 import { chosenDisplay, rememberDisplay, orderedDisplays } from '../session/displays.js';
 import { CAPS } from '../proto.js';
-import { keptTerminalNotice } from '../terminal-ui.js';
 import { vitalsBars } from './vitals.js';
 
-let keptAge;
 const previews = new WeakMap();
-const terminalAge = (since) => agoText(since, { seen: false });
 
 export function renderDetail() {
-  clearTimeout(keptAge);
   const d = device();
   if (!d && !state.devicesLoaded) {
     $app.replaceChildren(h('div', { class: 'page', 'data-page': 'detail' }, pageHead(accountMenu(), '', { back: true }), loading(t('common.loading'))));
@@ -30,9 +26,7 @@ export function renderDetail() {
   const cached = previewFor(d, previews.get($app.firstElementChild));
   const preview = cached.node;
   const { notice, available, disabled } = workspaceActions(d, t);
-  const showActions = available && d.caps?.includes(CAPS.TERMINAL);
-  const kept = keptTerminalNotice(d, t, terminalAge);
-  const keptText = kept ? h('span', { class: 'text' }, kept) : null;
+  const showActions = available && d.caps?.includes(CAPS.WORKSPACE);
   const open = (view) => () => press(device() || d, false, view);
   const above = [
     ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d).el, sub: statusLine(d) }),
@@ -40,16 +34,11 @@ export function renderDetail() {
     state.socketDown ? staleNote('detail.stale') : null,
   ].filter(Boolean);
   const below = [
-    notice || kept ? h('div', { class: 'terminal-kept' },
-      notice ? h('p', { class: 'notice', role: 'status' }, notice) : null,
-      kept ? h('div', { class: 'notice', role: 'status' }, keptText,
-        h('button', { class: 'btn compact', type: 'button', disabled, onclick: open('terminal') }, t('terminal.return'))) : null) : null,
-    showActions && (!kept || d.caps.includes(CAPS.BROWSE))
+    notice ? h('div', { class: 'terminal-kept' }, h('p', { class: 'notice', role: 'status' }, notice)) : null,
+    showActions
       ? h('div', { class: 'computer-actions' },
         h('button', { class: 'btn', type: 'button', disabled, onclick: open('terminal') }, t('terminal.label')),
-        d.caps.includes(CAPS.BROWSE)
-          ? h('button', { class: 'btn', type: 'button', disabled, onclick: open('files') }, t('files.label'))
-          : null)
+        h('button', { class: 'btn', type: 'button', disabled, onclick: open('files') }, t('files.label')))
       : null,
     vitalsBars(d, { detail: true }),
     aiControl(d),
@@ -67,14 +56,6 @@ export function renderDetail() {
     $app.replaceChildren(page);
   }
   previews.set(page, cached);
-  if (keptText) {
-    function updateAge() {
-      if (!keptText.isConnected) return;
-      keptText.textContent = keptTerminalNotice(d, t, terminalAge);
-      keptAge = setTimeout(updateAge, 60000);
-    }
-    keptAge = setTimeout(updateAge, 60000);
-  }
 }
 
 function previewFor(d, previous) {

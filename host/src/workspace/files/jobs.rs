@@ -21,7 +21,8 @@ use wire::file_manager::{
 use super::archive;
 use super::engine::partial_name;
 use super::engine::{encode, new_name};
-use super::manager::{browse_error, check, io_error, BoundDir, Manager, Search};
+use super::engine::io_error;
+use super::manager::{check, BoundDir, Manager, Search};
 use super::transfer::Staged;
 use crate::platform::file_metadata as native;
 use crate::workspace::Upload;
@@ -473,7 +474,7 @@ impl Job {
                 target,
                 name,
             } => {
-                let name = new_name(&name).map_err(browse_error)?.to_os_string();
+                let name = new_name(&name)?.to_os_string();
                 if !name
                     .to_str()
                     .is_some_and(|name| name.to_ascii_lowercase().ends_with(".zip"))
@@ -502,7 +503,7 @@ impl Job {
                     .as_deref()
                     .map(new_name)
                     .transpose()
-                    .map_err(browse_error)?;
+                    ?;
                 let mut folders = HashMap::new();
                 if let Some(name) = new_folder {
                     actions.push_back(Action::ExtractRoot(target, name.to_os_string()));

@@ -10,15 +10,13 @@ use str0m::change::SdpOffer;
 use str0m::channel::{Channel, ChannelData, ChannelId, Reliability};
 use str0m::media::{Direction, MediaKind};
 use str0m::Event;
-use wire::browse::{self, Browse, BrowseError};
 use wire::control::Control;
 use wire::types::{Reason, TerminalPresentation};
 
 use super::terminal::{self, registry::{Lease, Release}, Port, Terminal};
 use super::file_manager::FileManager;
 use super::{file_transfer::{Page, Transfers}, Cx, Role, SessionEvent};
-use crate::i18n::t;
-use crate::workspace::{BrowseFiles, BrowserUser};
+use crate::workspace::BrowserUser;
 
 /// A single enabled application media section, covered by the same proof as a picture offer.
 pub fn data_only(sdp: &str) -> bool {
@@ -59,12 +57,9 @@ pub struct Data {
     sound_hello: Option<Control>,
     terminal: Terminal,
     terminal_channel: Option<ChannelId>,
-    files: Option<Files>,
     transfers: Option<Transfers>,
     manager: Option<FileManager>,
     content: Option<Transfers>,
-    manager_peer: bool,
-    content_peer: bool,
     _browser: Option<BrowserUser>,
     status: Option<StatusStream>,
     #[cfg(desktop_host)]
@@ -83,13 +78,8 @@ impl Data {
             sound_hello: None,
             terminal: Terminal::new(lease.clone(), move || { let _ = terminal_wake.send(SessionEvent::TerminalReady); }),
             terminal_channel: None,
-            files: Some(Files {
-                call: browser.browse.clone(), lease: lease.clone(), own: own.clone(), channel: None, work: Work::Idle,
-            }),
             manager: Some(FileManager::new(browser.manage.clone(), browser.close_manager.clone(), lease.clone(), own.clone())),
             content: Some(Transfers::content(browser.transfers.clone(), browser.read_content.clone(), browser.work_content.clone(), lease.clone(), own.clone())),
-            manager_peer: false,
-            content_peer: false,
             transfers: Some(Transfers::new(browser.transfers.clone(), page, lease, own.clone())),
             #[cfg(desktop_host)]
             own,
@@ -201,19 +191,13 @@ impl Role for Data {
                         return false;
                     }
                 }
-                browse::CHANNEL => {
-                    if let Some(files) = self.files.as_mut().filter(|files| files.channel.is_none()) {
-                        files.channel = Some(id);
-                        return false;
-                    }
-                }
-                wire::caps::FILE_MANAGER if self.manager_peer => {
+                wire::file_manager::CHANNEL => {
                     if let Some(manager) = self.manager.as_mut().filter(|manager| manager.channel.is_none()) {
                         manager.channel = Some(id);
                         return false;
                     }
                 }
-                wire::caps::FILE_CONTENT if self.content_peer => {
+                wire::file_content::CHANNEL => {
                     if let Some(content) = self.content.as_mut().filter(|content| content.channel().is_none()) {
                         content.attach(id);
                         return false;
@@ -229,26 +213,14 @@ impl Role for Data {
     fn channel_data(&mut self, cx: &mut Cx, d: ChannelData) -> bool {
         if cx.control() == Some(d.id) && !d.binary {
             match serde_json::from_slice(&d.data) {
-                Ok(Control::Hello { caps, .. }) => {
+                Ok(Control::Hello { .. }) => {
                     // The browser opens the shell after our hello, with its caps already known.
                     if let Some(greeting) = self.greeting.take() {
-                        let requires_unified = greeting.iter().any(|message| {
-                            matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::UNIFIED_SESSION))
+                        let takeover = greeting.iter().any(|message| {
+                            matches!(message, Control::Hello { caps, .. } if wire::caps::takeover(caps))
                         });
-                        if requires_unified && !caps.iter().any(|cap| cap == wire::caps::UNIFIED_SESSION) {
-                            return cx.signal(Signal::LocalEnd(peer::state::End::plain(Reason::Forbidden)));
-                        }
-                        let offers_takeover = greeting.iter().any(|message| {
-                            matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::TERMINAL_TAKEOVER))
-                        });
-                        self.terminal.negotiate(&caps, offers_takeover);
-                        if caps.iter().any(|cap| cap == wire::caps::TERMINAL_STATUS) {
-                            self.status = Some(StatusStream::default());
-                        }
-                        self.manager_peer = caps.iter().any(|cap| cap == wire::caps::FILE_MANAGER);
-                        self.content_peer = self.manager_peer
-                            && caps.iter().any(|cap| cap == wire::caps::FILE_TRANSFER)
-                            && caps.iter().any(|cap| cap == wire::caps::FILE_CONTENT);
+                        self.terminal.negotiate(takeover, true);
+                        self.status = Some(StatusStream::default());
                         for message in greeting {
                             super::send_message(cx.rtc, Some(d.id), &message);
                             #[cfg(desktop_host)]
@@ -280,11 +252,6 @@ impl Role for Data {
                 cx.rtc.direct_api().close_data_channel(d.id);
                 transfer.protocol_error();
             }
-        } else if let Some(files) = self.files.as_mut().filter(|files| files.channel == Some(d.id)) {
-            if !files.request(d.binary, &d.data) {
-                cx.rtc.direct_api().close_data_channel(d.id);
-                self.files = None;
-            }
         }
         false
     }
@@ -294,17 +261,9 @@ impl Role for Data {
             if self.close_terminal(id, cx.lost_at().unwrap_or_else(Instant::now)) { return; }
             if self.manager.as_ref().is_some_and(|m| m.channel == Some(id)) { self.manager = None; }
             if let Some(content) = self.content.as_mut().filter(|t| t.channel() == Some(id)) { content.ended(Reason::Left); }
-            if self.files.as_ref().is_some_and(|files| files.channel == Some(id)) {
-                self.files = None;
-            } else if let Some(transfer) = self.transfers.as_mut().filter(|t| t.channel() == Some(id)) {
+            if let Some(transfer) = self.transfers.as_mut().filter(|t| t.channel() == Some(id)) {
                 transfer.detach();
             }
-        }
-    }
-
-    fn file_reply(&mut self, text: Vec<u8>) {
-        if let Some(files) = &mut self.files {
-            files.work = Work::Reply(text);
         }
     }
 
@@ -330,11 +289,10 @@ impl Role for Data {
         }
         let status = self.status.as_mut().and_then(|status| status.poll(cx, &self.lease));
         let terminal = self.poll_terminal(cx);
-        let files = self.files.as_mut().and_then(|files| files.poll(cx));
         let transfer = self.transfers.as_mut().and_then(|t| t.poll(cx));
         let manager = self.manager.as_mut().and_then(|m| m.poll(cx));
         let content = self.content.as_mut().and_then(|t| t.poll(cx));
-        terminal.into_iter().chain(files).chain(transfer).chain(manager).chain(content).chain(status).min()
+        terminal.into_iter().chain(transfer).chain(manager).chain(content).chain(status).min()
     }
 }
 
@@ -390,14 +348,6 @@ fn status_batches(rev: u64, rows: &[TerminalPresentation]) -> Option<VecDeque<Ve
     Some(frames)
 }
 
-struct Files {
-    call: BrowseFiles,
-    lease: Lease,
-    own: Sender<SessionEvent>,
-    channel: Option<ChannelId>,
-    work: Work,
-}
-
 const MAX_FILE_WORKERS: usize = 2;
 static FILE_WORKERS: AtomicUsize = AtomicUsize::new(0);
 
@@ -421,94 +371,13 @@ impl Drop for WorkerSlot {
     }
 }
 
-enum Work {
-    Idle,
-    Request(Browse, &'static str),
-    Running,
-    Reply(Vec<u8>),
-}
-
-impl Files {
-    fn request(&mut self, binary: bool, bytes: &[u8]) -> bool {
-        if !matches!(self.work, Work::Idle) || binary || bytes.len() > browse::MAX_BYTES {
-            return false;
-        }
-        let Ok(op) = serde_json::from_slice(bytes) else { return false };
-        let operation = match op {
-            Browse::List { .. } => "list",
-            Browse::Mkdir { .. } => "mkdir",
-            Browse::Rename { .. } => "rename",
-            Browse::Delete { .. } => "delete",
-            _ => return false,
-        };
-        self.work = Work::Request(op, operation);
-        true
-    }
-
-    fn start(&mut self, workers: &'static AtomicUsize) {
-        let Work::Request(op, operation) = std::mem::replace(&mut self.work, Work::Running) else { unreachable!() };
-        let Some(slot) = WorkerSlot::take(workers) else {
-            self.work = Work::Reply(error(BrowseError::Busy));
-            return;
-        };
-        let (call, own, lease) = (self.call.clone(), self.own.clone(), self.lease.clone());
-        let worker = std::thread::Builder::new().name("files".into()).spawn(move || {
-            if !lease.holds_seat() {
-                return;
-            }
-            let (path, reply) = call(op, &|| lease.holds_seat());
-            let mut text = encode(&reply);
-            let outcome = if text.len() > browse::MAX_BYTES {
-                text = error(BrowseError::Io);
-                BrowseError::Io.as_str()
-            } else if let Browse::Error { why } = reply {
-                why.as_str()
-            } else {
-                "ok"
-            };
-            eprintln!("{} device={:?} operation={operation} path={path:?} outcome={outcome}", t("files.operation"), lease.name());
-            drop(slot);
-            let _ = own.send(SessionEvent::Browse(text));
-        });
-        if worker.is_err() {
-            self.work = Work::Reply(error(BrowseError::Io));
-        }
-    }
-
-    fn poll(&mut self, cx: &mut Cx) -> Option<Instant> {
-        if matches!(self.work, Work::Request(..)) {
-            self.start(&FILE_WORKERS);
-        }
-        let Work::Reply(reply) = &self.work else { return None };
-        let id = self.channel?;
-        match cx.rtc.channel(id)?.write(false, reply) {
-            Ok(false) => return Some(Instant::now() + Duration::from_millis(10)),
-            Ok(true) => {}
-            Err(_) => cx.rtc.direct_api().close_data_channel(id),
-        }
-        self.work = Work::Idle;
-        Some(Instant::now())
-    }
-}
-
-fn encode(reply: &Browse) -> Vec<u8> {
-    serde_json::to_vec(reply).expect("file reply serializes")
-}
-
-fn error(why: BrowseError) -> Vec<u8> {
-    encode(&Browse::Error { why })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::session::terminal::registry::Registry;
     use crate::wake::Waker;
-    use std::path::PathBuf;
-    use std::sync::{mpsc, Mutex};
 
-    fn admitted(registry: &Registry, id: &str, call: impl Fn(Browse, &dyn Fn() -> bool) -> (PathBuf, Browse) + Send + Sync + 'static) -> (Data, mpsc::Receiver<SessionEvent>) {
-        let (own, replies) = mpsc::channel();
+    fn admitted(registry: &Registry, id: &str) -> Data {
         let lease = registry.admit(id.into(), "browser".into(), "device".into());
         let data = Data {
             lease: lease.clone(),
@@ -517,12 +386,9 @@ mod tests {
             sound_hello: None,
             terminal: Terminal::new(lease.clone(), || {}),
             terminal_channel: None,
-            files: Some(Files { call: Arc::new(call), lease, own, channel: None, work: Work::Idle }),
             transfers: None,
             manager: None,
             content: None,
-            manager_peer: false,
-            content_peer: false,
             _browser: None,
             status: None,
             #[cfg(desktop_host)]
@@ -530,14 +396,14 @@ mod tests {
             #[cfg(desktop_host)]
             last_url: None,
         };
-        (data, replies)
+        data
     }
 
     #[test]
     fn another_terminal_channel_can_attach_once_the_first_closes() {
         let (updates, _) = Waker::default().channel();
         let registry = Registry::new(|_, _| Ok(super::super::terminal::registry::fake_pty()), updates);
-        let (mut data, _) = admitted(&registry, "session", listing);
+        let mut data = admitted(&registry, "session");
         let rcgen::CertifiedKey { cert, signing_key } = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
         let mut rtc = str0m::Rtc::builder().set_dtls_cert(str0m::config::DtlsCert {
             certificate: cert.der().to_vec(), private_key: signing_key.serialize_der(),
@@ -556,95 +422,5 @@ mod tests {
             }
         }
         assert_eq!(registry.status().len(), 1);
-    }
-
-    fn listing(_: Browse, _: &dyn Fn() -> bool) -> (PathBuf, Browse) {
-        (PathBuf::from("/"), Browse::Listing { path: vec![], entries: vec![], roots: None, cursor: None })
-    }
-
-    fn reply(replies: &mpsc::Receiver<SessionEvent>) -> Browse {
-        let SessionEvent::Browse(text) = replies.recv_timeout(Duration::from_secs(2)).unwrap() else {
-            panic!("expected file reply");
-        };
-        serde_json::from_slice(&text).unwrap()
-    }
-
-    #[test]
-    fn browsing_on_an_admitted_connection_does_not_open_a_terminal() {
-        static SHELLS: AtomicUsize = AtomicUsize::new(0);
-        static WORKERS: AtomicUsize = AtomicUsize::new(0);
-        let open = |_, _| -> std::io::Result<Box<dyn crate::platform::Pty>> {
-            SHELLS.fetch_add(1, Ordering::Relaxed);
-            Err(std::io::ErrorKind::Unsupported.into())
-        };
-        let (updates, _) = Waker::default().channel();
-        let registry = Registry::new(open, updates);
-        let (mut data, replies) = admitted(&registry, "session", listing);
-        let files = data.files.as_mut().unwrap();
-        assert!(files.request(false, br#"{"t":"list"}"#));
-        assert!(!files.request(false, br#"{"t":"list"}"#));
-        files.start(&WORKERS);
-        assert!(matches!(reply(&replies), Browse::Listing { .. }));
-        data.ended(Reason::Left, None);
-        assert_eq!(SHELLS.load(Ordering::Relaxed), 0);
-    }
-
-    #[test]
-    fn a_queued_change_cannot_start_after_the_seat_ends() {
-        static WORKERS: AtomicUsize = AtomicUsize::new(0);
-        for replaces in [false, true] {
-            let (updates, _) = Waker::default().channel();
-            let registry = Registry::new(|_, _| unreachable!(), updates);
-            let (mut data, replies) = admitted(&registry, "old", listing);
-            let mut files = data.files.take().unwrap();
-            assert!(files.request(false, br#"{"t":"delete","path":[],"entry":"eA"}"#));
-            registry.end("old", Release::Explicit(if replaces { Reason::Taken } else { Reason::Ended }));
-            if replaces {
-                registry.admit("new".into(), "browser".into(), "device".into());
-            }
-            files.start(&WORKERS);
-            drop(files);
-            assert_eq!(replies.recv_timeout(Duration::from_secs(2)).err(), Some(mpsc::RecvTimeoutError::Disconnected));
-        }
-    }
-
-    #[test]
-    fn blocking_calls_keep_worker_slots_even_after_their_sessions_end() {
-        static WORKERS: AtomicUsize = AtomicUsize::new(0);
-        static ENTERED: Mutex<Option<Sender<()>>> = Mutex::new(None);
-        static BLOCK: Mutex<()> = Mutex::new(());
-        let block = BLOCK.lock().unwrap();
-        let (entered, started) = mpsc::channel();
-        *ENTERED.lock().unwrap() = Some(entered);
-        let (updates, _) = Waker::default().channel();
-        let registry = Registry::new(|_, _| unreachable!(), updates);
-        let mut running = Vec::new();
-        for i in 0..MAX_FILE_WORKERS {
-            let id = i.to_string();
-            let (mut data, replies) = admitted(&registry, &id, |op, seated| {
-                ENTERED.lock().unwrap().as_ref().unwrap().send(()).unwrap();
-                let _blocked = BLOCK.lock().unwrap();
-                listing(op, seated)
-            });
-            let files = data.files.as_mut().unwrap();
-            assert!(files.request(false, br#"{"t":"list"}"#));
-            files.start(&WORKERS);
-            started.recv_timeout(Duration::from_secs(2)).unwrap();
-            data.ended(Reason::Taken, None);
-            running.push(replies);
-        }
-        let (mut data, replies) = admitted(&registry, "next", listing);
-        let files = data.files.as_mut().unwrap();
-        assert!(files.request(false, br#"{"t":"list"}"#));
-        files.start(&WORKERS);
-        let Work::Reply(text) = std::mem::replace(&mut files.work, Work::Idle) else { panic!("expected busy reply") };
-        assert_eq!(serde_json::from_slice::<Browse>(&text).unwrap(), Browse::Error { why: BrowseError::Busy });
-        drop(block);
-        for replies in running {
-            assert!(matches!(reply(&replies), Browse::Listing { .. }));
-        }
-        assert!(files.request(false, br#"{"t":"list"}"#));
-        files.start(&WORKERS);
-        assert!(matches!(reply(&replies), Browse::Listing { .. }));
     }
 }

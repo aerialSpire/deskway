@@ -128,7 +128,7 @@ fn connect(a: &Account) -> Result<WebSocket<MaybeTlsStream<TcpStream>>> {
         MaybeTlsStream::NativeTls(s) => s.get_ref().set_read_timeout(timeout)?,
         _ => {}
     }
-    ws.send(Message::text(json!({ "type": "hello", "version": wire::PROTOCOL_VERSION, "caps": [wire::caps::MULTI_RELAY] }).to_string()))?;
+    ws.send(Message::text(json!({ "type": "hello", "version": wire::PROTOCOL_VERSION, "caps": [] }).to_string()))?;
     // Where this AI client runs, so the computer that is this machine says so (peer::here).
     if let Some(me) = peer::here::machine() {
         ws.send(Message::text(json!({ "type": "locate", "where": [me] }).to_string()))?;

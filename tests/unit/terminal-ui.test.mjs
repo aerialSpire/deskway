@@ -1,16 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { keptTerminalNotice, terminalActions, terminalDisconnectActions, terminalTakenNotice } from '../../web/static/js/terminal-ui.js';
-
-test('the computer page shows a kept-terminal notice only for online legacy hosts', () => {
-  const d = { online: true, caps: ['terminal'], kept_terminal: { since: 123, name: 'Phone' } };
-  const t = (key, args) => [key, args];
-  const ago = (since) => `since ${since}`;
-  for (const update of [{ online: false }, { caps: ['desk'] }, { caps: ['terminal', 'terminals'] }, { kept_terminal: undefined }]) {
-    assert.equal(keptTerminalNotice({ ...d, ...update }, t, ago), null);
-  }
-  assert.deepEqual(keptTerminalNotice(d, t, ago), ['terminal.kept', { name: 'Phone', ago: 'since 123' }]);
-});
+import { terminalActions, terminalDisconnectActions, terminalTakenNotice } from '../../web/static/js/terminal-ui.js';
 
 test('the panel describes the running terminals and disables Return for the current one', () => {
   const d = { terminals: [

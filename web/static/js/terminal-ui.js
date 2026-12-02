@@ -1,12 +1,4 @@
 // Terminal notices and actions.
-import { CAPS } from './proto.js';
-
-export function keptTerminalNotice(d, t, ago) {
-  const kept = d.kept_terminal;
-  if (!d.online || !d.caps?.includes(CAPS.TERMINAL) || d.caps.includes(CAPS.TERMINALS) || !kept) return null;
-  return t('terminal.kept', { name: kept.name, ago: ago(kept.since) });
-}
-
 export function terminalActions(device, t, ago, open, current, takeover) {
   const rows = (device?.terminals ?? []).map(({ id, name, left, attached, here, title, last_output, bell }) => {
     const presentation = {

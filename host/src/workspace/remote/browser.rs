@@ -13,7 +13,6 @@ use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use wire::browse::{Browse, BrowseError};
 use wire::file_manager as manager;
 use wire::file_transfer::{Error, CHUNK};
 use wire::terminal::FRAME;
@@ -23,23 +22,19 @@ use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::service::ipc::Pipe;
 use crate::platform::{Pty, WorkspaceState};
 use crate::platform::workspace::{WorkspaceActivity, WorkspaceUse};
-use crate::workspace::{Answer, Browser, BrowserUser, Code, Conflict, ContentWork, ContentResult, Download, FileTransfers, StampedFile, StampedRequest, Upload, WorkError};
+use crate::workspace::{Answer, Browser, BrowserUser, Code, Conflict, ContentWork, ContentResult, Download, StampedFile, StampedRequest, Upload, WorkError};
 
 const PUBLISH_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "browser", rename_all = "snake_case")]
 pub(super) enum Operation {
-    Browse { request: Browse },
     Manager { lease: u64, request: manager::Request },
     CloseManager { lease: u64 },
     ManagerPermission { check: u64, allowed: bool },
     Stamped { lease: u64, request: StampedRequest },
     ContentWork { lease: u64, request: ContentWork },
     ContentRead { lease: u64, handle: String, offset: u64, length: usize },
-    Path { folder: Vec<String>, name: String, upload: bool },
-    OpenUpload { path: Vec<u16>, size: u64 },
-    OpenDownload { path: Vec<u16> },
     OpenPty { rows: u16, cols: u16 },
     OpenTerminalUrl { url: String },
     ListenPty { resource: u64 },
@@ -154,7 +149,6 @@ impl Link {
     fn browser_user(self: Arc<Self>, allowed: Arc<AtomicBool>) -> Option<BrowserUser> {
         let id = self.browser_request::<Result<u64, Error>>(Operation::OpenLease, None).ok()?.ok()?;
         let lease = Arc::new(ResourceLink { link: self.clone(), id, launch_directory: None });
-        let (browse, resolve, upload, download) = (self.clone(), self.clone(), self.clone(), self.clone());
         let open_url = self.clone();
         let (manage, read, content) = (self.clone(), self.clone(), self.clone());
         let close_manager = self.clone();
@@ -169,14 +163,6 @@ impl Link {
                 let (id, launch_directory) = self.browser_request::<Result<(u64, Option<Vec<u16>>), PtyError>>(Operation::OpenPty { rows, cols }, None)
                     .map_err(|_| io::ErrorKind::BrokenPipe)??;
                 Ok(Box::new(ResourceLink { link: self.clone(), id, launch_directory: launch_directory.as_deref().map(path) }))
-            }),
-            browse: Arc::new(move |request, seated| {
-                if seated() {
-                    if let Ok((name, reply)) = browse.browser_request::<(Vec<u16>, Browse)>(Operation::Browse { request }, None) {
-                        if seated() { return (path(&name), reply); }
-                    }
-                }
-                (PathBuf::new(), Browse::Error { why: BrowseError::Denied })
             }),
             manage: Arc::new(move |request, seated| {
                 let r = request.id();
@@ -215,30 +201,16 @@ impl Link {
                 if bytes.len() != length { return Err(manager::Error::Io); }
                 Ok(bytes)
             }),
-            transfers: FileTransfers {
-                stamped: Some(Arc::new(move |request, seated| {
-                    let (name, resource, size): (Vec<u16>, u64, Option<u64>) =
-                        stamped.files(Operation::Stamped { lease: id, request }, seated)?;
-                    let resource = ResourceLink { link: stamped.clone(), id: resource, launch_directory: None };
-                    let file = match size {
-                        Some(size) => StampedFile::Download(Box::new(Source { resource, size })),
-                        None => StampedFile::Upload(Box::new(resource)),
-                    };
-                    Ok((path(&name), file))
-                })),
-                path: Arc::new(move |folder, name, upload, seated| {
-                    resolve.files(Operation::Path { folder: folder.to_vec(), name: name.into(), upload }, seated)
-                        .map(|name: Vec<u16>| path(&name))
-                }),
-                upload: Arc::new(move |path, size, seated| {
-                    let id = upload.files(Operation::OpenUpload { path: wide(path), size }, seated)?;
-                    Ok(Box::new(ResourceLink { link: upload.clone(), id, launch_directory: None }))
-                }),
-                download: Arc::new(move |path, seated| {
-                    let (id, size) = download.files(Operation::OpenDownload { path: wide(path) }, seated)?;
-                    Ok(Box::new(Source { resource: ResourceLink { link: download.clone(), id, launch_directory: None }, size }))
-                }),
-            },
+            transfers: Arc::new(move |request, seated| {
+                let (name, resource, size): (Vec<u16>, u64, Option<u64>) =
+                    stamped.files(Operation::Stamped { lease: id, request }, seated)?;
+                let resource = ResourceLink { link: stamped.clone(), id: resource, launch_directory: None };
+                let file = match size {
+                    Some(size) => StampedFile::Download(Box::new(Source { resource, size })),
+                    None => StampedFile::Upload(Box::new(resource)),
+                };
+                Ok((path(&name), file))
+            }),
             send_guard: Some(Arc::new(move || allowed.load(Ordering::Acquire))),
             _lease: Some(lease),
         })
@@ -567,21 +539,6 @@ impl Worker {
                 })
             } else { Err(PtyError::Denied) }),
             Operation::OpenTerminalUrl { url } => value((browser.open_url)(url, &allowed)),
-            Operation::Browse { request } => {
-                let (name, reply) = (browser.browse)(request, &allowed);
-                value((wide(&name), reply))
-            }
-            Operation::Path { folder, name, upload } => {
-                let result = (browser.transfers.path)(&folder, &name, upload, &allowed);
-                value(result.as_deref().map(wide))
-            }
-            Operation::OpenUpload { path: name, size } => value((browser.transfers.upload)(&path(&name), size, &allowed)
-                .and_then(|file| self.insert(Resource::Upload(file)))),
-            Operation::OpenDownload { path: name } => value((browser.transfers.download)(&path(&name), &allowed)
-                .and_then(|file| {
-                    let size = file.size();
-                    self.insert(Resource::Download(file)).map(|id| (id, size))
-                })),
             Operation::Step { .. } | Operation::Close { .. } | Operation::ListenPty { .. } | Operation::PtyConsumed { .. } |
             Operation::Manager { .. } | Operation::CloseManager { .. } | Operation::ManagerPermission { .. } | Operation::ContentRead { .. } | Operation::ContentWork { .. } | Operation::Stamped { .. } => unreachable!(),
         }
@@ -710,20 +667,28 @@ mod tests {
         let path = dir.canonicalize().unwrap().join("example.txt");
         let chunks = [vec![1; CHUNK], vec![2; CHUNK], vec![3; 3]];
         let length = chunks.iter().map(Vec::len).sum::<usize>();
-        let mut output = (user.transfers.upload)(&path, length as u64, &|| true).unwrap();
+        let text = path.parent().unwrap().to_str().unwrap().into();
+        let manager::Reply::Directory { dir: folder, .. } = (user.manage)(manager::Request::ResolveDir { r: 1, text }, &|| true) else {
+            panic!("the user worker should resolve the folder");
+        };
+        let upload = |size: usize| {
+            let request = StampedRequest::Upload { path: folder.path.clone(), stamp: folder.stamp.clone(), name: "example.txt".into(), size: size as u64 };
+            let Ok((_, StampedFile::Upload(file))) = (user.transfers)(request, &|| true) else { panic!("expected an upload") };
+            file
+        };
+        let codec = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let listed = |user: &BrowserUser| {
+            let manager::Reply::Listing { dir: Some(dir), rows, .. } = (user.manage)(manager::Request::List {
+                r: 1, path: Some(folder.path.clone()), sort: manager::FileSort {
+                    by: manager::SortBy::Name, direction: manager::SortDirection::Asc,
+                }, hidden: false, folders_only: false, cursor: None,
+            }, &|| true) else { panic!("the worker should return its indexed listing"); };
+            let row = rows.into_iter().find(|row| row.entry.name == codec.encode("example.txt")).unwrap();
+            manager::FileRef { dir, entry: row.entry.name, stamp: row.stamp }
+        };
+        let mut output = upload(length);
         assert_eq!(output.prepare(&|| true), Ok(0));
         output.write(&chunks[0], &|| true).unwrap();
-        let tokens = crate::platform::file_metadata::path_parts(path.parent().unwrap()).iter()
-            .map(|part| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(part.to_str().unwrap()))
-            .collect::<Vec<_>>();
-        let (_, Browse::Listing { entries, .. }) = (user.browse)(
-            Browse::List { path: Some(tokens.clone()), cursor: None }, &|| true,
-        ) else { panic!("the user worker should list its partial file"); };
-        assert_eq!(entries.len(), 1);
-        let codec = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-        let alias = String::from_utf8(codec.decode(&entries[0].name).unwrap()).unwrap().to_ascii_uppercase();
-        let (_, reply) = (user.browse)(Browse::Delete { path: tokens, entry: codec.encode(alias) }, &|| true);
-        assert_eq!(reply, Browse::Error { why: BrowseError::InUse });
         state.lock().unwrap().locked = true;
         assert_eq!((browser.state)(), WorkspaceState::READY, "the network side has not received the lock");
         assert!((echoed.lock().unwrap().as_mut().unwrap().output)(PtyEvent::Bytes(b"background".to_vec())));
@@ -746,7 +711,10 @@ mod tests {
         output.verify(&wire::crypto::hex(&wire::crypto::sha256(&chunks.concat())), &|| true).unwrap();
         assert_eq!(output.publish(), Ok(false));
         drop(output);
-        let mut input = (user.transfers.download)(&path, &|| true).unwrap();
+        let reader = (browser.bind)(0).unwrap();
+        let entry = listed(&reader);
+        let request = StampedRequest::Download { path: entry.dir.path, stamp: entry.stamp, entry: entry.entry };
+        let Ok((_, StampedFile::Download(mut input))) = (reader.transfers)(request, &|| true) else { panic!("expected a download") };
         assert_eq!(input.size(), length as u64);
         for expected in chunks {
             let mut bytes = vec![0; expected.len()];
@@ -756,7 +724,7 @@ mod tests {
         input.finish(&|| true).unwrap();
         drop(input);
         let bytes = b"replacement";
-        let mut replacement = (user.transfers.upload)(&path, bytes.len() as u64, &|| true).unwrap();
+        let mut replacement = upload(bytes.len());
         assert_eq!(replacement.conflict(&|| true).unwrap().unwrap().size, length as u64);
         replacement.accept_conflict(&|| true).unwrap();
         assert_eq!(replacement.prepare(&|| true), Ok(0));
@@ -769,17 +737,7 @@ mod tests {
         let lease_id = worker.next.load(Ordering::Relaxed) - 1;
         let manager_open = worker.resources.lock().unwrap()[&lease_id].manager_open.clone().unwrap();
         let other = (browser.bind)(0).unwrap();
-        let path_tokens = crate::platform::file_metadata::path_parts(path.parent().unwrap()).iter()
-            .map(|part| codec.encode(part.to_str().unwrap())).collect::<Vec<_>>();
-        let manager::Reply::Listing { dir: Some(listed_dir), rows, .. } = (lease.manage)(manager::Request::List {
-            r: 1, path: Some(path_tokens), sort: manager::FileSort {
-                by: manager::SortBy::Name, direction: manager::SortDirection::Asc,
-            }, hidden: false, folders_only: false, cursor: None,
-        }, &|| true) else { panic!("the worker should return its indexed listing"); };
-        let row = rows.into_iter().find(|row| row.entry.name == codec.encode("example.txt")).unwrap();
-        let entry = manager::FileRef {
-            dir: listed_dir, entry: row.entry.name, stamp: row.stamp,
-        };
+        let entry = listed(&lease);
         let open = manager::Request::ContentOpen { r: 2, entry: entry.clone(), purpose: manager::ContentPurpose::Preview };
         assert!(matches!((user.manage)(open.clone(), &|| true), manager::Reply::Error { why: manager::Error::Denied, .. }));
         assert!(matches!((other.manage)(open.clone(), &|| true), manager::Reply::Error { why: manager::Error::Stale, .. }));

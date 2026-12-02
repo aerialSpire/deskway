@@ -49,11 +49,6 @@ fn read_at(file: &mut File, offset: u64, length: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-#[cfg(browser_workspace)]
-fn mkdir(path: &Path) -> io::Result<()> {
-    fs::create_dir(path)
-}
-
 enum RenamePolicy {
     Native,
     #[cfg(browser_workspace)]
@@ -77,8 +72,8 @@ fn about(path: &Path, m: &std::fs::Metadata) -> Value {
     let modified = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs());
     #[cfg(browser_workspace)]
     let kind = match engine::entry_kind(m) {
-        wire::browse::FileKind::Folder => "folder",
-        wire::browse::FileKind::Link => "link",
+        wire::file_manager::FileKind::Folder => "folder",
+        wire::file_manager::FileKind::Link => "link",
         _ => "file",
     };
     #[cfg(not(browser_workspace))]
@@ -86,8 +81,6 @@ fn about(path: &Path, m: &std::fs::Metadata) -> Value {
     json!({ "name": path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string()), "kind": kind, "size": m.len(), "modified": modified })
 }
 
-#[cfg(browser_workspace)]
-pub(super) mod browse;
 #[cfg(browser_workspace)]
 pub(super) mod manager;
 #[cfg(browser_workspace)]

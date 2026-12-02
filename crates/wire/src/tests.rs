@@ -156,17 +156,6 @@ fn terminal_matches_the_definition() {
 }
 
 #[test]
-fn browse_matches_the_definition() {
-    use super::browse::{Browse, BrowseError, FileEntry, FileKind, MAX_BYTES};
-    check_channel::<Browse>("browse", Browse::TYPES, Browse::kind);
-    check_struct::<FileEntry>("FileEntry", FileEntry::FIELDS);
-    let def = def();
-    assert_eq!(def["channels"]["browse"]["max_bytes"], MAX_BYTES);
-    assert_eq!(BrowseError::VALUES, values(field(&def, "browse", "error", "why")));
-    assert_eq!(FileKind::VALUES, values(&def["types"]["FileEntry"]["fields"]["kind"]));
-}
-
-#[test]
 fn file_transfer_matches_the_definition() {
     use super::file_transfer::{CHANNEL, Error, FRAME, HEADER, Message, WINDOW};
     check_channel::<Message>(CHANNEL, Message::TYPES, Message::kind);
@@ -231,6 +220,8 @@ fn file_manager_matches_the_definition() {
     check_struct::<FilePlace>("FilePlace", FilePlace::FIELDS);
     check_struct::<SearchHit>("SearchHit", SearchHit::FIELDS);
     check_struct::<FileCounts>("FileCounts", FileCounts::FIELDS);
+    check_struct::<FileEntry>("FileEntry", FileEntry::FIELDS);
+    assert_eq!(FileKind::VALUES, values(&def["types"]["FileEntry"]["fields"]["kind"]));
 }
 
 // ---- shared types and value sets ----
@@ -262,7 +253,6 @@ fn shared_types_match_the_definition() {
     check_struct::<OfferAuth>("OfferAuth", OfferAuth::FIELDS);
     check_struct::<AnswerAuth>("AnswerAuth", AnswerAuth::FIELDS);
     check_struct::<Holder>("Holder", Holder::FIELDS);
-    check_struct::<KeptTerminal>("KeptTerminal", KeptTerminal::FIELDS);
     check_struct::<TerminalStatus>("TerminalStatus", TerminalStatus::FIELDS);
     check_struct::<Mods>("Mods", Mods::FIELDS);
     check_struct::<Locks>("Locks", Locks::FIELDS);
@@ -306,8 +296,8 @@ fn version_and_capabilities_match_the_definition() {
     let version: Value = serde_json::from_str(include_str!("../../../proto/version.json")).unwrap();
     assert_eq!(version["protocol_version"], super::PROTOCOL_VERSION);
     assert_eq!(version["protocol_version"], super::MIN_VERSION);
-    let host: Vec<&str> = def["capabilities"].as_array().unwrap().iter().filter(|c| c["who"] == "host").map(|c| c["name"].as_str().unwrap()).collect();
-    assert_eq!(super::caps::ALL, host);
+    let names: Vec<&str> = def["capabilities"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(super::caps::ALL, names);
 }
 
 // ---- golden vectors ----

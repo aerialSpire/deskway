@@ -3,7 +3,10 @@
 // contract_test.go checks these types against it.
 package proto
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 // Version is the protocol version this server speaks. MinVersion is the oldest host version a
 // browser accepts; the server refuses no one for it and only passes a host's version on
@@ -49,14 +52,19 @@ const (
 	TypeRelayRTTs = "relay-rtts" // host -> server: the measured round-trip times
 )
 
+// Capabilities the server reads or sends (proto/messages.json lists them all).
 const (
-	CapRelayRTT         = "relay-rtt"
-	CapMultiRelay       = "multi-relay"
-	CapVitals           = "vitals"
-	CapTerminals        = "terminals"
-	CapTerminalTakeover = "terminal-takeover"
-	CapUnifiedSession   = "unified-session"
+	CapDesk       = "desk"
+	CapWorkspace  = "workspace"
+	CapVitals     = "vitals"
+	CapMultiRelay = "multi-relay"
 )
+
+// Takeover says whether a host with these capabilities hands terminals between the browser
+// and the computer: a desktop host with a workspace.
+func Takeover(caps []string) bool {
+	return slices.Contains(caps, CapDesk) && slices.Contains(caps, CapWorkspace)
+}
 
 // MaxAuth bounds the opaque end-to-end authentication blob carried with offers, answers and
 // admission proof. The server never interprets it: the host and browser verify it themselves.
@@ -102,7 +110,6 @@ type Device struct {
 	Displays json.RawMessage `json:"displays,omitempty"`
 	// The terminal that is running without a browser attached, while online.
 	WorkspaceAccess string           `json:"workspace_access,omitempty"`
-	KeptTerminal    *KeptTerminal    `json:"kept_terminal,omitempty"`
 	Terminals       []TerminalStatus `json:"terminals,omitempty"`
 	// The current socket's hello while online, or the last saved version while offline.
 	Version int      `json:"version,omitempty"`
@@ -161,9 +168,6 @@ type AiView struct {
 	TS    int64  `json:"ts"`
 	Name  string `json:"name,omitempty"`
 	Since int64  `json:"since,omitempty"`
-	// The computer refused the latest switch: no device it trusts signed it. It takes it once
-	// one does (added at the computer, or endorsed by a device it trusts).
-	Refused bool `json:"refused,omitempty"`
 }
 
 // Holder is the session holding a computer (established or still connecting), as its host
@@ -177,16 +181,11 @@ type Holder struct {
 	Since       int64  `json:"since,omitempty"` // unix seconds: since when it holds the computer
 }
 
-// KeptTerminal describes the last attachment to a detached terminal.
-type KeptTerminal struct {
-	Since int64  `json:"since"`
-	Name  string `json:"name"`
-	Cred  string `json:"cred,omitempty"` // host status only
-}
-
 // TerminalStatus describes a running terminal and its last attachment.
 type TerminalStatus struct {
-	KeptTerminal        // Since is the shell's creation time here.
+	Since        int64  `json:"since"` // the shell's creation time
+	Name         string `json:"name"`
+	Cred         string `json:"cred,omitempty"` // host status only
 	ID           uint64 `json:"id"`
 	Attached     bool   `json:"attached"`
 	Left         int64  `json:"left,omitempty"`
@@ -240,7 +239,6 @@ type Msg struct {
 	AIHolder   *Holder         `json:"ai_session,omitempty"` // status: the AI client on the AI seat
 	AIState    string          `json:"ai_state,omitempty"`   // status: off, on or stopped
 	AIResume   string          `json:"ai_resume,omitempty"`  // status: nonce from the computer's local AI Stop
-	AIRefused  int64           `json:"ai_refused,omitempty"` // status: the time of the newest switch it refused
 	Controller *Controller     `json:"controller,omitempty"` // a busy bye to a browser
 	Host       string          `json:"host,omitempty"`       // attached, presence: online or away
 	Login      string          `json:"login_id,omitempty"`   // the authenticated login for an offer or restart
@@ -264,7 +262,6 @@ type Msg struct {
 	Page       json.RawMessage `json:"page,omitempty"`   // audit: a page of them, from the computer
 
 	WorkspaceAccess string           `json:"workspace_access,omitempty"`
-	KeptTerminal    *KeptTerminal    `json:"kept_terminal,omitempty"` // status: a terminal running without a browser attached
 	Terminals       []TerminalStatus `json:"terminals,omitempty"`     // status: all running browser terminals
 
 	Relays    *map[string]string `json:"relays,omitempty"` // relay-list: STUN addresses by ID; send even when empty

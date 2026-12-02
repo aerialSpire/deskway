@@ -15,7 +15,7 @@ import { Session } from '../session/session.js';
 import { dialog, dialogOpen, gotIt } from '../dialogs.js';
 import { noDesktop, showNoDesktop } from './common.js';
 import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
-import { CAPS, MIN_VERSION } from '../proto.js';
+import { CAPS } from '../proto.js';
 import { ownComputer, openWindow, onWindowView } from '../windows.js';
 import { finishOwnLaunch, nameOwnLaunch, ownLaunchActive } from '../own-launch.js';
 
@@ -46,7 +46,7 @@ function offered(d, view) {
       show(d, { reason: d.workspace_access }, view);
       return false;
     }
-    if (d.caps?.includes(view === 'terminal' ? CAPS.TERMINAL : CAPS.BROWSE)) return true;
+    if (d.caps?.includes(CAPS.WORKSPACE)) return true;
     if (view === 'files') gotIt(t('files.unavailable'));
     else show(d, { reason: 'no_terminal' }, view);
     return false;
@@ -61,7 +61,6 @@ export function openSession(d, force, view = 'desktop', target) {
   // A delayed action uses the latest report from the online computer's current socket.
   const deviceStatus = () => state.devices.find((x) => x.id === d.id);
   const live = deviceStatus();
-  if (live?.online && live.version && live.version < MIN_VERSION) { show(d, { reason: 'old' }, view); return; }
   if (!offered(live || d, view)) return;
   const launching = ownLaunchActive();
   // An offer can replace a session still starting under the cover. It uses the same back entry.

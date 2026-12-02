@@ -105,48 +105,30 @@ func TestTerminalStatusIsVisibleToTheComputersAccount(t *testing.T) {
 	f.s.hosts[host.deviceID] = host
 	f.s.mu.Unlock()
 
-	fromPhone := proto.KeptTerminal{Since: 123, Name: "Phone", Cred: "phone"}
-	renamed := proto.KeptTerminal{Since: 123, Name: "Renamed phone"}
-	other := proto.KeptTerminal{Since: 456, Name: "Browser"}
-	invalid := proto.KeptTerminal{Name: "Browser"}
 	for _, tc := range []struct {
 		label     string
-		kept      *proto.KeptTerminal
-		wantKept  *proto.KeptTerminal
 		terminals []proto.TerminalStatus
 		want      []proto.TerminalStatus
 	}{
-		{"left", &fromPhone, &renamed, nil, nil},
-		{"reattached or closed", nil, nil, nil, nil},
-		{"no device key", &other, &other, nil, nil},
-		{"invalid", &invalid, nil, nil, nil},
-		{"multiple", &fromPhone, &renamed, []proto.TerminalStatus{
-			{KeptTerminal: fromPhone, ID: 1, Left: 700},
-			{KeptTerminal: other, ID: 2, Attached: true},
-			{KeptTerminal: invalid, ID: 3},
+		{"none", nil, nil},
+		{"named by the account's device key, invalid ones dropped", []proto.TerminalStatus{
+			{Since: 123, Name: "Phone", Cred: "phone", ID: 1, Left: 700},
+			{Since: 456, Name: "Browser", ID: 2, Attached: true},
+			{Name: "Browser", ID: 3},
 		}, []proto.TerminalStatus{
-			{KeptTerminal: renamed, ID: 1, Left: 700},
-			{KeptTerminal: other, ID: 2, Attached: true},
+			{Since: 123, Name: "Renamed phone", ID: 1, Left: 700},
+			{Since: 456, Name: "Browser", ID: 2, Attached: true},
 		}},
-		{"all closed", nil, nil, nil, nil},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
-			f.s.onStatus(host, proto.Msg{KeptTerminal: tc.kept, Terminals: tc.terminals})
-			for _, c := range []*conn{
-				{user: owner, browser: "phone", caps: []string{proto.CapTerminals}},
-				{user: owner, browser: "other"},
-				{user: owner, ai: true, caps: []string{proto.CapTerminals}},
-			} {
-				wantKept, want := tc.wantKept, tc.want
+			f.s.onStatus(host, proto.Msg{Terminals: tc.terminals})
+			for _, c := range []*conn{{user: owner, browser: "other"}, {user: owner, ai: true}} {
+				want := tc.want
 				if c.ai {
-					wantKept = nil
-				}
-				if c.ai || len(c.caps) == 0 {
 					want = nil
 				}
-				d := f.s.deviceList(c)[0]
-				if !reflect.DeepEqual(d.KeptTerminal, wantKept) || !reflect.DeepEqual(d.Terminals, want) {
-					t.Errorf("%s (AI: %v) got kept %+v and list %+v, want kept %+v and list %+v", c.browser, c.ai, d.KeptTerminal, d.Terminals, wantKept, want)
+				if d := f.s.deviceList(c)[0]; !reflect.DeepEqual(d.Terminals, want) {
+					t.Errorf("AI %v: got %+v, want %+v", c.ai, d.Terminals, want)
 				}
 			}
 			if devices := f.s.deviceList(&conn{user: "another-account"}); len(devices) != 0 {
@@ -156,35 +138,27 @@ func TestTerminalStatusIsVisibleToTheComputersAccount(t *testing.T) {
 	}
 }
 
-func TestTerminalHereRequiresTakeoverOnBothSignalingHops(t *testing.T) {
+func TestTerminalHereNeedsAHostThatHandsTerminalsOver(t *testing.T) {
 	f := signalingFixture(t)
-	for _, hostCap := range []bool{false, true} {
-		host := &conn{deviceID: "pc1", caps: []string{proto.CapTerminals}, cancel: func() {}}
-		if hostCap {
-			host.caps = append(host.caps, proto.CapTerminalTakeover)
+	for _, takeover := range []bool{false, true} {
+		host := &conn{deviceID: "pc1", caps: []string{proto.CapWorkspace}, cancel: func() {}}
+		if takeover {
+			host.caps = append(host.caps, proto.CapDesk)
 		}
 		f.s.mu.Lock()
 		f.s.hosts[host.deviceID] = host
 		f.s.mu.Unlock()
-		fromHere := proto.KeptTerminal{Since: 123, Name: "This computer"}
 		f.s.onStatus(host, proto.Msg{Terminals: []proto.TerminalStatus{
-			{KeptTerminal: fromHere, ID: 7, Attached: true, Here: true},
-			{KeptTerminal: fromHere, ID: 8, Left: 456, Here: true},
+			{Since: 123, Name: "This computer", ID: 7, Attached: true, Here: true},
+			{Since: 123, Name: "This computer", ID: 8, Left: 456, Here: true},
 		}})
-		for _, browserCap := range []bool{false, true} {
-			c := &conn{user: f.id("me"), caps: []string{proto.CapTerminals}}
-			if browserCap {
-				c.caps = append(c.caps, proto.CapTerminalTakeover)
-			}
-			got := f.s.deviceList(c)[0].Terminals
-			here := hostCap && browserCap
-			want := []proto.TerminalStatus{
-				{KeptTerminal: fromHere, ID: 7, Attached: true, Here: here},
-				{KeptTerminal: fromHere, ID: 8, Left: 456, Here: here},
-			}
-			if !reflect.DeepEqual(got, want) {
-				t.Fatalf("host %t, browser %t: %+v", hostCap, browserCap, got)
-			}
+		got := f.s.deviceList(&conn{user: f.id("me")})[0].Terminals
+		want := []proto.TerminalStatus{
+			{Since: 123, Name: "This computer", ID: 7, Attached: true, Here: takeover},
+			{Since: 123, Name: "This computer", ID: 8, Left: 456, Here: takeover},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("takeover %t: %+v", takeover, got)
 		}
 	}
 }

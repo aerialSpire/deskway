@@ -81,17 +81,16 @@ pub enum BrowserSession {
 #[derive(Clone, Copy, Default)]
 pub struct Features {
     pub desktop: Option<DesktopFeatures>,
-    pub terminal: bool,
+    /// The browser workspace (terminals and files) as the signed-in user.
+    pub browser: bool,
     pub work: bool,
-    pub browse: bool,
-    pub file_transfers: bool,
     pub view_only: bool,
 }
 
 impl Features {
     pub fn browser_session(self, data_only: bool) -> Result<BrowserSession, Reason> {
         if data_only {
-            self.terminal.then_some(BrowserSession::Data).ok_or(Reason::NoTerminal)
+            self.browser.then_some(BrowserSession::Data).ok_or(Reason::NoTerminal)
         } else {
             self.desktop.map(BrowserSession::Desktop).ok_or(Reason::NoDesktop)
         }
@@ -107,37 +106,17 @@ impl Features {
     }
 
     pub fn unified(self) -> bool {
-        self.desktop.is_some() && self.terminal && self.browse && self.file_transfers && !self.view_only
+        self.desktop.is_some() && self.browser && !self.view_only
     }
 
     pub fn signaling_caps(self, sound: bool) -> Vec<String> {
         let mut caps = self.desk_caps(sound);
         caps.extend(self.data_caps());
-        if self.unified() { caps.push(wire::caps::UNIFIED_SESSION.into()); }
-        caps.push(wire::caps::RELAY_RTT.into());
-        caps.push(wire::caps::MULTI_RELAY.into());
         caps
     }
 
     pub fn data_caps(self) -> Vec<String> {
-        let mut caps = Vec::new();
-        if self.terminal && !self.view_only {
-            caps.push(wire::caps::TERMINAL.into());
-            caps.push(wire::caps::TERMINAL_KEEP.into());
-            caps.extend([wire::caps::TERMINALS, wire::caps::TERMINAL_RELEASE, wire::caps::TERMINAL_STATUS].map(str::to_owned));
-            if cfg!(any(windows, target_os = "macos")) && self.desktop.is_some() {
-                caps.push(wire::caps::TERMINAL_TAKEOVER.into());
-            }
-            if self.browse {
-                caps.push(wire::caps::BROWSE.into());
-                caps.push(wire::caps::FILE_MANAGER.into());
-                if self.file_transfers {
-                    caps.push(wire::caps::FILE_TRANSFER.into());
-                    caps.push(wire::caps::FILE_CONTENT.into());
-                }
-            }
-        }
-        caps
+        if self.browser && !self.view_only { vec![wire::caps::WORKSPACE.into()] } else { Vec::new() }
     }
 
     fn table(self) -> impl Iterator<Item = &'static (Group, &'static str, Tool)> {

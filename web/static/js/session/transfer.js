@@ -56,7 +56,7 @@ export class Transfers {
     stage.addEventListener('dragover', (e) => {
       if (!draggingFiles(e)) return;
       e.preventDefault();
-      const ready = this.s.connected && this.s.hasCap(CAPS.FILES);
+      const ready = this.s.connected && this.s.hasCap(CAPS.INPUT);
       e.dataTransfer.dropEffect = ready ? 'copy' : 'none';
       stage.classList.toggle('dropping', ready);
     });
@@ -88,7 +88,7 @@ export class Transfers {
   // A single picture from the picker is clipboard-only. Keep sends in order while decoding it.
   async send(list, { images = true } = {}) {
     const files = [...(list || [])];
-    if (!files.length || !this.s.connected || !this.s.hasCap(CAPS.FILES)) return;
+    if (!files.length || !this.s.connected || !this.s.hasCap(CAPS.INPUT)) return;
     const total = files.reduce((n, f) => n + f.size, 0);
     const job = { id: randomId(), kind: 'files', files, total, done: 0, label: filesText(files.map((f) => f.name)) };
     const file = files[0];

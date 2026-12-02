@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::SystemTime;
 #[cfg(all(test, not(windows)))]
 use std::time::Duration;
@@ -12,33 +12,10 @@ use super::engine::MAX_AGE;
 
 use wire::file_transfer::Error;
 
-use super::engine::{component, directory, new_name, partial_name, temporary_entry, PREFIX, SUFFIX};
+use super::engine::{directory, partial_name, temporary_entry, PREFIX, SUFFIX};
 use crate::platform::file_metadata as native;
-use crate::workspace::{Conflict, Download, FileTransfers, Upload};
+use crate::workspace::{Conflict, Download, Upload};
 
-
-pub fn files() -> FileTransfers {
-    FileTransfers {
-        path: std::sync::Arc::new(path),
-        stamped: None,
-        upload: std::sync::Arc::new(upload),
-        download: std::sync::Arc::new(download),
-    }
-}
-
-fn path(folder: &[String], name: &str, upload: bool, seated: &dyn Fn() -> bool) -> Result<PathBuf, Error> {
-    check(seated)?;
-    let folder = directory(Some(folder)).map_err(|_| Error::InvalidPath)?;
-    if folder.as_os_str().is_empty() { return Err(Error::InvalidPath); }
-    let name = if upload {
-        new_name(name)
-            .map_err(|_| Error::InvalidName)?
-            .to_os_string()
-    } else {
-        component(name).map_err(|_| Error::InvalidPath)?
-    };
-    Ok(folder.join(name))
-}
 
 fn io_error(e: io::Error) -> Error {
     match e.kind() {
@@ -127,7 +104,9 @@ fn destination(path: &Path) -> Result<Option<Snapshot>, Error> {
     }
 }
 
-fn upload(path: &Path, size: u64, seated: &dyn Fn() -> bool) -> Result<Box<dyn Upload>, Error> {
+/// A staged upload to `path`, as a stamped request opens one.
+#[cfg(test)]
+pub(crate) fn upload(path: &Path, size: u64, seated: &dyn Fn() -> bool) -> Result<Box<dyn Upload>, Error> {
     check(seated)?;
     let folder = native::pin_directory(path.parent().ok_or(Error::InvalidPath)?).map_err(io_error)?;
     let destination = path.file_name().ok_or(Error::InvalidPath)?.to_os_string();
@@ -276,6 +255,7 @@ struct Reading {
     modified: SystemTime,
 }
 
+#[cfg(all(test, unix))]
 fn download(path: &Path, seated: &dyn Fn() -> bool) -> Result<Box<dyn Download>, Error> {
     check(seated)?;
     // Classify the entry without opening it: macOS cannot pin a Unix socket with open().

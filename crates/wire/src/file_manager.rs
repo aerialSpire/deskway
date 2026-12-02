@@ -1,11 +1,40 @@
 //! Files metadata requests and replies on the authenticated workspace connection.
 
-use crate::browse::FileEntry;
 use crate::{wire_enum, wire_struct, wire_values};
 
-pub const CHANNEL: &str = crate::caps::FILE_MANAGER;
-pub const MAX_BYTES: usize = crate::browse::MAX_BYTES;
+pub const CHANNEL: &str = "file-manager";
+pub const MAX_BYTES: usize = 64 * 1024;
 pub const JS_MAX: u64 = (1 << 53) - 1;
+
+wire_values! {
+    pub enum FileKind {
+        "folder" => Folder,
+        "file" => File,
+        "link" => Link,
+        "special" => Special,
+    }
+}
+
+wire_struct! {
+    pub struct FileEntry {
+        "name" name: String,
+        "kind" kind: FileKind,
+        "size" size: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "modified" modified: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "mode" mode: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "owner" owner: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "attributes" attributes: Option<Vec<String>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "target" target: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "opens" opens: Option<bool>,
+    }
+}
+
 
 wire_values! {
     pub enum Preview {

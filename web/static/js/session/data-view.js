@@ -2,7 +2,7 @@
 import { dialog } from '../dialogs.js';
 import { h, ICONS, svg } from '../dom.js';
 import { agoText, t } from '../i18n.js';
-import { CAPS, validate } from '../proto.js';
+import { CAPS, validate, CHANNEL } from '../proto.js';
 import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { FilesView } from './files-view.js';
 import { FileTransfers } from './file-transfers.js';
@@ -15,15 +15,13 @@ export class DataView {
   constructor(s, view, target, deviceStatus) {
     this.s = s;
     this.deviceStatus = deviceStatus;
-    this.helloCaps = [CAPS.TERMINALS, CAPS.TERMINAL_TAKEOVER, CAPS.TERMINAL_RELEASE, CAPS.TERMINAL_STATUS,
-      CAPS.FILE_MANAGER, CAPS.FILE_TRANSFER, CAPS.FILE_CONTENT];
     this.currentView = view;
     this.terminal = new TerminalView(s, target, (id) => this.terminalTaken(id));
     this.strip = h('div', { class: 'file-transfer-strip' });
     const transferView = [this.strip, () => s.connected, () => this.files.update(),
       (path) => this.files.uploaded(path), () => this.openTransfers(), () => {
         const manager = this.files.manager;
-        if (!s.hasCap(CAPS.FILE_MANAGER) || manager?.channel.readyState === 'closed') return null;
+        if (!s.hasCap(CAPS.WORKSPACE) || manager?.channel.readyState === 'closed') return null;
         return manager?.ready ? manager : undefined;
       }];
     const previous = interrupted.get(s.device.id);
@@ -41,7 +39,7 @@ export class DataView {
   }
 
   get filesVisible() { return this.currentView === 'files'; }
-  get canBrowse() { return this.s.caps ? this.s.hasCap(CAPS.BROWSE) : this.s.device.caps?.includes(CAPS.BROWSE); }
+  get canBrowse() { return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE); }
   get hasTerminal() { return this.terminal.opened || !!this.terminal.stream?.attached; }
   get keeps() { return this.terminal.keeps; }
   get canClose() { return this.terminal.canClose; }
@@ -113,7 +111,7 @@ export class DataView {
       } else open();
     };
     const { rows, newTerminal } = terminalActions(this.terminalDevice(), t, (since) => agoText(since, { seen: false }),
-      choose, stream?.attached ? stream.id : undefined, this.s.hasCap(CAPS.TERMINAL_TAKEOVER));
+      choose, stream?.attached ? stream.id : undefined, this.s.takeover);
     const viewRow = (view, label, detail) => {
       const current = this.currentView === view;
       return h('div', { class: 'notice view-row' },
@@ -123,7 +121,7 @@ export class DataView {
           this.s.showView(view);
         } }, t(current ? 'terminal.currentView' : 'terminal.openView')));
     };
-    const fallback = !this.s.hasCap(CAPS.TERMINALS) && this.currentView !== 'terminal';
+    const fallback = !this.s.hasCap(CAPS.WORKSPACE) && this.currentView !== 'terminal';
     return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
       this.s.mode === 'unified' ? viewRow('desktop', 'terminal.desktop', this.s.video.pictureBtn.textContent) : null,
       this.canBrowse ? viewRow('files', 'files.label', this.files.lastFolder) : null,
@@ -135,7 +133,7 @@ export class DataView {
           detail ? h('small', { class: 'sub' }, detail) : null),
         h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + text, disabled, onclick: run }, label));
       }),
-      this.s.hasCap(CAPS.TERMINALS)
+      this.s.hasCap(CAPS.WORKSPACE)
         ? h('button', { class: 'btn compact block', type: 'button', onclick: newTerminal.run }, newTerminal.label) : null,
       this.currentView === 'terminal' ? this.terminal.fontStepper() : null);
   }
@@ -153,11 +151,11 @@ export class DataView {
 
   terminalDevice() {
     const device = this.deviceStatus();
-    return this.s.hasCap(CAPS.TERMINAL_STATUS) ? { ...device, terminals: this.rows ?? device?.terminals } : device;
+    return this.s.hasCap(CAPS.WORKSPACE) ? { ...device, terminals: this.rows ?? device?.terminals } : device;
   }
 
   terminalList(message) {
-    if (!this.s.hasCap(CAPS.TERMINAL_STATUS) || validate('control', message) || message.rev <= (this.revision ?? 0)) return;
+    if (!this.s.hasCap(CAPS.WORKSPACE) || validate('control', message) || message.rev <= (this.revision ?? 0)) return;
     if (message.rev !== this.pendingRevision) {
       if (message.rev < (this.pendingRevision ?? 0)) return;
       this.pendingRevision = message.rev;
@@ -177,7 +175,7 @@ export class DataView {
     const label = this.currentView === 'desktop' ? t('terminal.desktop')
       : this.filesVisible ? t('files.label')
         : id === undefined ? t('terminal.label') : t('terminal.numbered', { id });
-    const hidden = !this.canBrowse && !this.s.hasCap(CAPS.TERMINALS) && this.s.mode !== 'unified';
+    const hidden = !this.canBrowse && !this.s.hasCap(CAPS.WORKSPACE) && this.s.mode !== 'unified';
     if (this.viewButton.hidden !== hidden || this.viewText.textContent !== label) {
       this.viewText.textContent = label;
       this.viewButton.hidden = hidden;
@@ -190,11 +188,8 @@ export class DataView {
   useChannels(channels) { if (channels.terminal) this.terminal.useChannels(channels); }
 
   applyCaps() {
-    if (!this.s.hasCap(CAPS.TERMINAL)) { this.s.connection.end('no_terminal'); return; }
-    if (this.s.hasCap(CAPS.BROWSE) && !this.files.channel) {
-      this.files.attach(this.s.connection.pc.createDataChannel('browse'));
-    }
-    this.files.applyManagerCaps(this.s.connection.pc);
+    if (!this.s.hasCap(CAPS.WORKSPACE)) { this.s.connection.end('no_terminal'); return; }
+    this.files.connect(this.s.connection.pc);
     this.openTransfers();
     this.show(this.currentView);
   }
@@ -212,8 +207,8 @@ export class DataView {
   }
 
   openTransfers() {
-    if (this.s.connected && this.s.hasCap(CAPS.FILE_TRANSFER) && !this.transfers.channel) {
-      this.transfers.attach(this.s.connection.pc.createDataChannel(CAPS.FILE_TRANSFER));
+    if (this.s.connected && this.s.hasCap(CAPS.WORKSPACE) && !this.transfers.channel) {
+      this.transfers.attach(this.s.connection.pc.createDataChannel(CHANNEL.FILE_TRANSFER));
     }
   }
 

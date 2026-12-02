@@ -181,12 +181,12 @@ fn retry(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
 }
 
-fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, terminals: bool, takeover: bool) -> Option<Selection> {
+fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, takeover: bool) -> Option<Selection> {
     match (id, new, take) {
         (None, None, None) => Some(Selection::LatestOrNew),
-        (Some(id), None, None) if terminals => Some(Selection::Id { id, take: false }),
-        (Some(id), None, Some(take)) if terminals && takeover => Some(Selection::Id { id, take }),
-        (None, Some(new), None) if terminals => Some(if new { Selection::New } else { Selection::LatestOrNew }),
+        (Some(id), None, None) => Some(Selection::Id { id, take: false }),
+        (Some(id), None, Some(take)) if takeover => Some(Selection::Id { id, take }),
+        (None, Some(new), None) => Some(if new { Selection::New } else { Selection::LatestOrNew }),
         _ => None,
     }
 }
@@ -194,8 +194,8 @@ fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, terminals: 
 pub struct Terminal {
     lease: Lease,
     notify: Notify,
-    peer_has_terminals: bool,
     takeover: bool,
+    /// A browser confirms the release before its channel closes; the local pane does not.
     release_receipt: bool,
     attachment: Option<AttachmentId>,
     stream: Option<Stream>,
@@ -205,13 +205,12 @@ pub struct Terminal {
 
 impl Terminal {
     pub fn new(lease: Lease, notify: impl Fn() + Send + Sync + 'static) -> Self {
-        Self { lease, notify: Arc::new(notify), peer_has_terminals: false, takeover: false, release_receipt: false, attachment: None, stream: None, reply: None, done: false }
+        Self { lease, notify: Arc::new(notify), takeover: false, release_receipt: false, attachment: None, stream: None, reply: None, done: false }
     }
 
-    pub(super) fn negotiate(&mut self, caps: &[String], offers_takeover: bool) {
-        self.release_receipt = caps.iter().any(|cap| cap == wire::caps::TERMINAL_RELEASE);
-        self.peer_has_terminals = caps.iter().any(|cap| cap == wire::caps::TERMINALS);
-        self.takeover = offers_takeover && caps.iter().any(|cap| cap == wire::caps::TERMINAL_TAKEOVER);
+    pub(super) fn negotiate(&mut self, takeover: bool, release_receipt: bool) {
+        self.takeover = takeover;
+        self.release_receipt = release_receipt;
     }
 
     fn finish(&mut self, reply: Option<Msg>) {
@@ -258,7 +257,7 @@ impl Terminal {
         match result {
             Ok(Some(registry::Attachment { key, replay, dropped })) => {
                 self.reply = Some(Msg::Opened {
-                    id: self.peer_has_terminals.then_some(key.terminal),
+                    id: Some(key.terminal),
                     replay: replay.as_ref().map(|replay| replay.len),
                     dropped: (dropped && !automatic).then_some(true),
                 });
@@ -294,7 +293,7 @@ impl Terminal {
         }
         match serde_json::from_slice(&bytes) {
             Ok(Msg::Open { rows, cols, id, new, take }) if active && rows > 0 && cols > 0 && self.stream.is_none() => {
-                match selection(id, new, take, self.peer_has_terminals, self.takeover) {
+                match selection(id, new, take, self.takeover) {
                     Some(target) => self.open(rows, cols, target),
                     None => self.error(TerminalError::Protocol),
                 }
@@ -419,21 +418,20 @@ mod tests {
     #[test]
     fn open_selections_require_the_peer_capability_only_for_explicit_fields() {
         let returning = |take| Some(Selection::Id { id: 7, take });
-        for (id, new, take, terminals, takeover, expected) in [
-            (None, None, None, false, false, Some(Selection::LatestOrNew)),
-            (Some(7), None, None, false, false, None),
-            (Some(7), None, None, true, false, returning(false)),
-            (None, Some(true), None, true, false, Some(Selection::New)),
-            (None, Some(false), None, true, false, Some(Selection::LatestOrNew)),
-            (Some(7), Some(true), None, true, false, None),
-            (Some(7), Some(false), None, true, false, None),
-            (Some(7), None, Some(true), true, false, None),
-            (Some(7), None, Some(true), true, true, returning(true)),
-            (Some(7), None, Some(false), true, true, returning(false)),
-            (None, None, Some(true), true, true, None),
-            (Some(7), Some(true), Some(true), true, true, None),
+        for (id, new, take, takeover, expected) in [
+            (None, None, None, false, Some(Selection::LatestOrNew)),
+            (Some(7), None, None, false, returning(false)),
+            (None, Some(true), None, false, Some(Selection::New)),
+            (None, Some(false), None, false, Some(Selection::LatestOrNew)),
+            (Some(7), Some(true), None, false, None),
+            (Some(7), Some(false), None, false, None),
+            (Some(7), None, Some(true), false, None),
+            (Some(7), None, Some(true), true, returning(true)),
+            (Some(7), None, Some(false), true, returning(false)),
+            (None, None, Some(true), true, None),
+            (Some(7), Some(true), Some(true), true, None),
         ] {
-            assert_eq!(selection(id, new, take, terminals, takeover), expected);
+            assert_eq!(selection(id, new, take, takeover), expected);
         }
     }
 
