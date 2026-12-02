@@ -105,7 +105,9 @@ fn tile_pixel(x: f32, y: f32, tile: Tile) -> Option<([f32; 3], f32)> {
     Some((rgb, 1.0))
 }
 
-/// Straight RGBA pixels for the white Host tile or the white menu bar template.
+/// Straight RGBA pixels for the white Host tile or the white menu bar template. The build script
+/// and the Windows tray draw with it; the macOS app does not.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn rgba(size: u32, template: bool) -> Vec<u8> {
     rgba_with_badge(size, template, None)
 }

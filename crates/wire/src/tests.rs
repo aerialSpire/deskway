@@ -132,6 +132,11 @@ fn check_channel_except<T: Serialize + DeserializeOwned + Debug>(channel: &str, 
 }
 
 #[test]
+fn signaling_browser_matches_the_definition() {
+    check_channel::<crate::client::Client>("signaling.browser", crate::client::Client::TYPES, crate::client::Client::kind);
+}
+
+#[test]
 fn signaling_host_matches_the_definition() {
     check_channel::<Signal>("signaling.host", Signal::TYPES, Signal::kind);
     round_trip::<Signal>("terminal left at the computer", &json!({
@@ -305,6 +310,8 @@ fn value_sets_match_the_definition() {
 #[test]
 fn version_and_capabilities_match_the_definition() {
     let def = def();
+    assert_eq!(def["constants"]["clipboard_inline_bytes"]["value"], super::CLIPBOARD_INLINE);
+    assert_eq!(def["constants"]["latency_bars_ms"]["value"], serde_json::json!(super::LATENCY_BARS_MS));
     let version: Value = serde_json::from_str(include_str!("../../../proto/version.json")).unwrap();
     assert_eq!(version["protocol_version"], super::PROTOCOL_VERSION);
     let names: Vec<&str> = def["capabilities"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();

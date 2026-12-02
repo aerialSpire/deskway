@@ -362,6 +362,8 @@ pub fn delete_stopped_data(dir: &Path, cleanup: impl FnOnce(bool) -> Result<()>)
     result
 }
 
+/// Used by the Windows installer.
+#[cfg(any(windows, test))]
 pub fn is_own(dir: &Path, address: &str) -> bool {
     is_own_with_setting(
         dir,
@@ -946,13 +948,15 @@ fn check_program(exe: &Path) -> Result<()> {
 }
 
 fn command(exe: &Path) -> Command {
-    let mut command = Command::new(exe);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
+        let mut command = Command::new(exe);
         command.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
+        command
     }
-    command
+    #[cfg(not(windows))]
+    Command::new(exe)
 }
 
 impl Process {

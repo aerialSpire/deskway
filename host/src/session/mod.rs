@@ -48,7 +48,7 @@ pub enum SessionEvent {
     Platform(PlatformEvent),
     RemoteCandidate(String),
     /// An offer for this session again (epoch 0) or an ICE restart (a higher epoch).
-    Negotiate { sdp: String, epoch: u32, ice: Option<serde_json::Value> },
+    Negotiate { sdp: String, epoch: u32, ice: Option<Vec<wire::types::IceServer>> },
     /// The other end's signaling `bye`, with its reason.
     PeerBye(Reason),
     /// This computer ends the session, telling the other end why.
@@ -432,7 +432,7 @@ impl<R: Role> Session<R> {
 
     /// An offer or ICE restart of `epoch`: each epoch is answered once (the same answer again
     /// for a repeat), and an older one is not this negotiation's.
-    fn negotiate(&mut self, rtc: &mut Rtc, net: &mut Net<SessionEvent>, offer: String, epoch: u32, ice: Option<&serde_json::Value>) -> Result<()> {
+    fn negotiate(&mut self, rtc: &mut Rtc, net: &mut Net<SessionEvent>, offer: String, epoch: u32, ice: Option<&[wire::types::IceServer]>) -> Result<()> {
         match self.answered.meet(epoch) {
             Negotiation::Repeat => {
                 let _ = self.out.send(self.answered.text.clone());
@@ -445,7 +445,7 @@ impl<R: Role> Session<R> {
 
     /// An ICE restart on the same peer connection: new ICE credentials, the same DTLS. This
     /// computer's addresses are found again first, as its network may have changed too.
-    fn restart(&mut self, rtc: &mut Rtc, net: &mut Net<SessionEvent>, offer: String, epoch: u32, ice: Option<&serde_json::Value>) -> Result<()> {
+    fn restart(&mut self, rtc: &mut Rtc, net: &mut Net<SessionEvent>, offer: String, epoch: u32, ice: Option<&[wire::types::IceServer]>) -> Result<()> {
         if !self.peer.machine.accepts_restart() || !same_connection(&self.offer, &offer) || !self.role.accepts(&offer) {
             self.peer.log(format_args!("ICE restart refused"));
             return Ok(());
@@ -496,7 +496,7 @@ impl<R: Role> Session<R> {
                     rtc.add_remote_candidate(c);
                 }
             }
-            SessionEvent::Negotiate { sdp, epoch, ice } => self.negotiate(rtc, net, sdp, epoch, ice.as_ref())?,
+            SessionEvent::Negotiate { sdp, epoch, ice } => self.negotiate(rtc, net, sdp, epoch, ice.as_deref())?,
             SessionEvent::PeerBye(reason) => return Ok(self.peer.signal(rtc, Signal::PeerBye(reason))),
             SessionEvent::End(end) => {
                 self.peer.signal(rtc, Signal::LocalEnd(end));

@@ -200,6 +200,9 @@ pub struct Pipe {
     broken: std::sync::atomic::AtomicBool,
 }
 
+// The handle is a kernel object opened for overlapped I/O, closed once on drop. Reads and writes
+// from different threads use their own OVERLAPPED; writes and connection setup are serialized
+// by the mutexes above.
 unsafe impl Send for Pipe {}
 unsafe impl Sync for Pipe {}
 

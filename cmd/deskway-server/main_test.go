@@ -54,3 +54,39 @@ func TestAdminLinkIfNeeded(t *testing.T) {
 		})
 	}
 }
+
+func TestParseOptions(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string // the error, or "" when the flags are accepted
+	}{
+		{"defaults", nil, ""},
+		{"public server", []string{"-domain", "example.com", "-public-ip", "203.0.113.1", "-remote-mcp"}, ""},
+		{"local", []string{"-local", "-guide-listen", ":8081", "-local-name", "Desk", "-host-supervised"}, ""},
+		{"stray argument", []string{"serve"}, errUsage.Error()},
+		{"unknown flag", []string{"-nope"}, errUsage.Error()},
+		{"local without guide", []string{"-local"}, "-local requires -guide-listen"},
+		{"local with domain", []string{"-local", "-guide-listen", ":8081", "-domain", "example.com"}, "-local cannot be combined"},
+		{"local with remote MCP", []string{"-local", "-guide-listen", ":8081", "-remote-mcp"}, "-local cannot be combined"},
+		{"guide without local", []string{"-guide-listen", ":8081"}, "require -local"},
+		{"name without local", []string{"-local-name", "Desk"}, "require -local"},
+		{"supervised without local", []string{"-host-supervised"}, "require -local"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o, err := parseOptions(tc.args, &bytes.Buffer{})
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("parseOptions(%q) = %v", tc.args, err)
+				}
+				if o.dataPath != "deskway-data/state.json" || o.listen != "127.0.0.1:8080" {
+					t.Fatalf("defaults lost: %+v", o)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("parseOptions(%q) = %v, want %q", tc.args, err, tc.want)
+			}
+		})
+	}
+}

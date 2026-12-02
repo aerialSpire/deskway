@@ -19,14 +19,12 @@
 import { h } from '../dom.js';
 import { randomId } from '../env.js';
 import { t } from '../i18n.js';
-import { CAPS, Control, FileMsg } from '../proto.js';
+import { CAPS, CLIPBOARD_INLINE, Control, FileMsg } from '../proto.js';
 import { maskPreview } from './clipboard-preview.js';
 import { ClipboardUi } from './clipboard-ui.js';
 import { whyText } from './progress.js';
 import { pasteKey } from './text-box.js';
 
-// Text and HTML up to this size travel inline (as the host's clipboard::INLINE_MAX).
-const INLINE_MAX = 48 * 1024;
 // Without `clipboardchange`, how often the clipboard is checked while the page is in front:
 // a copy is announced before anyone can switch to the remote screen and paste.
 const CHECK_EVERY = 1000;
@@ -395,7 +393,7 @@ export class Clipboard {
     const job = { id: m.id, gen: m.gen, format: m.format, offer: this.offer, started: performance.now(), done: 0, total: 0 };
     this.serving = job;
     this.ui.noteSoon();
-    if (m.format !== 'image' && blob.size <= INLINE_MAX) {
+    if (m.format !== 'image' && blob.size <= CLIPBOARD_INLINE) {
       const text = await blob.text();
       if (this.serving !== job) return;
       this.s.send({ t: Control.CLIPBOARD_DATA, gen: m.gen, format: m.format, id: m.id, [m.format]: text });

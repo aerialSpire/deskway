@@ -11,6 +11,7 @@
 //! the crates that build on it (the host checks its agent pipe against them).
 
 pub mod challenge;
+pub mod client;
 pub mod control;
 pub mod crypto;
 pub mod file;
@@ -35,6 +36,12 @@ pub const PROTOCOL_VERSION: u32 = 7;
 
 /// Shared maximum frame size for terminal and file data.
 pub const DATA_CHUNK: usize = 16 * 1024;
+
+/// Clipboard text and HTML up to this size travel inline; larger data goes on the file channel.
+pub const CLIPBOARD_INLINE: usize = 48 * 1024;
+
+/// Signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1.
+pub const LATENCY_BARS_MS: [u64; 3] = [30, 80, 150];
 
 /// Capability names. A capability exists only while some peer of the current protocol may
 /// leave it out (docs/protocol.md, "Versions and capabilities").

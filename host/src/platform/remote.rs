@@ -138,7 +138,8 @@ mod tests {
     }
 
     fn wait_for(agent: &Agent, n: usize) -> Vec<Call> {
-        for _ in 0..200 {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while std::time::Instant::now() < deadline {
             if agent.calls.lock().unwrap().len() >= n {
                 break;
             }

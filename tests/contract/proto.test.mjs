@@ -48,6 +48,8 @@ test('version and capabilities', () => {
   const version = JSON.parse(fs.readFileSync(new URL('../../proto/version.json', import.meta.url), 'utf8'));
   assert.equal(proto.PROTOCOL_VERSION, version.protocol_version);
   assert.equal(proto.MIN_VERSION, version.protocol_version);
+  assert.equal(proto.CLIPBOARD_INLINE, def.constants.clipboard_inline_bytes.value);
+  assert.deepEqual(proto.LATENCY_BARS_MS, def.constants.latency_bars_ms.value);
   assert.deepEqual(Object.values(proto.CAPS), def.capabilities.map((c) => c.name));
   assert.deepEqual(Object.values(proto.CHANNEL).sort(), ['file-content', 'file-manager', 'file-transfer', 'terminal']);
   for (const name of Object.values(proto.CHANNEL)) assert.ok(def.channels[name], name);
