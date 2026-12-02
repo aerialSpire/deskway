@@ -454,6 +454,16 @@ fn main() -> Result<()> {
             args.iter().any(|a| a == "--purge-local"),
             flag(&args, "--keep").and_then(|pid| pid.parse().ok()),
         ), &args, &t("cli.uninstalled")),
+        // Quit from the tray: the services stop until Windows starts again or someone opens it.
+        #[cfg(windows)]
+        Some("stop") => {
+            if !install::is_elevated() {
+                let code = install::elevate("stop")?;
+                anyhow::ensure!(code == 0, t("err.not_done"));
+                return Ok(());
+            }
+            install::stop_services_now()
+        }
         // Opened by hand while automatic start is off: start it, and start it with Windows again.
         #[cfg(windows)]
         Some("start") => {

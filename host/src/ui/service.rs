@@ -64,13 +64,15 @@ pub struct Service {
     after_leave: Option<Request>,
     leaving: bool,
     start_switch: Option<bool>,
+    /// Quit was chosen: the services are being stopped, and the panel quits once they are.
+    quitting: bool,
 }
 
 impl Service {
     pub fn new(proxy: EventLoopProxy<UiEvent>, at_login: bool, dev: bool) -> Service {
         let mut local = super::local::Panel::default();
         local.link_allowed = Some(false);
-        Service { proxy, client: Arc::new(Mutex::new(None)), running: false, checked: false, starting: false, at_login, signed_out: false, kept: None, busy: false, error: String::new(), root_problem: None, dev, local, after_leave: None, leaving: false, start_switch: None }
+        Service { proxy, client: Arc::new(Mutex::new(None)), running: false, checked: false, starting: false, at_login, signed_out: false, kept: None, busy: false, error: String::new(), root_problem: None, dev, local, after_leave: None, leaving: false, start_switch: None, quitting: false }
     }
 
     fn send(&self, r: PanelRequest) -> bool {
@@ -356,6 +358,11 @@ impl Backend for Service {
             // Deskway is being installed again or removed: this panel quits by itself.
             BackendEvent::Exit => false,
             BackendEvent::Admin(what, ok) => {
+                // Stopped: the panel quits with them. Declined or failed: everything stays.
+                if what == "stop" {
+                    self.quitting = false;
+                    return !ok;
+                }
                 // Declined or failed: the panel offers the button again.
                 if (what, ok) == ("start", false) {
                     self.starting = false;
@@ -434,6 +441,17 @@ impl Backend for Service {
         }
     }
 
-    /// Quitting the panel leaves the service running.
-    fn quit(&mut self) {}
+    /// Quitting stops the services too, so this computer is offline and cannot be reached until
+    /// Windows starts again or someone opens Deskway Host; the administrator confirms it. A
+    /// development panel leaves the installed services alone.
+    fn quit(&mut self) -> bool {
+        if self.dev {
+            return true;
+        }
+        if !self.quitting {
+            self.quitting = true;
+            self.admin("stop", "stop");
+        }
+        false
+    }
 }
