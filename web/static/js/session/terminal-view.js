@@ -238,6 +238,7 @@ export class TerminalView {
 
   localKey(e) {
     if (this.el.hidden || e.isComposing || (e.target !== this.s.osk.typer && !this.s.stage.contains(e.target))) return;
+    if (e.target.closest('.terminal-selection-text')) return;
     const search = e.code === 'KeyF' && !e.altKey
       && ((e.ctrlKey && e.shiftKey && !e.metaKey) || (CONTROLLER_MAC && e.metaKey && !e.ctrlKey && !e.shiftKey));
     if (!search && !(e.key === 'Escape' && this.toolKey(e.key))) return;
@@ -298,6 +299,7 @@ export class TerminalView {
       theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
     });
     this.emulator = emulator;
+    this.screen.classList.add('pending', 'unrendered');
     this.fitter = new FitAddon();
     emulator.loadAddon(this.fitter);
     emulator.open(this.screen);
@@ -385,15 +387,19 @@ export class TerminalView {
   onStatus(m) {
     if (m.t === Msg.CLOSED) { this.s.leave(); return; }
     if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
-    if (m.t === Msg.OPENED || !this.s.stage.hidden) this.s.ready();
+    if (m.why === 'close' && this.stream.replayLeft && !this.s.stage.hidden) {
+      this.s.setWaiting(t(this.waiting));
+    } else if (m.t === Msg.OPENED || !this.s.stage.hidden) this.s.ready();
     if (m.t === Msg.OPENED) {
       this.opened = true;
       this.fit();
-      if (m.dropped) this.showStatus(t('terminal.dropped'));
-      if (!this.s.stage.hidden) {
-        this.s.firstContent();
-        this.openKeyboard();
-      }
+      // Bring xterm within the viewport so it can render the completed replay before showing it.
+      const render = this.emulator.onRender(() => {
+        render.dispose();
+        this.screen.classList.remove('unrendered');
+      });
+      this.screen.classList.remove('pending');
+      if (m.dropped) this.s.note(t('terminal.dropped'));
     } else if (m.t === Msg.DETACHED) {
       const id = this.stream.id;
       this.opened = false;
@@ -415,12 +421,11 @@ export class TerminalView {
         ? t(m.code < 0 ? 'terminal.signal' : 'terminal.exit', { code: Math.abs(m.code) })
         : t(`terminal.error.${why}`);
       this.showStatus(text);
-      if (!this.s.stage.hidden) this.s.firstContent();
     }
     if (!this.s.closed) this.s.updateRemoteControls();
   }
 
-  // A portrait screen has room for the on-screen keyboard: it comes up once, with the first shell,
+  // A portrait screen has room for the on-screen keyboard: it comes up once, on entry,
   // unless this device is known to have a physical keyboard.
   openKeyboard() {
     if (this.keyboardOpened) return;

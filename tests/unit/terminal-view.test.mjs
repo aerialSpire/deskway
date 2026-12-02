@@ -162,18 +162,6 @@ test('terminal switch progress follows stage visibility and clears on open', () 
   }
 });
 
-test('a terminal reports its first content when the attachment replay is ready', () => {
-  const { s, connect, flushWrites } = setup('terminal', { queueWrites: true });
-  let firstContent = false;
-  s.firstContent = () => { firstContent = true; };
-  const stream = connect();
-  stream.receive({ t: 'opened', id: 7, replay: 4 });
-  stream.receive('data');
-  assert.equal(firstContent, false);
-  flushWrites();
-  assert.equal(firstContent, true);
-});
-
 test('opened refreshes the toolbar and a picker drawn before attachment', () => {
   const { s, data, connect } = setup('terminal');
   let devices = {};
