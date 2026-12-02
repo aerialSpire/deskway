@@ -724,6 +724,9 @@ fn check_directory_hook(id: &str) {
     assert_eq!(shell.choice.id, id, "the CI runner needs {id}");
     let home = std::env::temp_dir().join(format!("deskway-conpty-{}", wire::crypto::hex(&wire::crypto::random::<8>())));
     std::fs::create_dir_all(home.join("child")).unwrap();
+    // The shells report the long path; the temporary directory can be given in its short form.
+    let home = home.canonicalize().unwrap();
+    let home = home.to_str().and_then(|path| path.strip_prefix(r"\\?\")).map_or(home.clone(), PathBuf::from);
     let (line, mut env) = interactive_launch(shell, None, None);
     if matches!(id, "powershell" | "pwsh") {
         let edition = if id == "powershell" { "WindowsPowerShell" } else { "PowerShell" };
