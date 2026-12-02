@@ -363,17 +363,21 @@ unsafe extern "system" fn remove_shell_child(window: HWND, data: LPARAM) -> wind
 
 unsafe extern "system" fn shell_frame(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, data: usize) -> LRESULT {
     use windows::Win32::Foundation::{POINT, RECT};
-    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, ScreenToClient};
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST, ScreenToClient};
     use windows::Win32::UI::Shell::DefSubclassProc;
 
     let state = &*(data as *const ShellRegions);
     let root = window == state.window;
     if message == WM_NCCALCSIZE && root && w.0 != 0 {
         if IsZoomed(window).as_bool() {
-            let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+            // The monitor of the rectangle the window is about to have. Coming back from
+            // minimized, the window itself is still parked off screen, nearest the primary
+            // monitor: a window maximized on another one then got the primary's work area and
+            // its content was drawn off its own frame, black.
+            let params = &mut *(l.0 as *mut NCCALCSIZE_PARAMS);
+            let monitor = MonitorFromRect(&params.rgrc[0], MONITOR_DEFAULTTONEAREST);
             let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
             if GetMonitorInfoW(monitor, &mut info).as_bool() {
-                let params = &mut *(l.0 as *mut NCCALCSIZE_PARAMS);
                 params.rgrc[0] = info.rcWork;
             }
         }
