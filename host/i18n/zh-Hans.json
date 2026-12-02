@@ -65,6 +65,7 @@
   "terminal.settings": "设置",
   "terminal.font": "字体",
   "terminal.text_size": "文字大小",
+  "terminal.scrollback": "历史行数",
   "terminal.shortcuts": "快捷键",
   "terminal.restore": "恢复默认",
   "terminal.done": "完成",

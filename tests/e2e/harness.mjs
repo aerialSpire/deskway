@@ -9,6 +9,9 @@ import { createHash } from 'node:crypto';
 import { connect as pipeConnect } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { touch } from '../browser-input.mjs';
+
+export { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -261,33 +264,17 @@ export const toolbarLayout = `(() => {
 })()`;
 export const toolbarFits = (l, narrow) => l.inside && !l.overlap && l.fits && l.named && l.oneLine && l.allVisible && l.aiLine && (narrow ? l.rows >= 2 : l.rows === 1);
 
-// Real key events on page `p`, each with the modifiers of the keys held so far.
-const MODS = { ControlLeft: 2, ControlRight: 2, MetaLeft: 4, AltLeft: 1, ShiftLeft: 8 };
-const VK = { ControlLeft: 17, ControlRight: 17, MetaLeft: 91, ShiftLeft: 16, KeyA: 65, KeyC: 67, KeyV: 86, AltLeft: 18, Tab: 9 };
-export function keyboardOf(p) {
-  const held = new Set();
-  const press = async (code, down, { key, windowsVirtualKeyCode = VK[code] } = {}) => {
-    if (down) held.add(code); else held.delete(code);
-    const modifiers = [...held].reduce((m, c) => m | (MODS[c] || 0), 0);
-    key ??= { ControlLeft: 'Control', ControlRight: 'Control', MetaLeft: 'Meta', AltLeft: 'Alt', ShiftLeft: 'Shift', Tab: 'Tab' }[code] || code.slice(-1).toLowerCase();
-    await p.send('Input.dispatchKeyEvent', { type: down ? 'rawKeyDown' : 'keyUp', code, key, modifiers, windowsVirtualKeyCode, location: code.endsWith('Right') ? 2 : code.endsWith('Left') ? 1 : 0 });
-  };
-  return { press, held };
+export function spawnHeadlessChrome(chrome, profile, port, args = []) {
+  return spawn(chrome, [
+    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions', ...args, 'about:blank',
+  ], { stdio: 'ignore', windowsHide: true });
 }
 
 // ---- real pointer input on page `p`, at points [x, y] ----
 
 // The middle of the first element matching `selector`, as [x, y].
-export const centre = (p, selector) => p.eval(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-
-// A mouse click: the button pressed and released at `at`.
-export async function click(p, [x, y], button = 'left') {
-  for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 });
-}
-
-// Every finger on the glass after the change, one point each (their ids are their places in the
-// list). DevTools cannot lift one finger while others stay: touchEnd lifts them all.
-export const touch = (p, type, points) => p.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+export const centre = (p, selector) => p.eval(`(() => { const r = document.querySelector(${lit(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
 
 // One finger down at `at` and up again after `hold` ms. `during`: an expression (with `d` and
 // `s`, as Page.v) the page runs while the finger is down, as if the server spoke meanwhile.
@@ -295,13 +282,6 @@ export async function tap(p, at, { hold = 0, during = null } = {}) {
   await touch(p, 'touchStart', [at]);
   if (during) { await sleep(40); await p.v(during); }
   if (hold) await sleep(hold);
-  await touch(p, 'touchEnd', []);
-}
-
-// One finger down at `at`, moved by `step` ([dx, dy]) `steps` times a frame apart, then lifted.
-export async function swipe(p, at, step, steps) {
-  await touch(p, 'touchStart', [at]);
-  for (let i = 1; i <= steps; i++) { await touch(p, 'touchMove', [[at[0] + i * step[0], at[1] + i * step[1]]]); await sleep(16); }
   await touch(p, 'touchEnd', []);
 }
 
@@ -510,17 +490,15 @@ export class Harness {
   // the desktop of whoever runs them.
   async launch() {
     this.profile = mkdtempSync(join(tmpdir(), 'deskway-e2e-'));
-    this.browser = spawn(this.opts.browser, [
-      '--headless=new', `--remote-debugging-port=${this.opts.port}`, `--user-data-dir=${this.profile}`,
-      '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--autoplay-policy=no-user-gesture-required',
+    this.browser = spawnHeadlessChrome(this.opts.browser, this.profile, this.opts.port, [
+      '--autoplay-policy=no-user-gesture-required',
       ...this.opts.browserArgs,
       // The browser is a desktop with a mouse and no touch screen, whatever machine runs the
       // tests (a touch screen there would change pointer media queries and maxTouchPoints);
       // phone pages switch to touch by emulation. Blink values: pointer fine = 4, hover = 2.
       '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
       '--touch-events=disabled',
-      'about:blank',
-    ], { stdio: 'ignore', windowsHide: true });
+    ]);
     for (let i = 0; i < 50; i++) {
       try { await fetch(`${this.devtools}/json/version`); return; } catch { await sleep(200); }
     }

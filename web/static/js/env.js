@@ -22,7 +22,7 @@ export const HAS_MOUSE = () => matchMedia('(any-pointer: fine)').matches;
 // A touch screen anywhere, also on a laptop driven mostly by its touchpad.
 export const HAS_TOUCH = COARSE || matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 // This device is a Mac (not an iPad, which reports itself as one).
-export const CONTROLLER_MAC = /Mac/.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '') && navigator.maxTouchPoints < 2;
+export const CONTROLLER_MAC = /Mac/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '') && navigator.maxTouchPoints < 2;
 // Floating panels remember their place per orientation.
 export const orientation = () => (matchMedia('(orientation: portrait)').matches ? 'portrait' : 'landscape');
 

@@ -27,7 +27,10 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 .caption button { display: grid; place-items: center; width: 44px; border: 0; color: var(--ink); background: transparent; }
 .caption button:hover, .caption .hover { background: var(--hover); }
 .caption button:last-child:hover { background: var(--danger); color: var(--on-accent); }
-#panes { display: flex; flex: 1; min-height: 0; padding: var(--s1); }
+#pane-area, #panes { display: flex; flex: 1; min-height: 0; }
+#pane-area { position: relative; }
+#panes { padding: var(--s1); }
+#pane-area > .terminal-search { top: var(--s2); right: var(--s3); max-width: calc(100% - var(--s3)); }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
 .gap { flex: 0 0 5px; cursor: col-resize; touch-action: none; }
@@ -51,10 +54,9 @@ dialog::backdrop { background: var(--scrim); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .dialog-head h2 { margin: 0; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
-#font { width: min(200px, 55%); }
+#font, #scrollback { width: min(200px, 55%); }
 #sample { background: var(--screen); color: var(--dark-ink); padding: var(--s3); }
 #shortcut-warning { color: var(--warn); }
-#search { position: absolute; z-index: 1; inset: 50px var(--s3) auto auto; display: flex; gap: var(--s1); background: var(--surface); padding: var(--s2); border-radius: var(--r-control); }
 </style>
 </head>
 <body>
@@ -71,8 +73,7 @@ dialog::backdrop { background: var(--scrim); }
 </header>
 <div id="tab-menu" hidden></div>
 <p id="status" role="status" hidden></p>
-<main id="panes"></main>
-<form id="search" hidden><input id="query" class="input" type="search"><button id="previous" class="btn compact" type="button">↑</button><button id="next" class="btn compact" type="submit">↓</button><button id="search-close" class="btn compact" type="button">×</button></form>
+<main id="pane-area"><div id="panes"></div></main>
 <dialog id="settings" aria-labelledby="settings-title">
   <div class="dialog-head">
     <h2 id="settings-title" data-i18n="terminal.settings"></h2>
@@ -80,6 +81,7 @@ dialog::backdrop { background: var(--scrim); }
   </div>
   <div class="set-row"><label for="font" data-i18n="terminal.font"></label><select id="font" class="input"></select></div>
   <div class="set-row"><span data-i18n="terminal.text_size"></span><span><button id="smaller" class="btn compact" type="button">−</button> <output id="size"></output> <button id="larger" class="btn compact" type="button">+</button></span></div>
+  <div class="set-row"><label for="scrollback" data-i18n="terminal.scrollback"></label><select id="scrollback" class="input"></select></div>
   <pre id="sample">$ git status  0Oo1lI</pre>
   <h3 data-i18n="terminal.shortcuts"></h3>
   <div id="shortcuts"></div><p id="shortcut-warning" role="status" hidden></p>

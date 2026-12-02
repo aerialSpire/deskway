@@ -2,6 +2,7 @@ import { h } from '../dom.js';
 import { t } from '../i18n.js';
 
 const THRESHOLD = 6;
+const HOLD_MS = 500;
 const encoder = new TextEncoder();
 
 export function terminalUrl(value) {
@@ -68,6 +69,20 @@ export class TerminalInteraction {
       },
     };
     const options = { signal: this.listeners.signal, passive: false };
+    const capture = { ...options, capture: true };
+    this.el.addEventListener('pointerdown', () => { this.held = null; }, capture);
+    // Keep the long press's trailing mouse events away from xterm.
+    for (const type of ['mousedown', 'mouseup', 'click', 'contextmenu']) {
+      this.el.addEventListener(type, (event) => {
+        const sameTouch = this.held != null && (event.pointerType
+          ? event.pointerType === 'touch' && event.pointerId === this.held
+          : (event.sourceCapabilities?.firesTouchEvents ?? event.detail > 0));
+        if (sameTouch || (type === 'contextmenu' && this.drag && this.term.element.contains(event.target))) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }, capture);
+    }
     for (const [type, callback] of [
       ['pointerdown', this.down], ['pointermove', this.move], ['pointerup', this.up],
       ['pointercancel', this.cancel], ['lostpointercapture', this.lostCapture],
@@ -91,12 +106,14 @@ export class TerminalInteraction {
   }
 
   down(event) {
-    if (event.pointerType !== 'touch' || this.menu?.contains(event.target) || this.bottom.contains(event.target)) return;
+    if (event.pointerType !== 'touch' || !this.term.element.contains(event.target)) return;
     this.cancelMotion();
-    this.points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    this.points.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY });
     if (this.points.size === 1) {
       this.drag = { id: event.pointerId, start: event.clientY, y: event.clientY, time: event.timeStamp, velocity: 0, active: false };
+      this.hold = setTimeout(() => this.longPress(event), HOLD_MS);
     } else if (this.points.size === 2) {
+      this.cancelHold();
       this.drag = null;
       this.pinch = { distance: this.distance(), size: this.view.font };
       this.noLinkUntil = Date.now() + 350;
@@ -105,7 +122,10 @@ export class TerminalInteraction {
 
   move(event) {
     if (!this.points.has(event.pointerId)) return;
-    this.points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const point = this.points.get(event.pointerId);
+    if (Math.hypot(event.clientX - point.startX, event.clientY - point.startY) >= THRESHOLD) this.cancelHold();
+    point.x = event.clientX;
+    point.y = event.clientY;
     if (this.pinch) {
       event.preventDefault();
       if (this.points.size === 2 && this.pinch.distance > 0) {
@@ -133,31 +153,35 @@ export class TerminalInteraction {
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
+  get pansHistory() {
+    return this.term.buffer.active.type === 'normal' && this.term.modes.mouseTrackingMode === 'none';
+  }
+
   pan(dy, event) {
-    const alternate = this.term.buffer.active.type === 'alternate';
     const height = (this.el.querySelector('.xterm-screen')?.clientHeight || this.el.clientHeight) / this.term.rows;
     this.remainder = (this.remainder ?? 0) + dy / Math.max(1, height);
     const lines = Math.trunc(this.remainder);
     if (!lines) return;
     this.remainder -= lines;
-    if (alternate) {
+    if (this.pansHistory) {
+      this.term.scrollLines(lines);
+    } else {
       const target = this.el.querySelector('.xterm-screen');
       target?.dispatchEvent(new WheelEvent('wheel', {
         bubbles: true, cancelable: true, deltaY: lines, deltaMode: WheelEvent.DOM_DELTA_LINE,
         clientX: event.clientX, clientY: event.clientY,
       }));
-    } else {
-      this.term.scrollLines(lines);
     }
   }
 
   up(event) {
     if (!this.points.delete(event.pointerId)) return;
+    this.cancelHold();
     const drag = this.drag;
     this.drag = null;
     if (this.pinch || drag?.active) this.noLinkUntil = Date.now() + 350;
     if (this.points.size < 2) this.pinch = null;
-    if (!drag?.active || this.term.buffer.active.type !== 'normal' || event.timeStamp - drag.time > 80) return;
+    if (!drag?.active || !this.pansHistory || event.timeStamp - drag.time > 80) return;
     let velocity = drag.velocity;
     let from = performance.now();
     let remaining = 350;
@@ -166,7 +190,7 @@ export class TerminalInteraction {
       from = now;
       remaining -= ms;
       velocity *= Math.pow(.86, ms / 16);
-      if (Math.abs(velocity) < .03 || remaining <= 0 || this.term.buffer.active.type !== 'normal') return;
+      if (Math.abs(velocity) < .03 || remaining <= 0 || !this.pansHistory) return;
       this.pan(velocity * ms, event);
       this.frame = requestAnimationFrame(step);
     };
@@ -187,9 +211,30 @@ export class TerminalInteraction {
 
   cancel() {
     this.cancelMotion();
+    this.cancelHold();
     this.points.clear();
     this.drag = this.pinch = null;
     this.closeMenu();
+  }
+
+  cancelHold() { clearTimeout(this.hold); }
+
+  longPress(event) {
+    const screen = this.el.querySelector('.xterm-screen')?.getBoundingClientRect();
+    if (!screen?.width || !screen.height) return;
+    const { x, y } = this.points.get(event.pointerId);
+    const position = (x - screen.left) / screen.width;
+    const row = Math.floor((y - screen.top) / screen.height * this.term.rows);
+    if (position < 0 || position >= 1 || row < 0 || row >= this.term.rows) return;
+    const col = 1 + Math.floor(position * this.term.cols);
+    const line = 1 + row + this.term.buffer.active.viewportY;
+    const cell = line * this.term.cols + col;
+    this.drag = null;
+    this.held = event.pointerId;
+    const link = links(this.term, line, (...args) => this.link(...args)).find(({ range: { start, end } }) =>
+      start.y * this.term.cols + start.x <= cell && cell <= end.y * this.term.cols + end.x);
+    if (link) link.activate(event);
+    else this.view.openSelection();
   }
 
   link(event, url, value) {

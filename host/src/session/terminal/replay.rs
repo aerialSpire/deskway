@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::fmt::Write;
 
-pub(super) const LIMIT: usize = 256 * 1024;
+pub(super) const LIMIT: usize = 1024 * 1024;
 const MODE_LIMIT: usize = 64;
 
 #[derive(Default, PartialEq)]

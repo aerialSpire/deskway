@@ -1,3 +1,5 @@
+import { DEFAULT_SCROLLBACK, scrollback } from '../../../web/static/js/terminal-scrollback.js';
+
 export const actions = ['right', 'down', 'close_pane', 'copy', 'paste', 'search'];
 const modifiers = ['Ctrl', 'Alt', 'Shift', 'Meta'];
 
@@ -18,6 +20,7 @@ export function defaults(mac, fonts) {
   return {
     family: fonts[0] ?? '',
     size: 13,
+    scrollback: DEFAULT_SCROLLBACK,
     bindings: Object.fromEntries(actions.map((action, i) => [action,
       i < 3 ? 'Alt+Shift+Key' + 'DEW'[i] : edit + '+Key' + 'CVF'[i - 3]])),
   };
@@ -31,6 +34,7 @@ export function preferences(saved, mac, fonts) {
   return {
     family: fonts.includes(saved?.family) ? saved.family : base.family,
     size: Number.isFinite(saved?.size) ? textSize(saved.size) : base.size,
+    scrollback: scrollback(saved?.scrollback),
     bindings: candidate.every((value) => typeof value === 'string' && value.length > 0)
       && new Set(candidate).size === actions.length ? saved.bindings : base.bindings,
   };

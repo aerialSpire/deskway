@@ -1,0 +1,221 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
+import { centre, lit, q, tap } from '../e2e/harness.mjs';
+import { launch } from './harness.mjs';
+
+const enterAlt = '\x1b[?1049h';
+const leaveAlt = '\x1b[?1049l';
+const mouseReporting = '\x1b[?1002h\x1b[?1006h';
+const overlay = '.terminal-selection';
+const search = '.terminal-search';
+const searchRow = '.terminal-picker .view-row:has(+ .view-row .terminal-stepper)';
+const searchButton = `${searchRow} button`;
+const onscreenKey = (code) => `.keypad [data-code="${code}"]`;
+
+test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => {
+  const { page, load, openPreferences } = await launch(t);
+  const write = (text) => page.eval(`fixture.write(${lit(text)})`);
+  const cell = (col, row) => page.eval(`fixture.cell(${lit(col)}, ${lit(row)})`);
+  const exists = (selector) => `!!document.querySelector(${lit(selector)})`;
+  const output = () => page.eval('fixture.sent.join("")');
+  const buffer = 'fixture.term.buffer.active';
+  const scrollRows = (n) => Array.from({ length: n }, (_, i) => `line ${i}\r\n`).join('');
+  const { press } = keyboardOf(page);
+  const key = async (code, options) => {
+    await press(code, true, options);
+    await press(code, false, options);
+  };
+  const mouseClick = async (selector) => click(page, await centre(page, selector));
+  const tapElement = async (selector) => tap(page, await centre(page, selector));
+  const hold = async (at, selector) => {
+    await touch(page, 'touchStart', [at]);
+    try { await page.until(exists(selector), selector); }
+    finally { await touch(page, 'touchEnd', []); }
+  };
+  const run = async (name, body) => t.test(name, async () => { await load(); await body(); });
+
+  await run('one finger moves at least 15 history lines in a 300px swipe', async () => {
+    await write(scrollRows(300));
+    const before = await page.eval(`${buffer}.viewportY`);
+    await swipe(page, await cell(20, 10), [0, 20], 15);
+    await page.until(`${buffer}.viewportY <= ${lit(before - 15)}`, '15 lines of history');
+    assert.equal(await output(), '');
+  });
+
+  for (const [name, screen, mode, expected] of [
+    ['alternate screen sends the up arrow on a swipe', enterAlt, '', /\x1b\[A/],
+    ['normal screen with mouse reporting sends SGR presses, releases and wheel events', '', mouseReporting, /\x1b\[<64;21;\d+M/],
+    ['alternate screen with mouse reporting sends SGR presses, releases and wheel events', enterAlt, mouseReporting, /\x1b\[<64;21;\d+M/],
+  ]) {
+    await run(name, async () => {
+      await write(screen + mode + 'full screen app');
+      if (mode) {
+        await tap(page, await cell(20, 10));
+        assert.equal(await output(), '\x1b[<0;21;11M\x1b[<0;21;11m');
+      }
+      await swipe(page, await cell(20, 10), [0, 20], 6);
+      assert.match(await output(), expected);
+    });
+  }
+
+  await run('a two-finger pinch increases the terminal font size', async () => {
+    const [x, y] = await cell(20, 10);
+    const before = await page.eval('fixture.term.options.fontSize');
+    await touch(page, 'touchStart', [[x - 30, y], [x + 30, y]]);
+    await touch(page, 'touchMove', [[x - 48, y], [x + 48, y]]);
+    await touch(page, 'touchEnd', []);
+    await page.until(`fixture.term.options.fontSize > ${lit(before)}`, 'larger font');
+  });
+
+  await run('holding a plain URL opens its menu and holding an OSC 8 label opens selection', async () => {
+    const url = 'https://example.com/path';
+    await write(`${url}\r\n\x1b]8;;${url}\x07linked label\x1b]8;;\x07`);
+    await hold(await cell(3, 0), '.terminal-url-menu');
+    assert.equal(await page.eval("document.querySelector('.terminal-url-destination').textContent"), url);
+    assert.equal(await page.eval(exists(overlay)), false);
+    await key('Escape');
+    await hold(await cell(3, 1), overlay);
+    assert.match(await page.eval(`document.querySelector('${overlay} pre').textContent`), /linked label/);
+    assert.equal(await page.eval(exists('.terminal-url-menu')), false);
+    await tapElement(`${overlay} button`);
+    await page.until(`!${exists(overlay)}`, 'tap on Done closes selection');
+  });
+
+  await run('selection joins wrapped rows and Done, Esc, a view switch and exit close it', async () => {
+    const cols = await page.eval('fixture.term.cols');
+    const path = '/a'.repeat(cols) + '/tail';
+    await write(`history\r\n${path}\r\n${scrollRows(80)}`);
+    await page.eval('fixture.term.scrollToLine(20)');
+    await hold(await cell(3, 1), overlay);
+    assert.match(await page.eval(`document.querySelector('${overlay} pre').textContent`), /^history\n/);
+    assert.ok(await page.eval(`document.querySelector('${overlay} pre').textContent.includes(${lit(path + '\n')})`));
+    assert.ok(await page.eval(`document.querySelector('${overlay} pre').scrollTop > 0`));
+    assert.ok(await page.eval(`document.activeElement.matches('${overlay} button')`));
+    await key('Space');
+    await page.until(`!${exists(overlay)}`, 'keyboard activation of Done closes selection');
+
+    await write(enterAlt + mouseReporting + 'only current screen');
+    await tap(page, await cell(20, 10));
+    assert.equal(await output(), '\x1b[<0;21;11M\x1b[<0;21;11m');
+    await page.eval('fixture.sent.length = 0');
+    for (const close of [() => key('Escape'), () => page.eval(`fixture.show('files')`), () => page.eval('fixture.exit()')]) {
+      await hold(await cell(3, 0), overlay);
+      assert.equal(await page.eval(`document.querySelector('${overlay} pre').textContent.trim()`), 'only current screen');
+      await close();
+      await page.until(`!${exists(overlay)}`, 'selection closed');
+      await page.eval(`fixture.show('terminal')`);
+    }
+    assert.equal(await output(), '');
+  });
+
+  await run('on-screen keys stay local and on-screen Esc closes selection or search', async () => {
+    await page.eval('fixture.openKeyboard()');
+    await write('select this text');
+    await hold(await cell(3, 0), overlay);
+    for (const tool of [overlay, search]) {
+      if (tool === search) {
+        await page.eval('fixture.openPanel()');
+        await tapElement(searchButton);
+      }
+      await tapElement(onscreenKey('KeyA'));
+      assert.ok(await page.eval(exists(tool)));
+      await tapElement(onscreenKey('Escape'));
+      await page.until(`!${exists(tool)}`, 'on-screen Esc closes local tool');
+      assert.equal(await output(), '');
+    }
+  });
+
+  await run('search overlays the emulator without resizing it and navigates history above the keyboard', async () => {
+    await write('needle old\r\n' + scrollRows(90) + 'needle new');
+    await page.eval('fixture.openPanel()');
+    const row = `document.querySelector(${lit(searchRow)})`;
+    assert.equal(await page.eval(`${row}.firstElementChild.textContent`), 'Search');
+    assert.equal(await page.eval(`${row}.previousElementSibling.textContent`), 'New terminal');
+    assert.match(await page.eval(`${row}.nextElementSibling.textContent`), /^Text size/);
+    const layout = () => page.eval('({ rows: fixture.term.rows, cols: fixture.term.cols, sizes: fixture.sizes.length })');
+    const settleLayout = () => page.eval('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
+    await settleLayout();
+    const before = await layout();
+    await tapElement(searchButton);
+    await page.until(`document.activeElement.matches('${search} input') && !${exists('.terminal-picker')}`, 'search opened from panel');
+    await settleLayout();
+    assert.deepEqual(await layout(), before);
+    await mouseClick(`${search} button:last-of-type`);
+    await page.until(`!${exists(search)} && document.activeElement.matches('.stage, .text-box')`, 'close button restores terminal focus');
+    await settleLayout();
+    assert.deepEqual(await layout(), before);
+
+    await page.eval('fixture.openPanel()');
+    await tapElement(searchButton);
+    await page.send('Input.insertText', { text: 'needle' });
+    await page.until(`fixture.term.getSelection() === 'needle' && ${exists('.xterm-decoration')}`, 'highlighted search result');
+    const match = 'fixture.term.getSelectionPosition().start.y';
+    const newer = await page.eval(match);
+    await page.eval('fixture.keyboardInset(360)');
+    await page.until(`fixture.term.rows < ${lit(before.rows)} && ${match} >= ${buffer}.viewportY && ${match} < ${buffer}.viewportY + fixture.term.rows`, 'match visible above keyboard');
+    assert.ok(await page.eval(`document.querySelector('${search}').getBoundingClientRect().bottom < 360`));
+    await mouseClick(`${search} button:first-of-type`);
+    assert.ok(await page.eval(match) < newer);
+    await mouseClick(`${search} button[type=submit]`);
+    assert.equal(await page.eval(match), newer);
+    await write(enterAlt);
+    await page.until(`!${exists(search)}`, 'entering alternate screen closes search');
+
+    await page.eval('fixture.openPanel()');
+    const button = `document.querySelector(${lit(searchButton)})`;
+    await page.until(`${button}?.disabled`, 'alternate screen disables search');
+    await write(leaveAlt);
+    await page.until(`${button} && !${button}.disabled`, 'normal screen enables search');
+  });
+
+  await t.test('Ctrl+Shift+F and Cmd+F open search and plain Ctrl+F goes to the computer', async () => {
+    for (const [shortcut, modifiers, mac] of [
+      ['Ctrl+Shift+F', ['ControlLeft', 'ShiftLeft'], false],
+      ['Cmd+F', ['MetaLeft'], true],
+    ]) {
+      const profile = mac && (await page.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `Object.defineProperties(navigator, {
+          userAgentData: { value: { platform: 'macOS' } },
+          platform: { value: 'MacIntel' },
+          maxTouchPoints: { value: 0 },
+        });`,
+      })).result.identifier;
+      await load();
+      if (profile) {
+        await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: profile });
+        assert.equal(await page.eval("import('/js/env.js').then((env) => env.CONTROLLER_MAC)"), true);
+      }
+      await press('ControlLeft', true);
+      await key('KeyF');
+      await press('ControlLeft', false);
+      assert.equal(await output(), '\x06');
+      for (const modifier of modifiers) await press(modifier, true);
+      await key('KeyF', { key: mac ? 'f' : 'F' });
+      for (const modifier of [...modifiers].reverse()) await press(modifier, false);
+      await page.until(exists(search), `${shortcut} opens search`);
+      await key('Escape');
+      await page.until(`!${exists(search)} && document.activeElement.matches('.stage, .text-box')`, 'Esc restores terminal focus');
+      assert.equal(await output(), '\x06');
+    }
+  });
+
+  await run('the 20,000-line default applies and Preferences in another tab updates an open terminal', async () => {
+    const expected = 20_000;
+    assert.equal(await page.eval('fixture.term.options.scrollback'), expected);
+    await write(scrollRows(expected + 100));
+    assert.equal(await page.eval(`${buffer}.baseY`), expected);
+    const prefs = await openPreferences();
+    const label = q('terminal.scrollback');
+    const row = `[...document.querySelectorAll('.setting-row')].find((row) => row.firstElementChild.firstElementChild.textContent === ${label})`;
+    assert.equal(await prefs.eval(`(${row}).querySelector('button').textContent`), '20,000');
+    await prefs.eval(`(${row}).querySelector('button').click()`);
+    await prefs.eval(`Array.from((${row}).querySelectorAll('[role=menuitemradio]')).find((item) => item.textContent === '5,000').click()`);
+    await page.until('fixture.term.options.scrollback === 5000', 'storage event updates scrollback');
+    assert.equal(await page.eval(`${buffer}.baseY`), 5000);
+    await load();
+    assert.equal(await page.eval('fixture.term.options.scrollback'), 5000);
+  });
+
+  assert.deepEqual(page.errors, []);
+});
