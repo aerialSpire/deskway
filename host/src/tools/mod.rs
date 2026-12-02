@@ -1,6 +1,6 @@
 //! The tools a computer carries out for AI clients, one module per area. Each is declared once in
 //! `proto/tools.json`; the table here maps a name to its function, and a test checks the two
-//! name the same tools of each batch built so far. A tool is `fn(&Granted, &Value, &Ctx)`: it
+//! name the same tools. A tool is `fn(&Granted, &Value, &Ctx)`: it
 //! runs only with the gate's leave, and is only translation between its arguments and the
 //! computer (`Platform`, `Workspace`).
 

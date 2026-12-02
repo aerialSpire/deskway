@@ -84,10 +84,22 @@ fn must_fail<T: DeserializeOwned + Debug>(what: &str, v: &Value) {
 // ---- channels ----
 
 fn check_channel<T: Serialize + DeserializeOwned + Debug>(channel: &str, table: &[(&str, &[&str])], kind: fn(&T) -> &'static str) {
+    check_channel_except::<T>(channel, table, kind, &[]);
+}
+
+/// As `check_channel`, for the messages of `channel` other than those of `other`, another
+/// channel's type that the receiver reads first.
+fn check_channel_except<T: Serialize + DeserializeOwned + Debug>(channel: &str, table: &[(&str, &[&str])], kind: fn(&T) -> &'static str, other: &[(&str, &[&str])]) {
     let def = def();
     let ch = &def["channels"][channel];
     let tag = ch["discriminator"].as_str().expect("discriminator");
-    let messages: Vec<&Value> = ch["messages"].as_array().unwrap().iter().collect();
+    let (theirs, messages): (Vec<&Value>, Vec<&Value>) = ch["messages"].as_array().unwrap().iter()
+        .partition(|m| other.iter().any(|(t, _)| m["type"] == *t));
+    for m in theirs {
+        let fields: BTreeSet<&str> = m["fields"].as_object().unwrap().keys().map(String::as_str).collect();
+        let (_, expected) = other.iter().find(|(t, _)| m["type"] == *t).unwrap();
+        assert_eq!(fields, expected.iter().copied().collect(), "{channel} {}: fields differ from the other channel's", m["type"]);
+    }
 
     let wanted: BTreeMap<String, BTreeSet<String>> = messages.iter().map(|m| (m["type"].as_str().unwrap().to_string(), m["fields"].as_object().unwrap().keys().cloned().collect())).collect();
     let have: BTreeMap<String, BTreeSet<String>> = table.iter().map(|(t, f)| (t.to_string(), f.iter().map(|s| s.to_string()).collect())).collect();
@@ -131,7 +143,8 @@ fn signaling_host_matches_the_definition() {
 
 #[test]
 fn control_matches_the_definition() {
-    check_channel::<Control>("control", Control::TYPES, Control::kind);
+    // The reliable channel repeats the last move of a motion: the host reads it as a `Move`.
+    check_channel_except::<Control>("control", Control::TYPES, Control::kind, Move::TYPES);
 }
 
 #[test]
@@ -282,7 +295,6 @@ fn value_sets_match_the_definition() {
     assert_eq!(FormatKind::VALUES, values(&t("Format", "kind")));
     assert_eq!(TransferKind::VALUES, values(field(&def, "file", "put", "kind")));
     assert_eq!(TransferError::VALUES, values(field(&def, "file", "err", "why")));
-    assert_eq!(TransferError::VALUES, values(field(&def, "ipc", "FilesFailed", "why")));
     assert_eq!(Reason::VALUES, values(field(&def, "signaling.host", "bye", "reason")));
     assert_eq!(Reason::VALUES, values(field(&def, "signaling.browser", "bye", "reason")));
     assert_eq!(AuthKind::VALUES, values(&t("OfferAuth", "k")));
@@ -345,5 +357,4 @@ fn the_tools_are_defined_once_each_with_an_object_schema() {
         assert!(!t.description.is_empty(), "{}", t.name);
         assert!(t.input["properties"].get("computer").is_none(), "{}: computer is the deskway command's, not a tool's", t.name);
     }
-    assert!(crate::tools::all().iter().all(|t| t.batch >= 1));
 }

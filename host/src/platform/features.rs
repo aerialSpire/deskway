@@ -169,7 +169,7 @@ mod tests {
                 assert_eq!(features.tool(name).is_some(), expected.contains(name), "{name}");
             }
         }
-        for t in wire::tools::all().iter().filter(|t| t.batch <= 3) {
+        for t in wire::tools::all() {
             assert!(full.contains(&t.spec.name.as_str()), "{} has no function", t.spec.name);
         }
     }

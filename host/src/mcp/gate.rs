@@ -204,7 +204,7 @@ mod tests {
         let none = |_: &str| false;
         // Tools made up here: the rules read only their flags and schema.
         let tool = |screen, needs_user| Tool {
-            batch: 1, screen, needs_user,
+            screen, needs_user,
             spec: ToolSpec {
                 name: "t".into(), description: "x".into(), input: json!({ "type": "object" }),
                 annotations: json!({}), local_only: false,

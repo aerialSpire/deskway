@@ -723,34 +723,36 @@ impl Host {
         self.send(&Wire::Nonce { session: session.to_string(), nonce });
     }
 
-    fn on_offer(&mut self, m: &Value) {
-        let session = m["session"].as_str().unwrap_or_default().to_string();
+    fn on_offer(&mut self, offer: Wire) {
+        let Wire::Offer { session, epoch, sdp, mode, ice, view, display, force, user, login, from, auth } = offer else { return };
         if !self.remote_access {
             return self.bye(&session, Reason::RemoteOff);
         }
-        let sdp = m["sdp"].as_str().unwrap_or_default().to_string();
         // The offer of a session holding a seat, again (its answer may not have arrived): the
         // session answers that epoch again. Only the end that started it can send on its id
         // (the server routes by session), and nothing new is admitted.
         if let Some((_, cur)) = self.sessions.find(&session) {
-            if self.session_logins.get(&session).is_some_and(|login| m["login_id"] != login.as_str()) {
+            if self.session_logins.get(&session).is_some_and(|held| *held != login) {
                 return self.bye(&session, Reason::Auth);
             }
-            let epoch = m["epoch"].as_u64().unwrap_or_default() as u32;
             let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice: None });
             return;
         }
         if let Some(reason) = self.admission_problem() {
             return self.bye(&session, reason);
         }
-        let force = m["force"].as_bool().unwrap_or(false);
+        let force = force.unwrap_or(false);
         // The nonce issued for this session is used up by this offer, whatever its fate.
-        let nonce = m["auth"]["nonce"].as_str().unwrap_or_default().to_string();
+        let Some(auth) = auth else {
+            self.nonces.take(&session, "", Instant::now());
+            return self.bye(&session, Reason::Auth);
+        };
+        let nonce = auth.nonce.clone();
         let nonce_ok = self.nonces.take(&session, &nonce, Instant::now());
         let data_only = session::data::data_only(&sdp);
-        let unified = match m.get("mode") {
+        let unified = match mode.as_deref() {
             None => false,
-            Some(mode) if mode == "unified" && !data_only => true,
+            Some("unified") if !data_only => true,
             _ => return self.bye(&session, Reason::Forbidden),
         };
         let lacks_permissions = || self.desktop.as_ref().is_some_and(|d| !(d.can_host)());
@@ -763,29 +765,28 @@ impl Host {
         let mut answer_mac: Option<Box<dyn Fn(&str, &str) -> types::AnswerAuth + Send>> = None;
         let Some(enrollment) = self.cfg.enrollment.clone() else { return self.bye(&session, Reason::Auth) };
         let verified = {
-            if !nonce_ok || m["user"] != enrollment.account {
+            if !nonce_ok || user != enrollment.account {
                 return self.bye(&session, Reason::Auth);
             }
-            let auth = &m["auth"];
-            let login = m["login_id"].as_str().unwrap_or_default().to_string();
-            let page = auth["page"].as_str().unwrap_or_default().to_string();
+            let login = login.clone();
+            let page = auth.page.clone().unwrap_or_default();
             let mode = if unified { "unified" } else if data_only { "data" } else { "desktop" };
-            let epoch = auth["key_epoch"].as_u64().unwrap_or_default();
+            let epoch = auth.key_epoch;
             let auth_session = session.clone();
             let (account, host) = (enrollment.account.clone(), enrollment.host.clone());
-            let ai = auth["ai_id"].as_str().unwrap_or_default();
-            let grant = auth["grant"].as_str().unwrap_or_default();
+            let ai = auth.ai_id.as_deref().unwrap_or_default();
+            let grant = auth.grant.as_deref().unwrap_or_default();
             let context = OfferContext {
                 account: &account, host: &host, epoch, login: &login, session: &auth_session,
                 nonce: &nonce, takeover: force, page: &page, mode, ai, grant,
             };
             let now = Instant::now();
-            match auth["k"].as_str() {
-                Some("host-mac") => {
+            match auth.k {
+                types::AuthKind::HostMac => {
                     let (continued, id) = page.split_at_checked(1).unwrap_or_default();
                     if !matches!(continued, "+" | "=") || wire::host_key::decode::<16>(id).is_none()
                         || !self.authority.logins.contains(&login)
-                        || !enrollment.controller_offer(&context, &sdp, auth["mac"].as_str().unwrap_or_default()) {
+                        || !enrollment.controller_offer(&context, &sdp, auth.mac.as_deref().unwrap_or_default()) {
                         return self.bye(&session, Reason::Auth);
                     }
                     let page_key = (login.clone(), id.to_string());
@@ -806,25 +807,24 @@ impl Host {
                         }
                     }));
                     crate::auth::offers::Verified {
-                        controller: login, name: m["from"].as_str().unwrap_or("Browser").into(),
+                        controller: login, name: from.as_deref().unwrap_or("Browser").into(),
                         role: types::Role::Browser, since: now, page: id.to_string(),
                     }
                 }
-                Some("ai-v3") => {
+                types::AuthKind::AiV3 => {
                     if !matches!(enrollment.ai_access(), AiAccess::On { .. }) {
                         return self.bye(&session, Reason::AiOff);
                     }
                     let Some(key) = enrollment.grant(ai, grant) else { return self.bye(&session, Reason::Auth) };
                     if !self.authority.grants.contains(grant) || epoch != enrollment.epoch ||
-                        !crate::auth::verify_ai_signature(&key.key, &context.offer(&sdp), auth["sig"].as_str().unwrap_or_default()) {
+                        !crate::auth::verify_ai_signature(&key.key, &context.offer(&sdp), auth.sig.as_deref().unwrap_or_default()) {
                         return self.bye(&session, Reason::Auth);
                     }
                     crate::auth::offers::Verified {
-                        controller: grant.into(), name: m["from"].as_str().unwrap_or("AI").into(),
+                        controller: grant.into(), name: from.as_deref().unwrap_or("AI").into(),
                         role: types::Role::Ai, since: now, page: String::new(),
                     }
                 }
-                _ => return self.bye(&session, Reason::Auth),
             }
         };
         let seat = Seat::of(verified.role);
@@ -894,6 +894,8 @@ impl Host {
             Some(mode) => {
                 let mut caps = match mode {
                     BrowserSession::Desktop(_) => features.desk_caps(self.sound),
+                    // With desk, the data session's browser knows terminals can be handed over.
+                    BrowserSession::Data if features.desktop.is_some() => [wire::caps::DESK.to_owned()].into_iter().chain(features.data_caps()).collect(),
                     BrowserSession::Data => features.data_caps(),
                 };
                 if unified {
@@ -910,8 +912,8 @@ impl Host {
         } else {
             return self.bye(&session, Reason::Auth);
         };
-        let stun = peer::stun::urls(&m["ice"]);
-        let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun, turn: peer::turn::servers(&m["ice"]), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
+        let ice = serde_json::to_value(ice).expect("ICE servers serialize");
+        let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(&ice), turn: peer::turn::servers(&ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
         let workspace = data_user.map(|(user, browser)| {
             let lease = self.terminal.as_ref().expect("a workspace was admitted")
                 .admit_user(session.clone(), name.clone(), verified.controller.clone(), verified.page.clone(), user);
@@ -924,8 +926,8 @@ impl Host {
                 let tx = (features.spawn)(params, DeskParams {
                     session: session.clone(),
                     offer: sdp,
-                    view: serde_json::from_value(m["view"].clone()).ok(),
-                    display: m["display"].as_str().map(str::to_owned),
+                    view,
+                    display,
                     platform: desktop.platform.clone(),
                     view_only: self.view_only,
                     clip_share: self.clip_share,
@@ -966,8 +968,7 @@ impl Host {
         if !matches!(browser, Some(BrowserSession::Data)) {
             eprintln!("session started by {name} ({seat:?} seat)");
         }
-        let user = m["user"].as_str().unwrap_or_default().to_string();
-        self.session_logins.insert(session.clone(), m["login_id"].as_str().unwrap_or_default().to_string());
+        self.session_logins.insert(session.clone(), login);
         // Holding the seat, still connecting: the status names it so from now on.
         self.sessions.of_mut(seat).start(Entry { id: session, name, user, controller: verified.controller.clone(), since: crate::auth::unix_now(), handle: tx });
         self.status_changed();
@@ -976,10 +977,17 @@ impl Host {
     /// Returns whether the message requests a vitals sample.
     fn on_message(&mut self, text: &str) -> bool {
         let Ok(m) = serde_json::from_str::<Value>(text) else { return false };
-        let session = m["session"].as_str().unwrap_or_default();
+        let session = m["session"].as_str().unwrap_or_default().to_owned();
         match m["type"].as_str().unwrap_or_default() {
             "host-authority" => {
-                if let (Some(enrollment), Ok(snapshot)) = (&self.cfg.enrollment, serde_json::from_value(m)) {
+                let Ok(Wire::HostAuthority { status, epoch, logins, grants }) = serde_json::from_value::<Wire>(m) else { return false };
+                let Ok(status) = serde_json::from_value::<KeyStatus>(Value::String(status)) else { return false };
+                // The signaling socket carries no queue: the key sync fetches it.
+                let snapshot = Snapshot {
+                    status, epoch: epoch.unwrap_or_default(), logins: logins.into_iter().collect(),
+                    grants: grants.into_iter().collect(), queue: Vec::new(),
+                };
+                if let Some(enrollment) = &self.cfg.enrollment {
                     self.reconcile_authority(enrollment.live_authority(&snapshot));
                     self.apply_key_latch(snapshot.status);
                     self.key_online = true;
@@ -1005,29 +1013,35 @@ impl Host {
                 self.apply_key_latch(KeyStatus::Removed);
             }
             "challenge" => self.on_challenge(&m),
-            "offer" => self.on_offer(&m),
+            // A malformed offer is refused; it has used up its session's nonce.
+            "offer" => match serde_json::from_value::<Wire>(m) {
+                Ok(offer @ Wire::Offer { .. }) => self.on_offer(offer),
+                _ => {
+                    self.nonces.take(&session, "", Instant::now());
+                    self.bye(&session, Reason::Auth);
+                }
+            },
             "restart" => {
-                if self.session_logins.get(session).is_some_and(|login| m["login_id"] != login.as_str()) {
-                    self.bye(session, Reason::Auth);
+                let Ok(Wire::Restart { login, epoch, sdp, ice, .. }) = serde_json::from_value::<Wire>(m) else { return false };
+                if self.session_logins.get(&session).is_some_and(|held| *held != login) {
+                    self.bye(&session, Reason::Auth);
                     return false;
                 }
-                if let (Some((_, cur)), Some(sdp)) = (self.sessions.find(session), m["sdp"].as_str()) {
-                    let epoch = m["epoch"].as_u64().unwrap_or_default() as u32;
-                    let ice = m.get("ice").filter(|ice| ice.is_array()).cloned();
-                    let _ = cur.handle.send(SessionEvent::Negotiate { sdp: sdp.to_string(), epoch, ice });
+                if let Some((_, cur)) = self.sessions.find(&session) {
+                    let ice = ice.map(|ice| serde_json::to_value(ice).expect("ICE servers serialize"));
+                    let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice });
                 }
             }
             "candidate" => {
-                if let Some((_, cur)) = self.sessions.find(session) {
-                    if let Some(c) = m["candidate"]["candidate"].as_str().filter(|c| !c.is_empty()) {
-                        let _ = cur.handle.send(SessionEvent::RemoteCandidate(c.to_string()));
-                    }
+                let Ok(Wire::Candidate { candidate, .. }) = serde_json::from_value::<Wire>(m) else { return false };
+                if let Some((_, cur)) = self.sessions.find(&session).filter(|_| !candidate.candidate.is_empty()) {
+                    let _ = cur.handle.send(SessionEvent::RemoteCandidate(candidate.candidate));
                 }
             }
             // The browser ends its session through the server (its channel never opened, or
             // cannot carry it now).
             "bye" => {
-                if let Some((_, cur)) = self.sessions.find(session) {
+                if let Some((_, cur)) = self.sessions.find(&session) {
                     let reason = serde_json::from_value(m["reason"].clone()).unwrap_or(Reason::Left);
                     let _ = cur.handle.send(SessionEvent::PeerBye(reason));
                 }
@@ -2100,8 +2114,9 @@ mod tests {
             sent
         }
 
-        fn offer(&mut self, auth: Value) -> Value {
-            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u", "auth": auth }).to_string());
+        fn offer(&mut self) -> Value {
+            let auth = json!({ "k": "host-mac", "nonce": "unissued", "key_epoch": 0 });
+            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u", "login_id": "phone", "auth": auth }).to_string());
             self.sent().pop().expect("an answer to the offer")
         }
 
@@ -2390,11 +2405,11 @@ mod tests {
     #[test]
     fn offers_are_refused_with_the_reason_the_browser_shows() {
         let mut t = Test::new("refuse", true, false);
-        assert_eq!(t.offer(json!({})), json!({ "type": "bye", "session": "s1", "reason": "auth" }), "no enrollment: nobody is let in");
+        assert_eq!(t.offer(), json!({ "type": "bye", "session": "s1", "reason": "auth" }), "no enrollment: nobody is let in");
         let mut t = Test::new("unsigned", true, true);
-        assert_eq!(t.offer(json!({}))["reason"], "auth", "no proof was supplied");
+        assert_eq!(t.offer()["reason"], "auth", "no proof holds");
         let mut t = Test::new("permissions", false, true);
-        assert_eq!(t.offer(json!({}))["reason"], "permissions");
+        assert_eq!(t.offer()["reason"], "permissions");
     }
 
     #[test]
@@ -2611,13 +2626,30 @@ mod tests {
     }
 
     #[test]
+    fn a_malformed_offer_is_refused_before_any_check() {
+        let mut t = Test::new("malformed", true, true);
+        let auth = json!({ "k": "host-mac", "nonce": "n", "key_epoch": 0 });
+        let offer = json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "phone", "auth": auth });
+        for (case, field, value) in [
+            ("no proof", "auth", Value::Null), ("no login", "login_id", Value::Null),
+            ("an epoch that is no number", "epoch", json!("0")), ("an unknown proof", "auth", json!({ "k": "other", "nonce": "n", "key_epoch": 0 })),
+        ] {
+            let mut bad = offer.clone();
+            if value.is_null() { bad.as_object_mut().unwrap().remove(field); } else { bad[field] = value; }
+            t.host.on_message(&bad.to_string());
+            assert_eq!(t.sent(), [json!({ "type": "bye", "session": "s1", "reason": "auth" })], "{case}");
+            assert!(t.host.sessions.of(Seat::Desk).current().is_none(), "{case}");
+        }
+    }
+
+    #[test]
     fn a_repeated_offer_goes_to_the_session_that_holds_the_computer() {
         let mut t = Test::new("repeat", true, true);
         let rx = t.holding("c1");
-        t.host.on_message(&json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u", "auth": {} }).to_string());
+        t.host.on_message(&json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "c1", "auth": { "k": "host-mac", "nonce": "n", "key_epoch": 0 } }).to_string());
         assert!(matches!(rx.try_recv(), Ok(SessionEvent::Negotiate { epoch: 0, .. })), "answered again by the session, not admitted anew");
         assert!(t.sent().is_empty(), "no refusal, no new nonce used");
-        t.host.on_message(&json!({ "type": "restart", "session": "s1", "epoch": 3, "sdp": "v=0" }).to_string());
+        t.host.on_message(&json!({ "type": "restart", "session": "s1", "login_id": "c1", "epoch": 3, "sdp": "v=0" }).to_string());
         assert!(matches!(rx.try_recv(), Ok(SessionEvent::Negotiate { epoch: 3, .. })));
         t.host.on_message(&json!({ "type": "bye", "session": "s1", "reason": "failed" }).to_string());
         assert!(matches!(rx.try_recv(), Ok(SessionEvent::PeerBye(Reason::Failed))), "the browser's bye with its reason");
@@ -2654,8 +2686,9 @@ mod tests {
     fn an_off_host_refuses_every_new_connection() {
         for desktop in [None, Some(crate::platform::TEST_DESKTOP)] {
             let mut t = Test::with_remote_access("remote-off", false, true, Features { desktop, ..Features::default() }, false);
-            for kind in ["challenge", "offer"] {
-                t.host.on_message(&json!({ "type": kind, "session": kind }).to_string());
+            let offer = json!({ "type": "offer", "session": "offer", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "phone", "auth": { "k": "host-mac", "nonce": "n", "key_epoch": 0 } });
+            for (kind, message) in [("challenge", json!({ "type": "challenge", "session": "challenge" })), ("offer", offer)] {
+                t.host.on_message(&message.to_string());
                 assert_eq!(t.sent(), [json!({ "type": "bye", "session": kind, "reason": "remote_off" })]);
             }
             assert!(t.host.pages.is_empty());

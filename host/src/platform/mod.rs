@@ -479,8 +479,7 @@ mod tests {
     }
 
     /// The agent pipe carries `Call` and `PlatformEvent` (externally tagged, in the pipe's own
-    /// encoding). The messages the definition marks current are those, by name and fields; the
-    /// others describe a pipe not built yet.
+    /// encoding). The messages the definition lists for it are these, by name and fields.
     #[test]
     fn the_current_agent_pipe_messages_are_these_calls_and_events() {
         use std::collections::BTreeSet;

@@ -80,8 +80,10 @@ wire_enum! {
             "sdp" sdp: String,
             #[serde(skip_serializing_if = "Option::is_none")]
             "mode" mode: Option<String>,
-            "ice" ice: Vec<IceServer>,
-            "view" view: View,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "ice" ice: Option<Vec<IceServer>>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "view" view: Option<View>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "display" display: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]

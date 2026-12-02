@@ -20,7 +20,6 @@ pub enum Screen {
 pub struct Tool {
     #[serde(flatten)]
     pub spec: ToolSpec,
-    pub batch: u32,
     pub screen: Screen,
     /// It works only with someone signed in at the computer.
     pub needs_user: bool,
