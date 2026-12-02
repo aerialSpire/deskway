@@ -1,10 +1,9 @@
-import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lit, Page, waitFor } from '../e2e/harness.mjs';
+import { lit, Page, spawnHeadlessChrome, waitFor } from '../e2e/harness.mjs';
 
 const staticRoot = fileURLToPath(new URL('../../web/static/', import.meta.url));
 const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
@@ -35,8 +34,7 @@ export async function launch(t) {
   const url = `http://127.0.0.1:${server.address().port}/terminal.html`;
 
   const profile = await mkdtemp(join(await realpath(tmpdir()), 'deskway-browser-'));
-  const browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'], { stdio: 'ignore', windowsHide: true });
+  const browser = spawnHeadlessChrome(chrome, profile, 0);
   let launchError, page;
   browser.on('error', (error) => { launchError = error; });
   const exited = new Promise((resolve) => browser.once('close', resolve));
@@ -53,8 +51,8 @@ export async function launch(t) {
     const contents = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
     return contents.split('\n')[0];
   }, 'Chrome DevTools');
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  page = await Page.open(targets.find((target) => target.type === 'page'));
+  const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  page = await Page.open((await targets()).find((target) => target.type === 'page'));
   await page.metrics(390, 844, true);
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   let loadNumber = 0;
@@ -64,6 +62,14 @@ export async function launch(t) {
       const visit = `${url}?run=${++loadNumber}`;
       await page.send('Page.navigate', { url: visit });
       await page.until(`location.href === ${lit(visit)} && !!window.fixture?.term`, 'terminal fixture');
+    },
+    async openPreferences() {
+      const { result: { targetId } } = await page.send('Target.createTarget', { url });
+      const tab = await Page.open((await targets()).find((target) => target.id === targetId));
+      t.after(() => tab.ws.close());
+      await tab.until('!!window.fixture?.term', 'preferences fixture');
+      await tab.eval('fixture.showPreferences()');
+      return tab;
     },
   };
 }

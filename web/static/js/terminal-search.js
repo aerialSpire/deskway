@@ -1,19 +1,17 @@
-import { h } from './dom.js';
+import { h, keepEvents } from './dom.js';
 import { SearchAddon } from '../vendor/addon-search.mjs';
 
 export class TerminalSearch {
   constructor(labels, focusTerminal) {
     this.focusTerminal = focusTerminal;
-    this.addons = new WeakMap();
     this.input = h('input', { class: 'input', type: 'search', autocomplete: 'off', spellcheck: 'false' });
     this.previous = h('button', { class: 'btn compact', type: 'button', onclick: () => this.find(false) }, '↑');
     this.next = h('button', { class: 'btn compact', type: 'submit' }, '↓');
     this.dismiss = h('button', { class: 'btn compact', type: 'button', onclick: () => this.close(true) }, '×');
-    this.el = h('form', { class: 'terminal-search', role: 'search', hidden: true }, this.input, this.previous, this.next, this.dismiss);
+    this.el = h('form', { class: 'terminal-search', role: 'search' }, this.input, this.previous, this.next, this.dismiss);
     this.labels(labels);
     this.el.addEventListener('submit', (e) => { e.preventDefault(); this.find(true); });
-    this.el.addEventListener('keydown', (e) => { this.escape(e); e.stopPropagation(); });
-    this.el.addEventListener('keyup', (e) => e.stopPropagation());
+    keepEvents(this.el, ['keydown', 'keyup']);
     this.input.addEventListener('input', () => this.find(false, true));
   }
 
@@ -26,21 +24,14 @@ export class TerminalSearch {
   }
 
   open(term, surface) {
-    if (term?.buffer.active.type !== 'normal') return;
     if (term !== this.term) {
       this.close();
       this.term = term;
-      this.buffer = term.buffer.onBufferChange(() => this.close(this.el.contains(document.activeElement)));
-      if (!this.addons.has(term)) {
-        // Search highlights use xterm's decoration API.
-        term.options.allowProposedApi = true;
-        const addon = new SearchAddon();
-        term.loadAddon(addon);
-        this.addons.set(term, addon);
-      }
-      surface.insertBefore(this.el, term.element.parentElement);
-      surface.classList.add('terminal-search-open');
-      this.el.hidden = false;
+      // Search highlights use xterm's decoration API.
+      term.options.allowProposedApi = true;
+      this.addon = new SearchAddon();
+      term.loadAddon(this.addon);
+      surface.append(this.el);
       const css = getComputedStyle(surface);
       const color = (name) => css.getPropertyValue(name).trim();
       this.options = { decorations: {
@@ -54,11 +45,10 @@ export class TerminalSearch {
   }
 
   find(next, incremental = false) {
-    const addon = this.addons.get(this.term);
-    if (!addon) return;
+    if (!this.addon) return;
     const options = { ...this.options, incremental };
-    if (next) addon.findNext(this.input.value, options);
-    else addon.findPrevious(this.input.value, options);
+    if (next) this.addon.findNext(this.input.value, options);
+    else this.addon.findPrevious(this.input.value, options);
     this.reveal();
   }
 
@@ -81,12 +71,10 @@ export class TerminalSearch {
 
   close(focus = false) {
     if (!this.term) return;
-    this.addons.get(this.term).clearDecorations();
+    this.addon.dispose();
+    this.addon = null;
     if (this.input.value) this.term.clearSelection();
-    this.buffer.dispose();
     this.term = null;
-    this.el.parentElement.classList.remove('terminal-search-open');
-    this.el.hidden = true;
     this.el.remove();
     if (focus) this.focusTerminal();
   }

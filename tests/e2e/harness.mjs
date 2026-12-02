@@ -11,7 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { touch } from '../browser-input.mjs';
 
-export { click, swipe, touch } from '../browser-input.mjs';
+export { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -264,18 +264,11 @@ export const toolbarLayout = `(() => {
 })()`;
 export const toolbarFits = (l, narrow) => l.inside && !l.overlap && l.fits && l.named && l.oneLine && l.allVisible && l.aiLine && (narrow ? l.rows >= 2 : l.rows === 1);
 
-// Real key events on page `p`, each with the modifiers of the keys held so far.
-const MODS = { ControlLeft: 2, ControlRight: 2, MetaLeft: 4, AltLeft: 1, ShiftLeft: 8 };
-const VK = { ControlLeft: 17, ControlRight: 17, MetaLeft: 91, ShiftLeft: 16, KeyA: 65, KeyC: 67, KeyV: 86, AltLeft: 18, Tab: 9 };
-export function keyboardOf(p) {
-  const held = new Set();
-  const press = async (code, down, { key, windowsVirtualKeyCode = VK[code] } = {}) => {
-    if (down) held.add(code); else held.delete(code);
-    const modifiers = [...held].reduce((m, c) => m | (MODS[c] || 0), 0);
-    key ??= { ControlLeft: 'Control', ControlRight: 'Control', MetaLeft: 'Meta', AltLeft: 'Alt', ShiftLeft: 'Shift', Tab: 'Tab' }[code] || code.slice(-1).toLowerCase();
-    await p.send('Input.dispatchKeyEvent', { type: down ? 'rawKeyDown' : 'keyUp', code, key, modifiers, windowsVirtualKeyCode, location: code.endsWith('Right') ? 2 : code.endsWith('Left') ? 1 : 0 });
-  };
-  return { press, held };
+export function spawnHeadlessChrome(chrome, profile, port, args = []) {
+  return spawn(chrome, [
+    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions', ...args, 'about:blank',
+  ], { stdio: 'ignore', windowsHide: true });
 }
 
 // ---- real pointer input on page `p`, at points [x, y] ----
@@ -497,17 +490,15 @@ export class Harness {
   // the desktop of whoever runs them.
   async launch() {
     this.profile = mkdtempSync(join(tmpdir(), 'deskway-e2e-'));
-    this.browser = spawn(this.opts.browser, [
-      '--headless=new', `--remote-debugging-port=${this.opts.port}`, `--user-data-dir=${this.profile}`,
-      '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--autoplay-policy=no-user-gesture-required',
+    this.browser = spawnHeadlessChrome(this.opts.browser, this.profile, this.opts.port, [
+      '--autoplay-policy=no-user-gesture-required',
       ...this.opts.browserArgs,
       // The browser is a desktop with a mouse and no touch screen, whatever machine runs the
       // tests (a touch screen there would change pointer media queries and maxTouchPoints);
       // phone pages switch to touch by emulation. Blink values: pointer fine = 4, hover = 2.
       '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
       '--touch-events=disabled',
-      'about:blank',
-    ], { stdio: 'ignore', windowsHide: true });
+    ]);
     for (let i = 0; i < 50; i++) {
       try { await fetch(`${this.devtools}/json/version`); return; } catch { await sleep(200); }
     }

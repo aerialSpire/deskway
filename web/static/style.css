@@ -772,9 +772,7 @@ img, svg { -webkit-user-drag: none; }
 .terminal-stepper { display: inline-flex; align-items: center; gap: var(--s2); }
 
 .terminal-emulator { flex: 1; min-height: 0; touch-action: none; }
-.terminal-surface > .terminal-search { margin-top: var(--terminal-search-top, 0px); }
 @media (pointer: coarse) { .terminal-search .input { font-size: var(--fs-subtitle); } }
-.terminal-search-open > .terminal-emulator { margin-bottom: var(--terminal-search-bottom, 0px); }
 .terminal-selection {
   position: absolute; z-index: 4; inset: 0; display: flex; flex-direction: column; align-items: flex-start;
   gap: var(--s2); background: var(--screen); color: var(--dark-ink);

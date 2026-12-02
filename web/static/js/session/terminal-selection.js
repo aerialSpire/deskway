@@ -1,4 +1,4 @@
-import { h } from '../dom.js';
+import { h, keepEvents } from '../dom.js';
 import { t } from '../i18n.js';
 
 export function selectableText(buffer) {
@@ -33,7 +33,7 @@ export class TerminalSelection {
     const output = h('pre', { class: 'terminal-selection-text' }, text);
     const finish = h('button', { class: 'btn compact', type: 'button', onclick: done }, t('terminal.done'));
     this.el = h('div', { class: 'terminal-selection' }, output, finish);
-    for (const kind of ['keydown', 'keyup']) this.el.addEventListener(kind, (e) => e.stopPropagation());
+    keepEvents(this.el, ['keydown', 'keyup']);
     const screen = surface.querySelector('.xterm-screen');
     output.style.fontSize = `${term.options.fontSize}px`;
     output.style.lineHeight = `${screen.clientHeight / term.rows}px`;

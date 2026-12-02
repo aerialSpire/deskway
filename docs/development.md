@@ -46,7 +46,7 @@ node --test tests/browser/*.test.mjs
 ```
 
 The [Tests workflow](../.github/workflows/test.yml) runs on every pull request. It runs the Go and web unit and contract tests on Linux, checks Go formatting and known vulnerabilities (govulncheck), runs Rust tests on Windows, macOS and Linux with compiler warnings as errors, and checks the Intel macOS Host and CLI builds.
-The `browser` job runs the terminal component suite in headless Google Chrome on Ubuntu 24.04 and prints the Chrome version before testing. The suite serves the client assets locally and needs Node.js 22 or later and Google Chrome. It uses `google-chrome` on Linux and the standard Chrome installation path on Windows and macOS. Set `CHROME` to a different executable path if needed.
+The `browser` job runs the terminal component suite with Node.js 22 and headless Google Chrome on Ubuntu 24.04 and prints the Chrome version before testing. The suite serves the client assets locally and needs Node.js 22 or later and Google Chrome. It uses `google-chrome` on Linux and the standard Chrome installation path on Windows and macOS. Set `CHROME` to a different executable path if needed.
 
 Go code is formatted with gofmt. Rust code is not run through rustfmt: the code keeps its own
 dense style, and a whole-tree reformat would bury the history of every line. Match the style of

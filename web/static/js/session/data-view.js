@@ -39,6 +39,7 @@ export class DataView {
   }
 
   get filesVisible() { return this.currentView === 'files'; }
+  get searchFocused() { return this.terminal.searchFocused; }
   get canBrowse() { return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE); }
   get hasTerminal() { return this.terminal.opened || !!this.terminal.stream?.attached; }
   get keeps() { return this.terminal.keeps; }
@@ -124,7 +125,7 @@ export class DataView {
     };
     const fallback = !this.s.hasCap(CAPS.WORKSPACE) && this.currentView !== 'terminal';
     const search = this.currentView === 'terminal' ? h('div', { class: 'notice view-row' },
-      h('span', { class: 'text' }, t('files.search')),
+      h('span', { class: 'text' }, t('terminal.search')),
       h('button', { class: 'btn compact', type: 'button', disabled: !this.terminal.canSearch, onclick: () => {
         this.s.toolbar.closePanel();
         this.terminal.openSearch();
@@ -229,7 +230,6 @@ export class DataView {
   }
   placeIme(...args) { this.terminal.placeIme(...args); }
   placeKeypad(...args) { this.terminal.placeKeypad(...args); }
-  layout() { this.terminal.layoutSearch(); }
   terminate() { this.terminal.terminate(); }
 
   destroy(locked) {

@@ -70,11 +70,14 @@ export class TerminalInteraction {
     };
     const options = { signal: this.listeners.signal, passive: false };
     const capture = { ...options, capture: true };
-    this.el.addEventListener('pointerdown', () => { this.held = false; }, capture);
-    // A long press belongs to the menu or selection, including any trailing mouse events.
+    this.el.addEventListener('pointerdown', () => { this.held = null; }, capture);
+    // Keep the long press's trailing mouse events away from xterm.
     for (const type of ['mousedown', 'mouseup', 'click', 'contextmenu']) {
       this.el.addEventListener(type, (event) => {
-        if (this.held || (type === 'contextmenu' && this.drag && this.term.element.contains(event.target))) {
+        const sameTouch = this.held != null && (event.pointerType
+          ? event.pointerType === 'touch' && event.pointerId === this.held
+          : (event.sourceCapabilities?.firesTouchEvents ?? event.detail > 0));
+        if (sameTouch || (type === 'contextmenu' && this.drag && this.term.element.contains(event.target))) {
           event.preventDefault();
           event.stopPropagation();
         }
@@ -227,23 +230,15 @@ export class TerminalInteraction {
     const line = 1 + row + this.term.buffer.active.viewportY;
     const cell = line * this.term.cols + col;
     this.drag = null;
-    this.held = true;
-    // xterm does not expose lookup of OSC 8 links through its public API. Its own provider
-    // takes precedence over the plain URLs, as it does for a mouse click.
-    const osc = this.term._core?._linkProviderService?.linkProviders?.[0];
-    const atCell = ({ range: { start, end } }) =>
-      start.y * this.term.cols + start.x <= cell && cell <= end.y * this.term.cols + end.x;
-    const show = (oscLinks) => {
-      const link = oscLinks?.find(atCell) ?? links(this.term, line, (...args) => this.link(...args)).find(atCell);
-      if (link) link.activate(event, link.text);
-      else this.view.openSelection();
-    };
-    if (osc) osc.provideLinks(line, show);
-    else show();
+    this.held = event.pointerId;
+    const link = links(this.term, line, (...args) => this.link(...args)).find(({ range: { start, end } }) =>
+      start.y * this.term.cols + start.x <= cell && cell <= end.y * this.term.cols + end.x);
+    if (link) link.activate(event);
+    else this.view.openSelection();
   }
 
   link(event, url, value) {
-    if ((!this.held && Date.now() < (this.noLinkUntil ?? 0)) || this.drag?.active || this.pinch) return;
+    if (Date.now() < (this.noLinkUntil ?? 0) || this.drag?.active || this.pinch) return;
     event.preventDefault();
     this.closeMenu();
     const open = this.view.canOpenUrl ? h('button', {

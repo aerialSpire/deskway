@@ -89,9 +89,7 @@ function family() {
 
 function fit(pane) {
   if (!pane?.screen.clientWidth || !pane.screen.clientHeight || !pane.fit) return;
-  const { rows, cols } = pane.term;
   pane.fit.fit();
-  if (search.term === pane.term && (rows !== pane.term.rows || cols !== pane.term.cols)) search.reveal();
   if (pane.stream?.attached) pane.stream.size(pane.term.rows, pane.term.cols);
 }
 
@@ -152,7 +150,6 @@ function connect(id, target) {
   overlay.hidden = true;
   const el = h('section', { class: 'pane' }, label, screen, overlay);
   const pane = { id, target, channel, el, label, screen, overlay, who, button, serial: link };
-  layoutObserver.observe(screen);
   button.onclick = () => take(pane);
   el.onpointerdown = () => {
     if (pane.id && focused() !== pane) {
@@ -168,7 +165,6 @@ function connect(id, target) {
 }
 
 function disconnect(pane) {
-  layoutObserver.unobserve(pane.screen);
   if (search.term === pane.term) search.close();
   pane.stream?.dispose();
   pane.channel.close();
@@ -429,7 +425,7 @@ const shortcutActions = {
     const pane = focused();
     if (pane?.stream?.running) send({ cmd: 'paste', id: pane.serial });
   },
-  search: () => { const pane = focused(); if (pane?.term) search.open(pane.term, pane.el); },
+  search: () => { const pane = focused(); if (pane?.term) search.open(pane.term, $('pane-area')); },
 };
 
 window.terminalPaste = (id, text) => {
@@ -460,7 +456,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (confirm.open || settings.open) return;
-  if (search.escape(event)) return;
+  if (search.escape(event) || search.el.contains(event.target)) return;
   const pressed = chord(event);
   const action = actions.find((item) => prefs.bindings[item] === pressed);
   if (action) {

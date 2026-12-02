@@ -34,7 +34,6 @@ export function renderPreferences() {
   const historyMenu = dropdown('scrollback', h('button', { class: 'btn compact', 'aria-label': `${t('terminal.scrollback')}: ${numberText(history)}` },
     numberText(history), svg(ICONS.chevron)), (item) => SCROLLBACK_VALUES.map((lines) => item(numberText(lines), () => {
     store.set(SCROLLBACK_KEY, String(lines));
-    window.dispatchEvent(new CustomEvent(SCROLLBACK_KEY, { detail: lines }));
     renderPreferences();
   }, { checked: lines === history }))).el;
 

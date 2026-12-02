@@ -27,7 +27,10 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 .caption button { display: grid; place-items: center; width: 44px; border: 0; color: var(--ink); background: transparent; }
 .caption button:hover, .caption .hover { background: var(--hover); }
 .caption button:last-child:hover { background: var(--danger); color: var(--on-accent); }
-#panes { display: flex; flex: 1; min-height: 0; padding: var(--s1); }
+#pane-area, #panes { display: flex; flex: 1; min-height: 0; }
+#pane-area { position: relative; }
+#panes { padding: var(--s1); }
+#pane-area > .terminal-search { top: var(--s2); right: var(--s3); max-width: calc(100% - var(--s3)); }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
 .gap { flex: 0 0 5px; cursor: col-resize; touch-action: none; }
@@ -70,7 +73,7 @@ dialog::backdrop { background: var(--scrim); }
 </header>
 <div id="tab-menu" hidden></div>
 <p id="status" role="status" hidden></p>
-<main id="panes"></main>
+<main id="pane-area"><div id="panes"></div></main>
 <dialog id="settings" aria-labelledby="settings-title">
   <div class="dialog-head">
     <h2 id="settings-title" data-i18n="terminal.settings"></h2>
