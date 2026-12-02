@@ -22,6 +22,7 @@ pub mod procs;
 pub mod remote;
 
 pub use local::Local;
+pub(crate) use files::new_partial_name;
 #[cfg(desktop_host)]
 pub use desktop::{DesktopOp, UiAction, WindowAction};
 

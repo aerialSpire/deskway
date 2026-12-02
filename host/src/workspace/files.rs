@@ -81,6 +81,8 @@ mod engine;
 mod archive;
 pub(super) mod transfer;
 
+pub(crate) use engine::new_partial_name;
+
 #[derive(Default)]
 struct Listing {
     entries: Vec<Value>,

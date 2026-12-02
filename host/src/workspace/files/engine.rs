@@ -122,6 +122,11 @@ pub(super) fn lock_partial(path: &Path) -> Result<Option<fs::File>, Error> {
     Ok(Some(file))
 }
 
+/// A fresh name for a file being written: hidden, and left out of every listing.
+pub(crate) fn new_partial_name() -> OsString {
+    OsString::from(format!("{PREFIX}{}{SUFFIX}", wire::crypto::hex(&wire::crypto::random::<16>())))
+}
+
 pub(super) fn partial_name(name: &OsStr) -> bool {
     name.to_str()
         .and_then(|name| name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX))

@@ -1,8 +1,8 @@
 //! What file transfer needs from macOS: the Downloads folder and private files.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs;
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use objc2::rc::autoreleasepool;
@@ -33,17 +33,16 @@ impl Host for Files {
         })
     }
 
-    fn create(&mut self, path: &Path) -> io::Result<File> {
-        let dir = path.parent().ok_or_else(|| io::Error::other("no destination directory"))?;
+    fn make_folder(&mut self, dir: &Path) -> io::Result<()> {
         match fs::DirBuilder::new().mode(0o700).create(dir) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && fs::symlink_metadata(dir)?.is_dir() => {}
-            Err(e) => return Err(e),
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && fs::symlink_metadata(dir)?.is_dir() => Ok(()),
+            Err(e) => Err(e),
         }
-        OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)
     }
 
-    fn remove(&mut self, path: &Path) {
-        let _ = fs::remove_file(path);
+    /// The host already runs as the signed-in user.
+    fn as_user<T>(&mut self, f: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        f()
     }
 }

@@ -12,7 +12,7 @@ use super::engine::MAX_AGE;
 
 use wire::file_transfer::Error;
 
-use super::engine::{directory, partial_name, temporary_entry, PREFIX, SUFFIX};
+use super::engine::{directory, new_partial_name, partial_name, temporary_entry};
 use crate::platform::file_metadata as native;
 use crate::workspace::{Conflict, Download, Upload};
 
@@ -175,8 +175,7 @@ impl Upload for Staged {
             let offset = partial.file.stream_position().map_err(io_error)?;
             return Ok(offset);
         }
-        let id = wire::crypto::hex(&wire::crypto::random::<16>());
-        let name = OsString::from(format!("{PREFIX}{id}{SUFFIX}"));
+        let name = new_partial_name();
         check(seated)?;
         let file = native::stage_at(&self.folder, &name).map_err(io_error)?;
         let partial = Partial { file, name };
@@ -363,6 +362,7 @@ fn sharing_violation_leaves_the_destination_and_discards_the_open_partial() {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use super::super::engine::{PREFIX, SUFFIX};
     use std::ffi::OsStr;
     use std::os::unix::{fs::symlink, net::UnixListener};
     use std::path::PathBuf;
