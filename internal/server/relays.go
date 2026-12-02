@@ -250,7 +250,7 @@ func (s *Server) handleRelayRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(body.Name)
-	if name == "" || utf8.RuneCountInString(name) > 40 {
+	if name == "" || utf8.RuneCountInString(name) > maxDeviceName {
 		http.Error(w, "invalid relay name", http.StatusBadRequest)
 		return
 	}

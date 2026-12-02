@@ -346,22 +346,12 @@ struct Host {
     #[cfg(desktop_host)]
     clear_account: bool,
     pending_account: Option<crate::config::Account>,
-    key_stop: Arc<Mutex<Option<String>>>,
     ai_stop_save_failed: bool,
     pending_clip_share: Option<bool>,
     authority: LiveAuthority,
     pages: HashMap<(String, String), Instant>,
     session_logins: HashMap<String, String>,
     settings: Arc<Settings>,
-}
-
-fn save_with_stop(settings: &Settings, marker: &Mutex<Option<String>>, next: &Enrollment) -> Result<()> {
-    let mut next = next.clone();
-    let stop = marker.lock().unwrap().clone();
-    if let Some(resume) = stop {
-        next.merge_ai_stop(&resume);
-    }
-    settings.update_enrollment(&next)
 }
 
 enum KeySync {
@@ -633,10 +623,9 @@ impl Host {
         let tx = self.key_tx.clone();
         let revision = self.key_revision;
         let latch = self.key_latch;
-        let key_stop = Arc::clone(&self.key_stop);
         self.key_worker = Some(std::thread::spawn(move || {
             let result = (|| {
-                let save = |next: &Enrollment| save_with_stop(&settings, &key_stop, next);
+                let save = |next: &Enrollment| settings.update_enrollment(next);
                 if latch != KeyStatus::Ready {
                     enrollment.latch(latch, &save)?;
                     return Ok((latch, LiveAuthority::default()));
@@ -674,9 +663,9 @@ impl Host {
                 if let Some(worker) = self.key_worker.take() {
                     let _ = worker.join();
                 }
+                // A Stop pressed while the worker ran is in this thread's enrollment only.
                 let mut enrollment = enrollment;
-                let stop = self.key_stop.lock().unwrap().clone();
-                if let Some(resume) = stop {
+                if let Some(resume) = self.ai_resume().map(str::to_owned) {
                     enrollment.merge_ai_stop(&resume);
                 }
                 self.cfg.enrollment = Some(enrollment);
@@ -715,8 +704,8 @@ impl Host {
 
     fn save_ai_stop(&mut self) {
         let Some(enrollment) = &self.cfg.enrollment else { return };
-        let Some(resume) = self.key_stop.lock().unwrap().clone() else { return };
-        self.ai_stop_save_failed = match self.settings.merge_ai_stop(&enrollment.host, &enrollment.token, &resume) {
+        let Some(resume) = enrollment.ai_resume() else { return };
+        self.ai_stop_save_failed = match self.settings.merge_ai_stop(&enrollment.host, &enrollment.token, resume) {
             Ok(()) => false,
             Err(error) => {
                 eprintln!("could not save the AI Stop: {error:#}");
@@ -1258,8 +1247,6 @@ impl Host {
                 let stopped = self.cfg.enrollment.as_mut().is_some_and(Enrollment::stop_ai);
                 if stopped {
                     self.end_seat(Seat::Ai, End::plain(Reason::AiOff));
-                    let resume = self.ai_resume().map(str::to_owned);
-                    *self.key_stop.lock().unwrap() = resume;
                     self.save_ai_stop();
                     self.publish_status();
                 } else {
@@ -1754,7 +1741,6 @@ impl Host {
             #[cfg(desktop_host)]
             clear_account: false,
             pending_account: None,
-            key_stop: Arc::new(Mutex::new(None)),
             ai_stop_save_failed: false,
             pending_clip_share: None,
             authority: LiveAuthority::default(),
@@ -2930,18 +2916,22 @@ mod tests {
     }
 
     #[test]
-    fn a_key_sync_save_keeps_the_stop_marker() {
-        let mut t = Test::new("ai-stop-marker", true, true);
+    fn a_stop_pressed_during_key_sync_survives_its_save_and_its_result() {
+        let mut t = Test::new("ai-stop-sync", true, true);
         let [phone, ..] = t.grant_ai();
         t.switch(&phone, true, 10);
-        let next = t.host.cfg.enrollment.as_ref().unwrap();
-        assert_eq!(next.ai_access(), AiAccess::On { admin: false });
-        let resume = wire::challenge::new_nonce();
-        let marker = Mutex::new(Some(resume.clone()));
-        save_with_stop(&t.host.settings, &marker, next).unwrap();
+        let read_by_worker = t.host.cfg.enrollment.clone().unwrap();
+        t.host.on_control(Control::StopAi);
+        let resume = t.host.ai_resume().unwrap().to_owned();
+
+        t.host.settings.update_enrollment(&read_by_worker).unwrap();
         let saved = t.host.settings.load().unwrap().enrollment.unwrap();
-        assert_eq!(saved.ai_resume(), Some(resume.as_str()));
-        assert_eq!(saved.ai_access(), AiAccess::Stopped);
+        assert_eq!((saved.ai_resume(), saved.ai_access()), (Some(resume.as_str()), AiAccess::Stopped));
+
+        let revision = t.host.key_revision;
+        t.host.on_key_sync(KeySync::Finished(revision, read_by_worker, Err(anyhow::anyhow!("offline"))));
+        assert_eq!(t.host.ai_state(), types::AiState::Stopped);
+        assert_eq!(t.host.ai_resume(), Some(resume.as_str()));
     }
 
     #[test]

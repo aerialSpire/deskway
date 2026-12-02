@@ -93,13 +93,21 @@ impl Settings {
         (Settings { dir, applied: Mutex::new(applied), platform, control }, awake)
     }
 
+    /// Saves the key sync's enrollment, keeping an AI Stop saved meanwhile (decided under the
+    /// config lock, so a Stop written between the worker's read and this write is not lost).
     pub fn update_enrollment(&self, next: &crate::auth::enrollment::Enrollment) -> Result<()> {
-        let cfg = Config::update_in(&self.dir, |current| {
+        let mut saved = false;
+        Config::update_in(&self.dir, |current| {
             if current.id == next.host && current.token == next.token {
-                current.enrollment = Some(next.clone());
+                let mut next = next.clone();
+                if let Some(resume) = current.enrollment.as_ref().and_then(|e| e.ai_resume()).map(str::to_owned) {
+                    next.merge_ai_stop(&resume);
+                }
+                current.enrollment = Some(next);
+                saved = true;
             }
         })?;
-        anyhow::ensure!(cfg.enrollment.as_ref() == Some(next), "computer was signed in again");
+        anyhow::ensure!(saved, "computer was signed in again");
         Ok(())
     }
 

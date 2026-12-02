@@ -577,7 +577,7 @@
             "holder": { "type": "Holder", "optional": true, "meaning": "the session holding the computer, established or still connecting; absent: nobody" },
             "ai_session": { "type": "Holder", "optional": true, "status": "current", "since": 4, "meaning": "the AI client's session on the AI seat, beside the holder; absent: none" },
             "ai_state": { "type": "string", "enum": ["off", "on", "stopped"], "optional": true, "status": "current", "since": 4, "meaning": "what AI clients may do here now; absent: a host before version 4" },
-            "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url resume nonce while a local AI Stop is in effect" },
+            "ai_resume": { "type": "string", "optional": true, "status": "current", "since": 7, "meaning": "base64url nonce of the newest local AI Stop; an enable counts only when signed with it" },
             "ai_refused": { "type": "integer", "optional": true, "status": "current", "since": 4, "meaning": "the time of the newest AI switch it refused, as no device it trusts signed it; absent: none" },
             "workspace_access": { "type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true, "status": "current", "since": 4, "meaning": "why Terminal and Files are unavailable" },
             "kept_terminal": { "type": "KeptTerminal", "optional": true, "status": "current", "since": 4, "meaning": "the most recently detached terminal still running" },

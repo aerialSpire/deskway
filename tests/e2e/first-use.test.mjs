@@ -91,7 +91,7 @@ async function turnOnAI(h, p, id, computer) {
   const checked = `${ai}?.getAttribute('aria-checked') === 'true'`;
   await p.until(`${checked} || ${title} === ${q('devices.notChanged')} || !!document.querySelector('[data-ai-refused=${lit(id)}]')`, 'the computer to accept or refuse AI');
   h.check(`${computer} accepts the AI setting`, await p.eval(checked));
-  if (await p.eval(`${title} === ${q('devices.notChanged')}`)) await click(p, '.dialog button', t('common.ok'));
+  if (await p.eval(`${title} === ${q('devices.notChanged')}`)) await click(p, '.dialog button', t('common.gotIt'));
 }
 
 export const area = {

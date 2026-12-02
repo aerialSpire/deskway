@@ -1,6 +1,6 @@
 import { h } from '../dom.js';
 import { dialog, formDialog, shownError } from '../dialogs.js';
-import { fmtSize, t } from '../i18n.js';
+import { dateTimeText, fmtSize, t } from '../i18n.js';
 import { chooseDownload } from './download-file.js';
 import { decodeName, displayName, safeText } from './file-listing.js';
 import { folderPicker } from './folder-picker.js';
@@ -60,7 +60,7 @@ export class FileActions {
                 conflict.changed && t('files.conflictChanged'),
                 t('files.conflictKinds', { incoming: t('files.kind.' + conflict.incoming), existing: t('files.kind.' + conflict.existing) }),
                 conflict.size !== undefined && fmtSize(conflict.size),
-                conflict.modified_ms !== undefined && new Date(conflict.modified_ms).toLocaleString(),
+                conflict.modified_ms !== undefined && dateTimeText(conflict.modified_ms),
               ].filter(Boolean),
               choices: conflict.choices,
               many: true,

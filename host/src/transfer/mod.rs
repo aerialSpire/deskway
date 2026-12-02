@@ -384,10 +384,7 @@ pub fn safe_name(name: &str) -> String {
     }
     let s = s.trim_start().to_string();
     let mut s = if s.is_empty() { "file".to_string() } else { s };
-    let stem = s.split('.').next().unwrap_or("").to_ascii_uppercase();
-    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str())
-        || ((stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4 && stem.as_bytes()[3].is_ascii_digit());
-    if reserved {
+    if crate::platform::reserved_device_name(&s) {
         s.insert(0, '_');
     }
     if s.chars().count() > 150 {

@@ -91,6 +91,20 @@ test('the latest language wins when an earlier catalog fetch finishes last', asy
   assert.equal(t('test.label'), 'English');
 });
 
+test('sizes scale from bytes to terabytes in the chosen language', async (test) => {
+  globalThis.matchMedia = () => ({ matches: false });
+  globalThis.document = { documentElement: {} };
+  test.mock.method(globalThis, 'fetch', async (url) => ({
+    ok: true, json: async () => JSON.parse(readFileSync(join(web, url), 'utf8')),
+  }));
+  const { fmtSize, setLanguage } = await import('../../web/static/js/i18n.js');
+  assert.equal(await setLanguage('zh-Hant'), true);
+  for (const [n, text] of [[0, '0 位元組'], [1023, '1,023 位元組'], [1024, '1 KB'], [5 * 1024 ** 2, '5.0 MB'],
+    [536870912000, '500.0 GB'], [3 * 1024 ** 4, '3.0 TB']]) {
+    assert.equal(fmtSize(n), text, String(n));
+  }
+});
+
 // JS with its comments taken out. Strings, template literals and regular expressions are
 // kept, so a comment marker inside one is not taken for a comment.
 function stripJs(src) {

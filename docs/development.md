@@ -39,7 +39,7 @@ See the Host guides for [Windows](install-host-windows.md), [macOS](install-host
 Run the local tests with these commands.
 
 ```sh
-go test ./internal/...
+go test ./...
 cargo test --workspace --locked
 node --test tests/unit/*.test.mjs tests/contract/*.test.mjs
 ```

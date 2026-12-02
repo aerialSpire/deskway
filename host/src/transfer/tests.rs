@@ -263,6 +263,7 @@ fn names_are_made_safe() {
     assert_eq!(safe_name("a<b>c?.txt. "), "abc.txt");
     assert_eq!(safe_name("nul"), "_nul");
     assert_eq!(safe_name("lpt1.log"), "_lpt1.log");
+    assert_eq!(safe_name("COM¹.txt"), "_COM¹.txt");
     assert_eq!(safe_name("COM10"), "COM10");
     assert!(safe_name(&"x".repeat(400)).chars().count() <= 150);
     assert!(safe_name(&format!("{}.pdf", "y".repeat(400))).ends_with(".pdf"));

@@ -65,23 +65,7 @@ fn safe_part(part: &str) -> bool {
     {
         return false;
     }
-    let stem = part
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end()
-        .to_ascii_uppercase();
-    !matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) && !["COM", "LPT"].iter().any(|prefix| {
-        stem.strip_prefix(prefix).is_some_and(|tail| {
-            matches!(
-                tail,
-                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-    })
+    !crate::platform::reserved_device_name(part)
 }
 
 fn key(parts: &[String]) -> Vec<String> {

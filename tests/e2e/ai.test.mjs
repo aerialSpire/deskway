@@ -162,7 +162,7 @@ export const area = {
     await login.done;
     h.check('the client is signed in once approved', login.code === 0, login.text.trim().split('\n').pop());
     await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${q('approve.addedTitle')})`, 'added');
-    await a.clickText('.dialog button', t('common.ok'));
+    await a.clickText('.dialog button', t('common.gotIt'));
 
     // Signed out, it signs in again with its key alone: nobody approves, no window needed.
     await deskway(h, home, ['logout']).done;

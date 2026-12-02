@@ -1,7 +1,7 @@
 // A paged directory in the data-only session.
 import { h, emptyState } from '../dom.js';
 import { dialog, formDialog, shownError } from '../dialogs.js';
-import { t } from '../i18n.js';
+import { dateTimeText, fmtSize, numberText, t } from '../i18n.js';
 import { CAPS, BrowseMsg as Msg, BROWSE_MAX_BYTES, validate } from '../proto.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { crumbs, decodeName, displayName, entryActions, permissions, safeText } from './file-listing.js';
@@ -13,9 +13,6 @@ import { FileEditor } from './file-editor.js';
 import { sendToComputer } from './file-relay.js';
 import { droppedTree, folderTargets, pickedTree } from './folder-upload.js';
 
-const bytes = new Intl.NumberFormat(undefined, { style: 'unit', unit: 'byte', unitDisplay: 'short' });
-const modified = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const number = new Intl.NumberFormat();
 const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
 
 export class FilesView {
@@ -185,7 +182,7 @@ export class FilesView {
   space(volume) {
     if (volume?.free === undefined) return '';
     return t(volume.total === undefined ? 'files.free' : 'files.freeTotal', {
-      label: safeText(volume.label), free: bytes.format(volume.free), total: bytes.format(volume.total ?? 0),
+      label: safeText(volume.label), free: fmtSize(volume.free), total: fmtSize(volume.total ?? 0),
     });
   }
 
@@ -267,7 +264,7 @@ export class FilesView {
         const update = await manager.request('job_next', { job: search.job }, 'job_update');
         if (this.search !== search) return;
         for (const { dir, row } of update.hits || []) this.rows.append(this.row(row.entry, row, dir, true));
-        const progress = t('files.searchCount', { found: number.format(update.counts.items), checked: number.format(update.counts.checked) });
+        const progress = t('files.searchCount', { found: numberText(update.counts.items), checked: numberText(update.counts.checked) });
         const status = update.stop ? `${progress} · ${t(`files.searchStop.${update.stop}`)}` : progress;
         this.showNotice(status);
         if (update.state !== 'running') {
@@ -453,7 +450,7 @@ export class FilesView {
       if (manager) {
         const space = this.space(result.volume);
         this.footer.replaceChildren(h('span', { class: 'space' }, space),
-          t('files.items', { n: number.format(result.count) }));
+          t('files.items', { n: numberText(result.count) }));
         this.footer.hidden = false;
       }
       this.showNotice('', { empty: !this.cursor && !this.rows.childElementCount });
@@ -512,8 +509,8 @@ export class FilesView {
       h('div', { class: 'files-label' }, this.preview?.marker(managed) || h('span', { class: `files-mark ${entry.kind}`, 'aria-hidden': 'true' }), label,
         target ? h('span', { class: 'files-target', title: target }, '→ ', h('bdi', {}, target)) : null),
       h('div', { class: 'files-meta' }, search ? [crumbs(path).map(({ label }) => label).join(' › '), ' · '] : null,
-        t(`files.kind.${entry.kind}`), ' · ', bytes.format(entry.size),
-        entry.modified === undefined ? null : [' · ', modified.format(entry.modified * 1000)]),
+        t(`files.kind.${entry.kind}`), ' · ', fmtSize(entry.size),
+        entry.modified === undefined ? null : [' · ', dateTimeText(entry.modified * 1000)]),
       h('div', { class: 'files-mode' },
         entry.attributes?.map((attribute) => t('files.attribute.' + attribute)).join(' · ')
           ?? (entry.mode === undefined ? '' : permissions(entry)),
@@ -542,9 +539,9 @@ export class FilesView {
     this.selection.hidden = !rows.length;
     if (!rows.length) return;
     const sum = rows.reduce((size, { entry }) => entry.kind === 'file' ? size + entry.size : size, 0);
-    const total = bytes.format(sum);
+    const total = fmtSize(sum);
     const valid = this.transferable(rows);
-    const summary = t('files.selected', { n: number.format(rows.length), size: total });
+    const summary = t('files.selected', { n: numberText(rows.length), size: total });
     const options = [
       ['download', () => this.actions.download(rows), valid && (rows.length === 1 && rows[0].entry.kind === 'file'
         ? this.transfers.ready : this.content?.ready)],

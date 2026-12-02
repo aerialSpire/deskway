@@ -83,6 +83,18 @@ pub use self::macos::*;
 #[cfg(all(target_os = "macos", not(any(target_arch = "aarch64", target_arch = "x86_64"))))]
 compile_error!("Deskway for macOS requires Apple silicon or 64-bit Intel");
 
+/// Whether Windows reserves this file name for a device (CON, NUL, COM1, LPT¹ …), whatever its
+/// extension. Every system checks it, so names made here stay valid on Windows.
+pub fn reserved_device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default().trim_end_matches(' ').to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || ["COM", "LPT"].iter().any(|prefix| {
+            stem.strip_prefix(prefix).is_some_and(|n| {
+                matches!(n, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
+            })
+        })
+}
+
 pub fn facts_name(name: &str) -> String {
     #[cfg(windows)]
     return name.to_string();
@@ -455,6 +467,16 @@ pub mod raw_bytes {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn windows_device_names_are_reserved_with_any_extension() {
+        for (name, reserved) in [
+            ("nul", true), ("CON.txt", true), ("con .txt", true), ("conin$", true), ("COM0", true),
+            ("lpt9.log", true), ("CoM¹.txt", true), ("COM10", false), ("auxiliary", false), ("file", false),
+        ] {
+            assert_eq!(reserved_device_name(name), reserved, "{name:?}");
+        }
+    }
 
     /// The agent pipe carries `Call` and `PlatformEvent` (externally tagged, in the pipe's own
     /// encoding). The messages the definition marks current are those, by name and fields; the

@@ -8,8 +8,37 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
 	"testing"
 )
+
+// The release workflow builds the bundled programs and the installer unpacks them by name;
+// both lists must be the same, and each program one the server hands out.
+func TestTheReleaseAndInstallerBundleTheSameAIClients(t *testing.T) {
+	list := func(file, pattern string) []string {
+		body, err := os.ReadFile(filepath.Join("..", "..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := regexp.MustCompile(pattern).FindSubmatch(body)
+		if m == nil {
+			t.Fatalf("%s has no AI client list", file)
+		}
+		return strings.Fields(string(m[1]))
+	}
+	release := list(".github/workflows/release.yml", `(?m)^\s*AI_CLIENT_ASSETS: (.+)$`)
+	installer := list("scripts/install-server.sh", `(?m)^AI_CLIENT_ASSETS='([^']+)'$`)
+	if !slices.Equal(release, installer) {
+		t.Fatalf("release bundles %v, installer unpacks %v", release, installer)
+	}
+	for _, name := range release {
+		if knownClientFile(name) == "" {
+			t.Errorf("%s is bundled but not one of the server's client programs", name)
+		}
+	}
+}
 
 func TestTheServerHandsOutTheAIClientPrograms(t *testing.T) {
 	admin, bundled := t.TempDir(), t.TempDir()

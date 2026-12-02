@@ -1,12 +1,12 @@
 package server
 
 import (
+	"deskway/internal/proto"
 	"log"
 	"net/http"
 	"slices"
 	"strings"
-
-	"deskway/internal/proto"
+	"unicode/utf8"
 )
 
 // Computers: enrolling with the account password or an admin link, leaving with their own token, and what their
@@ -48,7 +48,7 @@ func (s *Server) handleComputerRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := strings.TrimSpace(body.Name)
-	if name == "" || len([]rune(name)) > 40 {
+	if name == "" || utf8.RuneCountInString(name) > maxDeviceName {
 		http.Error(w, "invalid name", http.StatusBadRequest)
 		return
 	}

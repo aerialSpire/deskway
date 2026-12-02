@@ -527,7 +527,7 @@
           },
           "length": {
             "type": "integer",
-            "description": "How many bytes (default 524288)."
+            "description": "How many bytes (default and most 262144)."
           }
         },
         "additionalProperties": false,
@@ -596,7 +596,7 @@
       "batch": 1,
       "screen": "none",
       "needs_user": true,
-      "description": "Moves or renames a file or folder.",
+      "description": "Moves or renames a file or folder. An existing file at the new path is replaced.",
       "input": {
         "type": "object",
         "properties": {

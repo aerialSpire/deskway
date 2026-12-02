@@ -112,6 +112,9 @@ func (s *Server) handleBrowserKeys(w http.ResponseWriter, r *http.Request) {
 // as a device key's name may hold.
 const maxDeviceName = 40
 
+// maxDisplayName bounds the name a person is shown by.
+const maxDisplayName = 20
+
 // handleBrowserRename edits the account's label for a login.
 func (s *Server) handleBrowserRename(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
