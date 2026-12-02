@@ -479,6 +479,7 @@ document.addEventListener('pointerdown', (event) => {
   if (!$('tab-menu').hidden && !$('tab-menu').contains(event.target) && !$('tab-list').contains(event.target)) setMenu(false);
 });
 $('gear').onclick = () => { renderSettings(); settings.showModal(); };
+$('settings-close').onclick = () => settings.close();
 settings.onclose = () => { recording = undefined; $('shortcut-warning').hidden = true; focused()?.term?.focus(); };
 $('font').onchange = () => { prefs.family = $('font').value; applyPreferences(); };
 $('smaller').onclick = () => { prefs.size = textSize(prefs.size - 1); applyPreferences(); };
@@ -543,6 +544,7 @@ followLanguage(() => {
     ['minimize', 'terminal.minimize'], ['maximize', 'terminal.maximize'], ['window-close', 'common.close'],
     ['smaller', 'terminal.smaller'], ['larger', 'terminal.larger'], ['query', 'terminal.search'],
     ['previous', 'terminal.previous'], ['next', 'terminal.next'], ['search-close', 'common.close'],
+    ['settings-close', 'common.close'],
   ]) $(id).setAttribute('aria-label', t(key));
   if (prefs) { renderSettings(); render(); }
 });
