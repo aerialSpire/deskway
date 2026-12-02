@@ -21,6 +21,16 @@ var clientFiles = [...]struct{ OS, Arch, File string }{
 	{"linux", "arm64", "deskway-linux-arm64"},
 }
 
+// knownClientFile is name if it is one of clientFiles, else "".
+func knownClientFile(name string) string {
+	for _, c := range clientFiles {
+		if c.File == name {
+			return c.File
+		}
+	}
+	return ""
+}
+
 // ClientFile is one program the server has, as GET /api/ai/clients lists it.
 type ClientFile struct {
 	OS     string `json:"os"`

@@ -198,10 +198,11 @@ func extractServerRelease(binary io.Writer, clients string, src io.Reader, packa
 			sawBinary = true
 			continue
 		}
-		if client == "." || client == ".." || strings.ContainsAny(client, `/\`) {
-			return fmt.Errorf("invalid client path in server archive: %s", entry.Name)
+		known := knownClientFile(client)
+		if known == "" {
+			return fmt.Errorf("unknown client in server archive: %s", entry.Name)
 		}
-		file, err := os.OpenFile(filepath.Join(clients, client), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
+		file, err := os.OpenFile(filepath.Join(clients, known), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
 		if err != nil {
 			return err
 		}
