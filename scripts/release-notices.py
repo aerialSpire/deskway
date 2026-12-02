@@ -119,7 +119,7 @@ BROWSER_ARCHIVES = (
      "jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==",
      {"lib/addon-fit.mjs": "addon-fit.mjs", "LICENSE": "addon-fit.LICENSE"}),
     ("https://registry.npmjs.org/@xterm/addon-search/-/addon-search-0.16.0.tgz",
-     "sha512-9OeuBFu0/uZJPu+9AHKY6g/w0Czyb/Ut0A5t79I4ULoU4IfU5BEpPFVGQxP4zTTMdfZEYkVIRYbHBX1xWwjeSA==",
+     "9OeuBFu0/uZJPu+9AHKY6g/w0Czyb/Ut0A5t79I4ULoU4IfU5BEpPFVGQxP4zTTMdfZEYkVIRYbHBX1xWwjeSA==",
      {"lib/addon-search.mjs": "addon-search.mjs", "LICENSE": "addon-search.LICENSE"}),
     ("https://registry.npmjs.org/qrcode-generator/-/qrcode-generator-2.0.4.tgz",
      "mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==",
