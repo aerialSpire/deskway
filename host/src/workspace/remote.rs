@@ -167,7 +167,7 @@ impl Remote {
         if self.admin {
             WorkError::new(Code::ElevationUnavailable, "there are no administrator rights to use here now", "The person signed in must be an administrator; check computer_info, or run without elevated.")
         } else {
-            WorkError::new(Code::NoUserSession, "nobody is signed in at this computer", "Sign in at its sign-in screen first (screenshot, then type).")
+            WorkError::new(Code::NoUserSession, crate::workspace::NO_USER_SESSION.0, crate::workspace::NO_USER_SESSION.1)
         }
     }
 

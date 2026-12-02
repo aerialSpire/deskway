@@ -173,12 +173,6 @@ func mustURL(raw string) *url.URL {
 
 // Test helpers that change records directly, as only a test may.
 
-func (s *Store) ageBrowser(id string, by time.Duration) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.Browsers[id].Created = time.Now().Add(-by).Unix()
-}
-
 func (s *Store) putDevice(id string, d *DeviceRecord) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

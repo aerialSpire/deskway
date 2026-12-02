@@ -42,8 +42,8 @@ export const area = {
     await b.v(`d.hostCaps(null)`);
     await startB();
     const caps = await b.v(`s.info().caps`);
-    h.check('the desktop hello agrees with the advertised input, files and displays capabilities',
-      caps.includes('input') === input && ['files', 'displays'].every((cap) => caps.includes(cap) === advertised.includes(cap)), caps.join(','));
+    h.check('the desktop hello agrees with the advertised input and desk capabilities',
+      caps.includes('input') === input && caps.includes('desk') === advertised.includes('desk'), caps.join(','));
     h.check('the desktop shows input controls according to the computer’s access and input capability',
       await b.v(`s.el.kbdBtn.hidden === ${!input} && (!s.el.modeBtn || s.el.modeBtn.hidden === ${!input})`));
     await b.v(`s.leave()`);

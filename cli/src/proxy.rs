@@ -90,8 +90,8 @@ fn computers(list: &Value) -> Value {
     )
 }
 
-/// Whether computer `d` carries out tool `name`: as its hello said; an older computer that
-/// said nothing is left to answer for itself.
+/// Whether computer `d` carries out tool `name`: as its hello said; a computer that never
+/// connected has said nothing and is left to answer for itself.
 fn carries(d: &Value, name: &str) -> bool {
     d["tools"].as_array().is_none_or(|t| t.iter().any(|x| x == name))
 }
@@ -128,7 +128,7 @@ fn connect(a: &Account) -> Result<WebSocket<MaybeTlsStream<TcpStream>>> {
         MaybeTlsStream::NativeTls(s) => s.get_ref().set_read_timeout(timeout)?,
         _ => {}
     }
-    ws.send(Message::text(json!({ "type": "hello", "version": wire::PROTOCOL_VERSION, "caps": [wire::caps::MULTI_RELAY] }).to_string()))?;
+    ws.send(Message::text(json!({ "type": "hello", "version": wire::PROTOCOL_VERSION, "caps": [] }).to_string()))?;
     // Where this AI client runs, so the computer that is this machine says so (peer::here).
     if let Some(me) = peer::here::machine() {
         ws.send(Message::text(json!({ "type": "locate", "where": [me] }).to_string()))?;

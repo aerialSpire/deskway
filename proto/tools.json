@@ -2,14 +2,13 @@
   "version": 1,
   "notes": [
     "The tools an AI client can call on a Deskway computer (docs/architecture.md, \"MCP and tools\"). The one definition: crates/wire reads it at build time, the computer implements exactly these (host/src/tools) and the deskway command lists them to MCP clients before it reaches any computer.",
-    "batch: the batch a tool comes in. screen: none, read (looks at the screen) or act (changes what the screen shows); an act is refused on a secure desktop. needs_user: the tool requires an available workspace user. Every tool also takes `computer`, added by the deskway command, which picks the computer and is not passed on.",
+    "screen: none, read (looks at the screen) or act (changes what the screen shows); an act is refused on a secure desktop. needs_user: the tool requires an available workspace user. Every tool also takes `computer`, added by the deskway command, which picks the computer and is not passed on.",
     "client_tools: tools carried out by the Deskway client. local_only: the MCP tool requires access to the Deskway client's own machine and is available only over stdio. annotations: MCP hints about tool behavior."
   ],
   "tools": [
     {
       "name": "computer_info",
       "annotations": {"title": "Computer information", "readOnlyHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": false,
       "description": "What this computer is and what it allows now: its name and system, its displays, who is signed in, whether it is locked, whether a person is controlling it too, and what an AI client may do here.",
@@ -22,7 +21,6 @@
     {
       "name": "audit_read",
       "annotations": {"title": "Read audit log", "readOnlyHint": true},
-      "batch": 3,
       "screen": "none",
       "needs_user": false,
       "description": "What AI clients did on this computer, from its own record, as calls: when each started (unix seconds), the AI client, its device and session, the tool, its arguments, its result (ok, running, or the error's code) and the result in short, and how long it took. Newest first, a page at a time: total says how many fit, clients and tools what the record holds. Records cannot be changed or removed; about the last 8 MB are kept.",
@@ -64,7 +62,6 @@
     {
       "name": "screenshot",
       "annotations": {"title": "Take screenshot", "readOnlyHint": true},
-      "batch": 1,
       "screen": "read",
       "needs_user": false,
       "description": "A picture of one display of the computer (JPEG). The positions the pointer tools take are in this picture's pixels, so take one before pointing, and again after the screen changes.",
@@ -86,7 +83,6 @@
     {
       "name": "wait_for",
       "annotations": {"title": "Watch for screen changes", "readOnlyHint": true},
-      "batch": 2,
       "screen": "read",
       "needs_user": false,
       "description": "Waits until a display changes, or until it holds still, at most timeout_ms; cheaper than taking screenshots in a loop. Use it after starting something slow (a program opening, a page loading), then take a screenshot. A clock or a blinking cursor on the display counts as change.",
@@ -120,7 +116,6 @@
     {
       "name": "click",
       "annotations": {"title": "Click", "destructiveHint": true},
-      "batch": 1,
       "screen": "act",
       "needs_user": false,
       "description": "Clicks at a place of the latest screenshot.",
@@ -159,7 +154,6 @@
     {
       "name": "move",
       "annotations": {"title": "Move pointer", "destructiveHint": true},
-      "batch": 1,
       "screen": "act",
       "needs_user": false,
       "description": "Moves the pointer to a place of the latest screenshot, without clicking (to show a tooltip or a menu).",
@@ -185,7 +179,6 @@
     {
       "name": "drag",
       "annotations": {"title": "Drag pointer", "destructiveHint": true},
-      "batch": 1,
       "screen": "act",
       "needs_user": false,
       "description": "Presses at one place of the latest screenshot, moves to another and lets go there.",
@@ -230,7 +223,6 @@
     {
       "name": "scroll",
       "annotations": {"title": "Scroll", "destructiveHint": true},
-      "batch": 1,
       "screen": "act",
       "needs_user": false,
       "description": "Scrolls with the wheel over a place of the latest screenshot.",
@@ -264,7 +256,6 @@
     {
       "name": "key",
       "annotations": {"title": "Press keys", "destructiveHint": true},
-      "batch": 1,
       "screen": "act",
       "needs_user": false,
       "description": "Presses a key or a combination, such as Enter, Escape, Tab, ctrl+c, ctrl+shift+t, alt+f4, cmd+space or win+r.",
@@ -285,7 +276,6 @@
     {
       "name": "type",
       "annotations": {"title": "Type text", "destructiveHint": true},
-      "batch": 1,
       "screen": "act",
       "needs_user": false,
       "description": "Types text where the focus is, as it is, whatever the computer's keyboard layout.",
@@ -306,7 +296,6 @@
     {
       "name": "run",
       "annotations": {"title": "Run command", "destructiveHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "Runs a command as the workspace user (the host user on Linux) and waits up to wait_ms. Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. Ordinary commands on macOS and Linux use $SHELL -lc, defaulting to /bin/zsh and /bin/sh respectively. Directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_read with id and next to read on. Waiting in proc_read with wait_ms keeps the seat. After 10 minutes without a tool call, tool reply or tunnel traffic, the unused seat is given up and programs keep running. Each program keeps its last 1 MiB of output. Past 64 records per table, the oldest ended programs drop off. Restarting Deskway on the computer clears all records and output.",
@@ -339,7 +328,6 @@
     {
       "name": "proc_start",
       "annotations": {"title": "Start terminal", "destructiveHint": true},
-      "batch": 2,
       "screen": "none",
       "needs_user": true,
       "description": "Starts a terminal as the workspace user (the host user on Linux). Windows uses the first pwsh.exe on PATH, then %ProgramFiles%\\PowerShell\\7\\pwsh.exe, then Windows PowerShell from the Windows system folder. macOS and Linux use $SHELL -lc for a command or $SHELL -l for an interactive shell, defaulting to /bin/zsh and /bin/sh respectively. For commands, directories the person's interactive shell adds to PATH are appended (a login profile that resets PATH, as Debian's does, drops them). Use proc_write for input and proc_read for plain output. The program outlives the AI session.",
@@ -373,7 +361,6 @@
     {
       "name": "proc_write",
       "annotations": {"title": "Send terminal input", "destructiveHint": true},
-      "batch": 2,
       "screen": "none",
       "needs_user": true,
       "description": "Types into a program proc_start started: text, then keys by name. A line is entered with keys [\"enter\"]. Then proc_read from the next it answers, with wait_ms, to see what it said.",
@@ -405,7 +392,6 @@
     {
       "name": "proc_read",
       "annotations": {"title": "Read program output", "readOnlyHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "What a program started with run or proc_start printed (its output and errors together; a terminal's without its colours and cursor moves), from the byte offset `from` on: pass the `next` of the last answer to read on. With wait_ms it waits for something new (or the program's end) first. The last 1 MiB is kept; earlier_output_lost says when bytes before `from` are gone.",
@@ -434,7 +420,6 @@
     {
       "name": "proc_kill",
       "annotations": {"title": "Stop program", "destructiveHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "Ends a program started with run, and every program it started.",
@@ -455,7 +440,6 @@
     {
       "name": "proc_list",
       "annotations": {"title": "List programs", "readOnlyHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "Lists only retained programs AI clients started on this computer. Includes id, command, running or exit code, running_for in seconds while running, output size, started_by (the starter's name) and mine (same AI client device). Check this list after reconnecting before repeating work.",
@@ -468,7 +452,6 @@
     {
       "name": "fs_list",
       "annotations": {"title": "List folder", "readOnlyHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "The entries of a folder: name, kind (file, folder, link), size and modified time (Unix seconds); at most 2000.",
@@ -489,7 +472,6 @@
     {
       "name": "fs_stat",
       "annotations": {"title": "Get file information", "readOnlyHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "One file or folder: kind, size and modified time.",
@@ -510,7 +492,6 @@
     {
       "name": "fs_read",
       "annotations": {"title": "Read file", "readOnlyHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "Part of a file: at most length bytes from offset (default and most 256 KiB). UTF-8 comes back as text, anything else as base64; more and next say how to read on.",
@@ -527,7 +508,7 @@
           },
           "length": {
             "type": "integer",
-            "description": "How many bytes (default 524288)."
+            "description": "How many bytes (default and most 262144)."
           }
         },
         "additionalProperties": false,
@@ -539,7 +520,6 @@
     {
       "name": "fs_write",
       "annotations": {"title": "Write file", "destructiveHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "Writes a file, creating it and its folders if needed: text, or bytes as base64. It replaces the file, or appends to it.",
@@ -572,7 +552,6 @@
     {
       "name": "fs_hash",
       "annotations": {"title": "Hash file", "readOnlyHint": true},
-      "batch": 2,
       "screen": "none",
       "needs_user": true,
       "description": "A file's SHA-256 and size: to tell whether two copies are the same, or whether it changed.",
@@ -593,10 +572,9 @@
     {
       "name": "fs_move",
       "annotations": {"title": "Move file or folder", "destructiveHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
-      "description": "Moves or renames a file or folder.",
+      "description": "Moves or renames a file or folder. An existing file at the new path is replaced.",
       "input": {
         "type": "object",
         "properties": {
@@ -619,7 +597,6 @@
     {
       "name": "fs_delete",
       "annotations": {"title": "Delete file or folder", "destructiveHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "Deletes a file, or a folder: an empty one, or with everything in it when recursive.",
@@ -644,7 +621,6 @@
     {
       "name": "clipboard_get",
       "annotations": {"title": "Read clipboard", "readOnlyHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "The text on the computer's clipboard (null when it holds no text).",
@@ -657,7 +633,6 @@
     {
       "name": "clipboard_set",
       "annotations": {"title": "Write clipboard", "destructiveHint": true},
-      "batch": 1,
       "screen": "none",
       "needs_user": true,
       "description": "Puts text on the computer's clipboard.",
@@ -679,7 +654,6 @@
       "name": "tunnel",
       "annotations": {"title": "Open tunnel", "destructiveHint": false},
       "local_only": true,
-      "batch": 2,
       "screen": "none",
       "needs_user": false,
       "description": "Makes a port of the computer's own loopback (127.0.0.1) reachable from the machine you run on: a web server, a debugger or a database started there. Only a port something listens on now; never another machine. The answer says the local port to connect to here; the tunnel lasts while you use this computer (release, or 10 idle minutes, ends it).",
@@ -700,7 +674,6 @@
     {
       "name": "windows",
       "annotations": {"title": "List windows", "readOnlyHint": true},
-      "batch": 2,
       "screen": "none",
       "needs_user": true,
       "description": "The windows open on the person's screen: id, title, app (its program's file name), pid, position and size in screen coordinates (not a screenshot's pixels), and whether minimized, maximized or focused.",
@@ -713,7 +686,6 @@
     {
       "name": "window_act",
       "annotations": {"title": "Control window", "destructiveHint": true},
-      "batch": 2,
       "screen": "act",
       "needs_user": true,
       "description": "Does one thing to a window windows listed: focus (brings it to the front), minimize, maximize, restore, close (as its close button would: it may ask about unsaved work), or move (its top left corner to x, y in screen coordinates, and its size to w, h when given).",
@@ -763,7 +735,6 @@
     {
       "name": "app_list",
       "annotations": {"title": "List apps", "readOnlyHint": true},
-      "batch": 2,
       "screen": "none",
       "needs_user": true,
       "description": "The apps the person can open (Windows: the Start menu's; macOS: the Applications folders'), by the names app_open takes.",
@@ -776,7 +747,6 @@
     {
       "name": "app_open",
       "annotations": {"title": "Open app or file", "destructiveHint": true},
-      "batch": 2,
       "screen": "act",
       "needs_user": true,
       "description": "Opens an app by its app_list name, a file or folder (with the app the person opens it with), or a web address, as the person would. Its window may take a moment: wait_for, then screenshot.",
@@ -804,7 +774,6 @@
     {
       "name": "app_quit",
       "annotations": {"title": "Quit app", "destructiveHint": true},
-      "batch": 2,
       "screen": "act",
       "needs_user": true,
       "description": "Quits an app as the person would (closing its windows: it may ask about unsaved work), or ends it outright with force. Name it by its program (the app field of windows, e.g. notepad) or pass one program's pid. Waits up to 5 seconds and says what still runs.",
@@ -830,7 +799,6 @@
     {
       "name": "ui_tree",
       "annotations": {"title": "Read accessibility tree", "readOnlyHint": true},
-      "batch": 3,
       "screen": "read",
       "needs_user": true,
       "description": "A window's controls as its app describes them to accessibility tools: each element's id, role (button, edit, list_item...), name, value, position and size in screen coordinates, and its children. Cheaper and surer than reading a screenshot for apps that describe themselves; some (games, some web content) describe little. truncated says when elements were left out: ask for less depth, or a larger max_nodes.",
@@ -859,7 +827,6 @@
     {
       "name": "ui_act",
       "annotations": {"title": "Operate a control", "destructiveHint": true},
-      "batch": 3,
       "screen": "act",
       "needs_user": true,
       "description": "Acts on one element ui_tree listed, by what it is rather than where it shows: invoke (what clicking it does: a button, a link, a menu item), toggle, expand, collapse, select (an item of a list, a tab), focus, or set_value (the text of a box). An element that does not take the action says so; then click it instead.",

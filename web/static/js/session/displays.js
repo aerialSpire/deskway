@@ -42,20 +42,20 @@ export class Displays {
   }
 
   syncButton() {
-    this.button.hidden = !this.s.hasCap(CAPS.DISPLAYS) || this.list.length < 2;
+    this.button.hidden = !this.s.hasCap(CAPS.DESK) || this.list.length < 2;
   }
 
   // Restore the choice once the session can send it if the offer omitted the display.
   restore() {
     if (this.s.connection.display) return;
-    if (this.restored || !this.s.connected || !this.s.hasCap(CAPS.DISPLAYS) || !this.list.length) return;
+    if (this.restored || !this.s.connected || !this.s.hasCap(CAPS.DESK) || !this.list.length) return;
     this.restored = true;
     const want = chosenDisplay(this.s.device.id);
     if (want && want !== this.current && this.list.some((d) => d.id === want)) this.choose(want);
   }
 
   choose(id) {
-    if (!this.s.connected || !this.s.hasCap(CAPS.DISPLAYS)) return;
+    if (!this.s.connected || !this.s.hasCap(CAPS.DESK)) return;
     rememberDisplay(this.s.device.id, id);
     if (id === this.current) return;
     this.s.send({ t: Control.DISPLAY, v: id });

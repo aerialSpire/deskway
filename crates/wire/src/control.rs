@@ -34,9 +34,6 @@ wire_enum! {
         "sync" => Sync { "locks" locks: Locks, "mods" mods: Mods },
         "b" => Button { "b" button: u8, "d" down: bool, "x" x: f64, "y" y: f64 },
         "w" => Wheel { "dx" dx: f64, "dy" dy: f64 },
-        // The last move of a motion, repeated reliably (see `moves`).
-        "m" => MoveTo { "x" x: f64, "y" y: f64, "s" seq: u64 },
-        "mr" => MoveBy { "dx" dx: f64, "dy" dy: f64, "s" seq: u64 },
         "lc" => LocalCursor { "on" on: bool },
         "view" => View { "w" w: u32, "h" h: u32, "maxW" max_w: u32, "maxH" max_h: u32, "fps" fps: u32 },
         "display" => ChooseDisplay { "v" id: String },

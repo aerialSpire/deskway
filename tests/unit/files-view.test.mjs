@@ -4,7 +4,10 @@ import { crumbs, decodeName, displayName, entryActions, permissions } from '../.
 
 const key = (name) => Buffer.from(name).toString('base64url');
 
-globalThis.document = { getElementById: () => null, addEventListener() {} };
+globalThis.document = {
+  getElementById: () => null, addEventListener() {},
+  createElement: () => ({ append() {}, addEventListener() {}, setAttribute() {} }),
+};
 globalThis.matchMedia = () => ({ matches: false });
 const { FilesView } = await import('../../web/static/js/session/files-view.js');
 const { FileEditor } = await import('../../web/static/js/session/file-editor.js');
@@ -16,10 +19,11 @@ function filesView() {
     selection: {},
     generation: 0,
     editor: { close() {} },
-    s: { firstContent() {} },
+    s: { firstContent() {}, connected: true },
     el: { hidden: false },
     list: {},
     upload: {},
+    footer: { replaceChildren() {} },
     observer: { disconnect() {} },
     rows: {
       append: (...rows) => entries.push(...rows),
@@ -34,89 +38,93 @@ function filesView() {
   return { view, entries };
 }
 
+// A file manager whose replies the test gives, in order.
+function manager(view) {
+  const requests = [];
+  view.manager = {
+    ready: true,
+    request: (t, fields) => new Promise((resolve) => requests.push({ message: { t, ...fields }, resolve })),
+  };
+  const listing = (path, rows, cursor) => requests.shift().resolve({ dir: { path, stamp: 's' }, rows: rows.map((name) => ({ entry: { name: key(name) } })), count: rows.length, cursor });
+  return { requests, listing };
+}
+
+const sort = { by: 'name', direction: 'asc' };
+const list = (path, cursor) => ({ t: 'list', path, cursor, sort, hidden: false, folders_only: false });
+
 test('a listing keeps the returned path and appends the next page using its cursor', async () => {
   const path = [key('home')];
-  const messages = [];
   const { view, entries } = filesView();
+  Object.assign(view, { sort, hidden: false });
+  const { requests, listing } = manager(view);
   let firstContent = false;
   view.s.firstContent = () => { firstContent = true; };
-  view.request = async (message, reply) => {
-    assert.equal(reply, 'listing');
-    messages.push(message);
-    return message.cursor ? { path, entries: [{ name: key('b') }] }
-      : { path, entries: [{ name: key('a') }], cursor: 'next' };
-  };
+  const flush = () => new Promise(setImmediate);
 
-  assert.equal(firstContent, false);
-  await view.load();
+  const first = view.load();
+  await flush();
+  assert.deepEqual(requests[0].message, list(undefined, undefined));
+  listing(path, ['a'], 'next');
+  await first;
   assert.equal(firstContent, true);
-  await view.load(view.cursor);
-  assert.deepEqual(messages, [
-    { t: 'list', path: undefined, cursor: undefined },
-    { t: 'list', path, cursor: 'next' },
-  ]);
+  assert.deepEqual(view.path, path);
+  const second = view.load(view.cursor);
+  await flush();
+  assert.deepEqual(requests[0].message, list(path, 'next'));
+  listing(path, ['b']);
+  await second;
   assert.deepEqual(entries, ['a', 'b']);
   assert.equal(view.cursor, undefined);
 });
 
-test('Delete submitted during an automatic page waits for it and refreshes before navigation', async () => {
+test('a refresh asked during an automatic page waits for it and runs before navigation', async () => {
   const { view } = filesView();
   const path = [key('home')];
-  const messages = [];
-  view.s.connected = true;
-  view.path = path;
-  view.cursor = 'next';
-  view.channel = { readyState: 'open', send: (data) => messages.push(JSON.parse(data)) };
+  Object.assign(view, { sort, hidden: false, path, cursor: 'next', listed: true });
+  const { requests, listing } = manager(view);
   const flush = () => new Promise(setImmediate);
-  const listing = (path, cursor) => view.receive(JSON.stringify({ t: 'listing', path, entries: [], cursor }));
-  const entry = key('file');
 
   const page = view.next();
   await flush();
-  const deletion = view.change({ t: 'delete', path, entry });
+  const refresh = view.uploaded(path);
   const navigation = view.open([]);
-  assert.deepEqual(messages, [{ t: 'list', path, cursor: 'next' }]);
-  listing(path, 'another-page');
+  assert.deepEqual(requests.map(({ message }) => message), [list(path, 'next')]);
+  listing(path, [], 'another-page');
   await page;
   await flush();
-  assert.deepEqual(messages.at(-1), { t: 'delete', path, entry });
-  view.receive('{"t":"changed"}');
+  assert.deepEqual(requests.map(({ message }) => message), [list(path, undefined)]);
+  listing(path, []);
+  await refresh;
   await flush();
-  assert.deepEqual(messages.at(-1), { t: 'list', path });
-  listing(path);
-  await deletion;
-  await flush();
-  assert.deepEqual(messages.at(-1), { t: 'list', path: [] });
-  listing([]);
+  assert.deepEqual(requests.map(({ message }) => message), [list([], undefined)]);
+  listing([], []);
   await navigation;
-  assert.equal(messages.length, 4);
+  assert.equal(requests.length, 0);
 });
 
 test('navigation drops an automatic page that has yet to start', async () => {
   const { view } = filesView();
-  const messages = [];
-  view.s.connected = true;
-  view.channel = { readyState: 'open' };
-  view.cursor = 'next';
-  view.request = async (message) => {
-    messages.push(message);
-    return { path: [], entries: [] };
-  };
+  Object.assign(view, { sort, hidden: false, cursor: 'next' });
+  const { requests, listing } = manager(view);
   view.next();
-  await view.open([]);
-  assert.deepEqual(messages, [{ t: 'list', path: [], cursor: undefined }]);
+  const navigation = view.open([]);
+  await new Promise(setImmediate);
+  assert.deepEqual(requests.map(({ message }) => message), [list([], undefined)]);
+  listing([], []);
+  await navigation;
 });
 
 test('an upload refreshes the listing without closing the unsaved editor', async () => {
   const { view, entries } = filesView();
   const path = [key('home')];
-  view.path = path;
-  view.listed = true;
+  Object.assign(view, { sort, hidden: false, path, listed: true });
+  const { listing } = manager(view);
   view.editor = new FileEditor(view);
   const draft = { input: { value: 'unsaved draft' }, value: 'original' };
   view.editor.editor = draft;
-  view.request = async () => ({ path, entries: [{ name: key('new.txt') }] });
   view.uploaded(path);
+  await new Promise(setImmediate);
+  listing(path, ['new.txt']);
   await view.queue;
   assert.deepEqual(entries, ['new.txt']);
   assert.equal(view.editor.editor, draft);

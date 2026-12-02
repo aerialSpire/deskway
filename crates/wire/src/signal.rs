@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::types::{AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, KeptTerminal, Machine, OfferAuth, Reason, TerminalStatus, Usage, View};
+use super::types::{AiState, AnswerAuth, DiskUsage, Display, Holder, IceCandidate, IceServer, Machine, OfferAuth, Reason, TerminalStatus, Usage, View};
 use super::wire_enum;
 
 wire_enum! {
@@ -28,10 +28,6 @@ wire_enum! {
             "ai_state" ai_state: Option<AiState>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "ai_resume" ai_resume: Option<String>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "ai_refused" ai_refused: Option<i64>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "kept_terminal" kept_terminal: Option<KeptTerminal>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "terminals" terminals: Option<Vec<TerminalStatus>>,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -84,8 +80,10 @@ wire_enum! {
             "sdp" sdp: String,
             #[serde(skip_serializing_if = "Option::is_none")]
             "mode" mode: Option<String>,
-            "ice" ice: Vec<IceServer>,
-            "view" view: View,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "ice" ice: Option<Vec<IceServer>>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "view" view: Option<View>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "display" display: Option<String>,
             #[serde(skip_serializing_if = "Option::is_none")]

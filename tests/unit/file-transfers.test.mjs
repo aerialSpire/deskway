@@ -54,7 +54,7 @@ function frame(id, offset, length = chunk, fill = 0) {
 test('the page lists progress, waiting, interrupted, finished, failed and cancelled transfers with their actions', async () => {
   const f = fixture();
   const path = ['folder'];
-  f.transfers.upload(path, ['a', 'b', 'c', 'd'].map((name) => file(name)));
+  f.transfers.uploadTree(['a', 'b', 'c', 'd'].map((name) => file(name)).map((file) => ({ path, file, stamp: 's' })));
   const [a, b, c, d] = f.transfers.jobs;
   assert.equal(f.card(a).pct, 0);
   assert.equal(f.card(b).detail, 'files.transfer.waiting');
@@ -88,8 +88,8 @@ test('batch collision answers apply only to later conflicts in the same batch', 
     const prompts = [];
     f.transfers.list.conflict = (...args) => prompts.push(args);
     const conflict = { t: 'conflict', size: 13, modified: 123 };
-    f.transfers.upload([], ['a', 'b', 'c'].map((name) => file(name)));
-    f.transfers.upload([], [file('next batch')]);
+    f.transfers.uploadTree(['a', 'b', 'c'].map((name) => file(name)).map((file) => ({ path: [], file, stamp: 's' })));
+    f.transfers.uploadTree([file('next batch')].map((file) => ({ path: [], file, stamp: 's' })));
     f.message(conflict);
     assert.equal(prompts.length, 1);
     const [, metadata, many, answer] = prompts[0];
@@ -117,7 +117,7 @@ test('a changed destination requires a fresh choice and the row can reopen its q
   const f = fixture();
   let question;
   f.transfers.list.conflict = (job, metadata, many, answer) => { question = { metadata, answer }; };
-  f.transfers.upload([], [file('a'), file('b')]);
+  f.transfers.uploadTree([file('a'), file('b')].map((file) => ({ path: [], file, stamp: 's' })));
   f.message({ t: 'conflict', size: 10, modified: 123 });
   question.answer('replace', true);
   f.ready();
@@ -139,7 +139,7 @@ test('upload keeps its credit limit and hashes correctly when the receiver is ah
   for (const resume of [0, 2 * chunk]) {
     const f = fixture();
     const size = WINDOW + chunk + 1;
-    f.transfers.upload([], [file('a', size)]);
+    f.transfers.uploadTree([file('a', size)].map((file) => ({ path: [], file, stamp: 's' })));
     const { id } = f.transfers.current;
     f.ready();
     await turn();
@@ -282,10 +282,10 @@ test('a closing download stays non-cancellable across reconnect and reports the 
 
 test('a new session view on the page gets a new transfer id', () => {
   const first = fixture();
-  first.transfers.upload([], [file('one')]);
+  first.transfers.uploadTree([file('one')].map((file) => ({ path: [], file, stamp: 's' })));
   first.transfers.destroy();
   const second = fixture();
-  second.transfers.upload([], [file('two')]);
+  second.transfers.uploadTree([file('two')].map((file) => ({ path: [], file, stamp: 's' })));
   assert(second.sent[0].id > first.sent[0].id);
 });
 

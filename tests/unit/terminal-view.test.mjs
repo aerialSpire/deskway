@@ -200,13 +200,3 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   assert.equal(firstAction().childNodes[0], 'terminal.current');
   assert.equal(data.viewText.textContent, 'terminal.numbered');
 });
-
-test('only the live session can enable explicit terminal selection', () => {
-  const { s, terminal, connect } = setup('terminal');
-  s.device.caps = ['terminal', 'terminals'];
-  s.hasCap = (cap) => cap === 'terminal';
-  terminal.target = 9;
-  const { sent } = connect();
-  assert.equal(terminal.canSwitch, false);
-  assert.deepEqual(sent, [{ t: 'open', rows: 31, cols: 93 }]);
-});

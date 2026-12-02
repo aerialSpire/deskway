@@ -3,6 +3,7 @@ name = "deskway-host"
 version.workspace = true
 edition = "2021"
 license.workspace = true
+rust-version.workspace = true
 publish = false
 
 [[bin]]
@@ -16,7 +17,6 @@ deskway-server-connection = { path = "../crates/server" }
 str0m = { workspace = true }
 anyhow = "1"
 base64 = "0.22"
-hmac = "0.12"
 polling = "3.11.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -26,7 +26,6 @@ ureq = { version = "2", default-features = false, features = ["native-tls", "jso
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
 sha2 = "0.10"
 zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-rsa = { version = "0.9", default-features = false, features = ["std", "sha2"] }
 getrandom = "0.2"
 sysinfo = { version = "0.40.4", default-features = false, features = ["disk", "system"] }
 mdns-sd = { version = "0.22.0", default-features = false }
@@ -49,6 +48,7 @@ rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 
 [target.'cfg(windows)'.dependencies]
 bincode = "1.3.3"
+hmac = "0.12"
 windows-service = "0.8.1"
 windows-core = "0.62"
 

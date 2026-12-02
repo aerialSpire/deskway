@@ -86,16 +86,13 @@ type conn struct {
 	relayProbe string
 	relayRTTs  map[string]int
 	// Hosts: the session holding its desk seat and its AI seat, and what AI clients may do there,
-	// from its latest status; nil: nobody, "": a host before version 4.
+	// from its latest status; nil: nobody.
 	holder   *proto.Holder
 	aiHolder *proto.Holder
 	aiState  string
 	aiResume string
-	// The time of the newest AI switch it refused, as no device it trusts signed it; 0: none.
-	aiRefused int64
-	// A detached browser terminal, from the latest host status.
+	// Why the browser workspace is unavailable, and the running terminals, from the latest status.
 	workspaceAccess string
-	keptTerminal    *proto.KeptTerminal
 	terminals       []proto.TerminalStatus
 	// Browsers and AI clients: where they run (locate), the id computers answer it and auditreq
 	// by, and the computers that said they are where it runs (here.go, audit.go).
@@ -297,7 +294,7 @@ func securityHeaders(next http.Handler, hsts bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'")
-		h.Set("Permissions-Policy", "publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=()")
+		h.Set("Permissions-Policy", "publickey-credentials-get=(), publickey-credentials-create=(), camera=(), microphone=(), geolocation=()")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-cache")
@@ -331,7 +328,7 @@ func storeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errStaleEnrollment):
 		http.Error(w, err.Error(), http.StatusGone)
-	case errors.Is(err, errBadName), errors.Is(err, errBadSecret), errors.Is(err, errApprovalProof), errors.Is(err, errKeyUpdate):
+	case errors.Is(err, errBadName), errors.Is(err, errBadSecret), errors.Is(err, errKeyUpdate):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, errNameTaken), errors.Is(err, errStale), errors.Is(err, errKeyConflict):
 		http.Error(w, err.Error(), http.StatusConflict)

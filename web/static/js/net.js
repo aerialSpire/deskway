@@ -1,5 +1,5 @@
 // The server: its HTTP API, the signaling socket, and the ICE servers it hands out.
-import { CAPS, PROTOCOL_VERSION, Signal } from './proto.js';
+import { PROTOCOL_VERSION, Signal } from './proto.js';
 
 let unauthorized = () => {};
 let loginId;
@@ -67,7 +67,7 @@ class Signaling {
     ws.onopen = () => {
       this.delay = 1000;
       clearTimeout(this.staleTimer);
-      ws.send(JSON.stringify({ type: Signal.HELLO, version: PROTOCOL_VERSION, caps: [CAPS.TERMINALS, CAPS.TERMINAL_TAKEOVER, CAPS.MULTI_RELAY] }));
+      ws.send(JSON.stringify({ type: Signal.HELLO, version: PROTOCOL_VERSION, caps: [] }));
       this.onUp();
       for (const m of this.pending.splice(0)) ws.send(JSON.stringify(m));
     };

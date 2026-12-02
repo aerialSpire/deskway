@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 )
 
 // requireAdmin lets only the admin's signed-in browsers through.
@@ -42,7 +43,7 @@ func (s *Server) handleMemberCreate(w http.ResponseWriter, r *http.Request) {
 	if display == "" {
 		display = name
 	}
-	if len([]rune(display)) > 20 {
+	if utf8.RuneCountInString(display) > maxDisplayName {
 		http.Error(w, "invalid name", http.StatusBadRequest)
 		return
 	}

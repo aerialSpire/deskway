@@ -6,6 +6,28 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Each computer has one key derived from the account password, and the server no longer has to be
+  trusted with access. This is a hard cutover from earlier versions: start the server with fresh
+  state, recreate the accounts, and reinstall and sign in each computer (`docs/self-hosting.md`).
+- The AI client no longer updates itself. The server archive and image carry the AI client
+  programs, and the installer and `deskway-server upgrade` install them; `deskway update` and
+  `-fetch-clients` are removed. Reinstall each AI client from **My devices → Add an AI client**.
+- Approving an AI client compares a 16-character code bound to its key.
+- After a local Stop, only an AI enable signed after it turns AI control back on.
+- Every part of Deskway speaks exactly the current protocol version (7). A server, computer or
+  AI client from another version is refused until it is updated.
+- Messages to AI clients are always in English.
+
+### Fixed
+
+- Files shows sizes in KB, MB, GB or TB and formats numbers and dates in the language chosen in
+  Deskway.
+- On Windows, copying a folder together with files offers the files the browser was told about.
+- A file sent to Windows under a reserved device name such as `COM¹.txt` is renamed instead of
+  failing.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added
@@ -49,7 +71,7 @@ Notable changes to Deskway are recorded here. The format follows
 - Locking a macOS or Windows computer ends browser access to Terminal and Files. Kept terminals continue running, and interrupted transfers can resume after unlock.
 - Computers measure relay latency so the server can offer them the nearest responding relay for their sessions.
 - Keep this computer awake pauses its request on battery below 15% and resumes on external power or at 15% or higher.
-- Server upgrades keep the previous host protocol working, show which computers need updates, and include an `upgrade-check` command.
+- Server upgrades show which computers need updates, and include an `upgrade-check` command.
 - Deskway Host and the web client now share a D mark formed by a screen and a circle.
 - Signing out of Deskway Host keeps the computer on the account. Signing in again with the same
   account brings it back approved, with its trusted devices and AI setting. To take it off the

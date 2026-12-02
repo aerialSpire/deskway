@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { sleep, clipboardStub, t, q, lit, fixed } from './harness.mjs';
+import { sleep, clipboardStub, t, q, lit, fixed, waitFor } from './harness.mjs';
 import { keyCode } from '../../web/static/js/auth-messages.js';
 
 const exeOf = (h) => join(dirname(h.opts.hostExe), process.platform === 'win32' ? 'deskway.exe' : 'deskway');
@@ -50,16 +50,6 @@ function mcpOpen(h, home) {
   return { call, close };
 }
 
-async function waitFor(f, label, ms = 30000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    const v = await f();
-    if (v) return v;
-    await sleep(200);
-  }
-  throw new Error(`timed out waiting for: ${label}`);
-}
-
 export const area = {
   name: 'ai',
   needs: ['auth'],
@@ -87,7 +77,7 @@ export const area = {
     // with its hash; copying it starts the 10 minutes. This computer's clipboard is stubbed.
     await a.v(`d.show('devices')`);
     const pending = {
-      kind: 'browser', id: 'dialog-approval', label: 'AI test', ip: '127.0.0.1',
+      id: 'dialog-approval', label: 'AI test', ip: '127.0.0.1',
       created: Math.floor(Date.now() / 1000),
       device: { role: 'ai', name: 'AI test', cred: 'test-credential', alg: -7, key: 'first key' },
     };
@@ -162,7 +152,7 @@ export const area = {
     await login.done;
     h.check('the client is signed in once approved', login.code === 0, login.text.trim().split('\n').pop());
     await a.until(`document.querySelector('.dialog h2')?.textContent.includes(${q('approve.addedTitle')})`, 'added');
-    await a.clickText('.dialog button', t('common.ok'));
+    await a.clickText('.dialog button', t('common.gotIt'));
 
     // Signed out, it signs in again with its key alone: nobody approves, no window needed.
     await deskway(h, home, ['logout']).done;

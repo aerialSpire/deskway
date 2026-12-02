@@ -147,28 +147,14 @@ const cases = [
     '{"t":"k","c":"Enter","d":false}',
     '{"t":"x","v":"CD"}',
   ]],
-  ['a latched modifier and committed character with chars', [CAPS.CHARS], ({ tap, input }) => {
+  ['a latched modifier and committed character', [], ({ tap, input }) => {
     tap('ControlLeft');
     input('insertText', 'C');
   }, [
     plainSync,
     '{"t":"kc","ch":"C","mods":{"shift":false,"ctrl":true,"alt":false,"meta":false}}',
   ]],
-  ['a latched modifier and committed character without chars', [], ({ tap, input }) => {
-    tap('ControlLeft');
-    input('insertText', 'C');
-  }, [
-    plainSync,
-    '{"t":"x","v":"C"}',
-  ]],
-  ['a latched modifier and committed character when only terminal is advertised for text', [CAPS.TERMINAL], ({ tap, input }) => {
-    tap('ControlLeft');
-    input('insertText', 'C');
-  }, [
-    plainSync,
-    '{"t":"x","v":"C"}',
-  ]],
-  ['a latched modifier and composition update', [CAPS.CHARS], ({ tap, box }) => {
+  ['a latched modifier and composition update', [], ({ tap, box }) => {
     tap('ShiftLeft');
     dispatch(box, 'compositionstart');
     dispatch(box, 'compositionupdate', { data: 'Ca' });

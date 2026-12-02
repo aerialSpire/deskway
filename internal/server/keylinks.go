@@ -1,10 +1,10 @@
 package server
 
 import (
+	"deskway/internal/proto"
 	"errors"
 	"time"
-
-	"deskway/internal/proto"
+	"unicode/utf8"
 )
 
 type keySetupDetails struct {
@@ -83,7 +83,7 @@ func (s *Store) redeemKeyLink(request keySetupRequest, label, address string, no
 	}
 	account := details.Account
 	u := s.Users[account]
-	if u == nil && !ValidAccountName(request.Name) || u != nil && request.Name != "" || len([]rune(request.Display)) > 20 {
+	if u == nil && !ValidAccountName(request.Name) || u != nil && request.Name != "" || utf8.RuneCountInString(request.Display) > maxDisplayName {
 		return loginBinding{}, "", loginRevocation{}, errBadName
 	}
 	if u == nil && idOf(s.Users, request.Name) != "" {

@@ -4,12 +4,11 @@ import { $app, h, svg, spinner, ICONS } from '../dom.js';
 import { dropdown } from './menu.js';
 import { gotIt, scanOpenDialog } from '../dialogs.js';
 import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
-import { CAPS, MIN_VERSION, PROTOCOL_VERSION } from '../proto.js';
+import { CAPS, PROTOCOL_VERSION } from '../proto.js';
 import { state, backTo, render } from '../state.js';
 import { latency } from './vitals.js';
 
-const computerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION
-  ? t(d.version < MIN_VERSION ? 'update.computerTitle' : 'update.available') : '';
+const computerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION ? t('update.computerTitle') : '';
 
 export const statusOf = (d) => {
   const { text, dot } = presenceOf(d);

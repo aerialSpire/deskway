@@ -62,7 +62,7 @@ impl Gate {
         let allowed = (|| {
             let tool = wire::tools::get(name).ok_or_else(|| ToolError::new("not_found", format!("no tool {name}"), "List the tools again."))?;
             if !implemented(name) {
-                return Err(ToolError::new("unsupported", crate::i18n::tf("mcp.unsupported_tool", &[("tool", name.to_string())]), crate::i18n::t("mcp.unsupported_next")));
+                return Err(ToolError::new("unsupported", format!("This computer does not offer {name}."), "Call computers to see which tools are missing."));
             }
             rules(tool, args, facts).map(|()| tool)
         })();
@@ -114,13 +114,14 @@ fn rules(tool: &Tool, args: &Value, facts: &Facts) -> Result<(), ToolError> {
     check_args(&tool.spec.input, args).map_err(|e| ToolError::new("invalid_args", e, "Call it again with the arguments its schema describes."))?;
     if args["elevated"] == true {
         match facts.admin {
-            None => return Err(ToolError::new("elevation_unavailable", crate::i18n::t("mcp.elevation_unavailable"), crate::i18n::t("mcp.elevation_next"))),
+            None => return Err(ToolError::new("elevation_unavailable", "This computer does not offer administrator rights.", "Run it without elevated.")),
             Some(false) => return Err(ToolError::new("elevation_off", "AI clients may not use administrator rights on this computer", "A person turns on Allow administrator rights for it in My devices.")),
             Some(true) => {}
         }
     }
     if tool.needs_user && !facts.user_session {
-        return Err(ToolError::new("no_user_session", "nobody is signed in at this computer", "Sign in at its sign-in screen first (screenshot, then type)."));
+        let (message, next) = crate::workspace::NO_USER_SESSION;
+        return Err(ToolError::new("no_user_session", message, next));
     }
     if tool.screen == Screen::Act && facts.view_only {
         return Err(ToolError::new("view_only", "this computer may be watched, not controlled", "Its owner runs it without --view-only for that."));
@@ -204,7 +205,7 @@ mod tests {
         let none = |_: &str| false;
         // Tools made up here: the rules read only their flags and schema.
         let tool = |screen, needs_user| Tool {
-            batch: 1, screen, needs_user,
+            screen, needs_user,
             spec: ToolSpec {
                 name: "t".into(), description: "x".into(), input: json!({ "type": "object" }),
                 annotations: json!({}), local_only: false,

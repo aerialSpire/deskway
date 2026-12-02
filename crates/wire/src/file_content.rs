@@ -3,7 +3,7 @@
 use crate::file_transfer::Error;
 use crate::wire_enum;
 
-pub const CHANNEL: &str = crate::caps::FILE_CONTENT;
+pub const CHANNEL: &str = "file-content";
 
 wire_enum! {
     pub enum Message (tag "t") {

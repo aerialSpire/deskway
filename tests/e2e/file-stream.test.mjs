@@ -3,17 +3,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { lit, sleep } from './harness.mjs';
-
-async function waitFor(ready, label) {
-  const end = Date.now() + 45_000;
-  do {
-    const result = await ready();
-    if (result) return result;
-    await sleep(100);
-  } while (Date.now() < end);
-  throw new Error('Timed out waiting for ' + label);
-}
+import { lit, sleep, waitFor } from './harness.mjs';
 
 const hex = (value) => Buffer.from(value, 'hex');
 
@@ -57,7 +47,7 @@ export const area = {
     h.server = spawn(resolve(h.opts.serverExe), ['-listen', '127.0.0.1:' + addr.port, '-data', state],
       { windowsHide: true, stdio: 'ignore' });
     const virtual = addr.origin + '/__deskway_file/v1/expired';
-    const missing = await waitFor(() => fetch(virtual).catch(() => null), 'the server');
+    const missing = await waitFor(() => fetch(virtual).catch(() => null), 'the server', 45_000);
     h.check('the server excludes virtual file URLs from the shell', missing.status === 404 && missing.headers.get('Cache-Control') === 'no-store');
     const page = await h.newPage();
     await page.eval('navigator.serviceWorker.register("/sw.js").then(() => true)');
@@ -171,7 +161,6 @@ export const area = {
     const folder = ['C:', 'Users', 'Test user', 'Project files'].map((part) => Buffer.from(part).toString('base64url'));
     const entry = { name: 'bm90ZXMudHh0', kind: 'file', size: 192 };
     const replies = {
-      legacy: lit({ t: 'listing', path: folder, entries: [entry] }),
       places: lit({ t: 'places', items: [] }),
       listing: lit({ t: 'listing', dir: { path: folder, stamp: 'folder' }, count: 1, roots: false,
         rows: [{ entry, stamp: 'file', preview: 'text' }], volume: { label: 'C:', free: 123, total: 456 } }),
@@ -183,8 +172,8 @@ export const area = {
         constructor(label) { super(); this.label = label; this.readyState = 'open'; }
         send(data) {
           const m = JSON.parse(data);
-          const reply = this.label === 'browse' ? replies.legacy : replies[m.t === 'places' ? 'places' : 'listing'];
-          const wire = this.label === 'browse' ? reply : reply.slice(0, -1) + ',"r":' + Number(m.r) + '}';
+          const reply = replies[m.t === 'places' ? 'places' : 'listing'];
+          const wire = reply.slice(0, -1) + ',"r":' + Number(m.r) + '}';
           queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: wire })));
         }
         close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); }
@@ -194,8 +183,7 @@ export const area = {
       surface.className = 'session files-session';
       surface.append(view.el);
       document.querySelector('#app').replaceChildren(surface);
-      view.attach(new Channel('browse'));
-      view.applyManagerCaps({ createDataChannel(label) {
+      view.connect({ createDataChannel(label) {
         const channel = new Channel(label);
         queueMicrotask(() => channel.dispatchEvent(new Event('open')));
         return channel;

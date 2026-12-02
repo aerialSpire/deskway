@@ -63,7 +63,7 @@ export class Desktop {
     const s = this.s;
     return {
       send: (m) => s.send(m),
-      get acceptsModifiedText() { return s.hasCap(CAPS.CHARS); },
+      get acceptsModifiedText() { return s.hasCap(CAPS.INPUT); },
       compositionKey: (ch) => ch.toLowerCase(),
       get keyLabels() {
         return s.device.os === 'macos' ? {
@@ -134,12 +134,12 @@ export class Desktop {
     if (!input) s.osk.toggle(false);
     s.displays.syncButton();
     s.pointer.syncCaps();
-    s.clip.ui.button.hidden = !s.hasCap(CAPS.CLIPBOARD) && !s.hasCap(CAPS.FILES);
+    s.clip.ui.button.hidden = !s.hasCap(CAPS.DESK) && !s.hasCap(CAPS.INPUT);
     s.clip.ui.drawNote();
     s.transfer.syncInput();
     this.sound.sync();
     if (!first) return;
-    if (s.hasCap(CAPS.CURSOR)) s.send({ t: Control.LOCAL_CURSOR, on: true });
+    if (s.hasCap(CAPS.DESK)) s.send({ t: Control.LOCAL_CURSOR, on: true });
     s.keyboard.needSync();
     s.video.startView();
   }

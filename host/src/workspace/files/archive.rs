@@ -16,7 +16,8 @@ use zip::{result::ZipError, write::SimpleFileOptions, CompressionMethod, ZipArch
 
 use super::engine::partial_name;
 use super::jobs::{copy_bytes, item_kind, Node, WalkPolicy, MAX_DEPTH, MAX_ITEMS};
-use super::manager::{check, io_error};
+use super::engine::io_error;
+use super::manager::check;
 use crate::platform::file_metadata as native;
 
 const NAMES_BYTES: usize = 8 * 1024 * 1024;
@@ -65,23 +66,7 @@ fn safe_part(part: &str) -> bool {
     {
         return false;
     }
-    let stem = part
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .trim_end()
-        .to_ascii_uppercase();
-    !matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) && !["COM", "LPT"].iter().any(|prefix| {
-        stem.strip_prefix(prefix).is_some_and(|tail| {
-            matches!(
-                tail,
-                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-            )
-        })
-    })
+    !crate::platform::reserved_device_name(part)
 }
 
 fn key(parts: &[String]) -> Vec<String> {

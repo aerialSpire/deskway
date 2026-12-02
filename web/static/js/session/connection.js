@@ -21,7 +21,7 @@
 //   connection.epoch
 //
 // With a missing login key or a failed answer proof the page ends its attempt.
-import { CAPS, Control, Signal, REASONS } from '../proto.js';
+import { CAPS, Control, Signal, REASONS, takeover } from '../proto.js';
 
 // 30 s to connect (from the challenge) and 30 s to recover (from entering recovering), the same
 // on both ends.
@@ -34,9 +34,8 @@ function fingerprints(sdp) {
   return (sdp.match(/^a=fingerprint:[^\r\n]+/gm) || []).map((value) => value.trim()).sort().join('\n');
 }
 
-export function supportsUnified(device, socket) {
-  return device.caps?.includes(CAPS.UNIFIED_SESSION) && socket.hasCap?.(CAPS.UNIFIED_SESSION)
-    && !device.workspace_access;
+export function supportsUnified(device) {
+  return takeover(device.caps) && !device.workspace_access;
 }
 
 export class Connection {
@@ -44,8 +43,8 @@ export class Connection {
     this.id = id;
     this.device = device.id;
     this.offersAudio = mode !== 'data' && device.caps?.includes(CAPS.AUDIO);
-    this.canScope = device.caps?.includes(CAPS.MULTI_RELAY) && deps.socket.hasCap?.(CAPS.MULTI_RELAY);
-    if (device.caps?.includes(CAPS.START_DISPLAY) && mode !== 'data') {
+    this.canScope = deps.socket.hasCap?.(CAPS.MULTI_RELAY);
+    if (device.caps?.includes(CAPS.DESK) && mode !== 'data') {
       const wanted = deps.chosenDisplay(device.id);
       if (wanted && device.displays?.some((d) => d.id === wanted)) this.display = wanted;
     }

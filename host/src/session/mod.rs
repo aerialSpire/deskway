@@ -59,8 +59,6 @@ pub enum SessionEvent {
     Sound(bool),
     /// An answer to an AI client's MCP request (`crate::mcp`), to send it.
     Mcp(String),
-    /// A completed filesystem operation on the data-only browser session.
-    Browse(Vec<u8>),
     FileManager(Vec<u8>),
     /// A file transfer worker has output for the session.
     TransferReady,
@@ -121,7 +119,6 @@ pub struct Params {
 /// and the session's own state at hand (`Cx`); the role says and hears everything on its data
 /// channels, and asks the driver to end the session through `Cx::signal`.
 pub trait Role: Send + 'static {
-    #[cfg(windows)]
     fn send_guard(&self) -> Option<peer::net::SendGuard> {
         None
     }
@@ -155,7 +152,6 @@ pub trait Role: Send + 'static {
     fn mcp_reply(&mut self, _cx: &mut Cx, _text: String) {}
     #[cfg(desktop_host)]
     fn terminal_url_result(&mut self, _cx: &mut Cx, _seq: u32, _ok: bool) {}
-    fn file_reply(&mut self, _text: Vec<u8>) {}
     fn file_manager_reply(&mut self, _text: Vec<u8>) {}
     /// A tunnel's connection gave bytes, or closed.
     fn pipe(&mut self, _cx: &mut Cx, _e: PipeEvent) {}
@@ -488,7 +484,6 @@ impl<R: Role> Session<R> {
                 }
             }
             SessionEvent::Mcp(text) => self.role.mcp_reply(cx!(self, rtc), text),
-            SessionEvent::Browse(text) => self.role.file_reply(text),
             #[cfg(desktop_host)]
             SessionEvent::TerminalUrlResult { seq, ok } => self.role.terminal_url_result(cx!(self, rtc), seq, ok),
             SessionEvent::FileManager(text) => self.role.file_manager_reply(text),
@@ -556,7 +551,6 @@ fn start<R: Role>(p: Params, role: R, tx: &Sender<SessionEvent>) -> Result<(Sess
         rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(b as u64));
     }
     let net = Net::start(&mut rtc, stun, turn, tx.clone())?;
-    #[cfg(windows)]
     let net = {
         let mut net = net;
         net.set_send_guard(role.send_guard());

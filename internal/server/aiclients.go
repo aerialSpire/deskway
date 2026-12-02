@@ -88,7 +88,7 @@ func (s *Server) handleAILogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if approved {
-			if _, err := s.store.LoginBrowser(id, user, proto.RoleAI, now); err != nil {
+			if err := s.store.MarkAISeen(id, now); err != nil {
 				storeError(w, err)
 				return
 			}

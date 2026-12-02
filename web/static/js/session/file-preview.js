@@ -1,10 +1,9 @@
 import { h } from '../dom.js';
-import { t } from '../i18n.js';
+import { fmtSize, t } from '../i18n.js';
 import { displayName } from './file-listing.js';
 import { virtualFile } from './virtual-file.js';
 
 const button = (key, run) => h('button', { class: 'btn compact', type: 'button', onclick: run }, t(key));
-const bytes = new Intl.NumberFormat(undefined, { style: 'unit', unit: 'byte', unitDisplay: 'short' });
 
 export class FilePreview {
   constructor(view) {
@@ -95,7 +94,7 @@ export class FilePreview {
       } catch (error) { if (this.current === info) body.textContent = error.message; }
     };
     this.el.replaceChildren(
-      h('header', { class: 'preview-top' }, h('bdi', { class: 'name' }, name), bytes.format(row.entry.size),
+      h('header', { class: 'preview-top' }, h('bdi', { class: 'name' }, name), fmtSize(row.entry.size),
         download, open, button('common.close', () => this.close())),
       body,
       h('nav', { class: 'preview-nav' }, button('files.previous', () => step('previous')), position, button('files.next', () => step('next'))),

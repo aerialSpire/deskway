@@ -1,6 +1,6 @@
 //! The tools a computer carries out for AI clients, one module per area. Each is declared once in
 //! `proto/tools.json`; the table here maps a name to its function, and a test checks the two
-//! name the same tools of each batch built so far. A tool is `fn(&Granted, &Value, &Ctx)`: it
+//! name the same tools. A tool is `fn(&Granted, &Value, &Ctx)`: it
 //! runs only with the gate's leave, and is only translation between its arguments and the
 //! computer (`Platform`, `Workspace`).
 
@@ -56,7 +56,8 @@ pub struct Ctx {
 
 impl Ctx {
     pub(super) fn user_workspace(&self) -> Result<&dyn crate::workspace::Workspace, ToolError> {
-        self.workspace.as_deref().ok_or_else(|| ToolError::new("no_user_session", "nobody is signed in at this computer", "Sign in at its sign-in screen first."))
+        let (message, next) = crate::workspace::NO_USER_SESSION;
+        self.workspace.as_deref().ok_or_else(|| ToolError::new("no_user_session", message, next))
     }
 
     /// The host's facts, with the workspace user's availability read at call time.

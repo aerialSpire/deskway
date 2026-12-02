@@ -15,6 +15,42 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---- words ----
 
 // The client's languages.
+// Polls `read` until it gives something truthy, and returns that.
+export async function waitFor(read, label, ms = 30000) {
+  const end = Date.now() + ms;
+  do {
+    const value = await read();
+    if (value) return value;
+    await sleep(100);
+  } while (Date.now() < end);
+  throw new Error(`timed out waiting for ${label}`);
+}
+
+// Clicks the element under `selector` whose text is exactly `label`.
+export async function clickLabel(p, selector, label) {
+  if (!await p.clickText(selector, label, { exact: true })) throw new Error(`could not click ${label}`);
+}
+
+// A program of the build under test, its stderr kept for failure messages.
+export function startProgram(exe, args, env = process.env) {
+  const child = spawn(exe, args, { env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  let log = '';
+  child.stderr.setEncoding('utf8').on('data', (text) => { log += text; });
+  child.on('error', (error) => { log += error.message; });
+  const closed = new Promise((done) => child.once('close', done));
+  return {
+    get log() { return log; },
+    async stop() { child.kill(); await closed; },
+  };
+}
+
+// A fresh server on the port of `url`, with its state in `stateFile`, once it answers.
+export async function freshServer(serverExe, url, stateFile) {
+  const server = startProgram(serverExe, ['-listen', `127.0.0.1:${new URL(url).port}`, '-data', stateFile]);
+  await waitFor(async () => server.log.includes('listening on') && (await fetch(url, { signal: AbortSignal.timeout(1000) }).catch(() => null))?.ok, 'the fresh server');
+  return server;
+}
+
 export const LANGS = ['en', 'zh-Hans', 'zh-Hant'];
 
 // The catalogs of the web client and of the host, each language as the programs load it: over

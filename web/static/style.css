@@ -93,8 +93,6 @@ img, svg { -webkit-user-drag: none; }
 /* A note on a page: the home-screen app's first sign-in, and the like. */
 .note-box { display: flex; gap: var(--s2); padding: var(--s3); border-radius: var(--r-box); background: var(--accent-soft); font-size: var(--fs-small); }
 .note-box b { display: block; font-weight: 400; }
-.wait-step { margin-top: var(--s3); display: flex; flex-direction: column; gap: var(--s3); }
-.wait-step .code { margin-top: 0; }
 .form > .btn.text { align-self: flex-start; margin-top: var(--s3); margin-left: calc(-1 * var(--s3)); }
 
 /* ---- My computers ---- */

@@ -51,7 +51,7 @@ func TestTheComputerABrowserRunsOnIsMarkedForThatBrowserOnly(t *testing.T) {
 	} {
 		pc1.send(proto.Msg{Type: proto.TypeHere, Probe: c.probe})
 		pc1.send(proto.Msg{Type: proto.TypeStatus}) // a device list for everyone, either way
-		for marked(b, "pc1") != c.want { // until the list after the answer
+		for marked(b, "pc1") != c.want {            // until the list after the answer
 		}
 		if marked(other, "pc1") {
 			t.Fatalf("%s: marked for another page", c.name)

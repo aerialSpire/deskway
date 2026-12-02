@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::platform::file_metadata as native;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use wire::browse::{BrowseError as Error, FileKind};
+use wire::file_manager::{Error, FileEntry, FileKind};
 
 pub(super) const PREFIX: &str = ".deskway-upload-";
 pub(super) const SUFFIX: &str = ".partial";
@@ -26,15 +26,36 @@ pub(super) fn entry_kind(meta: &Metadata) -> FileKind {
     }
 }
 
-pub(super) fn browse_io(error: io::Error) -> Error {
+/// The browser's error for a filesystem failure.
+pub(super) fn io_error(error: io::Error) -> Error {
     match error.kind() {
         io::ErrorKind::NotFound => Error::NotFound,
         io::ErrorKind::PermissionDenied => Error::Denied,
         io::ErrorKind::AlreadyExists => Error::Exists,
         io::ErrorKind::DirectoryNotEmpty => Error::NotEmpty,
-        io::ErrorKind::NotADirectory => Error::InvalidPath,
+        io::ErrorKind::NotADirectory | io::ErrorKind::InvalidInput => Error::InvalidPath,
+        io::ErrorKind::Unsupported => Error::Unsupported,
+        io::ErrorKind::StorageFull => Error::NoSpace,
         _ => Error::Io,
     }
+}
+
+pub(super) fn describe(path: &Path, name: &OsStr, owners: &mut native::Owners) -> io::Result<FileEntry> {
+    let path = path.join(name);
+    let meta = fs::symlink_metadata(&path)?;
+    let kind = super::engine::entry_kind(&meta);
+    let (target, opens) = if kind == FileKind::Link {
+        let target = fs::read_link(&path).ok().map(|target| encode(target.as_os_str()));
+        let opens = fs::metadata(path).is_ok_and(|m| m.is_dir());
+        (target, Some(opens))
+    } else {
+        (None, None)
+    };
+    Ok(FileEntry {
+        name: encode(name), kind, size: meta.len(), modified: Some(native::modified(&meta)),
+        mode: native::mode(&meta), owner: native::owner_for(&meta, owners), attributes: native::attributes(&meta),
+        target, opens,
+    })
 }
 
 pub(super) fn new_name(name: &str) -> Result<&OsStr, Error> {
@@ -80,20 +101,20 @@ pub(super) fn directory(path: Option<&[String]>) -> Result<PathBuf, Error> {
 }
 
 pub(super) fn lock_partial(path: &Path) -> Result<Option<fs::File>, Error> {
-    let name = native::entry_name(path).map_err(browse_io)?;
+    let name = native::entry_name(path).map_err(io_error)?;
     if !partial_name(&native::canonical_name(&name)) {
         return Ok(None);
     }
-    let pinned = native::pin(path).map_err(browse_io)?;
-    if !native::is_regular(&pinned.metadata().map_err(browse_io)?) {
+    let pinned = native::pin(path).map_err(io_error)?;
+    if !native::is_regular(&pinned.metadata().map_err(io_error)?) {
         return Ok(None);
     }
-    let file = native::open_pinned(&pinned).map_err(browse_io)?;
+    let file = native::open_pinned(&pinned).map_err(io_error)?;
     native::lock_exclusive(&file).map_err(|err| {
         if err.kind() == io::ErrorKind::WouldBlock {
             Error::InUse
         } else {
-            browse_io(err)
+            io_error(err)
         }
     })?;
     Ok(Some(file))
@@ -156,5 +177,26 @@ fn permit(allowed: &dyn Fn() -> bool) -> io::Result<()> {
         Ok(())
     } else {
         Err(io::ErrorKind::PermissionDenied.into())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::ffi::OsStrExt;
+    use super::*;
+
+    #[test]
+    fn names_are_single_unix_components() {
+        for (name, valid) in [
+            ("", false), (".", false), ("..", false), ("/a", false), ("a/b", false), ("a\\b", false),
+            ("a\0b", false), (".hidden", true), (" x ", true), ("å\n\u{202e}", true),
+        ] {
+            assert_eq!(new_name(name).is_ok(), valid, "{name:?}");
+        }
+        assert!(new_name(&"é".repeat(128)).is_err());
+        for name in [b"..".as_slice(), b"a/b", b"a\0b"] {
+            assert!(component(&URL_SAFE_NO_PAD.encode(name)).is_err());
+        }
+        assert_eq!(component("_w").unwrap().as_bytes(), &[255]);
     }
 }

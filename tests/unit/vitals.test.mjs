@@ -62,11 +62,9 @@ test('offline status keeps the version and version 5 requires an update', () => 
 test('gauges stay hidden without vitals support or while waiting for an online sample', () => {
   for (const input of [
     { online: false },
-    { online: false, version: 4 },
-    { online: true, version: 4, caps: ['input'] },
-    { online: false, version: 5, caps: ['input'] },
-    { online: true, version: 5, caps: ['input'] },
-    { online: true, version: 5, caps: ['vitals'] },
+    { online: true, version: 7, caps: ['input'] },
+    { online: false, version: 7, caps: ['input'] },
+    { online: true, version: 7, caps: ['vitals'] },
   ]) {
     assert.equal(vitalsBars(input), null);
     assert.equal(vitalsBars(input, { detail: true }), null);

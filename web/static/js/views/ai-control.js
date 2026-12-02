@@ -44,7 +44,5 @@ function aiSettings(d) {
   const rights = on ? toggle(t('devices.allowAdmin'), t('devices.allowAdminSub'), admin, { 'data-ai-admin': d.id },
     { title: t('devices.adminOnTitle', { name: d.name }), text: t('devices.adminOnText') }, (yes) => set(true, yes)) : null;
   const stopped = d.ai?.state === 'stopped' ? h('p', { class: 'device-note' }, t('devices.aiStopped')) : null;
-  // The computer applies the switch once a device it trusts signs it.
-  const refused = d.ai?.refused ? h('p', { class: 'device-note', 'data-ai-refused': d.id }, t('devices.aiRefused', { name: d.name })) : null;
-  return [ai, rights, stopped, refused];
+  return [ai, rights, stopped];
 }

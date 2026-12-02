@@ -4,7 +4,6 @@ use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 
-use crate::i18n::t;
 use crate::platform::Pty;
 use crate::platform::unix::programs;
 use crate::workspace::procs::Started;
@@ -27,7 +26,7 @@ pub(super) fn open_pty(rows: u16, cols: u16) -> io::Result<Box<dyn Pty>> {
 
 fn shell(command: Option<&str>, cwd: Option<&str>, elevated: bool) -> io::Result<Command> {
     if elevated {
-        return Err(io::Error::new(io::ErrorKind::Unsupported, t("mcp.elevation_unavailable")));
+        return Err(io::Error::new(io::ErrorKind::Unsupported, "this computer does not offer administrator rights"));
     }
     Ok(programs::shell("/bin/sh", command, cwd, prepare_child))
 }

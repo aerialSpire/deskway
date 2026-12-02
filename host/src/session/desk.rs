@@ -29,16 +29,11 @@ mod pace;
 
 use channels::{FileQueue, Incoming};
 
-/// The capabilities this host announces in both hellos (signaling and control): the one place
-/// they are gathered, as the union of each module's list. A view-only host takes no input
-/// (and so none of the input module's caps) and no files.
+/// The desktop capabilities this host announces in both hellos (signaling and control). A
+/// view-only host takes no input and no files.
 pub fn caps(view_only: bool) -> Vec<String> {
-    use wire::caps::*;
-    // What the session and video side support: pointer, display selection, capture, input desktop.
-    let session: &[&str] = &[CURSOR, DISPLAYS, START_DISPLAY, CAPTURE, DESK];
-    let clipboard: &[&str] = &[CLIPBOARD];
-    let (control, input): (&[&str], &[&str]) = if view_only { (&[], &[]) } else { (&[INPUT, FILES], crate::input::CAPS) };
-    control.iter().chain(input).chain(clipboard).chain(session).map(|c| c.to_string()).collect()
+    let caps: &[&str] = if view_only { &[wire::caps::DESK] } else { &[wire::caps::INPUT, wire::caps::DESK] };
+    caps.iter().map(|c| c.to_string()).collect()
 }
 
 pub fn spawn(mut params: session::Params, mut desk: Params) -> Sender<session::SessionEvent> {
@@ -342,7 +337,6 @@ impl Desk {
 }
 
 impl Role for Desk {
-    #[cfg(windows)]
     fn send_guard(&self) -> Option<peer::net::SendGuard> {
         self.workspace.as_ref().and_then(Role::send_guard)
     }
@@ -360,12 +354,6 @@ impl Role for Desk {
     fn terminal_url_result(&mut self, cx: &mut Cx, seq: u32, ok: bool) {
         if self.workspace.as_ref().is_some_and(Data::authenticated) {
             send_message(cx.rtc, cx.control(), &Control::OpenTerminalUrlResult { seq, ok });
-        }
-    }
-
-    fn file_reply(&mut self, text: Vec<u8>) {
-        if let Some(workspace) = &mut self.workspace {
-            workspace.file_reply(text);
         }
     }
 

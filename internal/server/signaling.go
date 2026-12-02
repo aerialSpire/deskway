@@ -75,7 +75,7 @@ func (s *Server) handleHostWS(w http.ResponseWriter, r *http.Request) {
 		old.cancel()
 	}
 	s.sessions.HostUp(c)
-	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{proto.CapTerminals, proto.CapTerminalTakeover, proto.CapUnifiedSession}})
+	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}})
 	log.Printf("server: host online: %.8s", id)
 	s.broadcastDevices()
 	if owner != "" {
@@ -198,14 +198,14 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 		ws.CloseNow()
 		return
 	}
-	caps := []string{proto.CapTerminals, proto.CapTerminalTakeover, proto.CapUnifiedSession}
+	caps := []string{}
 	if s.multiRelay {
 		caps = append(caps, proto.CapMultiRelay)
 	}
 	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: caps, Build: s.build})
 	c.send(proto.Msg{Type: proto.TypeDevices, Devices: s.deviceList(c)})
 	if !c.ai {
-		c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: approvalsFor(s.store.Approvals(c.user, pendingBrowserTTL), c.browser)})
+		c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: s.store.Approvals(c.user, pendingBrowserTTL)})
 	}
 	go s.sendICE(ctx, c)
 
@@ -349,16 +349,6 @@ func (s *Server) fromClient(c *conn, m proto.Msg) {
 			c.cancel()
 			return
 		}
-		s.mu.Lock()
-		hadTerminals := slices.Contains(c.caps, proto.CapTerminals)
-		hadTakeover := slices.Contains(c.caps, proto.CapTerminalTakeover)
-		c.caps = m.Caps[:min(len(m.Caps), 64)]
-		showTerminals := slices.Contains(c.caps, proto.CapTerminals)
-		showTakeover := slices.Contains(c.caps, proto.CapTerminalTakeover)
-		s.mu.Unlock()
-		if !c.ai && (showTerminals != hadTerminals || showTakeover != hadTakeover) {
-			c.send(proto.Msg{Type: proto.TypeDevices, Devices: s.deviceList(c)})
-		}
 		return
 	case proto.TypeWatch:
 		s.mu.Lock()
@@ -426,7 +416,7 @@ func validHolder(h *proto.Holder) bool {
 	return h.Session != "" && len(h.Session) <= 64 && len(h.Cred) <= 256 && len(h.Name) <= 256 && len(h.User) <= 64
 }
 
-func validTerminal(terminal proto.KeptTerminal) bool {
+func validTerminal(terminal proto.TerminalStatus) bool {
 	return terminal.Since > 0 && terminal.Name != "" && len(terminal.Name) <= 256 && len(terminal.Cred) <= 256
 }
 
@@ -440,12 +430,8 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 		return h
 	}
 	holder, ai := valid(m.Holder), valid(m.AIHolder)
-	kept := m.KeptTerminal
-	if kept != nil && !validTerminal(*kept) {
-		kept = nil
-	}
 	terminals := slices.DeleteFunc(m.Terminals, func(terminal proto.TerminalStatus) bool {
-		return !validTerminal(terminal.KeptTerminal)
+		return !validTerminal(terminal)
 	})
 	state := m.AIState
 	if state != proto.AIOff && state != proto.AIOn && state != proto.AIStopped {
@@ -463,8 +449,8 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 	if len(m.Displays) > 0 && len(m.Displays) <= 4096 {
 		s.displays[c.deviceID] = m.Displays
 	}
-	c.holder, c.aiHolder, c.aiState, c.aiResume, c.aiRefused = holder, ai, state, resume, m.AIRefused
-	takeover := slices.Contains(c.caps, proto.CapTerminalTakeover)
+	c.holder, c.aiHolder, c.aiState, c.aiResume = holder, ai, state, resume
+	takeover := proto.Takeover(c.caps)
 	for i := range terminals {
 		terminal := &terminals[i]
 		terminal.Here = terminal.Here && takeover
@@ -472,7 +458,7 @@ func (s *Server) onStatus(c *conn, m proto.Msg) {
 			terminal.Cred = ""
 		}
 	}
-	c.keptTerminal, c.terminals = kept, terminals
+	c.terminals = terminals
 	switch m.WorkspaceAccess {
 	case "locked", "no_user_session", "view_only":
 		c.workspaceAccess = m.WorkspaceAccess
@@ -513,7 +499,6 @@ func (s *Server) fromHost(c *conn, m proto.Msg, watchRelays func()) {
 		c.version = max(0, m.Version)
 		c.machine = m.Machine
 		c.caps = m.Caps[:min(len(m.Caps), 64)]
-		measureRelays := slices.Contains(c.caps, proto.CapRelayRTT)
 		err := s.store.SetHostHello(c.deviceID, c.version, m.App, tools)
 		if first {
 			s.requestPreviewLocked(c, time.Now())
@@ -522,9 +507,7 @@ func (s *Server) fromHost(c *conn, m proto.Msg, watchRelays func()) {
 		if err != nil {
 			log.Printf("server: keep %s's hello: %v", c.deviceID, err)
 		}
-		if measureRelays {
-			watchRelays()
-		}
+		watchRelays()
 		s.broadcastDevices()
 		return
 	case proto.TypeRelayRTTs:
