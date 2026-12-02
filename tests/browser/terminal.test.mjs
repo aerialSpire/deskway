@@ -640,16 +640,6 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     select.dispatchEvent(new Event(${lit('change')}));
   })()`);
 
-  await t.test('the local terminal pane rejects a gzip replay by default', async () => {
-    await loadSettings('en', 640, 480);
-    await page.eval(`setTerminalStatus([], false, 1)`);
-    const link = await openLink();
-    await connected(link);
-    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'opened', id: 1, replay: 32, encoding: 'gzip' }))})`);
-    assert.equal(await page.eval(`document.getElementById(${lit('status')}).textContent`), 'Could not open the terminal');
-    assert.ok(await page.eval(`bridge.some((m) => m.cmd === ${lit('disconnect')} && m.id === ${lit(link)})`));
-  });
-
   await t.test('one reply per link, closing during a change, and Restore defaults', async () => {
     await loadSettings('en', 640, 480);
     const close = () => page.eval(`new Promise((resolve) => {
@@ -683,6 +673,16 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     await evalClick('restore');
     assert.equal(await page.eval(`document.getElementById(${lit('new-shell')}).value`), 'pwsh');
     assert.deepEqual(await frames(), [{ t: 'shells' }, { t: 'shells' }, { t: 'set-shell', seq: set, id: 'pwsh' }, { t: 'shells' }]);
+  });
+
+  await t.test('the local terminal pane rejects a gzip replay by default', async () => {
+    await loadSettings('en', 640, 480);
+    await page.eval(`setTerminalStatus([], false, 1)`);
+    const link = await openLink();
+    await connected(link);
+    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'opened', id: 1, replay: 32, encoding: 'gzip' }))})`);
+    assert.equal(await page.eval(`document.getElementById(${lit('status')}).textContent`), 'Could not open the terminal');
+    assert.ok(await page.eval(`bridge.some((m) => m.cmd === ${lit('disconnect')} && m.id === ${lit(link)})`));
   });
 
   for (const [lang, label] of [
