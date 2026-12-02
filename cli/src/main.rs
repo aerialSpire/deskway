@@ -1,7 +1,8 @@
 //! deskway: lets AI clients that speak MCP use the account's Deskway
 //! computers (docs/architecture.md, "AI control").
 //!
-//!   deskway login URL --user NAME [--name NAME]   (a browser approves)
+//!   deskway login URL --user NAME [--name NAME]   signs in, or prints the code to approve
+//!   deskway login --wait              ends once a browser approved that code
 //!   deskway logout [--forget]
 //!   deskway mcp                       the MCP server an AI client starts (stdio)
 //!   deskway computers                 the account's computers, and where AI is allowed
@@ -41,6 +42,11 @@ fn login(args: &[String]) -> Result<()> {
     if args.len() == 2 && args[1] == "--finish" {
         return account::finish_prepared();
     }
+    if args.len() == 2 && args[1] == "--wait" {
+        let a = account::wait()?;
+        println!("Signed in to {} as {}. Allow AI control for each computer it may use, in My devices.", a.server, a.user);
+        return Ok(());
+    }
     let server = flag(args, "--server")
         .or_else(|| args.get(1).filter(|arg| !arg.starts_with('-')).cloned())
         .context("a server address is needed")?;
@@ -50,11 +56,18 @@ fn login(args: &[String]) -> Result<()> {
         println!("{}", account::prepare(&server, &user, &name)?);
         return Ok(());
     }
-    let a = account::login(&server, &user, &name, |code| {
-        eprintln!("Approval code: {code}");
-        eprintln!("Paste or type it into the approval for \"{name}\" in a browser signed in to this account. Waiting…");
-    })?;
-    eprintln!("Signed in to {} as {}. Allow AI control for each computer it may use, in My devices.", a.server, a.user);
+    match account::login(&server, &user, &name)? {
+        account::Login::Done(a) => {
+            println!("Signed in to {} as {}. Allow AI control for each computer it may use, in My devices.", a.server, a.user);
+        }
+        // Printed and ended at once: whoever ran this (often an AI) can pass the code on now.
+        account::Login::Pending { code } => {
+            let me = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "deskway".into());
+            println!("Approval code: {code}");
+            println!("Enter it in the approval for \"{name}\" in a browser signed in to this account, within 10 minutes.");
+            println!("Then run: \"{me}\" login --wait");
+        }
+    }
     Ok(())
 }
 

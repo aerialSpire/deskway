@@ -296,7 +296,7 @@
   "aiclient.mac.arm64": "Apple 芯片",
   "aiclient.mac.x64": "Intel",
   "aiclient.promptFile": "   - {label}：{url}\n     SHA-256：{sha}",
-  "aiclient.prompt": "请把 Deskway 接入为你的 MCP 工具，让你能控制我允许的电脑。\n服务器：{server}\n账号：{user}\n\n1. 判断你所在电脑的系统和架构，从下面选一个下载：\n{files}\n   保存到用户目录：Windows 为 {windows}，macOS 和 Linux 为 {unix}（再 chmod +x）。\n   下载后计算 SHA-256，和上面的不一致就停下，告诉我。\n   重新安装时，请保留当前登录状态和设备密钥，并在原路径替换 Deskway。如果 Deskway 正在运行，文件被锁定，请先在原目录将旧文件改名（例如改为 deskway.old.exe），再用原文件名保存新程序。\n2. 使用下载的程序运行：deskway login --server {server} --user {user} --name \"<你的名字，例如 Claude Code>\"\n   如果命令显示确认码，请告诉我，然后等我在浏览器中批准。不要向我要密码。\n3. 仅首次安装时，用程序的完整路径添加 Deskway 的 MCP 配置。重新安装时，现有配置已指向该路径：\n   - Claude Code：claude mcp add deskway -- <完整路径> mcp\n   - 其他客户端：在 MCP 配置里加 {\"command\": \"<完整路径>\", \"args\": [\"mcp\"]}\n4. 调用 computers，告诉我你能看到哪些电脑，哪些允许 AI 控制。\n任何一步出错，把报错原样告诉我，不要自己绕过。",
+  "aiclient.prompt": "请把 Deskway 接入为你的 MCP 工具，让你能控制我允许的电脑。\n服务器：{server}\n账号：{user}\n\n1. 判断你所在电脑的系统和架构，从下面选一个下载：\n{files}\n   保存到用户目录：Windows 为 {windows}，macOS 和 Linux 为 {unix}（再 chmod +x）。\n   下载后计算 SHA-256，和上面的不一致就停下，告诉我。\n   重新安装时，请保留当前登录状态和设备密钥，并在原路径替换 Deskway。如果 Deskway 正在运行，文件被锁定，请先在原目录将旧文件改名（例如改为 deskway.old.exe），再用原文件名保存新程序。\n2. 使用下载的程序运行：deskway login --server {server} --user {user} --name \"<你的名字，例如 Claude Code>\"\n   如果命令输出了确认码，请立即告诉我。然后运行它给出的 login --wait 命令，我在浏览器中批准后它就会结束。不要向我要密码。\n3. 仅首次安装时，用程序的完整路径添加 Deskway 的 MCP 配置。重新安装时，现有配置已指向该路径：\n   - Claude Code：claude mcp add deskway -- <完整路径> mcp\n   - 其他客户端：在 MCP 配置里加 {\"command\": \"<完整路径>\", \"args\": [\"mcp\"]}\n4. 调用 computers，告诉我你能看到哪些电脑，哪些允许 AI 控制。\n任何一步出错，把报错原样告诉我，不要自己绕过。",
   "aiclient.scopeTitle": "添加后对整个账号生效",
   "aiclient.scopeText": "AI 客户端可使用本账号内所有已开启 AI 控制的电脑，可在各电脑页单独开关。",
   "devices.adminOnTitle": "允许 AI 在「{name}」上使用管理员权限？",
