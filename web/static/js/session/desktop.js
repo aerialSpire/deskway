@@ -1,6 +1,6 @@
 // The picture and its controls, fitted into the browser session.
 import { h } from '../dom.js';
-import { store, HAS_TOUCH, HAS_MOUSE, orientation } from '../env.js';
+import { HAS_TOUCH, HAS_MOUSE, orientation } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, Move } from '../proto.js';
 import { Video } from './video.js';
@@ -150,8 +150,10 @@ export class Desktop {
     s.pointer.draw();
     if (ready && HAS_TOUCH && s.hasCap(CAPS.INPUT) && !this.inputPanelsRestored) {
       this.inputPanelsRestored = true;
-      if (store.get('deskway.mousepad') === '1') s.mousePad.toggle(true);
-      if (!HAS_MOUSE()) s.osk.openByItself();
+      if (!HAS_MOUSE()) {
+        s.osk.openByItself();
+        s.mousePad.openByItself();
+      }
     }
   }
 

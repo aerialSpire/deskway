@@ -2,7 +2,9 @@ import { installAppFeel } from '/js/app-feel.js';
 import { setLanguage } from '/js/i18n.js';
 import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
 import { DataView } from '/js/session/data-view.js';
+import { Desktop } from '/js/session/desktop.js';
 import { Keyboard } from '/js/session/keyboard.js';
+import { MousePad } from '/js/session/mouse-pad.js';
 import { OnscreenKeyboard } from '/js/session/onscreen-keyboard.js';
 import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
@@ -77,6 +79,8 @@ s.keyboard = new Keyboard(s, terminal.keyboardSink());
 s.keyboard.bind();
 terminal.bind();
 Session.prototype.bindPage.call(s);
+// The test page navigates between cases without a connected session to leave.
+window.removeEventListener('beforeunload', s.onLeavePage);
 terminal.useChannels({ terminal: channel });
 if (attach) {
   s.onFirstContent = () => { root.dataset.laidOut = ''; };
@@ -117,8 +121,16 @@ window.fixture = {
   },
   openKeyboard: () => s.osk.toggle(true),
   keyboardByItself: () => s.osk.openByItself(),
-  layout: () => s.layout(),
-  toggleKeyboard: (open) => s.osk.toggle(open),
+  showDesktop() {
+    root.dataset.view = 'desktop';
+    s.content = Object.assign(Object.create(Desktop.prototype), { s });
+    s.mousePad = new MousePad(s);
+    s.pointer = { draw() {} };
+    s.video = { endIme() {} };
+    s.caps.add(CAPS.INPUT);
+    s.updateRemoteControls();
+  },
+  toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
   openPanel,
   control,
   toggleShellPanel: () => s.toolbar.togglePanel('terminals'),

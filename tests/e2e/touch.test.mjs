@@ -46,8 +46,7 @@ export const area = {
     const clearSent = () => m.v(`s.clearRecorded()`);
 
     // ---- the mouse panel: left, right and a scroll strip at the edge of the screen ----
-    await m.v(`s.el.padBtn.click()`);
-    await m.until(`!!document.querySelector('.mousepad')`, 'mouse panel');
+    await m.until(`!!document.querySelector('.mousepad')`, 'automatic mouse panel in portrait');
     h.check('mouse panel: in portrait it sits low and below the picture when there is room', await m.v(`(() => {
       const pad = document.querySelector('.mousepad');
       const p = pad.getBoundingClientRect(), v = s.videoRect(), stage = s.el.stage.getBoundingClientRect();

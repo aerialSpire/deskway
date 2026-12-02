@@ -14,21 +14,22 @@
 // release(), layout(), setLayout(m) (the computer's key labels; until then, the labels of a US
 // keyboard).
 import { h, ICONS, keepEvents } from '../dom.js';
-import { store, buzz, orientation } from '../env.js';
+import { store, buzz } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
 import { layoutLabel } from './input-messages.js';
 import { KEYBOARD_ROWS } from './keyboard-layout.js';
 import { bindTextBox, resetBox, typeKey } from './text-box.js';
-import { draggable, savedPlace, savePlace } from './floating.js';
+import { draggable, PortraitPanel, savedPlace, savePlace } from './floating.js';
 import { keyboardArea } from './ime-viewport.js';
 
 const MOD_KEYS = new Set(['ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight', 'MetaLeft']);
 // Keys whose spoken name is a word (`kb.key.<code>`); the others are called by their label.
 const KEY_NAMES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace', 'Delete', 'PageUp', 'PageDown', 'Space', 'CapsLock', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight']);
 
-export class OnscreenKeyboard {
+export class OnscreenKeyboard extends PortraitPanel {
   constructor(s) {
+    super();
     this.s = s;
     this.keypad = null;
     this.mods = new Map();
@@ -42,22 +43,10 @@ export class OnscreenKeyboard {
   }
 
   toggle(open) {
-    // The person's own choice stands, whichever way the window is turned afterwards.
-    this.byItself = false;
-    this.show(open ?? !this.keypad);
+    this.showManually(open ?? !this.keypad);
   }
 
-  // The keyboard comes up by itself only in a portrait window, which has room for it, and not
-  // on a device known to have a physical keyboard. Up by itself, it follows the window: away
-  // when it turns to landscape, back when it turns to portrait.
-  openByItself() {
-    this.byItself = true;
-    this.followWindow();
-  }
-
-  followWindow() {
-    if (this.byItself) this.show(orientation() === 'portrait' && !this.hardwareKeyboard && store.get('deskway.hwkbd') !== '1');
-  }
+  get canOpenByItself() { return !this.hardwareKeyboard && store.get('deskway.hwkbd') !== '1'; }
 
   show(show) {
     if (show === !!this.keypad) return;

@@ -158,33 +158,56 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     });
   }
 
-  await t.test('the keyboard that came up by itself follows the window; one opened by hand stays', async () => {
-    await load();
-    const shown = () => page.eval(`!!document.querySelector(${lit('.keypad')})`);
-    const turn = async (w, h) => {
-      await page.metrics(w, h, true);
-      await page.eval('fixture.layout()');
-    };
-    const states = [];
-    await page.eval(`localStorage.removeItem(${lit('deskway.hwkbd')})`);
-    await turn(844, 390);
-    await page.eval('fixture.keyboardByItself()');
-    states.push(await shown());
-    for (const [w, h] of [[390, 844], [844, 390], [390, 844]]) {
-      await turn(w, h);
-      states.push(await shown());
-    }
-    await page.eval('fixture.toggleKeyboard(false)');
-    await turn(844, 390);
-    await turn(390, 844);
-    states.push(await shown());
-    await page.eval('fixture.toggleKeyboard(true)');
-    await turn(844, 390);
-    states.push(await shown());
-    await page.eval('fixture.toggleKeyboard(false)');
-    await turn(390, 844);
-    assert.deepEqual(states, [false, true, false, true, false, true]);
-  });
+  const mousePadChoice = lit('deskway.mousepad');
+  for (const [name, selector] of [['keyboard', '.keypad'], ['mouse pad', '.mousepad']]) {
+    await t.test(`the desktop ${name} follows rotation until it is toggled by hand`, async () => {
+      const landscape = [844, 390], portrait = [390, 844];
+      const shown = exists(selector);
+      const toggle = () => page.eval(`fixture.toggleInputPanel(${lit(name)})`);
+      const isShown = () => page.eval(shown);
+      const stored = () => page.eval(`localStorage.getItem(${mousePadChoice})`);
+      const turn = async ([w, h], open) => {
+        await page.metrics(w, h, true);
+        await page.until(`innerWidth === ${lit(w)} && innerHeight === ${lit(h)} && ${shown} === ${lit(open)}`,
+          `${name} ${open ? 'shown' : 'hidden'} at ${w}x${h}`);
+        assert.equal(await isShown(), open);
+      };
+      await page.metrics(...landscape, true);
+      await load();
+      await page.eval('fixture.showDesktop()');
+      assert.equal(await isShown(), false);
+
+      for (const [size, open] of [[portrait, true], [landscape, false], [portrait, true]]) {
+        await turn(size, open);
+        assert.equal(await stored(), null);
+      }
+
+      await toggle();
+      await turn(landscape, false);
+      await turn(portrait, false);
+      if (name === 'mouse pad') {
+        assert.equal(await stored(), '0');
+        await load();
+        await page.eval('fixture.showDesktop()');
+        assert.equal(await isShown(), false);
+      }
+      await toggle();
+      await turn(landscape, true);
+      await turn(portrait, true);
+
+      if (name === 'mouse pad') {
+        assert.equal(await stored(), '1');
+        await load();
+        await page.eval('fixture.showDesktop()');
+        assert.equal(await isShown(), true);
+        for (const [size, open] of [[landscape, false], [portrait, true]]) {
+          await turn(size, open);
+          assert.equal(await stored(), '1');
+        }
+        await page.eval(`localStorage.removeItem(${mousePadChoice})`);
+      }
+    });
+  }
 
   await t.test('discarded terminal output is a passing session note', async () => {
     await load({ attach: true });
@@ -204,7 +227,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.equal(await page.eval(exists('.keypad')), false);
     for (const [w, h] of [[844, 390], [390, 844]]) {
       await page.metrics(w, h, true);
-      await page.eval('fixture.layout()');
+      await page.eval('new Promise(requestAnimationFrame)');
     }
     assert.equal(await page.eval(exists('.keypad')), false);
   });
