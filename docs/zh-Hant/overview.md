@@ -2,7 +2,7 @@
 
 [English](../overview.md) · [简体中文](../zh-Hans/overview.md) · 繁體中文
 
-Deskway 是可自行架設的遠端存取工具，內建 MCP。你和 AI 助理可以用同一批電腦工作。伺服器可以架設在有公開位址的 Linux 主機上，也可以在自己的區域網路內以本機模式執行。在每台要存取的電腦上安裝 Deskway Host。
+Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。你和 AI 助理可以用同一批電腦工作。伺服器可以架設在有公開位址的 Linux 主機上，也可以在自己的區域網路內以本機模式執行。在每台要存取的電腦上安裝 Deskway Host。
 
 <a name="parts"></a>
 

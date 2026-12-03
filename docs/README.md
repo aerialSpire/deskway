@@ -15,6 +15,7 @@ English · [简体中文](zh-Hans/README.md) · [繁體中文](zh-Hant/README.md
 - [AI clients](ai-clients.md)
 - [Accounts](accounts.md)
 - [Host resource use](host-resources.md)
+- [FAQ](faq.md)
 
 ## Reference
 
