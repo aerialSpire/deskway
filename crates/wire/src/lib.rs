@@ -32,7 +32,7 @@ pub mod contract;
 mod tests;
 
 /// The protocol version this build speaks. Version 1 is everything before `hello` existed.
-pub const PROTOCOL_VERSION: u32 = 7;
+pub const PROTOCOL_VERSION: u32 = 8;
 
 /// Shared maximum frame size for terminal and file data.
 pub const DATA_CHUNK: usize = 16 * 1024;
@@ -60,10 +60,8 @@ pub mod caps {
     pub const WORKSPACE: &str = "workspace";
     /// The host reports load and latency when asked.
     pub const VITALS: &str = "vitals";
-    /// The server pushes session ICE with several relays (its setting).
-    pub const MULTI_RELAY: &str = "multi-relay";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, VITALS, MULTI_RELAY];
+    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, VITALS];
 
     /// A desktop host with a workspace hands terminals between the browser and the computer.
     pub fn takeover(caps: &[String]) -> bool {

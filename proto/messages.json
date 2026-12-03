@@ -17,8 +17,7 @@
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
     { "name": "shells", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for interactive shell settings and shell names on terminal rows." },
     { "name": "replay-gzip", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for optional gzip compression of terminal replay." },
-    { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." },
-    { "name": "multi-relay", "who": "server", "meaning": "The server pushes session ICE with several relays after the challenge." }
+    { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." }
   ],
   "types": {
     "View": {
@@ -390,11 +389,11 @@
         },
         {
           "type": "ice", "status": "new", "since": 2, "directions": ["server->browser", "browser->server"],
-          "meaning": "Default STUN/TURN configuration on the socket, initial session configuration after a challenge, or a refresh request and response for a live multi-relay session.",
+          "meaning": "A session's STUN/TURN configuration: sent before each challenge is forwarded, and as the response to a refresh request before an ICE restart.",
           "fields": {
-            "ice": { "type": "array", "items": "ICEServer", "optional": true, "meaning": "present (even an empty list) replaces the configuration; absent keeps it. Refresh requests omit this field" },
-            "session": { "type": "string", "optional": true, "since": 5, "meaning": "the session receiving initial or refreshed configuration, absent for the default configuration" },
-            "epoch": { "type": "integer", "optional": true, "since": 5, "meaning": "0 for the server's initial push after a challenge; positive for a refresh request and the matching response before that ICE restart" }
+            "ice": { "type": "array", "items": "ICEServer", "optional": true, "meaning": "the configuration; an empty list: no servers, host candidates only. Refresh requests omit this field" },
+            "session": { "type": "string", "optional": false, "since": 5, "meaning": "the session it belongs to" },
+            "epoch": { "type": "integer", "optional": false, "since": 5, "meaning": "0 for the server's push before the challenge; positive for a refresh request and the matching response before that ICE restart" }
           }
         },
         {
@@ -696,7 +695,7 @@
             "epoch": { "type": "integer", "optional": false, "meaning": "0: the offer" },
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer" },
             "mode": { "type": "string", "enum": ["unified"], "optional": true, "meaning": "One desktop and workspace connection, covered by the v4 proof." },
-            "ice": { "type": "array", "items": "ICEServer", "optional": true, "meaning": "STUN and TURN servers; absent: none configured" },
+            "ice": { "type": "array", "items": "ICEServer", "optional": false, "meaning": "the session's STUN and TURN servers, as the browser received them; an empty list: none" },
             "view": { "type": "View", "optional": true, "meaning": "the browser's viewer constraints, as it sent them; absent: an AI client's offer" },
             "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "the initial display id, as the browser sent it; absent or unknown: the primary display" },
             "force": { "type": "boolean", "optional": true, "meaning": "take over a running session" },
@@ -724,7 +723,7 @@
             "session": { "type": "string", "optional": false, "meaning": "the running session" },
             "epoch": { "type": "integer", "optional": false, "meaning": "the restart's number, as the browser gave it" },
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer; its DTLS fingerprint must equal the session's" },
-            "ice": { "type": "array", "items": "ICEServer", "optional": true, "since": 5, "meaning": "present (even an empty list) replaces the host configuration; absent keeps it" }
+            "ice": { "type": "array", "items": "ICEServer", "optional": false, "since": 5, "meaning": "the session's refreshed STUN and TURN servers; an empty list: none" }
           }
         },
         {
@@ -883,6 +882,14 @@
           "type": "desktop-video-state", "status": "new", "since": 5, "directions": ["host->browser"],
           "meaning": "Capture status for the corresponding request.",
           "fields": { "seq": { "type": "integer", "optional": false }, "state": { "type": "string", "enum": ["paused", "starting", "ready", "no-display"], "optional": false } }
+        },
+        {
+          "type": "send-rate", "status": "new", "since": 8, "directions": ["host->browser"],
+          "meaning": "How this computer sends the picture, at most once a second while it is shown and when it changes.",
+          "fields": {
+            "state": { "type": "string", "enum": ["ok", "congested"], "optional": false, "meaning": "congested: what was sent is waiting to go out, and encoding waits for it" },
+            "estimate": { "type": "integer", "optional": false, "meaning": "the bandwidth the computer estimates it can send at, in bits per second" }
+          }
         },
         {
           "type": "open-terminal-url", "status": "new", "since": 5, "directions": ["browser->host"],
@@ -1440,7 +1447,7 @@
       "transport": "Named pipe between DeskwayNet (network service) and the Deskway agent (Windows), after the HMAC handshake. Frames: tag 0 = JSON (these messages), tag 1 = encoded video frame (agent->service), tag 3 = blob, bytes of the clipboard data named by the last ClipboardData. Both ends are the same build.",
       "discriminator": "t",
       "messages": [
-        { "type": "VideoStart", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "Starts picture capture and encoding for the current desk holder.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session that holds the desk" }, "generation": { "type": "integer", "optional": false, "meaning": "session capture generation" }, "view": { "type": "Constraints", "optional": false, "meaning": "the viewer's constraints to start at (w, h, max_w, max_h, fps, level as ViewConstraints)" }, "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "the initial display id, or null for the primary display" } } },
+        { "type": "VideoStart", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "Starts picture capture and encoding for the current desk holder.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session that holds the desk" }, "generation": { "type": "integer", "optional": false, "meaning": "session capture generation" }, "view": { "type": "Constraints", "optional": false, "meaning": "the viewer's constraints to start at (w, h, max_w, max_h, fps, level as ViewConstraints)" }, "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "the initial display id, or null for the primary display" }, "bitrate": { "type": "integer", "optional": false, "since": 8, "meaning": "what video may spend, in bits per second, until Bitrate says otherwise" }, "behind": { "type": "boolean", "optional": false, "since": 8, "meaning": "encoding waits for what was sent to drain, until NetworkBehind says otherwise" } } },
         { "type": "Audio", "enum": "PlatformCall", "status": "current", "since": 5, "directions": ["service->agent"], "meaning": "Capture and encode sound while the session holds the computer.", "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting" }, "on": { "type": "boolean", "optional": false, "meaning": "capture sound" } } },
         { "type": "Audio", "enum": "PlatformEvent", "status": "current", "since": 5, "directions": ["agent->service"], "meaning": "One 20 ms stereo Opus packet.", "fields": { "data": { "type": "array", "items": "integer", "optional": false, "meaning": "encoded bytes" }, "pts": { "type": "integer", "optional": false, "meaning": "position since capture started, in samples at 48 kHz" } } },
         {

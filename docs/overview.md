@@ -31,6 +31,8 @@ Select **Desktop**, **Terminal**, or **Files** from the same session toolbar whe
 - Select **Direct** or **Relay** in the session toolbar to open **Connection details**. The
   **Path** row shows whether the session is direct on the same network, direct over the internet,
   or relayed. Separate rows show available relay addresses and the browser's relay protocol.
+  **Sending** says whether the picture is waiting for the network, and the readings include
+  network jitter and the bandwidth the computer estimates it can use.
 - **My computers** shows the installed host version, CPU, memory, system disk usage and latency to
   the server. Open a computer to see its CPU model and the capacity of each disk.
 - With several displays, the browser shows a preview of each and lets you switch between them.

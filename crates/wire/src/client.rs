@@ -28,10 +28,8 @@ wire_enum! {
         "ice" => Ice {
             #[serde(skip_serializing_if = "Option::is_none")]
             "ice" ice: Option<Vec<IceServer>>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "session" session: Option<String>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "epoch" epoch: Option<u32>,
+            "session" session: String,
+            "epoch" epoch: u32,
         },
         "watch" => Watch { "on" on: bool },
         "locate" => Locate { "where" place: Vec<String> },
@@ -95,8 +93,8 @@ impl Client {
     /// The session a message is about, if any.
     pub fn session(&self) -> Option<&str> {
         match self {
-            Self::Ice { session, .. } => session.as_deref(),
-            Self::Challenge { session, .. } | Self::Nonce { session, .. } | Self::Offer { session, .. }
+            Self::Ice { session, .. }
+            | Self::Challenge { session, .. } | Self::Nonce { session, .. } | Self::Offer { session, .. }
             | Self::Answer { session, .. } | Self::Restart { session, .. } | Self::Candidate { session, .. }
             | Self::Attach { session, .. } | Self::Attached { session, .. } | Self::Presence { session, .. }
             | Self::Bye { session, .. } => Some(session),

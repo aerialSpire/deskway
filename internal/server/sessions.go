@@ -26,11 +26,11 @@ import (
 //
 // Every method takes its own lock; callers hold no server lock while calling them.
 type Sessions struct {
-	now        func() time.Time
-	hostOf     func(device string) *conn
-	ice        func(user string, host *conn) []proto.ICEServer
-	sessionICE func(user string, client, host *conn) *[]proto.ICEServer
-	describe   func(c *conn, h *proto.Holder) *proto.Controller
+	now    func() time.Time
+	hostOf func(device string) *conn
+	// The session's relay configuration (Server.sessionICE).
+	ice      func(user string, host *conn) []proto.ICEServer
+	describe func(c *conn, h *proto.Holder) *proto.Controller
 
 	mu      sync.Mutex
 	records map[string]*record
@@ -74,8 +74,8 @@ const (
 	sweepEvery    = 5 * time.Second
 )
 
-func newSessions(now func() time.Time, hostOf func(string) *conn, ice func(string, *conn) []proto.ICEServer, sessionICE func(string, *conn, *conn) *[]proto.ICEServer, describe func(*conn, *proto.Holder) *proto.Controller) *Sessions {
-	return &Sessions{now: now, hostOf: hostOf, ice: ice, sessionICE: sessionICE, describe: describe, records: map[string]*record{}, reported: map[string]bool{}, down: map[string]bool{}, stop: make(chan struct{})}
+func newSessions(now func() time.Time, hostOf func(string) *conn, ice func(string, *conn) []proto.ICEServer, describe func(*conn, *proto.Holder) *proto.Controller) *Sessions {
+	return &Sessions{now: now, hostOf: hostOf, ice: ice, describe: describe, records: map[string]*record{}, reported: map[string]bool{}, down: map[string]bool{}, stop: make(chan struct{})}
 }
 
 // holderCredential is the identity the host reports. An AI session holds a grant.
@@ -153,11 +153,12 @@ func (ss *Sessions) Open(c *conn, m proto.Msg) {
 	}
 }
 
+// challenge gives the browser the session's relay configuration before the host's nonce, so
+// that it can gather candidates while it signs.
 func (ss *Sessions) challenge(c, host *conn, session, user string) {
-	if ice := ss.sessionICE(user, c, host); ice != nil {
-		initial := 0
-		c.send(proto.Msg{Type: proto.TypeICE, Session: session, Epoch: &initial, ICE: ice})
-	}
+	initial := 0
+	ice := ss.ice(user, host)
+	c.send(proto.Msg{Type: proto.TypeICE, Session: session, Epoch: &initial, ICE: &ice})
 	host.send(proto.Msg{Type: proto.TypeChallenge, Session: session})
 }
 
@@ -182,15 +183,11 @@ func (ss *Sessions) FromBrowser(c *conn, m proto.Msg) {
 	}
 	switch m.Type {
 	case proto.TypeOffer:
-		ice := ss.sessionICE(r.user, c, host)
-		if ice == nil {
-			if legacy := ss.ice(r.user, host); len(legacy) > 0 {
-				ice = &legacy
-			}
-		}
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ice, View: m.View, Mode: m.Mode, Display: m.Display, Force: m.Force, User: r.user, From: m.From, Auth: m.Auth, Login: c.browser})
+		ice := ss.ice(r.user, host)
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, View: m.View, Mode: m.Mode, Display: m.Display, Force: m.Force, User: r.user, From: m.From, Auth: m.Auth, Login: c.browser})
 	case proto.TypeRestart:
-		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: ss.sessionICE(r.user, c, host), Login: c.browser})
+		ice := ss.ice(r.user, host)
+		host.send(proto.Msg{Type: m.Type, Session: m.Session, Epoch: m.Epoch, SDP: m.SDP, ICE: &ice, Login: c.browser})
 	case proto.TypeCandidate:
 		host.send(proto.Msg{Type: m.Type, Session: m.Session, Candidate: m.Candidate})
 	case proto.TypeBye:
@@ -211,10 +208,9 @@ func (ss *Sessions) RefreshICE(c *conn, m proto.Msg) {
 		return
 	}
 	if host := ss.hostOf(r.device); host != nil {
-		if ice := ss.sessionICE(r.user, c, host); ice != nil {
-			r.lastICE = now
-			c.send(proto.Msg{Type: proto.TypeICE, Session: m.Session, Epoch: m.Epoch, ICE: ice})
-		}
+		r.lastICE = now
+		ice := ss.ice(r.user, host)
+		c.send(proto.Msg{Type: proto.TypeICE, Session: m.Session, Epoch: m.Epoch, ICE: &ice})
 	}
 }
 

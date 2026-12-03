@@ -1,5 +1,7 @@
-// WebRTC readings for the current ICE path. The sampler follows the session; statistics never
-// decide whether it is connected. Windows use counters from the same inbound video stream.
+// WebRTC readings for the current ICE path, and what the computer last said about sending
+// (send-rate: it speaks when that changes, so its last word holds for the whole session). The
+// sampler follows the session; statistics never decide whether it is connected. Windows use
+// counters from the same inbound video stream.
 const WINDOW_MS = 10_000;
 const SAMPLE_MS = 1_000;
 
@@ -64,9 +66,11 @@ function readings(samples, generation) {
   const bytes = delta(a.video.bytesReceived, b.video.bytesReceived);
   return {
     rtt,
+    jitter: median(video.map((s) => s.video.jitter * 1000).filter(valid)),
     loss: received !== null && lost !== null && received + lost > 0 ? lost / (received + lost) : null,
     fps: frames === null ? null : frames / seconds,
     bitrate: bytes === null ? null : bytes * 8 / seconds,
+    estimate: median(video.map((s) => s.sending?.estimate).filter(valid)),
   };
 }
 
@@ -77,7 +81,8 @@ export class ConnectionHistory {
     this.generation = 0;
   }
 
-  update(report, now, mode = null) {
+  // `sending`: the computer's last send-rate message, if any.
+  update(report, now, mode = null, sending = null) {
     const streams = [...report.values()].filter((s) => s.type === 'inbound-rtp' && s.kind === 'video');
     const incoming = streams.reduce((best, s) => !best || (s.lastPacketReceivedTimestamp ?? 0) > (best.lastPacketReceivedTimestamp ?? 0) ? s : best, null);
     const pair = selectedPair(report, incoming?.transportId);
@@ -96,7 +101,7 @@ export class ConnectionHistory {
     if (last?.video?.id !== video?.id || last?.mode !== mode || video?.framesDecoded < last?.video?.framesDecoded) {
       this.generation++;
     }
-    this.samples.push({ at: now, rtt: valid(pair.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null, video, mode, generation: this.generation });
+    this.samples.push({ at: now, rtt: valid(pair.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null, video, sending: video ? sending : null, mode, generation: this.generation });
 
     const split = now - WINDOW_MS;
     const start = split - WINDOW_MS;
@@ -108,7 +113,7 @@ export class ConnectionHistory {
     const previous = oldest.at <= start
       ? readings(this.samples.filter((s) => s.at >= start && s.at <= split), oldest.generation === generation ? generation : null)
       : {};
-    return { path, current, previous, mode };
+    return { path, current, previous, mode, ...(video && sending && { sending: sending.state }) };
   }
 }
 
@@ -117,11 +122,17 @@ export class ConnectionStats {
     this.getMode = getMode;
     this.publish = publish;
     this.watch = null;
+    // The computer's last send-rate message and the connection it came over: it holds across
+    // an ICE restart on that connection, not into a new one (another session on the computer).
+    this.sending = null;
+    this.pc = null;
   }
 
   start(pc) {
     if (!pc || pc === this.watch?.pc) return;
     this.stop();
+    if (pc !== this.pc) this.sending = null;
+    this.pc = pc;
     const watch = { pc, history: new ConnectionHistory(), timer: null };
     this.watch = watch;
     this.sample(watch);
@@ -132,8 +143,12 @@ export class ConnectionStats {
     try { report = await watch.pc.getStats(); } catch { report = new Map(); }
     // An outstanding getStats call may finish after a disconnect or ICE recovery.
     if (watch !== this.watch) return;
-    this.publish(watch.history.update(report, performance.now(), this.getMode()));
+    this.publish(watch.history.update(report, performance.now(), this.getMode(), this.sending));
     if (watch === this.watch) watch.timer = setTimeout(() => this.sample(watch), SAMPLE_MS);
+  }
+
+  report({ state, estimate }) {
+    this.sending = { state, estimate };
   }
 
   stop() {

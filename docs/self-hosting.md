@@ -328,15 +328,12 @@ ExecStart=/usr/local/bin/deskway-server relay -join https://desk.example.net -da
 ```
 
 Keep any custom TURN port and range flags in the unit. On **Relays**, use **Refresh** to see
-the latest online or last-seen status. The server offers each computer the relay with the
-shortest usable round-trip measurement, falling back to the main relay if configured or the
-first online node otherwise. The connection decides whether to use a relay and prefers a
-direct path. Removing a node stops the main server from offering it and renewing its credentials.
+the latest online or last-seen status. Each connection gets the main relay, when one is
+configured, and the online node with the shortest round trip from the computer; the browser or
+CLI and the computer receive the same two and gather candidates from both. The connection
+decides whether to use a relay and prefers a direct path, and a reconnection gets the relays
+afresh. Removing a node stops the main server from offering it and renewing its credentials.
 Stop the process on the node to end any remaining traffic.
-
-On the main server, `-multi-relay` lets the browser or CLI and the host gather candidates in
-parallel from the main relay and one online regional node for the same connection. ICE
-restarts refresh the relay configuration. The flag is off by default.
 
 ## Running in Docker
 

@@ -29,16 +29,6 @@ export async function api(method, path, body) {
   return res;
 }
 
-// The STUN and TURN servers, from the server on every socket and renewed before they expire.
-let ice = null;
-const iceWaiting = [];
-export function setIce(list) {
-  ice = list;
-  for (const resolve of iceWaiting.splice(0)) resolve(list);
-}
-// The ICE servers, as soon as the server has sent them.
-export const iceServers = () => (ice ? Promise.resolve(ice) : new Promise((resolve) => iceWaiting.push(resolve)));
-
 // The signaling socket. It reconnects by itself (backing off up to 15 s) until closed, and
 // keeps messages sent while it is down. `onDown` is called only when an outage lasts: a blip
 // that heals within two seconds is not worth a message.
@@ -53,7 +43,6 @@ class Signaling {
     this.onMessage = () => {};
     this.onUp = () => {};
     this.onDown = () => {};
-    this.serverCaps = [];
   }
 
   connect() {
@@ -73,9 +62,7 @@ class Signaling {
     };
     ws.onmessage = (e) => {
       if (this.ws !== ws) return;
-      const message = JSON.parse(e.data);
-      if (message.type === Signal.HELLO) this.serverCaps = message.caps ?? [];
-      this.onMessage(message);
+      this.onMessage(JSON.parse(e.data));
     };
     ws.onclose = () => {
       if (!this.wanted || this.ws !== ws) return;
@@ -105,15 +92,12 @@ class Signaling {
     clearTimeout(this.retryTimer);
     clearTimeout(this.staleTimer);
     this.pending.length = 0;
-    this.serverCaps = [];
     const ws = this.ws;
     this.ws = null;
     if (ws) ws.close();
   }
 
   isOpen() { return !!this.ws && this.ws.readyState === WebSocket.OPEN; }
-
-  hasCap(cap) { return this.serverCaps.includes(cap); }
 
   send(m) {
     if (this.isOpen()) this.ws.send(JSON.stringify(m));

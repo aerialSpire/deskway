@@ -12,7 +12,7 @@ import (
 // browser accepts; the server refuses no one for it and only passes a host's version on
 // (docs/protocol.md, "Versions and capabilities").
 const (
-	Version    = 7
+	Version    = 8
 	MinVersion = Version
 )
 
@@ -22,7 +22,7 @@ const (
 	TypeDevices         = "devices"          // server -> browser: device list
 	TypePasswordChanged = "password-changed" // server -> browser: the password changed and this login ended
 	TypeApprovals       = "approvals"        // server -> browser: AI clients waiting for approval
-	TypeICE             = "ice"              // default or session ICE configuration, or a session refresh request
+	TypeICE             = "ice"              // a session's ICE configuration, or a refresh request before an ICE restart
 	TypeWatch           = "watch"            // browser -> server: overview open or closed
 	TypeThumbs          = "thumbs"           // server -> host: capture previews and optionally sample vitals
 	TypeVitals          = "vitals"           // host -> server: requested load and latency
@@ -54,10 +54,9 @@ const (
 
 // Capabilities the server reads or sends (proto/messages.json lists them all).
 const (
-	CapDesk       = "desk"
-	CapWorkspace  = "workspace"
-	CapVitals     = "vitals"
-	CapMultiRelay = "multi-relay"
+	CapDesk      = "desk"
+	CapWorkspace = "workspace"
+	CapVitals    = "vitals"
 )
 
 // Takeover says whether a host with these capabilities hands terminals between the browser
@@ -225,7 +224,7 @@ type Msg struct {
 	Epoch      *int            `json:"epoch,omitempty"` // ICE, offer, restart, answer: a pointer, so 0 is sent
 	SDP        string          `json:"sdp,omitempty"`
 	Candidate  json.RawMessage `json:"candidate,omitempty"`
-	ICE        *[]ICEServer    `json:"ice,omitempty"`  // present (even empty) replaces the configuration; absent keeps it
+	ICE        *[]ICEServer    `json:"ice,omitempty"`  // the session's configuration (empty: none); absent in a refresh request
 	View       *View           `json:"view,omitempty"` // offer
 	Mode       string          `json:"mode,omitempty"` // offer: unified desktop and workspace
 	Devices    []Device        `json:"devices,omitempty"`

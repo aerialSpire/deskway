@@ -987,7 +987,7 @@ impl Host {
         } else {
             return self.bye(&session, Reason::Auth);
         };
-        let ice = ice.as_deref().unwrap_or_default();
+        let ice = ice.as_slice();
         let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(ice), turn: peer::turn::servers(ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
         let workspace = data_user.map(|(user, browser)| {
             let lease = self.terminal.as_ref().expect("a workspace was admitted")
@@ -1103,7 +1103,7 @@ impl Host {
                     return false;
                 }
                 if let Some((_, cur)) = self.sessions.find(&session) {
-                    let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice });
+                    let _ = cur.handle.send(SessionEvent::Negotiate { sdp, epoch, ice: Some(ice) });
                 }
             }
             "candidate" => {
@@ -2761,9 +2761,9 @@ mod tests {
     fn a_malformed_offer_is_refused_before_any_check() {
         let mut t = Test::new("malformed", true, true);
         let auth = json!({ "k": "host-mac", "nonce": "n", "key_epoch": 0 });
-        let offer = json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "phone", "auth": auth });
+        let offer = json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "ice": [], "user": "u", "login_id": "phone", "auth": auth });
         for (case, field, value) in [
-            ("no proof", "auth", Value::Null), ("no login", "login_id", Value::Null),
+            ("no proof", "auth", Value::Null), ("no login", "login_id", Value::Null), ("no ICE configuration", "ice", Value::Null),
             ("an epoch that is no number", "epoch", json!("0")), ("an unknown proof", "auth", json!({ "k": "other", "nonce": "n", "key_epoch": 0 })),
         ] {
             let mut bad = offer.clone();
@@ -2778,10 +2778,10 @@ mod tests {
     fn a_repeated_offer_goes_to_the_session_that_holds_the_computer() {
         let mut t = Test::new("repeat", true, true);
         let rx = t.holding("c1");
-        t.host.on_message(&json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "c1", "auth": { "k": "host-mac", "nonce": "n", "key_epoch": 0 } }).to_string());
+        t.host.on_message(&json!({ "type": "offer", "session": "s1", "epoch": 0, "sdp": "v=0", "ice": [], "user": "u", "login_id": "c1", "auth": { "k": "host-mac", "nonce": "n", "key_epoch": 0 } }).to_string());
         assert!(matches!(rx.try_recv(), Ok(SessionEvent::Negotiate { epoch: 0, .. })), "answered again by the session, not admitted anew");
         assert!(t.sent().is_empty(), "no refusal, no new nonce used");
-        t.host.on_message(&json!({ "type": "restart", "session": "s1", "login_id": "c1", "epoch": 3, "sdp": "v=0" }).to_string());
+        t.host.on_message(&json!({ "type": "restart", "session": "s1", "login_id": "c1", "epoch": 3, "sdp": "v=0", "ice": [] }).to_string());
         assert!(matches!(rx.try_recv(), Ok(SessionEvent::Negotiate { epoch: 3, .. })));
         t.host.on_message(&json!({ "type": "bye", "session": "s1", "reason": "failed" }).to_string());
         assert!(matches!(rx.try_recv(), Ok(SessionEvent::PeerBye(Reason::Failed))), "the browser's bye with its reason");
@@ -2818,7 +2818,7 @@ mod tests {
     fn an_off_host_refuses_every_new_connection() {
         for desktop in [None, Some(crate::platform::TEST_DESKTOP)] {
             let mut t = Test::with_remote_access("remote-off", false, true, Features { desktop, ..Features::default() }, false);
-            let offer = json!({ "type": "offer", "session": "offer", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "phone", "auth": { "k": "host-mac", "nonce": "n", "key_epoch": 0 } });
+            let offer = json!({ "type": "offer", "session": "offer", "epoch": 0, "sdp": "v=0", "ice": [], "user": "u", "login_id": "phone", "auth": { "k": "host-mac", "nonce": "n", "key_epoch": 0 } });
             for (kind, message) in [("challenge", json!({ "type": "challenge", "session": "challenge" })), ("offer", offer)] {
                 t.host.on_message(&message.to_string());
                 assert_eq!(t.sent(), [json!({ "type": "bye", "session": kind, "reason": "remote_off" })]);
@@ -2960,7 +2960,7 @@ mod tests {
                 let old_nonce = t.host.nonces.issue("old-offer", now);
                 t.control.send(Control::ConsoleWorkspaceChanged(state, state.user.map(test_panel))).unwrap();
                 t.control.send(Control::PanelsChanged(panels)).unwrap();
-                let offer = json!({ "type": "offer", "session": "desk", "epoch": 0, "sdp": "v=0", "user": "u", "login_id": "phone" });
+                let offer = json!({ "type": "offer", "session": "desk", "epoch": 0, "sdp": "v=0", "ice": [], "user": "u", "login_id": "phone" });
                 t.q.on_message(&mut t.host, &offer.to_string());
                 for seat in [&desk, &ai] {
                     assert_eq!(reason(seat), Some(expected));
