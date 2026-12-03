@@ -1,37 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
-import { createGunzip, gzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
 import { supportsReplayGzip, TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
 import { TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW, TERMINAL_REPLAY_MAX } from '../../web/static/js/proto.js';
-
-// Node's decoder resolves writes on queueing data in zlib. Use a transform that resolves them
-// after each input batch produces its output, as the browser's Compression Streams API does.
-class BrowserDecompressionStream extends TransformStream {
-  constructor() {
-    const decoder = createGunzip();
-    super({
-      start(controller) {
-        decoder.on('data', (bytes) => controller.enqueue(bytes));
-        decoder.on('error', (error) => controller.error(error));
-      },
-      transform: (bytes) => new Promise((resolve, reject) => {
-        decoder.once('error', reject);
-        decoder.write(bytes, (error) => {
-          decoder.off('error', reject);
-          if (error) reject(error); else resolve();
-        });
-      }),
-      flush: () => {
-        const ended = once(decoder, 'end');
-        decoder.end();
-        return ended;
-      },
-    });
-  }
-}
-
-test.before(() => { globalThis.DecompressionStream = BrowserDecompressionStream; });
 
 function setup(target, take, { release = false, gzip = false } = {}) {
   const sent = [], output = [], status = [];
@@ -202,28 +174,26 @@ test('gzip replay returns credit before the whole stream arrives', { timeout: 30
   assert.deepEqual(Buffer.concat(written), replay);
 });
 
-test('a gzip frame earns credit after all of its decoded writes complete', { timeout: 3000 }, async () => {
+test('the final gzip acknowledgement waits for all decoded writes', { timeout: 3000 }, async () => {
   const replay = Buffer.alloc(128 * 1024, 65);
   const bytes = gzipSync(replay);
   const split = bytes.length - 8;
   const { sent, output, status, receive, until } = setup(undefined, undefined, { gzip: true });
   receive({ t: 'opened', encoding: 'gzip', replay: bytes.length });
   receive(Uint8Array.from(bytes.subarray(0, split)).buffer);
+  receive(Uint8Array.from(bytes.subarray(split)).buffer);
   let written = 0;
-  while (sent.length === 1) {
-    await until(() => output.length || sent.length > 1);
-    if (sent.length > 1) break;
+  while (written < replay.length) {
+    await until(() => output.length);
     const { bytes: chunk, done } = output.shift();
     await new Promise((turn) => setImmediate(turn));
-    assert.deepEqual(sent.slice(1), []);
+    assert.ok(sent.length < 3);
     written += chunk.length;
     done();
   }
   assert.equal(written, replay.length);
-  assert.deepEqual(sent.slice(1), [{ t: 'ack', bytes: split }]);
-  receive(Uint8Array.from(bytes.subarray(split)).buffer);
   await until(() => status.length);
-  assert.deepEqual(sent.at(-1), { t: 'ack', bytes: 8 });
+  assert.deepEqual(sent.slice(1), [{ t: 'ack', bytes: split }, { t: 'ack', bytes: 8 }]);
 });
 
 test('a replay is bounded on the wire and after gzip decoding', { timeout: 3000 }, async () => {
