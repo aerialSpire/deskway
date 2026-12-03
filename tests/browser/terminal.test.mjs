@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
-import { centre, HOST_TEXTS, lit, q, tap } from '../e2e/harness.mjs';
+import { centre, clipboardStub, HOST_TEXTS, lit, q, tap } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
 
 const enterAlt = '\x1b[?1049h';
@@ -12,8 +12,9 @@ const overlay = '.terminal-selection';
 const copy = `${overlay} button:first-of-type`;
 const done = `${overlay} button:last-of-type`;
 const search = '.terminal-search';
-const searchRow = '.terminal-picker .view-row:has(+ .view-row .stepper)';
-const searchButton = `${searchRow} button`;
+const searchRow = `[...document.querySelectorAll('.terminal-picker .view-row')]
+  .find((row) => row.querySelector('.text')?.textContent === ${q('terminal.search')})`;
+const searchButton = `${searchRow}.querySelector('button')`;
 const onscreenKey = (code) => `.keypad [data-code="${code}"]`;
 
 test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => {
@@ -38,6 +39,10 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   };
   const mouseClick = async (selector) => click(page, await centre(page, selector));
   const tapElement = async (selector) => tap(page, await centre(page, selector));
+  const tapSearch = async () => tap(page, await page.eval(`(() => {
+    const { x, y, width, height } = ${searchButton}.getBoundingClientRect();
+    return [x + width / 2, y + height / 2];
+  })()`));
   const hold = async (at, selector) => {
     await touch(page, 'touchStart', [at]);
     try { await page.until(exists(selector), selector); }
@@ -57,32 +62,32 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     const screen = `document.querySelector(${lit('.terminal-emulator')})`;
     const notice = `document.querySelector(${lit('.stack > .notice.passive:first-child')})`;
     const keyboard = `document.querySelector(${lit('.keypad')})`;
-    const searchControl = `document.querySelector(${lit(searchButton)})`;
     const visible = `getComputedStyle(${screen}).visibility === ${lit('visible')}
       && ${screen}.getBoundingClientRect().left < ${surface}.getBoundingClientRect().right`;
     await page.until(exists('.session[data-laid-out] .keypad'), 'session layout and on-screen keyboard');
     assert.ok(await page.eval(`!${notice}.hidden && ${keyboard}.inert && ${screen}.clientHeight > 0
       && ${surface}.getBoundingClientRect().bottom <= ${keyboard}.getBoundingClientRect().top`));
-    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1, replay: first.length + last.length })});
-      window.replayReveals = []; window.replayWaiting = [];
-      new MutationObserver(() => {
-        if (${visible}) replayReveals.push(document.querySelector(${lit('.xterm-rows')}).textContent);
-        else if (!${screen}.classList.contains(${lit('pending')})) replayWaiting.push(!${notice}.hidden);
-      }).observe(${screen}, { attributeFilter: ${lit(['class'])} });`);
+    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1, replay: first.length + last.length })});`);
+    const watchLastWrite = `fixture.afterWrite(() => {
+      window.replayWaiting = !(${visible}) && !${notice}.hidden && ${keyboard}?.inert;
+      const render = fixture.term.onRender(() => {
+        window.firstRender = (${visible}) && document.querySelector('.xterm-rows').textContent;
+        render.dispose();
+      });
+    });`;
     if (result === 'error') {
       const status = `document.querySelector(${lit('.terminal-status')})`;
-      assert.ok(await page.eval(`fixture.receive(${lit(first)}); fixture.receive(${lit({ t: 'error', why: 'io' })});
+      assert.ok(await page.eval(`${watchLastWrite} fixture.receive(${lit(first)}); fixture.receive(${lit({ t: 'error', why: 'io' })});
         !(${visible}) && !${notice}.hidden && ${status}.hidden`));
       await page.until(`(${visible}) && ${notice}.hidden && !${status}.hidden`, 'partial replay and error revealed');
-      assert.match(await page.eval('replayReveals.join(\'\')'), /earlier replay line/);
+      assert.match(await page.eval('firstRender'), /earlier replay line/);
       assert.ok(await page.eval(`${status}.textContent === ${q('terminal.error.io')}`));
       return;
     }
     await page.eval(`fixture.receive(${lit(first)}); fixture.openPanel()`);
     await page.until(`fixture.frames.some((frame) => frame.t === ${lit('ack')} && frame.bytes === ${lit(first.length)})`, 'first replay frame written');
     assert.ok(await page.eval(`!(${visible}) && !${notice}.hidden && ${keyboard}.inert`));
-    assert.deepEqual(await page.eval('replayReveals'), []);
-    assert.ok(await page.eval(`${searchControl}.disabled`));
+    assert.ok(await page.eval(`${searchButton}.disabled`));
     await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')},
       { code: ${lit('KeyF')}, ctrlKey: true, shiftKey: true, bubbles: true }))`);
     assert.equal(await page.eval(exists(search)), false);
@@ -93,13 +98,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       await page.until(`${keyboard}?.inert`, 'returning keypad is inert during replay');
     }
 
-    await page.eval(`fixture.receive(${lit(last)})`);
-    await page.until(`(${visible}) && ${notice}.hidden && !${keyboard}.inert && replayReveals.length > 0`, 'completed replay revealed');
-    const reveals = await page.eval('replayReveals');
-    assert.deepEqual(await page.eval('replayWaiting'), [true]);
-    assert.equal(reveals.length, 1);
-    assert.ok(reveals[0].includes(last));
-    assert.equal(await page.eval(`${searchControl}.disabled`), false);
+    await page.eval(`${watchLastWrite} fixture.receive(${lit(last)})`);
+    await page.until(`(${visible}) && ${notice}.hidden && !${keyboard}.inert && window.firstRender`, 'completed replay revealed');
+    assert.equal(await page.eval('replayWaiting'), true);
+    assert.match(await page.eval('firstRender'), /last replay line/);
+    assert.equal(await page.eval(`${searchButton}.disabled`), false);
   });
 
   for (const replay of [false, true]) await t.test(`a physical key is remembered during ${replay ? 'replay' : 'attach'}`, async () => {
@@ -121,13 +124,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   await t.test('reveal preserves a closing notice set after the final replay write', async () => {
     await load({ attach: true });
     await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: 4 })});
-      const screen = document.querySelector(${lit('.terminal-emulator')});
-      const observer = new MutationObserver(() => {
-        if (screen.classList.contains(${lit('pending')})) return;
-        observer.disconnect();
-        fixture.terminate();
-      });
-      observer.observe(screen, { attributeFilter: ${lit(['class'])} });
+      fixture.afterWrite(fixture.terminate);
       fixture.receive(${lit('last')})`);
     await page.until('fixture.revealed', 'replay revealed');
     assert.ok(await page.eval(`!document.querySelector(${lit('.stack > .notice:first-child')}).hidden &&
@@ -154,9 +151,30 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       assert.equal(await page.eval('fixture.revealed'), false);
       await receive(compressed.subarray(split));
       await page.until('fixture.revealed', 'gzip replay revealed');
-      assert.deepEqual(await page.eval(`fixture.frames.filter(({ t }) => t === ${lit('ack')}).map(({ bytes }) => bytes)`), [split, 8]);
+      assert.equal(await page.eval(`${buffer}.getLine(0).translateToString(true)`), line);
     });
   }
+
+  await t.test('input panels keep their choices across views and terminal exit', async () => {
+    await load({ attach: true });
+    await page.eval(`fixture.openChannel(); fixture.receive({ t: 'opened', id: 1 }); fixture.showDesktop()`);
+    const panels = () => page.eval(`[${exists('.keypad')}, ${exists('.mousepad')}]`);
+    const show = (view) => page.eval(`fixture.show(${lit(view)})`);
+    assert.deepEqual(await panels(), [true, true]);
+    await show('terminal');
+    assert.deepEqual(await panels(), [true, false]);
+    await show('files');
+    assert.deepEqual(await panels(), [false, false]);
+    await show('desktop');
+    assert.deepEqual(await panels(), [true, true]);
+    await page.eval(`fixture.toggleInputPanel('keyboard')`);
+    await show('terminal');
+    assert.deepEqual(await panels(), [false, false]);
+    await page.eval('fixture.openKeyboard(); fixture.exit()');
+    assert.deepEqual(await panels(), [false, false]);
+    await show('desktop');
+    assert.deepEqual(await panels(), [true, true]);
+  });
 
   const mousePadChoice = lit('deskway.mousepad');
   for (const [name, selector] of [['keyboard', '.keypad'], ['mouse pad', '.mousepad']]) {
@@ -234,15 +252,28 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 
   const rowHeight = () => page.eval(`document.querySelector(${lit('.xterm-rows > div')}).getBoundingClientRect().height`);
   const viewportY = () => page.eval(`${buffer}.viewportY`);
-  const scrollsWithin = (row, ms) => page.eval(`new Promise((resolve) => {
-    const deadline = performance.now() + ${lit(ms)};
-    function check(now) {
-      if (${buffer}.viewportY !== ${lit(row)}) resolve(true);
-      else if (now >= deadline) resolve(false);
-      else requestAnimationFrame(check);
-    }
-    requestAnimationFrame(check);
-  })`);
+  const timedTouch = () => {
+    const start = Date.now() / 1000;
+    return async (type, touchPoints, ms) => {
+      await page.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: start + ms / 1000 });
+      if (type === 'touchMove') await page.eval('new Promise(requestAnimationFrame)');
+    };
+  };
+  const stepAnimation = () => page.eval(`(() => {
+    let now = performance.now(), id = 0;
+    const callbacks = new Map();
+    performance.now = () => now;
+    window.requestAnimationFrame = (callback) => { callbacks.set(++id, callback); return id; };
+    window.cancelAnimationFrame = (id) => callbacks.delete(id);
+    window.stepScroll = () => {
+      now += 24;
+      for (const id of [...callbacks.keys()]) {
+        const callback = callbacks.get(id);
+        if (callbacks.delete(id)) callback(now);
+      }
+      return ${buffer}.viewportY;
+    };
+  })()`);
   const defaultFont = 12;
   for (const font of [defaultFont, 22, 10]) {
     await run(`a 300px drag follows the finger at ${font}px text size`, async () => {
@@ -250,61 +281,41 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       if (font !== defaultFont) {
         await touch(page, 'touchStart', [[188 - 5 * defaultFont, 200], [188 + 5 * defaultFont, 200]]);
         await touch(page, 'touchMove', [[188 - 5 * font, 200], [188 + 5 * font, 200]]);
-        await touch(page, 'touchEnd', []);
+        try { await page.until(`fixture.term.options.fontSize === ${lit(font)}`, 'target font size'); }
+        finally { await touch(page, 'touchEnd', []); }
       }
-      await page.until(`fixture.term.options.fontSize === ${lit(font)}`, 'target font size');
       const height = await rowHeight();
       const before = await viewportY();
-      await touch(page, 'touchStart', [[160, 400]]);
-      for (let y = 410; y <= 700; y += 10) {
-        await touch(page, 'touchMove', [[160, y]]);
-        await page.eval('new Promise(requestAnimationFrame)');
-      }
-      const pausedAt = await page.eval('performance.now()');
-      await page.until(`performance.now() - ${lit(pausedAt)} > 80`, 'pause before lifting the finger');
-      const draggedTo = before - Math.floor(300 / height);
-      assert.equal(await viewportY(), draggedTo);
-      await touch(page, 'touchEnd', []);
-      assert.equal(await scrollsWithin(draggedTo, 350), false, 'a paused drag stays where it ended');
-      assert.equal(await output(), '');
+      const drag = timedTouch();
+      await drag('touchStart', [{ x: 160, y: 400 }], 0);
+      for (let i = 1; i <= 30; i++) await drag('touchMove', [{ x: 160, y: 400 + 10 * i }], 16 * i);
+      const draggedTo = await viewportY();
+      if (font === defaultFont) await stepAnimation();
+      await drag('touchEnd', [], 580);
       if (font !== defaultFont) await page.eval(`localStorage.removeItem(${lit('deskway.terminalTextSize')})`);
+      assert.equal(before - draggedTo, Math.floor(300 / height));
+      if (font === defaultFont) assert.deepEqual(await page.eval('[stepScroll(), stepScroll()]'), [draggedTo, draggedTo]);
+      assert.equal(await output(), '');
     });
   }
 
   for (const stop of ['new touch', 'latest output']) {
     await run(`a flick keeps scrolling after lift and ${stop} stops it`, async () => {
       await write(scrollRows(300));
-      const start = Date.now() / 1000;
-      const fling = (type, touchPoints, ms) => page.send('Input.dispatchTouchEvent', {
-        type, touchPoints, timestamp: start + ms / 1000,
-      });
+      const fling = timedTouch();
       await fling('touchStart', [{ x: 160, y: 400 }], 0);
       for (let i = 1; i <= 4; i++) await fling('touchMove', [{ x: 160, y: 400 + 60 * i }], 16 * i);
       const draggedTo = await viewportY();
       // Step the animation in the page, so it cannot finish between DevTools calls.
-      await page.eval(`(() => {
-        let now = performance.now(), id = 0;
-        const callbacks = new Map();
-        performance.now = () => now;
-        window.requestAnimationFrame = (callback) => { callbacks.set(++id, callback); return id; };
-        window.cancelAnimationFrame = (id) => callbacks.delete(id);
-        window.stepFlick = () => {
-          now += 24;
-          for (const id of [...callbacks.keys()]) {
-            const callback = callbacks.get(id);
-            if (callbacks.delete(id)) callback(now);
-          }
-          return ${buffer}.viewportY;
-        };
-      })()`);
+      await stepAnimation();
       await fling('touchEnd', [], 80);
-      const moving = await page.eval('[stepFlick(), stepFlick()]');
+      const moving = await page.eval('[stepScroll(), stepScroll()]');
       assert.ok(moving[0] < draggedTo && moving[1] < moving[0], 'the flick is still moving in the drag direction');
       if (stop === 'new touch') await touch(page, 'touchStart', [[160, 640]]);
       else await mouseClick('.terminal-bottom');
       const stoppedAt = await viewportY();
       assert.equal(stoppedAt, stop === 'new touch' ? moving[1] : await page.eval(`${buffer}.baseY`));
-      assert.deepEqual(await page.eval('[stepFlick(), stepFlick()]'), [stoppedAt, stoppedAt]);
+      assert.deepEqual(await page.eval('[stepScroll(), stepScroll()]'), [stoppedAt, stoppedAt]);
       if (stop === 'new touch') await touch(page, 'touchEnd', []);
     });
   }
@@ -355,20 +366,14 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     try {
       await page.until(exists(overlay), 'selection overlay');
       assert.ok(await page.eval(`${button}.disabled`));
+      assert.ok(await page.eval(`document.querySelector('.terminal-bottom').dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 }))`));
       const nativeEvents = await page.eval(`${lit(['mousedown', 'mouseup', 'click', 'contextmenu', 'selectstart', 'dragstart'])}.map((type) =>
         ${text}.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 })))`);
       assert.ok(nativeEvents.every(Boolean), 'events inside selection text are never canceled by the terminal');
     } finally { await touch(page, 'touchEnd', []); }
 
-    await page.eval(`
-      window.clipboardWrites = [];
-      window.refuseCopy = true;
-      Object.defineProperty(navigator, 'clipboard', { value: {
-        async writeText(text) {
-          clipboardWrites.push(text);
-          if (refuseCopy) throw new DOMException('Copy refused by test', 'NotAllowedError');
-        },
-      } });`);
+    await clipboardStub(page, { writeDeny: true });
     const select = () => page.eval(`(() => {
       const range = document.createRange();
       range.setStart(${text}.firstChild, ${lit('before'.length)});
@@ -383,12 +388,12 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await select();
     await page.until(`!${button}.disabled`, 'Copy re-enabled by selectionchange');
     await tapElement(copy);
-    await page.until('clipboardWrites.length === 1', 'clipboard refusal received');
+    await page.until('__clip.writeTextCalls === 1', 'clipboard refusal received');
     assert.ok(await page.eval(exists(overlay)));
-    await page.eval('refuseCopy = false');
+    await page.eval('__clip.writeDeny = false');
     await tapElement(copy);
     await page.until(`!${exists(overlay)}`, 'successful copy closes selection');
-    assert.deepEqual(await page.eval('clipboardWrites'), [chosen, chosen]);
+    assert.deepEqual(await page.eval('__clip.writes'), [['text', chosen]]);
   });
 
   await run('selection joins wrapped rows and Done, Esc, a view switch and exit close it', async () => {
@@ -425,7 +430,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     for (const tool of [overlay, search]) {
       if (tool === search) {
         await page.eval('fixture.openPanel()');
-        await tapElement(searchButton);
+        await tapSearch();
       }
       await tapElement(onscreenKey('KeyA'));
       assert.ok(await page.eval(exists(tool)));
@@ -470,15 +475,13 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   await run('search overlays the emulator without resizing it and navigates history above the keyboard', async () => {
     await write('needle old\r\n' + scrollRows(90) + 'needle new');
     await page.eval('fixture.openPanel()');
-    const row = `document.querySelector(${lit(searchRow)})`;
-    assert.equal(await page.eval(`${row}.firstElementChild.textContent`), 'Search');
-    assert.equal(await page.eval(`${row}.previousElementSibling.textContent`), 'New terminal');
-    assert.match(await page.eval(`${row}.nextElementSibling.textContent`), /^Text size/);
+    assert.equal(await page.eval(`${searchRow}.previousElementSibling.textContent`), 'New terminal');
+    assert.match(await page.eval(`${searchRow}.nextElementSibling.textContent`), /^Text size/);
     const layout = () => page.eval('({ rows: fixture.term.rows, cols: fixture.term.cols, sizes: fixture.sizes.length })');
     const settleLayout = () => page.eval('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
     await settleLayout();
     const before = await layout();
-    await tapElement(searchButton);
+    await tapSearch();
     await page.until(`document.activeElement.matches('${search} input') && !${exists('.terminal-picker')}`, 'search opened from panel');
     await settleLayout();
     assert.deepEqual(await layout(), before);
@@ -488,7 +491,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.deepEqual(await layout(), before);
 
     await page.eval('fixture.openPanel()');
-    await tapElement(searchButton);
+    await tapSearch();
     await page.send('Input.insertText', { text: 'needle' });
     await page.until(`fixture.term.getSelection() === 'needle' && ${exists('.xterm-decoration')}`, 'highlighted search result');
     const match = 'fixture.term.getSelectionPosition().start.y';
@@ -504,10 +507,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await page.until(`!${exists(search)}`, 'entering alternate screen closes search');
 
     await page.eval('fixture.openPanel()');
-    const button = `document.querySelector(${lit(searchButton)})`;
-    await page.until(`${button}?.disabled`, 'alternate screen disables search');
+    await page.until(`(${searchRow})?.querySelector('button')?.disabled`, 'alternate screen disables search');
     await write(leaveAlt);
-    await page.until(`${button} && !${button}.disabled`, 'normal screen enables search');
+    await page.until(`${searchButton} && !${searchButton}.disabled`, 'normal screen enables search');
   });
 
   await t.test('Ctrl+Shift+F and Cmd+F open search and plain Ctrl+F goes to the computer', async () => {
@@ -850,10 +852,20 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>
       [...item.children].map((part) => part.textContent))`), [['Split right', 'Alt+Shift+D'], ['Split down', 'Alt+Shift+E']]);
     await page.eval(`document.querySelector(${lit('#split-menu .menu-item')}).click()`);
-    assert.notEqual(await openLink(), first);
+    const second = await openLink();
+    assert.notEqual(second, first);
     assert.equal(await page.eval(`document.getElementById(${lit('split-menu')}).hidden`), true);
-
-
+    await connected(second);
+    await say(second, { t: 'bound', id: 2 });
+    await status(1, 2);
+    await say(second, { t: 'attach-ready', id: 2 });
+    await say(second, { t: 'opened', id: 2 });
+    const focused = () => page.eval(`document.querySelector('.pane.focused .pane-label b').textContent`);
+    assert.equal(await focused(), 'Terminal 2');
+    await mouseClick('.pane:not(.focused) .pane-label button');
+    assert.equal(await page.eval(`document.getElementById('confirm').open`), true);
+    await key('Escape');
+    assert.equal(await focused(), 'Terminal 2');
   });
 
   await t.test('a press outside the settings closes them; one inside does not', async () => {

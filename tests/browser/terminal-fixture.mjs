@@ -30,17 +30,18 @@ const attach = new URLSearchParams(location.search).has('attach');
 // The session shell and the transport are test doubles. Terminal output and input run through
 // the actual view, emulator and keyboard, with the same elements and styles as the session.
 const s = {
-  root, stage, stack, caps, device, connected: true,
+  root, stage, stack, caps, device, connected: true, currentView: 'terminal',
   notice: stack.firstElementChild, waiting: null,
   get blocked() { return this.content.blocked; },
   hasCap: Session.prototype.hasCap,
   send: (message) => { control.push(message); return true; },
   toolbar: {
-    panels,
+    panels, buttons: {}, builders: {}, openPanelHooks: {},
     fit() {}, show() {}, hide() {}, route() {},
     closePanel() { this.panelKind = null; panels.replaceChildren(); },
     refreshPanel() { if (panels.firstElementChild) openPanel(); },
     panelExpanded() {}, placePanels() {}, setRemoteAvailable() {},
+    addPanel: Toolbar.prototype.addPanel,
     togglePanel: Toolbar.prototype.togglePanel,
   },
   updateRemoteControls: Session.prototype.updateRemoteControls,
@@ -75,6 +76,7 @@ const data = Object.assign(Object.create(DataView.prototype), {
   files: { show() {} },
 });
 s.content = data;
+if (!attach) s.osk.showManually(false);
 s.keyboard = new Keyboard(s, terminal.keyboardSink());
 s.keyboard.bind();
 terminal.bind();
@@ -91,18 +93,18 @@ await terminal.loading;
 await document.fonts.ready;
 terminal.fit();
 stage.focus();
-if (!attach) {
-  terminal.keyboardOpened = true;
-  receive({ t: 'opened', id: 1 });
-}
+if (!attach) receive({ t: 'opened', id: 1 });
 
 function openPanel() { panels.replaceChildren(data.terminalPanel()); }
-Object.assign(s.toolbar, {
-  s,
-  buttons: { terminals: data.viewButton },
-  builders: { terminals: () => data.terminalPanel() },
-  openPanelHooks: { terminals: () => data.openShellPanel() },
-});
+s.toolbar.s = s;
+s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openShellPanel());
+
+function show(view) {
+  s.currentView = root.dataset.view = view;
+  s.content = view === 'desktop' ? s.desktop : data;
+  data.show(view);
+  s.updateRemoteControls();
+}
 
 window.fixture = {
   term: terminal.emulator,
@@ -122,13 +124,13 @@ window.fixture = {
   openKeyboard: () => s.osk.toggle(true),
   keyboardByItself: () => s.osk.openByItself(),
   showDesktop() {
-    root.dataset.view = 'desktop';
-    s.content = Object.assign(Object.create(Desktop.prototype), { s });
+    s.desktop = Object.assign(Object.create(Desktop.prototype), { s });
     s.mousePad = new MousePad(s);
     s.pointer = { draw() {} };
     s.video = { endIme() {} };
     s.caps.add(CAPS.INPUT);
-    s.updateRemoteControls();
+    show('desktop');
+    if (!attach) s.osk.openByItself();
   },
   toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
   openPanel,
@@ -140,9 +142,16 @@ window.fixture = {
     else if (message.t === 'shell-settings') data.shellSettings(message);
     else data.shellSetResult(message);
   },
-  show: (view) => data.show(view),
+  show,
   exit: () => receive({ t: 'exit', code: 0 }),
   terminate: () => terminal.terminate(),
+  afterWrite(callback) {
+    const emulator = terminal.emulator, write = emulator.write;
+    emulator.write = (bytes, done) => {
+      emulator.write = write;
+      write.call(emulator, bytes, () => { done(); callback(); });
+    };
+  },
   write: (text) => new Promise((done) => terminal.emulator.write(text, done)),
   showPreferences() {
     state.me = { display: 'Test account' };
