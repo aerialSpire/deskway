@@ -119,10 +119,14 @@ export class MousePad extends PortraitPanel {
     if (!pad) return;
     const portrait = this.s.osk.orientation() === 'portrait';
     pad.classList.toggle('row', portrait);
-    // Keep the scroll target at least as tall as the grip.
-    if (!portrait && this.surface.classList.contains('ime-stage')
-      && pad.querySelector('.pad-scroll').offsetHeight < pad.querySelector('.pad-grip').offsetHeight) {
-      pad.classList.add('row');
+    if (!portrait) {
+      const [grip, left, right, scroll] = pad.children;
+      const { rowGap, paddingTop, paddingBottom } = getComputedStyle(pad);
+      const controls = grip.getBoundingClientRect().height + left.getBoundingClientRect().height
+        + right.getBoundingClientRect().height + parseFloat(getComputedStyle(scroll).minHeight);
+      const minimum = controls + (pad.children.length - 1) * parseFloat(rowGap)
+        + parseFloat(paddingTop) + parseFloat(paddingBottom);
+      pad.classList.toggle('row', this.surface.getBoundingClientRect().height < minimum);
     }
     this.place(this.savedPlace('pad'));
   }
