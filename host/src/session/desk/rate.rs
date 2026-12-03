@@ -114,9 +114,12 @@ impl Rate {
     }
 }
 
-/// The TWCC estimate is shared with sound, control, retransmissions and protocol overhead.
+/// The TWCC estimate is shared with sound, control, retransmissions and protocol overhead:
+/// four fifths of it for media, of which sound takes its share but never more than half, so a
+/// low estimate still leaves a picture.
 fn budget(estimate: u32, ceiling: u32, audio: u32) -> u32 {
-    (u64::from(estimate) * 4 / 5).saturating_sub(u64::from(audio)).clamp(1, u64::from(ceiling.max(1))) as u32
+    let media = u64::from(estimate) * 4 / 5;
+    media.saturating_sub(u64::from(audio)).max(media / 2).clamp(1, u64::from(ceiling.max(1))) as u32
 }
 
 #[cfg(test)]
@@ -126,12 +129,16 @@ mod tests {
     const AUDIO: u32 = 64_000;
 
     #[test]
-    fn video_gets_four_fifths_of_the_estimate_less_sound_up_to_the_ceiling() {
+    fn video_gets_four_fifths_of_the_estimate_less_sound_but_at_least_half_up_to_the_ceiling() {
         for (estimate, ceiling, audio, video) in [
             (200_000, START, 0, 160_000),
-            (500_000, 200_000, 0, 200_000),
+            (2_000_000, START, AUDIO, 1_536_000),
             (200_000, START, AUDIO, 96_000),
-            (50_000, START, AUDIO, 1),
+            (120_000, START, AUDIO, 48_000),
+            (50_000, START, AUDIO, 20_000),
+            (0, START, AUDIO, 1),
+            (500_000, 200_000, 0, 200_000),
+            (2_000_000, 100_000, AUDIO, 100_000),
         ] {
             assert_eq!(budget(estimate, ceiling, audio), video, "{estimate} {ceiling} {audio}");
         }
