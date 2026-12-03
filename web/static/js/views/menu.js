@@ -7,6 +7,13 @@ export const menuSeparator = () => h('div', { class: 'menu-sep' });
 let current = null;
 export const closeDropdown = () => current?.close();
 
+document.defaultView?.addEventListener('keydown', (event) => {
+  if (!current || event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  closeDropdown();
+}, true);
+
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
 // or use the top layer to appear inside a modal dialog. With no button, open({ x, y }) places the menu at that point.
 export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, className = '' } = {}) {
@@ -29,13 +36,6 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   }, h('span', {}, label), checked ? svg(ICONS.check) : null, hint);
 
   const outside = (event) => { if (!wrap.contains(event.target)) close(); };
-  const onEscape = (event) => {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    close();
-  };
-
   function place(event) {
     if (event?.target === menu) return;
     if (!placeable()) { close(); return; }
@@ -77,7 +77,6 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     menu.hidden = true;
     button?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', outside, true);
-    window.removeEventListener('keydown', onEscape, true);
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', place, true);
     resize?.disconnect();
@@ -101,7 +100,6 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     button?.setAttribute('aria-expanded', 'true');
     place();
     document.addEventListener('pointerdown', outside, true);
-    window.addEventListener('keydown', onEscape, true);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     if (button) {

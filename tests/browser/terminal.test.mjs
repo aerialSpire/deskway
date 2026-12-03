@@ -1135,6 +1135,12 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await assertTypingFocus(page);
       await mouseClick('#shortcuts button:first-of-type');
       await assertTypingFocus(page);
+      const recording = await page.eval("document.querySelector('#shortcuts button').textContent");
+      await mouseClick(button('font'));
+      assert.deepEqual(await shown('font'), [true, true]);
+      await key('Escape');
+      assert.deepEqual(await shown('font'), [false, true]);
+      assert.equal(await page.eval("document.querySelector('#shortcuts button').textContent"), recording);
       await press('ShiftLeft', true);
       await key('Tab');
       await press('ShiftLeft', false);
