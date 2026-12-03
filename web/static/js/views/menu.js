@@ -9,14 +9,14 @@ export const closeDropdown = () => current?.close();
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
 // or use the top layer to appear inside a modal dialog.
-export function dropdown(key, button, items, { floating = false, align = 'end', compact = false } = {}) {
+export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false } = {}) {
   const topLayer = floating === 'top-layer';
   const classes = ['menu', floating === true && 'floating-menu', compact && 'compact'];
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = h('div', { class: 'dropdown' }, button, menu);
   const entries = () => [...menu.querySelectorAll('.menu-item:enabled')];
-  const entry = (label, run, { danger = false, checked = null, lang = null, shortcut } = {}) => h('button', {
+  const entry = (label, run, { danger = false, checked = null, lang = null, hint } = {}) => h('button', {
     class: danger ? 'menu-item danger' : 'menu-item',
     type: 'button',
     role: checked === null ? 'menuitem' : 'menuitemradio',
@@ -28,7 +28,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
       button.focus();
       run();
     },
-  }, h('span', {}, label), checked ? svg(ICONS.check) : null, shortcut ? h('small', {}, shortcut) : null);
+  }, h('span', {}, label), checked ? svg(ICONS.check) : null, hint ? h('small', { class: 'menu-hint' }, hint) : null);
 
   const outside = (event) => { if (!wrap.contains(event.target)) close(); };
   const onKey = (event) => {
@@ -61,17 +61,24 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   function place(event) {
     if (event?.target === menu) return;
     if (!placeable()) { close(); return; }
-    if (!floating) return;
     const anchor = button.getBoundingClientRect();
+    if (minAnchorWidth) menu.style.setProperty('--menu-anchor-width', `${anchor.width}px`);
+    if (!floating) {
+      // A menu in the left column of a narrow grid can be wider than its right-aligned anchor.
+      const right = wrap.getBoundingClientRect().right;
+      const width = menu.getBoundingClientRect().width;
+      const edge = Math.max(width, Math.min(right, document.documentElement.clientWidth));
+      menu.style.right = `${right - edge}px`;
+      return;
+    }
     const gap = parseFloat(getComputedStyle(menu).getPropertyValue('--s1'));
     const top = anchor.bottom + gap;
     const bottom = anchor.top - gap;
     const below = innerHeight - top - gap;
     const above = bottom - gap;
     const aboveButton = below < menu.scrollHeight && above > below;
-    menu.style.setProperty('--menu-anchor-width', `${anchor.width}px`);
     menu.style.maxHeight = `${Math.max(0, aboveButton ? above : below)}px`;
-    const width = menu.offsetWidth;
+    const width = menu.getBoundingClientRect().width;
     const left = align === 'start' || (!topLayer && anchor.right < width) ? anchor.left : anchor.right - width;
     menu.style.left = `${Math.max(0, Math.min(left, innerWidth - width))}px`;
     menu.style.top = `${aboveButton ? bottom - menu.offsetHeight : top}px`;

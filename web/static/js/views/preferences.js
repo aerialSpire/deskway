@@ -29,13 +29,13 @@ export function renderPreferences() {
     t(`picture.${chosen}`), svg(ICONS.chevron)), (item) => PICTURES.map((p) => item(t(`picture.${p}`), () => {
     setPicture(p);
     renderPreferences();
-  }, { checked: p === chosen }))).el;
+  }, { checked: p === chosen })), { minAnchorWidth: true }).el;
   const history = scrollback(store.get(SCROLLBACK_KEY));
   const historyMenu = dropdown('scrollback', h('button', { class: 'btn compact', 'aria-label': `${t('terminal.scrollback')}: ${numberText(history)}` },
     numberText(history), svg(ICONS.chevron)), (item) => SCROLLBACK_VALUES.map((lines) => item(numberText(lines), () => {
     store.set(SCROLLBACK_KEY, String(lines));
     renderPreferences();
-  }, { checked: lines === history }))).el;
+  }, { checked: lines === history })), { minAnchorWidth: true }).el;
 
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'preferences' },
     pageHead(accountMenu(), t('prefs.title'), { back: true }), updateNote(),

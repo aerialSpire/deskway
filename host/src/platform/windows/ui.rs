@@ -32,10 +32,36 @@ pub fn tray_size() -> u32 {
 
 pub fn configure_event_loop<T: 'static>(_event_loop: &mut EventLoop<T>) {}
 
-/// The panel's icon for its title, Alt+Tab and the taskbar.
+/// The app-window icon for its title, Alt+Tab and the taskbar.
 pub fn panel_window(builder: WindowBuilder) -> WindowBuilder {
     let icon = |size: u32| tao::window::Icon::from_rgba(crate::icon::rgba(size, false), size, size).ok();
     builder.with_window_icon(icon(32)).with_taskbar_icon(icon(64))
+}
+
+/// Keep a DWM frame on windows that draw their own title bar.
+pub fn app_window_frame(window: &Window) {
+    use windows::Win32::Graphics::Dwm::{
+        DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMNCRP_ENABLED,
+        DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    };
+    use windows::Win32::UI::Controls::MARGINS;
+
+    let hwnd = HWND(window.hwnd() as _);
+    let policy = DWMNCRP_ENABLED;
+    let corners = DWMWCP_ROUND;
+    // WM_NCCALCSIZE removes the standard frame. A one-pixel extension gives DWM
+    // an edge to compose without changing the client rectangle or its hit regions.
+    let margins = MARGINS { cyTopHeight: 1, ..Default::default() };
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd, DWMWA_NCRENDERING_POLICY, (&raw const policy).cast(), size_of_val(&policy) as u32,
+        );
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
+        // Windows 10 does not support the corner preference; the frame still applies.
+        let _ = DwmSetWindowAttribute(
+            hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const corners).cast(), size_of_val(&corners) as u32,
+        );
+    }
 }
 
 /// Never taller than the screen, leaving room for the taskbar; the panel's content scrolls
@@ -70,7 +96,8 @@ pub fn fit_panel(_window: &Window) {}
 pub struct PanelWindow;
 
 impl PanelWindow {
-    pub fn new(_window: &Window, _on_screen_change: impl Fn() + 'static) -> Result<Self> {
+    pub fn new(window: &Window, _on_screen_change: impl Fn() + 'static) -> Result<Self> {
+        app_window_frame(window);
         Ok(PanelWindow)
     }
 
@@ -319,13 +346,14 @@ struct ShellRegions {
 impl ShellChrome {
     pub fn new(window: &Window) -> Result<Self> {
         use windows::Win32::UI::Shell::SetWindowSubclass;
-        let window = HWND(window.hwnd() as _);
-        let state = Box::new(ShellRegions { window, regions: Default::default() });
+        let hwnd = HWND(window.hwnd() as _);
+        let state = Box::new(ShellRegions { window: hwnd, regions: Default::default() });
         let address = (&*state as *const ShellRegions) as usize;
-        anyhow::ensure!(unsafe { SetWindowSubclass(window, Some(shell_frame), address, address) }.as_bool(), "terminal frame subclass");
-        let chrome = Self { window, state };
+        anyhow::ensure!(unsafe { SetWindowSubclass(hwnd, Some(shell_frame), address, address) }.as_bool(), "terminal frame subclass");
+        let chrome = Self { window: hwnd, state };
+        app_window_frame(window);
         unsafe {
-            SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)?;
+            SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)?;
         }
         Ok(chrome)
     }

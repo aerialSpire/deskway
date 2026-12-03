@@ -33,19 +33,23 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 #status { padding: var(--s3); }
 #detail { white-space: pre-line; }
 #settings { width: 600px; max-width: calc(100% - 2 * var(--s4)); height: 440px; }
-#settings[open] { display: flex; flex-direction: column; gap: var(--s3); }
 /* Two columns of six equal rows: four settings and the sample (two rows) beside six shortcuts. */
 .settings-columns { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s12); flex: 1; min-height: 0; }
 .settings-columns::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 50%; border-inline-start: 1px solid var(--line); }
-.settings-columns > div { display: grid; grid-template-rows: repeat(6, minmax(0, 1fr)); min-height: 0; }
-#settings .dialog-actions { margin: 0; flex-wrap: nowrap; align-items: center; }
+.settings-columns > div {
+  display: grid; grid-template-rows: repeat(6, var(--h-compact)); align-content: space-between; min-height: 0;
+}
+#settings .dialog-actions { flex-wrap: nowrap; align-items: center; }
 .settings-status { flex: 1; min-width: 0; }
 #settings .settings-status .note { margin-top: 0; }
-.settings-columns .settings-row { min-height: 0; padding-block: 0; gap: var(--s2); }
+.settings-columns .settings-row { position: relative; min-height: 0; padding-block: 0; gap: var(--s2); border: 0; }
+.settings-columns .settings-row:not(:last-child)::after {
+  content: ''; position: absolute; inset: calc(100% + var(--s3)) 0 auto; border-top: 1px solid var(--line);
+}
 .settings-row > span:first-child { flex: 1; min-width: 0; }
 .settings-row > .dropdown, #shortcuts .btn { flex: none; width: 50%; min-width: 0; }
 #shortcuts .btn { padding-inline: var(--s2); overflow-wrap: anywhere; }
-#sample { grid-row: span 2; display: flex; align-items: center; margin: var(--s2) 0 0; padding: 0 var(--s3); background: var(--screen); color: var(--dark-ink); overflow: hidden; }
+#sample { grid-row: span 2; display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--terminal-screen); color: var(--terminal-ink); overflow: hidden; }
 .windows:not(.maximized) .hbar { margin-top: var(--s1); }
 #resize-strips { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
 .maximized #resize-strips, body:has(dialog[open]) #resize-strips { display: none; }
@@ -80,7 +84,7 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 <p id="status" class="note warn" role="status" hidden></p>
 <main id="pane-area"><div id="panes"></div></main>
 <div id="resize-strips" aria-hidden="true"></div>
-<dialog id="settings" class="dialog compact" aria-labelledby="settings-title">
+<dialog id="settings" class="dialog dialog-wide compact" aria-labelledby="settings-title">
   <div class="dialog-head">
     <h2 id="settings-title" data-i18n="terminal.settings"></h2>
   </div>

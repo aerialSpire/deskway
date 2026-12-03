@@ -14,6 +14,7 @@ import { clampRatio, emptyLayout, leaves, reduceLayout } from './terminal-layout
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
 
 const encoder = new TextEncoder();
+const lightScheme = matchMedia('(prefers-color-scheme: light)');
 const panes = new Map();
 const links = new Map();
 const closing = new Set();
@@ -125,16 +126,30 @@ function message(key) {
   $('status').hidden = !key;
 }
 
+function terminalTheme() {
+  const css = getComputedStyle(document.body);
+  const color = (name) => css.getPropertyValue(name).trim();
+  const ink = color('--terminal-ink');
+  return { background: color('--terminal-screen'), foreground: ink, cursor: ink,
+    selectionBackground: color('--terminal-selection') };
+}
+
+lightScheme.addEventListener('change', () => {
+  const theme = terminalTheme();
+  for (const pane of links.values()) {
+    if (!pane.term) continue;
+    pane.term.options.theme = theme;
+    pane.term.options.minimumContrastRatio = lightScheme.matches ? 4.5 : 1;
+  }
+});
+
 function mount(pane) {
   if (search.term === pane.term) search.close();
   pane.stream?.dispose();
   pane.term?.dispose();
-  const css = getComputedStyle(pane.screen);
-  const color = (name) => css.getPropertyValue(name).trim();
   const term = new Terminal({
     scrollback: prefs.scrollback, fontFamily: family(), fontSize: prefs.size,
-    theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
-      selectionBackground: color('--dark-key-down') },
+    theme: terminalTheme(), minimumContrastRatio: lightScheme.matches ? 4.5 : 1,
   });
   const fitter = new FitAddon();
   term.loadAddon(fitter);
@@ -363,7 +378,7 @@ function render() {
       close.onclick = () => closeTab(tab);
       const split = h('button', { class: 'btn icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
       const menu = dropdown('split:' + tab.id, split, (item) => ['right', 'down'].map((action) =>
-        item(actionName(action), shortcutActions[action], { shortcut: chordLabel(prefs.bindings[action], mac) })),
+        item(actionName(action), shortcutActions[action], { hint: chordLabel(prefs.bindings[action], mac) })),
       { floating: 'top-layer', align: 'start' });
       menu.el.querySelector('.menu').id = 'split-menu';
       el.append(menu.el, close);
@@ -477,7 +492,8 @@ function settingsPicker(label, choose) {
     'aria-labelledby': label + ' ' + value.id }, value, svg(ICONS.chevron));
   let choices, current;
   const { el, refresh } = dropdown(label, button, (item) => choices.map(([id, name]) =>
-    item(name, () => choose(id), { checked: id === current })), { floating: 'top-layer', align: 'start', compact: true });
+    item(name, () => choose(id), { checked: id === current })),
+  { floating: 'top-layer', align: 'start', compact: true, minAnchorWidth: true });
   $(label).parentElement.append(el);
   return (nextChoices, nextValue, disabled = false) => {
     choices = nextChoices;

@@ -136,7 +136,8 @@ export class FilesView {
           this.sort = { by, direction };
           this.sortButton.textContent = this.sortLabel();
           this.open(this.path);
-        }, { checked: this.sort.by === by && this.sort.direction === direction }))));
+        }, { checked: this.sort.by === by && this.sort.direction === direction }))),
+    { minAnchorWidth: true });
     this.placesMenu = dropdown('files:places', button(t('files.places'), () => {}), (item) => [
       ...(this.places || []).map(({ path, kind, volume }) => item(kind === 'drive'
         ? this.space(volume) || displayName(path[0])

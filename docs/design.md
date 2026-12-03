@@ -22,7 +22,7 @@ or shadow is written as a literal anywhere else.
 | Radius | `--r-inline-icon` 3 (inline icon buttons), `--r-control` 4 (buttons, inputs, switches, tags), `--r-box` 6 (cards, dialogs, menus, notices, panels); circles use `50%` |
 | Height | `--h-inline-icon` 18 (inline icon buttons), `--h-control` 44 (actions and inputs, touch-sized), `--h-compact` 32 (in-row actions, selects, the toolbar with a mouse), `--h-session-note` 28 (the session's note cards) |
 | Width | `--w-session-note` 300 (the session's note cards, in every language and state) |
-| Shadow | `--shadow-card`, `--shadow-card-hover`, `--shadow-pop` (menus, dialogs, the toolbar), `--shadow-float` (anything over the remote picture) |
+| Shadow | `--shadow-card`, `--shadow-card-hover`, `--shadow-pop` (menus, dialogs, the toolbar), `--shadow-float` (anything over the remote picture), `--shadow-terminal-pop` (dialogs and menus over a terminal pane) |
 
 There is one font stack per language (`--font-zh-hans`, `--font-zh-hant`, `--font-en`), selected
 by the document's `lang` attribute, and `--font-mono` for codes.
@@ -70,11 +70,11 @@ macOS transfer notice. The browser serves the modules directly with its static a
 | Input | `.input` uses `--h-control` and `--r-control`. Native `<select>` is not used: a choice among a few options is a menu (`.dropdown`) whose entries are `menuitemradio`, with the current choice checked. | Browser, panel, terminal |
 | Form fields | `.fields` is a column of labelled inputs. `.check` is a checkbox with its label, and `.error` (`role="alert"`) is the line below the fields that says what went wrong. | Browser, panel, setup |
 | Switch | `.switch[aria-checked]`. | Browser, panel |
-| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `.dialog-head` pairs a title and close button. Browser dialogs use the overlay in `js/dialogs.js`. Native host confirmations use `confirmation.js` to dispatch both answers and treat Escape as the negative answer. | Browser, panel, terminal |
+| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `.dialog-head` pairs a title and close button. `.dialog-wide` gives two-column dialogs a compact head and equal gaps around the contents. Browser dialogs use the overlay in `js/dialogs.js`. Native host confirmations use `confirmation.js` to dispatch both answers and treat Escape as the negative answer. | Browser, panel, terminal |
 | QR code | `.qr` centers a square frame around the inline SVG. The browser and Host panel share the frame. | Browser, panel |
 | Inline confirm | `.confirm` is used only to confirm, in place, the removal of one row of a list. | Browser, panel |
 | Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. Over the remote picture the same component is `.notice.dark`. | Browser |
-| Menu | `dropdown()` in `menu.js` makes `.dropdown` and `.menu` with `.menu-head`, `.menu-item`, radio choices and `.menu-sep`. Menus follow the anchor across redraws and resize, and update when the labels change. Arrow keys, Home and End move focus. Escape restores focus to the trigger, and an outside press dismisses the menu. | Browser, panel, setup, terminal |
+| Menu | `dropdown()` in `menu.js` makes `.dropdown` and `.menu` with `.menu-head`, `.menu-item`, radio choices and `.menu-sep`. A row can center a trailing hint beside its label. Menus fit their contents, with an optional trigger-width minimum for pickers. Menus follow the anchor across redraws and resize, and update when the labels change. Arrow keys, Home and End move focus. Escape restores focus to the trigger, and an outside press dismisses the menu. | Browser, panel, setup, terminal |
 | Status | `.status` with a `.dot` (`.ok`, `.warn`, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel |
 | Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser |
 | Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip |

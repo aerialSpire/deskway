@@ -642,6 +642,30 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 });
 
 
+test('the computer menu fits the viewport in a narrow browser grid', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`
+    (async () => {
+      const { state } = await import('/js/state.js');
+      const { renderList } = await import('/js/views/list.js');
+      state.me = { display: 'Lin', user: 'lin' };
+      state.devices = [{ id: 1, name: 'Workstation', online: false }];
+      state.devicesLoaded = true;
+      renderList();
+    })()`);
+  const trigger = '.card-body .more';
+  await click(page, await centre(page, trigger));
+  const bounds = await page.eval(`(() => {
+    const anchor = document.querySelector(${lit(trigger)});
+    const menu = anchor.nextElementSibling.getBoundingClientRect();
+    return { left: menu.left, right: menu.right, width: menu.width,
+      anchorRight: anchor.getBoundingClientRect().right, viewport: document.documentElement.clientWidth };
+  })()`);
+  assert.ok(bounds.width > bounds.anchorRight, JSON.stringify(bounds));
+  assert.ok(bounds.left >= -0.5 && bounds.right <= bounds.viewport, JSON.stringify(bounds));
+});
+
 test('host window components', { timeout: 90000 }, async (t) => {
   const { page, loadHost, loadSettings } = await launch(t);
   const evalClick = (id) => page.eval(`document.getElementById(${lit(id)}).click()`);
@@ -754,6 +778,52 @@ test('host window components', { timeout: 90000 }, async (t) => {
     })()`, 'the split menu follows its anchor');
     assert.deepEqual(await labels(), ['terminal.right', 'terminal.down'].map((key) => translated.dict[key]));
     assert.equal(await focused(), true);
+  });
+
+  await t.test('split menus fit their localized labels and hints and separate hover from focus', async () => {
+    for (const lang of ['en', 'zh-Hans', 'zh-Hant']) {
+      await loadSettings(lang, 800, 500);
+      await status();
+      await page.eval("document.getElementById('split').focus()");
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 10, y: 480 });
+      await key('ArrowDown');
+      await page.eval('document.fonts.ready.then(() => true)');
+      const metrics = await page.eval(`(() => {
+        const menu = document.getElementById('split-menu');
+        const items = [...menu.querySelectorAll('.menu-item')];
+        const insets = (element) => {
+          const css = getComputedStyle(element);
+          return ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
+            .reduce((total, property) => total + parseFloat(css[property]), 0);
+        };
+        const rows = items.map((item) => {
+          const [label, hint] = [...item.children].map((part) => part.getBoundingClientRect());
+          const gap = parseFloat(getComputedStyle(item).columnGap);
+          const centreDelta = Math.abs(label.top + label.height / 2 - hint.top - hint.height / 2);
+          return { centreDelta, width: label.width + gap + hint.width + insets(item) };
+        });
+        const first = getComputedStyle(items[0]);
+        return { centres: rows.map(({ centreDelta }) => centreDelta),
+          width: menu.getBoundingClientRect().width, content: Math.max(...rows.map(({ width }) => width)) + insets(menu),
+          resting: first.backgroundColor, focused: items[0].matches(':focus-visible'), outline: parseFloat(first.outlineWidth) };
+      })()`);
+      assert.equal(metrics.centres.length, 2, lang);
+      assert.ok(metrics.centres.every((delta) => delta <= 1), lang);
+      assert.ok(Math.abs(metrics.width - metrics.content) <= 1, `${lang}: ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.focused, true, lang);
+      assert.ok(metrics.outline > 0, lang);
+      const second = '#split-menu .menu-item:last-child';
+      assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(second)})).backgroundColor`), metrics.resting, lang);
+      const [x, y] = await centre(page, second);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      await page.until(`document.querySelector(${lit(second)}).matches(':hover')`, 'second split item hovered');
+      const [background, focus] = await page.eval(`(() => {
+        const hovered = document.querySelector(${lit(second)});
+        return [getComputedStyle(hovered).backgroundColor, hovered.matches(':focus-visible')];
+      })()`);
+      assert.notEqual(background, metrics.resting, lang);
+      assert.equal(focus, false, lang);
+    }
   });
 
   const terminalConfirmation = async () => {
@@ -1088,9 +1158,6 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await evalClick('gear');
       assert.deepEqual(await controls(), ['shell-label', 'history-label', 'font-label', 'text-size-label', 'sample', 'shortcuts']);
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
-      await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
-        document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);
-      assert.equal(await page.eval(`document.getElementById(${lit('shortcut-warning')}).hidden`), false);
       const bounds = await page.eval(`(() => {
         const dialog = document.getElementById(${lit('settings')});
         const rect = dialog.getBoundingClientRect();
@@ -1100,6 +1167,25 @@ test('host window components', { timeout: 90000 }, async (t) => {
           dialog.scrollHeight - dialog.clientHeight, columns.bottom <= actions.top];
       })()`);
       assert.deepEqual(bounds, [(width - 600) / 2, (height - 440) / 2, 600, 440, 0, 0, true], lang);
+      const geometry = await page.eval(`(() => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const dialog = box('#settings'), head = box('.dialog-head'), title = box('#settings-title');
+        const close = box('#settings-close'), icon = box('#settings-close svg');
+        const columns = box('.settings-columns'), first = box('#shortcuts .btn'), sample = box('#sample');
+        const actions = box('#settings .dialog-actions');
+        const heights = [...document.querySelectorAll('#settings .menu-trigger, #settings .stepper, #shortcuts .btn, #settings .dialog-actions .btn')]
+          .map((button) => button.getBoundingClientRect().height);
+        return { top: head.top - dialog.top, side: head.left - dialog.left, head: head.height, close: close.height,
+          gapDifference: first.top - head.bottom - (actions.top - sample.bottom),
+          iconRight: icon.right - columns.right, iconCentre: icon.top + icon.height / 2 - title.top - title.height / 2,
+          heights };
+      })()`);
+      assert.ok(geometry.top <= geometry.side && geometry.head === geometry.close, lang);
+      assert.ok(Math.abs(geometry.gapDifference) <= 1 && Math.abs(geometry.iconRight) <= 1 && Math.abs(geometry.iconCentre) <= 1, lang);
+      assert.ok(geometry.heights.every((height) => height === geometry.close), `${lang}: ${geometry.heights}`);
+      await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
+        document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);
+      assert.equal(await page.eval(`document.getElementById(${lit('shortcut-warning')}).hidden`), false);
       assert.equal(await page.eval(`(() => {
         const [left, right] = document.querySelector('.settings-columns').children;
         const columnGap = right.getBoundingClientRect().left - left.getBoundingClientRect().right;
