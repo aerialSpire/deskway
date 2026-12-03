@@ -2,7 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Element } from './dom.mjs';
 
-globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {} };
+globalThis.document = {
+  getElementById: () => null,
+  createElement(tag) {
+    const el = new Element(tag);
+    if (tag === 'template') el.content = { firstChild: new Element('svg') };
+    return el;
+  },
+  addEventListener() {},
+};
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.getComputedStyle = () => ({ fontSize: '14px', getPropertyValue: () => '' });
 const { DataView } = await import('../../web/static/js/session/data-view.js');

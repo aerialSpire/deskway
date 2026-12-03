@@ -157,6 +157,21 @@ button { cursor: pointer; }
   background: var(--surface); color: var(--ink); user-select: text;
 }
 
+.stepper {
+  display: inline-flex; align-items: stretch; flex: none; min-height: var(--h-compact);
+  border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface);
+}
+.stepper button {
+  display: grid; place-items: center; width: var(--h-compact); padding: 0; border: 0;
+  border-radius: var(--r-control); background: transparent; color: var(--quiet);
+}
+.stepper button:enabled:hover { background: var(--hover); }
+.stepper button:disabled { color: var(--faint); cursor: default; }
+.stepper output {
+  display: grid; place-items: center; min-width: var(--s8); padding: 0 var(--s1);
+  border-inline: 1px solid var(--line); color: var(--ink); font-variant-numeric: tabular-nums;
+}
+
 .terminal-search {
   position: absolute; z-index: 1; top: 0; right: 0; display: flex; align-items: center; gap: var(--s1);
   width: min(100%, 22rem); padding: var(--s2); border-radius: var(--r-control); background: var(--surface);
@@ -246,7 +261,10 @@ button { cursor: pointer; }
 .overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: var(--s4); background: var(--scrim); }
 .dialog {
   width: 100%; max-width: 420px; max-height: calc(100% - var(--s4)); overflow-y: auto;
-  padding: var(--s6); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
+  padding: var(--s6);
+}
+.dialog, .dialog-surface {
+  border: 0; border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
 }
 .dialog h2 { font-size: var(--fs-title); line-height: var(--lh-tight); }
 .dialog p { margin-top: var(--s2); color: var(--quiet); }
@@ -273,6 +291,15 @@ button { cursor: pointer; }
   position: absolute; z-index: 20; top: calc(100% + var(--s1)); right: 0; min-width: 200px; max-width: min(320px, calc(100vw - var(--s8)));
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
 }
+.menu[popover] {
+  position: fixed; inset: auto; margin: 0; width: max-content; color: var(--ink);
+  min-width: min(max(200px, var(--menu-anchor-width)), 100vw);
+  max-width: min(max(320px, var(--menu-anchor-width)), 100vw);
+  overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.btn.menu-trigger { width: 100%; justify-content: space-between; padding-inline: var(--s2); text-align: start; }
+.menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.menu-trigger > svg, .menu-item[role="menuitemradio"] > svg { flex: none; }
 .menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
 .menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }
 .menu-item {
@@ -282,7 +309,8 @@ button { cursor: pointer; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--hover); }
 .menu-item.danger { color: var(--danger); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
-.menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.menu-item[role="menuitemradio"], .menu-item:has(> small) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.menu-item small { color: var(--quiet); }
 .menu-item[aria-checked="true"] { font-weight: 400; }
 .menu-item[aria-checked="true"] svg { color: var(--accent); }
 

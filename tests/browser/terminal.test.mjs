@@ -12,7 +12,7 @@ const overlay = '.terminal-selection';
 const copy = `${overlay} button:first-of-type`;
 const done = `${overlay} button:last-of-type`;
 const search = '.terminal-search';
-const searchRow = '.terminal-picker .view-row:has(+ .view-row .terminal-stepper)';
+const searchRow = '.terminal-picker .view-row:has(+ .view-row .stepper)';
 const searchButton = `${searchRow} button`;
 const onscreenKey = (code) => `.keypad [data-code="${code}"]`;
 
@@ -557,6 +557,19 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.equal(await page.eval('fixture.term.options.scrollback'), 5000);
   });
 
+  await run('the terminal picker stepper applies and stores text size at either limit', async () => {
+    const stepper = '.terminal-picker .stepper';
+    await page.eval('fixture.openPanel()');
+    for (const [button, limit] of [['first', 8], ['last', 32]]) {
+      const selector = lit(`${stepper} button:${button}-of-type`);
+      await page.eval(`for (let n = 0; n < 32; n++) document.querySelector(${selector}).click(); true`);
+      assert.deepEqual(await page.eval(`[
+        fixture.term.options.fontSize, localStorage.getItem('deskway.terminalTextSize'),
+        document.querySelector(${lit(stepper + ' output')}).value, document.querySelector(${selector}).disabled
+      ]`), [limit, String(limit), String(limit), true]);
+    }
+  });
+
   await run('the shell picker reads on open and reads again only after a successful change', async () => {
     const shells = [{ id: 'cmd', name: 'Command Prompt' }, { id: 'git-bash', name: 'Git Bash' }];
     const message = (frame) => page.eval(`fixture.shellMessage(${lit(frame)})`);
@@ -626,19 +639,28 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 test('host terminal settings', { timeout: 45000 }, async (t) => {
   const { page, loadSettings } = await launch(t);
   const evalClick = (id) => page.eval(`document.getElementById(${lit(id)}).click()`);
-  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#new-shell, #font, #size, #scrollback, #sample, #shortcuts')})]
+  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings .set-row > [data-i18n], #sample, #shortcuts')})]
     .map((control) => control.id)`);
+  const mouseClick = async (selector) => click(page, await centre(page, selector));
+  const { press } = keyboardOf(page);
+  const key = async (code) => {
+    const options = { key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode: { Enter: 13, ArrowDown: 40, ArrowUp: 38 }[code] };
+    await press(code, true, options);
+    await press(code, false, options);
+  };
+  const picker = (name) => `#${name}-label + .dropdown`;
+  const button = (name) => `${picker(name)} > button`;
+  const menu = (name) => `${picker(name)} .menu`;
+  const shown = (name) => page.eval(`[!document.querySelector(${lit(menu(name))}).hidden, document.getElementById('settings').open]`);
+  const shownValue = (name) => page.eval(`document.querySelector(${lit(button(name) + ' span')}).textContent`);
   const frames = () => page.eval(`bridge.filter((m) => m.cmd === ${lit('send')}).map((m) => JSON.parse(m.data))`);
+  const saved = () => page.eval(`bridge.findLast((m) => m.cmd === 'save')?.state.prefs`);
   const openLink = () => page.eval(`bridge.findLast((m) => m.cmd === ${lit('connect')}).id`);
   const shells = [{ id: 'cmd', name: 'Command Prompt' }, { id: 'pwsh', name: 'PowerShell 7' }];
   const snapshot = (current) => ({ t: 'shell-settings', shells, current });
   const reply = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))}); terminalEnded(${lit(link)})`);
   const connected = (link) => page.eval(`terminalConnected(${lit(link)})`);
-  const choose = (id) => page.eval(`(() => {
-    const select = document.getElementById(${lit('new-shell')});
-    select.value = ${lit(id)};
-    select.dispatchEvent(new Event(${lit('change')}));
-  })()`);
+  const choose = (name, value) => page.clickText(menu(name) + ' [role=menuitemradio]', value, { exact: true });
 
   await t.test('a terminal wider than the window does not widen the page', async () => {
     await loadSettings('en', 640, 480);
@@ -724,6 +746,122 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     assert.equal(await open(), false);
   });
 
+  await t.test('the tab overflow and split menus work inside a crowded title bar', async () => {
+    await loadSettings('en', 640, 480);
+    const rows = Array.from({ length: 7 }, (_, i) => ({
+      id: i + 1, here: true, attached: true, since: 1, name: 'x', cwd: `C:\\Work\\${i + 1}`,
+    }));
+    const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
+    const overflow = '#tab-picker > button';
+    const entries = '#tab-picker [role=menuitem]';
+    await status();
+    await mouseClick(overflow);
+    await status();
+    assert.equal(await page.eval(`document.querySelectorAll(${lit(entries)}).length`), rows.length);
+    assert.equal(await page.eval(`document.querySelector(${lit(entries + ':nth-child(2) small')}).textContent`), rows[1].cwd);
+    await mouseClick(entries + ':nth-child(2)');
+    assert.equal(await page.eval('document.querySelector(".tab[aria-selected=true] .tab-title").textContent'), 'Terminal 2');
+    await evalClick('split');
+    assert.equal(await page.eval(`(() => {
+      const item = document.querySelector('#split-menu .menu-item');
+      const { x, y, width, height } = item.getBoundingClientRect();
+      return item.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    })()`), true);
+  });
+
+  const fonts = ['Consolas', 'Cascadia Mono', ...Array.from({ length: 24 }, (_, i) => `Monospace ${i + 1}`)];
+  for (const [name, activation, choices, current, next, field, stored] of [
+    ['shell', 'Enter', shells.map(({ name }) => name), 'Command Prompt', 'PowerShell 7'],
+    ['history', 'Space', ['1,000', '5,000', '10,000', '20,000', '50,000'], '20,000', '5,000', 'scrollback', 5000],
+    ['font', 'ArrowDown', fonts, 'Consolas', 'Cascadia Mono', 'family', 'Cascadia Mono'],
+  ]) await t.test(`the ${name} picker opens, dismisses, and applies the checked choice`, async () => {
+    await loadSettings('en', 800, 500);
+    if (name === 'font') await page.eval(`initShell(false, ${lit(fonts)}, null, 0)`);
+    await evalClick('gear');
+    if (name === 'shell') {
+      assert.equal(await page.eval(`document.querySelector(${lit(button(name))}).disabled`), true);
+      const read = await openLink();
+      await connected(read);
+      await reply(read, snapshot(shells[0]));
+      assert.equal(await page.eval(`document.querySelector(${lit(button(name))}).disabled`), false);
+    }
+    assert.equal(await shownValue(name), current);
+    const focusButton = () => page.eval(`document.querySelector(${lit(button(name))}).focus(); true`);
+    const items = menu(name) + ' [role=menuitemradio]';
+    const checked = () => page.eval(`[...document.querySelectorAll(${lit(items)})].map((item) =>
+      [item.textContent, item.getAttribute('aria-checked'), !!item.querySelector('svg')])`);
+    await focusButton();
+    await key(activation);
+    assert.deepEqual(await shown(name), [true, true]);
+    assert.deepEqual(await checked(), choices.map((choice) => [choice, String(choice === current), choice === current]));
+    assert.equal(await page.eval(`(() => {
+      const menu = document.querySelector(${lit(menu(name))});
+      const a = document.querySelector(${lit(button(name))}).getBoundingClientRect();
+      const b = menu.getBoundingClientRect();
+      return b.left === a.left && b.top >= a.bottom && b.width >= a.width &&
+        b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight &&
+        (${lit(name)} !== 'font' || menu.scrollHeight > menu.clientHeight);
+    })()`), true);
+    await key('ArrowDown');
+    assert.equal(await page.eval('document.activeElement.textContent'), choices[1]);
+    await key('ArrowUp');
+    assert.equal(await page.eval('document.activeElement.textContent'), choices[0]);
+    await key('Escape');
+    assert.deepEqual(await shown(name), [false, true]);
+    assert.equal(await page.eval(`document.activeElement.matches(${lit(button(name))})`), true);
+
+    await mouseClick(button(name));
+    assert.deepEqual(await shown(name), [true, true]);
+    await mouseClick('#settings-title');
+    assert.deepEqual(await shown(name), [false, true]);
+
+    await mouseClick(button(name));
+    await mouseClick(`${items}:nth-child(${choices.indexOf(next) + 1})`);
+    assert.deepEqual(await shown(name), [false, true]);
+    if (name === 'shell') {
+      const set = await openLink();
+      await connected(set);
+      assert.deepEqual((await frames()).slice(-1), [{ t: 'set-shell', seq: set, id: 'pwsh' }]);
+      assert.equal(await page.eval(`document.querySelector(${lit(button(name))}).disabled`), true);
+      await reply(set, { t: 'set-shell-result', seq: set, ok: false });
+      assert.equal(await page.eval("document.querySelector('#shell-warning').hidden"), false);
+      assert.equal(await shownValue(name), current);
+      await mouseClick(button(name));
+      assert.equal(await choose(name, next), true);
+      const retry = await openLink();
+      await connected(retry);
+      await reply(retry, { t: 'set-shell-result', seq: retry, ok: true });
+      const read = await openLink();
+      await connected(read);
+      await reply(read, snapshot(shells[1]));
+      assert.equal(await page.eval("document.querySelector('#shell-warning').hidden"), true);
+    } else {
+      assert.equal((await saved())[field], stored);
+    }
+    assert.equal(await shownValue(name), next);
+    await mouseClick(button(name));
+    assert.deepEqual(await checked(), choices.map((choice) => [choice, String(choice === next), choice === next]));
+  });
+
+  await t.test('the font stepper applies and stores size and disables each limit', async () => {
+    await loadSettings('en', 800, 500);
+    await evalClick('gear');
+    const stepper = '#settings .stepper';
+    const width = () => page.eval(`document.querySelector(${lit(stepper)}).getBoundingClientRect().width`);
+    const originalWidth = await width();
+    for (const [side, count, limit] of [['first', 5, 8], ['last', 24, 32]]) {
+      const selector = `${stepper} button:${side}-of-type`;
+      await page.eval(`for (let n = 0; n < ${count}; n++) document.querySelector(${lit(selector)}).click(); true`);
+      assert.equal((await saved()).size, limit);
+      assert.deepEqual(await page.eval(`[
+        document.querySelector(${lit(stepper + ' output')}).value,
+        document.querySelector('#sample').style.fontSize,
+        document.querySelector(${lit(selector)}).disabled
+      ]`), [String(limit), `${limit}px`, true]);
+      assert.equal(await width(), originalWidth);
+    }
+  });
+
   await t.test('one reply per link, closing during a change, and Restore defaults', async () => {
     await loadSettings('en', 640, 480);
     const close = () => page.eval(`new Promise((resolve) => {
@@ -742,7 +880,8 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     const read = await openLink();
     await connected(read);
     await reply(read, snapshot(shells[0]));
-    await choose('pwsh');
+    await mouseClick(button('shell'));
+    assert.equal(await choose('shell', 'PowerShell 7'), true);
     const set = await openLink();
     await connected(set);
     await close();
@@ -755,7 +894,7 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     await connected(next);
     await reply(next, snapshot(shells[1]));
     await evalClick('restore');
-    assert.equal(await page.eval(`document.getElementById(${lit('new-shell')}).value`), 'pwsh');
+    assert.equal(await shownValue('shell'), 'PowerShell 7');
     assert.deepEqual(await frames(), [{ t: 'shells' }, { t: 'shells' }, { t: 'set-shell', seq: set, id: 'pwsh' }, { t: 'shells' }]);
   });
 
@@ -774,7 +913,8 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
   ]) {
     for (const [width, height] of [[640, 480], [800, 500]]) {
       await loadSettings(lang, width, height);
-      assert.equal(await page.eval(`document.querySelector(${lit('label[for=new-shell]')}).textContent`), label);
+      assert.equal(await page.eval(`document.getElementById(
+        document.querySelector(${lit(button('shell'))}).getAttribute('aria-labelledby').split(' ')[0]).textContent`), label);
       if (lang === 'en' && width === 640) {
         const directions = ['north', 'east', 'south', 'west', 'north-east', 'north-west', 'south-east', 'south-west'];
         assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#resize-strips > div')})].map((strip) => {
@@ -794,7 +934,7 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
         assert.deepEqual(await page.eval(`(({ cursor, userSelect }) => [cursor, userSelect])(getComputedStyle(document.getElementById(${lit('brand')})))`), ['default', 'none']);
       }
       await evalClick('gear');
-      assert.deepEqual(await controls(), ['new-shell', 'scrollback', 'font', 'size', 'sample', 'shortcuts']);
+      assert.deepEqual(await controls(), ['shell-label', 'history-label', 'font-label', 'text-size-label', 'sample', 'shortcuts']);
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
       await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
         document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);

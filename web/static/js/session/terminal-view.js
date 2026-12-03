@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
 import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
 import { TerminalSearch } from '../terminal-search.js';
+import { stepper } from '../views/stepper.js';
 import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalChannel } from './terminal-channel.js';
@@ -12,6 +13,8 @@ import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
 
 const encoder = new TextEncoder();
+const MIN_TEXT_SIZE = 8;
+const MAX_TEXT_SIZE = 32;
 
 export class TerminalView {
   constructor(s, target, taken) {
@@ -182,7 +185,7 @@ export class TerminalView {
     else this.showStatus(t('terminal.openLinkFailed'));
   }
 
-  clampSize(value) { return Math.round(Math.min(32, Math.max(8, value))); }
+  clampSize(value) { return Math.round(Math.min(MAX_TEXT_SIZE, Math.max(MIN_TEXT_SIZE, value))); }
 
   setFont(value) {
     const size = this.clampSize(value);
@@ -195,11 +198,10 @@ export class TerminalView {
   }
 
   fontStepper() {
+    const size = stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, (value) => this.setFont(value));
+    size.update(this.font, t('terminal.smaller'), t('terminal.larger'));
     return h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, t('terminal.textSize')),
-      h('span', { class: 'terminal-stepper' },
-        h('button', { type: 'button', class: 'btn compact', 'aria-label': t('terminal.smaller'), onclick: () => this.setFont(this.font - 1) }, '−'),
-        h('output', {}, String(this.font)),
-        h('button', { type: 'button', class: 'btn compact', 'aria-label': t('terminal.larger'), onclick: () => this.setFont(this.font + 1) }, '+')));
+      size.el);
   }
 
   get revealed() { return !!this.emulator && !this.screen.classList.contains('unrendered'); }

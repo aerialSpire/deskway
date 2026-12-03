@@ -37,6 +37,8 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
         "/vendor/addon-fit.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/addon-fit.mjs")),
         "/js/proto.js" => ("text/javascript", include_str!("../../../web/static/js/proto.js")),
         "/js/dom.js" => ("text/javascript", include_str!("../../../web/static/js/dom.js")),
+        "/js/views/menu.js" => ("text/javascript", include_str!("../../../web/static/js/views/menu.js")),
+        "/js/views/stepper.js" => ("text/javascript", include_str!("../../../web/static/js/views/stepper.js")),
         "/js/terminal-search.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-search.js")),
         "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-scrollback.js")),
         "/js/session/credit.js" => ("text/javascript", include_str!("../../../web/static/js/session/credit.js")),

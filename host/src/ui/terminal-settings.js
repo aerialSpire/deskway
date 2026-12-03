@@ -32,7 +32,9 @@ export function shellSelection(snapshot, pending) {
   return { choices, current, disabled: pending || current === undefined };
 }
 
-export const textSize = (value) => Math.min(32, Math.max(8, Math.round(value)));
+export const MIN_TEXT_SIZE = 8;
+export const MAX_TEXT_SIZE = 32;
+export const textSize = (value) => Math.min(MAX_TEXT_SIZE, Math.max(MIN_TEXT_SIZE, Math.round(value)));
 
 export function preferences(saved, mac, fonts) {
   const base = defaults(mac, fonts);
