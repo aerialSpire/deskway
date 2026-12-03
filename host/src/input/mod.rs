@@ -330,6 +330,8 @@ pub struct Injector<B: Backend> {
     hands: std::collections::HashMap<Hand, Held>,
     /// Once a press passes through the strip, keep it transparent until all buttons are up.
     indicator_passthrough: Option<IndicatorPassthrough>,
+    /// A wheel burst keeps the strip transparent until the next non-wheel command.
+    wheel_passthrough: Option<IndicatorPassthrough>,
     /// The display the backend has now, by id.
     shown: Option<String>,
     /// Codes this host has no key for, each logged once.
@@ -342,7 +344,7 @@ pub struct Injector<B: Backend> {
 
 impl<B: Backend> Injector<B> {
     pub fn new(backend: B, events: Sender<PlatformEvent>, applied: AppliedInput) -> Self {
-        Injector { backend, hands: Default::default(), indicator_passthrough: None, shown: None, unknown: HashSet::new(), layout: None, events, applied }
+        Injector { backend, hands: Default::default(), indicator_passthrough: None, wheel_passthrough: None, shown: None, unknown: HashSet::new(), layout: None, events, applied }
     }
 
     fn held(&mut self, hand: Hand) -> &mut Held {
@@ -369,6 +371,9 @@ impl<B: Backend> Injector<B> {
 
     pub fn apply(&mut self, hand: Hand, c: Command, make: fn() -> B) {
         self.backend.follow_input_desktop();
+        if !matches!(c, Command::Wheel(..)) {
+            self.wheel_passthrough = None;
+        }
         // An AI client never answers a secure prompt (UAC and the like): its input is held
         // back here, where it would land, whatever let it through before (docs/security.md).
         if hand == Hand::Ai && self.backend.secure_desktop() && !matches!(c, Command::ReleaseAll | Command::Done(_)) {
@@ -393,7 +398,10 @@ impl<B: Backend> Injector<B> {
             }
             Command::Button(b, d) => self.button(hand, b, d),
             Command::Wheel(dx, dy) => {
-                if let Ok(_passthrough) = self.pointer_passthrough() {
+                if let Ok(passthrough) = self.pointer_passthrough() {
+                    if passthrough.is_some() {
+                        self.wheel_passthrough = passthrough;
+                    }
                     self.backend.wheel(dx, dy);
                 }
             }
@@ -437,7 +445,7 @@ impl<B: Backend> Injector<B> {
     }
 
     fn pointer_passthrough(&self) -> anyhow::Result<Option<IndicatorPassthrough>> {
-        if self.indicator_passthrough.is_some() {
+        if self.indicator_passthrough.is_some() || self.wheel_passthrough.is_some() {
             return Ok(None);
         }
         self.backend.indicator_passthrough().inspect_err(|e| eprintln!("input: cannot bypass the indicator: {e}"))
@@ -542,6 +550,7 @@ impl<B: Backend> Injector<B> {
 
     /// Lifts what `hand` holds; what the other hand holds stays down.
     pub fn release(&mut self, hand: Hand) {
+        self.wheel_passthrough = None;
         let mut keys: Vec<String> = std::mem::take(&mut self.held(hand).keys).into_iter().collect();
         keys.sort();
         for c in keys {

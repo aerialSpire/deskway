@@ -261,6 +261,10 @@ pub fn prepare_indicator(window: &Window, strip: bool) -> Result<()> {
     Ok(())
 }
 
+pub fn reset_indicator_mouse(window: &Window) {
+    native(window).setIgnoresMouseEvents(false);
+}
+
 /// The visible strip's frame in Quartz coordinates.
 static INDICATOR_FRAME: Mutex<Option<CGRect>> = Mutex::new(None);
 

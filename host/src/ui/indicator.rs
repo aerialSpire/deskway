@@ -93,6 +93,7 @@ impl Indicator {
             self.window.set_visible(false);
             #[cfg(target_os = "macos")]
             native::set_indicator_frame(None);
+            native::reset_indicator_mouse(&self.window);
             let _ = self.view.evaluate_script("hideTip()");
         }
         // The border marks the display a person sees; an AI client is shown by the strip alone.
@@ -139,6 +140,9 @@ impl Indicator {
             return;
         }
         self.height = h;
+        if !self.window.is_visible() {
+            native::reset_indicator_mouse(&self.window);
+        }
         native::place_indicator(&self.window, w, h, self.display.as_ref(), 0.0);
         #[cfg(target_os = "macos")]
         native::set_indicator_frame(Some(&self.window));

@@ -165,10 +165,7 @@ impl Manager {
             }
             Request::ImageCache { .. } => {
                 let (path, file) = super::image_cache::open(true, allowed).map_err(io_error)?;
-                super::image_cache::sweep(&file, allowed);
-                let absolute = path.into_os_string().into_string().map_err(|_| Error::InvalidPath)?;
-                let resolved = native::pinned_path(&file).map_err(io_error)?;
-                Reply::ImageCacheDir { r, dir: self.checked_dir(resolved, file)?.wire, absolute }
+                self.image_cache_dir(r, path, file, allowed)?
             }
             Request::Places { .. } => Reply::Places {
                 r,
@@ -906,6 +903,13 @@ impl Manager {
         self.checked_dir(resolved, file)
     }
 
+    fn image_cache_dir(&self, r: u32, path: PathBuf, file: File, allowed: &dyn Fn() -> bool) -> Result<Reply, Error> {
+        super::image_cache::sweep(&file, allowed);
+        let dir = self.open_dir(&path)?.wire;
+        let absolute = path.into_os_string().into_string().map_err(|_| Error::InvalidPath)?;
+        Ok(Reply::ImageCacheDir { r, dir, absolute })
+    }
+
     fn checked_dir(&self, resolved: PathBuf, file: File) -> Result<BoundDir, Error> {
         let identity = native::identity(&file).map_err(io_error)?;
         let dir = self.bind_dir(resolved, file, identity);
@@ -1294,6 +1298,17 @@ mod tests {
             self.manager = Manager::default();
             let _ = fs::remove_dir_all(&self.path);
         }
+    }
+
+    #[test]
+    fn image_cache_directory_stamp_survives_reopening_for_upload() {
+        let f = Fixture::new();
+        let (path, cache) = super::super::image_cache::open_at(&f.path, &["Cache", "images"], true, &|| true).unwrap();
+        let Reply::ImageCacheDir { dir, absolute, .. } = f.manager.image_cache_dir(1, path.clone(), cache, &|| true).unwrap() else {
+            panic!("expected an image cache directory");
+        };
+        assert_eq!(Path::new(&absolute), path);
+        assert_eq!(f.manager.bound_dir(&dir).unwrap().path, path.canonicalize().unwrap());
     }
 
     #[test]

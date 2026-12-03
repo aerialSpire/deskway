@@ -259,7 +259,10 @@ fn the_indicator_passes_through_clicks_drags_and_wheels_for_either_hand() {
 
         *log.indicator.lock().unwrap() = true;
         injector.apply(hand, Command::Wheel(2.0, 1.0), none);
-        assert_eq!(log.take(), ["indicator true", "wheel 2 1", "indicator false"]);
+        injector.apply(hand, Command::Wheel(0.0, -1.0), none);
+        assert_eq!(log.take(), ["indicator true", "wheel 2 1", "wheel 0 -1"]);
+        injector.apply(hand, Command::Move(0.25, 0.5, 1), none);
+        assert_eq!(log.take(), ["indicator false", "move 0.25 0.5"]);
 
         injector.apply(hand, Command::Button(0, true), none);
         injector.apply(hand, Command::Wheel(0.0, 1.0), none);
@@ -305,6 +308,14 @@ fn the_indicator_restores_mouse_handling_when_input_ends() {
     inj.apply(P, Command::Button(0, true), none);
     drop(inj);
     assert_eq!(log.take(), ["indicator true", "button 0 true", "button 0 false", "indicator false"]);
+
+    let (mut inj, _, _) = injector(&log);
+    inj.apply(P, Command::Wheel(0.0, 1.0), none);
+    inj.apply(A, Command::ReleaseAll, none);
+    assert_eq!(log.take(), ["indicator true", "wheel 0 1", "indicator false"]);
+    inj.apply(P, Command::Wheel(0.0, 1.0), none);
+    drop(inj);
+    assert_eq!(log.take(), ["indicator true", "wheel 0 1", "indicator false"]);
 }
 
 fn injector(log: &Log) -> (Injector<Log>, Receiver<PlatformEvent>, AppliedInput) {

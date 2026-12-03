@@ -392,6 +392,7 @@ pub fn border_capture_test() -> Result<()> {
 
 /// Marks the strip's native window for the input agent in the same desktop.
 const INDICATOR_PROPERTY: PCWSTR = w!("Deskway.RemoteAccessIndicator");
+const INDICATOR_PASSTHROUGH: isize = (WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
 
 fn set_indicator_style(hwnd: HWND, style: isize) -> windows::core::Result<()> {
     unsafe {
@@ -418,6 +419,16 @@ pub fn prepare_indicator(window: &Window, strip: bool) -> Result<()> {
     Ok(())
 }
 
+pub fn reset_indicator_mouse(window: &Window) {
+    let hwnd = HWND(window.hwnd() as _);
+    let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+    if ex & INDICATOR_PASSTHROUGH != 0 {
+        if let Err(e) = set_indicator_style(hwnd, ex & !INDICATOR_PASSTHROUGH) {
+            eprintln!("cannot restore indicator mouse handling: {e}");
+        }
+    }
+}
+
 pub(super) fn indicator_passthrough() -> Result<Option<IndicatorPassthrough>> {
     let mut point = POINT::default();
     unsafe {
@@ -427,11 +438,10 @@ pub(super) fn indicator_passthrough() -> Result<Option<IndicatorPassthrough>> {
             return Ok(None);
         }
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let transparent = WS_EX_TRANSPARENT.0 as isize;
         let layered = WS_EX_LAYERED.0 as isize;
         // Tao rebuilds the styles when showing the window. Apply both styles here so the
         // layered window honors WS_EX_TRANSPARENT for hit-testing across processes.
-        let added = (transparent | layered) & !ex;
+        let added = INDICATOR_PASSTHROUGH & !ex;
         if added == 0 {
             return Ok(None);
         }
