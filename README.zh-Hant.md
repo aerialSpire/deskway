@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway 是開源、可自行架設的 AI 原生遠端控制工具。
+Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。遠端桌面、終端機直連、檔案管理，Windows、macOS、Linux 全平台支援，瀏覽器即可使用，也可由 Claude Code、Codex、ChatGPT 等 AI 用戶端透過 MCP 操作。
 
 <p align="center"><img src="docs/images/overview-zh-hant.png" width="860" alt="Deskway 的電腦清單：各台電腦的即時狀態，其中一台正由 AI 控制，手機上同步顯示"></p>
 
@@ -86,6 +86,7 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
 | [AI 用戶端](docs/zh-Hant/ai-clients.md) | 連接本機 MCP 用戶端或遠端應用程式。 |
 | [帳號](docs/zh-Hant/accounts.md) | 邀請成員、管理登入及復原帳號。 |
 | [主機資源用量](docs/zh-Hant/host-resources.md) | Windows、macOS 和 Linux 的實測記憶體與 CPU 用量。 |
+| [常見問題](docs/zh-Hant/faq.md) | 費用、AI 用戶端、權限機制與資料流向。 |
 | [安全性](docs/zh-Hant/security.md) | 裝置金鑰、工作階段加密及信任邊界。 |
 | [產品比較](docs/zh-Hant/comparison.md) | Deskway、RustDesk 和 Chrome 遠端桌面的功能比較。 |
 

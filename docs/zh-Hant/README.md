@@ -19,6 +19,7 @@
 - [AI 用戶端](ai-clients.md)
 - [帳號](accounts.md)
 - [主機資源用量](host-resources.md)
+- [常見問題](faq.md)
 
 <a name="reference"></a>
 
