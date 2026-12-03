@@ -2,7 +2,7 @@
 
 [English](../ai-clients.md) · [简体中文](../zh-Hans/ai-clients.md) · 繁體中文
 
-Deskway 透過[模型上下文協議](https://modelcontextprotocol.io)（MCP）向 AI 用戶端提供操作電腦的工具。AI 可以查看螢幕、操作滑鼠和鍵盤、執行指令、讀寫檔案，以及開啟或退出應用。
+Deskway 透過[模型上下文協議](https://modelcontextprotocol.io)（MCP）向 AI 用戶端提供操作電腦的工具。AI 可以查看螢幕、操作滑鼠和鍵盤、執行指令、讀寫檔案，以及開啟或退出應用。支援 Claude Code、Codex、ChatGPT 及其他支援 MCP 的 AI 用戶端。
 
 開啟「我的裝置」→「新增 AI 用戶端」，選擇 AI 應用程式的連線方式。
 

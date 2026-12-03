@@ -337,7 +337,7 @@ sudo cp -a /var/lib/deskway /var/lib/deskway.bak-$(date +%F)
 
 如果 HTTPS 由反向代理终止，或服务器无法从域名或证书推断公开的来源地址，请在服务器命令中设置 `-mcp-public-url https://desk.example.net`。把 `/mcp`、`/.well-known/oauth-*`、`/oauth/` 和常规网页端路由（包括 `/api/mcp/approval` 和 `/api/ai/remote`）转发给 Deskway。保留 `Authorization` 及 MCP 标头，设置 `X-Forwarded-Proto: https`。服务器的 AI 客户端必须能访问和验证该公开 HTTPS 来源地址，才能登录并使用信令。
 
-服务器把已批准远程应用的密钥保存在状态文件旁的 `mcp/` 文件夹。关闭远程 MCP 会让相关路由无法访问，但保留已批准应用的记录和配置。若要结束某个应用的全部登录，请在「我的设备」中打开「远程应用 · HTTPS」条目的菜单，选择「移除」。详见[安全](security.md#remote-applications-through-the-deskway-server)。
+服务器把已批准远程应用的密钥保存在状态文件旁的 `mcp/` 文件夹。关闭远程 MCP 会让相关路由无法访问，但保留已批准应用的记录和配置。若要结束某个应用的全部登录，请在「我的设备」中打开「远程应用 · HTTPS」条目的菜单，选择「移除」。详见[安全](security.md#limits)。
 
 在网页端打开「添加 AI 客户端」→「远程连接」，点击「复制 MCP 地址」。在浏览器所在的电脑上进入 Deskway 源码目录，用 Node.js 20 或更新版本运行下列命令，并填入复制的地址。
 

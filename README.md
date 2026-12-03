@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway is open-source, self-hosted, AI-native remote control.
+Deskway is open-source, self-hosted remote control with built-in MCP. Remote desktop, direct terminal access and files on Windows, macOS and Linux, from any browser or from AI clients such as Claude Code, Codex and ChatGPT.
 
 <p align="center"><img src="docs/images/overview-en.png" width="860" alt="Deskway: computers with live status, one under AI control, and the same list on a phone"></p>
 
@@ -86,6 +86,7 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
 | [AI clients](docs/ai-clients.md) | Connect a local MCP client or a remote application. |
 | [Accounts](docs/accounts.md) | Invite members, manage sign-ins and recover access. |
 | [Host resource use](docs/host-resources.md) | Measured memory and CPU use on Windows, macOS and Linux. |
+| [FAQ](docs/faq.md) | Cost, AI clients, access control and data flow. |
 | [Security](docs/security.md) | Computer keys, session encryption and access controls. |
 | [Comparison](docs/comparison.md) | Deskway, RustDesk and Chrome Remote Desktop. |
 

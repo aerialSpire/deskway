@@ -443,7 +443,7 @@ verify that public HTTPS origin for sign-in and signaling.
 
 The server (in the `mcp/` folder beside the state file) and its backups hold approved remote
 applications' AI device keys, so whoever controls the server can use those keys on computers
-with AI control enabled ([Security](security.md#remote-applications-through-the-deskway-server)).
+with AI control enabled ([Security](security.md#limits)).
 Turning remote MCP off takes its routes offline and keeps the approved applications'
 records and profiles. In **My devices**, choose **Remove** from the menu of the **Remote app · HTTPS**
 entry to end all its sign-ins.

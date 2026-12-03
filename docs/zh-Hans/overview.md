@@ -2,7 +2,7 @@
 
 [English](../overview.md) · 简体中文 · [繁體中文](../zh-Hant/overview.md)
 
-Deskway 是一款支持私有化部署的远程访问工具，内置 MCP。你和 AI 助手可以使用同一批电脑。服务器可以部署在公网 Linux 主机上，也可以在自己的网络里以本地模式运行。在每台要访问的电脑上安装 Deskway Host。
+Deskway 是开源、可私有化部署的远程控制工具，内置 MCP。你和 AI 助手可以使用同一批电脑。服务器可以部署在公网 Linux 主机上，也可以在自己的网络里以本地模式运行。在每台要访问的电脑上安装 Deskway Host。
 
 <a name="parts"></a>
 

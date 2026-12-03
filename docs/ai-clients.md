@@ -4,7 +4,8 @@ English · [简体中文](zh-Hans/ai-clients.md) · [繁體中文](zh-Hant/ai-cl
 
 Deskway lets AI clients that speak the [Model Context Protocol](https://modelcontextprotocol.io)
 use your computers as tools. They can look at the screen, use the mouse and keyboard,
-run commands, read and write files, and open and quit apps.
+run commands, read and write files, and open and quit apps. Works with Claude Code, Codex,
+ChatGPT and other MCP clients.
 
 Open **My devices → Add an AI client** and choose how the AI app connects.
 
