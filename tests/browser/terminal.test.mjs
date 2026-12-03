@@ -431,7 +431,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       }
       const before = await geometry();
       assert.equal(before.row, auto);
-      assert.equal(before.reserved, before.keyboard.height);
+      assert.equal(before.reserved, auto ? before.keyboard.height + 8 : 0);
       assert.equal(before.rows, true);
 
       await requestIme();
@@ -447,8 +447,8 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       const during = await geometry();
       assert.equal(during.rows, false);
       assert.equal(during.row, short || before.row);
-      assert.equal(during.reserved, during.keyboard.height);
-      assert.ok(during.reserved < before.reserved);
+      assert.equal(during.reserved, auto ? during.keyboard.height + 8 : 0);
+      assert.ok(during.keyboard.height < before.keyboard.height);
       assert.equal(during.picture.bottom, during.keyboard.top);
       assert.equal(during.keyboard.bottom, keyboardTop);
       if (dragged) {

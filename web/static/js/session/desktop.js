@@ -152,7 +152,7 @@ export class Desktop {
   placeIme(area, stripTop) { this.s.video.placeIme(area, stripTop); }
   endIme() { this.s.video.endIme(); }
   placeKeypad(pad) {
-    this.s.root.style.paddingBottom = pad ? `${pad.offsetHeight}px` : '';
+    this.s.root.style.paddingBottom = pad && this.s.osk.orientation() === 'portrait' ? `${pad.offsetHeight + 8}px` : '';
   }
 
   layout() {
