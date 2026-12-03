@@ -1265,7 +1265,8 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   await clickAt('.kb-bar .kb-action');
   assert.equal(await page.eval(`${textarea}.value`), 'first\nsecond');
   await clickAt(compose + ' button:first-child');
-  await page.until(`fixture.sent.join('') === ${lit('\x1b[200~first\rsecond\x1b[201~')}`, 'pasted draft');
+  await page.until('fixture.sent.length > 0', 'pasted draft');
+  assert.equal(await output(), '\x1b[200~first\rsecond\x1b[201~');
   assert.equal(await page.eval(`${textarea}.value`), '');
 
   await page.metrics(844, 390, true);
@@ -1277,7 +1278,8 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   await page.send('Input.insertText', { text: 'another' });
   assert.equal(await output(), '');
   await enter();
-  await page.until(`fixture.sent.join('') === ${lit('line\ranother\r')}`, 'sent draft');
+  await page.until(`fixture.sent.join('').endsWith(${lit('\r')})`, 'sent draft');
+  assert.equal(await output(), 'line\ranother\r');
   assert.equal(await page.eval(`${textarea}.value`), '');
   await key('Escape');
   await assertTypingFocus(page, stageTyping);
@@ -1491,6 +1493,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await assertTypingFocus(page, '#settings');
       const recording = await page.eval("document.querySelector('#shortcuts button').textContent");
       await mouseClick(button('font'));
+      await page.until(`!document.querySelector(${lit(menu('font'))}).hidden`, 'font menu');
       assert.deepEqual(await shown('font'), [true, true]);
       await key('Escape');
       assert.deepEqual(await shown('font'), [false, true]);
