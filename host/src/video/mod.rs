@@ -12,8 +12,6 @@ pub use crate::platform::{Constraints, CursorShape};
 pub use size::FPS;
 pub(crate) const SHARP_FPS: u32 = 2;
 
-/// Where bandwidth estimation starts; the estimate takes over from there.
-pub const START_BITRATE: u32 = 6_000_000;
 const THUMB_WIDTH: usize = 480;
 const THUMB_EVERY: Duration = Duration::from_secs(3);
 /// After the screen stops changing the last image is encoded a few more times.
@@ -117,8 +115,9 @@ pub trait Encoder: Sized {
 }
 
 pub enum Command {
-    /// A session takes the computer, with its initial constraints and display selection.
-    Start { view: Constraints, display: Option<String>, stamp: (String, u32) },
+    /// A session takes the computer, with its initial constraints, display selection and what
+    /// video may spend until `Bitrate` says otherwise.
+    Start { view: Constraints, display: Option<String>, stamp: (String, u32), bitrate: u32 },
     Stop,
     /// Changes the audio output of a native screen stream.
     #[allow(dead_code, reason = "constructed by platforms whose screen stream delivers audio")]
@@ -356,7 +355,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
             announce: false,
             applied,
             cursor: CursorReport { on: false, shape_due: false, pos_due: false, last: Instant::now() },
-            network_bitrate: START_BITRATE,
+            network_bitrate: 0,
             frame_share: 100,
             network_behind: false,
             input_until: None,
@@ -412,7 +411,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
 
     fn command(&mut self, cmd: Command) {
         match cmd {
-            Command::Start { view, display, stamp } => {
+            Command::Start { view, display, stamp, bitrate } => {
                 self.stamp = Some(stamp);
                 self.retry_at = None;
                 self.constraints = view;
@@ -420,7 +419,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
                 self.wait_for_display = false;
                 self.active = true;
                 self.no_display = false;
-                self.network_bitrate = START_BITRATE;
+                self.network_bitrate = bitrate;
                 self.frame_share = 100;
                 self.network_behind = false;
                 self.input_until = None;
@@ -896,7 +895,7 @@ mod tests {
             }
         };
         assert_eq!(next(), PlatformEvent::DisplaysChanged(Vec::new()), "the displays are reported as it starts, before anything is captured");
-        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1) }).unwrap();
+        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1), bitrate: 6_000_000 }).unwrap();
         assert_eq!(next(), PlatformEvent::CaptureAvailable(false));
         // Nothing happens until the system says a display came.
         DISPLAY_ATTACHED.store(true, Ordering::Relaxed);
@@ -933,14 +932,14 @@ mod tests {
     fn a_capture_that_fails_is_retried_later_and_a_new_session_retries_at_once() {
         let (events, _updates) = channel();
         let mut p = Pipeline::<Locked, TestEncoder>::new(events, Default::default()).unwrap();
-        p.command(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1) });
+        p.command(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1), bitrate: 6_000_000 });
         assert!(!p.open());
         let wait = p.retry_wait().expect("a failed capture waits before trying again");
         assert!(wait <= RETRY_AFTER);
         p.retry_at = Some(Instant::now());
         assert_eq!(p.retry_wait(), None, "the wait is over once its time has come");
         assert!(!p.open());
-        p.command(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 2) });
+        p.command(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 2), bitrate: 6_000_000 });
         assert_eq!(p.retry_wait(), None, "a new session tries at once");
     }
 
@@ -983,7 +982,7 @@ mod tests {
         let mut p = Pipeline::<Wide, TestEncoder>::new(events, crate::input::AppliedInput::default()).unwrap();
         p.open(); // The overview already opened capture on the primary display.
         for (display, expected) in [(Some("secondary"), "secondary"), (None, "wide")] {
-            p.command(Command::Start { view: Constraints::default(), display: display.map(str::to_owned), stamp: ("s".into(), 1) });
+            p.command(Command::Start { view: Constraints::default(), display: display.map(str::to_owned), stamp: ("s".into(), 1), bitrate: 6_000_000 });
             p.open();
             assert!(p.capture());
             let current = updates.try_iter().map(bare).find_map(|event| match event {
@@ -998,7 +997,7 @@ mod tests {
     fn a_new_view_reconfigures_the_encoder_and_frames_follow() {
         let (events, updates) = channel();
         let commands = spawn::<Wide, TestEncoder>(events, crate::input::AppliedInput::default());
-        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1) }).unwrap();
+        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1), bitrate: 6_000_000 }).unwrap();
         let size = || loop {
             if let PlatformEvent::EncodedSize { w, h, max_bitrate } = bare(updates.recv_timeout(Duration::from_secs(5)).unwrap()) {
                 break (w, h, max_bitrate);
@@ -1050,7 +1049,7 @@ mod tests {
     fn input_advances_a_changed_frame_once_and_only_after_backpressure_clears() {
         let (events, updates) = channel();
         let mut p = Pipeline::<Busy, TestEncoder>::new(events, Default::default()).unwrap();
-        p.command(Command::Start { view: Constraints { fps: SHARP_FPS, ..Default::default() }, display: None, stamp: ("s".into(), 1) });
+        p.command(Command::Start { view: Constraints { fps: SHARP_FPS, ..Default::default() }, display: None, stamp: ("s".into(), 1), bitrate: 6_000_000 });
         p.dup = Some(Busy::open(None, false).unwrap());
         p.encode();
         assert!(updates.try_iter().map(bare).any(|e| matches!(e, PlatformEvent::Frame(_))));
@@ -1085,7 +1084,7 @@ mod tests {
     fn a_network_that_falls_behind_holds_encoding_until_it_catches_up() {
         let (events, updates) = channel();
         let commands = spawn::<Busy, TestEncoder>(events, crate::input::AppliedInput::default());
-        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1) }).unwrap();
+        commands.send(Command::Start { view: Constraints::default(), display: None, stamp: ("s".into(), 1), bitrate: 6_000_000 }).unwrap();
         let frame = |within: Duration| {
             let until = Instant::now() + within;
             while let Some(left) = until.checked_duration_since(Instant::now()) {

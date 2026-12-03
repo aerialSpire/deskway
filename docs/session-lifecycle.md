@@ -344,7 +344,7 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | B14 | The server restarts / is unreachable, any time | the session goes on; both ends register again when it is back; nothing shown | `signaling_test.go::TestAttachAfterAServerRestart`, `TestSocketLossSendsNoBye`; e2e `lifecycle.test.mjs::"a server restart during a session…"` |
 | B15 | The server is unreachable and the network drops | no restart possible: recovers by itself or ends at the deadline | `connection.test.mjs::"B7 attached or presence…"` (cause `server`, no restart until attached) and `"B5 recover deadline…"` |
 | B16 | The computer locks / a display is unplugged / an elevation prompt | their notes; the session goes on | e2e `touch.test.mjs::"the toolbar says when the remote computer is locked"`, `session.test.mjs` capture checks |
-| B17 | A relay congests | frames are skipped to stay real time (session::desk::pace) | `session::desk::pace::tests::encoding_waits_while_the_queue_is_full_and_resumes_when_half_has_gone` |
+| B17 | A relay congests | frames are skipped to stay real time (session::desk::rate) | `session::desk::rate::tests::encoding_waits_past_a_tenth_of_a_second_and_resumes_below_half` |
 | B18 | This browser is signed out elsewhere / removed / the password changed | back to sign-in; the session ends `left` | e2e `devices.test.mjs::"removing a browser signs it out at once"` (sign-in calls `leave()`) |
 
 ### Ended

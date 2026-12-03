@@ -17,7 +17,6 @@ use crate::session::{self, send, send_message, Cx, Role};
 use crate::clipboard::{self, Act, Out};
 use crate::platform::{Bytes, DeskParams as Params, Platform, PlatformEvent};
 use crate::video::size::ProfileLevelId;
-use crate::video::START_BITRATE;
 use peer::state::Signal;
 use wire::control::{Control, DesktopVideoState};
 use super::data::Data;
@@ -25,7 +24,7 @@ use super::data::Data;
 mod audio;
 pub(crate) mod channels;
 mod media;
-mod pace;
+mod rate;
 
 use channels::{FileQueue, Incoming};
 
@@ -88,12 +87,8 @@ pub struct Desk {
     /// its offer names for the payload type in use.
     view: (u32, u32, u32, u32, u32),
     level: u8,
-    /// Probing aims at what the encoded size can use (EncodedSize), no further.
-    ceiling: u32,
-    sent_bitrate: u32,
-    estimated_bitrate: u32,
-    /// Whether what this computer sends is queuing up, and the encoder waits.
-    pace: pace::Pace,
+    /// How fast this computer sends: every rate decision is made there.
+    rate: rate::Rate,
     connected: bool,
     needs_first_idr: bool,
     // Initial platform state can arrive before the control channel opens. Keep the latest
@@ -135,10 +130,7 @@ impl Desk {
             pt: None,
             view: view.map_or((0, 0, 0, 0, 0), |v| (v.w, v.h, v.max_w, v.max_h, v.fps)),
             level: 0,
-            ceiling: START_BITRATE,
-            sent_bitrate: START_BITRATE,
-            estimated_bitrate: START_BITRATE,
-            pace: pace::Pace::default(),
+            rate: rate::Rate::default(),
             connected: false,
             needs_first_idr: true,
             displays_msg: None,
@@ -167,7 +159,7 @@ impl Desk {
         self.needs_first_idr = true;
         self.capture_unavailable = false;
         self.capture_generation = self.capture_generation.wrapping_add(1);
-        self.platform.video_start(self.id.clone(), self.capture_generation, crate::video::Constraints { w, h, max_w, max_h, fps, level: self.level }, self.display.clone());
+        self.platform.video_start(self.id.clone(), self.capture_generation, crate::video::Constraints { w, h, max_w, max_h, fps, level: self.level }, self.display.clone(), self.rate.video());
         // A browser can request its cursor before it starts unified video. Each new
         // capture resets the platform cursor mode.
         if self.local_cursor {
@@ -278,23 +270,25 @@ impl Desk {
         let capturing = self.showing() && self.pt.is_some();
         if let Some(on) = self.sound.update(cx.started().elapsed(), capturing) {
             self.platform.audio(&self.id, on);
-            self.adjust_bitrate(cx, true);
-            self.set_bwe_ceiling(cx);
+            let audio = self.sound.bitrate();
+            self.rate(cx, rate::Input::Audio(audio));
         }
     }
 
-    fn set_bwe_ceiling(&self, cx: &mut Cx) {
-        let total = self.ceiling.saturating_add(self.sound.bitrate());
-        cx.rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(u64::from(total)));
-    }
-
-    fn adjust_bitrate(&mut self, cx: &Cx, force: bool) {
-        let target = pace::video_budget(self.estimated_bitrate, self.ceiling, self.sound.bitrate());
-        // Apply reductions promptly; ignore small upward oscillations.
-        if force || target < self.sent_bitrate || target.saturating_sub(self.sent_bitrate) > self.sent_bitrate / 10 {
-            cx.log(format_args!("bitrate {} kbps", target / 1000));
-            self.sent_bitrate = target;
-            self.platform.bitrate(&self.id, target);
+    /// Feeds the send rate and carries out what it decides.
+    fn rate(&mut self, cx: &mut Cx, input: rate::Input) {
+        for action in self.rate.handle(input) {
+            match action {
+                rate::Action::Video(bps) => {
+                    cx.log(format_args!("bitrate {} kbps", bps / 1000));
+                    self.platform.bitrate(&self.id, bps);
+                }
+                rate::Action::Hold(behind) => {
+                    cx.log(format_args!("{}", if behind { "network behind: encoding waits" } else { "network caught up" }));
+                    self.platform.network_behind(&self.id, behind);
+                }
+                rate::Action::Probe(bps) => cx.rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(u64::from(bps))),
+            }
         }
     }
 
@@ -368,7 +362,7 @@ impl Role for Desk {
     }
     // Bandwidth estimation also turns on pacing, which spreads each frame out over time.
     fn bandwidth(&self) -> Option<u32> {
-        Some(START_BITRATE)
+        Some(rate::START)
     }
 
     fn releaser(&self) -> Box<dyn Fn() + Send> {
@@ -479,8 +473,8 @@ impl Role for Desk {
             }
             Event::KeyframeRequest(_) => self.platform.keyframe(&self.id),
             Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. }) => {
-                self.estimated_bitrate = estimate.as_u64().min(u64::from(u32::MAX)) as u32;
-                self.adjust_bitrate(cx, false);
+                let estimate = estimate.as_u64().min(u64::from(u32::MAX)) as u32;
+                self.rate(cx, rate::Input::Estimate(estimate));
             }
             Event::ChannelBufferedAmountLow(id) if self.file_ch == Some(id) => self.files.flush(cx.rtc, self.file_ch),
             _ => {}
@@ -512,9 +506,7 @@ impl Role for Desk {
             }
             PlatformEvent::EncodedSize { w, h, max_bitrate } => {
                 cx.log(format_args!("encoding {w}x{h}, up to {} kbps", max_bitrate / 1000));
-                self.ceiling = max_bitrate;
-                self.adjust_bitrate(cx, false);
-                self.set_bwe_ceiling(cx);
+                self.rate(cx, rate::Input::Ceiling(max_bitrate));
             }
             PlatformEvent::FileMessage(t) => {
                 if let Some(id) = channels::transfer_ended(&t) {
@@ -605,8 +597,8 @@ impl Role for Desk {
         if self.showing() { self.start_video(cx); }
     }
 
-    /// Real time over completeness: a send queue that fills up holds the encoder until it
-    /// drains. While behind, the queue is looked at often, so encoding resumes as soon as it does.
+    /// What waits to be sent goes to the send rate, which holds the encoder while it drains
+    /// (rate.rs) and says when to look again.
     fn before_wait(&mut self, cx: &mut Cx, queued: usize) -> Option<Instant> {
         let workspace = self.workspace.as_mut().and_then(|work| work.before_wait(cx, queued));
         if !self.showing() { return workspace; }
@@ -618,13 +610,8 @@ impl Role for Desk {
         });
         let (rtp_bytes, oldest) = rtp.unwrap_or_default();
         let age = oldest.map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
-        let behind = self.pace.update(queued.saturating_add(rtp_bytes), self.sent_bitrate, age);
-        if let Some(behind) = behind {
-            cx.log(format_args!("{}", if behind { "network behind: encoding waits" } else { "network caught up" }));
-            self.platform.network_behind(&self.id, behind);
-        }
-        self.pace.behind().then(|| now + Duration::from_millis(20))
-            .into_iter().chain(workspace).min()
+        self.rate(cx, rate::Input::Queue { bytes: queued.saturating_add(rtp_bytes), oldest: age });
+        self.rate.deadline(now).into_iter().chain(workspace).min()
     }
 
     fn after_event(&mut self, cx: &mut Cx) {

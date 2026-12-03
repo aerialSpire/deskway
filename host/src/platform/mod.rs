@@ -174,9 +174,9 @@ platform! {
     fn audio(on: bool) => Audio, keep audio;
     /// The viewer lost something and needs a keyframe.
     fn keyframe() => Keyframe;
-    /// The network's estimate, in bits per second.
+    /// What video may spend, in bits per second (`desk::rate`).
     fn bitrate(bps: u32) => Bitrate;
-    /// What this computer sends is queuing up (`desk::pace`): encoding waits until it drains,
+    /// What this computer sends is queuing up (`desk::rate`): encoding waits until it drains,
     /// then encodes the screen as it is then.
     fn network_behind(behind: bool) => NetworkBehind;
     /// What the viewer accepts (`video::Constraints`; 0 = not known): the encoded size follows.
@@ -227,8 +227,9 @@ platform! {
     free {
     fn desk_claim(session: String) => DeskClaim, keep desk_claim for session;
     /// Starts capture for the current desk holder on `display` (primary if unavailable or
-    /// omitted) at the viewer's `view` constraints.
-    fn video_start(session: String, generation: u32, view: Constraints, display: Option<String>) => VideoStart, keep video_start for session;
+    /// omitted) at the viewer's `view` constraints, encoding at `bitrate` until `bitrate` says
+    /// otherwise.
+    fn video_start(session: String, generation: u32, view: Constraints, display: Option<String>, bitrate: u32) => VideoStart, keep video_start for session;
     /// One round of display previews, for the device list.
     fn thumbnails(on: bool) => Thumbnails, keep thumbnails;
     /// The AI client's session beside the person's (`None`: none): its input is carried out.
@@ -487,7 +488,7 @@ mod tests {
         let mine: BTreeSet<(String, BTreeSet<String>)> = [
             serde_json::to_value(Call::Audio { session: "s1".into(), on: true }).unwrap(),
             serde_json::to_value(PlatformEvent::Audio { data: Bytes(vec![1, 2, 3]), pts: 960 }).unwrap(),
-            serde_json::to_value(Call::VideoStart { session: "s1".into(), generation: 1, view: Constraints::default(), display: Some("A".into()) }).unwrap(),
+            serde_json::to_value(Call::VideoStart { session: "s1".into(), generation: 1, view: Constraints::default(), display: Some("A".into()), bitrate: 1 }).unwrap(),
             serde_json::to_value(Call::ViewConstraints { session: "s1".into(), w: 1, h: 1, max_w: 1, max_h: 1, fps: 1, level: 1 }).unwrap(),
             serde_json::to_value(Call::ClipboardShare { session: "s1".into(), on: true }).unwrap(),
             serde_json::to_value(Call::ClipboardAnnounce { session: "s1".into(), gen: 1, formats: vec![f.clone()] }).unwrap(),
@@ -522,7 +523,7 @@ mod tests {
         let log = Log::default();
         log.key("s1", "KeyA".into(), true);
         log.file_data("s1", Bytes(vec![0, 1, 255]));
-        log.video_start("s1".into(), 1, Constraints::default(), None);
+        log.video_start("s1".into(), 1, Constraints::default(), None, 1);
         log.thumbnails(true);
         let calls = std::mem::take(&mut *log.0.lock().unwrap());
         assert_eq!(calls[0], Call::Key { session: "s1".into(), code: "KeyA".into(), down: true });
@@ -551,7 +552,7 @@ mod tests {
     #[test]
     fn only_state_setting_calls_have_a_slot() {
         // Separate slots: a newer session's start and an older one's stop both replay, in order.
-        assert_eq!(Call::VideoStart { session: "s".into(), generation: 1, view: Default::default(), display: None }.replay(), (Some("video_start"), Some("s")));
+        assert_eq!(Call::VideoStart { session: "s".into(), generation: 1, view: Default::default(), display: None, bitrate: 1 }.replay(), (Some("video_start"), Some("s")));
         assert_eq!(Call::VideoStop { session: "s".into() }.replay(), (Some("video_stop"), Some("s")));
         assert_eq!(Call::AutoLock { on: true }.replay(), (Some("auto_lock"), None));
         assert_eq!(Call::Key { session: "s".into(), code: "KeyA".into(), down: true }.replay().0, None);

@@ -154,10 +154,10 @@ impl Forward for Local {
                 // Each session starts from the computer's own key state, not the last session's.
                 input(input::Command::Reset);
             }
-            Call::VideoStart { session, generation, view, display } => {
+            Call::VideoStart { session, generation, view, display, bitrate } => {
                 if s.owner.as_deref() == Some(session.as_str()) {
                     s.capture_generation = Some(generation);
-                    let _ = self.video.send(video::Command::Start { view, display, stamp: (session, generation) });
+                    let _ = self.video.send(video::Command::Start { view, display, stamp: (session, generation), bitrate });
                 }
             }
             Call::VideoPause { .. } => {
@@ -285,7 +285,7 @@ mod tests {
             assert_eq!(obeyed(Some("new"), Some("ai"), &c), Some(Hand::Person), "{c:?}");
         }
         // What concerns the whole computer is not a session's.
-        assert!(obeyed(Some("new"), None, &Call::VideoStart { session: "next".into(), generation: 1, view: Default::default(), display: None }).is_some());
+        assert!(obeyed(Some("new"), None, &Call::VideoStart { session: "next".into(), generation: 1, view: Default::default(), display: None, bitrate: 1 }).is_some());
         assert!(obeyed(Some("new"), None, &Call::AutoLock { on: true }).is_some());
         assert!(obeyed(None, None, &Call::Thumbnails { on: true }).is_some());
     }
