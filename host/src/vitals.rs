@@ -41,13 +41,24 @@ impl Sample {
 
     fn read() -> Option<Self> {
         let mut system = System::new().ok()?;
+        #[cfg(windows)]
+        let before = system_cpu_times()?;
+        #[cfg(not(windows))]
         system.refresh_cpu_usage();
+
         thread::sleep(Duration::from_millis(250).max(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL));
-        system.refresh_cpu_usage();
+
+        #[cfg(windows)]
+        let usage = cpu_usage_from_times(&before, &system_cpu_times()?)?;
+        #[cfg(not(windows))]
+        let usage = {
+            system.refresh_cpu_usage();
+            system.global_cpu_usage()
+        };
         system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
 
         Some(Self {
-            cpu: cpu_percent(system.global_cpu_usage()),
+            cpu: cpu_percent(usage),
             memory: Usage {
                 used: system.used_memory(),
                 total: system.total_memory(),
@@ -64,6 +75,47 @@ impl Sample {
             rtt,
         }
     }
+}
+
+#[cfg(any(windows, test))]
+struct CpuTimes {
+    idle: u64,
+    kernel: u64,
+    user: u64,
+}
+
+#[cfg(windows)]
+fn system_cpu_times() -> Option<CpuTimes> {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Threading::GetSystemTimes;
+
+    let mut idle = FILETIME::default();
+    let mut kernel = FILETIME::default();
+    let mut user = FILETIME::default();
+    // SAFETY: All three pointers refer to writable FILETIME values.
+    unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) }.ok()?;
+
+    let ticks =
+        |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+    Some(CpuTimes {
+        idle: ticks(idle),
+        kernel: ticks(kernel),
+        user: ticks(user),
+    })
+}
+
+#[cfg(any(windows, test))]
+fn cpu_usage_from_times(before: &CpuTimes, after: &CpuTimes) -> Option<f32> {
+    let idle = after.idle.checked_sub(before.idle)?;
+    let kernel = after.kernel.checked_sub(before.kernel)?;
+    let user = after.user.checked_sub(before.user)?;
+    let total = kernel.checked_add(user)?;
+    if total == 0 {
+        return None;
+    }
+    // GetSystemTimes includes idle time in kernel time.
+    let busy = total.checked_sub(idle)?;
+    Some((100.0 * busy as f64 / total as f64) as f32)
 }
 
 fn cpu_percent(usage: f32) -> f64 {
@@ -252,5 +304,31 @@ mod tests {
         ] {
             assert_eq!(cpu_percent(raw), expected, "{raw}");
         }
+    }
+
+    #[test]
+    fn cpu_usage_comes_from_tick_differences() {
+        let before = CpuTimes {
+            idle: 100,
+            kernel: 200,
+            user: 300,
+        };
+        for (case, idle, kernel, user, expected) in [
+            ("idle", 180, 280, 300, Some(0.0)),
+            ("fully busy", 100, 260, 320, Some(100.0)),
+            ("mixed", 150, 260, 320, Some(37.5)),
+            ("zero total", 100, 200, 300, None),
+            ("unchanged user time", 125, 300, 300, Some(75.0)),
+        ] {
+            let after = CpuTimes { idle, kernel, user };
+            assert_eq!(cpu_usage_from_times(&before, &after), expected, "{case}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_sample_reports_cpu_in_range() {
+        let sample = Sample::read().expect("Windows vitals sample");
+        assert!((0.0..=100.0).contains(&sample.cpu));
     }
 }
