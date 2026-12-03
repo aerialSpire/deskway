@@ -178,5 +178,5 @@ function languagePicker(redraw) {
     if (!await setLanguage(code, { save: true })) return;
     if (state.view === view) redraw();
     else render();
-  }, { skipCurrent: false })).el;
+  })).el;
 }

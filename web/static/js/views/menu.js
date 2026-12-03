@@ -136,8 +136,6 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   return { el: wrap, open, close, refresh };
 }
 
-export function languageChoices(item, codes, current, nameOf, pick, { skipCurrent }) {
-  return codes.map((code) => item(nameOf(code), () => {
-    if (!skipCurrent || code !== current) pick(code);
-  }, { checked: code === current, lang: code }));
+export function languageChoices(item, codes, current, nameOf, pick) {
+  return codes.map((code) => item(nameOf(code), () => pick(code), { checked: code === current, lang: code }));
 }
