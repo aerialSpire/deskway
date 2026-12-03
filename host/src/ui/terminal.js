@@ -15,7 +15,6 @@ import { clampRatio, emptyLayout, leaves, reduceLayout } from './terminal-layout
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
 
 const encoder = new TextEncoder();
-const lightScheme = matchMedia('(prefers-color-scheme: light)');
 const panes = new Map();
 const links = new Map();
 const closing = new Set();
@@ -32,7 +31,8 @@ const setConfirm = confirmation(confirm, confirm.querySelector('[autofocus]'), c
   if (allow) run?.();
 });
 
-const windowButtons = document.querySelector('.window-buttons');
+const titleBar = document.querySelector('.hbar');
+const windowButtons = titleBar.querySelector('.window-buttons');
 const minimize = windowButton('minimize', 'minimize', 'panel.minimize_aria', () => send({ cmd: 'minimize' }));
 const maximize = windowButton('maximize', 'maximize', 'terminal.maximize', () => send({ cmd: 'toggle-maximize' }));
 const maximizeIcon = maximize.firstElementChild;
@@ -129,30 +129,16 @@ function message(key) {
   $('status').hidden = !key;
 }
 
-function terminalTheme() {
-  const css = getComputedStyle(document.body);
-  const color = (name) => css.getPropertyValue(name).trim();
-  const ink = color('--terminal-ink');
-  return { background: color('--terminal-screen'), foreground: ink, cursor: ink,
-    selectionBackground: color('--terminal-selection') };
-}
-
-lightScheme.addEventListener('change', () => {
-  const theme = terminalTheme();
-  for (const pane of links.values()) {
-    if (!pane.term) continue;
-    pane.term.options.theme = theme;
-    pane.term.options.minimumContrastRatio = lightScheme.matches ? 4.5 : 1;
-  }
-});
-
 function mount(pane) {
   if (search.term === pane.term) search.close();
   pane.stream?.dispose();
   pane.term?.dispose();
+  const css = getComputedStyle(pane.screen);
+  const color = (name) => css.getPropertyValue(name).trim();
   const term = new Terminal({
     scrollback: prefs.scrollback, fontFamily: family(), fontSize: prefs.size,
-    theme: terminalTheme(), minimumContrastRatio: lightScheme.matches ? 4.5 : 1,
+    theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
+      selectionBackground: color('--dark-key-down') },
   });
   const fitter = new FitAddon();
   term.loadAddon(fitter);
@@ -384,7 +370,7 @@ function render() {
       const split = h('button', { class: 'btn icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
       const menu = dropdown('split:' + tab.id, split, (item) => ['right', 'down'].map((action) =>
         item(actionName(action), shortcutActions[action], { hint: chordLabel(prefs.bindings[action], mac) })),
-      { floating: 'top-layer', align: 'start' });
+      { floating: 'top-layer', align: 'start', verticalAnchor: titleBar });
       menu.el.querySelector('.menu').id = 'split-menu';
       el.append(menu.el, close);
     }
@@ -394,7 +380,7 @@ function render() {
   tabMenu = dropdown('tab-list', tabList, (item) => layout.tabs.map((tab) => {
     const directory = status(tab.focus)?.cwd;
     return item([tabLabel(tab), directory ? h('small', { class: 'tip-text' }, directory) : null], () => select(tab.id));
-  }), { floating: 'top-layer' });
+  }), { floating: 'top-layer', verticalAnchor: titleBar });
   tabMenu.el.id = 'tab-picker';
   const previousPicker = $('tab-picker');
   tabMenu.el.hidden = previousPicker.hidden;
@@ -696,7 +682,7 @@ window.initShell = (isMac, installed, saved, inset) => {
       $('resize-strips').append(strip);
     }
   }
-  if (mac) document.querySelector('.hbar').style.paddingLeft = inset + 'px';
+  if (mac) titleBar.style.paddingLeft = inset + 'px';
   $('brand').hidden = windowButtons.hidden = mac;
   restored = saved?.version === 1 ? saved : undefined;
   prefs = preferences(restored?.prefs, mac, fonts);
@@ -712,4 +698,4 @@ followLanguage(() => {
   search.labels(searchLabels());
   if (prefs) { renderSettings(); render(); }
 });
-send({ cmd: 'ready' });
+send({ cmd: 'ready', bar_height: titleBar.getBoundingClientRect().height });

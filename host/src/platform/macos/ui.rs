@@ -592,14 +592,14 @@ pub fn terminal_fonts() -> Vec<String> {
 }
 
 
-/// Centres the close, minimize and zoom buttons on the terminal window's bar, `bar` points
-/// high, where they stay as left. tao keeps the position through later redraws.
-pub fn center_terminal_traffic_lights(window: &Window, bar: f64) {
+/// Centres the traffic lights on the page's bar. The webview keeps the inset through redraws.
+pub fn center_terminal_traffic_lights(window: &Window, view: &wry::WebView, bar_height: f64) {
     use objc2_app_kit::NSWindowButton;
-    use tao::platform::macos::WindowExtMacOS;
+    use wry::WebViewExtMacOS;
     let Some(close) = native(window).standardWindowButton(NSWindowButton::CloseButton) else { return };
     let frame = close.frame();
-    window.set_traffic_light_inset(tao::dpi::LogicalPosition::new(frame.origin.x, ((bar - frame.size.height) / 2.0).max(0.0)));
+    let top = ((bar_height - frame.size.height) / 2.0).max(0.0);
+    let _ = view.set_traffic_light_inset(tao::dpi::LogicalPosition::new(frame.origin.x, top));
 }
 
 pub fn terminal_traffic_inset(window: &Window) -> f64 {

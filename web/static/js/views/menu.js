@@ -9,7 +9,7 @@ export const closeDropdown = () => current?.close();
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
 // or use the top layer to appear inside a modal dialog.
-export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false } = {}) {
+export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor } = {}) {
   const topLayer = floating === 'top-layer';
   const classes = ['menu', floating === true && 'floating-menu', compact && 'compact'];
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
@@ -72,8 +72,9 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
       return;
     }
     const gap = parseFloat(getComputedStyle(menu).getPropertyValue('--s1'));
-    const top = anchor.bottom + gap;
-    const bottom = anchor.top - gap;
+    const vertical = verticalAnchor?.getBoundingClientRect() ?? anchor;
+    const top = vertical.bottom + gap;
+    const bottom = vertical.top - gap;
     const below = innerHeight - top - gap;
     const above = bottom - gap;
     const aboveButton = below < menu.scrollHeight && above > below;
@@ -121,6 +122,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     window.addEventListener('scroll', place, true);
     resize = new ResizeObserver(() => place());
     resize.observe(button);
+    if (verticalAnchor) resize.observe(verticalAnchor);
     redraw = new MutationObserver(() => {
       // Let a replacement created during the redraw inherit the open menu first.
       queueMicrotask(() => { if (!menu.hidden) place(); });

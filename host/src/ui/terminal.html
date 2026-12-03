@@ -7,9 +7,13 @@
 <link rel="stylesheet" href="./vendor/xterm.css">
 <style>
 html, body { height: 100%; }
-body { display: flex; flex-direction: column; background: var(--surface); }
+body { display: flex; flex-direction: column; background: var(--surface); --resize-strip: var(--s1); }
 /* The bar is the window's title bar: its words are not text to select. */
-.hbar { cursor: default; user-select: none; display: flex; align-items: center; gap: var(--s1); height: var(--h-control); flex: none; padding: 0 var(--s2) 0 var(--s3); border-bottom: 1px solid var(--line); }
+.hbar {
+  position: relative; cursor: default; user-select: none; display: flex; align-items: center; gap: var(--s1);
+  height: calc(var(--h-compact) + 2 * var(--s1)); flex: none; padding-inline: var(--s3) var(--s2);
+}
+.hbar::after { content: ''; position: absolute; inset: auto 0 0; border-bottom: 1px solid var(--line); pointer-events: none; }
 .mac .hbar { padding-right: var(--s3); }
 .shell-brand { display: flex; gap: var(--s2); align-items: center; margin-right: var(--s3); flex: none; }
 .shell-brand svg { flex: none; width: var(--h-inline-icon); height: var(--h-inline-icon); }
@@ -49,14 +53,14 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 .settings-row > span:first-child { flex: 1; min-width: 0; }
 .settings-row > .dropdown, #shortcuts .btn { flex: none; width: 50%; min-width: 0; }
 #shortcuts .btn { padding-inline: var(--s2); overflow-wrap: anywhere; }
-#sample { grid-row: span 2; display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--terminal-screen); color: var(--terminal-ink); overflow: hidden; }
-.windows:not(.maximized) .hbar { margin-top: var(--s1); }
+#sample { grid-row: span 2; display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--screen); color: var(--dark-ink); overflow: hidden; }
+.windows:not(.maximized) .hbar { margin-top: var(--resize-strip); }
 #resize-strips { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
 .maximized #resize-strips, body:has(dialog[open]) #resize-strips { display: none; }
 #resize-strips > div { position: absolute; pointer-events: auto; touch-action: none; }
-[data-direction="north"], [data-direction="south"] { inset-inline: var(--s1); height: var(--s1); }
-[data-direction="east"], [data-direction="west"] { inset-block: var(--s1); width: var(--s1); }
-[data-direction*="-"] { width: var(--s1); height: var(--s1); }
+[data-direction="north"], [data-direction="south"] { inset-inline: var(--resize-strip); height: var(--resize-strip); }
+[data-direction="east"], [data-direction="west"] { inset-block: var(--resize-strip); width: var(--resize-strip); }
+[data-direction*="-"] { width: var(--resize-strip); height: var(--resize-strip); }
 [data-direction^="north"] { top: 0; }
 [data-direction^="south"] { bottom: 0; }
 [data-direction$="west"] { left: 0; }

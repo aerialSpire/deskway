@@ -462,29 +462,13 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .host-setup .mark { flex: none; width: var(--s4); height: var(--s4); display: flex; align-items: center; justify-content: center; }
 .host-setup .mark.ok { color: var(--ok); }
 /* ---- Terminal pane chrome ---- */
-.host-terminal {
-  --terminal-screen: var(--screen);
-  --terminal-ink: var(--dark-ink);
-  --terminal-line: var(--dark-key);
-  --terminal-selection: var(--dark-key-down);
-}
 .host-terminal :is(.dialog, .menu) { box-shadow: var(--shadow-terminal-pop); }
-.host-terminal .pane-label { display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3); font-size: var(--fs-small); border-bottom: 1px solid var(--terminal-line); }
-.host-terminal .pane { position: relative; background: var(--terminal-screen); color: var(--terminal-ink); border: 1px solid var(--terminal-line); border-radius: var(--r-control); overflow: hidden; }
+.host-terminal .pane-label { display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3); font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key); }
+.host-terminal .pane { position: relative; background: var(--screen); color: var(--dark-ink); border: 1px solid transparent; border-radius: var(--r-control); overflow: hidden; }
 .host-terminal .pane.focused { border-color: var(--accent); }
 .host-terminal .pane-taken { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); }
-.host-terminal .pane-taken > div { padding: var(--s4); text-align: center; background: var(--dark); color: var(--dark-ink); border-radius: var(--r-box); }
+.host-terminal .pane-taken > div { padding: var(--s4); text-align: center; background: var(--dark); border-radius: var(--r-box); }
 .host-terminal .pane-taken p { margin: 0 0 var(--s3); }
-@media (prefers-color-scheme: light) {
-  .host-terminal {
-    --terminal-screen: var(--ground);
-    --terminal-ink: var(--ink);
-    --terminal-line: var(--line-strong);
-    --terminal-selection: var(--accent-line);
-  }
-  .host-terminal .pane-label .btn.icon { color: var(--quiet); }
-  .host-terminal .pane-label .btn.icon:hover { background: var(--hover); }
-}
 /* ---- Control strip actions ---- */
 .host-overlay .warning { color: var(--warn); background: transparent; padding: 0 var(--s1); }
 .host-overlay .warning svg { display: block; }

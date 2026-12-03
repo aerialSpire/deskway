@@ -77,7 +77,10 @@ pub enum Event {
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "kebab-case")]
 enum Request {
-    Ready,
+    Ready {
+        #[cfg(target_os = "macos")]
+        bar_height: f64,
+    },
     Save { state: serde_json::Value },
     Copy { text: String },
     Paste { id: u64 },
@@ -143,9 +146,6 @@ impl TerminalWindow {
             builder.with_fullsize_content_view(true).with_titlebar_transparent(true).with_title_hidden(true)
         };
         let window = builder.build(target)?;
-        // The page's bar is 44 points high (terminal.html .hbar).
-        #[cfg(target_os = "macos")]
-        native::center_terminal_traffic_lights(&window, 44.0);
         #[cfg(windows)]
         let chrome = native::ShellChrome::new(&window)?;
         #[cfg(windows)]
@@ -249,7 +249,7 @@ impl TerminalWindow {
             Event::Ipc(text) => {
                 let Ok(message) = serde_json::from_str(&text) else { return };
                 match message {
-                    Request::Ready => {
+                    Request::Ready { #[cfg(target_os = "macos")] bar_height } => {
                         self.disconnect_all();
                         self.ready = true;
                         self.relabel();
@@ -258,7 +258,10 @@ impl TerminalWindow {
                             .filter(|bytes| bytes.len() <= CONFIG_LIMIT)
                             .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
                         #[cfg(target_os = "macos")]
-                        let inset = native::terminal_traffic_inset(&self.window);
+                        let inset = {
+                            native::center_terminal_traffic_lights(&self.window, &self.view, bar_height);
+                            native::terminal_traffic_inset(&self.window)
+                        };
                         #[cfg(windows)]
                         let inset = 0.0;
                         self.script(&format!("initShell({}, {}, {}, {inset})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state)));

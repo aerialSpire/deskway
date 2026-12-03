@@ -820,8 +820,10 @@ test('host window components', { timeout: 90000 }, async (t) => {
       if (menu.hidden) return false;
       const anchor = document.getElementById('split').getBoundingClientRect();
       const box = menu.getBoundingClientRect();
-      return box.left === Math.min(anchor.left, innerWidth - box.width) && box.top === anchor.bottom + 4;
-    })()`, 'the split menu follows its anchor');
+      const bar = document.querySelector('.hbar').getBoundingClientRect();
+      const gap = parseFloat(getComputedStyle(menu).getPropertyValue('--s1'));
+      return box.left === Math.min(anchor.left, innerWidth - box.width) && box.top === bar.bottom + gap;
+    })()`, 'the split menu follows its button and the title bar');
     assert.deepEqual(await labels(), ['terminal.right', 'terminal.down'].map((key) => translated.dict[key]));
     assert.equal(await focused(), true);
   });
@@ -995,7 +997,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await open(), false);
   });
 
-  await t.test('the tab overflow and split menus work inside a crowded title bar', async () => {
+  await t.test('the crowded title bar fits and centres its tabs and controls', async () => {
     await loadSettings('en', 640, 480);
     const rows = Array.from({ length: 7 }, (_, i) => ({
       id: i + 1, here: true, attached: true, since: 1, name: 'x', cwd: `C:\\Work\\${i + 1}`,
@@ -1004,6 +1006,23 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const overflow = '#tab-picker > button';
     const entries = '#tab-picker [role=menuitem]';
     await status();
+    await page.until(`document.querySelector(${lit(overflow)}).getBoundingClientRect().height > 0`, 'visible tab overflow');
+    assert.deepEqual(await page.eval(`(() => {
+      const bar = document.querySelector('.hbar');
+      const box = bar.getBoundingClientRect();
+      const tab = bar.querySelector('.tab[aria-selected="true"]').getBoundingClientRect();
+      const css = getComputedStyle(bar);
+      const margin = parseFloat(css.getPropertyValue('--s1'));
+      const centre = (rect) => rect.top + rect.height / 2;
+      const items = bar.querySelectorAll('#brand, #brand svg, .tab, .tab button, #add, #tab-picker > button, #drag, #gear, .window-buttons button');
+      const offCentre = [...items].filter((item) => Math.abs(centre(item.getBoundingClientRect()) - centre(tab)) > 1)
+        .map((item) => item.id || item.tagName);
+      return {
+        compactTab: tab.height === parseFloat(css.getPropertyValue('--h-compact')),
+        symmetricMargins: margin > 1 && box.height === tab.height + 2 * margin && tab.top === box.top + margin,
+        offCentre,
+      };
+    })()`), { compactTab: true, symmetricMargins: true, offCentre: [] });
     await mouseClick(overflow);
     await status();
     assert.equal(await page.eval(`document.querySelectorAll(${lit(entries)}).length`), rows.length);
@@ -1205,10 +1224,16 @@ test('host window components', { timeout: 90000 }, async (t) => {
         await page.eval('setShellMaximized(false)');
         assert.deepEqual(await maximize(), [true, false, 'Maximize']);
         assert.equal(await page.eval(`(() => {
-          const button = document.getElementById('maximize');
-          const rect = button.getBoundingClientRect();
+          const bar = document.querySelector('.hbar').getBoundingClientRect();
+          const strip = document.querySelector('[data-direction="north"]').getBoundingClientRect();
           const regions = bridge.findLast((m) => m.cmd === 'regions');
-          return [rect.x, rect.y, rect.width, rect.height].every((value, i) => value === regions.maximize[i]);
+          const matches = (id, region) => {
+            const { x, y, width, height } = document.getElementById(id).getBoundingClientRect();
+            return [x, y, width, height].every((value, i) => value === region[i]);
+          };
+          return strip.bottom === bar.top && matches('maximize', regions.maximize) &&
+            matches('drag', regions.drag[0]) && matches('brand', regions.drag[1]) &&
+            regions.drag[0][1] === bar.top && regions.drag[0][3] === bar.height;
         })()`), true);
         const hoverBackgrounds = await page.eval(`(() => {
           const button = document.getElementById('maximize');
