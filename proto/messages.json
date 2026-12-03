@@ -15,8 +15,8 @@
     { "name": "desk", "who": "host", "meaning": "The host has a desktop: the picture, the shared clipboard, its displays and which input desktop is active." },
     { "name": "audio", "who": "host", "meaning": "This computer sends its sound on an audio track the browser offers." },
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
-    { "name": "shells", "who": "host and browser", "meaning": "Both live control hellos must advertise this capability for interactive shell settings and shell names on terminal rows." },
-    { "name": "replay-gzip", "who": "host and browser", "meaning": "Both live control hellos must advertise this capability for optional gzip compression of terminal replay." },
+    { "name": "shells", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for interactive shell settings and shell names on terminal rows." },
+    { "name": "replay-gzip", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for optional gzip compression of terminal replay." },
     { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." },
     { "name": "multi-relay", "who": "server", "meaning": "The server pushes session ICE with several relays after the challenge." }
   ],

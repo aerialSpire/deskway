@@ -109,11 +109,13 @@ impl Features {
 
     pub fn signaling_caps(self, sound: bool) -> Vec<String> {
         let mut caps = self.desk_caps(sound);
-        caps.extend(self.data_caps());
+        if self.browser && !self.view_only {
+            caps.push(wire::caps::WORKSPACE.into());
+        }
         caps
     }
 
-    pub fn data_caps(self) -> Vec<String> {
+    pub fn workspace_control_caps(self) -> Vec<String> {
         if self.browser && !self.view_only {
             vec![wire::caps::WORKSPACE.into(), wire::caps::SHELLS.into(), wire::caps::REPLAY_GZIP.into()]
         } else {

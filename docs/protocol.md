@@ -65,6 +65,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `replay-gzip` | host and browser | both live control hellos must advertise it for gzip terminal replay |
   | `vitals` | host | the server omits `vitals` on preview requests |
   | `multi-relay` | server | the controller and host use the global ICE configuration |
+- `shells` and `replay-gzip` are advertised only in live control hellos. `workspace` is also advertised in signaling.
 - A capability exists only while some current peer may leave it out. When every current peer
   has a feature, its capability and the checks for it are removed. Receivers ignore unknown
   fields.
