@@ -5,6 +5,8 @@ import { CAPS } from '../proto.js';
 const LIMIT = 20 * 1024 * 1024;
 const EXTENSION = /\.(png|jpe?g|gif|webp)$/i;
 const MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+let namePrefix;
+let imageSequence = 0;
 
 export class TerminalImages {
   constructor(view) {
@@ -58,11 +60,15 @@ export class TerminalImages {
   }
 
   async upload(files, clipboard = false) {
-    // Local time and the place in this batch: short, readable and without spaces.
+    // Keep names distinct across batches in the same second.
     const now = new Date();
     const two = (n) => String(n).padStart(2, '0');
     const prefix = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}`
       + `-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+    if (prefix !== namePrefix) {
+      namePrefix = prefix;
+      imageSequence = 0;
+    }
     const images = [];
     let other = false;
     let large = false;
@@ -70,7 +76,7 @@ export class TerminalImages {
       const ext = (clipboard ? MIME[file.type] : EXTENSION.exec(file.name)?.[1])?.toLowerCase();
       if (!ext) other = true;
       else if (file.size > LIMIT) large = true;
-      else images.push(new File([file], `${prefix}-${images.length + 1}.${ext}`, { type: file.type }));
+      else images.push(new File([file], `${prefix}-${++imageSequence}.${ext}`, { type: file.type }));
     }
     if (other) this.s.note(t('terminal.imageUseFiles'));
     if (large) this.s.note(t('terminal.imageTooLarge'));

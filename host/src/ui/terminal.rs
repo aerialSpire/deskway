@@ -24,8 +24,6 @@ const IPC_LIMIT: usize = 16 * 1024 * 1024;
 
 fn asset(path: &str) -> Option<Asset> {
     Some(match path {
-        #[cfg(windows)]
-        "/terminal-icon.png" => ("image/png", terminal_icon_png()?),
         "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
         "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
         "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
@@ -50,23 +48,6 @@ fn asset(path: &str) -> Option<Asset> {
         "/fonts/MapleMonoNL-BoldItalic.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-BoldItalic.ttf.woff2")),
         _ => return None,
     })
-}
-
-#[cfg(windows)]
-fn terminal_icon_png() -> Option<&'static [u8]> {
-    static ICON: OnceLock<Option<Vec<u8>>> = OnceLock::new();
-    ICON.get_or_init(|| {
-        let mut bytes = Vec::new();
-        {
-            let mut encoder = png::Encoder::new(&mut bytes, 32, 32);
-            encoder.set_color(png::ColorType::Rgba);
-            encoder.set_depth(png::BitDepth::Eight);
-            let mut writer = encoder.write_header().ok()?;
-            writer.write_image_data(&crate::icon::terminal_rgba(32)).ok()?;
-            writer.finish().ok()?;
-        }
-        Some(bytes)
-    }).as_deref()
 }
 
 #[cfg(test)]
@@ -94,18 +75,6 @@ mod tests {
             assert_eq!(response.status(), 200, "{path}");
             assert_eq!(response.headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn terminal_title_bar_uses_the_same_tile_as_the_window_icon() {
-        let response = page_asset("", Some(asset), "/terminal-icon.png");
-        assert_eq!(response.headers()["Content-Type"], "image/png");
-        let mut decoder = png::Decoder::new(response.body().as_ref()).read_info().unwrap();
-        let mut pixels = vec![0; decoder.output_buffer_size()];
-        let info = decoder.next_frame(&mut pixels).unwrap();
-        assert_eq!((info.width, info.height), (32, 32));
-        assert_eq!(pixels, crate::icon::terminal_rgba(32));
     }
 }
 

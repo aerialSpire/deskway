@@ -16,7 +16,7 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 .hbar::after { content: ''; position: absolute; inset: auto 0 0; border-bottom: 1px solid var(--line); pointer-events: none; }
 .mac .hbar { padding-right: var(--s3); }
 .shell-brand { display: flex; gap: var(--s2); align-items: center; margin-right: var(--s3); flex: none; }
-.shell-brand img { flex: none; width: var(--h-inline-icon); height: var(--h-inline-icon); }
+.shell-brand svg { flex: none; width: var(--h-inline-icon); height: var(--h-inline-icon); }
 .tabs { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; gap: var(--s1); overflow-x: auto; scrollbar-width: none; }
 .tabs.overflow { mask-image: linear-gradient(to right, var(--ink) 96%, transparent); }
 .btn.tab { flex: none; min-width: calc(2 * var(--h-compact)); border: 0; }
@@ -89,7 +89,14 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 </head>
 <body class="host-terminal">
 <header class="hbar">
-  <h1 id="brand" class="window-title shell-brand" hidden><img alt="" draggable="false">Deskway Shell</h1>
+  <h1 id="brand" class="window-title shell-brand" hidden><svg viewBox="96 106 408 398" aria-hidden="true">
+    <path d="M140 106H266V406H140A44 44 0 0 1 96 362V150A44 44 0 0 1 140 106Z" fill="#2563eb"/>
+    <path d="M266 106A150 150 0 0 1 266 406Z" fill="#8db8ff"/>
+    <path d="M266 106A150 150 0 0 0 266 406Z" fill="#173bb0"/>
+    <rect x="300" y="300" width="196" height="196" rx="44" fill="#1E2226" stroke="#fff" stroke-width="16"/>
+    <path d="M346 360l40 38-40 38" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M400 440h44" stroke="#fff" stroke-width="22" stroke-linecap="round"/>
+  </svg>Deskway Shell</h1>
   <div id="tabs" class="tabs" role="tablist"></div>
   <button id="add" class="btn icon compact" type="button"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
   <div id="tab-picker" hidden></div>

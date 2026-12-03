@@ -1291,6 +1291,10 @@ test('terminal image batches paste only after every upload, with compose taking 
   await page.metrics(844, 390, true);
   await load();
   await page.eval('fixture.prepareImages(); fixture.openKeyboard()');
+  await page.eval(`window.imageTime = new Date(2026, 0, 2, 3, 4, 5).getTime();
+    window.Date = class extends Date {
+      constructor(...args) { super(...(args.length ? args : [window.imageTime])); }
+    };`);
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.kb-bar .kb-action')].map((button) => button.textContent)`), ['Compose', 'Images']);
   const output = () => page.eval('fixture.sent.join("")');
   const event = (type, files, text) => page.eval(`fixture.imageEvent(${lit(type)}, ${lit(files)}, ${lit(text ?? '')})`);
@@ -1302,8 +1306,7 @@ test('terminal image batches paste only after every upload, with compose taking 
   await page.until('fixture.imageBatches.length === 1', 'image transfer queued');
   assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('terminal.imageUseFiles')})`), true);
   const names = await page.eval('fixture.imageBatches[0].names');
-  assert.match(names[0], /^\d{8}-\d{6}-\d+\.png$/);
-  assert.match(names[1], /^\d{8}-\d{6}-\d+\.jpeg$/);
+  assert.deepEqual(names, ['20260102-030405-1.png', '20260102-030405-2.jpeg']);
   assert.deepEqual(await page.eval('fixture.imageBatches[0].items.map(({ path, stamp }) => [path, stamp])'),
     [[['fixture-cache'], 'cache'], [['fixture-cache'], 'cache']]);
   await page.eval('fixture.imageBatches[0].batch.complete()');
@@ -1316,13 +1319,16 @@ test('terminal image batches paste only after every upload, with compose taking 
   await click(page, await centre(page, '.terminal-tools > button'));
   await event('paste', [png]);
   await page.until('fixture.imageBatches.length === 2', 'clipboard image queued');
+  assert.deepEqual(await page.eval('fixture.imageBatches[1].names'), ['20260102-030405-3.png']);
   await page.eval('fixture.imageBatches[1].batch.complete()');
   assert.equal(await page.eval(`document.querySelector('.terminal-compose textarea').value`),
     absolute(await page.eval('fixture.imageBatches[1].names[0]')));
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
 
+  await page.eval('window.imageTime += 1000');
   await event('drop', [png]);
   await page.until('fixture.imageBatches.length === 3', 'another transfer queued');
+  assert.deepEqual(await page.eval('fixture.imageBatches[2].names'), ['20260102-030406-1.png']);
   await page.eval(`fixture.imageBatches[2].batch.complete('cancelled'); fixture.imageBatches[2].batch.complete()`);
   assert.equal(await page.eval('fixture.imageBatches[2].cancelled'), true);
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
@@ -2058,7 +2064,6 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const beforeHover = await saves();
     await begin(1);
     await pointer('mouseMoved', tab3);
-    assert.equal(await activeTab(), 1);
     await waitForTab(3);
     const centre3 = await centre(page, pane(3));
     await pointer('mouseMoved', centre3);

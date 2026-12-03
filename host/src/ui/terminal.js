@@ -6,7 +6,7 @@ import { svg, ICONS } from './js/dom.js';
 import { loadTerminalFont, terminalFont } from './js/terminal-font.js';
 import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
-import { TerminalInteraction } from './js/session/terminal-interaction.js';
+import { installTerminalLinks } from './js/session/terminal-interaction.js';
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
 import { closeDropdown, dropdown, menuSeparator } from './js/views/menu.js';
 import { confirmation } from './confirmation.js';
@@ -128,46 +128,42 @@ function message(key) {
   $('status').hidden = !key;
 }
 
-// Reuse the browser interaction's OSC and wrapped-text link providers. The local
-// emulator supplies its own selection and scrolling, and opens links via the host.
-class LocalTerminalLinks extends TerminalInteraction {
-  constructor(screen, term) {
-    super({ el: screen, screen }, term);
-    this.mark.remove();
-    this.bottom.remove();
-    const options = { capture: true, signal: this.listeners.signal };
-    screen.addEventListener('pointerdown', (event) => {
-      this.press = event.isPrimary && event.button === 0
-        ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+function localTerminalLinks(screen, term) {
+  const listeners = new AbortController();
+  const options = { capture: true, signal: listeners.signal };
+  let press;
+  screen.addEventListener('pointerdown', (event) => {
+    press = event.isPrimary && event.button === 0
+      ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  }, options);
+  const moved = (event) => {
+    if (press?.id === event.pointerId && (event.clientX !== press.x || event.clientY !== press.y)) press = null;
+  };
+  screen.addEventListener('pointermove', moved, options);
+  screen.addEventListener('pointerup', moved, options);
+  for (const type of ['pointerleave', 'pointercancel']) {
+    screen.addEventListener(type, (event) => {
+      if (event.target === screen && press?.id === event.pointerId) press = null;
     }, options);
-    const moved = (event) => {
-      if (this.press?.id === event.pointerId
-          && (event.clientX !== this.press.x || event.clientY !== this.press.y)) this.press = null;
-    };
-    screen.addEventListener('pointermove', moved, options);
-    screen.addEventListener('pointerup', moved, options);
-    for (const type of ['pointerleave', 'pointercancel']) {
-      screen.addEventListener(type, (event) => {
-        if (event.target === screen && this.press?.id === event.pointerId) this.press = null;
-      }, options);
-    }
   }
-
-  down() {}
-  scrollPosition() {}
-
-  link(event, url) {
-    if (!this.press || event.button !== 0 || event.detail !== 1) return;
-    this.press = null;
+  const provider = installTerminalLinks(term, (event, url) => {
+    if (!press || event.button !== 0 || event.detail !== 1) return;
+    press = null;
     event.preventDefault();
     send({ cmd: 'open-url', url: url.href });
-  }
+  });
+  return {
+    dispose() {
+      listeners.abort();
+      provider.dispose();
+    },
+  };
 }
 
 function mount(pane) {
   if (search.term === pane.term) search.close();
   pane.stream?.dispose();
-  pane.linkInteraction?.destroy();
+  pane.terminalLinks?.dispose();
   pane.term?.dispose();
   // New panes and background tabs can mount before their elements enter the document.
   const css = getComputedStyle(document.documentElement);
@@ -182,7 +178,7 @@ function mount(pane) {
   const fitter = new FitAddon();
   term.loadAddon(fitter);
   term.open(pane.screen);
-  Object.assign(pane, { term, fit: fitter, linkInteraction: new LocalTerminalLinks(pane.screen, term) });
+  Object.assign(pane, { term, fit: fitter, terminalLinks: localTerminalLinks(pane.screen, term) });
   pane.stream = new TerminalChannel(pane.channel, (data, done) => term.write(data, done), (event) => {
     if (pane.term !== term) return;
     if (event.t === TerminalMsg.OPENED) {
@@ -251,7 +247,7 @@ function disconnect(pane) {
   if (search.term === pane.term) search.close();
   pane.stream?.dispose();
   pane.channel.close();
-  pane.linkInteraction?.destroy();
+  pane.terminalLinks?.dispose();
   pane.term?.dispose();
   pane.el.remove();
   links.delete(pane.serial);
@@ -926,7 +922,6 @@ window.initShell = (isMac, installed, saved, inset) => {
     }
   }
   if (mac) titleBar.style.paddingLeft = inset + 'px';
-  if (!mac) $('brand').querySelector('img').src = './terminal-icon.png';
   $('brand').hidden = windowButtons.hidden = mac;
   restored = saved?.version === 1 ? saved : undefined;
   prefs = preferences(restored?.prefs, mac, fonts);

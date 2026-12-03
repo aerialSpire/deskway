@@ -51,9 +51,7 @@ export async function serveFixtures() {
     }
     const native = url.pathname.match(/^\/host\/src\/ui\/((?:lang|confirmation|page-context|window-buttons|terminal(?:-layout|-settings)?)\.js)$/);
     const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|js\/|vendor\/)/, '/').replace(/^\/web\/static\//, '/');
-    // The embedded Windows page generates its own terminal tile. Use a tile with the same aspect ratio here.
-    const path = native ? join(hostRoot, 'src/ui', native[1])
-      : files.get(asset === '/host/src/ui/terminal-icon.png' ? '/icons/icon-192.png' : asset);
+    const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
     const bytes = path && await readFile(path).catch(() => null);
     if (!bytes) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'Content-Type': types[extname(path)] || 'application/octet-stream' }).end(bytes);
