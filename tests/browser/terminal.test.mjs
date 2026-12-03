@@ -290,7 +290,7 @@ test('the terminal renders output when the WebGL addon cannot load', { timeout: 
 });
 
 test('WebGL context loss restores DOM rendering in the same terminal', { timeout: 30000 }, async (t) => {
-  const { page, load } = await launch(t);
+  const { page, load } = await launch(t, { webgl: true });
   await load();
   await page.eval(`window.originalTerm = fixture.term;
     window.originalCanvas = ${webglCanvas};
