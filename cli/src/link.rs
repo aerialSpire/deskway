@@ -491,6 +491,83 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
     over
 }
 
+/// What draining str0m's output came to.
+enum Drained {
+    /// It has nothing more until this time; `heard`: it reported events on the way.
+    Until { deadline: Instant, heard: bool },
+    /// The link is over.
+    Over,
+}
+
+/// Sends what str0m has to send and acts on its events, until it has nothing more for now.
+fn drain(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>) -> Result<Drained> {
+    let mut heard = false;
+    loop {
+        match rtc.poll_output().context("poll rtc")? {
+            Output::Timeout(deadline) => return Ok(Drained::Until { deadline, heard }),
+            Output::Transmit(t) => net.transmit(&t),
+            Output::Event(e) => {
+                heard = true;
+                let over = match e {
+                    Event::IceConnectionStateChange(st) => match ice_signal(st) {
+                        Some(s) => l.signal(rtc, s),
+                        None => false,
+                    },
+                    Event::ChannelOpen(id, _) if id == l.control => {
+                        let hello = serde_json::to_vec(&Control::Hello { version: wire::PROTOCOL_VERSION, caps: Vec::new() }).expect("hello serializes");
+                        if let Some(mut ch) = rtc.channel(l.control) {
+                            let _ = ch.write(false, &hello);
+                        }
+                        l.signal(rtc, Signal::ChannelOpen)
+                    }
+                    Event::ChannelOpen(id, _) if id == l.ai => {
+                        l.ai_open = true;
+                        l.flush(rtc);
+                        false
+                    }
+                    Event::ChannelOpen(id, _) if l.opening.contains_key(&id) => {
+                        let socket = l.opening.remove(&id).expect("an opening tunnel");
+                        if l.pipes.add(id, socket, l.own.clone()).is_err() {
+                            rtc.direct_api().close_data_channel(id);
+                        }
+                        false
+                    }
+                    Event::ChannelClose(id) if id == l.control => l.signal(rtc, Signal::ChannelClosed),
+                    Event::ChannelClose(id) => {
+                        l.opening.remove(&id);
+                        l.pipes.channel_closed(id);
+                        false
+                    }
+                    Event::ChannelData(d) if l.pipes.has(d.id) => {
+                        l.pipes.from_channel(d.id, &d.data);
+                        false
+                    }
+                    Event::ChannelData(d) if d.id == l.control => match serde_json::from_slice::<Control>(&d.data) {
+                        Ok(Control::End { reason, .. }) => l.signal(rtc, Signal::PeerEnded(reason)),
+                        _ => false,
+                    },
+                    Event::ChannelData(d) if d.id == l.ai => {
+                        if let Ok(Some(text)) = l.joiner.push(&d.data) {
+                            l.answered(&text);
+                        }
+                        false
+                    }
+                    _ => false,
+                };
+                if over {
+                    return Ok(Drained::Over);
+                }
+            }
+        }
+        l.outbox.flush(rtc);
+        l.pipes.drained(rtc);
+        if !rtc.is_alive() {
+            l.signal(rtc, Signal::TransportClosed);
+            return Ok(Drained::Over);
+        }
+    }
+}
+
 fn drive(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>, rx: &Receiver<LinkEvent>) -> Result<Option<Reason>> {
     let reason = |l: &Link| match l.machine.state() {
         peer::state::State::Ended(Reason::Left) => None,
@@ -498,70 +575,19 @@ fn drive(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>, rx: &Receiver<Li
         _ => Some(Reason::Failed),
     };
     loop {
-        let deadline = loop {
-            match rtc.poll_output().context("poll rtc")? {
-                Output::Timeout(t) => break t,
-                Output::Transmit(t) => net.transmit(&t),
-                Output::Event(e) => {
-                    let over = match e {
-                        Event::IceConnectionStateChange(st) => match ice_signal(st) {
-                            Some(s) => l.signal(rtc, s),
-                            None => false,
-                        },
-                        Event::ChannelOpen(id, _) if id == l.control => {
-                            let hello = serde_json::to_vec(&Control::Hello { version: wire::PROTOCOL_VERSION, caps: Vec::new() }).expect("hello serializes");
-                            if let Some(mut ch) = rtc.channel(l.control) {
-                                let _ = ch.write(false, &hello);
-                            }
-                            l.signal(rtc, Signal::ChannelOpen)
-                        }
-                        Event::ChannelOpen(id, _) if id == l.ai => {
-                            l.ai_open = true;
-                            l.flush(rtc);
-                            false
-                        }
-                        Event::ChannelOpen(id, _) if l.opening.contains_key(&id) => {
-                            let socket = l.opening.remove(&id).expect("an opening tunnel");
-                            if l.pipes.add(id, socket, l.own.clone()).is_err() {
-                                rtc.direct_api().close_data_channel(id);
-                            }
-                            false
-                        }
-                        Event::ChannelClose(id) if id == l.control => l.signal(rtc, Signal::ChannelClosed),
-                        Event::ChannelClose(id) => {
-                            l.opening.remove(&id);
-                            l.pipes.channel_closed(id);
-                            false
-                        }
-                        Event::ChannelData(d) if l.pipes.has(d.id) => {
-                            l.pipes.from_channel(d.id, &d.data);
-                            false
-                        }
-                        Event::ChannelData(d) if d.id == l.control => match serde_json::from_slice::<Control>(&d.data) {
-                            Ok(Control::End { reason, .. }) => l.signal(rtc, Signal::PeerEnded(reason)),
-                            _ => false,
-                        },
-                        Event::ChannelData(d) if d.id == l.ai => {
-                            if let Ok(Some(text)) = l.joiner.push(&d.data) {
-                                l.answered(&text);
-                            }
-                            false
-                        }
-                        _ => false,
-                    };
-                    if over {
-                        return Ok(reason(l));
-                    }
-                }
-            }
-            l.outbox.flush(rtc);
-            l.pipes.drained(rtc);
-            if !rtc.is_alive() {
-                l.signal(rtc, Signal::TransportClosed);
-                return Ok(reason(l));
+        if let Drained::Over = drain(l, rtc, net)? {
+            return Ok(reason(l));
+        }
+        // A restart while recovering goes out now, not at the next wake; and what str0m says in
+        // return is acted on before the loop waits.
+        let (deadline, refresh) = loop {
+            let refresh = l.recover(rtc, net, Instant::now())?;
+            match drain(l, rtc, net)? {
+                Drained::Over => return Ok(reason(l)),
+                Drained::Until { deadline, heard: false } => break (deadline, refresh),
+                Drained::Until { heard: true, .. } => {}
             }
         };
-        let refresh = l.recover(rtc, net, Instant::now())?;
         let next = net.poll(Instant::now()).into_iter().chain(l.machine.deadline()).chain(refresh).fold(deadline, Instant::min);
         let wait = next.saturating_duration_since(Instant::now()).min(Duration::from_millis(500));
         match rx.recv_timeout(wait) {

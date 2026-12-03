@@ -197,12 +197,14 @@ impl Data {
         sent
     }
 
+    /// Writes the shell replies that fit; the rest goes when the control channel has room again
+    /// (its buffered-low event).
     fn flush_shell_reply(&mut self, cx: &mut Cx) -> Option<Instant> {
         if !cx.active() || (self.shell_request.is_none() && self.shell_rejection.is_none()) { return None; }
         let id = cx.control()?;
         let mut port = ChannelPort(cx.rtc.channel(id)?);
         match self.pump_shell_replies(id, &mut port) {
-            Ok(progress) => progress.then(Instant::now),
+            Ok(_) => None,
             Err(error) => {
                 cx.log(format_args!("cannot write shell reply: {error:#}"));
                 Some(Instant::now())

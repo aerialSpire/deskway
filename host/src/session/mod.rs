@@ -160,6 +160,8 @@ pub trait Role: Send + 'static {
     /// After each pass over str0m's output.
     fn after_output(&mut self, _cx: &mut Cx) {}
     /// Before the loop waits, with the bytes waiting to leave: when the role wants to look again.
+    /// What it writes goes out before the loop waits, and it is called again if str0m reports
+    /// events in return, so it may run more than once between two waits.
     fn before_wait(&mut self, _cx: &mut Cx, _queued: usize) -> Option<Instant> {
         None
     }
@@ -571,27 +573,51 @@ fn start<R: Role>(p: Params, role: R, tx: &Sender<SessionEvent>) -> Result<(Sess
     Ok((s, rtc, net))
 }
 
+/// What draining str0m's output came to.
+enum Drained {
+    /// It has nothing more until this time; `heard`: it reported events on the way.
+    Until { deadline: Instant, heard: bool },
+    Over,
+}
+
+/// Sends what str0m has to send and hands its events on, until it has nothing more for now.
+fn drain<R: Role>(s: &mut Session<R>, rtc: &mut Rtc, net: &mut Net<SessionEvent>) -> Result<Drained> {
+    let mut heard = false;
+    loop {
+        match rtc.poll_output().context("poll rtc")? {
+            Output::Timeout(deadline) => return Ok(Drained::Until { deadline, heard }),
+            Output::Transmit(t) => net.transmit(&t),
+            Output::Event(e) => {
+                heard = true;
+                if s.on_rtc(rtc, e) {
+                    return Ok(Drained::Over);
+                }
+            }
+        }
+        s.role.after_output(cx!(s, rtc));
+        if !rtc.is_alive() {
+            s.peer.signal(rtc, Signal::TransportClosed);
+            return Ok(Drained::Over);
+        }
+    }
+}
+
 /// The session loop: str0m's output, the session's events and its deadlines, until it ends.
 fn serve<R: Role>(s: &mut Session<R>, rtc: &mut Rtc, net: &mut Net<SessionEvent>, rx: &Receiver<SessionEvent>) -> Result<()> {
     loop {
-        let deadline = loop {
-            match rtc.poll_output().context("poll rtc")? {
-                Output::Timeout(t) => break t,
-                Output::Transmit(t) => net.transmit(&t),
-                Output::Event(e) => {
-                    if s.on_rtc(rtc, e) {
-                        return Ok(());
-                    }
-                }
-            }
-            s.role.after_output(cx!(s, rtc));
-            if !rtc.is_alive() {
-                s.peer.signal(rtc, Signal::TransportClosed);
-                return Ok(());
+        if let Drained::Over = drain(s, rtc, net)? {
+            return Ok(());
+        }
+        // What the role writes before the loop waits goes out now, not at the next wake; and
+        // what str0m says in return (a channel with room again) is the role's before it waits.
+        let (deadline, look) = loop {
+            let look = s.role.before_wait(cx!(s, rtc), net.queued());
+            match drain(s, rtc, net)? {
+                Drained::Over => return Ok(()),
+                Drained::Until { deadline, heard: false } => break (deadline, look),
+                Drained::Until { heard: true, .. } => {}
             }
         };
-
-        let look = s.role.before_wait(cx!(s, rtc), net.queued());
         let probe = net.poll(Instant::now());
         let next = probe.into_iter().chain(s.peer.machine.deadline()).chain(look).fold(deadline, Instant::min);
         let wait = next.saturating_duration_since(Instant::now()).min(Duration::from_millis(500));
@@ -675,6 +701,58 @@ mod tests {
         assert_eq!(bye, serde_json::json!({ "type": "bye", "session": "s1", "reason": "failed" }));
         assert_eq!(heard.recv_timeout(Duration::from_secs(10)).unwrap(), SessionUpdate::Ended("s1".into()), "the registry hears it is over");
         drop(tx);
+    }
+
+    /// Writes on the control channel from `before_wait`, every `EVERY` once it is open, and
+    /// notes when.
+    struct Speaker {
+        due: Option<Instant>,
+        sent: Arc<std::sync::Mutex<Vec<Instant>>>,
+    }
+    impl Speaker {
+        const EVERY: Duration = Duration::from_millis(400);
+    }
+    impl Role for Speaker {
+        fn releaser(&self) -> Box<dyn Fn() + Send> {
+            Box::new(|| {})
+        }
+        fn channel_open(&mut self, _: &mut Cx, _: ChannelId, _: &str) -> bool {
+            true
+        }
+        fn channel_data(&mut self, _: &mut Cx, _: ChannelData) -> bool {
+            false
+        }
+        fn control_open(&mut self, _: &mut Cx) {
+            self.due = Some(Instant::now() + Self::EVERY);
+        }
+        fn before_wait(&mut self, cx: &mut Cx, _: usize) -> Option<Instant> {
+            let due = self.due?;
+            if Instant::now() >= due {
+                send(cx.rtc, cx.control(), "said");
+                self.sent.lock().unwrap().push(Instant::now());
+                self.due = Some(Instant::now() + Self::EVERY);
+            }
+            self.due
+        }
+    }
+
+    #[test]
+    fn what_a_role_writes_before_the_loop_waits_goes_out_then() {
+        // Before, it waited for the loop's next wake: up to half a second on a quiet link.
+        let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let speaker = Speaker { due: None, sent: sent.clone() };
+        let mut heard = Vec::new();
+        exchange(move |_| speaker, &["control"], Duration::from_secs(4), |_, e| {
+            if let Event::ChannelData(_) = e {
+                heard.push(Instant::now());
+            }
+            heard.len() == 6
+        });
+        let sent = sent.lock().unwrap();
+        assert_eq!(heard.len(), 6, "every write arrived");
+        for (said, arrived) in sent.iter().zip(&heard) {
+            assert!(arrived.duration_since(*said) < Duration::from_millis(300), "arrived {:?} after it was written", arrived.duration_since(*said));
+        }
     }
 
     /// A session of `role` met by a real offerer on this computer with data channels
