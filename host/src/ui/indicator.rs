@@ -8,7 +8,7 @@ use serde_json::json;
 use tao::dpi::LogicalSize;
 use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 use tao::window::{Window, WindowBuilder};
-use wry::{WebContext, WebView, WebViewBuilder};
+use wry::{WebContext, WebView};
 
 use super::{designed, page_builder, UiEvent};
 use crate::display::DisplayInfo;
@@ -65,8 +65,7 @@ impl Indicator {
         let note_window = if native::NOTE_WINDOW {
             // The transfer notice is ordinary UI and stays visible in the remote stream.
             let window = build_window(&t("ui.transfer_title"), false)?;
-            let builder = WebViewBuilder::new_with_web_context(ctx).with_initialization_script(i18n::page_script());
-            let view = native::load_page(builder, "deskway-transfer", page)
+            let view = page_builder(ctx, "deskway-transfer", page, None)
                 .with_initialization_script("window.deskwayTransfer = true;")
                 .with_ipc_handler(ipc(proxy))
                 .build(&window)?;

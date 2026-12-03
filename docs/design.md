@@ -68,9 +68,10 @@ and macOS also shows it in the menu.
 ## Components (`design.css`)
 
 The design system shares its CSS in `web/static/design.css` and its host and browser control
-modules in `web/static/js/views/`. The four host pages share the embedded asset handler and the page bridge. Panel, setup and terminal
-load their controls as ES modules. The control strip uses the shared CSS, as does the separate
-macOS transfer notice. The browser serves the modules directly with its static assets.
+modules in `web/static/js/views/`. Panel, setup, terminal, the control strip and the macOS
+transfer notice all use the same embedded page builder, asset handler and page bridge. The
+transfer notice uses the strip's document with a transfer flag. Panel, setup and terminal load
+their controls as ES modules. The browser serves the modules directly with its static assets.
 
 | Component | Classes and rules | Surfaces |
 |---|---|---|

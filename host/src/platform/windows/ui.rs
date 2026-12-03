@@ -11,7 +11,6 @@ use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder};
 use tao::monitor::MonitorHandle;
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::{Window, WindowBuilder};
-use wry::WebViewBuilder;
 
 use crate::display::DisplayInfo;
 
@@ -69,11 +68,6 @@ pub fn app_window_frame(window: &Window) {
 pub fn panel_height(primary: Option<MonitorHandle>) -> f64 {
     let height = 700.0f64;
     primary.map_or(height, |m| height.min(m.size().to_logical::<f64>(m.scale_factor()).height - 96.0).max(420.0))
-}
-
-/// A page from this program, as the web view's document.
-pub fn load_page<'a>(builder: WebViewBuilder<'a>, _scheme: &str, html: &'static str) -> WebViewBuilder<'a> {
-    builder.with_html(html)
 }
 
 pub fn show_panel(window: &Window) {
@@ -341,13 +335,18 @@ pub struct ShellChrome {
 struct ShellRegions {
     window: HWND,
     regions: std::cell::RefCell<ShellHitRegions>,
+    maximize_hovered: std::cell::Cell<bool>,
+    on_maximize_hover: Box<dyn Fn(bool)>,
 }
 
 impl ShellChrome {
-    pub fn new(window: &Window) -> Result<Self> {
+    pub fn new(window: &Window, on_maximize_hover: impl Fn(bool) + 'static) -> Result<Self> {
         use windows::Win32::UI::Shell::SetWindowSubclass;
         let hwnd = HWND(window.hwnd() as _);
-        let state = Box::new(ShellRegions { window: hwnd, regions: Default::default() });
+        let state = Box::new(ShellRegions {
+            window: hwnd, regions: Default::default(), maximize_hovered: Default::default(),
+            on_maximize_hover: Box::new(on_maximize_hover),
+        });
         let address = (&*state as *const ShellRegions) as usize;
         anyhow::ensure!(unsafe { SetWindowSubclass(hwnd, Some(shell_frame), address, address) }.as_bool(), "terminal frame subclass");
         let chrome = Self { window: hwnd, state };
@@ -392,10 +391,22 @@ unsafe extern "system" fn remove_shell_child(window: HWND, data: LPARAM) -> wind
 unsafe extern "system" fn shell_frame(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, data: usize) -> LRESULT {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST, ScreenToClient};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT};
     use windows::Win32::UI::Shell::DefSubclassProc;
 
     let state = &*(data as *const ShellRegions);
     let root = window == state.window;
+    if root && matches!(message, WM_NCMOUSEMOVE | WM_NCMOUSELEAVE) {
+        let hovered = message == WM_NCMOUSEMOVE && w.0 == HTMAXBUTTON as usize;
+        if state.maximize_hovered.replace(hovered) != hovered {
+            if hovered {
+                let mut track = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE | TME_NONCLIENT, hwndTrack: window, dwHoverTime: 0 };
+                let _ = TrackMouseEvent(&mut track);
+            }
+            (state.on_maximize_hover)(hovered);
+        }
+    }
     if message == WM_NCCALCSIZE && root && w.0 != 0 {
         if IsZoomed(window).as_bool() {
             // The monitor of the rectangle the window is about to have. Coming back from

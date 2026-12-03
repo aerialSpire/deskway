@@ -25,7 +25,6 @@ use tao::event_loop::EventLoop;
 use tao::monitor::MonitorHandle;
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, WindowExtMacOS};
 use tao::window::{Window, WindowBuilder};
-use wry::WebViewBuilder;
 
 use crate::display::DisplayInfo;
 use crate::i18n::t;
@@ -114,23 +113,6 @@ pub fn panel_window(builder: WindowBuilder) -> WindowBuilder {
 /// `fit_panel` keeps it inside the screen it is on.
 pub fn panel_height(_primary: Option<MonitorHandle>) -> f64 {
     PANEL_HEIGHT
-}
-
-/// A page from this program. A scheme URL lets WKWebView reload the embedded document; HTML
-/// loaded directly with loadHTMLString has no document URL to navigate back to.
-pub fn load_page<'a>(builder: WebViewBuilder<'a>, scheme: &str, html: &'static str) -> WebViewBuilder<'a> {
-    use std::borrow::Cow;
-    use wry::http::Response;
-
-    builder
-        .with_accept_first_mouse(true)
-        .with_custom_protocol(scheme.to_owned(), move |_, _| {
-            Response::builder()
-                .header("Content-Type", "text/html; charset=utf-8")
-                .body(Cow::Borrowed(html.as_bytes()))
-                .expect("valid embedded page response")
-        })
-        .with_url(format!("{scheme}://localhost/index.html"))
 }
 
 fn native(window: &Window) -> &NSWindow {
