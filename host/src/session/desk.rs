@@ -159,7 +159,7 @@ impl Desk {
         self.needs_first_idr = true;
         self.capture_unavailable = false;
         self.capture_generation = self.capture_generation.wrapping_add(1);
-        self.platform.video_start(self.id.clone(), self.capture_generation, crate::video::Constraints { w, h, max_w, max_h, fps, level: self.level }, self.display.clone(), self.rate.video());
+        self.platform.video_start(self.id.clone(), self.capture_generation, crate::video::Constraints { w, h, max_w, max_h, fps, level: self.level }, self.display.clone(), self.rate.video(), self.rate.held());
         // A browser can request its cursor before it starts unified video. Each new
         // capture resets the platform cursor mode.
         if self.local_cursor {
@@ -181,7 +181,6 @@ impl Desk {
                 else if self.needs_first_idr { DesktopVideoState::Starting }
                 else { DesktopVideoState::Ready };
             self.video_state(cx, state);
-            self.rate.restate();
             if changed && self.pt.is_some() { self.start_video(cx); }
         } else {
             if changed {
@@ -191,6 +190,7 @@ impl Desk {
             }
             self.video_state(cx, DesktopVideoState::Paused);
         }
+        if changed { self.tell_audience(cx); }
     }
 
     /// Carries out what the clipboard state asks: messages to the browser, calls to the platform.
@@ -272,12 +272,18 @@ impl Desk {
         if let Some(on) = self.sound.update(cx.started().elapsed(), capturing) {
             self.platform.audio(&self.id, on);
             let audio = self.sound.bitrate();
-            self.rate(cx, rate::Input::Audio(audio));
+            self.feed_rate(cx, rate::Input::Audio(audio));
         }
     }
 
+    /// The browser hears the send rate while its control channel is open and the picture shown.
+    fn tell_audience(&mut self, cx: &mut Cx) {
+        let audience = cx.control().is_some() && self.showing();
+        self.feed_rate(cx, rate::Input::Audience(audience));
+    }
+
     /// Feeds the send rate and carries out what it decides.
-    fn rate(&mut self, cx: &mut Cx, input: rate::Input) {
+    fn feed_rate(&mut self, cx: &mut Cx, input: rate::Input) {
         for action in self.rate.handle(input, Instant::now()) {
             match action {
                 rate::Action::Video(bps) => {
@@ -289,11 +295,10 @@ impl Desk {
                     self.platform.network_behind(&self.id, behind);
                 }
                 rate::Action::Probe(bps) => cx.rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(u64::from(bps))),
-                rate::Action::Report(rate::Report { congested, estimate }) if self.showing() => {
+                rate::Action::Report(rate::Report { congested, estimate }) => {
                     let state = if congested { SendState::Congested } else { SendState::Ok };
                     send_message(cx.rtc, cx.control(), &Control::SendRate { state, estimate });
                 }
-                rate::Action::Report(_) => {}
             }
         }
     }
@@ -402,7 +407,7 @@ impl Role for Desk {
 
     fn control_open(&mut self, cx: &mut Cx) {
         if let Some(workspace) = &mut self.workspace { workspace.control_open(cx); }
-        self.rate.restate();
+        self.tell_audience(cx);
         for m in [&self.displays_msg, &self.layout_msg, &self.desktop_msg].into_iter().flatten() {
             send(cx.rtc, cx.control(), m);
         }
@@ -481,7 +486,7 @@ impl Role for Desk {
             Event::KeyframeRequest(_) => self.platform.keyframe(&self.id),
             Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. }) => {
                 let estimate = estimate.as_u64().min(u64::from(u32::MAX)) as u32;
-                self.rate(cx, rate::Input::Estimate(estimate));
+                self.feed_rate(cx, rate::Input::Estimate(estimate));
             }
             Event::ChannelBufferedAmountLow(id) if self.file_ch == Some(id) => self.files.flush(cx.rtc, self.file_ch),
             _ => {}
@@ -513,7 +518,7 @@ impl Role for Desk {
             }
             PlatformEvent::EncodedSize { w, h, max_bitrate } => {
                 cx.log(format_args!("encoding {w}x{h}, up to {} kbps", max_bitrate / 1000));
-                self.rate(cx, rate::Input::Ceiling(max_bitrate));
+                self.feed_rate(cx, rate::Input::Ceiling(max_bitrate));
             }
             PlatformEvent::FileMessage(t) => {
                 if let Some(id) = channels::transfer_ended(&t) {
@@ -617,7 +622,7 @@ impl Role for Desk {
         });
         let (rtp_bytes, oldest) = rtp.unwrap_or_default();
         let age = oldest.map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
-        self.rate(cx, rate::Input::Queue { bytes: queued.saturating_add(rtp_bytes), oldest: age });
+        self.feed_rate(cx, rate::Input::Queue { bytes: queued.saturating_add(rtp_bytes), oldest: age });
         self.rate.deadline(now).into_iter().chain(workspace).min()
     }
 

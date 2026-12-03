@@ -9,7 +9,7 @@
 //! screens in between are skipped, never sent late. Nothing already encoded is dropped, so the
 //! next frame is an ordinary one and needs no keyframe.
 //!
-//! Pure and std only, so that the same file can be driven by a network simulation.
+//! Pure: it knows nothing of str0m, the platform or the session, so every rule is tested here.
 
 use std::time::{Duration, Instant};
 
@@ -34,6 +34,9 @@ pub enum Input {
     Audio(u32),
     /// What waits to be sent: bytes, and how long the oldest has waited.
     Queue { bytes: usize, oldest: Duration },
+    /// Whether the browser can hear reports: its control channel is open and the picture is
+    /// shown. Each time it starts to, it is told the state as it is.
+    Audience(bool),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -64,12 +67,14 @@ pub struct Rate {
     behind: bool,
     /// Whether str0m has estimated yet: until then nothing is reported.
     estimated: bool,
+    audience: bool,
+    /// What the browser was last told, and when; none since it last started to listen.
     reported: Option<(Report, Instant)>,
 }
 
 impl Default for Rate {
     fn default() -> Self {
-        Rate { estimate: START, ceiling: START, audio: 0, video: budget(START, START, 0), behind: false, estimated: false, reported: None }
+        Rate { estimate: START, ceiling: START, audio: 0, video: budget(START, START, 0), behind: false, estimated: false, audience: false, reported: None }
     }
 }
 
@@ -77,6 +82,11 @@ impl Rate {
     /// What video may spend now: a capture that starts begins at this.
     pub fn video(&self) -> u32 {
         self.video
+    }
+
+    /// Whether encoding waits now: a capture that starts begins so.
+    pub fn held(&self) -> bool {
+        self.behind
     }
 
     pub fn handle(&mut self, input: Input, now: Instant) -> Vec<Action> {
@@ -95,6 +105,11 @@ impl Rate {
                 self.rebudget(true).into_iter().chain([self.probe()]).collect()
             }
             Input::Queue { bytes, oldest } => self.queue(bytes, oldest).into_iter().collect(),
+            Input::Audience(audience) => {
+                self.audience = audience;
+                self.reported = None;
+                Vec::new()
+            }
         };
         actions.extend(self.report(now));
         actions
@@ -103,14 +118,8 @@ impl Rate {
     /// When to look again: soon while encoding waits, and when a change is due to be reported.
     pub fn deadline(&self, now: Instant) -> Option<Instant> {
         let recheck = self.behind.then(|| now + RECHECK);
-        let report = self.reported.filter(|&(last, _)| self.estimated && last != self.current()).map(|(_, at)| at + REPORT_EVERY);
+        let report = self.reported.filter(|&(last, _)| self.audience && last != self.current()).map(|(_, at)| at + REPORT_EVERY);
         recheck.into_iter().chain(report).min()
-    }
-
-    /// The browser may have missed what was said (its control channel just opened, or the
-    /// picture was hidden): the next input reports the state again.
-    pub fn restate(&mut self) {
-        self.reported = None;
     }
 
     fn current(&self) -> Report {
@@ -120,8 +129,11 @@ impl Rate {
     /// The state as it is now, when it changed and the last report is old enough.
     fn report(&mut self, now: Instant) -> Option<Action> {
         let current = self.current();
+        if !(self.audience && self.estimated) {
+            return None;
+        }
         let due = match self.reported {
-            None => self.estimated,
+            None => true,
             Some((last, at)) => last != current && now.duration_since(at) >= REPORT_EVERY,
         };
         due.then(|| {
@@ -231,6 +243,7 @@ mod tests {
     #[test]
     fn the_browser_hears_the_estimate_and_congestion_once_estimated_at_most_once_a_second() {
         let (mut rate, t0) = (Rate::default(), Instant::now());
+        rate.handle(Input::Audience(true), t0);
         let reports = |actions: Vec<Action>| actions.into_iter().filter_map(|a| match a { Action::Report(r) => Some(r), _ => None }).collect::<Vec<_>>();
         let ms = Duration::from_millis;
         let full = || Input::Queue { bytes: 1_000_000, oldest: Duration::ZERO };
@@ -248,7 +261,9 @@ mod tests {
         rate.handle(Input::Queue { bytes: 0, oldest: Duration::ZERO }, t0 + ms(1100));
         assert_eq!(reports(rate.handle(Input::Queue { bytes: 0, oldest: Duration::ZERO }, t0 + ms(2000))), [Report { congested: false, estimate: 1_000_000 }]);
         assert_eq!(rate.deadline(t0 + ms(2000)), None);
-        rate.restate();
-        assert_eq!(reports(rate.handle(Input::Queue { bytes: 0, oldest: Duration::ZERO }, t0 + ms(2100))), [Report { congested: false, estimate: 1_000_000 }], "said again");
+        rate.handle(Input::Audience(false), t0 + ms(2100));
+        assert_eq!(reports(rate.handle(Input::Estimate(900_000), t0 + ms(3200))), [], "nobody listens");
+        assert_eq!(rate.deadline(t0 + ms(3200)), None);
+        assert_eq!(reports(rate.handle(Input::Audience(true), t0 + ms(3300))), [Report { congested: false, estimate: 900_000 }], "told at once on listening again");
     }
 }
