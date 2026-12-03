@@ -1757,7 +1757,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       () => mountPanel({ remote_confirmation: { account: 'Test account', server: 'https://deskway.example' } }), 'remote-answer'],
     ['quit', '#quit-yes', '#quit-no', () => mountPanel({ quit_confirmation: true }), 'quit-answer'],
     ['terminal', '#confirm-action', '#confirm-cancel',
-      () => page.eval(`document.querySelector('#panes .pane-label .btn.inline').click()`), null],
+      () => page.eval(`document.querySelector('#panes .pane-label > button').click()`), null],
   ]) await t.test(`${name} confirmation handles yes, no, Enter, and Escape`, async () => {
     const terminal = name === 'terminal';
     const dialog = terminal ? '#confirm' : `#${name}-dialog`;
@@ -1837,7 +1837,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await rightClick('#settings-title');
     assert.equal(await menuOpen(), false);
     await key('Escape');
-    await mouseClick('.pane-label button');
+    await mouseClick('.pane-label > button');
     await rightClick('#question');
     assert.equal(await menuOpen(), false);
     await key('Escape');
@@ -1888,13 +1888,15 @@ test('host window components', { timeout: 90000 }, async (t) => {
       document.querySelector(${lit(terminalMenu)}).getBoundingClientRect().y]`);
     assert.ok(Math.abs(left - point[0]) <= 1 && Math.abs(top - point[1]) <= 1);
     assert.deepEqual(await page.eval(`[...document.querySelector(${lit(terminalMenu)}).children].map((el) =>
-      el.matches('button') ? [el.firstElementChild.textContent, el.lastElementChild.textContent, el.disabled] : 'separator')`),
+      el.matches('button') ? [el.firstElementChild.textContent, el.lastElementChild.textContent, el.disabled]
+        : el.matches('.menu-sep') ? 'separator' : [el.firstElementChild.textContent, el.firstElementChild.disabled])`),
       [['Copy', 'Ctrl+Alt+K', true], ['Paste', 'Ctrl+Shift+V', false], ['Search', 'Ctrl+Shift+F', false],
         'separator', ['Split right', 'Alt+Shift+D', false], ['Split down', 'Alt+Shift+E', false],
+        'separator', ['Move to another tab›', true], ['Move to a new tab', 'Move to a new tab', true],
         'separator', ['Close pane', 'Alt+Shift+W', false]]);
     const separators = await page.eval(`[...document.querySelectorAll(${lit(terminalMenu + ' .menu-sep')})]
       .map((el) => el.getBoundingClientRect().height)`);
-    assert.equal(separators.length, 2);
+    assert.equal(separators.length, 3);
     assert.ok(separators.every((height) => height > 0), 'both menu separators have height');
     await assertTypingFocus(page, hostTerminalTyping);
     assert.equal(await physicalFocus(), true, 'opening the menu keeps focus in the terminal');
@@ -1957,12 +1959,12 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await page.eval("document.activeElement.matches('#pane-area .terminal-search input')"), true);
     await key('Escape');
     await rightClick(firstFocused);
-    await mouseClick(menuItem(6));
+    await mouseClick(menuItem(7));
     const question = () => page.eval("document.getElementById('question').textContent");
     assert.equal(await page.eval("document.getElementById('confirm').open"), true);
     const contextQuestion = await question();
     await key('Enter');
-    await mouseClick('.pane.focused .pane-label button');
+    await mouseClick('.pane.focused .pane-label > button');
     assert.equal(await question(), contextQuestion);
     await key('Escape');
 
@@ -1995,6 +1997,135 @@ test('host window components', { timeout: 90000 }, async (t) => {
     })()`), [0, true]);
   });
 
+  await t.test('pane menus and heading drags move the live pane and its taken overlay', async () => {
+    await loadHost('terminal', 'en', 800, 500);
+    const rows = [
+      { id: 1, attached: true, name: 'Phone' },
+      { id: 2, attached: true, here: true },
+      { id: 3, attached: true, here: true },
+    ];
+    const layout = { selected: 1, waiting: [], tabs: [
+      { id: 1, focus: 1, tree: { direction: 'right', ratio: .5, first: 1, second: 2 } },
+      { id: 3, focus: 3, tree: 3 },
+    ] };
+    await page.eval(`initShell(false, [], ${lit({ version: 1, epoch: 'epoch', layout })}, 0);
+      setTerminalStatus(${lit(rows)}, false, 'epoch');
+      window.originalPane = document.querySelector('[data-pane-id="1"]');`);
+    const pane = (id) => `[data-pane-id="${id}"]`;
+    const heading = (id) => pane(id) + ' .pane-label b';
+    const preview = () => page.eval("!document.getElementById('pane-drop-preview').hidden");
+    const visible = () => page.eval("[...document.querySelectorAll('[data-pane-id]')].map(el => Number(el.dataset.paneId))");
+    const activeTab = () => page.eval("Number(document.querySelector('.tab[aria-selected=true]').dataset.tabId)");
+    const saves = () => page.eval("bridge.filter(m => m.cmd === 'save').length");
+    const pointer = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y,
+      button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const begin = async (id) => {
+      const start = await centre(page, heading(id));
+      await pointer('mousePressed', start);
+      return start;
+    };
+    const waitForTab = (id) => page.until(`document.querySelector('.tab[aria-selected=true]').dataset.tabId === ${lit(String(id))}`, 'hovered tab');
+    const taken = pane(1) + ' .pane-taken';
+    assert.equal(await page.eval(`document.querySelector(${lit(taken + ' p')}).textContent`), 'Phone is using Terminal 1');
+    assert.equal(await page.eval(`document.querySelector(${lit(taken + ' button')}).classList.contains('compact')`), false);
+    assert.ok(await page.eval(`(() => {
+      const overlay = document.querySelector(${lit(taken)});
+      const pane = overlay.closest('.pane').getBoundingClientRect();
+      const scrim = overlay.getBoundingClientRect();
+      return getComputedStyle(overlay).backdropFilter !== 'none' && scrim.width >= pane.width - 2
+        && scrim.height >= pane.height - 2 && document.querySelector('[data-pane-id="2"] .pane-taken').hidden;
+    })()`));
+
+    const [x, y] = await begin(1);
+    await pointer('mouseMoved', [x + 4, y]);
+    assert.equal(await page.eval("document.body.classList.contains('pane-dragging')"), false);
+    const centre2 = await centre(page, pane(2));
+    await pointer('mouseMoved', centre2);
+    assert.equal(await preview(), true);
+    await pointer('mouseReleased', centre2);
+    assert.deepEqual(await visible(), [2, 1]);
+
+    const tab3 = await centre(page, '[data-tab-id="3"]');
+    const beforeHover = await saves();
+    await begin(1);
+    await pointer('mouseMoved', tab3);
+    assert.equal(await activeTab(), 1);
+    await waitForTab(3);
+    const centre3 = await centre(page, pane(3));
+    await pointer('mouseMoved', centre3);
+    assert.equal(await preview(), false, 'the centre is unavailable across tabs');
+    await key('Escape');
+    await pointer('mouseReleased', centre3);
+    assert.equal(await activeTab(), 1);
+    assert.equal(await saves(), beforeHover);
+    assert.deepEqual(await visible(), [2, 1]);
+
+    await begin(1);
+    await pointer('mouseMoved', tab3);
+    await waitForTab(3);
+    const bottom = await page.eval(`(() => {
+      const r = document.querySelector(${lit(pane(3))}).getBoundingClientRect();
+      return [r.left + r.width / 2, r.bottom - 16];
+    })()`);
+    await pointer('mouseMoved', bottom);
+    assert.equal(await preview(), true);
+    await pointer('mouseReleased', bottom);
+    assert.deepEqual(await visible(), [3, 1]);
+    assert.equal(await page.eval(`document.querySelector(${lit(pane(1))}) === originalPane
+      && originalPane.classList.contains('focused') && !!originalPane.closest('.split.down')
+      && !document.querySelector(${lit(taken)}).hidden`), true);
+
+    await begin(1);
+    const blank = await centre(page, '#drag');
+    await pointer('mouseMoved', blank);
+    assert.equal(await page.eval("document.querySelector('#pane-drop-preview.tab-insertion')?.hidden"), false);
+    await pointer('mouseReleased', blank);
+    assert.deepEqual(await visible(), [1]);
+    assert.equal(await page.eval("originalPane.getBoundingClientRect().bottom === innerHeight"), true);
+    assert.equal(await page.eval("document.querySelector('#pane-area').getBoundingClientRect().top + 1 === originalPane.querySelector('.pane-taken').getBoundingClientRect().top"), true);
+
+    await mouseClick(pane(1) + ' .pane-label .dropdown > button');
+    const menu = pane(1) + ' .pane-label .dropdown > .menu';
+    assert.equal(await page.eval(`document.querySelector(${lit(menu + ' > button:last-child')}).disabled`), true);
+    await mouseClick(menu + ' .pane-merge-trigger');
+    await mouseClick(menu + ' .pane-merge-menu > button:nth-child(2)');
+    assert.equal(await activeTab(), 3);
+    assert.deepEqual(await visible(), [3, 1]);
+    assert.equal(await page.eval("document.querySelectorAll('#tabs .tab').length"), 2);
+    assert.equal(await page.eval("originalPane.classList.contains('focused') && !!originalPane.closest('.split.right')"), true);
+  });
+
+  await t.test('host links open with one click through IPC and use the shared URL rules', async () => {
+    const link = await terminalConfirmation();
+    await page.eval("window.confirm = () => { window.linkConfirmation = true; return false; };");
+    const osc = (url, name) => '\x1b]8;;' + url + '\x07' + name + '\x1b]8;;\x07';
+    const output = ['https://example.com/plain.', osc('http://example.com/osc', 'OSC-link'),
+      osc('file:///private/file', 'File-link')].join('\r\n');
+    await page.eval(`terminalMessage(${lit(link)}, true, ${lit(Buffer.from(output).toString('base64'))})`);
+    await page.until("document.querySelector('.xterm-rows')?.textContent.includes('File-link')", 'link output');
+    const point = (row) => page.eval(`(() => {
+      const r = document.querySelector('.xterm-rows > div:nth-child(${row})').getBoundingClientRect();
+      return [r.left + 10, r.top + r.height / 2];
+    })()`);
+    const hover = ([x, y], buttons = 0) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, buttons });
+    const opened = () => page.eval("bridge.filter(m => m.cmd === 'open-url').map(m => m.url)");
+    for (const row of [1, 2, 3]) {
+      const at = await point(row);
+      await hover(at);
+      await click(page, at);
+    }
+    assert.deepEqual(await opened(), ['https://example.com/plain', 'http://example.com/osc']);
+    assert.equal(await page.eval('!!window.linkConfirmation'), false);
+
+    const [x, y] = await point(1);
+    await hover([x, y]);
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+    await hover([x + 18, y], 1);
+    await hover([x, y], 1);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    assert.deepEqual(await opened(), ['https://example.com/plain', 'http://example.com/osc']);
+  });
+
   await t.test('a pane left alone after a split fills the window again', async () => {
     await loadSettings('en', 800, 500);
     const openPane = async (id, how) => {
@@ -2012,7 +2143,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await status(1, 2);
     assert.deepEqual(await widths(), [394, 394]);
     await status(1);
-    assert.deepEqual(await widths(), [792]);
+    assert.deepEqual(await widths(), [800]);
   });
 
   await t.test('every pane has its heading and closes from it after a confirmation; the tab splits the focused pane', async () => {
@@ -2029,11 +2160,11 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await say(first, { t: 'opened', id: 1, replay: 0 });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
       [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.btn.inline')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
-    // The tab's split and close buttons and the pane's close button: the icon is in the middle.
+    // The tab and pane split and close buttons keep their icons centred.
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.btn.inline')})].map((button) => {
       const [box, icon] = [button, button.firstElementChild].map((part) => part.getBoundingClientRect());
       return [box.left + box.width / 2 - icon.left - icon.width / 2, box.top + box.height / 2 - icon.top - icon.height / 2].map(Math.round);
-    })`), [[0, 0], [0, 0], [0, 0]]);
+    })`), [[0, 0], [0, 0], [0, 0], [0, 0]]);
     const [label, split, close] = await page.eval(`['.tab-title', '#split svg', '.tab > button svg'].map((selector) => {
       const { top, height } = document.querySelector(selector).getBoundingClientRect();
       return top + height / 2;
@@ -2045,7 +2176,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       const [tabBox, labelBox, splitBox, closeBox] = [tab, label, split, close].map((part) => part.getBoundingClientRect());
       const text = document.createRange();
       text.selectNodeContents(label);
-      const glyphs = [split, close, document.querySelector('.pane-label button')].map((button) => {
+      const glyphs = [split, close, document.querySelector('.pane-label > button')].map((button) => {
         const icon = button.querySelector('svg');
         const { width, height } = icon.getBoundingClientRect();
         const shape = icon.firstElementChild;
@@ -2086,7 +2217,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await say(second, { t: 'opened', id: 2 });
     const focused = () => page.eval(`document.querySelector('.pane.focused .pane-label b').textContent`);
     assert.equal(await focused(), 'Terminal 2');
-    await mouseClick('.pane:not(.focused) .pane-label button');
+    await mouseClick('.pane:not(.focused) .pane-label > button');
     assert.equal(await page.eval(`document.getElementById('confirm').open`), true);
     await key('Escape');
     assert.equal(await focused(), 'Terminal 2');
@@ -2124,7 +2255,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       const css = getComputedStyle(bar);
       const top = tab.top - box.top, bottom = box.bottom - tab.bottom;
       const centre = (rect) => rect.top + rect.height / 2;
-      const items = bar.querySelectorAll('#brand, #brand svg, .tab, .tab button, #add, #tab-picker > button, #drag, #gear, .window-buttons button');
+      const items = bar.querySelectorAll('#brand, #brand img, .tab, .tab button, #add, #tab-picker > button, #drag, #gear, .window-buttons button');
       const offCentre = [...items].filter((item) => Math.abs(centre(item.getBoundingClientRect()) - centre(tab)) > 1)
         .map((item) => item.id || item.tagName);
       return {

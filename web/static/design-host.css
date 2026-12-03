@@ -116,9 +116,15 @@
 .host-terminal .pane-label { display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3); font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key); }
 .host-terminal .pane { position: relative; background: var(--screen); color: var(--dark-ink); border: 1px solid transparent; border-radius: var(--r-control); overflow: hidden; }
 .host-terminal .pane.focused { border-color: var(--accent); }
-.host-terminal .pane-taken { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); }
-.host-terminal .pane-taken > div { padding: var(--s4); text-align: center; background: var(--dark); border-radius: var(--r-box); }
-.host-terminal .pane-taken p { margin: 0 0 var(--s3); }
+.host-terminal .pane-taken {
+  position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; pointer-events: none;
+  background: color-mix(in srgb, var(--screen) 76%, transparent); backdrop-filter: blur(5px);
+}
+.host-terminal .pane-taken > div { padding: var(--s4); text-align: center; }
+.host-terminal .pane-taken p { margin: 0 0 var(--s3); font-size: var(--fs-title); overflow-wrap: anywhere; }
+.host-terminal .pane-taken button { pointer-events: auto; }
+.host-terminal .pane-merge-menu { position: fixed; inset: auto; max-height: 100dvh; overflow: auto; }
+.host-terminal .pane-merge-trigger { display: flex; justify-content: space-between; gap: var(--s3); }
 /* ---- Control strip actions ---- */
 .host-overlay .warning { color: var(--warn); background: transparent; padding: 0 var(--s1); }
 .host-overlay .warning svg { display: block; }

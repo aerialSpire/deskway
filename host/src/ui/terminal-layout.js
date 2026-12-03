@@ -1,7 +1,14 @@
 export const emptyLayout = () => ({ tabs: [], selected: null, waiting: [] });
 
 export const leaves = (tree) => typeof tree === 'number' ? [tree] : [...leaves(tree.first), ...leaves(tree.second)];
-const newTab = (id) => ({ id, focus: id, tree: id });
+export const paneTab = (layout, id) => layout.tabs.find(({ tree }) => leaves(tree).includes(id));
+
+function newTab(pane, tabs) {
+  // A tab can keep its ID after the pane it was named for moves away.
+  let id = pane;
+  while (tabs.some((tab) => tab.id === id)) id = Math.min(-1, id - 1);
+  return { id, focus: pane, tree: pane };
+}
 
 function prune(tree, live) {
   if (typeof tree === 'number') return live.delete(tree) ? tree : null;
@@ -14,9 +21,56 @@ function prune(tree, live) {
 }
 
 export const clampRatio = (ratio) => Number.isFinite(ratio) ? Math.max(.15, Math.min(.85, ratio)) : .5;
-const split = (tree, focus, id, direction) => typeof tree === 'number'
-  ? tree === focus ? { direction, ratio: .5, first: tree, second: id } : tree
-  : { ...tree, first: split(tree.first, focus, id, direction), second: split(tree.second, focus, id, direction) };
+
+function replaceLeaves(tree, replace) {
+  if (typeof tree === 'number') return replace(tree);
+  const first = replaceLeaves(tree.first, replace);
+  const second = replaceLeaves(tree.second, replace);
+  if (first === null || second === null) return first ?? second;
+  return first === tree.first && second === tree.second ? tree : { ...tree, first, second };
+}
+
+function split(tree, target, id, side) {
+  const before = side === 'left' || side === 'up';
+  const direction = side === 'left' || side === 'right' ? 'right' : 'down';
+  return replaceLeaves(tree, (leaf) => leaf === target
+    ? { direction, ratio: .5, first: before ? id : leaf, second: before ? leaf : id }
+    : leaf);
+}
+
+function withTree(tab, tree) {
+  const ids = leaves(tree);
+  return { ...tab, tree, focus: ids.includes(tab.focus) ? tab.focus : ids[0] };
+}
+
+function movePane(layout, event) {
+  const { id } = event;
+  const source = paneTab(layout, id);
+  if (!source) return layout;
+
+  const destination = event.type === 'move-to-tab'
+    ? layout.tabs.find((tab) => tab.id === event.tab && tab !== source)
+    : source;
+  const target = event.target ?? destination?.focus;
+  const side = event.side ?? 'right';
+  if (event.type !== 'move-to-new-tab'
+      && (!destination || id === target || !leaves(destination.tree).includes(target)
+        || !['left', 'right', 'up', 'down'].includes(side))) return layout;
+
+  const remaining = replaceLeaves(source.tree, (leaf) => leaf === id ? null : leaf);
+  const next = layout.tabs.flatMap((tab) => {
+    if (tab === destination && event.type !== 'move-to-new-tab') {
+      return [{ ...tab, tree: split(tab === source ? remaining : tab.tree, target, id, side), focus: id }];
+    }
+    if (tab === source) return remaining === null ? [] : [withTree(tab, remaining)];
+    return [tab];
+  });
+  if (event.type === 'move-to-new-tab') {
+    const tab = newTab(id, next);
+    return { ...layout, tabs: [...next, tab], selected: tab.id };
+  }
+  return { ...layout, tabs: next, selected: destination.id };
+}
 
 export function reduceLayout(layout, event) {
   const { tabs, selected, waiting } = layout;
@@ -28,13 +82,12 @@ export function reduceLayout(layout, event) {
       for (const tab of tabs) {
         const tree = prune(tab.tree, live);
         if (tree === null) continue;
-        const ids = leaves(tree);
-        next.push({ id: tab.id, tree, focus: ids.includes(tab.focus) ? tab.focus : ids[0] });
+        next.push(withTree(tab, tree));
       }
       const busy = new Set(rows.filter((row) => row.attached && !row.here).map(({ id }) => id));
       const stillWaiting = waiting.filter((id) => busy.has(id));
       for (const id of stillWaiting) live.delete(id);
-      next.push(...Array.from(live, newTab));
+      for (const id of live) next.push(newTab(id, next));
       return { tabs: next, selected: next.some(({ id }) => id === selected) ? selected : next[0]?.id ?? null, waiting: stillWaiting };
     }
     case 'open': {
@@ -43,7 +96,19 @@ export function reduceLayout(layout, event) {
         return { ...layout, selected: tab.id, tabs: tabs.map((item) => item === tab
           ? { ...tab, focus: event.id, tree: split(tab.tree, event.focus, event.id, event.direction) } : item) };
       }
-      return { ...layout, tabs: [...tabs, newTab(event.id)], selected: event.id };
+      const created = newTab(event.id, tabs);
+      return { ...layout, tabs: [...tabs, created], selected: created.id };
+    }
+    case 'move-pane':
+    case 'move-to-tab':
+    case 'move-to-new-tab':
+      return movePane(layout, event);
+    case 'swap-panes': {
+      const { id, target } = event;
+      const tab = paneTab(layout, id);
+      if (!tab || target === id || !leaves(tab.tree).includes(target)) return layout;
+      const tree = replaceLeaves(tab.tree, (leaf) => leaf === id ? target : leaf === target ? id : leaf);
+      return { ...layout, selected: tab.id, tabs: tabs.map((item) => item === tab ? { ...tab, tree, focus: id } : item) };
     }
     case 'select':
       return { ...layout, selected: event.id };

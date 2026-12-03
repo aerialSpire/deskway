@@ -9,7 +9,7 @@ const hostRoot = fileURLToPath(new URL('../../host/', import.meta.url));
 const hostPages = new Set(['panel', 'setup', 'terminal', 'overlay']);
 const hostPage = (name) => '/host/src/ui/' + name + '.html';
 const staticRoot = fileURLToPath(new URL('../../web/static/', import.meta.url));
-const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
+const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
 const chrome = process.env.CHROME || {
   win32: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -51,7 +51,9 @@ export async function serveFixtures() {
     }
     const native = url.pathname.match(/^\/host\/src\/ui\/((?:lang|confirmation|page-context|window-buttons|terminal(?:-layout|-settings)?)\.js)$/);
     const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|js\/|vendor\/)/, '/').replace(/^\/web\/static\//, '/');
-    const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
+    // The embedded Windows page generates its own terminal tile. Use a tile with the same aspect ratio here.
+    const path = native ? join(hostRoot, 'src/ui', native[1])
+      : files.get(asset === '/host/src/ui/terminal-icon.png' ? '/icons/icon-192.png' : asset);
     const bytes = path && await readFile(path).catch(() => null);
     if (!bytes) { res.writeHead(404).end(); return; }
     res.writeHead(200, { 'Content-Type': types[extname(path)] || 'application/octet-stream' }).end(bytes);
