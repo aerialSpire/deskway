@@ -221,7 +221,14 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await clearSent();
   await tap(m, await centre(m, '.kb-ime'));
   await sleep(150);
-  h.check('"Input method" opens the system keyboard, and sends no key, nor its explanation', await m.v(`document.activeElement === s.el.typer && document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'true' && document.querySelector('.kb-tip').hidden`) && await sent() === '[]', await sent());
+  const keysShown = `!!document.querySelector('.kb-row').offsetParent`;
+  const shortcutsShown = `!!document.querySelector('.kb-quick').offsetParent`;
+  const imeSelected = `document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'true'`;
+  const imeLabel = `document.querySelector('.kb-ime').textContent`;
+  h.check('"Input method" focuses typing and immediately shows the compact shortcut row', await m.v(
+    `document.activeElement === s.el.typer && ${imeSelected} && ${imeLabel} === ${q('kb.keyboard')}
+    && document.querySelector('.kb-tip').hidden && !(${keysShown}) && ${shortcutsShown}
+    && !s.el.stage.querySelector('.desktop-surface').classList.contains('ime-stage')`) && await sent() === '[]', await sent());
   await m.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
   await sleep(100);
   h.check('"Input method": the word being typed shows on the keyboard and is not sent yet', await m.eval(`!document.querySelector('.kb-preview').hidden && document.querySelector('.kb-preview').textContent === 'ni'`) && await sent() === '[]', await sent());
@@ -232,11 +239,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await m.v(`(() => { const t = s.el.typer; t.value = '\\u200b\\u200b你好'; t.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: '你好' })); t.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' })); t.dispatchEvent(new InputEvent('input', { inputType: 'insertLineBreak' })); })()`);
   h.check('"Input method": typing sends text, Backspace and Enter', await sent() === JSON.stringify(['x:你好', 'Backspace+', 'Backspace-', 'Enter+', 'Enter-']), await sent());
   await clearSent();
-  // The controller waits for the viewport to give up room before collapsing its keys.
-  const keysShown = `!!document.querySelector('.kb-row').offsetParent`;
-  h.check('"Input method" requested: without a viewport change the keys are still visible', await m.v(`${keysShown} && !s.el.stage.querySelector('.desktop-surface').classList.contains('ime-stage')`));
-  // The phone keyboard folded away by the phone's own button: the text box keeps the focus, only
-  // the visible area grows back. (A stand-in visual viewport: this browser shows no keyboard.)
+  // Simulate the system keyboard reducing the visible viewport in headless Chrome.
   await m.v(`(() => {
     const real = window.visualViewport, page = document.documentElement.clientHeight;
     window.__vv = { width: real.width, height: page - 300, scale: 1, offsetLeft: 0, offsetTop: 0 };
@@ -244,11 +247,11 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
     window.__vvReal = real;
     real.dispatchEvent(new Event('resize'));
   })()`);
-  h.check('"Input method": while the phone keyboard shows, the keys stay aside', await m.v(`!(${keysShown}) && document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'true'`));
-  h.check('the picture stage ends at the keyboard bar, and the bar ends at the visible viewport', await m.v(`(() => {
-    const bar = document.querySelector('.keypad').getBoundingClientRect();
+  h.check('the compact shortcut row stays visible above the phone keyboard', await m.v(`!(${keysShown}) && ${shortcutsShown} && ${imeSelected}`));
+  h.check('the picture stage ends at the compact keypad, which ends at the visible viewport', await m.v(`(() => {
+    const pad = document.querySelector('.keypad').getBoundingClientRect();
     const stage = s.el.stage.querySelector('.desktop-surface').getBoundingClientRect();
-    return Math.abs(stage.bottom - bar.top) < 2 && Math.abs(bar.bottom - visualViewport.height) < 2;
+    return Math.abs(stage.bottom - pad.top) < 2 && Math.abs(pad.bottom - visualViewport.height) < 2;
   })()`));
   await fakeFileChannel(m);
   await m.v(`s.sendFiles([new File(['paste'], 'phone.txt')])`);
@@ -258,13 +261,13 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await m.v(`s.useFileChannel(null)`);
   await clearSent();
   await m.v(`(() => { window.__vv.height = document.documentElement.clientHeight; window.__vvReal.dispatchEvent(new Event('resize')); })()`);
-  h.check('the phone keyboard folded away: the keys come back and "Input method" is released', await m.v(`${keysShown} && document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'false' && document.activeElement !== s.el.typer`));
+  h.check('folding away the phone keyboard blurs typing and leaves the compact row selected', await m.v(
+    `!(${keysShown}) && ${shortcutsShown} && ${imeSelected} && document.activeElement !== s.el.typer`));
   await m.v(`(() => { delete window.visualViewport; window.__vvReal.dispatchEvent(new Event('resize')); })()`);
   await tap(m, await centre(m, '.kb-ime'));
   await sleep(150);
-  await tap(m, await centre(m, '.kb-ime'));
-  await sleep(150);
-  h.check('"Input method" again puts the phone keyboard away and brings the keys back', await m.v(`document.activeElement !== s.el.typer && document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'false' && ${keysShown}`));
+  h.check('"Keyboard" brings back the full keypad', await m.v(
+    `document.activeElement !== s.el.typer && !(${imeSelected}) && ${imeLabel} === ${q('kb.ime')} && ${keysShown} && !(${shortcutsShown})`));
   await clearSent();
 
   // "Hide keyboard", and back from the toolbar.

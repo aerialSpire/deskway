@@ -14,6 +14,7 @@ const user = 'workspace-trial';
 const password = 'workspace trial password 42';
 const buttons = '.computer-actions button';
 const viewButton = '[data-session-view]';
+const newTerminalButton = '.terminal-picker .terminal-create > button';
 const title = 'document.querySelector(".dialog h2")?.textContent';
 const terminal = '[...document.querySelectorAll(".xterm-rows > div")].map(row => row.textContent).join("\\n")';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -39,18 +40,22 @@ async function openViewPicker(page) {
   await page.eval('document.querySelector(' + lit(viewButton) + ').click()');
 }
 
+function terminalAction(id, label) {
+  const name = t(label) + ' · ' + t('terminal.numbered', { id });
+  return '.terminal-picker .view-row button[aria-label=' + lit(name) + ']';
+}
+
 async function pickTerminal(page, id) {
   await openViewPicker(page);
-  const prefix = t('terminal.return') + ' · ' + t('terminal.numbered', { id }) + ' ·';
-  const button = '.terminal-picker button[aria-label^=' + lit(prefix) + ']:enabled';
+  const button = terminalAction(id, 'terminal.return') + ':enabled';
   await page.until('!!document.querySelector(' + lit(button) + ')', 'return to terminal ' + id);
   await clickLabel(page, button, t('terminal.return'));
 }
 
 async function takeFromPicker(page, id) {
-  const action = '.terminal-picker .notice button';
+  const action = terminalAction(id, 'terminal.takeOver') + ':enabled';
   await openViewPicker(page);
-  await page.until('[...document.querySelectorAll(' + lit(action) + ')].some(button => button.textContent === ' + q('terminal.takeOver') + ')', 'takeover available');
+  await page.until('!!document.querySelector(' + lit(action) + ')', 'takeover available');
   await clickLabel(page, action, t('terminal.takeOver'));
   await page.until(title + ' === ' + q('terminal.takeOverTitle', { id }), 'browser takeover confirmation');
   await clickLabel(page, '.dialog button', t('terminal.takeOver'));
@@ -58,8 +63,10 @@ async function takeFromPicker(page, id) {
 
 async function switchView(page, view) {
   await openViewPicker(page);
-  await clickLabel(page, '[data-session-target=' + lit(view) + ']', t('terminal.openView'));
-  await page.until('document.querySelector(".session")?.dataset.view === ' + lit(view), view);
+  const label = { desktop: 'terminal.desktop', terminal: 'terminal.label', files: 'files.label' }[view];
+  await clickLabel(page, '.view-segments [data-session-target=' + lit(view) + ']', t(label));
+  await page.until('document.querySelector(".session")?.dataset.view === ' + lit(view)
+    + ' && !document.querySelector(".terminal-picker")', view);
 }
 
 async function enterWorkspace(page, label) {
@@ -221,8 +228,7 @@ export const area = {
       await switchView(page, 'desktop');
       await waitFor(async () => await page.v(frameCount) > pausedFrames, 'resumed desktop frames');
       h.check('Desktop, Terminal, and Files keep one peer', await page.v('window.deskwayTestPeers.length') === peers);
-      await openViewPicker(page);
-      await clickLabel(page, '.terminal-picker .notice button', t('terminal.return'));
+      await switchView(page, 'terminal');
       await page.until('(' + terminal + ').includes("deskway-ready")', 'terminal replay after changing views');
       h.check('the selected shell output survives switching views', true);
 
@@ -260,9 +266,9 @@ export const area = {
 
       await openViewPicker(page);
       h.check('the terminal panel marks the current terminal and ends with New terminal', await page.eval(
-        `[...document.querySelectorAll('.terminal-picker .notice button:disabled')].some(button => button.textContent === ${q('terminal.current')}) &&
-        document.querySelector('.terminal-picker > button')?.textContent === ${q('terminal.new')}`));
-      await clickLabel(page, '.terminal-picker > button', t('terminal.new'));
+        `document.querySelector(${lit(terminalAction(originalId, 'terminal.current') + ':disabled')}) !== null &&
+        document.querySelector(${lit(newTerminalButton)})?.textContent === ${q('terminal.new')}`));
+      await clickLabel(page, newTerminalButton, t('terminal.new'));
       const secondId = await waitFor(() => page.v(
         `(${device})?.terminals?.find(x => x.attached && x.id !== ${lit(originalId)})?.id`), 'new terminal ID');
       await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: secondId })} &&
@@ -273,7 +279,7 @@ export const area = {
       h.check('the numbered Terminal button expands the panel', await page.eval(
         `document.querySelector(${lit(viewButton)}).getAttribute('aria-expanded') === 'true' &&
         !document.querySelector(${lit(viewButton + ' .route-arrow')}).hidden`));
-      await clickLabel(page, '.terminal-picker .notice button', t('terminal.return'));
+      await clickLabel(page, terminalAction(originalId, 'terminal.return'), t('terminal.return'));
       await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: originalId })} &&
         (${terminal}).includes('interrupt-returned')`, 'return to the original terminal');
 
@@ -566,8 +572,7 @@ export const area = {
       await pickTerminal(page, originalId);
       await page.until(`(${terminal}).includes('interrupt-returned')`, 'kept terminal survived lock');
       await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: originalId })}`, 'original terminal selected');
-      await openViewPicker(page);
-      await clickLabel(page, '.terminal-picker .notice button', t('terminal.return'));
+      await pickTerminal(page, secondId);
       await page.until(`(${terminal}).includes('second-terminal')`, 'second terminal survived lock');
       h.check('both terminals survive the lock', true);
 
@@ -608,8 +613,7 @@ export const area = {
       await waitFor(() => outcomes.filter(m => m.t === 'opened' && m.id === originalId).length === 3, 'local pane takes its shell back');
       await page.until(`document.querySelector('.terminal-picker')?.textContent.includes(${q('terminal.takenHere', { id: originalId })}) && !!s && s.info().connection === 'connected'`, 'browser sees terminal takeover without losing its session');
       h.check('the local terminal and browser can take the same shell in both directions', true);
-      const secondLabel = t('terminal.return') + ' · ' + t('terminal.numbered', { id: secondId }) + ' ·';
-      await clickLabel(page, '.terminal-picker button[aria-label^=' + lit(secondLabel) + ']', t('terminal.return'));
+      await clickLabel(page, terminalAction(secondId, 'terminal.return'), t('terminal.return'));
       await page.until(`(${terminal}).includes('second-terminal')`, 'browser returns to the second terminal');
       localChannel.close();
       await leave(page, true);
