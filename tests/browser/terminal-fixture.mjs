@@ -3,6 +3,7 @@ import { setLanguage } from '/js/i18n.js';
 import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
 import { DataView } from '/js/session/data-view.js';
 import { Desktop } from '/js/session/desktop.js';
+import { FilesView } from '/js/session/files-view.js';
 import { Keyboard } from '/js/session/keyboard.js';
 import { MousePad } from '/js/session/mouse-pad.js';
 import { OnscreenKeyboard } from '/js/session/onscreen-keyboard.js';
@@ -110,7 +111,7 @@ function show(view) {
 }
 
 window.fixture = {
-  term: terminal.emulator,
+  get term() { return terminal.emulator; },
   sent, sizes, frames, receive,
   get revealed() { return terminal.revealed; },
   remountDetached() {
@@ -120,6 +121,12 @@ window.fixture = {
     terminal.reveal();
   },
   openChannel() { channel.readyState = 'open'; channel.onopen(); },
+  switchTerminal(id) {
+    s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
+    terminal.select(id);
+    receive({ t: 'released' });
+    terminal.stream.channel.onmessage({ data: JSON.stringify({ t: 'opened', id }) });
+  },
   hello(browserGzip, hostGzip) {
     s.caps = null;
     s.workspace = { active: () => terminal.active(), applyCaps: () => terminal.active() };
@@ -145,6 +152,34 @@ window.fixture = {
     s.layout();
   },
   toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
+  showDisconnect() {
+    device.name = 'Fixture';
+    s.confirmLeave = Session.prototype.confirmLeave;
+    const toolbar = new Toolbar(s, [], []);
+    toolbar.el.classList.add('shown');
+    root.append(toolbar.el);
+  },
+  showFiles() {
+    const files = new FilesView(s, { ready: true });
+    const dir = { path: [btoa('Workspace')], stamp: 'directory' };
+    const archive = { entry: { name: btoa('archive.zip'), kind: 'file', size: 1 }, stamp: 'archive' };
+    this.fileRequests = [];
+    files.manager = { ready: true, request: async (type, args) => {
+      this.fileRequests.push({ type, args });
+      switch (type) {
+        case 'places': return { items: [] };
+        case 'list': return { dir: args.path ? { ...dir, path: args.path } : dir,
+          rows: args.folders_only ? [] : [archive], count: 1 };
+        case 'mkdir': return { dir: { path: [...args.dir.path, btoa(args.name)], stamp: 'new' } };
+        case 'archive_info': return { revision: 1, items: 1, bytes: 1 };
+        default: throw new Error('Unexpected file request: ' + type);
+      }
+    } };
+    files.installManagerControls();
+    data.files = files;
+    root.append(files.el);
+    show('files');
+  },
   openPanel,
   control,
   toggleShellPanel: () => s.toolbar.togglePanel('terminals'),
