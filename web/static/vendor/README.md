@@ -3,7 +3,7 @@
 ## xterm.js
 
 The terminal loads these published ES modules and stylesheet directly from Deskway's static
-files. The two packages use the MIT license.
+files. The packages use the MIT license.
 
 | Package and registry archive | Archive path | Local file | Bytes | SHA-256 |
 |---|---|---|---:|---|
@@ -14,12 +14,17 @@ files. The two packages use the MIT license.
 | [@xterm/addon-fit 0.11.0](https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz) | `package/LICENSE` | `addon-fit.LICENSE` | 1103 | `e256f01188af527e4d06d21d06fbf785ae9c50d4b328bf03cbe0ba7f0aa4228f` |
 | [@xterm/addon-search 0.16.0](https://registry.npmjs.org/@xterm/addon-search/-/addon-search-0.16.0.tgz) | `package/lib/addon-search.mjs` | `addon-search.mjs` | 39031 | `3ea90162233f867b938cd29b8ad98f589643436bbb5445bd11b825dc99ff0c04` |
 | [@xterm/addon-search 0.16.0](https://registry.npmjs.org/@xterm/addon-search/-/addon-search-0.16.0.tgz) | `package/LICENSE` | `addon-search.LICENSE` | 1103 | `689ceb10716bd7a87a804c14951d7c2b818cbd60aab83d540902470ce3b13444` |
+| [@xterm/addon-webgl 0.19.0](https://registry.npmjs.org/@xterm/addon-webgl/-/addon-webgl-0.19.0.tgz) | `package/lib/addon-webgl.mjs` | `addon-webgl.mjs` | 126558 | `5ac2cbbb8a861ba99176eda0ee91f10c08de32d091e3488edf699ad111131ebb` |
+| [@xterm/addon-webgl 0.19.0](https://registry.npmjs.org/@xterm/addon-webgl/-/addon-webgl-0.19.0.tgz) | `package/LICENSE` | `addon-webgl.LICENSE` | 1103 | `21b975c39532001d431dc3b2c29fbff691d83f370833a66b54698bda290fde0e` |
+
+The WebGL addon and xterm 6.0.0 were published from the same xterm.js commit
+(`f447274f430fd22513f6adbf9862d19524471c04`). The WebGL package metadata omits a peer dependency.
 
 To update, fetch the version's metadata from
 `https://registry.npmjs.org/@xterm%2f<package>/<version>`. Download `dist.tarball` and verify its
 SHA-512 in base64 against `dist.integrity` (for example, with `openssl dgst -sha512 -binary`
-and `openssl base64 -A`). Use `tar -xOf` to copy the five archive members above as published.
-Update the versions, sizes and SHA-256 values in this table. Import both modules directly and
+and `openssl base64 -A`). Use `tar -xOf` to copy the archive members above as published.
+Update the versions, sizes and SHA-256 values in this table. Import the modules directly and
 run the browser terminal trial.
 
 ## qrcode-generator

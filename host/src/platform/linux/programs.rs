@@ -63,7 +63,8 @@ pub fn session_members(id: libc::pid_t) -> io::Result<Vec<libc::pid_t>> {
         }
         let status = match std::fs::read(entry.path().join("status")) {
             Ok(status) => status,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            // A process that ends during the scan: its files are gone (NotFound) or answer ESRCH.
+            Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH) => continue,
             Err(e) => return Err(e),
         };
         // A zombie still belongs to its session until its parent reaps it.

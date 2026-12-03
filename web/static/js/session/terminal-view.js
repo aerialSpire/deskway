@@ -283,11 +283,12 @@ export class TerminalView {
     const styled = new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
     document.head.append(style);
     try {
-      const [{ Terminal }, { FitAddon }, shippedFont] = await Promise.all([
-        import('../../vendor/xterm.mjs'), import('../../vendor/addon-fit.mjs'), loadTerminalFont(), styled,
+      const [{ Terminal }, { FitAddon }, webgl, shippedFont] = await Promise.all([
+        import('../../vendor/xterm.mjs'), import('../../vendor/addon-fit.mjs'),
+        import('../../vendor/addon-webgl.mjs').catch(() => null), loadTerminalFont(), styled,
       ]);
       if (this.s.closed) return;
-      this.xterm = { Terminal, FitAddon };
+      this.xterm = { Terminal, FitAddon, WebglAddon: webgl?.WebglAddon };
       this.mountEmulator(shippedFont);
       this.resize = new ResizeObserver(() => this.fit());
       this.resize.observe(this.screen);
@@ -319,6 +320,7 @@ export class TerminalView {
     this.fitter = new FitAddon();
     emulator.loadAddon(this.fitter);
     emulator.open(this.screen);
+    this.useWebgl(emulator);
     // The session's text boxes own keyboard focus and IME.
     emulator.textarea.inert = true;
     emulator.onData((text) => {
@@ -332,6 +334,19 @@ export class TerminalView {
       if (buffer.type === 'alternate') this.search?.close(this.search.el.contains(document.activeElement));
       this.s.toolbar.refreshPanel('terminals');
     });
+  }
+
+  useWebgl(emulator) {
+    const { WebglAddon } = this.xterm;
+    if (!WebglAddon) return;
+    let addon;
+    try {
+      addon = new WebglAddon();
+      addon.onContextLoss(() => addon.dispose());
+      emulator.loadAddon(addon);
+    } catch {
+      addon?.dispose();
+    }
   }
 
   fit() {
