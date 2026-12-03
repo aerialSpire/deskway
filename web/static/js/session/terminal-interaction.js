@@ -70,15 +70,14 @@ export class TerminalInteraction {
     };
     const options = { signal: this.listeners.signal, passive: false };
     const capture = { ...options, capture: true };
-    this.el.addEventListener('pointerdown', () => { this.held = null; }, capture);
+    view.screen.addEventListener('pointerdown', () => { this.held = null; }, capture);
     // Keep the long press's trailing mouse events away from xterm.
     for (const type of ['mousedown', 'mouseup', 'click', 'contextmenu']) {
-      this.el.addEventListener(type, (event) => {
-        if (this.view.selectionOverlay?.el.contains(event.target)) return;
+      view.screen.addEventListener(type, (event) => {
         const sameTouch = this.held != null && (event.pointerType
           ? event.pointerType === 'touch' && event.pointerId === this.held
           : (event.sourceCapabilities?.firesTouchEvents ?? event.detail > 0));
-        if (sameTouch || (type === 'contextmenu' && this.drag && this.term.element.contains(event.target))) {
+        if (sameTouch || (type === 'contextmenu' && this.drag)) {
           event.preventDefault();
           event.stopPropagation();
         }

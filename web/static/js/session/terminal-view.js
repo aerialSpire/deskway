@@ -32,8 +32,8 @@ export class TerminalView {
     s.stack.append(this.status);
   }
 
-  get controlsReady() { return !!this.stream?.running && !this.switching; }
-  get blocked() { return !this.controlsReady; }
+  get controlsReady() { return this.revealed && !!this.stream?.running && !this.switching; }
+  get keyboardAvailable() { return !this.switching && this.stream?.phase !== 'done'; }
   get keeps() {
     return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE);
   }
@@ -47,6 +47,9 @@ export class TerminalView {
     }
   }
   get waiting() { return this.connectingNotice || 'terminal.starting'; }
+  showWaiting() {
+    if (!this.revealed && this.stream?.phase !== 'done') this.revealNoticeId = this.s.setWaiting(t(this.waiting));
+  }
   get recoveringNotice() {
     if (this.stream?.attached && this.keeps) return 'terminal.reconnecting';
   }
@@ -90,6 +93,7 @@ export class TerminalView {
     this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done),
       (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip);
     terminal.onopen = () => this.active();
+    this.s.updateRemoteControls();
   }
 
   select(target, take = false) {
@@ -116,7 +120,7 @@ export class TerminalView {
     stream.leave(() => {
       if (this.s.closed || this.stream !== stream) return;
       this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CHANNEL.TERMINAL) }, take);
-      if (!this.s.stage.hidden) this.s.setWaiting(t(this.waiting));
+      if (this.terminalVisible) this.showWaiting();
       this.active();
     });
   }
@@ -201,7 +205,7 @@ export class TerminalView {
       size.el);
   }
 
-  get revealed() { return !!this.emulator && !this.screen.classList.contains('unrendered'); }
+  get revealed() { return !!this.emulator && this.revealPhase === 'visible'; }
   get canSearch() { return this.revealed && this.emulator.buffer.active.type === 'normal' && !this.switching; }
   get searchFocused() { return this.search?.input === document.activeElement; }
 
@@ -306,7 +310,7 @@ export class TerminalView {
       theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
     });
     this.emulator = emulator;
-    this.screen.classList.add('pending', 'unrendered');
+    this.setRevealPhase('pending');
     this.fitter = new FitAddon();
     emulator.loadAddon(this.fitter);
     emulator.open(this.screen);
@@ -394,10 +398,8 @@ export class TerminalView {
   onStatus(m) {
     if (m.t === Msg.CLOSED) { this.s.leave(); return; }
     if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
-    if (m.why === 'close' && this.terminalVisible) {
-      if (this.screen.classList.contains('pending')) this.s.setWaiting(t(this.waiting));
-      else this.s.ready();
-    } else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) this.s.ready();
+    if (m.why === 'close' && this.terminalVisible && !this.revealed) this.showWaiting();
+    else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) this.s.ready();
     if (m.t === Msg.OPENED) {
       this.opened = true;
       this.fit();
@@ -407,7 +409,6 @@ export class TerminalView {
       const id = this.stream.id;
       this.opened = false;
       this.target = this.stream.id = undefined;
-      this.s.osk.toggle(false);
       this.interaction?.destroy();
       this.interaction = null;
       this.emulator?.dispose();
@@ -420,7 +421,6 @@ export class TerminalView {
         this.opened = false;
         this.target = this.stream.id = undefined;
       }
-      if (m.why !== 'close') this.s.osk.toggle(false);
       const text = m.t === Msg.EXIT
         ? t(m.code < 0 ? 'terminal.signal' : 'terminal.exit', { code: Math.abs(m.code) })
         : t(`terminal.error.${why}`);
@@ -431,28 +431,26 @@ export class TerminalView {
 
   get terminalVisible() { return !this.el.hidden && !this.s.stage.hidden; }
 
+  setRevealPhase(phase) {
+    this.revealPhase = phase;
+    this.screen.className = `terminal-emulator${phase === 'pending' ? ' pending' : ''}${phase === 'visible' ? '' : ' unrendered'}`;
+  }
+
   reveal() {
     const { emulator, stream } = this;
-    if (!emulator || !this.screen.classList.contains('pending')) return;
-    const notice = this.s.notice?.firstChild;
+    if (!emulator || this.revealPhase !== 'pending') return;
+    this.revealNoticeId = this.s.noticeId ?? null;
     // Bring xterm within the viewport so it can render the received output before showing it.
     const render = emulator.onRender(() => {
       render.dispose();
       if (this.emulator !== emulator) return;
-      this.screen.classList.remove('unrendered');
+      this.setRevealPhase('visible');
       if (this.stream !== stream || this.switching || this.s.closed) return;
-      if (this.terminalVisible && this.s.notice?.firstChild === notice) this.s.ready();
-      this.s.toolbar.refreshPanel('terminals');
+      if (this.terminalVisible) this.s.ready(this.revealNoticeId);
+      this.s.updateRemoteControls();
     });
-    this.screen.classList.remove('pending');
+    this.setRevealPhase('rendering');
     emulator.refresh(0, emulator.rows - 1);
-  }
-
-  // The on-screen keyboard comes up by itself once, on entry (onscreen-keyboard.js openByItself).
-  openKeyboard() {
-    if (this.keyboardOpened) return;
-    this.keyboardOpened = true;
-    this.s.osk.openByItself();
   }
 
   showStatus(text) {

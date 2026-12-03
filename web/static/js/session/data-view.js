@@ -46,6 +46,7 @@ export class DataView {
   get keeps() { return this.terminal.keeps; }
   get canClose() { return this.terminal.canClose; }
   get controlsReady() { return !this.filesVisible && this.terminal.controlsReady; }
+  get keyboardAvailable() { return !this.filesVisible && this.terminal.keyboardAvailable; }
   get blocked() { return !this.controlsReady; }
   get connectingNotice() { return this.filesVisible ? null : this.terminal.connectingNotice; }
   get recoveringNotice() { return this.filesVisible ? null : this.terminal.recoveringNotice; }
@@ -72,11 +73,9 @@ export class DataView {
     this.terminal.el.hidden = view !== 'terminal';
     this.terminal.status.hidden = view !== 'terminal' || !this.terminal.status.textContent;
     if (view !== 'desktop') this.s.osk.button.hidden = files;
-    if (files) this.s.osk.toggle(false);
     this.files.show(files);
     this.updateControls();
     if (view === 'desktop') return;
-    if (!files) this.terminal.openKeyboard();
     this.s.updateRemoteControls();
     if (files) {
       if (this.s.caps && !canBrowse) {
@@ -87,10 +86,7 @@ export class DataView {
       if (this.s.connected && this.s.caps) this.s.ready();
     } else {
       this.terminal.resume();
-      const stream = this.terminal.stream;
-      if (this.s.connected && stream?.phase !== 'done' && (!stream?.attached || !this.terminal.revealed)) {
-        this.s.setWaiting(t(this.terminal.waiting));
-      }
+      if (this.s.connected) this.terminal.showWaiting();
       this.s.stage.focus({ preventScroll: true });
     }
     this.terminal.active();

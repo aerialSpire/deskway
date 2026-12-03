@@ -8,17 +8,22 @@ import { store, orientation } from '../env.js';
 // An automatically opened panel follows the window. A manual choice takes over for the session.
 export class PortraitPanel {
   showManually(show) {
-    this.byItself = false;
-    this.show(show);
+    this.choice = show;
+    this.followWindow();
   }
 
   openByItself() {
-    this.byItself = true;
+    this.choice = undefined;
+    this.followWindow();
+  }
+
+  setAvailable(available) {
+    this.available = available;
     this.followWindow();
   }
 
   followWindow() {
-    if (this.byItself) this.show(orientation() === 'portrait' && this.canOpenByItself);
+    this.show(!!this.available && (this.choice ?? (orientation() === 'portrait' && this.canOpenByItself)));
   }
 }
 

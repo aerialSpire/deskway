@@ -8,7 +8,7 @@
 import { h, keepEvents } from '../dom.js';
 import { store, buzz, HAS_MOUSE, HAS_TOUCH, orientation } from '../env.js';
 import { t } from '../i18n.js';
-import { CAPS, Control } from '../proto.js';
+import { Control } from '../proto.js';
 import { draggable, PortraitPanel, savedPlace, savePlace } from './floating.js';
 
 const CHOICE = 'deskway.mousepad';
@@ -134,12 +134,13 @@ export class MousePad extends PortraitPanel {
   }
 
   toggle(on) {
-    this.showManually(on ?? !this.el);
-    store.set(CHOICE, this.el ? '1' : '0');
+    const show = on ?? !this.el;
+    this.showManually(show);
+    store.set(CHOICE, show ? '1' : '0');
   }
 
   get canOpenByItself() {
-    return this.s.hasCap(CAPS.INPUT) && !HAS_MOUSE() && store.get(CHOICE) !== '0';
+    return !!this.button && !HAS_MOUSE() && store.get(CHOICE) !== '0';
   }
 
   show(show) {

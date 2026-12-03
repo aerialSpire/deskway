@@ -14,7 +14,7 @@
 // release(), layout(), setLayout(m) (the computer's key labels; until then, the labels of a US
 // keyboard).
 import { h, ICONS, keepEvents } from '../dom.js';
-import { store, buzz } from '../env.js';
+import { store, buzz, HAS_MOUSE, HAS_TOUCH } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
 import { layoutLabel } from './input-messages.js';
@@ -46,7 +46,10 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.showManually(open ?? !this.keypad);
   }
 
-  get canOpenByItself() { return !this.hardwareKeyboard && store.get('deskway.hwkbd') !== '1'; }
+  get canOpenByItself() {
+    return !this.hardwareKeyboard && store.get('deskway.hwkbd') !== '1'
+      && (this.s.currentView !== 'desktop' || (HAS_TOUCH && !HAS_MOUSE()));
+  }
 
   show(show) {
     if (show === !!this.keypad) return;

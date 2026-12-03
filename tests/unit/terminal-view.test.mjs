@@ -20,11 +20,11 @@ const { TerminalView } = await import('../../web/static/js/session/terminal-view
 function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
-    stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {}, osk: { toggle() {} },
+    stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {}, osk: {},
     toolbar: { refreshPanel() {} },
-    ready() { this.waiting = null; },
+    ready(id = this.noticeId) { if (id === this.noticeId) this.waiting = null; },
     firstContent() {},
-    setWaiting(notice) { this.waiting = notice; },
+    setWaiting(notice) { this.waiting = notice; return this.noticeId = Symbol(); },
   };
   const data = Object.assign(Object.create(DataView.prototype), {
     s, currentView: view, openTransfers() {}, files: { update() {} }, transfers: { next() {} },
@@ -56,12 +56,6 @@ function setup(view = 'files', { queueWrites = false } = {}) {
     font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
   Object.assign(terminal.screen, { clientWidth: 1, clientHeight: 1 });
-  const classes = new Set();
-  terminal.screen.classList = {
-    add: (...names) => names.forEach((name) => classes.add(name)),
-    remove: (...names) => names.forEach((name) => classes.delete(name)),
-    contains: (name) => classes.has(name),
-  };
   data.terminal = terminal;
   Object.defineProperty(s, 'blocked', { get: () => data.blocked });
   const makeChannel = () => {
@@ -116,6 +110,8 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   data.currentView = 'terminal';
   data.active();
   assert.equal(output(), 'earlier output');
+  assert.equal(terminal.controlsReady, false);
+  terminal.emulator.render();
   assert.equal(terminal.key({ t: 'x', v: 'echo current\r' }), true);
   assert.deepEqual(second.sent.at(-1), encoder.encode('echo current\r'));
   second.receive(' current');

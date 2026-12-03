@@ -302,7 +302,7 @@ export class Session {
       if (document.pointerLockElement) document.exitPointerLock?.();
       if (document.pictureInPictureElement) document.exitPictureInPicture?.().catch(() => {});
     }
-    this.osk.toggle(false);
+    this.osk.setAvailable(false);
     this.currentView = view;
     this.content = view === 'desktop' ? this.desktop : this.workspace;
     this.keyboard.sink = this.content.keyboardSink();
@@ -332,6 +332,10 @@ export class Session {
   updateRemoteControls() {
     const ready = this.remoteControlsReady();
     this.toolbar.setRemoteAvailable(ready);
+    const desktopInput = ready && this.currentView === 'desktop' && this.hasCap(CAPS.INPUT);
+    const available = !this.closed && !this.readmitting && this.lastConnectionState !== 'recovering';
+    this.osk.setAvailable(available && (this.content.keyboardAvailable ?? desktopInput));
+    this.mousePad?.setAvailable(available && desktopInput);
     this.osk.keypad?.toggleAttribute('inert', !ready);
     this.content.updateControls?.(ready);
   }
@@ -340,13 +344,14 @@ export class Session {
 
   // A neutral progress message on the stage, cleared when the view is ready.
   setWaiting(text) {
-    this.waiting = text;
+    this.waiting = this.noticeId = Symbol();
     this.notice.hidden = false;
     this.notice.replaceChildren(spinner(), text);
+    return this.noticeId;
   }
 
-  ready() {
-    if (this.waiting) { this.waiting = null; this.showNotice(null); }
+  ready(noticeId = this.noticeId) {
+    if (this.waiting && noticeId === this.noticeId) { this.waiting = null; this.showNotice(null); }
   }
 
   firstContent() {
@@ -360,15 +365,14 @@ export class Session {
   showNotice(text) {
     // The waiting message stays until the view is ready.
     if (!text && this.waiting) return;
+    this.noticeId = Symbol();
     this.notice.hidden = !text;
-    this.notice.replaceChildren();
-    if (text) {
-      this.notice.append(h('span', { class: 'dot warn', 'aria-hidden': 'true' }), text);
-    }
+    this.notice.replaceChildren(...(text ? [h('span', { class: 'dot warn', 'aria-hidden': 'true' }), text] : []));
   }
 
   flash(text) {
     clearTimeout(this.flashTimer);
+    this.noticeId = Symbol();
     this.notice.hidden = false;
     this.notice.replaceChildren(h('span', { class: 'dot ok', 'aria-hidden': 'true' }), text);
     this.flashTimer = setTimeout(() => { if (this.notice.textContent === text) this.notice.hidden = true; }, 4000);
@@ -404,6 +408,8 @@ export class Session {
   onEnded(end) {
     if (this.closed) return;
     this.releaseAll();
+    this.osk.setAvailable(false);
+    this.mousePad?.setAvailable(false);
     if (end.established && ['failed', 'gone'].includes(end.reason)
         && (this.workspace?.transfers.unfinished || (this.mode === 'unified' && this.workspace?.hasTerminal)) && !this.readmitting) {
       this.readmitting = true;
@@ -419,7 +425,6 @@ export class Session {
     }
     this.closed = true;
     clearTimeout(this.firstContentTimer);
-    this.osk.toggle(false);
     this.connectionStats.stop();
     clearTimeout(this.flashTimer);
     this.workspace?.destroy();

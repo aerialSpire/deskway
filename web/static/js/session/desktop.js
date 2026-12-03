@@ -1,6 +1,6 @@
 // The picture and its controls, fitted into the browser session.
 import { h } from '../dom.js';
-import { HAS_TOUCH, HAS_MOUSE, orientation } from '../env.js';
+import { orientation } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, Move } from '../proto.js';
 import { Video } from './video.js';
@@ -131,7 +131,6 @@ export class Desktop {
     for (const b of [s.osk.button, s.touch.modeBtn, s.mousePad.button]) {
       if (b) b.hidden = !input;
     }
-    if (!input) s.osk.toggle(false);
     s.displays.syncButton();
     s.pointer.syncCaps();
     s.clip.ui.button.hidden = !s.hasCap(CAPS.DESK) && !s.hasCap(CAPS.INPUT);
@@ -148,13 +147,6 @@ export class Desktop {
     const s = this.s;
     s.mousePad.el?.toggleAttribute('inert', !ready);
     s.pointer.draw();
-    if (ready && HAS_TOUCH && s.hasCap(CAPS.INPUT) && !this.inputPanelsRestored) {
-      this.inputPanelsRestored = true;
-      if (!HAS_MOUSE()) {
-        s.osk.openByItself();
-        s.mousePad.openByItself();
-      }
-    }
   }
 
   beginIme() { this.s.video.beginIme(); }
