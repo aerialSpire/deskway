@@ -131,7 +131,7 @@ function mount(pane) {
   // New panes and background tabs can mount before their elements enter the document.
   const css = getComputedStyle(document.documentElement);
   const color = (name) => css.getPropertyValue(name).trim();
-  const fontFamily = terminalFont(prefs.family);
+  const fontFamily = terminalFont(prefs.family, pane.shippedFont);
   $('sample').style.fontFamily = fontFamily;
   const term = new Terminal({
     scrollback: prefs.scrollback, fontFamily, fontSize: prefs.size,
@@ -237,8 +237,9 @@ window.terminalConnected = async (id) => {
   }
   const pane = links.get(id);
   if (!pane) return;
-  await loadTerminalFont();
+  const shippedFont = await loadTerminalFont();
   if (links.get(id) !== pane) return;
+  pane.shippedFont = shippedFont;
   pane.channel.readyState = 'open';
   mount(pane);
   const bind = { t: PaneMsg.BIND, id: pane.id, rows: pane.term.rows, cols: pane.term.cols };
@@ -502,7 +503,7 @@ const fontPicker = settingsPicker('font-label', (font) => { prefs.family = font;
 const sizeStepper = stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, (size) => { prefs.size = textSize(size); applyPreferences(); });
 $('text-size-label').parentElement.append(sizeStepper.el);
 
-function renderSettings(fontFamily = terminalFont(prefs.family)) {
+function renderSettings() {
   renderShellSelection();
   fontPicker([[null, shippedName], ...fonts.map((font) => [font,
     font.toLowerCase() === shippedName.toLowerCase() ? t('terminal.installed_font', { font }) : font,
@@ -510,7 +511,7 @@ function renderSettings(fontFamily = terminalFont(prefs.family)) {
   sizeStepper.update(prefs.size, t('terminal.smaller'), t('terminal.larger'));
   const number = new Intl.NumberFormat(lang() === 'zh-Hant' ? 'zh-TW' : lang());
   historyPicker(SCROLLBACK_VALUES.map((lines) => [lines, number.format(lines)]), prefs.scrollback);
-  $('sample').style.fontFamily = fontFamily;
+  $('sample').style.fontFamily = terminalFont(prefs.family, focused()?.shippedFont);
   $('sample').style.fontSize = prefs.size + 'px';
   $('shortcuts').replaceChildren(...actions.map((action) => {
     const button = h('button', { type: 'button', class: 'btn compact text-caption' },
@@ -525,15 +526,14 @@ function renderSettings(fontFamily = terminalFont(prefs.family)) {
 }
 
 function applyPreferences() {
-  const fontFamily = terminalFont(prefs.family);
   for (const pane of panes.values()) {
     if (!pane.term) continue;
-    pane.term.options.fontFamily = fontFamily;
+    pane.term.options.fontFamily = terminalFont(prefs.family, pane.shippedFont);
     pane.term.options.fontSize = prefs.size;
     pane.term.options.scrollback = prefs.scrollback;
     fit(pane);
   }
-  renderSettings(fontFamily);
+  renderSettings();
   save();
 }
 
@@ -699,9 +699,10 @@ followLanguage(() => {
   labelMaximize();
   search.labels(searchLabels());
   if (prefs) {
-    const fontFamily = terminalFont(prefs.family);
-    for (const { term } of panes.values()) if (term) term.options.fontFamily = fontFamily;
-    renderSettings(fontFamily);
+    for (const { term, shippedFont } of panes.values()) {
+      if (term) term.options.fontFamily = terminalFont(prefs.family, shippedFont);
+    }
+    renderSettings();
     render();
   }
 });

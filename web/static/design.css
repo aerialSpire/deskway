@@ -38,6 +38,44 @@
   font-display: block;
 }
 
+@font-face {
+  font-family: "Deskway Terminal CJK";
+  /* Keep in sync with the regular faces of --font-cjk-zh-hans, then --font-cjk-zh-hant. */
+  src: local("PingFang SC Regular"), local("PingFangSC-Regular"),
+    local("Microsoft YaHei"), local("MicrosoftYaHei"),
+    local("Noto Sans CJK SC Regular"), local("NotoSansCJKsc-Regular"),
+    local("Noto Sans SC Regular"), local("NotoSansSC-Regular"),
+    local("PingFang TC Regular"), local("PingFangTC-Regular"),
+    local("Microsoft JhengHei"), local("MicrosoftJhengHeiRegular"),
+    local("Noto Sans CJK TC Regular"), local("NotoSansCJKtc-Regular"),
+    local("Noto Sans TC Regular"), local("NotoSansTC-Regular");
+  unicode-range: U+1100-11FF, U+2E80-4DBF, U+4E00-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+    U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
+    U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
+}
+@font-face {
+  font-family: "Deskway Terminal CJK zh-Hans";
+  /* Keep in sync with the regular faces of --font-cjk-zh-hans. */
+  src: local("PingFang SC Regular"), local("PingFangSC-Regular"),
+    local("Microsoft YaHei"), local("MicrosoftYaHei"),
+    local("Noto Sans CJK SC Regular"), local("NotoSansCJKsc-Regular"),
+    local("Noto Sans SC Regular"), local("NotoSansSC-Regular");
+  unicode-range: U+1100-11FF, U+2E80-4DBF, U+4E00-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+    U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
+    U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
+}
+@font-face {
+  font-family: "Deskway Terminal CJK zh-Hant";
+  /* Keep in sync with the regular faces of --font-cjk-zh-hant. */
+  src: local("PingFang TC Regular"), local("PingFangTC-Regular"),
+    local("Microsoft JhengHei"), local("MicrosoftJhengHeiRegular"),
+    local("Noto Sans CJK TC Regular"), local("NotoSansCJKtc-Regular"),
+    local("Noto Sans TC Regular"), local("NotoSansTC-Regular");
+  unicode-range: U+1100-11FF, U+2E80-4DBF, U+4E00-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+    U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
+    U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
+}
+
 :root {
   /* Colour: page */
   --ground: #F6F7F8;
@@ -82,16 +120,18 @@
 
   /* Type */
   --font-cjk-system: system-ui, sans-serif;
-  --font-cjk-zh-hans: "PingFang SC", "Microsoft YaHei Light", "Microsoft YaHei", "Noto Sans SC", var(--font-cjk-system);
-  --font-cjk-zh-hant: "PingFang TC", "Microsoft JhengHei Light", "Microsoft JhengHei", "Noto Sans TC", var(--font-cjk-system);
-  --font-cjk: var(--font-cjk-zh-hans);
+  /* Keep the regular faces in sync with their Deskway Terminal CJK @font-face sources. */
+  --font-cjk-zh-hans: "PingFang SC", "Microsoft YaHei Light", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", var(--font-cjk-system);
+  --font-cjk-zh-hant: "PingFang TC", "Microsoft JhengHei Light", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", var(--font-cjk-system);
   --font-zh-hans: Inter, var(--font-cjk-zh-hans);
   --font-zh-hant: Inter, var(--font-cjk-zh-hant);
   --font-en: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", var(--font-cjk-system);
   --font-body: var(--font-zh-hans);
-  --font-mono-system: ui-monospace, SFMono-Regular, Consolas;
+  --font-mono-system: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, "Courier New",
+    "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Roboto Mono", "Droid Sans Mono";
   --font-mono: var(--font-mono-system), monospace;
-  --font-terminal-tail: var(--font-cjk), monospace;
+  --font-terminal-cjk: "Deskway Terminal CJK";
+  --font-terminal-tail: var(--font-terminal-cjk), monospace;
   --font-terminal-system: var(--font-mono-system), var(--font-terminal-tail);
   --font-terminal: "Deskway Maple Mono", var(--font-terminal-system);
   --w-text: 350;
@@ -138,11 +178,13 @@
 
 :root:lang(en) {
   --font-body: var(--font-en);
-  --font-cjk: var(--font-cjk-system);
+}
+:root:lang(zh-Hans) {
+  --font-terminal-cjk: "Deskway Terminal CJK zh-Hans";
 }
 :root:lang(zh-Hant) {
   --font-body: var(--font-zh-hant);
-  --font-cjk: var(--font-cjk-zh-hant);
+  --font-terminal-cjk: "Deskway Terminal CJK zh-Hant";
 }
 
 .xterm { font-variant-ligatures: none; }

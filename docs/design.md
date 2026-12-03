@@ -39,14 +39,21 @@ U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U
 U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD
 ```
 
-The browser terminal and Deskway Shell default to `--font-terminal`. It lists `Deskway Maple Mono`,
-`ui-monospace`, `SFMono-Regular`, and `Consolas`, followed by the page-language CJK font stack and
-`monospace`. When an installed family is selected in Deskway Shell, it is followed directly by the
-same CJK stack and `monospace`. The four shipped faces come from Maple Mono NL v7.9 under the
-SIL Open Font License 1.1. The NL build preserves the individual
-characters in terminal output, and both emulators disable ligatures for installed fonts as well.
-Chinese, Japanese and Korean glyphs use system fonts to keep the 140 MB CJK variant out of the
-bundle. Both terminals load the regular and bold faces before xterm measures its cells.
+The browser terminal, Deskway Shell and its settings sample share the font stack built by
+`terminal-font.js`. The stack starts with `Deskway Maple Mono` or the installed family selected in
+Settings, then lists `ui-monospace`, `SFMono-Regular`, `SF Mono`, `Menlo`, `Monaco`,
+`Cascadia Mono`, `Consolas`, `Courier New`, `DejaVu Sans Mono`, `Liberation Mono`,
+`Noto Sans Mono`, `Roboto Mono` and `Droid Sans Mono`. The page language's local CJK family and
+generic `monospace` come last. Each CJK family uses regular faces from the Chinese body stacks.
+Simplified and Traditional Chinese use their corresponding lists, and the default tries the
+Simplified list followed by the Traditional list. The local families are restricted to CJK
+Unicode ranges. The system monospace faces supply Latin glyphs when the first family cannot.
+
+The four shipped faces come from Maple Mono NL v7.9 under the SIL Open Font License 1.1.
+Both terminals wait up to 2 seconds for the regular and bold faces before xterm measures its
+cells. With Maple Mono selected, the terminal uses the system stack for its lifetime if either
+face fails or the wait expires. A later terminal can use Maple Mono once both faces have loaded.
+Both emulators disable ligatures. Local CJK fonts keep the 140 MB CJK variant out of the bundle.
 [Vendored font details](../web/static/vendor/README.md#maple-mono)
 
 ## Deskway mark

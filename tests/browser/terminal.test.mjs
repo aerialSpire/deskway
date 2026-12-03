@@ -18,14 +18,35 @@ const searchButton = `${searchRow}.querySelector('button')`;
 const onscreenKey = (code) => `.keypad [data-code="${code}"]`;
 const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
 const chineseOutput = Buffer.from('中').toString('base64');
+const systemMono = [
+  'ui-monospace', 'SFMono-Regular', 'SF Mono', 'Menlo', 'Monaco', 'Cascadia Mono', 'Consolas', 'Courier New',
+  'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Roboto Mono', 'Droid Sans Mono',
+];
 
-async function chineseGlyphFont(page, cjkFamily) {
+async function chineseGlyphFont(page, expectedFamilies) {
   await page.until(`!!(${chineseGlyph})`, 'rendered Chinese character');
   const stack = await page.eval(`getComputedStyle(${chineseGlyph}).fontFamily`);
   const families = stack.split(',').map((family) => family.trim().replaceAll('"', ''));
-  assert.equal(families.indexOf('monospace'), families.length - 1);
-  assert.ok(families.slice(1, -1).includes(cjkFamily), stack);
+  assert.deepEqual(families, [...expectedFamilies, 'monospace']);
   return stack;
+}
+
+async function assertFallbackCellWidths(page, cols) {
+  const { wide, narrow, cjk, row } = await page.eval(`(() => {
+    const glyph = ${chineseGlyph};
+    const { fontSize, fontFamily } = getComputedStyle(glyph);
+    const context = new OffscreenCanvas(1, 1).getContext('2d');
+    context.font = fontSize + ' ' + fontFamily;
+    return {
+      wide: context.measureText('W').width,
+      narrow: context.measureText('i').width,
+      cjk: glyph.getBoundingClientRect().width,
+      row: glyph.parentElement.getBoundingClientRect().width,
+    };
+  })()`);
+  assert.equal(wide, narrow, 'Latin glyphs have the same advance');
+  const cell = row / cols;
+  assert.ok(Math.abs(cjk - 2 * cell) < 0.1, `CJK glyph spans two cells (${cjk}px, cells ${cell}px)`);
 }
 
 async function assertScreenBackground(page, paneSelector) {
@@ -95,12 +116,29 @@ test('both terminals wait for the shipped faces and can open with system fonts',
   const requests = [400, 700].map((weight) => `${weight} 12px "${family}"`);
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
     const load = document.fonts.load.bind(document.fonts);
+    const setTimer = window.setTimeout.bind(window);
+    const clearTimer = window.clearTimeout.bind(window);
+    const fontTimer = Symbol();
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay !== 2000) return setTimer(callback, delay, ...args);
+      window.expireFontWait = () => callback(...args);
+      return fontTimer;
+    };
+    window.clearTimeout = (id) => {
+      if (id === fontTimer) window.expireFontWait = undefined;
+      else clearTimer(id);
+    };
     window.fontLoads = new Map();
     document.fonts.load = (font) => new Promise((resolve, reject) => {
-      fontLoads.set(font, (ok) => ok ? resolve(load(font)) : reject(new Error('font unavailable')));
+      fontLoads.set(font, (ok) => {
+        if (!ok) return reject(new Error('font unavailable'));
+        const loaded = load(font);
+        resolve(loaded);
+        return loaded;
+      });
     });
   }` });
-  const gate = async (ok) => {
+  const gate = async (outcome) => {
     await page.until('window.fontLoads?.size === 2 && !window.fixture', 'regular and bold font requests');
     assert.deepEqual(await page.eval('[...fontLoads.keys()]'), requests);
     assert.equal(await page.eval("!!document.querySelector('.xterm')"), false);
@@ -108,40 +146,67 @@ test('both terminals wait for the shipped faces and can open with system fonts',
     await page.until(`Array.from(document.fonts).some((face) => face.family.includes(${lit(family)})
       && face.weight === '400' && face.status === 'loaded')`, 'regular face loaded');
     assert.equal(await page.eval("!!document.querySelector('.xterm')"), false);
-    await page.eval(`fontLoads.get(${lit(requests[1])})(${ok})`);
+    if (outcome === 'after the wait expires') await page.eval('expireFontWait()');
+    else await page.eval(`fontLoads.get(${lit(requests[1])})(${outcome === 'with both faces loaded'})`);
   };
 
-  for (const surface of ['browser', 'host']) for (const ok of [true, false]) {
-    await t.test(`${surface} opens ${ok ? 'with both faces loaded' : 'after a face fails'}`, async () => {
+  const message = (link, event) => page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(event))})`);
+  const writeHost = (link) => page.eval(`terminalMessage(${link}, true, ${lit(chineseOutput)})`);
+  for (const surface of ['browser', 'host']) for (const outcome of ['with both faces loaded', 'after a face fails', 'after the wait expires']) {
+    await t.test(`${surface} opens ${outcome}`, async () => {
+      let cols;
       if (surface === 'browser') {
-        await Promise.all([load({ lang: 'zh-Hans' }), gate(ok)]);
+        await Promise.all([load({ lang: 'zh-Hans' }), gate(outcome)]);
         await page.eval("fixture.write('中')");
         assert.equal(await page.eval('fixture.term.buffer.active.getLine(0).getCell(0).getWidth()'), 2);
+        cols = await page.eval('fixture.term.cols');
       } else {
         await loadSettings('zh-Hant', 800, 500);
         assert.equal(await page.eval('fontLoads.size'), 0);
         assert.equal(await page.eval("performance.getEntriesByType('resource').some(({ name }) => name.includes('/fonts/MapleMonoNL-'))"), false);
         const link = await page.eval(`setTerminalStatus([], false, 'epoch'); bridge.findLast(({ cmd }) => cmd === 'connect').id`);
-        await Promise.all([page.eval(`terminalConnected(${link})`), gate(ok)]);
-        const bound = { t: 'bound', id: 1, shell: 'PowerShell' };
-        await page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(bound))})`);
+        await Promise.all([page.eval(`terminalConnected(${link})`), gate(outcome)]);
+        await message(link, { t: 'bound', id: 1, shell: 'PowerShell' });
         const frames = () => page.eval("bridge.filter(({ cmd }) => cmd === 'send').map(({ data }) => JSON.parse(data))");
         const [bind] = await frames();
         assert.equal(bind.t, 'bind');
         assert.deepEqual((await frames()).filter(({ t }) => t === 'resize'), []);
-        const opened = { t: 'opened', id: 1 };
-        await page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(opened))});
-          terminalMessage(${link}, true, ${lit(chineseOutput)})`);
+        await message(link, { t: 'opened', id: 1 });
+        await writeHost(link);
         const sizes = (await frames()).filter(({ t }) => t === 'resize');
         assert.equal(sizes.length, 1);
         // The size sent is the one the pane measured (its rendered rows), not the detached emulator's.
         await page.until(`document.querySelectorAll(${lit('#panes .xterm-rows > div')}).length === ${sizes[0].rows}`, 'the pane renders the rows it sent');
         assert.ok(sizes[0].cols > bind.cols);
+        cols = sizes[0].cols;
       }
-      const stack = await chineseGlyphFont(page, surface === 'browser' ? 'PingFang SC' : 'PingFang TC');
-      assert.equal(stack.split(',')[0].replaceAll('"', ''), ok ? family : 'ui-monospace');
+      const cjk = surface === 'browser' ? 'Deskway Terminal CJK zh-Hans' : 'Deskway Terminal CJK zh-Hant';
+      const shipped = outcome === 'with both faces loaded';
+      const stack = await chineseGlyphFont(page, [...(shipped ? [family] : []), ...systemMono, cjk]);
+      if (!shipped) await assertFallbackCellWidths(page, cols);
       assert.equal(await page.eval(`getComputedStyle(${chineseGlyph}).fontVariantLigatures`), 'none');
       if (surface === 'host') assert.equal(await page.eval("getComputedStyle(document.getElementById('sample')).fontFamily"), stack);
+
+      if (outcome !== 'after the wait expires') return;
+      await page.eval(`fontLoads.get(${lit(requests[1])})(true)`);
+      assert.equal(await chineseGlyphFont(page, [...systemMono, cjk]), stack);
+      if (surface === 'host') {
+        await page.eval(`setLang(${lit({ lang: 'zh-Hans', dict: HOST_TEXTS['zh-Hans'] })})`);
+        const translatedCjk = 'Deskway Terminal CJK zh-Hans';
+        await chineseGlyphFont(page, [...systemMono, translatedCjk]);
+        const rows = [1, 2].map((id) => ({ id, here: true, attached: true, name: 'Host' }));
+        const next = await page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch');
+          bridge.findLast(({ cmd }) => cmd === 'connect').id`);
+        await page.eval(`terminalConnected(${next})`);
+        await message(next, { t: 'bound', id: 2 });
+        await message(next, { t: 'attach-ready', id: 2 });
+        await message(next, { t: 'opened', id: 2 });
+        await page.eval("document.querySelectorAll('.tab')[1].click()");
+        await writeHost(next);
+        await chineseGlyphFont(page, [family, ...systemMono, translatedCjk]);
+        await page.eval("document.querySelectorAll('.tab')[0].click()");
+        await chineseGlyphFont(page, [...systemMono, translatedCjk]);
+      }
     });
   }
 });
@@ -1466,12 +1531,11 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await mouseClick(button('font'));
     assert.equal(await choose('font', 'Cascadia Code'), true);
     await page.eval(`terminalMessage(${lit(link)}, true, ${lit(chineseOutput)})`);
-    const englishStack = await chineseGlyphFont(page, 'sans-serif');
+    const englishStack = await chineseGlyphFont(page, ['Cascadia Code', ...systemMono, 'Deskway Terminal CJK']);
     assert.equal(await sample(), englishStack);
     const translated = { lang: 'zh-Hans', dict: HOST_TEXTS['zh-Hans'] };
     await page.eval(`setLang(${lit(translated)})`);
-    const stack = await chineseGlyphFont(page, 'PingFang SC');
-    assert.match(stack, /^"Cascadia Code", "PingFang SC"/);
+    const stack = await chineseGlyphFont(page, ['Cascadia Code', ...systemMono, 'Deskway Terminal CJK zh-Hans']);
     assert.equal(await sample(), stack);
     assert.equal(await page.eval("getComputedStyle(document.querySelector('.xterm-rows')).fontVariantLigatures"), 'none');
     await evalClick('restore');

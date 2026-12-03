@@ -87,6 +87,43 @@ test('the host embeds design.css itself, not a copy', () => {
   }
 });
 
+test('terminal CJK local sources belong to families in the body stacks', () => {
+  const css = read('web/static/design.css');
+  const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(([, face]) => face);
+  const familyByLocalName = new Map([
+    ['PingFang SC', 'PingFang SC Regular', 'PingFangSC-Regular'],
+    ['Microsoft YaHei', 'Microsoft YaHei', 'MicrosoftYaHei'],
+    ['Noto Sans CJK SC', 'Noto Sans CJK SC Regular', 'NotoSansCJKsc-Regular'],
+    ['Noto Sans SC', 'Noto Sans SC Regular', 'NotoSansSC-Regular'],
+    ['PingFang TC', 'PingFang TC Regular', 'PingFangTC-Regular'],
+    ['Microsoft JhengHei', 'Microsoft JhengHei', 'MicrosoftJhengHeiRegular'],
+    ['Noto Sans CJK TC', 'Noto Sans CJK TC Regular', 'NotoSansCJKtc-Regular'],
+    ['Noto Sans TC', 'Noto Sans TC Regular', 'NotoSansTC-Regular'],
+  ].flatMap(([family, ...names]) => names.map((name) => [name, family])));
+  const bodyFamilies = (lang) => {
+    const [, stack] = css.match(new RegExp(`--font-cjk-${lang}:\\s*([^;]+);`));
+    return [...stack.matchAll(/"([^"]+)"/g)].map(([, name]) => name).filter((name) => !name.endsWith(' Light'));
+  };
+  const hans = bodyFamilies('zh-hans');
+  const hant = bodyFamilies('zh-hant');
+  for (const [family, expected] of [
+    ['Deskway Terminal CJK', [...hans, ...hant]],
+    ['Deskway Terminal CJK zh-Hans', hans],
+    ['Deskway Terminal CJK zh-Hant', hant],
+  ]) {
+    const face = faces.find((rule) => rule.includes(`font-family: "${family}";`));
+    assert.ok(face, family);
+    const [, sources] = face.match(/\bsrc:\s*([^;]+);/);
+    const sourceFamilies = sources.split(',').map((source) => {
+      const [, name] = source.trim().match(/^local\("([^"]+)"\)$/);
+      const sourceFamily = familyByLocalName.get(name);
+      assert.ok(sourceFamily, name);
+      return sourceFamily;
+    });
+    assert.deepEqual([...new Set(sourceFamilies)], expected, family);
+  }
+});
+
 test('file names preserve spaces in breadcrumbs, rows, link targets and confirmations', () => {
   const selectors = rules(read('web/static/style.css'))
     .filter(({ prop, value }) => prop === 'white-space-collapse' && value === 'preserve')

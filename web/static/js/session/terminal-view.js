@@ -283,12 +283,12 @@ export class TerminalView {
     const styled = new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
     document.head.append(style);
     try {
-      const [{ Terminal }, { FitAddon }] = await Promise.all([
+      const [{ Terminal }, { FitAddon }, shippedFont] = await Promise.all([
         import('../../vendor/xterm.mjs'), import('../../vendor/addon-fit.mjs'), loadTerminalFont(), styled,
       ]);
       if (this.s.closed) return;
       this.xterm = { Terminal, FitAddon };
-      this.mountEmulator();
+      this.mountEmulator(shippedFont);
       this.resize = new ResizeObserver(() => this.fit());
       this.resize.observe(this.screen);
       this.fit();
@@ -297,7 +297,7 @@ export class TerminalView {
     }
   }
 
-  mountEmulator() {
+  mountEmulator(shippedFont) {
     this.closeTerminalTools();
     this.interaction?.destroy();
     this.pendingUrl = undefined;
@@ -310,7 +310,7 @@ export class TerminalView {
     const emulator = new Terminal({
       ...size,
       scrollback: scrollback(store.get(SCROLLBACK_KEY)),
-      fontFamily: terminalFont(),
+      fontFamily: terminalFont(undefined, shippedFont),
       fontSize: this.font,
       theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
     });
