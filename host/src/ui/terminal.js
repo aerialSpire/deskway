@@ -215,12 +215,14 @@ function connect(id, target) {
     },
   };
   const label = h('div', { class: 'pane-label' });
-  const screen = h('div', { class: 'emulator' });
   const who = h('p');
   const button = h('button', { class: 'btn primary', type: 'button' });
+  // Under the heading only: a taken pane still shows its name and can be dragged by it.
   const overlay = h('div', { class: 'pane-taken' }, h('div', {}, who, button));
   overlay.hidden = true;
-  const el = h('section', { class: 'pane' }, label, screen, overlay);
+  const screen = h('div', { class: 'emulator' });
+  // The screen turns inert while taken, so the overlay is its sibling, not its child.
+  const el = h('section', { class: 'pane' }, label, h('div', { class: 'pane-body' }, screen, overlay));
   const pane = { id, target, channel, el, label, screen, overlay, who, button, serial: link };
   button.onclick = () => take(pane);
   label.onpointerdown = (event) => startPaneDrag(event, pane);

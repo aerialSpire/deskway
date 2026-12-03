@@ -2028,13 +2028,22 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const taken = pane(1) + ' .pane-taken';
     assert.equal(await page.eval(`document.querySelector(${lit(taken + ' p')}).textContent`), 'Phone is using Terminal 1');
     assert.equal(await page.eval(`document.querySelector(${lit(taken + ' button')}).classList.contains('compact')`), false);
-    assert.ok(await page.eval(`(() => {
+    // Everything under the heading; the heading stays visible for dragging.
+    assert.deepEqual(await page.eval(`(() => {
       const overlay = document.querySelector(${lit(taken)});
-      const pane = overlay.closest('.pane').getBoundingClientRect();
+      const pane = overlay.closest('.pane');
+      const label = pane.querySelector('.pane-label').getBoundingClientRect();
+      const box = pane.getBoundingClientRect();
       const scrim = overlay.getBoundingClientRect();
-      return getComputedStyle(overlay).backdropFilter !== 'none' && scrim.width >= pane.width - 2
-        && scrim.height >= pane.height - 2 && document.querySelector('[data-pane-id="2"] .pane-taken').hidden;
-    })()`));
+      return {
+        blurred: getComputedStyle(overlay).backdropFilter !== 'none',
+        width: scrim.width >= box.width - 4,
+        top: Math.abs(scrim.top - label.bottom) <= 1,
+        bottom: Math.abs(scrim.bottom - box.bottom) <= 1,
+        onTop: overlay.contains(document.elementFromPoint(scrim.left + 5, scrim.top + 5)),
+        otherFree: document.querySelector('[data-pane-id="2"] .pane-taken').hidden,
+      };
+    })()`), { blurred: true, width: true, top: true, bottom: true, onTop: true, otherFree: true });
 
     const [x, y] = await begin(1);
     await pointer('mouseMoved', [x + 4, y]);
@@ -2082,7 +2091,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await pointer('mouseReleased', blank);
     assert.deepEqual(await visible(), [1]);
     assert.equal(await page.eval("originalPane.getBoundingClientRect().bottom === innerHeight"), true);
-    assert.equal(await page.eval("document.querySelector('#pane-area').getBoundingClientRect().top + 1 === originalPane.querySelector('.pane-taken').getBoundingClientRect().top"), true);
+    assert.equal(await page.eval("originalPane.querySelector('.pane-label').getBoundingClientRect().bottom === originalPane.querySelector('.pane-taken').getBoundingClientRect().top"), true);
 
     await mouseClick(pane(1) + ' .pane-label .dropdown > button');
     const menu = pane(1) + ' .pane-label .dropdown > .menu';
