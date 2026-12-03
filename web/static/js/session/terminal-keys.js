@@ -9,12 +9,15 @@ function usKey(code, shift, caps) {
   return shifted ? (shift ? shifted : label) : code;
 }
 
-// Let the browser paste from the clipboard or commit text from a Mac Option key.
-export function terminalNativeKey(e, mac) {
+// Let the browser handle clipboard shortcuts or commit text from a Mac Option key.
+export function terminalNativeKey(e, mac, selection = false) {
   const { code, key, ctrlKey, altKey, metaKey, shiftKey } = e;
   if (mac && altKey && !ctrlKey && !metaKey) return key === 'Dead' || e.keyCode === 229 || [...key].length === 1;
   if (altKey) return false;
-  if (key?.toLowerCase() === 'v') return mac ? metaKey && !ctrlKey : ctrlKey && !metaKey;
+  const letter = key?.toLowerCase();
+  if (letter === 'v' || (letter === 'c' && !shiftKey && selection)) {
+    return mac ? metaKey && !ctrlKey : ctrlKey && !metaKey;
+  }
   return !mac && code === 'Insert' && shiftKey && !ctrlKey && !metaKey;
 }
 

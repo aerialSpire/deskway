@@ -5,6 +5,7 @@
 // and strings always become text.
 const $ = (id) => document.getElementById(id);
 const send = (m) => window.ipc.postMessage(JSON.stringify(m));
+
 const lang = () => (window.I18N && window.I18N.lang) || 'en';
 const t = (key, args) => {
   const s = (window.I18N && window.I18N.dict[key]) ?? key;
@@ -34,17 +35,14 @@ const applyTexts = () => {
   }
 };
 
-// Follows the host's language: the host calls window.setLang(l) with another language's texts,
-// which go in, and then `redraw` runs. In `menu` (a holder element), the language menu (lang.js)
-// offers the host's languages, each in its own name; choosing one tells the host.
-const followLanguage = (redraw, menu) => {
-  const show = menu ? langMenu(menu, LANGUAGES, (l) => send({ cmd: 'lang', lang: l })) : null;
+// The host supplies new texts through window.setLang before the page redraws.
+const followLanguage = (redraw, updateMenu) => {
   const apply = () => {
     applyTexts();
-    if (show) show(lang(), t('common.language'), Object.fromEntries(LANGUAGES.map((code) => [code, t(`lang.${code}`)])));
+    updateMenu?.();
   };
-  window.setLang = (l) => {
-    window.I18N = l;
+  window.setLang = (data) => {
+    window.I18N = data;
     apply();
     redraw();
   };

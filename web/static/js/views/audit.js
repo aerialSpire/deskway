@@ -15,6 +15,7 @@ import { t } from '../i18n.js';
 import { socket } from '../net.js';
 import { Signal } from '../proto.js';
 import { state, device, render } from '../state.js';
+import { dropdown } from './menu.js';
 import { PER_PAGE, RANGES, auditQuery } from './audit-query.js';
 
 // The first page is asked for again this often while it is shown: new calls appear.
@@ -81,10 +82,11 @@ const outcome = (r) => {
 const took = (ms) => (ms == null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 const keyOf = (c) => `${c.at}|${c.session}|${c.tool}|${c.args}`;
 
-function select(label, value, options, onChange) {
-  const el = h('select', { class: 'input', 'aria-label': label }, ...options.map(([v, text]) => h('option', { value: v, selected: v === value }, text)));
-  el.addEventListener('change', () => onChange(el.value));
-  return el;
+function filterMenu(key, label, value, options, onChange) {
+  const current = options.find(([id]) => id === value)?.[1] ?? options[0][1];
+  const button = h('button', { class: 'input', type: 'button', 'aria-label': label }, current, svg(ICONS.chevron));
+  return dropdown(key, button, (item) => options.map(([id, text]) =>
+    item(text, () => onChange(id), { checked: id === value })), { floating: true, align: 'start' }).el;
 }
 
 function filters(d, k) {
@@ -98,11 +100,11 @@ function filters(d, k) {
   const failed = h('input', { type: 'checkbox', checked: c.failed });
   failed.addEventListener('change', () => choose(d, { failed: failed.checked }));
   return h('div', { class: 'audit-filters' },
-    select(t('audit.range'), c.range, RANGES.map((r) => [r, t(`audit.range.${r}`)]), (range) => choose(d, { range })),
+    filterMenu('audit-range', t('audit.range'), c.range, RANGES.map((r) => [r, t(`audit.range.${r}`)]), (range) => choose(d, { range })),
     c.range === 'custom' ? date(c.from, t('audit.from'), 'from') : null,
     c.range === 'custom' ? date(c.to, t('audit.to'), 'to') : null,
-    select(t('audit.client'), c.client, [['', t('audit.allClients')], ...known.clients.map((x) => [x, x])], (client) => choose(d, { client })),
-    select(t('audit.tool'), c.tool, [['', t('audit.allTools')], ...known.tools.map((x) => [x, x])], (tool) => choose(d, { tool })),
+    filterMenu('audit-client', t('audit.client'), c.client, [['', t('audit.allClients')], ...known.clients.map((x) => [x, x])], (client) => choose(d, { client })),
+    filterMenu('audit-tool', t('audit.tool'), c.tool, [['', t('audit.allTools')], ...known.tools.map((x) => [x, x])], (tool) => choose(d, { tool })),
     h('label', { class: 'audit-filter' }, failed, t('audit.failedOnly')));
 }
 

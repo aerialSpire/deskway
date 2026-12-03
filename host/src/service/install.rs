@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use windows::core::{HSTRING, PCWSTR, PWSTR};
@@ -478,7 +478,7 @@ fn reopening_stopped_services_restores_scm_recovery_before_starting() {
 /// later, in the middle of an install or an uninstall. Installing sets them again.
 fn stop_and_wait(m: &ServiceManager, name: &str) -> Result<()> {
     if let Some(service) = open_for_stop(m, name)? {
-        stop_open_service(&service, name, &mut false)?;
+        stop_open_service(&service, name).result?;
     }
     Ok(())
 }
@@ -501,19 +501,38 @@ fn open_for_stop(m: &ServiceManager, name: &str) -> Result<Option<windows_servic
     }
 }
 
-fn stop_open_service(s: &windows_service::service::Service, name: &str, requested: &mut bool) -> Result<()> {
-    let state = s.query_status()?.current_state;
-    if state == ServiceState::Stopped { return Ok(()); }
-    s.update_failure_actions(ServiceFailureActions { reset_period: ServiceFailureResetPeriod::Never,
-        reboot_msg: None, command: None, actions: Some(Vec::new()) }).context("clear service recovery actions")?;
-    if state != ServiceState::StopPending {
-        match s.stop() {
-            Ok(_) => *requested = true,
-            Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(ERROR_SERVICE_NOT_ACTIVE.0 as i32) => {}
-            Err(e) => return Err(e).with_context(|| format!("stop {name}")),
-        }
+pub(super) struct StopOutcome {
+    result: Result<()>,
+    requested: bool,
+    recovery_owed: bool,
+}
+
+impl StopOutcome {
+    fn restore(&mut self, restore: impl FnOnce() -> Result<()>) -> Result<()> {
+        if self.recovery_owed { restore()?; }
+        self.recovery_owed = false;
+        Ok(())
     }
-    wait_for_stop(s, name)
+}
+
+fn stop_open_service(s: &Service, name: &str) -> StopOutcome {
+    let (mut requested, mut recovery_owed) = (false, false);
+    let result = (|| {
+        let state = s.query_status()?.current_state;
+        if state == ServiceState::Stopped { return Ok(()); }
+        s.update_failure_actions(ServiceFailureActions { reset_period: ServiceFailureResetPeriod::Never,
+            reboot_msg: None, command: None, actions: Some(Vec::new()) }).context("clear service recovery actions")?;
+        recovery_owed = true;
+        if state != ServiceState::StopPending {
+            match s.stop() {
+                Ok(_) => requested = true,
+                Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(ERROR_SERVICE_NOT_ACTIVE.0 as i32) => {}
+                Err(e) => return Err(e).with_context(|| format!("stop {name}")),
+            }
+        }
+        wait_for_stop(s, name)
+    })();
+    StopOutcome { result, requested, recovery_owed }
 }
 
 fn wait_for_stop(s: &windows_service::service::Service, name: &str) -> Result<()> {
@@ -695,47 +714,77 @@ pub fn start_services() -> Result<()> {
 /// back afterwards in any case. Administrator.
 pub fn stop_services_now() -> Result<()> {
     let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
-    let mut services = [
-        (AGENT_SERVICE, open_for_stop(&m, AGENT_SERVICE)?, false),
-        (NET_SERVICE, open_for_stop(&m, NET_SERVICE)?, false),
+    let services = [
+        (AGENT_SERVICE, open_for_stop(&m, AGENT_SERVICE)?),
+        (NET_SERVICE, open_for_stop(&m, NET_SERVICE)?),
     ];
+    let mut stops = Vec::new();
     let mut errors = Vec::new();
-    for (name, service, requested) in &mut services {
+    for (name, service) in services {
         let Some(service) = service else { continue };
-        let (stopped, restored) = stop_and_restore(service, name, requested);
-        if let Err(error) = stopped {
-            errors.push(format!("stop {name}: {error:#}"));
-        }
-        if let Err(error) = restored {
-            errors.push(format!("restore {name} recovery: {error:#}"));
-        }
-        if !errors.is_empty() {
-            break;
-        }
+        let mut stop = stop_open_service(&service, name);
+        if let Err(error) = &stop.result { errors.push(format!("stop {name}: {error:#}")); }
+        if let Err(error) = stop.restore(|| restore_recovery(&service)) { errors.push(format!("restore {name} recovery: {error:#}")); }
+        stops.push((name, service, stop));
+        if !errors.is_empty() { break; }
     }
-    if !errors.is_empty() {
-        for (name, service, requested) in services.into_iter().rev() {
-            let Some(service) = service else { continue };
-            if let Err(error) = restore_recovery(&service) {
-                errors.push(format!("restore {name} recovery: {error:#}"));
-            }
-            if requested {
-                if let Err(error) = start_if_stopped(&service, name) {
-                    errors.push(format!("restart {name}: {error:#}"));
-                }
-            }
-        }
-    }
-    anyhow::ensure!(errors.is_empty(), errors.join("\n"));
-    Ok(())
+    if errors.is_empty() { return Ok(()); }
+    recover_stops(stops, true, &mut errors, restore_recovery, start_if_stopped);
+    Err(anyhow::anyhow!(errors.join("\n")))
 }
 
-fn stop_and_restore(service: &windows_service::service::Service, name: &str, requested: &mut bool) -> (Result<()>, Result<()>) {
-    (stop_open_service(service, name, requested), restore_recovery(service))
+fn recover_stops<S>(
+    stops: Vec<(&str, S, StopOutcome)>,
+    restart: bool,
+    errors: &mut Vec<String>,
+    restore: impl Fn(&S) -> Result<()>,
+    start: impl Fn(&S, &str) -> Result<()>,
+) {
+    for (name, service, mut stop) in stops.into_iter().rev() {
+        if let Err(error) = stop.restore(|| restore(&service)) {
+            errors.push(format!("restore {name} recovery: {error:#}"));
+            continue;
+        }
+        if restart && stop.requested {
+            if let Err(error) = start(&service, name) {
+                errors.push(format!("restart {name}: {error:#}"));
+            }
+        }
+    }
+}
+
+#[test]
+fn install_recovers_only_services_it_stopped_when_the_directory_is_trusted() {
+    use std::cell::RefCell;
+
+    for (stops, restart, fail_restore, expected) in [
+        (&[(AGENT_SERVICE, true, true), (NET_SERVICE, false, false)][..], true,
+            None, &[(AGENT_SERVICE, "restore"), (AGENT_SERVICE, "start")][..]),
+        (&[], true, None, &[]),
+        (&[(AGENT_SERVICE, true, true), (NET_SERVICE, true, true)], true, Some(NET_SERVICE),
+            &[(NET_SERVICE, "restore"), (AGENT_SERVICE, "restore"), (AGENT_SERVICE, "start")]),
+        (&[(AGENT_SERVICE, true, true), (NET_SERVICE, true, true)], false, None,
+            &[(NET_SERVICE, "restore"), (AGENT_SERVICE, "restore")]),
+    ] {
+        let calls = RefCell::new(Vec::new());
+        let mut errors = Vec::new();
+        recover_stops(stops.iter().map(|&(name, requested, recovery_owed)| {
+            (name, name, StopOutcome { result: Ok(()), requested, recovery_owed })
+        }).collect(), restart, &mut errors, |name| {
+            calls.borrow_mut().push((*name, "restore"));
+            if Some(*name) == fail_restore { bail!("restore failed"); }
+            Ok(())
+        }, |name, _| {
+            calls.borrow_mut().push((*name, "start"));
+            Ok(())
+        });
+        assert_eq!(errors.len(), usize::from(fail_restore.is_some()));
+        assert_eq!(calls.into_inner(), expected);
+    }
 }
 
 /// The agent ends its loop after DeskwayNet has stopped and its recovery policy is restored.
-pub(super) fn stop_network_now() -> bool {
+pub(super) fn stop_network_now(pending: &mut Option<StopOutcome>) -> bool {
     let m = match ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT) {
         Ok(m) => m,
         Err(error) => {
@@ -745,21 +794,50 @@ pub(super) fn stop_network_now() -> bool {
     };
     let service = match open_for_stop(&m, NET_SERVICE) {
         Ok(Some(service)) => service,
-        Ok(None) => return true,
+        Ok(None) => return pending.take().is_none_or(|stop| stop.result.is_ok()),
         Err(error) => {
             eprintln!("stop {NET_SERVICE}: {error:#}");
             return false;
         }
     };
-    let (stopped, restored) = stop_and_restore(&service, NET_SERVICE, &mut false);
-    let complete = stopped.is_ok() && restored.is_ok();
-    if let Err(error) = restored {
-        eprintln!("restore {NET_SERVICE} recovery: {error:#}");
+    pending.get_or_insert_with(|| {
+        let stop = stop_open_service(&service, NET_SERVICE);
+        if let Err(error) = &stop.result { eprintln!("stop {NET_SERVICE}: {error:#}"); }
+        stop
+    });
+    finish_network_stop(pending, || restore_recovery(&service))
+        .unwrap_or_else(|error| {
+            eprintln!("restore {NET_SERVICE} recovery: {error:#}");
+            false
+        })
+}
+
+fn finish_network_stop(pending: &mut Option<StopOutcome>, restore: impl FnOnce() -> Result<()>) -> Result<bool> {
+    let stop = pending.as_mut().unwrap();
+    stop.restore(restore)?;
+    Ok(pending.take().unwrap().result.is_ok())
+}
+
+#[test]
+fn supervise_retries_network_recovery_after_presence_changes() {
+    use super::presence::{Action, Presence};
+
+    let now = Instant::now();
+    let mut presence = Presence::default();
+    for seconds in [0, 5, 15, 35] {
+        let action = presence.tick(Some((1, 100)), Some(false), now + Duration::from_secs(seconds));
+        assert_eq!(action, Some(if seconds == 35 { Action::StopServices } else { Action::Start }));
     }
-    if let Err(error) = stopped {
-        eprintln!("stop {NET_SERVICE}: {error:#}");
+    for stopped in [false, true] {
+        let result = if stopped { Ok(()) } else { Err(anyhow::anyhow!("stop failed")) };
+        let mut pending = Some(StopOutcome { result, requested: true, recovery_owed: true });
+        assert!(finish_network_stop(&mut pending, || bail!("restore failed")).is_err());
+        assert_eq!(presence.tick(Some((1, 200)), None, now + Duration::from_secs(36)), None);
+        assert!(finish_network_stop(&mut pending, || bail!("restore still failing")).is_err());
+        assert!(pending.is_some());
+        assert_eq!(finish_network_stop(&mut pending, || Ok(())).unwrap(), stopped);
+        assert!(pending.is_none());
     }
-    complete
 }
 
 fn start_if_stopped(service: &windows_service::service::Service, name: &str) -> Result<()> {
@@ -809,13 +887,6 @@ fn close_panels(m: &ServiceManager) {
     }
 }
 
-fn stop_for_replacement(m: &ServiceManager) -> Result<()> {
-    // Stop the panel's supervisor before asking it to quit through the network service.
-    stop_and_wait(m, AGENT_SERVICE)?;
-    close_panels(m);
-    stop_and_wait(m, NET_SERVICE)
-}
-
 /// Closes whatever still holds `files` (a panel that did not quit, an older version) with
 /// Restart Manager. Spared: this process and `keep`, the installer window that started it.
 fn release(files: &[PathBuf], keep: Option<u32>) {
@@ -825,6 +896,43 @@ fn release(files: &[PathBuf], keep: Option<u32>) {
         Ok(n) => eprintln!("closed {n} programs using Deskway's files"),
         Err(e) => eprintln!("cannot close the programs using Deskway's files: {e:#}"),
     }
+}
+
+fn retry_program_file(mut operation: impl FnMut() -> Result<()>, mut wait: impl FnMut(Duration)) -> Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let Err(error) = operation() else { return Ok(()); };
+        let code = error.downcast_ref::<std::io::Error>().and_then(std::io::Error::raw_os_error)
+            .map(|code| WIN32_ERROR(code as u32).to_hresult())
+            .or_else(|| error.downcast_ref::<windows::core::Error>().map(windows::core::Error::code));
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() || ![ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION]
+            .iter().any(|busy| code == Some(busy.to_hresult())) {
+            return Err(error);
+        }
+        wait(remaining.min(Duration::from_millis(250)));
+    }
+}
+
+#[test]
+fn program_file_retry_handles_busy_windows_errors() {
+    for busy in [
+        anyhow::Error::from(windows::core::Error::from_hresult(ERROR_ACCESS_DENIED.to_hresult())),
+        anyhow::Error::from(std::io::Error::from_raw_os_error(ERROR_SHARING_VIOLATION.0 as i32)),
+    ] {
+        let mut error = Some(busy);
+        let mut waits = 0;
+        retry_program_file(|| error.take().map_or(Ok(()), Err), |delay| {
+            assert_eq!(delay, Duration::from_millis(250));
+            waits += 1;
+        }).unwrap();
+        assert_eq!(waits, 1);
+    }
+    let missing = retry_program_file(
+        || Err(std::io::Error::from_raw_os_error(ERROR_FILE_NOT_FOUND.0 as i32).into()),
+        |_| panic!("missing file is not busy"),
+    ).unwrap_err();
+    assert_eq!(missing.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
 }
 
 /// `lang`, when given, is saved as the installed host's language (the installer's choice).
@@ -837,88 +945,115 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
     let dir = program_dir();
     let exe = dir.join("deskway-host.exe");
     let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
-    if let Err(error) = stop_for_replacement(&m) {
-        return restart_after_cleanup(&m, Err(error));
-    }
-    if dir.symlink_metadata().is_ok() && check_program_acl(&dir, true).is_err() {
-        move_untrusted(&dir)?;
-    }
-    fresh_dir(&dir, PROGRAM_SDDL)?;
-    if src != exe {
-        release(&[exe.clone()], keep);
-        crate::config::write_private(&exe, &std::fs::read(&src)?).context("copy program")?;
-        protect(&exe, PROGRAM_FILE_SDDL)?;
-    }
-    let notices = dir.join("THIRD-PARTY-NOTICES.txt");
-    crate::config::write_private(&notices, crate::RELEASE_NOTICES.as_bytes()).context("write license notices")?;
-    protect(&notices, PROGRAM_FILE_SDDL)?;
-    let server = dir.join(crate::local_server::SERVER_EXE);
-    if !SERVER.is_empty() {
-        crate::config::write_private(&server, SERVER).context("write the bundled local server")?;
-        protect(&server, PROGRAM_FILE_SDDL)?;
-        check_server_program(&server)?;
-    } else if let Err(e) = std::fs::remove_file(&server) {
-        if e.kind() != std::io::ErrorKind::NotFound {
-            return Err(e).context("remove the previous local server program");
+    let mut stops = Vec::new();
+    let mut restart = true;
+    let cleanup = (|| {
+        for name in [AGENT_SERVICE, NET_SERVICE] {
+            if name == NET_SERVICE { close_panels(&m); }
+            if let Some(service) = open_for_stop(&m, name)? {
+                let stop = stop_open_service(&service, name);
+                let (_, _, stop) = stops.push_mut((name, service, stop));
+                std::mem::replace(&mut stop.result, Ok(()))?;
+            }
         }
+        if let Some(error) = dir.symlink_metadata().ok().and_then(|_| check_program_acl(&dir, true).err()) {
+            restart = false;
+            move_untrusted(&dir).and_then(|()| fresh_dir(&dir, PROGRAM_SDDL))
+                .with_context(|| format!("replace the program directory after failed trust check: {error:#}"))?;
+            restart = true;
+        } else {
+            fresh_dir(&dir, PROGRAM_SDDL)?;
+        }
+        if src != exe {
+            release(&[exe.clone()], keep);
+            let program = std::fs::read(&src)?;
+            retry_program_file(|| crate::config::write_private(&exe, &program), std::thread::sleep).context("copy program")?;
+            protect(&exe, PROGRAM_FILE_SDDL)?;
+        }
+        let notices = dir.join("THIRD-PARTY-NOTICES.txt");
+        crate::config::write_private(&notices, crate::RELEASE_NOTICES.as_bytes()).context("write license notices")?;
+        protect(&notices, PROGRAM_FILE_SDDL)?;
+        let server = dir.join(crate::local_server::SERVER_EXE);
+        if !SERVER.is_empty() {
+            crate::config::write_private(&server, SERVER).context("write the bundled local server")?;
+            protect(&server, PROGRAM_FILE_SDDL)?;
+            check_server_program(&server)?;
+        } else if let Err(e) = std::fs::remove_file(&server) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                return Err(e).context("remove the previous local server program");
+            }
+        }
+        if server.is_file() {
+            install_local_firewall(&server)?;
+        }
+
+        let data = crate::service::machine_dir();
+
+        let net_info = ServiceInfo {
+            name: OsString::from(NET_SERVICE),
+            // Service names and descriptions stay English whatever the language: administrators
+            // and tools read them, often far from this computer's own settings.
+            display_name: OsString::from("Deskway Network"),
+            service_type: ServiceType::OWN_PROCESS,
+            start_type: ServiceStartType::AutoStart,
+            error_control: ServiceErrorControl::Normal,
+            executable_path: exe.clone(),
+            launch_arguments: vec![OsString::from("net")],
+            dependencies: vec![],
+            account_name: Some(OsString::from(format!(r"NT SERVICE\{NET_SERVICE}"))),
+            account_password: None,
+        };
+        // Service configuration, privileges and data ACLs can now be partially updated on error.
+        restart = false;
+        let net = create_or_update(&m, &net_info, "The networking part of Deskway, running under a low-privilege account.")?;
+        if let Some((_, _, stop)) = stops.iter_mut().find(|(name, _, _)| *name == NET_SERVICE) {
+            stop.recovery_owed = false;
+        }
+        // Tested on Windows 11: SChannel (TLS, and DTLS for WebRTC) fails with SEC_E_NO_CREDENTIALS
+        // under a write-restricted SID or without SeImpersonatePrivilege. Everything else is stripped.
+        set_sid_and_privileges(&net, false, &["SeChangeNotifyPrivilege", "SeCreateGlobalPrivilege", "SeImpersonatePrivilege"])?;
+
+        let agent_info = ServiceInfo {
+            name: OsString::from(AGENT_SERVICE),
+            display_name: OsString::from("Deskway Agent"),
+            service_type: ServiceType::OWN_PROCESS,
+            start_type: ServiceStartType::AutoStart,
+            error_control: ServiceErrorControl::Normal,
+            executable_path: exe.clone(),
+            launch_arguments: vec![OsString::from("service")],
+            dependencies: vec![],
+            account_name: None, // LocalSystem
+            account_password: None,
+        };
+        let agent = create_or_update(&m, &agent_info, "Runs the Deskway panel and supports remote control while a Windows user is signed in. Does not use the network.")?;
+        if let Some((_, _, stop)) = stops.iter_mut().find(|(name, _, _)| *name == AGENT_SERVICE) {
+            stop.recovery_owed = false;
+        }
+        set_sid_and_privileges(&agent, false, &["SeTcbPrivilege", "SeAssignPrimaryTokenPrivilege", "SeIncreaseQuotaPrivilege", "SeChangeNotifyPrivilege"])?;
+
+        // Secured before anything is written into them.
+        fresh_dir(&data, &data_sddl()?)?;
+        let service_dir = data.join("service");
+        let _ = std::fs::remove_dir_all(&service_dir);
+        fresh_dir(&service_dir, &service_sddl()?)?;
+        // Signing in is the panel's (`sign_in`): installing only installs. An update keeps the
+        // service's own data, which only administrators and the service can change.
+        if let Some(lang) = lang.filter(|l| crate::i18n::Lang::parse(l).is_some() && crate::config::Config::load_from(&data).is_ok()) {
+            crate::config::Config::update_in(&data, |cfg| cfg.lang = Some(lang))?;
+        }
+        remove_legacy_run_entry()?;
+        register_uninstall(&exe)?;
+        if let Err(e) = create_start_menu_link(&exe) {
+            eprintln!("Start menu entry not created: {e:#}");
+        }
+
+        Ok(())
+    })();
+    if let Err(error) = cleanup {
+        let mut errors = Vec::new();
+        recover_stops(stops, restart, &mut errors, restore_recovery, start_if_stopped);
+        return if errors.is_empty() { Err(error) } else { Err(error.context(errors.join("\n"))) };
     }
-    if server.is_file() {
-        install_local_firewall(&server)?;
-    }
-
-    let data = crate::service::machine_dir();
-
-    let net_info = ServiceInfo {
-        name: OsString::from(NET_SERVICE),
-        // Service names and descriptions stay English whatever the language: administrators
-        // and tools read them, often far from this computer's own settings.
-        display_name: OsString::from("Deskway Network"),
-        service_type: ServiceType::OWN_PROCESS,
-        start_type: ServiceStartType::AutoStart,
-        error_control: ServiceErrorControl::Normal,
-        executable_path: exe.clone(),
-        launch_arguments: vec![OsString::from("net")],
-        dependencies: vec![],
-        account_name: Some(OsString::from(format!(r"NT SERVICE\{NET_SERVICE}"))),
-        account_password: None,
-    };
-    let net = create_or_update(&m, &net_info, "The networking part of Deskway, running under a low-privilege account.")?;
-    // Tested on Windows 11: SChannel (TLS, and DTLS for WebRTC) fails with SEC_E_NO_CREDENTIALS
-    // under a write-restricted SID or without SeImpersonatePrivilege. Everything else is stripped.
-    set_sid_and_privileges(&net, false, &["SeChangeNotifyPrivilege", "SeCreateGlobalPrivilege", "SeImpersonatePrivilege"])?;
-
-    let agent_info = ServiceInfo {
-        name: OsString::from(AGENT_SERVICE),
-        display_name: OsString::from("Deskway Agent"),
-        service_type: ServiceType::OWN_PROCESS,
-        start_type: ServiceStartType::AutoStart,
-        error_control: ServiceErrorControl::Normal,
-        executable_path: exe.clone(),
-        launch_arguments: vec![OsString::from("service")],
-        dependencies: vec![],
-        account_name: None, // LocalSystem
-        account_password: None,
-    };
-    let agent = create_or_update(&m, &agent_info, "Runs the Deskway panel and supports remote control while a Windows user is signed in. Does not use the network.")?;
-    set_sid_and_privileges(&agent, false, &["SeTcbPrivilege", "SeAssignPrimaryTokenPrivilege", "SeIncreaseQuotaPrivilege", "SeChangeNotifyPrivilege"])?;
-
-    // Secured before anything is written into them.
-    fresh_dir(&data, &data_sddl()?)?;
-    let service_dir = data.join("service");
-    let _ = std::fs::remove_dir_all(&service_dir);
-    fresh_dir(&service_dir, &service_sddl()?)?;
-    // Signing in is the panel's (`sign_in`): installing only installs. An update keeps the
-    // service's own data, which only administrators and the service can change.
-    if let Some(lang) = lang.filter(|l| crate::i18n::Lang::parse(l).is_some() && crate::config::Config::load_from(&data).is_ok()) {
-        crate::config::Config::update_in(&data, |cfg| cfg.lang = Some(lang))?;
-    }
-    remove_legacy_run_entry()?;
-    register_uninstall(&exe)?;
-    if let Err(e) = create_start_menu_link(&exe) {
-        eprintln!("Start menu entry not created: {e:#}");
-    }
-
-    drop((net, agent));
     run_services(&m)
 }
 
@@ -1148,7 +1283,7 @@ pub fn stop_local_and_delete() -> Result<()> {
     crate::config::use_dir(dir.clone());
     use crate::local_server::{delete_stopped_data, localized};
     let m = localized(ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT).map_err(Into::into), "local.delete_stop_failed")?;
-    let cleanup = localized(stop_services(&m), "local.delete_stop_failed").and_then(|()| {
+    let cleanup = localized(stop_services(&m, false), "local.delete_stop_failed").and_then(|()| {
         delete_stopped_data(&dir, |own| {
             let clear = if own {
                 crate::platform::remove_installed_server_root(&dir).and(remove_sign_in_roots(&dir))
@@ -1177,8 +1312,10 @@ fn remove_sign_in_roots(dir: &Path) -> Result<()> {
     })
 }
 
-fn stop_services(m: &ServiceManager) -> Result<()> {
+fn stop_services(m: &ServiceManager, replacement: bool) -> Result<()> {
     stop_and_wait(m, AGENT_SERVICE)?;
+    // Ask panels to quit after stopping their supervisor and while the network service runs.
+    if replacement { close_panels(m); }
     stop_and_wait(m, NET_SERVICE)
 }
 
@@ -1224,8 +1361,22 @@ fn remove_program(keep: Option<u32>) {
     if !dir.ends_with("Deskway") {
         return;
     }
-    release(&super::files_in_use::files_under(&dir), keep);
-    super::files_in_use::remove_tree(&dir, &mut |p| super::files_in_use::delete_at_restart(p));
+    use super::files_in_use::{delete_at_restart, files_under, remove_tree};
+    release(&files_under(&dir), keep);
+    let exe = dir.join("deskway-host.exe");
+    let removing_self = std::env::current_exe().ok().as_ref() == Some(&exe);
+    remove_tree(&dir, &mut |path| {
+        if path == exe && !removing_self && retry_program_file(|| match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.into()),
+        }, std::thread::sleep).is_ok() {
+            return;
+        }
+        if let Err(error) = delete_at_restart(path) {
+            eprintln!("cannot delete {} at restart: {error}", path.display());
+        }
+    });
 }
 
 /// `keep` is the uninstaller window that asked: it stays open to say it is done.
@@ -1236,7 +1387,7 @@ pub fn uninstall(purge: bool, purge_local: bool, keep: Option<u32>) -> Result<()
     let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
     let data = crate::service::machine_dir();
     let cleanup = (|| {
-        stop_for_replacement(&m)?;
+        stop_services(&m, true)?;
         remove_local_firewall(&program_dir().join(crate::local_server::SERVER_EXE))?;
         crate::platform::remove_installed_server_root(&data)?;
         disable_local(&data)

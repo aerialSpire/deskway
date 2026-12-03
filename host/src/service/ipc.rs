@@ -93,6 +93,10 @@ impl WorkspaceIdentity {
         // Either token of the same Windows account in the same session can use the ordinary worker.
         self == client
     }
+
+    pub fn present_in<'a>(&self, mut identities: impl Iterator<Item = &'a Self>) -> bool {
+        identities.any(|identity| identity.matches(self))
+    }
 }
 
 #[cfg(test)]

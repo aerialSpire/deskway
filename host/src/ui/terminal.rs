@@ -1,6 +1,5 @@
 //! The local terminal window. Each stream has its own renderer and connection.
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::{mpsc, Arc, OnceLock};
 
@@ -11,46 +10,65 @@ use serde_json::json;
 use tao::dpi::LogicalSize;
 use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 use tao::window::{Window, WindowBuilder};
-use wry::{http::Response, WebContext, WebView, WebViewBuilder};
+use wry::{WebContext, WebView};
 
 use crate::i18n;
 use crate::session::terminal::local::{Connection, Frame};
 use crate::signal::Status;
 
-use super::{designed, native, Backend, UiEvent};
+use super::{designed, native, page_builder, Asset, Backend, UiEvent};
 
-const SCHEME: &str = "deskway-terminal";
-const URL: &str = "deskway-terminal://localhost/index.html";
 static PAGE: OnceLock<String> = OnceLock::new();
 const CONFIG_LIMIT: usize = 128 * 1024;
 const IPC_LIMIT: usize = 16 * 1024 * 1024;
 
-fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
-    let (kind, body): (&str, &str) = match path {
-        "/index.html" => ("text/html", designed(&PAGE, include_str!("terminal.html"))),
-        "/terminal.js" => ("text/javascript", include_str!("terminal.js")),
-        "/terminal-layout.js" => ("text/javascript", include_str!("terminal-layout.js")),
-        "/terminal-settings.js" => ("text/javascript", include_str!("terminal-settings.js")),
-        "/vendor/xterm.css" => ("text/css", include_str!("../../../web/static/vendor/xterm.css")),
-        "/vendor/xterm.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/xterm.mjs")),
-        "/vendor/addon-search.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/addon-search.mjs")),
-        "/vendor/addon-fit.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/addon-fit.mjs")),
-        "/js/proto.js" => ("text/javascript", include_str!("../../../web/static/js/proto.js")),
-        "/js/dom.js" => ("text/javascript", include_str!("../../../web/static/js/dom.js")),
-        "/js/terminal-search.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-search.js")),
-        "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-scrollback.js")),
-        "/js/session/credit.js" => ("text/javascript", include_str!("../../../web/static/js/session/credit.js")),
-        "/js/session/terminal-channel.js" => ("text/javascript", include_str!("../../../web/static/js/session/terminal-channel.js")),
-        _ => return Response::builder().status(404).body(Cow::Borrowed(&[][..])).unwrap(),
-    };
-    Response::builder()
-        .header("Content-Type", format!("{kind}; charset=utf-8"))
-        .header("Access-Control-Allow-Origin", "*")
-        .body(Cow::Borrowed(body.as_bytes())).unwrap()
+fn asset(path: &str) -> Option<Asset> {
+    Some(match path {
+        "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
+        "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
+        "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
+        "/vendor/xterm.css" => ("text/css", include_bytes!("../../../web/static/vendor/xterm.css")),
+        "/vendor/xterm.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/xterm.mjs")),
+        "/vendor/addon-search.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-search.mjs")),
+        "/vendor/addon-fit.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-fit.mjs")),
+        "/js/proto.js" => ("text/javascript", include_bytes!("../../../web/static/js/proto.js")),
+        "/js/terminal-font.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-font.js")),
+        "/js/terminal-search.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-search.js")),
+        "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-scrollback.js")),
+        "/web/static/js/terminal-text-size.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-text-size.js")),
+        "/js/session/credit.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/credit.js")),
+        "/js/session/terminal-channel.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-channel.js")),
+        "/fonts/MapleMonoNL-Regular.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Regular.ttf.woff2")),
+        "/fonts/MapleMonoNL-Bold.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Bold.ttf.woff2")),
+        "/fonts/MapleMonoNL-Italic.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Italic.ttf.woff2")),
+        "/fonts/MapleMonoNL-BoldItalic.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-BoldItalic.ttf.woff2")),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{asset, super::page_asset};
+
+    #[test]
+    fn terminal_assets_serve_the_shared_fonts_and_loader() {
+        for (style, size) in [("Regular", 66676), ("Bold", 69560), ("Italic", 75408), ("BoldItalic", 77876)] {
+            let path = format!("/fonts/MapleMonoNL-{style}.ttf.woff2");
+            let response = page_asset("", Some(asset), &path);
+            assert_eq!(response.status(), 200, "{path}");
+            assert_eq!(response.headers()["Content-Type"], "font/woff2", "{path}");
+            assert!(response.body().starts_with(b"wOF2"), "{path}");
+            assert_eq!(response.body().len(), size, "{path}");
+        }
+        assert_eq!(page_asset("", Some(asset), "/js/terminal-font.js").headers()["Content-Type"],
+            "text/javascript; charset=utf-8");
+    }
 }
 
 pub enum Event {
     Ipc(String),
+    #[cfg(windows)]
+    MaximizeHover(bool),
     // Acknowledgement bounds the queued UI work even when the window is busy.
     Output(u64, Frame, mpsc::SyncSender<()>),
     End(u64),
@@ -59,7 +77,10 @@ pub enum Event {
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "kebab-case")]
 enum Request {
-    Ready,
+    Ready {
+        #[cfg(target_os = "macos")]
+        bar_height: f64,
+    },
     Save { state: serde_json::Value },
     Copy { text: String },
     Paste { id: u64 },
@@ -123,24 +144,20 @@ impl TerminalWindow {
             builder.with_fullsize_content_view(true).with_titlebar_transparent(true).with_title_hidden(true)
         };
         let window = builder.build(target)?;
-        // The page's bar is 44 points high (terminal.html .hbar).
-        #[cfg(target_os = "macos")]
-        native::center_terminal_traffic_lights(&window, 44.0);
         #[cfg(windows)]
-        let chrome = native::ShellChrome::new(&window)?;
+        let chrome = {
+            let proxy = proxy.clone();
+            native::ShellChrome::new(&window, move |hovered| {
+                let _ = proxy.send_event(UiEvent::Terminal(generation, Event::MaximizeHover(hovered)));
+            })?
+        };
         let ipc = proxy.clone();
-        let builder = WebViewBuilder::new_with_web_context(ctx)
-            .with_initialization_script(i18n::page_script())
-            .with_custom_protocol(SCHEME.into(), |_, request| asset(request.uri().path()))
-            .with_navigation_handler(|url| url == URL || url == "http://deskway-terminal.localhost/index.html")
-            .with_url(URL)
+        let builder = page_builder(ctx, "deskway-terminal", designed(&PAGE, include_str!("terminal.html")), Some(asset))
             .with_ipc_handler(move |message| {
                 if message.body().len() <= IPC_LIMIT {
                     let _ = ipc.send_event(UiEvent::Terminal(generation, Event::Ipc(message.body().clone())));
                 }
             });
-        #[cfg(target_os = "macos")]
-        let builder = builder.with_accept_first_mouse(true);
         let view = builder.build(&window)?;
         Ok(Self {
             #[cfg(windows)]
@@ -231,7 +248,7 @@ impl TerminalWindow {
             Event::Ipc(text) => {
                 let Ok(message) = serde_json::from_str(&text) else { return };
                 match message {
-                    Request::Ready => {
+                    Request::Ready { #[cfg(target_os = "macos")] bar_height } => {
                         self.disconnect_all();
                         self.ready = true;
                         self.relabel();
@@ -240,7 +257,10 @@ impl TerminalWindow {
                             .filter(|bytes| bytes.len() <= CONFIG_LIMIT)
                             .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
                         #[cfg(target_os = "macos")]
-                        let inset = native::terminal_traffic_inset(&self.window);
+                        let inset = {
+                            native::center_terminal_traffic_lights(&self.window, &self.view, bar_height);
+                            native::terminal_traffic_inset(&self.window)
+                        };
                         #[cfg(windows)]
                         let inset = 0.0;
                         self.script(&format!("initShell({}, {}, {}, {inset})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state)));
@@ -294,6 +314,8 @@ impl TerminalWindow {
                     _ => {}
                 }
             }
+            #[cfg(windows)]
+            Event::MaximizeHover(on) if self.ready => self.script(&format!("setShellMaximizeHover({on})")),
             Event::Output(id, frame, ack) => {
                 if self.streams.contains_key(&id) {
                     let data = if frame.binary { STANDARD.encode(frame.bytes) }

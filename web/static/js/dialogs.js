@@ -2,6 +2,8 @@
 // screen). When one closes, whatever waits for the layer (an approval) gets its turn.
 import { $dialogs, copyableCode, h, svg } from './dom.js';
 import { t } from './i18n.js';
+import { dialogKeys } from './confirmation.js';
+import { isTextField, isTypingPlace } from './focus.js';
 import { signedOut } from './net.js';
 import { qrcode } from '../vendor/qrcode.mjs';
 
@@ -10,8 +12,56 @@ let afterClose = () => {};
 // Called after a dialog is answered or cancelled.
 export function onDialogClosed(fn) { afterClose = fn; }
 
-export const closeDialogs = () => $dialogs.replaceChildren();
 export const dialogOpen = () => $dialogs.childElementCount > 0;
+
+let typingBeforeDialog;
+let dialogSurface;
+let dialogObserver;
+
+function keepDialogFocus() {
+  const active = document.activeElement;
+  if (dialogSurface && (!dialogSurface.contains(active) || active.matches(':disabled') || active.closest('[hidden]'))) {
+    dialogSurface.focus({ preventScroll: true });
+  }
+}
+
+function restoreTypingFocus() {
+  if (!dialogSurface || dialogOpen()) return;
+  dialogSurface = null;
+  dialogObserver.disconnect();
+  document.removeEventListener('focusin', keepDialogFocus);
+  const previous = typingBeforeDialog;
+  typingBeforeDialog = null;
+  previous?.focus({ preventScroll: true });
+}
+
+export function closeDialogs() {
+  $dialogs.replaceChildren();
+  restoreTypingFocus();
+}
+
+function openDialog(surface) {
+  if (!dialogSurface) {
+    const active = document.activeElement;
+    typingBeforeDialog = isTypingPlace(active) ? active : null;
+    // A dialog can hide its field or remove its overlay after an asynchronous action.
+    dialogObserver ??= new MutationObserver(() => {
+      if (dialogOpen()) keepDialogFocus();
+      else restoreTypingFocus();
+    });
+    dialogObserver.observe($dialogs, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'hidden'] });
+  }
+  surface.tabIndex = -1;
+  const overlay = h('div', { class: 'overlay' }, surface);
+  $dialogs.replaceChildren(overlay);
+  dialogSurface = surface;
+  surface.addEventListener('focusout', () => queueMicrotask(keepDialogFocus));
+  document.addEventListener('focusin', keepDialogFocus);
+  const field = [...surface.querySelectorAll('input, textarea')]
+    .find((el) => isTextField(el) && !el.matches(':disabled') && el.getClientRects().length);
+  (field ?? surface).focus({ preventScroll: true });
+  return overlay;
+}
 
 // `text` is a string or an element; each action is { label, primary, danger, disabled, run }.
 export function dialog(title, text, actions) {
@@ -20,12 +70,12 @@ export function dialog(title, text, actions) {
     disabled: a.disabled,
     onclick: () => { closeDialogs(); if (a.run) a.run(); afterClose(); },
   }, a.label));
-  $dialogs.replaceChildren(h('div', { class: 'overlay' },
-    h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      h('h2', {}, title),
-      typeof text === 'string' ? h('p', {}, text) : text,
-      buttons.length ? h('div', { class: 'dialog-actions' }, buttons) : null)));
-  return $dialogs.firstElementChild;
+  const surface = h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    h('h2', {}, title),
+    typeof text === 'string' ? h('p', {}, text) : text,
+    buttons.length ? h('div', { class: 'dialog-actions' }, buttons) : null);
+  dialogKeys(surface, { enter: null, escape: null });
+  return openDialog(surface);
 }
 
 // A dialog that only tells something, closed with “OK”; `primary` makes that the main
@@ -91,8 +141,7 @@ export function formDialog(title, intro, fields, submitLabel, submit) {
   h('div', { class: 'dialog-actions' },
     h('button', { class: 'btn', type: 'button', onclick: () => { closeDialogs(); afterClose(); } }, t('common.cancel')),
     go));
-  $dialogs.replaceChildren(h('div', { class: 'overlay' }, form));
-  form.querySelector('input, textarea')?.focus();
+  openDialog(form);
 }
 
 // An error whose message is meant for the person, as opposed to one from the browser.

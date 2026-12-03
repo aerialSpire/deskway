@@ -145,7 +145,14 @@ pub fn rgba_with_badge(size: u32, template: bool, badge: Option<TrayBadge>) -> V
     })
 }
 
-fn draw(size: u32, sample_pixel: impl Fn(f32, f32) -> Option<([f32; 3], f32)>) -> Vec<u8> {
+/// The Deskway mark without its app tile, for the Windows tray menu.
+#[cfg(windows)]
+#[allow(dead_code)] // This file is also included by build.rs and the iconset example.
+pub(crate) fn tray_menu_mark(x: f32, y: f32) -> Option<([f32; 3], f32)> {
+    mark(x, y, APP_SCALE).map(|region| (region.colour(), 1.0))
+}
+
+pub(crate) fn draw(size: u32, sample_pixel: impl Fn(f32, f32) -> Option<([f32; 3], f32)>) -> Vec<u8> {
     const N: u32 = 4;
     let mut out = vec![0u8; (size * size * 4) as usize];
     for py in 0..size {

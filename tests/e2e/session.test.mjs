@@ -132,20 +132,17 @@ export const area = {
       const heading = document.querySelector('.heading');
       const buttons = [...document.querySelectorAll(${lit(preview.buttons)})];
       const images = buttons.map((button) => button.querySelector('img'));
-      buttons[0].focus();
       d.serverSays({ type: 'devices', devices: [...devices, { id: 'another-computer', name: 'Another computer' }] });
       const skipped = document.querySelector('.heading') === heading;
       d.serverSays({ type: 'devices', devices: devices.map((x) => x === current ? { ...x, name: 'Updated computer' } : x) });
       const redrawn = document.querySelector('.heading .title-text').textContent === 'Updated computer';
       const updatedImages = document.querySelectorAll(${lit(`${preview.buttons} img`)});
       const sameImages = updatedImages.length === images.length && images.every((img, i) => img === updatedImages[i]);
-      const stillFocused = document.activeElement === buttons[0];
       d.serverSays({ type: 'devices', devices });
-      buttons[0].blur();
-      return { skipped, redrawn, sameImages, stillFocused };
+      return { skipped, redrawn, sameImages };
     })()`);
     h.check('detail skips a device update that only concerns another computer', previewUpdates.skipped);
-    h.check('detail redraws the heading after a device update and keeps the preview images and button focus', previewUpdates.redrawn && previewUpdates.sameImages && previewUpdates.stillFocused);
+    h.check('detail redraws the heading after a device update and keeps the preview images', previewUpdates.redrawn && previewUpdates.sameImages);
     await a.shot('detail-wide', 1440, 900);
     await a.shot('detail-portrait', 390, 844);
     await a.metrics(1440, 900);
@@ -298,7 +295,7 @@ export const area = {
     await a.shot('session-fullscreen', 1440, 900);
     h.check('fullscreen: the toolbar can be brought back, in the middle of the top edge', await a.eval(middle('.toolbar')), await box('.toolbar'));
     const toolbarAway = `(() => { const t = document.querySelector('.toolbar'); return !t.classList.contains('shown') && t.getBoundingClientRect().bottom <= 0; })()`;
-    // Using a button (it keeps focus) must not pin the toolbar over the screen.
+    // Using a button leaves the toolbar free to hide again.
     await a.clickText('.toolbar button', t('clip.name'));
     await sleep(300);
     h.check('fullscreen: panels open in the middle too, under the toolbar', await a.v(`(() => { const r = s.el.panels.getBoundingClientRect(), t = document.querySelector('.toolbar').getBoundingClientRect(); return r.width > 0 && Math.abs(r.left + r.width / 2 - innerWidth / 2) < 1 && r.top >= t.bottom; })()`), await box('.panels'));

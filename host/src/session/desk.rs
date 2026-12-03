@@ -434,8 +434,13 @@ impl Role for Desk {
                         }
                         return ended;
                     }
-                    Ok(Control::Shells {} | Control::SetShell { .. }) if !d.binary => {
-                        return workspace.channel_data(cx, d);
+                    Ok(Control::Shells {}) if !d.binary => {
+                        workspace.request_shells(cx, d.id, None);
+                        return false;
+                    }
+                    Ok(Control::SetShell { seq, id }) if !d.binary => {
+                        workspace.request_shells(cx, d.id, Some((seq, id)));
+                        return false;
                     }
                     Ok(Control::OpenTerminalUrl { seq, id, url })
                         if !d.binary && !self.view_only && cx.active() && workspace.authenticated() =>

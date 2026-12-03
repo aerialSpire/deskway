@@ -15,8 +15,8 @@
     { "name": "desk", "who": "host", "meaning": "The host has a desktop: the picture, the shared clipboard, its displays and which input desktop is active." },
     { "name": "audio", "who": "host", "meaning": "This computer sends its sound on an audio track the browser offers." },
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
-    { "name": "shells", "who": "host and browser", "meaning": "Both live control hellos must advertise this capability for interactive shell settings and shell names on terminal rows." },
-    { "name": "replay-gzip", "who": "host and browser", "meaning": "Both live control hellos must advertise this capability for optional gzip compression of terminal replay." },
+    { "name": "shells", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for interactive shell settings and shell names on terminal rows." },
+    { "name": "replay-gzip", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for optional gzip compression of terminal replay." },
     { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." },
     { "name": "multi-relay", "who": "server", "meaning": "The server pushes session ICE with several relays after the challenge." }
   ],
@@ -896,12 +896,12 @@
         },
         {
           "type": "shells", "status": "new", "since": 7, "directions": ["browser->host"],
-          "meaning": "Read the interactive shell choices and start directory for new terminals.",
+          "meaning": "Read the interactive shell choices and start directory for new terminals. A read received during a write waits until its result is sent.",
           "fields": {}
         },
         {
           "type": "shell-settings", "status": "new", "since": 7, "directions": ["host->browser"],
-          "meaning": "One reply to shells. A failed read sends an empty list and omits current and directory.",
+          "meaning": "Replies to all shells reads received before this settings reply is sent. A failed read sends an empty list and omits current and directory.",
           "fields": {
             "shells": { "type": "array", "items": "ShellChoice", "optional": false },
             "current": { "type": "ShellChoice", "optional": true },
@@ -910,12 +910,12 @@
         },
         {
           "type": "set-shell", "status": "new", "since": 7, "directions": ["browser->host"],
-          "meaning": "Save a detected shell as the computer's preference for new interactive terminals.",
+          "meaning": "Save a detected shell as the computer's preference for new interactive terminals. Wait for the outstanding write result before sending another write.",
           "fields": { "seq": { "type": "integer", "optional": false }, "id": { "type": "string", "optional": false } }
         },
         {
           "type": "set-shell-result", "status": "new", "since": 7, "directions": ["host->browser"],
-          "meaning": "Acknowledges a preference write. Read shells again to get the resulting state.",
+          "meaning": "Acknowledges a preference write. A write that overlaps a shell operation or its unsent reply receives ok: false for its sequence. The host retains one such rejection while the control channel is blocked. Read shells again after a successful write.",
           "fields": { "seq": { "type": "integer", "optional": false }, "ok": { "type": "boolean", "optional": false } }
         },
         {

@@ -3,7 +3,6 @@ import { h } from '../dom.js';
 
 let current = null;
 let nextId = 0;
-const labelKeys = new WeakMap();
 
 function place(text, tip, viewport) {
   const x = viewport?.offsetLeft ?? 0;
@@ -24,16 +23,13 @@ function place(text, tip, viewport) {
     ? 'hidden' : '';
 }
 
-// A redraw hands off an open tip and label focus to the new text with the same key.
+// A redraw hands off an open tip to the new text with the same key.
 export function tipText(key, value, className) {
-  const focused = document.activeElement;
-  const restoreFocus = labelKeys.get(focused) === key;
   const text = h('span', { class: `tip-text ${className}` }, value);
-  labelKeys.set(text, key);
   queueMicrotask(() => {
     if (!text.isConnected) return;
     const id = `text-tip-${++nextId}`;
-    const tip = h('span', { class: 'tip-surface text-tip', id, role: 'tooltip', hidden: true, tabindex: '-1' }, value);
+    const tip = h('span', { class: 'tip-surface text-tip', id, role: 'tooltip', hidden: true }, value);
     const viewport = window.visualViewport;
     const position = () => place(text, tip, viewport);
     const contains = (target) => text.contains(target) || tip.contains(target);
@@ -45,14 +41,14 @@ export function tipText(key, value, className) {
       current = null;
     };
     const leave = (target) => {
-      if (isOpen() && !current.pinned && !current.focused && !contains(target)) close();
+      if (isOpen() && !current.pinned && !contains(target)) close();
     };
     const open = (pinned = false) => {
       if (!text.hasAttribute('aria-describedby') || isOpen()) return;
       current?.close();
       const listeners = new AbortController();
       const { signal } = listeners;
-      current = { key, text, pinned, focused: document.activeElement === text, close, listeners };
+      current = { key, text, pinned, close, listeners };
       tip.hidden = false;
       position();
       document.addEventListener('pointerdown', (e) => { if (!contains(e.target)) close(); }, { capture: true, signal });
@@ -70,11 +66,6 @@ export function tipText(key, value, className) {
     text.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') open(); });
     text.addEventListener('pointerleave', (e) => leave(e.relatedTarget));
     tip.addEventListener('pointerleave', (e) => leave(e.relatedTarget));
-    text.addEventListener('blur', () => queueMicrotask(() => {
-      if (!text.isConnected || !isOpen() || document.activeElement === text) return;
-      current.focused = false;
-      if (!current.pinned && !text.matches(':hover') && !tip.matches(':hover')) close();
-    }));
     text.addEventListener('click', () => {
       if (!isOpen()) open(true);
       else if (current.pinned) close();
@@ -84,14 +75,11 @@ export function tipText(key, value, className) {
     const measure = () => {
       if (text.scrollWidth > text.clientWidth) {
         if (!tip.isConnected) text.after(tip);
-        text.setAttribute('tabindex', '0');
         text.setAttribute('aria-describedby', id);
         if (isOpen()) position();
       } else {
         close();
-        text.removeAttribute('tabindex');
         text.removeAttribute('aria-describedby');
-        if (document.activeElement === text) text.blur();
         tip.remove();
       }
     };
@@ -101,15 +89,6 @@ export function tipText(key, value, className) {
       previous.close();
       open(previous.pinned);
     }
-    if (restoreFocus && !focused.isConnected && document.activeElement === document.body && text.hasAttribute('tabindex')) {
-      text.focus({ preventScroll: true });
-      if (isOpen()) current.focused = document.activeElement === text;
-    }
-    // Listen after restoring focus, so a dismissed tip stays closed.
-    text.addEventListener('focus', () => {
-      open();
-      if (isOpen()) current.focused = true;
-    });
     const observer = new ResizeObserver(() => {
       if (text.isConnected) measure();
       else { observer.disconnect(); close(); }

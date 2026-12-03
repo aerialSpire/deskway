@@ -108,6 +108,8 @@ Deskway 采用 [GNU Affero 通用公共许可证 v3.0](LICENSE)（AGPL-3.0）。
 
 各发布渠道的许可证声明和对应源码见[发布源码与许可证](docs/release-licenses.md)。
 
+浏览器和主机终端均随附采用 SIL Open Font License 1.1 的 Maple Mono NL。[字体详情](web/static/vendor/README.md#maple-mono)
+
 ### WebView2 Loader 附加许可
 
 根据 GNU Affero 通用公共许可证第 3 版第 7 条授予的附加许可，可将 Deskway 与 Microsoft 官方 WebView2 SDK 中未经修改的 Microsoft WebView2 Loader 链接，并可在不将该加载器的源代码纳入对应源码的情况下分发生成的作品。AGPL 的源码要求仍适用于受该许可证约束的其余部分。该加载器仍受其自身许可证约束。

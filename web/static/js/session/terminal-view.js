@@ -1,10 +1,13 @@
 // A terminal in the shared session stage and toolbar.
 import { h } from '../dom.js';
-import { CONTROLLER_MAC, orientation, store } from '../env.js';
+import { CONTROLLER_MAC, store } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
+import { loadTerminalFont, terminalFont } from '../terminal-font.js';
 import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
 import { TerminalSearch } from '../terminal-search.js';
+import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../terminal-text-size.js';
+import { stepper } from '../views/stepper.js';
 import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalChannel } from './terminal-channel.js';
@@ -22,7 +25,7 @@ export class TerminalView {
     this.buttons = [s.osk.button];
     this.onscreenCapsLock = false;
     const savedSize = Number(store.get('deskway.terminalTextSize'));
-    this.font = savedSize > 0 ? this.clampSize(savedSize) : 14;
+    this.font = savedSize > 0 ? textSize(savedSize) : DEFAULT_TEXT_SIZE;
     this.screen = h('div', { class: 'terminal-emulator' });
     this.el = h('div', { class: 'terminal-surface' }, this.screen);
     this.status = h('div', { class: 'notice dark passive terminal-status', role: 'status', hidden: true });
@@ -30,8 +33,8 @@ export class TerminalView {
     s.stack.append(this.status);
   }
 
-  get controlsReady() { return !!this.stream?.running && !this.switching; }
-  get blocked() { return !this.controlsReady; }
+  get controlsReady() { return this.revealed && !!this.stream?.running && !this.switching; }
+  get keyboardAvailable() { return !this.switching && this.stream?.phase !== 'done'; }
   get keeps() {
     return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE);
   }
@@ -45,6 +48,9 @@ export class TerminalView {
     }
   }
   get waiting() { return this.connectingNotice || 'terminal.starting'; }
+  showWaiting() {
+    if (!this.revealed && this.stream?.phase !== 'done') this.revealNoticeId = this.s.setWaiting(t(this.waiting));
+  }
   get recoveringNotice() {
     if (this.stream?.attached && this.keeps) return 'terminal.reconnecting';
   }
@@ -88,6 +94,7 @@ export class TerminalView {
     this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done),
       (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip);
     terminal.onopen = () => this.active();
+    this.s.updateRemoteControls();
   }
 
   select(target, take = false) {
@@ -114,7 +121,7 @@ export class TerminalView {
     stream.leave(() => {
       if (this.s.closed || this.stream !== stream) return;
       this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CHANNEL.TERMINAL) }, take);
-      if (!this.s.stage.hidden) this.s.setWaiting(t(this.waiting));
+      if (this.terminalVisible) this.showWaiting();
       this.active();
     });
   }
@@ -182,27 +189,28 @@ export class TerminalView {
     else this.showStatus(t('terminal.openLinkFailed'));
   }
 
-  clampSize(value) { return Math.round(Math.min(32, Math.max(8, value))); }
-
   setFont(value) {
-    const size = this.clampSize(value);
+    const size = textSize(value);
     if (size === this.font) return;
     this.font = size;
     store.set('deskway.terminalTextSize', String(this.font));
     if (this.emulator) this.emulator.options.fontSize = this.font;
     this.fit();
-    this.s.toolbar.refreshPanel('terminals');
+    this.updateFontStepper();
+  }
+
+  updateFontStepper() {
+    this.sizeStepper?.update(this.font, t('terminal.smaller'), t('terminal.larger'));
   }
 
   fontStepper() {
+    this.sizeStepper ??= stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, (value) => this.setFont(value));
+    this.updateFontStepper();
     return h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, t('terminal.textSize')),
-      h('span', { class: 'terminal-stepper' },
-        h('button', { type: 'button', class: 'btn compact', 'aria-label': t('terminal.smaller'), onclick: () => this.setFont(this.font - 1) }, '−'),
-        h('output', {}, String(this.font)),
-        h('button', { type: 'button', class: 'btn compact', 'aria-label': t('terminal.larger'), onclick: () => this.setFont(this.font + 1) }, '+')));
+      this.sizeStepper.el);
   }
 
-  get revealed() { return !!this.emulator && !this.screen.classList.contains('unrendered'); }
+  get revealed() { return !!this.emulator && this.revealPhase === 'visible'; }
   get canSearch() { return this.revealed && this.emulator.buffer.active.type === 'normal' && !this.switching; }
   get searchFocused() { return this.search?.input === document.activeElement; }
 
@@ -275,12 +283,12 @@ export class TerminalView {
     const styled = new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
     document.head.append(style);
     try {
-      const [{ Terminal }, { FitAddon }] = await Promise.all([
-        import('../../vendor/xterm.mjs'), import('../../vendor/addon-fit.mjs'), styled,
+      const [{ Terminal }, { FitAddon }, shippedFont] = await Promise.all([
+        import('../../vendor/xterm.mjs'), import('../../vendor/addon-fit.mjs'), loadTerminalFont(), styled,
       ]);
       if (this.s.closed) return;
       this.xterm = { Terminal, FitAddon };
-      this.mountEmulator();
+      this.mountEmulator(shippedFont);
       this.resize = new ResizeObserver(() => this.fit());
       this.resize.observe(this.screen);
       this.fit();
@@ -289,7 +297,7 @@ export class TerminalView {
     }
   }
 
-  mountEmulator() {
+  mountEmulator(shippedFont) {
     this.closeTerminalTools();
     this.interaction?.destroy();
     this.pendingUrl = undefined;
@@ -297,17 +305,17 @@ export class TerminalView {
     const size = this.emulator ? { rows: this.emulator.rows, cols: this.emulator.cols } : {};
     this.emulator?.dispose();
     const { Terminal, FitAddon } = this.xterm;
-    const css = getComputedStyle(this.el);
+    const css = getComputedStyle(document.documentElement);
     const value = (token) => css.getPropertyValue(token).trim();
     const emulator = new Terminal({
       ...size,
       scrollback: scrollback(store.get(SCROLLBACK_KEY)),
-      fontFamily: value('--font-mono'),
+      fontFamily: terminalFont(undefined, shippedFont),
       fontSize: this.font,
       theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
     });
     this.emulator = emulator;
-    this.screen.classList.add('pending', 'unrendered');
+    this.setRevealPhase('pending');
     this.fitter = new FitAddon();
     emulator.loadAddon(this.fitter);
     emulator.open(this.screen);
@@ -340,10 +348,12 @@ export class TerminalView {
   }
 
   keyboardSink() {
+    const hasNativeSelection = () => !!this.selectionOverlay?.selection;
     return {
       send: (...args) => this.key(...args),
       acceptsModifiedText: true,
-      nativeKey: (e) => terminalNativeKey(e, CONTROLLER_MAC),
+      hasNativeSelection,
+      nativeKey: (e) => terminalNativeKey(e, CONTROLLER_MAC, hasNativeSelection()),
       // Shift alone can start a composed word; shortcuts retain the typed case.
       compositionKey: (ch, mods) => [...mods.keys()].some((m) => !MODIFIERS.shift.includes(m)) ? ch : null,
     };
@@ -395,10 +405,8 @@ export class TerminalView {
   onStatus(m) {
     if (m.t === Msg.CLOSED) { this.s.leave(); return; }
     if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
-    if (m.why === 'close' && this.terminalVisible) {
-      if (this.screen.classList.contains('pending')) this.s.setWaiting(t(this.waiting));
-      else this.s.ready();
-    } else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) this.s.ready();
+    if (m.why === 'close' && this.terminalVisible && !this.revealed) this.showWaiting();
+    else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) this.s.ready();
     if (m.t === Msg.OPENED) {
       this.opened = true;
       this.fit();
@@ -408,7 +416,6 @@ export class TerminalView {
       const id = this.stream.id;
       this.opened = false;
       this.target = this.stream.id = undefined;
-      this.s.osk.toggle(false);
       this.interaction?.destroy();
       this.interaction = null;
       this.emulator?.dispose();
@@ -421,7 +428,6 @@ export class TerminalView {
         this.opened = false;
         this.target = this.stream.id = undefined;
       }
-      if (m.why !== 'close') this.s.osk.toggle(false);
       const text = m.t === Msg.EXIT
         ? t(m.code < 0 ? 'terminal.signal' : 'terminal.exit', { code: Math.abs(m.code) })
         : t(`terminal.error.${why}`);
@@ -432,28 +438,26 @@ export class TerminalView {
 
   get terminalVisible() { return !this.el.hidden && !this.s.stage.hidden; }
 
+  setRevealPhase(phase) {
+    this.revealPhase = phase;
+    this.screen.className = `terminal-emulator${phase === 'pending' ? ' pending' : ''}${phase === 'visible' ? '' : ' unrendered'}`;
+  }
+
   reveal() {
     const { emulator, stream } = this;
-    if (!emulator || !this.screen.classList.contains('pending')) return;
-    const notice = this.s.notice?.firstChild;
+    if (!emulator || this.revealPhase !== 'pending') return;
+    this.revealNoticeId = this.s.noticeId ?? null;
     // Bring xterm within the viewport so it can render the received output before showing it.
     const render = emulator.onRender(() => {
       render.dispose();
       if (this.emulator !== emulator) return;
-      this.screen.classList.remove('unrendered');
+      this.setRevealPhase('visible');
       if (this.stream !== stream || this.switching || this.s.closed) return;
-      if (this.terminalVisible && this.s.notice?.firstChild === notice) this.s.ready();
-      this.s.toolbar.refreshPanel('terminals');
+      if (this.terminalVisible) this.s.ready(this.revealNoticeId);
+      this.s.updateRemoteControls();
     });
-    this.screen.classList.remove('pending');
+    this.setRevealPhase('rendering');
     emulator.refresh(0, emulator.rows - 1);
-  }
-
-  // The on-screen keyboard comes up by itself once, on entry (onscreen-keyboard.js openByItself).
-  openKeyboard() {
-    if (this.keyboardOpened) return;
-    this.keyboardOpened = true;
-    this.s.osk.openByItself();
   }
 
   showStatus(text) {

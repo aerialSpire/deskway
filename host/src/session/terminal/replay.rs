@@ -26,6 +26,11 @@ pub(super) struct History {
 }
 
 impl History {
+    pub(super) fn parts<'a>(&'a self, prefix: &'a [u8]) -> [&'a [u8]; 3] {
+        let (first, second) = self.bytes.as_slices();
+        [prefix, first, second]
+    }
+
     pub(super) fn mode_prefix(&self) -> Vec<u8> {
         let mut prefix = String::new();
         for &(mode, set) in &self.head.modes {
@@ -78,7 +83,7 @@ impl Presentation {
                     let end = text.floor_char_boundary(TITLE_LIMIT.min(text.len()));
                     self.title = (end > 0).then(|| text[..end].to_owned());
                 }
-                "7" => {
+                "7" if cfg!(not(windows)) => {
                     if let Some((_, path)) = file_directory(text) { self.cwd = Some(path); }
                 }
                 _ => {}
@@ -98,7 +103,7 @@ mod tests {
             presentation.append(part, 10);
         }
         assert_eq!(presentation.title.as_deref(), Some("task title"));
-        assert_eq!(presentation.cwd.as_deref(), Some("/Work/a b"));
+        assert_eq!(presentation.cwd.as_deref(), cfg!(not(windows)).then_some("/Work/a b"));
         assert!(!presentation.bell);
         presentation.append(b"\x07", 11);
         assert!(presentation.bell);
@@ -112,7 +117,7 @@ mod tests {
             ("7;file:///Work/old framing\x1b \\", "/Work/old framing"),
             ("7;file:///Work/%0A", "/Work/old framing"),
             (r"9;9;C:\Work", "/Work/old framing"),
-        ] {
+        ].into_iter().filter(|_| cfg!(not(windows))) {
             presentation.append(format!("\x1b]{report}\x07").as_bytes(), 13);
             assert_eq!(presentation.cwd.as_deref(), Some(cwd), "{report}");
         }

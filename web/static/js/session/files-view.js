@@ -59,7 +59,7 @@ export class FilesView {
     this.empty = emptyState(t('files.empty'));
     this.empty.setAttribute('role', 'status');
     this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
-    this.el = h('section', { class: 'files-surface', tabindex: '-1', 'aria-label': t('files.label'), hidden: true },
+    this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },
       h('div', { class: 'files-bar' }, this.breadcrumbs, this.upload, this.refresh, this.menu.el, this.picker),
       this.selection, this.notice, this.list);
     this.observer = new IntersectionObserver((entries) => {
@@ -136,7 +136,8 @@ export class FilesView {
           this.sort = { by, direction };
           this.sortButton.textContent = this.sortLabel();
           this.open(this.path);
-        }, { checked: this.sort.by === by && this.sort.direction === direction }))));
+        }, { checked: this.sort.by === by && this.sort.direction === direction }))),
+    { minAnchorWidth: true });
     this.placesMenu = dropdown('files:places', button(t('files.places'), () => {}), (item) => [
       ...(this.places || []).map(({ path, kind, volume }) => item(kind === 'drive'
         ? this.space(volume) || displayName(path[0])

@@ -34,9 +34,9 @@ export function terminalTakenNotice(t, id) {
   return t('terminal.takenHere', { id });
 }
 
-export function terminalDisconnectActions(t, cancel, close, leave, canClose) {
+export function terminalDisconnectActions(t, close, leave, canClose) {
   return [
-    { label: t('common.cancel'), run: cancel },
+    { label: t('common.cancel') },
     { label: t('terminal.closeAndDisconnect'), danger: true, disabled: !canClose, run: close },
     { label: t('tb.disconnect'), primary: true, run: leave },
   ];

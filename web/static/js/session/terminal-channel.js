@@ -82,18 +82,9 @@ export class TerminalChannel {
       const last = this.replayPending && !this.replayLeft;
       const bytes = new Uint8Array(data);
       if (this.gzip) {
-        const { writer } = this.gzip;
-        const consumed = writer.write(bytes);
-        // The host starts live I/O only after the last wire acknowledgement.
-        if (last) {
-          consumed.catch(() => {});
-          this.closeGzip();
-        }
-        (last ? writer.closed : consumed).then(() => this.written(n), () => this.written(n, false));
-      } else this.write(bytes, () => {
-        if (last) this.replayPending = false;
-        this.written(n);
-      });
+        this.gzip.write(bytes, last ? null : (ok) => this.written(n, false, ok));
+        if (last) this.closeGzip(n);
+      } else this.write(bytes, () => this.written(n, last));
       return;
     }
     let m;
@@ -134,58 +125,60 @@ export class TerminalChannel {
 
   startGzip() {
     const { readable, writable } = new DecompressionStream('gzip');
-    const reader = readable.getReader(), decoder = writable.getWriter();
-    const read = () => {
-      const waiting = reader.read();
-      waiting.catch(() => {});
-      return waiting;
-    };
-    let next = read(), decoded = 0;
-    const drain = async (closing) => {
-      // A pending read lets the decoder take the next frame. After a write resolves, drain
-      // every read it made ready, leaving the first unfulfilled read for the next frame.
-      let chunk;
-      while ((chunk = closing ? await next : await Promise.race([next, undefined])) && !chunk.done) {
-        decoded += chunk.value.byteLength;
-        if (decoded > TERMINAL_REPLAY_MAX) {
-          if (!this.disposed) this.protocolError();
-          throw new RangeError('terminal replay');
+    const reader = readable.getReader(), writer = writable.getWriter();
+    let decoded = 0, pending = 0, rendered, allWritten;
+    const drain = async () => {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          decoded += value.byteLength;
+          if (decoded > TERMINAL_REPLAY_MAX) {
+            reader.cancel().catch(() => {});
+            throw new RangeError('terminal replay');
+          }
+          if (this.disposed) continue;
+          if (pending++ === 0) rendered = new Promise((resolve) => { allWritten = resolve; });
+          this.write(value, () => { if (--pending === 0) allWritten(); });
         }
-        if (!this.disposed) await new Promise((done) => this.write(chunk.value, done));
-        next = read();
+      } finally {
+        await rendered;
       }
     };
-    const writer = new WritableStream({
-      write: async (bytes) => { await decoder.write(bytes); await drain(false); },
-      close: () => Promise.all([decoder.close(), drain(true)]),
-    }).getWriter();
-    this.gzip = { writer };
-    writer.closed.then(() => this.finishGzip(true), () => {
-      reader.cancel().catch(() => {});
-      this.finishGzip(false);
+    const drained = drain();
+    const failed = () => { if (this.attached && !this.disposed) this.protocolError(); };
+    drained.catch(failed);
+    let credited = Promise.resolve();
+    this.gzip = {
+      write: (bytes, done) => {
+        const accepted = writer.write(bytes).then(() => true, () => { failed(); return false; });
+        // Return wire credit while the decoder is still accepting replay frames.
+        if (done) credited = credited.then(async () => {
+          const ok = await accepted;
+          await rendered;
+          done(ok);
+        });
+      },
+      close: () => Promise.allSettled([writer.close(), drained, credited]),
+    };
+  }
+
+  closeGzip(n = 0) {
+    if (!this.gzip || this.gzip.closing) return;
+    this.gzip.closing = true;
+    this.gzip.close().then((results) => {
+      const ok = results.every(({ status }) => status === 'fulfilled');
+      this.gzip = null;
+      if (!ok && this.attached && !this.disposed) this.protocolError();
+      // The host starts live I/O only after the decoder and renderer have both drained.
+      this.written(n, true, ok);
     });
   }
 
-  closeGzip() {
-    if (!this.gzip || this.gzip.closing) return;
-    this.gzip.closing = true;
-    this.gzip.writer.close().catch(() => {});
-  }
-
-  finishGzip(ok) {
-    this.gzip = null;
-    this.replayPending = false;
-    if (!ok && this.attached && !this.disposed) this.protocolError();
-    this.reportResult();
-    this.reportLeft();
-  }
-
-  written(n, ack = true) {
-    this.outputCredit.acknowledge(n);
-    if (ack && !this.disposed) this.send({ t: Msg.ACK, bytes: n });
-    this.reportOpened();
-    this.reportResult();
-    this.reportLeft();
+  written(n, last, ok = true) {
+    if (last) this.replayPending = false;
+    if (this.outputCredit.acknowledge(n) && ok && !this.disposed) this.send({ t: Msg.ACK, bytes: n });
+    this.reportProgress();
   }
 
   reportOpened() {
@@ -209,14 +202,22 @@ export class TerminalChannel {
     this.queuedInput.length = 0;
     this.result = result;
     this.closeGzip();
-    this.reportResult();
+    this.reportProgress();
   }
 
-  reportResult() {
-    if (this.gzip || this.outputCredit.outstanding || !this.result || this.disposed) return;
-    const result = this.result;
-    this.result = null;
-    this.status(result);
+  reportProgress() {
+    this.reportOpened();
+    if (this.gzip || this.outputCredit.outstanding) return;
+    if (this.result && !this.disposed) {
+      const result = this.result;
+      this.result = null;
+      this.status(result);
+    }
+    if (this.onLeft && this.channel.readyState === 'closed') {
+      const onLeft = this.onLeft;
+      this.onLeft = null;
+      onLeft();
+    }
   }
 
   terminate() {
@@ -243,16 +244,9 @@ export class TerminalChannel {
     const callback = this.onLeft;
     this.dispose();
     this.onLeft = callback;
-    this.channel.onclose = () => this.reportLeft();
+    this.channel.onclose = () => this.reportProgress();
     if (this.channel.readyState !== 'closed') this.channel.close();
-    this.reportLeft();
-  }
-
-  reportLeft() {
-    if (!this.onLeft || this.channel.readyState !== 'closed' || this.gzip || this.outputCredit.outstanding) return;
-    const onLeft = this.onLeft;
-    this.onLeft = null;
-    onLeft();
+    this.reportProgress();
   }
 
   dispose() {

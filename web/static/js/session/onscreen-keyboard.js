@@ -10,17 +10,17 @@
 // keys come back and “Input method” is released.
 //
 // Public surface: button, keypad (null while closed), mods (code -> 1 for the next key,
-// 2 locked), usedMods(), typer, ime, toggle(open), openByItself(), setIme(on), noteHardwareKeyboard(),
+// 2 locked), usedMods(), typer, ime, toggle(open), setIme(on), noteHardwareKeyboard(),
 // release(), layout(), setLayout(m) (the computer's key labels; until then, the labels of a US
 // keyboard).
 import { h, ICONS, keepEvents } from '../dom.js';
-import { store, buzz } from '../env.js';
+import { store, buzz, HAS_MOUSE, HAS_TOUCH, orientation as viewportOrientation } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
 import { layoutLabel } from './input-messages.js';
 import { KEYBOARD_ROWS } from './keyboard-layout.js';
 import { bindTextBox, resetBox, typeKey } from './text-box.js';
-import { draggable, PortraitPanel, savedPlace, savePlace } from './floating.js';
+import { draggable, PortraitPanel } from './floating.js';
 import { keyboardArea } from './ime-viewport.js';
 
 const MOD_KEYS = new Set(['ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight', 'MetaLeft']);
@@ -46,7 +46,10 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.showManually(open ?? !this.keypad);
   }
 
-  get canOpenByItself() { return !this.hardwareKeyboard && store.get('deskway.hwkbd') !== '1'; }
+  get canOpenByItself() {
+    return !this.hardwareKeyboard && store.get('deskway.hwkbd') !== '1'
+      && (this.s.currentView !== 'desktop' || (HAS_TOUCH && !HAS_MOUSE()));
+  }
 
   show(show) {
     if (show === !!this.keypad) return;
@@ -74,13 +77,26 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.followWindow();
   }
 
+  orientation() {
+    const before = this.imeStart;
+    if (!before) return viewportOrientation();
+    const { w, scale } = visibleArea();
+    // The keyboard can shorten the window. A rotation also changes its unzoomed width.
+    if (Math.abs(w * scale - before.w * before.scale) <= 2) return before.orientation;
+    const axis = screenAxis();
+    if (axis && before.axis && axis !== before.axis) {
+      return before.orientation === 'portrait' ? 'landscape' : 'portrait';
+    }
+    return viewportOrientation();
+  }
+
   // Request the system keyboard inside the tap that opened it. Save the picture before focus
   // can move or resize the viewport.
   setIme(on) {
     if (!this.keypad || on === this.ime) return;
     if (on) {
       this.ime = true;
-      this.imeStart = visibleArea();
+      this.imeStart = { ...visibleArea(), orientation: viewportOrientation(), axis: screenAxis() };
       this.s.content.beginIme?.();
       this.typer.focus({ preventScroll: true });
     } else {
@@ -101,7 +117,7 @@ export class OnscreenKeyboard extends PortraitPanel {
   }
 
   build() {
-    this.typer = h('textarea', { class: 'typer', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': t('kb.typerLabel') });
+    this.typer = h('textarea', { class: 'typer', 'data-typing-target': true, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': t('kb.typerLabel') });
     bindTextBox(this.typer, this.s);
     this.bindTyperKeys(this.typer);
     this.preview = h('div', { class: 'kb-preview', hidden: true, 'aria-live': 'polite' });
@@ -118,7 +134,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       const defaultLabel = baseLabel ?? t(`kb.key.${code}`);
       const override = keyLabels?.[code];
       const [label, name] = override || [defaultLabel, KEY_NAMES.has(code) ? t(`kb.key.${code}`) : defaultLabel];
-      const el = h('button', { class: `kb-key${MOD_KEYS.has(code) ? ' mod' : ''}`, type: 'button', 'data-code': code, 'aria-label': name, tabindex: '-1' });
+      const el = h('button', { class: `kb-key${MOD_KEYS.has(code) ? ' mod' : ''}`, type: 'button', 'data-code': code, 'aria-label': name });
       el.defaults = { label, shifted, named: KEY_NAMES.has(code) || !!override };
       this.paint(el);
       if (wide) el.style.flexGrow = String(wide);
@@ -129,10 +145,10 @@ export class OnscreenKeyboard extends PortraitPanel {
     // The bar above the keys: drag it to move the keyboard; “Input method” beside the grip, what the
     // input method is composing in the middle, Hide keyboard at the right.
     const grip = h('div', { class: 'kb-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span'));
-    const hide = h('button', { class: 'kb-hide', type: 'button', 'aria-label': t('kb.hide'), title: t('kb.hide'), tabindex: '-1', onclick: () => this.toggle(false) });
+    const hide = h('button', { class: 'kb-hide', type: 'button', 'aria-label': t('kb.hide'), title: t('kb.hide'), onclick: () => this.toggle(false) });
     hide.innerHTML = ICONS.hideKeyboard;
     const tip = h('div', { class: 'kb-tip tip-surface', id: 'kb-ime-tip', role: 'tooltip', hidden: true }, t('kb.imeTip'));
-    this.imeKey = h('button', { class: 'kb-ime', type: 'button', 'aria-pressed': 'false', 'aria-describedby': 'kb-ime-tip', tabindex: '-1', onclick: () => {
+    this.imeKey = h('button', { class: 'kb-ime', type: 'button', 'aria-pressed': 'false', 'aria-describedby': 'kb-ime-tip', onclick: () => {
       tip.hidden = true;
       this.setIme(!this.ime);
     } }, t('kb.ime'));
@@ -165,7 +181,6 @@ export class OnscreenKeyboard extends PortraitPanel {
     pad.addEventListener('pointercancel', up);
     pad.addEventListener('lostpointercapture', up);
     keepEvents(pad, ['pointermove', 'touchstart', 'contextmenu', 'wheel']);
-    pad.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
 
     // Moved up or down by its bar (not by the bar's buttons); the place is remembered.
     let top0 = 0;
@@ -181,7 +196,7 @@ export class OnscreenKeyboard extends PortraitPanel {
         pad.place = { x: 0.5, y: y / Math.max(1, v.h - r.height) };
       },
       end: () => {
-        if (pad.place) savePlace('kb', pad.place);
+        if (pad.place) this.savePlace('kb', pad.place);
         this.s.layout();
       },
     });
@@ -308,6 +323,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       return;
     }
 
+    let stripTop;
     if (pad) {
       pad.classList.toggle('ime', this.imeShown);
       this.imeKey.setAttribute('aria-pressed', String(this.ime));
@@ -317,16 +333,14 @@ export class OnscreenKeyboard extends PortraitPanel {
       const height = pad.getBoundingClientRect().height;
       const room = Math.max(0, v.h - height);
       // The compact bar belongs to the viewport. Only the full keypad remembers a drag.
-      const saved = area ? null : savedPlace('kb');
+      const saved = area ? null : this.savedPlace('kb');
       const fraction = Number.isFinite(saved?.y) ? saved.y : 1;
       pad.style.top = `${v.y + fraction * room}px`;
-      if (area) {
-        this.s.content.placeIme(area, v.y + room);
-        return;
-      }
+      stripTop = v.y + room;
     }
 
     this.s.content.placeKeypad(pad);
+    if (pad && area) this.s.content.placeIme(area, stripTop);
     if (!this.ime) this.s.content.endIme?.();
   }
 
@@ -352,6 +366,8 @@ export class OnscreenKeyboard extends PortraitPanel {
     });
   }
 }
+
+const screenAxis = () => window.screen.orientation?.type.split('-')[0];
 
 // The part of the layout viewport the browser currently shows.
 function visibleArea() {

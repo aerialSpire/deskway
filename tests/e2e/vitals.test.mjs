@@ -73,7 +73,7 @@ export const area = {
     const anchor = `document.querySelector(${lit(sub)})`;
     const tip = `document.getElementById(${anchor}?.getAttribute('aria-describedby'))`;
     const open = `${tip}?.hidden === false`;
-    await a.until(`${anchor}?.tabIndex === 0`, 'narrow CPU text is focusable');
+    await a.until(`${anchor}?.hasAttribute('aria-describedby')`, 'narrow CPU text has a tip');
     h.check('narrow CPU text takes one line and ends with an ellipsis', await a.eval(`(() => {
       const text = ${anchor}, style = getComputedStyle(text);
       return text.scrollWidth > text.clientWidth && text.clientHeight < 2 * parseFloat(style.lineHeight)
@@ -105,19 +105,12 @@ export const area = {
     await click(a, await centre(a, sub));
     h.check('clicking the same text again closes the tip', await a.eval(`${tip}?.hidden === true`));
     await click(a, [5, 5]);
-    await a.eval(`${anchor}.focus()`);
-    h.check('focusing truncated text shows its tip', await a.eval(open));
-    for (const down of [true, false]) await keys.press('Escape', down, { key: 'Escape', windowsVirtualKeyCode: 27 });
-    await a.v(redraw);
-    h.check('after Escape the redrawn label keeps focus and its tip stays closed', await a.eval(`
-      document.activeElement === ${anchor} && ${tip}?.hidden === true`));
-    await a.eval(`${anchor}.blur(); ${anchor}.focus()`);
+    await click(a, await centre(a, sub));
     await click(a, [5, 5]);
     h.check('clicking elsewhere closes the tip', await a.eval(`${tip}?.hidden === true`));
 
-    await a.eval(`${anchor}.focus()`);
     await a.metrics(1280, 1050);
-    await a.until(`${anchor} && !${anchor}.hasAttribute('tabindex')`, 'CPU text fits after resize');
+    await a.until(`${anchor} && !${anchor}.hasAttribute('aria-describedby')`, 'CPU text fits after resize');
     h.check('fitting text has no tip, focus stop, or pointer cursor', await a.eval(`(() => {
       const text = ${anchor};
       return text.scrollWidth === text.clientWidth && !text.hasAttribute('aria-describedby')

@@ -1,68 +1,141 @@
-// A menu that drops from the button that opens it (design.css .dropdown, .menu): the account's
-// under the name in the top bar, a computer's under its ⋯. Its items are made when it opens,
-// so they always say what is true now. A press outside it, Esc or choosing an item closes it;
-// the page being drawn again under it (the server telling of a change) does not.
+// Browser and host menus share their items and dismissal.
 import { h, svg, ICONS } from '../dom.js';
 
 export const moreButton = (label) => h('button', { class: 'btn more', type: 'button', 'aria-label': label }, svg(ICONS.more));
+export const menuSeparator = () => h('div', { class: 'menu-sep' });
 
-// The open menu: its key, its element, and how to close it.
 let current = null;
+export const closeDropdown = () => current?.close();
 
-// `key` names the menu across redraws ('account', 'computer:<id>', 'lang'). `items(item)`
-// returns the menu's contents; `item(label, run, { danger, checked, lang })` makes an entry that
-// closes the menu and runs. `checked` (true or false) makes it one of a set of choices, the
-// chosen one marked; `lang` is the language its words are in.
-// Returns the element to place and `open`, for ways other than the button (holding a card).
-export function dropdown(key, button, items, { floating = false } = {}) {
-  const menu = h('div', { class: 'menu', role: 'menu', hidden: true });
-  const wrap = h('div', { class: 'dropdown' }, button, menu);
-  const item = (label, run, { danger = false, checked = null, lang = null } = {}) => h('button', {
-    class: `menu-item ${danger ? 'danger' : ''}`,
+document.defaultView?.addEventListener('keydown', (event) => {
+  if (!current || event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  closeDropdown();
+}, true);
+
+// A key identifies the same menu across redraws. Floating menus can escape a scroll container,
+// or use the top layer to appear inside a modal dialog. With no button, open({ x, y }) places the menu at that point.
+export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, className = '' } = {}) {
+  const topLayer = !button || floating === 'top-layer';
+  const classes = ['menu', !button && 'point-menu', floating === true && 'floating-menu', compact && 'compact', className];
+  const menu = h('div', { class: classes.filter(Boolean).join(' '),
+    role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
+  const wrap = button ? h('div', { class: 'dropdown' }, button, menu) : menu;
+  const entry = (label, run, { danger = false, disabled = false, checked = null, lang = null, hint } = {}) => h('button', {
+    class: danger ? 'menu-item danger' : 'menu-item',
+    type: 'button',
     role: checked === null ? 'menuitem' : 'menuitemradio',
     'aria-checked': checked === null ? null : String(checked),
     lang,
-    onclick: () => { close(); run(); },
-  }, h('span', {}, label), checked ? svg(ICONS.check) : null);
-  const outside = (e) => { if (!wrap.contains(e.target)) close(); };
-  const esc = (e) => { if (e.key === 'Escape') { close(); button.focus(); } };
-  const close = () => {
-    if (menu.hidden) return;
-    menu.hidden = true;
-    button.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', outside, true);
-    document.removeEventListener('keydown', esc);
-    if (current && current.wrap === wrap) current = null;
-  };
-  const open = () => {
-    if (!menu.hidden) return;
-    current?.close();
-    menu.replaceChildren(...items(item).filter(Boolean));
-    menu.hidden = false;
-    if (floating) {
-      menu.classList.add('floating-menu');
-      const anchor = button.getBoundingClientRect();
-      const top = anchor.bottom + menu.offsetHeight <= innerHeight ? anchor.bottom : anchor.top - menu.offsetHeight;
-      menu.style.top = `${Math.max(0, top)}px`;
-      // Ends where the button ends; a button too near the left edge for that starts it instead.
-      const width = menu.offsetWidth;
-      const fits = anchor.right >= width;
-      menu.style.right = fits ? `${Math.max(0, innerWidth - anchor.right)}px` : 'auto';
-      menu.style.left = fits ? '' : `${Math.max(0, Math.min(anchor.left, innerWidth - width))}px`;
+    disabled,
+    onclick: () => {
+      close();
+      run();
+    },
+  }, h('span', {}, label), checked ? svg(ICONS.check) : null, hint);
+
+  const outside = (event) => { if (!wrap.contains(event.target)) close(); };
+  function place(event) {
+    if (event?.target === menu) return;
+    if (!placeable()) { close(); return; }
+    if (point) {
+      menu.style.maxHeight = `${innerHeight}px`;
+      menu.style.left = `${Math.max(0, Math.min(point.x, innerWidth - menu.offsetWidth))}px`;
+      menu.style.top = `${Math.max(0, Math.min(point.y, innerHeight - menu.offsetHeight))}px`;
+      return;
     }
-    button.setAttribute('aria-expanded', 'true');
-    document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('keydown', esc);
-    current = { key, wrap, close };
-  };
-  button.setAttribute('aria-haspopup', 'menu');
-  button.setAttribute('aria-expanded', 'false');
-  button.addEventListener('click', () => (menu.hidden ? open() : close()));
-  // Drawn again while its earlier self is open: once placed, it takes over, open.
-  if (current && current.key === key) {
-    queueMicrotask(() => { if (current && current.key === key && !current.wrap.isConnected && wrap.isConnected) open(); });
+    const anchor = button.getBoundingClientRect();
+    if (minAnchorWidth) menu.style.setProperty('--menu-anchor-width', `${anchor.width}px`);
+    if (!floating) {
+      // A menu in the left column of a narrow grid can be wider than its right-aligned anchor.
+      const right = wrap.getBoundingClientRect().right;
+      const width = menu.getBoundingClientRect().width;
+      const edge = Math.max(width, Math.min(right, document.documentElement.clientWidth));
+      menu.style.right = `${right - edge}px`;
+      return;
+    }
+    const gap = parseFloat(getComputedStyle(menu).getPropertyValue('--s1'));
+    const vertical = verticalAnchor?.getBoundingClientRect() ?? anchor;
+    const top = vertical.bottom + gap;
+    const bottom = vertical.top - gap;
+    const below = innerHeight - top - gap;
+    const above = bottom - gap;
+    const aboveButton = below < menu.scrollHeight && above > below;
+    menu.style.maxHeight = `${Math.max(0, aboveButton ? above : below)}px`;
+    const width = menu.getBoundingClientRect().width;
+    const left = align === 'start' || (!topLayer && anchor.right < width) ? anchor.left : anchor.right - width;
+    menu.style.left = `${Math.max(0, Math.min(left, innerWidth - width))}px`;
+    menu.style.top = `${aboveButton ? bottom - menu.offsetHeight : top}px`;
   }
-  return { el: wrap, open, close };
+
+  const placeable = () => wrap.isConnected && (!button || (!button.disabled && button.getClientRects().length));
+  let point, resize, redraw;
+  function close() {
+    if (menu.hidden) return;
+    if (topLayer && menu.matches(':popover-open')) menu.hidePopover();
+    menu.hidden = true;
+    button?.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', outside, true);
+    window.removeEventListener('resize', place);
+    window.removeEventListener('scroll', place, true);
+    resize?.disconnect();
+    redraw.disconnect();
+    current = null;
+  }
+
+  function build() {
+    menu.replaceChildren(...items(entry).filter(Boolean));
+    return menu.childElementCount;
+  }
+
+  function open(at) {
+    if (!menu.hidden || !placeable() || (!button && !at)) return;
+    if (!build()) return;
+    closeDropdown();
+    point = button ? null : at;
+    current = { key, wrap, close };
+    menu.hidden = false;
+    if (topLayer) menu.showPopover();
+    button?.setAttribute('aria-expanded', 'true');
+    place();
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    if (button) {
+      resize = new ResizeObserver(() => place());
+      resize.observe(button);
+      if (verticalAnchor) resize.observe(verticalAnchor);
+    }
+    redraw = new MutationObserver(() => {
+      // Let a replacement created during the redraw inherit the open menu first.
+      queueMicrotask(() => { if (!menu.hidden) place(); });
+    });
+    redraw.observe(document.body, { childList: true, subtree: true });
+  }
+
+  function refresh() {
+    if (menu.hidden) return;
+    if (!placeable()) { close(); return; }
+    if (!build()) { close(); return; }
+    place();
+  }
+
+  button?.setAttribute('aria-haspopup', 'menu');
+  button?.setAttribute('aria-expanded', 'false');
+  button?.addEventListener('click', () => menu.hidden ? open() : close());
+
+  // A synchronous redraw can replace the anchor. Keep the open state on its replacement.
+  if (button && current?.key === key) {
+    const previous = current;
+    queueMicrotask(() => {
+      if (previous !== current || previous.wrap.isConnected || !placeable()) return;
+      open();
+    });
+  }
+  return { el: wrap, open, close, refresh };
 }
 
-export const menuSeparator = () => h('div', { class: 'menu-sep' });
+export function languageChoices(item, codes, current, nameOf, pick) {
+  return codes.map((code) => item(nameOf(code), () => pick(code), { checked: code === current, lang: code }));
+}

@@ -13,6 +13,7 @@ use crate::workspace::procs::Started;
 use super::host_signals;
 
 pub use programs::kill_tree;
+const DEFAULT_SHELL: &str = "/bin/sh";
 
 pub fn start_program(command: &str, cwd: Option<&str>, elevated: bool) -> io::Result<Child> {
     programs::pipe(shell(Some(command), cwd, elevated)?)
@@ -23,7 +24,7 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
 }
 
 pub(super) fn browser_shells() -> BrowserPtys {
-    programs::browser_shells("/bin/sh", prepare_child, cwd, || true)
+    programs::browser_shells(DEFAULT_SHELL, prepare_child, cwd, || true)
 }
 
 fn cwd(pid: libc::pid_t) -> Option<PathBuf> {
@@ -34,7 +35,7 @@ fn shell(command: Option<&str>, cwd: Option<&str>, elevated: bool) -> io::Result
     if elevated {
         return Err(io::Error::new(io::ErrorKind::Unsupported, "this computer does not offer administrator rights"));
     }
-    Ok(programs::shell("/bin/sh", command, cwd, prepare_child))
+    Ok(programs::shell(DEFAULT_SHELL, command, cwd, prepare_child))
 }
 
 fn prepare_child(mut c: Command) -> Command {

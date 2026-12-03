@@ -1,4 +1,5 @@
 import { DEFAULT_SCROLLBACK, scrollback } from '../../../web/static/js/terminal-scrollback.js';
+import { DEFAULT_TEXT_SIZE, textSize } from '../../../web/static/js/terminal-text-size.js';
 
 export const actions = ['right', 'down', 'close_pane', 'copy', 'paste', 'search'];
 const modifiers = ['Ctrl', 'Alt', 'Shift', 'Meta'];
@@ -15,11 +16,11 @@ export function chordLabel(binding, mac) {
   return mac ? pieces.map((part) => ({ Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘' })[part] ?? part).join('') : pieces.join('+');
 }
 
-export function defaults(mac, fonts) {
+export function defaults(mac) {
   const edit = mac ? 'Meta' : 'Ctrl+Shift';
   return {
-    family: fonts[0] ?? '',
-    size: 13,
+    family: null,
+    size: DEFAULT_TEXT_SIZE,
     scrollback: DEFAULT_SCROLLBACK,
     bindings: Object.fromEntries(actions.map((action, i) => [action,
       i < 3 ? 'Alt+Shift+Key' + 'DEW'[i] : edit + '+Key' + 'CVF'[i - 3]])),
@@ -32,10 +33,8 @@ export function shellSelection(snapshot, pending) {
   return { choices, current, disabled: pending || current === undefined };
 }
 
-export const textSize = (value) => Math.min(32, Math.max(8, Math.round(value)));
-
 export function preferences(saved, mac, fonts) {
-  const base = defaults(mac, fonts);
+  const base = defaults(mac);
   const candidate = actions.map((action) => saved?.bindings?.[action]);
   return {
     family: fonts.includes(saved?.family) ? saved.family : base.family,

@@ -3,16 +3,19 @@ import { setLanguage } from '/js/i18n.js';
 import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
 import { DataView } from '/js/session/data-view.js';
 import { Desktop } from '/js/session/desktop.js';
+import { FilesView } from '/js/session/files-view.js';
 import { Keyboard } from '/js/session/keyboard.js';
 import { MousePad } from '/js/session/mouse-pad.js';
 import { OnscreenKeyboard } from '/js/session/onscreen-keyboard.js';
 import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
 import { TerminalView } from '/js/session/terminal-view.js';
+import { Video } from '/js/session/video.js';
 import { state } from '/js/state.js';
 import { renderPreferences } from '/js/views/preferences.js';
 
-await setLanguage('en');
+const params = new URLSearchParams(location.search);
+await setLanguage(params.get('lang') ?? 'en');
 installAppFeel();
 const root = document.querySelector('.session');
 const stage = root.querySelector('.stage');
@@ -26,21 +29,22 @@ const control = [];
 const frames = [];
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
-const attach = new URLSearchParams(location.search).has('attach');
+const attach = params.has('attach');
 // The session shell and the transport are test doubles. Terminal output and input run through
 // the actual view, emulator and keyboard, with the same elements and styles as the session.
 const s = {
-  root, stage, stack, caps, device, connected: true,
+  root, stage, stack, caps, device, connected: true, currentView: 'terminal',
   notice: stack.firstElementChild, waiting: null,
   get blocked() { return this.content.blocked; },
   hasCap: Session.prototype.hasCap,
   send: (message) => { control.push(message); return true; },
   toolbar: {
-    panels,
+    panels, buttons: {}, builders: {}, openPanelHooks: {},
     fit() {}, show() {}, hide() {}, route() {},
     closePanel() { this.panelKind = null; panels.replaceChildren(); },
     refreshPanel() { if (panels.firstElementChild) openPanel(); },
     panelExpanded() {}, placePanels() {}, setRemoteAvailable() {},
+    addPanel: Toolbar.prototype.addPanel,
     togglePanel: Toolbar.prototype.togglePanel,
   },
   updateRemoteControls: Session.prototype.updateRemoteControls,
@@ -75,6 +79,7 @@ const data = Object.assign(Object.create(DataView.prototype), {
   files: { show() {} },
 });
 s.content = data;
+if (!attach) s.osk.showManually(false);
 s.keyboard = new Keyboard(s, terminal.keyboardSink());
 s.keyboard.bind();
 terminal.bind();
@@ -91,24 +96,37 @@ await terminal.loading;
 await document.fonts.ready;
 terminal.fit();
 stage.focus();
-if (!attach) {
-  terminal.keyboardOpened = true;
-  receive({ t: 'opened', id: 1 });
-}
+if (!attach) receive({ t: 'opened', id: 1 });
 
 function openPanel() { panels.replaceChildren(data.terminalPanel()); }
-Object.assign(s.toolbar, {
-  s,
-  buttons: { terminals: data.viewButton },
-  builders: { terminals: () => data.terminalPanel() },
-  openPanelHooks: { terminals: () => data.openShellPanel() },
-});
+s.toolbar.s = s;
+s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openShellPanel());
+
+function show(view) {
+  s.currentView = root.dataset.view = view;
+  s.content = view === 'desktop' ? s.desktop : data;
+  if (s.desktopStage) s.desktopStage.hidden = view !== 'desktop';
+  data.show(view);
+  s.updateRemoteControls();
+}
 
 window.fixture = {
-  term: terminal.emulator,
+  get term() { return terminal.emulator; },
   sent, sizes, frames, receive,
   get revealed() { return terminal.revealed; },
+  remountDetached() {
+    terminal.el.remove();
+    try { terminal.mountEmulator(); }
+    finally { stage.prepend(terminal.el); }
+    terminal.reveal();
+  },
   openChannel() { channel.readyState = 'open'; channel.onopen(); },
+  switchTerminal(id) {
+    s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
+    terminal.select(id);
+    receive({ t: 'released' });
+    terminal.stream.channel.onmessage({ data: JSON.stringify({ t: 'opened', id }) });
+  },
   hello(browserGzip, hostGzip) {
     s.caps = null;
     s.workspace = { active: () => terminal.active(), applyCaps: () => terminal.active() };
@@ -120,17 +138,48 @@ window.fixture = {
       caps: [CAPS.WORKSPACE, ...(hostGzip ? [CAPS.REPLAY_GZIP] : [])] }));
   },
   openKeyboard: () => s.osk.toggle(true),
-  keyboardByItself: () => s.osk.openByItself(),
   showDesktop() {
-    root.dataset.view = 'desktop';
-    s.content = Object.assign(Object.create(Desktop.prototype), { s });
+    s.desktopStage = document.createElement('div');
+    s.desktopStage.className = 'desktop-surface';
+    s.video = new Video(s);
+    s.desktopStage.append(s.video.el);
+    stage.prepend(s.desktopStage);
+    s.desktop = Object.assign(Object.create(Desktop.prototype), { s });
     s.mousePad = new MousePad(s);
-    s.pointer = { draw() {} };
-    s.video = { endIme() {} };
+    s.pointer = { draw() {}, click() {} };
     s.caps.add(CAPS.INPUT);
-    s.updateRemoteControls();
+    show('desktop');
+    s.layout();
   },
   toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
+  showDisconnect() {
+    device.name = 'Fixture';
+    s.confirmLeave = Session.prototype.confirmLeave;
+    const toolbar = new Toolbar(s, [], []);
+    toolbar.el.classList.add('shown');
+    root.append(toolbar.el);
+  },
+  showFiles() {
+    const files = new FilesView(s, { ready: true });
+    const dir = { path: [btoa('Workspace')], stamp: 'directory' };
+    const archive = { entry: { name: btoa('archive.zip'), kind: 'file', size: 1 }, stamp: 'archive' };
+    this.fileRequests = [];
+    files.manager = { ready: true, request: async (type, args) => {
+      this.fileRequests.push({ type, args });
+      switch (type) {
+        case 'places': return { items: [] };
+        case 'list': return { dir: args.path ? { ...dir, path: args.path } : dir,
+          rows: args.folders_only ? [] : [archive], count: 1 };
+        case 'mkdir': return { dir: { path: [...args.dir.path, btoa(args.name)], stamp: 'new' } };
+        case 'archive_info': return { revision: 1, items: 1, bytes: 1 };
+        default: throw new Error('Unexpected file request: ' + type);
+      }
+    } };
+    files.installManagerControls();
+    data.files = files;
+    root.append(files.el);
+    show('files');
+  },
   openPanel,
   control,
   toggleShellPanel: () => s.toolbar.togglePanel('terminals'),
@@ -140,9 +189,16 @@ window.fixture = {
     else if (message.t === 'shell-settings') data.shellSettings(message);
     else data.shellSetResult(message);
   },
-  show: (view) => data.show(view),
+  show,
   exit: () => receive({ t: 'exit', code: 0 }),
   terminate: () => terminal.terminate(),
+  afterWrite(callback) {
+    const emulator = terminal.emulator, write = emulator.write;
+    emulator.write = (bytes, done) => {
+      emulator.write = write;
+      write.call(emulator, bytes, () => { done(); callback(); });
+    };
+  },
   write: (text) => new Promise((done) => terminal.emulator.write(text, done)),
   showPreferences() {
     state.me = { display: 'Test account' };
@@ -151,7 +207,7 @@ window.fixture = {
   // Exercise the browser's overlay-keyboard geometry path without launching an OS keyboard.
   keyboardInset(top) {
     const keyboard = new EventTarget();
-    keyboard.boundingRect = new DOMRect(0, top, innerWidth, innerHeight - top);
+    keyboard.boundingRect = top === null ? new DOMRect() : new DOMRect(0, top, innerWidth, innerHeight - top);
     Object.defineProperty(navigator, 'virtualKeyboard', { value: keyboard, configurable: true });
     s.layout();
   },

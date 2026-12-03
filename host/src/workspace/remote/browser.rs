@@ -39,6 +39,7 @@ pub(super) enum Operation {
     ContentRead { lease: u64, handle: String, offset: u64, length: usize },
     OpenPty { rows: u16, cols: u16, preferred: Option<String> },
     ShellSettings { preferred: Option<String> },
+    CheckShell { id: String },
     OpenTerminalUrl { url: String },
     ListenPty { resource: u64 },
     PtyConsumed { resource: u64 },
@@ -67,7 +68,7 @@ pub(super) enum Step {
 
 #[derive(Serialize, Deserialize)]
 pub(super) enum Notice {
-    Output(String),
+    Output { bytes: String, directory: Option<String> },
     Exit(i32),
     Error(PtyError),
     Writable,
@@ -147,8 +148,8 @@ impl Link {
         let mut terminals = self.terminals.lock().unwrap();
         let Some(listener) = terminals.get_mut(&resource) else { return; };
         let event = match event {
-            Notice::Output(text) => match STANDARD.decode(text) {
-                Ok(bytes) if !bytes.is_empty() && bytes.len() <= FRAME => PtyEvent::Bytes(bytes),
+            Notice::Output { bytes, directory } => match STANDARD.decode(bytes) {
+                Ok(bytes) if !bytes.is_empty() && bytes.len() <= FRAME => PtyEvent::Bytes(bytes, directory),
                 _ => PtyEvent::Error(io::ErrorKind::InvalidData.into()),
             },
             Notice::Exit(code) => PtyEvent::Exit(code),
@@ -161,7 +162,9 @@ impl Link {
 
     fn browser_ptys(self: Arc<Self>, allowed: Arc<AtomicBool>) -> BrowserPtys {
         let worker = self.clone();
+        let checker = self.clone();
         let can_open = allowed.clone();
+        let can_read = allowed.clone();
         BrowserPtys {
             open: Arc::new(move |preferred, rows, cols| {
                 if !can_open.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
@@ -175,11 +178,18 @@ impl Link {
                 Ok(Box::new(pty))
             }),
             shells: Arc::new(move |preferred| {
-                if !allowed.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
+                if !can_read.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
                 let snapshot = worker.browser_request::<Result<ShellSnapshot, PtyError>>(Operation::ShellSettings { preferred }, Some(PUBLISH_REPLY_TIMEOUT))
                     .map_err(|_| io::ErrorKind::BrokenPipe)??;
-                if !allowed.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
+                if !can_read.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
                 Ok(snapshot)
+            }),
+            check_shell: Arc::new(move |id| {
+                if !allowed.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
+                checker.browser_request::<Result<(), PtyError>>(Operation::CheckShell { id }, Some(PUBLISH_REPLY_TIMEOUT))
+                    .map_err(|_| io::ErrorKind::BrokenPipe)??;
+                if !allowed.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
+                Ok(())
             }),
         }
     }
@@ -499,12 +509,12 @@ impl Worker {
             output: Box::new(move |event| {
                 if !output.take() { return false; }
                 let event = match event {
-                    PtyEvent::Bytes(bytes) => {
+                    PtyEvent::Bytes(bytes, directory) => {
                         // A kept terminal may drain while locked. Publish any live refusal
                         // before delivering bytes that could be queued to an attachment.
                         let current = access();
                         if current.refusal(false).is_some() { announce(current); }
-                        Notice::Output(STANDARD.encode(bytes))
+                        Notice::Output { bytes: STANDARD.encode(bytes), directory }
                     }
                     PtyEvent::Exit(code) => Notice::Exit(code),
                     PtyEvent::Error(error) => Notice::Error(error.into()),
@@ -589,6 +599,12 @@ impl Worker {
                 let snapshot = (ptys.shells)(preferred).map_err(PtyError::from)?;
                 if !allowed() { return Err(PtyError::Denied); }
                 Ok(snapshot)
+            })()),
+            Operation::CheckShell { id } => value((|| {
+                let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user)).ok_or(PtyError::Denied)?;
+                (ptys.check_shell)(id).map_err(PtyError::from)?;
+                if !allowed() { return Err(PtyError::Denied); }
+                Ok(())
             })()),
             Operation::OpenTerminalUrl { url } => {
                 let browser = user.and_then(|user| (self.browser.bind)(user)).ok_or_else(invalid)?;
@@ -712,7 +728,7 @@ mod tests {
         let (listener, events) = crate::platform::pty::test_events();
         pty.listen(listener).unwrap();
         assert_eq!(pty.write(b"pty bytes").unwrap(), 9);
-        assert!(matches!(events.recv_timeout(Duration::from_secs(5)).unwrap(), PtyEvent::Bytes(bytes) if bytes == b"pty bytes"));
+        assert!(matches!(events.recv_timeout(Duration::from_secs(5)).unwrap(), PtyEvent::Bytes(bytes, None) if bytes == b"pty bytes"));
         pty.consumed();
         let send = user.send_guard.as_ref().unwrap();
         assert!(send());
@@ -746,8 +762,8 @@ mod tests {
         output.write(&chunks[0], &|| true).unwrap();
         state.lock().unwrap().locked = true;
         assert_eq!((browser.state)(), WorkspaceState::READY, "the network side has not received the lock");
-        assert!((echoed.lock().unwrap().as_mut().unwrap().output)(PtyEvent::Bytes(b"background".to_vec())));
-        assert!(matches!(events.recv_timeout(Duration::from_secs(5)).unwrap(), PtyEvent::Bytes(bytes) if bytes == b"background"));
+        assert!((echoed.lock().unwrap().as_mut().unwrap().output)(PtyEvent::Bytes(b"background".to_vec(), Some(r"C:\Work".into()))));
+        assert!(matches!(events.recv_timeout(Duration::from_secs(5)).unwrap(), PtyEvent::Bytes(bytes, Some(directory)) if bytes == b"background" && directory == r"C:\Work"));
         pty.consumed();
         assert!((browser.state)().locked, "the lock notice comes before the kept output");
         assert!(!send(), "a queued network packet loses permission when the lock arrives");
@@ -864,7 +880,7 @@ mod tests {
 
     impl Write for EchoPty {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            if !(self.0.lock().unwrap().as_mut().unwrap().output)(PtyEvent::Bytes(bytes.to_vec())) {
+            if !(self.0.lock().unwrap().as_mut().unwrap().output)(PtyEvent::Bytes(bytes.to_vec(), None)) {
                 return Err(io::ErrorKind::BrokenPipe.into());
             }
             Ok(bytes.len())

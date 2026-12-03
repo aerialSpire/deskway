@@ -39,10 +39,7 @@ impl Remote {
     /// Drops replay state owned by desks that have finished before the next agent attaches.
     pub fn retain_desk_replay(&self, desk: Option<&str>) {
         self.shared.lock().unwrap().kept.retain(|_, (_, call)| {
-            let session = match call {
-                Call::DeskClaim { session } | Call::VideoStart { session, .. } => Some(session.as_str()),
-                _ => call.held_by(),
-            };
+            let (_, session) = call.replay();
             session.is_none() || session == desk
         });
     }
@@ -74,7 +71,7 @@ impl Forward for Remote {
     fn forward(&self, call: Call) {
         let link = {
             let mut s = self.shared.lock().unwrap();
-            if let Some(slot) = call.slot() {
+            if let (Some(slot), _) = call.replay() {
                 s.next += 1;
                 let n = s.next;
                 s.kept.insert(slot, (n, call.clone()));

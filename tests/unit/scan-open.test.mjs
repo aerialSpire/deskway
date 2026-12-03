@@ -12,14 +12,16 @@ globalThis.document = {
     set innerHTML(markup) {
       this.content = { firstChild: Object.assign(new Element('svg'), { markup }) };
     },
-  } : new Element(tag),
+  } : Object.assign(new Element(tag), { querySelectorAll: () => [] }),
   documentElement: {},
   addEventListener() {},
+  removeEventListener() {},
 };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.window = {};
-globalThis.IntersectionObserver = globalThis.ResizeObserver = class {
+globalThis.IntersectionObserver = globalThis.ResizeObserver = globalThis.MutationObserver = class {
   observe() {}
+  disconnect() {}
   unobserve() {}
 };
 globalThis.location = new URL('https://desk.example:18492/page?filter=online#details');

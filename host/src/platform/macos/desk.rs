@@ -55,7 +55,7 @@ fn browser_state(desk: Desk) -> WorkspaceState {
 
 pub(crate) fn workspace_browser(control: Wake<Control>) -> (Browser, WorkspaceWatch) {
     let browser = workspace::local_browser(
-        programs::browser_shells("/bin/zsh", std::convert::identity, cwd, || !workspace_state().locked),
+        programs::browser_shells(super::programs::DEFAULT_SHELL, std::convert::identity, cwd, || !workspace_state().locked),
         Arc::new(workspace_state),
     );
     workspace::sweep_home(&|| !workspace_state().locked);

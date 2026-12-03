@@ -336,7 +336,9 @@ export const area = {
     await a.shot('ai-activity-phone', 390, 844);
     await a.metrics(1440, 900);
     await a.eval(`window.scrollTo(0, 0)`);
-    await a.eval(`(() => { const s = document.querySelector(${lit(`.audit select[aria-label="${t('audit.tool')}"]`)}); s.value = 'run'; s.dispatchEvent(new Event('change')); })()`);
+    const tools = `button[aria-label="${t('audit.tool')}"]`;
+    await a.eval(`document.querySelector(${lit(tools)}).click()`);
+    await a.clickText('.audit [role=menuitemradio]', 'run', { exact: true });
     await a.until(`${rows}.length > 0 && ${rows}.every((r) => r.querySelector('.col-tool').textContent === 'run')`, 'only run calls', 20000);
     h.check('choosing a tool shows only its calls', true);
     // A call opens in place to what was recorded of it: its whole arguments, never content.

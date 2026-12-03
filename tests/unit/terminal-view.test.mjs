@@ -1,8 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Element } from './dom.mjs';
+import { DEFAULT_TEXT_SIZE } from '../../web/static/js/terminal-text-size.js';
 
-globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {} };
+globalThis.window = new EventTarget();
+globalThis.document = {
+  getElementById: () => null,
+  createElement(tag) {
+    const el = new Element(tag);
+    if (tag === 'template') el.content = { firstChild: new Element('svg') };
+    return el;
+  },
+  addEventListener() {},
+};
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.getComputedStyle = () => ({ fontSize: '14px', getPropertyValue: () => '' });
 const { DataView } = await import('../../web/static/js/session/data-view.js');
@@ -11,11 +21,11 @@ const { TerminalView } = await import('../../web/static/js/session/terminal-view
 function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
-    stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {}, osk: { toggle() {} },
+    stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {}, osk: {},
     toolbar: { refreshPanel() {} },
-    ready() { this.waiting = null; },
+    ready(id = this.noticeId) { if (id === this.noticeId) this.waiting = null; },
     firstContent() {},
-    setWaiting(notice) { this.waiting = notice; },
+    setWaiting(notice) { this.waiting = notice; return this.noticeId = Symbol(); },
   };
   const data = Object.assign(Object.create(DataView.prototype), {
     s, currentView: view, openTransfers() {}, files: { update() {} }, transfers: { next() {} },
@@ -44,15 +54,9 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   class Fitter { fit() {} }
   const terminal = Object.assign(Object.create(TerminalView.prototype), {
     s, status: {}, el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
-    font: 14, xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
+    font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
   Object.assign(terminal.screen, { clientWidth: 1, clientHeight: 1 });
-  const classes = new Set();
-  terminal.screen.classList = {
-    add: (...names) => names.forEach((name) => classes.add(name)),
-    remove: (...names) => names.forEach((name) => classes.delete(name)),
-    contains: (name) => classes.has(name),
-  };
   data.terminal = terminal;
   Object.defineProperty(s, 'blocked', { get: () => data.blocked });
   const makeChannel = () => {
@@ -107,6 +111,8 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   data.currentView = 'terminal';
   data.active();
   assert.equal(output(), 'earlier output');
+  assert.equal(terminal.controlsReady, false);
+  terminal.emulator.render();
   assert.equal(terminal.key({ t: 'x', v: 'echo current\r' }), true);
   assert.deepEqual(second.sent.at(-1), encoder.encode('echo current\r'));
   second.receive(' current');

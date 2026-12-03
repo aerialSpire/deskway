@@ -19,7 +19,7 @@ use wire::terminal::{FRAME, OUTPUT_WINDOW};
 
 use crate::i18n::t;
 use crate::platform::Pty;
-use crate::platform::shells::{BrowserPtys, Directories, DirectoryUse, home, unix_catalog};
+use crate::platform::shells::{BrowserPtys, Directories, DirectoryUse, unix_catalog};
 use wire::types::ShellChoice;
 use crate::platform::pty::{PtyEvent, PtyEvents};
 use crate::workspace::procs::{Program, Started};
@@ -310,28 +310,18 @@ pub(crate) fn browser_shells(
     );
     let preview = directories.clone();
     BrowserPtys {
-        shells: Arc::new(move |preferred| catalog()?.snapshot(preferred.as_deref(), &preview)),
-        open: Arc::new(move |preferred, rows, cols| {
-            let catalog = catalog()?;
-            let entry = catalog.effective(preferred.as_deref());
-            let home = home()?;
-            let directory = directories.start_directory(&home);
-            let start = |directory: &Path| {
-                BrowserPty::start(prepare(interactive_launch(&entry.executable, directory)), rows, cols, allowed)
-            };
-            let mut pty = match start(&directory) {
-                Err(_) if directory != home && allowed() => start(&home)?,
-                result => result?,
-            };
+        shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
+        check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
+        open: Arc::new(move |preferred, rows, cols| catalog()?.launch(preferred.as_deref(), &directories, allowed, |entry, directory| {
+            let mut pty = BrowserPty::start(prepare(interactive_launch(&entry.executable, directory)), rows, cols, allowed)?;
             let child = pty.child.clone();
-            let directory = pty.launch_directory.clone().unwrap_or(home);
-            pty.directory = Some(Arc::new(directories.opened(directory, Box::new(move || {
+            pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf(), Box::new(move || {
                 let slot = child.lock().unwrap();
                 slot.as_ref().and_then(|child| cwd(child.id() as libc::pid_t))
             }))));
             pty.shell = Some(entry.choice.clone());
-            Ok(Box::new(pty))
-        }),
+            Ok(Box::new(pty) as Box<dyn Pty>)
+        })),
     }
 }
 
@@ -511,7 +501,7 @@ fn read_output(mut master: File, wake: UnixStream, status: mpsc::Receiver<io::Re
         match master.read(&mut bytes) {
             Ok(0) => readable = false,
             Ok(len) => {
-                if !(events.output)(PtyEvent::Bytes(bytes[..len].to_vec())) { return; }
+                if !(events.output)(PtyEvent::Bytes(bytes[..len].to_vec(), None)) { return; }
                 if exited.is_some() { final_bytes += len; }
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
@@ -578,7 +568,7 @@ impl Pty for BrowserPty {
         if let Some(directory) = self.directory.clone() {
             let mut output = events.output;
             events.output = Box::new(move |event| {
-                if matches!(&event, PtyEvent::Bytes(_)) { directory.output(); }
+                if matches!(&event, PtyEvent::Bytes(..)) { directory.output(); }
                 output(event)
             });
         }
@@ -809,7 +799,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(4);
         while !output.ends_with(end) {
             match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                Ok(PtyEvent::Bytes(bytes)) => output.extend(bytes),
+                Ok(PtyEvent::Bytes(bytes, _)) => output.extend(bytes),
                 other => panic!("PTY did not produce the expected bytes: {other:?}"),
             }
         }
@@ -819,7 +809,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(4);
         loop {
             match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                Ok(PtyEvent::Bytes(bytes)) => output.extend(bytes),
+                Ok(PtyEvent::Bytes(bytes, _)) => output.extend(bytes),
                 Ok(PtyEvent::Exit(code)) => return code,
                 other => panic!("PTY did not exit: {other:?}"),
             }

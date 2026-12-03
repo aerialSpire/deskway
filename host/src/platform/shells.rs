@@ -13,18 +13,24 @@ use super::Pty;
 
 pub(crate) type OpenPty = Arc<dyn Fn(Option<String>, u16, u16) -> io::Result<Box<dyn Pty>> + Send + Sync>;
 pub(crate) type ReadShells = Arc<dyn Fn(Option<String>) -> io::Result<ShellSnapshot> + Send + Sync>;
+pub(crate) type CheckShell = Arc<dyn Fn(String) -> io::Result<()> + Send + Sync>;
 pub(crate) type BindPtys = Arc<dyn Fn(u64) -> Option<BrowserPtys> + Send + Sync>;
 
 #[derive(Clone)]
 pub(crate) struct BrowserPtys {
     pub open: OpenPty,
     pub shells: ReadShells,
+    pub check_shell: CheckShell,
 }
 
 #[cfg(test)]
 impl BrowserPtys {
     pub fn testing(open: impl Fn(u16, u16) -> io::Result<Box<dyn Pty>> + Send + Sync + 'static) -> Self {
-        Self { open: Arc::new(move |_, rows, cols| open(rows, cols)), shells: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())) }
+        Self {
+            open: Arc::new(move |_, rows, cols| open(rows, cols)),
+            shells: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
+            check_shell: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
+        }
     }
 }
 
@@ -60,13 +66,30 @@ impl Catalog {
         self.0.iter().find(|entry| Some(entry.choice.id.as_str()) == preferred).unwrap_or(&self.0[0])
     }
 
-    pub fn snapshot(&self, preferred: Option<&str>, directories: &Directories) -> io::Result<ShellSnapshot> {
-        let directory = directories.start_directory(&home()?).to_string_lossy().into_owned();
+    pub fn check_shell(&self, id: &str) -> io::Result<()> {
+        self.0.iter().any(|entry| entry.choice.id == id).then_some(()).ok_or(io::ErrorKind::InvalidInput.into())
+    }
+
+    pub fn settings(&self, preferred: Option<&str>, directories: &Directories) -> io::Result<ShellSnapshot> {
         Ok(ShellSnapshot {
             shells: self.0.iter().map(|entry| entry.choice.clone()).collect(),
             current: self.effective(preferred).choice.clone(),
-            directory: Some(directory),
+            directory: Some(directories.start_directory(&home()?).to_string_lossy().into_owned()),
         })
+    }
+
+    pub fn launch<T>(&self, preferred: Option<&str>, directories: &Directories, allowed: impl Fn() -> bool,
+        mut open: impl FnMut(&ShellEntry, &Path) -> io::Result<T>) -> io::Result<T> {
+        let entry = self.effective(preferred);
+        let home = home()?;
+        let directory = directories.start_directory(&home);
+        match open(entry, &directory) {
+            Err(error) if directory != home && allowed() => {
+                eprintln!("launch interactive shell in {}: {error}", directory.display());
+                open(entry, &home)
+            }
+            result => result,
+        }
     }
 }
 

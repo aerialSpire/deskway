@@ -52,9 +52,9 @@ use terminal::TerminalWindow;
 const PANEL_HTML: &str = include_str!("panel.html");
 static PANEL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Deskway's design (tokens and shared components): the file the browser client loads, built
-/// into every window here (docs/design.md).
+/// Deskway's tokens and shared components, followed by host components (docs/design.md).
 const DESIGN_CSS: &str = include_str!("../../../web/static/design.css");
+const DESIGN_HOST_CSS: &str = include_str!("../../../web/static/design-host.css");
 const INTER_LATIN: &[u8] = include_bytes!("../../../web/static/fonts/InterVariable-latin.woff2");
 const INTER_OFL: &str = include_str!("../../../web/static/fonts/Inter-OFL.txt");
 static DESIGN_STYLE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -62,30 +62,68 @@ const DESIGN_MARK: &str = "<!--design-->";
 /// What every page shares (page.js), in place of its marker, with the host's languages.
 const PAGE_JS: &str = include_str!("page.js");
 const PAGE_MARK: &str = "<!--page-->";
-/// The language menu of the windows that have one (lang.js), in place of its marker.
-const LANG_JS: &str = include_str!("lang.js");
-const LANG_MARK: &str = "<!--lang-menu-->";
 
-/// `html` with the design stylesheet, the shared page code (and, where it asks, the language
-/// menu) in place of their markers, made once per page.
+/// The design stylesheet and page bridge, inserted once per page.
 pub(crate) fn designed(page: &'static std::sync::OnceLock<String>, html: &str) -> &'static str {
     page.get_or_init(|| {
-        // The shared CSS is inline so it needs a font URL that works without a document base.
         let design = DESIGN_STYLE.get_or_init(|| {
             let font = format!("data:font/woff2;base64,{}", STANDARD.encode(INTER_LATIN));
             let css = DESIGN_CSS.replace("fonts/InterVariable-latin.woff2", &font);
-            format!("<style>\n/*\n{INTER_OFL}\n*/\n{css}</style>")
+            format!("<style>\n/*\n{INTER_OFL}\n*/\n{css}\n{DESIGN_HOST_CSS}</style>")
         });
         let languages: Vec<&str> = i18n::Lang::ALL.iter().map(|l| l.code()).collect();
         html.replacen(DESIGN_MARK, design, 1)
-            .replacen(PAGE_MARK, &format!("<script>\nconst LANGUAGES = {};\n{PAGE_JS}</script>", json!(languages)), 1)
-            .replacen(LANG_MARK, &format!("<script>\n{LANG_JS}</script>"), 1)
+            .replacen(PAGE_MARK, &format!("<script>\nconst LANGUAGES = {};\n{PAGE_JS}</script><script type=\"module\">import {{ installFocusRule }} from \"./js/focus.js\"; installFocusRule();</script><script type=\"module\" src=\"./page-context.js\"></script>", json!(languages)), 1)
     })
 }
 
-/// A web view for one of this program's pages, starting in the current language.
-pub(crate) fn page_builder<'a>(ctx: &'a mut WebContext, scheme: &str, html: &'static str) -> WebViewBuilder<'a> {
-    native::load_page(WebViewBuilder::new_with_web_context(ctx).with_initialization_script(i18n::page_script()), scheme, html)
+type Asset = (&'static str, &'static [u8]);
+type Assets = fn(&str) -> Option<Asset>;
+
+fn component_asset(path: &str) -> Option<Asset> {
+    let script = match path {
+        "/lang.js" => include_str!("lang.js"),
+        "/page-context.js" => include_str!("page-context.js"),
+        "/js/focus.js" => include_str!("../../../web/static/js/focus.js"),
+        "/js/confirmation.js" => include_str!("../../../web/static/js/confirmation.js"),
+        "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
+        "/js/views/menu.js" => include_str!("../../../web/static/js/views/menu.js"),
+        "/js/views/stepper.js" => include_str!("../../../web/static/js/views/stepper.js"),
+        "/window-buttons.js" => include_str!("window-buttons.js"),
+        "/confirmation.js" => include_str!("confirmation.js"),
+        _ => return None,
+    };
+    Some(("text/javascript", script.as_bytes()))
+}
+
+fn page_asset(html: &'static str, extra: Option<Assets>, path: &str) -> wry::http::Response<std::borrow::Cow<'static, [u8]>> {
+    use std::borrow::Cow;
+    use wry::http::Response;
+
+    let asset = if path == "/index.html" { Some(("text/html", html.as_bytes())) }
+        else { component_asset(path).or_else(|| extra.and_then(|assets| assets(path))) };
+    let Some((kind, body)) = asset else {
+        return Response::builder().status(404).body(Cow::Borrowed(&[][..])).unwrap();
+    };
+    let content_type = if kind.starts_with("text/") { format!("{kind}; charset=utf-8") } else { kind.to_owned() };
+    Response::builder()
+        .header("Content-Type", content_type)
+        .header("Access-Control-Allow-Origin", "*")
+        .body(Cow::Borrowed(body)).unwrap()
+}
+
+/// The embedded document and its modules share a private WebView protocol.
+fn page_builder<'a>(ctx: &'a mut WebContext, scheme: &str, html: &'static str, extra: Option<Assets>) -> WebViewBuilder<'a> {
+    let url = format!("{scheme}://localhost/index.html");
+    let windows_url = format!("http://{scheme}.localhost/index.html");
+    let builder = WebViewBuilder::new_with_web_context(ctx)
+        .with_initialization_script(i18n::page_script())
+        .with_custom_protocol(scheme.into(), move |_, request| page_asset(html, extra, request.uri().path()))
+        .with_url(&url)
+        .with_navigation_handler(move |next| next == url || next == windows_url);
+    #[cfg(target_os = "macos")]
+    let builder = builder.with_accept_first_mouse(true);
+    builder
 }
 
 pub enum UiEvent {
@@ -441,7 +479,7 @@ impl Panel {
             self.generation += 1;
             let generation = self.generation;
             let ipc = proxy.clone();
-            let view = page_builder(ctx, "deskway-panel", designed(&PANEL, PANEL_HTML))
+            let view = page_builder(ctx, "deskway-panel", designed(&PANEL, PANEL_HTML), None)
                 .with_ipc_handler(move |r| {
                     let _ = ipc.send_event(UiEvent::PanelIpc(generation, r.body().to_string()));
                 })
@@ -532,16 +570,48 @@ fn open_terminal(
 
 /// Shows everything in the language now chosen, if the windows show another: the panel, the
 /// indicator and the tray menu.
-fn follow_language(app: &mut App, panel: &Panel, terminal: Option<&TerminalWindow>, indicator: &mut Option<Indicator>, tray: &[(MenuItem, &str)]) {
+fn follow_language(app: &mut App, panel: &Panel, terminal: Option<&TerminalWindow>, indicator: &mut Option<Indicator>, tray: &[(TrayRow, MenuItem)]) {
     if i18n::current() == app.shown {
         return;
     }
     app.shown = i18n::current();
     panel.relabel();
     if let Some(terminal) = terminal { terminal.relabel(); }
-    for (item, text) in tray { item.set_text(t(text)); }
+    for (row, item) in tray {
+        if let Some(label) = row.label(app.shown) { item.set_text(label); }
+    }
     if let Some(i) = indicator {
         i.relabel();
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TrayRow {
+    Open,
+    Terminal,
+    Separator,
+    Quit,
+}
+
+const TRAY_ROWS: [TrayRow; 4] = [TrayRow::Open, TrayRow::Terminal, TrayRow::Separator, TrayRow::Quit];
+
+impl TrayRow {
+    fn label(self, lang: i18n::Lang) -> Option<String> {
+        let key = match self {
+            Self::Open => "tray.open",
+            Self::Terminal => "tray.terminal",
+            Self::Separator => return None,
+            Self::Quit => "tray.quit",
+        };
+        Some(i18n::lookup(lang, key))
+    }
+
+    fn enabled(self, offers_terminals: bool) -> bool {
+        match self {
+            Self::Separator => false,
+            Self::Terminal => offers_terminals,
+            Self::Open | Self::Quit => true,
+        }
     }
 }
 
@@ -649,21 +719,25 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     #[cfg(windows)]
     let mut panel = Panel::default();
 
-    // The tray menu's own entries and their texts: open the panel, open the terminal window, quit.
-    // The terminal entry is enabled while this computer offers terminals.
-    let tray_items = ["tray.open", "tray.terminal", "tray.quit"].map(|text| (MenuItem::new(t(text), text != "tray.terminal", None), text));
-    let [(open_item, _), (terminal_item, _), (quit_item, _)] = &tray_items;
+    let mut app = App { backend: HostBackend::new(proxy.clone(), at_login, dev), status: None, shown: i18n::current(), remote: None };
     let menu = Menu::new();
-    // The installed build, shown as the web client shows it on a computer's card.
-    menu.append(&MenuItem::new(format!("v{}", env!("CARGO_PKG_VERSION")), false, None))?;
-    menu.append(&PredefinedMenuItem::separator())?;
-    #[cfg(target_os = "macos")]
-    let tray_status = MenuItem::new(crate::product::NAME, false, None);
-    #[cfg(target_os = "macos")]
-    menu.append(&tray_status)?;
-    menu.append(open_item)?;
-    menu.append(terminal_item)?;
-    menu.append(quit_item)?;
+    let mut tray_items = Vec::new();
+    for row in TRAY_ROWS {
+        if let Some(label) = row.label(app.shown) {
+            let item = MenuItem::new(label, row.enabled(app.offers_terminals()), None);
+            menu.append(&item)?;
+            tray_items.push((row, item));
+        } else {
+            menu.append(&PredefinedMenuItem::separator())?;
+        }
+    }
+    let item = |row| &tray_items.iter().find(|(kind, _)| *kind == row).expect("tray row exists").1;
+    let terminal_item = item(TrayRow::Terminal).clone();
+    let (open_id, terminal_id, quit_id) = (item(TrayRow::Open).id().clone(), terminal_item.id().clone(), item(TrayRow::Quit).id().clone());
+    #[cfg(windows)]
+    let mut menu_bitmaps = native::TrayMenuBitmaps::new(&menu, [TrayRow::Open, TrayRow::Terminal, TrayRow::Quit].map(|row| {
+        TRAY_ROWS.iter().position(|&kind| kind == row).expect("tray row exists") as u32
+    }))?;
     let tray = TrayIconBuilder::new()
         .with_icon(tray_icon(None)?)
         .with_tooltip(crate::product::NAME)
@@ -671,7 +745,6 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         .with_menu_on_left_click(false)
         .with_icon_as_template(native::TRAY_TEMPLATE)
         .build()?;
-    let (open_id, terminal_id, quit_id) = (open_item.id().clone(), terminal_item.id().clone(), quit_item.id().clone());
     let p = proxy.clone();
     TrayIconEvent::set_event_handler(Some(move |e| {
         if let TrayIconEvent::Click { button: MouseButton::Left, button_state: tray_icon::MouseButtonState::Up, .. } = e {
@@ -683,7 +756,6 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let _ = p.send_event(UiEvent::Menu(e.id));
     }));
 
-    let mut app = App { backend: HostBackend::new(proxy.clone(), at_login, dev), status: None, shown: i18n::current(), remote: None };
     // Started with the system, the host stays in the tray until someone opens it.
     if app.backend.start() && !at_login {
         let _ = proxy.send_event(UiEvent::TrayOpen);
@@ -715,6 +787,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
             event => event,
         };
+        #[cfg(windows)]
+        let check_tray_dpi = matches!(event, Event::UserEvent(_) | Event::MainEventsCleared
+            | Event::WindowEvent { event: WindowEvent::Focused(true) | WindowEvent::ScaleFactorChanged { .. }, .. });
         // The indicator follows who controls this computer: a person, an AI client, or both.
         let show_controller = |app: &App, indicator: &mut Option<Indicator>, target: &tao::event_loop::EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext| {
             let s = app.status.clone().unwrap_or_default();
@@ -831,7 +906,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     }
                 }
                 app.status = st;
-                tray_items[1].0.set_enabled(app.offers_terminals());
+                terminal_item.set_enabled(TrayRow::Terminal.enabled(app.offers_terminals()));
                 follow_language(&mut app, &panel, terminal.as_ref(), &mut indicator, &tray_items);
                 if let Some(window) = &mut terminal { window.update(app.status.as_ref()); }
                 show_controller(&app, &mut indicator, target, &mut ctx);
@@ -962,7 +1037,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let now = Instant::now();
         let (badge, next_wake) = attention.update(now, controlled, server_unreachable, local.is_some_and(|s| s.phase == Phase::Failed));
         tray_wake = next_wake;
-        if badge != tray_badge {
+        let badge_changed = badge != tray_badge;
+        if badge_changed {
             if let Ok(icon) = tray_icon(badge) {
                 #[cfg(windows)]
                 let _ = tray.set_icon(Some(icon));
@@ -974,9 +1050,11 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let state = tray_text(status, local, attention.server, now);
         if state != tray_state {
             let _ = tray.set_tooltip(Some(format!("{} · {state}", crate::product::NAME)));
-            #[cfg(target_os = "macos")]
-            tray_status.set_text(&state);
             tray_state = state;
+        }
+        #[cfg(windows)]
+        if badge_changed || check_tray_dpi {
+            let _ = menu_bitmaps.update();
         }
         if *flow != ControlFlow::Exit {
             panel.sync_discovery(&proxy);
@@ -1013,6 +1091,31 @@ pub fn indicator_test() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_menu_rows_follow_terminal_availability() {
+        use i18n::Lang::{En, ZhHans};
+        for (lang, open, terminal, quit) in [
+            (En, "Open Deskway Host", "Open Deskway Shell", "Quit"),
+            (ZhHans, "打开 Deskway Host", "打开 Deskway 终端", "退出"),
+        ] {
+            assert_eq!(
+                TRAY_ROWS.map(|row| row.label(lang)),
+                [Some(open.to_owned()), Some(terminal.to_owned()), None, Some(quit.to_owned())],
+                "{lang:?}",
+            );
+        }
+        for (offers_terminals, enabled) in [
+            (false, [true, false, false, true]),
+            (true, [true, true, false, true]),
+        ] {
+            assert_eq!(
+                TRAY_ROWS.map(|row| row.enabled(offers_terminals)),
+                enabled,
+                "offers_terminals={offers_terminals}",
+            );
+        }
+    }
 
     #[test]
     fn tray_attention_waits_for_each_failure_and_control_is_immediate() {
@@ -1077,19 +1180,29 @@ mod tests {
     }
 
     #[test]
-    fn every_window_takes_the_design_and_page_code_from_their_one_file() {
+    fn every_window_embeds_both_design_layers_and_the_page_bridge() {
         let font = format!("data:font/woff2;base64,{}", STANDARD.encode(INTER_LATIN));
         let panel = designed(&PANEL, PANEL_HTML);
         assert!(panel.contains(&font) && panel.contains(INTER_OFL));
-        for (name, html, lang) in [("panel", PANEL_HTML, true), ("setup", include_str!("setup.html"), true), ("overlay", include_str!("overlay.html"), false)] {
+        static PAGES: [std::sync::OnceLock<String>; 4] = [const { std::sync::OnceLock::new() }; 4];
+        for ((name, html), cache) in [("panel", PANEL_HTML), ("setup", include_str!("setup.html")),
+            ("terminal", include_str!("terminal.html")), ("overlay", include_str!("overlay.html"))].into_iter().zip(&PAGES) {
             assert_eq!(html.matches(DESIGN_MARK).count(), 1, "{name}.html has one design marker");
             assert_eq!(html.matches(PAGE_MARK).count(), 1, "{name}.html has one page marker");
-            assert_eq!(html.matches(LANG_MARK).count(), usize::from(lang), "{name}.html takes the language menu exactly where it shows one");
-            let page = html.replacen(DESIGN_MARK, DESIGN_CSS, 1).replacen(PAGE_MARK, PAGE_JS, 1).replacen(LANG_MARK, LANG_JS, 1);
-            assert!(page.contains("--accent:") && !page.contains(DESIGN_MARK) && !page.contains(PAGE_MARK) && !page.contains(LANG_MARK), "{name}: the tokens, page code and menu are in place");
-            assert!(!page.contains("<select"), "{name}: no native select; the language is the shared menu");
+            let page = designed(cache, html);
+            assert!(page.find("--accent:").unwrap() < page.find(DESIGN_HOST_CSS).unwrap(), "{name}: shared design before host design");
+            assert!(page.contains(PAGE_JS) && !page.contains(DESIGN_MARK) && !page.contains(PAGE_MARK), "{name}: embedded design and bridge");
+            assert!(!page.contains("<select"), "{name}: no native select");
             assert!(!html.contains(".innerHTML = `") && !html.contains("esc("), "{name}: text goes in as text, never as markup");
+            let document = page_asset(page, None, "/index.html");
+            assert_eq!(document.headers()["Content-Type"], "text/html; charset=utf-8");
+            assert_eq!(document.body().as_ref(), page.as_bytes());
         }
+        for path in ["/lang.js", "/page-context.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
+            "/js/views/menu.js", "/js/views/stepper.js"] {
+            assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
+        }
+        assert_eq!(page_asset(panel, None, "/missing.js").status(), 404);
     }
 
     #[test]

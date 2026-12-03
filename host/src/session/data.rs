@@ -63,7 +63,10 @@ pub struct Data {
     _browser: Option<BrowserUser>,
     status: Option<StatusStream>,
     shells: bool,
-    shell_request: Option<(ChannelId, Option<ShellReply>)>,
+    // One shell job or its unsent reply, plus one busy write result and one coalesced read.
+    shell_request: Option<(ChannelId, bool, Option<ShellReply>)>,
+    shell_rejection: Option<(ShellReply, bool)>,
+    shell_read_waiting: bool,
     own: Sender<SessionEvent>,
     #[cfg(desktop_host)]
     last_url: Option<u32>,
@@ -89,6 +92,8 @@ impl Data {
             status: None,
             shells: false,
             shell_request: None,
+            shell_rejection: None,
+            shell_read_waiting: false,
         }
     }
 
@@ -128,26 +133,81 @@ impl Data {
         }
     }
 
-    fn request_shells(&mut self, channel: ChannelId, change: Option<(u32, String)>) {
-        if !self.shells || self.shell_request.is_some() { return; }
+    fn start_shell_request(&mut self, channel: ChannelId, change: Option<(u32, String)>) {
         let seq = change.as_ref().map(|(seq, _)| *seq);
         let (lease, own) = (self.lease.clone(), self.own.clone());
         let pending = std::thread::Builder::new().name("shell-settings".into()).spawn(move || {
             let reply = lease.shell_reply(change);
             let _ = own.send(SessionEvent::ShellReply { channel, reply });
         }).err().map(|_| ShellReply::failed(seq));
-        self.shell_request = Some((channel, pending));
+        self.shell_request = Some((channel, seq.is_some(), pending));
+    }
+
+    fn queue_shell_request(&mut self, channel: ChannelId, change: Option<(u32, String)>) -> bool {
+        match (change, self.shell_request.as_ref()) {
+            (Some(_), _) if self.shell_rejection.is_some() => return false,
+            (Some((seq, _)), Some(_)) => {
+                self.shell_rejection = Some((ShellReply::failed(Some(seq)), false));
+            }
+            (None, Some((_, writing, _))) => self.shell_read_waiting |= *writing,
+            (change, None) => self.start_shell_request(channel, change),
+        }
+        true
+    }
+
+    pub(super) fn request_shells(&mut self, cx: &mut Cx, channel: ChannelId, change: Option<(u32, String)>) {
+        if !self.shells || !cx.active() { return; }
+        if change.is_some() && self.shell_rejection.is_some() { self.flush_shell_reply(cx); }
+        if !self.queue_shell_request(channel, change) {
+            if let Some((_, logged)) = &mut self.shell_rejection {
+                if !std::mem::replace(logged, true) {
+                    cx.log(format_args!("shell write rejected: busy reply already waiting for credit"));
+                }
+            }
+        }
+    }
+
+    fn pump_shell_replies(&mut self, id: ChannelId, port: &mut impl Port) -> anyhow::Result<bool> {
+        let mut send = |reply: &ShellReply| -> anyhow::Result<bool> {
+            Ok(port.buffered() <= wire::DATA_CHUNK
+                && self.lease.publish_shell_reply(reply, |bytes| port.write(false, bytes))?)
+        };
+        let sent = (|| {
+            let mut progress = false;
+            if let Some((_, _, Some(reply))) = self.shell_request.as_ref().filter(|(channel, _, _)| *channel == id) {
+                let sent = send(reply);
+                if matches!(sent, Ok(false)) { return Ok(false); }
+                self.shell_request = None;
+                sent?;
+                progress = true;
+            }
+            if let Some((reply, _)) = &self.shell_rejection {
+                let sent = send(reply);
+                if !matches!(sent, Ok(false)) {
+                    self.shell_rejection = None;
+                    sent?;
+                    progress = true;
+                }
+            }
+            Ok(progress)
+        })();
+        if self.shell_request.is_none() && std::mem::take(&mut self.shell_read_waiting) {
+            self.start_shell_request(id, None);
+        }
+        sent
     }
 
     fn flush_shell_reply(&mut self, cx: &mut Cx) -> Option<Instant> {
-        let (id, Some(reply)) = self.shell_request.as_ref()? else { return None; };
-        if !cx.active() || cx.control() != Some(*id) { return None; }
-        let mut channel = cx.rtc.channel(*id)?;
-        if channel.buffered_amount() > wire::DATA_CHUNK { return None; }
-        let sent = self.lease.publish_shell_reply(reply, |bytes| channel.write(false, bytes));
-        if matches!(sent, Ok(false)) { return None; }
-        self.shell_request = None;
-        sent.is_ok().then(Instant::now)
+        if !cx.active() || (self.shell_request.is_none() && self.shell_rejection.is_none()) { return None; }
+        let id = cx.control()?;
+        let mut port = ChannelPort(cx.rtc.channel(id)?);
+        match self.pump_shell_replies(id, &mut port) {
+            Ok(progress) => progress.then(Instant::now),
+            Err(error) => {
+                cx.log(format_args!("cannot write shell reply: {error:#}"));
+                Some(Instant::now())
+            }
+        }
     }
 
     fn open_terminal(&mut self, id: ChannelId) -> bool {
@@ -263,8 +323,8 @@ impl Role for Data {
                         }
                     }
                 }
-                Ok(Control::Shells {}) if cx.active() => self.request_shells(d.id, None),
-                Ok(Control::SetShell { seq, id }) if cx.active() => self.request_shells(d.id, Some((seq, id))),
+                Ok(Control::Shells {}) => self.request_shells(cx, d.id, None),
+                Ok(Control::SetShell { seq, id }) => self.request_shells(cx, d.id, Some((seq, id))),
                 Ok(Control::End { reason, .. }) => return cx.signal(Signal::PeerEnded(reason)),
                 _ => {}
             }
@@ -296,8 +356,10 @@ impl Role for Data {
             self.flush_shell_reply(cx);
         }
         if let Event::ChannelClose(id) = e {
-            if self.shell_request.as_ref().is_some_and(|(current, _)| *current == id) {
+            if cx.control() == Some(id) {
                 self.shell_request = None;
+                self.shell_rejection = None;
+                self.shell_read_waiting = false;
             }
             if self.close_terminal(id, cx.lost_at().unwrap_or_else(Instant::now)) { return; }
             if self.manager.as_ref().is_some_and(|m| m.channel == Some(id)) { self.manager = None; }
@@ -309,7 +371,7 @@ impl Role for Data {
     }
 
     fn shell_reply(&mut self, channel: ChannelId, reply: ShellReply) {
-        if let Some((id, pending)) = &mut self.shell_request {
+        if let Some((id, _, pending)) = &mut self.shell_request {
             if *id == channel && pending.is_none() { *pending = Some(reply); }
         }
     }
@@ -443,6 +505,8 @@ mod tests {
             status: None,
             shells: false,
             shell_request: None,
+            shell_rejection: None,
+            shell_read_waiting: false,
             own: std::sync::mpsc::channel().0,
             #[cfg(desktop_host)]
             last_url: None,
@@ -450,15 +514,19 @@ mod tests {
         data
     }
 
+    fn rtc_with_test_cert() -> str0m::Rtc {
+        let rcgen::CertifiedKey { cert, signing_key } = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+        str0m::Rtc::builder().set_dtls_cert(str0m::config::DtlsCert {
+            certificate: cert.der().to_vec(), private_key: signing_key.serialize_der(),
+        }).build(Instant::now())
+    }
+
     #[test]
     fn another_terminal_channel_can_attach_once_the_first_closes() {
         let (updates, _) = Waker::default().channel();
         let registry = Registry::new(|_, _| Ok(super::super::terminal::registry::fake_pty()), updates);
         let mut data = admitted(&registry, "session");
-        let rcgen::CertifiedKey { cert, signing_key } = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
-        let mut rtc = str0m::Rtc::builder().set_dtls_cert(str0m::config::DtlsCert {
-            certificate: cert.der().to_vec(), private_key: signing_key.serialize_der(),
-        }).build(Instant::now());
+        let mut rtc = rtc_with_test_cert();
         let mut api = rtc.sdp_api();
         let [first, early, second] = [wire::terminal::CHANNEL; 3].map(|label| api.add_channel(label.into()));
         for (channel, allowed) in [(first, true), (early, false), (second, true)] {
@@ -473,6 +541,67 @@ mod tests {
             }
         }
         assert_eq!(registry.status().len(), 1);
+    }
+
+    #[test]
+    fn shells_overlap_with_and_without_control_credit() {
+        use serde_json::{Value, json};
+        use terminal::FakePort;
+
+        let id = rtc_with_test_cert().sdp_api().add_channel("control".into());
+        let settings = json!({"t":"shell-settings", "shells":[]});
+        let failed = |seq| json!({"t":"set-shell-result", "seq":seq, "ok":false});
+        let write = |seq| Some((seq, "cmd".into()));
+        for (first, next, expected) in [
+            (None, write(2), vec![settings.clone(), failed(2)]),
+            (write(1), write(2), vec![failed(1), failed(2)]),
+            (None, None, vec![settings.clone()]),
+            (write(1), None, vec![failed(1), settings.clone()]),
+        ] {
+            for (waiting_for_reply, buffered, writable) in [
+                (true, 0, true),
+                (true, wire::DATA_CHUNK + 1, true),
+                (false, 0, true),
+                (false, wire::DATA_CHUNK + 1, true),
+                (false, 0, false),
+            ] {
+                let (updates, _) = Waker::default().channel();
+                let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty()), updates);
+                let mut data = admitted(&registry, "session");
+                let (own, events) = std::sync::mpsc::channel();
+                data.own = own;
+                let finish = |data: &mut Data| {
+                    let SessionEvent::ShellReply { channel, reply } = events.recv_timeout(Duration::from_secs(2)).unwrap()
+                        else { panic!("expected shell reply") };
+                    data.shell_reply(channel, reply);
+                };
+                assert!(data.queue_shell_request(id, first.clone()));
+                if !waiting_for_reply { finish(&mut data); }
+
+                assert!(data.queue_shell_request(id, next.clone()));
+                let mut port = FakePort { buffered, result: Ok(writable), ..FakePort::default() };
+                if buffered > wire::DATA_CHUNK || !writable {
+                    assert!(!data.pump_shell_replies(id, &mut port).unwrap());
+                    if buffered > wire::DATA_CHUNK { assert!(port.writes.is_empty()); }
+                    if next.is_some() { assert!(!data.queue_shell_request(id, write(3))); }
+                    port = FakePort::default();
+                }
+
+                if waiting_for_reply { finish(&mut data); }
+                assert!(data.pump_shell_replies(id, &mut port).unwrap());
+                if first.is_some() && next.is_none() {
+                    finish(&mut data);
+                    assert!(data.pump_shell_replies(id, &mut port).unwrap());
+                }
+                assert!(!data.pump_shell_replies(id, &mut port).unwrap());
+                assert!(data.shell_request.is_none() && data.shell_rejection.is_none());
+                let replies: Vec<Value> = port.writes.iter().map(|(binary, bytes)| {
+                    assert!(!binary);
+                    serde_json::from_slice(bytes).unwrap()
+                }).collect();
+                assert_eq!(replies, expected, "first={first:?}, next={next:?}, buffered={buffered}, writable={writable}, waiting_for_reply={waiting_for_reply}");
+            }
+        }
     }
 
     #[test]

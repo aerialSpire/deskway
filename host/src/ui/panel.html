@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <title>Deskway Host</title>
 <!--design-->
-<!--lang-menu-->
 <!--page-->
 <style>
 /* The panel: a top bar, the content (the only part that scrolls), a bottom bar. Tokens and shared
@@ -12,56 +11,33 @@
 html, body { height: 100%; background: var(--surface); }
 body { display: flex; flex-direction: column; user-select: none; overflow: hidden; }
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--s5) var(--s4); scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--s5) var(--s4); }
 .head { flex: none; padding: var(--s4) var(--s2) var(--s2) var(--s5); display: flex; align-items: flex-start; gap: var(--s2); }
 #home > .head { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--s1); }
 .head-text { min-width: 0; padding-top: var(--s1); }
 /* A bar's title is one line: a name too long ends in …; a count after it always shows whole. */
-.head h1 { font-size: var(--fs-title); line-height: var(--lh-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .head.page h1 { display: flex; align-items: baseline; gap: var(--s1); }
 .head.page h1 > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head .status { grid-column: 1 / -1; margin-right: calc(var(--s5) - var(--s2)); font-size: var(--fs-small); }
 #status { min-width: 0; overflow-wrap: anywhere; }
 .status .ver { margin-inline-start: auto; flex: none; }
 /* The bar's buttons centre on the title's line. */
-.head-end { flex: none; display: flex; align-items: center; gap: var(--s1); margin-top: calc(var(--s1) + (var(--fs-title) * var(--lh-tight) - var(--h-compact)) / 2); }
+.head > .window-buttons { margin-top: calc(var(--s1) + (var(--fs-title) * var(--lh-tight) - var(--h-compact)) / 2); }
 #leave-error { flex: 1; min-height: 0; margin: 0; }
-.account { flex: 1; min-width: 0; color: var(--quiet); font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.account .server { color: var(--faint); }
 .leave-confirm { flex: 1; }
 .leave-confirm .confirm { margin: 0; }
 .foot { flex: none; min-height: 52px; padding: var(--s2) var(--s3) var(--s2) var(--s5); display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); border-top: 1px solid var(--line); }
 [data-window-drag] { cursor: grab; }
-.sub { margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-small); }
 /* The sign-in's fields start below its line, as the web's do below its title. */
 #login .fields { margin-top: var(--s5); }
-.problem { margin-top: var(--s2); color: var(--danger); font-size: var(--fs-caption); line-height: var(--lh-body); overflow-wrap: anywhere; white-space: pre-line; user-select: text; }
 #running > .btn { margin-top: var(--s3); }
-.activity-row { margin-top: var(--s3); padding: var(--s2) var(--s3); display: flex; align-items: center; gap: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); line-height: var(--lh-tight); }
-.activity-row[hidden] { display: none; }
-.activity-row > .activity-text { flex: 1; min-width: 0; }
-.activity-row > .btn { flex: none; }
-.activity-row > .dot { background: var(--warn); }
-.activity-row > .dot.off { display: none; }
-dialog.dialog { margin: auto; width: calc(100% - 2 * var(--s4)); border: 0; color: var(--ink); overflow-wrap: anywhere; }
-dialog.dialog::backdrop { background: var(--scrim); }
-.hub-row { margin-top: var(--s3); padding: var(--s2) var(--s2) var(--s2) var(--s3); display: flex; align-items: center; gap: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); line-height: var(--lh-tight); }
-.hub-row > .text { flex: 1; min-width: 0; font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hub-row > .btn { flex: none; }
-.hub-row.bad { border-color: var(--danger-line); background: var(--danger-soft); }
-.hub-row.bad > .text { color: var(--danger); white-space: normal; }
 .local-alternative { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--line); }
 .local-alternative .note { margin-top: var(--s2); line-height: var(--lh-body); }
-#local-confirm .spinner, #submit .spinner { width: 12px; height: 12px; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); border-top-color: var(--on-accent); }
 #local-stop-options { margin-top: var(--s4); }
 #local-stop-options .note { margin-left: var(--s6); margin-top: var(--s1); }
 #local-dialog-error { margin-top: var(--s3); }
 
 /* Settings */
-.sec { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
-.row { min-height: var(--h-control); padding: var(--s2) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); border-bottom: 1px solid var(--line); line-height: var(--lh-tight); }
-.note { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
-.row .btn.text { margin-left: calc(-1 * var(--s3)); }
 #running .confirm { margin-top: var(--s2); }
 
 .advanced { margin-top: var(--s5); }
@@ -70,52 +46,19 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .advanced .note { margin-top: 0; }
 
 .head h1 .n { flex: none; color: var(--quiet); font-size: var(--fs-body); font-weight: var(--w-text); }
-.dev { min-height: 52px; padding: var(--s1) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); border-bottom: 1px solid var(--line); }
-.dev.new { background: var(--accent-soft); }
-.dn { min-width: 0; display: flex; flex-direction: column; line-height: var(--lh-tight); }
-.dn b { font-size: var(--fs-small); font-weight: 400; overflow-wrap: anywhere; }
-.dn .dname { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-.dn .dname > .tag { flex: none; }
-.dn span { font-size: var(--fs-caption); color: var(--quiet); }
-.dn span.live { color: var(--ok); }
-.found { margin-top: var(--s4); }
-.found h2 { color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
-.found-box { --found-row: 52px; margin-top: var(--s2); height: calc(var(--found-row) + 2px); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-box); }
-.found-box.many { height: auto; max-height: calc(2.5 * var(--found-row) + 2px); overflow-y: auto; }
-.found-state { height: 100%; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s2) 0 var(--s3); color: var(--quiet); font-size: var(--fs-caption); }
-.found-state span:last-of-type { flex: 1; }
-.found-state[hidden] { display: none; }
-.found-box .dev { width: 100%; height: var(--found-row); min-height: 0; padding: 0 var(--s3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--ink); text-align: start; }
-.found-box .dev:focus-visible { outline-offset: -2px; }
-.found-box .dev:last-child { border-bottom: 0; }
-.found-box .dev[aria-pressed="true"] { background: var(--accent-soft); }
-.found-box .dn > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.found-box .pick { flex: none; color: var(--quiet); font-size: var(--fs-caption); }
-.found-box .dev[aria-pressed="true"] .pick { color: var(--accent); }
-.empty { margin-top: var(--s3); padding: var(--s4); border: 1px dashed var(--line-strong); border-radius: var(--r-box); text-align: center; }
-.empty p { color: var(--quiet); font-size: var(--fs-small); }
-.empty .title { color: var(--ink); font-size: var(--fs-body); font-weight: 400; }
-.empty .btn { margin-top: var(--s3); }
 
-/* macOS: permissions, and the login item left behind after signing out */
-#permissions { margin-top: var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--danger-line); border-radius: var(--r-box); background: var(--danger-soft); color: var(--danger); }
-#permissions p { font-size: var(--fs-small); }
-.permission-row { min-height: var(--h-compact); display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
-.permission-granted { color: var(--ok); font-size: var(--fs-small); }
 </style>
 </head>
-<body>
+<body class="host-panel">
 <div class="loading" id="loading" role="status"><span class="spinner" aria-hidden="true"></span><span data-i18n="panel.loading"></span></div>
 
 <div class="view" id="home" hidden>
   <header class="head" data-window-drag>
     <div class="head-text" data-window-drag>
-      <h1 id="title" data-window-drag></h1>
+      <h1 class="window-title" id="title" data-window-drag></h1>
     </div>
-    <div class="head-end">
+    <div class="window-buttons">
       <div id="lang"></div>
-      <button class="btn icon compact" id="minimize" type="button" data-i18n-attr="aria-label=panel.minimize_aria" hidden><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M1 6h10"/></svg></button>
-      <button class="btn icon compact" id="close" type="button" data-i18n-attr="aria-label=panel.close_aria"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11"/></svg></button>
     </div>
     <div class="status" id="status-line">
       <span class="dot" id="dot" aria-hidden="true"></span><span id="status"></span>
@@ -124,7 +67,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
       <span class="ver" id="version"></span>
     </div>
   </header>
-  <div class="main">
+  <div class="main thin-scrollbar">
     <div class="hub-row" id="local-status" role="status" hidden>
       <span class="dot ok" id="local-dot" aria-hidden="true"></span><span class="spinner" id="local-spinner" aria-hidden="true"></span>
       <span class="text" id="local-line"></span>
@@ -133,7 +76,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
       <button class="btn compact" type="button" id="local-stop" data-i18n="local.stop"></button>
     </div>
     <p class="note" id="local-link-note" data-i18n="local.link_restricted" hidden></p>
-    <div class="problem" id="local-error" role="alert" hidden></div>
+    <div class="note problem" id="local-error" role="alert" hidden></div>
     <form id="login" hidden>
       <p class="sub" id="login-help" data-i18n="login.help"></p>
       <section class="found" aria-labelledby="found-title">
@@ -162,7 +105,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
       </div>
     </form>
 
-    <div class="problem" id="problem" role="status" hidden></div>
+    <div class="note problem" id="problem" role="status" hidden></div>
     <div id="running" hidden>
       <div class="activity-row" id="remote-off" hidden>
         <span class="activity-text" data-i18n="panel.remote_off"></span>
@@ -178,7 +121,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
       </div>
       <h2 class="sec" data-i18n="panel.settings"></h2>
       <!-- Windows: the services' start type. macOS: the login item. -->
-      <div id="autostart-row" class="row" hidden>
+      <div id="autostart-row" class="setting-row settings-row" hidden>
         <span><span id="autostart-label" data-i18n="panel.autostart"></span><span class="note" id="autostart-note" role="status"></span>
           <button class="btn text compact" id="login-settings" type="button" hidden data-i18n="mac.login_settings"></button>
         </span>
@@ -189,9 +132,9 @@ dialog.dialog::backdrop { background: var(--scrim); }
         <div class="actions"><button class="btn compact" id="autostart-no" type="button" data-i18n="common.cancel"></button><button class="btn compact danger primary" id="autostart-yes" type="button" data-i18n="panel.autostart_off"></button></div>
       </div>
       <!-- Directly under starting with the computer, on every platform. -->
-      <div id="prevent-sleep-row" class="row" hidden><span><span data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
-      <div id="lock-row" class="row"><span data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
-      <div id="sound-row" class="row" hidden><span><span data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
+      <div id="prevent-sleep-row" class="setting-row settings-row" hidden><span><span data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
+      <div id="lock-row" class="setting-row settings-row"><span data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
+      <div id="sound-row" class="setting-row settings-row" hidden><span><span data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
 
     </div>
 
@@ -211,7 +154,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
           </div>
           <button class="btn text compact" id="reopen-for-permissions" type="button" hidden data-i18n="mac.reopen"></button>
         </div>
-        <div class="row" id="full-disk-access" role="group" aria-labelledby="full-disk-access-label">
+        <div class="setting-row settings-row" id="full-disk-access" role="group" aria-labelledby="full-disk-access-label">
           <div>
             <div class="permission-row">
               <span id="full-disk-access-label" data-i18n="mac.full_disk_access"></span>
@@ -235,22 +178,22 @@ dialog.dialog::backdrop { background: var(--scrim); }
   <footer class="foot" id="foot" hidden><span class="account" id="account"></span><span class="error" id="leave-error" role="alert"></span><button class="btn text compact" id="leave" type="button" data-i18n="panel.sign_out"></button><div class="leave-confirm" id="leave-confirm" hidden></div></footer>
 </div>
 
-<dialog class="dialog" id="remote-dialog" aria-labelledby="remote-title" aria-describedby="remote-body remote-server remote-warning">
+<dialog class="dialog" id="remote-dialog" autofocus aria-labelledby="remote-title" aria-describedby="remote-body remote-server remote-warning">
   <h2 id="remote-title" data-i18n="remote.title"></h2>
   <p id="remote-body"></p>
   <p id="remote-server"></p>
   <p id="remote-warning" data-i18n="remote.warning"></p>
   <div class="dialog-actions">
-    <button class="btn" id="remote-no" type="button" autofocus data-i18n="remote.not_now"></button>
+    <button class="btn" id="remote-no" type="button" data-i18n="remote.not_now"></button>
     <button class="btn primary" id="remote-yes" type="button" data-i18n="remote.allow"></button>
   </div>
 </dialog>
 
-<dialog class="dialog" id="quit-dialog" aria-labelledby="quit-title" aria-describedby="quit-body">
+<dialog class="dialog" id="quit-dialog" autofocus aria-labelledby="quit-title" aria-describedby="quit-body">
   <h2 id="quit-title" data-i18n="panel.quit_title"></h2>
   <p id="quit-body" data-i18n="panel.quit_body"></p>
   <div class="dialog-actions">
-    <button class="btn" id="quit-no" type="button" autofocus data-i18n="common.cancel"></button>
+    <button class="btn" id="quit-no" type="button" data-i18n="common.cancel"></button>
     <button class="btn primary" id="quit-yes" type="button" data-i18n="tray.quit"></button>
   </div>
 </dialog>
@@ -275,11 +218,26 @@ dialog.dialog::backdrop { background: var(--scrim); }
   </section>
 </div>
 
-<script>
+<script type="module">
+import { hostLanguage } from './lang.js';
+import { confirmation } from './confirmation.js';
+import { dialogKeys } from './js/confirmation.js';
+import { windowButton } from './window-buttons.js';
+
+const windowControl = (id) => windowButton(id, id, `panel.${id}_aria`, () => send({ cmd: id }));
+const minimize = windowControl('minimize');
+minimize.hidden = true;
+document.querySelector('.window-buttons').append(minimize, windowControl('close'));
+
+const confirmRemote = confirmation($('remote-dialog'), $('remote-no'), $('remote-yes'),
+  (allow) => send({ cmd: 'remote-answer', allow }));
+const confirmQuit = confirmation($('quit-dialog'), $('quit-no'), $('quit-yes'),
+  (allow) => send({ cmd: 'quit-answer', allow }));
+
 followLanguage(() => {
   if (window.last) window.render(window.last);
   renderLocalServers();
-}, $('lang'));
+}, hostLanguage($('lang')));
 
 const button = (label, cls, f) => { const b = h('button', { class: cls, type: 'button' }, label); b.onclick = f; return b; };
 const count = (key, n) => t(`${key}.${n === 1 ? 'one' : 'other'}`, { n });
@@ -307,7 +265,6 @@ function renderLocalServers() {
   $('found-servers').hidden = servers.length === 0;
   $('found-box').classList.toggle('many', servers.length > 1);
   const rows = $('found-servers');
-  const focused = document.activeElement.dataset.address;
   const buttons = servers.map(({ name, address }) => {
     const chosen = serverChoice !== 'typed' && field.value === address;
     const origin = address.split('#', 1)[0];
@@ -322,7 +279,6 @@ function renderLocalServers() {
     return row;
   });
   rows.replaceChildren(...buttons);
-  buttons.find((row) => row.dataset.address === focused)?.focus({ preventScroll: true });
 }
 
 window.showLocalServers = (servers) => {
@@ -384,11 +340,11 @@ function localDialog(action) {
   $('local-stop-delete').checked = false;
   if (action === 'stop') localCommand('usage');
   renderLocal(s);
-  $('local-cancel').focus();
 }
 
 function finishLocalDialog() {
-  clearTimeout(localUi.dialog?.timer);
+  const dialog = localUi.dialog;
+  clearTimeout(dialog?.timer);
   localUi.dialog = null;
   $('local-overlay').hidden = true;
 }
@@ -483,15 +439,12 @@ let macDragObserved = false;
 function renderRemote(s) {
   $('remote-off').hidden = !s.enrolled || s.remote_access !== false;
   $('allow-remote').disabled = !!s.busy || !s.account;
-  const dialog = $('remote-dialog');
   const confirmation = s.remote_confirmation;
-  if (!confirmation) {
-    if (dialog.open) dialog.close();
-    return;
+  if (confirmation) {
+    $('remote-body').textContent = t('remote.body', confirmation);
+    $('remote-server').textContent = t('remote.server', confirmation);
   }
-  $('remote-body').textContent = t('remote.body', confirmation);
-  $('remote-server').textContent = t('remote.server', confirmation);
-  if (!dialog.open) dialog.showModal();
+  confirmRemote(!!confirmation);
 }
 
 window.render = (s) => {
@@ -615,9 +568,7 @@ window.render = (s) => {
   $('terminal-count').textContent = s.terminal_count ? t('panel.terminals_running', { n: s.terminal_count }) : '';
   renderLocal(s);
   renderRemote(s);
-  const quitDialog = $('quit-dialog');
-  if (s.quit_confirmation && !quitDialog.open) quitDialog.showModal();
-  if (!s.quit_confirmation && quitDialog.open) quitDialog.close();
+  confirmQuit(!!s.quit_confirmation);
 };
 
 // AppKit needs the title's hit area before it dispatches mouse-down to the WebView.
@@ -644,12 +595,8 @@ function observeMacDragRegion() {
 document.addEventListener('mousedown', (e) => {
   if (e.button === 0 && $('mac').hidden && !e.target.closest('button, input, .menu, .dialog')) send({ cmd: 'drag' });
 });
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || $('remote-dialog').open || $('quit-dialog').open) return;
-  if (!$('local-overlay').hidden) $('local-cancel').click();
-});
-$('close').addEventListener('click', () => send({ cmd: 'close' }));
-$('minimize').addEventListener('click', () => send({ cmd: 'minimize' }));
+const cancelLocal = () => $('local-cancel').click();
+dialogKeys($('local-dialog'), { enter: cancelLocal, escape: cancelLocal });
 $('find-again').addEventListener('click', () => send({ cmd: 'find-local-servers' }));
 $('local-signed-out').onclick = () => localDialog('start');
 $('local-start').onclick = () => localDialog('start');
@@ -694,12 +641,6 @@ $('login').addEventListener('submit', (e) => {
 });
 $('end').addEventListener('click', () => send({ cmd: 'disconnect' }));
 $('allow-remote').onclick = () => send({ cmd: 'allow-remote' });
-$('remote-no').onclick = () => send({ cmd: 'remote-answer', allow: false });
-$('remote-yes').onclick = () => send({ cmd: 'remote-answer', allow: true });
-$('remote-dialog').oncancel = (e) => { e.preventDefault(); $('remote-no').click(); };
-$('quit-no').onclick = () => send({ cmd: 'quit-answer', allow: false });
-$('quit-yes').onclick = () => send({ cmd: 'quit-answer', allow: true });
-$('quit-dialog').oncancel = (e) => { e.preventDefault(); $('quit-no').click(); };
 $('stop-ai').addEventListener('click', () => send({ cmd: 'stop-ai' }));
 $('sound').addEventListener('click', () => send({ cmd: 'sound', on: $('sound').getAttribute('aria-checked') !== 'true' }));
 $('lock').addEventListener('click', () => send({ cmd: 'lock', on: $('lock').getAttribute('aria-checked') !== 'true' }));

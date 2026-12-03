@@ -1,6 +1,6 @@
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::CreateSolidBrush;
+use windows::Win32::Graphics::Gdi::{CreateDIBSection, CreateSolidBrush, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -11,7 +11,7 @@ use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder};
 use tao::monitor::MonitorHandle;
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::{Window, WindowBuilder};
-use wry::WebViewBuilder;
+use tray_icon::menu::{ContextMenu, Menu};
 
 use crate::display::DisplayInfo;
 
@@ -22,20 +22,205 @@ pub const TRAY_TEMPLATE: bool = false;
 /// A transfer note is part of the indicator strip.
 pub const NOTE_WINDOW: bool = false;
 
-pub fn tray_size() -> u32 {
+fn tray_dpi() -> u32 {
     unsafe {
         let dpi = FindWindowW(w!("Shell_TrayWnd"), None).map_or(0, |taskbar| GetDpiForWindow(taskbar));
-        let dpi = if dpi == 0 { GetDpiForSystem() } else { dpi };
-        GetSystemMetricsForDpi(SM_CXSMICON, dpi) as u32
+        if dpi == 0 { GetDpiForSystem() } else { dpi }
+    }
+}
+
+pub fn tray_size() -> u32 {
+    unsafe { GetSystemMetricsForDpi(SM_CXSMICON, tray_dpi()) as u32 }
+}
+
+// Windows adds its own row padding. The glyph box leaves clear space inside the bitmap.
+const TRAY_MENU_BITMAP_SIZE: f32 = 18.0;
+const TRAY_MENU_GLYPH_SIZE: f32 = 15.0;
+
+/// Owns the DIBs attached to the native popup. Keep the menu alive until they are detached.
+pub struct TrayMenuBitmaps {
+    menu: Menu,
+    positions: [u32; 3],
+    bitmaps: [Option<MenuBitmap>; 3],
+    dpi: u32,
+}
+
+impl TrayMenuBitmaps {
+    pub fn new(menu: &Menu, positions: [u32; 3]) -> Result<Self> {
+        let mut icons = Self { menu: menu.clone(), positions, bitmaps: Default::default(), dpi: 0 };
+        icons.update()?;
+        Ok(icons)
+    }
+
+    pub fn update(&mut self) -> Result<()> {
+        let dpi = tray_dpi();
+        if dpi == self.dpi {
+            return Ok(());
+        }
+        self.dpi = 0; // A partially successful update must rebuild every row next time.
+        let scale = dpi as f32 / 96.0;
+        let size = (TRAY_MENU_BITMAP_SIZE * scale).round() as u32;
+        let glyph_size = TRAY_MENU_GLYPH_SIZE * scale;
+        let center = menu_text_center(size, dpi);
+        let menu = HMENU(self.menu.hpopupmenu() as _);
+        let glyphs = [TrayGlyph::Host, TrayGlyph::Terminal, TrayGlyph::Blank];
+        for (index, glyph) in glyphs.into_iter().enumerate() {
+            let pixels = crate::icon::draw(size, |x, y| {
+                let x = 0.5 + (x - 0.5) * size as f32 / glyph_size;
+                let y = 0.5 + (y * size as f32 - center) / glyph_size;
+                glyph.pixel(x, y)
+            });
+            let bitmap = MenuBitmap::new(size, pixels)?;
+            set_menu_bitmap(menu, self.positions[index], bitmap.0)?;
+            // The old handle is no longer in use once SetMenuItemInfoW succeeds.
+            self.bitmaps[index] = Some(bitmap);
+        }
+        self.dpi = dpi;
+        Ok(())
+    }
+}
+
+impl Drop for TrayMenuBitmaps {
+    fn drop(&mut self) {
+        let menu = HMENU(self.menu.hpopupmenu() as _);
+        for (position, bitmap) in self.positions.into_iter().zip(&self.bitmaps) {
+            if bitmap.is_some() {
+                let _ = set_menu_bitmap(menu, position, HBITMAP::default());
+            }
+        }
+    }
+}
+
+fn set_menu_bitmap(menu: HMENU, position: u32, bitmap: HBITMAP) -> Result<()> {
+    let info = MENUITEMINFOW {
+        cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_BITMAP, hbmpItem: bitmap,
+        ..Default::default()
+    };
+    unsafe { SetMenuItemInfoW(menu, position, true, &info)?; }
+    Ok(())
+}
+
+struct MenuBitmap(HBITMAP);
+
+impl MenuBitmap {
+    fn new(size: u32, mut pixels: Vec<u8>) -> Result<Self> {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: size as i32, biHeight: -(size as i32), biPlanes: 1, biBitCount: 32,
+                biCompression: BI_RGB.0, ..Default::default()
+            },
+            ..Default::default()
+        };
+        for pixel in pixels.chunks_exact_mut(4) {
+            let alpha = u16::from(pixel[3]);
+            for channel in &mut pixel[..3] {
+                *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+            }
+            pixel.swap(0, 2);
+        }
+        let mut bits = std::ptr::null_mut();
+        let bitmap = Self(unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)? });
+        unsafe { std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast(), pixels.len()); }
+        Ok(bitmap)
+    }
+}
+
+impl Drop for MenuBitmap {
+    fn drop(&mut self) {
+        let _ = unsafe { DeleteObject(self.0.into()) };
+    }
+}
+
+enum TrayGlyph {
+    Host,
+    Terminal,
+    Blank,
+}
+
+impl TrayGlyph {
+    fn pixel(&self, x: f32, y: f32) -> Option<([f32; 3], f32)> {
+        match self {
+            Self::Host => crate::icon::tray_menu_mark(x, y),
+            Self::Terminal => {
+                let dy = (y - 0.5).abs();
+                let chevron = dy <= 0.24 && (x - (0.46 - dy)).abs() <= 0.06;
+                let underscore = (0.50..=0.80).contains(&x) && (0.66..=0.74).contains(&y);
+                // Tao allows process dark mode. This neutral reads on both native backgrounds.
+                (chevron || underscore).then_some(([128.0; 3], 1.0))
+            }
+            Self::Blank => None,
+        }
+    }
+}
+
+fn menu_text_center(size: u32, dpi: u32) -> f32 {
+    use windows::Win32::Graphics::Gdi::{
+        CreateCompatibleDC, CreateFontIndirectW, DeleteDC, GetGlyphOutlineW, GetTextMetricsW,
+        SelectObject, FIXED, GDI_ERROR, GGO_METRICS, GLYPHMETRICS, MAT2, TEXTMETRICW,
+    };
+    use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
+
+    let center = size as f32 / 2.0;
+    let mut metrics = NONCLIENTMETRICSW { cbSize: size_of::<NONCLIENTMETRICSW>() as u32, ..Default::default() };
+    unsafe {
+        if SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS.0, metrics.cbSize, Some((&raw mut metrics).cast()), 0, dpi).is_err() {
+            return center;
+        }
+        let dc = CreateCompatibleDC(None);
+        if dc.is_invalid() { return center; }
+        let font = CreateFontIndirectW(&metrics.lfMenuFont);
+        let old = SelectObject(dc, font.into());
+        let mut text = TEXTMETRICW::default();
+        let mut cap = GLYPHMETRICS::default();
+        let one = FIXED { value: 1, fract: 0 };
+        let identity = MAT2 { eM11: one, eM22: one, ..Default::default() };
+        let mut offset = 0.0;
+        if !old.is_invalid() && GetTextMetricsW(dc, &mut text).as_bool()
+            && GetGlyphOutlineW(dc, u32::from(b'H'), GGO_METRICS, &mut cap, 0, None, &identity) != GDI_ERROR as u32
+        {
+            // The text cell straddles the row middle. Use the middle of its visible capitals.
+            let baseline = text.tmAscent as f32 - text.tmHeight as f32 / 2.0;
+            offset = baseline - cap.gmptGlyphOrigin.y as f32 + cap.gmBlackBoxY as f32 / 2.0;
+        }
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(font.into());
+        center + offset
     }
 }
 
 pub fn configure_event_loop<T: 'static>(_event_loop: &mut EventLoop<T>) {}
 
-/// The panel's icon for its title, Alt+Tab and the taskbar.
+/// The app-window icon for its title, Alt+Tab and the taskbar.
 pub fn panel_window(builder: WindowBuilder) -> WindowBuilder {
     let icon = |size: u32| tao::window::Icon::from_rgba(crate::icon::rgba(size, false), size, size).ok();
     builder.with_window_icon(icon(32)).with_taskbar_icon(icon(64))
+}
+
+/// Keep a DWM frame on windows that draw their own title bar.
+pub fn app_window_frame(window: &Window) {
+    use windows::Win32::Graphics::Dwm::{
+        DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMNCRP_ENABLED,
+        DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    };
+    use windows::Win32::UI::Controls::MARGINS;
+
+    let hwnd = HWND(window.hwnd() as _);
+    let policy = DWMNCRP_ENABLED;
+    let corners = DWMWCP_ROUND;
+    // WM_NCCALCSIZE removes the standard frame. A one-pixel extension gives DWM
+    // an edge to compose without changing the client rectangle or its hit regions.
+    let margins = MARGINS { cyTopHeight: 1, ..Default::default() };
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd, DWMWA_NCRENDERING_POLICY, (&raw const policy).cast(), size_of_val(&policy) as u32,
+        );
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
+        // Windows 10 does not support the corner preference; the frame still applies.
+        let _ = DwmSetWindowAttribute(
+            hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const corners).cast(), size_of_val(&corners) as u32,
+        );
+    }
 }
 
 /// Never taller than the screen, leaving room for the taskbar; the panel's content scrolls
@@ -43,11 +228,6 @@ pub fn panel_window(builder: WindowBuilder) -> WindowBuilder {
 pub fn panel_height(primary: Option<MonitorHandle>) -> f64 {
     let height = 700.0f64;
     primary.map_or(height, |m| height.min(m.size().to_logical::<f64>(m.scale_factor()).height - 96.0).max(420.0))
-}
-
-/// A page from this program, as the web view's document.
-pub fn load_page<'a>(builder: WebViewBuilder<'a>, _scheme: &str, html: &'static str) -> WebViewBuilder<'a> {
-    builder.with_html(html)
 }
 
 pub fn show_panel(window: &Window) {
@@ -70,7 +250,8 @@ pub fn fit_panel(_window: &Window) {}
 pub struct PanelWindow;
 
 impl PanelWindow {
-    pub fn new(_window: &Window, _on_screen_change: impl Fn() + 'static) -> Result<Self> {
+    pub fn new(window: &Window, _on_screen_change: impl Fn() + 'static) -> Result<Self> {
+        app_window_frame(window);
         Ok(PanelWindow)
     }
 
@@ -314,18 +495,24 @@ pub struct ShellChrome {
 struct ShellRegions {
     window: HWND,
     regions: std::cell::RefCell<ShellHitRegions>,
+    maximize_hovered: std::cell::Cell<bool>,
+    on_maximize_hover: Box<dyn Fn(bool)>,
 }
 
 impl ShellChrome {
-    pub fn new(window: &Window) -> Result<Self> {
+    pub fn new(window: &Window, on_maximize_hover: impl Fn(bool) + 'static) -> Result<Self> {
         use windows::Win32::UI::Shell::SetWindowSubclass;
-        let window = HWND(window.hwnd() as _);
-        let state = Box::new(ShellRegions { window, regions: Default::default() });
+        let hwnd = HWND(window.hwnd() as _);
+        let state = Box::new(ShellRegions {
+            window: hwnd, regions: Default::default(), maximize_hovered: Default::default(),
+            on_maximize_hover: Box::new(on_maximize_hover),
+        });
         let address = (&*state as *const ShellRegions) as usize;
-        anyhow::ensure!(unsafe { SetWindowSubclass(window, Some(shell_frame), address, address) }.as_bool(), "terminal frame subclass");
-        let chrome = Self { window, state };
+        anyhow::ensure!(unsafe { SetWindowSubclass(hwnd, Some(shell_frame), address, address) }.as_bool(), "terminal frame subclass");
+        let chrome = Self { window: hwnd, state };
+        app_window_frame(window);
         unsafe {
-            SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)?;
+            SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)?;
         }
         Ok(chrome)
     }
@@ -364,10 +551,22 @@ unsafe extern "system" fn remove_shell_child(window: HWND, data: LPARAM) -> wind
 unsafe extern "system" fn shell_frame(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, data: usize) -> LRESULT {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST, ScreenToClient};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT};
     use windows::Win32::UI::Shell::DefSubclassProc;
 
     let state = &*(data as *const ShellRegions);
     let root = window == state.window;
+    if root && matches!(message, WM_NCMOUSEMOVE | WM_NCMOUSELEAVE) {
+        let hovered = message == WM_NCMOUSEMOVE && w.0 == HTMAXBUTTON as usize;
+        if state.maximize_hovered.replace(hovered) != hovered {
+            if hovered {
+                let mut track = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE | TME_NONCLIENT, hwndTrack: window, dwHoverTime: 0 };
+                let _ = TrackMouseEvent(&mut track);
+            }
+            (state.on_maximize_hover)(hovered);
+        }
+    }
     if message == WM_NCCALCSIZE && root && w.0 != 0 {
         if IsZoomed(window).as_bool() {
             // The monitor of the rectangle the window is about to have. Coming back from
