@@ -19,8 +19,8 @@ function liveText(source) {
     .replace(/(`+)(?!`)[\s\S]*?\1/g, '');
 }
 
-// GitHub's heading anchors: inline Markdown and HTML dropped, lower case, punctuation removed
-// except - and _, spaces as -. A repeated anchor gets -1, -2 and so on.
+// GitHub's heading anchors: link targets dropped, lower case, punctuation removed except - and _,
+// spaces as -. A repeated anchor gets -1, -2 and so on.
 function anchors(source) {
   const ids = new Set();
   const text = source.replace(/\r\n/g, '\n').replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[^\n]*$/gm, '');
@@ -28,7 +28,6 @@ function anchors(source) {
   for (const [, heading] of text.matchAll(/^ {0,3}#{1,6}[ \t]+(.+?)[ \t#]*$/gm)) {
     const base = heading
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/<[^>]+>/g, '')
       .toLowerCase()
       .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
       .replace(/ /g, '-');
