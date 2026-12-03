@@ -12,9 +12,11 @@ async function assertTypingFocus(page) {
     return {
       active: allowed(document.activeElement) ? null : document.activeElement.outerHTML,
       controls: [...document.querySelectorAll(':focus, :focus-visible')].filter((el) => !allowed(el)).map((el) => el.outerHTML),
+      // What holds focus without being a typing place (an open dialog) draws no outline either.
+      outlined: [...document.querySelectorAll(':focus')].filter((el) => !isTypingPlace(el) && getComputedStyle(el).outlineStyle !== 'none').map((el) => el.tagName),
     };
   })()`);
-  assert.deepEqual(state, { active: null, controls: [] });
+  assert.deepEqual(state, { active: null, controls: [], outlined: [] });
 }
 
 const enterAlt = '\x1b[?1049h';
