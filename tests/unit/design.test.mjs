@@ -124,11 +124,11 @@ test('terminal CJK local sources belong to families in the body stacks', () => {
     ['PingFang SC', 'PingFang SC Regular', 'PingFangSC-Regular'],
     ['Microsoft YaHei', 'Microsoft YaHei', 'MicrosoftYaHei'],
     ['Noto Sans CJK SC', 'Noto Sans CJK SC Regular', 'NotoSansCJKsc-Regular'],
-    ['Noto Sans SC', 'Noto Sans SC Regular', 'NotoSansSC-Regular'],
+    ['Noto Sans SC', 'Noto Sans SC Regular', 'NotoSansSC-Regular', 'Noto Sans SC'],
     ['PingFang TC', 'PingFang TC Regular', 'PingFangTC-Regular'],
     ['Microsoft JhengHei', 'Microsoft JhengHei', 'MicrosoftJhengHeiRegular'],
     ['Noto Sans CJK TC', 'Noto Sans CJK TC Regular', 'NotoSansCJKtc-Regular'],
-    ['Noto Sans TC', 'Noto Sans TC Regular', 'NotoSansTC-Regular'],
+    ['Noto Sans TC', 'Noto Sans TC Regular', 'NotoSansTC-Regular', 'Noto Sans TC'],
   ].flatMap(([family, ...names]) => names.map((name) => [name, family])));
   const bodyFamilies = (lang) => {
     const [, stack] = css.match(new RegExp(`--font-cjk-${lang}:\\s*([^;]+);`));
