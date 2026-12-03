@@ -15,6 +15,7 @@ export const CAPS = Object.freeze({
   AUDIO: 'audio',
   WORKSPACE: 'workspace',
   SHELLS: 'shells',
+  REPLAY_GZIP: 'replay-gzip',
   VITALS: 'vitals',
   MULTI_RELAY: 'multi-relay',
 });
@@ -240,7 +241,7 @@ export const CHANNELS = Object.freeze({
     discriminator: 't',
     messages: Object.freeze({
       open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?' }),
-      opened: msg(H2B, { id: 'i?', replay: 'i?', dropped: 'b?' }),
+      opened: msg(H2B, { id: 'i?', replay: 'i?', encoding: 's:gzip?', dropped: 'b?' }),
       resize: msg(B2H, { rows: 'i', cols: 'i' }),
       ack: msg(`${B2H},${H2B}`, { bytes: 'i' }),
       close: msg(B2H),
@@ -288,6 +289,8 @@ export const CLIPBOARD_INLINE = 48 * 1024;
 // Signaling round trips below each bound show 4, 3 and 2 of 4 bars; slower ones show 1.
 export const LATENCY_BARS_MS = Object.freeze([30, 80, 150]);
 export const TERMINAL_FRAME = DATA_CHUNK;
+export const TERMINAL_REPLAY_HISTORY = 1024 * 1024;
+export const TERMINAL_REPLAY_MAX = TERMINAL_REPLAY_HISTORY + 1024;
 export const FileTransferMsg = Object.freeze({
   UPLOAD: 'upload', DOWNLOAD: 'download', READY: 'ready', START: 'start', ACK: 'ack', FINISH: 'finish',
   DONE: 'done', CANCEL: 'cancel', ERROR: 'error', RESUME: 'resume', CONFLICT: 'conflict', REPLACE: 'replace',

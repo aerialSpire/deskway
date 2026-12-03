@@ -1,4 +1,4 @@
-//! The reliable ordered terminal channel. Binary messages carry raw PTY bytes.
+//! The reliable ordered terminal channel. Binary messages carry PTY bytes, with optional gzip replay.
 
 use crate::{wire_enum, wire_values};
 
@@ -6,6 +6,9 @@ pub const CHANNEL: &str = "terminal";
 pub const FRAME: usize = crate::DATA_CHUNK;
 pub const OUTPUT_WINDOW: usize = 128 * 1024;
 pub const INPUT_WINDOW: usize = 64 * 1024;
+pub const REPLAY_HISTORY: usize = 1024 * 1024;
+/// The history plus room for the restored private modes.
+pub const REPLAY_MAX: usize = REPLAY_HISTORY + 1024;
 
 wire_values! {
     pub enum TerminalError {
@@ -19,6 +22,12 @@ wire_values! {
 wire_values! {
     pub enum DetachReason {
         "taken" => Taken,
+    }
+}
+
+wire_values! {
+    pub enum ReplayEncoding {
+        "gzip" => Gzip,
     }
 }
 
@@ -38,6 +47,8 @@ wire_enum! {
             "id" id: Option<u64>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "replay" replay: Option<usize>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "encoding" encoding: Option<ReplayEncoding>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "dropped" dropped: Option<bool>,
         },

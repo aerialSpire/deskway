@@ -25,7 +25,7 @@ use crate::session::SessionUpdate;
 use super::{replay::{History, Presentation}, Notify, Replay};
 
 #[cfg(test)]
-pub(in crate::session) use tests::{fake_pty, fake_pty_with_shell};
+pub(in crate::session) use tests::{fake_pty, fake_pty_with_shell, seed_replay};
 
 const RETURN_GRACE: Duration = Duration::from_secs(60);
 
@@ -58,7 +58,7 @@ impl Registry {
         let desk = registry.admit(session.into(), "Phone".into(), "phone".into());
         let local = registry.local_handle().lease(WorkspaceState::READY.user.unwrap()).unwrap();
         for lease in [desk, local] {
-            assert!(lease.attach(Selection::New, 24, 80, Arc::new(|| {})).unwrap().is_some());
+            assert!(lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().is_some());
         }
         registry
     }
@@ -521,7 +521,7 @@ impl Lease {
         state.terminals.get(&id)?.shell.pty.shell_choice().map(|shell| shell.name.clone())
     }
 
-    pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify) -> io::Result<Option<Attachment>> {
+    pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify, gzip: bool) -> io::Result<Option<Attachment>> {
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) {
             return Ok(None);
@@ -536,7 +536,7 @@ impl Lease {
             });
             Shell::new((ptys.open)(preferred, rows, cols)?, self.shared.wake.clone())
         }).map(|attached| attached.map(|(key, shell, returned)| Attachment {
-            key, replay: returned.then(|| Replay::new(&shell.replay)), dropped: shell.replay.dropped,
+            key, replay: returned.then(|| Replay::new(&shell.replay, gzip)), dropped: shell.replay.dropped,
         }));
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
             self.shared.changed();
@@ -1088,6 +1088,16 @@ mod tests {
         Box::new(FakePty(Arc::default(), Some(shell)))
     }
 
+    pub(in crate::session) fn seed_replay(lease: &Lease, history: &[u8]) -> u64 {
+        let attachment = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
+        lease.with_shell(&attachment.key, |shell| {
+            shell.replay.append(history);
+            ((), None)
+        }).unwrap();
+        lease.detach(&attachment.key, Release::Explicit(Reason::Left));
+        attachment.key.terminal
+    }
+
     impl Process {
         fn emit(&mut self, event: PtyEvent) {
             assert!((self.events.as_mut().unwrap().output)(event));
@@ -1243,8 +1253,8 @@ mod tests {
             let here = local.lease(user).unwrap();
             let (from, to) = if from_here { (&here, &desk) } else { (&desk, &here) };
             let (wake, ready) = mpsc::channel();
-            let first = from.attach(Selection::New, 24, 80, Arc::new(move || { let _ = wake.send(()); })).unwrap().unwrap();
-            let second = to.attach(Selection::New, 24, 80, Arc::new(|| {})).unwrap().unwrap();
+            let first = from.attach(Selection::New, 24, 80, Arc::new(move || { let _ = wake.send(()); }), false).unwrap().unwrap();
+            let second = to.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
             let id = first.key.terminal;
             assert_eq!(registry.status().iter().filter(|t| t.attached).count(), 2);
             assert_eq!(registry.status().iter().find(|t| t.id == id).unwrap().here, from_here.then_some(true));
@@ -1256,7 +1266,7 @@ mod tests {
                 process.emit(PtyEvent::Bytes(b"last output".to_vec()));
                 process.exit(17);
             }
-            let result = to.attach(Selection::Id { id, take }, 24, 80, Arc::new(|| {})).unwrap();
+            let result = to.attach(Selection::Id { id, take }, 24, 80, Arc::new(|| {}), false).unwrap();
             assert_eq!(result.is_some(), take);
             if let Some(result) = result {
                 let status = registry.status();
@@ -1307,8 +1317,8 @@ mod tests {
             let desk = registry.admit("one".into(), "Phone".into(), "cred".into());
             let local = registry.local_handle();
             let here = local.lease(local.user().unwrap()).unwrap();
-            let first = here.attach(Selection::New, 24, 80, Arc::new(|| {})).unwrap().unwrap();
-            let second = desk.attach(Selection::LatestOrNew, 24, 80, Arc::new(|| {})).unwrap().unwrap();
+            let first = here.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
+            let second = desk.attach(Selection::LatestOrNew, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
             assert_ne!(first.key.terminal, second.key.terminal);
             registry.admit("new".into(), "Laptop".into(), "next".into());
             assert!(desk.with_shell(&second.key, |_| ((), None)).is_none());
@@ -1330,11 +1340,11 @@ mod tests {
             let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
             let desk = registry.admit("one".into(), "Phone".into(), "cred".into());
             let mut terminal = Terminal::new(desk, || {});
-            terminal.negotiate(takeover, true);
+            terminal.negotiate(takeover, true, false);
             terminal.open(24, 80, Selection::New);
             let local = registry.local_handle();
             let here = local.lease(local.user().unwrap()).unwrap();
-            assert!(here.attach(Selection::Id { id: 1, take: true }, 24, 80, Arc::new(|| {})).unwrap().is_some());
+            assert!(here.attach(Selection::Id { id: 1, take: true }, 24, 80, Arc::new(|| {}), false).unwrap().is_some());
 
             terminal.message(true, false, br#"{"t":"close"}"#.to_vec());
             let mut port = FakePort::default();
@@ -1361,7 +1371,7 @@ mod tests {
             );
             let lease = registry.admit("one".into(), "Phone".into(), "cred".into());
             for id in [1, 2] {
-                assert_eq!(lease.attach(Selection::New, 24, 80, Arc::new(|| {})).unwrap().unwrap().key.terminal, id);
+                assert_eq!(lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap().key.terminal, id);
             }
             assert!(registry.status().iter().any(|terminal| terminal.id == 2 && terminal.attached));
             let new = registry.admit("two".into(), "Laptop".into(), "other".into());
@@ -1369,7 +1379,7 @@ mod tests {
             let status = registry.status();
             assert_eq!(status.len(), 2);
             assert!(status.iter().all(|terminal| !terminal.attached && terminal.left.is_some() && terminal.name == "Phone"));
-            let attachment = new.attach(Selection::LatestOrNew, 24, 80, Arc::new(|| {})).unwrap().unwrap();
+            let attachment = new.attach(Selection::LatestOrNew, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
             assert_eq!(attachment.key.terminal, 2);
             state.lock().unwrap().locked = true;
             assert!(new.with_shell(&attachment.key, |_| ((), None)).is_none());
@@ -1629,6 +1639,70 @@ mod tests {
     }
 
     #[test]
+    fn terminal_replay_gzip_round_trips_and_keeps_live_output_raw() {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        use wire::terminal::{ReplayEncoding, Terminal as Msg, REPLAY_HISTORY};
+
+        let repeated = b"\x1b[32moutput from a retained terminal\x1b[0m\r\n".repeat(200);
+        let modes = b"\x1b[?1h\x1b[?2004l".as_slice();
+        let retained = repeated.repeat(REPLAY_HISTORY.div_ceil(repeated.len()));
+        let retained = &retained[..REPLAY_HISTORY];
+        let trimmed = [modes, b"older output", retained].concat();
+        let restored = [modes, retained].concat();
+        for (gzip, history, decoded, encoding, dropped) in [
+            (true, &trimmed[..], &restored[..], Some(ReplayEncoding::Gzip), Some(true)),
+            (true, &repeated[..], &repeated[..], Some(ReplayEncoding::Gzip), None),
+            (false, &repeated[..], &repeated[..], None, None),
+            (true, b"short", b"short", None, None),
+        ] {
+            let (updates, _) = Waker::default().channel();
+            let process = Arc::new(Mutex::new(Process::default()));
+            let open = process.clone();
+            let registry = Registry::new(move |_, _| Ok(Box::new(FakePty(open.clone(), None))), updates);
+            let lease = registry.admit("session".into(), "browser".into(), "device".into());
+            let id = seed_replay(&lease, history);
+            let mut terminal = Terminal::new(lease, || {});
+            terminal.negotiate(false, true, gzip);
+            terminal.open(24, 80, Selection::Id { id, take: false });
+            if dropped.is_some() {
+                let key = terminal.attachment.as_ref().unwrap();
+                terminal.lease.with_shell(key, |shell| {
+                    assert!(!shell.replay.bytes.as_slices().1.is_empty());
+                    ((), None)
+                }).unwrap();
+            }
+            process.lock().unwrap().emit(PtyEvent::Bytes(b"live output".to_vec()));
+
+            let mut port = FakePort::default();
+            while terminal.pump(&mut port).unwrap() {}
+            let (binary, header) = &port.writes[0];
+            assert!(!binary);
+            let replay: Vec<_> = port.writes[1..].iter().flat_map(|(binary, bytes)| {
+                assert!(*binary);
+                bytes.iter().copied()
+            }).collect();
+            assert_eq!(serde_json::from_slice::<Msg>(header).unwrap(), Msg::Opened {
+                id: Some(id), replay: Some(replay.len()), encoding, dropped,
+            });
+            if encoding.is_some() {
+                assert!(replay.len() < decoded.len());
+                let mut inflated = Vec::new();
+                GzDecoder::new(&replay[..]).read_to_end(&mut inflated).unwrap();
+                assert_eq!(inflated, decoded);
+            } else {
+                assert_eq!(replay, decoded);
+            }
+            assert!(process.lock().unwrap().redraw.is_empty());
+            terminal.message(true, false, serde_json::to_vec(&Msg::Ack { bytes: replay.len() }).unwrap());
+            port.writes.clear();
+            assert!(terminal.pump(&mut port).unwrap());
+            assert_eq!(port.writes, [(true, b"live output".to_vec())]);
+            assert_eq!(process.lock().unwrap().redraw, [(24, 80)]);
+        }
+    }
+
+    #[test]
     fn a_new_attachment_has_fresh_credit_and_replays_before_live_io() {
         let now = Instant::now();
         let (mut state, process) = opened(now);
@@ -1644,7 +1718,7 @@ mod tests {
         let mode = b"\x1b[?2004h";
         process.lock().unwrap().emit(PtyEvent::Bytes(mode.to_vec()));
         assert!(state.drain_left(now).0);
-        for _ in 0..2 * super::super::replay::LIMIT / FRAME {
+        for _ in 0..2 * wire::terminal::REPLAY_HISTORY / FRAME {
             process.lock().unwrap().emit(PtyEvent::Bytes(vec![detached; FRAME]));
             assert!(state.drain_left(now).0);
         }
@@ -1658,7 +1732,7 @@ mod tests {
         assert_eq!(key.terminal, 1);
         assert!(returned);
         assert!(shell.replay.dropped);
-        let mut stream = Stream::new(25, 90, Some(Replay::new(&shell.replay)));
+        let mut stream = Stream::new(25, 90, Some(Replay::new(&shell.replay, false)));
         let mut sent = Vec::new();
         let mut pump = |stream: &mut Stream, shell: &mut Shell| {
             stream.pump(shell, 0, |binary, bytes| {

@@ -85,10 +85,14 @@ export async function launch(t) {
       await page.until(`location.href === ${lit(visit.href)} && bridge.some((m) => m.cmd === ${lit('ready')})`, 'host terminal fixture');
       await page.eval(`initShell(false, ${lit(['Consolas', 'Cascadia Mono'])}, null, 0)`);
     },
-    async load() {
-      const visit = `${url}?run=${++loadNumber}`;
-      await page.send('Page.navigate', { url: visit });
-      await page.until(`location.href === ${lit(visit)} && !!window.fixture?.term`, 'terminal fixture');
+    async load({ attach = false } = {}) {
+      // A new Preferences tab can leave this one hidden and xterm waiting to render.
+      await page.send('Page.bringToFront');
+      const visit = new URL(url);
+      visit.searchParams.set('run', ++loadNumber);
+      if (attach) visit.searchParams.set('attach', '1');
+      await page.send('Page.navigate', { url: visit.href });
+      await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },
     async openPreferences() {
       const { result: { targetId } } = await page.send('Target.createTarget', { url });

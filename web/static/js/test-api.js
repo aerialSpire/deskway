@@ -128,7 +128,7 @@ function sessionHandle(s) {
     confirmLeave: () => s.confirmLeave(),
     chooseDisplay: (id) => s.displays.choose(id),
     togglePanel: (kind) => s.toolbar.togglePanel(kind),
-    keyboard: (open, opts) => s.osk.toggle(open, opts),
+    keyboard: (open, { auto = false } = {}) => (auto ? s.osk.openByItself() : s.osk.toggle(open)),
     mousePad: (on) => s.mousePad.toggle(on),
     showToolbar: (hold = false) => { s.toolbar.show(); s.toolbar.hover = hold; },
     hideToolbar: () => { s.toolbar.hover = false; s.toolbar.hide(); },

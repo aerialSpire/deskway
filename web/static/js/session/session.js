@@ -14,6 +14,7 @@ import { ConnectionStats } from './connection-stats.js';
 import { ConnectionDetails } from './connection-details.js';
 import { Keyboard } from './keyboard.js';
 import { OnscreenKeyboard } from './onscreen-keyboard.js';
+import { supportsReplayGzip } from './terminal-channel.js';
 import { Toolbar } from './toolbar.js';
 import { Desktop } from './desktop.js';
 import { DataView } from './data-view.js';
@@ -186,8 +187,8 @@ export class Session {
   }
 
   // A short note in the column at the top right, gone after a moment.
-  note(text, ms = 3000) {
-    const el = h('div', { class: 'notice dark', role: 'status' }, text);
+  note(text, ms = 3000, { passive = false } = {}) {
+    const el = h('div', { class: passive ? 'notice dark passive' : 'notice dark', role: 'status' }, text);
     this.stack.append(el);
     setTimeout(() => el.remove(), ms);
   }
@@ -218,7 +219,10 @@ export class Session {
       this.toolbar.route('connected');
       this.connectionStats.start(this.connection.pc);
       if (!this.helloSent) {
-        this.helloSent = this.send({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: this.workspace ? [CAPS.SHELLS] : [] });
+        const caps = this.workspace ? [CAPS.SHELLS] : [];
+        if (this.workspace && supportsReplayGzip()) caps.push(CAPS.REPLAY_GZIP);
+        const hello = { t: Control.HELLO, version: PROTOCOL_VERSION, caps };
+        this.helloSent = this.send(hello) && hello;
       }
       this.workspace?.active();
       if (this.currentView === 'desktop') this.desktop.active();
@@ -268,6 +272,7 @@ export class Session {
     this.readmitting = false;
     const first = !this.caps;
     this.caps = new Set(Array.isArray(m.caps) ? m.caps : []);
+    if (first) this.replayGzip = !!this.helloSent?.caps?.includes(CAPS.REPLAY_GZIP) && this.hasCap(CAPS.REPLAY_GZIP);
     this.desktop?.applyCaps(first);
     this.workspace?.applyCaps();
     if (this.closed) return;
@@ -322,8 +327,10 @@ export class Session {
   hasCap(cap) { return !!this.caps && this.caps.has(cap); }
   get takeover() { return takeover([...(this.caps ?? [])]); }
 
+  remoteControlsReady() { return this.connected && !!this.caps && (this.content.controlsReady ?? true); }
+
   updateRemoteControls() {
-    const ready = this.connected && !!this.caps && (this.content.controlsReady ?? true);
+    const ready = this.remoteControlsReady();
     this.toolbar.setRemoteAvailable(ready);
     this.osk.keypad?.toggleAttribute('inert', !ready);
     this.content.updateControls?.(ready);
@@ -404,6 +411,7 @@ export class Session {
       this.toolbar.route('reconnecting');
       this.caps = null;
       this.helloSent = false;
+      this.replayGzip = false;
       this.desktop?.sound.reset();
       this.workspace.reconnect();
       this.connect(randomId());

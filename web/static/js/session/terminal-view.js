@@ -52,6 +52,12 @@ export class TerminalView {
   bind() {
     this.screen.addEventListener('pointerdown', () => this.s.stage.focus({ preventScroll: true }));
     this.s.root.addEventListener('keydown', (e) => this.localKey(e), true);
+    this.s.root.addEventListener('keyup', (e) => {
+      if (e.key !== 'Escape' || !this.physicalEscape) return;
+      this.physicalEscape = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
     this.s.root.addEventListener('paste', (e) => {
       if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
       if (this.search?.el.contains(e.target) || this.selectionOverlay?.el.contains(e.target)) return;
@@ -79,7 +85,8 @@ export class TerminalView {
     if (this.xterm) this.mountEmulator();
     this.status.hidden = true;
     this.switching = false;
-    this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done), (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false));
+    this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done),
+      (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip);
     terminal.onopen = () => this.active();
   }
 
@@ -195,7 +202,8 @@ export class TerminalView {
         h('button', { type: 'button', class: 'btn compact', 'aria-label': t('terminal.larger'), onclick: () => this.setFont(this.font + 1) }, '+')));
   }
 
-  get canSearch() { return this.emulator?.buffer?.active.type === 'normal' && !this.switching; }
+  get revealed() { return !!this.emulator && !this.screen.classList.contains('unrendered'); }
+  get canSearch() { return this.revealed && this.emulator.buffer.active.type === 'normal' && !this.switching; }
   get searchFocused() { return this.search?.input === document.activeElement; }
 
   openSearch() {
@@ -240,7 +248,8 @@ export class TerminalView {
     if (this.el.hidden || e.isComposing || (e.target !== this.s.osk.typer && !this.s.stage.contains(e.target))) return;
     const search = e.code === 'KeyF' && !e.altKey
       && ((e.ctrlKey && e.shiftKey && !e.metaKey) || (CONTROLLER_MAC && e.metaKey && !e.ctrlKey && !e.shiftKey));
-    if (!search && !(e.key === 'Escape' && this.toolKey(e.key))) return;
+    if (e.key === 'Escape' && !(e.repeat && this.physicalEscape)) this.physicalEscape = this.toolKey(e.key);
+    if (!search && !(e.key === 'Escape' && this.physicalEscape)) return;
     e.preventDefault();
     e.stopPropagation();
     if (search && this.canSearch && !e.repeat) {
@@ -298,6 +307,7 @@ export class TerminalView {
       theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
     });
     this.emulator = emulator;
+    this.screen.classList.add('pending', 'unrendered');
     this.fitter = new FitAddon();
     emulator.loadAddon(this.fitter);
     emulator.open(this.screen);
@@ -385,15 +395,15 @@ export class TerminalView {
   onStatus(m) {
     if (m.t === Msg.CLOSED) { this.s.leave(); return; }
     if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
-    if (m.t === Msg.OPENED || !this.s.stage.hidden) this.s.ready();
+    if (m.why === 'close' && this.terminalVisible) {
+      if (this.screen.classList.contains('pending')) this.s.setWaiting(t(this.waiting));
+      else this.s.ready();
+    } else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) this.s.ready();
     if (m.t === Msg.OPENED) {
       this.opened = true;
       this.fit();
-      if (m.dropped) this.showStatus(t('terminal.dropped'));
-      if (!this.s.stage.hidden) {
-        this.s.firstContent();
-        this.openKeyboard();
-      }
+      this.reveal();
+      if (m.dropped) this.s.note(t('terminal.dropped'), undefined, { passive: true });
     } else if (m.t === Msg.DETACHED) {
       const id = this.stream.id;
       this.opened = false;
@@ -405,6 +415,7 @@ export class TerminalView {
       this.emulator = this.fitter = null;
       this.taken?.(id);
     } else {
+      if (m.why !== 'close') this.reveal();
       const why = m.why === 'open' && this.target != null && this.s.hasCap(CAPS.WORKSPACE) ? 'return' : m.why;
       if (m.t === Msg.EXIT || (m.why !== 'close' && this.stream.channel.readyState === 'open')) {
         this.opened = false;
@@ -415,17 +426,34 @@ export class TerminalView {
         ? t(m.code < 0 ? 'terminal.signal' : 'terminal.exit', { code: Math.abs(m.code) })
         : t(`terminal.error.${why}`);
       this.showStatus(text);
-      if (!this.s.stage.hidden) this.s.firstContent();
     }
     if (!this.s.closed) this.s.updateRemoteControls();
   }
 
-  // A portrait screen has room for the on-screen keyboard: it comes up once, with the first shell,
-  // unless this device is known to have a physical keyboard.
+  get terminalVisible() { return !this.el.hidden && !this.s.stage.hidden; }
+
+  reveal() {
+    const { emulator, stream } = this;
+    if (!emulator || !this.screen.classList.contains('pending')) return;
+    const notice = this.s.notice?.firstChild;
+    // Bring xterm within the viewport so it can render the received output before showing it.
+    const render = emulator.onRender(() => {
+      render.dispose();
+      if (this.emulator !== emulator) return;
+      this.screen.classList.remove('unrendered');
+      if (this.stream !== stream || this.switching || this.s.closed) return;
+      if (this.terminalVisible && this.s.notice?.firstChild === notice) this.s.ready();
+      this.s.toolbar.refreshPanel('terminals');
+    });
+    this.screen.classList.remove('pending');
+    emulator.refresh(0, emulator.rows - 1);
+  }
+
+  // The on-screen keyboard comes up by itself once, on entry (onscreen-keyboard.js openByItself).
   openKeyboard() {
     if (this.keyboardOpened) return;
     this.keyboardOpened = true;
-    if (orientation() === 'portrait' && store.get('deskway.hwkbd') !== '1') this.s.osk.toggle(true, { auto: true });
+    this.s.osk.openByItself();
   }
 
   showStatus(text) {

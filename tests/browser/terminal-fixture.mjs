@@ -1,9 +1,12 @@
 import { installAppFeel } from '/js/app-feel.js';
 import { setLanguage } from '/js/i18n.js';
-import { CAPS } from '/js/proto.js';
+import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
 import { DataView } from '/js/session/data-view.js';
+import { Desktop } from '/js/session/desktop.js';
 import { Keyboard } from '/js/session/keyboard.js';
+import { MousePad } from '/js/session/mouse-pad.js';
 import { OnscreenKeyboard } from '/js/session/onscreen-keyboard.js';
+import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
 import { TerminalView } from '/js/session/terminal-view.js';
 import { state } from '/js/state.js';
@@ -20,32 +23,52 @@ const device = { caps: [...caps], terminals: [{ id: 1, attached: true }] };
 const sent = [];
 const sizes = [];
 const control = [];
+const frames = [];
 const decoder = new TextDecoder();
+const encoder = new TextEncoder();
+const attach = new URLSearchParams(location.search).has('attach');
 // The session shell and the transport are test doubles. Terminal output and input run through
 // the actual view, emulator and keyboard, with the same elements and styles as the session.
 const s = {
   root, stage, stack, caps, device, connected: true,
-  hasCap: (cap) => caps.has(cap),
+  notice: stack.firstElementChild, waiting: null,
+  get blocked() { return this.content.blocked; },
+  hasCap: Session.prototype.hasCap,
   send: (message) => { control.push(message); return true; },
   toolbar: {
     panels,
-    fit() {}, show() {}, hide() {},
+    fit() {}, show() {}, hide() {}, route() {},
     closePanel() { this.panelKind = null; panels.replaceChildren(); },
     refreshPanel() { if (panels.firstElementChild) openPanel(); },
-    panelExpanded() {}, placePanels() {},
+    panelExpanded() {}, placePanels() {}, setRemoteAvailable() {},
     togglePanel: Toolbar.prototype.togglePanel,
   },
-  updateRemoteControls() {}, firstContent() {}, ready() {},
-  layout() { this.osk.layout(); },
+  updateRemoteControls: Session.prototype.updateRemoteControls,
+  remoteControlsReady: Session.prototype.remoteControlsReady,
+  firstContent: Session.prototype.firstContent,
+  setWaiting: Session.prototype.setWaiting,
+  showNotice: Session.prototype.showNotice,
+  ready: Session.prototype.ready,
+  note: Session.prototype.note,
+  layout: Session.prototype.layout,
+  onHello: Session.prototype.onHello,
+  connection: { pc: {} }, connectionStats: { start() {} },
   releaseAll() { this.keyboard.release(); },
 };
 s.osk = new OnscreenKeyboard(s);
 const terminal = new TerminalView(s);
-terminal.stream = {
-  id: 1, attached: true, running: true, channel: { readyState: 'open' },
-  size: (rows, cols) => { sizes.push([rows, cols]); },
-  input: (bytes) => sent.push(decoder.decode(bytes)),
+const channel = {
+  readyState: attach ? 'connecting' : 'open',
+  send(data) {
+    if (typeof data !== 'string') { sent.push(decoder.decode(data)); return; }
+    const frame = JSON.parse(data);
+    frames.push(frame);
+    if (frame.t === 'open' || frame.t === 'resize') sizes.push([frame.rows, frame.cols]);
+  },
+  close() { this.readyState = 'closed'; this.onclose(); },
 };
+const receive = (data) => channel.onmessage({ data: data instanceof ArrayBuffer ? data
+  : typeof data === 'string' ? encoder.encode(data).buffer : JSON.stringify(data) });
 const data = Object.assign(Object.create(DataView.prototype), {
   s, terminal, currentView: 'terminal', deviceStatus: () => device,
   viewButton: document.createElement('button'), viewText: document.createElement('span'),
@@ -55,11 +78,23 @@ s.content = data;
 s.keyboard = new Keyboard(s, terminal.keyboardSink());
 s.keyboard.bind();
 terminal.bind();
+Session.prototype.bindPage.call(s);
+// The test page navigates between cases without a connected session to leave.
+window.removeEventListener('beforeunload', s.onLeavePage);
+terminal.useChannels({ terminal: channel });
+if (attach) {
+  s.onFirstContent = () => { root.dataset.laidOut = ''; };
+  data.show('terminal');
+}
 terminal.loading = terminal.load();
 await terminal.loading;
 await document.fonts.ready;
 terminal.fit();
 stage.focus();
+if (!attach) {
+  terminal.keyboardOpened = true;
+  receive({ t: 'opened', id: 1 });
+}
 
 function openPanel() { panels.replaceChildren(data.terminalPanel()); }
 Object.assign(s.toolbar, {
@@ -71,19 +106,43 @@ Object.assign(s.toolbar, {
 
 window.fixture = {
   term: terminal.emulator,
-  sent, sizes,
+  sent, sizes, frames, receive,
+  get revealed() { return terminal.revealed; },
+  openChannel() { channel.readyState = 'open'; channel.onopen(); },
+  hello(browserGzip, hostGzip) {
+    s.caps = null;
+    s.workspace = { active: () => terminal.active(), applyCaps: () => terminal.active() };
+    const decoder = window.DecompressionStream;
+    if (!browserGzip) window.DecompressionStream = undefined;
+    try { Session.prototype.onState.call(s, { state: 'active' }); }
+    finally { window.DecompressionStream = decoder; }
+    Session.prototype.onHostMessage.call(s, JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION,
+      caps: [CAPS.WORKSPACE, ...(hostGzip ? [CAPS.REPLAY_GZIP] : [])] }));
+  },
   openKeyboard: () => s.osk.toggle(true),
+  keyboardByItself: () => s.osk.openByItself(),
+  showDesktop() {
+    root.dataset.view = 'desktop';
+    s.content = Object.assign(Object.create(Desktop.prototype), { s });
+    s.mousePad = new MousePad(s);
+    s.pointer = { draw() {} };
+    s.video = { endIme() {} };
+    s.caps.add(CAPS.INPUT);
+    s.updateRemoteControls();
+  },
+  toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
   openPanel,
   control,
   toggleShellPanel: () => s.toolbar.togglePanel('terminals'),
-  shellsCap(on) { if (on) caps.add(CAPS.SHELLS); else caps.delete(CAPS.SHELLS); },
+  shellsCap(on) { if (on) s.caps.add(CAPS.SHELLS); else s.caps.delete(CAPS.SHELLS); },
   shellMessage(message) {
     if (message.t === 'terminal-list') data.terminalList(message);
     else if (message.t === 'shell-settings') data.shellSettings(message);
     else data.shellSetResult(message);
   },
   show: (view) => data.show(view),
-  exit: () => terminal.onStatus({ t: 'exit', code: 0 }),
+  exit: () => receive({ t: 'exit', code: 0 }),
+  terminate: () => terminal.terminate(),
   write: (text) => new Promise((done) => terminal.emulator.write(text, done)),
   showPreferences() {
     state.me = { display: 'Test account' };

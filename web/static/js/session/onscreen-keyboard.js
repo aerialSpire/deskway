@@ -10,7 +10,7 @@
 // keys come back and “Input method” is released.
 //
 // Public surface: button, keypad (null while closed), mods (code -> 1 for the next key,
-// 2 locked), usedMods(), typer, ime, toggle(open, { auto }), setIme(on), noteHardwareKeyboard(),
+// 2 locked), usedMods(), typer, ime, toggle(open), openByItself(), setIme(on), noteHardwareKeyboard(),
 // release(), layout(), setLayout(m) (the computer's key labels; until then, the labels of a US
 // keyboard).
 import { h, ICONS, keepEvents } from '../dom.js';
@@ -20,15 +20,16 @@ import { Control } from '../proto.js';
 import { layoutLabel } from './input-messages.js';
 import { KEYBOARD_ROWS } from './keyboard-layout.js';
 import { bindTextBox, resetBox, typeKey } from './text-box.js';
-import { draggable, savedPlace, savePlace } from './floating.js';
+import { draggable, PortraitPanel, savedPlace, savePlace } from './floating.js';
 import { keyboardArea } from './ime-viewport.js';
 
 const MOD_KEYS = new Set(['ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight', 'MetaLeft']);
 // Keys whose spoken name is a word (`kb.key.<code>`); the others are called by their label.
 const KEY_NAMES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace', 'Delete', 'PageUp', 'PageDown', 'Space', 'CapsLock', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight']);
 
-export class OnscreenKeyboard {
+export class OnscreenKeyboard extends PortraitPanel {
   constructor(s) {
+    super();
     this.s = s;
     this.keypad = null;
     this.mods = new Map();
@@ -41,13 +42,19 @@ export class OnscreenKeyboard {
     this.button = h('button', { class: 'tool', 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.keyboard'));
   }
 
-  toggle(open, { auto = false } = {}) {
-    const show = open ?? !this.keypad;
-    if (show && !this.keypad) {
+  toggle(open) {
+    this.showManually(open ?? !this.keypad);
+  }
+
+  get canOpenByItself() { return !this.hardwareKeyboard && store.get('deskway.hwkbd') !== '1'; }
+
+  show(show) {
+    if (show === !!this.keypad) return;
+    if (show) {
       this.keypad = this.build();
-      this.auto = auto;
+      this.keypad.toggleAttribute('inert', !this.s.remoteControlsReady());
       this.s.root.append(this.keypad);
-    } else if (!show && this.keypad) {
+    } else {
       this.stopIme();
       this.release();
       this.keypad.remove();
@@ -62,8 +69,9 @@ export class OnscreenKeyboard {
   // A key pressed on a physical keyboard: this device has one. The on-screen keyboard, if it
   // came up by itself, goes away; next time it does not come up.
   noteHardwareKeyboard() {
+    this.hardwareKeyboard = true;
     if (store.get('deskway.hwkbd') !== '1') store.set('deskway.hwkbd', '1');
-    if (this.keypad && this.auto) this.toggle(false);
+    this.followWindow();
   }
 
   // Request the system keyboard inside the tap that opened it. Save the picture before focus
@@ -287,6 +295,7 @@ export class OnscreenKeyboard {
   }
 
   layout() {
+    this.followWindow();
     const pad = this.keypad;
     const view = visibleArea();
     const search = this.s.content.searchFocused;

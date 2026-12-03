@@ -566,6 +566,7 @@
   "terminal.search": "Search",
   "terminal.previous": "Previous match",
   "terminal.next": "Next match",
+  "terminal.copy": "Copy",
   "terminal.done": "Done",
   "terminal.smaller": "Smaller",
   "terminal.larger": "Larger",
