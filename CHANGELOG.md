@@ -6,6 +6,11 @@ Notable changes to Deskway are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Connection details show whether the picture is waiting for the network, the network jitter and
+  the bandwidth the computer estimates it can use.
+
 ### Changed
 
 - Each computer has one key derived from the account password, and the server no longer has to be
@@ -16,12 +21,18 @@ Notable changes to Deskway are recorded here. The format follows
   `-fetch-clients` are removed. Reinstall each AI client from **My devices → Add an AI client**.
 - Approving an AI client compares a 16-character code bound to its key.
 - After a local Stop, only an AI enable signed after it turns AI control back on.
-- Every part of Deskway speaks exactly the current protocol version (7). A server, computer or
+- Every part of Deskway speaks exactly the current protocol version (8). A server, computer or
   AI client from another version is refused until it is updated.
+- Every connection gets the main relay and the regional relay nearest the computer, the same on
+  both ends, and fresh relay settings when it reconnects. The server's `-multi-relay` flag is
+  removed: take it out of the server's command line before upgrading.
+- The WebRTC library is str0m 0.26.
 - Messages to AI clients are always in English.
 
 ### Fixed
 
+- With sound on, a low bandwidth estimate no longer leaves the picture without bits to send.
+- A picture shown again starts at the bitrate the session already knows instead of 6 Mbit/s.
 - Files shows sizes in KB, MB, GB or TB and formats numbers and dates in the language chosen in
   Deskway.
 - On Windows, copying a folder together with files offers the files the browser was told about.

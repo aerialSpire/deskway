@@ -35,7 +35,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 7, in lockstep.** The server requires the current version on both signaling
+- **Protocol 8, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -64,7 +64,6 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |
   | `replay-gzip` | host and browser | both live control hellos must advertise it for gzip terminal replay |
   | `vitals` | host | the server omits `vitals` on preview requests |
-  | `multi-relay` | server | the controller and host use the global ICE configuration |
 - `shells` and `replay-gzip` are advertised only in live control hellos. `workspace` is also advertised in signaling.
 - A capability exists only while some current peer may leave it out. When every current peer
   has a feature, its capability and the checks for it are removed. Receivers ignore unknown
@@ -199,18 +198,19 @@ host                       server (restarted)                 browser
   accounts; see docs/accounts.md), so the holder is always a device of the same account.
 - A browser starts or claims sessions only on its own account's computers, and speaks only for
   its own sessions. A host speaks only for sessions addressed to it.
-- The ICE servers sent to a browser, and those given to a host with an offer, carry TURN
-  credentials that name the account (the browser's account, or the session's), which the relay
-  uses to limit each account's traffic.
-- When the server announces `multi-relay`, it sends `ice{session,epoch:0,ice}` to the controller before forwarding its `challenge` to the
-  host. The server includes session ICE in the offer it forwards to the host.
-- Before an ICE restart, the controlling socket of a live session may request fresh settings
-  with `ice{session,epoch}` for a positive epoch. The server replies with
-  `ice{session,epoch,ice}` and rate-limits refresh requests to one per second per session.
-  Refresh is best effort. Controllers wait up to one second, then restart with their current
-  configuration if no reply arrives. The server includes current ICE settings in the `restart`
-  it forwards to the host. In either message, a present `ice` list replaces the configuration,
-  including when the list is empty. An absent list leaves it unchanged.
+- Each session has one relay configuration, the same for both ends: the main relay (with its
+  TLS path) when the server has one, and the online regional node nearest the host by the
+  host's own measurements. The server sends it to the controller as `ice{session, epoch: 0, ice}`
+  before it forwards each `challenge` to the host, and includes it in the `offer` it forwards to
+  the host. An empty list means no servers (local mode, or a server without STUN or TURN): the
+  peers use host candidates only. The TURN credentials name the session's account, which the
+  relay uses to limit each account's traffic.
+- Before an ICE restart, the controlling socket of a live session asks for fresh settings with
+  `ice{session, epoch}` for a positive epoch. The server replies with `ice{session, epoch, ice}`
+  and limits refresh requests to one per second per session. Controllers wait up to one second,
+  then restart with their current configuration if no reply arrives. The server includes the
+  current settings in the `restart` it forwards to the host; that list, and the one in the
+  reply, replace the configuration, including when they are empty.
 
 ## Clipboard (RDP CLIPRDR model)
 
@@ -362,6 +362,11 @@ starts or pauses desktop capture and encoding while the desk seat stays admitted
 the same request when it is negotiated and enabled by both sides. The host acknowledges with
 `desktop-video-state{seq, state}` using `paused`, `starting`, `ready`, or `no-display`.
 The host and browser ignore superseded sequences. Resuming begins with a keyframe.
+
+While the picture is shown the host sends `send-rate{state, estimate}`: `congested` while
+encoding waits for what was sent to drain, `ok` otherwise, and its bandwidth estimate in bits
+per second. It is sent when either changes, at most once a second, and again when the control
+channel opens and when the picture is shown. The browser shows it in the connection details.
 
 The host sends authenticated `terminal-list{rev, more, terminals}` frames below 16 KiB. A browser applies a revision when
 its final batch arrives. Rows may include a shell title, last output time in Unix seconds and

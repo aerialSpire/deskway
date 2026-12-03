@@ -130,10 +130,11 @@ session/
                    what the session is for
   desk.rs          the desk role, a person's browser: the picture, input, clipboard and files
                    on the browser's channels (input, move, file)
-  desk/            channels.rs: those channels' messages, read once and routed; pace.rs:
-                   real time over a congested path, encoding waits while the queue is full;
-                   media.rs: the picture's track (payload, mid, keyframes); audio.rs:
-                   the sound track (payload, mid, sample clock) and the capture decision
+  desk/            channels.rs: those channels' messages, read once and routed; rate.rs:
+                   the send rate (video budget, probing, encoding waits while the queue is
+                   full, what the browser is told); media.rs: the picture's track (payload,
+                   mid, keyframes); audio.rs: the sound track (payload, mid, sample clock)
+                   and the capture decision
   data.rs          shared workspace dispatch for data-only and unified desk sessions
   file_manager.rs  bounded request dispatch for indexed listings and jobs
   file_transfer.rs admitted page's transfer record and shared download pump for regular and ranged reads
@@ -692,15 +693,19 @@ The source of truth is the viewer's constraints.
   bits per pixel (`stream_bitrate`), and kept within the level's MaxBR. At 24 frames a second the
   stream gets the full gauge; at 2 frames a second each frame gets about six times as many bits as
   at 24 (up to about 410 KB for a 3840x2160 frame), which keeps text sharp. The agent reports the
-  ceiling (`EncodedSize`), and bandwidth estimation (TWCC) probes up to it and lowers the
-  encoder's rate from there.
-- Real time takes priority over completeness (`session/desk/pace.rs`). A TCP relay never drops
-  data, so on a slow or proxied link what the computer sends could queue up for seconds. The
-  system send buffer is kept small (`crates/peer/src/turn.rs`) so that the queue is measured in
-  the host. Once more than about a quarter of a second of data is waiting to be sent, encoding
-  pauses (`network_behind`). When half of it has drained, encoding resumes with the screen as it
-  is at that moment. The screens in between are skipped, but nothing already encoded is dropped,
-  so no keyframe is needed.
+  ceiling (`EncodedSize`).
+- Send rate (`session/desk/rate.rs`): one controller makes every rate decision; the desk role
+  feeds it and carries out what it says. It hears str0m's bandwidth estimate (TWCC), the
+  ceiling, what sound takes and what waits to be sent. Video may spend four fifths of the
+  estimate less sound, never less than half of those four fifths, up to the ceiling; reductions
+  apply at once, rises only past a tenth. Probing aims at the ceiling plus sound. Real time takes
+  priority over completeness: a TCP relay never drops data, so on a slow or proxied link what
+  the computer sends could queue up for seconds. The system send buffer is kept small
+  (`crates/peer/src/turn.rs`) so that the queue is measured in the host. Once more than 100 ms
+  of the video budget waits to be sent, encoding pauses (`network_behind`), and below 50 ms it
+  resumes with the screen as it is then. The screens in between are skipped, but nothing already
+  encoded is dropped, so no keyframe is needed. The browser's connection details show the
+  estimate and whether encoding waits (`send-rate`).
 - Recovery after a display goes missing is signalled by `CaptureAvailable(false/true)` from the
   platform. The browser then requests a keyframe and waits for the next presented frame with
   `requestVideoFrameCallback`.
@@ -885,7 +890,7 @@ js/env.js            storage (local and per tab), device facts (pointer, touch, 
 js/dom.js            element helpers, icons, the spinner
 js/dialogs.js        dialogs, one at a time, and the form in a dialog
 js/i18n.js           language and catalogs; times, ages, sizes and file names as text
-js/net.js            api (a 401 signs out), signaling socket (reconnects itself), ICE servers
+js/net.js            api (a 401 signs out), signaling socket (reconnects itself)
 js/state.js          application state, views and their browser history, the current session
 js/proto.js          message types and constants (checked against proto/messages.json)
 js/auth-messages.js  the strings that are signed, MACed or hashed; pure, checked against
