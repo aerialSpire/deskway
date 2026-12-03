@@ -1364,6 +1364,38 @@ test('host window components', { timeout: 90000 }, async (t) => {
       return top + height / 2;
     })`);
     assert.ok(Math.max(label, split, close) - Math.min(label, split, close) <= 0.5, `centres: ${label}, ${split}, ${close}`);
+    const tabGeometry = await page.eval(`(() => {
+      const tab = document.querySelector('.tab[aria-selected="true"]');
+      const [label, split, close] = ['.tab-title', '#split', '.tab > button'].map((selector) => tab.querySelector(selector));
+      const [tabBox, labelBox, splitBox, closeBox] = [tab, label, split, close].map((part) => part.getBoundingClientRect());
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      const glyphs = [split, close, document.querySelector('.pane-label button')].map((button) => {
+        const icon = button.querySelector('svg');
+        const { width, height } = icon.getBoundingClientRect();
+        const shape = icon.firstElementChild;
+        const bounds = shape.getBoundingClientRect();
+        // The split outline and the round-capped cross extend half a stroke on each side.
+        const stroke = parseFloat(getComputedStyle(shape).strokeWidth);
+        return { width, height, ink: [bounds.width + stroke, bounds.height + stroke], stroke };
+      });
+      return {
+        width: tabBox.width, labelWidth: text.getBoundingClientRect().width,
+        gaps: [labelBox.left - tabBox.left, splitBox.left - labelBox.right,
+          closeBox.left - splitBox.right, tabBox.right - closeBox.right],
+        buttons: [splitBox, closeBox].map(({ width, height }) => [width, height]), glyphs,
+      };
+    })()`);
+    assert.deepEqual(tabGeometry.gaps, [12, 8, 2, 4]);
+    assert.deepEqual(tabGeometry.buttons, [[20, 20], [20, 20]]);
+    assert.ok(Math.abs(tabGeometry.width - (tabGeometry.labelWidth + 2 * 20 + 12 + 8 + 2 + 4)) <= 0.5, 'tab fits its content');
+    const [splitGlyph, closeGlyph, paneGlyph] = tabGeometry.glyphs;
+    for (const glyph of tabGeometry.glyphs) {
+      assert.deepEqual([glyph.width, glyph.height, glyph.stroke], [12, 12, 1.25]);
+      assert.ok(glyph.ink.every((size) => Math.abs(size - 11) <= 0.5), `glyph ink: ${glyph.ink}`);
+    }
+    assert.ok(splitGlyph.ink.every((size, axis) => Math.abs(size - closeGlyph.ink[axis]) <= 0.5));
+    assert.deepEqual(paneGlyph, closeGlyph);
 
     await page.eval(`document.getElementById(${lit('split')}).click()`);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>
@@ -1693,24 +1725,31 @@ test('host window components', { timeout: 90000 }, async (t) => {
         return { width: dialog.width, height: dialog.height,
           margins: [dialog.left, dialog.top, innerWidth - dialog.right, innerHeight - dialog.bottom],
           overflow: [settings.scrollWidth - settings.clientWidth, settings.scrollHeight - settings.clientHeight],
-          head: head.height, close: close.height, actions: actions.height, content: columns.height,
+          head: head.height, headHeight: columns.top - dialog.top, close: [close.width, close.height],
+          closeInside: close.left >= dialog.left && close.right <= dialog.right && close.top >= dialog.top && close.bottom <= dialog.bottom,
+          actions: actions.height, content: columns.height,
           padding: [head.top - dialog.top, dialog.bottom - actions.bottom, columns.left - dialog.left, dialog.right - columns.right],
           borders, partGaps, rowPadding, rowBorders: rows.map((column) => column.map(rowBorder)), wrappedLabels,
           columnGap: rightColumn.left - leftColumn.right,
           sampleOffsets: [sample.top - rows[1][4].getBoundingClientRect().top, sample.bottom - rightColumn.bottom],
-          iconRight: icon.right - columns.right, iconCentre: icon.top + icon.height / 2 - title.top - title.height / 2,
+          iconSize: [icon.width, icon.height], iconRight: icon.right - columns.right,
+          centres: [title, close].map((part) => part.top + part.height / 2 - (head.top + head.height / 2)),
           heights };
       })()`);
       assert.equal(geometry.width, 560, lang);
-      assert.deepEqual(geometry.padding, [16, 16, 16, 16], lang);
+      assert.deepEqual(geometry.padding, [12, 16, 16, 16], lang);
       assert.deepEqual(geometry.partGaps, [12, 12, 12, 12], lang);
-      assert.equal(geometry.height, geometry.head + geometry.content + geometry.actions + 2 * (16 + 12), lang);
+      assert.ok(Math.abs(geometry.headHeight - 48) <= 1, `${lang}: head to first hairline ${geometry.headHeight}`);
+      assert.equal(geometry.height, 12 + geometry.head + 12 + geometry.content + 12 + geometry.actions + 16, lang);
       assert.ok(geometry.margins.every((margin) => margin >= 16), `${lang} ${width} × ${height}: ${geometry.margins}`);
       assert.deepEqual(geometry.overflow, [0, 0], lang);
       assert.deepEqual(geometry.wrappedLabels, [], lang);
-      assert.deepEqual([geometry.head, geometry.close, geometry.actions], [32, 32, 32], lang);
-      assert.ok(Math.abs(geometry.iconRight) <= 1 && Math.abs(geometry.iconCentre) <= 1, lang);
-      assert.ok(geometry.heights.every((height) => height === geometry.close), `${lang}: ${geometry.heights}`);
+      assert.deepEqual([geometry.head, geometry.actions], [24, 32], lang);
+      assert.deepEqual(geometry.close, [32, 32], lang);
+      assert.ok(geometry.closeInside, lang);
+      assert.deepEqual(geometry.iconSize, [12, 12], lang);
+      assert.ok(Math.abs(geometry.iconRight) <= 1 && geometry.centres.every((centre) => Math.abs(centre) <= 1), lang);
+      assert.ok(geometry.heights.every((height) => height === 32), `${lang}: ${geometry.heights}`);
       assert.deepEqual(geometry.borders, [1, 1], lang);
       assert.equal(geometry.columnGap, 20, lang);
       assert.deepEqual(geometry.rowPadding, Array.from({ length: 10 }, () => [8, 8]), lang);

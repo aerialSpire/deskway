@@ -383,9 +383,11 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .dialog.compact { font-size: var(--fs-small); }
 .dialog.compact h2 { font-size: var(--fs-subtitle); }
 /* A wide dialog has three direct children: .dialog-head, .dialog-content and
-   .dialog-actions. The gap and content padding give both hairlines equal spacing. */
-.dialog.dialog-wide { width: 560px; max-width: calc(100% - 2 * var(--s4)); padding: var(--s4); }
+   .dialog-actions. The 24px head has 12px above and below it. The grid gap
+   and content padding give both hairlines equal spacing. */
+.dialog.dialog-wide { width: 560px; max-width: calc(100% - 2 * var(--s4)); padding: var(--s3) var(--s4) var(--s4); }
 .dialog-wide[open] { display: grid; gap: var(--s3); }
+.dialog-wide > .dialog-head { height: var(--s6); }
 .dialog-wide > .dialog-content { padding-block: var(--s3); border-block: 1px solid var(--line); }
 .dialog-wide > .dialog-actions { margin-block-start: 0; flex-wrap: nowrap; align-items: center; }
 .dialog-wide > .dialog-head > .btn.icon {

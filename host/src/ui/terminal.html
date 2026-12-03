@@ -19,8 +19,10 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 .shell-brand svg { flex: none; width: var(--h-inline-icon); height: var(--h-inline-icon); }
 .tabs { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; gap: var(--s1); overflow-x: auto; scrollbar-width: none; }
 .tabs.overflow { mask-image: linear-gradient(to right, var(--ink) 96%, transparent); }
-.tab { flex: 0 1 auto; min-width: 128px; }
-.tab > .dropdown { display: flex; }
+.btn.tab { flex: none; min-width: calc(2 * var(--h-compact)); border: 0; }
+.btn.tab[aria-selected="true"] { gap: 0; padding-inline-end: var(--s1); }
+.tab > .dropdown { display: flex; margin-inline: var(--s2) calc(var(--s1) / 2); }
+.tab .btn.icon.inline { width: var(--s5); min-height: var(--s5); }
 .tab-title, .pane-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
@@ -104,13 +106,13 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
   </form>
 </dialog>
 <template id="split-icon">
-  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
-    <rect x="2" y="2" width="6" height="6" rx="1"/><path d="M5 2v6"/>
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+    <rect x="1.125" y="1.125" width="9.75" height="9.75" rx="1"/><path d="M6 1.125v9.75"/>
   </svg>
 </template>
 <template id="close-icon">
-  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-    <path d="M2 2l6 6 M8 2L2 8"/>
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" aria-hidden="true">
+    <path d="M1.125 1.125L10.875 10.875 M10.875 1.125L1.125 10.875"/>
   </svg>
 </template>
 <dialog id="confirm" class="dialog" aria-labelledby="question" aria-describedby="detail">
