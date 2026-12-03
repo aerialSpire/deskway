@@ -86,15 +86,14 @@ export class MousePad extends PortraitPanel {
     let from = null;
     draggable(grip, {
       start: () => {
-        const box = this.surface.getBoundingClientRect();
-        const r = pad.getBoundingClientRect();
-        from = { x: r.left - box.left, y: r.top - box.top };
+        from = pad.getBoundingClientRect();
       },
       move: (dx, dy) => {
-        const { clientWidth: w, clientHeight: h } = this.surface;
-        const x = Math.max(0, Math.min(w - pad.offsetWidth, from.x + dx));
-        const y = Math.max(0, Math.min(h - pad.offsetHeight, from.y + dy));
-        this.place({ x: x / Math.max(1, w), y: y / Math.max(1, h) });
+        const box = this.surface.getBoundingClientRect();
+        const frame = this.s.video.frame(box);
+        const x = Math.max(box.left, Math.min(box.right - pad.offsetWidth, from.left + dx));
+        const y = Math.max(box.top, Math.min(box.bottom - pad.offsetHeight, from.top + dy));
+        this.place({ x: (x - frame.left) / Math.max(1, frame.width), y: (y - frame.top) / Math.max(1, frame.height) });
       },
       end: () => { if (pad.place) this.savePlace('pad', pad.place); },
     });
@@ -127,9 +126,13 @@ export class MousePad extends PortraitPanel {
     if (!pad) return;
     pad.place = place;
     if (place && Number.isFinite(place.x) && Number.isFinite(place.y)) {
+      const box = this.surface.getBoundingClientRect();
+      const frame = this.s.video.frame(box);
+      const x = frame.left - box.left + place.x * frame.width;
+      const y = frame.top - box.top + place.y * frame.height;
       Object.assign(pad.style, {
-        left: `clamp(0px, ${place.x * 100}%, calc(100% - ${pad.offsetWidth}px))`,
-        top: `clamp(0px, ${place.y * 100}%, calc(100% - ${pad.offsetHeight}px))`,
+        left: `clamp(0px, ${x}px, calc(100% - ${pad.offsetWidth}px))`,
+        top: `clamp(0px, ${y}px, calc(100% - ${pad.offsetHeight}px))`,
         right: 'auto', bottom: 'auto', transform: 'none',
       });
     } else {

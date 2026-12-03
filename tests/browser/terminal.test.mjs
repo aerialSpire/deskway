@@ -287,7 +287,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 
   const portrait = { width: 390, height: 844, type: 'portraitPrimary', angle: 0 };
   const landscape = { width: 844, height: 390, type: 'landscapePrimary', angle: 90 };
-  for (const [name, windowSize] of [['portrait', portrait], ['landscape', landscape]]) {
+  for (const [name, windowSize, dragged] of [
+    ['portrait', portrait], ['landscape', landscape],
+    ['portrait with a dragged mouse panel', portrait, true],
+    ['landscape with a dragged mouse panel', { ...landscape, width: 1000, height: 700 }, true],
+  ]) {
     await t.test(`desktop input panels follow the ${name} window through the system keyboard`, async () => {
       const panels = `[${exists('.keypad')}, ${exists('.mousepad')}]`;
       const mousePadChoice = lit('deskway.mousepad');
@@ -312,8 +316,10 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
         const mouse = picture.querySelector('.mousepad');
         const keyboard = document.querySelector('.keypad');
         const p = picture.getBoundingClientRect(), m = mouse.getBoundingClientRect(), k = keyboard.getBoundingClientRect();
+        const frame = picture.querySelector('video').getBoundingClientRect();
         const row = mouse.classList.contains('row');
         return { row, mouse: m.toJSON(), keyboard: k.toJSON(), picture: p.toJSON(),
+          position: [m.left - frame.left, m.top - frame.top],
           inset: row ? p.bottom - m.bottom : p.right - m.right,
           center: row ? m.left + m.right - p.left - p.right : m.top + m.bottom - p.top - p.bottom,
           reserved: parseFloat(getComputedStyle(document.querySelector('.session')).paddingBottom),
@@ -327,6 +333,12 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       await showDesktop();
       assert.deepEqual(await page.eval(panels), [auto, auto]);
       if (!auto) { await toggleKeyboard(); await toggleMouse(); }
+      if (dragged) {
+        const { mouse, picture } = await geometry();
+        const grip = await centre(page, '.pad-grip');
+        await swipe(page, grip, [-16, (picture.bottom - mouse.bottom - 12) / 2], 2);
+        assert.ok(Math.abs((await geometry()).mouse.left - mouse.left + 32) < 1);
+      }
       const before = await geometry();
       assert.equal(before.row, auto);
       assert.equal(before.reserved, before.keyboard.height);
@@ -340,16 +352,24 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
           'the keyboard shortens the portrait layout viewport');
         assert.deepEqual(await page.eval(panels), [true, true]);
       }
-      await keyboardInset(320);
+      const keyboardTop = dragged && !auto ? 390 : 320;
+      await keyboardInset(keyboardTop);
       const during = await geometry();
       assert.equal(during.rows, false);
       assert.equal(during.row, before.row);
       assert.equal(during.reserved, during.keyboard.height);
       assert.ok(during.reserved < before.reserved);
       assert.equal(during.picture.bottom, during.keyboard.top);
-      assert.equal(during.keyboard.bottom, 320);
-      assert.equal(during.inset, before.inset);
-      assert.ok(Math.abs(during.center - before.center) < 1);
+      assert.equal(during.keyboard.bottom, keyboardTop);
+      if (dragged) {
+        assert.ok(during.picture.height < before.picture.height);
+        for (const [axis, position] of during.position.entries()) {
+          assert.ok(Math.abs(position - before.position[axis]) < 1, `${before.position} became ${during.position}`);
+        }
+      } else {
+        assert.equal(during.inset, before.inset);
+        assert.ok(Math.abs(during.center - before.center) < 1);
+      }
       assert.ok(during.mouse.left >= during.picture.left && during.mouse.right <= during.picture.right);
       assert.ok(during.mouse.top >= during.picture.top && during.mouse.bottom <= during.picture.bottom);
       assert.equal(during.hit, true);
@@ -366,7 +386,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       assert.deepEqual(await geometry(), before);
       assert.equal(await page.eval(`document.activeElement.matches('.typer')`), false);
 
-      if (auto) {
+      if (auto && !dragged) {
         await requestIme();
         await keyboardInset(320);
         await turn(landscape, false);
