@@ -16,7 +16,6 @@ import (
 
 const (
 	turnCredTTL      = 12 * time.Hour
-	iceRenew         = turnCredTTL / 2 // a browser's credentials are always 6 h from expiring
 	turnSocketBuffer = 4 << 20
 )
 
@@ -96,36 +95,23 @@ func publicPeersOnly(_ net.Addr, ip net.IP) bool {
 	return !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified())
 }
 
-func (s *Server) relayMeasurements(host *conn) ([]RelayRecord, map[string]int) {
+// sessionICE is the one relay configuration of a session, given to both peers when it starts
+// and again before each ICE restart: the main relay (its TLS path included) when there is one,
+// and the regional node nearest the host by its own measurements. With neither, and with no
+// STUN configured (local mode), the list is empty and the peers use host candidates only.
+func (s *Server) sessionICE(account string, host *conn) []proto.ICEServer {
 	s.mu.Lock()
 	rtts := host.relayRTTs
 	s.mu.Unlock()
 	nodes, _ := s.onlineRelays()
-	return nodes, rtts
-}
-
-// hostICE is the legacy path for peers without multi-relay support.
-func (s *Server) hostICE(account string, host *conn) []proto.ICEServer {
-	nodes, rtts := s.relayMeasurements(host)
-	return s.iceServers(account, nearestRelay(s.turn, nodes, rtts))
-}
-
-// sessionICE is shared by both peers. Keep the main TLS path when there is one,
-// and let the existing host measurements pick the regional node.
-func (s *Server) sessionICE(account string, client, host *conn) *[]proto.ICEServer {
-	if !s.multiRelay {
-		return nil
-	}
-	nodes, rtts := s.relayMeasurements(host)
 	first := s.turn
 	if first.PublicIP == "" {
-		first = nearestRelay(TURNConfig{}, nodes, rtts)
+		first = nearestRelay(nodes, rtts)
 	}
 	nodes = slices.DeleteFunc(nodes, func(node RelayRecord) bool {
 		return node.PublicIP == first.PublicIP && node.Port == first.Port
 	})
-	ice := s.iceServers(account, first, nearestRelay(TURNConfig{}, nodes, rtts))
-	return &ice
+	return s.iceServers(account, first, nearestRelay(nodes, rtts))
 }
 
 // Credentials name the account so the relay counts its traffic against it (relaylimit.go).

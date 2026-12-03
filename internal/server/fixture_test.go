@@ -78,7 +78,7 @@ func emptyFixture(t *testing.T, configure func(*Server), listen func(http.Handle
 	// Cleanups run last-registered first: the server stops (its WebSocket handlers still save
 	// state as they end), then the store lets go of the file, then the folder is removed.
 	t.Cleanup(func() { store.Close() })
-	s := New(store, TURNConfig{}, nil, fstest.MapFS{}, false)
+	s := New(store, TURNConfig{}, nil, fstest.MapFS{})
 	if configure != nil {
 		configure(s)
 	}

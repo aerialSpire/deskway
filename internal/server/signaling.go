@@ -198,16 +198,11 @@ func (s *Server) handleClientWS(w http.ResponseWriter, r *http.Request) {
 		ws.CloseNow()
 		return
 	}
-	caps := []string{}
-	if s.multiRelay {
-		caps = append(caps, proto.CapMultiRelay)
-	}
-	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: caps, Build: s.build})
+	c.send(proto.Hello{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}, Build: s.build})
 	c.send(proto.Msg{Type: proto.TypeDevices, Devices: s.deviceList(c)})
 	if !c.ai {
 		c.send(proto.Msg{Type: proto.TypeApprovals, Approvals: s.store.Approvals(c.user, pendingBrowserTTL)})
 	}
-	go s.sendICE(ctx, c)
 
 	go c.write(ctx)
 	s.pump(ctx, c, s.fromClient)
@@ -225,25 +220,6 @@ func currentProtocol(w http.ResponseWriter, r *http.Request) bool {
 	}
 	http.Error(w, "unsupported signaling protocol", http.StatusUpgradeRequired)
 	return false
-}
-
-// sendICE gives browsers and AI clients the main server's entries and renews their credentials.
-func (s *Server) sendICE(ctx context.Context, c *conn) {
-	t := time.NewTicker(iceRenew)
-	defer t.Stop()
-	for {
-		ice := s.iceServers(c.user, s.turn)
-		m := proto.Msg{Type: proto.TypeICE}
-		if len(ice) > 0 {
-			m.ICE = &ice
-		}
-		c.send(m)
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
 }
 
 func (s *Server) sendRelayLists(ctx context.Context, c *conn) {

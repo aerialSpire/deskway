@@ -171,10 +171,7 @@ func main() {
 		stunURLs = strings.Split(o.stun, ",")
 	}
 
-	if o.multiRelay && o.local {
-		log.Print("server: -multi-relay has no effect in -local mode")
-	}
-	s := server.New(store, turnCfg, stunURLs, web.Files(), o.multiRelay && !o.local)
+	s := server.New(store, turnCfg, stunURLs, web.Files())
 	var mdns *server.MDNS
 	if ca != nil {
 		fingerprint := ca.Fingerprint()
@@ -332,7 +329,7 @@ var errUsage = errors.New("usage")
 type options struct {
 	listen, guideAddr, localName, mcpOrigin, domain, tlsCert, tlsKey string
 	turnHost, publicIP, stun, dataPath, clients                      string
-	local, supervised, remoteMCP, turnPriv, multiRelay               bool
+	local, supervised, remoteMCP, turnPriv                           bool
 	turnPort, turnMin, turnMax, relayMbps                            int
 }
 
@@ -368,7 +365,6 @@ func parseOptions(args []string, output io.Writer) (options, error) {
 	flags.IntVar(&o.turnMax, "turn-max-port", turnDefaultMax, "highest TURN relay port")
 	flags.BoolVar(&o.turnPriv, "turn-allow-private-for-tests", false, "let TURN reach private addresses; for tests on one machine only")
 	flags.StringVar(&o.stun, "stun", "", "comma-separated STUN URLs when TURN is off")
-	flags.BoolVar(&o.multiRelay, "multi-relay", false, "offer session ICE with a second relay and refresh it for ICE restarts")
 	flags.IntVar(&o.relayMbps, "relay-account-mbps", 30, "each account's share of the TURN relay, both directions together, in Mbit/s")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

@@ -80,8 +80,7 @@ wire_enum! {
             "sdp" sdp: String,
             #[serde(skip_serializing_if = "Option::is_none")]
             "mode" mode: Option<String>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "ice" ice: Option<Vec<IceServer>>,
+            "ice" ice: Vec<IceServer>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "view" view: Option<View>,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -99,8 +98,7 @@ wire_enum! {
         "restart" => Restart {
             "login_id" login: String,
             "session" session: String, "epoch" epoch: u32, "sdp" sdp: String,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "ice" ice: Option<Vec<IceServer>>,
+            "ice" ice: Vec<IceServer>,
         },
         "candidate" => Candidate { "session" session: String, "candidate" candidate: IceCandidate },
         "bye" => Bye {

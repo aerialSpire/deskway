@@ -3,7 +3,7 @@ import { relayConnections } from './session/file-relay.js';
 // loads the language and finds out who is signed in.
 import { store } from './env.js';
 import { pickLanguage, setLanguage } from './i18n.js';
-import { onUnauthorized, socket, setIce } from './net.js';
+import { onUnauthorized, socket } from './net.js';
 import { state, device, registerPage, restorePage, render, renderFromServer, updateWatch, currentSession, followsServer } from './state.js';
 import { onDialogClosed } from './dialogs.js';
 import { start, signOut, checkSession, showLogin, showUnreachable } from './views/login.js';
@@ -100,12 +100,11 @@ socket.onMessage = (m) => {
       if (state.view === 'aiclient') render();
       showNextApproval();
       break;
-    case Signal.ICE:
-      if (m.session) {
-        const connection = currentSession()?.connection;
-        if (connection?.id === m.session) connection.onSignal(m);
-      } else setIce(m.ice || []);
+    case Signal.ICE: {
+      const connection = currentSession()?.connection;
+      if (connection?.id === m.session) connection.onSignal(m);
       break;
+    }
     case Signal.THUMB:
       onThumb(m);
       break;

@@ -2,7 +2,7 @@
 
 [English](../protocol.md) · 简体中文 · [繁體中文](../zh-Hant/protocol.md)
 
-信令使用 WebSocket，媒体与控制数据使用 WebRTC。服务端要求信令协议版本为 7。凡是改动 AI 客户端使用的服务端 HTTP API 或信令，都必须提升协议版本。
+信令使用 WebSocket，媒体与控制数据使用 WebRTC。服务端要求信令协议版本为 8。凡是改动 AI 客户端使用的服务端 HTTP API 或信令，都必须提升协议版本。
 
 ## 建立连接
 

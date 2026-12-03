@@ -1,8 +1,10 @@
 // The relay alone carries a session: the browser may only use relay candidates, and the host
 // (started with DESKWAY_TEST_RELAY) offers only relays. For TLS, silently drop the
 // host's traffic to the server's UDP and TCP TURN port. Opt-in, and run alone
-// (`--areas relay`): set up a member with a password, enroll the host, and have the admin
-// issue a fresh reset link. Pass the link and password in files.
+// (`--areas relay`) against a server with no regional relay node online (a session gets the
+// main relay and the nearest node, and the TLS check counts the host's relay candidates): set
+// up a member with a password, enroll the host, and have the admin issue a fresh reset link.
+// Pass the link and password in files.
 import { sleep, SCREENS, TAKE_OVER, lit, redeemSetup, t } from './harness.mjs';
 
 export const area = {

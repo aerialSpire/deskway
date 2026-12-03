@@ -3,7 +3,7 @@
 import { $app, h, spinner } from '../dom.js';
 import { store, randomId } from '../env.js';
 import { t } from '../i18n.js';
-import { socket, iceServers } from '../net.js';
+import { socket } from '../net.js';
 import { proveOffer, checkAnswer, currentRoots } from '../controller-login.js';
 import { updateID } from '../host-key.js';
 import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control, takeover } from '../proto.js';
@@ -105,7 +105,6 @@ export class Session {
       page: `${this.readmitting ? '=' : '+'}${this.pageHandle}`,
       deps: {
         socket,
-        iceServers,
         Peer: RTCPeerConnection,
         sign: async (details) => {
           const roots = await currentRoots();
@@ -251,7 +250,8 @@ export class Session {
     // about its version (pointer positions on the move channel can arrive first): `old` is
     // decided from the hello only.
     if (!this.caps) return;
-    if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList(m);
+    if (m.t === Control.SEND_RATE) this.connectionStats.report(m);
+    else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList(m);
     else if (m.t === Control.SHELL_SETTINGS) this.workspace?.shellSettings(m);
     else if (m.t === Control.SET_SHELL_RESULT) this.workspace?.shellSetResult(m);
     else if (m.t === Control.OPEN_TERMINAL_URL_RESULT && this.mode === 'unified') this.workspace?.terminal.urlResult(m);

@@ -72,7 +72,6 @@ pub struct Params {
     /// Its name, which messages say.
     pub name: String,
     pub session: String,
-    pub ice: Vec<IceServer>,
     /// Signaling messages to send.
     pub out: Sender<String>,
     pub key: Arc<DeviceKey>,
@@ -132,7 +131,6 @@ const ICE_REFRESH: Duration = Duration::from_secs(1);
 const RESTART_INTERVAL: Duration = Duration::from_secs(10);
 
 enum Refresh {
-    Disabled,
     Idle,
     Waiting { epoch: u32, until: Instant },
 }
@@ -297,10 +295,8 @@ impl Link {
     /// The path is lost: a new negotiation on the same connection, after finding this machine's
     /// addresses again.
     fn restart(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, ice: Option<&[IceServer]>) -> Result<()> {
-        if !matches!(self.refresh, Refresh::Disabled) {
-            self.refresh = Refresh::Idle;
-            self.restarted = Some(Instant::now());
-        }
+        self.refresh = Refresh::Idle;
+        self.restarted = Some(Instant::now());
         let fresh = net.rebind(rtc, Instant::now(), ice)?;
         for candidate in fresh {
             self.offer_candidate(rtc, candidate);
@@ -320,9 +316,7 @@ impl Link {
     /// Restarts while recovering, or returns when a pending ICE refresh expires.
     fn recover(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, now: Instant) -> Result<Option<Instant>> {
         if !matches!(self.machine.state(), peer::state::State::Recovering) {
-            if !matches!(self.refresh, Refresh::Disabled) {
-                self.refresh = Refresh::Idle;
-            }
+            self.refresh = Refresh::Idle;
             return Ok(None);
         }
         match self.refresh {
@@ -333,10 +327,9 @@ impl Link {
                 let epoch = self.epoch + 1;
                 let until = now + ICE_REFRESH;
                 self.refresh = Refresh::Waiting { epoch, until };
-                send(&self.p.out, Client::Ice { ice: None, session: Some(self.p.session.clone()), epoch: Some(epoch) });
+                send(&self.p.out, Client::Ice { ice: None, session: self.p.session.clone(), epoch });
                 return Ok(Some(until));
             }
-            Refresh::Disabled => self.restart(rtc, net, None)?,
         }
         Ok(None)
     }
@@ -344,7 +337,7 @@ impl Link {
     /// A signaling message for this session. True once over.
     fn on_signal(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, m: Client) -> Result<bool> {
         match m {
-            Client::Ice { ice: Some(ice), epoch: Some(got), .. } => {
+            Client::Ice { ice: Some(ice), epoch: got, .. } => {
                 let matching = matches!(self.refresh, Refresh::Waiting { epoch, until } if Instant::now() < until && got == epoch);
                 if matching {
                     self.restart(rtc, net, Some(&ice))?;
@@ -408,28 +401,31 @@ pub fn run(p: Params, rx: Receiver<LinkEvent>, tx: Sender<LinkEvent>) {
 
 struct Challenge {
     nonce: String,
-    ice: Option<Vec<IceServer>>,
     account: String,
     login: String,
     grant: String,
     epoch: u64,
 }
 
-/// Waits for the host's nonce, collecting session ICE the server sends before it.
-fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Result<std::result::Result<Challenge, Reason>> {
+/// Waits for the host's nonce and the session's ICE (the server sends it first), within the
+/// connect deadline.
+fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Result<std::result::Result<(Challenge, Vec<IceServer>), Reason>> {
     send(&p.out, Client::Challenge { session: p.session.clone(), device: p.computer.clone() });
     let until = Instant::now() + peer::state::DEADLINE;
-    let mut ice = None;
+    let (mut ice, mut granted) = (None, None);
     loop {
         match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
-            Ok(LinkEvent::Signal(Client::Ice { ice: Some(servers), epoch: Some(0), .. })) => {
-                ice.get_or_insert(servers);
+            Ok(LinkEvent::Signal(Client::Ice { ice: Some(servers), epoch: 0, .. })) if ice.is_none() => {
+                if let Some(challenge) = granted.take() {
+                    return Ok(Ok((challenge, servers)));
+                }
+                ice = Some(servers);
             }
             Ok(LinkEvent::Signal(Client::Nonce { nonce, user, login, auth, .. })) => {
                 // The server's grant for this AI client: its id and key epoch.
                 let auth = auth.unwrap_or_default();
                 let challenge = Challenge {
-                    nonce, ice, account: user.unwrap_or_default(), login: login.unwrap_or_default(),
+                    nonce, account: user.unwrap_or_default(), login: login.unwrap_or_default(),
                     grant: auth["id"].as_str().unwrap_or_default().to_string(),
                     epoch: auth["epoch"].as_u64().unwrap_or_default(),
                 };
@@ -437,7 +433,10 @@ fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Re
                     wire::host_key::decode::<16>(&challenge.grant).is_none() || auth["ai_id"] != p.key.cred {
                     return Ok(Err(Reason::Auth));
                 }
-                return Ok(Ok(challenge));
+                if let Some(servers) = ice.take() {
+                    return Ok(Ok((challenge, servers)));
+                }
+                granted = Some(challenge);
             }
             Ok(LinkEvent::Signal(Client::Bye { reason, .. })) => return Ok(Err(reason)),
             Ok(LinkEvent::Leave) => return Ok(Err(Reason::Left)),
@@ -450,16 +449,14 @@ fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Re
 
 fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<Option<Reason>> {
     let mut early = Vec::new();
-    let Challenge { nonce, ice, account, login, grant, epoch } = match nonce(&p, rx, &mut early)? {
+    let (Challenge { nonce, account, login, grant, epoch }, ice) = match nonce(&p, rx, &mut early)? {
         Ok(n) => n,
         Err(Reason::Left) => return Ok(None),
         Err(r) => return Ok(Some(r)),
     };
     let own = tx.clone();
     let mut rtc = Rtc::builder().build(Instant::now());
-    let refresh = if ice.is_some() { Refresh::Idle } else { Refresh::Disabled };
-    let ice = ice.as_deref().unwrap_or(&p.ice);
-    let mut net = Net::start(&mut rtc, peer::stun::urls(ice), peer::turn::servers(ice), tx)?;
+    let mut net = Net::start(&mut rtc, peer::stun::urls(&ice), peer::turn::servers(&ice), tx)?;
     let mut api = rtc.sdp_api();
     let control = api.add_channel("control".into());
     let ai = api.add_channel("ai".into());
@@ -477,7 +474,7 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
         session: p.session.clone(), device: p.computer.clone(), epoch: 0, sdp: sdp.clone(), mode: None,
         view: None, display: None, force: None, auth: Some(auth),
     });
-    let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh, started: Instant::now() };
+    let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh: Refresh::Idle, started: Instant::now() };
     for e in early {
         if let LinkEvent::Call { request, reply, deadline } = e {
             l.queued.push_back((request, reply, deadline));
@@ -494,6 +491,83 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
     over
 }
 
+/// What draining str0m's output came to.
+enum Drained {
+    /// It has nothing more until this time; `heard`: it reported events on the way.
+    Until { deadline: Instant, heard: bool },
+    /// The link is over.
+    Over,
+}
+
+/// Sends what str0m has to send and acts on its events, until it has nothing more for now.
+fn drain(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>) -> Result<Drained> {
+    let mut heard = false;
+    loop {
+        match rtc.poll_output().context("poll rtc")? {
+            Output::Timeout(deadline) => return Ok(Drained::Until { deadline, heard }),
+            Output::Transmit(t) => net.transmit(&t),
+            Output::Event(e) => {
+                heard = true;
+                let over = match e {
+                    Event::IceConnectionStateChange(st) => match ice_signal(st) {
+                        Some(s) => l.signal(rtc, s),
+                        None => false,
+                    },
+                    Event::ChannelOpen(id, _) if id == l.control => {
+                        let hello = serde_json::to_vec(&Control::Hello { version: wire::PROTOCOL_VERSION, caps: Vec::new() }).expect("hello serializes");
+                        if let Some(mut ch) = rtc.channel(l.control) {
+                            let _ = ch.write(false, &hello);
+                        }
+                        l.signal(rtc, Signal::ChannelOpen)
+                    }
+                    Event::ChannelOpen(id, _) if id == l.ai => {
+                        l.ai_open = true;
+                        l.flush(rtc);
+                        false
+                    }
+                    Event::ChannelOpen(id, _) if l.opening.contains_key(&id) => {
+                        let socket = l.opening.remove(&id).expect("an opening tunnel");
+                        if l.pipes.add(id, socket, l.own.clone()).is_err() {
+                            rtc.direct_api().close_data_channel(id);
+                        }
+                        false
+                    }
+                    Event::ChannelClose(id) if id == l.control => l.signal(rtc, Signal::ChannelClosed),
+                    Event::ChannelClose(id) => {
+                        l.opening.remove(&id);
+                        l.pipes.channel_closed(id);
+                        false
+                    }
+                    Event::ChannelData(d) if l.pipes.has(d.id) => {
+                        l.pipes.from_channel(d.id, &d.data);
+                        false
+                    }
+                    Event::ChannelData(d) if d.id == l.control => match serde_json::from_slice::<Control>(&d.data) {
+                        Ok(Control::End { reason, .. }) => l.signal(rtc, Signal::PeerEnded(reason)),
+                        _ => false,
+                    },
+                    Event::ChannelData(d) if d.id == l.ai => {
+                        if let Ok(Some(text)) = l.joiner.push(&d.data) {
+                            l.answered(&text);
+                        }
+                        false
+                    }
+                    _ => false,
+                };
+                if over {
+                    return Ok(Drained::Over);
+                }
+            }
+        }
+        l.outbox.flush(rtc);
+        l.pipes.drained(rtc);
+        if !rtc.is_alive() {
+            l.signal(rtc, Signal::TransportClosed);
+            return Ok(Drained::Over);
+        }
+    }
+}
+
 fn drive(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>, rx: &Receiver<LinkEvent>) -> Result<Option<Reason>> {
     let reason = |l: &Link| match l.machine.state() {
         peer::state::State::Ended(Reason::Left) => None,
@@ -501,70 +575,19 @@ fn drive(l: &mut Link, rtc: &mut Rtc, net: &mut Net<LinkEvent>, rx: &Receiver<Li
         _ => Some(Reason::Failed),
     };
     loop {
-        let deadline = loop {
-            match rtc.poll_output().context("poll rtc")? {
-                Output::Timeout(t) => break t,
-                Output::Transmit(t) => net.transmit(&t),
-                Output::Event(e) => {
-                    let over = match e {
-                        Event::IceConnectionStateChange(st) => match ice_signal(st) {
-                            Some(s) => l.signal(rtc, s),
-                            None => false,
-                        },
-                        Event::ChannelOpen(id, _) if id == l.control => {
-                            let hello = serde_json::to_vec(&Control::Hello { version: wire::PROTOCOL_VERSION, caps: Vec::new() }).expect("hello serializes");
-                            if let Some(mut ch) = rtc.channel(l.control) {
-                                let _ = ch.write(false, &hello);
-                            }
-                            l.signal(rtc, Signal::ChannelOpen)
-                        }
-                        Event::ChannelOpen(id, _) if id == l.ai => {
-                            l.ai_open = true;
-                            l.flush(rtc);
-                            false
-                        }
-                        Event::ChannelOpen(id, _) if l.opening.contains_key(&id) => {
-                            let socket = l.opening.remove(&id).expect("an opening tunnel");
-                            if l.pipes.add(id, socket, l.own.clone()).is_err() {
-                                rtc.direct_api().close_data_channel(id);
-                            }
-                            false
-                        }
-                        Event::ChannelClose(id) if id == l.control => l.signal(rtc, Signal::ChannelClosed),
-                        Event::ChannelClose(id) => {
-                            l.opening.remove(&id);
-                            l.pipes.channel_closed(id);
-                            false
-                        }
-                        Event::ChannelData(d) if l.pipes.has(d.id) => {
-                            l.pipes.from_channel(d.id, &d.data);
-                            false
-                        }
-                        Event::ChannelData(d) if d.id == l.control => match serde_json::from_slice::<Control>(&d.data) {
-                            Ok(Control::End { reason, .. }) => l.signal(rtc, Signal::PeerEnded(reason)),
-                            _ => false,
-                        },
-                        Event::ChannelData(d) if d.id == l.ai => {
-                            if let Ok(Some(text)) = l.joiner.push(&d.data) {
-                                l.answered(&text);
-                            }
-                            false
-                        }
-                        _ => false,
-                    };
-                    if over {
-                        return Ok(reason(l));
-                    }
-                }
-            }
-            l.outbox.flush(rtc);
-            l.pipes.drained(rtc);
-            if !rtc.is_alive() {
-                l.signal(rtc, Signal::TransportClosed);
-                return Ok(reason(l));
+        if let Drained::Over = drain(l, rtc, net)? {
+            return Ok(reason(l));
+        }
+        // A restart while recovering goes out now, not at the next wake; and what str0m says in
+        // return is acted on before the loop waits.
+        let (deadline, refresh) = loop {
+            let refresh = l.recover(rtc, net, Instant::now())?;
+            match drain(l, rtc, net)? {
+                Drained::Over => return Ok(reason(l)),
+                Drained::Until { deadline, heard: false } => break (deadline, refresh),
+                Drained::Until { heard: true, .. } => {}
             }
         };
-        let refresh = l.recover(rtc, net, Instant::now())?;
         let next = net.poll(Instant::now()).into_iter().chain(l.machine.deadline()).chain(refresh).fold(deadline, Instant::min);
         let wait = next.saturating_duration_since(Instant::now()).min(Duration::from_millis(500));
         match rx.recv_timeout(wait) {

@@ -43,7 +43,6 @@ export class Connection {
     this.id = id;
     this.device = device.id;
     this.offersAudio = mode !== 'data' && device.caps?.includes(CAPS.AUDIO);
-    this.canScope = deps.socket.hasCap?.(CAPS.MULTI_RELAY);
     if (device.caps?.includes(CAPS.DESK) && mode !== 'data') {
       const wanted = deps.chosenDisplay(device.id);
       if (wanted && device.displays?.some((d) => d.id === wanted)) this.display = wanted;
@@ -81,7 +80,6 @@ export class Connection {
     this.timer = null;
     this.syncRetry = null;
     this.syncAttempts = 0;
-    this.sessionIce = null;
     this.waitInitialIce = null;
     this.refresh = null;
   }
@@ -114,18 +112,16 @@ export class Connection {
   async start() {
     this.setState('connecting');
     this.arm();
-    const initialIce = this.canScope ? new Promise((resolve) => {
+    // The server sends the session's ICE before it forwards each challenge to the computer;
+    // the connect deadline bounds the wait.
+    const initialIce = new Promise((resolve) => {
       this.waitInitialIce = (ice) => {
         this.waitInitialIce = null;
-        this.sessionIce = ice;
         resolve(ice);
       };
-    }) : null;
+    });
     this.challenge();
-    // The server sends session ICE before forwarding the challenge to the host.
-    const scoped = initialIce ? await initialIce : null;
-    if (this.ended) return;
-    const ice = scoped ?? await this.deps.iceServers();
+    const ice = await initialIce;
     if (this.ended) return;
     const pc = new this.deps.Peer({ iceServers: ice });
     this.pc = pc;
@@ -216,22 +212,22 @@ export class Connection {
     if (this.hostAway || !this.deps.socket.isOpen() || this.refresh) return;
     const epoch = ++this.epoch;
     const recovering = this.state === 'recovering';
-    if (this.sessionIce && this.deps.socket.hasCap?.(CAPS.MULTI_RELAY)) {
-      const ice = await new Promise((resolve) => {
-        const done = (ice) => {
-          this.deps.timers.clear(timeout);
-          this.refresh = null;
-          resolve(ice);
-        };
-        const timeout = this.deps.timers.set(() => done(null), ICE_REFRESH_MS);
-        this.refresh = { epoch, done };
-        this.send({ type: Signal.ICE, session: this.id, epoch });
-      });
-      if (this.ended || epoch !== this.epoch || this.hostAway || !this.deps.socket.isOpen() || (recovering && this.state !== 'recovering')) return;
-      if (ice) {
-        try { pc.setConfiguration({ ...pc.getConfiguration(), iceServers: ice }); }
-        catch { /* restart with the current configuration */ }
-      }
+    // Fresh relay credentials and the nearest relay now; without an answer in time, the
+    // configuration it has.
+    const ice = await new Promise((resolve) => {
+      const done = (ice) => {
+        this.deps.timers.clear(timeout);
+        this.refresh = null;
+        resolve(ice);
+      };
+      const timeout = this.deps.timers.set(() => done(null), ICE_REFRESH_MS);
+      this.refresh = { epoch, done };
+      this.send({ type: Signal.ICE, session: this.id, epoch });
+    });
+    if (this.ended || epoch !== this.epoch || this.hostAway || !this.deps.socket.isOpen() || (recovering && this.state !== 'recovering')) return;
+    if (ice) {
+      try { pc.setConfiguration({ ...pc.getConfiguration(), iceServers: ice }); }
+      catch { /* restart with the current configuration */ }
     }
     this.answered = false;
     this.described = false;
@@ -291,7 +287,6 @@ export class Connection {
       case Signal.NONCE:
         this.heard = true;
         this.nonce = m.nonce;
-        this.waitInitialIce?.(null);
         if (this.waitNonce) { this.waitNonce(m.nonce); this.waitNonce = null; }
         break;
       case Signal.ICE:

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
@@ -73,15 +74,12 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 
 	browser := f.browserSocket(f.srv.URL, admin)
 	mainURLs := []string{"stun:" + mainAddr, "turn:" + mainAddr + "?transport=udp", "turn:" + mainAddr + "?transport=tcp", "turns:desk.example:443?transport=tcp"}
-	if ice := *browser.next(proto.TypeICE).ICE; len(ice) != 2 || !slices.Equal(ice[0].URLs, f.s.stun) || !slices.Equal(ice[1].URLs, mainURLs) {
-		t.Fatal("browser ICE should contain only the main server's STUN and TURN entries")
-	}
 	servers := *f.connect(t, browser, host, "relayed").ICE
 	nodeURLs := []string{"stun:" + addr, "turn:" + addr + "?transport=udp", "turn:" + addr + "?transport=tcp"}
-	if len(servers) != 2 || !slices.Equal(servers[0].URLs, f.s.stun) || !slices.Equal(servers[1].URLs, nodeURLs) {
-		t.Fatal("host offer should contain the main STUN entry and only the chosen TURN relay")
+	if len(servers) != 3 || !slices.Equal(servers[0].URLs, f.s.stun) || !slices.Equal(servers[1].URLs, mainURLs) || !slices.Equal(servers[2].URLs, nodeURLs) {
+		t.Fatalf("host offer should contain the main STUN entry, the main relay and the chosen node: %+v", servers)
 	}
-	ice := servers[1]
+	ice := servers[2]
 	if _, account, _ := strings.Cut(ice.Username, ":"); account != f.id("me") {
 		t.Fatalf("TURN credentials name account %q, want %q", account, f.id("me"))
 	}
@@ -150,7 +148,6 @@ func TestSessionRelaysThroughTheChosenNode(t *testing.T) {
 
 func TestSessionICEUsesTheMainAndOnlineRegionalRelay(t *testing.T) {
 	f, now := relayFixture(t)
-	f.s.multiRelay = true
 	f.s.turn.PublicIP, f.s.turn.Port = "203.0.113.10", 3478
 	f.s.turn.Secret, f.s.turn.TLSAddr = f.s.store.TURNSecret, "desk.example:443"
 	f.s.store.putDevice("pc1", &DeviceRecord{Owner: f.id("me"), TokenHash: hashToken("tok-pc1")})
@@ -163,10 +160,7 @@ func TestSessionICEUsesTheMainAndOnlineRegionalRelay(t *testing.T) {
 	host.send(proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}})
 	host.next(proto.TypeRelayList) // The host's caps have been recorded.
 	browser := f.browserSocket(f.srv.URL, admin)
-	if m := browser.next(proto.TypeHello); !slices.Contains(m.Caps, proto.CapMultiRelay) {
-		t.Fatal("server did not advertise multi-relay")
-	}
-	browser.next(proto.TypeICE) // Global ICE precedes the session setup.
+	browser.next(proto.TypeHello)
 	browser.send(proto.Msg{Type: proto.TypeHello, Version: proto.Version, Caps: []string{}})
 	const sid = "dual-relay"
 	const mainTLS = "turns:desk.example:443?transport=tcp"
@@ -205,6 +199,17 @@ func TestSessionICEUsesTheMainAndOnlineRegionalRelay(t *testing.T) {
 	check(browser.next(proto.TypeICE), 1, mainTLS)
 	browser.send(proto.Msg{Type: proto.TypeRestart, Session: sid, Epoch: epoch(1), SDP: "restart"})
 	check(host.next(proto.TypeRestart), 1, mainTLS)
+}
+
+func TestSessionICEIsAnEmptyListWithoutRelayOrSTUN(t *testing.T) {
+	f, _ := relayFixture(t)
+	ice := f.s.sessionICE("me", &conn{})
+	if ice == nil || len(ice) != 0 {
+		t.Fatalf("want an empty list, got %#v", ice)
+	}
+	if b, _ := json.Marshal(proto.Msg{Type: proto.TypeICE, Session: "s", Epoch: epoch(0), ICE: &ice}); !strings.Contains(string(b), `"ice":[]`) {
+		t.Fatalf("an empty list must still be sent: %s", b)
+	}
 }
 
 // UDP and TCP can have different excluded port ranges on Windows.
