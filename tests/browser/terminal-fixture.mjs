@@ -117,6 +117,7 @@ window.fixture = {
     terminal.el.remove();
     try { terminal.mountEmulator(); }
     finally { stage.prepend(terminal.el); }
+    terminal.reveal();
   },
   openChannel() { channel.readyState = 'open'; channel.onopen(); },
   hello(browserGzip, hostGzip) {

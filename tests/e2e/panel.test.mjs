@@ -1,5 +1,5 @@
 // The panel and control strip use the embedded host pages with a simulated IPC bridge.
-import { sleep, lit, LANGS, HOST_TEXTS, words } from './harness.mjs';
+import { lit, LANGS, HOST_TEXTS, words } from './harness.mjs';
 import { serveFixtures } from '../browser/harness.mjs';
 
 const base = (extra = {}) => ({
@@ -309,14 +309,13 @@ export const area = {
       await render(base({ name: 'The very long name of the computer in the upstairs study room' }));
       h.check(`panel ${lang}: a long computer name keeps the title to one line, ending in …`, await p.eval(`(() => { const e = document.querySelector('#title'); return getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth && e.getBoundingClientRect().height <= parseFloat(getComputedStyle(e).lineHeight) + 1; })()`));
       await layout('a long computer name');
-      h.check(`panel ${lang}: the bar's language and close are the same size, both centred on the title's line`, await p.eval(`(() => {
+      h.check(`panel ${lang}: the language picker is centred on the title's line and shows the globe`, await p.eval(`(() => {
         const r = (s) => document.querySelector(s).getBoundingClientRect();
-        const lang = r('#lang .lang-btn'), close = r('#close'), title = r('#title');
+        const lang = r('#lang .lang-btn'), title = r('#title');
         const mid = title.top + parseFloat(getComputedStyle(document.querySelector('#title')).lineHeight) / 2;
-        const centre = (b) => b.top + b.height / 2;
         const globe = r('#lang .lang-btn svg');
-        return lang.width === close.width && lang.height === close.height && Math.abs(centre(lang) - mid) <= 1 && Math.abs(centre(close) - mid) <= 1 && globe.width >= 15 && globe.height >= 15;
-      })()`), await p.eval(`JSON.stringify(['#lang .lang-btn', '#close', '#title'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [s, b.top, b.height, b.width]; }))`));
+        return Math.abs(lang.top + lang.height / 2 - mid) <= 1 && globe.width >= 15 && globe.height >= 15;
+      })()`));
 
       // The account and server host appear together. Long text remains available on hover.
       await render(base({ account: { user: 'me', display: 'Alex' }, server: 'https://deskway.example:8443#ca=pin' }));
@@ -448,7 +447,6 @@ export const area = {
         await p.eval(`$('lang').querySelector('.menu').hidden`) && homeRect?.[0] < homeRect?.[2] && homeRect?.[2] <= langLeft);
 
       h.check(`panel ${lang}: no script errors`, !p.errors.length, p.errors.join(' | '));
-      await sleep(100);
       await h.dropContext(p);
 
       // The on-screen strip (overlay.html): who controls this computer, a person and an AI

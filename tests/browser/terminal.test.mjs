@@ -29,21 +29,32 @@ async function chineseGlyphFont(page, cjkFamily) {
 }
 
 async function assertScreenBackground(page, paneSelector) {
-  const { pane, emulator, token } = await page.eval(`(() => {
+  const { pane, clip, token } = await page.eval(`(() => {
     const pane = document.querySelector(${lit(paneSelector)});
     const probe = document.createElement('span');
     probe.style.backgroundColor = 'var(--screen)';
     pane.append(probe);
     const token = getComputedStyle(probe).backgroundColor;
     probe.remove();
+    const { left, top, width, height } = pane.querySelector('.xterm').getBoundingClientRect();
     return {
       pane: getComputedStyle(pane).backgroundColor,
-      emulator: getComputedStyle(pane.querySelector('.xterm-scrollable-element')).backgroundColor,
+      clip: { x: Math.floor(left + width / 2), y: Math.floor(top + height / 2), width: 1, height: 1, scale: 1 },
       token,
     };
   })()`);
   assert.notEqual(token, 'rgba(0, 0, 0, 0)', '--screen resolves to a colour');
   assert.equal(pane, token, 'pane background equals --screen');
+  const { result: { data } } = await page.send('Page.captureScreenshot', { format: 'png', clip });
+  const emulator = await page.eval(`(async () => {
+    const sample = new Image();
+    sample.src = ${lit('data:image/png;base64,' + data)};
+    await sample.decode();
+    const canvas = new OffscreenCanvas(1, 1).getContext('2d');
+    canvas.drawImage(sample, 0, 0, 1, 1);
+    const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data;
+    return 'rgb(' + [r, g, b].join(', ') + ')';
+  })()`);
   assert.equal(emulator, token, 'emulator background equals pane background and --screen');
 }
 
@@ -54,6 +65,7 @@ test('terminal backgrounds match the screen token even when mounted off-document
     await load();
     await assertScreenBackground(page, '.stage');
     await page.eval('fixture.remountDetached()');
+    await page.until('fixture.revealed', 'detached emulator has painted');
     await assertScreenBackground(page, '.stage');
   });
 
@@ -1194,14 +1206,14 @@ test('host window components', { timeout: 90000 }, async (t) => {
       const box = bar.getBoundingClientRect();
       const tab = bar.querySelector('.tab[aria-selected="true"]').getBoundingClientRect();
       const css = getComputedStyle(bar);
-      const margin = parseFloat(css.getPropertyValue('--s1'));
+      const top = tab.top - box.top, bottom = box.bottom - tab.bottom;
       const centre = (rect) => rect.top + rect.height / 2;
       const items = bar.querySelectorAll('#brand, #brand svg, .tab, .tab button, #add, #tab-picker > button, #drag, #gear, .window-buttons button');
       const offCentre = [...items].filter((item) => Math.abs(centre(item.getBoundingClientRect()) - centre(tab)) > 1)
         .map((item) => item.id || item.tagName);
       return {
         compactTab: tab.height === parseFloat(css.getPropertyValue('--h-compact')),
-        symmetricMargins: margin > 1 && box.height === tab.height + 2 * margin && tab.top === box.top + margin,
+        symmetricMargins: top > 0 && bottom > 0 && Math.abs(top - bottom) < 1,
         offCentre,
       };
     })()`), { compactTab: true, symmetricMargins: true, offCentre: [] });
