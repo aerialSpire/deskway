@@ -3,7 +3,7 @@ import { FitAddon } from './vendor/addon-fit.mjs';
 import { SCROLLBACK_VALUES } from '../../../web/static/js/terminal-scrollback.js';
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../../../web/static/js/terminal-text-size.js';
 import { svg, ICONS } from './js/dom.js';
-import { loadTerminalFont } from './js/terminal-font.js';
+import { loadTerminalFont, terminalFont } from './js/terminal-font.js';
 import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
@@ -43,7 +43,6 @@ windowButtons.append(minimize, maximize, windowButton('window-close', 'close', '
 document.querySelector('.dialog-head').append(windowButton('settings-close', 'close', 'common.close', () => settings.close()));
 let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
 let fonts = [], mac = false, prefs, recording, visibleTree;
-let shippedFont;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
 let tabMenu;
@@ -114,10 +113,6 @@ function closeTab(tab) {
   });
 }
 
-function family() {
-  return prefs.family ? JSON.stringify(prefs.family) + ', monospace' : shippedFont ?? 'var(--font-terminal)';
-}
-
 function fit(pane) {
   if (!pane?.screen.clientWidth || !pane.screen.clientHeight || !pane.fit) return;
   pane.fit.fit();
@@ -135,8 +130,10 @@ function mount(pane) {
   pane.term?.dispose();
   const css = getComputedStyle(pane.screen);
   const color = (name) => css.getPropertyValue(name).trim();
+  const fontFamily = terminalFont(prefs.family);
+  $('sample').style.fontFamily = fontFamily;
   const term = new Terminal({
-    scrollback: prefs.scrollback, fontFamily: family(), fontSize: prefs.size,
+    scrollback: prefs.scrollback, fontFamily, fontSize: prefs.size,
     theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
       selectionBackground: color('--dark-key-down') },
   });
@@ -238,7 +235,7 @@ window.terminalConnected = async (id) => {
   }
   const pane = links.get(id);
   if (!pane) return;
-  if (!shippedFont) shippedFont = await loadTerminalFont();
+  await loadTerminalFont();
   if (links.get(id) !== pane) return;
   pane.channel.readyState = 'open';
   mount(pane);
@@ -505,7 +502,7 @@ const fontPicker = settingsPicker('font-label', (font) => { prefs.family = font;
 const sizeStepper = stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, (size) => { prefs.size = textSize(size); applyPreferences(); });
 $('text-size-label').parentElement.append(sizeStepper.el);
 
-function renderSettings() {
+function renderSettings(fontFamily = terminalFont(prefs.family)) {
   renderShellSelection();
   fontPicker([[null, shippedName], ...fonts.map((font) => [font,
     font.toLowerCase() === shippedName.toLowerCase() ? t('terminal.installed_font', { font }) : font,
@@ -513,7 +510,7 @@ function renderSettings() {
   sizeStepper.update(prefs.size, t('terminal.smaller'), t('terminal.larger'));
   const number = new Intl.NumberFormat(lang() === 'zh-Hant' ? 'zh-TW' : lang());
   historyPicker(SCROLLBACK_VALUES.map((lines) => [lines, number.format(lines)]), prefs.scrollback);
-  $('sample').style.fontFamily = family();
+  $('sample').style.fontFamily = fontFamily;
   $('sample').style.fontSize = prefs.size + 'px';
   $('shortcuts').replaceChildren(...actions.map((action) => {
     const button = h('button', { type: 'button', class: 'btn compact text-caption' },
@@ -528,14 +525,15 @@ function renderSettings() {
 }
 
 function applyPreferences() {
+  const fontFamily = terminalFont(prefs.family);
   for (const pane of panes.values()) {
     if (!pane.term) continue;
-    pane.term.options.fontFamily = family();
+    pane.term.options.fontFamily = fontFamily;
     pane.term.options.fontSize = prefs.size;
     pane.term.options.scrollback = prefs.scrollback;
     fit(pane);
   }
-  renderSettings();
+  renderSettings(fontFamily);
   save();
 }
 
@@ -696,6 +694,11 @@ followLanguage(() => {
   ]) $(id).setAttribute('aria-label', t(key));
   labelMaximize();
   search.labels(searchLabels());
-  if (prefs) { renderSettings(); render(); }
+  if (prefs) {
+    const fontFamily = terminalFont(prefs.family);
+    for (const { term } of panes.values()) if (term) term.options.fontFamily = fontFamily;
+    renderSettings(fontFamily);
+    render();
+  }
 });
 send({ cmd: 'ready', bar_height: titleBar.getBoundingClientRect().height });

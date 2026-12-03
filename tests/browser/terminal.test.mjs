@@ -16,6 +16,17 @@ const searchRow = `[...document.querySelectorAll('.terminal-picker .view-row')]
   .find((row) => row.querySelector('.text')?.textContent === ${q('terminal.search')})`;
 const searchButton = `${searchRow}.querySelector('button')`;
 const onscreenKey = (code) => `.keypad [data-code="${code}"]`;
+const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
+const chineseOutput = Buffer.from('中').toString('base64');
+
+async function chineseGlyphFont(page, cjkFamily) {
+  await page.until(`!!(${chineseGlyph})`, 'rendered Chinese character');
+  const stack = await page.eval(`getComputedStyle(${chineseGlyph}).fontFamily`);
+  const families = stack.split(',').map((family) => family.trim().replaceAll('"', ''));
+  assert.equal(families.indexOf('monospace'), families.length - 1);
+  assert.ok(families.slice(1, -1).includes(cjkFamily), stack);
+  return stack;
+}
 
 test('both terminals wait for the shipped faces and can open with system fonts', { timeout: 30000 }, async (t) => {
   const { page, load, loadSettings } = await launch(t);
@@ -42,9 +53,11 @@ test('both terminals wait for the shipped faces and can open with system fonts',
   for (const surface of ['browser', 'host']) for (const ok of [true, false]) {
     await t.test(`${surface} opens ${ok ? 'with both faces loaded' : 'after a face fails'}`, async () => {
       if (surface === 'browser') {
-        await Promise.all([load(), gate(ok)]);
+        await Promise.all([load({ lang: 'zh-Hans' }), gate(ok)]);
+        await page.eval("fixture.write('中')");
+        assert.equal(await page.eval('fixture.term.buffer.active.getLine(0).getCell(0).getWidth()'), 2);
       } else {
-        await loadSettings('en', 800, 500);
+        await loadSettings('zh-Hant', 800, 500);
         assert.equal(await page.eval('fontLoads.size'), 0);
         assert.equal(await page.eval("performance.getEntriesByType('resource').some(({ name }) => name.includes('/fonts/MapleMonoNL-'))"), false);
         const link = await page.eval(`setTerminalStatus([], false, 'epoch'); bridge.findLast(({ cmd }) => cmd === 'connect').id`);
@@ -52,13 +65,14 @@ test('both terminals wait for the shipped faces and can open with system fonts',
         const bound = { t: 'bound', id: 1, shell: 'PowerShell' };
         await page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(bound))})`);
         assert.ok(await page.eval("bridge.some(({ cmd, data }) => cmd === 'send' && JSON.parse(data).t === 'bind')"));
+        const opened = { t: 'opened', id: 1 };
+        await page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(opened))});
+          terminalMessage(${link}, true, ${lit(chineseOutput)})`);
       }
-      const [stack, ligatures] = await page.eval(`(() => {
-        const rows = getComputedStyle(document.querySelector('.xterm-rows'));
-        return [rows.fontFamily, rows.fontVariantLigatures];
-      })()`);
+      const stack = await chineseGlyphFont(page, surface === 'browser' ? 'PingFang SC' : 'PingFang TC');
       assert.equal(stack.split(',')[0].replaceAll('"', ''), ok ? family : 'ui-monospace');
-      assert.equal(ligatures, 'none');
+      assert.equal(await page.eval(`getComputedStyle(${chineseGlyph}).fontVariantLigatures`), 'none');
+      if (surface === 'host') assert.equal(await page.eval("getComputedStyle(document.getElementById('sample')).fontFamily"), stack);
     });
   }
 });
@@ -882,6 +896,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     for (const message of [{ t: 'bound', id: 1, shell: 'Git Bash' }, { t: 'attach-ready', id: 1 }, { t: 'opened', id: 1, replay: 0 }]) {
       await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
     }
+    return link;
   };
   for (const [name, trigger, dismiss, show, answer] of [
     ['remote', '#remote-yes', '#remote-no',
@@ -1122,12 +1137,19 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await init('Maple Mono');
     assert.equal(await shownValue('font'), 'Maple Mono (installed)');
     assert.match(await sample(), /^"Maple Mono"/);
-    await terminalConfirmation();
+    const link = await terminalConfirmation();
     await init(null);
     await evalClick('gear');
     await mouseClick(button('font'));
     assert.equal(await choose('font', 'Cascadia Code'), true);
-    assert.match(await page.eval("getComputedStyle(document.querySelector('.xterm-rows')).fontFamily"), /^"Cascadia Code"/);
+    await page.eval(`terminalMessage(${lit(link)}, true, ${lit(chineseOutput)})`);
+    const englishStack = await chineseGlyphFont(page, 'sans-serif');
+    assert.equal(await sample(), englishStack);
+    const translated = { lang: 'zh-Hans', dict: HOST_TEXTS['zh-Hans'] };
+    await page.eval(`setLang(${lit(translated)})`);
+    const stack = await chineseGlyphFont(page, 'PingFang SC');
+    assert.match(stack, /^"Cascadia Code", "PingFang SC"/);
+    assert.equal(await sample(), stack);
     assert.equal(await page.eval("getComputedStyle(document.querySelector('.xterm-rows')).fontVariantLigatures"), 'none');
     await evalClick('restore');
     assert.equal(await shownValue('font'), 'Maple Mono');
