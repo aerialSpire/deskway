@@ -300,6 +300,85 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     select.dispatchEvent(new Event(${lit('change')}));
   })()`);
 
+  await t.test('a terminal wider than the window does not widen the page', async () => {
+    await loadSettings('en', 640, 480);
+    assert.deepEqual(await page.eval(`(() => {
+      const pane = document.createElement(${lit('section')});
+      pane.className = ${lit('pane')};
+      pane.append(Object.assign(document.createElement(${lit('div')}), { style: ${lit('width: 2000px; height: 10px')} }));
+      document.getElementById(${lit('panes')}).append(pane);
+      const page = document.documentElement;
+      const overflow = [page.scrollWidth - page.clientWidth, pane.getBoundingClientRect().right <= page.clientWidth];
+      pane.remove();
+      return overflow;
+    })()`), [0, true]);
+  });
+
+  await t.test('a pane left alone after a split fills the window again', async () => {
+    await loadSettings('en', 800, 500);
+    const openPane = async (id, how) => {
+      await page.eval(how);
+      const link = await openLink();
+      await page.eval(`terminalConnected(${lit(link)}); terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'bound', id }))})`);
+    };
+    const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
+    const widths = () => page.eval(`[...document.querySelectorAll(${lit('#panes .pane')})].map((pane) => Math.round(pane.getBoundingClientRect().width))`);
+    await status();
+    await openPane(1, `document.getElementById(${lit('add')}).click()`);
+    await status(1);
+    await openPane(2, `document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyD')}, altKey: true, shiftKey: true }))`);
+    await status(1, 2);
+    assert.deepEqual(await widths(), [394, 394]);
+    await status(1);
+    assert.deepEqual(await widths(), [792]);
+  });
+
+  await t.test('every pane has its heading and closes from it after a confirmation; the tab splits the focused pane', async () => {
+    await loadSettings('en', 800, 500);
+    const say = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
+    const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
+    await status();
+    await evalClick('add');
+    const first = await openLink();
+    await page.eval(`terminalConnected(${lit(first)})`);
+    await say(first, { t: 'bound', id: 1, shell: 'Git Bash' });
+    await status(1);
+    await say(first, { t: 'attach-ready', id: 1 });
+    await say(first, { t: 'opened', id: 1, replay: 0 });
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
+      [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.x')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
+
+    await page.eval(`document.getElementById(${lit('split')}).click()`);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>
+      [...item.children].map((part) => part.textContent))`), [['Split right', 'Alt+Shift+D'], ['Split down', 'Alt+Shift+E']]);
+    // It stays through a status refresh, and Escape closes it without reaching the terminal.
+    const menuShown = () => page.eval(`!document.getElementById(${lit('split-menu')}).hidden`);
+    await status(1);
+    assert.equal(await menuShown(), true);
+    const sentBefore = (await frames()).length;
+    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { key: ${lit('Escape')}, code: ${lit('Escape')}, bubbles: true, cancelable: true }))`);
+    assert.deepEqual([await menuShown(), (await frames()).length, await page.eval(`document.activeElement.id`)], [false, sentBefore, 'split']);
+    await page.eval(`document.getElementById(${lit('split')}).click()`);
+    await page.eval(`document.querySelector(${lit('#split-menu .menu-item')}).click()`);
+    assert.notEqual(await openLink(), first);
+    assert.equal(await page.eval(`document.getElementById(${lit('split-menu')}).hidden`), true);
+
+    await page.eval(`document.querySelector(${lit('#panes .pane-label .x')}).click()`);
+    assert.deepEqual(await page.eval(`[document.getElementById(${lit('confirm')}).open, document.getElementById(${lit('question')}).textContent]`),
+      [true, 'Close Terminal 1?']);
+    await page.eval(`document.getElementById(${lit('confirm')}).close()`);
+  });
+
+  await t.test('a press outside the settings closes them; one inside does not', async () => {
+    await loadSettings('en', 640, 480);
+    const open = () => page.eval(`document.getElementById(${lit('settings')}).open`);
+    await evalClick('gear');
+    await click(page, [320, 40]);
+    assert.equal(await open(), true);
+    await click(page, [8, 240]);
+    assert.equal(await open(), false);
+  });
+
   await t.test('one reply per link, closing during a change, and Restore defaults', async () => {
     await loadSettings('en', 640, 480);
     const close = () => page.eval(`new Promise((resolve) => {
@@ -348,11 +427,19 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
           return [strip.dataset.direction, getComputedStyle(strip).cursor];
         })`), directions.map((dir) => [dir, dir.split('-').map((part) => part[0]).join('') + '-resize']));
         assert.deepEqual(await page.eval(`bridge.filter((m) => m.cmd === ${lit('resize')}).map((m) => m.direction)`), directions);
-        assert.equal(await page.eval(`setShellMaximized(true); getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
+        const maximize = () => page.eval(`(() => {
+          const button = document.getElementById(${lit('maximize')});
+          return [...button.querySelectorAll(${lit('svg')})].map((icon) => getComputedStyle(icon).display !== ${lit('none')}).concat(button.getAttribute(${lit('aria-label')}));
+        })()`);
         await page.eval('setShellMaximized(false)');
+        assert.deepEqual(await maximize(), [true, false, 'Maximize']);
+        assert.equal(await page.eval(`setShellMaximized(true); getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
+        assert.deepEqual(await maximize(), [false, true, 'Restore Down']);
+        await page.eval('setShellMaximized(false)');
+        assert.deepEqual(await page.eval(`(({ cursor, userSelect }) => [cursor, userSelect])(getComputedStyle(document.getElementById(${lit('brand')})))`), ['default', 'none']);
       }
       await evalClick('gear');
-      assert.deepEqual(await controls(), ['new-shell', 'font', 'size', 'scrollback', 'sample', 'shortcuts']);
+      assert.deepEqual(await controls(), ['new-shell', 'scrollback', 'font', 'size', 'sample', 'shortcuts']);
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
       await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
         document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);

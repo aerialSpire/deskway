@@ -118,7 +118,7 @@ test('the remote copy button copies exactly the MCP address and only selects the
     const { openAiRemote } = await import('../../web/static/js/views/ai-remote.js');
     const view = openAiRemote({ remote_mcp: address }, () => {});
     let selected = false;
-    const [, button] = view.card(() => { selected = true; });
+    const [, , button] = view.card(() => { selected = true; });
     await button.click();
     assert.equal(selected, true);
     assert.deepEqual(writes, [address]);

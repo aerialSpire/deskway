@@ -284,6 +284,7 @@ function tabLabel(tab) {
 
 function select(id) {
   setMenu(false);
+  setSplitMenu(false);
   search.close();
   change({ type: 'select', id });
   focused()?.term?.focus();
@@ -295,7 +296,12 @@ function showFocus() {
 }
 
 function splitView(tree, tab, path = []) {
-  if (typeof tree === 'number') return panes.get(tree).el;
+  if (typeof tree === 'number') {
+    const { el } = panes.get(tree);
+    // A pane that was in a split keeps that share; alone again, it fills its place.
+    el.style.flex = '';
+    return el;
+  }
   const first = splitView(tree.first, tab, [...path, 'first']);
   const second = splitView(tree.second, tab, [...path, 'second']);
   const seam = h('div', { class: 'gap' });
@@ -320,6 +326,27 @@ function splitView(tree, tab, path = []) {
   return root;
 }
 
+// The two ways to split the focused pane, with their shortcuts, under the selected tab's button.
+// It stays open while the window is drawn again, and closes with the tab it belongs to.
+function setSplitMenu(show) {
+  const menu = $('split-menu');
+  const button = $('split');
+  if (menu.hidden === !show) return;
+  menu.hidden = !show;
+  button?.setAttribute('aria-expanded', String(show));
+  if (!show) return;
+  menu.replaceChildren(...['right', 'down'].map((action) => {
+    const item = h('button', { class: 'menu-item', type: 'button', role: 'menuitem' },
+      h('span', {}, actionName(action)), h('small', {}, chordLabel(prefs.bindings[action], mac)));
+    item.onclick = () => { setSplitMenu(false); shortcutActions[action](); };
+    return item;
+  }));
+  const { left, bottom } = button.getBoundingClientRect();
+  menu.style.left = Math.max(0, Math.min(left, innerWidth - menu.offsetWidth)) + 'px';
+  menu.style.top = bottom + 'px';
+  menu.firstChild.focus();
+}
+
 function render() {
   $('tabs').replaceChildren(...layout.tabs.map((tab) => {
     const el = h('div', { class: 'tab', role: 'tab', tabindex: '0', 'aria-selected': String(tab.id === layout.selected) }, tabLabel(tab));
@@ -333,10 +360,13 @@ function render() {
     if (tab.id === layout.selected) {
       const close = h('button', { class: 'x', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
       close.onclick = (event) => { event.stopPropagation(); closeTab(tab); };
-      el.append(close);
+      const split = h('button', { class: 'x', id: 'split', type: 'button', 'aria-label': t('terminal.split'), 'aria-haspopup': 'menu', 'aria-expanded': String(!$('split-menu').hidden) }, $('split-icon').content.cloneNode(true));
+      split.onclick = (event) => { event.stopPropagation(); setSplitMenu($('split-menu').hidden); };
+      el.append(split, close);
     }
     return el;
   }));
+  if (!$('split')) setSplitMenu(false);
   $('tab-menu').replaceChildren(...layout.tabs.map((tab) => {
     const row = status(tab.focus);
     const button = h('button', { class: 'btn compact', type: 'button' }, tabLabel(tab), row?.cwd ? h('small', {}, row.cwd) : null);
@@ -354,11 +384,18 @@ function render() {
     pane.overlay.hidden = !busy(row);
     pane.who.textContent = row ? t('terminal.window_using', { device: row.name }) : '';
     pane.button.textContent = t('terminal.window_take');
-    pane.label.hidden = ids.length < 2 || !visible.has(id);
+    // Every pane has its heading, alone in its tab or not, and is closed from there.
+    pane.label.hidden = !visible.has(id);
     const shell = pane.shell ?? row?.shell;
     const heading = t('terminal.window_tab', { id });
-    if (!pane.label.hidden) pane.label.replaceChildren(h('b', {}, shell ? heading + ' · ' + shell : heading),
-      h('span', {}, row?.title ? '· ' + row.title : ''));
+    if (!pane.label.hidden) {
+      const close = h('button', { class: 'x', type: 'button', 'aria-label': t('terminal.close_pane'), hidden: busy(row) }, $('close-icon').content.cloneNode(true));
+      // A press does not take the focus from the terminal, so a cancelled close leaves typing where it was.
+      close.onpointerdown = (event) => event.preventDefault();
+      close.onclick = () => closePane(pane);
+      pane.label.replaceChildren(h('b', {}, shell ? heading + ' · ' + shell : heading),
+        h('span', {}, row?.title ? '· ' + row.title : ''), close);
+    }
   }
 
   if (visibleTree !== tab?.tree || ids.some((id) => !$('panes').contains(panes.get(id)?.el))) {
@@ -486,6 +523,18 @@ window.terminalPaste = (id, text) => {
 
 document.addEventListener('keydown', (event) => {
   if (!prefs) return;
+  if (!$('split-menu').hidden && ['Escape', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      setSplitMenu(false);
+      $('split')?.focus();
+    } else {
+      const items = [...$('split-menu').children];
+      items[(items.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+    }
+    return;
+  }
   if (recording && settings.open) {
     const candidate = chord(event);
     if (!candidate && event.key !== 'Escape') return;
@@ -521,6 +570,7 @@ $('add').onclick = () => open();
 $('tab-list').onclick = () => setMenu($('tab-menu').hidden);
 document.addEventListener('pointerdown', (event) => {
   if (!$('tab-menu').hidden && !$('tab-menu').contains(event.target) && !$('tab-list').contains(event.target)) setMenu(false);
+  if (!$('split-menu').contains(event.target) && !$('split')?.contains(event.target)) setSplitMenu(false);
 });
 $('gear').onclick = () => {
   if (!shellRequest) shellSnapshot = undefined;
@@ -536,6 +586,11 @@ $('new-shell').onchange = () => {
   queryShell({ t: Control.SET_SHELL, seq: (serial + 1) >>> 0, id });
 };
 $('settings-close').onclick = () => settings.close();
+// A press outside the dialog closes it. A press on its backdrop is told to the dialog itself.
+settings.onpointerdown = (event) => {
+  const { left, top, right, bottom } = settings.getBoundingClientRect();
+  if (event.target === settings && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)) settings.close();
+};
 settings.onclose = () => {
   if (shellRequest?.request.t === Control.SHELLS) {
     send({ cmd: 'disconnect', id: shellRequest.link });
@@ -587,7 +642,12 @@ const layoutObserver = new ResizeObserver(() => {
 for (const id of ['panes', 'drag', 'brand', 'maximize']) layoutObserver.observe($(id));
 
 const resizeDirections = ['north', 'east', 'south', 'west', 'north-east', 'north-west', 'south-east', 'south-west'];
-window.setShellMaximized = (on) => document.body.classList.toggle('maximized', on);
+const labelMaximize = () => $('maximize').setAttribute('aria-label',
+  t(document.body.classList.contains('maximized') ? 'terminal.restore_down' : 'terminal.maximize'));
+window.setShellMaximized = (on) => {
+  document.body.classList.toggle('maximized', on);
+  labelMaximize();
+};
 
 window.initShell = (isMac, installed, saved, inset) => {
   fonts = installed;
@@ -618,10 +678,11 @@ window.initShell = (isMac, installed, saved, inset) => {
 followLanguage(() => {
   for (const [id, key] of [
     ['add', 'terminal.window_new'], ['tab-list', 'terminal.all_tabs'], ['gear', 'terminal.settings'],
-    ['minimize', 'terminal.minimize'], ['maximize', 'terminal.maximize'], ['window-close', 'common.close'],
+    ['minimize', 'terminal.minimize'], ['window-close', 'common.close'],
     ['smaller', 'terminal.smaller'], ['larger', 'terminal.larger'],
     ['settings-close', 'common.close'],
   ]) $(id).setAttribute('aria-label', t(key));
+  labelMaximize();
   search.labels(searchLabels());
   if (prefs) { renderSettings(); render(); }
 });
