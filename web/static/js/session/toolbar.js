@@ -107,7 +107,7 @@ export class Toolbar {
       if (e.key !== 'Escape' || this.panelKind !== 'connection') return;
       e.preventDefault();
       e.stopPropagation();
-      this.closePanel(this.routeButton);
+      this.closePanel();
     };
     this.s.root.addEventListener('keydown', this.onKey, true);
     this.onFullscreenChange = () => this.syncFullscreen();
@@ -130,7 +130,7 @@ export class Toolbar {
     const button = this.buttons[kind];
     if (!button || button.disabled) return;
     if (this.panelKind === kind) {
-      this.closePanel(kind === 'connection' ? button : this.s.stage);
+      this.closePanel(kind === 'connection' ? null : this.s.stage);
       return;
     }
     this.closePanel();
@@ -194,7 +194,6 @@ export class Toolbar {
     clearTimeout(this.timer);
     if (this.s.content.filesVisible) return;
     this.el.classList.remove('shown');
-    if (this.el.contains(document.activeElement)) this.s.stage.focus({ preventScroll: true });
   }
 
   route(kind, hasDetails = false) {

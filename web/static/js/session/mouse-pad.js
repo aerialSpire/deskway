@@ -1,15 +1,15 @@
 // The mouse panel for touch screens: left and right buttons and a scroll strip, at the screen's
-// edge. Portrait: a row low on the screen, below the picture where the phone has room.
+// edge. Portrait: a row along the bottom of the picture surface.
 // Landscape: a column at the right edge. Either way it moves by its grip, and where it was put
 // is remembered per orientation.
 //
-// Public surface: button (touch screens only), el (null while closed), toggle(on), openByItself(),
+// Public surface: button (touch screens only), el (null while closed), toggle(on),
 // release(), layout().
 import { h, keepEvents } from '../dom.js';
-import { store, buzz, HAS_MOUSE, HAS_TOUCH, orientation } from '../env.js';
+import { store, buzz, HAS_MOUSE, HAS_TOUCH } from '../env.js';
 import { t } from '../i18n.js';
-import { CAPS, Control } from '../proto.js';
-import { draggable, PortraitPanel, savedPlace, savePlace } from './floating.js';
+import { Control } from '../proto.js';
+import { draggable, PortraitPanel } from './floating.js';
 
 const CHOICE = 'deskway.mousepad';
 
@@ -17,6 +17,7 @@ export class MousePad extends PortraitPanel {
   constructor(s) {
     super();
     this.s = s;
+    this.surface = s.desktopStage ?? s.stage;
     this.el = null;
     this.button = HAS_TOUCH ? h('button', { class: 'tool', 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.mouse')) : null;
   }
@@ -85,21 +86,19 @@ export class MousePad extends PortraitPanel {
     let from = null;
     draggable(grip, {
       start: () => {
-        const box = this.s.stage.getBoundingClientRect();
-        const r = pad.getBoundingClientRect();
-        from = { x: r.left - box.left, y: r.top - box.top };
+        from = pad.getBoundingClientRect();
       },
       move: (dx, dy) => {
-        const box = this.s.stage.getBoundingClientRect();
-        const r = pad.getBoundingClientRect();
-        const x = Math.min(box.width - r.width, Math.max(0, from.x + dx));
-        const y = Math.min(box.height - r.height, Math.max(0, from.y + dy));
-        this.place({ x: x / box.width, y: y / box.height });
+        const box = this.surface.getBoundingClientRect();
+        const frame = this.s.video.frame(box);
+        const x = Math.max(box.left, Math.min(box.right - pad.offsetWidth, from.left + dx));
+        const y = Math.max(box.top, Math.min(box.bottom - pad.offsetHeight, from.top + dy));
+        this.place({ x: (x - frame.left) / Math.max(1, frame.width), y: (y - frame.top) / Math.max(1, frame.height) });
       },
-      end: () => { if (pad.place) savePlace('pad', pad.place); },
+      end: () => { if (pad.place) this.savePlace('pad', pad.place); },
     });
     // The panel's pointer events are its own: the screen under it never sees them.
-    keepEvents(pad, ['pointerdown', 'pointerup', 'pointercancel', 'pointermove', 'touchstart', 'contextmenu']);
+    keepEvents(pad, ['pointerdown', 'pointerup', 'pointercancel', 'pointermove', 'touchstart', 'contextmenu', 'wheel']);
     pad.release = () => {
       clearTimeout(holdTimer);
       holdTimer = null;
@@ -118,8 +117,18 @@ export class MousePad extends PortraitPanel {
     this.followWindow();
     const pad = this.el;
     if (!pad) return;
-    pad.classList.toggle('row', orientation() === 'portrait');
-    this.place(savedPlace('pad'));
+    const portrait = this.s.osk.orientation() === 'portrait';
+    pad.classList.toggle('row', portrait);
+    if (!portrait) {
+      const [grip, left, right, scroll] = pad.children;
+      const { rowGap, paddingTop, paddingBottom } = getComputedStyle(pad);
+      const controls = grip.getBoundingClientRect().height + left.getBoundingClientRect().height
+        + right.getBoundingClientRect().height + parseFloat(getComputedStyle(scroll).minHeight);
+      const minimum = controls + (pad.children.length - 1) * parseFloat(rowGap)
+        + parseFloat(paddingTop) + parseFloat(paddingBottom);
+      pad.classList.toggle('row', this.surface.getBoundingClientRect().height < minimum);
+    }
+    this.place(this.savedPlace('pad'));
   }
 
   place(place) {
@@ -127,19 +136,28 @@ export class MousePad extends PortraitPanel {
     if (!pad) return;
     pad.place = place;
     if (place && Number.isFinite(place.x) && Number.isFinite(place.y)) {
-      Object.assign(pad.style, { left: `${place.x * 100}%`, top: `${place.y * 100}%`, right: 'auto', bottom: 'auto', transform: 'none' });
+      const box = this.surface.getBoundingClientRect();
+      const frame = this.s.video.frame(box);
+      const x = frame.left - box.left + place.x * frame.width;
+      const y = frame.top - box.top + place.y * frame.height;
+      Object.assign(pad.style, {
+        left: `clamp(0px, ${x}px, calc(100% - ${pad.offsetWidth}px))`,
+        top: `clamp(0px, ${y}px, calc(100% - ${pad.offsetHeight}px))`,
+        right: 'auto', bottom: 'auto', transform: 'none',
+      });
     } else {
       Object.assign(pad.style, { left: '', top: '', right: '', bottom: '', transform: '' });
     }
   }
 
   toggle(on) {
-    this.showManually(on ?? !this.el);
-    store.set(CHOICE, this.el ? '1' : '0');
+    const show = on ?? !this.el;
+    this.showManually(show);
+    store.set(CHOICE, show ? '1' : '0');
   }
 
   get canOpenByItself() {
-    return this.s.hasCap(CAPS.INPUT) && !HAS_MOUSE() && store.get(CHOICE) !== '0';
+    return !!this.button && !HAS_MOUSE() && store.get(CHOICE) !== '0';
   }
 
   show(show) {
@@ -147,7 +165,7 @@ export class MousePad extends PortraitPanel {
     if (show) {
       this.el = this.build();
       this.el.toggleAttribute('inert', !this.s.remoteControlsReady());
-      this.s.stage.append(this.el);
+      this.surface.append(this.el);
       this.layout();
     } else {
       this.release();

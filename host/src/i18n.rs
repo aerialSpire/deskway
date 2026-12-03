@@ -94,7 +94,7 @@ pub fn system() -> Lang {
     *SYSTEM.get_or_init(|| crate::platform::system_language().map(|t| Lang::from_locale(&t)).unwrap_or(Lang::En))
 }
 
-fn lookup(lang: Lang, key: &str) -> String {
+pub(super) fn lookup(lang: Lang, key: &str) -> String {
     pick(catalog(lang), catalog(Lang::En), key)
 }
 
@@ -107,7 +107,7 @@ pub fn t(key: &str) -> String {
     lookup(current(), key)
 }
 
-fn fill(mut text: String, args: &[(&str, String)]) -> String {
+pub(super) fn fill(mut text: String, args: &[(&str, String)]) -> String {
     for (name, value) in args {
         text = text.replace(&format!("{{{name}}}"), value);
     }

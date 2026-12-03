@@ -124,6 +124,11 @@ BROWSER_ARCHIVES = (
     ("https://registry.npmjs.org/qrcode-generator/-/qrcode-generator-2.0.4.tgz",
      "mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==",
      {"dist/qrcode.mjs": "qrcode.mjs"}),
+    ("https://github.com/subframe7536/maple-font/releases/download/v7.9/MapleMonoNL-Woff2.zip",
+     "ee68eea2553fb2b5fffba69b57ecb5e5ba5dd6132785485c900e3e680ed7d221",
+     {**{f"MapleMonoNL-{face}.ttf.woff2": f"MapleMonoNL-{face}.ttf.woff2"
+         for face in ("Regular", "Bold", "Italic", "BoldItalic")},
+      "LICENSE.txt": "MapleMono-OFL.txt"}),
 )
 # SHA-256 of canonical_tree(), independent of the downloaded gzip bytes.
 BROWSER_SOURCE_TREES = (
@@ -420,15 +425,24 @@ def browser_notices(notices, sources):
     notices.files("Vendored browser assets (see web/static/vendor/README.md)",
                   vendor, vendor.glob("*.LICENSE"))
     notices.files("Inter Variable font", static / "fonts", [static / "fonts/Inter-OFL.txt"])
+    notices.files("Maple Mono NL v7.9 font", static / "fonts", [static / "fonts/MapleMono-OFL.txt"])
     sources.mkdir(parents=True, exist_ok=True)
     for url, integrity, files in BROWSER_ARCHIVES:
         data = fetch(url)
-        if base64.b64encode(hashlib.sha512(data).digest()).decode("ascii") != integrity:
+        is_zip = url.endswith(".zip")
+        digest = (hashlib.sha256(data).hexdigest() if is_zip
+                  else base64.b64encode(hashlib.sha512(data).digest()).decode("ascii"))
+        if digest != integrity:
             raise ValueError(f"browser source archive integrity mismatch: {url}")
-        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        destination = static / "fonts" if is_zip else vendor
+        with (zipfile.ZipFile(io.BytesIO(data)) if is_zip else tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")) as archive:
             for member, local in files.items():
-                upstream = archive.extractfile("package/" + member).read()
-                if upstream.replace(b"\r\n", b"\n") != (vendor / local).read_bytes().replace(b"\r\n", b"\n"):
+                upstream = archive.read(member) if is_zip else archive.extractfile("package/" + member).read()
+                vendored = (destination / local).read_bytes()
+                if not is_zip:
+                    upstream = upstream.replace(b"\r\n", b"\n")
+                    vendored = vendored.replace(b"\r\n", b"\n")
+                if upstream != vendored:
                     raise ValueError(f"{local} no longer matches {url}; update the source archive record")
         (sources / url.rsplit("/", 1)[1]).write_bytes(data)
     for repo, commit, expected in BROWSER_SOURCE_TREES:

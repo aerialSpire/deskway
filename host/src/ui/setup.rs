@@ -112,9 +112,11 @@ pub fn run(mode: Mode) -> Result<()> {
         .with_resizable(false)
         .with_maximizable(false)
         .build(&event_loop)?;
+    #[cfg(windows)]
+    crate::platform::ui::app_window_frame(&window);
     let mut ctx = WebContext::new(Some(std::env::temp_dir().join("deskway-setup-webview")));
     let ipc = proxy.clone();
-    let view = super::page_builder(&mut ctx, "deskway-setup", super::designed(&SETUP, SETUP_HTML))
+    let view = super::page_builder(&mut ctx, "deskway-setup", super::designed(&SETUP, SETUP_HTML), None)
         .with_ipc_handler(move |r| {
             let _ = ipc.send_event(Msg::Ipc(r.body().to_string()));
         })

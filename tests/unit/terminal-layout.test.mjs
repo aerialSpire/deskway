@@ -19,9 +19,13 @@ test('external shells append without focus and busy panes return after their tab
   assert.equal(layout.selected, 2);
 });
 
-test('settings normalize recorded shortcuts and use the installed font fallback', () => {
+test('settings normalize recorded shortcuts and fall back to the shipped font', () => {
   for (const [mac, edit, key] of [[false, 'Ctrl+Shift', { ctrlKey: true, shiftKey: true }], [true, 'Meta', { metaKey: true }]]) {
-    const original = defaults(mac, ['A Mono']);
+    const original = defaults(mac);
+    assert.equal(original.family, null);
+    assert.equal(original.size, 12);
+    assert.equal(preferences({ family: 'A Mono' }, mac, ['A Mono']).family, 'A Mono');
+    assert.equal(preferences({ size: 19 }, mac, ['A Mono']).size, 19);
     assert.equal(chord({ ...key, code: 'KeyF' }), edit + '+KeyF');
     assert.equal(original.bindings.search, edit + '+KeyF');
     assert.equal(chord({ ...key, code: 'KeyF', isComposing: true }), '');
@@ -40,5 +44,5 @@ test('the shell select shows the last read choice until a new snapshot arrives',
   ]) {
     assert.deepEqual(shellSelection(snapshot, pending), { choices: snapshot?.shells ?? [], current, disabled });
   }
-  assert.equal(defaults(false, []).shell, undefined);
+  assert.equal(defaults(false).shell, undefined);
 });

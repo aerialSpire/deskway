@@ -1,5 +1,5 @@
 /* Deskway's design: every token and every shared component, for the browser client and the
-   host's windows alike (the host embeds this file). docs/design.md is the standard;
+   host's windows alike (the host embeds this file before design-host.css). docs/design.md is the standard;
    tests/unit/design.test.mjs keeps every other stylesheet to these names. */
 
 @font-face {
@@ -9,6 +9,71 @@
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
     U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("fonts/MapleMonoNL-Regular.ttf.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("fonts/MapleMonoNL-Bold.ttf.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("fonts/MapleMonoNL-Italic.ttf.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("fonts/MapleMonoNL-BoldItalic.ttf.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 700;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Deskway Terminal CJK";
+  /* Keep in sync with the regular faces of --font-cjk-zh-hans, then --font-cjk-zh-hant. */
+  src: local("PingFang SC Regular"), local("PingFangSC-Regular"),
+    local("Microsoft YaHei"), local("MicrosoftYaHei"),
+    local("Noto Sans CJK SC Regular"), local("NotoSansCJKsc-Regular"),
+    local("Noto Sans SC Regular"), local("NotoSansSC-Regular"), local("Noto Sans SC"),
+    local("PingFang TC Regular"), local("PingFangTC-Regular"),
+    local("Microsoft JhengHei"), local("MicrosoftJhengHeiRegular"),
+    local("Noto Sans CJK TC Regular"), local("NotoSansCJKtc-Regular"),
+    local("Noto Sans TC Regular"), local("NotoSansTC-Regular"), local("Noto Sans TC");
+  unicode-range: U+1100-11FF, U+2E80-4DBF, U+4E00-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+    U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
+    U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
+}
+@font-face {
+  font-family: "Deskway Terminal CJK zh-Hans";
+  /* Keep in sync with the regular faces of --font-cjk-zh-hans. */
+  src: local("PingFang SC Regular"), local("PingFangSC-Regular"),
+    local("Microsoft YaHei"), local("MicrosoftYaHei"),
+    local("Noto Sans CJK SC Regular"), local("NotoSansCJKsc-Regular"),
+    local("Noto Sans SC Regular"), local("NotoSansSC-Regular"), local("Noto Sans SC");
+  unicode-range: U+1100-11FF, U+2E80-4DBF, U+4E00-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+    U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
+    U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
+}
+@font-face {
+  font-family: "Deskway Terminal CJK zh-Hant";
+  /* Keep in sync with the regular faces of --font-cjk-zh-hant. */
+  src: local("PingFang TC Regular"), local("PingFangTC-Regular"),
+    local("Microsoft JhengHei"), local("MicrosoftJhengHeiRegular"),
+    local("Noto Sans CJK TC Regular"), local("NotoSansCJKtc-Regular"),
+    local("Noto Sans TC Regular"), local("NotoSansTC-Regular"), local("Noto Sans TC");
+  unicode-range: U+1100-11FF, U+2E80-4DBF, U+4E00-9FFF, U+A960-A97F, U+AC00-D7FF, U+F900-FAFF,
+    U+FE10-FE1F, U+FE30-FE4F, U+FF00-FFEF, U+1AFF0-1B16F,
+    U+20000-2A6DF, U+2A700-2EE5F, U+2F800-2FA1F, U+30000-323AF;
 }
 
 :root {
@@ -54,10 +119,21 @@
   --warn-on-dark: #F3C37A;
 
   /* Type */
-  --font-zh-hans: Inter, "PingFang SC", "Microsoft YaHei Light", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
-  --font-zh-hant: Inter, "PingFang TC", "Microsoft JhengHei Light", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
-  --font-en: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-cjk-system: system-ui, sans-serif;
+  /* Keep the regular faces in sync with their Deskway Terminal CJK @font-face sources. */
+  --font-cjk-zh-hans: "PingFang SC", "Microsoft YaHei Light", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", var(--font-cjk-system);
+  --font-cjk-zh-hant: "PingFang TC", "Microsoft JhengHei Light", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", var(--font-cjk-system);
+  --font-zh-hans: Inter, var(--font-cjk-zh-hans);
+  --font-zh-hant: Inter, var(--font-cjk-zh-hant);
+  --font-en: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", var(--font-cjk-system);
+  --font-body: var(--font-zh-hans);
+  --font-mono-system: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, "Courier New",
+    "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Roboto Mono", "Droid Sans Mono";
+  --font-mono: var(--font-mono-system), monospace;
+  --font-terminal-cjk: "Deskway Terminal CJK";
+  --font-terminal-tail: var(--font-terminal-cjk), monospace;
+  --font-terminal-system: var(--font-mono-system), var(--font-terminal-tail);
+  --font-terminal: "Deskway Maple Mono", var(--font-terminal-system);
   --w-text: 350;
   --fs-mini: 11px;
   --fs-caption: 12px;
@@ -96,8 +172,22 @@
   --shadow-card-hover: 0 1px 2px rgba(22, 26, 30, .05), 0 14px 34px rgba(22, 26, 30, .10);
   --shadow-pop: 0 2px 4px rgba(22, 26, 30, .06), 0 24px 60px rgba(22, 26, 30, .18);
   --shadow-float: 0 2px 10px rgba(0, 0, 0, .28);
+  --shadow-terminal-pop: 0 0 0 1px rgba(255, 255, 255, .18), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
   --shadow-button: 0 1px 2px rgba(22, 26, 30, .12), inset 0 1px 0 rgba(255, 255, 255, .14);
 }
+
+:root:lang(en) {
+  --font-body: var(--font-en);
+}
+:root:lang(zh-Hans) {
+  --font-terminal-cjk: "Deskway Terminal CJK zh-Hans";
+}
+:root:lang(zh-Hant) {
+  --font-body: var(--font-zh-hant);
+  --font-terminal-cjk: "Deskway Terminal CJK zh-Hant";
+}
+
+.xterm { font-variant-ligatures: none; }
 
 /* ---- Base ---- */
 * { box-sizing: border-box; }
@@ -105,19 +195,17 @@
 html, body { margin: 0; }
 body {
   color: var(--ink);
-  font: var(--w-text) var(--fs-body)/var(--lh-body) var(--font-zh-hans);
+  font: var(--w-text) var(--fs-body)/var(--lh-body) var(--font-body);
   -webkit-font-smoothing: antialiased;
 }
-html:lang(en) body { font-family: var(--font-en); }
-html:lang(zh-Hant) body { font-family: var(--font-zh-hant); }
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { font-weight: 300; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-.topbar { min-height: var(--h-control); display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
-.brand { font-size: var(--fs-subtitle); font-weight: 400; letter-spacing: .01em; }
+/* Focus shows only where typing goes. Without this, the browser draws its own outline on whatever
+   else holds focus, such as an open dialog. */
+:focus, :focus-visible { outline: none; }
+:where(input:not([type]), input:is([type="text"], [type="search"], [type="password"], [type="email"], [type="tel"], [type="url"], [type="number"], [type="date"]), textarea, [data-typing-target]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---- Buttons: secondary by default; primary, text and danger; two heights ---- */
 .btn {
@@ -138,23 +226,30 @@ button { cursor: pointer; }
 .btn.icon { flex: none; width: var(--h-control); padding: 0; border-color: transparent; background: transparent; color: var(--quiet); }
 .btn.icon.compact { width: var(--h-compact); padding: 0; }
 .btn.icon:hover, .btn.icon[aria-expanded="true"] { background: var(--hover); }
-/* The more menu's dots sit at the content edge. The target extends vertically. */
-.btn.more {
-  position: relative; min-width: var(--s6); min-height: 0; height: var(--s5);
-  justify-content: flex-end; padding: 0; border: 0;
-  background: transparent; color: var(--quiet);
-}
-.btn.more::after {
-  content: ""; position: absolute; inset: calc(-1 * var(--s3)) 0;
-}
-.btn.more:hover { color: var(--ink); }
-.btn.more:active, .btn.more[aria-expanded="true"] { color: var(--accent); }
 .btn:disabled { opacity: .55; cursor: default; filter: none; }
 
+/* ---- Settings and notes ---- */
+.setting-row { padding: var(--s4) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s4); border-bottom: 1px solid var(--line); }
+.note { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
 /* ---- Inputs ---- */
 .input {
   width: 100%; height: var(--h-control); padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-control);
   background: var(--surface); color: var(--ink); user-select: text;
+}
+
+.stepper {
+  display: inline-flex; align-items: stretch; flex: none; min-height: var(--h-compact);
+  border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface);
+}
+.stepper button {
+  display: grid; place-items: center; width: var(--h-compact); padding: 0; border: 0;
+  border-radius: var(--r-control); background: transparent; color: var(--quiet);
+}
+.stepper button:enabled:hover { background: var(--hover); }
+.stepper button:disabled { color: var(--faint); cursor: default; }
+.stepper output {
+  display: grid; place-items: center; min-width: var(--s8); padding: 0 var(--s1);
+  border-inline: 1px solid var(--line); color: var(--ink); font-variant-numeric: tabular-nums;
 }
 
 .terminal-search {
@@ -186,7 +281,7 @@ button { cursor: pointer; }
 .dot.warn { background: var(--warn); }
 .dot.accent { background: var(--accent); }
 .status { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
-/* Signaling latency and usage gauges, with a visible value at every level. */
+/* Signaling latency, with a visible value at every level. */
 .lat { display: inline-flex; align-items: center; gap: var(--s1); flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lat.warn { color: var(--warn); }
 .signal { display: inline-flex; align-items: flex-end; gap: 1px; height: 9px; }
@@ -197,23 +292,6 @@ button { cursor: pointer; }
 .signal i:nth-child(4) { height: 9px; }
 .signal i.on { background: var(--ok); }
 .lat.warn .signal i.on { background: var(--warn); }
-
-.gauge {
-  min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "label value" "track track"; row-gap: var(--s1);
-  color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight);
-}
-.g-label { grid-area: label; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.g-value { grid-area: value; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.g-track { grid-area: track; height: 4px; border-radius: var(--r-control); background: var(--line-strong); overflow: hidden; }
-.g-fill { display: block; height: 100%; border-radius: var(--r-control); background: var(--accent); }
-.gauge.warn .g-fill { background: var(--warn); }
-.gauge.high .g-fill { background: var(--danger); }
-.gauge.warn .g-value { color: var(--warn); }
-.gauge.high .g-value { color: var(--danger); }
-.gauge.unavailable .g-value { color: var(--faint); }
-.gauge.unavailable .g-track { background: var(--line); }
-.g-status, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---- Tags ---- */
 .tag {
@@ -233,79 +311,62 @@ button { cursor: pointer; }
 /* Loading: the spinner and what is being waited for. */
 .loading { display: flex; align-items: center; gap: var(--s3); color: var(--quiet); }
 
-/* ---- Notice: one line of state, its dot, an optional action ---- */
-.notice { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-size: var(--fs-small); line-height: var(--lh-tight); }
-.notice > .text { flex: 1; min-width: 0; }
-.notice > .btn { flex: none; }
-.notice.dark { padding: var(--s2) var(--s3); border-radius: var(--r-box); background: var(--dark); color: var(--dark-ink); box-shadow: var(--shadow-float); }
-.notice.dark.warn { color: var(--warn-on-dark); }
-.notice.dark .btn.text { color: var(--dark-ink); }
-.notice.dark .btn.text:hover { background: var(--dark-hover); }
-
 /* ---- Dialog ---- */
 .overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: var(--s4); background: var(--scrim); }
 .dialog {
   width: 100%; max-width: 420px; max-height: calc(100% - var(--s4)); overflow-y: auto;
-  padding: var(--s6); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
+  padding: var(--s6);
+  border: 0; border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
 }
+dialog.dialog { margin: auto; width: calc(100% - 2 * var(--s4)); color: var(--ink); overflow-wrap: anywhere; }
+dialog.dialog::backdrop { background: var(--scrim); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .dialog h2 { font-size: var(--fs-title); line-height: var(--lh-tight); }
+/* A wide dialog has three direct children: .dialog-head, .dialog-content and
+   .dialog-actions. The 24px head has 12px above and below it. The grid gap
+   and content padding give both hairlines equal spacing. */
+.dialog.dialog-wide { width: 560px; max-width: calc(100% - 2 * var(--s4)); padding: var(--s3) var(--s4) var(--s4); }
+.dialog-wide[open] { display: grid; gap: var(--s3); }
+.dialog-wide > .dialog-head { height: var(--s6); }
+.dialog-wide > .dialog-content { padding-block: var(--s3); border-block: 1px solid var(--line); }
+.dialog-wide > .dialog-actions { margin-block-start: 0; flex-wrap: nowrap; align-items: center; }
+.dialog-wide > .dialog-head > .btn.icon {
+  /* Align the 12px icon with the content edge while keeping its compact hit target. */
+  margin-inline-end: calc((var(--s3) - var(--h-compact)) / 2);
+}
 .dialog p { margin-top: var(--s2); color: var(--quiet); }
 .dialog .fields { margin-top: var(--s4); gap: var(--s3); }
 .dialog-actions { margin-top: var(--s5); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
-.code {
-  margin-top: var(--s3); font: 400 var(--fs-display)/var(--lh-title) var(--font-mono);
-  letter-spacing: .08em; font-variant-numeric: tabular-nums; color: var(--ink);
-}
-
-/* ---- QR code ---- */
-.qr { margin: var(--s4) auto 0; width: min(100%, 180px); aspect-ratio: 1; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); }
-.qr svg { width: 100%; height: 100%; display: block; }
-
-/* ---- Inline confirm: removing one row of a list, in place ---- */
-.confirm { margin: var(--s1) 0 var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--danger-line); border-radius: var(--r-box); background: var(--danger-soft); }
-.confirm .title { font-size: var(--fs-small); font-weight: 400; line-height: var(--lh-tight); }
-.confirm p { margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-body); }
-.confirm .actions { margin-top: var(--s3); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
+.dialog-status { flex: 1; min-width: 0; }
+.dialog .dialog-status .note { margin-block-start: 0; }
+.dialog { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 /* ---- Menu: drops from the button that opens it, aligned to its right edge ---- */
 .dropdown { position: relative; }
 .menu {
-  position: absolute; z-index: 20; top: calc(100% + var(--s1)); right: 0; min-width: 200px; max-width: min(320px, calc(100vw - var(--s8)));
+  position: absolute; z-index: 20; top: calc(100% + var(--s1)); right: 0;
+  width: max-content; min-width: min(var(--menu-anchor-width, 0px), 100vw); max-width: min(320px, calc(100vw - var(--s8)));
+  overflow-wrap: anywhere;
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
 }
-.menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
-.menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }
+.menu.point-menu { position: fixed; inset: auto; margin: 0; overflow: auto; }
+.menu-item[role="menuitemradio"] > svg { flex: none; }
 .menu-item {
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-control);
   background: transparent; color: inherit; text-align: left; line-height: var(--lh-tight);
 }
-.menu-item:hover, .menu-item:focus-visible { background: var(--hover); }
+.menu-item:enabled:hover { background: var(--hover); }
+.menu-item:disabled { color: var(--quiet); opacity: .55; cursor: default; }
+.menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
 .menu-item.danger { color: var(--danger); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
 .menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .menu-item[aria-checked="true"] { font-weight: 400; }
 .menu-item[aria-checked="true"] svg { color: var(--accent); }
 
-/* ---- Tips ---- */
 .tip-surface { border-radius: var(--r-box); background: var(--surface); color: var(--ink); font-size: var(--fs-caption); box-shadow: var(--shadow-float); }
+/* ---- Text that can truncate ---- */
 .tip-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tip-text[aria-describedby] { cursor: pointer; }
-.text-tip {
-  position: fixed; z-index: 21; inset: 0 auto auto 0; width: max-content;
-  max-width: min(320px, var(--tip-viewport-width)); max-height: var(--tip-viewport-height);
-  padding: var(--s1) var(--s2); line-height: var(--lh-tight); white-space: normal; overflow: auto; overflow-wrap: anywhere;
-}
-
 /* ---- A bar's menus (the language, the account): text buttons in the ink ---- */
 .bar-btn { min-width: 0; max-width: 100%; padding: 0 var(--s3); color: var(--ink); }
 .bar-btn[aria-expanded="true"] { background: var(--hover); }
-.bar-btn > .bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.name-btn > svg { flex: none; }
-.bar-btn.lang-btn > svg:first-child { color: var(--quiet); }
-/* The host's text language button shows just its globe in a narrow window. */
-@media (max-width: 600px) {
-  .bar-btn.lang-btn { width: var(--h-control); padding: 0; }
-  .bar-btn.lang-btn.compact { width: var(--h-compact); padding: 0; }
-  .bar-btn.lang-btn .lang-name, .bar-btn.lang-btn > svg:last-child { display: none; }
-}
-.menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }

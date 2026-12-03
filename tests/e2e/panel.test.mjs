@@ -1,20 +1,6 @@
-// The host's panel (host/src/ui/panel.html, with design.css, Inter, lang.js and page.js built in), in the
-// test browser at its window size (380 × 700) and in a short window: every state in each
-// language, its layout, and what it sends to the host. Only the panel page is captured.
-import { readFileSync, readdirSync } from 'node:fs';
-import { sleep, lit, LANGS, HOST_TEXTS, words } from './harness.mjs';
-
-const root = new URL('../../', import.meta.url);
-const read = (p) => readFileSync(new URL(p, root), 'utf8');
-const font = readFileSync(new URL('web/static/fonts/InterVariable-latin.woff2', root)).toString('base64');
-const design = `<style>${read('web/static/design.css').replace('fonts/InterVariable-latin.woff2', `data:font/woff2;base64,${font}`)}</style>`;
-
-// The page as the host builds it (its languages are the catalogs'), and its texts as the host's page script gives them.
-const page = () => read('host/src/ui/panel.html').replace('<!--design-->', design).replace('<!--lang-menu-->', `<script>${read('host/src/ui/lang.js')}</script>`)
-  .replace('<!--page-->', `<script>const LANGUAGES = ${JSON.stringify(readdirSync(new URL('host/i18n/', root)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort())};\n${read('host/src/ui/page.js')}</script>`);
-// The on-screen strip, built the same way.
-const overlay = () => read('host/src/ui/overlay.html').replace('<!--design-->', design)
-  .replace('<!--page-->', `<script>const LANGUAGES = [];\n${read('host/src/ui/page.js')}</script>`);
+// The panel and control strip use the embedded host pages with a simulated IPC bridge.
+import { lit, LANGS, HOST_TEXTS, words } from './harness.mjs';
+import { serveFixtures } from '../browser/harness.mjs';
 
 const base = (extra = {}) => ({
   enrolled: true, service: true, service_running: true, service_checked: true, name: 'Office PC', auto_lock: false, sound: true,
@@ -34,15 +20,21 @@ const LAYOUT = `(() => {
   return { ok: !outside.length && !clipped.length && bars && !pageScrolls, outside, clipped, bars, pageScrolls };
 })()`;
 
+async function withFixtures(run) {
+  const fixtures = await serveFixtures();
+  try { await run(fixtures); }
+  finally { await fixtures.close(); }
+}
+
 export const area = {
   name: 'panel',
   needs: [],
-  async run(h) {
+  run: (h) => withFixtures(async (fixtures) => {
     for (const lang of LANGS) {
       const p = await h.contextPage({ lang: null });
       await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.ipc = { postMessage: (m) => (window.__sent = window.__sent || []).push(JSON.parse(m)) }; window.I18N = ${JSON.stringify({ lang, dict: HOST_TEXTS[lang] })};` });
       await p.metrics(380, 700, false, 1);
-      await p.send('Page.navigate', { url: `data:text/html;charset=utf-8;base64,${Buffer.from(page()).toString('base64')}` });
+      await p.send('Page.navigate', { url: fixtures.hostUrl('panel', lang).href });
       await p.until(`typeof window.render === 'function'`, `${lang}: panel page`);
       h.check(`panel ${lang}: the embedded Latin font loads at weight 350`,
         await p.eval(`document.fonts.load('350 14px Inter', 'Deskway 123').then((faces) => faces.length === 1 && getComputedStyle(document.body).fontWeight === '350')`));
@@ -317,14 +309,13 @@ export const area = {
       await render(base({ name: 'The very long name of the computer in the upstairs study room' }));
       h.check(`panel ${lang}: a long computer name keeps the title to one line, ending in …`, await p.eval(`(() => { const e = document.querySelector('#title'); return getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth && e.getBoundingClientRect().height <= parseFloat(getComputedStyle(e).lineHeight) + 1; })()`));
       await layout('a long computer name');
-      h.check(`panel ${lang}: the bar's language and close are the same size, both centred on the title's line`, await p.eval(`(() => {
+      h.check(`panel ${lang}: the language picker is centred on the title's line and shows the globe`, await p.eval(`(() => {
         const r = (s) => document.querySelector(s).getBoundingClientRect();
-        const lang = r('#lang .lang-btn'), close = r('#close'), title = r('#title');
+        const lang = r('#lang .lang-btn'), title = r('#title');
         const mid = title.top + parseFloat(getComputedStyle(document.querySelector('#title')).lineHeight) / 2;
-        const centre = (b) => b.top + b.height / 2;
         const globe = r('#lang .lang-btn svg');
-        return lang.width === close.width && lang.height === close.height && Math.abs(centre(lang) - mid) <= 1 && Math.abs(centre(close) - mid) <= 1 && globe.width >= 15 && globe.height >= 15;
-      })()`), await p.eval(`JSON.stringify(['#lang .lang-btn', '#close', '#title'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [s, b.top, b.height, b.width]; }))`));
+        return Math.abs(lang.top + lang.height / 2 - mid) <= 1 && globe.width >= 15 && globe.height >= 15;
+      })()`));
 
       // The account and server host appear together. Long text remains available on hover.
       await render(base({ account: { user: 'me', display: 'Alex' }, server: 'https://deskway.example:8443#ca=pin' }));
@@ -456,7 +447,6 @@ export const area = {
         await p.eval(`$('lang').querySelector('.menu').hidden`) && homeRect?.[0] < homeRect?.[2] && homeRect?.[2] <= langLeft);
 
       h.check(`panel ${lang}: no script errors`, !p.errors.length, p.errors.join(' | '));
-      await sleep(100);
       await h.dropContext(p);
 
       // The on-screen strip (overlay.html): who controls this computer, a person and an AI
@@ -464,7 +454,7 @@ export const area = {
       const o = await h.contextPage({ lang: null });
       await o.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.ipc = { postMessage: (m) => (window.__sent = window.__sent || []).push(JSON.parse(m)) }; window.I18N = ${JSON.stringify({ lang, dict: HOST_TEXTS[lang] })};` });
       await o.metrics(900, 120, false, 1);
-      await o.send('Page.navigate', { url: `data:text/html;charset=utf-8;base64,${Buffer.from(overlay()).toString('base64')}` });
+      await o.send('Page.navigate', { url: fixtures.hostUrl('overlay', lang).href });
       await o.until(`typeof window.setState === 'function'`, `${lang}: the strip`);
       const long = 'Upstairs study room laptop with a very long device name';
       for (const [name, s] of [['person', { person: 'Windows PC · Chrome', ai: null }], ['ai', { person: null, ai: 'Claude Code' }], ['both', { person: 'Windows PC · Chrome', ai: 'Claude Code' }], ['long', { person: long, ai: long }]]) {
@@ -485,5 +475,5 @@ export const area = {
       h.check(`strip ${lang}: no script errors`, !o.errors.length, o.errors.join(' | '));
       await h.dropContext(o);
     }
-  },
+  }),
 };

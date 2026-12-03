@@ -87,6 +87,73 @@ test('the host embeds design.css itself, not a copy', () => {
   }
 });
 
+test('host design selectors stay out of the browser and window chrome stays out of shared design', () => {
+  const staticDir = join(root, 'web/static');
+  const html = readdirSync(staticDir).filter((name) => name.endsWith('.html')).map((name) => read(`web/static/${name}`));
+  const scripts = readdirSync(join(staticDir, 'js'), { recursive: true, withFileTypes: true })
+    .filter((file) => file.isFile() && file.name.endsWith('.js'))
+    .map((file) => readFileSync(join(file.parentPath, file.name), 'utf8'));
+  const browser = [...html, ...scripts].join('\n');
+  const names = new Set();
+  const addNames = (marker, value) => {
+    for (const name of value.matchAll(/[\w-]+/g)) names.add(marker + name[0]);
+  };
+  for (const [, attr, , value] of browser.matchAll(/\b(class(?:Name)?|id)\s*[:=]\s*(['"`])([^'"`\r\n]*)\2/g)) {
+    addNames(attr === 'id' ? '#' : '.', value);
+  }
+  for (const [, , value] of browser.matchAll(/\bclassList\.\w+\(\s*(['"`])([^'"`\r\n]*)\1/g)) addNames('.', value);
+  for (const [, , value] of browser.matchAll(/(['"`])([.#][^'"`\r\n]*)\1/g)) {
+    for (const name of value.matchAll(/[.#][\w-]+/g)) names.add(name[0]);
+  }
+
+  const selectors = (file) => new Set(rules(read(`web/static/${file}`)).flatMap(({ selector }) => selector.split(/,(?![^()]*\))/).map((part) => part.trim())));
+  for (const selector of selectors('design-host.css')) {
+    const required = selector.replace(/:not\([^)]*\)/g, '').match(/[.#][\w-]+/g) ?? [];
+    assert.ok(required.some((name) => !names.has(name)), `host selector may apply in the browser: ${selector}`);
+  }
+  for (const selector of selectors('design.css')) {
+    assert.doesNotMatch(selector, /\.host-[\w-]+|\[data-host-window\b|\.(?:window-[\w-]+|shell-brand|tab-title|pane(?:-label|-taken)?)\b/);
+  }
+  assert.doesNotMatch(browser, /design-host\.css/);
+});
+
+test('terminal CJK local sources belong to families in the body stacks', () => {
+  const css = read('web/static/design.css');
+  const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(([, face]) => face);
+  const familyByLocalName = new Map([
+    ['PingFang SC', 'PingFang SC Regular', 'PingFangSC-Regular'],
+    ['Microsoft YaHei', 'Microsoft YaHei', 'MicrosoftYaHei'],
+    ['Noto Sans CJK SC', 'Noto Sans CJK SC Regular', 'NotoSansCJKsc-Regular'],
+    ['Noto Sans SC', 'Noto Sans SC Regular', 'NotoSansSC-Regular', 'Noto Sans SC'],
+    ['PingFang TC', 'PingFang TC Regular', 'PingFangTC-Regular'],
+    ['Microsoft JhengHei', 'Microsoft JhengHei', 'MicrosoftJhengHeiRegular'],
+    ['Noto Sans CJK TC', 'Noto Sans CJK TC Regular', 'NotoSansCJKtc-Regular'],
+    ['Noto Sans TC', 'Noto Sans TC Regular', 'NotoSansTC-Regular', 'Noto Sans TC'],
+  ].flatMap(([family, ...names]) => names.map((name) => [name, family])));
+  const bodyFamilies = (lang) => {
+    const [, stack] = css.match(new RegExp(`--font-cjk-${lang}:\\s*([^;]+);`));
+    return [...stack.matchAll(/"([^"]+)"/g)].map(([, name]) => name).filter((name) => !name.endsWith(' Light'));
+  };
+  const hans = bodyFamilies('zh-hans');
+  const hant = bodyFamilies('zh-hant');
+  for (const [family, expected] of [
+    ['Deskway Terminal CJK', [...hans, ...hant]],
+    ['Deskway Terminal CJK zh-Hans', hans],
+    ['Deskway Terminal CJK zh-Hant', hant],
+  ]) {
+    const face = faces.find((rule) => rule.includes(`font-family: "${family}";`));
+    assert.ok(face, family);
+    const [, sources] = face.match(/\bsrc:\s*([^;]+);/);
+    const sourceFamilies = sources.split(',').map((source) => {
+      const [, name] = source.trim().match(/^local\("([^"]+)"\)$/);
+      const sourceFamily = familyByLocalName.get(name);
+      assert.ok(sourceFamily, name);
+      return sourceFamily;
+    });
+    assert.deepEqual([...new Set(sourceFamilies)], expected, family);
+  }
+});
+
 test('file names preserve spaces in breadcrumbs, rows, link targets and confirmations', () => {
   const selectors = rules(read('web/static/style.css'))
     .filter(({ prop, value }) => prop === 'white-space-collapse' && value === 'preserve')

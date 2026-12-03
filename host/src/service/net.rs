@@ -182,12 +182,13 @@ fn run_host(
         serve_worker(admin.clone(), Kind::Admin)?;
         let browser = user.browser();
         let terminals = user.clone();
+        let (state, identity) = user.snapshot();
         let presence = signal::PanelPresence {
-            workspace: user.snapshot(),
+            identity,
             panels,
             console_session: || unsafe { windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId() },
         };
-        (user, Some(admin), browser, Box::new(move |panel| terminals.terminal_user(panel)), Some(presence))
+        (user, Some(admin), browser, Box::new(move |panel| terminals.terminal_user(panel)), Some((state, presence)))
     };
     let _watch = if dev {
         Some(crate::platform::workspace::WorkspaceWatch::start(browser.state.clone(), move |state| {
@@ -445,7 +446,7 @@ impl Panels {
     }
 
     fn contains(&self, identity: &ipc::WorkspaceIdentity) -> bool {
-        self.list.lock().unwrap().iter().any(|panel| panel.identity.as_ref().is_some_and(|p| p.matches(identity)))
+        identity.present_in(self.list.lock().unwrap().iter().filter_map(|panel| panel.identity.as_ref()))
     }
 
     /// Asks every panel to quit and waits until they have closed their pipes, or `wait` ends.

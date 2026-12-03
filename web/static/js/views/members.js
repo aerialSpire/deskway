@@ -124,7 +124,7 @@ function showLink(title, name, path, copyFailed = false) {
     copyFailed ? h('div', { class: 'error', role: 'alert' }, t('members.copyFailed')) : null);
   dialog(title, body, [
     { label: t('common.close') },
-    { label: t('members.copy'), primary: true, run: () => {
+    { label: t('common.copy'), primary: true, run: () => {
       navigator.clipboard.writeText(t('members.message', { link, name }))
         .then(() => gotIt(t('members.copiedTitle'), t('members.copiedText')))
         .catch(() => showLink(title, name, path, true));

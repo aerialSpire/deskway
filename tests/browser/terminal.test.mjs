@@ -2,9 +2,25 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
-import { centre, lit, q, tap } from '../e2e/harness.mjs';
+import { centre, clipboardStub, HOST_TEXTS, lit, q, tap } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
 
+async function assertTypingFocus(page, expected) {
+  const state = await page.eval(`(() => {
+    const active = document.activeElement;
+    const matches = active.matches(${lit(expected)});
+    return {
+      active: matches ? null : [active.localName, active.id, active.className],
+      controls: [...document.querySelectorAll(':focus, :focus-visible')]
+        .filter((el) => !matches || el !== active).map((el) => el.outerHTML),
+      outlined: active.matches('body, dialog, [role="dialog"], [role="alertdialog"]') && getComputedStyle(active).outlineStyle !== 'none',
+    };
+  })()`);
+  assert.deepEqual(state, { active: null, controls: [], outlined: false }, `expected focus on ${expected}`);
+}
+
+const stageTyping = '.stage, .stage > .text-box';
+const hostTerminalTyping = '.pane.focused .xterm-helper-textarea';
 const enterAlt = '\x1b[?1049h';
 const leaveAlt = '\x1b[?1049l';
 const mouseReporting = '\x1b[?1002h\x1b[?1006h';
@@ -12,9 +28,250 @@ const overlay = '.terminal-selection';
 const copy = `${overlay} button:first-of-type`;
 const done = `${overlay} button:last-of-type`;
 const search = '.terminal-search';
-const searchRow = '.terminal-picker .view-row:has(+ .view-row .terminal-stepper)';
-const searchButton = `${searchRow} button`;
+const searchRow = `[...document.querySelectorAll('.terminal-picker .view-row')]
+  .find((row) => row.querySelector('.text')?.textContent === ${q('terminal.search')})`;
+const searchButton = `${searchRow}.querySelector('button')`;
 const onscreenKey = (code) => `.keypad [data-code="${code}"]`;
+const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
+const chineseOutput = Buffer.from('中').toString('base64');
+const systemMono = [
+  'ui-monospace', 'SFMono-Regular', 'SF Mono', 'Menlo', 'Monaco', 'Cascadia Mono', 'Consolas', 'Courier New',
+  'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Roboto Mono', 'Droid Sans Mono',
+];
+const cjkLocals = {
+  browser: ['PingFang SC Regular', 'PingFangSC-Regular', 'Microsoft YaHei', 'MicrosoftYaHei',
+    'Noto Sans CJK SC Regular', 'NotoSansCJKsc-Regular', 'Noto Sans SC Regular', 'NotoSansSC-Regular', 'Noto Sans SC'],
+  host: ['PingFang TC Regular', 'PingFangTC-Regular', 'Microsoft JhengHei', 'MicrosoftJhengHeiRegular',
+    'Noto Sans CJK TC Regular', 'NotoSansCJKtc-Regular', 'Noto Sans TC Regular', 'NotoSansTC-Regular', 'Noto Sans TC'],
+};
+
+async function chineseGlyphFont(page, expectedFamilies) {
+  await page.until(`!!(${chineseGlyph})`, 'rendered Chinese character');
+  const stack = await page.eval(`getComputedStyle(${chineseGlyph}).fontFamily`);
+  const families = stack.split(',').map((family) => family.trim().replaceAll('"', ''));
+  assert.deepEqual(families, [...expectedFamilies, 'monospace']);
+  return stack;
+}
+
+async function assertPlatformCjkFont(page, surface) {
+  const sources = cjkLocals[surface].map((name) => `local("${name}")`).join(', ');
+  const { result: { result: probe } } = await page.send('Runtime.evaluate', {
+    awaitPromise: true,
+    expression: `(async () => {
+      const face = new FontFace('CJK test reference', ${lit(sources)});
+      try { await face.load(); } catch { return null; }
+      document.fonts.add(face);
+      const span = document.createElement('span');
+      span.style.fontFamily = '"CJK test reference"';
+      span.style.position = 'absolute';
+      span.textContent = '中';
+      document.body.append(span);
+      await document.fonts.ready;
+      return span;
+    })()`,
+  });
+  if (probe.subtype === 'null') return;
+
+  await page.send('DOM.getDocument');
+  const { result: { result: glyph } } = await page.send('Runtime.evaluate', { expression: chineseGlyph });
+  const renderedFont = async ({ objectId }) => {
+    const { result: { nodeId } } = await page.send('DOM.requestNode', { objectId });
+    const { result: { fonts } } = await page.send('CSS.getPlatformFontsForNode', { nodeId });
+    assert.equal(fonts.length, 1);
+    assert.equal(fonts[0].glyphCount, 1);
+    assert.ok(fonts[0].postScriptName);
+    return fonts[0].postScriptName;
+  };
+  assert.equal(await renderedFont(glyph), await renderedFont(probe), 'xterm renders 中 with the expected local font');
+  await page.send('Runtime.callFunctionOn', { objectId: probe.objectId, functionDeclaration: 'function () { this.remove(); }' });
+}
+
+async function assertFallbackCellWidths(page, cols) {
+  const { wide, narrow, cjk, row } = await page.eval(`(() => {
+    const glyph = ${chineseGlyph};
+    const { fontSize, fontFamily } = getComputedStyle(glyph);
+    const context = new OffscreenCanvas(1, 1).getContext('2d');
+    context.font = fontSize + ' ' + fontFamily;
+    return {
+      wide: context.measureText('W').width,
+      narrow: context.measureText('i').width,
+      cjk: glyph.getBoundingClientRect().width,
+      row: glyph.parentElement.getBoundingClientRect().width,
+    };
+  })()`);
+  assert.equal(wide, narrow, 'Latin glyphs have the same advance');
+  const cell = row / cols;
+  assert.ok(Math.abs(cjk - 2 * cell) < 0.1, `CJK glyph spans two cells (${cjk}px, cells ${cell}px)`);
+}
+
+async function assertScreenBackground(page, paneSelector) {
+  const { pane, clip, token } = await page.eval(`(() => {
+    const pane = document.querySelector(${lit(paneSelector)});
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'var(--screen)';
+    pane.append(probe);
+    const token = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const { left, top, width, height } = pane.querySelector('.xterm').getBoundingClientRect();
+    return {
+      pane: getComputedStyle(pane).backgroundColor,
+      clip: { x: Math.floor(left + width / 2), y: Math.floor(top + height / 2), width: 1, height: 1, scale: 1 },
+      token,
+    };
+  })()`);
+  assert.notEqual(token, 'rgba(0, 0, 0, 0)', '--screen resolves to a colour');
+  assert.equal(pane, token, 'pane background equals --screen');
+  const { result: { data } } = await page.send('Page.captureScreenshot', { format: 'png', clip });
+  const emulator = await page.eval(`(async () => {
+    const sample = new Image();
+    sample.src = ${lit('data:image/png;base64,' + data)};
+    await sample.decode();
+    const canvas = new OffscreenCanvas(1, 1).getContext('2d');
+    canvas.drawImage(sample, 0, 0, 1, 1);
+    const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data;
+    return 'rgb(' + [r, g, b].join(', ') + ')';
+  })()`);
+  assert.equal(emulator, token, 'emulator background equals pane background and --screen');
+}
+
+test('terminal backgrounds match the screen token even when mounted off-document', { timeout: 30000 }, async (t) => {
+  const { page, load, loadSettings } = await launch(t);
+
+  await t.test('browser terminal remounted before its surface is attached', async () => {
+    await load();
+    await assertScreenBackground(page, '.stage');
+    await page.eval('fixture.remountDetached()');
+    await page.until('fixture.revealed', 'detached emulator has painted');
+    await assertScreenBackground(page, '.stage');
+  });
+
+  await t.test('host terminal mounted in a background tab', async () => {
+    await loadSettings('en', 800, 500);
+    const rows = [1, 2].map((id) => ({ id, here: true, attached: true, name: 'Host' }));
+    const links = await page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch');
+      bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)`);
+    assert.equal(links.length, 2);
+    for (const [index, link] of links.entries()) {
+      await page.eval(`terminalConnected(${link})`);
+      for (const type of ['bound', 'attach-ready']) {
+        const message = { t: type, id: rows[index].id };
+        await page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(message))})`);
+      }
+    }
+    assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true] .tab-title').textContent"), 'Terminal 1');
+    await assertScreenBackground(page, '.pane');
+    await page.eval("document.querySelectorAll('.tab')[1].click()");
+    await assertScreenBackground(page, '.pane');
+  });
+});
+
+test('both terminals wait for the shipped faces and can open with system fonts', { timeout: 30000 }, async (t) => {
+  const { page, load, loadSettings } = await launch(t);
+  await page.send('DOM.enable');
+  await page.send('CSS.enable');
+  const family = 'Deskway Maple Mono';
+  const requests = [400, 700].map((weight) => `${weight} 12px "${family}"`);
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const load = document.fonts.load.bind(document.fonts);
+    const setTimer = window.setTimeout.bind(window);
+    const clearTimer = window.clearTimeout.bind(window);
+    const fontTimer = Symbol();
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay !== 2000) return setTimer(callback, delay, ...args);
+      window.expireFontWait = () => callback(...args);
+      return fontTimer;
+    };
+    window.clearTimeout = (id) => {
+      if (id === fontTimer) window.expireFontWait = undefined;
+      else clearTimer(id);
+    };
+    window.fontLoads = new Map();
+    document.fonts.load = (font) => new Promise((resolve, reject) => {
+      fontLoads.set(font, (ok) => {
+        if (!ok) return reject(new Error('font unavailable'));
+        const loaded = load(font);
+        resolve(loaded);
+        return loaded;
+      });
+    });
+  }` });
+  const gate = async (outcome) => {
+    await page.until('window.fontLoads?.size === 2 && !window.fixture', 'regular and bold font requests');
+    assert.deepEqual(await page.eval('[...fontLoads.keys()]'), requests);
+    assert.equal(await page.eval("!!document.querySelector('.xterm')"), false);
+    await page.eval(`fontLoads.get(${lit(requests[0])})(true)`);
+    await page.until(`Array.from(document.fonts).some((face) => face.family.includes(${lit(family)})
+      && face.weight === '400' && face.status === 'loaded')`, 'regular face loaded');
+    assert.equal(await page.eval("!!document.querySelector('.xterm')"), false);
+    if (outcome === 'after the wait expires') await page.eval('expireFontWait()');
+    else await page.eval(`fontLoads.get(${lit(requests[1])})(${outcome === 'with both faces loaded'})`);
+  };
+
+  const message = (link, event) => page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(event))})`);
+  const writeHost = (link) => page.eval(`terminalMessage(${link}, true, ${lit(chineseOutput)})`);
+  for (const surface of ['browser', 'host']) for (const outcome of ['with both faces loaded', 'after a face fails', 'after the wait expires']) {
+    await t.test(`${surface} opens ${outcome}`, async () => {
+      let cols;
+      if (surface === 'browser') {
+        await Promise.all([load({ lang: 'zh-Hans' }), gate(outcome)]);
+        await page.eval("fixture.write('中')");
+        assert.equal(await page.eval('fixture.term.buffer.active.getLine(0).getCell(0).getWidth()'), 2);
+        cols = await page.eval('fixture.term.cols');
+      } else {
+        await loadSettings('zh-Hant', 800, 500);
+        assert.equal(await page.eval('fontLoads.size'), 0);
+        assert.equal(await page.eval("performance.getEntriesByType('resource').some(({ name }) => name.includes('/fonts/MapleMonoNL-'))"), false);
+        const link = await page.eval(`setTerminalStatus([], false, 'epoch'); bridge.findLast(({ cmd }) => cmd === 'connect').id`);
+        await Promise.all([page.eval(`terminalConnected(${link})`), gate(outcome)]);
+        await message(link, { t: 'bound', id: 1, shell: 'PowerShell' });
+        const frames = () => page.eval("bridge.filter(({ cmd }) => cmd === 'send').map(({ data }) => JSON.parse(data))");
+        const [bind] = await frames();
+        assert.equal(bind.t, 'bind');
+        assert.deepEqual((await frames()).filter(({ t }) => t === 'resize'), []);
+        await message(link, { t: 'opened', id: 1 });
+        await writeHost(link);
+        const sizes = (await frames()).filter(({ t }) => t === 'resize');
+        assert.equal(sizes.length, 1);
+        // The size sent is the one the pane measured (its rendered rows), not the detached emulator's.
+        await page.until(`document.querySelectorAll(${lit('#panes .xterm-rows > div')}).length === ${sizes[0].rows}`, 'the pane renders the rows it sent');
+        assert.ok(sizes[0].cols > bind.cols);
+        cols = sizes[0].cols;
+      }
+      const cjk = surface === 'browser' ? 'Deskway Terminal CJK zh-Hans' : 'Deskway Terminal CJK zh-Hant';
+      const shipped = outcome === 'with both faces loaded';
+      const stack = await chineseGlyphFont(page, [...(shipped ? [family] : []), ...systemMono, cjk]);
+      if (!shipped) await assertFallbackCellWidths(page, cols);
+      await assertPlatformCjkFont(page, surface);
+      assert.equal(await page.eval(`getComputedStyle(${chineseGlyph}).fontVariantLigatures`), 'none');
+      if (surface === 'host') assert.equal(await page.eval("getComputedStyle(document.getElementById('sample')).fontFamily"), stack);
+
+      if (outcome !== 'after the wait expires') return;
+      await page.eval(`fontLoads.get(${lit(requests[1])})(true)`);
+      assert.equal(await chineseGlyphFont(page, [...systemMono, cjk]), stack);
+      if (surface === 'browser') {
+        const next = await page.eval(`fixture.switchTerminal(2); fixture.write('中').then(() => fixture.frames.findLast(({ t }) => t === 'open').id)`);
+        assert.equal(next, 2);
+        await chineseGlyphFont(page, [family, ...systemMono, cjk]);
+      } else {
+        await page.eval(`setLang(${lit({ lang: 'zh-Hans', dict: HOST_TEXTS['zh-Hans'] })})`);
+        const translatedCjk = 'Deskway Terminal CJK zh-Hans';
+        await chineseGlyphFont(page, [...systemMono, translatedCjk]);
+        const rows = [1, 2].map((id) => ({ id, here: true, attached: true, name: 'Host' }));
+        const next = await page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch');
+          bridge.findLast(({ cmd }) => cmd === 'connect').id`);
+        await page.eval(`terminalConnected(${next})`);
+        await message(next, { t: 'bound', id: 2 });
+        await message(next, { t: 'attach-ready', id: 2 });
+        await message(next, { t: 'opened', id: 2 });
+        await page.eval("document.querySelectorAll('.tab')[1].click()");
+        await writeHost(next);
+        await chineseGlyphFont(page, [family, ...systemMono, translatedCjk]);
+        await page.eval("document.querySelectorAll('.tab')[0].click()");
+        await chineseGlyphFont(page, [...systemMono, translatedCjk]);
+      }
+    });
+  }
+});
 
 test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => {
   const { page, load, openPreferences } = await launch(t);
@@ -38,6 +295,10 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   };
   const mouseClick = async (selector) => click(page, await centre(page, selector));
   const tapElement = async (selector) => tap(page, await centre(page, selector));
+  const tapSearch = async () => tap(page, await page.eval(`(() => {
+    const { x, y, width, height } = ${searchButton}.getBoundingClientRect();
+    return [x + width / 2, y + height / 2];
+  })()`));
   const hold = async (at, selector) => {
     await touch(page, 'touchStart', [at]);
     try { await page.until(exists(selector), selector); }
@@ -57,32 +318,32 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     const screen = `document.querySelector(${lit('.terminal-emulator')})`;
     const notice = `document.querySelector(${lit('.stack > .notice.passive:first-child')})`;
     const keyboard = `document.querySelector(${lit('.keypad')})`;
-    const searchControl = `document.querySelector(${lit(searchButton)})`;
     const visible = `getComputedStyle(${screen}).visibility === ${lit('visible')}
       && ${screen}.getBoundingClientRect().left < ${surface}.getBoundingClientRect().right`;
     await page.until(exists('.session[data-laid-out] .keypad'), 'session layout and on-screen keyboard');
     assert.ok(await page.eval(`!${notice}.hidden && ${keyboard}.inert && ${screen}.clientHeight > 0
       && ${surface}.getBoundingClientRect().bottom <= ${keyboard}.getBoundingClientRect().top`));
-    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1, replay: first.length + last.length })});
-      window.replayReveals = []; window.replayWaiting = [];
-      new MutationObserver(() => {
-        if (${visible}) replayReveals.push(document.querySelector(${lit('.xterm-rows')}).textContent);
-        else if (!${screen}.classList.contains(${lit('pending')})) replayWaiting.push(!${notice}.hidden);
-      }).observe(${screen}, { attributeFilter: ${lit(['class'])} });`);
+    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1, replay: first.length + last.length })});`);
+    const watchLastWrite = `fixture.afterWrite(() => {
+      window.replayWaiting = !(${visible}) && !${notice}.hidden && ${keyboard}?.inert;
+      const render = fixture.term.onRender(() => {
+        window.firstRender = (${visible}) && document.querySelector('.xterm-rows').textContent;
+        render.dispose();
+      });
+    });`;
     if (result === 'error') {
       const status = `document.querySelector(${lit('.terminal-status')})`;
-      assert.ok(await page.eval(`fixture.receive(${lit(first)}); fixture.receive(${lit({ t: 'error', why: 'io' })});
+      assert.ok(await page.eval(`${watchLastWrite} fixture.receive(${lit(first)}); fixture.receive(${lit({ t: 'error', why: 'io' })});
         !(${visible}) && !${notice}.hidden && ${status}.hidden`));
       await page.until(`(${visible}) && ${notice}.hidden && !${status}.hidden`, 'partial replay and error revealed');
-      assert.match(await page.eval('replayReveals.join(\'\')'), /earlier replay line/);
+      assert.match(await page.eval('firstRender'), /earlier replay line/);
       assert.ok(await page.eval(`${status}.textContent === ${q('terminal.error.io')}`));
       return;
     }
     await page.eval(`fixture.receive(${lit(first)}); fixture.openPanel()`);
     await page.until(`fixture.frames.some((frame) => frame.t === ${lit('ack')} && frame.bytes === ${lit(first.length)})`, 'first replay frame written');
     assert.ok(await page.eval(`!(${visible}) && !${notice}.hidden && ${keyboard}.inert`));
-    assert.deepEqual(await page.eval('replayReveals'), []);
-    assert.ok(await page.eval(`${searchControl}.disabled`));
+    assert.ok(await page.eval(`${searchButton}.disabled`));
     await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')},
       { code: ${lit('KeyF')}, ctrlKey: true, shiftKey: true, bubbles: true }))`);
     assert.equal(await page.eval(exists(search)), false);
@@ -93,13 +354,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       await page.until(`${keyboard}?.inert`, 'returning keypad is inert during replay');
     }
 
-    await page.eval(`fixture.receive(${lit(last)})`);
-    await page.until(`(${visible}) && ${notice}.hidden && !${keyboard}.inert && replayReveals.length > 0`, 'completed replay revealed');
-    const reveals = await page.eval('replayReveals');
-    assert.deepEqual(await page.eval('replayWaiting'), [true]);
-    assert.equal(reveals.length, 1);
-    assert.ok(reveals[0].includes(last));
-    assert.equal(await page.eval(`${searchControl}.disabled`), false);
+    await page.eval(`${watchLastWrite} fixture.receive(${lit(last)})`);
+    await page.until(`(${visible}) && ${notice}.hidden && !${keyboard}.inert && window.firstRender`, 'completed replay revealed');
+    assert.equal(await page.eval('replayWaiting'), true);
+    assert.match(await page.eval('firstRender'), /last replay line/);
+    assert.equal(await page.eval(`${searchButton}.disabled`), false);
   });
 
   for (const replay of [false, true]) await t.test(`a physical key is remembered during ${replay ? 'replay' : 'attach'}`, async () => {
@@ -121,13 +380,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   await t.test('reveal preserves a closing notice set after the final replay write', async () => {
     await load({ attach: true });
     await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: 4 })});
-      const screen = document.querySelector(${lit('.terminal-emulator')});
-      const observer = new MutationObserver(() => {
-        if (screen.classList.contains(${lit('pending')})) return;
-        observer.disconnect();
-        fixture.terminate();
-      });
-      observer.observe(screen, { attributeFilter: ${lit(['class'])} });
+      fixture.afterWrite(fixture.terminate);
       fixture.receive(${lit('last')})`);
     await page.until('fixture.revealed', 'replay revealed');
     assert.ok(await page.eval(`!document.querySelector(${lit('.stack > .notice:first-child')}).hidden &&
@@ -154,58 +407,165 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       assert.equal(await page.eval('fixture.revealed'), false);
       await receive(compressed.subarray(split));
       await page.until('fixture.revealed', 'gzip replay revealed');
-      assert.deepEqual(await page.eval(`fixture.frames.filter(({ t }) => t === ${lit('ack')}).map(({ bytes }) => bytes)`), [split, 8]);
+      assert.equal(await page.eval(`${buffer}.getLine(0).translateToString(true)`), line);
     });
   }
 
-  const mousePadChoice = lit('deskway.mousepad');
-  for (const [name, selector] of [['keyboard', '.keypad'], ['mouse pad', '.mousepad']]) {
-    await t.test(`the desktop ${name} follows rotation until it is toggled by hand`, async () => {
-      const landscape = [844, 390], portrait = [390, 844];
-      const shown = exists(selector);
-      const toggle = () => page.eval(`fixture.toggleInputPanel(${lit(name)})`);
-      const isShown = () => page.eval(shown);
+  await t.test('input panels keep their choices across views and terminal exit', async () => {
+    await load({ attach: true });
+    await page.eval(`fixture.openChannel(); fixture.receive({ t: 'opened', id: 1 }); fixture.showDesktop()`);
+    const panels = () => page.eval(`[${exists('.keypad')}, ${exists('.mousepad')}]`);
+    const show = (view) => page.eval(`fixture.show(${lit(view)})`);
+    assert.deepEqual(await panels(), [true, true]);
+    await show('terminal');
+    assert.deepEqual(await panels(), [true, false]);
+    await show('files');
+    assert.deepEqual(await panels(), [false, false]);
+    await show('desktop');
+    assert.deepEqual(await panels(), [true, true]);
+    await page.eval(`fixture.toggleInputPanel('keyboard')`);
+    await show('terminal');
+    assert.deepEqual(await panels(), [false, false]);
+    await page.eval('fixture.openKeyboard(); fixture.exit()');
+    assert.deepEqual(await panels(), [false, false]);
+    await show('desktop');
+    assert.deepEqual(await panels(), [true, true]);
+  });
+
+  const portrait = { width: 390, height: 844, type: 'portraitPrimary', angle: 0 };
+  const landscape = { width: 844, height: 390, type: 'landscapePrimary', angle: 90 };
+  for (const [name, windowSize, dragged, short] of [
+    ['portrait', portrait], ['landscape', landscape],
+    ['short landscape', landscape, false, true],
+    ['portrait with a dragged mouse panel', portrait, true],
+    ['landscape with a dragged mouse panel', { ...landscape, width: 1000, height: 700 }, true],
+  ]) {
+    await t.test(`desktop input panels follow the ${name} window through the system keyboard`, async () => {
+      const panels = `[${exists('.keypad')}, ${exists('.mousepad')}]`;
+      const mousePadChoice = lit('deskway.mousepad');
       const stored = () => page.eval(`localStorage.getItem(${mousePadChoice})`);
-      const turn = async ([w, h], open) => {
-        await page.metrics(w, h, true);
-        await page.until(`innerWidth === ${lit(w)} && innerHeight === ${lit(h)} && ${shown} === ${lit(open)}`,
-          `${name} ${open ? 'shown' : 'hidden'} at ${w}x${h}`);
-        assert.equal(await isShown(), open);
+      const showDesktop = async () => { await load({ attach: true }); await page.eval('fixture.showDesktop()'); };
+      const toggleMouse = () => page.eval(`fixture.toggleInputPanel('mouse pad')`);
+      const toggleKeyboard = () => page.eval(`fixture.toggleInputPanel('keyboard')`);
+      const requestIme = () => page.eval(`document.querySelector('.kb-ime').click()`);
+      const keyboardInset = (top) => page.eval(`fixture.keyboardInset(${lit(top)})`);
+      const resize = async ({ width, height, type, angle }) => {
+        await page.send('Emulation.setDeviceMetricsOverride', {
+          width, height, mobile: true, deviceScaleFactor: 3, screenOrientation: { type, angle },
+        });
+        await page.until(`innerWidth === ${width} && innerHeight === ${height}`, `${width}x${height} viewport`);
       };
-      await page.metrics(...landscape, true);
-      await load();
-      await page.eval('fixture.showDesktop()');
-      assert.equal(await isShown(), false);
+      const turn = async (size, open) => {
+        await resize(size);
+        await page.until(`${panels}.every((shown) => shown === ${open})`, `both panels ${open ? 'open' : 'closed'}`);
+      };
+      const geometry = () => page.eval(`(() => {
+        const picture = document.querySelector('.desktop-surface');
+        const mouse = picture.querySelector('.mousepad');
+        const keyboard = document.querySelector('.keypad');
+        const p = picture.getBoundingClientRect(), m = mouse.getBoundingClientRect(), k = keyboard.getBoundingClientRect();
+        const frame = picture.querySelector('video').getBoundingClientRect();
+        const row = mouse.classList.contains('row');
+        return { row, mouse: m.toJSON(), keyboard: k.toJSON(), picture: p.toJSON(),
+          position: [m.left - frame.left, m.top - frame.top],
+          inset: row ? p.bottom - m.bottom : p.right - m.right,
+          center: row ? m.left + m.right - p.left - p.right : m.top + m.bottom - p.top - p.bottom,
+          reserved: parseFloat(getComputedStyle(document.querySelector('.session')).paddingBottom),
+          rows: !!keyboard.querySelector('.kb-row').offsetParent,
+          hit: [...mouse.children].every((control) => {
+            const { left, right, top, bottom, width, height } = control.getBoundingClientRect();
+            return width > 0 && height > 0 && left >= p.left && right <= p.right && top >= p.top && bottom <= p.bottom
+              && control.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+          }),
+        };
+      })()`);
 
-      for (const [size, open] of [[portrait, true], [landscape, false], [portrait, true]]) {
-        await turn(size, open);
-        assert.equal(await stored(), null);
+      const auto = windowSize === portrait;
+      await resize(windowSize);
+      await showDesktop();
+      assert.deepEqual(await page.eval(panels), [auto, auto]);
+      if (!auto) { await toggleKeyboard(); await toggleMouse(); }
+      if (dragged) {
+        const { mouse, picture } = await geometry();
+        const grip = await centre(page, '.pad-grip');
+        await swipe(page, grip, [-16, (picture.bottom - mouse.bottom - 12) / 2], 2);
+        assert.ok(Math.abs((await geometry()).mouse.left - mouse.left + 32) < 1);
       }
+      const before = await geometry();
+      assert.equal(before.row, auto);
+      assert.equal(before.reserved, auto ? before.keyboard.height + 8 : 0);
+      assert.equal(before.rows, true);
 
-      await toggle();
-      await turn(landscape, false);
-      await turn(portrait, false);
-      if (name === 'mouse pad') {
-        assert.equal(await stored(), '0');
-        await load();
-        await page.eval('fixture.showDesktop()');
-        assert.equal(await isShown(), false);
+      await requestIme();
+      assert.equal((await geometry()).rows, true);
+      if (auto) {
+        await resize({ ...portrait, height: 350 });
+        await page.until(`matchMedia('(orientation: landscape)').matches && ${exists('.keypad.ime')}`,
+          'the keyboard shortens the portrait layout viewport');
+        assert.deepEqual(await page.eval(panels), [true, true]);
       }
-      await toggle();
-      await turn(landscape, true);
-      await turn(portrait, true);
-
-      if (name === 'mouse pad') {
-        assert.equal(await stored(), '1');
-        await load();
-        await page.eval('fixture.showDesktop()');
-        assert.equal(await isShown(), true);
-        for (const [size, open] of [[landscape, false], [portrait, true]]) {
-          await turn(size, open);
-          assert.equal(await stored(), '1');
+      const keyboardTop = short ? 144 : dragged && !auto ? 390 : 320;
+      await keyboardInset(keyboardTop);
+      const during = await geometry();
+      assert.equal(during.rows, false);
+      assert.equal(during.row, short || before.row);
+      assert.equal(during.reserved, auto ? during.keyboard.height + 8 : 0);
+      assert.ok(during.keyboard.height < before.keyboard.height);
+      assert.equal(during.picture.bottom, during.keyboard.top);
+      assert.equal(during.keyboard.bottom, keyboardTop);
+      if (dragged) {
+        assert.ok(during.picture.height < before.picture.height);
+        for (const [axis, position] of during.position.entries()) {
+          assert.ok(Math.abs(position - before.position[axis]) < 1, `${before.position} became ${during.position}`);
         }
-        await page.eval(`localStorage.removeItem(${mousePadChoice})`);
+      } else if (!short) {
+        assert.equal(during.inset, before.inset);
+        assert.ok(Math.abs(during.center - before.center) < 1);
       }
+      assert.ok(during.mouse.left >= during.picture.left && during.mouse.right <= during.picture.right);
+      assert.ok(during.mouse.top >= during.picture.top && during.mouse.bottom <= during.picture.bottom);
+      assert.equal(during.hit, true);
+      await tapElement('.mousepad .pad-btn:last-of-type');
+      assert.equal(await page.eval(`document.activeElement.matches('.typer')`), true);
+
+      if (!auto) {
+        await resize({ ...portrait, height: 350 });
+        await page.until(`${exists('.keypad.ime')} && ${exists('.mousepad.row')}`,
+          'rotation restores the portrait row in a viewport still wider than tall');
+      }
+      await resize(windowSize);
+      await keyboardInset(null);
+      assert.deepEqual(await geometry(), before);
+      assert.equal(await page.eval(`document.activeElement.matches('.typer')`), false);
+
+      if (auto && !dragged) {
+        await requestIme();
+        await keyboardInset(320);
+        await turn(landscape, false);
+        await keyboardInset(null);
+        await turn(portrait, true);
+        assert.equal(await stored(), null);
+
+        await toggleKeyboard();
+        await toggleMouse();
+        await turn(landscape, false);
+        await turn(portrait, false);
+        assert.equal(await stored(), '0');
+        await showDesktop();
+        assert.deepEqual(await page.eval(panels), [true, false]);
+
+        await page.eval('fixture.openKeyboard()');
+        await toggleMouse();
+        await turn(landscape, true);
+        await turn(portrait, true);
+        assert.equal(await stored(), '1');
+        await showDesktop();
+        await turn(landscape, false);
+        await turn(portrait, true);
+        assert.equal(await stored(), '1');
+      }
+      await page.eval(`localStorage.removeItem(${mousePadChoice})`);
+      await resize(portrait);
     });
   }
 
@@ -219,9 +579,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await page.until(`!(${note})`, 'discarded output notice removed');
   });
 
-  await run('a physical key dismisses the automatic keypad even when storage is blocked', async () => {
+  await t.test('a physical key dismisses the automatic keypad even when storage is blocked', async () => {
+    await load({ attach: true });
     await page.eval(`Storage.prototype.setItem = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
-      fixture.keyboardByItself();`);
+      fixture.openChannel(); fixture.receive({ t: 'opened', id: 1 });`);
+    await page.until('fixture.revealed', 'terminal revealed');
     assert.ok(await page.eval(exists('.keypad')));
     await key('KeyA');
     assert.equal(await page.eval(exists('.keypad')), false);
@@ -234,76 +596,70 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 
   const rowHeight = () => page.eval(`document.querySelector(${lit('.xterm-rows > div')}).getBoundingClientRect().height`);
   const viewportY = () => page.eval(`${buffer}.viewportY`);
-  const scrollsWithin = (row, ms) => page.eval(`new Promise((resolve) => {
-    const deadline = performance.now() + ${lit(ms)};
-    function check(now) {
-      if (${buffer}.viewportY !== ${lit(row)}) resolve(true);
-      else if (now >= deadline) resolve(false);
-      else requestAnimationFrame(check);
-    }
-    requestAnimationFrame(check);
-  })`);
-  for (const font of [14, 22, 10]) {
+  const timedTouch = () => {
+    const start = Date.now() / 1000;
+    return async (type, touchPoints, ms) => {
+      await page.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: start + ms / 1000 });
+      if (type === 'touchMove') await page.eval('new Promise(requestAnimationFrame)');
+    };
+  };
+  const stepAnimation = () => page.eval(`(() => {
+    let now = performance.now(), id = 0;
+    const callbacks = new Map();
+    performance.now = () => now;
+    window.requestAnimationFrame = (callback) => { callbacks.set(++id, callback); return id; };
+    window.cancelAnimationFrame = (id) => callbacks.delete(id);
+    window.stepScroll = () => {
+      now += 24;
+      for (const id of [...callbacks.keys()]) {
+        const callback = callbacks.get(id);
+        if (callbacks.delete(id)) callback(now);
+      }
+      return ${buffer}.viewportY;
+    };
+  })()`);
+  const defaultFont = 12;
+  for (const font of [defaultFont, 22, 10]) {
     await run(`a 300px drag follows the finger at ${font}px text size`, async () => {
       await write(scrollRows(300));
-      if (font !== 14) {
-        await touch(page, 'touchStart', [[118, 200], [258, 200]]);
+      if (font !== defaultFont) {
+        await touch(page, 'touchStart', [[188 - 5 * defaultFont, 200], [188 + 5 * defaultFont, 200]]);
         await touch(page, 'touchMove', [[188 - 5 * font, 200], [188 + 5 * font, 200]]);
-        await touch(page, 'touchEnd', []);
+        try { await page.until(`fixture.term.options.fontSize === ${lit(font)}`, 'target font size'); }
+        finally { await touch(page, 'touchEnd', []); }
       }
-      await page.until(`fixture.term.options.fontSize === ${lit(font)}`, 'target font size');
       const height = await rowHeight();
       const before = await viewportY();
-      await touch(page, 'touchStart', [[160, 400]]);
-      for (let y = 410; y <= 700; y += 10) {
-        await touch(page, 'touchMove', [[160, y]]);
-        await page.eval('new Promise(requestAnimationFrame)');
-      }
-      const pausedAt = await page.eval('performance.now()');
-      await page.until(`performance.now() - ${lit(pausedAt)} > 80`, 'pause before lifting the finger');
-      const draggedTo = before - Math.floor(300 / height);
-      assert.equal(await viewportY(), draggedTo);
-      await touch(page, 'touchEnd', []);
-      assert.equal(await scrollsWithin(draggedTo, 350), false, 'a paused drag stays where it ended');
+      const drag = timedTouch();
+      await drag('touchStart', [{ x: 160, y: 400 }], 0);
+      for (let i = 1; i <= 30; i++) await drag('touchMove', [{ x: 160, y: 400 + 10 * i }], 16 * i);
+      const draggedTo = await viewportY();
+      if (font === defaultFont) await stepAnimation();
+      await drag('touchEnd', [], 580);
+      if (font !== defaultFont) await page.eval(`localStorage.removeItem(${lit('deskway.terminalTextSize')})`);
+      assert.equal(before - draggedTo, Math.floor(300 / height));
+      if (font === defaultFont) assert.deepEqual(await page.eval('[stepScroll(), stepScroll()]'), [draggedTo, draggedTo]);
       assert.equal(await output(), '');
-      if (font !== 14) await page.eval(`localStorage.removeItem(${lit('deskway.terminalTextSize')})`);
     });
   }
 
   for (const stop of ['new touch', 'latest output']) {
     await run(`a flick keeps scrolling after lift and ${stop} stops it`, async () => {
       await write(scrollRows(300));
-      const start = Date.now() / 1000;
-      const fling = (type, touchPoints, ms) => page.send('Input.dispatchTouchEvent', {
-        type, touchPoints, timestamp: start + ms / 1000,
-      });
+      const fling = timedTouch();
       await fling('touchStart', [{ x: 160, y: 400 }], 0);
       for (let i = 1; i <= 4; i++) await fling('touchMove', [{ x: 160, y: 400 + 60 * i }], 16 * i);
       const draggedTo = await viewportY();
       // Step the animation in the page, so it cannot finish between DevTools calls.
-      await page.eval(`(() => {
-        let now = performance.now(), id = 0;
-        const callbacks = new Map();
-        performance.now = () => now;
-        window.requestAnimationFrame = (callback) => { callbacks.set(++id, callback); return id; };
-        window.cancelAnimationFrame = (id) => callbacks.delete(id);
-        window.stepFlick = () => {
-          now += 24;
-          for (const id of [...callbacks.keys()]) {
-            const callback = callbacks.get(id);
-            if (callbacks.delete(id)) callback(now);
-          }
-          return ${buffer}.viewportY;
-        };
-      })()`);
+      await stepAnimation();
       await fling('touchEnd', [], 80);
-      const moving = await page.eval('[stepFlick(), stepFlick()]');
+      const moving = await page.eval('[stepScroll(), stepScroll()]');
       assert.ok(moving[0] < draggedTo && moving[1] < moving[0], 'the flick is still moving in the drag direction');
       if (stop === 'new touch') await touch(page, 'touchStart', [[160, 640]]);
       else await mouseClick('.terminal-bottom');
       const stoppedAt = await viewportY();
       assert.equal(stoppedAt, stop === 'new touch' ? moving[1] : await page.eval(`${buffer}.baseY`));
-      assert.deepEqual(await page.eval('[stepFlick(), stepFlick()]'), [stoppedAt, stoppedAt]);
+      assert.deepEqual(await page.eval('[stepScroll(), stepScroll()]'), [stoppedAt, stoppedAt]);
       if (stop === 'new touch') await touch(page, 'touchEnd', []);
     });
   }
@@ -354,20 +710,14 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     try {
       await page.until(exists(overlay), 'selection overlay');
       assert.ok(await page.eval(`${button}.disabled`));
+      assert.ok(await page.eval(`document.querySelector('.terminal-bottom').dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 }))`));
       const nativeEvents = await page.eval(`${lit(['mousedown', 'mouseup', 'click', 'contextmenu', 'selectstart', 'dragstart'])}.map((type) =>
         ${text}.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 })))`);
       assert.ok(nativeEvents.every(Boolean), 'events inside selection text are never canceled by the terminal');
     } finally { await touch(page, 'touchEnd', []); }
 
-    await page.eval(`
-      window.clipboardWrites = [];
-      window.refuseCopy = true;
-      Object.defineProperty(navigator, 'clipboard', { value: {
-        async writeText(text) {
-          clipboardWrites.push(text);
-          if (refuseCopy) throw new DOMException('Copy refused by test', 'NotAllowedError');
-        },
-      } });`);
+    await clipboardStub(page, { writeDeny: true });
     const select = () => page.eval(`(() => {
       const range = document.createRange();
       range.setStart(${text}.firstChild, ${lit('before'.length)});
@@ -382,12 +732,12 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await select();
     await page.until(`!${button}.disabled`, 'Copy re-enabled by selectionchange');
     await tapElement(copy);
-    await page.until('clipboardWrites.length === 1', 'clipboard refusal received');
+    await page.until('__clip.writeTextCalls === 1', 'clipboard refusal received');
     assert.ok(await page.eval(exists(overlay)));
-    await page.eval('refuseCopy = false');
+    await page.eval('__clip.writeDeny = false');
     await tapElement(copy);
     await page.until(`!${exists(overlay)}`, 'successful copy closes selection');
-    assert.deepEqual(await page.eval('clipboardWrites'), [chosen, chosen]);
+    assert.deepEqual(await page.eval('__clip.writes'), [['text', chosen]]);
   });
 
   await run('selection joins wrapped rows and Done, Esc, a view switch and exit close it', async () => {
@@ -399,9 +749,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.match(await page.eval(`document.querySelector('${overlay} pre').textContent`), /^history\n/);
     assert.ok(await page.eval(`document.querySelector('${overlay} pre').textContent.includes(${lit(path + '\n')})`));
     assert.ok(await page.eval(`document.querySelector('${overlay} pre').scrollTop > 0`));
-    await page.until(`document.activeElement.matches(${lit(done)})`, 'Done focused after long press');
-    await key('Space');
-    await page.until(`!${exists(overlay)}`, 'keyboard activation of Done closes selection');
+    await assertTypingFocus(page, stageTyping);
+    await tapElement(done);
+    await page.until(`!${exists(overlay)}`, 'the Done control closes selection');
 
     await write(enterAlt + mouseReporting + 'only current screen');
     await tap(page, await cell(20, 10));
@@ -424,7 +774,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     for (const tool of [overlay, search]) {
       if (tool === search) {
         await page.eval('fixture.openPanel()');
-        await tapElement(searchButton);
+        await tapSearch();
       }
       await tapElement(onscreenKey('KeyA'));
       assert.ok(await page.eval(exists(tool)));
@@ -450,17 +800,42 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.equal(await output(), '\x1b');
   });
 
-  await run('selection text keeps its default keys and responds to Escape and the search shortcut', async () => {
+  await t.test('physical copy uses the browser selection while Escape and search stay local', async () => {
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try { await load(); }
+    finally { await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); }
     await write('select this text');
+    await hold(await cell(3, 0), overlay);
+    await page.eval(`window.nativeCopies = [];
+      document.addEventListener('copy', (event) => {
+        event.preventDefault();
+        nativeCopies.push([event.isTrusted, getSelection().toString()]);
+      });
+      const range = document.createRange();
+      const text = document.querySelector('.terminal-selection-text').firstChild;
+      range.setStart(text, 0);
+      range.setEnd(text, 'select this text'.length);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);`);
+    const modifier = process.platform === 'darwin' ? 'MetaLeft' : 'ControlLeft';
+    await press(modifier, true);
+    // Supply Chrome's native editing command with the physical shortcut.
+    await page.send('Input.dispatchKeyEvent', {
+      type: 'rawKeyDown', code: 'KeyC', key: 'c', windowsVirtualKeyCode: 67,
+      modifiers: modifier === 'MetaLeft' ? 4 : 2, commands: ['Copy'],
+    });
+    await press('KeyC', false);
+    await press(modifier, false);
+    assert.deepEqual(await page.eval('nativeCopies'), [[true, 'select this text']]);
+    assert.ok(await page.eval(exists(overlay)));
+    assert.equal(await output(), '');
+    await key('Escape');
+
     for (const close of [() => key('Escape'), searchKey]) {
       await hold(await cell(3, 0), overlay);
-      const text = `document.querySelector(${lit('.terminal-selection-text')})`;
-      assert.ok(await page.eval(`${text}.tabIndex = -1; ${text}.focus();
-        document.activeElement === ${text} && ${text}.dispatchEvent(new KeyboardEvent('keydown', {
-          bubbles: true, cancelable: true, key: 'ArrowUp', code: 'ArrowUp',
-        }))`));
+      await assertTypingFocus(page, stageTyping);
       await close();
-      await page.until(`!${exists(overlay)}`, 'selection closed from its text');
+      await page.until(`!${exists(overlay)}`, 'selection closed from the terminal');
     }
     assert.ok(await page.eval(exists(search)));
     assert.equal(await output(), '');
@@ -469,15 +844,13 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   await run('search overlays the emulator without resizing it and navigates history above the keyboard', async () => {
     await write('needle old\r\n' + scrollRows(90) + 'needle new');
     await page.eval('fixture.openPanel()');
-    const row = `document.querySelector(${lit(searchRow)})`;
-    assert.equal(await page.eval(`${row}.firstElementChild.textContent`), 'Search');
-    assert.equal(await page.eval(`${row}.previousElementSibling.textContent`), 'New terminal');
-    assert.match(await page.eval(`${row}.nextElementSibling.textContent`), /^Text size/);
+    assert.equal(await page.eval(`${searchRow}.previousElementSibling.textContent`), 'New terminal');
+    assert.match(await page.eval(`${searchRow}.nextElementSibling.textContent`), /^Text size/);
     const layout = () => page.eval('({ rows: fixture.term.rows, cols: fixture.term.cols, sizes: fixture.sizes.length })');
     const settleLayout = () => page.eval('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
     await settleLayout();
     const before = await layout();
-    await tapElement(searchButton);
+    await tapSearch();
     await page.until(`document.activeElement.matches('${search} input') && !${exists('.terminal-picker')}`, 'search opened from panel');
     await settleLayout();
     assert.deepEqual(await layout(), before);
@@ -487,7 +860,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.deepEqual(await layout(), before);
 
     await page.eval('fixture.openPanel()');
-    await tapElement(searchButton);
+    await tapSearch();
     await page.send('Input.insertText', { text: 'needle' });
     await page.until(`fixture.term.getSelection() === 'needle' && ${exists('.xterm-decoration')}`, 'highlighted search result');
     const match = 'fixture.term.getSelectionPosition().start.y';
@@ -503,10 +876,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await page.until(`!${exists(search)}`, 'entering alternate screen closes search');
 
     await page.eval('fixture.openPanel()');
-    const button = `document.querySelector(${lit(searchButton)})`;
-    await page.until(`${button}?.disabled`, 'alternate screen disables search');
+    await page.until(`(${searchRow})?.querySelector('button')?.disabled`, 'alternate screen disables search');
     await write(leaveAlt);
-    await page.until(`${button} && !${button}.disabled`, 'normal screen enables search');
+    await page.until(`${searchButton} && !${searchButton}.disabled`, 'normal screen enables search');
   });
 
   await t.test('Ctrl+Shift+F and Cmd+F open search and plain Ctrl+F goes to the computer', async () => {
@@ -555,6 +927,30 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.equal(await page.eval(`${buffer}.baseY`), 5000);
     await load();
     assert.equal(await page.eval('fixture.term.options.scrollback'), 5000);
+  });
+
+  await run('the terminal picker stepper applies and stores text size at either limit', async () => {
+    const stepper = '.terminal-picker .stepper';
+    assert.equal(await page.eval('fixture.term.options.fontSize'), defaultFont);
+    await page.eval('fixture.openPanel()');
+    const increase = `${stepper} button:last-of-type`;
+    await page.eval('window.beforeStepper = document.activeElement');
+    for (const increment of [1, 2]) {
+      await tapElement(increase);
+      assert.equal(await page.eval('fixture.term.options.fontSize'), defaultFont + increment);
+      assert.equal(await page.eval('document.activeElement === beforeStepper'), true);
+      await assertTypingFocus(page, stageTyping);
+    }
+    for (const [button, limit] of [['first', 8], ['last', 32]]) {
+      const selector = lit(`${stepper} button:${button}-of-type`);
+      await page.eval(`for (let n = 0; n < 32; n++) document.querySelector(${selector}).click(); true`);
+      assert.deepEqual(await page.eval(`[
+        fixture.term.options.fontSize, localStorage.getItem('deskway.terminalTextSize'),
+        document.querySelector(${lit(stepper + ' output')}).value, document.querySelector(${selector}).disabled
+      ]`), [limit, String(limit), String(limit), true]);
+    }
+    await load();
+    assert.equal(await page.eval('fixture.term.options.fontSize'), 32);
   });
 
   await run('the shell picker reads on open and reads again only after a successful change', async () => {
@@ -623,22 +1019,773 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 });
 
 
-test('host terminal settings', { timeout: 45000 }, async (t) => {
-  const { page, loadSettings } = await launch(t);
+test('the browser computer menu fits a narrow viewport and leaves focus alone', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`
+    (async () => {
+      const { state } = await import('/js/state.js');
+      const { renderList } = await import('/js/views/list.js');
+      state.me = { display: 'Lin', user: 'lin' };
+      state.devices = [{ id: 1, name: 'Workstation', online: false }];
+      state.devicesLoaded = true;
+      renderList();
+    })()`);
+  const trigger = '.card-body .more';
+  const { press } = keyboardOf(page);
+  const key = async (code, windowsVirtualKeyCode) => {
+    const options = { key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode };
+    await press(code, true, options);
+    if (code === 'Enter') await page.send('Input.dispatchKeyEvent', { type: 'char', key: code, text: '\r' });
+    await press(code, false, options);
+  };
+  const expanded = () => page.eval(`document.querySelector(${lit(trigger)}).ariaExpanded === 'true'`);
+  await page.eval('window.beforeMenu = document.activeElement');
+  await key('ArrowDown', 40);
+  await key('ArrowUp', 38);
+  assert.equal(await expanded(), false);
+  await click(page, await centre(page, trigger));
+  assert.equal(await expanded(), true);
+  await assertTypingFocus(page, 'body');
+  const bounds = await page.eval(`(() => {
+    const anchor = document.querySelector(${lit(trigger)});
+    const menu = anchor.nextElementSibling;
+    const { left, right, width } = menu.getBoundingClientRect();
+    return { left, right, width, scrollbar: getComputedStyle(menu).scrollbarWidth,
+      anchorRight: anchor.getBoundingClientRect().right, viewport: document.documentElement.clientWidth };
+  })()`);
+  assert.ok(bounds.width > bounds.anchorRight, JSON.stringify(bounds));
+  assert.ok(bounds.left >= -0.5 && bounds.right <= bounds.viewport, JSON.stringify(bounds));
+  assert.equal(bounds.scrollbar, 'auto');
+  for (const [code, vk] of [['Tab', 9], ['ArrowDown', 40], ['ArrowUp', 38], ['Home', 36], ['End', 35], ['Enter', 13], ['Space', 32]]) {
+    await key(code, vk);
+    assert.equal(await expanded(), true);
+    assert.equal(await page.eval('document.activeElement === beforeMenu'), true);
+  }
+  await key('Escape', 27);
+  assert.equal(await expanded(), false);
+  assert.equal(await page.eval('document.activeElement === beforeMenu'), true);
+  await assertTypingFocus(page, 'body');
+});
+
+test('browser sign-in, dialogs, and main pages keep focus in typing places', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  const { press } = keyboardOf(page);
+  const key = async (code, vk) => {
+    await press(code, true, { key: code, windowsVirtualKeyCode: vk });
+    await press(code, false, { key: code, windowsVirtualKeyCode: vk });
+  };
+  await page.eval(`import('/js/views/login.js').then(({ showLogin }) => { showLogin(); return true; })`);
+  const active = () => page.eval('document.activeElement.autocomplete');
+  await page.until(`document.activeElement.autocomplete === 'username'`, 'sign-in account field');
+  await key('Tab', 9);
+  assert.equal(await active(), 'current-password');
+  assert.equal(await page.eval('getComputedStyle(document.activeElement).outlineStyle'), 'solid');
+  await press('ShiftLeft', true);
+  await key('Tab', 9);
+  await press('ShiftLeft', false);
+  assert.equal(await active(), 'username');
+  for (const pointer of [click, tap]) {
+    await pointer(page, await centre(page, '.topbar .lang-btn'));
+    assert.equal(await active(), 'username');
+    await assertTypingFocus(page, '[autocomplete="username"]');
+    await key('Escape', 27);
+    assert.equal(await active(), 'username');
+  }
+
+  await page.eval(`import('/js/dialogs.js').then(({ dialog }) => {
+    window.answers = [];
+    dialog('Question', 'Choose an action', [{ label: 'Accept', primary: true, run: () => answers.push('accept') }]);
+    return true;
+  })`);
+  for (const [code, vk] of [['Enter', 13], ['Escape', 27]]) {
+    await key(code, vk);
+    assert.equal(await page.eval('!!document.querySelector("#dialog-root .dialog")'), true);
+    assert.deepEqual(await page.eval('answers'), []);
+    await assertTypingFocus(page, '#dialog-root .dialog');
+  }
+  await click(page, await centre(page, '#dialog-root .dialog-actions button'));
+  assert.deepEqual(await page.eval('answers'), ['accept']);
+  await assertTypingFocus(page, '[autocomplete="username"]');
+
+  await page.eval(`(async () => {
+    const { h } = await import('/js/dom.js');
+    const { formDialog } = await import('/js/dialogs.js');
+    const input = h('input', { value: 'typed text' });
+    formDialog('Edit', null, [input], 'Save', () => { answers.push(input.value); });
+    return true;
+  })()`);
+  await key('Escape', 27);
+  assert.equal(await page.eval('document.activeElement.value'), 'typed text');
+  await assertTypingFocus(page, '#dialog-root input');
+  await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await page.send('Input.dispatchKeyEvent', { type: 'char', key: 'Enter', text: '\r' });
+  await press('Enter', false, { key: 'Enter', windowsVirtualKeyCode: 13 });
+  await page.until('answers.length === 2', 'the dialog field submitted');
+  assert.deepEqual(await page.eval('answers'), ['accept', 'typed text']);
+  await assertTypingFocus(page, '[autocomplete="username"]');
+
+  await page.eval(`(async () => {
+    const { state } = await import('/js/state.js');
+    state.me = { display: 'Lin', user: 'lin' };
+    return true;
+  })()`);
+  for (const [view, render] of [['list', 'renderList'], ['account', 'renderAccount'], ['preferences', 'renderPreferences']]) {
+    await page.eval(`import('/js/views/${view}.js').then((view) => { view[${lit(render)}](); return true; })`);
+    await key('Tab', 9);
+    await assertTypingFocus(page, 'body');
+  }
+});
+
+test('Disconnect takes the session keyboard and returns it to the terminal', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await assertTypingFocus(page, '.stage');
+  assert.equal(await page.eval('getComputedStyle(document.activeElement).outlineStyle'), 'none');
+  await page.eval('fixture.showDisconnect(); window.beforeDialog = document.activeElement; true;');
+  await click(page, await centre(page, '.toolbar .tool.end'));
+  await assertTypingFocus(page, '#dialog-root .dialog');
+  const { press } = keyboardOf(page);
+  await press('KeyA', true);
+  await press('KeyA', false);
+  assert.deepEqual(await page.eval('[fixture.sent, fixture.control]'), [[], []]);
+  await click(page, await centre(page, '#dialog-root .dialog-actions button:first-child'));
+  await assertTypingFocus(page, '.stage');
+  assert.equal(await page.eval('document.activeElement === beforeDialog'), true);
+  await press('KeyA', true);
+  await press('KeyA', false);
+  assert.equal(await page.eval('fixture.sent.join("")'), 'a');
+});
+
+test('file controls keep focus through the folder picker, uploads, and Extract', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval('fixture.showFiles()');
+  await page.until("!!document.querySelector('.files-row .more')", 'file listing');
+  const pressAt = async (selector) => click(page, await centre(page, selector));
+  const pressText = async (selector, label) => click(page, await page.eval(`(() => {
+    const button = [...document.querySelectorAll(${lit(selector)})].find((el) => el.textContent === ${q(label)});
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return [x + width / 2, y + height / 2];
+  })()`));
+  const pressEnter = async () => {
+    await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
+    await page.send('Input.dispatchKeyEvent', { type: 'char', code: 'Enter', key: 'Enter', text: '\r' });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 });
+  };
+  const activeSearch = '.files-search input';
+  const dialog = '#dialog-root .dialog';
+  const cancel = dialog + ' .dialog-actions button:first-child';
+  const rowMenu = (label) => pressText('.files-row .menu:not([hidden]) button', label);
+  await pressText('.files-bar > button', 'files.search');
+  await assertTypingFocus(page, activeSearch);
+
+  await pressAt('.files-row .more');
+  await rowMenu('files.copyTo');
+  await assertTypingFocus(page, dialog);
+  await page.until("!document.querySelector('.files-picker-actions button').disabled", 'folder picker is ready');
+  await pressAt('.files-picker-actions button:first-child');
+  await assertTypingFocus(page, '.files-picker-new input');
+  await page.send('Input.insertText', { text: 'New folder' });
+  await pressEnter();
+  await page.until("document.querySelector('.files-picker-new').hidden", 'folder creation completed');
+  await assertTypingFocus(page, dialog);
+  assert.equal(await page.eval("fixture.fileRequests.find(({ type }) => type === 'mkdir')?.args.name"), 'New folder');
+  await pressAt(cancel);
+  await assertTypingFocus(page, activeSearch);
+
+  await page.eval(`window.uploads = [];
+    for (const input of document.querySelectorAll('.files-bar input[type=file]')) {
+      input.addEventListener('click', (event) => {
+        event.preventDefault();
+        uploads.push(input.webkitdirectory);
+      });
+    }`);
+  for (const label of ['files.uploadFiles', 'files.uploadFolder']) {
+    await pressText('.files-bar .dropdown > button', 'files.upload');
+    await pressText('.files-bar .menu:not([hidden]) button', label);
+    await assertTypingFocus(page, activeSearch);
+  }
+  assert.deepEqual(await page.eval('uploads'), [false, true]);
+
+  await pressAt('.files-row .more');
+  await rowMenu('files.extract');
+  await page.until(`!!document.querySelector(${lit(dialog + ' input:not([type])')})`, 'Extract dialog');
+  await assertTypingFocus(page, dialog + ' input:not([type])');
+  await pressAt(dialog + ' input[type=checkbox]');
+  assert.equal(await page.eval("document.querySelector('#dialog-root input[type=checkbox]').checked"), true);
+  await pressEnter();
+  await assertTypingFocus(page, dialog);
+  assert.equal(await page.eval("fixture.fileRequests.some(({ type }) => type === 'job_start')"), false);
+  await pressAt(cancel);
+  await assertTypingFocus(page, activeSearch);
+});
+
+test('host window components', { timeout: 90000 }, async (t) => {
+  const { page, loadHost, loadSettings } = await launch(t);
   const evalClick = (id) => page.eval(`document.getElementById(${lit(id)}).click()`);
-  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#new-shell, #font, #size, #scrollback, #sample, #shortcuts')})]
+  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings .settings-row > [data-i18n], #sample, #shortcuts')})]
     .map((control) => control.id)`);
+  const mouseClick = async (selector) => click(page, await centre(page, selector));
+  const { press } = keyboardOf(page);
+  const key = async (code) => {
+    const options = { key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode: { Tab: 9, Enter: 13, Space: 32, Escape: 27, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35 }[code] };
+    await press(code, true, options);
+    await press(code, false, options);
+  };
+  const picker = (name) => `#${name}-label + .dropdown`;
+  const button = (name) => `${picker(name)} > button`;
+  const menu = (name) => `${picker(name)} .menu`;
+  const shown = (name) => page.eval(`[!document.querySelector(${lit(menu(name))}).hidden, document.getElementById('settings').open]`);
+  const shownValue = (name) => page.eval(`document.querySelector(${lit(button(name) + ' span')}).textContent`);
   const frames = () => page.eval(`bridge.filter((m) => m.cmd === ${lit('send')}).map((m) => JSON.parse(m.data))`);
+  const saved = () => page.eval(`bridge.findLast((m) => m.cmd === 'save')?.state.prefs`);
   const openLink = () => page.eval(`bridge.findLast((m) => m.cmd === ${lit('connect')}).id`);
   const shells = [{ id: 'cmd', name: 'Command Prompt' }, { id: 'pwsh', name: 'PowerShell 7' }];
   const snapshot = (current) => ({ t: 'shell-settings', shells, current });
   const reply = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))}); terminalEnded(${lit(link)})`);
   const connected = (link) => page.eval(`terminalConnected(${lit(link)})`);
-  const choose = (id) => page.eval(`(() => {
-    const select = document.getElementById(${lit('new-shell')});
-    select.value = ${lit(id)};
-    select.dispatchEvent(new Event(${lit('change')}));
-  })()`);
+  const choose = (name, value) => page.clickText(menu(name) + ' [role=menuitemradio]', value, { exact: true });
+
+  const panel = { name: 'Office PC', enrolled: true, online: true, remote_access: true };
+  const macPanel = { screen: true, accessibility: true, full_disk_access: true };
+  const mountPanel = (state = {}) => page.eval(`render(${lit({ ...panel, ...state })})`);
+  const setup = { page: 'welcome', mode: 'install' };
+  const rows = [{ id: 1, name: 'Office PC', here: true, attached: true }];
+  const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
+
+  await t.test('panel sign-in moves between text fields and controls keep the field focused', async () => {
+    await loadHost('panel', 'en', 380, 700);
+    await mountPanel({ enrolled: false, online: false });
+    await mouseClick('#user');
+    const active = () => page.eval('document.activeElement.id');
+    assert.equal(await active(), 'user');
+    await key('Tab');
+    assert.equal(await active(), 'password');
+    await press('ShiftLeft', true);
+    await key('Tab');
+    await press('ShiftLeft', false);
+    assert.equal(await active(), 'user');
+    for (const target of ['#lang .lang-btn', '#close']) {
+      await mouseClick(target);
+      assert.equal(await active(), 'user');
+      await assertTypingFocus(page, '#user');
+    }
+  });
+
+  await t.test('setup Enter invokes each available main action and Tab stays put', async () => {
+    await loadHost('setup', 'en', 500, 520);
+    for (const [step, cmd] of [['welcome', 'install'], ['installed', 'install'], ['uninstall', 'uninstall'], ['working', null], ['done', 'finish'], ['failed', 'retry']]) {
+      await page.eval(`render({ page: ${lit(step)}, mode: 'install', steps: [] }); bridge.length = 0;`);
+      await key('Tab');
+      await key('Space');
+      await assertTypingFocus(page, 'body');
+      assert.equal(await page.eval('bridge.length'), 0, step);
+      await key('Enter');
+      assert.deepEqual(await page.eval('bridge.map(({ cmd }) => cmd)'), cmd ? [cmd] : [], step);
+    }
+  });
+
+  await t.test('Settings keeps shortcut recording at the window and answers Enter and Escape', async () => {
+    await loadSettings('en', 800, 500);
+    for (const dismiss of ['Enter', 'Escape']) {
+      await mouseClick('#gear');
+      await assertTypingFocus(page, '#settings');
+      await mouseClick('#shortcuts button:first-of-type');
+      await assertTypingFocus(page, '#settings');
+      const recording = await page.eval("document.querySelector('#shortcuts button').textContent");
+      await mouseClick(button('font'));
+      assert.deepEqual(await shown('font'), [true, true]);
+      await key('Escape');
+      assert.deepEqual(await shown('font'), [false, true]);
+      assert.equal(await page.eval("document.querySelector('#shortcuts button').textContent"), recording);
+      await press('ShiftLeft', true);
+      await key('Tab');
+      await press('ShiftLeft', false);
+      assert.equal((await saved()).bindings.right, 'Shift+Tab');
+      await key(dismiss);
+      assert.equal(await page.eval("document.getElementById('settings').open"), false);
+      await assertTypingFocus(page, 'body');
+    }
+  });
+
+  await t.test('control and transfer strips use equal visible insets', async () => {
+    const inset = async (first, last) => {
+      const [left, right, spacing] = await page.eval(`(() => {
+        const bar = document.getElementById('bar');
+        const box = bar.getBoundingClientRect();
+        const bounds = (selector) => document.querySelector(selector).getBoundingClientRect();
+        return [bounds(${lit(first)}).left - box.left, box.right - bounds(${lit(last)}).right,
+          parseFloat(getComputedStyle(bar).getPropertyValue('--s2'))];
+      })()`);
+      assert.deepEqual([left, right], [spacing, spacing], first);
+      return left;
+    };
+    await loadHost('overlay', 'en', 560, 160);
+    await page.eval("setState({ person: 'Alex' })");
+    const left = await inset('#person .warning svg', '#end');
+    await page.eval("document.querySelector('#person .warning').click()");
+    assert.equal(await page.eval("document.querySelector('#tip span').getBoundingClientRect().left"), left);
+    await page.eval("hideTip(); setState({ ai: 'Deskway' })");
+    await inset('#ai-row .warning svg', '#stop-ai');
+    await page.eval("setState({ person: 'Alex', ai: 'Deskway' })");
+    await inset('#person .warning svg', '#end');
+    await inset('#ai-row .warning svg', '#stop-ai');
+    await loadHost('transfer', 'en', 560, 160);
+    await page.eval("setNote({ text: 'Receiving 2 files' })");
+    await inset('#note', '#note');
+    await page.eval("setNote({ text: 'Received 2 files', folder: true })");
+    await inset('#note', '#folder');
+  });
+
+  for (const lang of ['en', 'zh-Hans', 'zh-Hant']) await t.test(`control strip text fits in ${lang}`, async () => {
+    await loadHost('overlay', lang, 560, 160);
+    await page.eval(`setState({ person: 'Alex'.repeat(80), ai: 'Deskway'.repeat(80) });
+      setNote({ text: t('note.receiving.one', { n: 1, p: 40 }) });
+      document.querySelector('#person .warning').click();
+      document.fonts.ready.then(() => true)`);
+    const sizes = await page.eval(`['text', 'ai', 'note', 'tip'].map((id) => {
+      const el = document.getElementById(id);
+      return { id, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight };
+    })`);
+    for (const { id, clientHeight, scrollHeight } of sizes) {
+      assert.ok(clientHeight > 0 && scrollHeight <= clientHeight, `${id}: scroll height ${scrollHeight}, client height ${clientHeight}`);
+    }
+    assert.deepEqual(await page.eval("[...document.querySelectorAll('.who')].map((row) => row.offsetHeight)"), [32, 32]);
+    assert.deepEqual(await page.eval(`['text', 'ai'].map((id) => {
+      const el = document.getElementById(id);
+      return [el.scrollWidth > el.clientWidth, getComputedStyle(el).textOverflow];
+    })`), [[true, 'ellipsis'], [true, 'ellipsis']]);
+  });
+
+  const surfaces = [
+    { name: 'panel', load: async () => { await loadHost('panel', 'en', 380, 700); await mountPanel(); }, controls: ['close'] },
+    { name: 'panel on macOS', load: async () => { await loadHost('panel', 'en', 380, 700); await mountPanel({ mac: macPanel }); }, controls: ['minimize', 'close'] },
+    { name: 'setup', load: async () => { await loadHost('setup', 'en', 500, 520); await page.eval(`render(${lit(setup)})`); }, controls: ['close'] },
+    { name: 'terminal', load: () => loadSettings('en', 800, 500), controls: ['minimize', 'maximize', 'window-close'] },
+    { name: 'terminal on macOS', load: async () => { await loadSettings('en', 800, 500); await page.eval('initShell(true, [], null, 72)'); }, controls: [] },
+  ];
+  for (const { name, load, controls } of surfaces) await t.test(`${name} uses inset window buttons`, async () => {
+    await load();
+    const actual = await page.eval(`[...document.querySelectorAll('.window-buttons > button')].flatMap((button) => {
+      const rect = button.getBoundingClientRect();
+      if (!rect.width) return [];
+      const icon = [...button.querySelectorAll('svg')].find((e) => e.getBoundingClientRect().width);
+      return [{ id: button.id, margin: innerWidth - rect.right, size: [rect.width, rect.height],
+        icon: [icon.getBoundingClientRect().width, icon.getAttribute('stroke-width')],
+        radius: getComputedStyle(button).borderRadius, label: !!button.getAttribute('aria-label') }];
+    })`);
+    await key('Tab');
+    await assertTypingFocus(page, 'body');
+    assert.deepEqual(actual.map(({ id }) => id), controls);
+    for (const button of actual) {
+      assert.ok(button.margin >= 8);
+      assert.deepEqual(button.size, [32, 32]);
+      assert.deepEqual(button.icon, [12, '1']);
+      assert.equal(button.radius, '4px');
+      assert.equal(button.label, true);
+      const selector = '#' + button.id;
+      const [x, y] = await centre(page, selector);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      await page.until(`document.querySelector(${lit(selector)}).matches(':hover') &&
+        getComputedStyle(document.querySelector(${lit(selector)})).backgroundColor !== 'rgba(0, 0, 0, 0)'`, 'shared window-button hover');
+    }
+  });
+
+  for (const { name, load } of surfaces.filter(({ name }) => ['panel', 'setup', 'terminal'].includes(name))) {
+    await t.test(`${name} menus dismiss without moving focus`, async () => {
+      await load();
+      if (name === 'terminal') await status();
+      const trigger = name === 'terminal' ? '#split' : '#lang .lang-btn';
+      const open = () => page.eval(`document.querySelector(${lit(trigger)}).getAttribute('aria-expanded') === 'true'`);
+      await page.eval('window.beforeMenu = document.activeElement');
+      await mouseClick(trigger);
+      assert.equal(await open(), true);
+      await assertTypingFocus(page, 'body');
+      for (const close of [() => key('Escape'), () => click(page, [20, 180])]) {
+        await close();
+        assert.equal(await open(), false);
+        assert.equal(await page.eval('document.activeElement === beforeMenu'), true);
+        await mouseClick(trigger);
+      }
+    });
+  }
+
+  await t.test('the open split menu follows its replacement, resize, and language', async () => {
+    await loadSettings('en', 800, 500);
+    await status();
+    await evalClick('split');
+    const labels = () => page.eval(`[...document.querySelectorAll('#split-menu .menu-item > span')].map((item) => item.textContent)`);
+    assert.deepEqual(await labels(), ['Split right', 'Split down']);
+    await status();
+    await assertTypingFocus(page, 'body');
+    const translated = { lang: 'zh-Hans', dict: HOST_TEXTS['zh-Hans'] };
+    await page.eval(`setLang(${lit(translated)})`);
+    await page.metrics(640, 480);
+    await page.until(`(() => {
+      const menu = document.getElementById('split-menu');
+      if (menu.hidden) return false;
+      const anchor = document.getElementById('split').getBoundingClientRect();
+      const box = menu.getBoundingClientRect();
+      const bar = document.querySelector('.hbar').getBoundingClientRect();
+      const gap = parseFloat(getComputedStyle(menu).getPropertyValue('--s1'));
+      return box.left === Math.min(anchor.left, innerWidth - box.width) && box.top === bar.bottom + gap;
+    })()`, 'the split menu follows its button and the title bar');
+    assert.deepEqual(await labels(), ['terminal.right', 'terminal.down'].map((key) => translated.dict[key]));
+    await assertTypingFocus(page, 'body');
+  });
+
+  await t.test('split menus fit their localized labels and hints and highlight only on hover', async () => {
+    for (const lang of ['en', 'zh-Hans', 'zh-Hant']) {
+      await loadSettings(lang, 800, 500);
+      await status();
+      await mouseClick('#split');
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 10, y: 480 });
+      await page.eval('document.fonts.ready.then(() => true)');
+      const metrics = await page.eval(`(() => {
+        const menu = document.getElementById('split-menu');
+        const items = [...menu.querySelectorAll('.menu-item')];
+        const insets = (element) => {
+          const css = getComputedStyle(element);
+          return ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
+            .reduce((total, property) => total + parseFloat(css[property]), 0);
+        };
+        const rows = items.map((item) => {
+          const [label, hint] = [...item.children].map((part) => part.getBoundingClientRect());
+          const gap = parseFloat(getComputedStyle(item).columnGap);
+          const centreDelta = Math.abs(label.top + label.height / 2 - hint.top - hint.height / 2);
+          return { centreDelta, width: label.width + gap + hint.width + insets(item) };
+        });
+        const first = getComputedStyle(items[0]);
+        return { centres: rows.map(({ centreDelta }) => centreDelta),
+          width: menu.getBoundingClientRect().width, content: Math.max(...rows.map(({ width }) => width)) + insets(menu),
+          resting: first.backgroundColor, focused: items[0].matches(':focus-visible'), outline: first.outlineStyle };
+      })()`);
+      assert.equal(metrics.centres.length, 2, lang);
+      assert.ok(metrics.centres.every((delta) => delta <= 1), lang);
+      assert.ok(Math.abs(metrics.width - metrics.content) <= 1, `${lang}: ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.focused, false, lang);
+      assert.equal(metrics.outline, 'none', lang);
+      const second = '#split-menu .menu-item:last-child';
+      assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(second)})).backgroundColor`), metrics.resting, lang);
+      const [x, y] = await centre(page, second);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      await page.until(`document.querySelector(${lit(second)}).matches(':hover')`, 'second split item hovered');
+      const [background, focus] = await page.eval(`(() => {
+        const hovered = document.querySelector(${lit(second)});
+        return [getComputedStyle(hovered).backgroundColor, hovered.matches(':focus-visible')];
+      })()`);
+      assert.notEqual(background, metrics.resting, lang);
+      assert.equal(focus, false, lang);
+    }
+  });
+
+  const terminalConfirmation = async () => {
+    await loadSettings('en', 800, 500);
+    await status();
+    const link = await openLink();
+    await connected(link);
+    for (const message of [{ t: 'bound', id: 1, shell: 'Git Bash' }, { t: 'attach-ready', id: 1 }, { t: 'opened', id: 1, replay: 0 }]) {
+      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
+    }
+    return link;
+  };
+
+  await t.test('host terminal controls leave focus in the current typing place', async () => {
+    await terminalConfirmation();
+    const tab = '#tabs [aria-selected="true"]';
+    const tabClose = tab + ' > button';
+    const emulator = '.pane.focused .xterm-helper-textarea';
+    const active = (selector) => page.eval(`document.activeElement.matches(${lit(selector)})`);
+    const ring = (selector) => page.eval(`document.querySelector(${lit(selector)}).matches(':focus-visible')`);
+    const dialogOpen = (id) => page.eval(`document.getElementById(${lit(id)}).open`);
+    const expanded = (selector) => page.eval(`document.querySelector(${lit(selector)}).getAttribute('aria-expanded') === 'true'`);
+    await page.until(`document.activeElement.matches(${lit(emulator)})`, 'focused emulator');
+
+    await mouseClick(tabClose);
+    assert.equal(await dialogOpen('confirm'), true);
+    await key('Escape');
+    assert.equal(await dialogOpen('confirm'), false);
+    assert.equal(await active(emulator), true);
+    assert.equal(await ring(tabClose), false);
+
+    await mouseClick('#split');
+    assert.equal(await expanded('#split'), true);
+    await key('Escape');
+    assert.equal(await expanded('#split'), false);
+    assert.equal(await active(emulator), true);
+    assert.equal(await ring('#split'), false);
+
+    await mouseClick('#gear');
+    assert.equal(await dialogOpen('settings'), true);
+    const font = button('font');
+    await page.eval('window.focusBeforePicker = document.activeElement');
+    await mouseClick(font);
+    assert.equal(await expanded(font), true);
+    await key('Escape');
+    assert.deepEqual(await shown('font'), [false, true]);
+    assert.equal(await page.eval('document.activeElement === focusBeforePicker'), true);
+    assert.equal(await ring(font), false);
+    await mouseClick(font);
+    await mouseClick(menu('font') + ' [role=menuitemradio]:nth-child(2)');
+    assert.deepEqual(await shown('font'), [false, true]);
+    assert.equal(await page.eval('document.activeElement === focusBeforePicker'), true);
+    assert.equal(await ring(font), false);
+    await key('Escape');
+    await page.until("!document.getElementById('settings').open", 'settings dismissed');
+    assert.equal(await active(emulator), true);
+    assert.equal(await ring('#gear'), false);
+
+    await mouseClick('#gear');
+    await click(page, [8, 240]);
+    assert.equal(await dialogOpen('settings'), false);
+    assert.equal(await active(emulator), true);
+    assert.equal(await ring('#gear'), false);
+
+    await key('Tab');
+    assert.equal(await active(emulator), true);
+    assert.equal(await dialogOpen('confirm'), false);
+    await assertTypingFocus(page, hostTerminalTyping);
+  });
+
+  await t.test('panel local-service dialog cancels with Enter and Escape', async () => {
+    await loadHost('panel', 'en', 380, 700);
+    await mountPanel({ local: { state: { phase: 'off', available: true } } });
+    const visible = () => page.eval("!document.getElementById('local-overlay').hidden");
+    for (const dismiss of ['Enter', 'Escape']) {
+      await mouseClick('#local-start');
+      assert.equal(await visible(), true);
+      await assertTypingFocus(page, 'body');
+      await key(dismiss);
+      assert.equal(await visible(), false);
+      await assertTypingFocus(page, 'body');
+    }
+  });
+
+  for (const [name, trigger, dismiss, show, answer] of [
+    ['remote', '#remote-yes', '#remote-no',
+      () => mountPanel({ remote_confirmation: { account: 'Test account', server: 'https://deskway.example' } }), 'remote-answer'],
+    ['quit', '#quit-yes', '#quit-no', () => mountPanel({ quit_confirmation: true }), 'quit-answer'],
+    ['terminal', '#confirm-action', '#confirm-cancel',
+      () => page.eval(`document.querySelector('#panes .pane-label .btn.inline').click()`), null],
+  ]) await t.test(`${name} confirmation handles yes, no, Enter, and Escape`, async () => {
+    const terminal = name === 'terminal';
+    const dialog = terminal ? '#confirm' : `#${name}-dialog`;
+    const open = () => page.eval(`document.querySelector(${lit(dialog)}).open`);
+    for (const [selector, allow] of [[dismiss, false], ['Escape', false], ['Enter', false], [trigger, true]]) {
+      if (terminal) await terminalConfirmation();
+      else await loadHost('panel', 'en', 380, 700);
+      if (selector === 'Escape' && name !== 'remote') {
+        const opener = terminal ? '#split' : '#lang .lang-btn';
+        const expanded = () => page.eval(`document.querySelector(${lit(opener)}).getAttribute('aria-expanded')`);
+        if (!terminal) await mountPanel();
+        await mouseClick(opener);
+        assert.equal(await expanded(), 'true');
+        if (terminal) {
+          await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', {
+            bubbles: true, code: 'KeyW', altKey: true, shiftKey: true,
+          }))`);
+        } else await show();
+        assert.equal(await expanded(), 'false');
+      } else await show();
+      assert.equal(await open(), true);
+      await assertTypingFocus(page, dialog);
+      if (selector.startsWith('#')) await mouseClick(selector);
+      else await key(selector);
+      if (terminal) {
+        assert.equal(await open(), false);
+        assert.equal((await frames()).some(({ t }) => t === 'terminate'), allow);
+      } else {
+        assert.equal(await open(), true);
+        assert.deepEqual(await page.eval(`bridge.filter((message) => message.cmd === ${lit(answer)})`), [{ cmd: answer, allow }]);
+        await mountPanel();
+        assert.equal(await open(), false);
+      }
+    }
+  });
+
+  const observeContextMenu = () => page.eval(`
+    window.contextMenus = [];
+    document.addEventListener('contextmenu', (event) => contextMenus.push(event.defaultPrevented), true);
+    true;
+  `);
+  const rightClick = async (target, allowed = false) => {
+    const before = await page.eval('contextMenus.length');
+    const point = typeof target === 'string' ? await centre(page, target) : target;
+    await click(page, point, 'right');
+    assert.deepEqual(await page.eval(`contextMenus.slice(${before})`), [!allowed], String(target));
+    return point;
+  };
+  const terminalMenu = '#terminal-context-menu';
+  const menuOpen = () => page.eval(`document.querySelector(${lit(terminalMenu)}).matches(':popover-open')`);
+
+  await t.test('host context menus are suppressed outside editable text and the emulator', async () => {
+    for (const [name, prepare, targets] of [
+      ['panel', () => mountPanel({ enrolled: false, online: false }), [['#close', false], ['#user', true], ['#password', true]]],
+      ['setup', () => page.eval(`render(${lit(setup)})`), [['#go', false]]],
+      ['overlay', () => page.eval("setState({ person: 'Alex' })"), [['#bar', false]]],
+    ]) {
+      await loadHost(name, 'en', 500, 550);
+      await prepare();
+      await observeContextMenu();
+      for (const [selector, allowed] of targets) await rightClick(selector, allowed);
+      assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden])')"), false);
+    }
+
+    await terminalConfirmation();
+    await observeContextMenu();
+    for (const selector of ['#brand', '#tabs .tab-title', '.pane-label b']) {
+      await rightClick(selector);
+      assert.equal(await menuOpen(), false);
+    }
+    await evalClick('gear');
+    await rightClick('#settings-title');
+    assert.equal(await menuOpen(), false);
+    await key('Escape');
+    await mouseClick('.pane-label button');
+    await rightClick('#question');
+    assert.equal(await menuOpen(), false);
+    await key('Escape');
+  });
+
+  await t.test('the terminal context menu uses the clicked pane, current hints and pointer dismissal', async () => {
+    const first = await terminalConfirmation();
+    const say = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
+    const write = (link, value) => page.eval(`terminalMessage(${lit(link)}, true, ${lit(Buffer.from(value).toString('base64'))})`);
+    const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true })))}, false, 'epoch')`);
+    const bound = async (id) => {
+      const link = await openLink();
+      await connected(link);
+      await say(link, { t: 'bound', id });
+      await status(...Array.from({ length: id }, (_, i) => i + 1));
+      await say(link, { t: 'attach-ready', id });
+      await say(link, { t: 'opened', id, replay: 0 });
+      return link;
+    };
+    const menuItem = (index) => terminalMenu + ' > button:nth-of-type(' + index + ')';
+    const current = () => page.eval("document.querySelector('.pane.focused .pane-label b').textContent");
+    const physicalFocus = () => page.eval('document.activeElement.matches(".pane.focused .xterm-helper-textarea")');
+    const inputFrom = (link) => page.eval(`bridge.filter((m) => m.cmd === 'send' && m.binary && m.id === ${lit(link)}).map((m) => atob(m.data)).join('')`);
+
+    await mouseClick('#gear');
+    await mouseClick('#shortcuts .setting-row:nth-child(4) button');
+    await press('ControlLeft', true);
+    await press('AltLeft', true);
+    await press('KeyK', true);
+    await press('KeyK', false);
+    await press('AltLeft', false);
+    await press('ControlLeft', false);
+    // Settings' close handler dismisses menus. Wait for it before opening the context menu.
+    await page.eval(`window.settingsClosed = new Promise((resolve) =>
+      document.getElementById('settings').addEventListener('close', () => resolve(true), { once: true }));
+      true;`);
+    await key('Escape');
+    await page.eval('settingsClosed');
+
+    await observeContextMenu();
+    const outsideText = await page.eval(`(() => {
+      const rect = document.querySelector('.pane .xterm-screen').getBoundingClientRect();
+      return [rect.left + 24, rect.top + 24];
+    })()`);
+    const point = await rightClick(outsideText);
+    assert.equal(await menuOpen(), true);
+    const [left, top] = await page.eval(`[document.querySelector(${lit(terminalMenu)}).getBoundingClientRect().x,
+      document.querySelector(${lit(terminalMenu)}).getBoundingClientRect().y]`);
+    assert.ok(Math.abs(left - point[0]) <= 1 && Math.abs(top - point[1]) <= 1);
+    assert.deepEqual(await page.eval(`[...document.querySelector(${lit(terminalMenu)}).children].map((el) =>
+      el.matches('button') ? [el.firstElementChild.textContent, el.lastElementChild.textContent, el.disabled] : 'separator')`),
+      [['Copy', 'Ctrl+Alt+K', true], ['Paste', 'Ctrl+Shift+V', false], ['Search', 'Ctrl+Shift+F', false],
+        'separator', ['Split right', 'Alt+Shift+D', false], ['Split down', 'Alt+Shift+E', false],
+        'separator', ['Close pane', 'Alt+Shift+W', false]]);
+    const separators = await page.eval(`[...document.querySelectorAll(${lit(terminalMenu + ' .menu-sep')})]
+      .map((el) => el.getBoundingClientRect().height)`);
+    assert.equal(separators.length, 2);
+    assert.ok(separators.every((height) => height > 0), 'both menu separators have height');
+    await assertTypingFocus(page, hostTerminalTyping);
+    assert.equal(await physicalFocus(), true, 'opening the menu keeps focus in the terminal');
+    assert.ok(await page.eval(`Number(getComputedStyle(document.querySelector(${lit(menuItem(1))})).opacity) < 1`));
+    const at = await centre(page, menuItem(1));
+    assert.equal(await page.eval(`document.elementFromPoint(...${lit(at)})?.closest('button')
+      === document.querySelector(${lit(menuItem(1))})`), true, 'the press hits disabled Copy');
+    await click(page, at);
+    assert.equal(await physicalFocus(), true, 'pressing disabled Copy keeps focus in the terminal');
+    assert.equal(await page.eval("bridge.some((m) => m.cmd === 'copy')"), false);
+    assert.equal(await menuOpen(), true);
+    await key('ArrowDown');
+    await key('Tab');
+    assert.equal(await physicalFocus(), true, 'Tab keeps focus in the terminal');
+    const keys = await inputFrom(first);
+    assert.ok(keys.includes('\t'), 'Tab reaches the terminal: ' + JSON.stringify(keys));
+    assert.equal(await menuOpen(), true);
+    assert.equal(await physicalFocus(), true);
+    await key('Escape');
+    assert.equal(await menuOpen(), false);
+    assert.equal(await physicalFocus(), true);
+    assert.ok(!(await inputFrom(first)).endsWith('\x1b'), 'Escape stays with the menu');
+
+    await write(first, 'Copy from this pane');
+    const rendered = ".pane .xterm-rows > div:first-child";
+    await page.until(`document.querySelector(${lit(rendered)})?.textContent.includes('Copy from this pane')`, 'test output is visible');
+    const [x, y] = await page.eval(`(() => {
+      const rect = document.querySelector(${lit(rendered)}).getBoundingClientRect();
+      return [rect.left + 4, rect.top + rect.height / 2];
+    })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 3 });
+    }
+    await rightClick('.pane .xterm-screen');
+    assert.equal(await page.eval(`document.querySelector(${lit(menuItem(1))}).disabled`), false);
+    await mouseClick(menuItem(1));
+    assert.equal(await page.eval("bridge.findLast((m) => m.cmd === 'copy').text.trim()"), 'Copy from this pane');
+    assert.equal(await physicalFocus(), true);
+
+    await rightClick('.pane .xterm-screen');
+    await mouseClick(menuItem(4));
+    const second = await bound(2);
+    assert.equal(await current(), 'Terminal 2');
+    const firstScreen = '.pane:not(.focused) .xterm-screen';
+    await rightClick(firstScreen);
+    assert.equal(await current(), 'Terminal 1 · Git Bash');
+    await mouseClick(menuItem(2));
+    assert.equal(await page.eval("bridge.findLast((m) => m.cmd === 'paste')?.id"), first);
+    await mouseClick('.pane:not(.focused) .xterm-screen');
+    assert.equal(await current(), 'Terminal 2');
+    await page.eval(`terminalPaste(${first}, 'Pasted into the clicked pane')`);
+    assert.ok((await inputFrom(first)).endsWith('Pasted into the clicked pane'));
+    assert.equal(await inputFrom(second), '');
+    assert.equal(await current(), 'Terminal 2');
+
+    await mouseClick('.pane:not(.focused) .xterm-screen');
+    const firstFocused = '.pane.focused .xterm-screen';
+    await rightClick(firstFocused);
+    await mouseClick(menuItem(3));
+    assert.equal(await page.eval("document.activeElement.matches('#pane-area .terminal-search input')"), true);
+    await key('Escape');
+    await rightClick(firstFocused);
+    await mouseClick(menuItem(6));
+    const question = () => page.eval("document.getElementById('question').textContent");
+    assert.equal(await page.eval("document.getElementById('confirm').open"), true);
+    const contextQuestion = await question();
+    await key('Enter');
+    await mouseClick('.pane.focused .pane-label button');
+    assert.equal(await question(), contextQuestion);
+    await key('Escape');
+
+    await rightClick(firstFocused);
+    await mouseClick(menuItem(5));
+    await bound(3);
+    assert.equal(await page.eval("document.querySelector('.split.right > .split.down .pane-label b').textContent"), 'Terminal 1 · Git Bash');
+
+    const tracking = '\x1b[?1000h\x1b[?1006h';
+    await write(first, tracking);
+    await page.until(`bridge.some((m) => m.cmd === 'send' && !m.binary && m.id === ${lit(first)} &&
+      JSON.parse(m.data).t === 'ack' && JSON.parse(m.data).bytes === ${tracking.length})`, 'terminal set pointer tracking');
+    await rightClick('.split.down .pane:first-child .xterm-screen');
+    assert.equal(await menuOpen(), false);
+    assert.match(await inputFrom(first), /\x1b\[<2;/);
+    await assertTypingFocus(page, hostTerminalTyping);
+  });
 
   await t.test('a terminal wider than the window does not widen the page', async () => {
     await loadSettings('en', 640, 480);
@@ -659,7 +1806,8 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     const openPane = async (id, how) => {
       await page.eval(how);
       const link = await openLink();
-      await page.eval(`terminalConnected(${lit(link)}); terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'bound', id }))})`);
+      await connected(link);
+      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'bound', id }))})`);
     };
     const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
     const widths = () => page.eval(`[...document.querySelectorAll(${lit('#panes .pane')})].map((pane) => Math.round(pane.getBoundingClientRect().width))`);
@@ -686,37 +1834,241 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     await say(first, { t: 'attach-ready', id: 1 });
     await say(first, { t: 'opened', id: 1, replay: 0 });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
-      [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.x')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
+      [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.btn.inline')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
+    // The tab's split and close buttons and the pane's close button: the icon is in the middle.
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.btn.inline')})].map((button) => {
+      const [box, icon] = [button, button.firstElementChild].map((part) => part.getBoundingClientRect());
+      return [box.left + box.width / 2 - icon.left - icon.width / 2, box.top + box.height / 2 - icon.top - icon.height / 2].map(Math.round);
+    })`), [[0, 0], [0, 0], [0, 0]]);
+    const [label, split, close] = await page.eval(`['.tab-title', '#split svg', '.tab > button svg'].map((selector) => {
+      const { top, height } = document.querySelector(selector).getBoundingClientRect();
+      return top + height / 2;
+    })`);
+    assert.ok(Math.max(label, split, close) - Math.min(label, split, close) <= 0.5, `centres: ${label}, ${split}, ${close}`);
+    const tabGeometry = await page.eval(`(() => {
+      const tab = document.querySelector('.tab[aria-selected="true"]');
+      const [label, split, close] = ['.tab-title', '#split', '.tab > button'].map((selector) => tab.querySelector(selector));
+      const [tabBox, labelBox, splitBox, closeBox] = [tab, label, split, close].map((part) => part.getBoundingClientRect());
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      const glyphs = [split, close, document.querySelector('.pane-label button')].map((button) => {
+        const icon = button.querySelector('svg');
+        const { width, height } = icon.getBoundingClientRect();
+        const shape = icon.firstElementChild;
+        const bounds = shape.getBoundingClientRect();
+        // The split outline and the round-capped cross extend half a stroke on each side.
+        const stroke = parseFloat(getComputedStyle(shape).strokeWidth);
+        return { width, height, ink: [bounds.width + stroke, bounds.height + stroke], stroke };
+      });
+      return {
+        width: tabBox.width, labelWidth: text.getBoundingClientRect().width,
+        gaps: [labelBox.left - tabBox.left, splitBox.left - labelBox.right,
+          closeBox.left - splitBox.right, tabBox.right - closeBox.right],
+        buttons: [splitBox, closeBox].map(({ width, height }) => [width, height]), glyphs,
+      };
+    })()`);
+    assert.deepEqual(tabGeometry.gaps, [12, 8, 2, 4]);
+    assert.deepEqual(tabGeometry.buttons, [[20, 20], [20, 20]]);
+    assert.ok(Math.abs(tabGeometry.width - (tabGeometry.labelWidth + 2 * 20 + 12 + 8 + 2 + 4)) <= 0.5, 'tab fits its content');
+    const [splitGlyph, closeGlyph, paneGlyph] = tabGeometry.glyphs;
+    for (const glyph of tabGeometry.glyphs) {
+      assert.deepEqual([glyph.width, glyph.height, glyph.stroke], [12, 12, 1.25]);
+      assert.ok(glyph.ink.every((size) => Math.abs(size - 11) <= 0.5), `glyph ink: ${glyph.ink}`);
+    }
+    assert.ok(splitGlyph.ink.every((size, axis) => Math.abs(size - closeGlyph.ink[axis]) <= 0.5));
+    assert.deepEqual(paneGlyph, closeGlyph);
 
     await page.eval(`document.getElementById(${lit('split')}).click()`);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>
       [...item.children].map((part) => part.textContent))`), [['Split right', 'Alt+Shift+D'], ['Split down', 'Alt+Shift+E']]);
-    // It stays through a status refresh, and Escape closes it without reaching the terminal.
-    const menuShown = () => page.eval(`!document.getElementById(${lit('split-menu')}).hidden`);
-    await status(1);
-    assert.equal(await menuShown(), true);
-    const sentBefore = (await frames()).length;
-    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { key: ${lit('Escape')}, code: ${lit('Escape')}, bubbles: true, cancelable: true }))`);
-    assert.deepEqual([await menuShown(), (await frames()).length, await page.eval(`document.activeElement.id`)], [false, sentBefore, 'split']);
-    await page.eval(`document.getElementById(${lit('split')}).click()`);
     await page.eval(`document.querySelector(${lit('#split-menu .menu-item')}).click()`);
-    assert.notEqual(await openLink(), first);
+    const second = await openLink();
+    assert.notEqual(second, first);
     assert.equal(await page.eval(`document.getElementById(${lit('split-menu')}).hidden`), true);
-
-    await page.eval(`document.querySelector(${lit('#panes .pane-label .x')}).click()`);
-    assert.deepEqual(await page.eval(`[document.getElementById(${lit('confirm')}).open, document.getElementById(${lit('question')}).textContent]`),
-      [true, 'Close Terminal 1?']);
-    await page.eval(`document.getElementById(${lit('confirm')}).close()`);
+    await connected(second);
+    await say(second, { t: 'bound', id: 2 });
+    await status(1, 2);
+    await say(second, { t: 'attach-ready', id: 2 });
+    await say(second, { t: 'opened', id: 2 });
+    const focused = () => page.eval(`document.querySelector('.pane.focused .pane-label b').textContent`);
+    assert.equal(await focused(), 'Terminal 2');
+    await mouseClick('.pane:not(.focused) .pane-label button');
+    assert.equal(await page.eval(`document.getElementById('confirm').open`), true);
+    await key('Escape');
+    assert.equal(await focused(), 'Terminal 2');
   });
 
   await t.test('a press outside the settings closes them; one inside does not', async () => {
     await loadSettings('en', 640, 480);
     const open = () => page.eval(`document.getElementById(${lit('settings')}).open`);
+    const regions = "bridge.findLast(({ cmd }) => cmd === 'regions')";
+    const before = await page.eval(regions);
+    assert.ok(before.drag.every(([, , width, height]) => width > 0 && height > 0));
     await evalClick('gear');
+    assert.deepEqual(await page.eval(regions), { cmd: 'regions', maximize: [0, 0, 0, 0], drag: [[0, 0, 0, 0], [0, 0, 0, 0]] });
     await click(page, [320, 40]);
     assert.equal(await open(), true);
     await click(page, [8, 240]);
     assert.equal(await open(), false);
+    await page.until(`JSON.stringify(${regions}) === ${lit(JSON.stringify(before))}`, 'title-bar regions restored');
+  });
+
+  await t.test('the crowded title bar fits and centres its tabs and controls', async () => {
+    await loadSettings('en', 640, 480);
+    const rows = Array.from({ length: 7 }, (_, i) => ({
+      id: i + 1, here: true, attached: true, since: 1, name: 'x', cwd: `C:\\Work\\${i + 1}`,
+    }));
+    const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
+    const overflow = '#tab-picker > button';
+    const entries = '#tab-picker [role=menuitem]';
+    await status();
+    await page.until(`document.querySelector(${lit(overflow)}).getBoundingClientRect().height > 0`, 'visible tab overflow');
+    assert.deepEqual(await page.eval(`(() => {
+      const bar = document.querySelector('.hbar');
+      const box = bar.getBoundingClientRect();
+      const tab = bar.querySelector('.tab[aria-selected="true"]').getBoundingClientRect();
+      const css = getComputedStyle(bar);
+      const top = tab.top - box.top, bottom = box.bottom - tab.bottom;
+      const centre = (rect) => rect.top + rect.height / 2;
+      const items = bar.querySelectorAll('#brand, #brand svg, .tab, .tab button, #add, #tab-picker > button, #drag, #gear, .window-buttons button');
+      const offCentre = [...items].filter((item) => Math.abs(centre(item.getBoundingClientRect()) - centre(tab)) > 1)
+        .map((item) => item.id || item.tagName);
+      return {
+        compactTab: tab.height === parseFloat(css.getPropertyValue('--h-compact')),
+        symmetricMargins: top > 0 && bottom > 0 && Math.abs(top - bottom) < 1,
+        offCentre,
+      };
+    })()`), { compactTab: true, symmetricMargins: true, offCentre: [] });
+    await mouseClick(overflow);
+    await status();
+    assert.equal(await page.eval(`document.querySelectorAll(${lit(entries)}).length`), rows.length);
+    assert.equal(await page.eval(`document.querySelector(${lit(entries + ':nth-child(2) small')}).textContent`), rows[1].cwd);
+    await mouseClick(entries + ':nth-child(2)');
+    assert.equal(await page.eval('document.querySelector(".tab[aria-selected=true] .tab-title").textContent'), 'Terminal 2');
+    await evalClick('split');
+    assert.equal(await page.eval(`(() => {
+      const item = document.querySelector('#split-menu .menu-item');
+      const { x, y, width, height } = item.getBoundingClientRect();
+      return item.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    })()`), true);
+  });
+
+  const fonts = ['Consolas', 'Cascadia Mono', ...Array.from({ length: 24 }, (_, i) => `Monospace ${i + 1}`)];
+  for (const [name, choices, current, next, field, stored] of [
+    ['shell', shells.map(({ name }) => name), 'Command Prompt', 'PowerShell 7'],
+    ['history', ['1,000', '5,000', '10,000', '20,000', '50,000'], '20,000', '5,000', 'scrollback', 5000],
+    ['font', ['Maple Mono', ...fonts], 'Maple Mono', 'Cascadia Mono', 'family', 'Cascadia Mono'],
+  ]) await t.test(`the ${name} picker opens, dismisses, and applies the checked choice`, async () => {
+    await loadSettings('en', 800, 500);
+    if (name === 'font') await page.eval(`initShell(false, ${lit(fonts)}, null, 0)`);
+    await evalClick('gear');
+    if (name === 'shell') {
+      assert.equal(await page.eval(`document.querySelector(${lit(button(name))}).disabled`), true);
+      const read = await openLink();
+      await connected(read);
+      await reply(read, snapshot(shells[0]));
+      assert.equal(await page.eval(`document.querySelector(${lit(button(name))}).disabled`), false);
+    }
+    assert.equal(await shownValue(name), current);
+    const items = menu(name) + ' [role=menuitemradio]';
+    const checked = () => page.eval(`[...document.querySelectorAll(${lit(items)})].map((item) =>
+      [item.textContent, item.getAttribute('aria-checked'), !!item.querySelector('svg')])`);
+    await mouseClick(button(name));
+    assert.deepEqual(await shown(name), [true, true]);
+    assert.deepEqual(await checked(), choices.map((choice) => [choice, String(choice === current), choice === current]));
+    assert.equal(await page.eval(`(() => {
+      const menu = document.querySelector(${lit(menu(name))});
+      const a = document.querySelector(${lit(button(name))}).getBoundingClientRect();
+      const b = menu.getBoundingClientRect();
+      return b.left === a.left && b.top >= a.bottom && b.width >= a.width &&
+        b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight &&
+        (${lit(name)} !== 'font' || (menu.scrollHeight > menu.clientHeight && getComputedStyle(menu).scrollbarWidth === 'thin'));
+    })()`), true);
+    await assertTypingFocus(page, '#settings');
+    await key('Escape');
+    assert.deepEqual(await shown(name), [false, true]);
+    await assertTypingFocus(page, '#settings');
+
+    await mouseClick(button(name));
+    assert.deepEqual(await shown(name), [true, true]);
+    await mouseClick('#settings-title');
+    assert.deepEqual(await shown(name), [false, true]);
+
+    await mouseClick(button(name));
+    await mouseClick(`${items}:nth-child(${choices.indexOf(next) + 1})`);
+    assert.deepEqual(await shown(name), [false, true]);
+    if (name === 'shell') {
+      const set = await openLink();
+      await connected(set);
+      assert.deepEqual((await frames()).slice(-1), [{ t: 'set-shell', seq: set, id: 'pwsh' }]);
+      assert.equal(await page.eval(`document.querySelector(${lit(button(name))}).disabled`), true);
+      await reply(set, { t: 'set-shell-result', seq: set, ok: false });
+      assert.equal(await page.eval("document.querySelector('#shell-warning').hidden"), false);
+      assert.equal(await shownValue(name), current);
+      await mouseClick(button(name));
+      assert.equal(await choose(name, next), true);
+      const retry = await openLink();
+      await connected(retry);
+      await reply(retry, { t: 'set-shell-result', seq: retry, ok: true });
+      const read = await openLink();
+      await connected(read);
+      await reply(read, snapshot(shells[1]));
+      assert.equal(await page.eval("document.querySelector('#shell-warning').hidden"), true);
+    } else {
+      assert.equal((await saved())[field], stored);
+    }
+    assert.equal(await shownValue(name), next);
+    await mouseClick(button(name));
+    assert.deepEqual(await checked(), choices.map((choice) => [choice, String(choice === next), choice === next]));
+  });
+
+  await t.test('the shipped choice and an installed Maple Mono remain distinct', async () => {
+    await loadSettings('en', 800, 500);
+    const installed = ['Cascadia Code', 'Maple Mono', 'Maple Mono NF'];
+    const init = (family) => page.eval(`initShell(false, ${lit(installed)}, ${lit({ version: 1, prefs: { family } })}, 0)`);
+    const sample = () => page.eval("getComputedStyle(document.getElementById('sample')).fontFamily");
+    await init('Missing Mono');
+    assert.equal(await shownValue('font'), 'Maple Mono');
+    assert.match(await sample(), /^"Deskway Maple Mono"/);
+    await init('Maple Mono');
+    assert.equal(await shownValue('font'), 'Maple Mono (installed)');
+    assert.match(await sample(), /^"Maple Mono"/);
+    const link = await terminalConfirmation();
+    await init(null);
+    await evalClick('gear');
+    await mouseClick(button('font'));
+    assert.equal(await choose('font', 'Cascadia Code'), true);
+    await page.eval(`terminalMessage(${lit(link)}, true, ${lit(chineseOutput)})`);
+    const englishStack = await chineseGlyphFont(page, ['Cascadia Code', ...systemMono, 'Deskway Terminal CJK']);
+    assert.equal(await sample(), englishStack);
+    const translated = { lang: 'zh-Hans', dict: HOST_TEXTS['zh-Hans'] };
+    await page.eval(`setLang(${lit(translated)})`);
+    const stack = await chineseGlyphFont(page, ['Cascadia Code', ...systemMono, 'Deskway Terminal CJK zh-Hans']);
+    assert.equal(await sample(), stack);
+    assert.equal(await page.eval("getComputedStyle(document.querySelector('.xterm-rows')).fontVariantLigatures"), 'none');
+    await evalClick('restore');
+    assert.equal(await shownValue('font'), 'Maple Mono');
+    assert.match(await sample(), /^"Deskway Maple Mono"/);
+  });
+
+  await t.test('the font stepper applies and stores size and disables each limit', async () => {
+    await loadSettings('en', 800, 500);
+    await evalClick('gear');
+    const stepper = '#settings .stepper';
+    const width = () => page.eval(`document.querySelector(${lit(stepper)}).getBoundingClientRect().width`);
+    const originalWidth = await width();
+    assert.equal(await page.eval(`document.querySelector(${lit(stepper + ' output')}).value`), '12');
+    for (const [side, count, limit] of [['first', 4, 8], ['last', 24, 32]]) {
+      const selector = `${stepper} button:${side}-of-type`;
+      await page.eval(`for (let n = 0; n < ${count}; n++) document.querySelector(${lit(selector)}).click(); true`);
+      assert.equal((await saved()).size, limit);
+      assert.deepEqual(await page.eval(`[
+        document.querySelector(${lit(stepper + ' output')}).value,
+        document.querySelector('#sample').style.fontSize,
+        document.querySelector(${lit(selector)}).disabled
+      ]`), [String(limit), `${limit}px`, true]);
+      assert.equal(await width(), originalWidth);
+    }
   });
 
   await t.test('one reply per link, closing during a change, and Restore defaults', async () => {
@@ -737,7 +2089,8 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     const read = await openLink();
     await connected(read);
     await reply(read, snapshot(shells[0]));
-    await choose('pwsh');
+    await mouseClick(button('shell'));
+    assert.equal(await choose('shell', 'PowerShell 7'), true);
     const set = await openLink();
     await connected(set);
     await close();
@@ -749,8 +2102,11 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     const next = await openLink();
     await connected(next);
     await reply(next, snapshot(shells[1]));
+    await page.eval(`document.querySelector('#settings .stepper button:last-of-type').click()`);
+    assert.equal((await saved()).size, 13);
     await evalClick('restore');
-    assert.equal(await page.eval(`document.getElementById(${lit('new-shell')}).value`), 'pwsh');
+    assert.equal((await saved()).size, 12);
+    assert.equal(await shownValue('shell'), 'PowerShell 7');
     assert.deepEqual(await frames(), [{ t: 'shells' }, { t: 'shells' }, { t: 'set-shell', seq: set, id: 'pwsh' }, { t: 'shells' }]);
   });
 
@@ -769,7 +2125,8 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
   ]) {
     for (const [width, height] of [[640, 480], [800, 500]]) {
       await loadSettings(lang, width, height);
-      assert.equal(await page.eval(`document.querySelector(${lit('label[for=new-shell]')}).textContent`), label);
+      assert.equal(await page.eval(`document.getElementById(
+        document.querySelector(${lit(button('shell'))}).getAttribute('aria-labelledby').split(' ')[0]).textContent`), label);
       if (lang === 'en' && width === 640) {
         const directions = ['north', 'east', 'south', 'west', 'north-east', 'north-west', 'south-east', 'south-west'];
         assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#resize-strips > div')})].map((strip) => {
@@ -783,26 +2140,100 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
         })()`);
         await page.eval('setShellMaximized(false)');
         assert.deepEqual(await maximize(), [true, false, 'Maximize']);
+        assert.equal(await page.eval(`(() => {
+          const bar = document.querySelector('.hbar').getBoundingClientRect();
+          const strip = document.querySelector('[data-direction="north"]').getBoundingClientRect();
+          const regions = bridge.findLast((m) => m.cmd === 'regions');
+          const matches = (id, region) => {
+            const { x, y, width, height } = document.getElementById(id).getBoundingClientRect();
+            return [x, y, width, height].every((value, i) => value === region[i]);
+          };
+          return strip.bottom === bar.top && matches('maximize', regions.maximize) &&
+            matches('drag', regions.drag[0]) && matches('brand', regions.drag[1]) &&
+            regions.drag[0][1] === bar.top && regions.drag[0][3] === bar.height;
+        })()`), true);
+        const hoverBackgrounds = await page.eval(`(() => {
+          const button = document.getElementById('maximize');
+          const before = getComputedStyle(button).backgroundColor;
+          setShellMaximizeHover(true);
+          const hovered = getComputedStyle(button).backgroundColor;
+          setShellMaximizeHover(false);
+          return [before, hovered, getComputedStyle(button).backgroundColor];
+        })()`);
+        assert.notEqual(hoverBackgrounds[1], hoverBackgrounds[0]);
+        assert.equal(hoverBackgrounds[2], hoverBackgrounds[0]);
         assert.equal(await page.eval(`setShellMaximized(true); getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
         assert.deepEqual(await maximize(), [false, true, 'Restore Down']);
         await page.eval('setShellMaximized(false)');
         assert.deepEqual(await page.eval(`(({ cursor, userSelect }) => [cursor, userSelect])(getComputedStyle(document.getElementById(${lit('brand')})))`), ['default', 'none']);
       }
       await evalClick('gear');
-      assert.deepEqual(await controls(), ['new-shell', 'scrollback', 'font', 'size', 'sample', 'shortcuts']);
+      assert.deepEqual(await controls(), ['shell-label', 'history-label', 'font-label', 'text-size-label', 'sample', 'shortcuts']);
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
+      await page.eval('document.fonts.ready.then(() => true)');
+      const geometry = await page.eval(`(() => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const settings = document.querySelector('#settings'), dialog = settings.getBoundingClientRect();
+        const head = box('.dialog-head'), title = box('#settings-title');
+        const close = box('#settings-close'), icon = box('#settings-close svg');
+        const content = document.querySelector('.dialog-content');
+        const columns = content.getBoundingClientRect(), [left, right] = content.children;
+        const actions = box('#settings .dialog-actions');
+        const leftColumn = left.getBoundingClientRect(), rightColumn = right.getBoundingClientRect();
+        const contentStyle = getComputedStyle(content);
+        const borders = [parseFloat(contentStyle.borderTopWidth), parseFloat(contentStyle.borderBottomWidth)];
+        const partGaps = [columns.top - head.bottom, leftColumn.top - columns.top - borders[0],
+          columns.bottom - borders[1] - rightColumn.bottom, actions.top - columns.bottom];
+        const rows = [left, right].map((column) => [...column.querySelectorAll('.settings-row')]);
+        const rowBorder = (row) => parseFloat(getComputedStyle(row).borderBottomWidth);
+        const rowPadding = rows.flat().map((row) => {
+          const bounds = row.getBoundingClientRect(), control = row.lastElementChild.getBoundingClientRect();
+          return [control.top - bounds.top, bounds.bottom - control.bottom - rowBorder(row)];
+        });
+        const wrappedLabels = rows.flat().flatMap((row) => {
+          const label = row.firstElementChild, text = document.createRange();
+          text.selectNodeContents(label);
+          return text.getClientRects().length === 1 ? [] : [label.textContent];
+        });
+        const heights = [...document.querySelectorAll('#settings .menu-trigger, #settings .stepper, #shortcuts .btn, #settings .dialog-actions .btn')]
+          .map((button) => button.getBoundingClientRect().height);
+        const sample = box('#sample');
+        return { width: dialog.width, height: dialog.height,
+          margins: [dialog.left, dialog.top, innerWidth - dialog.right, innerHeight - dialog.bottom],
+          overflow: [settings.scrollWidth - settings.clientWidth, settings.scrollHeight - settings.clientHeight],
+          head: head.height, headHeight: columns.top - dialog.top, close: [close.width, close.height],
+          closeInside: close.left >= dialog.left && close.right <= dialog.right && close.top >= dialog.top && close.bottom <= dialog.bottom,
+          actions: actions.height, content: columns.height,
+          padding: [head.top - dialog.top, dialog.bottom - actions.bottom, columns.left - dialog.left, dialog.right - columns.right],
+          borders, partGaps, rowPadding, rowBorders: rows.map((column) => column.map(rowBorder)), wrappedLabels,
+          columnGap: rightColumn.left - leftColumn.right,
+          sampleOffsets: [sample.top - rows[1][4].getBoundingClientRect().top, sample.bottom - rightColumn.bottom],
+          iconSize: [icon.width, icon.height], iconRight: icon.right - columns.right,
+          centres: [title, close].map((part) => part.top + part.height / 2 - (head.top + head.height / 2)),
+          heights };
+      })()`);
+      assert.equal(geometry.width, 560, lang);
+      assert.deepEqual(geometry.padding, [12, 16, 16, 16], lang);
+      assert.deepEqual(geometry.partGaps, [12, 12, 12, 12], lang);
+      assert.ok(Math.abs(geometry.headHeight - 48) <= 1, `${lang}: head to first hairline ${geometry.headHeight}`);
+      assert.equal(geometry.height, 12 + geometry.head + 12 + geometry.content + 12 + geometry.actions + 16, lang);
+      assert.ok(geometry.margins.every((margin) => margin >= 16), `${lang} ${width} × ${height}: ${geometry.margins}`);
+      assert.deepEqual(geometry.overflow, [0, 0], lang);
+      assert.deepEqual(geometry.wrappedLabels, [], lang);
+      assert.deepEqual([geometry.head, geometry.actions], [24, 32], lang);
+      assert.deepEqual(geometry.close, [32, 32], lang);
+      assert.ok(geometry.closeInside, lang);
+      assert.deepEqual(geometry.iconSize, [12, 12], lang);
+      assert.ok(Math.abs(geometry.iconRight) <= 1 && geometry.centres.every((centre) => Math.abs(centre) <= 1), lang);
+      assert.ok(geometry.heights.every((height) => height === 32), `${lang}: ${geometry.heights}`);
+      assert.deepEqual(geometry.borders, [1, 1], lang);
+      assert.equal(geometry.columnGap, 20, lang);
+      assert.deepEqual(geometry.rowPadding, Array.from({ length: 10 }, () => [8, 8]), lang);
+      assert.deepEqual(geometry.rowBorders, [[1, 1, 1, 0], [1, 1, 1, 1, 1, 0]], lang);
+      assert.deepEqual(geometry.sampleOffsets, [0, 0], lang);
       await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
         document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);
       assert.equal(await page.eval(`document.getElementById(${lit('shortcut-warning')}).hidden`), false);
-      const bounds = await page.eval(`(() => {
-        const dialog = document.getElementById(${lit('settings')});
-        const rect = dialog.getBoundingClientRect();
-        const columns = dialog.querySelector(${lit('.settings-columns')}).getBoundingClientRect();
-        const actions = dialog.querySelector(${lit('.dialog-actions')}).getBoundingClientRect();
-        return [rect.x, rect.y, rect.width, rect.height, dialog.scrollWidth - dialog.clientWidth,
-          dialog.scrollHeight - dialog.clientHeight, columns.bottom <= actions.top];
-      })()`);
-      assert.deepEqual(bounds, [(width - 600) / 2, (height - 440) / 2, 600, 440, 0, 0, true], lang);
     }
   }
   assert.deepEqual(page.errors, []);

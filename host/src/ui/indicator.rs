@@ -10,7 +10,7 @@ use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 use tao::window::{Window, WindowBuilder};
 use wry::{WebContext, WebView};
 
-use super::{page_builder, UiEvent};
+use super::{designed, page_builder, UiEvent};
 use crate::display::DisplayInfo;
 use crate::i18n::{self, t};
 use crate::platform::ui::{self as native, Border};
@@ -59,11 +59,13 @@ impl Indicator {
             }
         };
         let window = build_window(&t("ui.indicator_title"), true)?;
-        let view = page_builder(ctx, "deskway-indicator", super::designed(&OVERLAY, OVERLAY_HTML)).with_ipc_handler(ipc(proxy.clone())).build(&window)?;
+        let page = designed(&OVERLAY, OVERLAY_HTML);
+        let view = page_builder(ctx, "deskway-indicator", page, None)
+            .with_ipc_handler(ipc(proxy.clone())).build(&window)?;
         let note_window = if native::NOTE_WINDOW {
             // The transfer notice is ordinary UI and stays visible in the remote stream.
             let window = build_window(&t("ui.transfer_title"), false)?;
-            let view = page_builder(ctx, "deskway-transfer", super::designed(&OVERLAY, OVERLAY_HTML))
+            let view = page_builder(ctx, "deskway-transfer", page, None)
                 .with_initialization_script("window.deskwayTransfer = true;")
                 .with_ipc_handler(ipc(proxy))
                 .build(&window)?;

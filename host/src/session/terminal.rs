@@ -32,6 +32,32 @@ pub(super) trait Port {
     fn buffered(&mut self) -> usize;
 }
 
+#[cfg(test)]
+pub(super) struct FakePort {
+    pub buffered: usize,
+    pub result: Result<bool, io::ErrorKind>,
+    pub writes: Vec<(bool, Vec<u8>)>,
+}
+
+#[cfg(test)]
+impl Default for FakePort {
+    fn default() -> Self {
+        Self { buffered: 0, result: Ok(true), writes: Vec::new() }
+    }
+}
+
+#[cfg(test)]
+impl Port for FakePort {
+    fn write(&mut self, binary: bool, data: &[u8]) -> anyhow::Result<bool> {
+        self.writes.push((binary, data.to_vec()));
+        Ok(self.result.map_err(io::Error::from)?)
+    }
+
+    fn buffered(&mut self) -> usize {
+        self.buffered
+    }
+}
+
 #[derive(Debug)]
 pub(super) enum PumpError {
     Terminal(anyhow::Error),
@@ -119,13 +145,8 @@ impl Replay {
     fn new(history: &History, gzip: bool) -> Self {
         let head = history.mode_prefix();
         let len = head.len() + history.bytes.len();
-        if gzip && len > 0 {
-            let (first, second) = history.bytes.as_slices();
-            if let Ok(bytes) = replay::gzip([&head, first, second]) {
-                if bytes.len() < len {
-                    return Self { len: bytes.len(), head: bytes, encoding: Some(ReplayEncoding::Gzip), sent: 0 };
-                }
-            }
+        if let Some(bytes) = (gzip && len > 0).then(|| replay::gzip(history.parts(&head)).ok()).flatten().filter(|bytes| bytes.len() < len) {
+            return Self { len: bytes.len(), head: bytes, encoding: Some(ReplayEncoding::Gzip), sent: 0 };
         }
         Self { head, encoding: None, len, sent: 0 }
     }
@@ -160,7 +181,7 @@ impl Stream {
                     &replay.head[replay.sent..(replay.sent + capacity).min(replay.len)]
                 } else {
                     self.output.clear();
-                    self.output.extend(replay.head.iter().chain(&shell.replay.bytes).skip(replay.sent).take(capacity));
+                    self.output.extend(shell.replay.parts(&replay.head).into_iter().flatten().skip(replay.sent).take(capacity));
                     self.output.as_slice()
                 };
                 let sent = !chunk.is_empty() && send(true, chunk)?;

@@ -1,7 +1,8 @@
 // Pieces every page shows (docs/design.md, Page structure): the top bar, the title, the way back,
 // a notice line, a computer's status and thumbnail, the language switcher, and a setting's row.
+import { isTypingPlace } from '../focus.js';
 import { $app, h, svg, spinner, ICONS } from '../dom.js';
-import { dropdown } from './menu.js';
+import { dropdown, languageChoices } from './menu.js';
 import { gotIt, scanOpenDialog } from '../dialogs.js';
 import { LANGS, currentLang, setLanguage, t, agoText } from '../i18n.js';
 import { CAPS, PROTOCOL_VERSION } from '../proto.js';
@@ -115,9 +116,8 @@ export function redrawSinglePage(name, title, redraw, drawBody, { fallbackFocus,
   const header = sticky ? pageHead(null, t(title), { redraw }) : [topbar(null, { redraw }), heading(t(title))];
   const page = h('div', { class: 'page single', 'data-page': name }, header, body);
   $app.replaceChildren(page);
-  if (body.contains(active)) active.focus();
+  if (isTypingPlace(active) && body.contains(active)) active.focus();
   else if (fallbackFocus) fallbackFocus.focus();
-  else if (active?.closest('.topbar .dropdown')) page.querySelector('.lang-btn').focus();
   return page;
 }
 
@@ -173,10 +173,10 @@ function languagePicker(redraw) {
   const now = currentLang();
   const button = h('button', { class: 'btn icon lang-btn', type: 'button', 'data-lang': now, 'aria-label': `${t('lang.label')}: ${t(`lang.${now}`)}` },
     svg(ICONS.globe));
-  return dropdown('lang', button, (item) => LANGS.map((l) => item(t(`lang.${l}`), async () => {
+  return dropdown('lang', button, (item) => languageChoices(item, LANGS, now, (code) => t(`lang.${code}`), async (code) => {
     const view = state.view;
-    if (!await setLanguage(l, { save: true })) return;
+    if (!await setLanguage(code, { save: true })) return;
     if (state.view === view) redraw();
     else render();
-  }, { checked: l === now, lang: l }))).el;
+  })).el;
 }

@@ -17,7 +17,7 @@ pub(crate) const OUTPUT_FRAMES: usize = OUTPUT_WINDOW / FRAME;
 
 #[derive(Debug)]
 pub(crate) enum PtyEvent {
-    Bytes(Vec<u8>),
+    Bytes(Vec<u8>, Option<String>),
     Exit(i32),
     Error(io::Error),
 }
@@ -37,12 +37,12 @@ pub(crate) fn test_events() -> (PtyEvents, std::sync::mpsc::Receiver<PtyEvent>) 
 impl PtyEvents {
     /// Owns the blocking reader. Report the status after the last bytes, even if the
     /// process waiter finished before the browser had room for all the output.
-    pub(crate) fn read(mut self, mut reader: impl Read, status: impl FnOnce() -> io::Result<i32>) {
+    pub(crate) fn read(mut self, mut reader: impl Read, mut directory: impl FnMut(&[u8]) -> Option<String>, status: impl FnOnce() -> io::Result<i32>) {
         let mut bytes = [0; FRAME];
         let result = loop {
             match reader.read(&mut bytes) {
                 Ok(0) => break status(),
-                Ok(len) => if !(self.output)(PtyEvent::Bytes(bytes[..len].to_vec())) { return; },
+                Ok(len) => if !(self.output)(PtyEvent::Bytes(bytes[..len].to_vec(), directory(&bytes[..len]))) { return; },
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 Err(e) => break Err(e),
             }
