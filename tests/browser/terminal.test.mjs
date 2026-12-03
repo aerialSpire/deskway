@@ -135,7 +135,7 @@ test('both terminals wait for the shipped faces and can open with system fonts',
         const sizes = (await frames()).filter(({ t }) => t === 'resize');
         assert.equal(sizes.length, 1);
         // The size sent is the one the pane measured (its rendered rows), not the detached emulator's.
-        assert.equal(sizes[0].rows, await page.eval(`document.querySelectorAll(${lit('#panes .xterm-rows > div')}).length`));
+        await page.until(`document.querySelectorAll(${lit('#panes .xterm-rows > div')}).length === ${sizes[0].rows}`, 'the pane renders the rows it sent');
         assert.ok(sizes[0].cols > bind.cols);
       }
       const stack = await chineseGlyphFont(page, surface === 'browser' ? 'PingFang SC' : 'PingFang TC');
