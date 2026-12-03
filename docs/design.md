@@ -39,9 +39,11 @@ U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U
 U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD
 ```
 
-The browser terminal and Deskway Shell default to `--font-terminal`, which starts with the private
-family `Deskway Maple Mono` and uses `--font-mono` for system fallbacks. The four faces come from
-Maple Mono NL v7.9 under the SIL Open Font License 1.1. The NL build preserves the individual
+The browser terminal and Deskway Shell default to `--font-terminal`. It lists `Deskway Maple Mono`,
+`ui-monospace`, `SFMono-Regular`, and `Consolas`, followed by the page-language CJK font stack and
+`monospace`. When an installed family is selected in Deskway Shell, it is followed directly by the
+same CJK stack and `monospace`. The four shipped faces come from Maple Mono NL v7.9 under the
+SIL Open Font License 1.1. The NL build preserves the individual
 characters in terminal output, and both emulators disable ligatures for installed fonts as well.
 Chinese, Japanese and Korean glyphs use system fonts to keep the 140 MB CJK variant out of the
 bundle. Both terminals load the regular and bold faces before xterm measures its cells.
