@@ -21,7 +21,7 @@ body { display: flex; flex-direction: column; background: var(--surface); }
 .tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
 .tab-title, .pane-label span, #tab-menu small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .busy { color: var(--warn); }
-.x { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border: 0; background: transparent; color: var(--quiet); cursor: pointer; }
+.x { display: grid; place-items: center; flex: none; width: 18px; height: 18px; padding: 0; border: 0; background: transparent; color: var(--quiet); cursor: pointer; }
 .x:hover { background: var(--hover); }
 #split-menu { position: fixed; z-index: 2; right: auto; min-width: 0; }
 #split-menu .menu-item { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); }

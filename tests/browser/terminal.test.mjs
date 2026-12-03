@@ -687,6 +687,11 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     await say(first, { t: 'opened', id: 1, replay: 0 });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
       [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.x')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
+    // The tab's split and close buttons and the pane's close button: the icon is in the middle.
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.x')})].map((button) => {
+      const [box, icon] = [button, button.firstElementChild].map((part) => part.getBoundingClientRect());
+      return [box.left + box.width / 2 - icon.left - icon.width / 2, box.top + box.height / 2 - icon.top - icon.height / 2].map(Math.round);
+    })`), [[0, 0], [0, 0], [0, 0]]);
 
     await page.eval(`document.getElementById(${lit('split')}).click()`);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>
