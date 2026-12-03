@@ -1046,7 +1046,19 @@ test('host window components', { timeout: 90000 }, async (t) => {
     for (const [selector, allow] of [[dismiss, false], [null, false], [trigger, true]]) {
       if (terminal) await terminalConfirmation();
       else await loadHost('panel', 'en', 380, 700);
-      await show();
+      if (!selector && name !== 'remote') {
+        const opener = terminal ? '#split' : '#lang .lang-btn';
+        const expanded = () => page.eval(`document.querySelector(${lit(opener)}).getAttribute('aria-expanded')`);
+        if (!terminal) await mountPanel();
+        await mouseClick(opener);
+        assert.equal(await expanded(), 'true');
+        if (terminal) {
+          await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', {
+            bubbles: true, code: 'KeyW', altKey: true, shiftKey: true,
+          }))`);
+        } else await show();
+        assert.equal(await expanded(), 'false');
+      } else await show();
       assert.equal(await open(), true);
       assert.equal(await page.eval(`document.activeElement.matches(${lit(dismiss)})`), true);
       if (selector) await mouseClick(selector);

@@ -1,3 +1,5 @@
+import { closeDropdown } from './menu.js';
+
 // The owner of the state decides when an answer closes the dialog.
 export function confirmation(dialog, no, yes, answer) {
   no.addEventListener('click', () => answer(false));
@@ -11,7 +13,10 @@ export function confirmation(dialog, no, yes, answer) {
     if (event.key === 'Escape') decline(event);
   });
   return (open) => {
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      closeDropdown();
+      dialog.showModal();
+    }
     if (!open && dialog.open) dialog.close();
   };
 }
