@@ -113,10 +113,16 @@ test('both terminals wait for the shipped faces and can open with system fonts',
         await Promise.all([page.eval(`terminalConnected(${link})`), gate(ok)]);
         const bound = { t: 'bound', id: 1, shell: 'PowerShell' };
         await page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(bound))})`);
-        assert.ok(await page.eval("bridge.some(({ cmd, data }) => cmd === 'send' && JSON.parse(data).t === 'bind')"));
+        const frames = () => page.eval("bridge.filter(({ cmd }) => cmd === 'send').map(({ data }) => JSON.parse(data))");
+        const [bind] = await frames();
+        assert.equal(bind.t, 'bind');
+        assert.deepEqual((await frames()).filter(({ t }) => t === 'resize'), []);
         const opened = { t: 'opened', id: 1 };
         await page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(opened))});
           terminalMessage(${link}, true, ${lit(chineseOutput)})`);
+        const sizes = (await frames()).filter(({ t }) => t === 'resize');
+        assert.equal(sizes.length, 1);
+        assert.ok(sizes[0].cols > bind.cols && sizes[0].rows > bind.rows);
       }
       const stack = await chineseGlyphFont(page, surface === 'browser' ? 'PingFang SC' : 'PingFang TC');
       assert.equal(stack.split(',')[0].replaceAll('"', ''), ok ? family : 'ui-monospace');

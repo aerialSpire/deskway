@@ -145,6 +145,7 @@ function mount(pane) {
   pane.stream = new TerminalChannel(pane.channel, (data, done) => term.write(data, done), (event) => {
     if (pane.term !== term) return;
     if (event.t === TerminalMsg.OPENED) {
+      fit(pane);
       if (focused() === pane && !search.term && !document.querySelector('dialog[open]')) term.focus();
       if (event.dropped) message('terminal.window_dropped');
     } else if (event.t === TerminalMsg.ERROR) {
