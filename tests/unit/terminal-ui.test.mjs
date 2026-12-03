@@ -31,12 +31,11 @@ test('the panel describes the running terminals and disables Return for the curr
 });
 
 test('disconnect offers cancel, destructive close, and primary leave in that order', () => {
-  const cancel = () => {};
   const close = () => {};
   const leave = () => {};
   for (const canClose of [true, false]) {
-    assert.deepEqual(terminalDisconnectActions((key) => key, cancel, close, leave, canClose), [
-      { label: 'common.cancel', run: cancel },
+    assert.deepEqual(terminalDisconnectActions((key) => key, close, leave, canClose), [
+      { label: 'common.cancel' },
       { label: 'terminal.closeAndDisconnect', danger: true, disabled: !canClose, run: close },
       { label: 'tb.disconnect', primary: true, run: leave },
     ]);

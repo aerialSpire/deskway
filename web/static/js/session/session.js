@@ -389,18 +389,17 @@ export class Session {
   // Ending a session by accident is costly (a long task loses its watcher), so it asks.
   confirmLeave() {
     const busy = this.content.busy;
-    const cancel = () => { if (!this.content.filesVisible) this.stage.focus({ preventScroll: true }); };
     const leave = () => this.leave();
     const title = t('leave.title', { name: this.device.name });
     if (this.content.hasTerminal && this.content.keeps) {
       dialog(title, t('terminal.leaveKeeping'),
-        terminalDisconnectActions(t, cancel, () => this.content.terminate(), leave, this.connected && this.content.canClose));
+        terminalDisconnectActions(t, () => this.content.terminate(), leave, this.connected && this.content.canClose));
       return;
     }
     const text = this.content.hasTerminal ? t('terminal.leave')
       : this.content.currentView ? t('files.leave') : busy ? t('leave.textBusy', { n: busy }) : t('leave.text');
     dialog(title, text, [
-      { label: t('common.cancel'), run: cancel },
+      { label: t('common.cancel') },
       { label: t('tb.disconnect'), primary: true, run: leave },
     ]);
   }
