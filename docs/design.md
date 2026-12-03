@@ -90,7 +90,7 @@ their controls as ES modules. The browser serves the modules directly with its s
 | Spinner, loading | `.spinner` is the spinner. `.loading` is a spinner together with a description of what is being waited for. | Browser, panel, setup |
 | Window title and buttons | `.window-title`, `.window-buttons` and `window-buttons.js` use the panel’s title text and 32 px icon buttons with 12 px, single-stroke glyphs. Each bar supplies the window margin. The terminal settings header uses the same close button. | Panel, setup, terminal |
 | Language picker | `languageMenu()` supplies the Host globe and current language label using the shared menu. Each language is written in its own name. | Panel, setup |
-| Settings rows and section headings | `.settings-row` aligns the label and control around the shared border, and `.sec` styles section headings. | Panel, terminal |
+| Settings rows and section headings | `.setting-row` and `.settings-row` share the label and control alignment and divider. Deskway Shell uses `.settings-row.compact` for tighter gaps and dividers below the compact controls. `.sec` styles section headings. | Browser, panel, terminal |
 | Note and warning text | `.note` is small secondary text. `.warn`, `.faint` and `.problem` apply the corresponding status colours and emphasis. | Panel, setup, terminal |
 | Stepper | `.stepper` and `stepper.js` pair decrement and increment buttons with a numeric output and explicit limits. | Browser terminal, terminal |
 | Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/terminal-search.js`. | Browser terminal, terminal |

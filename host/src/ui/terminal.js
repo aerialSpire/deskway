@@ -522,7 +522,7 @@ function renderSettings(fontFamily = terminalFont(prefs.family)) {
       $('shortcut-warning').hidden = true;
       renderSettings();
     };
-    return h('div', { class: 'settings-row' }, h('span', {}, actionName(action)), button);
+    return h('div', { class: 'settings-row compact' }, h('span', {}, actionName(action)), button);
   }));
 }
 

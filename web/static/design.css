@@ -209,7 +209,11 @@ button { cursor: pointer; }
 
 /* ---- Settings and notes ---- */
 .sec { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
-.settings-row { min-height: var(--h-control); padding: var(--s2) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); border-bottom: 1px solid var(--line); line-height: var(--lh-tight); }
+:is(.setting-row, .settings-row) { padding: var(--s4) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s4); border-bottom: 1px solid var(--line); }
+.settings-row { min-height: var(--h-control); padding: var(--s2) 0; gap: var(--s3); line-height: var(--lh-tight); }
+.settings-row.compact { min-height: 0; padding-block: 0; gap: var(--s2); }
+.settings-row.compact:not(:last-child) { padding-block-end: var(--s3); margin-block-end: calc(-1px - var(--s3)); }
+.settings-row.compact:last-child { border-bottom-width: 0; }
 .settings-row .btn.text { margin-left: calc(-1 * var(--s3)); }
 .note { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
 .note.text-mini { font-size: var(--fs-mini); }

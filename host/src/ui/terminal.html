@@ -46,10 +46,6 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 #settings .dialog-actions { flex-wrap: nowrap; align-items: center; }
 .settings-status { flex: 1; min-width: 0; }
 #settings .settings-status .note { margin-top: 0; }
-.settings-columns .settings-row { position: relative; min-height: 0; padding-block: 0; gap: var(--s2); border: 0; }
-.settings-columns .settings-row:not(:last-child)::after {
-  content: ''; position: absolute; inset: calc(100% + var(--s3)) 0 auto; border-top: 1px solid var(--line);
-}
 .settings-row > span:first-child { flex: 1; min-width: 0; }
 .settings-row > .dropdown, #shortcuts .btn { flex: none; width: 50%; min-width: 0; }
 #shortcuts .btn { padding-inline: var(--s2); overflow-wrap: anywhere; }
@@ -94,10 +90,10 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
   </div>
   <div class="settings-columns">
     <div>
-      <div class="settings-row"><span id="shell-label" data-i18n="terminal.new_shell"></span></div>
-      <div class="settings-row"><span id="history-label" data-i18n="terminal.scrollback"></span></div>
-      <div class="settings-row"><span id="font-label" data-i18n="terminal.font"></span></div>
-      <div class="settings-row"><span id="text-size-label" data-i18n="terminal.text_size"></span></div>
+      <div class="settings-row compact"><span id="shell-label" data-i18n="terminal.new_shell"></span></div>
+      <div class="settings-row compact"><span id="history-label" data-i18n="terminal.scrollback"></span></div>
+      <div class="settings-row compact"><span id="font-label" data-i18n="terminal.font"></span></div>
+      <div class="settings-row compact"><span id="text-size-label" data-i18n="terminal.text_size"></span></div>
       <pre id="sample">$ git status  0Oo1lI</pre>
     </div>
     <div id="shortcuts" role="group" data-i18n-attr="aria-label=terminal.shortcuts"></div>

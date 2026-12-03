@@ -358,7 +358,6 @@ img, svg { -webkit-user-drag: none; }
   .ai-prompt-text { max-height: 180px; }
 }
 .add-hint { margin-top: var(--s3); font-size: var(--fs-small); }
-.setting-row { padding: var(--s4) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s4); border-bottom: 1px solid var(--line); }
 /* A page that is a list of settings (Account): rows under the title. */
 .setting-list { margin-top: var(--s6); border-top: 1px solid var(--line); }
 .section-title + .setting-row, .hint + .setting-row { margin-top: var(--s3); border-top: 1px solid var(--line); }
