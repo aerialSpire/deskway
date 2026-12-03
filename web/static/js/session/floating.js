@@ -1,9 +1,7 @@
 // What floats over the remote screen and can be moved (the on-screen keyboard, the mouse
 // panel): dragging it by its handle, and where it was put, remembered per orientation.
 //
-// Public surface: draggable(handle, { move, start, end, axis, slop, ignore }), savedPlace(name),
-// savePlace(name, place).
-import { store, orientation } from '../env.js';
+import { store } from '../env.js';
 
 // An automatically opened panel follows the window. A manual choice takes over for the session.
 export class PortraitPanel {
@@ -23,8 +21,17 @@ export class PortraitPanel {
   }
 
   followWindow() {
-    this.show(!!this.available && (this.choice ?? (orientation() === 'portrait' && this.canOpenByItself)));
+    this.show(!!this.available && (this.choice ?? (this.s.osk.orientation() === 'portrait' && this.canOpenByItself)));
   }
+
+  placeKey(name) { return `deskway.${name}.${this.s.osk.orientation()}`; }
+
+  // Where this panel was last put in this orientation, as fractions of its positioning area.
+  savedPlace(name) {
+    try { return JSON.parse(store.get(this.placeKey(name)) || 'null'); } catch { return null; }
+  }
+
+  savePlace(name, place) { store.set(this.placeKey(name), JSON.stringify(place)); }
 }
 
 // Dragging `handle`. `start(e)` when a pointer goes down on it; `move(dx, dy)` with the pointer's
@@ -61,12 +68,3 @@ export function draggable(handle, { move, start = () => {}, end = () => {}, axis
   handle.addEventListener('pointerup', (e) => lift(e, false));
   handle.addEventListener('pointercancel', (e) => lift(e, true));
 }
-
-const placeKey = (name) => `deskway.${name}.${orientation()}`;
-
-// Where `name` was last put in this orientation ({ x, y }, fractions of the room it has), or null.
-export function savedPlace(name) {
-  try { return JSON.parse(store.get(placeKey(name)) || 'null'); } catch { return null; }
-}
-
-export const savePlace = (name, place) => store.set(placeKey(name), JSON.stringify(place));

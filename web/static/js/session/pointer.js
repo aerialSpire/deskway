@@ -42,6 +42,7 @@ export class Pointer {
     const s = this.s;
     const stage = (s.desktopStage ?? s.stage);
     stage.addEventListener('pointerdown', (e) => {
+      this.touchInput = e.pointerType === 'touch';
       if (e.pointerType === 'mouse') onPress();
       if (s.blocked) return;
       // Keep the local input method open when a tap sets the remote text cursor.
@@ -90,7 +91,6 @@ export class Pointer {
       const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1;
       s.send({ t: Control.WHEEL, dx: e.deltaX * unit, dy: e.deltaY * unit });
     }, { passive: false });
-    stage.addEventListener('pointerdown', (e) => { this.touchInput = e.pointerType === 'touch'; }, true);
     this.onLockChange = () => this.syncLock();
     document.addEventListener('pointerlockchange', this.onLockChange);
   }

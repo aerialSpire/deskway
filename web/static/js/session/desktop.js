@@ -1,6 +1,5 @@
 // The picture and its controls, fitted into the browser session.
 import { h } from '../dom.js';
-import { orientation } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, Move } from '../proto.js';
 import { Video } from './video.js';
@@ -153,7 +152,7 @@ export class Desktop {
   placeIme(area, stripTop) { this.s.video.placeIme(area, stripTop); }
   endIme() { this.s.video.endIme(); }
   placeKeypad(pad) {
-    this.s.root.style.paddingBottom = pad && orientation() === 'portrait' ? `${pad.offsetHeight + 8}px` : '';
+    this.s.root.style.paddingBottom = pad ? `${pad.offsetHeight}px` : '';
   }
 
   layout() {

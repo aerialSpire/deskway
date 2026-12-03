@@ -285,54 +285,115 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.deepEqual(await panels(), [true, true]);
   });
 
-  const mousePadChoice = lit('deskway.mousepad');
-  for (const [name, selector] of [['keyboard', '.keypad'], ['mouse pad', '.mousepad']]) {
-    await t.test(`the desktop ${name} follows rotation until it is toggled by hand`, async () => {
-      const landscape = [844, 390], portrait = [390, 844];
-      const shown = exists(selector);
-      const toggle = () => page.eval(`fixture.toggleInputPanel(${lit(name)})`);
-      const isShown = () => page.eval(shown);
+  const portrait = { width: 390, height: 844, type: 'portraitPrimary', angle: 0 };
+  const landscape = { width: 844, height: 390, type: 'landscapePrimary', angle: 90 };
+  for (const [name, windowSize] of [['portrait', portrait], ['landscape', landscape]]) {
+    await t.test(`desktop input panels follow the ${name} window through the system keyboard`, async () => {
+      const panels = `[${exists('.keypad')}, ${exists('.mousepad')}]`;
+      const mousePadChoice = lit('deskway.mousepad');
       const stored = () => page.eval(`localStorage.getItem(${mousePadChoice})`);
-      const turn = async ([w, h], open) => {
-        await page.metrics(w, h, true);
-        await page.until(`innerWidth === ${lit(w)} && innerHeight === ${lit(h)} && ${shown} === ${lit(open)}`,
-          `${name} ${open ? 'shown' : 'hidden'} at ${w}x${h}`);
-        assert.equal(await isShown(), open);
+      const showDesktop = async () => { await load(); await page.eval('fixture.showDesktop()'); };
+      const toggleMouse = () => page.eval(`fixture.toggleInputPanel('mouse pad')`);
+      const toggleKeyboard = () => page.eval(`fixture.toggleInputPanel('keyboard')`);
+      const requestIme = () => page.eval(`document.querySelector('.kb-ime').click()`);
+      const keyboardInset = (top) => page.eval(`fixture.keyboardInset(${lit(top)})`);
+      const resize = async ({ width, height, type, angle }) => {
+        await page.send('Emulation.setDeviceMetricsOverride', {
+          width, height, mobile: true, deviceScaleFactor: 3, screenOrientation: { type, angle },
+        });
+        await page.until(`innerWidth === ${width} && innerHeight === ${height}`, `${width}x${height} viewport`);
       };
-      await page.metrics(...landscape, true);
-      await load();
-      await page.eval('fixture.showDesktop()');
-      assert.equal(await isShown(), false);
+      const turn = async (size, open) => {
+        await resize(size);
+        await page.until(`${panels}.every((shown) => shown === ${open})`, `both panels ${open ? 'open' : 'closed'}`);
+      };
+      const geometry = () => page.eval(`(() => {
+        const picture = document.querySelector('.desktop-surface');
+        const mouse = picture.querySelector('.mousepad');
+        const keyboard = document.querySelector('.keypad');
+        const p = picture.getBoundingClientRect(), m = mouse.getBoundingClientRect(), k = keyboard.getBoundingClientRect();
+        const row = mouse.classList.contains('row');
+        return { row, mouse: m.toJSON(), keyboard: k.toJSON(), picture: p.toJSON(),
+          inset: row ? p.bottom - m.bottom : p.right - m.right,
+          center: row ? m.left + m.right - p.left - p.right : m.top + m.bottom - p.top - p.bottom,
+          reserved: parseFloat(getComputedStyle(document.querySelector('.session')).paddingBottom),
+          rows: !!keyboard.querySelector('.kb-row').offsetParent,
+          hit: mouse.contains(document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2)),
+        };
+      })()`);
 
-      for (const [size, open] of [[portrait, true], [landscape, false], [portrait, true]]) {
-        await turn(size, open);
+      const auto = windowSize === portrait;
+      await resize(windowSize);
+      await showDesktop();
+      assert.deepEqual(await page.eval(panels), [auto, auto]);
+      if (!auto) { await toggleKeyboard(); await toggleMouse(); }
+      const before = await geometry();
+      assert.equal(before.row, auto);
+      assert.equal(before.reserved, before.keyboard.height);
+      assert.equal(before.rows, true);
+
+      await requestIme();
+      assert.equal((await geometry()).rows, true);
+      if (auto) {
+        await resize({ ...portrait, height: 350 });
+        await page.until(`matchMedia('(orientation: landscape)').matches && ${exists('.keypad.ime')}`,
+          'the keyboard shortens the portrait layout viewport');
+        assert.deepEqual(await page.eval(panels), [true, true]);
+      }
+      await keyboardInset(320);
+      const during = await geometry();
+      assert.equal(during.rows, false);
+      assert.equal(during.row, before.row);
+      assert.equal(during.reserved, during.keyboard.height);
+      assert.ok(during.reserved < before.reserved);
+      assert.equal(during.picture.bottom, during.keyboard.top);
+      assert.equal(during.keyboard.bottom, 320);
+      assert.equal(during.inset, before.inset);
+      assert.ok(Math.abs(during.center - before.center) < 1);
+      assert.ok(during.mouse.left >= during.picture.left && during.mouse.right <= during.picture.right);
+      assert.ok(during.mouse.top >= during.picture.top && during.mouse.bottom <= during.picture.bottom);
+      assert.equal(during.hit, true);
+      await tapElement('.mousepad .pad-btn:last-of-type');
+      assert.equal(await page.eval(`document.activeElement.matches('.typer')`), true);
+
+      if (!auto) {
+        await resize({ ...portrait, height: 350 });
+        await page.until(`${exists('.keypad.ime')} && ${exists('.mousepad.row')}`,
+          'rotation restores the portrait row in a viewport still wider than tall');
+      }
+      await resize(windowSize);
+      await keyboardInset(null);
+      assert.deepEqual(await geometry(), before);
+      assert.equal(await page.eval(`document.activeElement.matches('.typer')`), false);
+
+      if (auto) {
+        await requestIme();
+        await keyboardInset(320);
+        await turn(landscape, false);
+        await keyboardInset(null);
+        await turn(portrait, true);
         assert.equal(await stored(), null);
-      }
 
-      await toggle();
-      await turn(landscape, false);
-      await turn(portrait, false);
-      if (name === 'mouse pad') {
+        await toggleKeyboard();
+        await toggleMouse();
+        await turn(landscape, false);
+        await turn(portrait, false);
         assert.equal(await stored(), '0');
-        await load();
-        await page.eval('fixture.showDesktop()');
-        assert.equal(await isShown(), false);
-      }
-      await toggle();
-      await turn(landscape, true);
-      await turn(portrait, true);
+        await showDesktop();
+        assert.deepEqual(await page.eval(panels), [true, false]);
 
-      if (name === 'mouse pad') {
+        await page.eval('fixture.openKeyboard()');
+        await toggleMouse();
+        await turn(landscape, true);
+        await turn(portrait, true);
         assert.equal(await stored(), '1');
-        await load();
-        await page.eval('fixture.showDesktop()');
-        assert.equal(await isShown(), true);
-        for (const [size, open] of [[landscape, false], [portrait, true]]) {
-          await turn(size, open);
-          assert.equal(await stored(), '1');
-        }
-        await page.eval(`localStorage.removeItem(${mousePadChoice})`);
+        await showDesktop();
+        await turn(landscape, false);
+        await turn(portrait, true);
+        assert.equal(await stored(), '1');
       }
+      await page.eval(`localStorage.removeItem(${mousePadChoice})`);
+      await resize(portrait);
     });
   }
 

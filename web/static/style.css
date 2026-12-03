@@ -668,7 +668,7 @@ img, svg { -webkit-user-drag: none; }
 
 /* Mouse panel: a slim column at the right edge of the remote screen */
 .mousepad {
-  position: absolute; z-index: 2; right: var(--s2); top: 50%; transform: translateY(-50%); width: 56px; padding: var(--s2);
+  position: absolute; z-index: 2; right: var(--s2); top: 50%; transform: translateY(-50%); width: 56px; max-height: 100%; padding: var(--s2);
   display: flex; flex-direction: column; gap: var(--s2); border-radius: var(--r-box); background: var(--dark);
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); touch-action: none;
 }
@@ -676,7 +676,9 @@ img, svg { -webkit-user-drag: none; }
 .pad-btn:active, .pad-btn.down { background: var(--accent); color: var(--on-accent); }
 .pad-scroll { height: 132px; display: flex; align-items: center; justify-content: center; border-radius: var(--r-box); background: var(--dark-key); color: var(--dark-ink); font-size: var(--fs-caption); writing-mode: vertical-rl; letter-spacing: .2em; }
 .pad-scroll.active { background: var(--dark-key-down); }
-/* In portrait: a row low on the screen, below the picture */
+.mousepad:not(.row) .pad-btn { flex-shrink: 0; }
+.mousepad:not(.row) .pad-scroll { min-height: 0; overflow: hidden; }
+/* In portrait: a row along the bottom of the picture surface. */
 .mousepad.row { top: auto; bottom: var(--s3); right: auto; left: 50%; transform: translateX(-50%); width: auto; flex-direction: row; align-items: stretch; }
 .mousepad.row .pad-btn { width: 64px; }
 .mousepad.row .pad-scroll { width: 96px; height: var(--h-control); writing-mode: horizontal-tb; letter-spacing: 0; }

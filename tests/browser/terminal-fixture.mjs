@@ -9,6 +9,7 @@ import { OnscreenKeyboard } from '/js/session/onscreen-keyboard.js';
 import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
 import { TerminalView } from '/js/session/terminal-view.js';
+import { Video } from '/js/session/video.js';
 import { state } from '/js/state.js';
 import { renderPreferences } from '/js/views/preferences.js';
 
@@ -103,6 +104,7 @@ s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () 
 function show(view) {
   s.currentView = root.dataset.view = view;
   s.content = view === 'desktop' ? s.desktop : data;
+  if (s.desktopStage) s.desktopStage.hidden = view !== 'desktop';
   data.show(view);
   s.updateRemoteControls();
 }
@@ -130,10 +132,14 @@ window.fixture = {
   openKeyboard: () => s.osk.toggle(true),
   keyboardByItself: () => s.osk.openByItself(),
   showDesktop() {
+    s.desktopStage = document.createElement('div');
+    s.desktopStage.className = 'desktop-surface';
+    s.video = new Video(s);
+    s.desktopStage.append(s.video.el);
+    stage.prepend(s.desktopStage);
     s.desktop = Object.assign(Object.create(Desktop.prototype), { s });
     s.mousePad = new MousePad(s);
-    s.pointer = { draw() {} };
-    s.video = { endIme() {} };
+    s.pointer = { draw() {}, click() {} };
     s.caps.add(CAPS.INPUT);
     show('desktop');
     if (!attach) s.osk.openByItself();
@@ -166,7 +172,7 @@ window.fixture = {
   // Exercise the browser's overlay-keyboard geometry path without launching an OS keyboard.
   keyboardInset(top) {
     const keyboard = new EventTarget();
-    keyboard.boundingRect = new DOMRect(0, top, innerWidth, innerHeight - top);
+    keyboard.boundingRect = top === null ? new DOMRect() : new DOMRect(0, top, innerWidth, innerHeight - top);
     Object.defineProperty(navigator, 'virtualKeyboard', { value: keyboard, configurable: true });
     s.layout();
   },

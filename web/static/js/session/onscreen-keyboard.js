@@ -14,13 +14,13 @@
 // release(), layout(), setLayout(m) (the computer's key labels; until then, the labels of a US
 // keyboard).
 import { h, ICONS, keepEvents } from '../dom.js';
-import { store, buzz, HAS_MOUSE, HAS_TOUCH } from '../env.js';
+import { store, buzz, HAS_MOUSE, HAS_TOUCH, orientation as viewportOrientation } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
 import { layoutLabel } from './input-messages.js';
 import { KEYBOARD_ROWS } from './keyboard-layout.js';
 import { bindTextBox, resetBox, typeKey } from './text-box.js';
-import { draggable, PortraitPanel, savedPlace, savePlace } from './floating.js';
+import { draggable, PortraitPanel } from './floating.js';
 import { keyboardArea } from './ime-viewport.js';
 
 const MOD_KEYS = new Set(['ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight', 'MetaLeft']);
@@ -77,13 +77,26 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.followWindow();
   }
 
+  orientation() {
+    const before = this.imeStart;
+    if (!before) return viewportOrientation();
+    const { w, scale } = visibleArea();
+    // The keyboard can shorten the window. A rotation also changes its unzoomed width.
+    if (Math.abs(w * scale - before.w * before.scale) <= 2) return before.orientation;
+    const axis = screenAxis();
+    if (axis && before.axis && axis !== before.axis) {
+      return before.orientation === 'portrait' ? 'landscape' : 'portrait';
+    }
+    return viewportOrientation();
+  }
+
   // Request the system keyboard inside the tap that opened it. Save the picture before focus
   // can move or resize the viewport.
   setIme(on) {
     if (!this.keypad || on === this.ime) return;
     if (on) {
       this.ime = true;
-      this.imeStart = visibleArea();
+      this.imeStart = { ...visibleArea(), orientation: viewportOrientation(), axis: screenAxis() };
       this.s.content.beginIme?.();
       this.typer.focus({ preventScroll: true });
     } else {
@@ -184,7 +197,7 @@ export class OnscreenKeyboard extends PortraitPanel {
         pad.place = { x: 0.5, y: y / Math.max(1, v.h - r.height) };
       },
       end: () => {
-        if (pad.place) savePlace('kb', pad.place);
+        if (pad.place) this.savePlace('kb', pad.place);
         this.s.layout();
       },
     });
@@ -311,6 +324,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       return;
     }
 
+    let stripTop;
     if (pad) {
       pad.classList.toggle('ime', this.imeShown);
       this.imeKey.setAttribute('aria-pressed', String(this.ime));
@@ -320,16 +334,14 @@ export class OnscreenKeyboard extends PortraitPanel {
       const height = pad.getBoundingClientRect().height;
       const room = Math.max(0, v.h - height);
       // The compact bar belongs to the viewport. Only the full keypad remembers a drag.
-      const saved = area ? null : savedPlace('kb');
+      const saved = area ? null : this.savedPlace('kb');
       const fraction = Number.isFinite(saved?.y) ? saved.y : 1;
       pad.style.top = `${v.y + fraction * room}px`;
-      if (area) {
-        this.s.content.placeIme(area, v.y + room);
-        return;
-      }
+      stripTop = v.y + room;
     }
 
     this.s.content.placeKeypad(pad);
+    if (pad && area) this.s.content.placeIme(area, stripTop);
     if (!this.ime) this.s.content.endIme?.();
   }
 
@@ -355,6 +367,8 @@ export class OnscreenKeyboard extends PortraitPanel {
     });
   }
 }
+
+const screenAxis = () => window.screen.orientation?.type.split('-')[0];
 
 // The part of the layout viewport the browser currently shows.
 function visibleArea() {

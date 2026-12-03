@@ -135,6 +135,7 @@ export class Session {
     // Keep the input bar and picture together within the visible viewport.
     this.onResize = () => this.layout();
     window.addEventListener('resize', this.onResize);
+    window.screen.orientation?.addEventListener('change', this.onResize);
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', this.onResize);
       window.visualViewport.addEventListener('scroll', this.onResize);
@@ -436,6 +437,7 @@ export class Session {
     document.removeEventListener('visibilitychange', this.onHidden);
     window.removeEventListener('blur', this.onHidden);
     window.removeEventListener('resize', this.onResize);
+    window.screen.orientation?.removeEventListener('change', this.onResize);
     if (window.visualViewport) {
       window.visualViewport.removeEventListener('resize', this.onResize);
       window.visualViewport.removeEventListener('scroll', this.onResize);
