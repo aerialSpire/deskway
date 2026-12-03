@@ -35,7 +35,7 @@ pub fn tray_size() -> u32 {
 }
 
 // Windows adds its own row padding. The glyph box leaves clear space inside the bitmap.
-const TRAY_MENU_BITMAP_SIZE: f32 = 20.0;
+const TRAY_MENU_BITMAP_SIZE: f32 = 18.0;
 const TRAY_MENU_GLYPH_SIZE: f32 = 15.0;
 
 /// Owns the DIBs attached to the native popup. Keep the menu alive until they are detached.
