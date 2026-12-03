@@ -1533,6 +1533,10 @@ test('host window components', { timeout: 90000 }, async (t) => {
       [['Copy', 'Ctrl+Alt+K', true], ['Paste', 'Ctrl+Shift+V', false], ['Search', 'Ctrl+Shift+F', false],
         'separator', ['Split right', 'Alt+Shift+D', false], ['Split down', 'Alt+Shift+E', false],
         'separator', ['Close pane', 'Alt+Shift+W', false]]);
+    const separators = await page.eval(`[...document.querySelectorAll(${lit(terminalMenu + ' .menu-sep')})]
+      .map((el) => el.getBoundingClientRect().height)`);
+    assert.equal(separators.length, 2);
+    assert.ok(separators.every((height) => height > 0), 'both menu separators have height');
     await assertTypingFocus(page);
     assert.equal(await physicalFocus(), true, 'opening the menu keeps focus in the terminal');
     assert.ok(await page.eval(`Number(getComputedStyle(document.querySelector(${lit(menuItem(1))})).opacity) < 1`));

@@ -357,6 +357,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
 }
 .menu-item:enabled:hover { background: var(--hover); }
 .menu-item:disabled { color: var(--quiet); opacity: .55; cursor: default; }
+.menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
 .menu-item.danger { color: var(--danger); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
 .menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }

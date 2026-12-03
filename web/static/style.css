@@ -70,8 +70,6 @@
 .bar-btn > .bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name-btn > svg { flex: none; }
 
-.menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
-
 html, body { height: 100%; }
 body { background: var(--ground); }
 
