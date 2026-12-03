@@ -284,11 +284,6 @@ impl Backend for InProcess {
         self.cfg.is_some()
     }
 
-    fn connection_status_override(&self) -> Option<(&'static str, super::TrayStatusDot)> {
-        (self.enrolled() && !platform::permissions().ready())
-            .then_some(("status.mac_permissions", super::TrayStatusDot::Warn))
-    }
-
     fn extras(&self) -> Value {
         let permissions = platform::permissions();
         let login = platform::ui::login_status();

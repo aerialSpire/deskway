@@ -14,7 +14,6 @@ use tao::window::{Window, WindowBuilder};
 use tray_icon::menu::{ContextMenu, Menu};
 
 use crate::display::DisplayInfo;
-use crate::ui::TrayStatusDot;
 
 /// The catalog key for a page window that cannot be made: WebView2 may be missing.
 pub const PANEL_ERROR: &str = "err.webview";
@@ -41,38 +40,31 @@ const TRAY_MENU_GLYPH_SIZE: f32 = 15.0;
 /// Owns the DIBs attached to the native popup. Keep the menu alive until they are detached.
 pub struct TrayMenuBitmaps {
     menu: Menu,
-    positions: [u32; 4],
-    bitmaps: [Option<MenuBitmap>; 4],
+    positions: [u32; 3],
+    bitmaps: [Option<MenuBitmap>; 3],
     dpi: u32,
-    dot: Option<TrayStatusDot>,
 }
 
 impl TrayMenuBitmaps {
-    pub fn new(menu: &Menu, positions: [u32; 4], dot: TrayStatusDot) -> Result<Self> {
-        let mut icons = Self { menu: menu.clone(), positions, bitmaps: Default::default(), dpi: 0, dot: None };
-        icons.update(dot)?;
+    pub fn new(menu: &Menu, positions: [u32; 3]) -> Result<Self> {
+        let mut icons = Self { menu: menu.clone(), positions, bitmaps: Default::default(), dpi: 0 };
+        icons.update()?;
         Ok(icons)
     }
 
-    pub fn update(&mut self, dot: TrayStatusDot) -> Result<()> {
+    pub fn update(&mut self) -> Result<()> {
         let dpi = tray_dpi();
-        let scale_changed = dpi != self.dpi;
-        if !scale_changed && self.dot == Some(dot) {
+        if dpi == self.dpi {
             return Ok(());
         }
-        if scale_changed {
-            self.dpi = 0; // A partially successful update must rebuild every row next time.
-        }
+        self.dpi = 0; // A partially successful update must rebuild every row next time.
         let scale = dpi as f32 / 96.0;
         let size = (TRAY_MENU_BITMAP_SIZE * scale).round() as u32;
         let glyph_size = TRAY_MENU_GLYPH_SIZE * scale;
         let center = menu_text_center(size, dpi);
         let menu = HMENU(self.menu.hpopupmenu() as _);
-        let glyphs = [TrayGlyph::Status(dot), TrayGlyph::Host, TrayGlyph::Terminal, TrayGlyph::Blank];
+        let glyphs = [TrayGlyph::Host, TrayGlyph::Terminal, TrayGlyph::Blank];
         for (index, glyph) in glyphs.into_iter().enumerate() {
-            if !scale_changed && index != 0 {
-                break;
-            }
             let pixels = crate::icon::draw(size, |x, y| {
                 let x = 0.5 + (x - 0.5) * size as f32 / glyph_size;
                 let y = 0.5 + (y * size as f32 - center) / glyph_size;
@@ -84,7 +76,6 @@ impl TrayMenuBitmaps {
             self.bitmaps[index] = Some(bitmap);
         }
         self.dpi = dpi;
-        self.dot = Some(dot);
         Ok(())
     }
 }
@@ -142,7 +133,6 @@ impl Drop for MenuBitmap {
 }
 
 enum TrayGlyph {
-    Status(TrayStatusDot),
     Host,
     Terminal,
     Blank,
@@ -151,15 +141,6 @@ enum TrayGlyph {
 impl TrayGlyph {
     fn pixel(&self, x: f32, y: f32) -> Option<([f32; 3], f32)> {
         match self {
-            Self::Status(dot) => {
-                // The panel's --ok, --warn and --faint dot colours in design.css.
-                let rgb: [u8; 3] = match dot {
-                    TrayStatusDot::Ok => [0x2F, 0x7D, 0x5B],
-                    TrayStatusDot::Warn => [0xA8, 0x61, 0x2A],
-                    TrayStatusDot::Off => [0x9A, 0xA0, 0xA7],
-                };
-                ((x - 0.5).powi(2) + (y - 0.5).powi(2) <= 0.2f32.powi(2)).then_some((rgb.map(f32::from), 1.0))
-            }
             Self::Host => crate::icon::tray_menu_mark(x, y),
             Self::Terminal => {
                 let dy = (y - 0.5).abs();
