@@ -1,5 +1,5 @@
 use windows::core::{w, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{GetLastError, SetLastError, COLORREF, HWND, LPARAM, LRESULT, POINT, WIN32_ERROR, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateDIBSection, CreateSolidBrush, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
@@ -14,6 +14,7 @@ use tao::window::{Window, WindowBuilder};
 use tray_icon::menu::{ContextMenu, Menu};
 
 use crate::display::DisplayInfo;
+use crate::input::IndicatorPassthrough;
 
 /// The catalog key for a page window that cannot be made: WebView2 may be missing.
 pub const PANEL_ERROR: &str = "err.webview";
@@ -390,7 +391,17 @@ pub fn border_capture_test() -> Result<()> {
 }
 
 /// Marks the strip's native window for the input agent in the same desktop.
-pub(super) const INDICATOR_PROPERTY: PCWSTR = w!("Deskway.RemoteAccessIndicator");
+const INDICATOR_PROPERTY: PCWSTR = w!("Deskway.RemoteAccessIndicator");
+
+fn set_indicator_style(hwnd: HWND, style: isize) -> windows::core::Result<()> {
+    unsafe {
+        SetLastError(WIN32_ERROR(0));
+        if SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style) == 0 {
+            GetLastError().ok()?;
+        }
+        SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+    }
+}
 
 /// Excludes the indicator from capture and marks the strip's root window for hit-testing.
 pub fn prepare_indicator(window: &Window, strip: bool) -> Result<()> {
@@ -405,6 +416,39 @@ pub fn prepare_indicator(window: &Window, strip: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+pub(super) fn indicator_passthrough() -> Result<Option<IndicatorPassthrough>> {
+    let mut point = POINT::default();
+    unsafe {
+        GetCursorPos(&mut point)?;
+        let hwnd = GetAncestor(WindowFromPoint(point), GA_ROOT);
+        if hwnd.is_invalid() || GetPropW(hwnd, INDICATOR_PROPERTY).is_invalid() {
+            return Ok(None);
+        }
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let transparent = WS_EX_TRANSPARENT.0 as isize;
+        let layered = WS_EX_LAYERED.0 as isize;
+        // Tao rebuilds the styles when showing the window. Apply both styles here so the
+        // layered window honors WS_EX_TRANSPARENT for hit-testing across processes.
+        let added = (transparent | layered) & !ex;
+        if added == 0 {
+            return Ok(None);
+        }
+        let restore = IndicatorPassthrough::new(move || {
+            if !GetPropW(hwnd, INDICATOR_PROPERTY).is_invalid() {
+                let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                if let Err(e) = set_indicator_style(hwnd, ex & !added) {
+                    eprintln!("cannot restore indicator mouse handling: {e}");
+                }
+            }
+        });
+        set_indicator_style(hwnd, ex | added)?;
+        if added & layered != 0 {
+            SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA)?;
+        }
+        Ok(Some(restore))
+    }
 }
 
 pub fn indicator_builder(builder: WindowBuilder) -> WindowBuilder {
