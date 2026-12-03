@@ -350,7 +350,7 @@ func TestResetLinkIsBoundToEpochAndClearsPendingUpdates(t *testing.T) {
 
 func TestScopedLogoutLeavesTheSharedCookieAlone(t *testing.T) {
 	store, credential, _ := keyAccount(t)
-	s := New(store, TURNConfig{}, nil, fstest.MapFS{}, false)
+	s := New(store, TURNConfig{}, nil, fstest.MapFS{})
 	t.Cleanup(s.Shutdown)
 	old, oldSecret, err := store.createLogin(credential, "Old", "", time.Now(), loginBinding{})
 	if err != nil {

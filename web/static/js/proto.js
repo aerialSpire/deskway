@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -17,7 +17,6 @@ export const CAPS = Object.freeze({
   SHELLS: 'shells',
   REPLAY_GZIP: 'replay-gzip',
   VITALS: 'vitals',
-  MULTI_RELAY: 'multi-relay',
 });
 
 // A desktop host with a workspace hands terminals between the browser and the computer, and
@@ -93,7 +92,7 @@ export const CHANNELS = Object.freeze({
       devices: msg(S2B, { devices: '[Device]' }),
       'password-changed': msg(S2B, {}),
       approvals: msg(S2B, { approvals: '[Approval]' }),
-      ice: msg(`${B2S},${S2B}`, { ice: '[ICEServer]?', session: 's?', epoch: 'i?' }),
+      ice: msg(`${B2S},${S2B}`, { ice: '[ICEServer]?', session: 's', epoch: 'i' }),
       watch: msg(B2S, { on: 'b' }),
       locate: msg(B2S, { where: '[s]' }),
       auditreq: msg(B2S, { device: 's', query: 'AuditQuery' }),

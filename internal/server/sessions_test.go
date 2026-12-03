@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"slices"
 	"testing"
 	"time"
 
@@ -31,14 +30,7 @@ func newSessionsTest(t *testing.T) *sessionsTest {
 		return &proto.Controller{Name: h.Name, Connecting: !h.Established}
 	}
 	ice := func(user string, _ *conn) []proto.ICEServer { return []proto.ICEServer{{Username: user}} }
-	sessionICE := func(_ string, client, host *conn) *[]proto.ICEServer {
-		if !slices.Contains(client.caps, proto.CapMultiRelay) || !slices.Contains(host.caps, proto.CapMultiRelay) {
-			return nil
-		}
-		servers := []proto.ICEServer{}
-		return &servers
-	}
-	st.ss = newSessions(func() time.Time { return st.now }, func(d string) *conn { return st.hosts[d] }, ice, sessionICE, describe)
+	st.ss = newSessions(func() time.Time { return st.now }, func(d string) *conn { return st.hosts[d] }, ice, describe)
 	return st
 }
 
@@ -74,8 +66,16 @@ func nothing(t *testing.T, c *conn) {
 	}
 }
 
+// challenge opens sid for c. The session's ICE pushed before the challenge reaches the host is
+// taken here (TestSessionsPushInitialICEBeforeForwardingTheChallenge checks it).
 func (st *sessionsTest) challenge(c *conn, sid string) {
 	st.ss.Open(c, proto.Msg{Type: proto.TypeChallenge, Session: sid, Device: "pc1", User: c.user, From: "Me"})
+	for _, m := range got(c) {
+		if m.Type != proto.TypeICE || m.Session != sid {
+			b, _ := json.Marshal(m)
+			c.out <- b
+		}
+	}
 }
 
 // live opens sid for c and has the host's status name it.
@@ -89,9 +89,6 @@ func (st *sessionsTest) live(c *conn, sid string) {
 func TestRefreshICERequiresTheLiveControllingSocket(t *testing.T) {
 	st := newSessionsTest(t)
 	page, other := fakeConn("u1", "b1"), fakeConn("u1", "b2")
-	page.caps = []string{proto.CapMultiRelay}
-	other.caps = page.caps
-	st.hosts["pc1"].caps = page.caps
 	req := proto.Msg{Session: "S1", Epoch: epoch(1)}
 	st.challenge(page, req.Session)
 	got(page)
@@ -103,7 +100,7 @@ func TestRefreshICERequiresTheLiveControllingSocket(t *testing.T) {
 	nothing(t, other)
 	st.ss.RefreshICE(page, req)
 	if m := one(t, page); m.Type != proto.TypeICE || m.Session != req.Session || m.Epoch == nil || *m.Epoch != 1 || m.ICE == nil {
-		t.Fatalf("scoped empty ICE configuration: %+v", m)
+		t.Fatalf("refreshed ICE configuration: %+v", m)
 	}
 	st.ss.RefreshICE(page, req)
 	nothing(t, page)
@@ -111,22 +108,17 @@ func TestRefreshICERequiresTheLiveControllingSocket(t *testing.T) {
 
 func TestSessionsPushInitialICEBeforeForwardingTheChallenge(t *testing.T) {
 	for _, tc := range []struct {
-		name, kind               string
-		noConfig, noHost, repeat bool
-		want                     []string
+		name, kind     string
+		noHost, repeat bool
+		want           []string
 	}{
-		{name: "supported", kind: proto.TypeChallenge, want: []string{proto.TypeICE, proto.TypeChallenge}},
+		{name: "host online", kind: proto.TypeChallenge, want: []string{proto.TypeICE, proto.TypeChallenge}},
 		{name: "repeated", kind: proto.TypeChallenge, repeat: true, want: []string{proto.TypeICE, proto.TypeChallenge}},
-		{name: "no configuration", kind: proto.TypeChallenge, noConfig: true, want: []string{proto.TypeChallenge}},
 		{name: "host away", kind: proto.TypeChallenge, noHost: true, want: []string{proto.TypePresence}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := newSessionsTest(t)
 			page, host := fakeConn("u1", "b1"), st.hosts["pc1"]
-			page.caps = []string{proto.CapMultiRelay}
-			if !tc.noConfig {
-				host.caps = page.caps
-			}
 			if tc.noHost {
 				delete(st.hosts, "pc1")
 			}

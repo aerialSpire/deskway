@@ -17,8 +17,7 @@
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
     { "name": "shells", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for interactive shell settings and shell names on terminal rows." },
     { "name": "replay-gzip", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for optional gzip compression of terminal replay." },
-    { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." },
-    { "name": "multi-relay", "who": "server", "meaning": "The server pushes session ICE with several relays after the challenge." }
+    { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." }
   ],
   "types": {
     "View": {
@@ -390,11 +389,11 @@
         },
         {
           "type": "ice", "status": "new", "since": 2, "directions": ["server->browser", "browser->server"],
-          "meaning": "Default STUN/TURN configuration on the socket, initial session configuration after a challenge, or a refresh request and response for a live multi-relay session.",
+          "meaning": "A session's STUN/TURN configuration: sent before each challenge is forwarded, and as the response to a refresh request before an ICE restart.",
           "fields": {
-            "ice": { "type": "array", "items": "ICEServer", "optional": true, "meaning": "present (even an empty list) replaces the configuration; absent keeps it. Refresh requests omit this field" },
-            "session": { "type": "string", "optional": true, "since": 5, "meaning": "the session receiving initial or refreshed configuration, absent for the default configuration" },
-            "epoch": { "type": "integer", "optional": true, "since": 5, "meaning": "0 for the server's initial push after a challenge; positive for a refresh request and the matching response before that ICE restart" }
+            "ice": { "type": "array", "items": "ICEServer", "optional": true, "meaning": "the configuration; an empty list: no servers, host candidates only. Refresh requests omit this field" },
+            "session": { "type": "string", "optional": false, "since": 5, "meaning": "the session it belongs to" },
+            "epoch": { "type": "integer", "optional": false, "since": 5, "meaning": "0 for the server's push before the challenge; positive for a refresh request and the matching response before that ICE restart" }
           }
         },
         {
@@ -696,7 +695,7 @@
             "epoch": { "type": "integer", "optional": false, "meaning": "0: the offer" },
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer" },
             "mode": { "type": "string", "enum": ["unified"], "optional": true, "meaning": "One desktop and workspace connection, covered by the v4 proof." },
-            "ice": { "type": "array", "items": "ICEServer", "optional": true, "meaning": "STUN and TURN servers; absent: none configured" },
+            "ice": { "type": "array", "items": "ICEServer", "optional": false, "meaning": "the session's STUN and TURN servers, as the browser received them; an empty list: none" },
             "view": { "type": "View", "optional": true, "meaning": "the browser's viewer constraints, as it sent them; absent: an AI client's offer" },
             "display": { "type": "string", "optional": true, "status": "current", "since": 4, "meaning": "the initial display id, as the browser sent it; absent or unknown: the primary display" },
             "force": { "type": "boolean", "optional": true, "meaning": "take over a running session" },
@@ -724,7 +723,7 @@
             "session": { "type": "string", "optional": false, "meaning": "the running session" },
             "epoch": { "type": "integer", "optional": false, "meaning": "the restart's number, as the browser gave it" },
             "sdp": { "type": "string", "optional": false, "meaning": "SDP offer; its DTLS fingerprint must equal the session's" },
-            "ice": { "type": "array", "items": "ICEServer", "optional": true, "since": 5, "meaning": "present (even an empty list) replaces the host configuration; absent keeps it" }
+            "ice": { "type": "array", "items": "ICEServer", "optional": false, "since": 5, "meaning": "the session's refreshed STUN and TURN servers; an empty list: none" }
           }
         },
         {

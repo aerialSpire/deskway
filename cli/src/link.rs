@@ -72,7 +72,6 @@ pub struct Params {
     /// Its name, which messages say.
     pub name: String,
     pub session: String,
-    pub ice: Vec<IceServer>,
     /// Signaling messages to send.
     pub out: Sender<String>,
     pub key: Arc<DeviceKey>,
@@ -132,7 +131,6 @@ const ICE_REFRESH: Duration = Duration::from_secs(1);
 const RESTART_INTERVAL: Duration = Duration::from_secs(10);
 
 enum Refresh {
-    Disabled,
     Idle,
     Waiting { epoch: u32, until: Instant },
 }
@@ -297,10 +295,8 @@ impl Link {
     /// The path is lost: a new negotiation on the same connection, after finding this machine's
     /// addresses again.
     fn restart(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, ice: Option<&[IceServer]>) -> Result<()> {
-        if !matches!(self.refresh, Refresh::Disabled) {
-            self.refresh = Refresh::Idle;
-            self.restarted = Some(Instant::now());
-        }
+        self.refresh = Refresh::Idle;
+        self.restarted = Some(Instant::now());
         let fresh = net.rebind(rtc, Instant::now(), ice)?;
         for candidate in fresh {
             self.offer_candidate(rtc, candidate);
@@ -320,9 +316,7 @@ impl Link {
     /// Restarts while recovering, or returns when a pending ICE refresh expires.
     fn recover(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, now: Instant) -> Result<Option<Instant>> {
         if !matches!(self.machine.state(), peer::state::State::Recovering) {
-            if !matches!(self.refresh, Refresh::Disabled) {
-                self.refresh = Refresh::Idle;
-            }
+            self.refresh = Refresh::Idle;
             return Ok(None);
         }
         match self.refresh {
@@ -333,10 +327,9 @@ impl Link {
                 let epoch = self.epoch + 1;
                 let until = now + ICE_REFRESH;
                 self.refresh = Refresh::Waiting { epoch, until };
-                send(&self.p.out, Client::Ice { ice: None, session: Some(self.p.session.clone()), epoch: Some(epoch) });
+                send(&self.p.out, Client::Ice { ice: None, session: self.p.session.clone(), epoch });
                 return Ok(Some(until));
             }
-            Refresh::Disabled => self.restart(rtc, net, None)?,
         }
         Ok(None)
     }
@@ -344,7 +337,7 @@ impl Link {
     /// A signaling message for this session. True once over.
     fn on_signal(&mut self, rtc: &mut Rtc, net: &mut Net<LinkEvent>, m: Client) -> Result<bool> {
         match m {
-            Client::Ice { ice: Some(ice), epoch: Some(got), .. } => {
+            Client::Ice { ice: Some(ice), epoch: got, .. } => {
                 let matching = matches!(self.refresh, Refresh::Waiting { epoch, until } if Instant::now() < until && got == epoch);
                 if matching {
                     self.restart(rtc, net, Some(&ice))?;
@@ -408,24 +401,25 @@ pub fn run(p: Params, rx: Receiver<LinkEvent>, tx: Sender<LinkEvent>) {
 
 struct Challenge {
     nonce: String,
-    ice: Option<Vec<IceServer>>,
+    ice: Vec<IceServer>,
     account: String,
     login: String,
     grant: String,
     epoch: u64,
 }
 
-/// Waits for the host's nonce, collecting session ICE the server sends before it.
+/// Waits for the host's nonce and the session's ICE, which the server sends before it.
 fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Result<std::result::Result<Challenge, Reason>> {
     send(&p.out, Client::Challenge { session: p.session.clone(), device: p.computer.clone() });
     let until = Instant::now() + peer::state::DEADLINE;
     let mut ice = None;
     loop {
         match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
-            Ok(LinkEvent::Signal(Client::Ice { ice: Some(servers), epoch: Some(0), .. })) => {
+            Ok(LinkEvent::Signal(Client::Ice { ice: Some(servers), epoch: 0, .. })) => {
                 ice.get_or_insert(servers);
             }
             Ok(LinkEvent::Signal(Client::Nonce { nonce, user, login, auth, .. })) => {
+                let Some(ice) = ice else { return Ok(Err(Reason::Failed)) };
                 // The server's grant for this AI client: its id and key epoch.
                 let auth = auth.unwrap_or_default();
                 let challenge = Challenge {
@@ -457,9 +451,7 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
     };
     let own = tx.clone();
     let mut rtc = Rtc::builder().build(Instant::now());
-    let refresh = if ice.is_some() { Refresh::Idle } else { Refresh::Disabled };
-    let ice = ice.as_deref().unwrap_or(&p.ice);
-    let mut net = Net::start(&mut rtc, peer::stun::urls(ice), peer::turn::servers(ice), tx)?;
+    let mut net = Net::start(&mut rtc, peer::stun::urls(&ice), peer::turn::servers(&ice), tx)?;
     let mut api = rtc.sdp_api();
     let control = api.add_channel("control".into());
     let ai = api.add_channel("ai".into());
@@ -477,7 +469,7 @@ fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<O
         session: p.session.clone(), device: p.computer.clone(), epoch: 0, sdp: sdp.clone(), mode: None,
         view: None, display: None, force: None, auth: Some(auth),
     });
-    let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh, started: Instant::now() };
+    let mut l = Link { p, machine: Machine::new(Instant::now()), epoch: 0, pending: Some((pending, sdp)), control, ai, joiner: Joiner::default(), queued: VecDeque::new(), ai_open: false, waiting: HashMap::new(), outbox: Outbox::default(), own, listeners: Vec::new(), opening: HashMap::new(), pipes: Pipes::default(), next_id: 0, restarted: None, refresh: Refresh::Idle, started: Instant::now() };
     for e in early {
         if let LinkEvent::Call { request, reply, deadline } = e {
             l.queued.push_back((request, reply, deadline));

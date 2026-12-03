@@ -3,7 +3,7 @@
 import { $app, h, spinner } from '../dom.js';
 import { store, randomId } from '../env.js';
 import { t } from '../i18n.js';
-import { socket, iceServers } from '../net.js';
+import { socket } from '../net.js';
 import { proveOffer, checkAnswer, currentRoots } from '../controller-login.js';
 import { updateID } from '../host-key.js';
 import { CAPS, PROTOCOL_VERSION, MIN_VERSION, Control, takeover } from '../proto.js';
@@ -105,7 +105,6 @@ export class Session {
       page: `${this.readmitting ? '=' : '+'}${this.pageHandle}`,
       deps: {
         socket,
-        iceServers,
         Peer: RTCPeerConnection,
         sign: async (details) => {
           const roots = await currentRoots();
