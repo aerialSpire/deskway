@@ -332,6 +332,11 @@ struct App {
 }
 
 impl App {
+    /// This computer offers terminals now (the panel's button and the tray entry follow it).
+    fn offers_terminals(&self) -> bool {
+        self.status.as_ref().is_some_and(|s| s.terminals.is_some())
+    }
+
     fn state(&self) -> Value {
         let mut state = panel_state(self.status.as_ref(), self.backend.extras());
         state["remote_confirmation"] = json!(self.remote.as_ref().map(|r| json!({ "account": r.account, "server": r.server })));
@@ -504,17 +509,36 @@ impl Panel {
     }
 }
 
+/// Opens the terminal window, or brings the open one forward: the panel's button and the tray menu.
+fn open_terminal(
+    terminal: &mut Option<TerminalWindow>, generation: &mut u64, app: &App,
+    target: &EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext, proxy: &EventLoopProxy<UiEvent>,
+) {
+    if let Some(window) = terminal {
+        window.focus();
+    } else if app.offers_terminals() {
+        *generation += 1;
+        match TerminalWindow::new(target, ctx, proxy.clone(), *generation) {
+            Ok(mut window) => {
+                window.update(app.status.as_ref());
+                window.focus();
+                *terminal = Some(window);
+            }
+            Err(e) => eprintln!("{}: {e}", t(native::PANEL_ERROR)),
+        }
+    }
+}
+
 /// Shows everything in the language now chosen, if the windows show another: the panel, the
 /// indicator and the tray menu.
-fn follow_language(app: &mut App, panel: &Panel, terminal: Option<&TerminalWindow>, indicator: &mut Option<Indicator>, open: &MenuItem, quit: &MenuItem) {
+fn follow_language(app: &mut App, panel: &Panel, terminal: Option<&TerminalWindow>, indicator: &mut Option<Indicator>, tray: &[(MenuItem, &str)]) {
     if i18n::current() == app.shown {
         return;
     }
     app.shown = i18n::current();
     panel.relabel();
     if let Some(terminal) = terminal { terminal.relabel(); }
-    open.set_text(t("tray.open"));
-    quit.set_text(t("tray.quit"));
+    for (item, text) in tray { item.set_text(t(text)); }
     if let Some(i) = indicator {
         i.relabel();
     }
@@ -596,8 +620,10 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     #[cfg(windows)]
     let mut panel = Panel::default();
 
-    let open_item = MenuItem::new(t("tray.open"), true, None);
-    let quit_item = MenuItem::new(t("tray.quit"), true, None);
+    // The tray menu's own entries and their texts: open the panel, open the terminal window, quit.
+    // The terminal entry is enabled while this computer offers terminals.
+    let tray_items = ["tray.open", "tray.terminal", "tray.quit"].map(|text| (MenuItem::new(t(text), text != "tray.terminal", None), text));
+    let [(open_item, _), (terminal_item, _), (quit_item, _)] = &tray_items;
     let menu = Menu::new();
     // The installed build, shown as the web client shows it on a computer's card.
     menu.append(&MenuItem::new(format!("v{}", env!("CARGO_PKG_VERSION")), false, None))?;
@@ -606,8 +632,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     let tray_status = MenuItem::new(crate::product::NAME, false, None);
     #[cfg(target_os = "macos")]
     menu.append(&tray_status)?;
-    menu.append(&open_item)?;
-    menu.append(&quit_item)?;
+    menu.append(open_item)?;
+    menu.append(terminal_item)?;
+    menu.append(quit_item)?;
     let tray = TrayIconBuilder::new()
         .with_icon(tray_icon(None)?)
         .with_tooltip(crate::product::NAME)
@@ -615,7 +642,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         .with_menu_on_left_click(false)
         .with_icon_as_template(native::TRAY_TEMPLATE)
         .build()?;
-    let (open_id, quit_id) = (open_item.id().clone(), quit_item.id().clone());
+    let (open_id, terminal_id, quit_id) = (open_item.id().clone(), terminal_item.id().clone(), quit_item.id().clone());
     let p = proxy.clone();
     TrayIconEvent::set_event_handler(Some(move |e| {
         if let TrayIconEvent::Click { button: MouseButton::Left, button_state: tray_icon::MouseButtonState::Up, .. } = e {
@@ -635,7 +662,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
 
     let mut indicator: Option<Indicator> = None;
     let mut terminal: Option<TerminalWindow> = None;
-    let mut terminal_generation = 0;
+    let mut terminal_generation = 0u64;
     let mut tray_badge = None;
     let mut tray_state = String::new();
     let mut attention = TrayAttention::default();
@@ -743,6 +770,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                 if id == open_id {
                     panel.show(target, &mut ctx, &proxy);
                     panel.render(&app);
+                } else if id == terminal_id {
+                    open_terminal(&mut terminal, &mut terminal_generation, &app, target, &mut ctx, &proxy);
                 } else if id == quit_id && app.backend.quit() {
                     terminal = None;
                     panel.release();
@@ -760,7 +789,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     }
                 }
                 app.status = st;
-                follow_language(&mut app, &panel, terminal.as_ref(), &mut indicator, &open_item, &quit_item);
+                tray_items[1].0.set_enabled(app.offers_terminals());
+                follow_language(&mut app, &panel, terminal.as_ref(), &mut indicator, &tray_items);
                 if let Some(window) = &mut terminal { window.update(app.status.as_ref()); }
                 show_controller(&app, &mut indicator, target, &mut ctx);
                 panel.render(&app);
@@ -844,21 +874,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                         app.remote_answer(allow);
                         panel.render(&app);
                     }
-                    PageMessage::OpenTerminal => {
-                        if let Some(window) = &terminal {
-                            window.focus();
-                        } else if app.status.as_ref().is_some_and(|s| s.terminals.is_some()) {
-                            terminal_generation += 1;
-                            match TerminalWindow::new(target, &mut ctx, proxy.clone(), terminal_generation) {
-                                Ok(mut window) => {
-                                    window.update(app.status.as_ref());
-                                    window.focus();
-                                    terminal = Some(window);
-                                }
-                                Err(e) => eprintln!("{}: {e}", t(native::PANEL_ERROR)),
-                            }
-                        }
-                    }
+                    PageMessage::OpenTerminal => open_terminal(&mut terminal, &mut terminal_generation, &app, target, &mut ctx, &proxy),
                     PageMessage::Minimize => {
                         if let Some(window) = panel.window() { native::minimize_panel(window); }
                     }
@@ -879,7 +895,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                                 // The panel shows the chosen language at once; the host keeps it.
                                 if let PanelRequest::Lang(code) = &r {
                                     i18n::set(i18n::Lang::parse(code).map(|l| l.code()));
-                                    follow_language(&mut app, &panel, terminal.as_ref(), &mut indicator, &open_item, &quit_item);
+                                    follow_language(&mut app, &panel, terminal.as_ref(), &mut indicator, &tray_items);
                                 }
                                 app.backend.request(r)
                             }

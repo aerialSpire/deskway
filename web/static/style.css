@@ -207,9 +207,10 @@ img, svg { -webkit-user-drag: none; }
 /* Loading (design.css .loading): shown until the first real answer, so nothing claims "none"
    or "failed" early. */
 .page-loading { min-height: 60vh; justify-content: center; }
-.page > .loading { margin-top: var(--s8); }
+/* A page still loading shows it in the middle of the space under its header. */
+.page > .loading { flex: 1; justify-content: center; }
 /* A page-level empty state fills the space after its header and controls. */
-.page:has(> .empty) { min-height: 100dvh; display: flex; flex-direction: column; }
+.page:has(> .empty, > .loading) { min-height: 100dvh; display: flex; flex-direction: column; }
 .page > .empty { flex: 1 0 auto; }
 .empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -295,10 +296,16 @@ img, svg { -webkit-user-drag: none; }
 .ai-scope { margin-top: var(--s3); max-width: 40em; }
 .ai-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); margin-top: var(--s5); }
 .ai-choice.selected { border-color: var(--accent); }
-.ai-choice .card-body, .ai-progress .card-body, .ai-progress-status { display: grid; gap: var(--s2); }
+.ai-choice .card-body, .ai-progress .card-body, .ai-progress-status { gap: var(--s2); }
+.ai-progress .card-body, .ai-progress-status { display: grid; }
 .ai-choice h2, .ai-progress h2 { font-size: var(--fs-subtitle); font-weight: 600; }
 .ai-choice .card-open { font: inherit; white-space: normal; }
-.ai-choice .tag, .ai-choice .btn, .ai-progress .btn { justify-self: start; }
+/* Side by side the two cards are as high as the taller one: each one's button sits at its foot. */
+.ai-choice { display: flex; }
+.ai-choice .card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ai-choice .tag, .ai-choice .btn { align-self: flex-start; }
+.ai-choice .card-body > .btn { margin-top: auto; }
+.ai-progress .btn { justify-self: start; }
 .ai-choice .hint { font-size: var(--fs-small); }
 .ai-choice .btn, .ai-choice code { position: relative; z-index: 1; }
 .ai-choice code { -webkit-user-select: all; user-select: all; }
@@ -330,6 +337,10 @@ img, svg { -webkit-user-drag: none; }
 .ai-wait { margin-top: var(--s3); display: flex; align-items: center; gap: var(--s2); color: var(--quiet); font-size: var(--fs-small); }
 .ai-step .ai-wait + .hint { margin-top: var(--s1); font-size: var(--fs-caption); }
 .ai-request { margin-top: var(--s3); padding: var(--s3) var(--s4); border: 1px solid var(--accent); border-radius: var(--r-box); background: var(--accent-soft); }
+/* The request's lines under its title: small, like the other help text of this page, and apart from the field. */
+.ai-request .hint { font-size: var(--fs-small); }
+.ai-request .field-label { margin-top: var(--s3); }
+.ai-request .field-label + .hint { margin-top: var(--s2); }
 .ai-request-bar { margin-top: var(--s3); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); }
 .ai-computers { margin-top: var(--s3); border: 1px solid var(--line); border-radius: var(--r-box); }
 .ai-computer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-height: var(--h-control); padding: var(--s2) var(--s4); }
