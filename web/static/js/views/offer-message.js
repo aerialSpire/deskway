@@ -35,6 +35,7 @@ export function offerMessage({ reason, by, same, controller, established, cause,
     case 'offline':
       return { action: 'reconnect', title: t('session.offlineTitle'), text: t(view === 'terminal' ? 'terminal.offline' : view === 'files' ? 'files.offline' : 'session.offlineText') };
     case 'remote_off': return { title: t('session.endedTitle'), text: t('session.remoteOff') };
+    case 'panel_unavailable': return { title: t('session.endedTitle'), text: t('session.panelUnavailable') };
     case 'ended':
       // A server bye after establishment means the restarted computer no longer names the session.
       if (via === 'bye' && established) return { action: 'reconnect', title: t('session.restartedTitle'), text: endedText('session.restartedText') };
@@ -49,8 +50,10 @@ export function offerMessage({ reason, by, same, controller, established, cause,
     case 'sync_pending': return { action: 'retry', title: t('session.notConnected'), text: t('session.syncPending') };
     case 'auth':
       return { title: t('session.authTitle'), text: t('session.signInAgain') };
-    case 'locked':
-    case 'no_user_session': return { action: 'desktop', title: t('session.endedTitle'), text: workspaceNotice(reason, t) };
+    case 'locked': return { action: 'desktop', title: t('session.endedTitle'), text: workspaceNotice(reason, t) };
+    case 'no_user_session':
+      if (view === 'desktop') return { title: t('session.endedTitle'), text: t('session.noUserSession') };
+      return { action: 'desktop', title: t('session.endedTitle'), text: workspaceNotice(reason, t) };
     case 'user_changed': return { title: t('session.endedTitle'), text: t('detail.workspaceUserChanged') };
     case 'view_only': return { title: workspaceNotice(reason, t) };
     case 'no_terminal': return { title: t('terminal.unavailable') };

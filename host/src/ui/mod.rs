@@ -132,6 +132,8 @@ pub enum PageMessage {
     AllowRemote,
     /// The person's answer to the panel's confirmation.
     RemoteAnswer { allow: bool },
+    #[cfg(windows)]
+    QuitAnswer { allow: bool },
     OpenTerminal,
     /// Stop AI control here (the indicator's and the panel's Stop AI control).
     StopAi,
@@ -210,8 +212,7 @@ trait Backend {
     /// One of the backend's own events. True if the panel goes on (and is drawn again), false
     /// if it quits.
     fn event(&mut self, e: BackendEvent) -> bool;
-    /// Quit was chosen in the tray. True if the panel quits now; false if it quits once the
-    /// backend says so (an event that returns false).
+    /// Quit was chosen in the tray. True if the panel can quit now.
     fn quit(&mut self) -> bool;
 }
 
@@ -609,9 +610,37 @@ fn tray_icon(badge: Option<TrayBadge>) -> Result<Icon> {
 }
 
 pub fn run(at_login: bool, dev: bool) -> Result<()> {
+    #[cfg(windows)]
+    let open_panel = if dev { None } else {
+        use std::os::windows::io::FromRawHandle;
+        use windows::Win32::System::Threading::{CreateEventW, SetEvent};
+        // Open the event before taking the mutex so a second launch can signal during startup.
+        let event = unsafe { CreateEventW(None, false, false, windows::core::w!("Local\\DeskwayHostOpenPanel"))? };
+        let owned = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(event.0) };
+        if !crate::platform::first_instance() {
+            if !at_login {
+                unsafe { SetEvent(event)? };
+            }
+            return Ok(());
+        }
+        Some(owned)
+    };
+
     let mut event_loop = EventLoopBuilder::<UiEvent>::with_user_event().build();
     native::configure_event_loop(&mut event_loop);
     let proxy = event_loop.create_proxy();
+    #[cfg(windows)]
+    if let Some(event) = open_panel {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::{WaitForSingleObject, INFINITE};
+        let open = proxy.clone();
+        std::thread::Builder::new().name("open-panel".into()).spawn(move || {
+            while unsafe { WaitForSingleObject(HANDLE(event.as_raw_handle()), INFINITE) } == WAIT_OBJECT_0 {
+                if open.send_event(UiEvent::TrayOpen).is_err() { break; }
+            }
+        })?;
+    }
 
     let data_dir = crate::config::dir()?.join("webview");
     let mut ctx = WebContext::new(Some(data_dir));
@@ -719,6 +748,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, window_id, .. } if panel.window().is_some_and(|window| window.id() == window_id) => {
                 app.remote_answer(false);
+                #[cfg(windows)]
+                app.backend.cancel_quit();
                 // Closing the panel never stops the host: it keeps running in the tray.
                 panel.hide(terminal.is_some());
             }
@@ -772,12 +803,23 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     panel.render(&app);
                 } else if id == terminal_id {
                     open_terminal(&mut terminal, &mut terminal_generation, &app, target, &mut ctx, &proxy);
-                } else if id == quit_id && app.backend.quit() {
-                    terminal = None;
-                    panel.release();
-                    // Lets the signaling thread tell the viewer, so it does not keep reconnecting.
-                    std::thread::sleep(std::time::Duration::from_millis(300));
-                    *flow = ControlFlow::Exit;
+                } else if id == quit_id {
+                    if app.backend.quit() {
+                        terminal = None;
+                        panel.release();
+                        // Lets the signaling thread tell the viewer, so it does not keep reconnecting.
+                        std::thread::sleep(std::time::Duration::from_millis(300));
+                        *flow = ControlFlow::Exit;
+                    } else {
+                        #[cfg(windows)]
+                        {
+                            panel.show(target, &mut ctx, &proxy);
+                            if panel.page.is_none() {
+                                app.backend.cancel_quit();
+                            }
+                            panel.render(&app);
+                        }
+                    }
                 }
             }
             Event::UserEvent(UiEvent::Status(st)) => {
@@ -860,6 +902,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     }
                     PageMessage::Close => {
                         app.remote_answer(false);
+                        #[cfg(windows)]
+                        app.backend.cancel_quit();
                         panel.hide(terminal.is_some());
                     }
                     PageMessage::AllowRemote if app.remote.is_none() => {

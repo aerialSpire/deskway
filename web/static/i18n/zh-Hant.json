@@ -608,6 +608,8 @@
   "session.permissionsText": "請在這台 Mac 上開啟 Deskway，依照面板提示授予螢幕錄製和輔助使用權限，然後重新連線。",
   "session.endedTitle": "連線已被中斷",
   "session.endedText": "這台電腦上的人中斷了連線，遠端程式繼續執行。",
+  "session.noUserSession": "請先在這台電腦上登入 Windows。",
+  "session.panelUnavailable": "Deskway Host 無法顯示有人正在控制這台電腦。請稍後再試。",
   "session.remoteOff": "這台電腦已關閉遠端存取。只能在這台電腦上重新開啟。",
   "session.failedTitle": "連線已中斷",
   "session.failedText": "到這台電腦的網路沒有恢復。遠端程式繼續執行。",

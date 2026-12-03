@@ -2,7 +2,7 @@
 
 [English](../install-host-windows.md) · 简体中文 · [繁體中文](../zh-Hant/install-host-windows.md)
 
-在需要远程控制的电脑上安装 Deskway Host。它在 Windows 上作为系统服务运行，因此在锁屏和登录界面也能连接。
+在需要远程控制的电脑上安装 Deskway Host。Windows 启动后，须先有人在电脑上登录，才能远程连接。只要该用户的 Deskway Host 面板保持连接，锁屏后仍可连接。
 
 安装前请准备：
 
@@ -28,7 +28,9 @@
 2. 点击「安装」。Windows 请求管理员权限时，选择「是」。
 3. 面板显示「在线」后，电脑会出现在浏览器的电脑列表中。
 
-在托盘图标中选择「退出」会停止 Deskway Host，需要 Windows 管理员批准。之后这台电脑显示为离线、无法远程连接，直到 Windows 重新启动或再次打开 Deskway Host。
+面板断开时，所有远程会话都会结束。Deskway 代理服务最多尝试启动面板三次。如果面板仍连不上，两项 Deskway 服务都会停止，电脑将离线。服务可随 Windows 启动，也可在再次打开 Deskway Host 时启动。
+
+在托盘图标中选择「退出」后，Deskway 会先询问是否停止服务。确认并批准 Windows 管理员权限提示后，两项服务将停止，面板会关闭，电脑将离线。
 
 如需连接[本地服务器](self-hosting.md#local-mode)，在「在这个网络中找到」中选择服务器，即可填入「服务器地址」。只有一个结果时会自动选中。也可以从本地服务器的启动日志取得指纹，粘贴完整的 `https://name.local:port#ca=<64 hex digits>` 地址。Host 会在自己的连接中使用验证过的根证书。如需在本机浏览器中打开该服务器，请按[证书指南](self-hosting.md#local-mode)操作。
 

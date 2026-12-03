@@ -14,6 +14,12 @@ The computer checks its local remote-access switch and enrollment status first. 
 
 **My devices** can revoke an individual login. A reachable computer closes that login's sessions and staged transfers. An established session can continue during a signaling outage. On reconnect the computer checks enrollment status, applies revocations and synchronizes its queue before taking new sessions.
 
+On Windows, remote access also requires a connected panel belonging to the user signed in at the
+console. The network service identifies the panel by its Windows account and session. A locked
+session remains eligible, while sign-out or panel loss ends both remote sessions and withdraws new
+access, previews, vitals and remote audit reads. Only LocalSystem can query panel presence on the
+UI pipe. Only administrators and SYSTEM can send the network service its custom controls.
+
 ## Password change and recovery
 
 A password change revokes browser logins and withdraws AI clients. A computer applies its queued encrypted key changes in order, commits each update to disk and then acknowledges it. It can catch up after several offline changes. Remove a lost computer before changing the password. Redeeming a reset link revokes the same access and requires local sign-in at each computer.

@@ -109,7 +109,7 @@ wire_values! {
         "gone" => Gone, "offline" => Offline, "auth" => Auth, "sync_pending" => SyncPending,
         "forbidden" => Forbidden, "permissions" => Permissions, "no_desktop" => NoDesktop,
         "no_terminal" => NoTerminal, "locked" => Locked, "no_user_session" => NoUserSession,
-        "user_changed" => UserChanged, "view_only" => ViewOnly,
+        "panel_unavailable" => PanelUnavailable, "user_changed" => UserChanged, "view_only" => ViewOnly,
         "denied" => Denied, "full" => Full,
         "ai_off" => AiOff, "idle" => Idle, "remote_off" => RemoteOff,
     }
