@@ -952,6 +952,26 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await inset('#note', '#folder');
   });
 
+  for (const lang of ['en', 'zh-Hans', 'zh-Hant']) await t.test(`control strip text fits in ${lang}`, async () => {
+    await loadHost('overlay', lang, 560, 160);
+    await page.eval(`setState({ person: 'Alex'.repeat(80), ai: 'Deskway'.repeat(80) });
+      setNote({ text: t('note.receiving.one', { n: 1, p: 40 }) });
+      document.querySelector('#person .warning').click();
+      document.fonts.ready.then(() => true)`);
+    const sizes = await page.eval(`['text', 'ai', 'note', 'tip'].map((id) => {
+      const el = document.getElementById(id);
+      return { id, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight };
+    })`);
+    for (const { id, clientHeight, scrollHeight } of sizes) {
+      assert.ok(clientHeight > 0 && scrollHeight <= clientHeight, `${id}: scroll height ${scrollHeight}, client height ${clientHeight}`);
+    }
+    assert.deepEqual(await page.eval("[...document.querySelectorAll('.who')].map((row) => row.offsetHeight)"), [32, 32]);
+    assert.deepEqual(await page.eval(`['text', 'ai'].map((id) => {
+      const el = document.getElementById(id);
+      return [el.scrollWidth > el.clientWidth, getComputedStyle(el).textOverflow];
+    })`), [[true, 'ellipsis'], [true, 'ellipsis']]);
+  });
+
   const surfaces = [
     { name: 'panel', load: async () => { await loadHost('panel', 'en', 380, 700); await mountPanel(); }, controls: ['close'] },
     { name: 'panel on macOS', load: async () => { await loadHost('panel', 'en', 380, 700); await mountPanel({ mac: macPanel }); }, controls: ['minimize', 'close'] },
