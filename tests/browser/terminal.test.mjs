@@ -765,6 +765,13 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     const stepper = '.terminal-picker .stepper';
     assert.equal(await page.eval('fixture.term.options.fontSize'), defaultFont);
     await page.eval('fixture.openPanel()');
+    const increase = lit(`${stepper} button:last-of-type`);
+    await page.eval(`document.querySelector(${increase}).focus()`);
+    for (const increment of [1, 2]) {
+      await key('Space');
+      assert.equal(await page.eval('fixture.term.options.fontSize'), defaultFont + increment);
+      assert.equal(await page.eval(`document.activeElement.matches(${increase})`), true);
+    }
     for (const [button, limit] of [['first', 8], ['last', 32]]) {
       const selector = lit(`${stepper} button:${button}-of-type`);
       await page.eval(`for (let n = 0; n < 32; n++) document.querySelector(${selector}).click(); true`);

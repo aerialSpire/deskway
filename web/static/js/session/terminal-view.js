@@ -196,14 +196,18 @@ export class TerminalView {
     store.set('deskway.terminalTextSize', String(this.font));
     if (this.emulator) this.emulator.options.fontSize = this.font;
     this.fit();
-    this.s.toolbar.refreshPanel('terminals');
+    this.updateFontStepper();
+  }
+
+  updateFontStepper() {
+    this.sizeStepper?.update(this.font, t('terminal.smaller'), t('terminal.larger'));
   }
 
   fontStepper() {
-    const size = stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, (value) => this.setFont(value));
-    size.update(this.font, t('terminal.smaller'), t('terminal.larger'));
+    this.sizeStepper ??= stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, (value) => this.setFont(value));
+    this.updateFontStepper();
     return h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, t('terminal.textSize')),
-      size.el);
+      this.sizeStepper.el);
   }
 
   get revealed() { return !!this.emulator && this.revealPhase === 'visible'; }
