@@ -9,9 +9,10 @@ export const closeDropdown = () => current?.close();
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
 // or use the top layer to appear inside a modal dialog.
-export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, host = false } = {}) {
+export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, hostClass = '' } = {}) {
+  const host = !!hostClass;
   const topLayer = floating === 'top-layer';
-  const classes = ['menu', floating === true && 'floating-menu', compact && 'compact', host && 'host-menu'];
+  const classes = ['menu', floating === true && 'floating-menu', compact && 'compact', hostClass];
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = h('div', { class: 'dropdown' }, button, menu);
@@ -27,7 +28,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
       close({ restoreFocus: host });
       run();
     },
-  }, h('span', {}, label), checked ? svg(ICONS.check) : null, hint ? h('small', { class: 'menu-hint' }, hint) : null);
+  }, h('span', {}, label), checked ? svg(ICONS.check) : null, hint);
 
   const outside = (event) => { if (!wrap.contains(event.target)) close(); };
   const onEscape = (event) => { if (event.key === 'Escape') close({ restoreFocus: true }); };
@@ -174,19 +175,4 @@ export function languageChoices(item, codes, current, nameOf, pick, { skipCurren
   return codes.map((code) => item(nameOf(code), () => {
     if (!skipCurrent || code !== current) pick(code);
   }, { checked: code === current, lang: code }));
-}
-
-export function languageMenu(codes, pick) {
-  const name = h('span', { class: 'lang-name' });
-  const button = h('button', { type: 'button', class: 'btn text compact bar-btn lang-btn' },
-    svg(ICONS.globe), name, svg(ICONS.chevron));
-  let current, names;
-  const { el, refresh } = dropdown('lang', button, (item) => languageChoices(item, codes, current, (code) => names[code], pick, { skipCurrent: true }), { host: true });
-  return { el, update(code, label, ownNames) {
-    current = code;
-    names = ownNames;
-    name.textContent = names[code];
-    button.setAttribute('aria-label', `${label}: ${names[code]}`);
-    refresh();
-  } };
 }

@@ -52,9 +52,9 @@ use terminal::TerminalWindow;
 const PANEL_HTML: &str = include_str!("panel.html");
 static PANEL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Deskway's design (tokens and shared components): the file the browser client loads, built
-/// into every window here (docs/design.md).
+/// Deskway's tokens and shared components, followed by host components (docs/design.md).
 const DESIGN_CSS: &str = include_str!("../../../web/static/design.css");
+const DESIGN_HOST_CSS: &str = include_str!("../../../web/static/design-host.css");
 const INTER_LATIN: &[u8] = include_bytes!("../../../web/static/fonts/InterVariable-latin.woff2");
 const INTER_OFL: &str = include_str!("../../../web/static/fonts/Inter-OFL.txt");
 static DESIGN_STYLE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -69,7 +69,7 @@ pub(crate) fn designed(page: &'static std::sync::OnceLock<String>, html: &str) -
         let design = DESIGN_STYLE.get_or_init(|| {
             let font = format!("data:font/woff2;base64,{}", STANDARD.encode(INTER_LATIN));
             let css = DESIGN_CSS.replace("fonts/InterVariable-latin.woff2", &font);
-            format!("<style>\n/*\n{INTER_OFL}\n*/\n{css}</style>")
+            format!("<style>\n/*\n{INTER_OFL}\n*/\n{css}\n{DESIGN_HOST_CSS}</style>")
         });
         let languages: Vec<&str> = i18n::Lang::ALL.iter().map(|l| l.code()).collect();
         html.replacen(DESIGN_MARK, design, 1)
@@ -86,8 +86,8 @@ fn component_asset(path: &str) -> Option<Asset> {
         "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
         "/js/views/menu.js" => include_str!("../../../web/static/js/views/menu.js"),
         "/js/views/stepper.js" => include_str!("../../../web/static/js/views/stepper.js"),
-        "/js/views/window-buttons.js" => include_str!("../../../web/static/js/views/window-buttons.js"),
-        "/js/views/confirmation.js" => include_str!("../../../web/static/js/views/confirmation.js"),
+        "/window-buttons.js" => include_str!("window-buttons.js"),
+        "/confirmation.js" => include_str!("confirmation.js"),
         _ => return None,
     };
     Some(("text/javascript", script.as_bytes()))
@@ -1255,7 +1255,7 @@ mod tests {
     }
 
     #[test]
-    fn every_window_takes_the_design_and_page_code_from_their_one_file() {
+    fn every_window_embeds_both_design_layers_and_the_page_bridge() {
         let font = format!("data:font/woff2;base64,{}", STANDARD.encode(INTER_LATIN));
         let panel = designed(&PANEL, PANEL_HTML);
         assert!(panel.contains(&font) && panel.contains(INTER_OFL));
@@ -1265,15 +1265,15 @@ mod tests {
             assert_eq!(html.matches(DESIGN_MARK).count(), 1, "{name}.html has one design marker");
             assert_eq!(html.matches(PAGE_MARK).count(), 1, "{name}.html has one page marker");
             let page = designed(cache, html);
-            assert!(page.contains("--accent:") && page.contains(PAGE_JS)
-                && !page.contains(DESIGN_MARK) && !page.contains(PAGE_MARK), "{name}: shared styles and bridge");
+            assert!(page.find("--accent:").unwrap() < page.find(DESIGN_HOST_CSS).unwrap(), "{name}: shared design before host design");
+            assert!(page.contains(PAGE_JS) && !page.contains(DESIGN_MARK) && !page.contains(PAGE_MARK), "{name}: embedded design and bridge");
             assert!(!page.contains("<select"), "{name}: no native select");
             assert!(!html.contains(".innerHTML = `") && !html.contains("esc("), "{name}: text goes in as text, never as markup");
             let document = page_asset(page, None, "/index.html");
             assert_eq!(document.headers()["Content-Type"], "text/html; charset=utf-8");
             assert_eq!(document.body().as_ref(), page.as_bytes());
         }
-        for path in ["/lang.js", "/js/dom.js", "/js/views/confirmation.js", "/js/views/window-buttons.js",
+        for path in ["/lang.js", "/js/dom.js", "/confirmation.js", "/window-buttons.js",
             "/js/views/menu.js", "/js/views/stepper.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }

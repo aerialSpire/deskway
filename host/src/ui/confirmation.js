@@ -1,4 +1,4 @@
-import { closeDropdown } from './menu.js';
+import { closeDropdown } from './js/views/menu.js';
 
 // The owner of the state decides when an answer closes the dialog.
 export function confirmation(dialog, no, yes, answer) {

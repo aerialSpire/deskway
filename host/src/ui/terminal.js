@@ -8,8 +8,8 @@ import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
-import { confirmation } from './js/views/confirmation.js';
-import { windowButton, windowIcon } from './js/views/window-buttons.js';
+import { confirmation } from './confirmation.js';
+import { windowButton, windowIcon } from './window-buttons.js';
 import { stepper } from './js/views/stepper.js';
 import { clampRatio, emptyLayout, leaves, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
@@ -368,9 +368,11 @@ function render() {
       const close = h('button', { class: 'btn icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
       close.onclick = () => closeTab(tab);
       const split = h('button', { class: 'btn icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
-      const menu = dropdown('split:' + tab.id, split, (item) => ['right', 'down'].map((action) =>
-        item(actionName(action), shortcutActions[action], { hint: chordLabel(prefs.bindings[action], mac) })),
-      { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, host: true });
+      const menu = dropdown('split:' + tab.id, split, (item) => ['right', 'down'].map((action) => {
+        const label = chordLabel(prefs.bindings[action], mac);
+        return item(actionName(action), shortcutActions[action], { hint: label && h('small', { class: 'menu-hint' }, label) });
+      }),
+      { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, hostClass: 'host-menu' });
       menu.el.querySelector('.menu').id = 'split-menu';
       el.append(menu.el, close);
     }
@@ -380,7 +382,7 @@ function render() {
   tabMenu = dropdown('tab-list', tabList, (item) => layout.tabs.map((tab) => {
     const directory = status(tab.focus)?.cwd;
     return item([tabLabel(tab), directory ? h('small', { class: 'tip-text' }, directory) : null], () => select(tab.id));
-  }), { floating: 'top-layer', verticalAnchor: titleBar, host: true });
+  }), { floating: 'top-layer', verticalAnchor: titleBar, hostClass: 'host-menu' });
   tabMenu.el.id = 'tab-picker';
   const previousPicker = $('tab-picker');
   tabMenu.el.hidden = previousPicker.hidden;
@@ -482,7 +484,7 @@ function settingsPicker(label, choose) {
   let choices, current;
   const { el, refresh } = dropdown(label, button, (item) => choices.map(([id, name]) =>
     item(name, () => choose(id), { checked: id === current })),
-  { floating: 'top-layer', align: 'start', compact: true, minAnchorWidth: true, host: true });
+  { floating: 'top-layer', align: 'start', compact: true, minAnchorWidth: true, hostClass: 'host-menu' });
   $(label).parentElement.append(el);
   return (nextChoices, nextValue, disabled = false) => {
     choices = nextChoices;
@@ -521,7 +523,7 @@ function renderSettings() {
       $('shortcut-warning').hidden = true;
       renderSettings();
     };
-    return h('div', { class: 'settings-row compact' }, h('span', {}, actionName(action)), button);
+    return h('div', { class: 'setting-row settings-row compact' }, h('span', {}, actionName(action)), button);
   }));
 }
 

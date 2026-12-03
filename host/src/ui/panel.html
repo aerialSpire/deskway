@@ -121,7 +121,7 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
       </div>
       <h2 class="sec" data-i18n="panel.settings"></h2>
       <!-- Windows: the services' start type. macOS: the login item. -->
-      <div id="autostart-row" class="settings-row" hidden>
+      <div id="autostart-row" class="setting-row settings-row" hidden>
         <span><span id="autostart-label" data-i18n="panel.autostart"></span><span class="note" id="autostart-note" role="status"></span>
           <button class="btn text compact" id="login-settings" type="button" hidden data-i18n="mac.login_settings"></button>
         </span>
@@ -132,9 +132,9 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
         <div class="actions"><button class="btn compact" id="autostart-no" type="button" data-i18n="common.cancel"></button><button class="btn compact danger primary" id="autostart-yes" type="button" data-i18n="panel.autostart_off"></button></div>
       </div>
       <!-- Directly under starting with the computer, on every platform. -->
-      <div id="prevent-sleep-row" class="settings-row" hidden><span><span data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
-      <div id="lock-row" class="settings-row"><span data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
-      <div id="sound-row" class="settings-row" hidden><span><span data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
+      <div id="prevent-sleep-row" class="setting-row settings-row" hidden><span><span data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
+      <div id="lock-row" class="setting-row settings-row"><span data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
+      <div id="sound-row" class="setting-row settings-row" hidden><span><span data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
 
     </div>
 
@@ -154,7 +154,7 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
           </div>
           <button class="btn text compact" id="reopen-for-permissions" type="button" hidden data-i18n="mac.reopen"></button>
         </div>
-        <div class="settings-row" id="full-disk-access" role="group" aria-labelledby="full-disk-access-label">
+        <div class="setting-row settings-row" id="full-disk-access" role="group" aria-labelledby="full-disk-access-label">
           <div>
             <div class="permission-row">
               <span id="full-disk-access-label" data-i18n="mac.full_disk_access"></span>
@@ -220,8 +220,8 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
 
 <script type="module">
 import { hostLanguage } from './lang.js';
-import { confirmation } from './js/views/confirmation.js';
-import { windowButton } from './js/views/window-buttons.js';
+import { confirmation } from './confirmation.js';
+import { windowButton } from './window-buttons.js';
 
 const windowControl = (id) => windowButton(id, id, `panel.${id}_aria`, () => send({ cmd: id }));
 const minimize = windowControl('minimize');

@@ -31,7 +31,7 @@ main > .note { margin-top: var(--s3); }
 <template id="mark-todo"><span class="mark"><span class="dot"></span></span></template>
 <script type="module">
 import { hostLanguage } from './lang.js';
-import { windowButton } from './js/views/window-buttons.js';
+import { windowButton } from './window-buttons.js';
 
 document.querySelector('.window-buttons').append(windowButton('close', 'close', 'common.close', () => send({ cmd: 'close' })));
 

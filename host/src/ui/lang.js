@@ -1,8 +1,17 @@
 // The host supplies the language codes and catalogs and persists the selected language.
-import { languageMenu } from './js/views/menu.js';
+import { h, svg, ICONS } from './js/dom.js';
+import { dropdown, languageChoices } from './js/views/menu.js';
 
 export function hostLanguage(holder) {
-  const { el, update } = languageMenu(LANGUAGES, (code) => send({ cmd: 'lang', lang: code }));
+  const name = h('span', { class: 'lang-name' });
+  const button = h('button', { type: 'button', class: 'btn text compact bar-btn lang-btn host-lang-btn' },
+    svg(ICONS.globe), name, svg(ICONS.chevron));
+  const { el, refresh } = dropdown('lang', button, (item) => languageChoices(item, LANGUAGES, lang(),
+    (code) => t(`lang.${code}`), (code) => send({ cmd: 'lang', lang: code }), { skipCurrent: true }), { hostClass: 'host-menu' });
   holder.append(el);
-  return () => update(lang(), t('common.language'), Object.fromEntries(LANGUAGES.map((code) => [code, t(`lang.${code}`)])));
+  return () => {
+    name.textContent = t(`lang.${lang()}`);
+    button.setAttribute('aria-label', `${t('common.language')}: ${name.textContent}`);
+    refresh();
+  };
 }

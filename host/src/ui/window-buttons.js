@@ -1,4 +1,4 @@
-import { h, svg } from '../dom.js';
+import { h, svg } from './js/dom.js';
 
 const shapes = {
   close: '<path d="M1 1l10 10M11 1L1 11"/>',

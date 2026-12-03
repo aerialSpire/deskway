@@ -1,8 +1,15 @@
 # Design standard
 
 Every Deskway surface uses the same visual language: the browser client (`web/static`) and the
-host's panel, setup window, terminal window and in-session bar (`host/src/ui`). The shared components and their
-style tokens live in `web/static/design.css`. The host embeds that file at build time.
+host's panel, setup window, terminal window and in-session bar (`host/src/ui`).
+
+- `web/static/design.css` contains the tokens, fonts and components used by both clients.
+- `web/static/design-host.css` contains host-only components and modifiers and uses the shared
+  tokens and components. The host embeds the shared file first and the host file second through
+  `designed()`.
+
+When the browser client starts using a host component, move its common rules into `design.css`.
+Browser-only rules live in `style.css`.
 `tests/unit/design.test.mjs` checks that page and component styles use those tokens.
 
 ## Tokens (`design.css`, `:root`)
@@ -74,41 +81,40 @@ amber after five seconds of an unreachable server or failed local service. The m
 uses a solid dot for control and a ring for attention. The tooltip names the current state,
 and macOS also shows it in the menu.
 
-## Components (`design.css`)
+## Components
 
-The design system shares its CSS in `web/static/design.css` and its host and browser control
-modules in `web/static/js/views/`. Panel, setup, terminal, the control strip and the macOS
-transfer notice all use the same embedded page builder, asset handler and page bridge. The
-transfer notice uses the strip's document with a transfer flag. Panel, setup and terminal load
-their controls as ES modules. The browser serves the modules directly with its static assets.
+Shared control modules live in `web/static/js/views/`. Host-only controls live in `host/src/ui/`
+and load through the host's asset table. Panel, setup, terminal, the control strip and the macOS
+transfer notice use the same embedded page builder and page bridge. The transfer notice uses the
+strip's document with a transfer flag.
 
-| Component | Classes and rules | Surfaces |
-|---|---|---|
-| Button | `.btn` is a secondary (outlined) button by default. `.primary` is filled with the accent colour, `.text` has no border or fill, and `.danger` uses the danger colour for its text, or as its fill when combined with `.primary`. The height is `--h-control`, or `--h-compact` with `.compact`. `.icon` is a square button holding only an icon, framed only while hovered or open (for example a window's close button). `.more` is the borderless, unfilled ⋯ menu button. Its dots align with the content's right edge and use `--quiet` at rest, `--ink` on hover and `--accent` while pressed or open. A transparent 40 × 44 px hit area takes no layout space, and the keyboard focus outline remains. A view or dialog has at most one primary button, placed rightmost among its actions. | Browser, panel, setup, terminal |
-| Input | `.input` uses `--h-control` and `--r-control`. Native `<select>` is not used: a choice among a few options is a menu (`.dropdown`) whose entries are `menuitemradio`, with the current choice checked. | Browser, panel, terminal |
-| Form fields | `.fields` is a column of labelled inputs. `.check` is a checkbox with its label, and `.error` (`role="alert"`) is the line below the fields that says what went wrong. | Browser, panel, setup |
-| Switch | `.switch[aria-checked]`. | Browser, panel |
-| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `.dialog-head` pairs a title and close button. Use `.dialog.dialog-wide` with direct children `.dialog-head`, `.dialog-content` and `.dialog-actions`. The wide dialog is 560 px wide and takes its height from its content. It has `--s3` top padding, `--s4` side and bottom padding, and a `--s6` head that centres the compact close button. The content has full inner-width hairlines with `--s3` above and below each. Put optional status text in `.dialog-status` before the action buttons. Browser dialogs use the overlay in `js/dialogs.js`. Native host confirmations use `confirmation.js` to dispatch both answers and treat Escape as the negative answer. | Browser, panel, terminal |
-| QR code | `.qr` centers a square frame around the inline SVG. The browser and Host panel share the frame. | Browser, panel |
-| Inline confirm | `.confirm` is used only to confirm, in place, the removal of one row of a list. | Browser, panel |
-| Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. Over the remote picture the same component is `.notice.dark`. | Browser |
-| Menu | `dropdown()` in `menu.js` makes `.dropdown` and `.menu` with `.menu-head`, `.menu-item`, radio choices and `.menu-sep`. A row can center a trailing hint beside its label. Menus fit their contents, with an optional trigger-width minimum for pickers. Menus follow the anchor across redraws and resize, and update when the labels change. Arrow keys, Home and End move focus. Escape restores focus to the trigger, and an outside press dismisses the menu. | Browser, panel, setup, terminal |
-| Status | `.status` with a `.dot` (`.ok`, `.warn`, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel |
-| Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser |
-| Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip |
-| Spinner, loading | `.spinner` is the spinner. `.loading` is a spinner together with a description of what is being waited for. | Browser, panel, setup |
-| Window title and buttons | `.window-title`, `.window-buttons` and `window-buttons.js` use the panel’s title text and 32 px icon buttons with 12 px, single-stroke glyphs. Each bar supplies the window margin. The terminal settings header uses the same close button. | Panel, setup, terminal |
-| Language picker | `languageMenu()` supplies the Host globe and current language label using the shared menu. Each language is written in its own name. | Panel, setup |
-| Settings rows and section headings | `.setting-row` and `.settings-row` share the label and control alignment and divider. Deskway Shell uses `.settings-row.compact` for `--s2` between the label and control and `--s2` above and below the control. A hairline divides adjacent rows. `.sec` styles section headings. | Browser, panel, terminal |
-| Note and warning text | `.note` is small secondary text. `.warn`, `.faint` and `.problem` apply the corresponding status colours and emphasis. | Panel, setup, terminal |
-| Stepper | `.stepper` and `stepper.js` pair decrement and increment buttons with a numeric output and explicit limits. | Browser terminal, terminal |
-| Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/terminal-search.js`. | Browser terminal, terminal |
-| Tab and pane | `.btn.tab` highlights the active tab. Pane headers use compact icon actions and an accent outline marks the focused pane. | Terminal |
-| Scrollbar | `.thin-scrollbar`, `.dialog` and `.menu` share the thin neutral scrollbar. | Browser, panel, terminal |
-| Code and text tips | `.code` presents a code in the mono typeface. `.text-tip`, `.tip-text` and `.tip-surface` present supplemental text. | Browser, terminal |
-| Panel cards and rows | The panel’s activity, hub, discovery and permissions styles use the common status, button and spinner components. | Panel |
-| Setup steps | The mark, enrollment information and progress steps use the common status tokens. | Setup |
-| Control strip | The control strip uses a compact warning, disconnect and folder actions alongside the shared tag. | Control strip |
+| Component | Classes and rules | Surfaces | Stylesheet |
+|---|---|---|---|
+| Button | `.btn` is a secondary (outlined) button by default. `.primary` is filled with the accent colour, `.text` has no border or fill, and `.danger` uses the danger colour for its text, or as its fill when combined with `.primary`. The height is `--h-control`, or `--h-compact` with `.compact`. `.icon` is a square button holding only an icon, framed only while hovered or open (for example a window's close button). `.more` is the borderless, unfilled ⋯ menu button. Its dots align with the content's right edge and use `--quiet` at rest, `--ink` on hover and `--accent` while pressed or open. A transparent 40 × 44 px hit area takes no layout space, and the keyboard focus outline remains. A view or dialog has at most one primary button, placed rightmost among its actions. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
+| Input | `.input` uses `--h-control` and `--r-control`. Native `<select>` is not used: a choice among a few options is a menu (`.dropdown`) whose entries are `menuitemradio`, with the current choice checked. | Browser, panel, terminal | `design.css` |
+| Form fields | `.fields` is a column of labelled inputs. `.check` is a checkbox with its label, and `.error` (`role="alert"`) is the line below the fields that says what went wrong. | Browser, panel, setup | `design.css` |
+| Switch | `.switch[aria-checked]`. | Browser, panel | `design.css` |
+| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `.dialog-head` pairs a title and close button. Use `.dialog.dialog-wide` with direct children `.dialog-head`, `.dialog-content` and `.dialog-actions`. The wide dialog is 560 px wide and takes its height from its content. It has `--s3` top padding, `--s4` side and bottom padding, and a `--s6` head that centres the compact close button. The content has full inner-width hairlines with `--s3` above and below each. Put optional status text in `.dialog-status` before the action buttons. Browser dialogs use the overlay in `js/dialogs.js`. Native host confirmations use `confirmation.js` to dispatch both answers and treat Escape as the negative answer. | Browser, panel, terminal | `design.css`, `design-host.css` |
+| QR code | `.qr` centers a square frame around the inline SVG. | Browser | `style.css` |
+| Inline confirm | `.confirm` puts the confirmation within the list. | Panel | `design-host.css` |
+| Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. Over the remote picture the same component is `.notice.dark`. | Browser | `style.css` |
+| Menu | `dropdown()` in `menu.js` shares the menu and its dismissal behavior. Menus fit their contents and follow their triggers. Browser menu items are in the tab order. Host menus opt into Arrow, Home and End navigation and focus the item reached by keyboard. Escape closes the menu and restores focus. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
+| Status | `.status` with a `.dot` (`.ok`, `.warn`, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel | `design.css` |
+| Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `style.css` |
+| Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip | `design.css` |
+| Spinner, loading | `.spinner` is the spinner. `.loading` is a spinner together with a description of what is being waited for. | Browser, panel, setup | `design.css` |
+| Window title and buttons | `.window-title`, `.window-buttons` and `window-buttons.js` use the panel’s title text and 32 px icon buttons with 12 px, single-stroke glyphs. Each bar supplies the window margin. The terminal settings header uses the same close button. | Panel, setup, terminal | `design-host.css` |
+| Language picker | `hostLanguage()` supplies the globe and current language label. Each language is written in its own name. | Panel, setup | `design-host.css` |
+| Settings rows and section headings | `.setting-row` supplies the label and control alignment. Host rows add `.settings-row`, with a compact variant for Deskway Shell. `.sec` styles the panel section headings. | Browser, panel, terminal | `design.css`, `design-host.css` |
+| Note and warning text | `.note` is small secondary text. Host modifiers apply the status colours and emphasis. | Panel, setup, terminal | `design.css`, `design-host.css` |
+| Stepper | `.stepper` and `stepper.js` pair decrement and increment buttons with a numeric output and explicit limits. | Browser terminal, terminal | `design.css` |
+| Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/terminal-search.js`. | Browser terminal, terminal | `design.css` |
+| Tab and pane | `.btn.tab` highlights the active tab. Pane headers use compact icon actions and an accent outline marks the focused pane. | Terminal | `design-host.css` |
+| Scrollbar | Dialogs use the shared thin neutral scrollbar. `.thin-scrollbar` and `.host-menu` apply it to the host panel and menus. | Browser, panel, setup, terminal | `design.css`, `design-host.css` |
+| Code and text tips | `.tip-text` truncates long labels. `.code` supplies a mono typeface. The browser uses `.text-tip` and `.tip-surface` for supplemental text. | Browser, terminal | `design.css`, `style.css` |
+| Panel cards and rows | The panel’s activity, hub, discovery and permissions styles use the common status, button and spinner components. | Panel | `design-host.css` |
+| Setup steps | The mark, enrollment information and progress steps use the common status tokens. | Setup | `design-host.css` |
+| Control strip | The control strip uses a compact warning, disconnect and folder actions alongside the shared tag. | Control strip | `design-host.css` |
 
 On the computer list, the name, tags and menu share the first row of the card body. The
 status line and the three-column CPU, memory and system disk gauges use the full card width.
