@@ -141,7 +141,6 @@ export function formDialog(title, intro, fields, submitLabel, submit) {
   h('div', { class: 'dialog-actions' },
     h('button', { class: 'btn', type: 'button', onclick: () => { closeDialogs(); afterClose(); } }, t('common.cancel')),
     go));
-  dialogKeys(form, { enter: () => { if (!go.disabled) form.requestSubmit(go); }, escape: null });
   openDialog(form);
 }
 
