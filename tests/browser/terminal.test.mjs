@@ -898,7 +898,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
   const mouseClick = async (selector) => click(page, await centre(page, selector));
   const { press } = keyboardOf(page);
   const key = async (code) => {
-    const options = { key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode: { Enter: 13, Space: 32, Escape: 27, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35 }[code] };
+    const options = { key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode: { Tab: 9, Enter: 13, Space: 32, Escape: 27, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35 }[code] };
     await press(code, true, options);
     await press(code, false, options);
   };
@@ -922,6 +922,35 @@ test('host window components', { timeout: 90000 }, async (t) => {
   const setup = { page: 'welcome', mode: 'install' };
   const rows = [{ id: 1, name: 'Office PC', here: true, attached: true }];
   const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
+
+  await t.test('control and transfer strips use equal visible insets', async () => {
+    const inset = async (first, last) => {
+      const [left, right, spacing] = await page.eval(`(() => {
+        const bar = document.getElementById('bar');
+        const box = bar.getBoundingClientRect();
+        const bounds = (selector) => document.querySelector(selector).getBoundingClientRect();
+        return [bounds(${lit(first)}).left - box.left, box.right - bounds(${lit(last)}).right,
+          parseFloat(getComputedStyle(bar).getPropertyValue('--s2'))];
+      })()`);
+      assert.deepEqual([left, right], [spacing, spacing], first);
+      return left;
+    };
+    await loadHost('overlay', 'en', 560, 160);
+    await page.eval("setState({ person: 'Alex' })");
+    const left = await inset('#person .warning svg', '#end');
+    await page.eval("document.querySelector('#person .warning').click()");
+    assert.equal(await page.eval("document.querySelector('#tip span').getBoundingClientRect().left"), left);
+    await page.eval("hideTip(); setState({ ai: 'Deskway' })");
+    await inset('#ai-row .warning svg', '#stop-ai');
+    await page.eval("setState({ person: 'Alex', ai: 'Deskway' })");
+    await inset('#person .warning svg', '#end');
+    await inset('#ai-row .warning svg', '#stop-ai');
+    await loadHost('transfer', 'en', 560, 160);
+    await page.eval("setNote({ text: 'Receiving 2 files' })");
+    await inset('#note', '#note');
+    await page.eval("setNote({ text: 'Received 2 files', folder: true })");
+    await inset('#note', '#folder');
+  });
 
   const surfaces = [
     { name: 'panel', load: async () => { await loadHost('panel', 'en', 380, 700); await mountPanel(); }, controls: ['close'] },
@@ -1062,6 +1091,94 @@ test('host window components', { timeout: 90000 }, async (t) => {
     }
     return link;
   };
+
+  await t.test('pointer-opened host controls restore the previous focus and keyboard activation restores the trigger', async () => {
+    await terminalConfirmation();
+    const tab = '#tabs [aria-selected="true"]';
+    const tabClose = tab + ' > button';
+    const emulator = '.pane.focused .xterm-helper-textarea';
+    const active = (selector) => page.eval(`document.activeElement.matches(${lit(selector)})`);
+    const ring = (selector) => page.eval(`document.querySelector(${lit(selector)}).matches(':focus-visible')`);
+    const dialogOpen = (id) => page.eval(`document.getElementById(${lit(id)}).open`);
+    const expanded = (selector) => page.eval(`document.querySelector(${lit(selector)}).getAttribute('aria-expanded') === 'true'`);
+    await page.until(`document.activeElement.matches(${lit(emulator)})`, 'focused emulator');
+
+    await mouseClick(tabClose);
+    assert.equal(await dialogOpen('confirm'), true);
+    await key('Escape');
+    assert.equal(await dialogOpen('confirm'), false);
+    assert.equal(await active(emulator), true);
+    assert.equal(await ring(tabClose), false);
+
+    await mouseClick('#split');
+    assert.equal(await expanded('#split'), true);
+    await key('Escape');
+    assert.equal(await expanded('#split'), false);
+    assert.equal(await active(emulator), true);
+    assert.equal(await ring('#split'), false);
+
+    await mouseClick('#gear');
+    assert.equal(await dialogOpen('settings'), true);
+    const font = button('font');
+    await page.eval('window.focusBeforePicker = document.activeElement');
+    await mouseClick(font);
+    assert.equal(await expanded(font), true);
+    await key('Escape');
+    assert.deepEqual(await shown('font'), [false, true]);
+    assert.equal(await page.eval('document.activeElement === focusBeforePicker'), true);
+    assert.equal(await ring(font), false);
+    await mouseClick(font);
+    await mouseClick(menu('font') + ' [role=menuitemradio]:nth-child(2)');
+    assert.deepEqual(await shown('font'), [false, true]);
+    assert.equal(await page.eval('document.activeElement === focusBeforePicker'), true);
+    assert.equal(await ring(font), false);
+    await key('Escape');
+    await page.until("!document.getElementById('settings').open", 'settings dismissed');
+    assert.equal(await active(emulator), true);
+    assert.equal(await ring('#gear'), false);
+
+    await mouseClick('#gear');
+    await click(page, [8, 240]);
+    assert.equal(await dialogOpen('settings'), false);
+    assert.equal(await active(emulator), true);
+    assert.equal(await ring('#gear'), false);
+
+    await page.eval(`document.querySelector(${lit(tab)}).focus()`);
+    await key('Tab');
+    assert.equal(await active('#split'), true);
+    await key('Tab');
+    assert.equal(await active(tabClose), true);
+    assert.equal(await ring(tabClose), true);
+    await key('Space');
+    assert.equal(await dialogOpen('confirm'), true);
+    await key('Escape');
+    assert.equal(await dialogOpen('confirm'), false);
+    assert.equal(await active(tabClose), true);
+    assert.equal(await ring(tabClose), true);
+  });
+
+  await t.test('the panel local-service dialog restores pointer and keyboard focus', async () => {
+    await loadHost('panel', 'en', 380, 700);
+    await mountPanel({ local: { state: { phase: 'off', available: true } } });
+    const trigger = '#local-start';
+    const current = () => page.eval('document.activeElement.id');
+    const visible = () => page.eval("!document.getElementById('local-overlay').hidden");
+    await page.eval("document.getElementById('close').focus()");
+    await mouseClick(trigger);
+    assert.equal(await visible(), true);
+    assert.equal(await current(), 'local-cancel');
+    await key('Escape');
+    assert.equal(await visible(), false);
+    assert.equal(await current(), 'close');
+    assert.equal(await page.eval(`document.querySelector(${lit(trigger)}).matches(':focus-visible')`), false);
+    await page.eval(`document.querySelector(${lit(trigger)}).focus()`);
+    await key('Space');
+    assert.equal(await visible(), true);
+    await mouseClick('#local-cancel');
+    assert.equal(await visible(), false);
+    assert.equal(await current(), 'local-start');
+  });
+
   for (const [name, trigger, dismiss, show, answer] of [
     ['remote', '#remote-yes', '#remote-no',
       () => mountPanel({ remote_confirmation: { account: 'Test account', server: 'https://deskway.example' } }), 'remote-answer'],
@@ -1157,6 +1274,11 @@ test('host window components', { timeout: 90000 }, async (t) => {
       const [box, icon] = [button, button.firstElementChild].map((part) => part.getBoundingClientRect());
       return [box.left + box.width / 2 - icon.left - icon.width / 2, box.top + box.height / 2 - icon.top - icon.height / 2].map(Math.round);
     })`), [[0, 0], [0, 0], [0, 0]]);
+    const [label, split, close] = await page.eval(`['.tab-title', '#split svg', '.tab > button svg'].map((selector) => {
+      const { top, height } = document.querySelector(selector).getBoundingClientRect();
+      return top + height / 2;
+    })`);
+    assert.ok(Math.max(label, split, close) - Math.min(label, split, close) <= 0.5, `centres: ${label}, ${split}, ${close}`);
 
     await page.eval(`document.getElementById(${lit('split')}).click()`);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>

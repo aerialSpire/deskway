@@ -20,6 +20,7 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 .tabs { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; gap: var(--s1); overflow-x: auto; scrollbar-width: none; }
 .tabs.overflow { mask-image: linear-gradient(to right, var(--ink) 96%, transparent); }
 .tab { flex: 0 1 auto; min-width: 128px; }
+.tab > .dropdown { display: flex; }
 .tab-title, .pane-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
@@ -108,8 +109,8 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
   </form>
 </dialog>
 <template id="split-icon">
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">
-    <rect x="1.5" y="2" width="9" height="8" rx="1"/><path d="M6 2v8"/>
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+    <rect x="2" y="2" width="6" height="6" rx="1"/><path d="M5 2v6"/>
   </svg>
 </template>
 <template id="close-icon">

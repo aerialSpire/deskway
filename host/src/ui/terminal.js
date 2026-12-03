@@ -181,8 +181,8 @@ function connect(id, target) {
   const el = h('section', { class: 'pane' }, label, screen, overlay);
   const pane = { id, target, channel, el, label, screen, overlay, who, button, serial: link };
   button.onclick = () => take(pane);
-  el.onpointerdown = () => {
-    if (pane.id && focused() !== pane) {
+  el.onpointerdown = (event) => {
+    if (!event.defaultPrevented && pane.id && focused() !== pane) {
       layout = reduceLayout(layout, { type: 'focus', id: pane.id });
       showFocus();
       save();
@@ -401,8 +401,6 @@ function render() {
     const heading = t('terminal.window_tab', { id });
     if (!pane.label.hidden) {
       const close = h('button', { class: 'btn icon inline dark', type: 'button', 'aria-label': t('terminal.close_pane'), hidden: busy(row) }, $('close-icon').content.cloneNode(true));
-      // A press does not take the focus from the terminal, so a cancelled close leaves typing where it was.
-      close.onpointerdown = (event) => { event.preventDefault(); event.stopPropagation(); };
       close.onclick = () => closePane(pane);
       pane.label.replaceChildren(h('b', {}, shell ? heading + ' · ' + shell : heading),
         h('span', {}, row?.title ? '· ' + row.title : ''), close);
@@ -605,7 +603,10 @@ $('gear').onclick = () => {
 // A press outside the dialog closes it. A press on its backdrop is told to the dialog itself.
 settings.onpointerdown = (event) => {
   const { left, top, right, bottom } = settings.getBoundingClientRect();
-  if (event.target === settings && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)) settings.close();
+  if (event.target === settings && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)) {
+    event.preventDefault();
+    settings.close();
+  }
 };
 settings.onclose = () => {
   closeDropdown();
@@ -616,7 +617,6 @@ settings.onclose = () => {
   }
   recording = undefined;
   $('shortcut-warning').hidden = true;
-  focused()?.term?.focus();
 };
 $('restore').onclick = () => { recording = undefined; $('shortcut-warning').hidden = true; prefs = defaults(mac); applyPreferences(); };
 // Moving the window takes the mouse until the button is up, so the page never sees a double

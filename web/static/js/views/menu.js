@@ -10,6 +10,7 @@ export const closeDropdown = () => current?.close();
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
 // or use the top layer to appear inside a modal dialog.
 export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor } = {}) {
+  const hostWindow = document.documentElement.dataset?.hostWindow !== undefined;
   const topLayer = floating === 'top-layer';
   const classes = ['menu', floating === true && 'floating-menu', compact && 'compact'];
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
@@ -24,8 +25,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     tabindex: -1,
     lang,
     onclick: () => {
-      close();
-      button.focus();
+      close({ restoreFocus: true });
       run();
     },
   }, h('span', {}, label), checked ? svg(ICONS.check) : null, hint ? h('small', { class: 'menu-hint' }, hint) : null);
@@ -33,8 +33,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   const outside = (event) => { if (!wrap.contains(event.target)) close(); };
   const onKey = (event) => {
     if (event.key === 'Escape' || (event.key === 'Tab' && wrap.contains(event.target))) {
-      close();
-      button.focus();
+      close({ restoreFocus: true });
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -86,9 +85,10 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   }
 
   const placeable = () => wrap.isConnected && !button.disabled && button.getClientRects().length;
-  let resize, redraw;
-  function close() {
+  let resize, redraw, pointerOrigin;
+  function close({ restoreFocus = false } = {}) {
     if (menu.hidden) return;
+    const restore = restoreFocus || (hostWindow && menu.contains(document.activeElement));
     if (topLayer && menu.matches(':popover-open')) menu.hidePopover();
     menu.hidden = true;
     button.setAttribute('aria-expanded', 'false');
@@ -99,6 +99,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     resize.disconnect();
     redraw.disconnect();
     current = null;
+    if (restore) (pointerOrigin ?? button).focus();
   }
 
   function build() {
@@ -106,12 +107,13 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     return entries();
   }
 
-  function open(index = 0) {
+  function open(index = 0, origin = null) {
     if (!menu.hidden || !placeable()) return;
     const buttons = build();
     if (!buttons.length) return;
     closeDropdown();
-    current = { key, wrap, menu, close };
+    pointerOrigin = origin;
+    current = { key, wrap, menu, close, pointerOrigin };
     menu.hidden = false;
     if (topLayer) menu.showPopover();
     button.setAttribute('aria-expanded', 'true');
@@ -143,7 +145,10 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
 
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-expanded', 'false');
-  button.addEventListener('click', () => (menu.hidden ? open() : close()));
+  button.addEventListener('click', (event) => {
+    if (menu.hidden) open(0, hostWindow && event.detail > 0 ? document.activeElement : null);
+    else close();
+  });
   button.addEventListener('keydown', (event) => {
     if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
     event.preventDefault();
@@ -157,7 +162,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     const index = [...previous.menu.querySelectorAll('.menu-item:enabled')].indexOf(document.activeElement);
     queueMicrotask(() => {
       if (previous !== current || previous.wrap.isConnected || !placeable()) return;
-      open(Math.max(0, index));
+      open(Math.max(0, index), previous.pointerOrigin);
     });
   }
   return { el: wrap, open, close, refresh };

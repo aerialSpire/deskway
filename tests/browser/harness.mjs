@@ -42,6 +42,7 @@ export async function serveFixtures() {
       const bridge = `window.I18N = ${lit({ lang, dict })};
         window.bridge = [];
         window.ipc ??= { postMessage: (text) => bridge.push(JSON.parse(text)) };
+        ${url.searchParams.has('transfer') ? 'window.deskwayTransfer = true;' : ''}
         const LANGUAGES = ${lit(languages)};`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page.replace('<!--design-->', () => `<style>${design}</style>`)
         .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script>`));
@@ -97,10 +98,11 @@ export async function launch(t) {
   let loadNumber = 0;
   const loadHost = async (name, lang, w, h, scale = 1) => {
     await page.metrics(w, h, false, scale);
-    const visit = fixtures.hostUrl(name, lang);
+    const visit = fixtures.hostUrl(name === 'transfer' ? 'overlay' : name, lang);
+    if (name === 'transfer') visit.searchParams.set('transfer', '1');
     visit.searchParams.set('run', ++loadNumber);
     await page.send('Page.navigate', { url: visit.href });
-    const ready = { overlay: 'overlay-ready' }[name] || 'ready';
+    const ready = { overlay: 'overlay-ready', transfer: 'transfer-ready' }[name] || 'ready';
     await page.until(`location.href === ${lit(visit.href)} && bridge.some((m) => m.cmd === ${lit(ready)})`, `host ${name} fixture`);
   };
   return {

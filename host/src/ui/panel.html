@@ -341,13 +341,15 @@ function localDialog(action) {
   $('local-stop-delete').checked = false;
   if (action === 'stop') localCommand('usage');
   renderLocal(s);
-  $('local-cancel').focus();
+  localUi.dialog.restoreFocus = focusTemporarily($('local-cancel'));
 }
 
 function finishLocalDialog() {
-  clearTimeout(localUi.dialog?.timer);
+  const dialog = localUi.dialog;
+  clearTimeout(dialog?.timer);
   localUi.dialog = null;
   $('local-overlay').hidden = true;
+  dialog?.restoreFocus();
 }
 
 function renderLocal(s) {
