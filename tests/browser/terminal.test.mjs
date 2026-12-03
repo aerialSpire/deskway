@@ -1511,7 +1511,12 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await press('KeyK', false);
     await press('AltLeft', false);
     await press('ControlLeft', false);
+    // Settings' close handler dismisses menus. Wait for it before opening the context menu.
+    await page.eval(`window.settingsClosed = new Promise((resolve) =>
+      document.getElementById('settings').addEventListener('close', () => resolve(true), { once: true }));
+      true;`);
     await key('Escape');
+    await page.eval('settingsClosed');
 
     await observeContextMenu();
     const outsideText = await page.eval(`(() => {
@@ -1531,7 +1536,10 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await assertTypingFocus(page);
     assert.equal(await physicalFocus(), true, 'opening the menu keeps focus in the terminal');
     assert.ok(await page.eval(`Number(getComputedStyle(document.querySelector(${lit(menuItem(1))})).opacity) < 1`));
-    await mouseClick(menuItem(1));
+    const at = await centre(page, menuItem(1));
+    assert.equal(await page.eval(`document.elementFromPoint(...${lit(at)})?.closest('button')
+      === document.querySelector(${lit(menuItem(1))})`), true, 'the press hits disabled Copy');
+    await click(page, at);
     assert.equal(await physicalFocus(), true, 'pressing disabled Copy keeps focus in the terminal');
     assert.equal(await page.eval("bridge.some((m) => m.cmd === 'copy')"), false);
     assert.equal(await menuOpen(), true);
