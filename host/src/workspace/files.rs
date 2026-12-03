@@ -12,6 +12,8 @@ use serde_json::{json, Value};
 use crate::platform::file_metadata as native;
 use crate::workspace::{Answer, Code, Upload, WorkError, READ_MOST};
 
+pub(super) mod image_cache;
+
 impl WorkError {
     fn io(path: &str, e: std::io::Error) -> WorkError {
         let (code, next) = match e.kind() {

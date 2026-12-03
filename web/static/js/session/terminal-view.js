@@ -11,6 +11,8 @@ import { stepper } from '../views/stepper.js';
 import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
 import { TerminalChannel } from './terminal-channel.js';
+import { TerminalCompose } from './terminal-compose.js';
+import { TerminalImages } from './terminal-images.js';
 import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
 
@@ -27,7 +29,9 @@ export class TerminalView {
     const savedSize = Number(store.get('deskway.terminalTextSize'));
     this.font = savedSize > 0 ? textSize(savedSize) : DEFAULT_TEXT_SIZE;
     this.screen = h('div', { class: 'terminal-emulator' });
-    this.el = h('div', { class: 'terminal-surface' }, this.screen);
+    this.compose = new TerminalCompose(this);
+    this.images = new TerminalImages(this);
+    this.el = h('div', { class: 'terminal-surface' }, this.screen, this.compose.el, this.images.picker);
     this.status = h('div', { class: 'notice dark passive terminal-status', role: 'status', hidden: true });
     s.stage.prepend(this.el);
     s.stack.append(this.status);
@@ -56,6 +60,7 @@ export class TerminalView {
   }
 
   bind() {
+    this.images.bind();
     this.screen.addEventListener('pointerdown', () => this.s.stage.focus({ preventScroll: true }));
     this.s.root.addEventListener('keydown', (e) => this.localKey(e), true);
     this.s.root.addEventListener('keyup', (e) => {
@@ -65,13 +70,17 @@ export class TerminalView {
       e.stopPropagation();
     }, true);
     this.s.root.addEventListener('paste', (e) => {
-      if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
+      if (!this.terminalVisible) return;
       if (this.search?.el.contains(e.target) || this.selectionOverlay?.el.contains(e.target)) return;
       if (!this.s.stage.contains(e.target) && e.target !== this.s.osk.typer) return;
+      const text = e.clipboardData?.getData('text/plain');
+      const composing = this.compose.el.contains(e.target);
+      if (composing && (text || !this.images.fromClipboard(e.clipboardData))) return;
       e.preventDefault();
       e.stopPropagation();
-      const text = e.clipboardData?.getData('text/plain');
-      if (text && !this.s.blocked) this.emulator.paste(text);
+      if (composing) return;
+      if (text) this.paste(text);
+      else this.images.fromClipboard(e.clipboardData);
     }, true);
     this.listeners = new AbortController();
     const options = { signal: this.listeners.signal };
@@ -204,14 +213,18 @@ export class TerminalView {
   }
 
   fontStepper() {
-    this.sizeStepper ??= stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, (value) => this.setFont(value));
+    this.sizeStepper ??= stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, (value) => this.setFont(value), ['A−', 'A+']);
+    this.sizeStepper.el.setAttribute('role', 'group');
+    this.sizeStepper.el.setAttribute('aria-label', t('terminal.textSize'));
     this.updateFontStepper();
-    return h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, t('terminal.textSize')),
-      this.sizeStepper.el);
+    return this.sizeStepper.el;
   }
 
   get revealed() { return !!this.emulator && this.revealPhase === 'visible'; }
   get canSearch() { return this.revealed && this.emulator.buffer.active.type === 'normal' && !this.switching; }
+  get searchUnavailable() {
+    return this.emulator?.buffer.active.type === 'alternate' ? t('terminal.searchFullscreen') : undefined;
+  }
   get searchFocused() { return this.search?.input === document.activeElement; }
 
   openSearch() {
@@ -241,6 +254,15 @@ export class TerminalView {
     this.interaction?.cancelHold();
     this.search?.close();
     this.closeSelection();
+    this.compose.close();
+    this.images.cancel();
+  }
+
+  paste(text, enter = false) {
+    if (!text || this.s.blocked || !this.controlsReady || !this.terminalVisible) return false;
+    this.emulator.paste(text);
+    if (enter) this.typeKey({ code: 'Enter' });
+    return true;
   }
 
   toolKey(code) {
@@ -253,7 +275,8 @@ export class TerminalView {
   }
 
   localKey(e) {
-    if (this.el.hidden || e.isComposing || (e.target !== this.s.osk.typer && !this.s.stage.contains(e.target))) return;
+    if (this.el.hidden || e.isComposing || this.compose.el.contains(e.target)
+        || (e.target !== this.s.osk.typer && !this.s.stage.contains(e.target))) return;
     const search = e.code === 'KeyF' && !e.altKey
       && ((e.ctrlKey && e.shiftKey && !e.metaKey) || (CONTROLLER_MAC && e.metaKey && !e.ctrlKey && !e.shiftKey));
     if (e.key === 'Escape' && !(e.repeat && this.physicalEscape)) this.physicalEscape = this.toolKey(e.key);
@@ -424,6 +447,7 @@ export class TerminalView {
     else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) this.s.ready();
     if (m.t === Msg.OPENED) {
       this.opened = true;
+      if (this.terminalVisible) this.compose.restore(this.stream.id);
       this.fit();
       this.reveal();
       if (m.dropped) this.s.note(t('terminal.dropped'), undefined, { passive: true });
@@ -470,6 +494,7 @@ export class TerminalView {
       if (this.stream !== stream || this.switching || this.s.closed) return;
       if (this.terminalVisible) this.s.ready(this.revealNoticeId);
       this.s.updateRemoteControls();
+      this.s.toolbar.refreshPanel('terminals');
     });
     this.setRevealPhase('rendering');
     emulator.refresh(0, emulator.rows - 1);

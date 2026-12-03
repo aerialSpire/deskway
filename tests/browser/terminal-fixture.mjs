@@ -22,7 +22,7 @@ const stage = root.querySelector('.stage');
 const stack = root.querySelector('.stack');
 const panels = root.querySelector('.panels');
 const caps = new Set([CAPS.WORKSPACE]);
-const device = { caps: [...caps], terminals: [{ id: 1, attached: true }] };
+const device = { id: 'fixture', os: 'windows', caps: [...caps], terminals: [{ id: 1, attached: true }] };
 const sent = [];
 const sizes = [];
 const control = [];
@@ -79,6 +79,7 @@ const data = Object.assign(Object.create(DataView.prototype), {
   files: { show() {} },
 });
 s.content = data;
+s.workspace = data;
 if (!attach) s.osk.showManually(false);
 s.keyboard = new Keyboard(s, terminal.keyboardSink());
 s.keyboard.bind();
@@ -103,12 +104,15 @@ s.toolbar.s = s;
 s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openShellPanel());
 
 function show(view) {
+  if (view !== s.currentView) s.osk.setAvailable(false);
   s.currentView = root.dataset.view = view;
   s.content = view === 'desktop' ? s.desktop : data;
+  s.keyboard.sink = s.content.keyboardSink();
   if (s.desktopStage) s.desktopStage.hidden = view !== 'desktop';
   data.show(view);
   s.updateRemoteControls();
 }
+s.showView = show;
 
 window.fixture = {
   get term() { return terminal.emulator; },
@@ -129,15 +133,40 @@ window.fixture = {
   },
   hello(browserGzip, hostGzip) {
     s.caps = null;
-    s.workspace = { active: () => terminal.active(), applyCaps: () => terminal.active() };
+    s.workspace = { terminal, active: () => terminal.active(), applyCaps: () => terminal.active() };
     const decoder = window.DecompressionStream;
     if (!browserGzip) window.DecompressionStream = undefined;
     try { Session.prototype.onState.call(s, { state: 'active' }); }
     finally { window.DecompressionStream = decoder; }
     Session.prototype.onHostMessage.call(s, JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION,
       caps: [CAPS.WORKSPACE, ...(hostGzip ? [CAPS.REPLAY_GZIP] : [])] }));
+    s.workspace = data;
   },
   openKeyboard: () => s.osk.toggle(true),
+  setRemoteOs(os) { device.os = os; },
+  prepareImages() {
+    const batches = [];
+    this.imageBatches = batches;
+    data.files.manager = { ready: true, request: async (type) => {
+      if (type !== 'image_cache') throw new Error('Unexpected image request: ' + type);
+      return { dir: { path: ['fixture-cache'], stamp: 'cache' }, absolute: 'C:\\Profile Name\\Cache\\images' };
+    } };
+    data.transfers = {
+      ready: true,
+      operation(name, cancel) { return { update() {}, finish() {}, cancel }; },
+      cancelBatch(batch) { batches.find((item) => item.batch === batch).cancelled = true; },
+      uploadTree(items, batch) { batches.push({ names: items.map((item) => item.file.name), items, batch }); },
+    };
+  },
+  imageEvent(type, names, text) {
+    const transfer = new DataTransfer();
+    for (const [name, mime] of names) transfer.items.add(new File(['image'], name, { type: mime }));
+    if (text) transfer.setData('text/plain', text);
+    const event = type === 'paste'
+      ? new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
+      : new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true });
+    (type === 'paste' ? document.activeElement : terminal.screen).dispatchEvent(event);
+  },
   showDesktop() {
     s.desktopStage = document.createElement('div');
     s.desktopStage.className = 'desktop-surface';
@@ -147,6 +176,7 @@ window.fixture = {
     s.desktop = Object.assign(Object.create(Desktop.prototype), { s });
     s.mousePad = new MousePad(s);
     s.pointer = { draw() {}, click() {} };
+    s.caps.add(CAPS.DESK);
     s.caps.add(CAPS.INPUT);
     show('desktop');
     s.layout();
@@ -159,7 +189,8 @@ window.fixture = {
     toolbar.el.classList.add('shown');
     root.append(toolbar.el);
   },
-  showFiles() {
+  showFiles(id = 'fixture') {
+    device.id = id;
     const files = new FilesView(s, { ready: true });
     const dir = { path: [btoa('Workspace')], stamp: 'directory' };
     const archive = { entry: { name: btoa('archive.zip'), kind: 'file', size: 1 }, stamp: 'archive' };
@@ -168,7 +199,9 @@ window.fixture = {
       this.fileRequests.push({ type, args });
       switch (type) {
         case 'places': return { items: [] };
-        case 'list': return { dir: args.path ? { ...dir, path: args.path } : dir,
+        case 'list':
+          if (args.path?.[0] === btoa('Gone')) throw Object.assign(new Error('Folder is gone'), { why: 'not_found' });
+          return { dir: args.path ? { ...dir, path: args.path } : dir,
           rows: args.folders_only ? [] : [archive], count: 1 };
         case 'mkdir': return { dir: { path: [...args.dir.path, btoa(args.name)], stamp: 'new' } };
         case 'archive_info': return { revision: 1, items: 1, bytes: 1 };

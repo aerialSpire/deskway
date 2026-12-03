@@ -165,7 +165,7 @@ fn run_host(
     let (workspace, admin, browser, terminal_user, panel_presence): (Workspace, Option<Workspace>, _, PanelUser, _) = if dev {
         let lock = std::env::var_os("DESKWAY_TEST_WORKSPACE_LOCK").map(std::path::PathBuf::from);
         if lock.is_none() {
-            crate::platform::workspace::sweep_home();
+            crate::platform::workspace::sweep_user_files();
         }
         let powershell_init = std::env::var("DESKWAY_TEST_WORKSPACE_POWERSHELL_INIT").ok();
         let browser = crate::platform::workspace::browser(lock, powershell_init);

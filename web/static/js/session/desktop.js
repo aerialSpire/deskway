@@ -64,13 +64,6 @@ export class Desktop {
       send: (m) => s.send(m),
       get acceptsModifiedText() { return s.hasCap(CAPS.INPUT); },
       compositionKey: (ch) => ch.toLowerCase(),
-      get keyLabels() {
-        return s.device.os === 'macos' ? {
-          MetaLeft: ['⌘', 'Command'],
-          AltLeft: ['⌥', t('kb.key.macAltLeft')],
-          AltRight: ['⌥', t('kb.key.macAltRight')],
-        } : null;
-      },
     };
   }
 

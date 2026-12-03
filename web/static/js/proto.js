@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -182,6 +182,8 @@ export const CHANNELS = Object.freeze({
       places: msg(`${B2H},${H2B}`, { r: 'i', items: '[FilePlace]?' }),
       resolve_dir: msg(B2H, { r: 'i', text: 's' }),
       directory: msg(H2B, { r: 'i', dir: 'FileDir' }),
+      image_cache: msg(B2H, { r: 'i' }),
+      image_cache_dir: msg(H2B, { r: 'i', dir: 'FileDir', absolute: 's' }),
       mkdir: msg(B2H, { r: 'i', dir: 'FileDir', name: 's' }),
       ensure_dir: msg(B2H, { r: 'i', dir: 'FileDir', parts: '[s]' }),
       rename: msg(B2H, { r: 'i', entry: 'FileRef', name: 's' }),

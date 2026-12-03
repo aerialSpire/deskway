@@ -28,10 +28,9 @@ const overlay = '.terminal-selection';
 const copy = `${overlay} button:first-of-type`;
 const done = `${overlay} button:last-of-type`;
 const search = '.terminal-search';
-const searchRow = `[...document.querySelectorAll('.terminal-picker .view-row')]
-  .find((row) => row.querySelector('.text')?.textContent === ${q('terminal.search')})`;
+const searchRow = `document.querySelector('.terminal-tools')`;
 const searchButton = `${searchRow}.querySelector('button')`;
-const onscreenKey = (code) => `.keypad [data-code="${code}"]`;
+const onscreenKey = (code) => `.keypad .kb-row [data-code="${code}"]`;
 const webglCanvas = "document.querySelector('.terminal-emulator .xterm-screen > canvas:last-of-type')";
 const domRows = "document.querySelector('.terminal-emulator .xterm-rows')";
 const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
@@ -529,7 +528,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       assert.equal(before.rows, true);
 
       await requestIme();
-      assert.equal((await geometry()).rows, true);
+      assert.equal((await geometry()).rows, false);
       if (auto) {
         await resize({ ...portrait, height: 350 });
         await page.until(`matchMedia('(orientation: landscape)').matches && ${exists('.keypad.ime')}`,
@@ -567,8 +566,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       }
       await resize(windowSize);
       await keyboardInset(null);
-      assert.deepEqual(await geometry(), before);
       assert.equal(await page.eval(`document.activeElement.matches('.typer')`), false);
+      await requestIme();
+      assert.deepEqual(await geometry(), before);
 
       if (auto && !dragged) {
         await requestIme();
@@ -597,6 +597,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
         assert.equal(await stored(), '1');
       }
       await page.eval(`localStorage.removeItem(${mousePadChoice})`);
+      await page.eval(`localStorage.removeItem(${lit('deskway.input.fixture')})`);
       await resize(portrait);
     });
   }
@@ -876,8 +877,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   await run('search overlays the emulator without resizing it and navigates history above the keyboard', async () => {
     await write('needle old\r\n' + scrollRows(90) + 'needle new');
     await page.eval('fixture.openPanel()');
-    assert.equal(await page.eval(`${searchRow}.previousElementSibling.textContent`), 'New terminal');
-    assert.match(await page.eval(`${searchRow}.nextElementSibling.textContent`), /^Text size/);
+    assert.equal(await page.eval(`${searchRow}.previousElementSibling.className`), 'view-segments');
+    assert.equal(await page.eval(`${searchRow}.nextElementSibling.textContent`), 'Terminal');
+    assert.match(await page.eval(`${searchRow}.querySelector('.stepper').textContent`), /^A−\d+A\+$/);
     const layout = () => page.eval('({ rows: fixture.term.rows, cols: fixture.term.cols, sizes: fixture.sizes.length })');
     const settleLayout = () => page.eval('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
     await settleLayout();
@@ -909,6 +911,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 
     await page.eval('fixture.openPanel()');
     await page.until(`(${searchRow})?.querySelector('button')?.disabled`, 'alternate screen disables search');
+    assert.equal(await page.eval(`${searchButton}.getAttribute('aria-description')`), 'Search is unavailable while a full-screen program is running.');
     await write(leaveAlt);
     await page.until(`${searchButton} && !${searchButton}.disabled`, 'normal screen enables search');
   });
@@ -1018,10 +1021,8 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       id: i + 1, since: 1, name: 'Phone', attached: true, shell: 'Command Prompt',
     })) });
     await message(snapshot(shells));
-    assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.terminal-picker')}).children]
-      .slice(-4, -1).map((row) => row.firstElementChild?.firstChild.textContent ?? row.textContent)`),
-      ['New terminal', 'New terminals use', 'Search']);
-    assert.equal(await page.eval(`document.querySelector(${lit('.terminal-picker .sub')}).textContent`), 'C:\\Work');
+    assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.terminal-create')}).children]
+      .map((item) => item.textContent)`), ['New terminal', 'Command Prompt']);
     await openMenu();
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.terminal-picker [role=menuitemradio]')})]
       .map((item) => [item.textContent, item.getAttribute('aria-checked')])`), [['Command Prompt', 'true'], ['Git Bash', 'false']]);
@@ -1040,7 +1041,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       { id: 1, since: 1, name: 'Phone', attached: true, shell: 'Git Bash' },
     ] });
     assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.terminal-picker .tag')}).parentElement.childNodes]
-      .map((node) => node.textContent)`), ['Terminal 1', ' ', 'Git Bash', ' · Phone is using it.']);
+      .map((node) => node.textContent)`), ['Terminal 1', 'Git Bash', 'Phone is using it']);
     await toggle();
     await toggle();
     await message({ t: 'shell-settings', shells: [] });
@@ -1188,6 +1189,162 @@ test('Disconnect takes the session keyboard and returns it to the terminal', asy
   await press('KeyA', true);
   await press('KeyA', false);
   assert.equal(await page.eval('fixture.sent.join("")'), 'a');
+});
+
+test('the system input keyboard remembers its mode and sends the quick keys', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const tapAt = async (selector) => tap(page, await centre(page, selector));
+  const output = () => page.eval('fixture.sent.join("")');
+  await load();
+  await page.eval('fixture.setRemoteOs("macos"); fixture.openKeyboard()');
+  for (const [code, label] of [['ControlLeft', '⌃'], ['AltLeft', '⌥'], ['MetaLeft', '⌘']]) {
+    assert.equal(await page.eval(`document.querySelector(${lit(onscreenKey(code))}).textContent`), label);
+  }
+  await tapAt('.kb-ime');
+  assert.equal(await page.eval(`document.querySelector('.kb-ime').textContent`), 'Keyboard');
+  assert.equal(await page.eval(`document.querySelector('#kb-ime-tip').textContent`), 'Switch back to the on-screen keyboard');
+  const buttons = (row) => page.eval(`[...document.querySelectorAll(${lit(row)})].map((button) => button.textContent)`);
+  assert.deepEqual((await buttons('.kb-quick > button')).slice(0, 5), ['Esc', 'Tab', 'Shift+Tab', 'Ctrl+C', 'Enter']);
+  await tapAt('.kb-quick [aria-label="Shift+Tab"]');
+  await tapAt('.kb-quick [aria-label="Ctrl+C"]');
+  await tapAt('.kb-quick [data-joystick]');
+  assert.equal(await output(), '\x1b[Z\x03');
+  const stick = await centre(page, '.kb-quick [data-joystick]');
+  await touch(page, 'touchStart', [stick]);
+  await touch(page, 'touchMove', [[stick[0] - 14, stick[1]]]);
+  try {
+    await page.until(`fixture.sent.filter((text) => text === ${lit('\x1b[D')}).length >= 2`, 'held arrow repeats');
+  } finally {
+    await touch(page, 'touchEnd', []);
+  }
+  await load({ attach: true });
+  await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1 })})`);
+  await page.until('fixture.revealed', 'terminal revealed');
+  assert.equal(await page.eval(`document.querySelector('.keypad').classList.contains('ime')`), true);
+  await assertTypingFocus(page, stageTyping);
+  await tap(page, await page.eval('fixture.cell(3, 0)'));
+  await assertTypingFocus(page, '.typer');
+  await page.eval('fixture.setRemoteOs("macos"); fixture.showDesktop()');
+  assert.deepEqual(await buttons('.kb-quick .mod'), ['⌘', '⌥', '⌃', '⇧']);
+  await tapAt('.kb-quick [data-code="MetaLeft"]');
+  assert.equal(await page.eval(`document.querySelector('.kb-quick [data-code="MetaLeft"]').getAttribute('aria-pressed')`), 'true');
+  await tapAt('.kb-quick [data-code="Enter"]');
+  assert.deepEqual(await page.eval(`fixture.control.filter((m) => m.t === 'k').map(({ c, d }) => [c, d])`),
+    [['MetaLeft', true], ['Enter', true], ['Enter', false], ['MetaLeft', false]]);
+  await tapAt('.kb-ime');
+  assert.equal(await page.eval('document.querySelector(".kb-ime").textContent'), 'Input method');
+});
+
+test('compose keeps its draft and uses terminal paste in both orientations', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const { press } = keyboardOf(page);
+  const key = async (code, options) => {
+    await press(code, true, options);
+    await press(code, false, options);
+  };
+  const enter = async (shift = false) => {
+    const event = { code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13, modifiers: shift ? 8 : 0 };
+    await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyDown', text: '\r' });
+    await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+  };
+  const clickAt = async (selector) => click(page, await centre(page, selector));
+  const compose = '.terminal-compose';
+  const textarea = `document.querySelector(${lit(compose + ' textarea')})`;
+  const output = () => page.eval('fixture.sent.join("")');
+  await load();
+  await page.eval(`fixture.openKeyboard(); fixture.write(${lit('\x1b[?2004h')})`);
+  await clickAt('.kb-bar .kb-action');
+  await page.send('Input.insertText', { text: 'first' });
+  await enter();
+  await page.send('Input.insertText', { text: 'second' });
+  assert.equal(await page.eval(`${textarea}.value`), 'first\nsecond');
+  assert.equal(await output(), '');
+  assert.equal(await page.eval(`document.querySelector('.terminal-compose').getBoundingClientRect().bottom
+    <= document.querySelector('.keypad').getBoundingClientRect().top`), true);
+  await clickAt(compose + ' button:last-child');
+  await clickAt('.kb-bar .kb-action');
+  assert.equal(await page.eval(`${textarea}.value`), 'first\nsecond');
+  await clickAt(compose + ' button:first-child');
+  assert.equal(await output(), '\x1b[200~first\rsecond\x1b[201~');
+  assert.equal(await page.eval(`${textarea}.value`), '');
+
+  await page.metrics(844, 390, true);
+  await load();
+  assert.equal(await page.eval(`document.querySelector(${lit(compose)}).hidden`), false);
+  await clickAt(compose + ' textarea');
+  await page.send('Input.insertText', { text: 'line' });
+  await enter(true);
+  await page.send('Input.insertText', { text: 'another' });
+  assert.equal(await output(), '');
+  await enter();
+  assert.equal(await output(), 'line\ranother\r');
+  assert.equal(await page.eval(`${textarea}.value`), '');
+  await key('Escape');
+  await assertTypingFocus(page, stageTyping);
+  await page.eval('fixture.openPanel()');
+  await clickAt('.terminal-tools > button');
+  await assertTypingFocus(page, compose + ' textarea');
+});
+
+test('terminal image batches paste only after every upload, with compose taking the paths when open', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(844, 390, true);
+  await load();
+  await page.eval('fixture.prepareImages(); fixture.openKeyboard()');
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.kb-bar .kb-action')].map((button) => button.textContent)`), ['Compose', 'Images']);
+  const output = () => page.eval('fixture.sent.join("")');
+  const event = (type, files, text) => page.eval(`fixture.imageEvent(${lit(type)}, ${lit(files)}, ${lit(text ?? '')})`);
+  const png = ['screen.PNG', 'image/png'];
+  await event('paste', [png], 'clipboard text');
+  assert.equal(await output(), 'clipboard text');
+  assert.equal(await page.eval('fixture.imageBatches.length'), 0);
+  await event('drop', [png, ['capture.jpeg', 'image/jpeg'], ['other.txt', 'text/plain']]);
+  await page.until('fixture.imageBatches.length === 1', 'image transfer queued');
+  assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('terminal.imageUseFiles')})`), true);
+  const names = await page.eval('fixture.imageBatches[0].names');
+  assert.match(names[0], /^\d{8}-\d{6}-\d+\.png$/);
+  assert.match(names[1], /^\d{8}-\d{6}-\d+\.jpeg$/);
+  assert.deepEqual(await page.eval('fixture.imageBatches[0].items.map(({ path, stamp }) => [path, stamp])'),
+    [[['fixture-cache'], 'cache'], [['fixture-cache'], 'cache']]);
+  await page.eval('fixture.imageBatches[0].batch.complete()');
+  assert.equal(await output(), 'clipboard text');
+  await page.eval('fixture.imageBatches[0].batch.complete()');
+  const absolute = (name) => `"C:\\Profile Name\\Cache\\images\\${name}"`;
+  assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
+
+  await page.eval('fixture.openPanel()');
+  await click(page, await centre(page, '.terminal-tools > button'));
+  await event('paste', [png]);
+  await page.until('fixture.imageBatches.length === 2', 'clipboard image queued');
+  await page.eval('fixture.imageBatches[1].batch.complete()');
+  assert.equal(await page.eval(`document.querySelector('.terminal-compose textarea').value`),
+    absolute(await page.eval('fixture.imageBatches[1].names[0]')));
+  assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
+
+  await event('drop', [png]);
+  await page.until('fixture.imageBatches.length === 3', 'another transfer queued');
+  await page.eval(`fixture.imageBatches[2].batch.complete('cancelled'); fixture.imageBatches[2].batch.complete()`);
+  assert.equal(await page.eval('fixture.imageBatches[2].cancelled'), true);
+  assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
+});
+
+test('Files restores global settings and falls back when a computer’s saved folder is gone', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const first = ['deskway.files.dir.fixture', JSON.stringify([Buffer.from('Keep').toString('base64')])];
+  const second = ['deskway.files.dir.other', JSON.stringify([Buffer.from('Gone').toString('base64')])];
+  await load();
+  await page.eval(`for (const [key, value] of ${lit([first, second, ['deskway.files.sort', 'size:desc'], ['deskway.files.hidden', '1']])})
+    localStorage.setItem(key, value);
+    fixture.showFiles()`);
+  const requests = () => page.eval(`fixture.fileRequests.filter(({ type }) => type === 'list').map(({ args }) => args)`);
+  await page.until(`document.querySelector('.files-row')`, 'remembered listing');
+  assert.deepEqual(await requests(), [{ path: JSON.parse(first[1]), sort: { by: 'size', direction: 'desc' }, hidden: true, folders_only: false }]);
+  await page.eval('fixture.showFiles("other")');
+  await page.until(`document.querySelectorAll('.files-surface').length === 2
+    && fixture.fileRequests.filter(({ type }) => type === 'list').length === 2`, 'top-level listing');
+  assert.deepEqual((await requests()).map(({ path }) => path), [JSON.parse(second[1]), []]);
+  assert.equal(await page.eval(`localStorage.getItem(${lit(second[0])})`), '[]');
+  assert.equal(await page.eval(`localStorage.getItem(${lit(first[0])})`), first[1]);
 });
 
 test('file controls keep focus through the folder picker, uploads, and Extract', async (t) => {

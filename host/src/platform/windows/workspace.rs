@@ -113,9 +113,9 @@ fn classify(id: u32, console: u32, user: Option<u64>, status: Option<(Option<u64
     }
 }
 
-pub fn sweep_home() {
+pub fn sweep_user_files() {
     if current().refusal(false).is_none() {
-        workspace::sweep_home(&|| current().refusal(false).is_none());
+        workspace::sweep_user_files(&|| current().refusal(false).is_none());
     }
 }
 
