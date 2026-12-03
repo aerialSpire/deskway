@@ -131,6 +131,8 @@ test('type constants', () => {
   assert.equal(proto.TERMINAL_FRAME, def.channels.terminal.max_bytes);
   assert.equal(proto.TERMINAL_OUTPUT_WINDOW, def.channels.terminal.output_window_bytes);
   assert.equal(proto.TERMINAL_INPUT_WINDOW, def.channels.terminal.input_window_bytes);
+  assert.equal(proto.TERMINAL_REPLAY_HISTORY, def.channels.terminal.replay_history_bytes);
+  assert.equal(proto.TERMINAL_REPLAY_MAX, def.channels.terminal.replay_max_bytes);
 });
 
 test('the validator accepts what the definition allows and refuses the rest', () => {

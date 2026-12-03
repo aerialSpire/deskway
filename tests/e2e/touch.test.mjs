@@ -46,8 +46,7 @@ export const area = {
     const clearSent = () => m.v(`s.clearRecorded()`);
 
     // ---- the mouse panel: left, right and a scroll strip at the edge of the screen ----
-    await m.v(`s.el.padBtn.click()`);
-    await m.until(`!!document.querySelector('.mousepad')`, 'mouse panel');
+    await m.until(`!!document.querySelector('.mousepad')`, 'automatic mouse panel in portrait');
     h.check('mouse panel: in portrait it sits low and below the picture when there is room', await m.v(`(() => {
       const pad = document.querySelector('.mousepad');
       const p = pad.getBoundingClientRect(), v = s.videoRect(), stage = s.el.stage.getBoundingClientRect();
@@ -282,15 +281,18 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   h.check('the keyboard is moved up by its bar, remembered, and the screen stays put', await m.eval(`!!localStorage.getItem('deskway.kb.portrait') && document.querySelector('.keypad').getBoundingClientRect().bottom < innerHeight - 150`) && stageBefore === await m.eval(`JSON.stringify(document.querySelector('.stage').getBoundingClientRect())`) && await sent() === '[]', await sent());
   await m.v(`(localStorage.removeItem('deskway.kb.portrait'), s.layout())`);
   await m.shot('phone-keyboard', 390, 844);
+  await m.v(`s.keyboard(true)`);
   await m.shot('phone-keyboard-landscape', 844, 390);
   await m.metrics(844, 390, true);
-  await sleep(200);
-  await m.v(`s.layout()`);
+  const keypadFits = (w, h) => `innerWidth === ${lit(w)} && innerHeight === ${lit(h)} && (() => {
+    const pad = document.querySelector('.keypad')?.getBoundingClientRect();
+    return pad && Math.abs(pad.width - innerWidth) < 2 && Math.abs(pad.bottom - innerHeight) < 2;
+  })()`;
+  await m.until(keypadFits(844, 390), 'landscape viewport and keypad');
   const sideways = await keyProblems(20);
-  h.check('held sideways, every key is on screen and not covered', sideways === '', sideways);
+  h.check('held sideways, every key is on screen and not covered', await m.v(`!!document.querySelector('.keypad .kb-key')`) && sideways === '', sideways);
   await m.metrics(390, 844, true);
-  await sleep(200);
-  await m.v(`s.layout()`);
+  await m.until(keypadFits(390, 844), 'portrait viewport and keypad');
   await m.v(`(s.keyboard(false), s.keyboard(true, { auto: true }))`);
   await clearSent();
 }
@@ -392,6 +394,8 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   h.check('the toolbar says when the remote computer is locked', await m.v(`!s.el.lockNote.hidden && s.el.lockNote.offsetWidth > 0`));
   await m.v(`s.fromHost({ t: 'desk', v: 'default' })`);
   h.check('the lock note goes away after unlocking', await m.v(`s.el.lockNote.hidden`));
+  await m.metrics(390, 844, true);
+  await m.until(`!!document.querySelector('.keypad')`, 'automatic keyboard back in portrait');
   await m.v(`s.focus()`);
   await m.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, text: 'a' });
   await m.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
@@ -416,7 +420,7 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   await m.v(`s.leave()`);
   await m.until(`!!document.querySelector('.heading .more')`, 'phone detail page after full screen');
   await m.metrics(390, 844, true);
-  await sleep(300);
+  await m.until(`innerWidth === 390 && innerHeight === 844 && visualViewport.height === innerHeight`, 'portrait viewport after full screen');
   const tapAt = await centre(m, '.heading .more');
   h.check('phone after a full-screen session: the ⋯ is not covered', await m.eval(`!!document.elementFromPoint(${tapAt[0]}, ${tapAt[1]})?.closest('.heading .more') && !document.fullscreenElement`), await m.eval(`(document.elementFromPoint(${tapAt[0]}, ${tapAt[1]})?.outerHTML || 'nothing').slice(0, 160) + ' full=' + !!document.fullscreenElement`));
   await tap(m, tapAt);

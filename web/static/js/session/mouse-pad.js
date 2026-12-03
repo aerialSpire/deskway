@@ -3,15 +3,19 @@
 // Landscape: a column at the right edge. Either way it moves by its grip, and where it was put
 // is remembered per orientation.
 //
-// Public surface: button (touch screens only), el (null while closed), toggle(on), release(), layout().
+// Public surface: button (touch screens only), el (null while closed), toggle(on), openByItself(),
+// release(), layout().
 import { h, keepEvents } from '../dom.js';
-import { store, buzz, HAS_TOUCH, orientation } from '../env.js';
+import { store, buzz, HAS_MOUSE, HAS_TOUCH, orientation } from '../env.js';
 import { t } from '../i18n.js';
-import { Control } from '../proto.js';
-import { draggable, savedPlace, savePlace } from './floating.js';
+import { CAPS, Control } from '../proto.js';
+import { draggable, PortraitPanel, savedPlace, savePlace } from './floating.js';
 
-export class MousePad {
+const CHOICE = 'deskway.mousepad';
+
+export class MousePad extends PortraitPanel {
   constructor(s) {
+    super();
     this.s = s;
     this.el = null;
     this.button = HAS_TOUCH ? h('button', { class: 'tool', 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.mouse')) : null;
@@ -111,6 +115,7 @@ export class MousePad {
   release() { this.el?.release(); }
 
   layout() {
+    this.followWindow();
     const pad = this.el;
     if (!pad) return;
     pad.classList.toggle('row', orientation() === 'portrait');
@@ -129,17 +134,26 @@ export class MousePad {
   }
 
   toggle(on) {
-    const show = on ?? !this.el;
-    if (show && !this.el) {
+    this.showManually(on ?? !this.el);
+    store.set(CHOICE, this.el ? '1' : '0');
+  }
+
+  get canOpenByItself() {
+    return this.s.hasCap(CAPS.INPUT) && !HAS_MOUSE() && store.get(CHOICE) !== '0';
+  }
+
+  show(show) {
+    if (show === !!this.el) return;
+    if (show) {
       this.el = this.build();
+      this.el.toggleAttribute('inert', !this.s.remoteControlsReady());
       this.s.stage.append(this.el);
       this.layout();
-    } else if (!show && this.el) {
+    } else {
       this.release();
       this.el.remove();
       this.el = null;
     }
-    if (this.button) this.button.setAttribute('aria-pressed', String(!!this.el));
-    store.set('deskway.mousepad', this.el ? '1' : '0');
+    this.button?.setAttribute('aria-pressed', String(show));
   }
 }

@@ -179,7 +179,7 @@ pub(crate) fn connect(lease: Lease) -> Connection {
             let notify = notify.clone();
             move || notify()
         });
-        terminal.negotiate(true, false);
+        terminal.negotiate(true, false, false);
 
         let mut bound = None;
         let mut announced = false;
@@ -298,7 +298,7 @@ mod tests {
         let (updates, _) = Waker::default().channel();
         let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
         let desk = registry.admit("session".into(), "Browser".into(), "device".into());
-        let attachment = desk.attach(Selection::New, 24, 80, Arc::new(|| {})).unwrap().unwrap();
+        let attachment = desk.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
         let id = attachment.key.terminal;
         let local = registry.local_handle();
         let user = local.user().unwrap();

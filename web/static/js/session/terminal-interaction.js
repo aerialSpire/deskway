@@ -1,4 +1,4 @@
-import { h } from '../dom.js';
+import { copyText, h } from '../dom.js';
 import { t } from '../i18n.js';
 
 const THRESHOLD = 6;
@@ -74,6 +74,7 @@ export class TerminalInteraction {
     // Keep the long press's trailing mouse events away from xterm.
     for (const type of ['mousedown', 'mouseup', 'click', 'contextmenu']) {
       this.el.addEventListener(type, (event) => {
+        if (this.view.selectionOverlay?.el.contains(event.target)) return;
         const sameTouch = this.held != null && (event.pointerType
           ? event.pointerType === 'touch' && event.pointerId === this.held
           : (event.sourceCapabilities?.firesTouchEvents ?? event.detail > 0));
@@ -110,7 +111,10 @@ export class TerminalInteraction {
     this.cancelMotion();
     this.points.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY });
     if (this.points.size === 1) {
-      this.drag = { id: event.pointerId, start: event.clientY, y: event.clientY, time: event.timeStamp, velocity: 0, active: false };
+      this.drag = {
+        id: event.pointerId, start: event.clientY, y: event.clientY, time: event.timeStamp,
+        remainder: 0, velocity: 0, active: false,
+      };
       this.hold = setTimeout(() => this.longPress(event), HOLD_MS);
     } else if (this.points.size === 2) {
       this.cancelHold();
@@ -145,7 +149,7 @@ export class TerminalInteraction {
     drag.velocity = .6 * drag.velocity + .4 * Math.min(2, Math.max(-2, dy / elapsed));
     drag.y = event.clientY;
     drag.time = event.timeStamp;
-    this.pan(dy, event);
+    this.pan(drag, dy, event);
   }
 
   distance() {
@@ -157,26 +161,35 @@ export class TerminalInteraction {
     return this.term.buffer.active.type === 'normal' && this.term.modes.mouseTrackingMode === 'none';
   }
 
-  pan(dy, event) {
-    const height = (this.el.querySelector('.xterm-screen')?.clientHeight || this.el.clientHeight) / this.term.rows;
-    this.remainder = (this.remainder ?? 0) + dy / Math.max(1, height);
-    const lines = Math.trunc(this.remainder);
+  pan(drag, dy, event) {
+    const screen = this.el.querySelector('.xterm-screen');
+    const height = screen.getBoundingClientRect().height / this.term.rows;
+    if (!height) return;
+    const pixels = drag.remainder + dy;
+    const lines = Math.trunc(pixels / height);
+    drag.remainder = pixels - lines * height;
     if (!lines) return;
-    this.remainder -= lines;
     if (this.pansHistory) {
       this.term.scrollLines(lines);
     } else {
-      const target = this.el.querySelector('.xterm-screen');
-      target?.dispatchEvent(new WheelEvent('wheel', {
-        bubbles: true, cancelable: true, deltaY: lines, deltaMode: WheelEvent.DOM_DELTA_LINE,
-        clientX: event.clientX, clientY: event.clientY,
-      }));
+      // xterm sends one arrow or mouse report per wheel event, regardless of its line delta.
+      for (let i = 0; i < Math.abs(lines); i++) {
+        screen.dispatchEvent(new WheelEvent('wheel', {
+          bubbles: true, cancelable: true, deltaY: Math.sign(lines), deltaMode: WheelEvent.DOM_DELTA_LINE,
+          clientX: event.clientX, clientY: event.clientY,
+        }));
+      }
     }
   }
 
   up(event) {
     if (!this.points.delete(event.pointerId)) return;
     this.cancelHold();
+    const overlay = this.held === event.pointerId && this.view.selectionOverlay;
+    // The opening touch's compatibility mouse events can move focus as it lifts.
+    if (overlay) requestAnimationFrame(() => {
+      if (this.held === event.pointerId) overlay.focusDone();
+    });
     const drag = this.drag;
     this.drag = null;
     if (this.pinch || drag?.active) this.noLinkUntil = Date.now() + 350;
@@ -191,7 +204,7 @@ export class TerminalInteraction {
       remaining -= ms;
       velocity *= Math.pow(.86, ms / 16);
       if (Math.abs(velocity) < .03 || remaining <= 0 || !this.pansHistory) return;
-      this.pan(velocity * ms, event);
+      this.pan(drag, velocity * ms, event);
       this.frame = requestAnimationFrame(step);
     };
     this.frame = requestAnimationFrame(step);
@@ -206,7 +219,6 @@ export class TerminalInteraction {
   cancelMotion() {
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
-    this.remainder = 0;
   }
 
   cancel() {
@@ -247,7 +259,7 @@ export class TerminalInteraction {
     }, t('terminal.openLink')) : null;
     const copy = h('button', {
       type: 'button', class: 'btn', role: 'menuitem',
-      onclick: () => { this.closeMenu(); navigator.clipboard.writeText(value).catch(() => {}); },
+      onclick: () => { this.closeMenu(); copyText(value); },
     }, t('terminal.copyLink'));
     this.menu = h('div', { class: 'terminal-url-menu', role: 'menu' },
       h('div', { class: 'terminal-url-destination' }, url.href), open, copy);

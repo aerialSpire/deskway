@@ -46,11 +46,11 @@ export class Keyboard {
     this.bindBox();
     stage.addEventListener('keydown', (e) => {
       if ((e.target === this.box ? imeTakes(e) : e.isComposing) || !e.code) return;
+      s.osk.noteHardwareKeyboard();
       if (s.blocked) {
         e.preventDefault();
         return;
       }
-      s.osk.noteHardwareKeyboard();
       if (document.activeElement === stage) this.focusBox();
       if (this.sink.nativeKey?.(e)) return;
       this.hintSystemKeys(e);

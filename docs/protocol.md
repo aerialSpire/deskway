@@ -62,6 +62,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `audio` | host | no audio transceiver offered, sound control hidden |
   | `workspace` | host | no browser terminal or Files. With `desk`, terminals can be handed between the browser and the computer, and one unified session carries the desktop and the workspace |
   | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |
+  | `replay-gzip` | host and browser | both live control hellos must advertise it for gzip terminal replay |
   | `vitals` | host | the server omits `vitals` on preview requests |
   | `multi-relay` | server | the controller and host use the global ICE configuration |
 - A capability exists only while some current peer may leave it out. When every current peer
@@ -473,10 +474,15 @@ The host keeps the most recent 1 MiB (1,048,576 bytes) of output per PTY in memo
 draining each PTY while detached. When trimming, it tracks UTF-8 continuation bytes and
 the terminal parser's escape states and discards through the next ground boundary. This
 also discards an escape string longer than the whole buffer. On return, an `opened` message
-with `replay` gives the byte count before live output, including any DEC private mode
-settings that precede the retained bytes. The scanner keeps a bounded list of the latest
-DECSET and DECRST settings at the cut. The browser returns its ordinary output credit for
-replay and shows a localized notice when `opened.dropped` is true.
+with `replay` gives the wire byte count before live output. The replay includes the latest
+DECSET and DECRST settings at the cut, followed by the retained PTY bytes. When both live
+control hellos include `replay-gzip`, the host may send `encoding: "gzip"` and one gzip stream
+if that stream is smaller than the raw replay. The browser advertises the capability only
+when it can create a gzip `DecompressionStream`. Without `encoding`, the replay is raw.
+Live output is always raw. Credit and acknowledgements count wire bytes. The browser
+acknowledges the end of replay after writing the decoded output, then enables input.
+A decompression failure ends the attachment as a protocol error. The browser shows a
+localized notice when `opened.dropped` is true.
 Once the emulator acknowledges replay, the host applies the latest size and attempts to
 notify the foreground program even when the dimensions are identical. It logs a failure
 and continues with live I/O. On Windows the size is set with `ResizePseudoConsole`.

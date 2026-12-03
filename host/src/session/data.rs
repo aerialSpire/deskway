@@ -248,10 +248,11 @@ impl Role for Data {
                         let takeover = greeting.iter().any(|message| {
                             matches!(message, Control::Hello { caps, .. } if wire::caps::takeover(caps))
                         });
-                        self.shells = caps.iter().any(|cap| cap == wire::caps::SHELLS) && greeting.iter().any(|message| {
-                            matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::SHELLS))
+                        let both = |capability| caps.iter().any(|cap| cap == capability) && greeting.iter().any(|message| {
+                            matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == capability))
                         });
-                        self.terminal.negotiate(takeover, true);
+                        self.shells = both(wire::caps::SHELLS);
+                        self.terminal.negotiate(takeover, true, both(wire::caps::REPLAY_GZIP));
                         self.status = Some(StatusStream::default());
                         for message in greeting {
                             super::send_message(cx.rtc, Some(d.id), &message);
@@ -472,6 +473,60 @@ mod tests {
             }
         }
         assert_eq!(registry.status().len(), 1);
+    }
+
+    #[test]
+    fn replay_gzip_requires_both_control_hellos() {
+        use wire::terminal::{ReplayEncoding, Terminal as Msg};
+
+        let hello = |gzip| Control::Hello {
+            version: wire::PROTOCOL_VERSION,
+            caps: if gzip { vec![wire::caps::REPLAY_GZIP.into()] } else { Vec::new() },
+        };
+        let history = b"terminal output\r\n".repeat(100);
+        for (host, browser, expected) in [(true, true, true), (true, false, false), (false, true, false)] {
+            let (updates, _) = Waker::default().channel();
+            let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty()), updates);
+            let mut data = admitted(&registry, "s1");
+            let id = terminal::registry::seed_replay(&data.lease, &history);
+            data.greeting = Some(vec![hello(host)]);
+            let (mut control, mut terminal) = (None, None);
+            let (mut greeted, mut opened) = (false, false);
+            let mut result = None;
+            let end = super::super::tests::exchange(|own| { data.own = own; data },
+                &["control", wire::terminal::CHANNEL], Duration::from_secs(8), |rtc, event| {
+                match event {
+                    Event::ChannelOpen(id, label) if label == "control" => {
+                        control = Some(id);
+                        super::super::send_message(rtc, control, &hello(browser));
+                    }
+                    Event::ChannelOpen(id, label) if label == wire::terminal::CHANNEL => terminal = Some(id),
+                    Event::ChannelData(frame) if Some(frame.id) == control => {
+                        if let Control::Hello { caps, .. } = serde_json::from_slice(&frame.data).unwrap() {
+                            assert_eq!(caps.iter().any(|cap| cap == wire::caps::REPLAY_GZIP), host);
+                            greeted = true;
+                        }
+                    }
+                    Event::ChannelData(frame) if Some(frame.id) == terminal && !frame.binary => {
+                        result = Some(serde_json::from_slice::<Msg>(&frame.data).unwrap());
+                    }
+                    _ => {}
+                }
+                if let Some(channel) = terminal.filter(|_| greeted && !opened) {
+                    opened = true;
+                    let open = Msg::Open { id: Some(id), rows: 24, cols: 80, new: None, take: None };
+                    assert!(rtc.channel(channel).unwrap().write(false, &serde_json::to_vec(&open).unwrap()).unwrap());
+                }
+                result.is_some()
+            });
+            assert!(end.is_none(), "host={host} browser={browser}: {end:?}");
+            let Some(Msg::Opened { id: attached, replay: Some(bytes), encoding, .. }) = result
+                else { panic!("expected opened with replay: {result:?}") };
+            assert_eq!(attached, Some(id));
+            assert_eq!(encoding, expected.then_some(ReplayEncoding::Gzip));
+            if expected { assert!(bytes < history.len()); }
+            else { assert_eq!(bytes, history.len()); }
+        }
     }
 
     #[test]

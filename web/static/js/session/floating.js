@@ -5,6 +5,23 @@
 // savePlace(name, place).
 import { store, orientation } from '../env.js';
 
+// An automatically opened panel follows the window. A manual choice takes over for the session.
+export class PortraitPanel {
+  showManually(show) {
+    this.byItself = false;
+    this.show(show);
+  }
+
+  openByItself() {
+    this.byItself = true;
+    this.followWindow();
+  }
+
+  followWindow() {
+    if (this.byItself) this.show(orientation() === 'portrait' && this.canOpenByItself);
+  }
+}
+
 // Dragging `handle`. `start(e)` when a pointer goes down on it; `move(dx, dy)` with the pointer's
 // travel since then, once it is more than `slop` pixels; `end(moved, cancelled)` when it lifts.
 // `axis` 'y' counts vertical travel only (dx is then 0). `ignore(e)` leaves a press alone (a

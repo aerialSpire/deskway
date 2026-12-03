@@ -76,6 +76,7 @@ export class DataView {
     this.files.show(files);
     this.updateControls();
     if (view === 'desktop') return;
+    if (!files) this.terminal.openKeyboard();
     this.s.updateRemoteControls();
     if (files) {
       if (this.s.caps && !canBrowse) {
@@ -86,15 +87,17 @@ export class DataView {
       if (this.s.connected && this.s.caps) this.s.ready();
     } else {
       this.terminal.resume();
-      if (this.s.connected && !this.terminal.stream?.attached && this.terminal.stream?.phase !== 'done') {
+      const stream = this.terminal.stream;
+      if (this.s.connected && stream?.phase !== 'done' && (!stream?.attached || !this.terminal.revealed)) {
         this.s.setWaiting(t(this.terminal.waiting));
       }
-      if (this.terminal.opened) this.s.firstContent();
       this.s.stage.focus({ preventScroll: true });
     }
     this.terminal.active();
     this.s.toolbar.show();
     this.s.layout();
+    // On entry, let the caller register the session before releasing the launch cover.
+    if (!files) queueMicrotask(() => { if (this.currentView === 'terminal') this.s.firstContent(); });
   }
 
   terminalPanel() {
