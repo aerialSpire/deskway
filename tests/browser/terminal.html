@@ -9,13 +9,17 @@
 <body>
 <div id="app">
   <div class="session" data-view="terminal">
-    <div class="stage terminal-stage" tabindex="0">
+    <div class="stage terminal-stage" tabindex="0" data-typing-target>
       <div class="stack"><div class="notice dark passive" role="status" hidden></div></div>
     </div>
     <div class="panels"></div>
   </div>
 </div>
 <div id="dialog-root"></div>
+<script type="module">
+  import { installFocusRule } from "/js/focus.js";
+  installFocusRule();
+</script>
 <script type="module" src="/terminal-fixture.mjs"></script>
 </body>
 </html>

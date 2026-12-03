@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Element } from './dom.mjs';
 import { DEFAULT_TEXT_SIZE } from '../../web/static/js/terminal-text-size.js';
 
+globalThis.window = new EventTarget();
 globalThis.document = {
   getElementById: () => null,
   createElement(tag) {

@@ -24,11 +24,13 @@ import { startPwa } from './pwa.js';
 import { locate } from './here.js';
 import { onAudit } from './views/audit.js';
 import { installAppFeel } from './app-feel.js';
+import { installFocusRule } from './focus.js';
 import { PROTOCOL_VERSION, Signal } from './proto.js';
 import { finishOwnLaunch, startOwnLaunch } from './own-launch.js';
 
 const setupLink = captureSetupLink();
 installAppFeel();
+installFocusRule();
 startPwa(() => { if (!currentSession() && state.view !== 'login') render(); });
 registerPage('list', renderList);
 registerPage('detail', renderDetail);

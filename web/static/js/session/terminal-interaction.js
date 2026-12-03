@@ -90,12 +90,12 @@ export class TerminalInteraction {
     document.addEventListener('pointerdown', (event) => {
       if (!this.menu?.contains(event.target)) this.closeMenu();
     }, { signal: this.listeners.signal });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && this.menu) {
-        this.closeMenu();
-        this.view.s.stage.focus({ preventScroll: true });
-      }
-    }, { signal: this.listeners.signal });
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !this.menu) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.closeMenu();
+    }, { capture: true, signal: this.listeners.signal });
   }
 
   scrollPosition() {
@@ -184,11 +184,6 @@ export class TerminalInteraction {
   up(event) {
     if (!this.points.delete(event.pointerId)) return;
     this.cancelHold();
-    const overlay = this.held === event.pointerId && this.view.selectionOverlay;
-    // The opening touch's compatibility mouse events can move focus as it lifts.
-    if (overlay) requestAnimationFrame(() => {
-      if (this.held === event.pointerId) overlay.focusDone();
-    });
     const drag = this.drag;
     this.drag = null;
     if (this.pinch || drag?.active) this.noLinkUntil = Date.now() + 350;
@@ -266,7 +261,6 @@ export class TerminalInteraction {
     const rect = this.el.getBoundingClientRect();
     this.menu.style.left = Math.max(0, Math.min(event.clientX - rect.left, rect.width - this.menu.offsetWidth)) + 'px';
     this.menu.style.top = Math.max(0, Math.min(event.clientY - rect.top, rect.height - this.menu.offsetHeight)) + 'px';
-    (open ?? copy).focus({ preventScroll: true });
   }
 
   closeMenu() {

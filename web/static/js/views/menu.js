@@ -9,56 +9,31 @@ export const closeDropdown = () => current?.close();
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
 // or use the top layer to appear inside a modal dialog.
-export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, hostClass = '' } = {}) {
-  const host = !!hostClass;
+export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, className = '' } = {}) {
   const topLayer = floating === 'top-layer';
-  const classes = ['menu', floating === true && 'floating-menu', compact && 'compact', hostClass];
+  const classes = ['menu', floating === true && 'floating-menu', compact && 'compact', className];
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = h('div', { class: 'dropdown' }, button, menu);
-  const entries = () => [...menu.querySelectorAll('.menu-item:enabled')];
   const entry = (label, run, { danger = false, checked = null, lang = null, hint } = {}) => h('button', {
     class: danger ? 'menu-item danger' : 'menu-item',
     type: 'button',
     role: checked === null ? 'menuitem' : 'menuitemradio',
     'aria-checked': checked === null ? null : String(checked),
-    tabindex: host ? -1 : null,
     lang,
     onclick: () => {
-      close({ restoreFocus: host });
+      close();
       run();
     },
   }, h('span', {}, label), checked ? svg(ICONS.check) : null, hint);
 
   const outside = (event) => { if (!wrap.contains(event.target)) close(); };
-  const onEscape = (event) => { if (event.key === 'Escape') close({ restoreFocus: true }); };
-  const onKey = (event) => {
-    if (event.key === 'Escape' || (event.key === 'Tab' && wrap.contains(event.target))) {
-      close({ restoreFocus: true });
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-      return;
-    }
-    if (!wrap.contains(event.target)) return;
-    const buttons = entries();
-    const index = buttons.indexOf(document.activeElement);
-    const last = buttons.length - 1;
-    let next;
-    switch (event.key) {
-      case 'ArrowDown': next = index === last ? 0 : index + 1; break;
-      case 'ArrowUp': next = index <= 0 ? last : index - 1; break;
-      case 'Home': next = 0; break;
-      case 'End': next = last; break;
-      default: return;
-    }
+  const onEscape = (event) => {
+    if (event.key !== 'Escape') return;
     event.preventDefault();
-    event.stopPropagation();
-    buttons[next]?.focus();
+    event.stopImmediatePropagation();
+    close();
   };
-  const keyTarget = host ? window : document;
-  const keyHandler = host ? onKey : onEscape;
 
   function place(event) {
     if (event?.target === menu) return;
@@ -88,41 +63,37 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   }
 
   const placeable = () => wrap.isConnected && !button.disabled && button.getClientRects().length;
-  let resize, redraw, pointerOrigin;
-  function close({ restoreFocus = false } = {}) {
+  let resize, redraw;
+  function close() {
     if (menu.hidden) return;
-    const restore = restoreFocus || (host && menu.contains(document.activeElement));
     if (topLayer && menu.matches(':popover-open')) menu.hidePopover();
     menu.hidden = true;
     button.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', outside, true);
-    keyTarget.removeEventListener('keydown', keyHandler, host);
+    window.removeEventListener('keydown', onEscape, true);
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', place, true);
     resize.disconnect();
     redraw.disconnect();
     current = null;
-    if (restore) (pointerOrigin ?? button).focus();
   }
 
   function build() {
     menu.replaceChildren(...items(entry).filter(Boolean));
-    return entries();
+    return menu.childElementCount;
   }
 
-  function open(index = 0, origin = null) {
+  function open() {
     if (!menu.hidden || !placeable()) return;
-    const buttons = build();
-    if (!buttons.length) return;
+    if (!build()) return;
     closeDropdown();
-    pointerOrigin = origin;
-    current = { key, wrap, menu, close, pointerOrigin };
+    current = { key, wrap, close };
     menu.hidden = false;
     if (topLayer) menu.showPopover();
     button.setAttribute('aria-expanded', 'true');
     place();
     document.addEventListener('pointerdown', outside, true);
-    keyTarget.addEventListener('keydown', keyHandler, host);
+    window.addEventListener('keydown', onEscape, true);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     resize = new ResizeObserver(() => place());
@@ -133,39 +104,25 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
       queueMicrotask(() => { if (!menu.hidden) place(); });
     });
     redraw.observe(document.body, { childList: true, subtree: true });
-    if (host) (buttons.at(index) ?? buttons[0]).focus();
   }
 
   function refresh() {
     if (menu.hidden) return;
     if (!placeable()) { close(); return; }
-    const index = entries().indexOf(document.activeElement);
-    const buttons = build();
-    if (!buttons.length) { close(); return; }
+    if (!build()) { close(); return; }
     place();
-    if (host && index >= 0) (buttons[index] ?? buttons[0]).focus();
   }
 
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-expanded', 'false');
-  button.addEventListener('click', (event) => {
-    if (menu.hidden) open(0, host && event.detail > 0 ? document.activeElement : null);
-    else close();
-  });
-  if (host) button.addEventListener('keydown', (event) => {
-    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
-    event.preventDefault();
-    open(event.key === 'ArrowUp' ? -1 : 0);
-  });
+  button.addEventListener('click', () => menu.hidden ? open() : close());
 
-  // A synchronous redraw can replace the anchor. Keep the open state and focused item on
-  // its replacement, and let the observer close it when the anchor simply disappears.
+  // A synchronous redraw can replace the anchor. Keep the open state on its replacement.
   if (current?.key === key) {
     const previous = current;
-    const index = [...previous.menu.querySelectorAll('.menu-item:enabled')].indexOf(document.activeElement);
     queueMicrotask(() => {
       if (previous !== current || previous.wrap.isConnected || !placeable()) return;
-      open(Math.max(0, index), previous.pointerOrigin);
+      open();
     });
   }
   return { el: wrap, open, close, refresh };

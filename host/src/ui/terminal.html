@@ -82,7 +82,7 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 <p id="status" class="note warn" role="status" hidden></p>
 <main id="pane-area"><div id="panes"></div></main>
 <div id="resize-strips" aria-hidden="true"></div>
-<dialog id="settings" class="dialog dialog-wide compact" aria-labelledby="settings-title">
+<dialog id="settings" autofocus class="dialog dialog-wide compact" aria-labelledby="settings-title">
   <div class="dialog-head">
     <h2 id="settings-title" data-i18n="terminal.settings"></h2>
   </div>
@@ -115,11 +115,11 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
     <path d="M1.125 1.125L10.875 10.875 M10.875 1.125L1.125 10.875"/>
   </svg>
 </template>
-<dialog id="confirm" class="dialog" aria-labelledby="question" aria-describedby="detail">
+<dialog id="confirm" autofocus class="dialog" aria-labelledby="question" aria-describedby="detail">
   <h2 id="question"></h2>
   <p id="detail"></p>
   <div class="dialog-actions">
-    <button class="btn" type="button" autofocus data-i18n="common.cancel"></button>
+    <button class="btn" id="confirm-cancel" type="button" data-i18n="common.cancel"></button>
     <button class="btn primary" id="confirm-action" type="button"></button>
   </div>
 </dialog>

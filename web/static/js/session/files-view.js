@@ -59,7 +59,7 @@ export class FilesView {
     this.empty = emptyState(t('files.empty'));
     this.empty.setAttribute('role', 'status');
     this.list = h('div', { class: 'files-list' }, this.rows, this.tail, this.empty);
-    this.el = h('section', { class: 'files-surface', tabindex: '-1', 'aria-label': t('files.label'), hidden: true },
+    this.el = h('section', { class: 'files-surface', 'aria-label': t('files.label'), hidden: true },
       h('div', { class: 'files-bar' }, this.breadcrumbs, this.upload, this.refresh, this.menu.el, this.picker),
       this.selection, this.notice, this.list);
     this.observer = new IntersectionObserver((entries) => {

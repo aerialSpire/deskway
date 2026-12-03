@@ -6,21 +6,6 @@
 const $ = (id) => document.getElementById(id);
 const send = (m) => window.ipc.postMessage(JSON.stringify(m));
 
-// A pointer can activate a control without taking focus from the input in use.
-document.documentElement.setAttribute('data-host-window', '');
-document.addEventListener('pointerdown', (event) => {
-  if (event.isPrimary && event.button === 0 && event.target.closest('button, [role="button"], [role="tab"]')) {
-    event.preventDefault();
-  }
-}, true);
-
-// Dialogs built without showModal() save and restore focus themselves.
-const focusTemporarily = (control) => {
-  const previous = document.activeElement;
-  control.focus();
-  return () => previous?.focus();
-};
-
 const lang = () => (window.I18N && window.I18N.lang) || 'en';
 const t = (key, args) => {
   const s = (window.I18N && window.I18N.dict[key]) ?? key;

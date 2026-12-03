@@ -84,7 +84,7 @@ export class Keyboard {
 
   bindBox() {
     const stage = this.s.stage;
-    const box = h('textarea', { class: 'text-box', rows: '1', tabindex: '-1', inputmode: 'none', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': t('session.textBox') });
+    const box = h('textarea', { class: 'text-box', 'data-typing-target': true, rows: '1', tabindex: '-1', inputmode: 'none', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': t('session.textBox') });
     this.box = box;
     stage.append(box);
     // The input method's window opens where the person last pressed: on the computer, that is

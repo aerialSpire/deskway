@@ -9,6 +9,7 @@ import { TerminalChannel } from './js/session/terminal-channel.js';
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
 import { confirmation } from './confirmation.js';
+import { dialogKeys, showDialog } from './js/confirmation.js';
 import { windowButton, windowIcon } from './window-buttons.js';
 import { stepper } from './js/views/stepper.js';
 import { clampRatio, emptyLayout, leaves, reduceLayout } from './terminal-layout.js';
@@ -23,7 +24,9 @@ const confirm = $('confirm');
 const settings = $('settings');
 const confirmAction = $('confirm-action');
 let pendingConfirmation;
-const setConfirm = confirmation(confirm, confirm.querySelector('[autofocus]'), confirmAction, (allow) => {
+const closeSettings = () => settings.close();
+dialogKeys(settings, { enter: closeSettings, escape: closeSettings });
+const setConfirm = confirmation(confirm, $('confirm-cancel'), confirmAction, (allow) => {
   const run = pendingConfirmation;
   pendingConfirmation = undefined;
   setConfirm(false);
@@ -182,7 +185,7 @@ function connect(id, target) {
   const pane = { id, target, channel, el, label, screen, overlay, who, button, serial: link };
   button.onclick = () => take(pane);
   el.onpointerdown = (event) => {
-    if (!event.defaultPrevented && pane.id && focused() !== pane) {
+    if (!event.defaultPrevented && !event.target.closest('button') && pane.id && focused() !== pane) {
       layout = reduceLayout(layout, { type: 'focus', id: pane.id });
       showFocus();
       save();
@@ -356,14 +359,8 @@ function splitView(tree, tab, path = []) {
 
 function render() {
   $('tabs').replaceChildren(...layout.tabs.map((tab) => {
-    const el = h('div', { class: 'btn text compact tab', role: 'tab', tabindex: '0', 'aria-selected': String(tab.id === layout.selected) }, tabLabel(tab));
+    const el = h('div', { class: 'btn text compact tab', role: 'tab', 'aria-selected': String(tab.id === layout.selected) }, tabLabel(tab));
     el.onclick = (event) => { if (!event.target.closest('button, .dropdown')) select(tab.id); };
-    el.onkeydown = (event) => {
-      if (event.target === el && ['Enter', ' '].includes(event.key)) {
-        event.preventDefault();
-        select(tab.id);
-      }
-    };
     if (tab.id === layout.selected) {
       const close = h('button', { class: 'btn icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
       close.onclick = () => closeTab(tab);
@@ -372,7 +369,7 @@ function render() {
         const label = chordLabel(prefs.bindings[action], mac);
         return item(actionName(action), shortcutActions[action], { hint: label && h('small', { class: 'menu-hint' }, label) });
       }),
-      { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, hostClass: 'host-menu' });
+      { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, className: 'host-menu' });
       menu.el.querySelector('.menu').id = 'split-menu';
       el.append(menu.el, close);
     }
@@ -382,7 +379,7 @@ function render() {
   tabMenu = dropdown('tab-list', tabList, (item) => layout.tabs.map((tab) => {
     const directory = status(tab.focus)?.cwd;
     return item([tabLabel(tab), directory ? h('small', { class: 'tip-text' }, directory) : null], () => select(tab.id));
-  }), { floating: 'top-layer', verticalAnchor: titleBar, hostClass: 'host-menu' });
+  }), { floating: 'top-layer', verticalAnchor: titleBar, className: 'host-menu' });
   tabMenu.el.id = 'tab-picker';
   const previousPicker = $('tab-picker');
   tabMenu.el.hidden = previousPicker.hidden;
@@ -484,7 +481,7 @@ function settingsPicker(label, choose) {
   let choices, current;
   const { el, refresh } = dropdown(label, button, (item) => choices.map(([id, name]) =>
     item(name, () => choose(id), { checked: id === current })),
-  { floating: 'top-layer', align: 'start', compact: true, minAnchorWidth: true, hostClass: 'host-menu' });
+  { floating: 'top-layer', align: 'start', compact: true, minAnchorWidth: true, className: 'host-menu' });
   $(label).parentElement.append(el);
   return (nextChoices, nextValue, disabled = false) => {
     choices = nextChoices;
@@ -559,8 +556,8 @@ window.terminalPaste = (id, text) => {
   if (pane?.serial === id && pane.stream?.running) pane.term.paste(text);
 };
 
-document.addEventListener('keydown', (event) => {
-  if (!prefs) return;
+window.addEventListener('keydown', (event) => {
+  if (!prefs || event.defaultPrevented) return;
   if (recording && settings.open) {
     const candidate = chord(event);
     if (!candidate && event.key !== 'Escape') return;
@@ -598,7 +595,7 @@ $('gear').onclick = () => {
   if (!shellRequest) shellSnapshot = undefined;
   shellFailed = false;
   renderSettings();
-  settings.showModal();
+  showDialog(settings);
   hitRegions();
   if (!shellRequest) queryShell({ t: Control.SHELLS });
 };

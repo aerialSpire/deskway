@@ -30,6 +30,7 @@ main > .note { margin-top: var(--s3); }
 <template id="mark-now"><span class="mark"><span class="spinner"></span></span></template>
 <template id="mark-todo"><span class="mark"><span class="dot"></span></span></template>
 <script type="module">
+import { dialogKeys } from './js/confirmation.js';
 import { hostLanguage } from './lang.js';
 import { windowButton } from './window-buttons.js';
 
@@ -92,9 +93,8 @@ window.render = (s) => {
   on('retry', () => send({ cmd: 'retry' }));
   on('cancel', () => send({ cmd: 'close' }));
   on('finish', () => send({ cmd: 'finish' }));
-  const first = main.querySelector('button.primary');
-  if (first && !$('lang').querySelector('.menu:not([hidden])')) first.focus();
 };
+dialogKeys(document.body, { enter: () => $('main').querySelector('button.primary')?.click(), escape: null });
 // A new language redraws the page; the choice to remove the data stays.
 followLanguage(() => {
   const purge = $('purge') && $('purge').checked;

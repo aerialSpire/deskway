@@ -44,8 +44,8 @@ export class TerminalSelection {
         if (selected && await copyText(selected) && this.el.isConnected) done();
       },
     }, t('common.copy'));
-    this.finish = h('button', { class: 'btn compact', type: 'button', onclick: done }, t('terminal.done'));
-    this.el = h('div', { class: 'terminal-selection' }, output, h('div', { class: 'terminal-selection-actions' }, copy, this.finish));
+    const finish = h('button', { class: 'btn compact', type: 'button', onclick: done }, t('terminal.done'));
+    this.el = h('div', { class: 'terminal-selection' }, output, h('div', { class: 'terminal-selection-actions' }, copy, finish));
     this.listeners = new AbortController();
     document.addEventListener('selectionchange', () => { copy.disabled = !selectedText(); }, { signal: this.listeners.signal });
     keepEvents(this.el, ['keydown', 'keyup']);
@@ -64,7 +64,6 @@ export class TerminalSelection {
     }
   }
 
-  focusDone() { this.finish.focus({ preventScroll: true }); }
 
   close() {
     this.listeners.abort();

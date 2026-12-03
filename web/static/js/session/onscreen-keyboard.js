@@ -117,7 +117,7 @@ export class OnscreenKeyboard extends PortraitPanel {
   }
 
   build() {
-    this.typer = h('textarea', { class: 'typer', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': t('kb.typerLabel') });
+    this.typer = h('textarea', { class: 'typer', 'data-typing-target': true, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': t('kb.typerLabel') });
     bindTextBox(this.typer, this.s);
     this.bindTyperKeys(this.typer);
     this.preview = h('div', { class: 'kb-preview', hidden: true, 'aria-live': 'polite' });
@@ -134,7 +134,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       const defaultLabel = baseLabel ?? t(`kb.key.${code}`);
       const override = keyLabels?.[code];
       const [label, name] = override || [defaultLabel, KEY_NAMES.has(code) ? t(`kb.key.${code}`) : defaultLabel];
-      const el = h('button', { class: `kb-key${MOD_KEYS.has(code) ? ' mod' : ''}`, type: 'button', 'data-code': code, 'aria-label': name, tabindex: '-1' });
+      const el = h('button', { class: `kb-key${MOD_KEYS.has(code) ? ' mod' : ''}`, type: 'button', 'data-code': code, 'aria-label': name });
       el.defaults = { label, shifted, named: KEY_NAMES.has(code) || !!override };
       this.paint(el);
       if (wide) el.style.flexGrow = String(wide);
@@ -145,10 +145,10 @@ export class OnscreenKeyboard extends PortraitPanel {
     // The bar above the keys: drag it to move the keyboard; “Input method” beside the grip, what the
     // input method is composing in the middle, Hide keyboard at the right.
     const grip = h('div', { class: 'kb-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span'));
-    const hide = h('button', { class: 'kb-hide', type: 'button', 'aria-label': t('kb.hide'), title: t('kb.hide'), tabindex: '-1', onclick: () => this.toggle(false) });
+    const hide = h('button', { class: 'kb-hide', type: 'button', 'aria-label': t('kb.hide'), title: t('kb.hide'), onclick: () => this.toggle(false) });
     hide.innerHTML = ICONS.hideKeyboard;
     const tip = h('div', { class: 'kb-tip tip-surface', id: 'kb-ime-tip', role: 'tooltip', hidden: true }, t('kb.imeTip'));
-    this.imeKey = h('button', { class: 'kb-ime', type: 'button', 'aria-pressed': 'false', 'aria-describedby': 'kb-ime-tip', tabindex: '-1', onclick: () => {
+    this.imeKey = h('button', { class: 'kb-ime', type: 'button', 'aria-pressed': 'false', 'aria-describedby': 'kb-ime-tip', onclick: () => {
       tip.hidden = true;
       this.setIme(!this.ime);
     } }, t('kb.ime'));

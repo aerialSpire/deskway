@@ -7,7 +7,7 @@ export function hostLanguage(holder) {
   const button = h('button', { type: 'button', class: 'btn text compact bar-btn lang-btn host-lang-btn' },
     svg(ICONS.globe), name, svg(ICONS.chevron));
   const { el, refresh } = dropdown('lang', button, (item) => languageChoices(item, LANGUAGES, lang(),
-    (code) => t(`lang.${code}`), (code) => send({ cmd: 'lang', lang: code }), { skipCurrent: true }), { hostClass: 'host-menu' });
+    (code) => t(`lang.${code}`), (code) => send({ cmd: 'lang', lang: code }), { skipCurrent: true }), { className: 'host-menu' });
   holder.append(el);
   return () => {
     name.textContent = t(`lang.${lang()}`);

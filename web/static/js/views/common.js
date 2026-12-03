@@ -1,5 +1,6 @@
 // Pieces every page shows (docs/design.md, Page structure): the top bar, the title, the way back,
 // a notice line, a computer's status and thumbnail, the language switcher, and a setting's row.
+import { isTypingPlace } from '../focus.js';
 import { $app, h, svg, spinner, ICONS } from '../dom.js';
 import { dropdown, languageChoices } from './menu.js';
 import { gotIt, scanOpenDialog } from '../dialogs.js';
@@ -115,9 +116,8 @@ export function redrawSinglePage(name, title, redraw, drawBody, { fallbackFocus,
   const header = sticky ? pageHead(null, t(title), { redraw }) : [topbar(null, { redraw }), heading(t(title))];
   const page = h('div', { class: 'page single', 'data-page': name }, header, body);
   $app.replaceChildren(page);
-  if (body.contains(active)) active.focus();
+  if (isTypingPlace(active) && body.contains(active)) active.focus();
   else if (fallbackFocus) fallbackFocus.focus();
-  else if (active?.closest('.topbar .dropdown')) page.querySelector('.lang-btn').focus();
   return page;
 }
 

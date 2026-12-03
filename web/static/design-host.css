@@ -44,8 +44,6 @@
 .menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .menu-trigger > svg { flex: none; }
 
-.host-menu .menu-item:focus-visible { outline-offset: -2px; }
-.host-menu .menu-item:focus-visible:not(:hover) { background: transparent; }
 .host-menu.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
 
 .menu-item:has(> .menu-hint) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
@@ -90,7 +88,6 @@
 .host-panel .found-state { height: 100%; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s2) 0 var(--s3); color: var(--quiet); font-size: var(--fs-caption); }
 .host-panel .found-state span:last-of-type { flex: 1; }
 .host-panel .found-box .dev { width: 100%; height: var(--found-row); min-height: 0; padding: 0 var(--s3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--ink); text-align: start; }
-.host-panel .found-box .dev:focus-visible { outline-offset: -2px; }
 .host-panel .found-box .dev:last-child { border-bottom: 0; }
 .host-panel .found-box .dev[aria-pressed="true"] { background: var(--accent-soft); }
 .host-panel .found-box .dn > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

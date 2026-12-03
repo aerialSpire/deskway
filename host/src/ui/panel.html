@@ -178,22 +178,22 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
   <footer class="foot" id="foot" hidden><span class="account" id="account"></span><span class="error" id="leave-error" role="alert"></span><button class="btn text compact" id="leave" type="button" data-i18n="panel.sign_out"></button><div class="leave-confirm" id="leave-confirm" hidden></div></footer>
 </div>
 
-<dialog class="dialog" id="remote-dialog" aria-labelledby="remote-title" aria-describedby="remote-body remote-server remote-warning">
+<dialog class="dialog" id="remote-dialog" autofocus aria-labelledby="remote-title" aria-describedby="remote-body remote-server remote-warning">
   <h2 id="remote-title" data-i18n="remote.title"></h2>
   <p id="remote-body"></p>
   <p id="remote-server"></p>
   <p id="remote-warning" data-i18n="remote.warning"></p>
   <div class="dialog-actions">
-    <button class="btn" id="remote-no" type="button" autofocus data-i18n="remote.not_now"></button>
+    <button class="btn" id="remote-no" type="button" data-i18n="remote.not_now"></button>
     <button class="btn primary" id="remote-yes" type="button" data-i18n="remote.allow"></button>
   </div>
 </dialog>
 
-<dialog class="dialog" id="quit-dialog" aria-labelledby="quit-title" aria-describedby="quit-body">
+<dialog class="dialog" id="quit-dialog" autofocus aria-labelledby="quit-title" aria-describedby="quit-body">
   <h2 id="quit-title" data-i18n="panel.quit_title"></h2>
   <p id="quit-body" data-i18n="panel.quit_body"></p>
   <div class="dialog-actions">
-    <button class="btn" id="quit-no" type="button" autofocus data-i18n="common.cancel"></button>
+    <button class="btn" id="quit-no" type="button" data-i18n="common.cancel"></button>
     <button class="btn primary" id="quit-yes" type="button" data-i18n="tray.quit"></button>
   </div>
 </dialog>
@@ -221,6 +221,7 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
 <script type="module">
 import { hostLanguage } from './lang.js';
 import { confirmation } from './confirmation.js';
+import { dialogKeys } from './js/confirmation.js';
 import { windowButton } from './window-buttons.js';
 
 const windowControl = (id) => windowButton(id, id, `panel.${id}_aria`, () => send({ cmd: id }));
@@ -264,7 +265,6 @@ function renderLocalServers() {
   $('found-servers').hidden = servers.length === 0;
   $('found-box').classList.toggle('many', servers.length > 1);
   const rows = $('found-servers');
-  const focused = document.activeElement.dataset.address;
   const buttons = servers.map(({ name, address }) => {
     const chosen = serverChoice !== 'typed' && field.value === address;
     const origin = address.split('#', 1)[0];
@@ -279,7 +279,6 @@ function renderLocalServers() {
     return row;
   });
   rows.replaceChildren(...buttons);
-  buttons.find((row) => row.dataset.address === focused)?.focus({ preventScroll: true });
 }
 
 window.showLocalServers = (servers) => {
@@ -341,7 +340,6 @@ function localDialog(action) {
   $('local-stop-delete').checked = false;
   if (action === 'stop') localCommand('usage');
   renderLocal(s);
-  localUi.dialog.restoreFocus = focusTemporarily($('local-cancel'));
 }
 
 function finishLocalDialog() {
@@ -349,7 +347,6 @@ function finishLocalDialog() {
   clearTimeout(dialog?.timer);
   localUi.dialog = null;
   $('local-overlay').hidden = true;
-  dialog?.restoreFocus();
 }
 
 function renderLocal(s) {
@@ -598,10 +595,8 @@ function observeMacDragRegion() {
 document.addEventListener('mousedown', (e) => {
   if (e.button === 0 && $('mac').hidden && !e.target.closest('button, input, .menu, .dialog')) send({ cmd: 'drag' });
 });
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-  if (!$('local-overlay').hidden) $('local-cancel').click();
-});
+const cancelLocal = () => $('local-cancel').click();
+dialogKeys($('local-dialog'), { enter: cancelLocal, escape: cancelLocal });
 $('find-again').addEventListener('click', () => send({ cmd: 'find-local-servers' }));
 $('local-signed-out').onclick = () => localDialog('start');
 $('local-start').onclick = () => localDialog('start');

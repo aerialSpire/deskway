@@ -223,7 +223,8 @@ img, svg { -webkit-user-drag: none; }
   .audit-head.stuck .audit-bar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s4); }
 }
 .audit-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
-.audit-filters .input { width: auto; flex: 0 1 auto; min-width: 140px; }
+.audit-filters > :is(.input, .dropdown) { width: auto; flex: 0 1 auto; min-width: 140px; }
+.audit-filters button.input { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); text-align: start; }
 .audit-filter { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--h-control); font-size: var(--fs-small); color: var(--quiet); }
 .audit-note { margin: 0; font-size: var(--fs-small); color: var(--quiet); }
 .audit-list { display: flex; flex-direction: column; }
@@ -244,7 +245,7 @@ img, svg { -webkit-user-drag: none; }
 .audit-pages { display: flex; align-items: center; gap: var(--s3); }
 @media (max-width: 720px) {
   .audit { padding: var(--s3); }
-  .audit-filters .input { flex: 1 1 140px; }
+  .audit-filters > :is(.input, .dropdown) { flex: 1 1 140px; }
   .audit-line.columns { display: none; }
   .audit-line { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tool when" "result took" "args args"; row-gap: var(--s1); padding: var(--s3) var(--s1); }
   .audit-line .col-when { grid-area: when; }
@@ -265,8 +266,6 @@ img, svg { -webkit-user-drag: none; }
   font-size: var(--fs-subtitle); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .card-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-box); }
-.card-open:focus-visible { outline: none; }
-.card-open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .card-body .dropdown { z-index: 1; margin: calc(-1 * var(--s2)) 0; }
 .card-body .computer-status { font-size: var(--fs-small); }
 .computer-status .presence { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -313,7 +312,7 @@ img, svg { -webkit-user-drag: none; }
   background: var(--screen); background-clip: padding-box; color: var(--dark-ink); cursor: pointer;
 }
 .display-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-.display-tile:hover, .display-tile:focus-visible { border-color: var(--accent-line); outline: none; }
+.display-tile:hover { border-color: var(--accent-line); outline: none; }
 .display-tile.chosen { border-color: var(--accent); }
 .display-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dark-quiet); font-size: var(--fs-caption); }
 .display-label { position: absolute; left: var(--s2); top: var(--s2); padding: 0 var(--s2); border-radius: var(--r-control); background: var(--dark); font-size: var(--fs-caption); line-height: var(--lh-body); }
@@ -603,8 +602,7 @@ img, svg { -webkit-user-drag: none; }
   visibility: hidden; transition: transform .18s ease, visibility 0s linear .18s;
 }
 @media (pointer: coarse) { .toolbar { --tool-h: var(--h-control); } }
-/* Keyboard focus keeps it open; a clicked button keeping focus must not. */
-.toolbar.shown, .toolbar:has(:focus-visible) { transform: translate(-50%, 0); visibility: visible; transition: transform .18s ease; }
+.toolbar.shown { transform: translate(-50%, 0); visibility: visible; transition: transform .18s ease; }
 .toolbar-tab {
   position: absolute; z-index: 8; top: env(safe-area-inset-top); left: 50%; width: 64px; height: var(--s4); transform: translateX(-50%);
   padding: 0; border: 0; border-radius: 0 0 var(--r-box) var(--r-box); background: var(--dark-key-down); cursor: pointer;

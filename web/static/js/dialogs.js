@@ -2,6 +2,7 @@
 // screen). When one closes, whatever waits for the layer (an approval) gets its turn.
 import { $dialogs, copyableCode, h, svg } from './dom.js';
 import { t } from './i18n.js';
+import { dialogKeys } from './confirmation.js';
 import { signedOut } from './net.js';
 import { qrcode } from '../vendor/qrcode.mjs';
 
@@ -20,11 +21,12 @@ export function dialog(title, text, actions) {
     disabled: a.disabled,
     onclick: () => { closeDialogs(); if (a.run) a.run(); afterClose(); },
   }, a.label));
-  $dialogs.replaceChildren(h('div', { class: 'overlay' },
-    h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      h('h2', {}, title),
-      typeof text === 'string' ? h('p', {}, text) : text,
-      buttons.length ? h('div', { class: 'dialog-actions' }, buttons) : null)));
+  const surface = h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    h('h2', {}, title),
+    typeof text === 'string' ? h('p', {}, text) : text,
+    buttons.length ? h('div', { class: 'dialog-actions' }, buttons) : null);
+  dialogKeys(surface, { enter: null, escape: null });
+  $dialogs.replaceChildren(h('div', { class: 'overlay' }, surface));
   return $dialogs.firstElementChild;
 }
 
@@ -91,6 +93,7 @@ export function formDialog(title, intro, fields, submitLabel, submit) {
   h('div', { class: 'dialog-actions' },
     h('button', { class: 'btn', type: 'button', onclick: () => { closeDialogs(); afterClose(); } }, t('common.cancel')),
     go));
+  dialogKeys(form, { enter: () => { if (!go.disabled) form.requestSubmit(go); }, escape: null });
   $dialogs.replaceChildren(h('div', { class: 'overlay' }, form));
   form.querySelector('input, textarea')?.focus();
 }

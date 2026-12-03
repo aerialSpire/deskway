@@ -44,7 +44,7 @@ export class Session {
     const desktop = this.mode !== 'data';
     const workspace = this.mode !== 'desktop';
     this.desktopStage = desktop ? h('div', { class: 'desktop-surface', hidden: view !== 'desktop' }) : undefined;
-    this.stage = h('div', { class: view === 'terminal' ? 'stage terminal-stage' : 'stage', tabindex: '0',
+    this.stage = h('div', { class: view === 'terminal' ? 'stage terminal-stage' : 'stage', tabindex: '0', 'data-typing-target': true,
       'aria-label': t(view === 'terminal' ? 'terminal.title' : 'session.screen') }, this.desktopStage, this.stack);
     this.osk = new OnscreenKeyboard(this);
     this.desktop = desktop ? new Desktop(this) : null;
@@ -389,7 +389,7 @@ export class Session {
   // Ending a session by accident is costly (a long task loses its watcher), so it asks.
   confirmLeave() {
     const busy = this.content.busy;
-    const cancel = () => (this.content.filesVisible ? this.content.files.el : this.stage).focus({ preventScroll: true });
+    const cancel = () => { if (!this.content.filesVisible) this.stage.focus({ preventScroll: true }); };
     const leave = () => this.leave();
     const title = t('leave.title', { name: this.device.name });
     if (this.content.hasTerminal && this.content.keeps) {
