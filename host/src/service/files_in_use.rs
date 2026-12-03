@@ -120,10 +120,9 @@ pub fn remove_tree(dir: &Path, later: &mut dyn FnMut(&Path)) {
 }
 
 /// Deletes `path` when the computer next restarts. Administrators only.
-pub fn delete_at_restart(path: &Path) {
-    if let Err(e) = unsafe { MoveFileExW(&HSTRING::from(path.as_os_str()), PCWSTR::null(), MOVEFILE_DELAY_UNTIL_REBOOT) } {
-        eprintln!("cannot delete {} at restart: {e}", path.display());
-    }
+pub fn delete_at_restart(path: &Path) -> Result<()> {
+    unsafe { MoveFileExW(&HSTRING::from(path.as_os_str()), PCWSTR::null(), MOVEFILE_DELAY_UNTIL_REBOOT) }?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -22,8 +22,8 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::platform::Pty;
-use crate::platform::pty::{PtyEvent, PtyEvents, PtyInput};
-use crate::platform::shells::{BrowserPtys, Catalog, Directories, DirectoryUse, ShellEntry, home};
+use crate::platform::pty::{PtyEvents, PtyInput};
+use crate::platform::shells::{BrowserPtys, Catalog, Directories, DirectoryUse, ShellEntry};
 use crate::session::terminal::osc::{Scanner, reported_directory};
 use wire::types::ShellChoice;
 use crate::workspace::procs::{Program, Started};
@@ -98,16 +98,19 @@ fn powershell_prefers_path_then_program_files_then_windows_powershell() {
     let first = r"C:\tools\pwsh.exe";
     let second = r"C:\other tools\pwsh.exe";
     let installed = r"C:\Program Files\PowerShell\7\pwsh.exe";
+    let built_in = r"D:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
     for (files, expected) in [
         (&[first, second, installed][..], first),
         (&[second, installed], second),
         (&[installed], installed),
-        (&[], r"D:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
+        (&[], built_in),
     ] {
-        let selected = select_powershell([first, second].map(PathBuf::from), program_files, system, |candidate| {
-            files.iter().any(|file| candidate == Path::new(file))
-        });
+        let is_file = |candidate: &Path| candidate == Path::new(built_in) || files.iter().any(|file| candidate == Path::new(file));
+        let candidates = || [first, second].map(PathBuf::from);
+        let selected = select_powershell(candidates(), program_files, system, is_file);
         assert_eq!(selected, Path::new(expected), "files: {files:?}");
+        let catalog = windows_catalog(candidates(), program_files, system, [], is_file).unwrap();
+        assert_eq!(catalog.effective(Some("missing")).executable, selected);
     }
 }
 
@@ -439,23 +442,17 @@ pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, all
         &super::known_folder(super::KnownFolder::System), git_installations(), Path::is_file);
     let preview = directories.clone();
     BrowserPtys {
-        shells: Arc::new(move |preferred| catalog()?.snapshot(preferred.as_deref(), &preview)),
+        shells: Arc::new(move |preferred, check| catalog()?.settings(preferred.as_deref(), &preview, check)),
         open: Arc::new(move |preferred, rows, cols| {
             if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
-            let catalog = catalog()?;
-            let entry = catalog.effective(preferred.as_deref());
-            let (line, env) = interactive_launch(entry, init.as_deref(), std::env::var_os("PROMPT_COMMAND"));
-            let env = environment_block(env);
-            let home = home()?;
-            let directory = directories.start_directory(&home);
-            let open = |directory| browser_pty(&line, directory, rows, cols, allowed.clone(), env.as_deref());
-            let mut pty = match open(&directory) {
-                Err(_) if directory != home && allowed() => open(&home)?,
-                result => result?,
-            };
-            pty.directory = Some(Arc::new(directories.opened(pty.launch_directory.clone())));
-            pty.shell = Some(entry.choice.clone());
-            Ok(Box::new(pty))
+            catalog()?.launch(preferred.as_deref(), &directories, &*allowed, |entry, directory| {
+                let (line, env) = interactive_launch(entry, init.as_deref(), std::env::var_os("PROMPT_COMMAND"));
+                let env = environment_block(env);
+                let mut pty = browser_pty(&line, directory, rows, cols, allowed.clone(), env.as_deref())?;
+                pty.directory = Some(Arc::new(directories.opened(pty.launch_directory.clone())));
+                pty.shell = Some(entry.choice.clone());
+                Ok(Box::new(pty) as Box<dyn Pty>)
+            })
         }),
     }
 }
@@ -506,7 +503,7 @@ impl Write for BrowserPty {
 impl Pty for BrowserPty {
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&Path> { Some(&self.launch_directory) }
-    fn listen(&mut self, mut events: PtyEvents) -> io::Result<()> {
+    fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         let output = self.output.take().ok_or(io::ErrorKind::AlreadyExists)?;
         let mut writer = self.writer.take().expect("new terminal has input");
         let process = unsafe { BorrowedHandle::borrow_raw(self.terminal.process.0) }.try_clone_to_owned()?;
@@ -540,21 +537,19 @@ impl Pty for BrowserPty {
             self.terminal.console = self.console.lock().unwrap().take();
             return Err(error);
         }
-        if let Some(directory) = self.directory.clone() {
-            let mut scanner = Scanner::<true>::default();
-            let computer = super::computer_name();
-            let mut output = events.output;
-            events.output = Box::new(move |event| {
-                if let PtyEvent::Bytes(bytes) = &event {
-                    scanner.append(bytes, |osc| {
-                        if let Some(path) = reported_directory(osc, computer.as_deref()) { directory.reported(path.into()); }
-                    });
-                }
-                output(event)
-            });
-        }
+        let directory = self.directory.clone();
+        let computer = directory.as_ref().and_then(|_| super::computer_name());
+        let mut scanner = Scanner::<true>::default();
         std::thread::Builder::new().name("conpty-output".into()).spawn(move || {
-            events.read(output, || exited.recv().map_err(io::Error::other)?);
+            events.read(output, |bytes| {
+                let directory = directory.as_ref()?;
+                let mut cwd = None;
+                scanner.append(bytes, |osc| if let Some(path) = reported_directory(osc, computer.as_deref()) {
+                    directory.reported(PathBuf::from(&path));
+                    cwd = Some(path);
+                });
+                cwd
+            }, || exited.recv().map_err(io::Error::other)?);
         })?;
         Ok(())
     }
@@ -608,7 +603,7 @@ fn wait_for_conpty_output(events: &mpsc::Receiver<crate::platform::pty::PtyEvent
     let deadline = Instant::now() + Duration::from_secs(8);
     while !String::from_utf8_lossy(output).contains(expected) {
         match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(PtyEvent::Bytes(bytes)) => output.extend(bytes),
+            Ok(PtyEvent::Bytes(bytes, _)) => output.extend(bytes),
             other => panic!("missing {expected:?} in {:?}, output event: {other:?}", String::from_utf8_lossy(output)),
         }
     }
@@ -641,7 +636,7 @@ fn browser_conpty_exchanges_utf8_and_resizes() {
     pty.write_all(b"exit 17\r").unwrap();
     loop {
         match events.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
-            Ok(PtyEvent::Bytes(_)) => {}
+            Ok(PtyEvent::Bytes(..)) => {}
             Ok(PtyEvent::Exit(code)) => { assert_eq!(code, 17); break; }
             other => panic!("expected exit: {other:?}"),
         }
@@ -674,15 +669,12 @@ fn interactive_catalog_and_start_lines() {
     let system = Path::new(r"D:\System");
     let program_files = Path::new(r"D:\Program Files");
     let path = r"D:\Tools\pwsh.exe";
-    let installed = r"D:\Program Files\PowerShell\7\pwsh.exe";
     let powershell = r"D:\System\WindowsPowerShell\v1.0\powershell.exe";
     let cmd = r"D:\System\cmd.exe";
     let bash = r"D:\Git\bin\bash.exe";
     let other_bash = r"E:\Git\bin\bash.exe";
     for (files, preferred, expected) in [
-        (&[path, installed, powershell, cmd, bash, other_bash][..], None, ("pwsh", path)),
-        (&[installed, powershell], Some("missing"), ("pwsh", installed)),
-        (&[powershell, cmd], None, ("powershell", powershell)),
+        (&[path, powershell][..], Some("powershell"), ("powershell", powershell)),
         (&[path, cmd], Some("cmd"), ("cmd", cmd)),
         (&[powershell, bash, other_bash], Some("git-bash"), ("git-bash", bash)),
         (&[powershell, other_bash], Some("git-bash"), ("git-bash", other_bash)),
@@ -760,7 +752,7 @@ fn check_directory_hook(id: &str) {
     let deadline = Instant::now() + Duration::from_secs(8);
     loop {
         match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            Ok(PtyEvent::Bytes(_)) => {}
+            Ok(PtyEvent::Bytes(..)) => {}
             Ok(PtyEvent::Exit(code)) => { assert_eq!(code, 0); break; }
             other => panic!("expected exit: {other:?}"),
         }
