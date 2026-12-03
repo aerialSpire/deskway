@@ -1,6 +1,9 @@
 name: Tests
 
 # Runs only for pull requests. Pushes, tags and releases do not run it.
+# A pull request that changes only documentation (docs/ and Markdown files at the root) runs the
+# docs check alone; any other change runs every job. The `tests` job is the one required check:
+# it passes when no job failed or was cancelled.
 on:
   pull_request:
 
@@ -12,7 +15,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - name: Check whether the pull request changes more than documentation
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # A renamed file counts at its old path too, so moving code into docs/ still runs the tests.
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
+          printf '%s\n' "$files"
+          if printf '%s\n' "$files" | grep -qvE '^(docs/.+|[^/]+\.md)$'; then code=true; else code=false; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Markdown links and anchors
+        run: node --test tests/docs/*.test.mjs
+
   go:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,6 +66,8 @@ jobs:
         run: sh tests/shell/install-server.test.sh
 
   web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,6 +77,8 @@ jobs:
         run: node --test tests/unit/*.test.mjs tests/contract/*.test.mjs
 
   browser:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,6 +93,8 @@ jobs:
           node --test tests/browser/*.test.mjs
 
   rust:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     env:
       # A warning only some platform builds see is still a defect.
       RUSTFLAGS: -D warnings
@@ -84,6 +124,8 @@ jobs:
           cargo check --locked --target x86_64-apple-darwin -p deskway-host -p deskway
 
   rust-linux:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-22.04
     env:
       RUSTFLAGS: -D warnings
@@ -121,3 +163,17 @@ jobs:
             echo "Expected all workspace members and the lockfile to match $tag." >&2
             exit 1
           fi
+
+  # The required check. A job skipped for a documentation-only change counts as passed; a failed or
+  # cancelled one, including `changes`, fails it. New jobs belong in `needs`.
+  tests:
+    if: always()
+    needs: [changes, docs, go, web, browser, rust, rust-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null

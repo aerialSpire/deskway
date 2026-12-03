@@ -43,9 +43,11 @@ go test ./...
 cargo test --workspace --locked
 node --test tests/unit/*.test.mjs tests/contract/*.test.mjs
 node --test tests/browser/*.test.mjs
+node --test tests/docs/*.test.mjs
 ```
 
 The [Tests workflow](../.github/workflows/test.yml) runs on every pull request. It runs the Go and web unit and contract tests on Linux, checks Go formatting and known vulnerabilities (govulncheck), runs Rust tests on Windows, macOS and Linux with compiler warnings as errors, and checks the Intel macOS Host and CLI builds.
+The `docs` job checks that every relative link and image in the Markdown files resolves, including `#anchors` into other guides. A pull request that changes only `docs/` and Markdown files at the root runs the `docs` job alone. The `tests` job passes when no other job failed or was cancelled; it is the check `main` requires.
 The `browser` job runs the terminal component suite with Node.js 22 and headless Google Chrome on Ubuntu 24.04 and prints the Chrome version before testing. The suite serves the client assets locally and needs Node.js 22 or later and Google Chrome. It uses `google-chrome` on Linux and the standard Chrome installation path on Windows and macOS. Set `CHROME` to a different executable path if needed.
 
 Go code is formatted with gofmt. Rust code is not run through rustfmt: the code keeps its own
