@@ -75,7 +75,7 @@ export async function launch(t) {
   const { url } = fixtures;
 
   const profile = await mkdtemp(join(await realpath(tmpdir()), 'deskway-browser-'));
-  const browser = spawnHeadlessChrome(chrome, profile, 0);
+  const browser = spawnHeadlessChrome(chrome, profile, 0, ['--enable-unsafe-swiftshader']);
   let launchError, page;
   browser.on('error', (error) => { launchError = error; });
   const exited = new Promise((resolve) => browser.once('close', resolve));

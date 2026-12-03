@@ -845,7 +845,8 @@ img, svg { -webkit-user-drag: none; }
 .terminal-picker .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
 .terminal-picker .view-row .text { min-width: 0; }
 
-.terminal-emulator { flex: 1; min-height: 0; touch-action: none; }
+/* Keep xterm's canvas and decoration layers below the terminal tools. */
+.terminal-emulator { flex: 1; min-height: 0; touch-action: none; isolation: isolate; }
 /* Keep the box measurable for fitting, and outside the surface so xterm pauses rendering. */
 .terminal-emulator.pending { transform: translateX(calc(100% + 1px)); }
 .terminal-emulator.unrendered { visibility: hidden; }

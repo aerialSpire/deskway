@@ -32,6 +32,8 @@ const searchRow = `[...document.querySelectorAll('.terminal-picker .view-row')]
   .find((row) => row.querySelector('.text')?.textContent === ${q('terminal.search')})`;
 const searchButton = `${searchRow}.querySelector('button')`;
 const onscreenKey = (code) => `.keypad [data-code="${code}"]`;
+const webglCanvas = "document.querySelector('.terminal-emulator .xterm-screen > canvas:last-of-type')";
+const domRows = "document.querySelector('.terminal-emulator .xterm-rows')";
 const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
 const chineseOutput = Buffer.from('中').toString('base64');
 const systemMono = [
@@ -167,6 +169,9 @@ test('terminal backgrounds match the screen token even when mounted off-document
 
 test('both terminals wait for the shipped faces and can open with system fonts', { timeout: 30000 }, async (t) => {
   const { page, load, loadSettings } = await launch(t);
+  // These assertions inspect the DOM renderer's cells and their platform fonts.
+  await page.send('Network.enable');
+  await page.send('Network.setBlockedURLs', { urls: ['*/vendor/addon-webgl.mjs'] });
   await page.send('DOM.enable');
   await page.send('CSS.enable');
   const family = 'Deskway Maple Mono';
@@ -273,6 +278,32 @@ test('both terminals wait for the shipped faces and can open with system fonts',
   }
 });
 
+test('the terminal renders output when the WebGL addon cannot load', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await page.send('Network.enable');
+  await page.send('Network.setBlockedURLs', { urls: ['*/vendor/addon-webgl.mjs'] });
+  await load();
+  assert.equal(await page.eval(`!!${webglCanvas}`), false);
+  await page.eval("fixture.receive('DOM renderer output')");
+  await page.until(`${domRows}?.textContent.includes('DOM renderer output')`, 'output rendered by the DOM fallback');
+  assert.deepEqual(page.errors, []);
+});
+
+test('WebGL context loss restores DOM rendering in the same terminal', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`window.originalTerm = fixture.term;
+    window.originalCanvas = ${webglCanvas};
+    originalCanvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();`);
+  await page.until(`!originalCanvas.isConnected && !!${domRows}`, 'WebGL disposed and DOM renderer restored');
+  assert.equal(await page.eval('fixture.term === originalTerm'), true);
+  await page.eval("fixture.receive('output after context loss')");
+  await page.until(`${domRows}?.textContent.includes('output after context loss')`, 'output rendered after context loss');
+  await page.eval('fixture.switchTerminal(2)');
+  await page.until(`fixture.term !== originalTerm && !!${webglCanvas}`, 'the new terminal uses WebGL');
+  assert.deepEqual(page.errors, []);
+});
+
 test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => {
   const { page, load, openPreferences } = await launch(t);
   const write = (text) => page.eval(`fixture.write(${lit(text)})`);
@@ -327,7 +358,8 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     const watchLastWrite = `fixture.afterWrite(() => {
       window.replayWaiting = !(${visible}) && !${notice}.hidden && ${keyboard}?.inert;
       const render = fixture.term.onRender(() => {
-        window.firstRender = (${visible}) && document.querySelector('.xterm-rows').textContent;
+        window.firstRender = (${visible}) && [0, 1]
+          .map((row) => ${buffer}.getLine(row).translateToString(true)).join(' ');
         render.dispose();
       });
     });`;
@@ -594,7 +626,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.equal(await page.eval(exists('.keypad')), false);
   });
 
-  const rowHeight = () => page.eval(`document.querySelector(${lit('.xterm-rows > div')}).getBoundingClientRect().height`);
+  const rowHeight = () => page.eval("document.querySelector('.xterm-screen').getBoundingClientRect().height / fixture.term.rows");
   const viewportY = () => page.eval(`${buffer}.viewportY`);
   const timedTouch = () => {
     const start = Date.now() / 1000;
