@@ -171,11 +171,15 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
     let machine = machine_dir();
     let mut workspace = None::<(crate::config::Config, KillJob)>;
     let mut presence = presence::Presence::default();
-    let mut recovery_owed = false;
+    let mut network_stop = None;
     loop {
         match rx.recv_timeout(Duration::from_secs(2)) {
             Ok(true) | Err(RecvTimeoutError::Disconnected) => break,
             Ok(false) | Err(RecvTimeoutError::Timeout) => {}
+        }
+        let restoring = network_stop.is_some();
+        if restoring && install::stop_network_now(&mut network_stop) {
+            break;
         }
         let session = unsafe { WTSGetActiveConsoleSessionId() };
         if session != u32::MAX {
@@ -204,7 +208,7 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
                     eprintln!("cannot start panel: {error:#}");
                 }
             }
-            Some(presence::Action::StopServices) if install::stop_network_now(&mut recovery_owed) => break,
+            Some(presence::Action::StopServices) if !restoring && install::stop_network_now(&mut network_stop) => break,
             _ => {}
         }
         if session == u32::MAX {
