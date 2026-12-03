@@ -301,7 +301,7 @@ export class TerminalView {
     const size = this.emulator ? { rows: this.emulator.rows, cols: this.emulator.cols } : {};
     this.emulator?.dispose();
     const { Terminal, FitAddon } = this.xterm;
-    const css = getComputedStyle(this.el);
+    const css = getComputedStyle(document.documentElement);
     const value = (token) => css.getPropertyValue(token).trim();
     const emulator = new Terminal({
       ...size,

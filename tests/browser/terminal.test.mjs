@@ -28,6 +28,55 @@ async function chineseGlyphFont(page, cjkFamily) {
   return stack;
 }
 
+async function assertScreenBackground(page, paneSelector) {
+  const { pane, emulator, token } = await page.eval(`(() => {
+    const pane = document.querySelector(${lit(paneSelector)});
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'var(--screen)';
+    pane.append(probe);
+    const token = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return {
+      pane: getComputedStyle(pane).backgroundColor,
+      emulator: getComputedStyle(pane.querySelector('.xterm-scrollable-element')).backgroundColor,
+      token,
+    };
+  })()`);
+  assert.notEqual(token, 'rgba(0, 0, 0, 0)', '--screen resolves to a colour');
+  assert.equal(pane, token, 'pane background equals --screen');
+  assert.equal(emulator, token, 'emulator background equals pane background and --screen');
+}
+
+test('terminal backgrounds match the screen token even when mounted off-document', { timeout: 30000 }, async (t) => {
+  const { page, load, loadSettings } = await launch(t);
+
+  await t.test('browser terminal remounted before its surface is attached', async () => {
+    await load();
+    await assertScreenBackground(page, '.stage');
+    await page.eval('fixture.remountDetached()');
+    await assertScreenBackground(page, '.stage');
+  });
+
+  await t.test('host terminal mounted in a background tab', async () => {
+    await loadSettings('en', 800, 500);
+    const rows = [1, 2].map((id) => ({ id, here: true, attached: true, name: 'Host' }));
+    const links = await page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch');
+      bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)`);
+    assert.equal(links.length, 2);
+    for (const [index, link] of links.entries()) {
+      await page.eval(`terminalConnected(${link})`);
+      for (const type of ['bound', 'attach-ready']) {
+        const message = { t: type, id: rows[index].id };
+        await page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(message))})`);
+      }
+    }
+    assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true] .tab-title').textContent"), 'Terminal 1');
+    await assertScreenBackground(page, '.pane');
+    await page.eval("document.querySelectorAll('.tab')[1].click()");
+    await assertScreenBackground(page, '.pane');
+  });
+});
+
 test('both terminals wait for the shipped faces and can open with system fonts', { timeout: 30000 }, async (t) => {
   const { page, load, loadSettings } = await launch(t);
   const family = 'Deskway Maple Mono';

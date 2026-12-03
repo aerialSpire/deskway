@@ -128,7 +128,8 @@ function mount(pane) {
   if (search.term === pane.term) search.close();
   pane.stream?.dispose();
   pane.term?.dispose();
-  const css = getComputedStyle(pane.screen);
+  // New panes and background tabs can mount before their elements enter the document.
+  const css = getComputedStyle(document.documentElement);
   const color = (name) => css.getPropertyValue(name).trim();
   const fontFamily = terminalFont(prefs.family);
   $('sample').style.fontFamily = fontFamily;

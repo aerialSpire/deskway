@@ -111,6 +111,11 @@ window.fixture = {
   term: terminal.emulator,
   sent, sizes, frames, receive,
   get revealed() { return terminal.revealed; },
+  remountDetached() {
+    terminal.el.remove();
+    try { terminal.mountEmulator(); }
+    finally { stage.prepend(terminal.el); }
+  },
   openChannel() { channel.readyState = 'open'; channel.onopen(); },
   hello(browserGzip, hostGzip) {
     s.caps = null;
