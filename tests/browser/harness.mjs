@@ -99,6 +99,9 @@ export async function launch(t, { webgl = false } = {}) {
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   let loadNumber = 0;
   const loadHost = async (name, lang, w, h, scale = 1) => {
+    // A Preferences tab opened by an earlier test leaves this one in the background, where Chrome
+    // throttles timers and may skip rendering.
+    await page.send('Page.bringToFront');
     await page.metrics(w, h, false, scale);
     const visit = fixtures.hostUrl(name === 'transfer' ? 'overlay' : name, lang);
     if (name === 'transfer') visit.searchParams.set('transfer', '1');

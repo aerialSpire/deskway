@@ -1265,7 +1265,7 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   await clickAt('.kb-bar .kb-action');
   assert.equal(await page.eval(`${textarea}.value`), 'first\nsecond');
   await clickAt(compose + ' button:first-child');
-  assert.equal(await output(), '\x1b[200~first\rsecond\x1b[201~');
+  await page.until(`fixture.sent.join('') === ${lit('\x1b[200~first\rsecond\x1b[201~')}`, 'pasted draft');
   assert.equal(await page.eval(`${textarea}.value`), '');
 
   await page.metrics(844, 390, true);
@@ -1277,7 +1277,7 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   await page.send('Input.insertText', { text: 'another' });
   assert.equal(await output(), '');
   await enter();
-  assert.equal(await output(), 'line\ranother\r');
+  await page.until(`fixture.sent.join('') === ${lit('line\ranother\r')}`, 'sent draft');
   assert.equal(await page.eval(`${textarea}.value`), '');
   await key('Escape');
   await assertTypingFocus(page, stageTyping);
