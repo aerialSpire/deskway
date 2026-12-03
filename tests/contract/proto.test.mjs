@@ -114,8 +114,9 @@ test('device lists accept a detached terminal with and without a last holder at 
 
 test('type constants', () => {
   const pane = def.channels['terminal-pane'].messages;
-  assert.deepEqual(Object.values(proto.PaneMsg).sort(), pane.map((m) => m.type).sort());
-  for (const type of [proto.PaneMsg.SHELLS, proto.PaneMsg.SHELL_SETTINGS, proto.PaneMsg.SET_SHELL, proto.PaneMsg.SET_SHELL_RESULT]) {
+  const shells = [proto.Control.SHELLS, proto.Control.SHELL_SETTINGS, proto.Control.SET_SHELL, proto.Control.SET_SHELL_RESULT];
+  assert.deepEqual([...Object.values(proto.PaneMsg), ...shells].sort(), pane.map((m) => m.type).sort());
+  for (const type of shells) {
     const message = pane.find((m) => m.type === type);
     assert.deepEqual(specsOf(message.fields), proto.CHANNELS.control.messages[type].fields);
   }

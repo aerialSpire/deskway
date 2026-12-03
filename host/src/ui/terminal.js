@@ -397,7 +397,7 @@ function render() {
     if (!pane.label.hidden) {
       const close = h('button', { class: 'btn icon inline dark', type: 'button', 'aria-label': t('terminal.close_pane'), hidden: busy(row) }, $('close-icon').content.cloneNode(true));
       // A press does not take the focus from the terminal, so a cancelled close leaves typing where it was.
-      close.onpointerdown = (event) => event.preventDefault();
+      close.onpointerdown = (event) => { event.preventDefault(); event.stopPropagation(); };
       close.onclick = () => closePane(pane);
       pane.label.replaceChildren(h('b', {}, shell ? heading + ' · ' + shell : heading),
         h('span', {}, row?.title ? '· ' + row.title : ''), close);

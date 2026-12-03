@@ -43,7 +43,7 @@ export class TerminalSelection {
         const selected = selectedText();
         if (selected && await copyText(selected) && this.el.isConnected) done();
       },
-    }, t('terminal.copy'));
+    }, t('common.copy'));
     this.finish = h('button', { class: 'btn compact', type: 'button', onclick: done }, t('terminal.done'));
     this.el = h('div', { class: 'terminal-selection' }, output, h('div', { class: 'terminal-selection-actions' }, copy, this.finish));
     this.listeners = new AbortController();
