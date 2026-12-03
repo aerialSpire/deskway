@@ -1152,11 +1152,16 @@ test('host window components', { timeout: 90000 }, async (t) => {
   await t.test('a press outside the settings closes them; one inside does not', async () => {
     await loadSettings('en', 640, 480);
     const open = () => page.eval(`document.getElementById(${lit('settings')}).open`);
+    const regions = "bridge.findLast(({ cmd }) => cmd === 'regions')";
+    const before = await page.eval(regions);
+    assert.ok(before.drag.every(([, , width, height]) => width > 0 && height > 0));
     await evalClick('gear');
+    assert.deepEqual(await page.eval(regions), { cmd: 'regions', maximize: [0, 0, 0, 0], drag: [[0, 0, 0, 0], [0, 0, 0, 0]] });
     await click(page, [320, 40]);
     assert.equal(await open(), true);
     await click(page, [8, 240]);
     assert.equal(await open(), false);
+    await page.until(`JSON.stringify(${regions}) === ${lit(JSON.stringify(before))}`, 'title-bar regions restored');
   });
 
   await t.test('the crowded title bar fits and centres its tabs and controls', async () => {

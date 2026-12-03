@@ -639,7 +639,9 @@ function hitRegions() {
   };
   const modal = settings.open || confirm.open;
   if (modal) window.setShellMaximizeHover(false);
-  const regions = { cmd: 'regions', maximize: modal ? [0, 0, 0, 0] : rect('maximize'), drag: [rect('drag'), rect('brand')] };
+  const empty = [0, 0, 0, 0];
+  const regions = { cmd: 'regions', maximize: modal ? empty : rect('maximize'),
+    drag: modal ? [empty, empty] : [rect('drag'), rect('brand')] };
   const serialized = JSON.stringify(regions);
   if (sentRegions !== serialized) {
     sentRegions = serialized;
