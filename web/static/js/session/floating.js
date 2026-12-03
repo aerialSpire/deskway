@@ -10,11 +10,6 @@ export class PortraitPanel {
     this.followWindow();
   }
 
-  openByItself() {
-    this.choice = undefined;
-    this.followWindow();
-  }
-
   setAvailable(available) {
     this.available = available;
     this.followWindow();

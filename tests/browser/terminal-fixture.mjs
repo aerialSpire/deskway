@@ -130,7 +130,6 @@ window.fixture = {
       caps: [CAPS.WORKSPACE, ...(hostGzip ? [CAPS.REPLAY_GZIP] : [])] }));
   },
   openKeyboard: () => s.osk.toggle(true),
-  keyboardByItself: () => s.osk.openByItself(),
   showDesktop() {
     s.desktopStage = document.createElement('div');
     s.desktopStage.className = 'desktop-surface';
@@ -142,7 +141,7 @@ window.fixture = {
     s.pointer = { draw() {}, click() {} };
     s.caps.add(CAPS.INPUT);
     show('desktop');
-    if (!attach) s.osk.openByItself();
+    s.layout();
   },
   toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
   openPanel,

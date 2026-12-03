@@ -3,7 +3,7 @@
 // Landscape: a column at the right edge. Either way it moves by its grip, and where it was put
 // is remembered per orientation.
 //
-// Public surface: button (touch screens only), el (null while closed), toggle(on), openByItself(),
+// Public surface: button (touch screens only), el (null while closed), toggle(on),
 // release(), layout().
 import { h, keepEvents } from '../dom.js';
 import { store, buzz, HAS_MOUSE, HAS_TOUCH } from '../env.js';

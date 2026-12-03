@@ -1,6 +1,6 @@
 // A terminal in the shared session stage and toolbar.
 import { h } from '../dom.js';
-import { CONTROLLER_MAC, orientation, store } from '../env.js';
+import { CONTROLLER_MAC, store } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
 import { loadTerminalFont, terminalFont } from '../terminal-font.js';

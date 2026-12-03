@@ -10,7 +10,7 @@
 // keys come back and “Input method” is released.
 //
 // Public surface: button, keypad (null while closed), mods (code -> 1 for the next key,
-// 2 locked), usedMods(), typer, ime, toggle(open), openByItself(), setIme(on), noteHardwareKeyboard(),
+// 2 locked), usedMods(), typer, ime, toggle(open), setIme(on), noteHardwareKeyboard(),
 // release(), layout(), setLayout(m) (the computer's key labels; until then, the labels of a US
 // keyboard).
 import { h, ICONS, keepEvents } from '../dom.js';

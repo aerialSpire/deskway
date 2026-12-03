@@ -218,7 +218,7 @@ button { cursor: pointer; }
 .note { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
 .note.text-mini { font-size: var(--fs-mini); }
 .note.faint { color: var(--faint); }
-.tab-title .warn, .note.warn, .dialog p.note.warn { color: var(--warn); }
+.tab-title .warn, .note.warn { color: var(--warn); }
 .note.warn { line-height: var(--lh-tight); }
 .note.problem { margin-top: var(--s2); color: var(--danger); line-height: var(--lh-body); overflow-wrap: anywhere; white-space: pre-line; user-select: text; }
 
@@ -454,7 +454,6 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .host-panel .found-box.many { height: auto; max-height: calc(2.5 * var(--found-row) + 2px); overflow-y: auto; }
 .host-panel .found-state { height: 100%; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s2) 0 var(--s3); color: var(--quiet); font-size: var(--fs-caption); }
 .host-panel .found-state span:last-of-type { flex: 1; }
-.host-panel .found-state[hidden] { display: none; }
 .host-panel .found-box .dev { width: 100%; height: var(--found-row); min-height: 0; padding: 0 var(--s3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--ink); text-align: start; }
 .host-panel .found-box .dev:focus-visible { outline-offset: -2px; }
 .host-panel .found-box .dev:last-child { border-bottom: 0; }

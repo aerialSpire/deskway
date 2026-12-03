@@ -303,7 +303,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       const panels = `[${exists('.keypad')}, ${exists('.mousepad')}]`;
       const mousePadChoice = lit('deskway.mousepad');
       const stored = () => page.eval(`localStorage.getItem(${mousePadChoice})`);
-      const showDesktop = async () => { await load(); await page.eval('fixture.showDesktop()'); };
+      const showDesktop = async () => { await load({ attach: true }); await page.eval('fixture.showDesktop()'); };
       const toggleMouse = () => page.eval(`fixture.toggleInputPanel('mouse pad')`);
       const toggleKeyboard = () => page.eval(`fixture.toggleInputPanel('keyboard')`);
       const requestIme = () => page.eval(`document.querySelector('.kb-ime').click()`);
@@ -438,9 +438,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await page.until(`!(${note})`, 'discarded output notice removed');
   });
 
-  await run('a physical key dismisses the automatic keypad even when storage is blocked', async () => {
+  await t.test('a physical key dismisses the automatic keypad even when storage is blocked', async () => {
+    await load({ attach: true });
     await page.eval(`Storage.prototype.setItem = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
-      fixture.keyboardByItself();`);
+      fixture.openChannel(); fixture.receive({ t: 'opened', id: 1 });`);
+    await page.until('fixture.revealed', 'terminal revealed');
     assert.ok(await page.eval(exists('.keypad')));
     await key('KeyA');
     assert.equal(await page.eval(exists('.keypad')), false);
