@@ -17,6 +17,52 @@ const searchRow = `[...document.querySelectorAll('.terminal-picker .view-row')]
 const searchButton = `${searchRow}.querySelector('button')`;
 const onscreenKey = (code) => `.keypad [data-code="${code}"]`;
 
+test('both terminals wait for the shipped faces and can open with system fonts', { timeout: 30000 }, async (t) => {
+  const { page, load, loadSettings } = await launch(t);
+  const family = 'Deskway Maple Mono';
+  const requests = [400, 700].map((weight) => `${weight} 12px "${family}"`);
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const load = document.fonts.load.bind(document.fonts);
+    window.fontLoads = new Map();
+    document.fonts.load = (font) => new Promise((resolve, reject) => {
+      fontLoads.set(font, (ok) => ok ? resolve(load(font)) : reject(new Error('font unavailable')));
+    });
+  }` });
+  const gate = async (ok) => {
+    await page.until('window.fontLoads?.size === 2 && !window.fixture', 'regular and bold font requests');
+    assert.deepEqual(await page.eval('[...fontLoads.keys()]'), requests);
+    assert.equal(await page.eval("!!document.querySelector('.xterm')"), false);
+    await page.eval(`fontLoads.get(${lit(requests[0])})(true)`);
+    await page.until(`Array.from(document.fonts).some((face) => face.family.includes(${lit(family)})
+      && face.weight === '400' && face.status === 'loaded')`, 'regular face loaded');
+    assert.equal(await page.eval("!!document.querySelector('.xterm')"), false);
+    await page.eval(`fontLoads.get(${lit(requests[1])})(${ok})`);
+  };
+
+  for (const surface of ['browser', 'host']) for (const ok of [true, false]) {
+    await t.test(`${surface} opens ${ok ? 'with both faces loaded' : 'after a face fails'}`, async () => {
+      if (surface === 'browser') {
+        await Promise.all([load(), gate(ok)]);
+      } else {
+        await loadSettings('en', 800, 500);
+        assert.equal(await page.eval('fontLoads.size'), 0);
+        assert.equal(await page.eval("performance.getEntriesByType('resource').some(({ name }) => name.includes('/fonts/MapleMonoNL-'))"), false);
+        const link = await page.eval(`setTerminalStatus([], false, 'epoch'); bridge.findLast(({ cmd }) => cmd === 'connect').id`);
+        await Promise.all([page.eval(`terminalConnected(${link})`), gate(ok)]);
+        const bound = { t: 'bound', id: 1, shell: 'PowerShell' };
+        await page.eval(`terminalMessage(${link}, false, ${lit(JSON.stringify(bound))})`);
+        assert.ok(await page.eval("bridge.some(({ cmd, data }) => cmd === 'send' && JSON.parse(data).t === 'bind')"));
+      }
+      const [stack, ligatures] = await page.eval(`(() => {
+        const rows = getComputedStyle(document.querySelector('.xterm-rows'));
+        return [rows.fontFamily, rows.fontVariantLigatures];
+      })()`);
+      assert.equal(stack.split(',')[0].replaceAll('"', ''), ok ? family : 'ui-monospace');
+      assert.equal(ligatures, 'none');
+    });
+  }
+});
+
 test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => {
   const { page, load, openPreferences } = await launch(t);
   const write = (text) => page.eval(`fixture.write(${lit(text)})`);
@@ -884,7 +930,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const openPane = async (id, how) => {
       await page.eval(how);
       const link = await openLink();
-      await page.eval(`terminalConnected(${lit(link)}); terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'bound', id }))})`);
+      await connected(link);
+      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'bound', id }))})`);
     };
     const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true, since: 1, name: 'x' })))}, false, ${lit('epoch')})`);
     const widths = () => page.eval(`[...document.querySelectorAll(${lit('#panes .pane')})].map((pane) => Math.round(pane.getBoundingClientRect().width))`);
@@ -975,7 +1022,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
   for (const [name, activation, choices, current, next, field, stored] of [
     ['shell', 'Enter', shells.map(({ name }) => name), 'Command Prompt', 'PowerShell 7'],
     ['history', 'Space', ['1,000', '5,000', '10,000', '20,000', '50,000'], '20,000', '5,000', 'scrollback', 5000],
-    ['font', 'ArrowDown', fonts, 'Consolas', 'Cascadia Mono', 'family', 'Cascadia Mono'],
+    ['font', 'ArrowDown', ['Maple Mono', ...fonts], 'Maple Mono', 'Cascadia Mono', 'family', 'Cascadia Mono'],
   ]) await t.test(`the ${name} picker opens, dismisses, and applies the checked choice`, async () => {
     await loadSettings('en', 800, 500);
     if (name === 'font') await page.eval(`initShell(false, ${lit(fonts)}, null, 0)`);
@@ -1043,6 +1090,29 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await shownValue(name), next);
     await mouseClick(button(name));
     assert.deepEqual(await checked(), choices.map((choice) => [choice, String(choice === next), choice === next]));
+  });
+
+  await t.test('the shipped choice and an installed Maple Mono remain distinct', async () => {
+    await loadSettings('en', 800, 500);
+    const installed = ['Cascadia Code', 'Maple Mono', 'Maple Mono NF'];
+    const init = (family) => page.eval(`initShell(false, ${lit(installed)}, ${lit({ version: 1, prefs: { family } })}, 0)`);
+    const sample = () => page.eval("getComputedStyle(document.getElementById('sample')).fontFamily");
+    await init('Missing Mono');
+    assert.equal(await shownValue('font'), 'Maple Mono');
+    assert.match(await sample(), /^"Deskway Maple Mono"/);
+    await init('Maple Mono');
+    assert.equal(await shownValue('font'), 'Maple Mono (installed)');
+    assert.match(await sample(), /^"Maple Mono"/);
+    await terminalConfirmation();
+    await init(null);
+    await evalClick('gear');
+    await mouseClick(button('font'));
+    assert.equal(await choose('font', 'Cascadia Code'), true);
+    assert.match(await page.eval("getComputedStyle(document.querySelector('.xterm-rows')).fontFamily"), /^"Cascadia Code"/);
+    assert.equal(await page.eval("getComputedStyle(document.querySelector('.xterm-rows')).fontVariantLigatures"), 'none');
+    await evalClick('restore');
+    assert.equal(await shownValue('font'), 'Maple Mono');
+    assert.match(await sample(), /^"Deskway Maple Mono"/);
   });
 
   await t.test('the font stepper applies and stores size and disables each limit', async () => {

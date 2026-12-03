@@ -12,7 +12,8 @@ import { TerminalView } from '/js/session/terminal-view.js';
 import { state } from '/js/state.js';
 import { renderPreferences } from '/js/views/preferences.js';
 
-await setLanguage('en');
+const params = new URLSearchParams(location.search);
+await setLanguage(params.get('lang') ?? 'en');
 installAppFeel();
 const root = document.querySelector('.session');
 const stage = root.querySelector('.stage');
@@ -26,7 +27,7 @@ const control = [];
 const frames = [];
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
-const attach = new URLSearchParams(location.search).has('attach');
+const attach = params.has('attach');
 // The session shell and the transport are test doubles. Terminal output and input run through
 // the actual view, emulator and keyboard, with the same elements and styles as the session.
 const s = {

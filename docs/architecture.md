@@ -943,8 +943,11 @@ sw.js                the offline shell: network first, the kept copy only when t
 manifest.json, icons/  installable; the icons are host/src/icon.rs's drawing (its test writes
                      and checks them)
 design.css           every design token and shared component (docs/design.md); the host builds
-                     the same file into its panel, setup window and in-session bar
+                     the same file into its panel, setup window, terminal and in-session bar
 style.css            the client's page and session layout, in those tokens only
+fonts/               Inter Variable for the UI and four Maple Mono NL faces for Terminal;
+                     the host serves the same terminal faces from its embedded assets
+js/terminal-font.js  waits for regular and bold or returns the system stack, shared by both terminals
 vendor/              upstream xterm.js modules and stylesheet for Terminal, and qrcode-generator
                      for the Scan to open dialog
 ```

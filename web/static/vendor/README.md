@@ -30,3 +30,17 @@ The Scan to open dialog uses the published MIT-licensed ES module directly.
 |---|---|---|---:|---|
 | [qrcode-generator 2.0.4](https://registry.npmjs.org/qrcode-generator/-/qrcode-generator-2.0.4.tgz) | `package/dist/qrcode.mjs` | `qrcode.mjs` | 51907 | `ea91d7118a5395289170da848b7c6758b996163bfbccf312591ab65a4911b7c0` |
 | [qrcode-generator 2.0.4 upstream license](https://github.com/kazuhikoarase/qrcode-generator/blob/83b7e8fe3fddd3b0368dbafd6ce56995bd25e3c8/LICENSE) | `LICENSE` | `qrcode.LICENSE` | 1071 | `3a850fa5f08101db6f40676c2786e10bd2cd5fff7b12ffdf1e0c434d4e49d90c` |
+
+## Maple Mono
+
+`../fonts/` contains the four unmodified Maple Mono NL faces and their SIL Open Font License 1.1.
+They came from `MapleMonoNL-Woff2.zip` in [Maple Mono v7.9](https://github.com/subframe7536/maple-font/releases/tag/v7.9)
+(2025-12-05). The archive SHA-256 is `ee68eea2553fb2b5fffba69b57ecb5e5ba5dd6132785485c900e3e680ed7d221`.
+
+| Archive path | Local file in `../fonts/` | Bytes | SHA-256 |
+|---|---|---:|---|
+| `MapleMonoNL-Regular.ttf.woff2` | `MapleMonoNL-Regular.ttf.woff2` | 66676 | `10c30e7541fcc653e58cc23b0df459848fedbc2419c1ccf41969e78908c90eed` |
+| `MapleMonoNL-Bold.ttf.woff2` | `MapleMonoNL-Bold.ttf.woff2` | 69560 | `c945deca6342cbd6cda6666b62388fd56de5655a0d7c4de9cd7f745b20129994` |
+| `MapleMonoNL-Italic.ttf.woff2` | `MapleMonoNL-Italic.ttf.woff2` | 75408 | `277b664fd2dfcdfbae8d436877cc10d5f582bf48e06a21f3d9d7545baf6f9972` |
+| `MapleMonoNL-BoldItalic.ttf.woff2` | `MapleMonoNL-BoldItalic.ttf.woff2` | 77876 | `0f818832c259ead4e8121290d1c9068480d3305343afb4c6042c590692b1b016` |
+| `LICENSE.txt` | `MapleMono-OFL.txt` | 4394 | `eb2d28d2e565a0757e3d64e34ebb452e75a0cad87c0ab3faf4e08ba7596de902` |

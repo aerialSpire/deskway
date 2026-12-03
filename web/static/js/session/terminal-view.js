@@ -3,6 +3,7 @@ import { h } from '../dom.js';
 import { CONTROLLER_MAC, orientation, store } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
+import { loadTerminalFont } from '../terminal-font.js';
 import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
 import { TerminalSearch } from '../terminal-search.js';
 import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../terminal-text-size.js';
@@ -278,11 +279,11 @@ export class TerminalView {
     const styled = new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
     document.head.append(style);
     try {
-      const [{ Terminal }, { FitAddon }] = await Promise.all([
-        import('../../vendor/xterm.mjs'), import('../../vendor/addon-fit.mjs'), styled,
+      const [{ Terminal }, { FitAddon }, fontFamily] = await Promise.all([
+        import('../../vendor/xterm.mjs'), import('../../vendor/addon-fit.mjs'), loadTerminalFont(), styled,
       ]);
       if (this.s.closed) return;
-      this.xterm = { Terminal, FitAddon };
+      this.xterm = { Terminal, FitAddon, fontFamily };
       this.mountEmulator();
       this.resize = new ResizeObserver(() => this.fit());
       this.resize.observe(this.screen);
@@ -299,13 +300,13 @@ export class TerminalView {
     // Files can keep the terminal attached at its last size while the stage is hidden.
     const size = this.emulator ? { rows: this.emulator.rows, cols: this.emulator.cols } : {};
     this.emulator?.dispose();
-    const { Terminal, FitAddon } = this.xterm;
+    const { Terminal, FitAddon, fontFamily } = this.xterm;
     const css = getComputedStyle(this.el);
     const value = (token) => css.getPropertyValue(token).trim();
     const emulator = new Terminal({
       ...size,
       scrollback: scrollback(store.get(SCROLLBACK_KEY)),
-      fontFamily: value('--font-mono'),
+      fontFamily,
       fontSize: this.font,
       theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
     });

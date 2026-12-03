@@ -420,6 +420,7 @@ def browser_notices(notices, sources):
     notices.files("Vendored browser assets (see web/static/vendor/README.md)",
                   vendor, vendor.glob("*.LICENSE"))
     notices.files("Inter Variable font", static / "fonts", [static / "fonts/Inter-OFL.txt"])
+    notices.files("Maple Mono NL v7.9 font", static / "fonts", [static / "fonts/MapleMono-OFL.txt"])
     sources.mkdir(parents=True, exist_ok=True)
     for url, integrity, files in BROWSER_ARCHIVES:
         data = fetch(url)

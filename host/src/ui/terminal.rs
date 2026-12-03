@@ -24,21 +24,45 @@ const IPC_LIMIT: usize = 16 * 1024 * 1024;
 
 fn asset(path: &str) -> Option<Asset> {
     Some(match path {
-        "/terminal.js" => ("text/javascript", include_str!("terminal.js")),
-        "/terminal-layout.js" => ("text/javascript", include_str!("terminal-layout.js")),
-        "/terminal-settings.js" => ("text/javascript", include_str!("terminal-settings.js")),
-        "/vendor/xterm.css" => ("text/css", include_str!("../../../web/static/vendor/xterm.css")),
-        "/vendor/xterm.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/xterm.mjs")),
-        "/vendor/addon-search.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/addon-search.mjs")),
-        "/vendor/addon-fit.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/addon-fit.mjs")),
-        "/js/proto.js" => ("text/javascript", include_str!("../../../web/static/js/proto.js")),
-        "/js/terminal-search.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-search.js")),
-        "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-scrollback.js")),
-        "/web/static/js/terminal-text-size.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-text-size.js")),
-        "/js/session/credit.js" => ("text/javascript", include_str!("../../../web/static/js/session/credit.js")),
-        "/js/session/terminal-channel.js" => ("text/javascript", include_str!("../../../web/static/js/session/terminal-channel.js")),
+        "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
+        "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
+        "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
+        "/vendor/xterm.css" => ("text/css", include_bytes!("../../../web/static/vendor/xterm.css")),
+        "/vendor/xterm.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/xterm.mjs")),
+        "/vendor/addon-search.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-search.mjs")),
+        "/vendor/addon-fit.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-fit.mjs")),
+        "/js/proto.js" => ("text/javascript", include_bytes!("../../../web/static/js/proto.js")),
+        "/js/terminal-font.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-font.js")),
+        "/js/terminal-search.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-search.js")),
+        "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-scrollback.js")),
+        "/web/static/js/terminal-text-size.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-text-size.js")),
+        "/js/session/credit.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/credit.js")),
+        "/js/session/terminal-channel.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-channel.js")),
+        "/fonts/MapleMonoNL-Regular.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Regular.ttf.woff2")),
+        "/fonts/MapleMonoNL-Bold.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Bold.ttf.woff2")),
+        "/fonts/MapleMonoNL-Italic.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Italic.ttf.woff2")),
+        "/fonts/MapleMonoNL-BoldItalic.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-BoldItalic.ttf.woff2")),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{asset, super::page_asset};
+
+    #[test]
+    fn terminal_assets_serve_the_shared_fonts_and_loader() {
+        for (style, size) in [("Regular", 66676), ("Bold", 69560), ("Italic", 75408), ("BoldItalic", 77876)] {
+            let path = format!("/fonts/MapleMonoNL-{style}.ttf.woff2");
+            let response = page_asset("", Some(asset), &path);
+            assert_eq!(response.status(), 200, "{path}");
+            assert_eq!(response.headers()["Content-Type"], "font/woff2", "{path}");
+            assert!(response.body().starts_with(b"wOF2"), "{path}");
+            assert_eq!(response.body().len(), size, "{path}");
+        }
+        assert_eq!(page_asset("", Some(asset), "/js/terminal-font.js").headers()["Content-Type"],
+            "text/javascript; charset=utf-8");
+    }
 }
 
 pub enum Event {

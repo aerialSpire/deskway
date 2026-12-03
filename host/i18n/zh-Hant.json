@@ -80,7 +80,7 @@
   "terminal.search": "搜尋",
   "terminal.record": "按下新的組合鍵，或按 Esc 取消",
   "terminal.shortcut_conflict": "{chord} 已用於「{action}」。請換一組按鍵，或按 Esc 取消。",
-  "terminal.default_font": "預設等寬字型",
+  "terminal.installed_font": "{font}（已安裝）",
   "terminal.all_tabs": "所有分頁",
   "terminal.close_tab": "關閉分頁",
   "terminal.tab_close_detail": "這個分頁中即將關閉的終端機，其執行中的程式會結束。",

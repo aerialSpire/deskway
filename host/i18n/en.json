@@ -79,7 +79,7 @@
   "terminal.search": "Search",
   "terminal.record": "Press a new shortcut or Esc to cancel",
   "terminal.shortcut_conflict": "{chord} is already assigned to {action}. Try another shortcut or press Esc to cancel.",
-  "terminal.default_font": "Default monospace",
+  "terminal.installed_font": "{font} (installed)",
   "terminal.all_tabs": "All tabs",
   "terminal.close_tab": "Close tab",
   "terminal.tab_close_detail": "The programs running in this tab’s terminals will stop.",

@@ -107,6 +107,8 @@ Deskway is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 
 See [Release source and licenses](docs/release-licenses.md) for each download channel.
 
+Both terminals ship Maple Mono NL under the SIL Open Font License 1.1. [Vendored font details](web/static/vendor/README.md#maple-mono)
+
 ### WebView2 Loader additional permission
 
 As an additional permission under section 7 of the GNU Affero General Public License, version 3,

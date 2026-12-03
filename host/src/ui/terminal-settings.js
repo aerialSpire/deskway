@@ -16,10 +16,10 @@ export function chordLabel(binding, mac) {
   return mac ? pieces.map((part) => ({ Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘' })[part] ?? part).join('') : pieces.join('+');
 }
 
-export function defaults(mac, fonts) {
+export function defaults(mac) {
   const edit = mac ? 'Meta' : 'Ctrl+Shift';
   return {
-    family: fonts[0] ?? '',
+    family: null,
     size: DEFAULT_TEXT_SIZE,
     scrollback: DEFAULT_SCROLLBACK,
     bindings: Object.fromEntries(actions.map((action, i) => [action,
@@ -34,7 +34,7 @@ export function shellSelection(snapshot, pending) {
 }
 
 export function preferences(saved, mac, fonts) {
-  const base = defaults(mac, fonts);
+  const base = defaults(mac);
   const candidate = actions.map((action) => saved?.bindings?.[action]);
   return {
     family: fonts.includes(saved?.family) ? saved.family : base.family,

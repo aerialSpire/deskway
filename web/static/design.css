@@ -11,6 +11,33 @@
     U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("fonts/MapleMonoNL-Regular.ttf.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("fonts/MapleMonoNL-Bold.ttf.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("fonts/MapleMonoNL-Italic.ttf.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Deskway Maple Mono";
+  src: url("fonts/MapleMonoNL-BoldItalic.ttf.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 700;
+  font-display: block;
+}
+
 :root {
   /* Colour: page */
   --ground: #F6F7F8;
@@ -58,6 +85,7 @@
   --font-zh-hant: Inter, "PingFang TC", "Microsoft JhengHei Light", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
   --font-en: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-terminal: "Deskway Maple Mono", var(--font-mono);
   --w-text: 350;
   --fs-mini: 11px;
   --fs-caption: 12px;
@@ -99,6 +127,8 @@
   --shadow-terminal-pop: 0 0 0 1px rgba(255, 255, 255, .18), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
   --shadow-button: 0 1px 2px rgba(22, 26, 30, .12), inset 0 1px 0 rgba(255, 255, 255, .14);
 }
+
+.xterm { font-variant-ligatures: none; }
 
 /* ---- Base ---- */
 * { box-sizing: border-box; }

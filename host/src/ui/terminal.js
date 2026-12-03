@@ -3,6 +3,7 @@ import { FitAddon } from './vendor/addon-fit.mjs';
 import { SCROLLBACK_VALUES } from '../../../web/static/js/terminal-scrollback.js';
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../../../web/static/js/terminal-text-size.js';
 import { svg, ICONS } from './js/dom.js';
+import { loadTerminalFont } from './js/terminal-font.js';
 import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
@@ -42,6 +43,8 @@ windowButtons.append(minimize, maximize, windowButton('window-close', 'close', '
 document.querySelector('.dialog-head').append(windowButton('settings-close', 'close', 'common.close', () => settings.close()));
 let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
 let fonts = [], mac = false, prefs, recording, visibleTree;
+let shippedFont;
+const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
 let tabMenu;
 const selected = () => layout.tabs.find(({ id }) => id === layout.selected);
@@ -112,7 +115,7 @@ function closeTab(tab) {
 }
 
 function family() {
-  return prefs.family ? JSON.stringify(prefs.family) + ', monospace' : 'monospace';
+  return prefs.family ? JSON.stringify(prefs.family) + ', monospace' : shippedFont ?? 'var(--font-terminal)';
 }
 
 function fit(pane) {
@@ -242,13 +245,15 @@ function shellReply(event) {
   renderShellSelection();
 }
 
-window.terminalConnected = (id) => {
+window.terminalConnected = async (id) => {
   if (id === shellRequest?.link) {
     send({ cmd: 'send', id, binary: false, data: JSON.stringify(shellRequest.request) });
     return;
   }
   const pane = links.get(id);
   if (!pane) return;
+  if (!shippedFont) shippedFont = await loadTerminalFont();
+  if (links.get(id) !== pane) return;
   pane.channel.readyState = 'open';
   mount(pane);
   const bind = { t: PaneMsg.BIND, id: pane.id, rows: pane.term.rows, cols: pane.term.cols };
@@ -516,7 +521,9 @@ $('text-size-label').parentElement.append(sizeStepper.el);
 
 function renderSettings() {
   renderShellSelection();
-  fontPicker((fonts.length ? fonts : ['']).map((font) => [font, font || t('terminal.default_font')]), prefs.family);
+  fontPicker([[null, shippedName], ...fonts.map((font) => [font,
+    font.toLowerCase() === shippedName.toLowerCase() ? t('terminal.installed_font', { font }) : font,
+  ])], prefs.family);
   sizeStepper.update(prefs.size, t('terminal.smaller'), t('terminal.larger'));
   const number = new Intl.NumberFormat(lang() === 'zh-Hant' ? 'zh-TW' : lang());
   historyPicker(SCROLLBACK_VALUES.map((lines) => [lines, number.format(lines)]), prefs.scrollback);
@@ -625,7 +632,7 @@ settings.onclose = () => {
   $('shortcut-warning').hidden = true;
   focused()?.term?.focus();
 };
-$('restore').onclick = () => { recording = undefined; $('shortcut-warning').hidden = true; prefs = defaults(mac, fonts); applyPreferences(); };
+$('restore').onclick = () => { recording = undefined; $('shortcut-warning').hidden = true; prefs = defaults(mac); applyPreferences(); };
 // Moving the window takes the mouse until the button is up, so the page never sees a double
 // click there: a second press soon after the first maximizes or restores instead.
 const DOUBLE_PRESS_MS = 500;

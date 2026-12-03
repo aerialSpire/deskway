@@ -77,7 +77,7 @@ pub(crate) fn designed(page: &'static std::sync::OnceLock<String>, html: &str) -
     })
 }
 
-type Asset = (&'static str, &'static str);
+type Asset = (&'static str, &'static [u8]);
 type Assets = fn(&str) -> Option<Asset>;
 
 fn component_asset(path: &str) -> Option<Asset> {
@@ -90,22 +90,23 @@ fn component_asset(path: &str) -> Option<Asset> {
         "/js/views/confirmation.js" => include_str!("../../../web/static/js/views/confirmation.js"),
         _ => return None,
     };
-    Some(("text/javascript", script))
+    Some(("text/javascript", script.as_bytes()))
 }
 
 fn page_asset(html: &'static str, extra: Option<Assets>, path: &str) -> wry::http::Response<std::borrow::Cow<'static, [u8]>> {
     use std::borrow::Cow;
     use wry::http::Response;
 
-    let asset = if path == "/index.html" { Some(("text/html", html)) }
+    let asset = if path == "/index.html" { Some(("text/html", html.as_bytes())) }
         else { component_asset(path).or_else(|| extra.and_then(|assets| assets(path))) };
     let Some((kind, body)) = asset else {
         return Response::builder().status(404).body(Cow::Borrowed(&[][..])).unwrap();
     };
+    let content_type = if kind.starts_with("text/") { format!("{kind}; charset=utf-8") } else { kind.to_owned() };
     Response::builder()
-        .header("Content-Type", format!("{kind}; charset=utf-8"))
+        .header("Content-Type", content_type)
         .header("Access-Control-Allow-Origin", "*")
-        .body(Cow::Borrowed(body.as_bytes())).unwrap()
+        .body(Cow::Borrowed(body)).unwrap()
 }
 
 /// The embedded document and its modules share a private WebView protocol.

@@ -48,7 +48,7 @@ export async function serveFixtures() {
       return;
     }
     const native = url.pathname.match(/^\/host\/src\/ui\/(lang\.js|terminal(?:-layout|-settings)?\.js)$/);
-    const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=js\/|vendor\/)/, '/').replace(/^\/web\/static\//, '/');
+    const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|js\/|vendor\/)/, '/').replace(/^\/web\/static\//, '/');
     const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
     const bytes = path && await readFile(path).catch(() => null);
     if (!bytes) { res.writeHead(404).end(); return; }
@@ -109,11 +109,12 @@ export async function launch(t) {
       await loadHost('terminal', lang, w, h, scale);
       await page.eval(`initShell(false, ${lit(['Consolas', 'Cascadia Mono'])}, null, 0)`);
     },
-    async load({ attach = false } = {}) {
+    async load({ attach = false, lang = 'en' } = {}) {
       // A new Preferences tab can leave this one hidden and xterm waiting to render.
       await page.send('Page.bringToFront');
       const visit = new URL(url);
       visit.searchParams.set('run', ++loadNumber);
+      if (lang !== 'en') visit.searchParams.set('lang', lang);
       if (attach) visit.searchParams.set('attach', '1');
       await page.send('Page.navigate', { url: visit.href });
       await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
