@@ -62,15 +62,10 @@ const DESIGN_MARK: &str = "<!--design-->";
 /// What every page shares (page.js), in place of its marker, with the host's languages.
 const PAGE_JS: &str = include_str!("page.js");
 const PAGE_MARK: &str = "<!--page-->";
-/// The language menu of the windows that have one (lang.js), in place of its marker.
-const LANG_JS: &str = include_str!("lang.js");
-const LANG_MARK: &str = "<!--lang-menu-->";
 
-/// `html` with the design stylesheet, the shared page code (and, where it asks, the language
-/// menu) in place of their markers, made once per page.
+/// The design stylesheet and page bridge, inserted once per page.
 pub(crate) fn designed(page: &'static std::sync::OnceLock<String>, html: &str) -> &'static str {
     page.get_or_init(|| {
-        // The shared CSS is inline so it needs a font URL that works without a document base.
         let design = DESIGN_STYLE.get_or_init(|| {
             let font = format!("data:font/woff2;base64,{}", STANDARD.encode(INTER_LATIN));
             let css = DESIGN_CSS.replace("fonts/InterVariable-latin.woff2", &font);
@@ -79,13 +74,52 @@ pub(crate) fn designed(page: &'static std::sync::OnceLock<String>, html: &str) -
         let languages: Vec<&str> = i18n::Lang::ALL.iter().map(|l| l.code()).collect();
         html.replacen(DESIGN_MARK, design, 1)
             .replacen(PAGE_MARK, &format!("<script>\nconst LANGUAGES = {};\n{PAGE_JS}</script>", json!(languages)), 1)
-            .replacen(LANG_MARK, &format!("<script>\n{LANG_JS}</script>"), 1)
     })
 }
 
-/// A web view for one of this program's pages, starting in the current language.
-pub(crate) fn page_builder<'a>(ctx: &'a mut WebContext, scheme: &str, html: &'static str) -> WebViewBuilder<'a> {
-    native::load_page(WebViewBuilder::new_with_web_context(ctx).with_initialization_script(i18n::page_script()), scheme, html)
+type Asset = (&'static str, &'static str);
+type Assets = fn(&str) -> Option<Asset>;
+
+fn component_asset(path: &str) -> Option<Asset> {
+    let script = match path {
+        "/lang.js" => include_str!("lang.js"),
+        "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
+        "/js/views/menu.js" => include_str!("../../../web/static/js/views/menu.js"),
+        "/js/views/stepper.js" => include_str!("../../../web/static/js/views/stepper.js"),
+        "/js/views/window-buttons.js" => include_str!("../../../web/static/js/views/window-buttons.js"),
+        "/js/views/confirmation.js" => include_str!("../../../web/static/js/views/confirmation.js"),
+        _ => return None,
+    };
+    Some(("text/javascript", script))
+}
+
+fn page_asset(html: &'static str, extra: Option<Assets>, path: &str) -> wry::http::Response<std::borrow::Cow<'static, [u8]>> {
+    use std::borrow::Cow;
+    use wry::http::Response;
+
+    let asset = if path == "/index.html" { Some(("text/html", html)) }
+        else { component_asset(path).or_else(|| extra.and_then(|assets| assets(path))) };
+    let Some((kind, body)) = asset else {
+        return Response::builder().status(404).body(Cow::Borrowed(&[][..])).unwrap();
+    };
+    Response::builder()
+        .header("Content-Type", format!("{kind}; charset=utf-8"))
+        .header("Access-Control-Allow-Origin", "*")
+        .body(Cow::Borrowed(body.as_bytes())).unwrap()
+}
+
+/// The embedded document and its modules share a private WebView protocol.
+fn page_builder<'a>(ctx: &'a mut WebContext, scheme: &str, html: &'static str, extra: Option<Assets>) -> WebViewBuilder<'a> {
+    let url = format!("{scheme}://localhost/index.html");
+    let windows_url = format!("http://{scheme}.localhost/index.html");
+    let builder = WebViewBuilder::new_with_web_context(ctx)
+        .with_initialization_script(i18n::page_script())
+        .with_custom_protocol(scheme.into(), move |_, request| page_asset(html, extra, request.uri().path()))
+        .with_url(&url)
+        .with_navigation_handler(move |next| next == url || next == windows_url);
+    #[cfg(target_os = "macos")]
+    let builder = builder.with_accept_first_mouse(true);
+    builder
 }
 
 pub enum UiEvent {
@@ -441,7 +475,7 @@ impl Panel {
             self.generation += 1;
             let generation = self.generation;
             let ipc = proxy.clone();
-            let view = page_builder(ctx, "deskway-panel", designed(&PANEL, PANEL_HTML))
+            let view = page_builder(ctx, "deskway-panel", designed(&PANEL, PANEL_HTML), None)
                 .with_ipc_handler(move |r| {
                     let _ = ipc.send_event(UiEvent::PanelIpc(generation, r.body().to_string()));
                 })
@@ -1081,15 +1115,25 @@ mod tests {
         let font = format!("data:font/woff2;base64,{}", STANDARD.encode(INTER_LATIN));
         let panel = designed(&PANEL, PANEL_HTML);
         assert!(panel.contains(&font) && panel.contains(INTER_OFL));
-        for (name, html, lang) in [("panel", PANEL_HTML, true), ("setup", include_str!("setup.html"), true), ("overlay", include_str!("overlay.html"), false)] {
+        static PAGES: [std::sync::OnceLock<String>; 4] = [const { std::sync::OnceLock::new() }; 4];
+        for ((name, html), cache) in [("panel", PANEL_HTML), ("setup", include_str!("setup.html")),
+            ("terminal", include_str!("terminal.html")), ("overlay", include_str!("overlay.html"))].into_iter().zip(&PAGES) {
             assert_eq!(html.matches(DESIGN_MARK).count(), 1, "{name}.html has one design marker");
             assert_eq!(html.matches(PAGE_MARK).count(), 1, "{name}.html has one page marker");
-            assert_eq!(html.matches(LANG_MARK).count(), usize::from(lang), "{name}.html takes the language menu exactly where it shows one");
-            let page = html.replacen(DESIGN_MARK, DESIGN_CSS, 1).replacen(PAGE_MARK, PAGE_JS, 1).replacen(LANG_MARK, LANG_JS, 1);
-            assert!(page.contains("--accent:") && !page.contains(DESIGN_MARK) && !page.contains(PAGE_MARK) && !page.contains(LANG_MARK), "{name}: the tokens, page code and menu are in place");
-            assert!(!page.contains("<select"), "{name}: no native select; the language is the shared menu");
+            let page = designed(cache, html);
+            assert!(page.contains("--accent:") && page.contains(PAGE_JS)
+                && !page.contains(DESIGN_MARK) && !page.contains(PAGE_MARK), "{name}: shared styles and bridge");
+            assert!(!page.contains("<select"), "{name}: no native select");
             assert!(!html.contains(".innerHTML = `") && !html.contains("esc("), "{name}: text goes in as text, never as markup");
+            let document = page_asset(page, None, "/index.html");
+            assert_eq!(document.headers()["Content-Type"], "text/html; charset=utf-8");
+            assert_eq!(document.body().as_ref(), page.as_bytes());
         }
+        for path in ["/lang.js", "/js/dom.js", "/js/views/confirmation.js", "/js/views/window-buttons.js",
+            "/js/views/menu.js", "/js/views/stepper.js"] {
+            assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
+        }
+        assert_eq!(page_asset(panel, None, "/missing.js").status(), 404);
     }
 
     #[test]

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
-import { centre, lit, q, tap } from '../e2e/harness.mjs';
+import { centre, HOST_TEXTS, lit, q, tap } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
 
 const enterAlt = '\x1b[?1049h';
@@ -636,15 +636,15 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 });
 
 
-test('host terminal settings', { timeout: 45000 }, async (t) => {
-  const { page, loadSettings } = await launch(t);
+test('host window components', { timeout: 90000 }, async (t) => {
+  const { page, loadHost, loadSettings } = await launch(t);
   const evalClick = (id) => page.eval(`document.getElementById(${lit(id)}).click()`);
-  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings .set-row > [data-i18n], #sample, #shortcuts')})]
+  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings .settings-row > [data-i18n], #sample, #shortcuts')})]
     .map((control) => control.id)`);
   const mouseClick = async (selector) => click(page, await centre(page, selector));
   const { press } = keyboardOf(page);
   const key = async (code) => {
-    const options = { key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode: { Enter: 13, ArrowDown: 40, ArrowUp: 38 }[code] };
+    const options = { key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode: { Enter: 13, Space: 32, Escape: 27, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35 }[code] };
     await press(code, true, options);
     await press(code, false, options);
   };
@@ -661,6 +661,133 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
   const reply = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))}); terminalEnded(${lit(link)})`);
   const connected = (link) => page.eval(`terminalConnected(${lit(link)})`);
   const choose = (name, value) => page.clickText(menu(name) + ' [role=menuitemradio]', value, { exact: true });
+
+  const panel = { name: 'Office PC', enrolled: true, online: true, remote_access: true };
+  const macPanel = { screen: true, accessibility: true, full_disk_access: true };
+  const mountPanel = (state = {}) => page.eval(`render(${lit({ ...panel, ...state })})`);
+  const setup = { page: 'welcome', mode: 'install' };
+  const rows = [{ id: 1, name: 'Office PC', here: true, attached: true }];
+  const status = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
+
+  const surfaces = [
+    { name: 'panel', load: async () => { await loadHost('panel', 'en', 380, 700); await mountPanel(); }, controls: ['close'] },
+    { name: 'panel on macOS', load: async () => { await loadHost('panel', 'en', 380, 700); await mountPanel({ mac: macPanel }); }, controls: ['minimize', 'close'] },
+    { name: 'setup', load: async () => { await loadHost('setup', 'en', 500, 520); await page.eval(`render(${lit(setup)})`); }, controls: ['close'] },
+    { name: 'terminal', load: () => loadSettings('en', 800, 500), controls: ['minimize', 'maximize', 'window-close'] },
+    { name: 'terminal on macOS', load: async () => { await loadSettings('en', 800, 500); await page.eval('initShell(true, [], null, 72)'); }, controls: [] },
+  ];
+  for (const { name, load, controls } of surfaces) await t.test(`${name} uses inset window buttons`, async () => {
+    await load();
+    const actual = await page.eval(`[...document.querySelectorAll('.window-buttons > button')].flatMap((button) => {
+      const rect = button.getBoundingClientRect();
+      if (!rect.width) return [];
+      const icon = [...button.querySelectorAll('svg')].find((e) => e.getBoundingClientRect().width);
+      return [{ id: button.id, margin: innerWidth - rect.right, size: [rect.width, rect.height],
+        icon: [icon.getBoundingClientRect().width, icon.getAttribute('stroke-width')],
+        radius: getComputedStyle(button).borderRadius, label: !!button.getAttribute('aria-label') }];
+    })`);
+    assert.deepEqual(actual.map(({ id }) => id), controls);
+    for (const button of actual) {
+      assert.ok(button.margin >= 8);
+      assert.deepEqual(button.size, [32, 32]);
+      assert.deepEqual(button.icon, [12, '1']);
+      assert.equal(button.radius, '4px');
+      assert.equal(button.label, true);
+      const selector = '#' + button.id;
+      const [x, y] = await centre(page, selector);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      await page.until(`document.querySelector(${lit(selector)}).matches(':hover') &&
+        getComputedStyle(document.querySelector(${lit(selector)})).backgroundColor !== 'rgba(0, 0, 0, 0)'`, 'shared window-button hover');
+    }
+  });
+
+  for (const { name, load } of surfaces.filter(({ name }) => ['panel', 'setup', 'terminal'].includes(name))) {
+    await t.test(`${name} menus share keyboard and outside-press behavior`, async () => {
+      await load();
+      if (name === 'terminal') await status();
+      const trigger = name === 'terminal' ? '#split' : '#lang .lang-btn';
+      const open = () => page.eval(`document.querySelector(${lit(trigger)}).getAttribute('aria-expanded') === 'true'`);
+      const focused = () => page.eval(`[...document.querySelectorAll('.menu:not([hidden]) .menu-item')].indexOf(document.activeElement)`);
+      await page.eval(`document.querySelector(${lit(trigger)}).focus()`);
+      await key('ArrowDown');
+      assert.equal(await open(), true);
+      assert.equal(await focused(), 0);
+      await key('ArrowDown');
+      assert.equal(await focused(), 1);
+      await key('Home');
+      assert.equal(await focused(), 0);
+      await key('Escape');
+      assert.equal(await open(), false);
+      assert.equal(await page.eval(`document.activeElement.matches(${lit(trigger)})`), true);
+      await key('ArrowUp');
+      assert.equal(await focused(), name === 'terminal' ? 1 : 2);
+      await click(page, [20, 180]);
+      assert.equal(await open(), false);
+    });
+  }
+
+  await t.test('the open split menu follows its replacement, resize, and language', async () => {
+    await loadSettings('en', 800, 500);
+    await status();
+    await evalClick('split');
+    await key('ArrowDown');
+    const labels = () => page.eval(`[...document.querySelectorAll('#split-menu .menu-item > span')].map((item) => item.textContent)`);
+    assert.deepEqual(await labels(), ['Split right', 'Split down']);
+    const focused = () => page.eval(`document.activeElement === document.getElementById('split-menu').lastElementChild`);
+    await status();
+    assert.equal(await focused(), true);
+    const translated = { lang: 'zh-Hans', dict: HOST_TEXTS['zh-Hans'] };
+    await page.eval(`setLang(${lit(translated)})`);
+    await page.metrics(640, 480);
+    await page.until(`(() => {
+      const menu = document.getElementById('split-menu');
+      if (menu.hidden) return false;
+      const anchor = document.getElementById('split').getBoundingClientRect();
+      const box = menu.getBoundingClientRect();
+      return box.left === Math.min(anchor.left, innerWidth - box.width) && box.top === anchor.bottom + 4;
+    })()`, 'the split menu follows its anchor');
+    assert.deepEqual(await labels(), ['terminal.right', 'terminal.down'].map((key) => translated.dict[key]));
+    assert.equal(await focused(), true);
+  });
+
+  const terminalConfirmation = async () => {
+    await loadSettings('en', 800, 500);
+    await status();
+    const link = await openLink();
+    await connected(link);
+    for (const message of [{ t: 'bound', id: 1, shell: 'Git Bash' }, { t: 'attach-ready', id: 1 }, { t: 'opened', id: 1, replay: 0 }]) {
+      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
+    }
+  };
+  for (const [name, trigger, dismiss, show, answer] of [
+    ['remote', '#remote-yes', '#remote-no',
+      () => mountPanel({ remote_confirmation: { account: 'Test account', server: 'https://deskway.example' } }), 'remote-answer'],
+    ['quit', '#quit-yes', '#quit-no', () => mountPanel({ quit_confirmation: true }), 'quit-answer'],
+    ['terminal', '#confirm-action', '#confirm [autofocus]',
+      () => page.eval(`document.querySelector('#panes .pane-label .btn.inline').click()`), null],
+  ]) await t.test(`${name} confirmation handles yes, no, and Escape`, async () => {
+    const terminal = name === 'terminal';
+    const dialog = terminal ? '#confirm' : `#${name}-dialog`;
+    const open = () => page.eval(`document.querySelector(${lit(dialog)}).open`);
+    for (const [selector, allow] of [[dismiss, false], [null, false], [trigger, true]]) {
+      if (terminal) await terminalConfirmation();
+      else await loadHost('panel', 'en', 380, 700);
+      await show();
+      assert.equal(await open(), true);
+      assert.equal(await page.eval(`document.activeElement.matches(${lit(dismiss)})`), true);
+      if (selector) await mouseClick(selector);
+      else await key('Escape');
+      if (terminal) {
+        assert.equal(await open(), false);
+        assert.equal((await frames()).some(({ t }) => t === 'terminate'), allow);
+      } else {
+        assert.equal(await open(), true);
+        assert.deepEqual(await page.eval(`bridge.filter((message) => message.cmd === ${lit(answer)})`), [{ cmd: answer, allow }]);
+        await mountPanel();
+        assert.equal(await open(), false);
+      }
+    }
+  });
 
   await t.test('a terminal wider than the window does not widen the page', async () => {
     await loadSettings('en', 640, 480);
@@ -708,9 +835,9 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     await say(first, { t: 'attach-ready', id: 1 });
     await say(first, { t: 'opened', id: 1, replay: 0 });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
-      [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.x')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
+      [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.btn.inline')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
     // The tab's split and close buttons and the pane's close button: the icon is in the middle.
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.x')})].map((button) => {
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.btn.inline')})].map((button) => {
       const [box, icon] = [button, button.firstElementChild].map((part) => part.getBoundingClientRect());
       return [box.left + box.width / 2 - icon.left - icon.width / 2, box.top + box.height / 2 - icon.top - icon.height / 2].map(Math.round);
     })`), [[0, 0], [0, 0], [0, 0]]);
@@ -718,22 +845,11 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
     await page.eval(`document.getElementById(${lit('split')}).click()`);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>
       [...item.children].map((part) => part.textContent))`), [['Split right', 'Alt+Shift+D'], ['Split down', 'Alt+Shift+E']]);
-    // It stays through a status refresh, and Escape closes it without reaching the terminal.
-    const menuShown = () => page.eval(`!document.getElementById(${lit('split-menu')}).hidden`);
-    await status(1);
-    assert.equal(await menuShown(), true);
-    const sentBefore = (await frames()).length;
-    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { key: ${lit('Escape')}, code: ${lit('Escape')}, bubbles: true, cancelable: true }))`);
-    assert.deepEqual([await menuShown(), (await frames()).length, await page.eval(`document.activeElement.id`)], [false, sentBefore, 'split']);
-    await page.eval(`document.getElementById(${lit('split')}).click()`);
     await page.eval(`document.querySelector(${lit('#split-menu .menu-item')}).click()`);
     assert.notEqual(await openLink(), first);
     assert.equal(await page.eval(`document.getElementById(${lit('split-menu')}).hidden`), true);
 
-    await page.eval(`document.querySelector(${lit('#panes .pane-label .x')}).click()`);
-    assert.deepEqual(await page.eval(`[document.getElementById(${lit('confirm')}).open, document.getElementById(${lit('question')}).textContent]`),
-      [true, 'Close Terminal 1?']);
-    await page.eval(`document.getElementById(${lit('confirm')}).close()`);
+
   });
 
   await t.test('a press outside the settings closes them; one inside does not', async () => {
@@ -800,7 +916,7 @@ test('host terminal settings', { timeout: 45000 }, async (t) => {
       const b = menu.getBoundingClientRect();
       return b.left === a.left && b.top >= a.bottom && b.width >= a.width &&
         b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight &&
-        (${lit(name)} !== 'font' || menu.scrollHeight > menu.clientHeight);
+        (${lit(name)} !== 'font' || (menu.scrollHeight > menu.clientHeight && getComputedStyle(menu).scrollbarWidth === 'thin'));
     })()`), true);
     await key('ArrowDown');
     assert.equal(await page.eval('document.activeElement.textContent'), choices[1]);

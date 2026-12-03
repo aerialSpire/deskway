@@ -85,7 +85,6 @@
   "terminal.close_tab": "關閉分頁",
   "terminal.tab_close_detail": "這個分頁中即將關閉的終端機，其執行中的程式會結束。",
   "terminal.window_stays": "終端機 {id} 正在 {device} 上使用，會保持開啟。",
-  "terminal.minimize": "最小化",
   "terminal.maximize": "最大化",
   "terminal.restore_down": "往下還原",
   "terminal.smaller": "縮小",

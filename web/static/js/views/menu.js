@@ -1,127 +1,170 @@
-// A menu that drops from the button that opens it (design.css .dropdown, .menu): the account's
-// under the name in the top bar, a computer's under its ⋯. Its items are made when it opens,
-// so they always say what is true now. A press outside it, Esc or choosing an item closes it;
-// the page being drawn again under it (the server telling of a change) does not.
+// Browser and host menus share their items, dismissal and keyboard navigation.
 import { h, svg, ICONS } from '../dom.js';
 
 export const moreButton = (label) => h('button', { class: 'btn more', type: 'button', 'aria-label': label }, svg(ICONS.more));
+export const menuSeparator = () => h('div', { class: 'menu-sep' });
 
-// The open menu: its key, its element, and how to close it.
 let current = null;
 export const closeDropdown = () => current?.close();
 
-// `key` names the menu across redraws ('account', 'computer:<id>', 'lang'). `items(item)`
-// returns the menu's contents; `item(label, run, { danger, checked, lang, shortcut })` makes an entry that
-// closes the menu and runs. `checked` (true or false) makes it one of a set of choices, the
-// chosen one marked; `lang` is the language its words are in.
-// `floating: 'top-layer'` keeps the menu above a clipping container or modal dialog.
-// Returns the element to place and `open`, for ways other than the button (holding a card).
+// A key identifies the same menu across redraws. Floating menus can escape a scroll container,
+// or use the top layer to appear inside a modal dialog.
 export function dropdown(key, button, items, { floating = false, align = 'end' } = {}) {
   const topLayer = floating === 'top-layer';
-  const menu = h('div', { class: 'menu', role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
+  const menu = h('div', { class: floating === true ? 'menu floating-menu' : 'menu',
+    role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = h('div', { class: 'dropdown' }, button, menu);
-  const item = (label, run, { danger = false, checked = null, lang = null, shortcut } = {}) => h('button', {
-    class: `menu-item ${danger ? 'danger' : ''}`,
+  const entries = () => [...menu.querySelectorAll('.menu-item:enabled')];
+  const entry = (label, run, { danger = false, checked = null, lang = null, shortcut } = {}) => h('button', {
+    class: danger ? 'menu-item danger' : 'menu-item',
     type: 'button',
     role: checked === null ? 'menuitem' : 'menuitemradio',
     'aria-checked': checked === null ? null : String(checked),
-    tabindex: topLayer ? -1 : null,
+    tabindex: -1,
     lang,
     onclick: () => {
       close();
-      if (topLayer) button.focus();
+      button.focus();
       run();
     },
   }, h('span', {}, label), checked ? svg(ICONS.check) : null, shortcut ? h('small', {}, shortcut) : null);
-  const outside = (e) => { if (!wrap.contains(e.target)) close(); };
-  const keyboardTarget = topLayer ? window : document;
-  const onKey = (e) => {
-    if (e.key === 'Escape') {
-      if (topLayer) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+
+  const outside = (event) => { if (!wrap.contains(event.target)) close(); };
+  const onKey = (event) => {
+    if (event.key === 'Escape' || (event.key === 'Tab' && wrap.contains(event.target))) {
       close();
       button.focus();
-    } else if (topLayer && wrap.contains(e.target) && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
-      e.preventDefault();
-      e.stopPropagation();
-      const buttons = [...menu.children];
-      const direction = e.key === 'ArrowDown' ? 1 : -1;
-      const index = buttons.indexOf(document.activeElement);
-      buttons.at(index < 0 ? (direction > 0 ? 0 : -1) : (index + direction) % buttons.length)?.focus();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
     }
+    if (!wrap.contains(event.target)) return;
+    const buttons = entries();
+    const index = buttons.indexOf(document.activeElement);
+    const last = buttons.length - 1;
+    let next;
+    switch (event.key) {
+      case 'ArrowDown': next = index === last ? 0 : index + 1; break;
+      case 'ArrowUp': next = index <= 0 ? last : index - 1; break;
+      case 'Home': next = 0; break;
+      case 'End': next = last; break;
+      default: return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    buttons[next]?.focus();
   };
-  const placePopover = () => {
+
+  function place(event) {
+    if (event?.target === menu) return;
+    if (!placeable()) { close(); return; }
+    if (!floating) return;
     const anchor = button.getBoundingClientRect();
     const gap = parseFloat(getComputedStyle(menu).getPropertyValue('--s1'));
     const top = anchor.bottom + gap;
     const bottom = anchor.top - gap;
     const below = innerHeight - top - gap;
     const above = bottom - gap;
-    const aboveButton = below < menu.firstElementChild.offsetHeight && above > below;
+    const aboveButton = below < menu.scrollHeight && above > below;
     menu.style.setProperty('--menu-anchor-width', `${anchor.width}px`);
     menu.style.maxHeight = `${Math.max(0, aboveButton ? above : below)}px`;
-    const left = align === 'start' ? anchor.left : anchor.right - menu.offsetWidth;
-    menu.style.left = `${Math.max(0, Math.min(left, innerWidth - menu.offsetWidth))}px`;
+    const width = menu.offsetWidth;
+    const left = align === 'start' || (!topLayer && anchor.right < width) ? anchor.left : anchor.right - width;
+    menu.style.left = `${Math.max(0, Math.min(left, innerWidth - width))}px`;
     menu.style.top = `${aboveButton ? bottom - menu.offsetHeight : top}px`;
-  };
-  const close = () => {
+  }
+
+  const placeable = () => wrap.isConnected && !button.disabled && button.getClientRects().length;
+  let resize, redraw;
+  function close() {
     if (menu.hidden) return;
     if (topLayer && menu.matches(':popover-open')) menu.hidePopover();
     menu.hidden = true;
     button.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', outside, true);
-    keyboardTarget.removeEventListener('keydown', onKey, topLayer);
-    if (topLayer) window.removeEventListener('resize', placePopover);
-    if (current && current.wrap === wrap) current = null;
-  };
-  const open = (index = 0) => {
-    if (!menu.hidden) return;
+    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('resize', place);
+    window.removeEventListener('scroll', place, true);
+    resize.disconnect();
+    redraw.disconnect();
+    current = null;
+  }
+
+  function build() {
+    menu.replaceChildren(...items(entry).filter(Boolean));
+    return entries();
+  }
+
+  function open(index = 0) {
+    if (!menu.hidden || !placeable()) return;
+    const buttons = build();
+    if (!buttons.length) return;
     closeDropdown();
-    menu.replaceChildren(...items(item).filter(Boolean));
-    if (topLayer && !menu.childElementCount) return;
-    menu.hidden = false;
-    if (topLayer) {
-      menu.showPopover();
-      placePopover();
-      window.addEventListener('resize', placePopover);
-    } else if (floating) {
-      menu.classList.add('floating-menu');
-      const anchor = button.getBoundingClientRect();
-      const top = anchor.bottom + menu.offsetHeight <= innerHeight ? anchor.bottom : anchor.top - menu.offsetHeight;
-      menu.style.top = `${Math.max(0, top)}px`;
-      // Ends where the button ends; a button too near the left edge for that starts it instead.
-      const width = menu.offsetWidth;
-      const fits = anchor.right >= width;
-      menu.style.right = fits ? `${Math.max(0, innerWidth - anchor.right)}px` : 'auto';
-      menu.style.left = fits ? '' : `${Math.max(0, Math.min(anchor.left, innerWidth - width))}px`;
-    }
-    button.setAttribute('aria-expanded', 'true');
-    document.addEventListener('pointerdown', outside, true);
-    keyboardTarget.addEventListener('keydown', onKey, topLayer);
     current = { key, wrap, menu, close };
-    if (topLayer) (menu.children[index] ?? menu.firstElementChild).focus();
-  };
+    menu.hidden = false;
+    if (topLayer) menu.showPopover();
+    button.setAttribute('aria-expanded', 'true');
+    place();
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    resize = new ResizeObserver(() => place());
+    resize.observe(button);
+    redraw = new MutationObserver(() => {
+      // Let a replacement created during the redraw inherit the open menu first.
+      queueMicrotask(() => { if (!menu.hidden) place(); });
+    });
+    redraw.observe(document.body, { childList: true, subtree: true });
+    (buttons.at(index) ?? buttons[0]).focus();
+  }
+
+  function refresh() {
+    if (menu.hidden) return;
+    if (!placeable()) { close(); return; }
+    const index = entries().indexOf(document.activeElement);
+    const buttons = build();
+    if (!buttons.length) { close(); return; }
+    place();
+    if (index >= 0) (buttons[index] ?? buttons[0]).focus();
+  }
+
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-expanded', 'false');
   button.addEventListener('click', () => (menu.hidden ? open() : close()));
-  if (topLayer) button.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'Enter') {
-      e.preventDefault();
-      open();
-    }
+  button.addEventListener('keydown', (event) => {
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
+    event.preventDefault();
+    open(event.key === 'ArrowUp' ? -1 : 0);
   });
-  // Drawn again while its earlier self is open: once placed, it takes over, open.
-  if (current && current.key === key) {
-    const index = [...current.menu.children].indexOf(document.activeElement);
+
+  // A synchronous redraw can replace the anchor. Keep the open state and focused item on
+  // its replacement, and let the observer close it when the anchor simply disappears.
+  if (current?.key === key) {
+    const previous = current;
+    const index = [...previous.menu.querySelectorAll('.menu-item:enabled')].indexOf(document.activeElement);
     queueMicrotask(() => {
-      if (current?.key !== key || current.wrap.isConnected || !wrap.isConnected) return;
-      if (topLayer && !button.getClientRects().length) closeDropdown();
-      else open(index);
+      if (previous !== current || previous.wrap.isConnected || !placeable()) return;
+      open(Math.max(0, index));
     });
   }
-  return { el: wrap, open, close };
+  return { el: wrap, open, close, refresh };
 }
 
-export const menuSeparator = () => h('div', { class: 'menu-sep' });
+export function languageMenu(codes, pick) {
+  const name = h('span', { class: 'lang-name' });
+  const button = h('button', { type: 'button', class: 'btn text compact bar-btn lang-btn' },
+    svg(ICONS.globe), name, svg(ICONS.chevron));
+  let current, names;
+  const { el, refresh } = dropdown('lang', button, (item) => codes.map((code) =>
+    item(names[code], () => { if (code !== current) pick(code); }, { checked: code === current, lang: code })));
+  return { el, update(code, label, ownNames) {
+    current = code;
+    names = ownNames;
+    name.textContent = names[code];
+    button.setAttribute('aria-label', `${label}: ${names[code]}`);
+    refresh();
+  } };
+}

@@ -6,6 +6,8 @@ import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
+import { confirmation } from './js/views/confirmation.js';
+import { windowButton, windowIcon } from './js/views/window-buttons.js';
 import { stepper } from './js/views/stepper.js';
 import { clampRatio, emptyLayout, leaves, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, MAX_TEXT_SIZE, MIN_TEXT_SIZE, preferences, shellSelection, textSize } from './terminal-settings.js';
@@ -17,6 +19,24 @@ const closing = new Set();
 const created = new Set();
 const confirm = $('confirm');
 const settings = $('settings');
+const confirmAction = $('confirm-action');
+let pendingConfirmation;
+const setConfirm = confirmation(confirm, confirm.querySelector('[autofocus]'), confirmAction, (allow) => {
+  const run = pendingConfirmation;
+  pendingConfirmation = undefined;
+  setConfirm(false);
+  if (allow) run?.();
+});
+
+const windowButtons = document.querySelector('.window-buttons');
+const minimize = windowButton('minimize', 'minimize', 'panel.minimize_aria', () => send({ cmd: 'minimize' }));
+const maximize = windowButton('maximize', 'maximize', 'terminal.maximize', () => send({ cmd: 'toggle-maximize' }));
+const maximizeIcon = maximize.firstElementChild;
+const restoreIcon = windowIcon('restore');
+restoreIcon.setAttribute('hidden', '');
+maximize.append(restoreIcon);
+windowButtons.append(minimize, maximize, windowButton('window-close', 'close', 'common.close', () => send({ cmd: 'close' })));
+document.querySelector('.dialog-head').append(windowButton('settings-close', 'close', 'common.close', () => settings.close()));
 let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
 let fonts = [], mac = false, prefs, recording, visibleTree;
 let shellRequest, shellSnapshot, shellFailed = false;
@@ -43,10 +63,9 @@ function ask(title, detail, label, run) {
   if (confirm.open) return;
   $('question').textContent = title;
   $('detail').textContent = detail;
-  $('confirm-action').textContent = label;
-  confirm.returnValue = '';
-  confirm.onclose = () => { if (confirm.returnValue === 'confirm') run(); };
-  confirm.showModal();
+  confirmAction.textContent = label;
+  pendingConfirmation = run;
+  setConfirm(true);
 }
 
 function take(pane) {
@@ -278,7 +297,7 @@ function tabLabel(tab) {
   const ids = leaves(tab.tree);
   const [before, after] = t('terminal.window_tab', { id: '\u0001' }).split('\u0001');
   const content = h('span', { class: 'tab-title' }, before);
-  ids.forEach((id, i) => content.append(i ? ' · ' : '', h('span', { class: busy(status(id)) ? 'busy' : '' }, String(id))));
+  ids.forEach((id, i) => content.append(i ? ' · ' : '', h('span', { class: busy(status(id)) ? 'warn' : '' }, String(id))));
   content.append(after);
   return content;
 }
@@ -328,8 +347,8 @@ function splitView(tree, tab, path = []) {
 
 function render() {
   $('tabs').replaceChildren(...layout.tabs.map((tab) => {
-    const el = h('div', { class: 'tab', role: 'tab', tabindex: '0', 'aria-selected': String(tab.id === layout.selected) }, tabLabel(tab));
-    el.onclick = (event) => { if (!event.target.closest('button')) select(tab.id); };
+    const el = h('div', { class: 'btn text compact tab', role: 'tab', tabindex: '0', 'aria-selected': String(tab.id === layout.selected) }, tabLabel(tab));
+    el.onclick = (event) => { if (!event.target.closest('button, .dropdown')) select(tab.id); };
     el.onkeydown = (event) => {
       if (event.target === el && ['Enter', ' '].includes(event.key)) {
         event.preventDefault();
@@ -337,9 +356,9 @@ function render() {
       }
     };
     if (tab.id === layout.selected) {
-      const close = h('button', { class: 'x', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
+      const close = h('button', { class: 'btn icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
       close.onclick = () => closeTab(tab);
-      const split = h('button', { class: 'x', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
+      const split = h('button', { class: 'btn icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
       const menu = dropdown('split:' + tab.id, split, (item) => ['right', 'down'].map((action) =>
         item(actionName(action), shortcutActions[action], { shortcut: chordLabel(prefs.bindings[action], mac) })),
       { floating: 'top-layer', align: 'start' });
@@ -348,8 +367,7 @@ function render() {
     }
     return el;
   }));
-  if (!settings.open && !$('split')) closeDropdown();
-  const tabList = h('button', { class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.all_tabs') }, '⌄');
+  const tabList = h('button', { class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.all_tabs') }, svg(ICONS.chevron));
   tabMenu = dropdown('tab-list', tabList, (item) => layout.tabs.map((tab) => {
     const directory = status(tab.focus)?.cwd;
     return item([tabLabel(tab), directory ? h('small', { class: 'tip-text' }, directory) : null], () => select(tab.id));
@@ -374,7 +392,7 @@ function render() {
     const shell = pane.shell ?? row?.shell;
     const heading = t('terminal.window_tab', { id });
     if (!pane.label.hidden) {
-      const close = h('button', { class: 'x', type: 'button', 'aria-label': t('terminal.close_pane'), hidden: busy(row) }, $('close-icon').content.cloneNode(true));
+      const close = h('button', { class: 'btn icon inline dark', type: 'button', 'aria-label': t('terminal.close_pane'), hidden: busy(row) }, $('close-icon').content.cloneNode(true));
       // A press does not take the focus from the terminal, so a cancelled close leaves typing where it was.
       close.onpointerdown = (event) => event.preventDefault();
       close.onclick = () => closePane(pane);
@@ -455,7 +473,7 @@ function settingsPicker(label, choose) {
   const button = h('button', { class: 'btn compact menu-trigger', type: 'button',
     'aria-labelledby': label + ' ' + value.id }, value, svg(ICONS.chevron));
   let choices, current;
-  const { el } = dropdown(label, button, (item) => choices.map(([id, name]) =>
+  const { el, refresh } = dropdown(label, button, (item) => choices.map(([id, name]) =>
     item(name, () => choose(id), { checked: id === current })), { floating: 'top-layer', align: 'start' });
   $(label).parentElement.append(el);
   return (nextChoices, nextValue, disabled = false) => {
@@ -463,6 +481,7 @@ function settingsPicker(label, choose) {
     current = nextValue;
     value.textContent = choices.find(([id]) => id === current)?.[1] ?? '';
     button.disabled = disabled;
+    refresh();
   };
 }
 
@@ -492,7 +511,7 @@ function renderSettings() {
       $('shortcut-warning').hidden = true;
       renderSettings();
     };
-    return h('div', { class: 'set-row' }, h('span', {}, actionName(action)), button);
+    return h('div', { class: 'settings-row' }, h('span', {}, actionName(action)), button);
   }));
 }
 
@@ -570,7 +589,6 @@ $('gear').onclick = () => {
   settings.showModal();
   if (!shellRequest) queryShell({ t: Control.SHELLS });
 };
-$('settings-close').onclick = () => settings.close();
 // A press outside the dialog closes it. A press on its backdrop is told to the dialog itself.
 settings.onpointerdown = (event) => {
   const { left, top, right, bottom } = settings.getBoundingClientRect();
@@ -587,9 +605,6 @@ settings.onclose = () => {
   focused()?.term?.focus();
 };
 $('restore').onclick = () => { recording = undefined; $('shortcut-warning').hidden = true; prefs = defaults(mac, fonts); applyPreferences(); };
-for (const [id, cmd] of [['minimize', 'minimize'], ['maximize', 'toggle-maximize'], ['window-close', 'close']]) {
-  $(id).onclick = () => send({ cmd });
-}
 // Moving the window takes the mouse until the button is up, so the page never sees a double
 // click there: a second press soon after the first maximizes or restores instead.
 const DOUBLE_PRESS_MS = 500;
@@ -609,7 +624,7 @@ function hitRegions() {
     const { x, y, width, height } = $(id).getBoundingClientRect();
     return [x, y, width, height];
   };
-  const regions = { cmd: 'regions', maximize: rect('maximize'), drag: [rect('drag'), rect('brand')] };
+  const regions = { cmd: 'regions', drag: [rect('drag'), rect('brand')] };
   const serialized = JSON.stringify(regions);
   if (sentRegions !== serialized) {
     sentRegions = serialized;
@@ -621,13 +636,15 @@ const layoutObserver = new ResizeObserver(() => {
   hitRegions();
   for (const pane of panes.values()) fit(pane);
 });
-for (const id of ['panes', 'drag', 'brand', 'maximize']) layoutObserver.observe($(id));
+for (const id of ['panes', 'drag', 'brand']) layoutObserver.observe($(id));
 
 const resizeDirections = ['north', 'east', 'south', 'west', 'north-east', 'north-west', 'south-east', 'south-west'];
-const labelMaximize = () => $('maximize').setAttribute('aria-label',
+const labelMaximize = () => maximize.setAttribute('aria-label',
   t(document.body.classList.contains('maximized') ? 'terminal.restore_down' : 'terminal.maximize'));
 window.setShellMaximized = (on) => {
   document.body.classList.toggle('maximized', on);
+  maximizeIcon.toggleAttribute('hidden', on);
+  restoreIcon.toggleAttribute('hidden', !on);
   labelMaximize();
 };
 
@@ -648,7 +665,7 @@ window.initShell = (isMac, installed, saved, inset) => {
     }
   }
   if (mac) document.querySelector('.hbar').style.paddingLeft = inset + 'px';
-  $('brand').hidden = $('caption').hidden = mac;
+  $('brand').hidden = windowButtons.hidden = mac;
   restored = saved?.version === 1 ? saved : undefined;
   prefs = preferences(restored?.prefs, mac, fonts);
   renderSettings();
@@ -658,8 +675,6 @@ window.initShell = (isMac, installed, saved, inset) => {
 followLanguage(() => {
   for (const [id, key] of [
     ['add', 'terminal.window_new'], ['gear', 'terminal.settings'],
-    ['minimize', 'terminal.minimize'], ['window-close', 'common.close'],
-    ['settings-close', 'common.close'],
   ]) $(id).setAttribute('aria-label', t(key));
   labelMaximize();
   search.labels(searchLabels());

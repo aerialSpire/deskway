@@ -425,8 +425,6 @@ img, svg { -webkit-user-drag: none; }
 .files-name.btn { display: block; min-height: 0; padding: 0; color: var(--accent); }
 .files-target, .files-meta, .files-mode { min-width: 0; color: var(--quiet); font-size: var(--fs-caption); }
 .files-mode { max-width: 16em; font-family: var(--font-mono); }
-.files-row .floating-menu { position: fixed; }
-.files-path .floating-menu { position: fixed; }
 .files-foot, .files-search, .preview-top, .preview-nav {
   display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3);
 }
@@ -780,7 +778,6 @@ img, svg { -webkit-user-drag: none; }
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
 .terminal-picker .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
 .terminal-picker .view-row .text { min-width: 0; }
-.terminal-picker .floating-menu { position: fixed; }
 
 .terminal-emulator { flex: 1; min-height: 0; touch-action: none; }
 /* Keep the box measurable for fitting, and outside the surface so xterm pauses rendering. */

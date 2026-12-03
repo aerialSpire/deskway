@@ -59,23 +59,38 @@ and macOS also shows it in the menu.
 
 ## Components (`design.css`)
 
-Each component is defined once, and both apps use the same classes.
+The design system shares its CSS in `web/static/design.css` and its host and browser control
+modules in `web/static/js/views/`. The four host pages share the embedded asset handler and the page bridge. Panel, setup and terminal
+load their controls as ES modules. The control strip uses the shared CSS, as does the separate
+macOS transfer notice. The browser serves the modules directly with its static assets.
 
-| Component | Classes and rules |
-|---|---|
-| Button | `.btn` is a secondary (outlined) button by default. `.primary` is filled with the accent colour, `.text` has no border or fill, and `.danger` uses the danger colour for its text, or as its fill when combined with `.primary`. The height is `--h-control`, or `--h-compact` with `.compact`. `.icon` is a square button holding only an icon, framed only while hovered or open (for example a window's close button). `.more` is the borderless, unfilled ⋯ menu button. Its dots align with the content's right edge and use `--quiet` at rest, `--ink` on hover and `--accent` while pressed or open. A transparent 40 × 44 px hit area takes no layout space, and the keyboard focus outline remains. A view or dialog has at most one primary button, placed rightmost among its actions. |
-| Input | `.input` uses `--h-control` and `--r-control`. Native `<select>` is not used: a choice among a few options is a menu (`.dropdown`) whose entries are `menuitemradio`, with the current choice checked. |
-| Form fields | `.fields` is a column of labelled inputs. `.check` is a checkbox with its label, and `.error` (`role="alert"`) is the line below the fields that says what went wrong. |
-| Switch | `.switch[aria-checked]`. |
-| Dialog | A title (`h2`), an optional body (`p`) and right-aligned `.dialog-actions` with the primary action rightmost. Browser dialogs use `.overlay` and `.dialog` from `js/dialogs.js`. The host terminal uses a modal `dialog` with the same tokens. |
-| QR code | `.qr` centers a square frame around the inline SVG. The browser and Host panel share the frame. |
-| Inline confirm | `.confirm` is used only to confirm, in place, the removal of one row of a list. |
-| Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. Over the remote picture the same component is `.notice.dark`. |
-| Menu | `.dropdown` contains the button that opens it and a `.menu` with `.menu-head`, `.menu-item` (`.danger` for removal) and `.menu-sep`. The menu drops down from its button, aligned to the button's right edge. Items are sized to their text (at least 40 high, wrapping as needed) and have no decorative icons. All menus are made in one place (`js/views/menu.js`), and a menu stays open when the page is redrawn. An item's own actions are always in a menu under its ⋯, never laid out as buttons next to its name. |
-| Status | `.status` with a `.dot` (`.ok`, `.warn`, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. |
-| Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. |
-| Tag | `.tag` (`.accent`, `.ok`, or plain). |
-| Spinner, loading | `.spinner` is the spinner. `.loading` is a spinner together with a description of what is being waited for. |
+| Component | Classes and rules | Surfaces |
+|---|---|---|
+| Button | `.btn` is a secondary (outlined) button by default. `.primary` is filled with the accent colour, `.text` has no border or fill, and `.danger` uses the danger colour for its text, or as its fill when combined with `.primary`. The height is `--h-control`, or `--h-compact` with `.compact`. `.icon` is a square button holding only an icon, framed only while hovered or open (for example a window's close button). `.more` is the borderless, unfilled ⋯ menu button. Its dots align with the content's right edge and use `--quiet` at rest, `--ink` on hover and `--accent` while pressed or open. A transparent 40 × 44 px hit area takes no layout space, and the keyboard focus outline remains. A view or dialog has at most one primary button, placed rightmost among its actions. | Browser, panel, setup, terminal |
+| Input | `.input` uses `--h-control` and `--r-control`. Native `<select>` is not used: a choice among a few options is a menu (`.dropdown`) whose entries are `menuitemradio`, with the current choice checked. | Browser, panel, terminal |
+| Form fields | `.fields` is a column of labelled inputs. `.check` is a checkbox with its label, and `.error` (`role="alert"`) is the line below the fields that says what went wrong. | Browser, panel, setup |
+| Switch | `.switch[aria-checked]`. | Browser, panel |
+| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `.dialog-head` pairs a title and close button. Browser dialogs use the overlay in `js/dialogs.js`. Native host confirmations use `confirmation.js` to dispatch both answers and treat Escape as the negative answer. | Browser, panel, terminal |
+| QR code | `.qr` centers a square frame around the inline SVG. The browser and Host panel share the frame. | Browser, panel |
+| Inline confirm | `.confirm` is used only to confirm, in place, the removal of one row of a list. | Browser, panel |
+| Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. Over the remote picture the same component is `.notice.dark`. | Browser |
+| Menu | `dropdown()` in `menu.js` makes `.dropdown` and `.menu` with `.menu-head`, `.menu-item`, radio choices and `.menu-sep`. Menus follow the anchor across redraws and resize, and update when the labels change. Arrow keys, Home and End move focus. Escape restores focus to the trigger, and an outside press dismisses the menu. | Browser, panel, setup, terminal |
+| Status | `.status` with a `.dot` (`.ok`, `.warn`, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel |
+| Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser |
+| Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip |
+| Spinner, loading | `.spinner` is the spinner. `.loading` is a spinner together with a description of what is being waited for. | Browser, panel, setup |
+| Window title and buttons | `.window-title`, `.window-buttons` and `window-buttons.js` use the panel’s title text and 32 px icon buttons with 12 px, single-stroke glyphs. Each bar supplies the window margin. The terminal settings header uses the same close button. | Panel, setup, terminal |
+| Language picker | `languageMenu()` supplies the Host globe and current language label using the shared menu. Each language is written in its own name. | Panel, setup |
+| Settings rows and section headings | `.settings-row` aligns the label and control around the shared border, and `.sec` styles section headings. | Panel, terminal |
+| Note and warning text | `.note` is small secondary text. `.warn`, `.faint` and `.problem` apply the corresponding status colours and emphasis. | Panel, setup, terminal |
+| Stepper | `.stepper` and `stepper.js` pair decrement and increment buttons with a numeric output and explicit limits. | Browser terminal, terminal |
+| Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/terminal-search.js`. | Browser terminal, terminal |
+| Tab and pane | `.btn.tab` highlights the active tab. Pane headers use compact icon actions and an accent outline marks the focused pane. | Terminal |
+| Scrollbar | `.thin-scrollbar`, `.dialog` and `.menu` share the thin neutral scrollbar. | Browser, panel, terminal |
+| Code and text tips | `.code` presents a code in the mono typeface. `.text-tip`, `.tip-text` and `.tip-surface` present supplemental text. | Browser, terminal |
+| Panel cards and rows | The panel’s activity, hub, discovery and permissions styles use the common status, button and spinner components. | Panel |
+| Setup steps | The mark, enrollment information and progress steps use the common status tokens. | Setup |
+| Control strip | The control strip uses a compact warning, disconnect and folder actions alongside the shared tag. | Control strip |
 
 On the computer list, the name, tags and menu share the first row of the card body. The
 status line and the three-column CPU, memory and system disk gauges use the full card width.
@@ -122,17 +137,16 @@ shows the device count and opens the page for searching, adding and removing dev
 bottom of the home view, **Advanced** offers to run the local service when available and off.
 An active or failed service shows its status and actions at the top of the content.
 
-The host panel puts **Terminal** last among its activity rows. Deskway Shell uses a custom
-title bar on Windows and native traffic lights on macOS. A tab contains one shell or a split
+The host panel puts **Terminal** last among its activity rows. Deskway Shell uses the panel’s inset window buttons on Windows and native traffic lights on
+macOS. The Windows title bar supports dragging and double-clicking to maximize or restore. A tab contains one shell or a split
 layout. The focused pane is outlined, and terminal numbers in use elsewhere use the warning
 color. The overflow menu shows each tab and its focused pane's directory. A pane taken by
 another device offers **Take over** in that pane. Settings lets the user choose a monospace
 font, adjust text size, and record the six supported shortcuts.
 
 The globe on every browser top bar opens the language menu. Its accessible name includes the
-current language, and the menu lists each language in its own name. The host's windows use
-their own picker from `host/src/ui/lang.js`, with the current language shown beside the globe
-when space allows.
+current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.
+They show the current language beside the globe when space allows.
 
 ## Words
 

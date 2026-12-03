@@ -85,7 +85,6 @@
   "terminal.close_tab": "关闭标签",
   "terminal.tab_close_detail": "此标签中将关闭的终端内，正在运行的程序会结束。",
   "terminal.window_stays": "终端 {id} 正在 {device} 上使用，不会关闭。",
-  "terminal.minimize": "最小化",
   "terminal.maximize": "最大化",
   "terminal.restore_down": "向下还原",
   "terminal.smaller": "缩小",

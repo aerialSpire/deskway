@@ -1,6 +1,5 @@
 //! The local terminal window. Each stream has its own renderer and connection.
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::{mpsc, Arc, OnceLock};
 
@@ -11,23 +10,20 @@ use serde_json::json;
 use tao::dpi::LogicalSize;
 use tao::event_loop::{EventLoopProxy, EventLoopWindowTarget};
 use tao::window::{Window, WindowBuilder};
-use wry::{http::Response, WebContext, WebView, WebViewBuilder};
+use wry::{WebContext, WebView};
 
 use crate::i18n;
 use crate::session::terminal::local::{Connection, Frame};
 use crate::signal::Status;
 
-use super::{designed, native, Backend, UiEvent};
+use super::{designed, native, page_builder, Asset, Backend, UiEvent};
 
-const SCHEME: &str = "deskway-terminal";
-const URL: &str = "deskway-terminal://localhost/index.html";
 static PAGE: OnceLock<String> = OnceLock::new();
 const CONFIG_LIMIT: usize = 128 * 1024;
 const IPC_LIMIT: usize = 16 * 1024 * 1024;
 
-fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
-    let (kind, body): (&str, &str) = match path {
-        "/index.html" => ("text/html", designed(&PAGE, include_str!("terminal.html"))),
+fn asset(path: &str) -> Option<Asset> {
+    Some(match path {
         "/terminal.js" => ("text/javascript", include_str!("terminal.js")),
         "/terminal-layout.js" => ("text/javascript", include_str!("terminal-layout.js")),
         "/terminal-settings.js" => ("text/javascript", include_str!("terminal-settings.js")),
@@ -36,19 +32,12 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
         "/vendor/addon-search.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/addon-search.mjs")),
         "/vendor/addon-fit.mjs" => ("text/javascript", include_str!("../../../web/static/vendor/addon-fit.mjs")),
         "/js/proto.js" => ("text/javascript", include_str!("../../../web/static/js/proto.js")),
-        "/js/dom.js" => ("text/javascript", include_str!("../../../web/static/js/dom.js")),
-        "/js/views/menu.js" => ("text/javascript", include_str!("../../../web/static/js/views/menu.js")),
-        "/js/views/stepper.js" => ("text/javascript", include_str!("../../../web/static/js/views/stepper.js")),
         "/js/terminal-search.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-search.js")),
         "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-scrollback.js")),
         "/js/session/credit.js" => ("text/javascript", include_str!("../../../web/static/js/session/credit.js")),
         "/js/session/terminal-channel.js" => ("text/javascript", include_str!("../../../web/static/js/session/terminal-channel.js")),
-        _ => return Response::builder().status(404).body(Cow::Borrowed(&[][..])).unwrap(),
-    };
-    Response::builder()
-        .header("Content-Type", format!("{kind}; charset=utf-8"))
-        .header("Access-Control-Allow-Origin", "*")
-        .body(Cow::Borrowed(body.as_bytes())).unwrap()
+        _ => return None,
+    })
 }
 
 pub enum Event {
@@ -69,7 +58,7 @@ enum Request {
     #[cfg(windows)]
     Resize { direction: ResizeDirection },
     #[cfg(windows)]
-    Regions { maximize: [f64; 4], drag: [[f64; 4]; 2] },
+    Regions { drag: [[f64; 4]; 2] },
     ToggleMaximize,
     Minimize,
     Close,
@@ -131,18 +120,12 @@ impl TerminalWindow {
         #[cfg(windows)]
         let chrome = native::ShellChrome::new(&window)?;
         let ipc = proxy.clone();
-        let builder = WebViewBuilder::new_with_web_context(ctx)
-            .with_initialization_script(i18n::page_script())
-            .with_custom_protocol(SCHEME.into(), |_, request| asset(request.uri().path()))
-            .with_navigation_handler(|url| url == URL || url == "http://deskway-terminal.localhost/index.html")
-            .with_url(URL)
+        let builder = page_builder(ctx, "deskway-terminal", designed(&PAGE, include_str!("terminal.html")), Some(asset))
             .with_ipc_handler(move |message| {
                 if message.body().len() <= IPC_LIMIT {
                     let _ = ipc.send_event(UiEvent::Terminal(generation, Event::Ipc(message.body().clone())));
                 }
             });
-        #[cfg(target_os = "macos")]
-        let builder = builder.with_accept_first_mouse(true);
         let view = builder.build(&window)?;
         Ok(Self {
             #[cfg(windows)]
@@ -262,7 +245,10 @@ impl TerminalWindow {
                         if let Err(error) = result { eprintln!("terminal preferences: {error:#}"); }
                     }
                     #[cfg(windows)]
-                    Request::Regions { maximize, drag } => self.chrome.set_regions(native::ShellHitRegions { maximize, drag }),
+                    Request::Regions { drag } => self.chrome.set_regions(native::ShellHitRegions {
+                        // The WebView owns the shared maximize button's hover and click.
+                        drag, ..Default::default()
+                    }),
                     Request::Copy { text } if self.ready && !text.is_empty() => {
                         crate::platform::set_clipboard_text(&text);
                     }
