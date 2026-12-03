@@ -646,7 +646,7 @@ fn tray_menu_status(
     } else if let Some(name) = status.and_then(|s| s.controller.as_deref()).filter(|name| !name.is_empty()) {
         ("status.controlled", Warn, Some(name))
     } else if let Some(name) = status.and_then(|s| s.ai_client.as_deref()).filter(|name| !name.is_empty()) {
-        ("panel.ai_using", Warn, Some(name))
+        ("status.controlled", Warn, Some(name))
     } else if status.is_some_and(|s| s.online) {
         ("status.online", Ok, None)
     } else {
@@ -1169,7 +1169,7 @@ mod tests {
             ("signed out", None, false, false, None, false, Off, "Sign in this computer", "登录这台电脑"),
             ("online idle", Some(&idle), true, false, None, true, Ok, "Online", "在线"),
             ("person controlling", Some(&controlling), true, false, None, true, Warn, "Alex is in control", "Alex 正在远程"),
-            ("AI client", Some(&ai), true, false, None, true, Warn, "Codex is controlling this computer.", "Codex 正在控制这台电脑。"),
+            ("AI client", Some(&ai), true, false, None, true, Warn, "Codex is in control", "Codex 正在远程"),
             ("no terminals", Some(&no_terminals), true, false, None, false, Ok, "Online", "在线"),
             ("connecting", Some(&connecting), true, false, None, false, Off, "Connecting to the server", "正在连接服务器"),
             ("offline", Some(&offline), true, false, None, false, Warn, "Can't reach the server", "连不上服务器"),

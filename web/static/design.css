@@ -211,8 +211,8 @@ button { cursor: pointer; }
 .sec { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
 :is(.setting-row, .settings-row) { padding: var(--s4) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s4); border-bottom: 1px solid var(--line); }
 .settings-row { min-height: var(--h-control); padding: var(--s2) 0; gap: var(--s3); line-height: var(--lh-tight); }
-.settings-row.compact { min-height: 0; padding-block: 0; gap: var(--s2); border-bottom-width: 0; }
-.settings-row.compact:has(~ .settings-row) { padding-block-end: var(--s2); margin-block-end: calc(-1px - var(--s2)); border-bottom-width: 1px; }
+.settings-row.compact { gap: var(--s2); border-bottom-width: 0; }
+.settings-row.compact:has(~ .settings-row) { border-bottom-width: 1px; }
 .settings-row .btn.text { margin-left: calc(-1 * var(--s3)); }
 .note { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
 .note.text-mini { font-size: var(--fs-mini); }
@@ -342,11 +342,10 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .dialog.compact h2 { font-size: var(--fs-subtitle); }
 /* A wide dialog has three direct children: .dialog-head, .dialog-content and
    .dialog-actions. The gap and content padding give both hairlines equal spacing. */
-.dialog.dialog-wide { width: 600px; max-width: calc(100% - 2 * var(--s4)); height: 440px; padding-block-start: var(--s4); }
-.dialog-wide[open] { display: flex; flex-direction: column; gap: var(--s4); }
-.dialog-wide > .dialog-content { flex: 1; padding-block: var(--s4); border-block: 1px solid var(--line); }
+.dialog.dialog-wide { width: 560px; max-width: calc(100% - 2 * var(--s4)); padding: var(--s4); }
+.dialog-wide[open] { display: grid; gap: var(--s3); }
+.dialog-wide > .dialog-content { padding-block: var(--s3); border-block: 1px solid var(--line); }
 .dialog-wide > .dialog-actions { margin-block-start: 0; flex-wrap: nowrap; align-items: center; }
-.dialog-wide > :is(.dialog-head, .dialog-actions) { flex: none; }
 .dialog-wide > .dialog-head > .btn.icon {
   /* Align the 12px icon with the content edge while keeping its compact hit target. */
   margin-inline-end: calc((var(--s3) - var(--h-compact)) / 2);

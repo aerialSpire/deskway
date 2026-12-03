@@ -1598,68 +1598,63 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await evalClick('gear');
       assert.deepEqual(await controls(), ['shell-label', 'history-label', 'font-label', 'text-size-label', 'sample', 'shortcuts']);
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
-      const bounds = await page.eval(`(() => {
-        const dialog = document.getElementById(${lit('settings')});
-        const rect = dialog.getBoundingClientRect();
-        const columns = dialog.querySelector(${lit('.settings-columns')}).getBoundingClientRect();
-        const actions = dialog.querySelector(${lit('.dialog-actions')}).getBoundingClientRect();
-        return [rect.x, rect.y, rect.width, rect.height, dialog.scrollWidth - dialog.clientWidth,
-          dialog.scrollHeight - dialog.clientHeight, columns.bottom <= actions.top];
-      })()`);
-      assert.deepEqual(bounds, [(width - 600) / 2, (height - 440) / 2, 600, 440, 0, 0, true], lang);
+      await page.eval('document.fonts.ready.then(() => true)');
       const geometry = await page.eval(`(() => {
         const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-        const dialog = box('#settings'), head = box('.dialog-head'), title = box('#settings-title');
+        const settings = document.querySelector('#settings'), dialog = settings.getBoundingClientRect();
+        const head = box('.dialog-head'), title = box('#settings-title');
         const close = box('#settings-close'), icon = box('#settings-close svg');
         const content = document.querySelector('.dialog-content');
         const columns = content.getBoundingClientRect(), [left, right] = content.children;
         const actions = box('#settings .dialog-actions');
-        const dialogStyle = getComputedStyle(content.parentElement), contentStyle = getComputedStyle(content);
+        const leftColumn = left.getBoundingClientRect(), rightColumn = right.getBoundingClientRect();
+        const contentStyle = getComputedStyle(content);
         const borders = [parseFloat(contentStyle.borderTopWidth), parseFloat(contentStyle.borderBottomWidth)];
-        const partGaps = [columns.top - head.bottom, left.getBoundingClientRect().top - columns.top - borders[0],
-          columns.bottom - borders[1] - right.getBoundingClientRect().bottom, actions.top - columns.bottom];
+        const partGaps = [columns.top - head.bottom, leftColumn.top - columns.top - borders[0],
+          columns.bottom - borders[1] - rightColumn.bottom, actions.top - columns.bottom];
         const rows = [left, right].map((column) => [...column.querySelectorAll('.settings-row')]);
-        const controls = rows.map((column) => column.map((row) => row.lastElementChild.getBoundingClientRect()));
-        const rowGaps = controls.flatMap((column) => column.slice(1).map((control, i) => control.top - column[i].bottom));
-        const firstAction = Math.min(...[...document.querySelectorAll('#settings .dialog-actions .btn')]
-          .map((button) => button.getBoundingClientRect().top));
-        const actionGap = firstAction - Math.max(...controls.map((column) => column.at(-1).bottom));
-        const rowBorders = rows.map((column) => column.map((row) => parseFloat(getComputedStyle(row).borderBottomWidth)));
+        const rowBorder = (row) => parseFloat(getComputedStyle(row).borderBottomWidth);
+        const rowPadding = rows.flat().map((row) => {
+          const bounds = row.getBoundingClientRect(), control = row.lastElementChild.getBoundingClientRect();
+          return [control.top - bounds.top, bounds.bottom - control.bottom - rowBorder(row)];
+        });
+        const wrappedLabels = rows.flat().flatMap((row) => {
+          const label = row.firstElementChild, text = document.createRange();
+          text.selectNodeContents(label);
+          return text.getClientRects().length === 1 ? [] : [label.textContent];
+        });
         const heights = [...document.querySelectorAll('#settings .menu-trigger, #settings .stepper, #shortcuts .btn, #settings .dialog-actions .btn')]
           .map((button) => button.getBoundingClientRect().height);
-        return { top: head.top - dialog.top, side: head.left - dialog.left, head: head.height, close: close.height,
-          borders, partGaps, rowGaps, actionGap, rowBorders,
-          rowInnerGap: parseFloat(getComputedStyle(rows[0][0]).columnGap),
-          innerEdges: [columns.left - dialog.left - parseFloat(dialogStyle.paddingLeft),
-            dialog.right - columns.right - parseFloat(dialogStyle.paddingRight)],
-          sampleOffset: box('#sample').bottom - rows[1].at(-1).getBoundingClientRect().bottom,
+        const sample = box('#sample');
+        return { width: dialog.width, height: dialog.height,
+          margins: [dialog.left, dialog.top, innerWidth - dialog.right, innerHeight - dialog.bottom],
+          overflow: [settings.scrollWidth - settings.clientWidth, settings.scrollHeight - settings.clientHeight],
+          head: head.height, close: close.height, actions: actions.height, content: columns.height,
+          padding: [head.top - dialog.top, dialog.bottom - actions.bottom, columns.left - dialog.left, dialog.right - columns.right],
+          borders, partGaps, rowPadding, rowBorders: rows.map((column) => column.map(rowBorder)), wrappedLabels,
+          columnGap: rightColumn.left - leftColumn.right,
+          sampleOffsets: [sample.top - rows[1][4].getBoundingClientRect().top, sample.bottom - rightColumn.bottom],
           iconRight: icon.right - columns.right, iconCentre: icon.top + icon.height / 2 - title.top - title.height / 2,
           heights };
       })()`);
-      assert.ok(geometry.top <= geometry.side && geometry.head === geometry.close, lang);
+      assert.equal(geometry.width, 560, lang);
+      assert.deepEqual(geometry.padding, [16, 16, 16, 16], lang);
+      assert.deepEqual(geometry.partGaps, [12, 12, 12, 12], lang);
+      assert.equal(geometry.height, geometry.head + geometry.content + geometry.actions + 2 * (16 + 12), lang);
+      assert.ok(geometry.margins.every((margin) => margin >= 16), `${lang} ${width} × ${height}: ${geometry.margins}`);
+      assert.deepEqual(geometry.overflow, [0, 0], lang);
+      assert.deepEqual(geometry.wrappedLabels, [], lang);
+      assert.deepEqual([geometry.head, geometry.close, geometry.actions], [32, 32, 32], lang);
       assert.ok(Math.abs(geometry.iconRight) <= 1 && Math.abs(geometry.iconCentre) <= 1, lang);
       assert.ok(geometry.heights.every((height) => height === geometry.close), `${lang}: ${geometry.heights}`);
       assert.deepEqual(geometry.borders, [1, 1], lang);
-      assert.deepEqual(geometry.innerEdges, [0, 0], lang);
-      const [partGap] = geometry.partGaps;
-      const maxRowGap = Math.max(...geometry.rowGaps);
-      assert.ok(geometry.partGaps.every((gap) => gap === partGap), `${lang}: ${geometry.partGaps}`);
-      assert.ok(partGap >= maxRowGap && partGap > geometry.rowInnerGap, `${lang}: ${partGap} vs ${maxRowGap}`);
-      assert.ok(geometry.actionGap > maxRowGap, `${lang}: ${geometry.actionGap} vs ${maxRowGap}`);
+      assert.equal(geometry.columnGap, 20, lang);
+      assert.deepEqual(geometry.rowPadding, Array.from({ length: 10 }, () => [8, 8]), lang);
       assert.deepEqual(geometry.rowBorders, [[1, 1, 1, 0], [1, 1, 1, 1, 1, 0]], lang);
-      assert.equal(geometry.sampleOffset, 0, lang);
+      assert.deepEqual(geometry.sampleOffsets, [0, 0], lang);
       await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
         document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);
       assert.equal(await page.eval(`document.getElementById(${lit('shortcut-warning')}).hidden`), false);
-      assert.equal(await page.eval(`(() => {
-        const [left, right] = document.querySelector('.settings-columns').children;
-        const columnGap = right.getBoundingClientRect().left - left.getBoundingClientRect().right;
-        return [...document.querySelectorAll('#settings .settings-row')].every((row) => {
-          const label = row.firstElementChild.getBoundingClientRect();
-          const control = row.lastElementChild.getBoundingClientRect();
-          return columnGap > control.left - label.right;
-        });
-      })()`), true, lang);
     }
   }
   assert.deepEqual(page.errors, []);
