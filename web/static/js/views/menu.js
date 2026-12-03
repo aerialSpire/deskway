@@ -163,13 +163,18 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   return { el: wrap, open, close, refresh };
 }
 
+export function languageChoices(item, codes, current, nameOf, pick) {
+  return codes.map((code) => item(nameOf(code), () => {
+    if (code !== current) pick(code);
+  }, { checked: code === current, lang: code }));
+}
+
 export function languageMenu(codes, pick) {
   const name = h('span', { class: 'lang-name' });
   const button = h('button', { type: 'button', class: 'btn text compact bar-btn lang-btn' },
     svg(ICONS.globe), name, svg(ICONS.chevron));
   let current, names;
-  const { el, refresh } = dropdown('lang', button, (item) => codes.map((code) =>
-    item(names[code], () => { if (code !== current) pick(code); }, { checked: code === current, lang: code })));
+  const { el, refresh } = dropdown('lang', button, (item) => languageChoices(item, codes, current, (code) => names[code], pick));
   return { el, update(code, label, ownNames) {
     current = code;
     names = ownNames;
