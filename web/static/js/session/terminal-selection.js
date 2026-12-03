@@ -1,4 +1,4 @@
-import { copyText, h, keepEvents } from '../dom.js';
+import { copyText, h } from '../dom.js';
 import { t } from '../i18n.js';
 
 export function selectableText(buffer) {
@@ -43,7 +43,6 @@ export class TerminalSelection {
     this.el = h('div', { class: 'terminal-selection' }, output, h('div', { class: 'terminal-selection-actions' }, copy, finish));
     this.listeners = new AbortController();
     document.addEventListener('selectionchange', () => { copy.disabled = !this.selection; }, { signal: this.listeners.signal });
-    keepEvents(this.el, ['keydown', 'keyup']);
     const screen = surface.querySelector('.xterm-screen');
     output.style.fontSize = `${term.options.fontSize}px`;
     output.style.lineHeight = `${screen.clientHeight / term.rows}px`;

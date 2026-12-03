@@ -181,7 +181,6 @@ export class OnscreenKeyboard extends PortraitPanel {
     pad.addEventListener('pointercancel', up);
     pad.addEventListener('lostpointercapture', up);
     keepEvents(pad, ['pointermove', 'touchstart', 'contextmenu', 'wheel']);
-    pad.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
 
     // Moved up or down by its bar (not by the bar's buttons); the place is remembered.
     let top0 = 0;
