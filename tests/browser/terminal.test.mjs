@@ -1637,11 +1637,16 @@ test('host window components', { timeout: 90000 }, async (t) => {
     }
   });
 
-  const observeContextMenu = () => page.eval(`
-    window.contextMenus = [];
-    document.addEventListener('contextmenu', (event) => contextMenus.push(event.defaultPrevented), true);
-    true;
-  `);
+  // The page's own rule is a module script that can run after the fixture says it is ready, so
+  // wait for it and read the outcome when the event bubbles to the window, after every handler.
+  const observeContextMenu = async () => {
+    await page.until("document.readyState !== 'loading'", 'page modules');
+    return page.eval(`
+      window.contextMenus = [];
+      window.addEventListener('contextmenu', (event) => contextMenus.push(event.defaultPrevented));
+      true;
+    `);
+  };
   const rightClick = async (target, allowed = false) => {
     const before = await page.eval('contextMenus.length');
     const point = typeof target === 'string' ? await centre(page, target) : target;
