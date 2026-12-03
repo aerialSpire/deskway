@@ -1,6 +1,7 @@
 import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
 import { SCROLLBACK_VALUES } from '../../../web/static/js/terminal-scrollback.js';
+import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../../../web/static/js/terminal-text-size.js';
 import { svg, ICONS } from './js/dom.js';
 import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
@@ -10,7 +11,7 @@ import { confirmation } from './js/views/confirmation.js';
 import { windowButton, windowIcon } from './js/views/window-buttons.js';
 import { stepper } from './js/views/stepper.js';
 import { clampRatio, emptyLayout, leaves, reduceLayout } from './terminal-layout.js';
-import { actions, chord, chordLabel, defaults, MAX_TEXT_SIZE, MIN_TEXT_SIZE, preferences, shellSelection, textSize } from './terminal-settings.js';
+import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
 
 const encoder = new TextEncoder();
 const panes = new Map();
@@ -25,6 +26,7 @@ const setConfirm = confirmation(confirm, confirm.querySelector('[autofocus]'), c
   const run = pendingConfirmation;
   pendingConfirmation = undefined;
   setConfirm(false);
+  hitRegions();
   if (allow) run?.();
 });
 
@@ -66,6 +68,7 @@ function ask(title, detail, label, run) {
   confirmAction.textContent = label;
   pendingConfirmation = run;
   setConfirm(true);
+  hitRegions();
 }
 
 function take(pane) {
@@ -470,11 +473,11 @@ window.setTerminalStatus = (list, locked, incarnation) => {
 
 function settingsPicker(label, choose) {
   const value = h('span', { id: label + '-value' });
-  const button = h('button', { class: 'btn compact menu-trigger', type: 'button',
+  const button = h('button', { class: 'btn compact text-caption menu-trigger', type: 'button',
     'aria-labelledby': label + ' ' + value.id }, value, svg(ICONS.chevron));
   let choices, current;
   const { el, refresh } = dropdown(label, button, (item) => choices.map(([id, name]) =>
-    item(name, () => choose(id), { checked: id === current })), { floating: 'top-layer', align: 'start' });
+    item(name, () => choose(id), { checked: id === current })), { floating: 'top-layer', align: 'start', compact: true });
   $(label).parentElement.append(el);
   return (nextChoices, nextValue, disabled = false) => {
     choices = nextChoices;
@@ -504,7 +507,7 @@ function renderSettings() {
   $('sample').style.fontFamily = family();
   $('sample').style.fontSize = prefs.size + 'px';
   $('shortcuts').replaceChildren(...actions.map((action) => {
-    const button = h('button', { type: 'button', class: 'btn compact' },
+    const button = h('button', { type: 'button', class: 'btn compact text-caption' },
       action === recording ? t('terminal.record') : chordLabel(prefs.bindings[action], mac));
     button.onclick = () => {
       recording = action;
@@ -587,6 +590,7 @@ $('gear').onclick = () => {
   shellFailed = false;
   renderSettings();
   settings.showModal();
+  hitRegions();
   if (!shellRequest) queryShell({ t: Control.SHELLS });
 };
 // A press outside the dialog closes it. A press on its backdrop is told to the dialog itself.
@@ -596,6 +600,7 @@ settings.onpointerdown = (event) => {
 };
 settings.onclose = () => {
   closeDropdown();
+  hitRegions();
   if (shellRequest?.request.t === Control.SHELLS) {
     send({ cmd: 'disconnect', id: shellRequest.link });
     shellRequest = undefined;
@@ -624,7 +629,9 @@ function hitRegions() {
     const { x, y, width, height } = $(id).getBoundingClientRect();
     return [x, y, width, height];
   };
-  const regions = { cmd: 'regions', drag: [rect('drag'), rect('brand')] };
+  const modal = settings.open || confirm.open;
+  if (modal) window.setShellMaximizeHover(false);
+  const regions = { cmd: 'regions', maximize: modal ? [0, 0, 0, 0] : rect('maximize'), drag: [rect('drag'), rect('brand')] };
   const serialized = JSON.stringify(regions);
   if (sentRegions !== serialized) {
     sentRegions = serialized;
@@ -636,7 +643,7 @@ const layoutObserver = new ResizeObserver(() => {
   hitRegions();
   for (const pane of panes.values()) fit(pane);
 });
-for (const id of ['panes', 'drag', 'brand']) layoutObserver.observe($(id));
+for (const id of ['panes', 'drag', 'brand', 'maximize']) layoutObserver.observe($(id));
 
 const resizeDirections = ['north', 'east', 'south', 'west', 'north-east', 'north-west', 'south-east', 'south-west'];
 const labelMaximize = () => maximize.setAttribute('aria-label',
@@ -646,7 +653,9 @@ window.setShellMaximized = (on) => {
   maximizeIcon.toggleAttribute('hidden', on);
   restoreIcon.toggleAttribute('hidden', !on);
   labelMaximize();
+  hitRegions();
 };
+window.setShellMaximizeHover = (on) => maximize.classList.toggle('is-hovered', on && !settings.open && !confirm.open);
 
 window.initShell = (isMac, installed, saved, inset) => {
   fonts = installed;

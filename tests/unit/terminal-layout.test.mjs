@@ -22,6 +22,8 @@ test('external shells append without focus and busy panes return after their tab
 test('settings normalize recorded shortcuts and use the installed font fallback', () => {
   for (const [mac, edit, key] of [[false, 'Ctrl+Shift', { ctrlKey: true, shiftKey: true }], [true, 'Meta', { metaKey: true }]]) {
     const original = defaults(mac, ['A Mono']);
+    assert.equal(original.size, 12);
+    assert.equal(preferences({ size: 19 }, mac, ['A Mono']).size, 19);
     assert.equal(chord({ ...key, code: 'KeyF' }), edit + '+KeyF');
     assert.equal(original.bindings.search, edit + '+KeyF');
     assert.equal(chord({ ...key, code: 'KeyF', isComposing: true }), '');

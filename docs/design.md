@@ -138,11 +138,13 @@ bottom of the home view, **Advanced** offers to run the local service when avail
 An active or failed service shows its status and actions at the top of the content.
 
 The host panel puts **Terminal** last among its activity rows. Deskway Shell uses the panel’s inset window buttons on Windows and native traffic lights on
-macOS. The Windows title bar supports dragging and double-clicking to maximize or restore. A tab contains one shell or a split
+macOS. The Windows title bar supports dragging and double-clicking to maximize or restore. Its
+maximize button uses the native Windows hit region for Snap Layouts. A tab contains one shell or a split
 layout. The focused pane is outlined, and terminal numbers in use elsewhere use the warning
 color. The overflow menu shows each tab and its focused pane's directory. A pane taken by
 another device offers **Take over** in that pane. Settings lets the user choose a monospace
-font, adjust text size, and record the six supported shortcuts.
+font, adjust text size, and record the six supported shortcuts. Terminal text defaults to 12 px in
+Deskway Shell and the browser client. Each uses its saved size when available.
 
 The globe on every browser top bar opens the language menu. Its accessible name includes the
 current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.

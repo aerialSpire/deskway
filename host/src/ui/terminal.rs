@@ -34,6 +34,7 @@ fn asset(path: &str) -> Option<Asset> {
         "/js/proto.js" => ("text/javascript", include_str!("../../../web/static/js/proto.js")),
         "/js/terminal-search.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-search.js")),
         "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-scrollback.js")),
+        "/web/static/js/terminal-text-size.js" => ("text/javascript", include_str!("../../../web/static/js/terminal-text-size.js")),
         "/js/session/credit.js" => ("text/javascript", include_str!("../../../web/static/js/session/credit.js")),
         "/js/session/terminal-channel.js" => ("text/javascript", include_str!("../../../web/static/js/session/terminal-channel.js")),
         _ => return None,
@@ -42,6 +43,8 @@ fn asset(path: &str) -> Option<Asset> {
 
 pub enum Event {
     Ipc(String),
+    #[cfg(windows)]
+    MaximizeHover(bool),
     // Acknowledgement bounds the queued UI work even when the window is busy.
     Output(u64, Frame, mpsc::SyncSender<()>),
     End(u64),
@@ -58,7 +61,7 @@ enum Request {
     #[cfg(windows)]
     Resize { direction: ResizeDirection },
     #[cfg(windows)]
-    Regions { drag: [[f64; 4]; 2] },
+    Regions { maximize: [f64; 4], drag: [[f64; 4]; 2] },
     ToggleMaximize,
     Minimize,
     Close,
@@ -93,6 +96,8 @@ impl From<ResizeDirection> for tao::window::ResizeDirection {
 pub(super) struct TerminalWindow {
     #[cfg(windows)]
     chrome: native::ShellChrome,
+    #[cfg(windows)]
+    _maximize_hover: maximize_hover::MaximizeHover,
     view: WebView,
     pub window: Window,
     pub generation: u64,
@@ -119,6 +124,8 @@ impl TerminalWindow {
         native::center_terminal_traffic_lights(&window, 44.0);
         #[cfg(windows)]
         let chrome = native::ShellChrome::new(&window)?;
+        #[cfg(windows)]
+        let maximize_hover = maximize_hover::MaximizeHover::new(&window, proxy.clone(), generation)?;
         let ipc = proxy.clone();
         let builder = page_builder(ctx, "deskway-terminal", designed(&PAGE, include_str!("terminal.html")), Some(asset))
             .with_ipc_handler(move |message| {
@@ -130,6 +137,8 @@ impl TerminalWindow {
         Ok(Self {
             #[cfg(windows)]
             chrome,
+            #[cfg(windows)]
+            _maximize_hover: maximize_hover,
             view, window, generation, proxy, ready: false, streams: BTreeMap::new(),
         })
     }
@@ -245,10 +254,7 @@ impl TerminalWindow {
                         if let Err(error) = result { eprintln!("terminal preferences: {error:#}"); }
                     }
                     #[cfg(windows)]
-                    Request::Regions { drag } => self.chrome.set_regions(native::ShellHitRegions {
-                        // The WebView owns the shared maximize button's hover and click.
-                        drag, ..Default::default()
-                    }),
+                    Request::Regions { maximize, drag } => self.chrome.set_regions(native::ShellHitRegions { maximize, drag }),
                     Request::Copy { text } if self.ready && !text.is_empty() => {
                         crate::platform::set_clipboard_text(&text);
                     }
@@ -282,6 +288,8 @@ impl TerminalWindow {
                     _ => {}
                 }
             }
+            #[cfg(windows)]
+            Event::MaximizeHover(on) if self.ready => self.script(&format!("setShellMaximizeHover({on})")),
             Event::Output(id, frame, ack) => {
                 if self.streams.contains_key(&id) {
                     let data = if frame.binary { STANDARD.encode(frame.bytes) }
@@ -302,5 +310,65 @@ impl TerminalWindow {
 impl Drop for TerminalWindow {
     fn drop(&mut self) {
         self.disconnect_all();
+    }
+}
+
+#[cfg(windows)]
+mod maximize_hover {
+    use std::cell::Cell;
+
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT};
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::{HTMAXBUTTON, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE};
+
+    use super::{Event, EventLoopProxy, Result, UiEvent, Window};
+
+    pub(super) struct MaximizeHover {
+        window: HWND,
+        state: Box<HoverState>,
+    }
+
+    struct HoverState {
+        proxy: EventLoopProxy<UiEvent>,
+        generation: u64,
+        hovered: Cell<bool>,
+    }
+
+    impl MaximizeHover {
+        pub(super) fn new(window: &Window, proxy: EventLoopProxy<UiEvent>, generation: u64) -> Result<Self> {
+            let window = HWND(window.hwnd() as _);
+            let state = Box::new(HoverState { proxy, generation, hovered: Cell::new(false) });
+            let address = (&*state as *const HoverState) as usize;
+            anyhow::ensure!(unsafe { SetWindowSubclass(window, Some(caption_hover), address, address) }.as_bool(), "terminal maximize hover subclass");
+            Ok(Self { window, state })
+        }
+    }
+
+    impl Drop for MaximizeHover {
+        fn drop(&mut self) {
+            let address = (&*self.state as *const HoverState) as usize;
+            unsafe { let _ = RemoveWindowSubclass(self.window, Some(caption_hover), address); }
+        }
+    }
+
+    // Windows owns the non-client button. Mirror its hover into the shared WebView button.
+    unsafe extern "system" fn caption_hover(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, data: usize) -> LRESULT {
+        let hovered = match message {
+            WM_NCMOUSEMOVE => w.0 == HTMAXBUTTON as usize,
+            WM_NCMOUSELEAVE => false,
+            _ => return DefSubclassProc(window, message, w, l),
+        };
+        let state = &*(data as *const HoverState);
+        if state.hovered.replace(hovered) != hovered {
+            if hovered {
+                let mut track = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE | TME_NONCLIENT, hwndTrack: window, dwHoverTime: 0 };
+                let _ = TrackMouseEvent(&mut track);
+            }
+            let _ = state.proxy.send_event(UiEvent::Terminal(state.generation, Event::MaximizeHover(hovered)));
+        }
+        DefSubclassProc(window, message, w, l)
     }
 }

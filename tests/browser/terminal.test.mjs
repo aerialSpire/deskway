@@ -243,11 +243,12 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     }
     requestAnimationFrame(check);
   })`);
-  for (const font of [14, 22, 10]) {
+  const defaultFont = 12;
+  for (const font of [defaultFont, 22, 10]) {
     await run(`a 300px drag follows the finger at ${font}px text size`, async () => {
       await write(scrollRows(300));
-      if (font !== 14) {
-        await touch(page, 'touchStart', [[118, 200], [258, 200]]);
+      if (font !== defaultFont) {
+        await touch(page, 'touchStart', [[188 - 5 * defaultFont, 200], [188 + 5 * defaultFont, 200]]);
         await touch(page, 'touchMove', [[188 - 5 * font, 200], [188 + 5 * font, 200]]);
         await touch(page, 'touchEnd', []);
       }
@@ -266,7 +267,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       await touch(page, 'touchEnd', []);
       assert.equal(await scrollsWithin(draggedTo, 350), false, 'a paused drag stays where it ended');
       assert.equal(await output(), '');
-      if (font !== 14) await page.eval(`localStorage.removeItem(${lit('deskway.terminalTextSize')})`);
+      if (font !== defaultFont) await page.eval(`localStorage.removeItem(${lit('deskway.terminalTextSize')})`);
     });
   }
 
@@ -559,6 +560,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 
   await run('the terminal picker stepper applies and stores text size at either limit', async () => {
     const stepper = '.terminal-picker .stepper';
+    assert.equal(await page.eval('fixture.term.options.fontSize'), defaultFont);
     await page.eval('fixture.openPanel()');
     for (const [button, limit] of [['first', 8], ['last', 32]]) {
       const selector = lit(`${stepper} button:${button}-of-type`);
@@ -568,6 +570,8 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
         document.querySelector(${lit(stepper + ' output')}).value, document.querySelector(${selector}).disabled
       ]`), [limit, String(limit), String(limit), true]);
     }
+    await load();
+    assert.equal(await page.eval('fixture.term.options.fontSize'), 32);
   });
 
   await run('the shell picker reads on open and reads again only after a successful change', async () => {
@@ -965,7 +969,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const stepper = '#settings .stepper';
     const width = () => page.eval(`document.querySelector(${lit(stepper)}).getBoundingClientRect().width`);
     const originalWidth = await width();
-    for (const [side, count, limit] of [['first', 5, 8], ['last', 24, 32]]) {
+    assert.equal(await page.eval(`document.querySelector(${lit(stepper + ' output')}).value`), '12');
+    for (const [side, count, limit] of [['first', 4, 8], ['last', 24, 32]]) {
       const selector = `${stepper} button:${side}-of-type`;
       await page.eval(`for (let n = 0; n < ${count}; n++) document.querySelector(${lit(selector)}).click(); true`);
       assert.equal((await saved()).size, limit);
@@ -1009,7 +1014,10 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const next = await openLink();
     await connected(next);
     await reply(next, snapshot(shells[1]));
+    await page.eval(`document.querySelector('#settings .stepper button:last-of-type').click()`);
+    assert.equal((await saved()).size, 13);
     await evalClick('restore');
+    assert.equal((await saved()).size, 12);
     assert.equal(await shownValue('shell'), 'PowerShell 7');
     assert.deepEqual(await frames(), [{ t: 'shells' }, { t: 'shells' }, { t: 'set-shell', seq: set, id: 'pwsh' }, { t: 'shells' }]);
   });
@@ -1044,6 +1052,22 @@ test('host window components', { timeout: 90000 }, async (t) => {
         })()`);
         await page.eval('setShellMaximized(false)');
         assert.deepEqual(await maximize(), [true, false, 'Maximize']);
+        assert.equal(await page.eval(`(() => {
+          const button = document.getElementById('maximize');
+          const rect = button.getBoundingClientRect();
+          const regions = bridge.findLast((m) => m.cmd === 'regions');
+          return [rect.x, rect.y, rect.width, rect.height].every((value, i) => value === regions.maximize[i]);
+        })()`), true);
+        const hoverBackgrounds = await page.eval(`(() => {
+          const button = document.getElementById('maximize');
+          const before = getComputedStyle(button).backgroundColor;
+          setShellMaximizeHover(true);
+          const hovered = getComputedStyle(button).backgroundColor;
+          setShellMaximizeHover(false);
+          return [before, hovered, getComputedStyle(button).backgroundColor];
+        })()`);
+        assert.notEqual(hoverBackgrounds[1], hoverBackgrounds[0]);
+        assert.equal(hoverBackgrounds[2], hoverBackgrounds[0]);
         assert.equal(await page.eval(`setShellMaximized(true); getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
         assert.deepEqual(await maximize(), [false, true, 'Restore Down']);
         await page.eval('setShellMaximized(false)');
@@ -1064,6 +1088,15 @@ test('host window components', { timeout: 90000 }, async (t) => {
           dialog.scrollHeight - dialog.clientHeight, columns.bottom <= actions.top];
       })()`);
       assert.deepEqual(bounds, [(width - 600) / 2, (height - 440) / 2, 600, 440, 0, 0, true], lang);
+      assert.equal(await page.eval(`(() => {
+        const [left, right] = document.querySelector('.settings-columns').children;
+        const columnGap = right.getBoundingClientRect().left - left.getBoundingClientRect().right;
+        return [...document.querySelectorAll('#settings .settings-row')].every((row) => {
+          const label = row.firstElementChild.getBoundingClientRect();
+          const control = row.lastElementChild.getBoundingClientRect();
+          return columnGap > control.left - label.right;
+        });
+      })()`), true, lang);
     }
   }
   assert.deepEqual(page.errors, []);

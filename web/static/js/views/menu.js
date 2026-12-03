@@ -9,9 +9,10 @@ export const closeDropdown = () => current?.close();
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
 // or use the top layer to appear inside a modal dialog.
-export function dropdown(key, button, items, { floating = false, align = 'end' } = {}) {
+export function dropdown(key, button, items, { floating = false, align = 'end', compact = false } = {}) {
   const topLayer = floating === 'top-layer';
-  const menu = h('div', { class: floating === true ? 'menu floating-menu' : 'menu',
+  const classes = ['menu', floating === true && 'floating-menu', compact && 'compact'];
+  const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = h('div', { class: 'dropdown' }, button, menu);
   const entries = () => [...menu.querySelectorAll('.menu-item:enabled')];

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Element } from './dom.mjs';
+import { DEFAULT_TEXT_SIZE } from '../../web/static/js/terminal-text-size.js';
 
 globalThis.document = {
   getElementById: () => null,
@@ -52,7 +53,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   class Fitter { fit() {} }
   const terminal = Object.assign(Object.create(TerminalView.prototype), {
     s, status: {}, el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
-    font: 14, xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
+    font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
   Object.assign(terminal.screen, { clientWidth: 1, clientHeight: 1 });
   const classes = new Set();

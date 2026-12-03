@@ -133,11 +133,12 @@ button { cursor: pointer; }
 .btn.danger { color: var(--danger); }
 .btn.danger.primary { background: var(--danger); color: var(--on-accent); }
 .btn.compact { min-height: var(--h-compact); padding: 0 var(--s3); font-size: var(--fs-small); }
+.btn.compact.text-caption { font-size: var(--fs-caption); }
 .btn.block { width: 100%; }
 /* An icon alone (a window's close): square, quiet, no frame until hovered. */
 .btn.icon { flex: none; width: var(--h-control); padding: 0; border-color: transparent; background: transparent; color: var(--quiet); }
 .btn.icon.compact { width: var(--h-compact); padding: 0; }
-.btn.icon:hover, .btn.icon[aria-expanded="true"] { background: var(--hover); }
+.btn.icon:hover, .btn.icon[aria-expanded="true"], .window-buttons .btn.icon.is-hovered { background: var(--hover); }
 .btn.icon.inline { width: var(--h-inline-icon); min-height: var(--h-inline-icon); border: 0; border-radius: var(--r-inline-icon); }
 .btn.icon.dark { color: var(--dark-quiet); }
 .btn.icon.dark:hover { background: var(--dark-hover); }
@@ -165,6 +166,7 @@ button { cursor: pointer; }
 .settings-row { min-height: var(--h-control); padding: var(--s2) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); border-bottom: 1px solid var(--line); line-height: var(--lh-tight); }
 .settings-row .btn.text { margin-left: calc(-1 * var(--s3)); }
 .note { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
+.note.text-mini { font-size: var(--fs-mini); }
 .note.faint { color: var(--faint); }
 .tab-title .warn, .note.warn, .dialog p.note.warn { color: var(--warn); }
 .note.warn { line-height: var(--lh-tight); }
@@ -287,6 +289,8 @@ dialog.dialog { margin: auto; width: calc(100% - 2 * var(--s4)); color: var(--in
 dialog.dialog::backdrop { background: var(--scrim); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .dialog h2 { font-size: var(--fs-title); line-height: var(--lh-tight); }
+.dialog.compact { font-size: var(--fs-small); }
+.dialog.compact h2 { font-size: var(--fs-subtitle); }
 .dialog p { margin-top: var(--s2); color: var(--quiet); }
 .dialog .fields { margin-top: var(--s4); gap: var(--s3); }
 .dialog-actions { margin-top: var(--s5); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
@@ -330,6 +334,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   background: transparent; color: inherit; text-align: left; line-height: var(--lh-tight);
 }
 .menu-item:hover, .menu-item:focus-visible { background: var(--hover); }
+.menu.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
 .menu-item.danger { color: var(--danger); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
 .menu-item[role="menuitemradio"], .menu-item:has(> small) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }

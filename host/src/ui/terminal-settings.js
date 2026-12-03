@@ -1,4 +1,5 @@
 import { DEFAULT_SCROLLBACK, scrollback } from '../../../web/static/js/terminal-scrollback.js';
+import { DEFAULT_TEXT_SIZE, textSize } from '../../../web/static/js/terminal-text-size.js';
 
 export const actions = ['right', 'down', 'close_pane', 'copy', 'paste', 'search'];
 const modifiers = ['Ctrl', 'Alt', 'Shift', 'Meta'];
@@ -19,7 +20,7 @@ export function defaults(mac, fonts) {
   const edit = mac ? 'Meta' : 'Ctrl+Shift';
   return {
     family: fonts[0] ?? '',
-    size: 13,
+    size: DEFAULT_TEXT_SIZE,
     scrollback: DEFAULT_SCROLLBACK,
     bindings: Object.fromEntries(actions.map((action, i) => [action,
       i < 3 ? 'Alt+Shift+Key' + 'DEW'[i] : edit + '+Key' + 'CVF'[i - 3]])),
@@ -31,10 +32,6 @@ export function shellSelection(snapshot, pending) {
   const current = choices.find(({ id }) => id === snapshot?.current?.id)?.id;
   return { choices, current, disabled: pending || current === undefined };
 }
-
-export const MIN_TEXT_SIZE = 8;
-export const MAX_TEXT_SIZE = 32;
-export const textSize = (value) => Math.min(MAX_TEXT_SIZE, Math.max(MIN_TEXT_SIZE, Math.round(value)));
 
 export function preferences(saved, mac, fonts) {
   const base = defaults(mac, fonts);

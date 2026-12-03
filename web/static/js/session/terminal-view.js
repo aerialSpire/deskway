@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
 import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
 import { TerminalSearch } from '../terminal-search.js';
+import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../terminal-text-size.js';
 import { stepper } from '../views/stepper.js';
 import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
@@ -13,8 +14,6 @@ import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
 
 const encoder = new TextEncoder();
-const MIN_TEXT_SIZE = 8;
-const MAX_TEXT_SIZE = 32;
 
 export class TerminalView {
   constructor(s, target, taken) {
@@ -25,7 +24,7 @@ export class TerminalView {
     this.buttons = [s.osk.button];
     this.onscreenCapsLock = false;
     const savedSize = Number(store.get('deskway.terminalTextSize'));
-    this.font = savedSize > 0 ? this.clampSize(savedSize) : 14;
+    this.font = savedSize > 0 ? textSize(savedSize) : DEFAULT_TEXT_SIZE;
     this.screen = h('div', { class: 'terminal-emulator' });
     this.el = h('div', { class: 'terminal-surface' }, this.screen);
     this.status = h('div', { class: 'notice dark passive terminal-status', role: 'status', hidden: true });
@@ -185,10 +184,8 @@ export class TerminalView {
     else this.showStatus(t('terminal.openLinkFailed'));
   }
 
-  clampSize(value) { return Math.round(Math.min(MAX_TEXT_SIZE, Math.max(MIN_TEXT_SIZE, value))); }
-
   setFont(value) {
-    const size = this.clampSize(value);
+    const size = textSize(value);
     if (size === this.font) return;
     this.font = size;
     store.set('deskway.terminalTextSize', String(this.font));
