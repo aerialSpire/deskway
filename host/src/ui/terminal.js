@@ -580,8 +580,8 @@ contextMenu.el.id = 'terminal-context-menu';
 document.body.append(contextMenu.el);
 
 window.terminalPaste = (id, text) => {
-  const pane = focused();
-  if (pane?.serial === id && pane.stream?.running) pane.term.paste(text);
+  const pane = links.get(id);
+  if (pane?.stream?.running) pane.term.paste(text);
 };
 
 window.addEventListener('keydown', (event) => {

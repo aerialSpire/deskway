@@ -1577,14 +1577,21 @@ test('host window components', { timeout: 90000 }, async (t) => {
 
     await rightClick('.pane .xterm-screen');
     await mouseClick(menuItem(4));
-    await bound(2);
+    const second = await bound(2);
     assert.equal(await current(), 'Terminal 2');
     const firstScreen = '.pane:not(.focused) .xterm-screen';
     await rightClick(firstScreen);
     assert.equal(await current(), 'Terminal 1 · Git Bash');
     await mouseClick(menuItem(2));
     assert.equal(await page.eval("bridge.findLast((m) => m.cmd === 'paste')?.id"), first);
+    await mouseClick('.pane:not(.focused) .xterm-screen');
+    assert.equal(await current(), 'Terminal 2');
+    await page.eval(`terminalPaste(${first}, 'Pasted into the clicked pane')`);
+    assert.ok((await inputFrom(first)).endsWith('Pasted into the clicked pane'));
+    assert.equal(await inputFrom(second), '');
+    assert.equal(await current(), 'Terminal 2');
 
+    await mouseClick('.pane:not(.focused) .xterm-screen');
     const firstFocused = '.pane.focused .xterm-screen';
     await rightClick(firstFocused);
     await mouseClick(menuItem(3));
