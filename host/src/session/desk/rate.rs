@@ -1,7 +1,7 @@
 //! The send rate: the one place that decides how fast this computer sends. It hears str0m's
 //! bandwidth estimate, what the encoded size can use, what sound takes and how much is waiting
-//! to be sent, and says what video may spend, whether encoding waits, and where probing aims.
-//! The desk role only feeds it and carries out its actions.
+//! to be sent, and says what video may spend, whether encoding waits, where probing aims, and
+//! what the browser is told about it. The desk role only feeds it and carries out its actions.
 //!
 //! Real time over completeness. When what this computer sends queues up (a relay over TCP, which
 //! never drops, behind a slow or proxied link), the picture would fall seconds behind the screen.
@@ -22,6 +22,8 @@ const HOLD: Duration = Duration::from_millis(100);
 const RESUME: Duration = Duration::from_millis(50);
 /// While encoding waits, the queue is looked at this often.
 const RECHECK: Duration = Duration::from_millis(20);
+/// The browser hears of a change at most this often.
+const REPORT_EVERY: Duration = Duration::from_secs(1);
 
 pub enum Input {
     /// str0m's TWCC estimate, in bits per second.
@@ -42,6 +44,16 @@ pub enum Action {
     Hold(bool),
     /// Where bandwidth probing aims, in bits per second.
     Probe(u32),
+    /// What the browser shows about sending.
+    Report(Report),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Report {
+    /// Encoding waits for what was sent to drain.
+    pub congested: bool,
+    /// The estimate, in bits per second.
+    pub estimate: u32,
 }
 
 pub struct Rate {
@@ -50,11 +62,14 @@ pub struct Rate {
     audio: u32,
     video: u32,
     behind: bool,
+    /// Whether str0m has estimated yet: until then nothing is reported.
+    estimated: bool,
+    reported: Option<(Report, Instant)>,
 }
 
 impl Default for Rate {
     fn default() -> Self {
-        Rate { estimate: START, ceiling: START, audio: 0, video: budget(START, START, 0), behind: false }
+        Rate { estimate: START, ceiling: START, audio: 0, video: budget(START, START, 0), behind: false, estimated: false, reported: None }
     }
 }
 
@@ -64,10 +79,11 @@ impl Rate {
         self.video
     }
 
-    pub fn handle(&mut self, input: Input) -> Vec<Action> {
-        match input {
+    pub fn handle(&mut self, input: Input, now: Instant) -> Vec<Action> {
+        let mut actions: Vec<Action> = match input {
             Input::Estimate(estimate) => {
                 self.estimate = estimate;
+                self.estimated = true;
                 self.rebudget(false).into_iter().collect()
             }
             Input::Ceiling(ceiling) => {
@@ -79,12 +95,39 @@ impl Rate {
                 self.rebudget(true).into_iter().chain([self.probe()]).collect()
             }
             Input::Queue { bytes, oldest } => self.queue(bytes, oldest).into_iter().collect(),
-        }
+        };
+        actions.extend(self.report(now));
+        actions
     }
 
-    /// When to look at the queue again: soon while encoding waits.
+    /// When to look again: soon while encoding waits, and when a change is due to be reported.
     pub fn deadline(&self, now: Instant) -> Option<Instant> {
-        self.behind.then(|| now + RECHECK)
+        let recheck = self.behind.then(|| now + RECHECK);
+        let report = self.reported.filter(|&(last, _)| self.estimated && last != self.current()).map(|(_, at)| at + REPORT_EVERY);
+        recheck.into_iter().chain(report).min()
+    }
+
+    /// The browser may have missed what was said (its control channel just opened, or the
+    /// picture was hidden): the next input reports the state again.
+    pub fn restate(&mut self) {
+        self.reported = None;
+    }
+
+    fn current(&self) -> Report {
+        Report { congested: self.behind, estimate: self.estimate }
+    }
+
+    /// The state as it is now, when it changed and the last report is old enough.
+    fn report(&mut self, now: Instant) -> Option<Action> {
+        let current = self.current();
+        let due = match self.reported {
+            None => self.estimated,
+            Some((last, at)) => last != current && now.duration_since(at) >= REPORT_EVERY,
+        };
+        due.then(|| {
+            self.reported = Some((current, now));
+            Action::Report(current)
+        })
     }
 
     /// Reductions apply at once; small rises are let go, so the encoder does not follow every
@@ -144,39 +187,68 @@ mod tests {
         }
     }
 
+    /// What `input` makes the rate do about the encoder and probing (reports aside).
+    fn act(rate: &mut Rate, input: Input) -> Vec<Action> {
+        let mut actions = rate.handle(input, Instant::now());
+        actions.retain(|a| !matches!(a, Action::Report(_)));
+        actions
+    }
+
     #[test]
     fn reductions_apply_at_once_and_only_rises_past_a_tenth_follow() {
         let mut rate = Rate::default();
-        assert_eq!(rate.handle(Input::Estimate(1_000_000)), [Action::Video(800_000)]);
-        assert_eq!(rate.handle(Input::Estimate(1_050_000)), [], "a rise of 5%");
-        assert_eq!(rate.handle(Input::Estimate(1_200_000)), [Action::Video(960_000)]);
-        assert_eq!(rate.handle(Input::Estimate(1_190_000)), [Action::Video(952_000)], "any reduction");
+        assert_eq!(act(&mut rate, Input::Estimate(1_000_000)), [Action::Video(800_000)]);
+        assert_eq!(act(&mut rate, Input::Estimate(1_050_000)), [], "a rise of 5%");
+        assert_eq!(act(&mut rate, Input::Estimate(1_200_000)), [Action::Video(960_000)]);
+        assert_eq!(act(&mut rate, Input::Estimate(1_190_000)), [Action::Video(952_000)], "any reduction");
         assert_eq!(rate.video(), 952_000);
     }
 
     #[test]
     fn sound_and_the_encoded_size_rebudget_and_aim_probing() {
         let mut rate = Rate::default();
-        rate.handle(Input::Estimate(2_000_000));
-        assert_eq!(rate.handle(Input::Audio(AUDIO)), [Action::Video(1_536_000), Action::Probe(START + AUDIO)]);
-        assert_eq!(rate.handle(Input::Audio(AUDIO)), [Action::Video(1_536_000), Action::Probe(START + AUDIO)], "sound always restates both");
-        assert_eq!(rate.handle(Input::Ceiling(1_000_000)), [Action::Video(1_000_000), Action::Probe(1_000_000 + AUDIO)]);
-        assert_eq!(rate.handle(Input::Ceiling(1_050_000)), [Action::Probe(1_050_000 + AUDIO)]);
+        act(&mut rate, Input::Estimate(2_000_000));
+        assert_eq!(act(&mut rate, Input::Audio(AUDIO)), [Action::Video(1_536_000), Action::Probe(START + AUDIO)]);
+        assert_eq!(act(&mut rate, Input::Audio(AUDIO)), [Action::Video(1_536_000), Action::Probe(START + AUDIO)], "sound always restates both");
+        assert_eq!(act(&mut rate, Input::Ceiling(1_000_000)), [Action::Video(1_000_000), Action::Probe(1_000_000 + AUDIO)]);
+        assert_eq!(act(&mut rate, Input::Ceiling(1_050_000)), [Action::Probe(1_050_000 + AUDIO)]);
     }
 
     #[test]
     fn encoding_waits_past_a_tenth_of_a_second_and_resumes_below_half() {
-        let mut rate = Rate::default();
-        rate.handle(Input::Estimate(200_000));
-        let now = Instant::now();
-        let queue = |rate: &mut Rate, bytes, oldest| rate.handle(Input::Queue { bytes, oldest });
+        let (mut rate, now) = (Rate::default(), Instant::now());
+        act(&mut rate, Input::Estimate(200_000));
+        let queue = |rate: &mut Rate, bytes, oldest| act(rate, Input::Queue { bytes, oldest });
         assert_eq!(queue(&mut rate, 2000, Duration::ZERO), []);
-        assert_eq!(rate.deadline(now), None);
         assert_eq!(queue(&mut rate, 2001, Duration::ZERO), [Action::Hold(true)]);
         assert_eq!(rate.deadline(now), Some(now + RECHECK));
         assert_eq!(queue(&mut rate, 1001, Duration::ZERO), []);
         assert_eq!(queue(&mut rate, 1000, Duration::ZERO), [Action::Hold(false)]);
         assert_eq!(queue(&mut rate, 1, Duration::from_millis(101)), [Action::Hold(true)]);
         assert_eq!(queue(&mut rate, 0, Duration::from_secs(1)), [Action::Hold(false)]);
+    }
+
+    #[test]
+    fn the_browser_hears_the_estimate_and_congestion_once_estimated_at_most_once_a_second() {
+        let (mut rate, t0) = (Rate::default(), Instant::now());
+        let reports = |actions: Vec<Action>| actions.into_iter().filter_map(|a| match a { Action::Report(r) => Some(r), _ => None }).collect::<Vec<_>>();
+        let ms = Duration::from_millis;
+        let full = || Input::Queue { bytes: 1_000_000, oldest: Duration::ZERO };
+        assert_eq!(reports(rate.handle(Input::Ceiling(START), t0)), [], "nothing before str0m estimates");
+        assert_eq!(rate.deadline(t0), None);
+        assert_eq!(reports(rate.handle(Input::Estimate(2_000_000), t0)), [Report { congested: false, estimate: 2_000_000 }]);
+        assert_eq!(reports(rate.handle(Input::Estimate(2_000_000), t0 + ms(100))), [], "no change");
+        assert_eq!(reports(rate.handle(Input::Estimate(1_000_000), t0 + ms(200))), [], "a change within the second waits");
+        assert_eq!(reports(rate.handle(full(), t0 + ms(300))), []);
+        assert_eq!(rate.deadline(t0 + ms(300)), Some(t0 + ms(300) + RECHECK), "the queue is looked at sooner");
+        rate.handle(Input::Queue { bytes: 0, oldest: Duration::ZERO }, t0 + ms(400));
+        assert_eq!(rate.deadline(t0 + ms(400)), Some(t0 + REPORT_EVERY), "then the waiting report");
+        rate.handle(full(), t0 + ms(900));
+        assert_eq!(reports(rate.handle(full(), t0 + REPORT_EVERY)), [Report { congested: true, estimate: 1_000_000 }], "the state as it is then");
+        rate.handle(Input::Queue { bytes: 0, oldest: Duration::ZERO }, t0 + ms(1100));
+        assert_eq!(reports(rate.handle(Input::Queue { bytes: 0, oldest: Duration::ZERO }, t0 + ms(2000))), [Report { congested: false, estimate: 1_000_000 }]);
+        assert_eq!(rate.deadline(t0 + ms(2000)), None);
+        rate.restate();
+        assert_eq!(reports(rate.handle(Input::Queue { bytes: 0, oldest: Duration::ZERO }, t0 + ms(2100))), [Report { congested: false, estimate: 1_000_000 }], "said again");
     }
 }

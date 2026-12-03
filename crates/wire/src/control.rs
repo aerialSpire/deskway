@@ -14,6 +14,10 @@ wire_values! {
 }
 
 wire_values! {
+    pub enum SendState { "ok" => Ok, "congested" => Congested }
+}
+
+wire_values! {
     pub enum Owner { "host" => Host, "browser" => Browser }
 }
 
@@ -41,6 +45,7 @@ wire_enum! {
         "displays" => Displays { "list" list: Vec<Display>, "cur" cur: String },
         "desktop-video" => DesktopVideo { "seq" seq: u32, "show" show: bool },
         "desktop-video-state" => DesktopVideoState { "seq" seq: u32, "state" state: DesktopVideoState },
+        "send-rate" => SendRate { "state" state: SendState, "estimate" estimate: u32 },
         "open-terminal-url" => OpenTerminalUrl { "seq" seq: u32, "id" id: u64, "url" url: String },
         "open-terminal-url-result" => OpenTerminalUrlResult { "seq" seq: u32, "ok" ok: bool },
         "shells" => Shells {},

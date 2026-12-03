@@ -884,6 +884,14 @@
           "fields": { "seq": { "type": "integer", "optional": false }, "state": { "type": "string", "enum": ["paused", "starting", "ready", "no-display"], "optional": false } }
         },
         {
+          "type": "send-rate", "status": "new", "since": 8, "directions": ["host->browser"],
+          "meaning": "How this computer sends the picture, at most once a second while it is shown and when it changes.",
+          "fields": {
+            "state": { "type": "string", "enum": ["ok", "congested"], "optional": false, "meaning": "congested: what was sent is waiting to go out, and encoding waits for it" },
+            "estimate": { "type": "integer", "optional": false, "meaning": "the bandwidth the computer estimates it can send at, in bits per second" }
+          }
+        },
+        {
           "type": "open-terminal-url", "status": "new", "since": 5, "directions": ["browser->host"],
           "meaning": "Dispatches an explicit HTTP(S) link action to the current workspace user.",
           "fields": { "seq": { "type": "integer", "optional": false }, "id": { "type": "integer", "optional": false }, "url": { "type": "string", "optional": false } }

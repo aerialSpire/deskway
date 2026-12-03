@@ -1,4 +1,5 @@
-// WebRTC readings for the current ICE path. The sampler follows the session; statistics never
+// WebRTC readings for the current ICE path, and what the computer last said about sending
+// (send-rate: it speaks when that changes). The sampler follows the session; statistics never
 // decide whether it is connected. Windows use counters from the same inbound video stream.
 const WINDOW_MS = 10_000;
 const SAMPLE_MS = 1_000;
@@ -52,6 +53,7 @@ function readings(samples, generation) {
   const rtt = median(samples.map((s) => s.rtt).filter(valid));
   const video = samples.filter((s) => s.video && s.generation === generation);
   if (video.length < 2) return { rtt };
+  const estimate = median(video.map((s) => s.sending?.estimate).filter(valid));
   const a = video[0];
   const b = video.at(-1);
   const seconds = (b.video.timestamp - a.video.timestamp) / 1000;
@@ -64,9 +66,11 @@ function readings(samples, generation) {
   const bytes = delta(a.video.bytesReceived, b.video.bytesReceived);
   return {
     rtt,
+    jitter: median(video.map((s) => s.video.jitter * 1000).filter(valid)),
     loss: received !== null && lost !== null && received + lost > 0 ? lost / (received + lost) : null,
     fps: frames === null ? null : frames / seconds,
     bitrate: bytes === null ? null : bytes * 8 / seconds,
+    ...(estimate !== null && { estimate }),
   };
 }
 
@@ -75,6 +79,12 @@ export class ConnectionHistory {
     this.samples = [];
     this.pairId = null;
     this.generation = 0;
+    this.sending = null;
+  }
+
+  // The computer's send-rate message: it holds until the next one.
+  report({ state, estimate }) {
+    this.sending = { state, estimate };
   }
 
   update(report, now, mode = null) {
@@ -96,7 +106,8 @@ export class ConnectionHistory {
     if (last?.video?.id !== video?.id || last?.mode !== mode || video?.framesDecoded < last?.video?.framesDecoded) {
       this.generation++;
     }
-    this.samples.push({ at: now, rtt: valid(pair.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null, video, mode, generation: this.generation });
+    const sending = video ? this.sending : null;
+    this.samples.push({ at: now, rtt: valid(pair.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null, video, sending, mode, generation: this.generation });
 
     const split = now - WINDOW_MS;
     const start = split - WINDOW_MS;
@@ -108,7 +119,7 @@ export class ConnectionHistory {
     const previous = oldest.at <= start
       ? readings(this.samples.filter((s) => s.at >= start && s.at <= split), oldest.generation === generation ? generation : null)
       : {};
-    return { path, current, previous, mode };
+    return { path, current, previous, mode, ...(sending && { sending: sending.state }) };
   }
 }
 
@@ -134,6 +145,11 @@ export class ConnectionStats {
     if (watch !== this.watch) return;
     this.publish(watch.history.update(report, performance.now(), this.getMode()));
     if (watch === this.watch) watch.timer = setTimeout(() => this.sample(watch), SAMPLE_MS);
+  }
+
+  // The computer's send-rate message.
+  report(m) {
+    this.watch?.history.report(m);
   }
 
   stop() {

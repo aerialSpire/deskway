@@ -131,6 +131,7 @@ export const CHANNELS = Object.freeze({
       capture: msg(H2B, { v: 's:no-display|ready' }),
       'desktop-video': msg(B2H, { seq: 'i', show: 'b' }),
       'desktop-video-state': msg(H2B, { seq: 'i', state: 's:paused|starting|ready|no-display' }),
+      'send-rate': msg(H2B, { state: 's:ok|congested', estimate: 'i' }),
       'open-terminal-url': msg(B2H, { seq: 'i', id: 'i', url: 's' }),
       'open-terminal-url-result': msg(H2B, { seq: 'i', ok: 'b' }),
       shells: msg(B2H),
@@ -267,7 +268,7 @@ export const Control = Object.freeze({
   CAPTURE_KEYFRAME: 'capture-keyframe', DISPLAYS: 'displays', CAPTURE: 'capture', DESK: 'desk',
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',
-  TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state',
+  TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate',
   CURSOR_SHAPE: 'cs', LAYOUT: 'layout', CLIP_SHARE: 'clipshare', AUDIO: 'audio', CLIPBOARD: 'cb',
   CLIPBOARD_REQUEST: 'cbreq', CLIPBOARD_DATA: 'cbdata', CLIPBOARD_ERROR: 'cberr',
 });

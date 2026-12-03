@@ -18,7 +18,7 @@ use crate::clipboard::{self, Act, Out};
 use crate::platform::{Bytes, DeskParams as Params, Platform, PlatformEvent};
 use crate::video::size::ProfileLevelId;
 use peer::state::Signal;
-use wire::control::{Control, DesktopVideoState};
+use wire::control::{Control, DesktopVideoState, SendState};
 use super::data::Data;
 
 mod audio;
@@ -181,6 +181,7 @@ impl Desk {
                 else if self.needs_first_idr { DesktopVideoState::Starting }
                 else { DesktopVideoState::Ready };
             self.video_state(cx, state);
+            self.rate.restate();
             if changed && self.pt.is_some() { self.start_video(cx); }
         } else {
             if changed {
@@ -277,7 +278,7 @@ impl Desk {
 
     /// Feeds the send rate and carries out what it decides.
     fn rate(&mut self, cx: &mut Cx, input: rate::Input) {
-        for action in self.rate.handle(input) {
+        for action in self.rate.handle(input, Instant::now()) {
             match action {
                 rate::Action::Video(bps) => {
                     cx.log(format_args!("bitrate {} kbps", bps / 1000));
@@ -288,6 +289,11 @@ impl Desk {
                     self.platform.network_behind(&self.id, behind);
                 }
                 rate::Action::Probe(bps) => cx.rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(u64::from(bps))),
+                rate::Action::Report(rate::Report { congested, estimate }) if self.showing() => {
+                    let state = if congested { SendState::Congested } else { SendState::Ok };
+                    send_message(cx.rtc, cx.control(), &Control::SendRate { state, estimate });
+                }
+                rate::Action::Report(_) => {}
             }
         }
     }
@@ -396,6 +402,7 @@ impl Role for Desk {
 
     fn control_open(&mut self, cx: &mut Cx) {
         if let Some(workspace) = &mut self.workspace { workspace.control_open(cx); }
+        self.rate.restate();
         for m in [&self.displays_msg, &self.layout_msg, &self.desktop_msg].into_iter().flatten() {
             send(cx.rtc, cx.control(), m);
         }

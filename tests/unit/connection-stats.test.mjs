@@ -11,7 +11,7 @@ function report(second, { path = 'direct', rtt = .032, video = 'video', counters
     [video, {
       id: video, type: 'inbound-rtp', kind: 'video', transportId: 'transport', timestamp: second * 1000,
       packetsReceived: 5000 + 99 * second, packetsLost: 100 + second,
-      framesDecoded: 100 + 2 * second, bytesReceived: 50000 + 120000 * second,
+      framesDecoded: 100 + 2 * second, bytesReceived: 50000 + 120000 * second, jitter: .012,
       ...counters,
     }],
   ]);
@@ -49,7 +49,7 @@ test('the comparison uses two sampled windows, and video starts after the first 
     sample = history.update(report(i, { rtt: i <= 10 ? .032 : .084 }), i * 1000, 'sharp');
     if (i < 20) assert.deepEqual(sample.previous, {});
   }
-  const picture = { loss: .01, fps: 2, bitrate: 960_000 };
+  const picture = { jitter: 12, loss: .01, fps: 2, bitrate: 960_000 };
   assert.deepEqual(sample.current, { rtt: 84, ...picture });
   assert.deepEqual(sample.previous, { rtt: 32 });
   sample = history.update(report(21, { rtt: .084 }), 21000, 'sharp');
@@ -74,7 +74,28 @@ test('idle video keeps zero rates and leaves packet loss unspecified', () => {
   const idle = { packetsReceived: 500, packetsLost: 50, framesDecoded: 100, bytesReceived: 4000 };
   history.update(report(0, { counters: idle }), 0, 'sharp');
   const sample = history.update(report(1, { counters: { ...idle, packetsLost: 49 } }), 1000, 'sharp');
-  assert.deepEqual(sample.current, { rtt: 32, loss: null, fps: 0, bitrate: 0 });
+  assert.deepEqual(sample.current, { rtt: 32, jitter: 12, loss: null, fps: 0, bitrate: 0 });
+});
+
+test('what the computer last said about sending holds, and its estimate is windowed with the picture', () => {
+  const history = new ConnectionHistory();
+  history.report({ state: 'ok', estimate: 9_000_000 });
+  assert.equal(history.update(report(0), 0).sending, undefined, 'nothing without a picture');
+  history.update(report(1), 1000, 'smooth');
+  for (let i = 2; i <= 10; i++) {
+    if (i === 6) history.report({ state: 'congested', estimate: 3_000_000 });
+    history.update(report(i), i * 1000, 'smooth');
+  }
+  let sample;
+  for (let i = 11; i <= 21; i++) {
+    if (i === 12) history.report({ state: 'ok', estimate: 4_000_000 });
+    sample = history.update(report(i), i * 1000, 'smooth');
+  }
+  assert.equal(sample.sending, 'ok');
+  assert.equal(sample.current.estimate, 4_000_000, 'the last report, held through quiet seconds');
+  assert.equal(sample.previous.estimate, 3_000_000, 'the median of the window before');
+  history.report({ state: 'congested', estimate: 1_000_000 });
+  assert.equal(history.update(report(22), 22000, 'smooth').sending, 'congested');
 });
 
 test('a pending sample cannot publish over a restarted connection', async () => {
