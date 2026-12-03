@@ -287,8 +287,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 
   const portrait = { width: 390, height: 844, type: 'portraitPrimary', angle: 0 };
   const landscape = { width: 844, height: 390, type: 'landscapePrimary', angle: 90 };
-  for (const [name, windowSize, dragged] of [
+  for (const [name, windowSize, dragged, short] of [
     ['portrait', portrait], ['landscape', landscape],
+    ['short landscape', landscape, false, true],
     ['portrait with a dragged mouse panel', portrait, true],
     ['landscape with a dragged mouse panel', { ...landscape, width: 1000, height: 700 }, true],
   ]) {
@@ -324,7 +325,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
           center: row ? m.left + m.right - p.left - p.right : m.top + m.bottom - p.top - p.bottom,
           reserved: parseFloat(getComputedStyle(document.querySelector('.session')).paddingBottom),
           rows: !!keyboard.querySelector('.kb-row').offsetParent,
-          hit: mouse.contains(document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2)),
+          hit: [...mouse.children].every((control) => {
+            const { left, right, top, bottom, width, height } = control.getBoundingClientRect();
+            return width > 0 && height > 0 && left >= p.left && right <= p.right && top >= p.top && bottom <= p.bottom
+              && control.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+          }),
         };
       })()`);
 
@@ -352,11 +357,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
           'the keyboard shortens the portrait layout viewport');
         assert.deepEqual(await page.eval(panels), [true, true]);
       }
-      const keyboardTop = dragged && !auto ? 390 : 320;
+      const keyboardTop = short ? 144 : dragged && !auto ? 390 : 320;
       await keyboardInset(keyboardTop);
       const during = await geometry();
       assert.equal(during.rows, false);
-      assert.equal(during.row, before.row);
+      assert.equal(during.row, short || before.row);
       assert.equal(during.reserved, during.keyboard.height);
       assert.ok(during.reserved < before.reserved);
       assert.equal(during.picture.bottom, during.keyboard.top);
@@ -366,7 +371,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
         for (const [axis, position] of during.position.entries()) {
           assert.ok(Math.abs(position - before.position[axis]) < 1, `${before.position} became ${during.position}`);
         }
-      } else {
+      } else if (!short) {
         assert.equal(during.inset, before.inset);
         assert.ok(Math.abs(during.center - before.center) < 1);
       }
