@@ -370,7 +370,7 @@ function render() {
       const split = h('button', { class: 'btn icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
       const menu = dropdown('split:' + tab.id, split, (item) => ['right', 'down'].map((action) =>
         item(actionName(action), shortcutActions[action], { hint: chordLabel(prefs.bindings[action], mac) })),
-      { floating: 'top-layer', align: 'start', verticalAnchor: titleBar });
+      { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, host: true });
       menu.el.querySelector('.menu').id = 'split-menu';
       el.append(menu.el, close);
     }
@@ -380,7 +380,7 @@ function render() {
   tabMenu = dropdown('tab-list', tabList, (item) => layout.tabs.map((tab) => {
     const directory = status(tab.focus)?.cwd;
     return item([tabLabel(tab), directory ? h('small', { class: 'tip-text' }, directory) : null], () => select(tab.id));
-  }), { floating: 'top-layer', verticalAnchor: titleBar });
+  }), { floating: 'top-layer', verticalAnchor: titleBar, host: true });
   tabMenu.el.id = 'tab-picker';
   const previousPicker = $('tab-picker');
   tabMenu.el.hidden = previousPicker.hidden;
@@ -482,7 +482,7 @@ function settingsPicker(label, choose) {
   let choices, current;
   const { el, refresh } = dropdown(label, button, (item) => choices.map(([id, name]) =>
     item(name, () => choose(id), { checked: id === current })),
-  { floating: 'top-layer', align: 'start', compact: true, minAnchorWidth: true });
+  { floating: 'top-layer', align: 'start', compact: true, minAnchorWidth: true, host: true });
   $(label).parentElement.append(el);
   return (nextChoices, nextValue, disabled = false) => {
     choices = nextChoices;

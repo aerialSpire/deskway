@@ -1,4 +1,4 @@
-// Browser and host menus share their items, dismissal and keyboard navigation.
+// Browser and host menus share their items and dismissal.
 import { h, svg, ICONS } from '../dom.js';
 
 export const moreButton = (label) => h('button', { class: 'btn more', type: 'button', 'aria-label': label }, svg(ICONS.more));
@@ -9,10 +9,9 @@ export const closeDropdown = () => current?.close();
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
 // or use the top layer to appear inside a modal dialog.
-export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor } = {}) {
-  const hostWindow = document.documentElement.dataset?.hostWindow !== undefined;
+export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, host = false } = {}) {
   const topLayer = floating === 'top-layer';
-  const classes = ['menu', floating === true && 'floating-menu', compact && 'compact'];
+  const classes = ['menu', floating === true && 'floating-menu', compact && 'compact', host && 'host-menu'];
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = h('div', { class: 'dropdown' }, button, menu);
@@ -22,15 +21,16 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     type: 'button',
     role: checked === null ? 'menuitem' : 'menuitemradio',
     'aria-checked': checked === null ? null : String(checked),
-    tabindex: -1,
+    tabindex: host ? -1 : null,
     lang,
     onclick: () => {
-      close({ restoreFocus: true });
+      close({ restoreFocus: host });
       run();
     },
   }, h('span', {}, label), checked ? svg(ICONS.check) : null, hint ? h('small', { class: 'menu-hint' }, hint) : null);
 
   const outside = (event) => { if (!wrap.contains(event.target)) close(); };
+  const onEscape = (event) => { if (event.key === 'Escape') close({ restoreFocus: true }); };
   const onKey = (event) => {
     if (event.key === 'Escape' || (event.key === 'Tab' && wrap.contains(event.target))) {
       close({ restoreFocus: true });
@@ -56,6 +56,8 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     event.stopPropagation();
     buttons[next]?.focus();
   };
+  const keyTarget = host ? window : document;
+  const keyHandler = host ? onKey : onEscape;
 
   function place(event) {
     if (event?.target === menu) return;
@@ -88,12 +90,12 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   let resize, redraw, pointerOrigin;
   function close({ restoreFocus = false } = {}) {
     if (menu.hidden) return;
-    const restore = restoreFocus || (hostWindow && menu.contains(document.activeElement));
+    const restore = restoreFocus || (host && menu.contains(document.activeElement));
     if (topLayer && menu.matches(':popover-open')) menu.hidePopover();
     menu.hidden = true;
     button.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', outside, true);
-    window.removeEventListener('keydown', onKey, true);
+    keyTarget.removeEventListener('keydown', keyHandler, host);
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', place, true);
     resize.disconnect();
@@ -119,7 +121,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     button.setAttribute('aria-expanded', 'true');
     place();
     document.addEventListener('pointerdown', outside, true);
-    window.addEventListener('keydown', onKey, true);
+    keyTarget.addEventListener('keydown', keyHandler, host);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     resize = new ResizeObserver(() => place());
@@ -130,7 +132,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
       queueMicrotask(() => { if (!menu.hidden) place(); });
     });
     redraw.observe(document.body, { childList: true, subtree: true });
-    (buttons.at(index) ?? buttons[0]).focus();
+    if (host) (buttons.at(index) ?? buttons[0]).focus();
   }
 
   function refresh() {
@@ -140,16 +142,16 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     const buttons = build();
     if (!buttons.length) { close(); return; }
     place();
-    if (index >= 0) (buttons[index] ?? buttons[0]).focus();
+    if (host && index >= 0) (buttons[index] ?? buttons[0]).focus();
   }
 
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-expanded', 'false');
   button.addEventListener('click', (event) => {
-    if (menu.hidden) open(0, hostWindow && event.detail > 0 ? document.activeElement : null);
+    if (menu.hidden) open(0, host && event.detail > 0 ? document.activeElement : null);
     else close();
   });
-  button.addEventListener('keydown', (event) => {
+  if (host) button.addEventListener('keydown', (event) => {
     if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
     event.preventDefault();
     open(event.key === 'ArrowUp' ? -1 : 0);
@@ -179,7 +181,7 @@ export function languageMenu(codes, pick) {
   const button = h('button', { type: 'button', class: 'btn text compact bar-btn lang-btn' },
     svg(ICONS.globe), name, svg(ICONS.chevron));
   let current, names;
-  const { el, refresh } = dropdown('lang', button, (item) => languageChoices(item, codes, current, (code) => names[code], pick, { skipCurrent: true }));
+  const { el, refresh } = dropdown('lang', button, (item) => languageChoices(item, codes, current, (code) => names[code], pick, { skipCurrent: true }), { host: true });
   return { el, update(code, label, ownNames) {
     current = code;
     names = ownNames;

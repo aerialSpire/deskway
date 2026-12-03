@@ -414,7 +414,8 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .confirm p { margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-body); }
 .confirm .actions { margin-top: var(--s3); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 
-.thin-scrollbar, .dialog, .menu { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.thin-scrollbar, .dialog { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.host-menu { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 /* ---- Menu: drops from the button that opens it, aligned to its right edge ---- */
 .dropdown { position: relative; }
@@ -438,8 +439,9 @@ dialog.dialog::backdrop { background: var(--scrim); }
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-control);
   background: transparent; color: inherit; text-align: left; line-height: var(--lh-tight);
 }
-.menu-item:hover { background: var(--hover); }
-.menu-item:focus-visible { outline-offset: -2px; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--hover); }
+.host-menu .menu-item:focus-visible { outline-offset: -2px; }
+.host-menu .menu-item:focus-visible:not(:hover) { background: transparent; }
 .menu.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
 .menu-item.danger { color: var(--danger); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */

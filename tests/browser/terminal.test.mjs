@@ -931,7 +931,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 });
 
 
-test('the computer menu fits the viewport in a narrow browser grid', async (t) => {
+test('the browser computer menu fits a narrow viewport and uses native button keys', async (t) => {
   const { page, load } = await launch(t);
   await load();
   await page.eval(`
@@ -944,15 +944,53 @@ test('the computer menu fits the viewport in a narrow browser grid', async (t) =
       renderList();
     })()`);
   const trigger = '.card-body .more';
+  const { press } = keyboardOf(page);
+  const key = async (code, windowsVirtualKeyCode) => {
+    const options = { key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode };
+    await press(code, true, options);
+    if (code === 'Enter') await page.send('Input.dispatchKeyEvent', { type: 'char', key: code, text: '\r' });
+    await press(code, false, options);
+  };
+  const expanded = () => page.eval(`document.querySelector(${lit(trigger)}).ariaExpanded === 'true'`);
+  const focused = (selector) => page.eval(`document.activeElement.matches(${lit(selector)})`);
+  await page.eval(`document.querySelector(${lit(trigger)}).focus()`);
+  await key('ArrowDown', 40);
+  await key('ArrowUp', 38);
+  assert.equal(await expanded(), false);
   await click(page, await centre(page, trigger));
+  assert.equal(await expanded(), true);
+  assert.equal(await focused(trigger), true);
   const bounds = await page.eval(`(() => {
     const anchor = document.querySelector(${lit(trigger)});
-    const menu = anchor.nextElementSibling.getBoundingClientRect();
-    return { left: menu.left, right: menu.right, width: menu.width,
+    const menu = anchor.nextElementSibling;
+    const { left, right, width } = menu.getBoundingClientRect();
+    return { left, right, width, scrollbar: getComputedStyle(menu).scrollbarWidth,
       anchorRight: anchor.getBoundingClientRect().right, viewport: document.documentElement.clientWidth };
   })()`);
   assert.ok(bounds.width > bounds.anchorRight, JSON.stringify(bounds));
   assert.ok(bounds.left >= -0.5 && bounds.right <= bounds.viewport, JSON.stringify(bounds));
+  assert.equal(bounds.scrollbar, 'auto');
+  await key('Tab', 9);
+  const first = '.card-body .menu-item:first-child';
+  assert.equal(await focused(first), true);
+  assert.deepEqual(await page.eval(`(() => {
+    const item = document.activeElement;
+    const style = getComputedStyle(item);
+    return [item.matches(':focus-visible'), style.backgroundColor !== 'rgba(0, 0, 0, 0)', style.outlineOffset];
+  })()`), [true, true, '2px']);
+  for (const [code, vk] of [['ArrowDown', 40], ['ArrowUp', 38], ['Home', 36], ['End', 35]]) await key(code, vk);
+  assert.equal(await focused(first), true);
+  await key('Tab', 9);
+  assert.equal(await focused('.card-body .menu-item:last-child'), true);
+  await key('Escape', 27);
+  assert.equal(await expanded(), false);
+  assert.equal(await focused(trigger), true);
+  for (const [code, vk] of [['Enter', 13], ['Space', 32]]) {
+    await key(code, vk);
+    assert.equal(await expanded(), true);
+    assert.equal(await focused(trigger), true);
+    await key('Escape', 27);
+  }
 });
 
 test('host window components', { timeout: 90000 }, async (t) => {
