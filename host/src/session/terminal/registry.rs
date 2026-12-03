@@ -1059,7 +1059,7 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::{Port, PumpError, Stream, Terminal, HIGH};
+    use super::super::{FakePort, PumpError, Stream, Terminal, HIGH};
     use crate::wake::Waker;
     use std::io::Write;
     use wire::terminal::{FRAME, OUTPUT_WINDOW};
@@ -1140,29 +1140,6 @@ mod tests {
 
     impl Drop for FakePty {
         fn drop(&mut self) { self.0.lock().unwrap().drops += 1; }
-    }
-
-    struct FakePort {
-        buffered: usize,
-        result: Result<bool, io::ErrorKind>,
-        writes: Vec<(bool, Vec<u8>)>,
-    }
-
-    impl Default for FakePort {
-        fn default() -> Self {
-            Self { buffered: 0, result: Ok(true), writes: Vec::new() }
-        }
-    }
-
-    impl Port for FakePort {
-        fn write(&mut self, binary: bool, data: &[u8]) -> anyhow::Result<bool> {
-            self.writes.push((binary, data.to_vec()));
-            Ok(self.result.map_err(io::Error::from)?)
-        }
-
-        fn buffered(&mut self) -> usize {
-            self.buffered
-        }
     }
 
     fn device(name: &str, cred: &str) -> Attacher {

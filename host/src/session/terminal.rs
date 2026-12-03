@@ -32,6 +32,32 @@ pub(super) trait Port {
     fn buffered(&mut self) -> usize;
 }
 
+#[cfg(test)]
+pub(super) struct FakePort {
+    pub buffered: usize,
+    pub result: Result<bool, io::ErrorKind>,
+    pub writes: Vec<(bool, Vec<u8>)>,
+}
+
+#[cfg(test)]
+impl Default for FakePort {
+    fn default() -> Self {
+        Self { buffered: 0, result: Ok(true), writes: Vec::new() }
+    }
+}
+
+#[cfg(test)]
+impl Port for FakePort {
+    fn write(&mut self, binary: bool, data: &[u8]) -> anyhow::Result<bool> {
+        self.writes.push((binary, data.to_vec()));
+        Ok(self.result.map_err(io::Error::from)?)
+    }
+
+    fn buffered(&mut self) -> usize {
+        self.buffered
+    }
+}
+
 #[derive(Debug)]
 pub(super) enum PumpError {
     Terminal(anyhow::Error),

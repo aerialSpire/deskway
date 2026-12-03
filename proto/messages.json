@@ -896,12 +896,12 @@
         },
         {
           "type": "shells", "status": "new", "since": 7, "directions": ["browser->host"],
-          "meaning": "Read the interactive shell choices and start directory for new terminals.",
+          "meaning": "Read the interactive shell choices and start directory for new terminals. A read received during a write waits until its result is sent.",
           "fields": {}
         },
         {
           "type": "shell-settings", "status": "new", "since": 7, "directions": ["host->browser"],
-          "meaning": "One reply to shells. A failed read sends an empty list and omits current and directory.",
+          "meaning": "Replies to all shells reads received before this settings reply is sent. A failed read sends an empty list and omits current and directory.",
           "fields": {
             "shells": { "type": "array", "items": "ShellChoice", "optional": false },
             "current": { "type": "ShellChoice", "optional": true },
@@ -910,12 +910,12 @@
         },
         {
           "type": "set-shell", "status": "new", "since": 7, "directions": ["browser->host"],
-          "meaning": "Save a detected shell as the computer's preference for new interactive terminals.",
+          "meaning": "Save a detected shell as the computer's preference for new interactive terminals. Wait for the outstanding write result before sending another write.",
           "fields": { "seq": { "type": "integer", "optional": false }, "id": { "type": "string", "optional": false } }
         },
         {
           "type": "set-shell-result", "status": "new", "since": 7, "directions": ["host->browser"],
-          "meaning": "Acknowledges a preference write. Read shells again to get the resulting state.",
+          "meaning": "Acknowledges a preference write. A write that overlaps a shell operation or its unsent reply receives ok: false for its sequence. The host retains one such rejection while the control channel is blocked. Read shells again after a successful write.",
           "fields": { "seq": { "type": "integer", "optional": false }, "ok": { "type": "boolean", "optional": false } }
         },
         {

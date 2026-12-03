@@ -370,13 +370,18 @@ pane status. Signaling carries only the status fields of each terminal. With `sh
 control hellos, a row may also include `shell`, the display name assigned to that terminal at launch.
 
 On the authenticated control link in either workspace mode, the browser sends `shells{}` when it
-opens the terminal picker. The host replies once with `shell-settings{shells, current?, directory?}`.
+opens the terminal picker. The host responds with `shell-settings{shells, current?, directory?}`.
+Reads received before a settings reply is sent share that reply. A read received during a write
+waits for the write to finish and its result to be sent.
 Choices are `{id, name}` records, capped at 16. The current choice is the effective shell, and the
 directory is the start location resolved at the time of the read. A failed read returns an empty
 list and omits both optional fields. `set-shell{seq, id}` saves a detected choice for future interactive
 terminals on the computer. The host rejects changes without workspace access, including view-only
-sessions. The host replies with `set-shell-result{seq, ok}`. After success the browser reads
-`shells{}` again. The host window uses the same request and reply shapes on the authenticated pane
+sessions. The host replies with `set-shell-result{seq, ok}`. The browser waits for its outstanding
+write result before sending another write. If a read or write is in progress or its reply is waiting
+for control-channel credit, the host rejects an overlapping write with `ok: false` for its sequence.
+The host retains one such rejection while the control channel is blocked. After success the browser
+reads `shells{}` again. The host window uses the same request and reply shapes on the authenticated pane
 route. The pane driver writes one reply and closes that connection without binding a terminal.
 Closing the settings dialog cancels its pending read. A shell change already in progress continues.
 
