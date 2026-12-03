@@ -7,7 +7,7 @@ import { loadTerminalFont, terminalFont } from './js/terminal-font.js';
 import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
-import { closeDropdown, dropdown } from './js/views/menu.js';
+import { closeDropdown, dropdown, menuSeparator } from './js/views/menu.js';
 import { confirmation } from './confirmation.js';
 import { dialogKeys, showDialog } from './js/confirmation.js';
 import { windowButton, windowIcon } from './window-buttons.js';
@@ -48,7 +48,7 @@ let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = 
 let fonts = [], mac = false, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
-let tabMenu;
+let tabMenu, menuPane;
 const selected = () => layout.tabs.find(({ id }) => id === layout.selected);
 const focused = () => panes.get(selected()?.focus);
 const searchLabels = () => ({ search: t('terminal.search'), previous: t('terminal.previous'), next: t('terminal.next'), close: t('common.close') });
@@ -137,7 +137,7 @@ function mount(pane) {
   const fontFamily = terminalFont(prefs.family, pane.shippedFont);
   $('sample').style.fontFamily = fontFamily;
   const term = new Terminal({
-    scrollback: prefs.scrollback, fontFamily, fontSize: prefs.size,
+    scrollback: prefs.scrollback, fontFamily, fontSize: prefs.size, rightClickSelectsWord: false,
     theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
       selectionBackground: color('--dark-key-down') },
   });
@@ -156,6 +156,7 @@ function mount(pane) {
       if (closing.delete(pane.id)) reconcile();
     }
   });
+  term.onSelectionChange(() => { if (menuPane === pane) contextMenu.refresh(); });
   term.onData((value) => pane.stream.input(encoder.encode(value)));
   term.onBinary((value) => pane.stream.input(Uint8Array.from(value, (char) => char.charCodeAt(0))));
   fit(pane);
@@ -185,12 +186,15 @@ function connect(id, target) {
   const pane = { id, target, channel, el, label, screen, overlay, who, button, serial: link };
   button.onclick = () => take(pane);
   el.onpointerdown = (event) => {
-    if (!event.defaultPrevented && !event.target.closest('button') && pane.id && focused() !== pane) {
-      layout = reduceLayout(layout, { type: 'focus', id: pane.id });
-      showFocus();
-      save();
-    }
+    if (!event.defaultPrevented && !event.target.closest('button')) selectPane(pane);
   };
+  screen.addEventListener('contextmenu', (event) => {
+    if (event.button !== 2 || !pane.term || !pane.id || pane.term.modes.mouseTrackingMode !== 'none') return;
+    selectPane(pane);
+    pane.term.focus();
+    menuPane = pane;
+    contextMenu.open({ x: event.clientX, y: event.clientY });
+  });
   if (id !== null) panes.set(id, pane);
   links.set(link, pane);
   send({ cmd: 'connect', id: link });
@@ -198,6 +202,10 @@ function connect(id, target) {
 }
 
 function disconnect(pane) {
+  if (menuPane === pane) {
+    contextMenu.close();
+    menuPane = undefined;
+  }
   if (search.term === pane.term) search.close();
   pane.stream?.dispose();
   pane.channel.close();
@@ -299,10 +307,10 @@ window.terminalEnded = (id) => {
   if (created.delete(pane.id)) reconcile();
 };
 
-function open(direction) {
+function open(direction, pane = focused()) {
   if (!rows || pending) return;
-  const tab = selected();
-  pending = connect(null, { tab: tab?.id, focus: tab?.focus, direction });
+  const tab = pane ? layout.tabs.find(({ tree }) => leaves(tree).includes(pane.id)) : selected();
+  pending = connect(null, { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction });
 }
 
 function tabLabel(tab) {
@@ -319,6 +327,13 @@ function select(id) {
   search.close();
   change({ type: 'select', id });
   focused()?.term?.focus();
+}
+
+function selectPane(pane) {
+  if (!pane.id || focused() === pane) return;
+  layout = reduceLayout(layout, { type: 'focus', id: pane.id });
+  showFocus();
+  save();
 }
 
 function showFocus() {
@@ -365,10 +380,8 @@ function render() {
       const close = h('button', { class: 'btn icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
       close.onclick = () => closeTab(tab);
       const split = h('button', { class: 'btn icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
-      const menu = dropdown('split:' + tab.id, split, (item) => ['right', 'down'].map((action) => {
-        const label = chordLabel(prefs.bindings[action], mac);
-        return item(actionName(action), shortcutActions[action], { hint: label && h('small', { class: 'menu-hint' }, label) });
-      }),
+      const menu = dropdown('split:' + tab.id, split, (item) => ['right', 'down'].map((action) =>
+        actionItem(item, action, () => shortcutActions[action](focused()))),
       { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, className: 'host-menu' });
       menu.el.querySelector('.menu').id = 'split-menu';
       el.append(menu.el, close);
@@ -537,19 +550,34 @@ function applyPreferences() {
 }
 
 const shortcutActions = {
-  right: () => open('right'),
-  down: () => open('down'),
-  close_pane: () => closePane(focused()),
-  copy: () => {
-    const text = focused()?.term?.getSelection();
+  right: (pane) => open('right', pane),
+  down: (pane) => open('down', pane),
+  close_pane: closePane,
+  copy: (pane) => {
+    const text = pane?.term?.getSelection();
     if (text) send({ cmd: 'copy', text });
   },
-  paste: () => {
-    const pane = focused();
+  paste: (pane) => {
     if (pane?.stream?.running) send({ cmd: 'paste', id: pane.serial });
   },
-  search: () => { const pane = focused(); if (pane?.term) search.open(pane.term, $('pane-area')); },
+  search: (pane) => { if (pane?.term) search.open(pane.term, $('pane-area')); },
 };
+
+function actionItem(item, action, run, disabled = false) {
+  const label = chordLabel(prefs.bindings[action], mac);
+  return item(actionName(action), run, { disabled, hint: label && h('small', { class: 'menu-hint' }, label) });
+}
+
+const contextMenu = dropdown('terminal-context', null, (item) => {
+  const pane = menuPane;
+  const entry = (action, disabled) => actionItem(item, action, () => shortcutActions[action](pane), disabled);
+  return [
+    entry('copy', !pane.term.hasSelection()), entry('paste'), entry('search'), menuSeparator(),
+    entry('right'), entry('down'), menuSeparator(), entry('close_pane'),
+  ];
+}, { className: 'host-menu' });
+contextMenu.el.id = 'terminal-context-menu';
+document.body.append(contextMenu.el);
 
 window.terminalPaste = (id, text) => {
   const pane = focused();
@@ -585,7 +613,7 @@ window.addEventListener('keydown', (event) => {
   if (action) {
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) shortcutActions[action]();
+    if (!event.repeat) shortcutActions[action](focused());
   }
 }, true);
 

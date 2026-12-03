@@ -8,19 +8,20 @@ let current = null;
 export const closeDropdown = () => current?.close();
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
-// or use the top layer to appear inside a modal dialog.
+// or use the top layer to appear inside a modal dialog. With no button, open({ x, y }) places the menu at that point.
 export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, className = '' } = {}) {
-  const topLayer = floating === 'top-layer';
-  const classes = ['menu', floating === true && 'floating-menu', compact && 'compact', className];
+  const topLayer = !button || floating === 'top-layer';
+  const classes = ['menu', !button && 'point-menu', floating === true && 'floating-menu', compact && 'compact', className];
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
-  const wrap = h('div', { class: 'dropdown' }, button, menu);
-  const entry = (label, run, { danger = false, checked = null, lang = null, hint } = {}) => h('button', {
+  const wrap = button ? h('div', { class: 'dropdown' }, button, menu) : menu;
+  const entry = (label, run, { danger = false, disabled = false, checked = null, lang = null, hint } = {}) => h('button', {
     class: danger ? 'menu-item danger' : 'menu-item',
     type: 'button',
     role: checked === null ? 'menuitem' : 'menuitemradio',
     'aria-checked': checked === null ? null : String(checked),
     lang,
+    disabled,
     onclick: () => {
       close();
       run();
@@ -38,6 +39,12 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   function place(event) {
     if (event?.target === menu) return;
     if (!placeable()) { close(); return; }
+    if (point) {
+      menu.style.maxHeight = `${innerHeight}px`;
+      menu.style.left = `${Math.max(0, Math.min(point.x, innerWidth - menu.offsetWidth))}px`;
+      menu.style.top = `${Math.max(0, Math.min(point.y, innerHeight - menu.offsetHeight))}px`;
+      return;
+    }
     const anchor = button.getBoundingClientRect();
     if (minAnchorWidth) menu.style.setProperty('--menu-anchor-width', `${anchor.width}px`);
     if (!floating) {
@@ -62,18 +69,18 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     menu.style.top = `${aboveButton ? bottom - menu.offsetHeight : top}px`;
   }
 
-  const placeable = () => wrap.isConnected && !button.disabled && button.getClientRects().length;
-  let resize, redraw;
+  const placeable = () => wrap.isConnected && (!button || (!button.disabled && button.getClientRects().length));
+  let point, resize, redraw;
   function close() {
     if (menu.hidden) return;
     if (topLayer && menu.matches(':popover-open')) menu.hidePopover();
     menu.hidden = true;
-    button.setAttribute('aria-expanded', 'false');
+    button?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', outside, true);
     window.removeEventListener('keydown', onEscape, true);
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', place, true);
-    resize.disconnect();
+    resize?.disconnect();
     redraw.disconnect();
     current = null;
   }
@@ -83,22 +90,25 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     return menu.childElementCount;
   }
 
-  function open() {
-    if (!menu.hidden || !placeable()) return;
+  function open(at) {
+    if (!menu.hidden || !placeable() || (!button && !at)) return;
     if (!build()) return;
     closeDropdown();
+    point = button ? null : at;
     current = { key, wrap, close };
     menu.hidden = false;
     if (topLayer) menu.showPopover();
-    button.setAttribute('aria-expanded', 'true');
+    button?.setAttribute('aria-expanded', 'true');
     place();
     document.addEventListener('pointerdown', outside, true);
     window.addEventListener('keydown', onEscape, true);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
-    resize = new ResizeObserver(() => place());
-    resize.observe(button);
-    if (verticalAnchor) resize.observe(verticalAnchor);
+    if (button) {
+      resize = new ResizeObserver(() => place());
+      resize.observe(button);
+      if (verticalAnchor) resize.observe(verticalAnchor);
+    }
     redraw = new MutationObserver(() => {
       // Let a replacement created during the redraw inherit the open menu first.
       queueMicrotask(() => { if (!menu.hidden) place(); });
@@ -113,12 +123,12 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     place();
   }
 
-  button.setAttribute('aria-haspopup', 'menu');
-  button.setAttribute('aria-expanded', 'false');
-  button.addEventListener('click', () => menu.hidden ? open() : close());
+  button?.setAttribute('aria-haspopup', 'menu');
+  button?.setAttribute('aria-expanded', 'false');
+  button?.addEventListener('click', () => menu.hidden ? open() : close());
 
   // A synchronous redraw can replace the anchor. Keep the open state on its replacement.
-  if (current?.key === key) {
+  if (button && current?.key === key) {
     const previous = current;
     queueMicrotask(() => {
       if (previous !== current || previous.wrap.isConnected || !placeable()) return;

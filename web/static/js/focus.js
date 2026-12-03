@@ -12,6 +12,11 @@ export function activeDialog() {
 }
 
 export function installFocusRule() {
+  // Disabled controls can drop the typing focus without dispatching mousedown.
+  document.addEventListener('pointerdown', (event) => {
+    if (event.target.closest(':disabled')) event.preventDefault();
+  }, true);
+
   document.addEventListener('mousedown', (event) => {
     if (!event.isTrusted) return;
     const target = event.target;

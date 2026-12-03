@@ -46,10 +46,10 @@ export async function serveFixtures() {
         ${url.searchParams.has('transfer') ? 'window.deskwayTransfer = true;' : ''}
         const LANGUAGES = ${lit(languages)};`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page.replace('<!--design-->', () => `<style>${design}\n${hostDesign}</style>`)
-        .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script><script type="module">import { installFocusRule } from "./js/focus.js"; installFocusRule();</script>`));
+        .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script><script type="module">import { installFocusRule } from "./js/focus.js"; installFocusRule();</script><script type="module" src="./page-context.js"></script>`));
       return;
     }
-    const native = url.pathname.match(/^\/host\/src\/ui\/((?:lang|confirmation|window-buttons|terminal(?:-layout|-settings)?)\.js)$/);
+    const native = url.pathname.match(/^\/host\/src\/ui\/((?:lang|confirmation|page-context|window-buttons|terminal(?:-layout|-settings)?)\.js)$/);
     const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|js\/|vendor\/)/, '/').replace(/^\/web\/static\//, '/');
     const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
     const bytes = path && await readFile(path).catch(() => null);

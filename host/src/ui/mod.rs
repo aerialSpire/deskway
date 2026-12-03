@@ -73,7 +73,7 @@ pub(crate) fn designed(page: &'static std::sync::OnceLock<String>, html: &str) -
         });
         let languages: Vec<&str> = i18n::Lang::ALL.iter().map(|l| l.code()).collect();
         html.replacen(DESIGN_MARK, design, 1)
-            .replacen(PAGE_MARK, &format!("<script>\nconst LANGUAGES = {};\n{PAGE_JS}</script><script type=\"module\">import {{ installFocusRule }} from \"./js/focus.js\"; installFocusRule();</script>", json!(languages)), 1)
+            .replacen(PAGE_MARK, &format!("<script>\nconst LANGUAGES = {};\n{PAGE_JS}</script><script type=\"module\">import {{ installFocusRule }} from \"./js/focus.js\"; installFocusRule();</script><script type=\"module\" src=\"./page-context.js\"></script>", json!(languages)), 1)
     })
 }
 
@@ -83,6 +83,7 @@ type Assets = fn(&str) -> Option<Asset>;
 fn component_asset(path: &str) -> Option<Asset> {
     let script = match path {
         "/lang.js" => include_str!("lang.js"),
+        "/page-context.js" => include_str!("page-context.js"),
         "/js/focus.js" => include_str!("../../../web/static/js/focus.js"),
         "/js/confirmation.js" => include_str!("../../../web/static/js/confirmation.js"),
         "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
@@ -1275,7 +1276,7 @@ mod tests {
             assert_eq!(document.headers()["Content-Type"], "text/html; charset=utf-8");
             assert_eq!(document.body().as_ref(), page.as_bytes());
         }
-        for path in ["/lang.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
+        for path in ["/lang.js", "/page-context.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
             "/js/views/menu.js", "/js/views/stepper.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }

@@ -1438,6 +1438,169 @@ test('host window components', { timeout: 90000 }, async (t) => {
     }
   });
 
+  const observeContextMenu = () => page.eval(`
+    window.contextMenus = [];
+    document.addEventListener('contextmenu', (event) => contextMenus.push(event.defaultPrevented), true);
+    true;
+  `);
+  const rightClick = async (target, allowed = false) => {
+    const before = await page.eval('contextMenus.length');
+    const point = typeof target === 'string' ? await centre(page, target) : target;
+    await click(page, point, 'right');
+    assert.deepEqual(await page.eval(`contextMenus.slice(${before})`), [!allowed], String(target));
+    return point;
+  };
+  const terminalMenu = '#terminal-context-menu';
+  const menuOpen = () => page.eval(`document.querySelector(${lit(terminalMenu)}).matches(':popover-open')`);
+
+  await t.test('host context menus are suppressed outside editable text and the emulator', async () => {
+    for (const [name, prepare, targets] of [
+      ['panel', () => mountPanel({ enrolled: false, online: false }), [['#close', false], ['#user', true], ['#password', true]]],
+      ['setup', () => page.eval(`render(${lit(setup)})`), [['#go', false]]],
+      ['overlay', () => page.eval("setState({ person: 'Alex' })"), [['#bar', false]]],
+    ]) {
+      await loadHost(name, 'en', 500, 550);
+      await prepare();
+      await observeContextMenu();
+      for (const [selector, allowed] of targets) await rightClick(selector, allowed);
+      assert.equal(await page.eval("!!document.querySelector('.menu:not([hidden])')"), false);
+    }
+
+    await terminalConfirmation();
+    await observeContextMenu();
+    for (const selector of ['#brand', '#tabs .tab-title', '.pane-label b']) {
+      await rightClick(selector);
+      assert.equal(await menuOpen(), false);
+    }
+    await evalClick('gear');
+    await rightClick('#settings-title');
+    assert.equal(await menuOpen(), false);
+    await key('Escape');
+    await mouseClick('.pane-label button');
+    await rightClick('#question');
+    assert.equal(await menuOpen(), false);
+    await key('Escape');
+  });
+
+  await t.test('the terminal context menu uses the clicked pane, current hints and pointer dismissal', async () => {
+    const first = await terminalConfirmation();
+    const say = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
+    const write = (link, value) => page.eval(`terminalMessage(${lit(link)}, true, ${lit(Buffer.from(value).toString('base64'))})`);
+    const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true })))}, false, 'epoch')`);
+    const bound = async (id) => {
+      const link = await openLink();
+      await connected(link);
+      await say(link, { t: 'bound', id });
+      await status(...Array.from({ length: id }, (_, i) => i + 1));
+      await say(link, { t: 'attach-ready', id });
+      await say(link, { t: 'opened', id, replay: 0 });
+      return link;
+    };
+    const menuItem = (index) => terminalMenu + ' > button:nth-of-type(' + index + ')';
+    const current = () => page.eval("document.querySelector('.pane.focused .pane-label b').textContent");
+    const physicalFocus = () => page.eval('document.activeElement.matches(".pane.focused .xterm-helper-textarea")');
+    const inputFrom = (link) => page.eval(`bridge.filter((m) => m.cmd === 'send' && m.binary && m.id === ${lit(link)}).map((m) => atob(m.data)).join('')`);
+
+    await mouseClick('#gear');
+    await mouseClick('#shortcuts .setting-row:nth-child(4) button');
+    await press('ControlLeft', true);
+    await press('AltLeft', true);
+    await press('KeyK', true);
+    await press('KeyK', false);
+    await press('AltLeft', false);
+    await press('ControlLeft', false);
+    await key('Escape');
+
+    await observeContextMenu();
+    const outsideText = await page.eval(`(() => {
+      const rect = document.querySelector('.pane .xterm-screen').getBoundingClientRect();
+      return [rect.left + 24, rect.top + 24];
+    })()`);
+    const point = await rightClick(outsideText);
+    assert.equal(await menuOpen(), true);
+    const [left, top] = await page.eval(`[document.querySelector(${lit(terminalMenu)}).getBoundingClientRect().x,
+      document.querySelector(${lit(terminalMenu)}).getBoundingClientRect().y]`);
+    assert.ok(Math.abs(left - point[0]) <= 1 && Math.abs(top - point[1]) <= 1);
+    assert.deepEqual(await page.eval(`[...document.querySelector(${lit(terminalMenu)}).children].map((el) =>
+      el.matches('button') ? [el.firstElementChild.textContent, el.lastElementChild.textContent, el.disabled] : 'separator')`),
+      [['Copy', 'Ctrl+Alt+K', true], ['Paste', 'Ctrl+Shift+V', false], ['Search', 'Ctrl+Shift+F', false],
+        'separator', ['Split right', 'Alt+Shift+D', false], ['Split down', 'Alt+Shift+E', false],
+        'separator', ['Close pane', 'Alt+Shift+W', false]]);
+    await assertTypingFocus(page);
+    assert.equal(await physicalFocus(), true, 'opening the menu keeps focus in the terminal');
+    assert.ok(await page.eval(`Number(getComputedStyle(document.querySelector(${lit(menuItem(1))})).opacity) < 1`));
+    await mouseClick(menuItem(1));
+    assert.equal(await physicalFocus(), true, 'pressing disabled Copy keeps focus in the terminal');
+    assert.equal(await page.eval("bridge.some((m) => m.cmd === 'copy')"), false);
+    assert.equal(await menuOpen(), true);
+    await key('ArrowDown');
+    await key('Tab');
+    assert.equal(await physicalFocus(), true, 'Tab keeps focus in the terminal');
+    const keys = await inputFrom(first);
+    assert.ok(keys.includes('\t'), 'Tab reaches the terminal: ' + JSON.stringify(keys));
+    assert.equal(await menuOpen(), true);
+    assert.equal(await physicalFocus(), true);
+    await key('Escape');
+    assert.equal(await menuOpen(), false);
+    assert.equal(await physicalFocus(), true);
+    assert.ok(!(await inputFrom(first)).endsWith('\x1b'), 'Escape stays with the menu');
+
+    await write(first, 'Copy from this pane');
+    const rendered = ".pane .xterm-rows > div:first-child";
+    await page.until(`document.querySelector(${lit(rendered)})?.textContent.includes('Copy from this pane')`, 'test output is visible');
+    const [x, y] = await page.eval(`(() => {
+      const rect = document.querySelector(${lit(rendered)}).getBoundingClientRect();
+      return [rect.left + 4, rect.top + rect.height / 2];
+    })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 3 });
+    }
+    await rightClick('.pane .xterm-screen');
+    assert.equal(await page.eval(`document.querySelector(${lit(menuItem(1))}).disabled`), false);
+    await mouseClick(menuItem(1));
+    assert.equal(await page.eval("bridge.findLast((m) => m.cmd === 'copy').text.trim()"), 'Copy from this pane');
+    assert.equal(await physicalFocus(), true);
+
+    await rightClick('.pane .xterm-screen');
+    await mouseClick(menuItem(4));
+    await bound(2);
+    assert.equal(await current(), 'Terminal 2');
+    const firstScreen = '.pane:not(.focused) .xterm-screen';
+    await rightClick(firstScreen);
+    assert.equal(await current(), 'Terminal 1 · Git Bash');
+    await mouseClick(menuItem(2));
+    assert.equal(await page.eval("bridge.findLast((m) => m.cmd === 'paste')?.id"), first);
+
+    const firstFocused = '.pane.focused .xterm-screen';
+    await rightClick(firstFocused);
+    await mouseClick(menuItem(3));
+    assert.equal(await page.eval("document.activeElement.matches('#pane-area .terminal-search input')"), true);
+    await key('Escape');
+    await rightClick(firstFocused);
+    await mouseClick(menuItem(6));
+    const question = () => page.eval("document.getElementById('question').textContent");
+    assert.equal(await page.eval("document.getElementById('confirm').open"), true);
+    const contextQuestion = await question();
+    await key('Enter');
+    await mouseClick('.pane.focused .pane-label button');
+    assert.equal(await question(), contextQuestion);
+    await key('Escape');
+
+    await rightClick(firstFocused);
+    await mouseClick(menuItem(5));
+    await bound(3);
+    assert.equal(await page.eval("document.querySelector('.split.right > .split.down .pane-label b').textContent"), 'Terminal 1 · Git Bash');
+
+    const tracking = '\x1b[?1000h\x1b[?1006h';
+    await write(first, tracking);
+    await page.until(`bridge.some((m) => m.cmd === 'send' && !m.binary && m.id === ${lit(first)} &&
+      JSON.parse(m.data).t === 'ack' && JSON.parse(m.data).bytes === ${tracking.length})`, 'terminal set pointer tracking');
+    await rightClick('.split.down .pane:first-child .xterm-screen');
+    assert.equal(await menuOpen(), false);
+    assert.match(await inputFrom(first), /\x1b\[<2;/);
+    await assertTypingFocus(page);
+  });
+
   await t.test('a terminal wider than the window does not widen the page', async () => {
     await loadSettings('en', 640, 480);
     assert.deepEqual(await page.eval(`(() => {

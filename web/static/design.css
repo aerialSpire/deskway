@@ -346,12 +346,14 @@ dialog.dialog::backdrop { background: var(--scrim); }
   overflow-wrap: anywhere;
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
 }
+.menu.point-menu { position: fixed; inset: auto; margin: 0; overflow: auto; }
 .menu-item[role="menuitemradio"] > svg { flex: none; }
 .menu-item {
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-control);
   background: transparent; color: inherit; text-align: left; line-height: var(--lh-tight);
 }
-.menu-item:hover { background: var(--hover); }
+.menu-item:enabled:hover { background: var(--hover); }
+.menu-item:disabled { color: var(--quiet); opacity: .55; cursor: default; }
 .menu-item.danger { color: var(--danger); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
 .menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
