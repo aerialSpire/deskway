@@ -65,7 +65,7 @@ pub struct Data {
     shells: bool,
     // One shell job or its unsent reply, plus one busy write result and one coalesced read.
     shell_request: Option<(ChannelId, bool, Option<ShellReply>)>,
-    shell_rejection: Option<ShellReply>,
+    shell_rejection: Option<(ShellReply, bool)>,
     shell_read_waiting: bool,
     own: Sender<SessionEvent>,
     #[cfg(desktop_host)]
@@ -147,7 +147,7 @@ impl Data {
         match (change, self.shell_request.as_ref()) {
             (Some(_), _) if self.shell_rejection.is_some() => return false,
             (Some((seq, _)), Some(_)) => {
-                self.shell_rejection = Some(ShellReply::failed(Some(seq)));
+                self.shell_rejection = Some((ShellReply::failed(Some(seq)), false));
             }
             (None, Some((_, writing, _))) => self.shell_read_waiting |= *writing,
             (change, None) => self.start_shell_request(channel, change),
@@ -159,7 +159,11 @@ impl Data {
         if !self.shells || !cx.active() { return; }
         if change.is_some() && self.shell_rejection.is_some() { self.flush_shell_reply(cx); }
         if !self.queue_shell_request(channel, change) {
-            cx.log(format_args!("shell write rejected: busy reply already waiting for credit"));
+            if let Some((_, logged)) = &mut self.shell_rejection {
+                if !std::mem::replace(logged, true) {
+                    cx.log(format_args!("shell write rejected: busy reply already waiting for credit"));
+                }
+            }
         }
     }
 
@@ -168,22 +172,29 @@ impl Data {
             Ok(port.buffered() <= wire::DATA_CHUNK
                 && self.lease.publish_shell_reply(reply, |bytes| port.write(false, bytes))?)
         };
-        let mut progress = false;
-        if let Some((_, _, Some(reply))) = self.shell_request.as_ref().filter(|(channel, _, _)| *channel == id) {
-            if !send(reply)? { return Ok(false); }
-            self.shell_request = None;
-            progress = true;
-        }
-        if let Some(reply) = &self.shell_rejection {
-            if send(reply)? {
-                self.shell_rejection = None;
+        let sent = (|| {
+            let mut progress = false;
+            if let Some((_, _, Some(reply))) = self.shell_request.as_ref().filter(|(channel, _, _)| *channel == id) {
+                let sent = send(reply);
+                if matches!(sent, Ok(false)) { return Ok(false); }
+                self.shell_request = None;
+                sent?;
                 progress = true;
             }
-        }
+            if let Some((reply, _)) = &self.shell_rejection {
+                let sent = send(reply);
+                if !matches!(sent, Ok(false)) {
+                    self.shell_rejection = None;
+                    sent?;
+                    progress = true;
+                }
+            }
+            Ok(progress)
+        })();
         if self.shell_request.is_none() && std::mem::take(&mut self.shell_read_waiting) {
             self.start_shell_request(id, None);
         }
-        Ok(progress)
+        sent
     }
 
     fn flush_shell_reply(&mut self, cx: &mut Cx) -> Option<Instant> {
@@ -192,9 +203,9 @@ impl Data {
         let mut port = ChannelPort(cx.rtc.channel(id)?);
         match self.pump_shell_replies(id, &mut port) {
             Ok(progress) => progress.then(Instant::now),
-            Err(_) => {
-                cx.rtc.direct_api().close_data_channel(id);
-                None
+            Err(error) => {
+                cx.log(format_args!("cannot write shell reply: {error:#}"));
+                Some(Instant::now())
             }
         }
     }

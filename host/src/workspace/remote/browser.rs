@@ -38,7 +38,8 @@ pub(super) enum Operation {
     ContentWork { lease: u64, request: ContentWork },
     ContentRead { lease: u64, handle: String, offset: u64, length: usize },
     OpenPty { rows: u16, cols: u16, preferred: Option<String> },
-    ShellSettings { preferred: Option<String>, check: bool },
+    ShellSettings { preferred: Option<String> },
+    CheckShell { id: String },
     OpenTerminalUrl { url: String },
     ListenPty { resource: u64 },
     PtyConsumed { resource: u64 },
@@ -161,7 +162,9 @@ impl Link {
 
     fn browser_ptys(self: Arc<Self>, allowed: Arc<AtomicBool>) -> BrowserPtys {
         let worker = self.clone();
+        let checker = self.clone();
         let can_open = allowed.clone();
+        let can_read = allowed.clone();
         BrowserPtys {
             open: Arc::new(move |preferred, rows, cols| {
                 if !can_open.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
@@ -174,12 +177,19 @@ impl Link {
                 if !can_open.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
                 Ok(Box::new(pty))
             }),
-            shells: Arc::new(move |preferred, check| {
+            shells: Arc::new(move |preferred| {
+                if !can_read.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
+                let snapshot = worker.browser_request::<Result<ShellSnapshot, PtyError>>(Operation::ShellSettings { preferred }, Some(PUBLISH_REPLY_TIMEOUT))
+                    .map_err(|_| io::ErrorKind::BrokenPipe)??;
+                if !can_read.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
+                Ok(snapshot)
+            }),
+            check_shell: Arc::new(move |id| {
                 if !allowed.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
-                let snapshot = worker.browser_request::<Result<Option<ShellSnapshot>, PtyError>>(Operation::ShellSettings { preferred, check }, Some(PUBLISH_REPLY_TIMEOUT))
+                checker.browser_request::<Result<(), PtyError>>(Operation::CheckShell { id }, Some(PUBLISH_REPLY_TIMEOUT))
                     .map_err(|_| io::ErrorKind::BrokenPipe)??;
                 if !allowed.load(Ordering::Acquire) { return Err(io::ErrorKind::PermissionDenied.into()); }
-                Ok(snapshot)
+                Ok(())
             }),
         }
     }
@@ -584,11 +594,17 @@ impl Worker {
                 let shell = pty.shell_choice().cloned();
                 self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, launch_directory, shell }).map_err(|_| PtyError::Io)
             })()),
-            Operation::ShellSettings { preferred, check } => value((|| {
+            Operation::ShellSettings { preferred } => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user)).ok_or(PtyError::Denied)?;
-                let snapshot = (ptys.shells)(preferred, check).map_err(PtyError::from)?;
+                let snapshot = (ptys.shells)(preferred).map_err(PtyError::from)?;
                 if !allowed() { return Err(PtyError::Denied); }
                 Ok(snapshot)
+            })()),
+            Operation::CheckShell { id } => value((|| {
+                let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user)).ok_or(PtyError::Denied)?;
+                (ptys.check_shell)(id).map_err(PtyError::from)?;
+                if !allowed() { return Err(PtyError::Denied); }
+                Ok(())
             })()),
             Operation::OpenTerminalUrl { url } => {
                 let browser = user.and_then(|user| (self.browser.bind)(user)).ok_or_else(invalid)?;

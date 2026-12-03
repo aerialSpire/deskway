@@ -310,7 +310,8 @@ pub(crate) fn browser_shells(
     );
     let preview = directories.clone();
     BrowserPtys {
-        shells: Arc::new(move |preferred, check| catalog()?.settings(preferred.as_deref(), &preview, check)),
+        shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
+        check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
         open: Arc::new(move |preferred, rows, cols| catalog()?.launch(preferred.as_deref(), &directories, allowed, |entry, directory| {
             let mut pty = BrowserPty::start(prepare(interactive_launch(&entry.executable, directory)), rows, cols, allowed)?;
             let child = pty.child.clone();

@@ -15,7 +15,7 @@ use wire::types::{Reason, TerminalPresentation, TerminalStatus};
 
 use crate::i18n::{t, tf};
 use crate::platform::Pty;
-use crate::platform::shells::{BindPtys, ShellSnapshot};
+use crate::platform::shells::{BindPtys, BrowserPtys, ShellSnapshot};
 use crate::settings::Settings;
 use wire::control::Control;
 use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
@@ -463,10 +463,10 @@ impl Lease {
 
     pub(in crate::session) fn shell_reply(&self, request: Option<(u32, String)>) -> ShellReply {
         if let Some((seq, id)) = request {
-            let ok = self.shell_settings(Some(id)).is_ok();
+            let ok = self.set_shell(id).is_ok();
             return ShellReply::new(None, Control::SetShellResult { seq, ok });
         }
-        let Ok((revision, Some(ShellSnapshot { shells, current, directory }))) = self.shell_settings(None) else {
+        let Ok((revision, ShellSnapshot { shells, current, directory })) = self.shell_settings() else {
             return ShellReply::failed(None);
         };
         let reply = ShellReply::new(Some(revision), Control::ShellSettings { shells, current: Some(current), directory });
@@ -483,31 +483,44 @@ impl Lease {
         }
     }
 
-    fn shell_settings(&self, change: Option<String>) -> io::Result<(u64, Option<ShellSnapshot>)> {
+    fn shell_workspace(&self) -> io::Result<(u64, &Settings, BrowserPtys)> {
         let revision = {
             let state = self.shared.state.lock().unwrap();
             if !self.settings_allowed(&state) { return Err(io::ErrorKind::PermissionDenied.into()); }
             state.workspace_revision
         };
-        let settings = self.shared.settings.as_ref().ok_or(io::ErrorKind::Unsupported)?;
+        let settings = self.shared.settings.as_deref().ok_or(io::ErrorKind::Unsupported)?;
         let ptys = (self.shared.ptys)(self.user).ok_or(io::ErrorKind::PermissionDenied)?;
-        let preferred = if change.is_some() { change.clone() } else {
-            settings.interactive_shell()
-                .inspect_err(|error| eprintln!("read interactive shell preference: {error:#}"))
-                .map_err(io::Error::other)?
-        };
-        let snapshot = (ptys.shells)(preferred, change.is_some())
-            .inspect_err(|error| eprintln!("read workspace shell settings: {error}"))?;
+        Ok((revision, settings, ptys))
+    }
+
+    fn lock_shell_workspace(&self, revision: u64) -> io::Result<std::sync::MutexGuard<'_, State>> {
         let state = self.shared.state.lock().unwrap();
         if state.workspace_revision != revision || !self.settings_allowed(&state) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        if let Some(id) = change {
-            settings.set_interactive_shell(id)
-                .inspect_err(|error| eprintln!("save interactive shell preference: {error:#}"))
-                .map_err(io::Error::other)?;
-        }
+        Ok(state)
+    }
+
+    fn shell_settings(&self) -> io::Result<(u64, ShellSnapshot)> {
+        let (revision, settings, ptys) = self.shell_workspace()?;
+        let preferred = settings.interactive_shell()
+            .inspect_err(|error| eprintln!("read interactive shell preference: {error:#}"))
+            .map_err(io::Error::other)?;
+        let snapshot = (ptys.shells)(preferred)
+            .inspect_err(|error| eprintln!("read workspace shell settings: {error}"))?;
+        let _state = self.lock_shell_workspace(revision)?;
         Ok((revision, snapshot))
+    }
+
+    fn set_shell(&self, id: String) -> io::Result<()> {
+        let (revision, settings, ptys) = self.shell_workspace()?;
+        (ptys.check_shell)(id.clone())
+            .inspect_err(|error| eprintln!("check workspace shell choice: {error}"))?;
+        let _state = self.lock_shell_workspace(revision)?;
+        settings.set_interactive_shell(id)
+            .inspect_err(|error| eprintln!("save interactive shell preference: {error:#}"))
+            .map_err(io::Error::other)
     }
 
     #[cfg(desktop_host)]

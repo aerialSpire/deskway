@@ -442,7 +442,8 @@ pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, all
         &super::known_folder(super::KnownFolder::System), git_installations(), Path::is_file);
     let preview = directories.clone();
     BrowserPtys {
-        shells: Arc::new(move |preferred, check| catalog()?.settings(preferred.as_deref(), &preview, check)),
+        shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
+        check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
         open: Arc::new(move |preferred, rows, cols| {
             if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
             catalog()?.launch(preferred.as_deref(), &directories, &*allowed, |entry, directory| {
