@@ -2,8 +2,9 @@
 
 English · [简体中文](zh-Hans/install-host-windows.md) · [繁體中文](zh-Hant/install-host-windows.md)
 
-Deskway Host runs on the computer you want to control. On Windows it installs as a system service,
-so the computer can be reached even at the lock screen and the sign-in screen.
+Deskway Host runs on the computer you want to control. After Windows starts, someone must sign in at
+the computer before it can be reached remotely. It stays reachable when that Windows session is locked
+and its Deskway Host panel is connected.
 
 You need:
 
@@ -34,9 +35,12 @@ To build it yourself instead, see [Building from source](#building-from-source).
 Deskway Host now starts with Windows. Look for the white tile with the three-colour D in the
 notification area (system tray).
 
-Choosing **Quit** from the tray icon stops Deskway Host once Windows has administrator approval.
-The computer then shows as offline and cannot be reached until Windows restarts or you open
-Deskway Host again.
+If the panel disconnects, all remote sessions end. The Deskway agent tries up to three times to
+bring the panel back. If it still cannot connect, both Deskway services stop and the computer goes
+offline. The services can start again with Windows or when someone opens Deskway Host.
+
+Choosing **Quit** from the tray icon asks whether to stop Deskway. Confirm and approve the Windows
+administrator prompt to stop both services, close the panel and take the computer offline.
 
 ## 3. Sign in this computer
 

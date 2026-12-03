@@ -30,7 +30,7 @@ use crate::signal::{self, Control, Status};
 use crate::wake::Wake;
 
 /// The host's queue, so the service can end it when it stops.
-static HOST: Mutex<Option<Wake<Control>>> = Mutex::new(None);
+static HOST: Mutex<Option<(Wake<Control>, bool)>> = Mutex::new(None);
 static CLEANUP: AtomicBool = AtomicBool::new(false);
 static STOPPING: AtomicBool = AtomicBool::new(false);
 
@@ -148,7 +148,7 @@ fn run_host(
     crate::i18n::from_config();
     PANELS.status(Status::offline(&cfg));
     let (control_tx, control_rx) = signal::control_channel();
-    *HOST.lock().unwrap() = Some(control_tx.clone());
+    let panels = PANELS.start_host(control_tx.clone(), dev);
 
     let (settings, awake) = Settings::start(dir.to_path_buf(), &cfg, Some(platform.clone()), control_tx.clone());
     if let Err(e) = awake {
@@ -162,7 +162,7 @@ fn run_host(
     // As the service, the admin worker too, while it runs (`worker::Kind::Admin`); by hand, this
     // process is all there is, and its own rights decide (`platform::start_program`).
     type Workspace = Arc<dyn crate::workspace::Workspace>;
-    let (workspace, admin, browser, terminal_user): (Workspace, Option<Workspace>, crate::workspace::Browser, PanelUser) = if dev {
+    let (workspace, admin, browser, terminal_user, panel_presence): (Workspace, Option<Workspace>, _, PanelUser, _) = if dev {
         let lock = std::env::var_os("DESKWAY_TEST_WORKSPACE_LOCK").map(std::path::PathBuf::from);
         if lock.is_none() {
             crate::platform::workspace::sweep_home();
@@ -172,7 +172,7 @@ fn run_host(
         let state = browser.state.clone();
         let own = ipc::WorkspaceIdentity::own()?;
         (Arc::new(crate::workspace::Local::default()), None, browser,
-            Box::new(move |panel| own.matches(panel).then(|| state().user).flatten()))
+            Box::new(move |panel| own.matches(panel).then(|| state().user).flatten()), None)
     } else {
         use super::worker::Kind;
         use crate::workspace::remote::Remote;
@@ -182,7 +182,12 @@ fn run_host(
         serve_worker(admin.clone(), Kind::Admin)?;
         let browser = user.browser();
         let terminals = user.clone();
-        (user, Some(admin), browser, Box::new(move |panel| terminals.terminal_user(panel)))
+        let presence = signal::PanelPresence {
+            workspace: user.snapshot(),
+            panels,
+            console_session: || unsafe { windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId() },
+        };
+        (user, Some(admin), browser, Box::new(move |panel| terminals.terminal_user(panel)), Some(presence))
     };
     let _watch = if dev {
         Some(crate::platform::workspace::WorkspaceWatch::start(browser.state.clone(), move |state| {
@@ -195,7 +200,7 @@ fn run_host(
     let desktop = Some(signal::DesktopParams { features: crate::platform::DESKTOP, platform, events: platform_events, can_host: Box::new(|| true) });
     let local_terminals = LocalSlot::default();
     *PANELS.terminals.lock().unwrap() = Some(PanelTerminals { local: local_terminals.clone(), user: terminal_user });
-    let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin };
+    let params = signal::Params { cfg, view_only, desktop, browser: Some(browser), notify: Box::new(|st| PANELS.status(st)), local_terminals, settings, workspace, admin, panel_presence };
     if !STOPPING.load(Ordering::Acquire) {
         if let Err(error) = signal::run(params, control_rx) {
             eprintln!("host stopped: {error:#}");
@@ -301,38 +306,56 @@ struct Panels {
     list: Mutex<Vec<Panel>>,
     terminals: Mutex<Option<PanelTerminals>>,
     left: Condvar,
-    latest: Mutex<Option<ToPanel>>,
-    root_problem: Mutex<Option<String>>,
-    local: Mutex<Option<local_server::State>>,
+    state: Mutex<PanelState>,
 }
 
-static PANELS: Panels = Panels { list: Mutex::new(Vec::new()), terminals: Mutex::new(None), left: Condvar::new(), latest: Mutex::new(None), root_problem: Mutex::new(None), local: Mutex::new(None) };
+#[derive(Clone)]
+struct PanelState {
+    revision: u64,
+    latest: Option<ToPanel>,
+    root_problem: Option<String>,
+    local: Option<local_server::State>,
+}
+
+static PANELS: Panels = Panels { list: Mutex::new(Vec::new()), terminals: Mutex::new(None), left: Condvar::new(),
+    state: Mutex::new(PanelState { revision: 0, latest: None, root_problem: None, local: None }) };
 
 impl Panels {
     fn local(&self, state: local_server::State) {
-        *self.local.lock().unwrap() = Some(state.clone());
+        let mut snapshot = self.state.lock().unwrap();
+        snapshot.local = Some(state.clone());
+        snapshot.revision += 1;
+        drop(snapshot);
         self.send(&ToPanel::Local(state));
     }
 
     fn root_problem(&self, error: Option<String>) {
-        *self.root_problem.lock().unwrap() = error.clone();
+        let mut snapshot = self.state.lock().unwrap();
+        snapshot.root_problem = error.clone();
+        snapshot.revision += 1;
+        drop(snapshot);
         self.send(&ToPanel::RootProblem(error));
     }
 
     fn status(&self, st: Status) {
-        *self.latest.lock().unwrap() = Some(ToPanel::Status(st.clone()));
-        self.send(&ToPanel::Status(st));
+        let message = ToPanel::Status(st);
+        let mut snapshot = self.state.lock().unwrap();
+        snapshot.latest = Some(message.clone());
+        snapshot.revision += 1;
+        drop(snapshot);
+        self.send(&message);
     }
 
     /// Said once, not every time the sign-in is looked for.
     fn signed_out(&self, kept: Option<crate::config::Kept>) {
-        let mut latest = self.latest.lock().unwrap();
-        if matches!(&*latest, Some(ToPanel::SignedOut(k)) if *k == kept) {
+        let mut snapshot = self.state.lock().unwrap();
+        if matches!(&snapshot.latest, Some(ToPanel::SignedOut(k)) if *k == kept) {
             return;
         }
         let m = ToPanel::SignedOut(kept);
-        *latest = Some(m.clone());
-        drop(latest);
+        snapshot.latest = Some(m.clone());
+        snapshot.revision += 1;
+        drop(snapshot);
         self.send(&m);
     }
 
@@ -358,27 +381,71 @@ impl Panels {
         let now = self.list.lock().unwrap().clone();
         for panel in now {
             if self.send_to(&panel, m).is_err() {
-                self.leave(&panel.pipe);
+                self.drop_panel(&panel.pipe);
             }
         }
     }
 
-    fn join(&self, panel: Panel) {
-        let latest = self.latest.lock().unwrap();
-        self.list.lock().unwrap().push(panel.clone());
-        if let Some(m) = latest.as_ref() {
-            let _ = self.send_to(&panel, m);
-        }
-        let root_problem = self.root_problem.lock().unwrap().clone();
-        let _ = panel.pipe.send_json(&ToPanel::RootProblem(root_problem));
-        if let Some(state) = self.local.lock().unwrap().clone() {
-            let _ = panel.pipe.send_json(&ToPanel::Local(state));
+    fn join(&self, panel: Panel) -> Result<()> {
+        loop {
+            let snapshot = self.state.lock().unwrap().clone();
+            if let Some(m) = snapshot.latest.as_ref() {
+                self.send_to(&panel, m)?;
+            }
+            panel.pipe.send_json(&ToPanel::RootProblem(snapshot.root_problem))?;
+            if let Some(state) = snapshot.local {
+                panel.pipe.send_json(&ToPanel::Local(state))?;
+            }
+            let state = self.state.lock().unwrap();
+            if state.revision != snapshot.revision {
+                continue;
+            }
+            let mut list = self.list.lock().unwrap();
+            list.push(panel);
+            Self::changed(&list);
+            return Ok(());
         }
     }
 
     fn leave(&self, p: &Arc<Pipe>) {
-        self.list.lock().unwrap().retain(|c| !Arc::ptr_eq(&c.pipe, p));
-        self.left.notify_all();
+        let mut list = self.list.lock().unwrap();
+        let before = list.len();
+        list.retain(|c| !Arc::ptr_eq(&c.pipe, p));
+        if list.len() != before {
+            Self::changed(&list);
+            self.left.notify_all();
+        }
+    }
+
+    fn drop_panel(&self, pipe: &Arc<Pipe>) {
+        self.leave(pipe);
+        pipe.cancel();
+    }
+
+    fn reply(&self, pipe: &Arc<Pipe>, message: ToPanel) {
+        if pipe.send_json(&message).is_err() {
+            self.drop_panel(pipe);
+        }
+    }
+
+    fn identities(list: &[Panel]) -> Vec<ipc::WorkspaceIdentity> {
+        list.iter().filter_map(|p| p.identity.clone()).collect()
+    }
+
+    fn start_host(&self, control: Wake<Control>, dev: bool) -> Vec<ipc::WorkspaceIdentity> {
+        let list = self.list.lock().unwrap();
+        *HOST.lock().unwrap() = Some((control, dev));
+        if dev { Vec::new() } else { Self::identities(&list) }
+    }
+
+    fn changed(list: &[Panel]) {
+        if let Some((host, false)) = HOST.lock().unwrap().as_ref() {
+            let _ = host.send(Control::PanelsChanged(Self::identities(list)));
+        }
+    }
+
+    fn contains(&self, identity: &ipc::WorkspaceIdentity) -> bool {
+        self.list.lock().unwrap().iter().any(|panel| panel.identity.as_ref().is_some_and(|p| p.matches(identity)))
     }
 
     /// Asks every panel to quit and waits until they have closed their pipes, or `wait` ends.
@@ -394,7 +461,7 @@ impl Panels {
 /// of trying to reconnect.
 pub fn stop() {
     STOPPING.store(true, Ordering::Release);
-    if let Some(host) = HOST.lock().unwrap().as_ref() {
+    if let Some((host, _)) = HOST.lock().unwrap().as_ref() {
         let _ = host.send(if CLEANUP.load(Ordering::Acquire) { Control::ClearAccountAndQuit } else { Control::Quit });
     }
 }
@@ -433,6 +500,25 @@ fn serve_agent(dev: bool, platform: Arc<Remote>) -> Result<()> {
                 // The key is read for every connection: the service writes a new one when it starts.
                 let key = ipc::load_key(&path, dev)?;
                 ipc::handshake_server(&pipe, &key)?;
+                if !dev {
+                    use windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
+                    let session = pipe.client_session()?;
+                    let (ready, wait) = channel();
+                    let host = {
+                        let host = HOST.lock().unwrap();
+                        if host.is_none() {
+                            platform.retain_desk_replay(None);
+                        }
+                        host.as_ref().map(|(host, _)| host.clone())
+                    };
+                    if let Some(host) = host {
+                        host.send(Control::ConsoleAgent(session, signal::AgentReady::new(platform.clone(), ready)))
+                            .map_err(|_| anyhow::anyhow!("host control queue closed"))?;
+                        wait.recv().context("host did not accept the console agent")?;
+                    }
+                    anyhow::ensure!(session != u32::MAX && session == unsafe { WTSGetActiveConsoleSessionId() },
+                        "agent session is no longer at the console");
+                }
                 eprintln!("agent link: agent connected");
                 let served = platform.attach(pipe.clone());
                 eprintln!("agent link: agent left");
@@ -482,7 +568,7 @@ fn serve_worker(remote: Arc<crate::workspace::remote::Remote>, kind: super::work
 }
 
 fn dev_clear_sign_in(dir: &std::path::Path) -> Result<()> {
-    if let Some(host) = HOST.lock().unwrap().as_ref() {
+    if let Some((host, _)) = HOST.lock().unwrap().as_ref() {
         let _ = host.send(Control::Quit);
     }
     crate::config::remove_sign_in_root(dir).and(crate::platform::sync_dev_browser_root(dir, None))
@@ -491,6 +577,7 @@ fn dev_clear_sign_in(dir: &std::path::Path) -> Result<()> {
 #[derive(Serialize, Deserialize)]
 enum StreamRequest {
     TerminalPane,
+    PanelPresent(ipc::WorkspaceIdentity),
 }
 
 #[derive(Deserialize)]
@@ -565,13 +652,24 @@ fn serve_ui(dev: bool, settings: Arc<Mutex<Option<Arc<Settings>>>>, local: Weak<
             let agent = agent.clone();
             std::thread::spawn(move || {
                 let Ok(first) = pipe.recv_json::<UiRequest>() else { return };
-                let identity = pipe.client_identity().ok();
                 let first = match first {
-                    UiRequest::Stream(StreamRequest::TerminalPane) => return serve_terminal(pipe, identity),
+                    UiRequest::Stream(StreamRequest::TerminalPane) => {
+                        let identity = pipe.client_identity().ok();
+                        return serve_terminal(pipe, identity);
+                    }
+                    UiRequest::Stream(StreamRequest::PanelPresent(console)) => {
+                        if !dev && pipe.client_sid().is_ok_and(|sid| sid == "S-1-5-18") {
+                            let _ = pipe.send_json(&PANELS.contains(&console));
+                        }
+                        return;
+                    }
                     UiRequest::Panel(request) => request,
                 };
                 let pipe = Arc::new(pipe);
-                PANELS.join(Panel { pipe: pipe.clone(), identity });
+                let identity = pipe.client_identity().ok();
+                if PANELS.join(Panel { pipe: pipe.clone(), identity }).is_err() {
+                    return;
+                }
                 let admin_link_allowed = || -> Result<bool> {
                     let owner = if dev {
                         Some(ipc::own_sid()?)
@@ -584,23 +682,23 @@ fn serve_ui(dev: bool, settings: Arc<Mutex<Option<Arc<Settings>>>>, local: Weak<
                     if r == PanelRequest::LocalOwner {
                         let owner = local_server::localized(pipe.client_sid(), "local.owner_failed")
                             .map_err(|e| e.to_string());
-                        let _ = pipe.send_json(&ToPanel::LocalOwner(owner));
+                        PANELS.reply(&pipe, ToPanel::LocalOwner(owner));
                         continue;
                     }
                     if r == PanelRequest::LocalAccess {
-                        let _ = pipe.send_json(&ToPanel::LocalAccess(admin_link_allowed().unwrap_or(false)));
+                        PANELS.reply(&pipe, ToPanel::LocalAccess(admin_link_allowed().unwrap_or(false)));
                         continue;
                     }
                     if let PanelRequest::Local(request) = r {
                         use local_server::Request::*;
                         if matches!(request, Start | StopAndDelete) && !dev {
-                            let _ = pipe.send_json(&ToPanel::LocalReply(request, Err(crate::i18n::t("err.need_admin"))));
+                            PANELS.reply(&pipe, ToPanel::LocalReply(request, Err(crate::i18n::t("err.need_admin"))));
                         } else if request == Setup && !admin_link_allowed().unwrap_or(false) {
-                            let _ = pipe.send_json(&ToPanel::LocalReply(request, Err(crate::i18n::t("local.link_restricted"))));
+                            PANELS.reply(&pipe, ToPanel::LocalReply(request, Err(crate::i18n::t("local.link_restricted"))));
                         } else if let Some(local) = local.upgrade() {
                             let reply = pipe.clone();
                             local.request(request, None, move |r| {
-                                let _ = reply.send_json(&ToPanel::LocalReply(request, r));
+                                PANELS.reply(&reply, ToPanel::LocalReply(request, r));
                             });
                         }
                         continue;
@@ -647,6 +745,13 @@ pub fn installed() -> bool {
     ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
         .and_then(|m| m.open_service(NET_SERVICE, ServiceAccess::QUERY_STATUS))
         .is_ok()
+}
+
+pub(super) fn panel_present(console: ipc::WorkspaceIdentity) -> Result<bool> {
+    let pipe = UiClient::open_pipe(false)?;
+    pipe.send_json(&StreamRequest::PanelPresent(console))?;
+    // The longest valid response is `false`.
+    pipe.read_json(5, Some(std::time::Instant::now() + Duration::from_secs(1)))
 }
 
 /// The panel's end of the pipe.

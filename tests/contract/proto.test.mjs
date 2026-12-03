@@ -135,6 +135,13 @@ test('type constants', () => {
   assert.equal(proto.TERMINAL_REPLAY_MAX, def.channels.terminal.replay_max_bytes);
 });
 
+test('the host can send panel_unavailable and workspace status excludes it', () => {
+  const reason = 'panel_unavailable';
+  const bye = def.channels['signaling.host'].messages.find((m) => m.type === 'bye');
+  assert.ok(bye.fields.reason.enum.includes(reason));
+  assert.ok(!def.types.Device.fields.workspace_access.enum.includes(reason));
+});
+
 test('the validator accepts what the definition allows and refuses the rest', () => {
   for (const name of BROWSER_CHANNELS) {
     const ch = def.channels[name];

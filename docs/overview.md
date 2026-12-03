@@ -36,8 +36,9 @@ Select **Desktop**, **Terminal**, or **Files** from the same session toolbar whe
 - With several displays, the browser shows a preview of each and lets you switch between them.
 - There are two picture settings. **Sharper** keeps text crisp, and **Smoother** runs at up to
   24 fps.
-- On Windows, the computer can be controlled at the lock screen, at the sign-in screen and in UAC
-  prompts.
+- On Windows, someone must sign in at the computer after it starts. With their Deskway Host panel
+  connected, you can still reach the desktop when Windows is locked or shows a UAC prompt. If the
+  panel disconnects, remote sessions end.
 - A Mac can be controlled without a monitor attached, as long as macOS provides a display.
 - The shared clipboard passes text and HTML between computers. Pictures and files copied on the remote computer wait in **Clipboard** until you fetch them. A single picture sent with **Send files or images** goes only to the remote clipboard. Other files go to the remote user’s `Downloads/Deskway` folder and the remote clipboard.
 

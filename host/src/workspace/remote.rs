@@ -156,9 +156,17 @@ impl Remote {
         Remote { workspace_updates: Some(updates), ..Default::default() }
     }
 
-    fn state_changed(&self, state: WorkspaceState) {
+    pub(crate) fn snapshot(&self) -> (WorkspaceState, Option<WorkspaceIdentity>) {
+        let worker = self.worker.lock().unwrap();
+        worker.as_ref().map_or((WorkspaceState::NO_USER, None), |link| {
+            let state = link.state.lock().unwrap().current;
+            (state, state.user.map(|_| link.identity.clone()))
+        })
+    }
+
+    fn state_changed(&self, state: WorkspaceState, identity: Option<WorkspaceIdentity>) {
         if let Some(updates) = &self.workspace_updates {
-            let _ = updates.send(Control::WorkspaceChanged(state));
+            let _ = updates.send(Control::ConsoleWorkspaceChanged(state, identity));
         }
     }
 
@@ -202,7 +210,7 @@ impl Remote {
                     workspace.sign_in = sign_in;
                     workspace.update(state);
                     drop(workspace);
-                    self.state_changed(state);
+                    self.state_changed(state, state.user.map(|_| link.identity.clone()));
                 }
                 Ok(Reply::Pty { resource, event }) => link.terminal_notice(resource, event),
                 Err(e) => break Err(e),
@@ -215,7 +223,7 @@ impl Remote {
             let _sending = link.sending.lock().unwrap();
             link.waiting.lock().unwrap().take().unwrap_or_default()
         };
-        self.state_changed(WorkspaceState::NO_USER);
+        self.state_changed(WorkspaceState::NO_USER, None);
         for (_, tx) in pending {
             let _ = tx.send(RequestEvent::Answer(Err(WorkError::new(Code::Failed, "the person's session ended before it answered", "Check computer_info, then proc_list."))));
         }

@@ -137,10 +137,14 @@ section lists its messages.
   `failed`.
 - **Reasons** form a single list, used by both `bye` and the control channel's `end`: `left`,
   `taken`, `ended`, `busy`, `failed`, `gone`, `offline`, `auth`, `sync_pending`, `forbidden`,
-  `permissions`, `no_desktop`, `no_terminal`, `locked`, `no_user_session`, `user_changed`,
+  `permissions`, `no_desktop`, `no_terminal`, `locked`, `no_user_session`, `panel_unavailable`, `user_changed`,
   `view_only`, `denied`, `full`, `ai_off`, `idle`, `remote_off`.
   Admission returns `auth` when the proof or enrollment fails validation, `sync_pending`
   while the computer synchronizes its keys, and `ai_off` when AI control is disabled.
+  An installed Windows host uses `no_user_session` when nobody is signed in at the console,
+  `panel_unavailable` when the signed-in user's panel is disconnected, and `user_changed` to
+  end both seats on a console user change. `panel_unavailable` is used only in `bye` and
+  `end`. Older browsers show their generic connection message.
 - **End.** Every end goes through the server (`bye{reason}`), in both directions and in every
   state, and is also sent on the control channel (`end{reason}`) while that channel is open.
   Whichever arrives first ends the session. A deadline, a failed peer connection and a closed

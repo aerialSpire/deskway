@@ -36,6 +36,17 @@ impl Remote {
         Arc::new(Remote { shared: Mutex::new(Shared::default()), events })
     }
 
+    /// Drops replay state owned by desks that have finished before the next agent attaches.
+    pub fn retain_desk_replay(&self, desk: Option<&str>) {
+        self.shared.lock().unwrap().kept.retain(|_, (_, call)| {
+            let session = match call {
+                Call::DeskClaim { session } | Call::VideoStart { session, .. } => Some(session.as_str()),
+                _ => call.held_by(),
+            };
+            session.is_none() || session == desk
+        });
+    }
+
     /// Serves one authenticated agent connection until it ends.
     pub fn attach(&self, link: Arc<Pipe>) -> Result<()> {
         let replayed = {

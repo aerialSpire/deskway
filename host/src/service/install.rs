@@ -380,7 +380,10 @@ fn set_sid_and_privileges(svc: &windows_service::service::Service, restricted: b
 }
 
 fn create_or_update(m: &ServiceManager, info: &ServiceInfo, description: &str) -> Result<windows_service::service::Service> {
-    let access = ServiceAccess::QUERY_STATUS | ServiceAccess::START | ServiceAccess::STOP | ServiceAccess::CHANGE_CONFIG | ServiceAccess::DELETE;
+    let mut access = ServiceAccess::QUERY_STATUS | ServiceAccess::START | ServiceAccess::STOP | ServiceAccess::CHANGE_CONFIG | ServiceAccess::DELETE;
+    if info.name == NET_SERVICE {
+        access |= ServiceAccess::READ_CONTROL | ServiceAccess::WRITE_DAC;
+    }
     let svc = match m.open_service(&info.name, access) {
         Ok(s) => {
             s.change_config(info)?;
@@ -389,8 +392,48 @@ fn create_or_update(m: &ServiceManager, info: &ServiceInfo, description: &str) -
         Err(_) => m.create_service(info, access)?,
     };
     svc.set_description(description)?;
+    if info.name == NET_SERVICE {
+        restrict_network_controls(&svc)?;
+    }
     restore_recovery(&svc)?;
     Ok(svc)
+}
+
+// The service's own access list: SYSTEM and Administrators control it; interactive and service
+// logons can query it (the panel asks for its state and start type) and nothing else. The default
+// list would let any signed-in account send the user-defined controls (`CLOSE_PANELS`,
+// `CLOSE_WORKSPACES`).
+const NET_SERVICE_DACL: &str = "D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLORC;;;IU)(A;;CCLCSWLORC;;;SU)";
+
+fn restrict_network_controls(svc: &windows_service::service::Service) -> Result<()> {
+    unsafe {
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(NET_SERVICE_DACL), SDDL_REVISION_1, &mut sd, None)?;
+        let result = SetServiceObjectSecurity(SC_HANDLE(svc.raw_handle()), DACL_SECURITY_INFORMATION, sd);
+        let _ = LocalFree(Some(HLOCAL(sd.0)));
+        result.context("restrict DeskwayNet service controls")
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn only_system_and_administrators_get_the_custom_controls() {
+    // Each entry is "(A;;<rights>;;;<who>)"; CR is the user-defined-control right, CC and LC the
+    // two queries the panel needs.
+    let entries: Vec<(&str, &str)> = NET_SERVICE_DACL.trim_start_matches("D:").split_terminator(')')
+        .map(|entry| { let parts: Vec<&str> = entry.trim_start_matches('(').split(';').collect(); (parts[5], parts[2]) })
+        .collect();
+    assert_eq!(entries.iter().map(|(who, _)| *who).collect::<Vec<_>>(), ["SY", "BA", "IU", "SU"]);
+    let has = |rights: &str, right: &str| rights.as_bytes().chunks(2).any(|pair| pair == right.as_bytes());
+    for (who, rights) in entries {
+        assert_eq!(has(rights, "CR"), matches!(who, "SY" | "BA"), "{who}");
+        assert!(has(rights, "CC") && has(rights, "LC"), "{who}");
+    }
+    unsafe {
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(NET_SERVICE_DACL), SDDL_REVISION_1, &mut sd, None).unwrap();
+        let _ = LocalFree(Some(HLOCAL(sd.0)));
+    }
 }
 
 fn recovery_actions() -> ServiceFailureActions {
@@ -434,17 +477,46 @@ fn reopening_stopped_services_restores_scm_recovery_before_starting() {
 /// without reporting Stopped looks crashed, and the service manager would start it again 5 s
 /// later, in the middle of an install or an uninstall. Installing sets them again.
 fn stop_and_wait(m: &ServiceManager, name: &str) -> Result<()> {
-    let s = match m.open_service(name, ServiceAccess::QUERY_STATUS | ServiceAccess::STOP | ServiceAccess::CHANGE_CONFIG) {
-        Ok(s) => s,
-        Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST.0 as i32) => return Ok(()),
-        Err(e) => return Err(e).with_context(|| format!("open {name}")),
-    };
-    let _ = s.update_failure_actions(ServiceFailureActions { reset_period: ServiceFailureResetPeriod::Never, reboot_msg: None, command: None, actions: Some(Vec::new()) });
-    match s.query_status()?.current_state {
-        ServiceState::Stopped => return Ok(()),
-        ServiceState::StopPending => {}
-        _ => { s.stop().with_context(|| format!("stop {name}"))?; }
+    if let Some(service) = open_for_stop(m, name)? {
+        stop_open_service(&service, name, &mut false)?;
     }
+    Ok(())
+}
+
+// SERVICE_START is required for restoring recovery actions that restart the service.
+const STOP_ACCESS: ServiceAccess = ServiceAccess::QUERY_STATUS.union(ServiceAccess::STOP)
+    .union(ServiceAccess::START).union(ServiceAccess::CHANGE_CONFIG);
+
+#[test]
+fn planned_stop_can_restore_recovery() {
+    assert!(STOP_ACCESS.contains(ServiceAccess::QUERY_STATUS | ServiceAccess::STOP
+        | ServiceAccess::START | ServiceAccess::CHANGE_CONFIG));
+}
+
+fn open_for_stop(m: &ServiceManager, name: &str) -> Result<Option<windows_service::service::Service>> {
+    match m.open_service(name, STOP_ACCESS) {
+        Ok(s) => Ok(Some(s)),
+        Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST.0 as i32) => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("open {name}")),
+    }
+}
+
+fn stop_open_service(s: &windows_service::service::Service, name: &str, requested: &mut bool) -> Result<()> {
+    let state = s.query_status()?.current_state;
+    if state == ServiceState::Stopped { return Ok(()); }
+    s.update_failure_actions(ServiceFailureActions { reset_period: ServiceFailureResetPeriod::Never,
+        reboot_msg: None, command: None, actions: Some(Vec::new()) }).context("clear service recovery actions")?;
+    if state != ServiceState::StopPending {
+        match s.stop() {
+            Ok(_) => *requested = true,
+            Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(ERROR_SERVICE_NOT_ACTIVE.0 as i32) => {}
+            Err(e) => return Err(e).with_context(|| format!("stop {name}")),
+        }
+    }
+    wait_for_stop(s, name)
+}
+
+fn wait_for_stop(s: &windows_service::service::Service, name: &str) -> Result<()> {
     for _ in 0..50 {
         if s.query_status()?.current_state == ServiceState::Stopped {
             return Ok(());
@@ -528,16 +600,10 @@ fn create_start_menu_link(exe: &Path) -> Result<()> {
     Ok(())
 }
 
-fn set_run(value: Option<&str>) -> Result<()> {
+fn remove_legacy_run_entry() -> Result<()> {
     unsafe {
-        let r = match value {
-            Some(v) => {
-                let data: Vec<u16> = v.encode_utf16().chain([0]).collect();
-                RegSetKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(RUN_KEY), &HSTRING::from("Deskway"), REG_SZ.0, Some(data.as_ptr() as _), (data.len() * 2) as u32)
-            }
-            None => RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(RUN_KEY), &HSTRING::from("Deskway")),
-        };
-        if r != ERROR_SUCCESS && !(value.is_none() && r == ERROR_FILE_NOT_FOUND) {
+        let r = RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(RUN_KEY), &HSTRING::from("Deskway"));
+        if r != ERROR_SUCCESS && r != ERROR_FILE_NOT_FOUND {
             bail!("autostart entry: {r:?}");
         }
     }
@@ -629,11 +695,84 @@ pub fn start_services() -> Result<()> {
 /// back afterwards in any case. Administrator.
 pub fn stop_services_now() -> Result<()> {
     let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
-    let stopped = stop_services(&m);
-    let restored = [NET_SERVICE, AGENT_SERVICE].into_iter().try_for_each(|name| {
-        restore_recovery(&m.open_service(name, ServiceAccess::CHANGE_CONFIG).with_context(|| format!("open {name}"))?)
-    });
-    stopped.and(restored)
+    let mut services = [
+        (AGENT_SERVICE, open_for_stop(&m, AGENT_SERVICE)?, false),
+        (NET_SERVICE, open_for_stop(&m, NET_SERVICE)?, false),
+    ];
+    let mut errors = Vec::new();
+    for (name, service, requested) in &mut services {
+        let Some(service) = service else { continue };
+        let (stopped, restored) = stop_and_restore(service, name, requested);
+        if let Err(error) = stopped {
+            errors.push(format!("stop {name}: {error:#}"));
+        }
+        if let Err(error) = restored {
+            errors.push(format!("restore {name} recovery: {error:#}"));
+        }
+        if !errors.is_empty() {
+            break;
+        }
+    }
+    if !errors.is_empty() {
+        for (name, service, requested) in services.into_iter().rev() {
+            let Some(service) = service else { continue };
+            if let Err(error) = restore_recovery(&service) {
+                errors.push(format!("restore {name} recovery: {error:#}"));
+            }
+            if requested {
+                if let Err(error) = start_if_stopped(&service, name) {
+                    errors.push(format!("restart {name}: {error:#}"));
+                }
+            }
+        }
+    }
+    anyhow::ensure!(errors.is_empty(), errors.join("\n"));
+    Ok(())
+}
+
+fn stop_and_restore(service: &windows_service::service::Service, name: &str, requested: &mut bool) -> (Result<()>, Result<()>) {
+    (stop_open_service(service, name, requested), restore_recovery(service))
+}
+
+/// The agent ends its loop after DeskwayNet has stopped and its recovery policy is restored.
+pub(super) fn stop_network_now() -> bool {
+    let m = match ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT) {
+        Ok(m) => m,
+        Err(error) => {
+            eprintln!("cannot open the service manager: {error}");
+            return false;
+        }
+    };
+    let service = match open_for_stop(&m, NET_SERVICE) {
+        Ok(Some(service)) => service,
+        Ok(None) => return true,
+        Err(error) => {
+            eprintln!("stop {NET_SERVICE}: {error:#}");
+            return false;
+        }
+    };
+    let (stopped, restored) = stop_and_restore(&service, NET_SERVICE, &mut false);
+    let complete = stopped.is_ok() && restored.is_ok();
+    if let Err(error) = restored {
+        eprintln!("restore {NET_SERVICE} recovery: {error:#}");
+    }
+    if let Err(error) = stopped {
+        eprintln!("stop {NET_SERVICE}: {error:#}");
+    }
+    complete
+}
+
+fn start_if_stopped(service: &windows_service::service::Service, name: &str) -> Result<()> {
+    match service.query_status()?.current_state {
+        ServiceState::Running | ServiceState::StartPending => return Ok(()),
+        ServiceState::StopPending => wait_for_stop(service, name)?,
+        _ => {}
+    }
+    match service.start(&[] as &[&str]) {
+        Ok(()) => Ok(()),
+        Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(ERROR_SERVICE_ALREADY_RUNNING.0 as i32) => Ok(()),
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// Starts both services, the network one first, unless one already runs.
@@ -644,12 +783,7 @@ fn run_services(m: &ServiceManager) -> Result<()> {
             let s = m.open_service(name, ServiceAccess::QUERY_STATUS | ServiceAccess::START | ServiceAccess::CHANGE_CONFIG)?;
             restart_with_recovery(
                 |actions| s.update_failure_actions(actions).context("restore service recovery actions"),
-                || {
-                    if s.query_status()?.current_state != ServiceState::Running {
-                        s.start(&[] as &[&str])?;
-                    }
-                    Ok(())
-                },
+                || start_if_stopped(&s, name),
             )
         };
         if let Err(e) = start() {
@@ -675,6 +809,13 @@ fn close_panels(m: &ServiceManager) {
     }
 }
 
+fn stop_for_replacement(m: &ServiceManager) -> Result<()> {
+    // Stop the panel's supervisor before asking it to quit through the network service.
+    stop_and_wait(m, AGENT_SERVICE)?;
+    close_panels(m);
+    stop_and_wait(m, NET_SERVICE)
+}
+
 /// Closes whatever still holds `files` (a panel that did not quit, an older version) with
 /// Restart Manager. Spared: this process and `keep`, the installer window that started it.
 fn release(files: &[PathBuf], keep: Option<u32>) {
@@ -696,10 +837,9 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
     let dir = program_dir();
     let exe = dir.join("deskway-host.exe");
     let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
-    // The panels first, while the service they listen to still runs.
-    close_panels(&m);
-    let _ = stop_and_wait(&m, AGENT_SERVICE);
-    let _ = stop_and_wait(&m, NET_SERVICE);
+    if let Err(error) = stop_for_replacement(&m) {
+        return restart_after_cleanup(&m, Err(error));
+    }
     if dir.symlink_metadata().is_ok() && check_program_acl(&dir, true).is_err() {
         move_untrusted(&dir)?;
     }
@@ -759,7 +899,7 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
         account_name: None, // LocalSystem
         account_password: None,
     };
-    let agent = create_or_update(&m, &agent_info, "Lets Deskway control the lock screen and sign-in screen too. Does not use the network.")?;
+    let agent = create_or_update(&m, &agent_info, "Runs the Deskway panel and supports remote control while a Windows user is signed in. Does not use the network.")?;
     set_sid_and_privileges(&agent, false, &["SeTcbPrivilege", "SeAssignPrimaryTokenPrivilege", "SeIncreaseQuotaPrivilege", "SeChangeNotifyPrivilege"])?;
 
     // Secured before anything is written into them.
@@ -772,8 +912,7 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
     if let Some(lang) = lang.filter(|l| crate::i18n::Lang::parse(l).is_some() && crate::config::Config::load_from(&data).is_ok()) {
         crate::config::Config::update_in(&data, |cfg| cfg.lang = Some(lang))?;
     }
-    // Settings left in the user's profile would be confusing: the service no longer reads them.
-    set_run(Some(&format!("\"{}\" --at-login", exe.display())))?;
+    remove_legacy_run_entry()?;
     register_uninstall(&exe)?;
     if let Err(e) = create_start_menu_link(&exe) {
         eprintln!("Start menu entry not created: {e:#}");
@@ -1038,11 +1177,6 @@ fn remove_sign_in_roots(dir: &Path) -> Result<()> {
     })
 }
 
-fn stop_and_remove_root(m: &ServiceManager, dir: &Path) -> Result<()> {
-    stop_services(m)?;
-    crate::platform::remove_installed_server_root(dir)
-}
-
 fn stop_services(m: &ServiceManager) -> Result<()> {
     stop_and_wait(m, AGENT_SERVICE)?;
     stop_and_wait(m, NET_SERVICE)
@@ -1100,11 +1234,14 @@ pub fn uninstall(purge: bool, purge_local: bool, keep: Option<u32>) -> Result<()
         bail!(t("err.need_admin"));
     }
     let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
-    remove_local_firewall(&program_dir().join(crate::local_server::SERVER_EXE))?;
-    // The panels first, while the service they listen to still runs.
-    close_panels(&m);
     let data = crate::service::machine_dir();
-    if let Err(e) = stop_and_remove_root(&m, &data).and_then(|()| disable_local(&data)) {
+    let cleanup = (|| {
+        stop_for_replacement(&m)?;
+        remove_local_firewall(&program_dir().join(crate::local_server::SERVER_EXE))?;
+        crate::platform::remove_installed_server_root(&data)?;
+        disable_local(&data)
+    })();
+    if let Err(e) = cleanup {
         return restart_after_cleanup(&m, Err(e));
     }
     let hub = crate::local_server::data_dir(&data);
@@ -1113,7 +1250,7 @@ pub fn uninstall(purge: bool, purge_local: bool, keep: Option<u32>) -> Result<()
             s.delete()?;
         }
     }
-    set_run(None)?;
+    remove_legacy_run_entry()?;
     unsafe {
         let _ = RegDeleteTreeW(HKEY_LOCAL_MACHINE, &HSTRING::from(UNINSTALL_KEY));
     }

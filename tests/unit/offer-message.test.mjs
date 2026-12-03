@@ -18,7 +18,7 @@ const restarted = { action: 'reconnect', title: 'session.restartedTitle' };
 const takeover = { ...busy, text: 'force.accountText' };
 const takenData = { ...taken, text: 'session.dataTakenText' };
 
-for (const [reason, details, desktop, terminal, files = terminal] of [
+for (const [reason, details, desktop, terminal, files = terminal, context = {}] of [
   ['sync_pending', {}, syncing, syncing],
   ['auth', {}, auth, auth],
   ['busy', { controller: { name: 'Phone' } }, takeover, takeover],
@@ -29,14 +29,15 @@ for (const [reason, details, desktop, terminal, files = terminal] of [
   ['ended', { established: true, via: 'bye' }, { ...restarted, text: 'session.restartedText' }, { ...restarted, text: 'terminal.ended' }, { ...restarted, text: 'files.ended' }],
   ['no_terminal', {}, unavailable, unavailable],
   ['locked', {}, { ...ended, action: 'desktop', text: 'detail.workspaceLocked' }, { ...ended, action: 'desktop', text: 'detail.workspaceLocked' }],
-  ['no_user_session', {}, { ...ended, action: 'desktop', text: 'detail.workspaceNoUser' }, { ...ended, action: 'desktop', text: 'detail.workspaceNoUser' }],
+  ['no_user_session', {}, { ...ended, text: 'session.noUserSession' }, { ...ended, action: 'desktop', text: 'detail.workspaceNoUser' }, undefined, { headless: false }],
+  ['panel_unavailable', {}, { ...ended, text: 'session.panelUnavailable' }, { ...ended, text: 'session.panelUnavailable' }],
   ['user_changed', {}, { ...ended, text: 'detail.workspaceUserChanged' }, { ...ended, text: 'detail.workspaceUserChanged' }],
   ['view_only', {}, { title: 'audit.code.view_only' }, { title: 'audit.code.view_only' }],
   ['permissions', {}, permissions, permissions],
 ]) {
   for (const [view, expected] of [['desktop', desktop], ['terminal', terminal], ['files', files]]) {
     test(`${view} shows the message and action for ${reason}${details.via ? ' via ' + details.via : ''}`, () => {
-      assert.deepEqual(offerMessage({ reason, ...details }, { view, headless: view !== 'desktop', t, time }), expected);
+      assert.deepEqual(offerMessage({ reason, ...details }, { view, headless: view !== 'desktop', ...context, t, time }), expected);
     });
   }
 }
