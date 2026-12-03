@@ -743,6 +743,7 @@ fn recover_stops<S>(
     for (name, service, mut stop) in stops.into_iter().rev() {
         if let Err(error) = stop.restore(|| restore(&service)) {
             errors.push(format!("restore {name} recovery: {error:#}"));
+            continue;
         }
         if restart && stop.requested {
             if let Err(error) = start(&service, name) {
@@ -756,25 +757,28 @@ fn recover_stops<S>(
 fn install_recovers_only_services_it_stopped_when_the_directory_is_trusted() {
     use std::cell::RefCell;
 
-    for (stops, trusted, expected) in [
+    for (stops, restart, fail_restore, expected) in [
         (&[(AGENT_SERVICE, true, true), (NET_SERVICE, false, false)][..], true,
-            &[(AGENT_SERVICE, "restore"), (AGENT_SERVICE, "start")][..]),
-        (&[], true, &[]),
-        (&[(AGENT_SERVICE, true, true), (NET_SERVICE, true, true)], false,
+            None, &[(AGENT_SERVICE, "restore"), (AGENT_SERVICE, "start")][..]),
+        (&[], true, None, &[]),
+        (&[(AGENT_SERVICE, true, true), (NET_SERVICE, true, true)], true, Some(NET_SERVICE),
+            &[(NET_SERVICE, "restore"), (AGENT_SERVICE, "restore"), (AGENT_SERVICE, "start")]),
+        (&[(AGENT_SERVICE, true, true), (NET_SERVICE, true, true)], false, None,
             &[(NET_SERVICE, "restore"), (AGENT_SERVICE, "restore")]),
     ] {
         let calls = RefCell::new(Vec::new());
         let mut errors = Vec::new();
         recover_stops(stops.iter().map(|&(name, requested, recovery_owed)| {
             (name, name, StopOutcome { result: Ok(()), requested, recovery_owed })
-        }).collect(), trusted, &mut errors, |name| {
+        }).collect(), restart, &mut errors, |name| {
             calls.borrow_mut().push((*name, "restore"));
+            if Some(*name) == fail_restore { bail!("restore failed"); }
             Ok(())
         }, |name, _| {
             calls.borrow_mut().push((*name, "start"));
             Ok(())
         });
-        assert!(errors.is_empty());
+        assert_eq!(errors.len(), usize::from(fail_restore.is_some()));
         assert_eq!(calls.into_inner(), expected);
     }
 }
@@ -999,6 +1003,8 @@ pub fn install(keep: Option<u32>, lang: Option<String>) -> Result<()> {
             account_name: Some(OsString::from(format!(r"NT SERVICE\{NET_SERVICE}"))),
             account_password: None,
         };
+        // Service configuration, privileges and data ACLs can now be partially updated on error.
+        restart = false;
         let net = create_or_update(&m, &net_info, "The networking part of Deskway, running under a low-privilege account.")?;
         if let Some((_, _, stop)) = stops.iter_mut().find(|(name, _, _)| *name == NET_SERVICE) {
             stop.recovery_owed = false;
@@ -1395,9 +1401,7 @@ pub fn uninstall(purge: bool, purge_local: bool, keep: Option<u32>) -> Result<()
             s.delete()?;
         }
     }
-    if let Err(error) = remove_legacy_run_entry() {
-        eprintln!("cannot remove the legacy Run entry: {error:#}");
-    }
+    remove_legacy_run_entry()?;
     unsafe {
         let _ = RegDeleteTreeW(HKEY_LOCAL_MACHINE, &HSTRING::from(UNINSTALL_KEY));
     }
