@@ -290,6 +290,19 @@ impl Backend for Service {
         !self.signed_out
     }
 
+    fn connection_status_override(&self) -> Option<(&'static str, super::TrayStatusDot)> {
+        use super::TrayStatusDot::{Off, Warn};
+        if !self.checked {
+            Some(("status.service_connecting", Off))
+        } else if self.running {
+            None
+        } else if self.starting {
+            Some(("status.service_starting", Warn))
+        } else {
+            Some(("status.service_down", Warn))
+        }
+    }
+
     fn extras(&self) -> Value {
         json!({
             "enrolled": self.enrolled(), "busy": self.busy, "error": self.error,

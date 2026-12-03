@@ -1,6 +1,6 @@
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::CreateSolidBrush;
+use windows::Win32::Graphics::Gdi::{CreateDIBSection, CreateSolidBrush, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -11,8 +11,10 @@ use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder};
 use tao::monitor::MonitorHandle;
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::{Window, WindowBuilder};
+use tray_icon::menu::{ContextMenu, Menu};
 
 use crate::display::DisplayInfo;
+use crate::ui::TrayStatusDot;
 
 /// The catalog key for a page window that cannot be made: WebView2 may be missing.
 pub const PANEL_ERROR: &str = "err.webview";
@@ -21,11 +23,188 @@ pub const TRAY_TEMPLATE: bool = false;
 /// A transfer note is part of the indicator strip.
 pub const NOTE_WINDOW: bool = false;
 
-pub fn tray_size() -> u32 {
+fn tray_dpi() -> u32 {
     unsafe {
         let dpi = FindWindowW(w!("Shell_TrayWnd"), None).map_or(0, |taskbar| GetDpiForWindow(taskbar));
-        let dpi = if dpi == 0 { GetDpiForSystem() } else { dpi };
-        GetSystemMetricsForDpi(SM_CXSMICON, dpi) as u32
+        if dpi == 0 { GetDpiForSystem() } else { dpi }
+    }
+}
+
+pub fn tray_size() -> u32 {
+    unsafe { GetSystemMetricsForDpi(SM_CXSMICON, tray_dpi()) as u32 }
+}
+
+// Windows adds its own row padding. The glyph box leaves clear space inside the bitmap.
+const TRAY_MENU_BITMAP_SIZE: f32 = 20.0;
+const TRAY_MENU_GLYPH_SIZE: f32 = 15.0;
+
+/// Owns the DIBs attached to the native popup. Keep the menu alive until they are detached.
+pub struct TrayMenuBitmaps {
+    menu: Menu,
+    positions: [u32; 4],
+    bitmaps: [Option<MenuBitmap>; 4],
+    dpi: u32,
+    dot: Option<TrayStatusDot>,
+}
+
+impl TrayMenuBitmaps {
+    pub fn new(menu: &Menu, positions: [u32; 4], dot: TrayStatusDot) -> Result<Self> {
+        let mut icons = Self { menu: menu.clone(), positions, bitmaps: Default::default(), dpi: 0, dot: None };
+        icons.update(dot)?;
+        Ok(icons)
+    }
+
+    pub fn update(&mut self, dot: TrayStatusDot) -> Result<()> {
+        let dpi = tray_dpi();
+        let scale_changed = dpi != self.dpi;
+        if !scale_changed && self.dot == Some(dot) {
+            return Ok(());
+        }
+        if scale_changed {
+            self.dpi = 0; // A partially successful update must rebuild every row next time.
+        }
+        let scale = dpi as f32 / 96.0;
+        let size = (TRAY_MENU_BITMAP_SIZE * scale).round() as u32;
+        let glyph_size = TRAY_MENU_GLYPH_SIZE * scale;
+        let center = menu_text_center(size, dpi);
+        let menu = HMENU(self.menu.hpopupmenu() as _);
+        let glyphs = [TrayGlyph::Status(dot), TrayGlyph::Host, TrayGlyph::Terminal, TrayGlyph::Blank];
+        for (index, glyph) in glyphs.into_iter().enumerate() {
+            if !scale_changed && index != 0 {
+                break;
+            }
+            let pixels = crate::icon::draw(size, |x, y| {
+                let x = 0.5 + (x - 0.5) * size as f32 / glyph_size;
+                let y = 0.5 + (y * size as f32 - center) / glyph_size;
+                glyph.pixel(x, y)
+            });
+            let bitmap = MenuBitmap::new(size, pixels)?;
+            set_menu_bitmap(menu, self.positions[index], bitmap.0)?;
+            // The old handle is no longer in use once SetMenuItemInfoW succeeds.
+            self.bitmaps[index] = Some(bitmap);
+        }
+        self.dpi = dpi;
+        self.dot = Some(dot);
+        Ok(())
+    }
+}
+
+impl Drop for TrayMenuBitmaps {
+    fn drop(&mut self) {
+        let menu = HMENU(self.menu.hpopupmenu() as _);
+        for (position, bitmap) in self.positions.into_iter().zip(&self.bitmaps) {
+            if bitmap.is_some() {
+                let _ = set_menu_bitmap(menu, position, HBITMAP::default());
+            }
+        }
+    }
+}
+
+fn set_menu_bitmap(menu: HMENU, position: u32, bitmap: HBITMAP) -> Result<()> {
+    let info = MENUITEMINFOW {
+        cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_BITMAP, hbmpItem: bitmap,
+        ..Default::default()
+    };
+    unsafe { SetMenuItemInfoW(menu, position, true, &info)?; }
+    Ok(())
+}
+
+struct MenuBitmap(HBITMAP);
+
+impl MenuBitmap {
+    fn new(size: u32, mut pixels: Vec<u8>) -> Result<Self> {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: size as i32, biHeight: -(size as i32), biPlanes: 1, biBitCount: 32,
+                biCompression: BI_RGB.0, ..Default::default()
+            },
+            ..Default::default()
+        };
+        for pixel in pixels.chunks_exact_mut(4) {
+            let alpha = u16::from(pixel[3]);
+            for channel in &mut pixel[..3] {
+                *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+            }
+            pixel.swap(0, 2);
+        }
+        let mut bits = std::ptr::null_mut();
+        let bitmap = Self(unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)? });
+        unsafe { std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast(), pixels.len()); }
+        Ok(bitmap)
+    }
+}
+
+impl Drop for MenuBitmap {
+    fn drop(&mut self) {
+        let _ = unsafe { DeleteObject(self.0.into()) };
+    }
+}
+
+enum TrayGlyph {
+    Status(TrayStatusDot),
+    Host,
+    Terminal,
+    Blank,
+}
+
+impl TrayGlyph {
+    fn pixel(&self, x: f32, y: f32) -> Option<([f32; 3], f32)> {
+        match self {
+            Self::Status(dot) => {
+                // The panel's --ok, --warn and --faint dot colours in design.css.
+                let rgb: [u8; 3] = match dot {
+                    TrayStatusDot::Ok => [0x2F, 0x7D, 0x5B],
+                    TrayStatusDot::Warn => [0xA8, 0x61, 0x2A],
+                    TrayStatusDot::Off => [0x9A, 0xA0, 0xA7],
+                };
+                ((x - 0.5).powi(2) + (y - 0.5).powi(2) <= 0.2f32.powi(2)).then_some((rgb.map(f32::from), 1.0))
+            }
+            Self::Host => crate::icon::tray_menu_mark(x, y),
+            Self::Terminal => {
+                let dy = (y - 0.5).abs();
+                let chevron = dy <= 0.24 && (x - (0.46 - dy)).abs() <= 0.06;
+                let underscore = (0.50..=0.80).contains(&x) && (0.66..=0.74).contains(&y);
+                // Tao allows process dark mode. This neutral reads on both native backgrounds.
+                (chevron || underscore).then_some(([128.0; 3], 1.0))
+            }
+            Self::Blank => None,
+        }
+    }
+}
+
+fn menu_text_center(size: u32, dpi: u32) -> f32 {
+    use windows::Win32::Graphics::Gdi::{
+        CreateCompatibleDC, CreateFontIndirectW, DeleteDC, GetGlyphOutlineW, GetTextMetricsW,
+        SelectObject, FIXED, GDI_ERROR, GGO_METRICS, GLYPHMETRICS, MAT2, TEXTMETRICW,
+    };
+    use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
+
+    let center = size as f32 / 2.0;
+    let mut metrics = NONCLIENTMETRICSW { cbSize: size_of::<NONCLIENTMETRICSW>() as u32, ..Default::default() };
+    unsafe {
+        if SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS.0, metrics.cbSize, Some((&raw mut metrics).cast()), 0, dpi).is_err() {
+            return center;
+        }
+        let dc = CreateCompatibleDC(None);
+        if dc.is_invalid() { return center; }
+        let font = CreateFontIndirectW(&metrics.lfMenuFont);
+        let old = SelectObject(dc, font.into());
+        let mut text = TEXTMETRICW::default();
+        let mut cap = GLYPHMETRICS::default();
+        let one = FIXED { value: 1, fract: 0 };
+        let identity = MAT2 { eM11: one, eM22: one, ..Default::default() };
+        let mut offset = 0.0;
+        if !old.is_invalid() && GetTextMetricsW(dc, &mut text).as_bool()
+            && GetGlyphOutlineW(dc, u32::from(b'H'), GGO_METRICS, &mut cap, 0, None, &identity) != GDI_ERROR as u32
+        {
+            // The text cell straddles the row middle. Use the middle of its visible capitals.
+            let baseline = text.tmAscent as f32 - text.tmHeight as f32 / 2.0;
+            offset = baseline - cap.gmptGlyphOrigin.y as f32 + cap.gmBlackBoxY as f32 / 2.0;
+        }
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(font.into());
+        center + offset
     }
 }
 

@@ -231,6 +231,8 @@ trait Backend {
     /// opens at once.
     fn start(&mut self) -> bool;
     fn enrolled(&self) -> bool;
+    /// The platform condition shown in the panel in place of the connection status, if any.
+    fn connection_status_override(&self) -> Option<(&'static str, TrayStatusDot)>;
     /// The facts of this computer the panel shows besides the host's status (whether it is
     /// signed in, how it starts, what it may do).
     fn extras(&self) -> Value;
@@ -567,17 +569,102 @@ fn open_terminal(
 
 /// Shows everything in the language now chosen, if the windows show another: the panel, the
 /// indicator and the tray menu.
-fn follow_language(app: &mut App, panel: &Panel, terminal: Option<&TerminalWindow>, indicator: &mut Option<Indicator>, tray: &[(MenuItem, &str)]) {
+fn follow_language(app: &mut App, panel: &Panel, terminal: Option<&TerminalWindow>, indicator: &mut Option<Indicator>, tray: &[(TrayRow, MenuItem)]) {
     if i18n::current() == app.shown {
         return;
     }
     app.shown = i18n::current();
     panel.relabel();
     if let Some(terminal) = terminal { terminal.relabel(); }
-    for (item, text) in tray { item.set_text(t(text)); }
+    for (row, item) in tray {
+        if let Some(key) = row.action_key() { item.set_text(t(key)); }
+    }
     if let Some(i) = indicator {
         i.relabel();
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TrayRow {
+    Status,
+    Separator,
+    Open,
+    Terminal,
+    Quit,
+}
+
+const TRAY_ROWS: [TrayRow; 6] = [
+    TrayRow::Status, TrayRow::Separator, TrayRow::Open, TrayRow::Terminal, TrayRow::Separator, TrayRow::Quit,
+];
+
+impl TrayRow {
+    fn action_key(self) -> Option<&'static str> {
+        match self {
+            Self::Open => Some("tray.open"),
+            Self::Terminal => Some("tray.terminal"),
+            Self::Quit => Some("tray.quit"),
+            Self::Status | Self::Separator => None,
+        }
+    }
+
+    fn enabled(self, offers_terminals: bool) -> bool {
+        match self {
+            Self::Status | Self::Separator => false,
+            Self::Terminal => offers_terminals,
+            Self::Open | Self::Quit => true,
+        }
+    }
+
+    fn label(self, lang: i18n::Lang, status: &str) -> Option<String> {
+        match self {
+            Self::Status => Some(status.to_string()),
+            row => row.action_key().map(|key| i18n::lookup(lang, key)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TrayStatusDot {
+    Ok,
+    Warn,
+    Off,
+}
+
+fn tray_menu_status(
+    status: Option<&Status>, enrolled: bool, local_stopped: bool,
+    platform_status: Option<(&str, TrayStatusDot)>, lang: i18n::Lang,
+) -> (String, TrayStatusDot) {
+    use TrayStatusDot::{Off, Ok, Warn};
+    let (key, dot, name) = if !enrolled {
+        ("login.title", Off, None)
+    } else if local_stopped {
+        ("local.stopped", Off, None)
+    } else if status.is_some_and(|s| !s.online && s.problem.as_ref().is_some_and(|p| !p.is_empty())) {
+        ("status.no_server", Warn, None)
+    } else if let Some((key, dot)) = platform_status {
+        (key, dot, None)
+    } else if let Some(name) = status.and_then(|s| s.controller.as_deref()).filter(|name| !name.is_empty()) {
+        ("status.controlled", Warn, Some(name))
+    } else if let Some(name) = status.and_then(|s| s.ai_client.as_deref()).filter(|name| !name.is_empty()) {
+        ("panel.ai_using", Warn, Some(name))
+    } else if status.is_some_and(|s| s.online) {
+        ("status.online", Ok, None)
+    } else {
+        ("status.connecting", Off, None)
+    };
+    let mut text = i18n::lookup(lang, key);
+    if let Some(name) = name {
+        text = i18n::fill(text, &[("name", name.to_string())]);
+    }
+    (format!("{text} · v{}", env!("CARGO_PKG_VERSION")), dot)
+}
+
+fn tray_status_label(text: &str) -> std::borrow::Cow<'_, str> {
+    // Muda uses ampersands for mnemonics. Controller names are literal text.
+    if text.contains('&') {
+        return text.replace('&', "&&").into();
+    }
+    text.into()
 }
 
 const TRAY_ATTENTION_DELAY: Duration = Duration::from_secs(5);
@@ -684,21 +771,28 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     #[cfg(windows)]
     let mut panel = Panel::default();
 
-    // The tray menu's own entries and their texts: open the panel, open the terminal window, quit.
-    // The terminal entry is enabled while this computer offers terminals.
-    let tray_items = ["tray.open", "tray.terminal", "tray.quit"].map(|text| (MenuItem::new(t(text), text != "tray.terminal", None), text));
-    let [(open_item, _), (terminal_item, _), (quit_item, _)] = &tray_items;
+    let mut app = App { backend: HostBackend::new(proxy.clone(), at_login, dev), status: None, shown: i18n::current(), remote: None };
+    let mut menu_status = tray_menu_status(None, app.backend.enrolled(), false, app.backend.connection_status_override(), app.shown);
     let menu = Menu::new();
-    // The installed build, shown as the web client shows it on a computer's card.
-    menu.append(&MenuItem::new(format!("v{}", env!("CARGO_PKG_VERSION")), false, None))?;
-    menu.append(&PredefinedMenuItem::separator())?;
-    #[cfg(target_os = "macos")]
-    let tray_status = MenuItem::new(crate::product::NAME, false, None);
-    #[cfg(target_os = "macos")]
-    menu.append(&tray_status)?;
-    menu.append(open_item)?;
-    menu.append(terminal_item)?;
-    menu.append(quit_item)?;
+    let mut tray_items = Vec::new();
+    for row in TRAY_ROWS {
+        if let Some(label) = row.label(app.shown, &menu_status.0) {
+            let label = if row == TrayRow::Status { tray_status_label(&label) } else { label.as_str().into() };
+            let item = MenuItem::new(label, row.enabled(app.offers_terminals()), None);
+            menu.append(&item)?;
+            tray_items.push((row, item));
+        } else {
+            menu.append(&PredefinedMenuItem::separator())?;
+        }
+    }
+    let item = |row| &tray_items.iter().find(|(kind, _)| *kind == row).expect("tray row exists").1;
+    let tray_status = item(TrayRow::Status).clone();
+    let terminal_item = item(TrayRow::Terminal).clone();
+    let (open_id, terminal_id, quit_id) = (item(TrayRow::Open).id().clone(), terminal_item.id().clone(), item(TrayRow::Quit).id().clone());
+    #[cfg(windows)]
+    let mut menu_bitmaps = native::TrayMenuBitmaps::new(&menu, [TrayRow::Status, TrayRow::Open, TrayRow::Terminal, TrayRow::Quit].map(|row| {
+        TRAY_ROWS.iter().position(|&kind| kind == row).expect("tray row exists") as u32
+    }), menu_status.1)?;
     let tray = TrayIconBuilder::new()
         .with_icon(tray_icon(None)?)
         .with_tooltip(crate::product::NAME)
@@ -706,7 +800,6 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         .with_menu_on_left_click(false)
         .with_icon_as_template(native::TRAY_TEMPLATE)
         .build()?;
-    let (open_id, terminal_id, quit_id) = (open_item.id().clone(), terminal_item.id().clone(), quit_item.id().clone());
     let p = proxy.clone();
     TrayIconEvent::set_event_handler(Some(move |e| {
         if let TrayIconEvent::Click { button: MouseButton::Left, button_state: tray_icon::MouseButtonState::Up, .. } = e {
@@ -718,7 +811,6 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let _ = p.send_event(UiEvent::Menu(e.id));
     }));
 
-    let mut app = App { backend: HostBackend::new(proxy.clone(), at_login, dev), status: None, shown: i18n::current(), remote: None };
     // Started with the system, the host stays in the tray until someone opens it.
     if app.backend.start() && !at_login {
         let _ = proxy.send_event(UiEvent::TrayOpen);
@@ -750,6 +842,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
             event => event,
         };
+        let refresh_tray = matches!(event, Event::UserEvent(_) | Event::WindowEvent { event: WindowEvent::Focused(true), .. });
+        #[cfg(windows)]
+        let check_tray_dpi = matches!(event, Event::MainEventsCleared | Event::WindowEvent { event: WindowEvent::ScaleFactorChanged { .. }, .. });
         // The indicator follows who controls this computer: a person, an AI client, or both.
         let show_controller = |app: &App, indicator: &mut Option<Indicator>, target: &tao::event_loop::EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext| {
             let s = app.status.clone().unwrap_or_default();
@@ -866,7 +961,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     }
                 }
                 app.status = st;
-                tray_items[1].0.set_enabled(app.offers_terminals());
+                terminal_item.set_enabled(TrayRow::Terminal.enabled(app.offers_terminals()));
                 follow_language(&mut app, &panel, terminal.as_ref(), &mut indicator, &tray_items);
                 if let Some(window) = &mut terminal { window.update(app.status.as_ref()); }
                 show_controller(&app, &mut indicator, target, &mut ctx);
@@ -997,7 +1092,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let now = Instant::now();
         let (badge, next_wake) = attention.update(now, controlled, server_unreachable, local.is_some_and(|s| s.phase == Phase::Failed));
         tray_wake = next_wake;
-        if badge != tray_badge {
+        let badge_changed = badge != tray_badge;
+        if badge_changed {
             if let Ok(icon) = tray_icon(badge) {
                 #[cfg(windows)]
                 let _ = tray.set_icon(Some(icon));
@@ -1009,9 +1105,19 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         let state = tray_text(status, local, attention.server, now);
         if state != tray_state {
             let _ = tray.set_tooltip(Some(format!("{} · {state}", crate::product::NAME)));
-            #[cfg(target_os = "macos")]
-            tray_status.set_text(&state);
             tray_state = state;
+        }
+        if refresh_tray || badge_changed {
+            let local_stopped_in_panel = local.is_some_and(|s| s.own && !s.enabled);
+            let next = tray_menu_status(status, app.backend.enrolled(), local_stopped_in_panel, app.backend.connection_status_override(), app.shown);
+            if menu_status.0 != next.0 {
+                tray_status.set_text(tray_status_label(&next.0));
+            }
+            menu_status = next;
+        }
+        #[cfg(windows)]
+        if refresh_tray || badge_changed || check_tray_dpi {
+            let _ = menu_bitmaps.update(menu_status.1);
         }
         if *flow != ControlFlow::Exit {
             panel.sync_discovery(&proxy);
@@ -1048,6 +1154,43 @@ pub fn indicator_test() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_menu_rows_follow_status_and_language() {
+        use i18n::Lang::{En, ZhHans};
+        use TrayStatusDot::{Off, Ok, Warn};
+        let idle = Status { online: true, terminals: Some(Vec::new()), ..Status::default() };
+        let controlling = Status { controller: Some("Alex".into()), ..idle.clone() };
+        let ai = Status { ai_client: Some("Codex".into()), ..idle.clone() };
+        let no_terminals = Status { terminals: None, ..idle.clone() };
+        let offline = Status { problem: Some("unreachable".into()), ..Status::default() };
+        let connecting = Status::default();
+        for (state, status, enrolled, stopped, platform_status, terminal_enabled, dot, en, zh) in [
+            ("signed out", None, false, false, None, false, Off, "Sign in this computer", "登录这台电脑"),
+            ("online idle", Some(&idle), true, false, None, true, Ok, "Online", "在线"),
+            ("person controlling", Some(&controlling), true, false, None, true, Warn, "Alex is in control", "Alex 正在远程"),
+            ("AI client", Some(&ai), true, false, None, true, Warn, "Codex is controlling this computer.", "Codex 正在控制这台电脑。"),
+            ("no terminals", Some(&no_terminals), true, false, None, false, Ok, "Online", "在线"),
+            ("connecting", Some(&connecting), true, false, None, false, Off, "Connecting to the server", "正在连接服务器"),
+            ("offline", Some(&offline), true, false, None, false, Warn, "Can't reach the server", "连不上服务器"),
+            ("local stopped", Some(&offline), true, true, None, false, Off, "Offline · Local service stopped", "离线 · 本地服务已停止"),
+            ("platform condition", None, true, false, Some(("status.mac_permissions", Warn)), false, Warn, "macOS permissions needed", "需要 macOS 权限"),
+        ] {
+            let offers_terminals = status.is_some_and(|s| s.terminals.is_some());
+            for (lang, expected_status, open, terminal, quit) in [
+                (En, en, "Open Deskway Host", "Open Deskway Shell", "Quit"),
+                (ZhHans, zh, "打开 Deskway Host", "打开 Deskway 终端", "退出"),
+            ] {
+                let (label, color) = tray_menu_status(status, enrolled, stopped, platform_status, lang);
+                let expected_status = format!("{expected_status} · v{}", env!("CARGO_PKG_VERSION"));
+                assert_eq!(color, dot, "{state}, {lang:?}");
+                assert_eq!(TRAY_ROWS.map(|row| (row.label(lang, &label), row.enabled(offers_terminals))), [
+                    (Some(expected_status), false), (None, false), (Some(open.into()), true),
+                    (Some(terminal.into()), terminal_enabled), (None, false), (Some(quit.into()), true),
+                ], "{state}, {lang:?}");
+            }
+        }
+    }
 
     #[test]
     fn tray_attention_waits_for_each_failure_and_control_is_immediate() {
