@@ -110,7 +110,10 @@ export class Keyboard {
 
   // The screen's focus goes to its text box, once a physical keyboard has been used here.
   focusBox() {
-    if (store.get('deskway.hwkbd') === '1') this.box.focus({ preventScroll: true });
+    // Focusing an input would clear the selection before the browser can copy it.
+    if (store.get('deskway.hwkbd') === '1' && !this.sink.hasNativeSelection?.()) {
+      this.box.focus({ preventScroll: true });
+    }
   }
 
   // The page came to the front (or the session started): the state is read from the next event.

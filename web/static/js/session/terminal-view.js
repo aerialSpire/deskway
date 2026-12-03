@@ -348,10 +348,12 @@ export class TerminalView {
   }
 
   keyboardSink() {
+    const hasNativeSelection = () => !!this.selectionOverlay?.selection;
     return {
       send: (...args) => this.key(...args),
       acceptsModifiedText: true,
-      nativeKey: (e) => terminalNativeKey(e, CONTROLLER_MAC),
+      hasNativeSelection,
+      nativeKey: (e) => terminalNativeKey(e, CONTROLLER_MAC, hasNativeSelection()),
       // Shift alone can start a composed word; shortcuts retain the typed case.
       compositionKey: (ch, mods) => [...mods.keys()].some((m) => !MODIFIERS.shift.includes(m)) ? ch : null,
     };

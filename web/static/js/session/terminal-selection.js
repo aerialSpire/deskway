@@ -30,24 +30,19 @@ export function selectableText(buffer) {
 export class TerminalSelection {
   constructor(surface, term, done) {
     const { text, offset } = selectableText(term.buffer.active);
-    const output = h('pre', { class: 'terminal-selection-text' }, text);
-    const selectedText = () => {
-      const selection = document.getSelection();
-      return selection && output.contains(selection.anchorNode) && output.contains(selection.focusNode)
-        ? selection.toString() : '';
-    };
+    const output = this.output = h('pre', { class: 'terminal-selection-text' }, text);
     const copy = h('button', {
       class: 'btn compact', type: 'button', disabled: true,
       onpointerdown: (event) => event.preventDefault(),
       onclick: async () => {
-        const selected = selectedText();
+        const selected = this.selection?.toString();
         if (selected && await copyText(selected) && this.el.isConnected) done();
       },
     }, t('common.copy'));
     const finish = h('button', { class: 'btn compact', type: 'button', onclick: done }, t('terminal.done'));
     this.el = h('div', { class: 'terminal-selection' }, output, h('div', { class: 'terminal-selection-actions' }, copy, finish));
     this.listeners = new AbortController();
-    document.addEventListener('selectionchange', () => { copy.disabled = !selectedText(); }, { signal: this.listeners.signal });
+    document.addEventListener('selectionchange', () => { copy.disabled = !this.selection; }, { signal: this.listeners.signal });
     keepEvents(this.el, ['keydown', 'keyup']);
     const screen = surface.querySelector('.xterm-screen');
     output.style.fontSize = `${term.options.fontSize}px`;
@@ -64,6 +59,11 @@ export class TerminalSelection {
     }
   }
 
+  get selection() {
+    const selection = document.getSelection();
+    if (selection && !selection.isCollapsed
+      && this.output.contains(selection.anchorNode) && this.output.contains(selection.focusNode)) return selection;
+  }
 
   close() {
     this.listeners.abort();
