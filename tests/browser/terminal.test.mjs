@@ -1591,18 +1591,43 @@ test('host window components', { timeout: 90000 }, async (t) => {
         const box = (selector) => document.querySelector(selector).getBoundingClientRect();
         const dialog = box('#settings'), head = box('.dialog-head'), title = box('#settings-title');
         const close = box('#settings-close'), icon = box('#settings-close svg');
-        const columns = box('.settings-columns'), first = box('#shortcuts .btn'), sample = box('#sample');
+        const content = document.querySelector('.dialog-content');
+        const columns = content.getBoundingClientRect(), [left, right] = content.children;
         const actions = box('#settings .dialog-actions');
+        const dialogStyle = getComputedStyle(content.parentElement), contentStyle = getComputedStyle(content);
+        const borders = [parseFloat(contentStyle.borderTopWidth), parseFloat(contentStyle.borderBottomWidth)];
+        const partGaps = [columns.top - head.bottom, left.getBoundingClientRect().top - columns.top - borders[0],
+          columns.bottom - borders[1] - right.getBoundingClientRect().bottom, actions.top - columns.bottom];
+        const rows = [left, right].map((column) => [...column.querySelectorAll('.settings-row')]);
+        const controls = rows.map((column) => column.map((row) => row.lastElementChild.getBoundingClientRect()));
+        const rowGaps = controls.flatMap((column) => column.slice(1).map((control, i) => control.top - column[i].bottom));
+        const firstAction = Math.min(...[...document.querySelectorAll('#settings .dialog-actions .btn')]
+          .map((button) => button.getBoundingClientRect().top));
+        const actionGap = firstAction - Math.max(...controls.map((column) => column.at(-1).bottom));
+        const rowBorders = rows.map((column) => column.map((row) => parseFloat(getComputedStyle(row).borderBottomWidth)));
         const heights = [...document.querySelectorAll('#settings .menu-trigger, #settings .stepper, #shortcuts .btn, #settings .dialog-actions .btn')]
           .map((button) => button.getBoundingClientRect().height);
         return { top: head.top - dialog.top, side: head.left - dialog.left, head: head.height, close: close.height,
-          gapDifference: first.top - head.bottom - (actions.top - sample.bottom),
+          borders, partGaps, rowGaps, actionGap, rowBorders,
+          rowInnerGap: parseFloat(getComputedStyle(rows[0][0]).columnGap),
+          innerEdges: [columns.left - dialog.left - parseFloat(dialogStyle.paddingLeft),
+            dialog.right - columns.right - parseFloat(dialogStyle.paddingRight)],
+          sampleOffset: box('#sample').bottom - rows[1].at(-1).getBoundingClientRect().bottom,
           iconRight: icon.right - columns.right, iconCentre: icon.top + icon.height / 2 - title.top - title.height / 2,
           heights };
       })()`);
       assert.ok(geometry.top <= geometry.side && geometry.head === geometry.close, lang);
-      assert.ok(Math.abs(geometry.gapDifference) <= 1 && Math.abs(geometry.iconRight) <= 1 && Math.abs(geometry.iconCentre) <= 1, lang);
+      assert.ok(Math.abs(geometry.iconRight) <= 1 && Math.abs(geometry.iconCentre) <= 1, lang);
       assert.ok(geometry.heights.every((height) => height === geometry.close), `${lang}: ${geometry.heights}`);
+      assert.deepEqual(geometry.borders, [1, 1], lang);
+      assert.deepEqual(geometry.innerEdges, [0, 0], lang);
+      const [partGap] = geometry.partGaps;
+      const maxRowGap = Math.max(...geometry.rowGaps);
+      assert.ok(geometry.partGaps.every((gap) => gap === partGap), `${lang}: ${geometry.partGaps}`);
+      assert.ok(partGap >= maxRowGap && partGap > geometry.rowInnerGap, `${lang}: ${partGap} vs ${maxRowGap}`);
+      assert.ok(geometry.actionGap > maxRowGap, `${lang}: ${geometry.actionGap} vs ${maxRowGap}`);
+      assert.deepEqual(geometry.rowBorders, [[1, 1, 1, 0], [1, 1, 1, 1, 1, 0]], lang);
+      assert.equal(geometry.sampleOffset, 0, lang);
       await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
         document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);
       assert.equal(await page.eval(`document.getElementById(${lit('shortcut-warning')}).hidden`), false);

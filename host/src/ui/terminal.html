@@ -37,16 +37,12 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 .emulator { flex: 1; min-height: 0; padding: var(--s1) var(--s2); }
 #status { padding: var(--s3); }
 #detail { white-space: pre-line; }
-#settings { width: 600px; max-width: calc(100% - 2 * var(--s4)); height: 440px; }
 /* Two columns of six equal rows: four settings and the sample (two rows) beside six shortcuts. */
-.settings-columns { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s12); flex: 1; min-height: 0; }
-.settings-columns::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 50%; border-inline-start: 1px solid var(--line); }
+.settings-columns { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s12); }
+.settings-columns::before { content: ''; position: absolute; inset-block: var(--s1); inset-inline-start: 50%; border-inline-start: 1px solid var(--line); }
 .settings-columns > div {
   display: grid; grid-template-rows: repeat(6, var(--h-compact)); align-content: space-between; min-height: 0;
 }
-#settings .dialog-actions { flex-wrap: nowrap; align-items: center; }
-.settings-status { flex: 1; min-width: 0; }
-#settings .settings-status .note { margin-top: 0; }
 .settings-row > span:first-child { flex: 1; min-width: 0; }
 .settings-row > .dropdown, #shortcuts .btn { flex: none; width: 50%; min-width: 0; }
 #shortcuts .btn { padding-inline: var(--s2); overflow-wrap: anywhere; }
@@ -89,7 +85,7 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
   <div class="dialog-head">
     <h2 id="settings-title" data-i18n="terminal.settings"></h2>
   </div>
-  <div class="settings-columns">
+  <div class="dialog-content settings-columns">
     <div>
       <div class="settings-row compact"><span id="shell-label" data-i18n="terminal.new_shell"></span></div>
       <div class="settings-row compact"><span id="history-label" data-i18n="terminal.scrollback"></span></div>
@@ -100,7 +96,7 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
     <div id="shortcuts" role="group" data-i18n-attr="aria-label=terminal.shortcuts"></div>
   </div>
   <form method="dialog" class="dialog-actions">
-    <div class="settings-status">
+    <div class="dialog-status">
       <p id="shell-warning" class="note warn text-mini" role="status" hidden></p>
       <p id="shortcut-warning" class="note warn text-mini" role="status" hidden></p>
     </div>
