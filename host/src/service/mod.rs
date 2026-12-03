@@ -171,6 +171,7 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
     let machine = machine_dir();
     let mut workspace = None::<(crate::config::Config, KillJob)>;
     let mut presence = presence::Presence::default();
+    let mut recovery_owed = false;
     loop {
         match rx.recv_timeout(Duration::from_secs(2)) {
             Ok(true) | Err(RecvTimeoutError::Disconnected) => break,
@@ -203,7 +204,7 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
                     eprintln!("cannot start panel: {error:#}");
                 }
             }
-            Some(presence::Action::StopServices) if install::stop_network_now() => break,
+            Some(presence::Action::StopServices) if install::stop_network_now(&mut recovery_owed) => break,
             _ => {}
         }
         if session == u32::MAX {
@@ -220,11 +221,12 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
             workspace = Some((cfg.clone(), account));
         }
         let (_, account) = workspace.as_ref().unwrap();
-        worker.keep(session, || launch_worker(&exe, session, account, worker::Kind::User));
+        let launch = |kind| launch_worker(&exe, &console.as_ref().context("no console user token")?.0, account, kind);
+        worker.keep(session, || launch(worker::Kind::User));
         if cfg.remote_access && cfg.enrollment.is_some_and(|key| {
             matches!(key.ai_access(), crate::auth::enrollment::AiAccess::On { admin: true })
         }) {
-            admin.keep(session, || launch_worker(&exe, session, account, worker::Kind::Admin));
+            admin.keep(session, || launch(worker::Kind::Admin));
         } else {
             admin.stop();
         }
@@ -369,18 +371,13 @@ impl Drop for Owned {
     }
 }
 
-fn user_token(session: u32) -> windows::core::Result<Owned> {
-    let mut token = HANDLE::default();
-    unsafe { WTSQueryUserToken(session, &mut token)? };
-    Ok(Owned(token))
-}
-
 fn console_token(session: u32) -> Result<Option<(Owned, i64)>> {
     if session == u32::MAX {
         return Ok(None);
     }
-    let token = match user_token(session) {
-        Ok(token) => token,
+    let mut handle = HANDLE::default();
+    let token = match unsafe { WTSQueryUserToken(session, &mut handle) } {
+        Ok(()) => Owned(handle),
         Err(error) if error.code() == ERROR_NO_TOKEN.to_hresult() => return Ok(None),
         Err(error) => return Err(error).context("query the console user token"),
     };
@@ -414,13 +411,18 @@ fn user_startup() -> STARTUPINFOW {
         lpDesktop: PWSTR(windows::core::w!("winsta0\\default").0.cast_mut()), ..Default::default() }
 }
 
-/// Starts the ordinary tray panel as the console user, with no inherited handles or job.
-fn launch_panel(exe: &Path, token: &Owned) -> Result<()> {
+fn user_command(exe: &Path, args: &str) -> (HSTRING, HSTRING, Vec<u16>) {
     use std::os::windows::ffi::OsStrExt;
     let app = HSTRING::from(exe.as_os_str());
-    let dir = HSTRING::from(exe.parent().unwrap().as_os_str());
-    let mut cmd: Vec<u16> = ['"' as u16].into_iter().chain(exe.as_os_str().encode_wide())
-        .chain("\" --at-login\0".encode_utf16()).collect();
+    let dir = HSTRING::from(exe.parent().unwrap_or(exe).as_os_str());
+    let cmd = ['"' as u16].into_iter().chain(exe.as_os_str().encode_wide())
+        .chain("\" ".encode_utf16()).chain(args.encode_utf16()).chain([0]).collect();
+    (app, dir, cmd)
+}
+
+/// Starts the ordinary tray panel as the console user, with no inherited handles or job.
+fn launch_panel(exe: &Path, token: &Owned) -> Result<()> {
+    let (app, dir, mut cmd) = user_command(exe, "--at-login");
     let startup = user_startup();
     let env = EnvironmentBlock::new(token)?;
     let mut process = PROCESS_INFORMATION::default();
@@ -486,21 +488,17 @@ unsafe fn admin_token(user: HANDLE) -> Result<Owned> {
     }
 }
 
-/// A worker (`worker::Kind`) as the person signed in at `session` (none: an error, tried again
-/// later), with that person's environment. Its key goes where the network service reads it and
+/// A worker (`worker::Kind`) as the signed-in user. Its key goes where the network service reads it and
 /// to the worker on its standard input, the one handle it inherits.
-fn launch_worker(exe: &Path, session: u32, job: &KillJob, kind: worker::Kind) -> Result<Child> {
+fn launch_worker(exe: &Path, person: &Owned, job: &KillJob, kind: worker::Kind) -> Result<Child> {
     use windows::Win32::Storage::FileSystem::WriteFile;
     use windows::Win32::System::Pipes::CreatePipe;
     // A piped user program can leave this worker's job, but stays in the account job.
     let workspace = KillJob::new(kind == worker::Kind::User)?;
     unsafe {
-        let person = user_token(session).context("query the console user token")?;
-        let user = match kind {
-            worker::Kind::User => person,
-            worker::Kind::Admin => admin_token(person.0)?,
-        };
-        let env = EnvironmentBlock::new(&user)?;
+        let admin = (kind == worker::Kind::Admin).then(|| admin_token(person.0)).transpose()?;
+        let user = admin.as_ref().unwrap_or(person);
+        let env = EnvironmentBlock::new(user)?;
 
         let inherit = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: std::ptr::null_mut(), bInheritHandle: true.into() };
         let (mut read, mut write) = (HANDLE::default(), HANDLE::default());
@@ -522,13 +520,11 @@ fn launch_worker(exe: &Path, session: u32, job: &KillJob, kind: worker::Kind) ->
         si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
         si.StartupInfo.hStdInput = read.0;
         si.lpAttributeList = attrs;
-        let exe_str = exe.to_string_lossy().to_string();
-        let mut cmd: Vec<u16> = format!("\"{exe_str}\" {}\0", kind.args()).encode_utf16().collect();
-        let dir = HSTRING::from(exe.parent().unwrap_or(exe).as_os_str());
+        let (app, dir, mut cmd) = user_command(exe, kind.args());
         let mut pi = PROCESS_INFORMATION::default();
         let r = CreateProcessAsUserW(
             Some(user.0),
-            &HSTRING::from(exe_str.as_str()),
+            &app,
             Some(PWSTR(cmd.as_mut_ptr())),
             None,
             None,
