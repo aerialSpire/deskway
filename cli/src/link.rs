@@ -401,29 +401,31 @@ pub fn run(p: Params, rx: Receiver<LinkEvent>, tx: Sender<LinkEvent>) {
 
 struct Challenge {
     nonce: String,
-    ice: Vec<IceServer>,
     account: String,
     login: String,
     grant: String,
     epoch: u64,
 }
 
-/// Waits for the host's nonce and the session's ICE, which the server sends before it.
-fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Result<std::result::Result<Challenge, Reason>> {
+/// Waits for the host's nonce and the session's ICE (the server sends it first), within the
+/// connect deadline.
+fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Result<std::result::Result<(Challenge, Vec<IceServer>), Reason>> {
     send(&p.out, Client::Challenge { session: p.session.clone(), device: p.computer.clone() });
     let until = Instant::now() + peer::state::DEADLINE;
-    let mut ice = None;
+    let (mut ice, mut granted) = (None, None);
     loop {
         match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
-            Ok(LinkEvent::Signal(Client::Ice { ice: Some(servers), epoch: 0, .. })) => {
-                ice.get_or_insert(servers);
+            Ok(LinkEvent::Signal(Client::Ice { ice: Some(servers), epoch: 0, .. })) if ice.is_none() => {
+                if let Some(challenge) = granted.take() {
+                    return Ok(Ok((challenge, servers)));
+                }
+                ice = Some(servers);
             }
             Ok(LinkEvent::Signal(Client::Nonce { nonce, user, login, auth, .. })) => {
-                let Some(ice) = ice else { return Ok(Err(Reason::Failed)) };
                 // The server's grant for this AI client: its id and key epoch.
                 let auth = auth.unwrap_or_default();
                 let challenge = Challenge {
-                    nonce, ice, account: user.unwrap_or_default(), login: login.unwrap_or_default(),
+                    nonce, account: user.unwrap_or_default(), login: login.unwrap_or_default(),
                     grant: auth["id"].as_str().unwrap_or_default().to_string(),
                     epoch: auth["epoch"].as_u64().unwrap_or_default(),
                 };
@@ -431,7 +433,10 @@ fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Re
                     wire::host_key::decode::<16>(&challenge.grant).is_none() || auth["ai_id"] != p.key.cred {
                     return Ok(Err(Reason::Auth));
                 }
-                return Ok(Ok(challenge));
+                if let Some(servers) = ice.take() {
+                    return Ok(Ok((challenge, servers)));
+                }
+                granted = Some(challenge);
             }
             Ok(LinkEvent::Signal(Client::Bye { reason, .. })) => return Ok(Err(reason)),
             Ok(LinkEvent::Leave) => return Ok(Err(Reason::Left)),
@@ -444,7 +449,7 @@ fn nonce(p: &Params, rx: &Receiver<LinkEvent>, early: &mut Vec<LinkEvent>) -> Re
 
 fn serve(p: Params, rx: &Receiver<LinkEvent>, tx: Sender<LinkEvent>) -> Result<Option<Reason>> {
     let mut early = Vec::new();
-    let Challenge { nonce, ice, account, login, grant, epoch } = match nonce(&p, rx, &mut early)? {
+    let (Challenge { nonce, account, login, grant, epoch }, ice) = match nonce(&p, rx, &mut early)? {
         Ok(n) => n,
         Err(Reason::Left) => return Ok(None),
         Err(r) => return Ok(Some(r)),

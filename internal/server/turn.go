@@ -106,12 +106,12 @@ func (s *Server) sessionICE(account string, host *conn) []proto.ICEServer {
 	nodes, _ := s.onlineRelays()
 	first := s.turn
 	if first.PublicIP == "" {
-		first = nearestRelay(TURNConfig{}, nodes, rtts)
+		first = nearestRelay(nodes, rtts)
 	}
 	nodes = slices.DeleteFunc(nodes, func(node RelayRecord) bool {
 		return node.PublicIP == first.PublicIP && node.Port == first.Port
 	})
-	return s.iceServers(account, first, nearestRelay(TURNConfig{}, nodes, rtts))
+	return s.iceServers(account, first, nearestRelay(nodes, rtts))
 }
 
 // Credentials name the account so the relay counts its traffic against it (relaylimit.go).

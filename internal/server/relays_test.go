@@ -219,7 +219,6 @@ func TestAdminRenamesAndRemovesARelay(t *testing.T) {
 }
 
 func TestNearestRelay(t *testing.T) {
-	main := TURNConfig{PublicIP: "203.0.113.10", Port: 3478, Secret: "main-secret"}
 	node := RelayRecord{ID: "node", PublicIP: "192.0.2.1", Port: 3478, Secret: "node-secret"}
 	other := RelayRecord{ID: "other", PublicIP: "192.0.2.2", Port: 3478, Secret: "other-secret"}
 	online := []RelayRecord{node, other}
@@ -227,24 +226,20 @@ func TestNearestRelay(t *testing.T) {
 	second := TURNConfig{PublicIP: other.PublicIP, Port: other.Port, Secret: other.Secret}
 	for _, tc := range []struct {
 		name   string
-		main   TURNConfig
 		online []RelayRecord
 		rtts   map[string]int
 		want   TURNConfig
 	}{
-		{"no measurement", main, online, nil, main},
-		{"main nearest", main, online, map[string]int{mainRelayID: 10, node.ID: 20}, main},
-		{"a node nearest", main, online, map[string]int{mainRelayID: 20, node.ID: 0, other.ID: 10}, relay},
-		{"nearest node offline", main, online[1:], map[string]int{mainRelayID: 20, node.ID: 5, other.ID: 10}, second},
-		{"main relay not configured", TURNConfig{}, online, map[string]int{mainRelayID: 1, node.ID: 5}, relay},
-		{"no main relay or usable measurement", TURNConfig{}, online, map[string]int{other.ID: -1}, relay},
-		{"no main relay or online node", TURNConfig{}, nil, nil, TURNConfig{}},
-		{"unknown id", main, online, map[string]int{"unknown": 1}, main},
-		{"negative measurement", main, online, map[string]int{node.ID: -1}, main},
-		{"tie", main, online, map[string]int{mainRelayID: 5, node.ID: 5}, main},
+		{"no measurement: the first", online, nil, relay},
+		{"the fastest", online, map[string]int{node.ID: 20, other.ID: 10}, second},
+		{"the main relay's measurement does not count", online, map[string]int{mainRelayID: 1, other.ID: 5}, second},
+		{"nearest node offline", online[1:], map[string]int{node.ID: 5, other.ID: 10}, second},
+		{"no usable measurement", online, map[string]int{other.ID: -1, "unknown": 1}, relay},
+		{"tie: store order", online, map[string]int{node.ID: 5, other.ID: 5}, relay},
+		{"no online node", nil, nil, TURNConfig{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := nearestRelay(tc.main, tc.online, tc.rtts); got != tc.want {
+			if got := nearestRelay(tc.online, tc.rtts); got != tc.want {
 				t.Fatalf("nearest relay address = %s, want %s", got.PublicIP, tc.want.PublicIP)
 			}
 		})

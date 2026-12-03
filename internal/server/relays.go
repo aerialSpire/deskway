@@ -289,24 +289,18 @@ func (s *Server) onlineRelays() (nodes []RelayRecord, changed <-chan struct{}) {
 	return nodes, rs.changed
 }
 
-// nearestRelay chooses the fastest measured relay, with ties and fallback favoring
-// the main relay followed by online nodes in store order.
-func nearestRelay(main TURNConfig, online []RelayRecord, rtts map[string]int) TURNConfig {
-	var chosen *RelayRecord
-	if main.PublicIP == "" && len(online) > 0 {
-		chosen = &online[0]
+// nearestRelay chooses the online node the host measured fastest, the first in store order
+// when none was measured, and none (a zero config) when no node is online.
+func nearestRelay(online []RelayRecord, rtts map[string]int) TURNConfig {
+	if len(online) == 0 {
+		return TURNConfig{}
 	}
-	best, measured := rtts[mainRelayID]
-	measured = measured && best >= 0 && main.PublicIP != ""
+	chosen, best, measured := &online[0], 0, false
 	for i := range online {
 		node := &online[i]
 		if rtt, ok := rtts[node.ID]; ok && rtt >= 0 && (!measured || rtt < best) {
-			chosen = node
-			best, measured = rtt, true
+			chosen, best, measured = node, rtt, true
 		}
-	}
-	if chosen == nil {
-		return main
 	}
 	return chosen.turnConfig()
 }
