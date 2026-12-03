@@ -466,7 +466,7 @@ impl Lease {
             let ok = self.shell_settings(Some(id)).is_ok();
             return ShellReply::new(None, Control::SetShellResult { seq, ok });
         }
-        let Ok((revision, ShellSnapshot { shells, current, directory })) = self.shell_settings(None) else {
+        let Ok((revision, Some(ShellSnapshot { shells, current, directory }))) = self.shell_settings(None) else {
             return ShellReply::failed(None);
         };
         let reply = ShellReply::new(Some(revision), Control::ShellSettings { shells, current: Some(current), directory });
@@ -483,7 +483,7 @@ impl Lease {
         }
     }
 
-    fn shell_settings(&self, change: Option<String>) -> io::Result<(u64, ShellSnapshot)> {
+    fn shell_settings(&self, change: Option<String>) -> io::Result<(u64, Option<ShellSnapshot>)> {
         let revision = {
             let state = self.shared.state.lock().unwrap();
             if !self.settings_allowed(&state) { return Err(io::ErrorKind::PermissionDenied.into()); }
@@ -491,22 +491,18 @@ impl Lease {
         };
         let settings = self.shared.settings.as_ref().ok_or(io::ErrorKind::Unsupported)?;
         let ptys = (self.shared.ptys)(self.user).ok_or(io::ErrorKind::PermissionDenied)?;
-        let preferred = match &change {
-            Some(id) => Some(id.clone()),
-            None => settings.interactive_shell()
+        let preferred = if change.is_some() { change.clone() } else {
+            settings.interactive_shell()
                 .inspect_err(|error| eprintln!("read interactive shell preference: {error:#}"))
-                .map_err(io::Error::other)?,
+                .map_err(io::Error::other)?
         };
-        let snapshot = (ptys.shells)(preferred)
+        let snapshot = (ptys.shells)(preferred, change.is_some())
             .inspect_err(|error| eprintln!("read workspace shell settings: {error}"))?;
         let state = self.shared.state.lock().unwrap();
         if state.workspace_revision != revision || !self.settings_allowed(&state) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         if let Some(id) = change {
-            if !snapshot.shells.iter().any(|shell| shell.id == id) {
-                return Err(io::ErrorKind::InvalidInput.into());
-            }
             settings.set_interactive_shell(id)
                 .inspect_err(|error| eprintln!("save interactive shell preference: {error:#}"))
                 .map_err(io::Error::other)?;
@@ -1031,7 +1027,7 @@ impl Shell {
             };
         }
         match self.pending.as_ref() {
-            Some(PtyEvent::Bytes(data)) if capacity > 0 => {
+            Some(PtyEvent::Bytes(data, cwd)) if capacity > 0 => {
                 let end = self.offset + capacity.min(data.len() - self.offset);
                 let bytes = &data[self.offset..end];
                 if !send(bytes)? { return Ok((0, None)); }
@@ -1040,6 +1036,7 @@ impl Shell {
                 let sent = bytes.len();
                 self.offset = end;
                 if end == data.len() {
+                    if cwd.is_some() { self.presentation.cwd.clone_from(cwd); }
                     self.pending = None;
                     self.offset = 0;
                     self.pty.consumed();
@@ -1263,7 +1260,7 @@ mod tests {
             if exiting {
                 let process = processes.try_recv().unwrap();
                 let mut process = process.lock().unwrap();
-                process.emit(PtyEvent::Bytes(b"last output".to_vec()));
+                process.emit(PtyEvent::Bytes(b"last output".to_vec(), None));
                 process.exit(17);
             }
             let result = to.attach(Selection::Id { id, take }, 24, 80, Arc::new(|| {}), false).unwrap();
@@ -1419,7 +1416,7 @@ mod tests {
             let target = if id == "live" { Selection::New } else { Selection::Id { id: 1, take: false } };
             terminal.open(24, 80, target);
             if id == "live" {
-                process.lock().unwrap().emit(PtyEvent::Bytes(b"kept output".to_vec()));
+                process.lock().unwrap().emit(PtyEvent::Bytes(b"kept output".to_vec(), None));
             }
             // The attachment check succeeds, then access is revoked before the frame is queued.
             revoke.store(withhold, Ordering::Relaxed);
@@ -1444,10 +1441,10 @@ mod tests {
 
         let broken = io::ErrorKind::BrokenPipe;
         for (buffered, write, event, expected) in [
-            (0, Ok(true), PtyEvent::Bytes(b"output".to_vec()), Progress),
-            (0, Ok(false), PtyEvent::Bytes(b"output".to_vec()), Waiting),
-            (HIGH, Ok(true), PtyEvent::Bytes(b"output".to_vec()), Waiting),
-            (0, Err(broken), PtyEvent::Bytes(b"output".to_vec()), TransportFailed),
+            (0, Ok(true), PtyEvent::Bytes(b"output".to_vec(), None), Progress),
+            (0, Ok(false), PtyEvent::Bytes(b"output".to_vec(), None), Waiting),
+            (HIGH, Ok(true), PtyEvent::Bytes(b"output".to_vec(), None), Waiting),
+            (0, Err(broken), PtyEvent::Bytes(b"output".to_vec(), None), TransportFailed),
             (0, Ok(true), PtyEvent::Error(broken.into()), PtyFailed),
         ] {
             let (updates, _) = Waker::default().channel();
@@ -1597,7 +1594,7 @@ mod tests {
         let reader = thread::spawn(move || {
             for sequence in 0..=OUTPUT_FRAMES {
                 attempt.send(sequence).unwrap();
-                assert!((events.output)(PtyEvent::Bytes(vec![sequence as u8; FRAME])));
+                assert!((events.output)(PtyEvent::Bytes(vec![sequence as u8; FRAME], None)));
                 queued.send(sequence).unwrap();
             }
             assert!((events.output)(PtyEvent::Exit(17)));
@@ -1672,7 +1669,7 @@ mod tests {
                     ((), None)
                 }).unwrap();
             }
-            process.lock().unwrap().emit(PtyEvent::Bytes(b"live output".to_vec()));
+            process.lock().unwrap().emit(PtyEvent::Bytes(b"live output".to_vec(), None));
 
             let mut port = FakePort::default();
             while terminal.pump(&mut port).unwrap() {}
@@ -1716,10 +1713,10 @@ mod tests {
         let detached = b'x';
         let live = b'y';
         let mode = b"\x1b[?2004h";
-        process.lock().unwrap().emit(PtyEvent::Bytes(mode.to_vec()));
+        process.lock().unwrap().emit(PtyEvent::Bytes(mode.to_vec(), None));
         assert!(state.drain_left(now).0);
         for _ in 0..2 * wire::terminal::REPLAY_HISTORY / FRAME {
-            process.lock().unwrap().emit(PtyEvent::Bytes(vec![detached; FRAME]));
+            process.lock().unwrap().emit(PtyEvent::Bytes(vec![detached; FRAME], None));
             assert!(state.drain_left(now).0);
         }
         process.lock().unwrap().redraw_error = true;
@@ -1740,7 +1737,7 @@ mod tests {
                 Ok(true)
             }).unwrap()
         };
-        process.lock().unwrap().emit(PtyEvent::Bytes(vec![live]));
+        process.lock().unwrap().emit(PtyEvent::Bytes(vec![live], None));
         assert!(stream.input.receive(b"new input".to_vec()));
         while pump(&mut stream, shell).0 {}
         assert_eq!(stream.credit.window.outstanding(), OUTPUT_WINDOW);

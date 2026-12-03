@@ -109,7 +109,7 @@ pub fn facts_name(name: &str) -> String {
 macro_rules! platform {
     (
         held { $( $(#[$hdoc:meta])* fn $hname:ident($($harg:ident: $hty:ty),*) => $hvariant:ident $(, keep $hslot:ident)?; )* }
-        free { $( $(#[$doc:meta])* fn $name:ident($($arg:ident: $ty:ty),*) => $variant:ident $(, keep $slot:ident)? $(, held $owner:ident)?; )* }
+        free { $( $(#[$doc:meta])* fn $name:ident($($arg:ident: $ty:ty),*) => $variant:ident $(, keep $slot:ident $(for $replay_owner:ident)?)? $(, held $owner:ident)?; )* }
     ) => {
         pub trait Platform: Send + Sync {
             $( $(#[$hdoc])* fn $hname(&self, session: &str, $($harg: $hty),*); )*
@@ -133,13 +133,12 @@ macro_rules! platform {
                 }
             }
 
-            /// The state this call sets, if any: the latest call per slot is replayed, in
-            /// order, to an agent that connects later.
+            /// Replay slot and its owner. The latest call per slot is replayed in order.
             #[cfg(any(windows, test))]
-            pub fn slot(&self) -> Option<&'static str> {
+            pub fn replay(&self) -> (Option<&'static str>, Option<&str>) {
                 match self {
-                    $( Call::$hvariant { .. } => None $(.or(Some(stringify!($hslot))))?, )*
-                    $( Call::$variant { .. } => None $(.or(Some(stringify!($slot))))?, )*
+                    $( Call::$hvariant { session, .. } => (None $(.or(Some(stringify!($hslot))))?, Some(session)), )*
+                    $( Call::$variant { $($($replay_owner,)?)? .. } => (None $(.or(Some(stringify!($slot))))?, None $($(.or(Some($replay_owner.as_str())))?)?), )*
                 }
             }
 
@@ -226,10 +225,10 @@ platform! {
     }
 
     free {
-    fn desk_claim(session: String) => DeskClaim, keep desk_claim;
+    fn desk_claim(session: String) => DeskClaim, keep desk_claim for session;
     /// Starts capture for the current desk holder on `display` (primary if unavailable or
     /// omitted) at the viewer's `view` constraints.
-    fn video_start(session: String, generation: u32, view: Constraints, display: Option<String>) => VideoStart, keep video_start;
+    fn video_start(session: String, generation: u32, view: Constraints, display: Option<String>) => VideoStart, keep video_start for session;
     /// One round of display previews, for the device list.
     fn thumbnails(on: bool) => Thumbnails, keep thumbnails;
     /// The AI client's session beside the person's (`None`: none): its input is carried out.
@@ -552,10 +551,10 @@ mod tests {
     #[test]
     fn only_state_setting_calls_have_a_slot() {
         // Separate slots: a newer session's start and an older one's stop both replay, in order.
-        assert_eq!(Call::VideoStart { session: "s".into(), generation: 1, view: Default::default(), display: None }.slot(), Some("video_start"));
-        assert_eq!(Call::VideoStop { session: "s".into() }.slot(), Some("video_stop"));
-        assert_eq!(Call::AutoLock { on: true }.slot(), Some("auto_lock"));
-        assert_eq!(Call::Key { session: "s".into(), code: "KeyA".into(), down: true }.slot(), None);
-        assert_eq!(Call::Keyframe { session: "s".into() }.slot(), None);
+        assert_eq!(Call::VideoStart { session: "s".into(), generation: 1, view: Default::default(), display: None }.replay(), (Some("video_start"), Some("s")));
+        assert_eq!(Call::VideoStop { session: "s".into() }.replay(), (Some("video_stop"), Some("s")));
+        assert_eq!(Call::AutoLock { on: true }.replay(), (Some("auto_lock"), None));
+        assert_eq!(Call::Key { session: "s".into(), code: "KeyA".into(), down: true }.replay().0, None);
+        assert_eq!(Call::Keyframe { session: "s".into() }.replay().0, None);
     }
 }

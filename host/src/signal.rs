@@ -506,7 +506,10 @@ impl Host {
 
     fn hello(&self) -> Wire {
         let features = self.features();
-        let mut caps = features.signaling_caps(self.sound);
+        let mut caps = features.desk_caps(self.sound);
+        if features.browser && !features.view_only {
+            caps.push(wire::caps::WORKSPACE.into());
+        }
         if self.machine.is_some() {
             caps.push(wire::caps::VITALS.into());
         }
@@ -2587,7 +2590,7 @@ mod tests {
             let state = Arc::new(Mutex::new(native));
             let watch = state.clone();
             t.host.browser.as_mut().unwrap().state = Arc::new(move || *watch.lock().unwrap());
-            t.host.workspace_changed(native);
+            t.host.on_control(Control::WorkspaceChanged(native));
             t.host.status_changed();
             let output = t.sent();
             let status = output.iter().rfind(|m| m["type"] == "status").unwrap();
@@ -2610,17 +2613,17 @@ mod tests {
                 (Reason::UserChanged, WorkspaceState { user: Some(2), locked: false }),
             ] {
                 *state.lock().unwrap() = WorkspaceState::READY;
-                t.host.workspace_changed(WorkspaceState::READY);
+                t.host.on_control(Control::WorkspaceChanged(WorkspaceState::READY));
                 let rx = t.seated(Seat::Desk, "desk", PHONE);
                 *state.lock().unwrap() = next;
-                t.host.workspace_changed(next);
+                t.host.on_control(Control::WorkspaceChanged(next));
                 assert!(rx.try_recv().is_err(), "a desktop session must remain seated");
                 *state.lock().unwrap() = WorkspaceState::READY;
-                t.host.workspace_changed(WorkspaceState::READY);
+                t.host.on_control(Control::WorkspaceChanged(WorkspaceState::READY));
                 let rx = t.seated(Seat::Desk, "desk", PHONE);
                 t.host.terminal.as_ref().unwrap().admit("desk".into(), "browser".into(), PHONE.into());
                 *state.lock().unwrap() = next;
-                t.host.workspace_changed(next);
+                t.host.on_control(Control::WorkspaceChanged(next));
                 assert_eq!(reason(&rx), Some(why));
                 t.host.on_ended("desk");
                 assert!(!t.calls.0.lock().unwrap().contains(&Call::Lock {}));

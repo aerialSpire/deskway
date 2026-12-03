@@ -10,6 +10,7 @@ use crate::platform::unix::programs;
 use crate::workspace::procs::Started;
 
 pub use programs::kill_tree;
+pub(super) const DEFAULT_SHELL: &str = "/bin/zsh";
 
 /// For an elevated command, the person at the Mac answers the system's prompt each time.
 pub fn start_program(command: &str, cwd: Option<&str>, elevated: bool) -> io::Result<Child> {
@@ -48,7 +49,7 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
 }
 
 pub(super) fn shell(command: Option<&str>, cwd: Option<&str>) -> Command {
-    programs::shell("/bin/zsh", command, cwd, std::convert::identity)
+    programs::shell(DEFAULT_SHELL, command, cwd, std::convert::identity)
 }
 
 pub(super) fn cwd(pid: libc::pid_t) -> Option<PathBuf> {

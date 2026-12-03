@@ -49,9 +49,9 @@ authenticated control channel. Signaling and server state carry each terminal's 
 | AI client's machine | `deskway` (cli/): `login`, `mcp` for MCP over stdio, `gateway` for MCP over HTTP, and a proxy that holds the profile's sign-in and a link to each computer in use. Clients share the profile's proxy by default. A supervised gateway can own its proxy in-process. |
 
 Each platform has exactly one process model. The network service uses `platform::Remote` to send
-`Platform` calls to the agent process over IPC and receive platform events. A new platform capability consists of one trait
-method, one event and two implementations; the proxy forwards it without any feature-specific
-code.
+`Platform` calls to the agent process over IPC and receive platform events. The platform declaration
+defines each replay slot and its owner separately from the dispatch guard. The proxy keeps the latest
+call per slot and drops replay owned by desks that have ended before the next agent connects.
 
 On installed Windows hosts, the signaling host combines the remote access switch with the
 console user and the matching panel's UI pipe connection. Panel joins and departures use the
@@ -523,11 +523,12 @@ the starter's identity for `run` and `proc_start` and in each `proc_list` record
 starts the user worker as the person signed in at the console. On macOS and Linux the
 workspace runs in the host process as its user.
 
-On Windows, AI programs and the browser terminal use the first `pwsh.exe` on `PATH`, then
+On Windows, AI programs use the first `pwsh.exe` on `PATH`, then
 `%ProgramFiles%\PowerShell\7\pwsh.exe`, then Windows PowerShell from the Windows system folder.
 
-On macOS and Linux, ordinary commands use `$SHELL -lc` and an interactive terminal starts `$SHELL -l`.
-The defaults when `SHELL` is unset are `/bin/zsh` on macOS and `/bin/sh` on Linux. At the first
+Browser and local interactive terminals start the selected catalog shell in the resolved directory.
+On macOS and Linux, AI commands use `$SHELL -lc` and AI terminals use `$SHELL -l` when opened without a
+command. The defaults are `/bin/zsh` on macOS and `/bin/sh` on Linux. At the first
 non-interactive start in a host process, the host compares the PATH from `$SHELL -lc` and
 `$SHELL -ilc`, allowing 10 seconds each. Each probe uses the ordinary child setup and starts
 in its own session without a controlling terminal. It keeps the last 64 KiB of stdout, reads
