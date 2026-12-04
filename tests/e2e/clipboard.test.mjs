@@ -312,6 +312,10 @@ export const area = {
     await a.until(`!s.el.clipNote && s.recorded().some((e) => e.t === 'cbdata' && e.id === 'gesture-paste')`, 'gesture paste finished');
     await a.v(`window.dispatchEvent(new Event('focus'))`);
     h.check('focus after a finished gesture paste shows no offer', await a.v(`!s.el.clipNote`));
+    // Connected again as a new session: the computer counts its generations afresh.
+    await a.v(`s.readmitted()`);
+    await host({ t: 'cb', gen: 1, owner: 'host', formats: [{ kind: 'text', size: 5 }], text: 'fresh' });
+    h.check('after connecting again the computer’s first clipboard generation is taken', await a.v(`s.info().clip.gen === 1 && s.info().clip.owner === 'host'`));
     await host({ t: 'clipshare', on: false });
     await a.v(`(window.dispatchEvent(new Event('focus')), s.checkClipboard())`);
     h.check('sharing off removes the offer and reads nothing on focus', await a.v(`!s.el.clipNote && window.__clip.reads === ${reads + 2}`));

@@ -438,7 +438,7 @@ export class Session {
       this.caps = null;
       this.helloSent = false;
       this.replayGzip = false;
-      this.desktop?.sound.reset();
+      this.desktop?.reconnect();
       this.workspace.reconnect();
       this.connect(randomId(), false, terminalReturn);
       return;
