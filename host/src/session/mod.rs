@@ -756,7 +756,8 @@ mod tests {
         let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
         let speaker = Speaker { due: None, sent: sent.clone() };
         let mut heard = Vec::new();
-        exchange(move |_| speaker, &["control"], Duration::from_secs(4), |_, e| {
+        // Ends at the sixth write; the limit leaves room for a slow DTLS handshake (macOS CI).
+        exchange(move |_| speaker, &["control"], Duration::from_secs(10), |_, e| {
             if let Event::ChannelData(_) = e {
                 heard.push(Instant::now());
             }

@@ -89,6 +89,7 @@ wire_enum! {
         "desktop-video" => DesktopVideo { "seq" seq: u32, "show" show: bool },
         "desktop-video-state" => DesktopVideoState { "seq" seq: u32, "state" state: DesktopVideoState },
         "send-rate" => SendRate { "state" state: SendState, "estimate" estimate: u32 },
+        "reprobe" => Reprobe {},
         "open-terminal-url" => OpenTerminalUrl { "seq" seq: u32, "id" id: u64, "url" url: String },
         "open-terminal-url-result" => OpenTerminalUrlResult { "seq" seq: u32, "ok" ok: bool },
         "shells" => Shells {},

@@ -17,7 +17,8 @@
     { "name": "workspace", "who": "host", "meaning": "The host offers the browser workspace as the signed-in user: terminals and files. With desk, terminals can be handed between the browser and the computer." },
     { "name": "shells", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for interactive shell settings and shell names on terminal rows." },
     { "name": "replay-gzip", "who": "host and browser", "meaning": "Advertised only in live control hellos. Both peers must advertise it for optional gzip compression of terminal replay." },
-    { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." }
+    { "name": "vitals", "who": "host", "meaning": "The host reports load and signaling latency when requested in thumbs." },
+    { "name": "reprobe", "who": "host", "meaning": "The host can start its bandwidth estimate afresh on request." }
   ],
   "types": {
     "View": {
@@ -915,6 +916,11 @@
             "state": { "type": "string", "enum": ["ok", "congested"], "optional": false, "meaning": "congested: what was sent is waiting to go out, and encoding waits for it" },
             "estimate": { "type": "integer", "optional": false, "meaning": "the bandwidth the computer estimates it can send at, in bits per second" }
           }
+        },
+        {
+          "type": "reprobe", "status": "new", "since": 9, "directions": ["browser->host"],
+          "meaning": "The person asks to measure the bandwidth again. The computer starts its estimate afresh, at most once every 10 seconds.",
+          "fields": {}
         },
         {
           "type": "open-terminal-url", "status": "new", "since": 5, "directions": ["browser->host"],

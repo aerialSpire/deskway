@@ -723,8 +723,9 @@ html[data-own-launch] #own-launch {
 .clip-label { color: var(--quiet); font-size: var(--fs-caption); }
 .clip-item { display: flex; align-items: center; gap: var(--s3); }
 .clip-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.clip-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.clip-actions .btn { flex: 1 1 auto; }
+.clip-actions, .connection-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.clip-actions .btn, .connection-actions .btn { flex: 1 1 auto; }
+.connection-actions { padding-top: var(--s2); }
 
 /* Transfers: one small line at the top right of the screen, the progress filling it */
 .xfer {

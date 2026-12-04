@@ -60,8 +60,10 @@ pub mod caps {
     pub const WORKSPACE: &str = "workspace";
     /// The host reports load and latency when asked.
     pub const VITALS: &str = "vitals";
+    /// The host starts its bandwidth estimate afresh when asked.
+    pub const REPROBE: &str = "reprobe";
     #[cfg(any(test, feature = "contract"))]
-    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, VITALS];
+    pub const ALL: &[&str] = &[INPUT, DESK, AUDIO, WORKSPACE, SHELLS, REPLAY_GZIP, VITALS, REPROBE];
 
     /// A desktop host with a workspace hands terminals between the browser and the computer.
     pub fn takeover(caps: &[String]) -> bool {

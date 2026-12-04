@@ -18,8 +18,15 @@ const METRICS = [
   { key: 'estimate', format: bps, optional: true },
 ];
 
+export function panelActions({ route, relayOnly, canRelay, reprobe, hasVideo }) {
+  return {
+    relay: relayOnly ? 'auto' : canRelay && route === 'direct' ? 'use' : null,
+    reprobe: reprobe && hasVideo,
+  };
+}
+
 export class ConnectionDetails {
-  constructor(close) {
+  constructor(close, { relay, reprobe }) {
     const id = 'connection-details';
     const heading = h('h2', { id: `${id}-title` }, t('connectionDetails.title'));
     const dismiss = h('button', { type: 'button', class: 'btn compact icon', 'aria-label': t('common.close'), onclick: close }, '×');
@@ -30,6 +37,11 @@ export class ConnectionDetails {
     });
     this.pathTable = h('table', { class: 'connection-readings connection-path', hidden: true },
       h('tbody', {}, this.pathRows.map((r) => r.el)));
+    // What the relay button does now: 'use' the relay, or go back to 'auto'.
+    this.relayAction = null;
+    this.relayButton = h('button', { type: 'button', class: 'btn compact', onclick: () => relay(this.relayAction === 'use') });
+    this.reprobeButton = h('button', { type: 'button', class: 'btn compact', onclick: reprobe }, t('connectionDetails.reprobe'));
+    this.actions = h('div', { class: 'connection-actions', hidden: true }, this.relayButton, this.reprobeButton);
     this.previous = h('th', { scope: 'col' }, t('connectionDetails.previous'));
     this.header = h('thead', {}, h('tr', {}, h('th', { scope: 'col', 'aria-label': t('connectionDetails.metric') }),
       h('th', { scope: 'col' }, t('connectionDetails.recent')), this.previous));
@@ -46,10 +58,10 @@ export class ConnectionDetails {
     });
     const readings = h('table', { class: 'connection-readings' }, this.header, h('tbody', {}, this.rows.map((r) => r.el)));
     this.el = h('section', { id, class: 'panel connection-details', 'aria-labelledby': heading.id },
-      h('div', { class: 'connection-details-head' }, heading, dismiss), this.pathTable, readings);
+      h('div', { class: 'connection-details-head' }, heading, dismiss), this.pathTable, this.actions, readings);
   }
 
-  update({ path, current, previous, mode, sending }) {
+  update({ path, current, previous, mode, sending, relayOnly, canRelay, reprobe }) {
     const { route, sameNetwork, computerRelay, browserRelay, relayProtocol } = path;
     const kind = route === 'direct' ? (sameNetwork ? 'sameNetwork' : 'internet') : route;
     const hasPath = route !== 'connected';
@@ -68,6 +80,12 @@ export class ConnectionDetails {
     }
 
     const hasVideo = this.rows.some(({ key }) => key !== 'rtt' && current[key] != null);
+    const actions = panelActions({ route, relayOnly, canRelay, reprobe, hasVideo });
+    this.actions.hidden = !actions.relay && !actions.reprobe;
+    this.relayAction = actions.relay;
+    this.relayButton.hidden = !actions.relay;
+    if (actions.relay) this.relayButton.textContent = t(actions.relay === 'use' ? 'connectionDetails.useRelay' : 'connectionDetails.autoPath');
+    this.reprobeButton.hidden = !actions.reprobe;
     const hasPrevious = this.rows.some(({ key }) => current[key] != null && previous[key] != null);
     this.header.hidden = !hasPrevious;
     this.previous.hidden = !hasPrevious;
