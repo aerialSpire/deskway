@@ -23,8 +23,9 @@ const presenceOf = (d) => {
   // An AI client works beside whoever holds the computer: said too, never someone to take over from.
   const ai = aiUsing(d);
   const also = ai ? ` · ${ai}` : '';
-  if (d.controller) return { text: holderText(d.controller) + also, dot: 'warn' };
-  return { text: ai ? `${t('status.online')} · ${ai}` : t('status.online'), dot: ai ? 'warn' : 'ok' };
+  // Someone or something controlling the computer is the accent (docs/design.md, Status).
+  if (d.controller) return { text: holderText(d.controller) + also, dot: 'accent' };
+  return { text: ai ? `${t('status.online')} · ${ai}` : t('status.online'), dot: ai ? 'accent' : 'ok' };
 };
 
 // This computer: the computer this browser runs on (here.js); null for any other.
@@ -60,7 +61,7 @@ export const statusLine = (d) => {
 
 // The top bar of every page: Deskway, Scan to open, Language, and the page's own menu.
 export const topbar = (end, { redraw = render } = {}) => h('header', { class: 'topbar' },
-  h('div', { class: 'brand' }, 'Deskway'),
+  h('div', { class: 'brand' }, svg(ICONS.mark), 'Deskway'),
   h('div', { class: 'topbar-end' },
     h('button', {
       class: 'btn icon', type: 'button', 'aria-label': t('scanOpen.title'), 'aria-haspopup': 'dialog',
@@ -142,17 +143,8 @@ export const staleNote = (key) => h('div', { class: 'notice', role: 'status' }, 
 
 // One setting: what it is, a line under it (text or an element), and its control at the end.
 export const settingRow = (label, sub, control) => h('div', { class: 'setting-row' },
-  h('div', {}, h('div', {}, label), h('div', { class: 'device-sub' }, sub)),
+  h('div', {}, h('div', {}, label), sub === null || sub === undefined ? null : h('div', { class: 'sub' }, sub)),
   control);
-
-// A device-style row that opens another page.
-export const deviceLink = (icon, name, sub, onclick, { link = false, className = '' } = {}) =>
-  h('button', { class: `device-add ${className}`, type: 'button', onclick },
-    h('span', { class: 'device-icon' }, svg(icon)),
-    h('span', { class: 'device-text' },
-      h('span', { class: `device-name${link ? ' link' : ''}` }, h('span', { class: 'name', title: name }, name)),
-      h('span', { class: 'device-sub' }, sub)),
-    h('span', { class: 'device-go', 'aria-hidden': 'true' }, '›'));
 
 export function thumbFor(d) {
   const src = state.thumbs[d.id];

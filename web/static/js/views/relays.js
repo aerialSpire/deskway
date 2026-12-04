@@ -1,4 +1,4 @@
-import { $app, h, svg, ICONS, loading, copyableCode, copyText, emptyState } from '../dom.js';
+import { $app, h, ICONS, loading, copyableCode, copyText, emptyState, listRow } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { probeRelay } from '../relay-check.js';
@@ -27,6 +27,7 @@ export async function renderRelays() {
   } }, t('relays.check'));
   const page = (...body) => $app.replaceChildren(h('div', { class: 'page', 'data-page': 'relays' },
     pageHead(accountMenu(), t('relays.title'), { back: true }), updateNote(),
+    h('p', { class: 'lead' }, t('relays.lead')),
     h('div', { class: 'actions-row' },
       h('button', { class: 'btn primary', onclick: addRelay }, t('relays.add')),
       h('button', { class: 'btn', onclick: renderRelays }, t('relays.refresh')),
@@ -38,7 +39,7 @@ export async function renderRelays() {
     if (!res.ok) throw new Error(String(res.status));
     const list = await res.json();
     if (!current()) return;
-    page(list.length ? h('div', { class: 'device-list' }, list.map(row)) : emptyState(t('relays.empty')));
+    page(list.length ? h('div', { class: 'list' }, list.map(row)) : emptyState(t('relays.empty')));
   } catch (e) {
     if (current() && !signedOut(e)) page(h('p', { class: 'hint' }, t('relays.loadFailed')));
   }
@@ -61,7 +62,7 @@ async function checkRelays(section, results, current) {
         const endpoint = new URL(url.replace(':', '://'));
         const protocol = endpoint.searchParams.get('transport').toUpperCase();
         const transport = endpoint.protocol === 'turns:' ? 'TLS' : protocol;
-        const line = h('div', { class: 'device-sub' });
+        const line = h('span', { class: 'line' });
         checks.push(async () => {
           const result = await probeRelay({ urls: url, username, credential }, stun, globalThis.RTCPeerConnection);
           outcomes.push(result);
@@ -74,19 +75,18 @@ async function checkRelays(section, results, current) {
       return () => {
         const passed = outcomes.includes('connected');
         const traffic = passed || outcomes.includes('allocated')
-          ? h('div', { class: 'device-sub' }, passed
+          ? h('span', { class: 'line' }, passed
             ? t('relays.traffic.passed')
             : t('relays.traffic.didNotPass', { port: address.port }))
           : null;
-        return h('div', { class: 'device-row' }, h('div', { class: 'device-text' },
-          h('div', { class: 'device-name' }, `${name ?? t('relays.main')} · ${address.host}`), lines, traffic));
+        return listRow({ name: `${name ?? t('relays.main')} · ${address.host}`, sub: [lines, traffic] });
       };
     });
     for (let i = 0; i < checks.length && current(); i += CHECK_BATCH) {
       await Promise.all(checks.slice(i, i + CHECK_BATCH).map((run) => run()));
     }
     if (current()) results.replaceChildren(renderRows.length
-      ? h('div', { class: 'device-list' }, renderRows.map((render) => render()))
+      ? h('div', { class: 'list' }, renderRows.map((render) => render()))
       : emptyState(t('relays.checkEmpty')));
   } catch (e) {
     if (current() && !signedOut(e)) results.replaceChildren(h('p', { class: 'hint' }, t('relays.checkFailed')));
@@ -99,12 +99,7 @@ function row(relay) {
     menuSeparator(),
     item(t('common.remove'), () => remove(relay), { danger: true }),
   ]);
-  return h('div', { class: 'device-row' },
-    h('div', { class: 'device-icon' }, svg(ICONS.globe)),
-    h('div', { class: 'device-text' },
-      h('div', { class: 'device-name' }, h('span', { class: 'name', title: relay.name }, relay.name)),
-      h('div', { class: 'device-sub' }, `${relay.public_ip}:${relay.port} · ${statusOf(relay).text}`)),
-    h('div', { class: 'device-actions' }, menu.el));
+  return listRow({ icon: ICONS.globe, name: relay.name, sub: `${relay.public_ip}:${relay.port} · ${statusOf(relay).text}`, end: menu.el });
 }
 
 async function addRelay(e) {

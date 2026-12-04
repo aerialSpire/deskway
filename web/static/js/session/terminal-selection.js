@@ -70,14 +70,14 @@ export class TerminalSelection {
     const { theme, fontFamily, fontSize, fontWeight, fontWeightBold, drawBoldTextInBrightColors } = term.options;
     const output = this.output = h('pre', { class: 'terminal-selection-text' });
     const copy = h('button', {
-      class: 'btn compact', type: 'button', disabled: true,
+      class: 'btn on-dark compact', type: 'button', disabled: true,
       onpointerdown: (event) => event.preventDefault(),
       onclick: async () => {
         const selected = this.selectedText();
         if (selected && await copyText(selected) && this.el.isConnected) done();
       },
     }, t('common.copy'));
-    const finish = h('button', { class: 'btn compact', type: 'button', onclick: done }, t('terminal.done'));
+    const finish = h('button', { class: 'btn on-dark compact', type: 'button', onclick: done }, t('terminal.done'));
     this.el = h('div', { class: 'terminal-selection' }, output, h('div', { class: 'terminal-selection-actions' }, copy, finish));
     this.listeners = new AbortController();
     const options = { signal: this.listeners.signal };

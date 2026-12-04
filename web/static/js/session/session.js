@@ -19,6 +19,7 @@ import { Toolbar } from './toolbar.js';
 import { Desktop } from './desktop.js';
 import { DataView } from './data-view.js';
 import { terminalDisconnectActions } from '../terminal-ui.js';
+import { noteCard } from './progress.js';
 
 // What the stage says while the session is not active, by why.
 const AWAY_TEXT = { network: 'session.reconnecting', host: 'session.hostAway', server: 'session.serverAway' };
@@ -37,7 +38,8 @@ export class Session {
     this.caps = null;
     this.waiting = null;
 
-    this.notice = h('div', { class: 'notice dark passive', hidden: true, role: 'status' });
+    this.notice = noteCard('passive');
+    this.notice.hidden = true;
     this.stack = h('div', { class: 'stack' }, this.notice);
     this.mode = supportsUnified(device) ? 'unified' : view === 'desktop' ? 'desktop' : 'data';
     this.currentView = view;
@@ -193,7 +195,7 @@ export class Session {
 
   // A short note in the column at the top right, gone after a moment.
   note(text, ms = 3000, { passive = false } = {}) {
-    const el = h('div', { class: passive ? 'notice dark passive' : 'notice dark', role: 'status' }, text);
+    const el = noteCard(passive ? 'passive' : '', text);
     this.stack.append(el);
     setTimeout(() => el.remove(), ms);
   }

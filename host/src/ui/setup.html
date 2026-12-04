@@ -25,40 +25,42 @@ main > .note { margin-top: var(--s3); }
 <div class="bar" id="bar"><span id="bar-title"></span><div class="window-buttons"><div id="lang" hidden></div></div></div>
 <main id="main"></main>
 <!-- The program's own pictures, put in by cloning: the page never makes markup from text. -->
-<template id="logo"><div class="logo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4.5" width="20" height="13" rx="1.5"/><path d="M13 17.5v3M8.5 21.5h9"/><path d="M10.5 8v6.5l1.7-1.6 1.4 2.6 1.2-.6-1.3-2.5 2.3-.1z" fill="currentColor" stroke="none"/></svg></div></template>
 <template id="mark-done"><span class="mark ok"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6.5 5 9 10 3"/></svg></span></template>
 <template id="mark-now"><span class="mark"><span class="spinner"></span></span></template>
 <template id="mark-todo"><span class="mark"><span class="dot"></span></span></template>
 <script type="module">
 import { dialogKeys } from './js/confirmation.js';
+import { svg, ICONS } from './js/dom.js';
 import { hostLanguage } from './lang.js';
 import { windowButton } from './window-buttons.js';
 
 document.querySelector('.window-buttons').append(windowButton('close', 'close', 'common.close', () => send({ cmd: 'close' })));
 
 const picture = (id) => $(id).content.cloneNode(true);
+// The Deskway mark, as the browser's top bar draws it.
+const logo = () => { const mark = svg(ICONS.mark); mark.classList.add('logo'); return mark; };
 const actions = (...buttons) => h('div', { class: 'actions' }, buttons);
 const btn = (id, label, primary) => h('button', { class: primary ? 'btn primary' : 'btn', id, type: 'button' }, label);
 const grow = () => h('div', { class: 'grow' });
 const page = (s) => {
   if (s.page === 'welcome') {
-    return [picture('logo'), h('h1', null, t('setup.title_install')), h('p', null, t('setup.welcome_body')),
+    return [logo(), h('h1', null, t('setup.title_install')), h('p', null, t('setup.welcome_body')),
       h('p', null, t('setup.scam_warning')),
-      s.enrolled ? h('div', { class: 'info' }, t('setup.this_computer'), h('b', null, s.name), h('br'), t('setup.server'), s.server) : null,
+      s.enrolled ? h('div', { class: 'callout' }, t('setup.this_computer'), h('b', null, s.name), h('br'), t('setup.server'), s.server) : null,
       h('div', { class: 'error', id: 'err', role: 'alert' }, s.error), grow(),
-      actions(btn('go', t('setup.install'), true)), h('div', { class: 'note faint' }, t('setup.install_note'))];
+      actions(btn('go', t('setup.install'), true)), h('div', { class: 'note' }, t('setup.install_note'))];
   }
   if (s.page === 'installed') {
-    return [picture('logo'), h('h1', null, t('setup.installed_title')), h('p', null, t('setup.installed_body')),
-      h('div', { class: 'info' }, t('setup.this_computer'), h('b', null, s.name)), grow(),
+    return [logo(), h('h1', null, t('setup.installed_title')), h('p', null, t('setup.installed_body')),
+      h('div', { class: 'callout' }, t('setup.this_computer'), h('b', null, s.name)), grow(),
       actions(btn('to-uninstall', t('setup.uninstall')), btn('go', t('setup.update'), true))];
   }
   if (s.page === 'uninstall') {
-    return [picture('logo'), h('h1', null, t('setup.title_uninstall')), h('p', null, t('setup.uninstall_body')),
+    return [logo(), h('h1', null, t('setup.title_uninstall')), h('p', null, t('setup.uninstall_body')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'purge' }), h('span', null, t('setup.purge'))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'purge-local' }), h('span', null, t('local.stop_delete'))),
       h('div', { class: 'error', role: 'alert' }, s.error), grow(),
-      actions(btn('cancel', t('common.cancel')), btn('do-uninstall', t('setup.uninstall'), true)), h('div', { class: 'note faint' }, t('setup.uninstall_note'))];
+      actions(btn('cancel', t('common.cancel')), btn('do-uninstall', t('setup.uninstall'), true)), h('div', { class: 'note' }, t('setup.uninstall_note'))];
   }
   if (s.page === 'working') {
     return [h('h1', null, s.mode === 'uninstall' ? t('setup.uninstalling') : t('setup.installing')),
@@ -66,9 +68,9 @@ const page = (s) => {
   }
   if (s.page === 'done') {
     return s.mode === 'uninstall'
-      ? [picture('logo'), h('h1', null, t('setup.uninstalled_title')), h('p', null, s.purged ? t('setup.purged') : t('setup.kept')), grow(), actions(btn('finish', t('setup.finish'), true))]
-      : [picture('logo'), h('h1', null, t('setup.done_title')), h('p', null, t('setup.done_body')),
-        s.enrolled ? null : h('div', { class: 'info' }, h('b', null, t('setup.next_label')), t('setup.next_body')), grow(),
+      ? [logo(), h('h1', null, t('setup.uninstalled_title')), h('p', null, s.purged ? t('setup.purged') : t('setup.kept')), grow(), actions(btn('finish', t('setup.finish'), true))]
+      : [logo(), h('h1', null, t('setup.done_title')), h('p', null, t('setup.done_body')),
+        s.enrolled ? null : h('div', { class: 'callout' }, h('b', null, t('setup.next_label')), t('setup.next_body')), grow(),
         actions(btn('finish', t('tray.open'), true))];
   }
   if (s.page === 'failed') {

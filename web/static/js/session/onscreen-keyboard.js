@@ -20,6 +20,7 @@ import { KEYBOARD_ROWS } from './keyboard-layout.js';
 import { bindTextBox, resetBox, typeKey } from './text-box.js';
 import { draggable, PortraitPanel } from './floating.js';
 import { keyboardArea } from './ime-viewport.js';
+import { toolButton } from './tool-button.js';
 
 const MOD_KEYS = new Set(['ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight', 'MetaLeft']);
 // Keys whose spoken name is a word (`kb.key.<code>`); the others are called by their label.
@@ -46,7 +47,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     // The mode in use; `imeShown` tracks whether the system keyboard is on screen.
     this.ime = false;
     this.imeShown = false;
-    this.button = h('button', { class: 'tool', 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.keyboard'));
+    this.button = toolButton({ 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.keyboard'));
     s.stage.addEventListener('click', (e) => {
       if (!s.blocked && !e.target.closest('button, input, .terminal-compose') && this.ime && !this.imeStart && !this.pendingIme
           && !s.keyboard.sink.hasNativeSelection?.()) this.focusIme();
@@ -96,7 +97,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     if (this.keypad) {
       this.keypad.classList.toggle('collapsed', !expanded);
       const label = t(expanded ? 'kb.hide' : 'kb.expand');
-      this.toggleKey.className = expanded ? 'kb-hide' : 'kb-expand';
+      this.toggleKey.className = `btn on-dark icon compact ${expanded ? 'kb-hide' : 'kb-expand'}`;
       this.toggleKey.title = label;
       this.toggleKey.setAttribute('aria-label', label);
       if (expanded) this.bar.setAttribute('aria-label', t('kb.barLabel'));
@@ -215,7 +216,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.toggleKey = h('button', { type: 'button', onclick: () => this.toggle() });
     this.toggleKey.innerHTML = ICONS.hideKeyboard;
     const tip = this.imeTip = h('div', { class: 'kb-tip tip-surface', id: 'kb-ime-tip', role: 'tooltip', hidden: true });
-    this.imeKey = h('button', { class: 'kb-ime', type: 'button', 'aria-pressed': 'false', 'aria-describedby': 'kb-ime-tip', onclick: () => {
+    this.imeKey = h('button', { class: 'btn on-dark compact kb-ime', type: 'button', 'aria-describedby': 'kb-ime-tip', onclick: () => {
       tip.hidden = true;
       this.setIme(!this.ime);
     } });
@@ -224,7 +225,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.imeKey.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') tip.hidden = false; });
     this.imeKey.addEventListener('pointerleave', () => { tip.hidden = true; });
     const terminal = this.s.currentView === 'terminal' ? this.s.workspace?.terminal : null;
-    const compose = terminal?.compose.button('kb-action');
+    const compose = terminal?.compose.button('btn on-dark compact kb-action');
     this.imageKey = terminal?.images.button();
     const bar = this.bar = h('div', { class: 'kb-bar' }, grip, h('div', { class: 'kb-ime-wrap' }, this.imeKey, tip),
       this.preview, compose, this.imageKey, this.toggleKey);
@@ -443,7 +444,6 @@ export class OnscreenKeyboard extends PortraitPanel {
     if (pad) {
       pad.classList.toggle('ime', this.ime || !!((this.composeStart || search) && area));
       pad.classList.toggle('ime-shortcuts', this.ime);
-      this.imeKey.setAttribute('aria-pressed', String(this.ime));
       const label = t(this.ime ? 'kb.keyboard' : 'kb.ime');
       const tip = t(this.ime ? 'kb.keyboardTip' : 'kb.imeTip');
       if (this.imeKey.textContent !== label) this.imeKey.textContent = label;

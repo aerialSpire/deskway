@@ -133,7 +133,7 @@ function capture(a) {
 export function inlineApproval(a) {
   if (!a) return null;
   const request = capture(a);
-  return h('div', { class: 'ai-request', 'data-approval': a.id },
+  return h('div', { class: 'callout outlined ai-request', 'data-approval': a.id },
     h('div', {}, t('aiclient.request', { name: request.device.name })),
     request.element);
 }

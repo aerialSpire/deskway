@@ -125,7 +125,7 @@ export const area = {
         const started = Date.now();
         const pending = pasteThere();
         await a.until(`window.releaseClipRead && s.el.clipNote?.textContent.includes(${q('clip.pasting')})`, 'paste note while the file upload is held', 8000);
-        await a.v(`s.el.clipNote.querySelector('.x-btn').click()`);
+        await a.v(`s.el.clipNote.querySelector('.btn').click()`);
         const cancelledPaste = await pending;
         h.check('real host: ✕ answers the paste there with nothing, without waiting for the deadline', cancelledPaste === '' && Date.now() - started < 15000, JSON.stringify([cancelledPaste, Date.now() - started]));
       } finally {

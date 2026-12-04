@@ -811,6 +811,7 @@
   "members.copiedText": "Copied to the clipboard.",
   "members.copyFailed": "This browser did not let the page copy. Write it down instead.",
   "relays.title": "Relays",
+  "relays.lead": "When two devices cannot connect directly, the picture and data travel through a relay.",
   "relays.add": "Add a relay",
   "relays.refresh": "Refresh",
   "relays.check": "Check",

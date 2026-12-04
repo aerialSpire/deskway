@@ -38,6 +38,33 @@
   font-display: block;
 }
 
+/* Windows' Chinese faces by weight: the Light face for light titles (300), the Regular face for
+   all other text, which the Light face draws too thin at small sizes. */
+@font-face {
+  font-family: "Deskway Windows CJK SC";
+  src: local("Microsoft YaHei Light"), local("MicrosoftYaHeiLight");
+  font-weight: 100 300;
+  unicode-range: U+2E80-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-2A6DF;
+}
+@font-face {
+  font-family: "Deskway Windows CJK SC";
+  src: local("Microsoft YaHei"), local("MicrosoftYaHei");
+  font-weight: 301 900;
+  unicode-range: U+2E80-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-2A6DF;
+}
+@font-face {
+  font-family: "Deskway Windows CJK TC";
+  src: local("Microsoft JhengHei Light"), local("MicrosoftJhengHeiLight");
+  font-weight: 100 300;
+  unicode-range: U+2E80-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-2A6DF;
+}
+@font-face {
+  font-family: "Deskway Windows CJK TC";
+  src: local("Microsoft JhengHei"), local("MicrosoftJhengHeiRegular");
+  font-weight: 301 900;
+  unicode-range: U+2E80-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-2A6DF;
+}
+
 @font-face {
   font-family: "Deskway Terminal CJK";
   /* Keep in sync with the regular faces of --font-cjk-zh-hans, then --font-cjk-zh-hant. */
@@ -121,8 +148,8 @@
   /* Type */
   --font-cjk-system: system-ui, sans-serif;
   /* Keep the regular faces in sync with their Deskway Terminal CJK @font-face sources. */
-  --font-cjk-zh-hans: "PingFang SC", "Microsoft YaHei Light", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", var(--font-cjk-system);
-  --font-cjk-zh-hant: "PingFang TC", "Microsoft JhengHei Light", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", var(--font-cjk-system);
+  --font-cjk-zh-hans: "PingFang SC", "Deskway Windows CJK SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", var(--font-cjk-system);
+  --font-cjk-zh-hant: "PingFang TC", "Deskway Windows CJK TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", var(--font-cjk-system);
   --font-zh-hans: Inter, var(--font-cjk-zh-hans);
   --font-zh-hant: Inter, var(--font-cjk-zh-hant);
   --font-en: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", var(--font-cjk-system);
@@ -164,15 +191,19 @@
   --h-control: 44px;
   --h-compact: 32px;
   --h-row: 40px;
+  --h-mini: 24px;
+  --h-list: 64px;
   --w-session-note: 300px;
   --h-session-note: 28px;
 
   /* Shadow */
   --shadow-card: 0 1px 2px rgba(22, 26, 30, .04), 0 8px 24px rgba(22, 26, 30, .06);
+  --shadow-card-focus: 0 1px 2px rgba(22, 26, 30, .04), 0 8px 24px rgba(22, 26, 30, .06), 0 0 0 3px var(--accent-line);
   --shadow-card-hover: 0 1px 2px rgba(22, 26, 30, .05), 0 14px 34px rgba(22, 26, 30, .10);
   --shadow-pop: 0 2px 4px rgba(22, 26, 30, .06), 0 24px 60px rgba(22, 26, 30, .18);
   --shadow-float: 0 2px 10px rgba(0, 0, 0, .28);
   --shadow-terminal-pop: 0 0 0 1px rgba(255, 255, 255, .18), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
+  --shadow-tab: 0 0 0 1px rgba(22, 26, 30, .08), 0 -1px 4px rgba(22, 26, 30, .10);
   --shadow-button: 0 1px 2px rgba(22, 26, 30, .12), inset 0 1px 0 rgba(255, 255, 255, .14);
 }
 
@@ -212,46 +243,158 @@ h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { font-weight: 300; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
-/* Text fields and controls that take keyboard focus draw their own outlines. Without this reset,
-   the browser outlines other focus targets, such as an open dialog. */
+/* Focus never draws the browser's outline. A field shows where typing goes; every other control
+   shows focus only after the keyboard moved it (js/focus.js marks html[data-keys]), as native apps do. */
 :focus, :focus-visible { outline: none; }
-:where(input:not([type]), input:is([type="text"], [type="search"], [type="password"], [type="email"], [type="tel"], [type="url"], [type="number"], [type="date"]), textarea, [data-typing-target]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.input:focus, .password-field:has(> input:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.password-field > .input:focus { box-shadow: none; }
+[data-keys] :is(.btn, .switch, .option, .title-back, .stepper button):focus-visible { box-shadow: 0 0 0 3px var(--accent-line); }
+[data-keys] .btn.primary:focus-visible { box-shadow: 0 0 0 1px var(--surface), 0 0 0 4px var(--accent-line); }
+[data-keys] .btn.on-dark:focus-visible { box-shadow: 0 0 0 2px var(--dark-quiet); }
+[data-keys] :is(.btn.text, .btn.icon, .menu-item, .list-row):focus-visible { box-shadow: none; background: var(--hover); }
 
-/* ---- Buttons: secondary by default; primary, text and danger; two heights ---- */
+/* ---- Buttons: every button there is. Secondary (outlined) by default; primary, text and danger.
+   Heights: 44, .compact 32, .mini 24, .inline 18. A container may set its buttons' height
+   (--btn-h), words (--btn-fs), side padding (--btn-pad) and text buttons' colour (--btn-text),
+   as the session toolbar does for touch and for a row that has to fit. .icon is square;
+   .on-dark sits on the remote picture, a terminal or the on-screen keyboard; .picker opens a menu
+   and turns its chevron while the menu is open. ---- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
-  min-height: var(--h-control); padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-control);
+  min-height: var(--btn-h, var(--h-control)); padding: 0 var(--btn-pad, var(--s4)); border: 1px solid var(--line-strong); border-radius: var(--r-control);
   background: var(--surface); color: var(--ink); font-weight: 400; line-height: var(--lh-tight); text-align: center; text-decoration: none;
 }
-.btn:hover { background: var(--hover); }
 .btn.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-button); }
-.btn.primary:hover { background: var(--accent); filter: brightness(1.08); }
-.btn.text { border-color: transparent; background: transparent; color: var(--quiet); font-weight: var(--w-text); }
-.btn.text:hover { background: var(--hover); }
+.btn.text { border-color: transparent; background: transparent; color: var(--btn-text, var(--quiet)); font-weight: var(--w-text); }
 .btn.danger { color: var(--danger); }
 .btn.danger.primary { background: var(--danger); color: var(--on-accent); }
-.btn.compact { min-height: var(--h-compact); padding: 0 var(--s3); font-size: var(--fs-small); }
+.btn.compact { min-height: var(--btn-h, var(--h-compact)); padding: 0 var(--btn-pad, var(--s3)); font-size: var(--btn-fs, var(--fs-small)); }
+.btn.mini { min-height: var(--btn-h, var(--h-mini)); padding: 0 var(--btn-pad, var(--s2)); font-size: var(--btn-fs, var(--fs-caption)); }
+.btn.inline { min-height: var(--h-inline-icon); border-radius: var(--r-inline-icon); }
 .btn.block { width: 100%; }
-/* An icon alone (a window's close): square, quiet, no frame until hovered. */
-.btn.icon { flex: none; width: var(--h-control); padding: 0; border-color: transparent; background: transparent; color: var(--quiet); }
-.btn.icon.compact { width: var(--h-compact); padding: 0; }
-.btn.icon:hover, .btn.icon[aria-expanded="true"] { background: var(--hover); }
+.btn.icon { flex: none; width: var(--btn-h, var(--h-control)); padding: 0; border-color: transparent; background: transparent; color: var(--btn-text, var(--quiet)); }
+.btn.icon.compact { width: var(--btn-h, var(--h-compact)); }
+.btn.icon.mini { width: var(--btn-h, var(--h-mini)); }
+.btn.icon.inline { width: var(--h-inline-icon); }
+.btn.on-dark { border-color: transparent; background: var(--dark-key); color: var(--dark-ink); box-shadow: none; }
+.btn.on-dark.text { background: transparent; color: var(--dark-ink); }
+.btn.on-dark.icon { background: transparent; color: var(--dark-quiet); }
+.btn.on-dark.primary { background: var(--accent); color: var(--on-accent); }
+.btn.picker > svg:last-child { flex: none; transition: transform .15s; }
+.btn.picker[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
 .btn:disabled { opacity: .55; cursor: default; filter: none; }
+/* The ⋯ menu: its dots end at the content's edge; the target reaches above and below. */
+.btn.more {
+  position: relative; min-width: var(--s6); min-height: 0; height: var(--s5);
+  justify-content: flex-end; padding: 0; border: 0; background: transparent; color: var(--quiet);
+}
+.btn.more::after { content: ""; position: absolute; inset: calc(-1 * var(--s3)) 0; }
+.btn.more:active, .btn.more[aria-expanded="true"] { background: transparent; color: var(--accent); }
+@media (any-hover: hover) {
+  .btn.more:enabled:hover { background: transparent; color: var(--ink); }
+  .btn:enabled:hover, a.btn:hover { background: var(--hover); }
+  .btn.primary:enabled:hover { background: var(--accent); filter: brightness(1.08); }
+  .btn.on-dark:enabled:hover { background: var(--dark-hover); }
+  .btn.on-dark.primary:enabled:hover { background: var(--accent); }
+}
 
-/* ---- Settings and notes ---- */
-.setting-row { padding: var(--s4) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s4); border-bottom: 1px solid var(--line); }
+/* ---- Selected: one look for every pressed, selected, current or open control ---- */
+:is(.btn, .option, .list-row):is([aria-pressed="true"], [aria-selected="true"], .selected),
+.btn:is(.text, .icon)[aria-expanded="true"] {
+  background: var(--accent-soft); color: var(--accent);
+}
+:is(.btn:not(.text):not(.icon), .option, .card):is([aria-pressed="true"], [aria-selected="true"], .selected) { border-color: var(--accent); }
+.btn.on-dark:is([aria-pressed="true"], [aria-expanded="true"], .selected) { background: var(--accent); color: var(--on-accent); }
+
+/* ---- An option: a bordered choice among a few (displays, ways to add an AI client) ---- */
+.option {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); padding: var(--s2) var(--s3);
+  border: 1px solid var(--line-strong); border-radius: var(--r-box); background: var(--surface); color: var(--ink); text-align: start;
+}
+
+/* ---- Setting rows: the label (and its .sub line), then the control. 64 high on pages, .dense 44
+   in windows and panels. Inside a .list the list draws the lines. ---- */
+.setting-row {
+  min-height: var(--h-list); padding: var(--s3) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
+  border-bottom: 1px solid var(--line); line-height: var(--lh-tight);
+}
+.setting-row:last-of-type { border-bottom: 0; }
+.setting-row.dense { min-height: var(--h-control); padding: var(--s2) 0; gap: var(--s3); }
+.setting-row .sub { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-small); }
+.list > .setting-row { padding-inline: var(--s4); border-bottom: 0; }
+
+/* ---- Lists: a white card of rows. A row is an icon, a name over a line of detail, and its end.
+   64 high on pages, .dense 44 in panels, windows and file lists. ---- */
+.list { border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); overflow: hidden; }
+.list.plain { border: 0; border-radius: 0; background: transparent; }
+.list-row {
+  width: 100%; min-height: var(--h-list); padding: var(--s3) var(--s4); display: flex; align-items: center; gap: var(--s3);
+  border: 0; background: transparent; color: inherit; font: inherit; text-align: start;
+}
+.list-row.dense { min-height: var(--h-control); padding: var(--s1) var(--s3); gap: var(--s2); }
+/* The line between rows comes after the row rule, which resets a row button's border. */
+.list > * + * { border-top: 1px solid var(--line); }
+.list-icon {
+  flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+  border-radius: var(--r-box); background: var(--accent-soft); color: var(--accent);
+}
+.list-text { flex: 1; min-width: 0; }
+.list-name { display: flex; align-items: center; gap: var(--s2); min-width: 0; font-weight: 400; }
+.list-name > .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-sub { display: block; color: var(--quiet); font-size: var(--fs-small); }
+.list-sub > .tag { margin-right: var(--s2); }
+.list-sub .dot { display: inline-block; margin-right: var(--s2); vertical-align: 2px; }
+.list-sub > .line { display: block; }
+.list-end { flex: none; margin-left: auto; display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
+.link { color: var(--accent); }
+@media (any-hover: hover) {
+  button.list-row:enabled:hover, a.list-row:hover { background: var(--hover); }
+}
+
+/* ---- Callouts: a tinted box that explains; accent by default, .warn, .danger; .outlined adds the
+   tone's border ---- */
+.callout {
+  padding: var(--s3) var(--s4); border: 1px solid transparent; border-radius: var(--r-box);
+  background: var(--accent-soft); color: var(--ink); font-size: var(--fs-small); line-height: var(--lh-body); overflow-wrap: anywhere;
+}
+.callout.outlined { border-color: var(--accent); }
+.callout.warn { background: var(--warn-soft); }
+.callout.danger { border-color: var(--danger-line); background: var(--danger-soft); }
+.callout :is(b, .title) { display: block; font-weight: 400; }
+.callout p { margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
+
+/* ---- A status row: a framed line with its dot, its words and its actions ---- */
+.status-row {
+  display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s2) var(--s2) var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); line-height: var(--lh-tight);
+}
+.status-row > .text { flex: 1; min-width: 0; }
+.status-row > .btn { flex: none; }
+.status-row.bad { border-color: var(--danger-line); background: var(--danger-soft); }
+.status-row.bad > .text { color: var(--danger); }
+
+/* ---- Empty: where a list would start, a dashed box says there is nothing yet ---- */
+.empty {
+  margin-top: var(--s4); padding: var(--s6) var(--s5); display: flex; flex-direction: column; align-items: center; gap: var(--s1);
+  border: 1px dashed var(--line-strong); border-radius: var(--r-box); text-align: center; overflow-wrap: anywhere;
+}
+.empty h2 { color: var(--ink); font-size: var(--fs-body); font-weight: 400; line-height: var(--lh-tight); }
+.empty p { max-width: 32em; color: var(--quiet); font-size: var(--fs-small); }
+.empty .btn { margin-top: var(--s3); }
 .note { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); }
 /* ---- Inputs ---- */
 .input {
   width: 100%; height: var(--h-control); padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-control);
   background: var(--surface); color: var(--ink); user-select: text;
 }
+/* A field on a dark layer (the terminal's compose box). */
+.input.on-dark { border-color: transparent; background: var(--dark-key); color: var(--dark-ink); }
+.input.on-dark::placeholder { color: var(--dark-quiet); }
 
 /* Give the eye its own space beside the input, leaving its autofill controls room. */
 .password-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-inline: 0 var(--s1); }
 .password-field > .input { height: 100%; min-width: 0; border: 0; background: transparent; outline: none; }
 .password-field > input::-ms-reveal { display: none; }
-.password-field:has(> input:focus-visible), .password-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .password-entry { display: grid; gap: var(--s1); }
 
 .stepper {
@@ -262,7 +405,7 @@ button { cursor: pointer; }
   display: grid; place-items: center; width: var(--h-compact); padding: 0; border: 0;
   border-radius: var(--r-control); background: transparent; color: var(--quiet);
 }
-.stepper button:enabled:hover { background: var(--hover); }
+@media (any-hover: hover) { .stepper button:enabled:hover { background: var(--hover); } }
 .stepper button:disabled { color: var(--faint); cursor: default; }
 .stepper output {
   display: grid; place-items: center; min-width: var(--s8); padding: 0 var(--s1);
@@ -285,12 +428,14 @@ button { cursor: pointer; }
 
 /* ---- Switch ---- */
 .switch {
-  flex: none; width: 34px; height: 20px; padding: 2px; display: flex; border: 0; border-radius: var(--r-control);
+  position: relative; flex: none; width: 34px; height: 20px; padding: 2px; display: flex; border: 0; border-radius: var(--r-control);
   background: var(--switch-off); box-shadow: inset 0 1px 2px rgba(22, 26, 30, .12);
 }
 .switch[aria-checked="true"] { justify-content: flex-end; background: var(--accent); }
 .switch span { width: 16px; height: 16px; border-radius: 3px; background: var(--surface); box-shadow: 0 1px 2px rgba(22, 26, 30, .22); }
 .switch:disabled { opacity: .55; cursor: default; }
+/* Pressed anywhere in a 44 square around it, so a finger finds it; it looks no larger. */
+.switch::after { content: ""; position: absolute; inset: -12px -5px; }
 
 /* ---- Status ---- */
 .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
@@ -372,7 +517,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-control);
   background: transparent; color: inherit; text-align: left; line-height: var(--lh-tight);
 }
-.menu-item:enabled:hover { background: var(--hover); }
+@media (any-hover: hover) { .menu-item:enabled:hover { background: var(--hover); } }
 .menu-item:disabled { color: var(--quiet); opacity: .55; cursor: default; }
 .menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
 .menu-item.danger { color: var(--danger); }
@@ -386,4 +531,3 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .tip-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* ---- A bar's menus (the language, the account): text buttons in the ink ---- */
 .bar-btn { min-width: 0; max-width: 100%; padding: 0 var(--s3); color: var(--ink); }
-.bar-btn[aria-expanded="true"] { background: var(--hover); }

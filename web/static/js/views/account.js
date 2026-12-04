@@ -51,7 +51,7 @@ function installItem(item) {
 function showHomeScreenSteps() {
   const steps = h('ol', { class: 'steps' },
     h('li', {}, t('home.step1')), h('li', {}, t('home.step2')), h('li', {}, t('home.step3')));
-  const note = h('div', { class: 'note-box' }, h('div', {}, h('b', {}, t('home.newDeviceTitle')), t('home.newDeviceText')));
+  const note = h('div', { class: 'callout' }, h('b', {}, t('home.newDeviceTitle')), t('home.newDeviceText'));
   gotIt(t('home.title'), h('div', {}, h('p', {}, t('home.text')), steps, note), { primary: true });
 }
 
@@ -61,7 +61,7 @@ export function renderAccount() {
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'account' },
     pageHead(accountMenu(), t('account.title'), { back: true }),
     updateNote(),
-    h('div', { class: 'setting-list' },
+    h('div', { class: 'list' },
       row(t('account.display'), state.me.display, showChangeDisplay),
       row(t('account.name'), state.me.user, showChangeName),
       row(t('account.password'), t('account.passwordSub'), showChangePassword))));

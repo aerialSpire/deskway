@@ -10,6 +10,7 @@ import { h } from '../dom.js';
 import { store } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control } from '../proto.js';
+import { toolButton } from './tool-button.js';
 
 const chosenKey = (computerId) => `deskway.display.${computerId}`;
 // The display this browser used last on the computer, or null.
@@ -26,7 +27,7 @@ export class Displays {
     this.list = [];
     this.current = null;
     this.restored = false;
-    this.button = h('button', { class: 'tool', hidden: true, 'aria-pressed': 'false', onclick: () => s.toolbar.togglePanel('displays') }, t('tb.screen'));
+    this.button = toolButton({ hidden: true, 'aria-pressed': 'false', onclick: () => s.toolbar.togglePanel('displays') }, t('tb.screen'));
   }
 
   onDisplays(m) {
@@ -66,7 +67,7 @@ export class Displays {
 
   buildPanel() {
     return h('div', { class: 'panel displays' }, orderedDisplays(this.list).map((d, i) => h('button', {
-      class: `display-btn ${d.id === this.current ? 'current' : ''}`,
+      class: 'option display-btn', type: 'button',
       'aria-pressed': d.id === this.current ? 'true' : 'false',
       onclick: () => { this.choose(d.id); this.s.toolbar.togglePanel('displays'); },
     },

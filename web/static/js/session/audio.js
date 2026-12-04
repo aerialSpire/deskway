@@ -4,6 +4,7 @@ import { store } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control } from '../proto.js';
 import { Progress } from './progress.js';
+import { toolButton } from './tool-button.js';
 
 export class Sound {
   constructor(s) {
@@ -16,7 +17,7 @@ export class Sound {
     this.el = h('audio', { hidden: true });
     this.progress = new Progress(s.stack);
     this.dot = h('span', { class: 'dot', 'aria-hidden': 'true' });
-    this.button = h('button', { class: 'tool tool-clip', type: 'button', hidden: true, onclick: () => this.press() },
+    this.button = toolButton({ class: 'tool-clip', hidden: true, onclick: () => this.press() },
       h('span', { class: 'tool-clip-label' }, t('tb.sound'), this.dot));
     this.draw();
   }

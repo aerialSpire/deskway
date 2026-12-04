@@ -81,6 +81,72 @@ for (const [file, css] of sheets) {
   });
 }
 
+// One implementation per component (docs/design.md, Components). A shared component draws itself in
+// its home stylesheet only; elsewhere a rule may place it, size it through its variables
+// (--btn-h, --btn-fs, --btn-pad, --btn-text) and set its text, but not draw it again.
+const HOMES = new Map([
+  ...['btn', 'switch', 'menu-item', 'list', 'list-row', 'option', 'input', 'callout', 'status-row', 'empty',
+    'menu', 'dialog', 'tag', 'stepper', 'tip-surface'].map((name) => [name, 'web/static/design.css']),
+  ...['card', 'panel', 'note-card', 'toolbar'].map((name) => [name, 'web/static/style.css']),
+]);
+const LOOK = new Set(['background', 'background-color', 'border', 'border-color', 'border-radius', 'box-shadow', 'color']);
+// Places that draw a shared component differently on purpose, each with its reason.
+const REDRAWN = new Map([
+  ['.host-terminal :is(.dialog, .menu)', 'Over a dark terminal pane, dialogs and menus need the outlined shadow.'],
+  ['.window-buttons .btn.icon.is-hovered', 'Windows Snap Layouts take the pointer from the page: the native hover is mirrored.'],
+]);
+// Every other box the stylesheets draw (a filled shape with rounded corners) is one of these:
+// page and session pieces that exist once, named so that a new one has to be added here.
+const BOXES = new Map(Object.entries({
+  'ai-prompt': 'the AI prompt and its bar', 'ai-prompt-bar': 'the AI prompt and its bar', 'ai-steps': 'the steps of adding an AI client',
+  'ai-step': 'a step number', 'audit': 'a computer page section', 'vitals-card': 'a computer page section',
+  'thumb': 'a computer card picture', 'thumb-inner': 'a computer picture', 'thumb-sq': 'a file thumbnail',
+  'preview': 'a computer page picture', 'display-tile': 'a display in the picture', 'display-label': 'a display number',
+  'copyable-code': 'code to copy', 'qr': 'a QR code', 'desktop-surface': 'the drop target over the picture',
+  'g-track': 'a gauge', 'g-fill': 'a gauge', 'files-surface': 'the files view', 'preview-pane': 'a file preview',
+  'toolbar-tab': 'the session toolbar', 'tool-ai': 'the session toolbar', 'tool-badge': 'the session toolbar',
+  'view-segments': 'the session view switch', 'mousepad': 'the mouse panel', 'pad-scroll': 'the mouse panel',
+  'pad-grip': 'a grip', 'terminal-compose': 'the terminal compose box', 'terminal-scroll-mark': 'the terminal scroll mark',
+  'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane',
+  '#pane-drop-preview': 'where a dragged Deskway Shell pane will land',
+}));
+const parts = (selector) => selector.split(/,(?![^()]*\))/).map((part) => part.trim());
+// The classes of the element a selector styles: its last compound, without pseudo-classes.
+const subjectClasses = (part) => [...part.split(/\s*[\s>+~]\s*(?![^()]*\))/).pop().replace(/::?[\w-]+(\([^)]*\))?/g, '').matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
+
+for (const [file, css] of [['web/static/design.css', read('web/static/design.css')], ...sheets]) {
+  test(`${file} draws only its own components`, () => {
+    const bad = [];
+    for (const { selector, prop, value } of rules(css)) {
+      for (const part of parts(selector)) {
+        if (excepted(part) || REDRAWN.has(part)) continue;
+        const classes = subjectClasses(part);
+        const component = classes.find((name) => HOMES.has(name));
+        if (component && HOMES.get(component) !== file && LOOK.has(prop)) bad.push(`  ${part} { ${prop} } redraws .${component} (${HOMES.get(component)})`);
+      }
+    }
+    // A box: a fill and rounded corners in one rule.
+    const fill = new Map();
+    for (const { selector, prop, value } of rules(css)) {
+      const entry = fill.get(selector) ?? {};
+      if ((prop === 'background' || prop === 'background-color') && !/^(transparent|none)$/.test(value)) entry.fill = true;
+      if (prop === 'border-radius' && value !== '0') entry.round = true;
+      fill.set(selector, entry);
+    }
+    if (file !== 'web/static/design.css') {
+      for (const [selector, { fill: filled, round }] of fill) {
+        if (!filled || !round) continue;
+        for (const part of parts(selector)) {
+          if (excepted(part) || REDRAWN.has(part)) continue;
+          const names = [...part.matchAll(/([.#])([\w-]+)/g)].map(([, mark, name]) => (mark === '#' ? `#${name}` : name));
+          if (!names.some((name) => HOMES.get(name) === file || BOXES.has(name))) bad.push(`  ${part} draws a box that is no registered component`);
+        }
+      }
+    }
+    assert.equal(bad.length, 0, `${bad.length} drawn outside their component:\n${bad.join('\n')}`);
+  });
+}
+
 test('the host embeds design.css itself, not a copy', () => {
   for (const f of readdirSync(join(root, 'host/src/ui')).filter((f) => f.endsWith('.html'))) {
     assert.ok(!/--ground:\s*#/.test(read(`host/src/ui/${f}`)), `${f} defines tokens of its own`);
@@ -132,7 +198,8 @@ test('terminal CJK local sources belong to families in the body stacks', () => {
   ].flatMap(([family, ...names]) => names.map((name) => [name, family])));
   const bodyFamilies = (lang) => {
     const [, stack] = css.match(new RegExp(`--font-cjk-${lang}:\\s*([^;]+);`));
-    return [...stack.matchAll(/"([^"]+)"/g)].map(([, name]) => name).filter((name) => !name.endsWith(' Light'));
+    // Light faces and Deskway's own weight-mapped families (design.css) are not terminal sources.
+    return [...stack.matchAll(/"([^"]+)"/g)].map(([, name]) => name).filter((name) => !name.endsWith(' Light') && !name.startsWith('Deskway '));
   };
   const hans = bodyFamilies('zh-hans');
   const hant = bodyFamilies('zh-hant');
@@ -158,7 +225,7 @@ test('file names preserve spaces in breadcrumbs, rows, link targets and confirma
   const selectors = rules(read('web/static/style.css'))
     .filter(({ prop, value }) => prop === 'white-space-collapse' && value === 'preserve')
     .flatMap(({ selector }) => selector.split(',').map((part) => part.trim()));
-  for (const selector of ['.files-path .btn', '.files-name', '.files-target', '.files-confirm']) {
+  for (const selector of ['.files-path .btn', '.files-name', '.files-target', '.files-delete-items li']) {
     assert.ok(selectors.includes(selector), selector);
   }
 });

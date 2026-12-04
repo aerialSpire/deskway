@@ -11,6 +11,7 @@ import { Transfers } from './transfer.js';
 import { Clipboard } from './clipboard.js';
 import { Displays } from './displays.js';
 import { Pip } from './pip.js';
+import { noteCard } from './progress.js';
 
 const BLOCKABLE = new Set([Control.MOVE, Control.MOVE_BY, Control.BUTTON, Control.KEY, Control.CHAR, Control.WHEEL, Control.TEXT]);
 const INPUT = new Set([...BLOCKABLE, Control.SYNC]);
@@ -29,7 +30,8 @@ export class Desktop {
     s.transfer = new Transfers(s);
     s.clip = new Clipboard(s);
     s.pip = new Pip(s.video.el);
-    this.lockNote = h('div', { class: 'notice dark warn', hidden: true, role: 'status' }, t('session.locked'));
+    this.lockNote = noteCard('warn', t('session.locked'));
+    this.lockNote.hidden = true;
     s.stack.append(this.lockNote);
     (s.desktopStage ?? s.stage).prepend(s.video.el, this.sound.el, s.pointer.img, s.video.note);
     (s.desktopStage ?? s.stage).setAttribute('data-drop', t('session.drop'));

@@ -264,9 +264,14 @@ export const toolbarLayout = `(() => {
 })()`;
 export const toolbarFits = (l, narrow) => l.inside && !l.overlap && l.fits && l.named && l.oneLine && l.allVisible && l.aiLine && (narrow ? l.rows >= 2 : l.rows === 1);
 
+// The browser sees a mouse, whatever this machine has (a touch screen makes hover rules vanish);
+// touch emulation turns it into a touch screen where a test wants one. Blink's pointer types:
+// fine 4; hover types: hover 2.
+const MOUSE = '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2';
+
 export function spawnHeadlessChrome(chrome, profile, port, args = []) {
   return spawn(chrome, [
-    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
+    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, MOUSE,
     '--no-first-run', '--no-default-browser-check', '--disable-extensions', ...args, 'about:blank',
   ], { stdio: 'ignore', windowsHide: true });
 }

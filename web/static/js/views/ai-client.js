@@ -1,9 +1,9 @@
 // The connection choice and the local sign-in window. ai-remote.js owns remote progress.
-import { $app, h, ICONS, copyableCode, copyText, emptyState } from '../dom.js';
+import { $app, h, ICONS, copyableCode, copyText, emptyState, listRow } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { state, navigate, render } from '../state.js';
-import { pageHead, updateNote, aiSupported, deviceLink } from './common.js';
+import { pageHead, updateNote, aiSupported } from './common.js';
 import { accountMenu } from './account.js';
 import { inlineApproval, isAIRequest } from './approvals.js';
 import { openAiRemote } from './ai-remote.js';
@@ -35,7 +35,7 @@ function openAiClient() {
 }
 
 export const addAiClientRow = (sub, className) =>
-  deviceLink(ICONS.plus, t('devices.addAI'), t(sub), openAiClient, { link: true, className });
+  listRow({ icon: ICONS.plus, name: t('devices.addAI'), sub: t(sub), onclick: openAiClient, link: true, className });
 
 async function load(watcher) {
   try {
@@ -121,13 +121,13 @@ function stepApprove(pending) {
 // Each computer: whether AI may control it, and the way to its page to change that.
 function stepComputers() {
   if (!state.devices.length) return emptyState(t('aiclient.none'));
-  return h('div', { class: 'ai-computers' }, state.devices.map((d) => {
+  return h('div', { class: 'list ai-computers' }, state.devices.map((d) => {
     const turnOn = () => h('button', { class: 'btn text compact', type: 'button', onclick: () => navigate('detail', d.id) }, t('aiclient.turnOn'));
     const ai = d.ai && d.ai.state;
     const status = !aiSupported(d) ? h('span', { class: 'ai-state' }, t('aiclient.old'))
       : ai === 'on' ? h('span', { class: 'ai-state ok' }, t('aiclient.on'))
       : h('span', { class: 'ai-state' }, t(ai === 'stopped' ? 'aiclient.stopped' : 'aiclient.off'), ' · ', turnOn());
-    return h('div', { class: 'ai-computer' }, h('span', { class: 'name', title: d.name }, d.name), status);
+    return listRow({ name: d.name, end: status, dense: true });
   }));
 }
 
@@ -185,7 +185,7 @@ export function renderAiClient() {
   const codeInput = active?.matches('.ai-request input') && active;
   $app.replaceChildren(h('div', { class: 'page', 'data-page': 'aiclient' },
     pageHead(accountMenu(), t('aiclient.title'), { back: page.from }), updateNote(),
-    h('div', { class: 'note-box ai-scope' }, h('div', {}, h('b', {}, t('aiclient.scopeTitle')), t('aiclient.scopeText'))),
+    h('div', { class: 'callout ai-scope' }, h('b', {}, t('aiclient.scopeTitle')), t('aiclient.scopeText')),
     h('div', { class: 'ai-choices' },
       modeCard('local', 'aiclient.local', 'aiclient.localTag', 'aiclient.localIntro', true,
         h('p', { class: 'hint' }, t('aiclient.idle')),

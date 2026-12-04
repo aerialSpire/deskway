@@ -10,6 +10,7 @@ import { store, buzz, HAS_MOUSE, HAS_TOUCH } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
 import { draggable, PortraitPanel } from './floating.js';
+import { toolButton } from './tool-button.js';
 
 const CHOICE = 'deskway.mousepad';
 
@@ -19,13 +20,13 @@ export class MousePad extends PortraitPanel {
     this.s = s;
     this.surface = s.desktopStage ?? s.stage;
     this.el = null;
-    this.button = HAS_TOUCH ? h('button', { class: 'tool', 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.mouse')) : null;
+    this.button = HAS_TOUCH ? toolButton({ 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.mouse')) : null;
   }
 
   build() {
     const p = this.s.pointer;
-    const left = h('button', { class: 'pad-btn', 'aria-label': t('pad.leftLabel') }, t('pad.left'));
-    const right = h('button', { class: 'pad-btn', 'aria-label': t('pad.rightLabel') }, t('pad.right'));
+    const left = h('button', { class: 'btn on-dark pad-btn', type: 'button', 'aria-label': t('pad.leftLabel') }, t('pad.left'));
+    const right = h('button', { class: 'btn on-dark pad-btn', type: 'button', 'aria-label': t('pad.rightLabel') }, t('pad.right'));
     // The hint after the word, shown in a row only, comes from data-hint (style.css).
     const strip = h('div', { class: 'pad-scroll', role: 'slider', 'aria-label': t('pad.scrollLabel') }, h('span', { 'data-hint': t('pad.scrollHint') }, t('pad.scroll')));
     // Left: a tap clicks; holding it keeps the button down so a finger on the screen drags,
@@ -38,7 +39,7 @@ export class MousePad extends PortraitPanel {
       holdTimer = setTimeout(() => {
         holdTimer = null;
         heldDown = true;
-        left.classList.add('down');
+        left.classList.add('selected');
         p.button(0, true);
         buzz(15);
       }, 450);
@@ -49,7 +50,7 @@ export class MousePad extends PortraitPanel {
         holdTimer = null;
         if (heldDown) {
           heldDown = false;
-          left.classList.remove('down');
+          left.classList.remove('selected');
           p.button(0, false);
         } else {
           p.click(0);
@@ -105,7 +106,7 @@ export class MousePad extends PortraitPanel {
       end();
       if (!heldDown) return;
       heldDown = false;
-      left.classList.remove('down');
+      left.classList.remove('selected');
       p.button(0, false);
     };
     return pad;

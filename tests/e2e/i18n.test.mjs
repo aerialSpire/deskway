@@ -14,15 +14,15 @@ const ROWS = `(() => {
   const bad = [];
   const page = document.scrollingElement.scrollWidth <= innerWidth + 1;
   if (!page) bad.push('the page scrolls sideways');
-  for (const row of document.querySelectorAll('.device-row, .device-add')) {
+  for (const row of document.querySelectorAll('.list-row, button.list-row')) {
     const r = row.getBoundingClientRect();
-    const name = row.querySelector('.device-name .name');
+    const name = row.querySelector('.list-name .name');
     const text = row.querySelector('.device-text');
     const line = parseFloat(getComputedStyle(name).lineHeight) || 24;
     if (name.getBoundingClientRect().height > line * 1.5) bad.push('name on several lines: ' + name.textContent);
     if (name.scrollWidth > name.clientWidth + 1 && getComputedStyle(name).textOverflow !== 'ellipsis') bad.push('name cut without …');
     if (text.getBoundingClientRect().width < 120) bad.push('name squeezed to ' + Math.round(text.getBoundingClientRect().width) + 'px');
-    for (const e of row.querySelectorAll('.device-sub .tag, .device-actions .btn')) {
+    for (const e of row.querySelectorAll('.list-sub .tag, .list-end .btn')) {
       const b = e.getBoundingClientRect();
       if (b.width && (b.right > r.right + 0.5 || b.left < r.left - 0.5)) bad.push('out of its row: ' + (e.textContent || e.className).trim().slice(0, 30));
     }
@@ -33,7 +33,7 @@ const ROWS = `(() => {
 const OVERFLOW = `(() => {
   const bad = [];
   if (document.scrollingElement.scrollWidth > innerWidth + 1) bad.push('the page scrolls sideways');
-  for (const el of document.querySelectorAll('.lead, .setting-row, .device-sub, .ai-now, .ai-computer, .note-box, .menu-item')) {
+  for (const el of document.querySelectorAll('.lead, .setting-row, .list-sub, .ai-now, .ai-computers .list-row, .callout, .menu-item')) {
     if (el.getClientRects().length && el.scrollWidth > el.clientWidth + 1) bad.push(el.className + ': ' + el.textContent);
   }
   return bad;
@@ -63,7 +63,7 @@ const AUDIT = `(() => {
 
 // A device's ⋯ is named after the device ("Manage “Windows PC · Chrome”"); its words are
 // checked on the computers' cards, where the name is the test computer's.
-const DATA = '.lang-btn, .menu-item[lang], .device-name > .name, .device-actions .more, .card-open, .tool-name-text, .menu-head, .name-btn, [data-page="detail"] .heading h1';
+const DATA = '.lang-btn, .menu-item[lang], .list-name > .name, .list-end .more, .card-open, .tool-name-text, .menu-head, .name-btn, [data-page="detail"] .heading h1';
 const pageWords = `(() => {
   const skip = ${JSON.stringify(DATA)};
   const parts = [];
@@ -244,8 +244,8 @@ export const area = {
       for (const [view, key] of subpages) {
         if (view === 'aiclient') {
           await L.v(`d.show('devices')`);
-          await L.until(`!!document.querySelector('.device-add')`, `${lang}: Add an AI client`);
-          await L.eval(`document.querySelector('.device-add').click()`);
+          await L.until(`!!document.querySelector('button.list-row')`, `${lang}: Add an AI client`);
+          await L.eval(`document.querySelector('button.list-row').click()`);
         } else {
           await L.v(`d.show(${JSON.stringify(view)})`);
         }
@@ -256,10 +256,10 @@ export const area = {
       }
 
       await L.v(`d.show('devices')`);
-      await L.until(`document.querySelectorAll('.device-list.grouped').length === 2`, `${lang}: my devices`);
+      await L.until(`document.querySelectorAll('.list').length === 2`, `${lang}: my devices`);
       // A computer with a long name and AI enabled keeps its name on one line and its tag in bounds.
       await L.v(`d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, name: 'Upstairs study room computer with a very long name', ai: { state: 'on', admin: true, ts: 1 } })) })`);
-      await L.until(`document.querySelector('section .device-add .tag')?.textContent === ${JSON.stringify(tr(lang, 'devices.aiTag'))}`, `${lang}: AI tag`);
+      await L.until(`document.querySelector('section button.list-row .tag')?.textContent === ${JSON.stringify(tr(lang, 'devices.aiTag'))}`, `${lang}: AI tag`);
       for (const [w, hgt] of [[1440, 900], [768, 1024], [390, 844], [320, 640]]) {
         await L.metrics(w, hgt, false, 1);
         await sleep(100);
@@ -284,7 +284,7 @@ export const area = {
       await L.eval(`scrollTo(0, 0)`);
       await L.metrics(1440, 900);
 
-      await L.eval(`document.querySelector('.device-list.grouped .device-add').click()`);
+      await L.eval(`document.querySelector('.list button.list-row').click()`);
       await L.until(`!!document.querySelector('[data-ai-mode="local"] .card-open')`, `${lang}: Add an AI client`);
       await checkSwitcher(L, lang, 'Add an AI client');
       await checkWords(L, lang, 'Add an AI client', [tr(lang, 'aiclient.scopeTitle'), tr(lang, 'aiclient.scopeText')]);
@@ -382,17 +382,17 @@ export const area = {
       await L.v(`(window.__files.silent = true, s.fromHost({ t: 'cbreq', gen: 2, format: 'image', id: 'layout-paste' }))`);
       await L.until(`s.el.clipNote?.textContent.includes(${JSON.stringify(inLang('clip.pasting'))})`, 'paste progress');
       await clipCard('paste progress', inLang('clip.pasting'));
-      await L.v(`s.el.clipNote.querySelector('.x-btn').click()`);
+      await L.v(`s.el.clipNote.querySelector('.btn').click()`);
       await L.v(`(s.fromHost({ t: 'cb', gen: 3, owner: 'host', formats: [{ kind: 'files', items: [{ n: 'Report.PDF', s: 40000 }] }] }), s.takeFromRemote())`);
       const taking = inLang('clip.taking', { name: 'Report.PDF' });
       await L.until(`s.el.clipNote?.textContent.includes(${JSON.stringify(taking)})`, 'fetch progress');
       await clipCard('fetch progress', taking);
-      await L.v(`(s.el.clipNote.querySelector('.x-btn').click(), window.__clip.deny = true, s.checkClipboard())`);
+      await L.v(`(s.el.clipNote.querySelector('.btn').click(), window.__clip.deny = true, s.checkClipboard())`);
       await returnToPage(L, h.a);
 
       await L.until(`s.el.clipNote?.textContent.includes(${JSON.stringify(inLang('clip.content'))})`, 'gesture-only clipboard offer');
       await clipCard('gesture-only offer', inLang('clip.content'), paste);
-      await L.v(`s.el.clipNote.querySelector('.x-btn.accent').click()`);
+      await L.v(`s.el.clipNote.querySelector('.btn.primary').click()`);
       await L.until(`s.el.clipNote?.matches('.bad')`, 'clipboard retry offer');
       await clipCard('clipboard retry', inLang('clip.notRead'), inLang('common.retry'));
       await L.v(`(s.fromHost({ t: 'clipshare', on: false }), s.useFileChannel(null), s.stopRecording())`);

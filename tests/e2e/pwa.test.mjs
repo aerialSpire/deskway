@@ -94,7 +94,7 @@ export const area = {
     await a.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });` });
     await a.send('Page.navigate', { url: h.opts.url });
     await a.until(`!!document.querySelector('form.login')`, 'Home Screen app: sign in');
-    h.check('the Home Screen app says on its sign-in page that it signs in apart from Safari', await a.eval(`(() => { const n = document.querySelector('form.login .note-box'); return !!n && n.textContent.includes('Safari'); })()`));
+    h.check('the Home Screen app says on its sign-in page that it signs in apart from Safari', await a.eval(`(() => { const n = document.querySelector('form.login .callout'); return !!n && n.textContent.includes('Safari'); })()`));
     await a.shot('pwa-home-app-login-phone', 390, 844);
     await signIn(a, h.opts);
     await a.until(`!!document.querySelector('.card')`, 'Home Screen app signed in');

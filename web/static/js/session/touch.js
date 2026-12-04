@@ -9,6 +9,7 @@ import { h } from '../dom.js';
 import { store, buzz, HAS_TOUCH } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
+import { toolButton } from './tool-button.js';
 
 const ZOOM_MAX = 6;
 
@@ -17,7 +18,7 @@ export class Touch {
     this.s = s;
     this.touches = new Map();
     this.direct = store.get('deskway.touch') === 'direct';
-    this.modeBtn = HAS_TOUCH ? h('button', { class: 'tool', 'aria-label': t('tb.modeLabel'), onclick: () => this.toggleMode() }) : null;
+    this.modeBtn = HAS_TOUCH ? toolButton({ 'aria-label': t('tb.modeLabel'), onclick: () => this.toggleMode() }) : null;
   }
 
   toggleMode() {

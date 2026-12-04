@@ -581,10 +581,10 @@ function renderPaneHeading(pane, row) {
     pane.titleLabel = h('span', { class: 'pane-title' });
     pane.headingSize = new ResizeObserver(() => renderPaneTitle(pane));
     pane.headingSize.observe(pane.titleLabel);
-    pane.splitButton = h('button', { class: 'btn icon inline dark', type: 'button' }, $('split-icon').content.cloneNode(true));
+    pane.splitButton = h('button', { class: 'btn on-dark icon inline', type: 'button' }, $('split-icon').content.cloneNode(true));
     pane.splitMenu = dropdown('pane-split:' + pane.id, pane.splitButton, (item) => paneSplitItems(item, pane),
       { floating: 'top-layer', className: 'host-menu' });
-    pane.closeButton = h('button', { class: 'btn icon inline dark', type: 'button' },
+    pane.closeButton = h('button', { class: 'btn on-dark icon inline', type: 'button' },
       svg(ICONS.close));
     pane.closeButton.onclick = () => closePane(pane);
     pane.label.append(pane.heading, pane.titleLabel, pane.splitMenu.el, pane.closeButton);
@@ -601,13 +601,13 @@ function render() {
   const activeTab = selected();
   $('tabs').replaceChildren(...layout.tabs.map((tab) => {
     const active = tab === activeTab;
-    const el = h('div', { class: 'btn text compact tab', role: 'tab', 'data-tab-id': tab.id,
+    const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': tab.id,
       'aria-selected': String(active) }, tabLabel(tab));
     el.onclick = (event) => { if (!event.target.closest('button, .dropdown')) select(tab.id); };
     if (active) {
-      const close = h('button', { class: 'btn icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, svg(ICONS.close));
+      const close = h('button', { class: 'btn on-dark icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, svg(ICONS.close));
       close.onclick = () => closeTab(tab);
-      const split = h('button', { class: 'btn icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
+      const split = h('button', { class: 'btn on-dark icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
       const menu = dropdown('split:' + tab.id, split, splitItems,
       { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, className: 'host-menu' });
       menu.el.querySelector('.menu').id = 'split-menu';
@@ -717,7 +717,7 @@ window.setTerminalStatus = (list, locked, incarnation) => {
 
 function settingsPicker(label, choose) {
   const value = h('span', { id: label + '-value' });
-  const button = h('button', { class: 'btn compact text-caption menu-trigger', type: 'button',
+  const button = h('button', { class: 'btn compact picker menu-trigger', type: 'button',
     'aria-labelledby': label + ' ' + value.id }, value, svg(ICONS.chevron));
   let choices, current;
   const { el, refresh } = dropdown(label, button, (item) => choices.map(([id, name]) =>
@@ -756,14 +756,14 @@ function renderSettings() {
   $('sample').style.fontFamily = terminalFont(prefs.family, focused()?.shippedFont);
   $('sample').style.fontSize = prefs.size + 'px';
   $('shortcuts').replaceChildren(...actions.map((action) => {
-    const button = h('button', { type: 'button', class: 'btn compact text-caption' },
+    const button = h('button', { type: 'button', class: 'btn compact' },
       action === recording ? t('terminal.record') : chordLabel(prefs.bindings[action], mac));
     button.onclick = () => {
       recording = action;
       $('shortcut-warning').hidden = true;
       renderSettings();
     };
-    return h('div', { class: 'setting-row settings-row compact' }, h('span', {}, actionName(action)), button);
+    return h('div', { class: 'setting-row dense' }, h('span', {}, actionName(action)), button);
   }));
 }
 

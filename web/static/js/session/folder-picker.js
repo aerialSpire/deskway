@@ -1,8 +1,12 @@
-import { h } from '../dom.js';
+import { h, svg, ICONS } from '../dom.js';
 import { dialog } from '../dialogs.js';
 import { t } from '../i18n.js';
 import { dropdown } from '../views/menu.js';
 import { crumbs, displayName } from './file-listing.js';
+
+// An entry's icon by its kind: a folder in the accent, a link, any other file (the file list too).
+export const entryIcon = (kind) => h('span', { class: `files-icon ${kind}`, 'aria-hidden': 'true' },
+  svg(ICONS[kind === 'folder' ? 'folder' : kind === 'link' ? 'link' : 'file']));
 
 export function fileButton(label, onclick, primary = false) {
   return h('button', { class: primary ? 'btn primary compact' : 'btn compact', type: 'button', onclick }, label);
@@ -18,7 +22,7 @@ export function folderPicker(manager, { title, accept, path, space, signal }) {
     let closed = false;
     const sort = { by: 'name', direction: 'asc' };
     const nav = h('nav', { class: 'files-path', 'aria-label': t('files.targetFolder') });
-    const list = h('div', { class: 'folder-list', role: 'list' });
+    const list = h('div', { class: 'list plain folder-list', role: 'list' });
     const status = h('p', { class: 'files-picker-status', role: 'status' });
     const name = h('input', { class: 'input', 'aria-label': t('files.mkdir'), required: true });
     const form = h('form', { class: 'files-picker-new', hidden: true, onsubmit: async (event) => {
@@ -85,8 +89,8 @@ export function folderPicker(manager, { title, accept, path, space, signal }) {
         ]));
         for (const { entry } of result.rows) {
           const path = [...(dir?.path || []), entry.name];
-          list.append(h('div', { class: 'folder-choice', role: 'listitem' },
-            h('span', { class: 'files-mark folder', 'aria-hidden': 'true' }),
+          list.append(h('div', { class: 'list-row dense folder-choice', role: 'listitem' },
+            entryIcon('folder'),
             h('button', { class: 'btn text files-name', type: 'button', onclick: () => load(path) },
               h('bdi', {}, displayName(entry.name)))));
         }

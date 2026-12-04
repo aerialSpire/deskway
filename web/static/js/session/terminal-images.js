@@ -79,7 +79,7 @@ export class TerminalImages {
   }
 
   button() {
-    return h('button', { class: 'kb-action', type: 'button', hidden: !this.supported,
+    return h('button', { class: 'btn on-dark compact kb-action', type: 'button', hidden: !this.supported,
       onclick: () => {
         if (!this.supported) return;
         this.pick?.preparation?.finish();

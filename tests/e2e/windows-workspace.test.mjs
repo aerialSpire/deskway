@@ -278,7 +278,7 @@ export const area = {
       await openViewPicker(page);
       h.check('the numbered Terminal button expands the panel', await page.eval(
         `document.querySelector(${lit(viewButton)}).getAttribute('aria-expanded') === 'true' &&
-        !document.querySelector(${lit(viewButton + ' .route-arrow')}).hidden`));
+        document.querySelector(${lit(viewButton + ' svg')}).getClientRects().length > 0`));
       await clickLabel(page, terminalAction(originalId, 'terminal.return'), t('terminal.return'));
       await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: originalId })} &&
         (${terminal}).includes('interrupt-returned')`, 'return to the original terminal');

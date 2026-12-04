@@ -213,7 +213,8 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   const first = connect();
   devices = { terminals: [{ id: 7, attached: true }, { id: 9, attached: false }] };
   data.refreshTerminalList();
-  const firstAction = () => panel.childNodes.find((row) => row.className === 'notice view-row').childNodes[1];
+  const firstAction = () => panel.childNodes.find((node) => node.className === 'list')
+    .childNodes.find((row) => row.className === 'list-row dense view-row').childNodes[1];
   assert.equal(firstAction().getAttribute('disabled'), null);
   assert.equal(data.viewText.textContent, 'terminal.label');
 

@@ -11,6 +11,7 @@ import { Control } from '../proto.js';
 import { decodeLimit, viewport, viewMessage, watchPixelRatio } from './constraints.js';
 import { picture, setPicture } from '../picture.js';
 import { pictureArea } from './ime-viewport.js';
+import { toolButton } from './tool-button.js';
 
 export class Video {
   constructor(s) {
@@ -210,7 +211,7 @@ export class Video {
       this.pictureBtn.textContent = t(`tb.${now}`);
       this.pictureBtn.setAttribute('aria-label', t('tb.pictureLabel', { mode: t(`picture.${now}`) }));
     };
-    this.pictureBtn = h('button', { class: 'tool', onclick: () => {
+    this.pictureBtn = toolButton({ onclick: () => {
       setPicture(picture() === 'sharp' ? 'smooth' : 'sharp');
       label();
       this.sendView();

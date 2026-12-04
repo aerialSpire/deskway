@@ -559,7 +559,7 @@ test('copy mode keeps scrollback stable while returning output credit', { timeou
     fixture.receive(chunk.buffer);
   })()`);
   assert.equal(await page.eval(`!!document.querySelector(${lit(overlay)})`), false);
-  assert.equal(await page.eval("document.querySelector('.stack > .notice.passive:last-child').textContent"),
+  assert.equal(await page.eval("document.querySelector('.stack > .note-card.passive:last-child').textContent"),
     'Copy mode closed because there was too much output.');
   await page.until(`${lines}.at(-1) === 'limit reached'`, 'output applied after the limit');
   assert.equal(await page.eval(`${acks}.length`), credited.length + 1024);
@@ -791,7 +791,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     const last = 'last replay line';
     const surface = `document.querySelector(${lit('.terminal-surface')})`;
     const screen = `document.querySelector(${lit('.terminal-emulator')})`;
-    const notice = `document.querySelector(${lit('.stack > .notice.passive:first-child')})`;
+    const notice = `document.querySelector(${lit('.stack > .note-card.passive:first-child')})`;
     const keyboard = `document.querySelector(${lit('.keypad')})`;
     const visible = `getComputedStyle(${screen}).visibility === ${lit('visible')}
       && ${screen}.getBoundingClientRect().left < ${surface}.getBoundingClientRect().right`;
@@ -859,8 +859,8 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       fixture.afterWrite(fixture.terminate);
       fixture.receive(${lit('last')})`);
     await page.until('fixture.revealed', 'replay revealed');
-    assert.ok(await page.eval(`!document.querySelector(${lit('.stack > .notice:first-child')}).hidden &&
-      document.querySelector(${lit('.stack > .notice:first-child')}).textContent === ${q('terminal.closing')}`));
+    assert.ok(await page.eval(`!document.querySelector(${lit('.stack > .note-card:first-child')}).hidden &&
+      document.querySelector(${lit('.stack > .note-card:first-child')}).textContent === ${q('terminal.closing')}`));
   });
 
   for (const [browser, host] of [[true, false], [false, true], [true, true]]) {
@@ -1605,7 +1605,8 @@ test('browser sign-in, dialogs, and main pages keep focus in typing places', asy
   await page.until(`document.activeElement.autocomplete === 'username'`, 'sign-in account field');
   await key('Tab', 9);
   assert.equal(await active(), 'current-password');
-  assert.equal(await page.eval('getComputedStyle(document.activeElement.closest(".password-field")).outlineStyle'), 'solid');
+  // A field shows where typing goes with its accent border and soft ring (design.css).
+  assert.ok(await page.eval('(() => { const s = getComputedStyle(document.activeElement.closest(".password-field")); return s.boxShadow !== "none" && s.borderTopColor === getComputedStyle(document.documentElement).getPropertyValue("--accent").trim().replace(/^#(..)(..)(..)$/, (m, r, g, b) => `rgb(${parseInt(r, 16)}, ${parseInt(g, 16)}, ${parseInt(b, 16)})`); })()'));
   await press('ShiftLeft', true);
   await key('Tab', 9);
   await press('ShiftLeft', false);
@@ -2157,7 +2158,7 @@ test('selected images show preparation, resize before upload, then show upload p
     imagePicker.click = () => {};
     [...document.querySelectorAll('.kb-action')].find((button) => button.textContent === ${q('terminal.images')}).click();
     fixture.visibility('hidden'); fixture.visibility('visible');
-    window.preparationCard = document.querySelector('.transfer-list .xfer');
+    window.preparationCard = document.querySelector('.transfer-list .note-card');
   })()`);
   assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.imagePreparing'));
   await page.eval(`const decode = createImageBitmap;
@@ -2168,7 +2169,7 @@ test('selected images show preparation, resize before upload, then show upload p
     for (const file of imageInputs) files.items.add(file);
     imagePicker.files = files.files;
     imagePicker.dispatchEvent(new Event('change'))`);
-  assert.ok(await page.eval(`preparationCard === document.querySelector('.transfer-list .xfer') && !fixture.imageBatches.length`));
+  assert.ok(await page.eval(`preparationCard === document.querySelector('.transfer-list .note-card') && !fixture.imageBatches.length`));
   assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.imagePreparing'));
   await page.eval('resumeImageResize()');
   await page.until('fixture.imageBatches.length === 1', 'resized images queued');
@@ -2190,9 +2191,9 @@ test('selected images show preparation, resize before upload, then show upload p
   assert.equal(await page.eval(`document.querySelector('.transfer-list .x-pct').textContent`), '50%');
   assert.match(await page.eval(`document.querySelector(${lit(detail)}).textContent`), /\/s$/);
   await page.eval('for (let i = 0; i < imageInputs.length; i++) fixture.finishImage()');
-  assert.equal(await page.eval(`document.querySelector('.transfer-list .xfer.ok .x-detail').textContent`), tText('terminal.imageSent'));
-  await page.eval(`document.querySelector('.transfer-list .x-btn').click()`);
-  assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 0);
+  assert.equal(await page.eval(`document.querySelector('.transfer-list .note-card.ok .x-detail').textContent`), tText('terminal.imageSent'));
+  await page.eval(`document.querySelector('.transfer-list .note-card .btn').click()`);
+  assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .note-card').length`), 0);
 });
 
 test('the shared transfer and clipboard stack ends above the keyboard', { timeout: 30000 }, async (t) => {
@@ -2210,17 +2211,17 @@ test('the shared transfer and clipboard stack ends above the keyboard', { timeou
       return stack.height > 0 && stack.bottom <= rect('.keypad').top + 0.5;
     })()`);
     assert.equal(await fits(), true, `${width}×${height} collapsed`);
-    assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 1);
+    assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .note-card').length`), 1);
     await page.eval(`document.querySelector('.transfer-list > button').click()`);
     assert.equal(await fits(), true, `${width}×${height} expanded`);
-    assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 20);
+    assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .note-card').length`), 20);
     assert.ok(await page.eval(`(() => {
       const rows = document.querySelector('.transfer-list > div');
       rows.scrollTop = rows.scrollHeight;
       return rows.scrollTop > 0;
     })()`));
     await page.eval(`document.querySelector('.transfer-list > button').click()`);
-    assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 1);
+    assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .note-card').length`), 1);
   }
 
   await page.metrics(390, 844, true);
@@ -2330,7 +2331,7 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
 test('host window components', { timeout: 90000 }, async (t) => {
   const { page, loadHost, loadSettings } = await launch(t);
   const evalClick = (id) => page.eval(`document.getElementById(${lit(id)}).click()`);
-  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings .settings-row > [data-i18n], #sample, #shortcuts')})]
+  const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings .setting-row > [data-i18n], #sample, #shortcuts')})]
     .map((control) => control.id)`);
   const mouseClick = async (selector) => click(page, await centre(page, selector));
   const { press } = keyboardOf(page);
@@ -3338,8 +3339,13 @@ test('host window components', { timeout: 90000 }, async (t) => {
       const text = document.createRange();
       text.selectNodeContents(label);
       const rect = (el) => el.getBoundingClientRect().toJSON();
-      const measure = (row) => ({
-        row: rect(row),
+      // The tab reaches below its contents to the title bar's bottom line: they centre above that.
+      const above = (row) => {
+        const box = rect(row);
+        return { ...box, height: box.height - parseFloat(getComputedStyle(row).paddingBottom) };
+      };
+      const measure = (row, box = rect) => ({
+        row: box(row),
         buttons: [...row.querySelectorAll('.btn.icon.inline')].map((button) => {
           const svg = button.querySelector('svg');
           const shape = svg.firstElementChild;
@@ -3348,7 +3354,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
         }),
       });
       return {
-        tab: measure(tab), pane: measure(document.querySelector('.pane-label')),
+        tab: measure(tab, above), pane: measure(document.querySelector('.pane-label')),
         label: rect(label), labelWidth: text.getBoundingClientRect().width,
       };
     })()`);
@@ -3430,18 +3436,20 @@ test('host window components', { timeout: 90000 }, async (t) => {
       const bar = document.querySelector('.hbar');
       const box = bar.getBoundingClientRect();
       const tab = bar.querySelector('.tab[aria-selected="true"]').getBoundingClientRect();
-      const css = getComputedStyle(bar);
       const top = tab.top - box.top, bottom = box.bottom - tab.bottom;
       const centre = (rect) => rect.top + rect.height / 2;
-      const items = bar.querySelectorAll('#brand, #brand img, .tab, .tab button, #add, #tab-picker > button, #drag, #gear, .window-buttons button');
-      const offCentre = [...items].filter((item) => Math.abs(centre(item.getBoundingClientRect()) - centre(tab)) > 1)
+      const items = bar.querySelectorAll('#brand, #brand img, .tab button, #add, #tab-picker > button, #gear, .window-buttons button');
+      const offCentre = [...items].filter((item) => Math.abs(centre(item.getBoundingClientRect()) - centre(box)) > 1)
         .map((item) => item.id || item.tagName);
+      const title = bar.querySelector('.tab[aria-selected="true"] .tab-title').getBoundingClientRect();
+      const controls = [...bar.querySelectorAll('#add, #gear')].map((item) => item.getBoundingClientRect());
       return {
-        compactTab: tab.height === parseFloat(css.getPropertyValue('--h-compact')),
-        symmetricMargins: top > 0 && bottom > 0 && Math.abs(top - bottom) < 1,
+        // The current tab stands on the strip's bottom line, its title centred with the controls.
+        onBottomLine: Math.abs(bottom) < 1 && top > 0,
+        titleCentred: controls.every((rect) => Math.abs(centre(rect) - centre(title)) <= 1),
         offCentre,
       };
-    })()`), { compactTab: true, symmetricMargins: true, offCentre: [] });
+    })()`), { onBottomLine: true, titleCentred: true, offCentre: [] });
     await mouseClick(overflow);
     await status();
     assert.equal(await page.eval(`document.querySelectorAll(${lit(entries)}).length`), rows.length);
@@ -3687,7 +3695,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
         const borders = [parseFloat(contentStyle.borderTopWidth), parseFloat(contentStyle.borderBottomWidth)];
         const partGaps = [columns.top - head.bottom, leftColumn.top - columns.top - borders[0],
           columns.bottom - borders[1] - rightColumn.bottom, actions.top - columns.bottom];
-        const rows = [left, right].map((column) => [...column.querySelectorAll('.settings-row')]);
+        const rows = [left, right].map((column) => [...column.querySelectorAll('.setting-row')]);
         const rowBorder = (row) => parseFloat(getComputedStyle(row).borderBottomWidth);
         const rowPadding = rows.flat().map((row) => {
           const bounds = row.getBoundingClientRect(), control = row.lastElementChild.getBoundingClientRect();

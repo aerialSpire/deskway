@@ -1,5 +1,5 @@
 // Members and their account links. A new link is shown once with a message to copy.
-import { $app, h, svg, ICONS, loading, emptyState } from '../dom.js';
+import { $app, h, ICONS, loading, emptyState, listRow } from '../dom.js';
 import { t, agoText, dateText } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { state, setView } from '../state.js';
@@ -31,7 +31,7 @@ export async function renderMembers() {
   page(
     h('p', { class: 'lead' }, t('members.intro')),
     h('div', { class: 'actions-row' }, h('button', { class: 'btn primary', onclick: showCreate }, t('members.create'))),
-    list.length ? h('div', { class: 'device-list' }, list.map(row)) : emptyState(t('members.empty')));
+    list.length ? h('div', { class: 'list' }, list.map(row)) : emptyState(t('members.empty')));
 }
 
 function linkStatus(m) {
@@ -56,12 +56,7 @@ function row(m) {
     menuSeparator(),
     item(t('members.remove'), () => confirmRemove(m), { danger: true }),
   ]);
-  return h('div', { class: 'device-row', 'data-member': m.name },
-    h('div', { class: 'device-icon' }, svg(ICONS.person)),
-    h('div', { class: 'device-text' },
-      h('div', { class: 'device-name' }, h('span', {}, m.display)),
-      h('div', { class: 'device-sub' }, sub)),
-    h('div', { class: 'device-actions' }, menu.el));
+  return listRow({ icon: ICONS.person, name: m.display, sub, end: menu.el, attrs: { 'data-member': m.name } });
 }
 
 function showCreate() {
@@ -115,7 +110,7 @@ function confirmRemove(m) {
 
 function showLink(title, name, path, copyFailed = false) {
   const link = new URL(path, location.origin).href;
-  const line = (label, value) => h('div', { class: 'setting-row' }, h('div', { class: 'device-sub' }, label), h('div', { class: 'credential' }, value));
+  const line = (label, value) => h('div', { class: 'setting-row dense' }, h('div', { class: 'sub' }, label), h('div', { class: 'credential' }, value));
   const body = h('div', {},
     h('p', {}, t('members.onceText')),
     h('div', { class: 'credentials' },
