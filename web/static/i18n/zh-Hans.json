@@ -648,6 +648,7 @@
   "kb.arrows": "滑动选择方向键",
   "kb.key.command": "Command 键",
   "kb.hide": "收起键盘",
+  "kb.expand": "展开键盘",
   "kb.barLabel": "拖动来移动键盘",
   "kb.typerLabel": "文字输入：用本机输入法输入，选好的字发到远程光标处",
   "kb.key.Space": "空格",

@@ -648,6 +648,7 @@
   "kb.arrows": "滑動選擇方向鍵",
   "kb.key.command": "Command 鍵",
   "kb.hide": "收起鍵盤",
+  "kb.expand": "展開鍵盤",
   "kb.barLabel": "拖曳來移動鍵盤",
   "kb.typerLabel": "文字輸入：用本機輸入法輸入，選好的字會送到遠端游標處",
   "kb.key.Space": "空白鍵",

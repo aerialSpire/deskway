@@ -24,7 +24,7 @@ const stage = root.querySelector('.stage');
 const stack = root.querySelector('.stack');
 const panels = root.querySelector('.panels');
 const caps = new Set([CAPS.WORKSPACE]);
-const device = { id: 'fixture', os: 'windows', caps: [...caps], terminals: [{ id: 1, attached: true }] };
+const device = { id: 'fixture', os: params.get('os') ?? 'windows', caps: [...caps], terminals: [{ id: 1, attached: true }] };
 const sent = [];
 const sizes = [];
 const control = [];
@@ -145,7 +145,6 @@ window.fixture = {
     s.workspace = data;
   },
   openKeyboard: () => s.osk.toggle(true),
-  setRemoteOs(os) { device.os = os; },
   prepareImages() {
     const batches = [];
     this.imageBatches = batches;
@@ -273,6 +272,11 @@ window.fixture = {
   showPreferences() {
     state.me = { display: 'Test account' };
     renderPreferences();
+  },
+  visualViewportHeight(height) {
+    if (height === null) delete visualViewport.height;
+    else Object.defineProperty(visualViewport, 'height', { value: height, configurable: true });
+    visualViewport.dispatchEvent(new Event('resize'));
   },
   // Exercise the browser's overlay-keyboard geometry path without launching an OS keyboard.
   keyboardInset(top) {

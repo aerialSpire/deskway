@@ -682,7 +682,7 @@ img, svg { -webkit-user-drag: none; }
    toolbar's height, set when a panel opens (toolbar.js placePanels). */
 .panels {
   position: absolute; z-index: 9; top: calc(max(var(--s2), env(safe-area-inset-top)) + var(--toolbar-h) + var(--s1)); inset-inline: 0; margin-inline: auto;
-  width: min(440px, calc(100vw - var(--s4))); max-height: calc(100% - var(--toolbar-h) - var(--s6) - env(safe-area-inset-top)); overflow-y: auto;
+  width: min(440px, calc(100vw - var(--s4))); max-height: max(0px, calc(var(--keyboard-top, 100%) - var(--toolbar-h) - var(--s6) - env(safe-area-inset-top))); overflow-y: auto;
 }
 .panels:empty { display: none; }
 .panel { flex: none; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop); }
@@ -779,7 +779,7 @@ img, svg { -webkit-user-drag: none; }
 .keypad { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); background: var(--dark-solid); box-shadow: 0 -2px 10px rgba(0, 0, 0, .25); touch-action: none; }
 .kb-row { display: flex; gap: 4px; }
 /* The compact keyboard stays above the system input method. */
-.keypad.ime .kb-row { display: none; }
+.keypad:is(.ime, .collapsed) .kb-row { display: none; }
 .kb-quick { display: none; gap: 4px; }
 .keypad.ime-shortcuts .kb-quick { display: flex; }
 .kb-quick .kb-key { height: var(--h-compact); white-space: nowrap; }
@@ -795,6 +795,8 @@ img, svg { -webkit-user-drag: none; }
 .keypad.shift .kb-alt + .kb-main { font-size: 10px; color: var(--dark-quiet); }
 /* The bar above the keys: the whole bar moves the keyboard */
 .kb-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; cursor: grab; touch-action: none; }
+.keypad.collapsed .kb-bar { cursor: default; }
+.keypad.collapsed .typer, .keypad.collapsed .kb-bar > :is(.kb-grip, .kb-ime-wrap, .kb-preview) { display: none; }
 .kb-grip { flex: none; display: flex; align-items: center; gap: 3px; padding: 0 6px; }
 .kb-grip span { width: 2px; height: 16px; border-radius: 1px; background: var(--dark-quiet); }
 .kb-ime-wrap { position: relative; flex: none; }
@@ -806,8 +808,9 @@ img, svg { -webkit-user-drag: none; }
 .kb-tip[hidden] { display: none; }
 .kb-preview { flex: 1; min-width: 0; padding: 0 4px; overflow: hidden; color: var(--dark-ink); text-overflow: ellipsis; white-space: nowrap; }
 .kb-preview[hidden] { display: block; visibility: hidden; }
-.kb-hide { flex: none; margin-left: auto; width: 40px; height: 30px; padding: 0; border: 0; border-radius: var(--r-box); background: transparent; color: var(--dark-ink); display: grid; place-items: center; cursor: pointer; }
-.kb-hide:hover, .kb-hide:active { background: var(--dark-key); }
+:is(.kb-hide, .kb-expand) { flex: none; margin-left: auto; width: 40px; height: 30px; padding: 0; border: 0; border-radius: var(--r-box); background: transparent; color: var(--dark-ink); display: grid; place-items: center; cursor: pointer; }
+:is(.kb-hide, .kb-expand):is(:hover, :active) { background: var(--dark-key); }
+.kb-expand svg path:last-child { transform: scaleY(-1); transform-box: fill-box; transform-origin: center; }
 @media (max-width: 500px) {
   .keypad, .kb-row { gap: 3px; }
   .kb-key { height: 38px; font-size: 13px; border-radius: 4px; }
@@ -824,7 +827,7 @@ img, svg { -webkit-user-drag: none; }
   .kb-row:first-child .kb-key { height: 22px; }
   .kb-bar { height: 26px; }
   .kb-ime, .kb-action { height: 24px; }
-  .kb-hide { height: 24px; }
+  :is(.kb-hide, .kb-expand) { height: 24px; }
 }
 
 /* The system input method clips the stage while the remote picture keeps its drawing size. */

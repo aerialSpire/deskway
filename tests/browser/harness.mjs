@@ -116,13 +116,14 @@ export async function launch(t, { webgl = false } = {}) {
       await loadHost('terminal', lang, w, h, scale);
       await page.eval(`initShell(false, ${lit(['Consolas', 'Cascadia Mono'])}, null, 0)`);
     },
-    async load({ attach = false, lang = 'en' } = {}) {
+    async load({ attach = false, lang = 'en', os = 'windows' } = {}) {
       // A new Preferences tab can leave this one hidden and xterm waiting to render.
       await page.send('Page.bringToFront');
       const visit = new URL(url);
       visit.searchParams.set('run', ++loadNumber);
       if (lang !== 'en') visit.searchParams.set('lang', lang);
       if (attach) visit.searchParams.set('attach', '1');
+      if (os !== 'windows') visit.searchParams.set('os', os);
       await page.send('Page.navigate', { url: visit.href });
       await page.until(`location.href === ${lit(visit.href)} && !!window.fixture?.${attach ? 'term' : 'revealed'}`, 'terminal fixture');
     },

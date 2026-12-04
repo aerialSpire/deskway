@@ -473,7 +473,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   for (const [name, result, rotate] of [
     ['layout and waiting notice stay through replay until the latest output is revealed', 'complete', false],
     ['interrupted replay reveals written output and keeps the error', 'error', false],
-    ['a keypad remounted during replay stays inert through the last write', 'complete', true],
+    ['the keyboard stays inert when collapsed and expanded during replay', 'complete', true],
   ]) await t.test(name, async () => {
     await load({ attach: true });
     const first = 'earlier replay line\r\n';
@@ -514,9 +514,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.equal(await page.eval(exists(search)), false);
     if (rotate) {
       await page.metrics(844, 390, true);
-      await page.until(`!${keyboard}`, 'automatic keypad hidden in landscape');
+      await page.until(`${keyboard}?.classList.contains('collapsed') && ${keyboard}.inert`, 'inert bar in landscape');
       await page.metrics(390, 844, true);
-      await page.until(`${keyboard}?.inert`, 'returning keypad is inert during replay');
+      await page.until(`${keyboard}?.inert && !${keyboard}.classList.contains('collapsed')`, 'expanded keypad is inert during replay');
     }
 
     await page.eval(`${watchLastWrite} fixture.receive(${lit(last)})`);
@@ -528,18 +528,18 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 
   for (const replay of [false, true]) await t.test(`a physical key is remembered during ${replay ? 'replay' : 'attach'}`, async () => {
     await load({ attach: true });
-    assert.ok(await page.eval(exists('.keypad')));
+    assert.ok(await page.eval(exists('.keypad:not(.collapsed)')));
     if (replay) await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', replay: 4 })})`);
     await key('KeyA');
     assert.equal(await output(), '');
-    assert.equal(await page.eval(exists('.keypad')), false);
+    assert.ok(await page.eval(exists('.keypad.collapsed')));
     const storageKey = lit('deskway.hwkbd');
     assert.equal(await page.eval(`localStorage.getItem(${storageKey})`), '1');
     await page.eval(`localStorage.removeItem(${storageKey})`);
     await page.metrics(844, 390, true);
     await page.metrics(390, 844, true);
     await page.eval('new Promise(requestAnimationFrame)');
-    assert.equal(await page.eval(exists('.keypad')), false);
+    assert.ok(await page.eval(exists('.keypad.collapsed')));
   });
 
   await t.test('reveal preserves a closing notice set after the final replay write', async () => {
@@ -579,7 +579,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   await t.test('input panels keep their choices across views and terminal exit', async () => {
     await load({ attach: true });
     await page.eval(`fixture.openChannel(); fixture.receive({ t: 'opened', id: 1 }); fixture.showDesktop()`);
-    const panels = () => page.eval(`[${exists('.keypad')}, ${exists('.mousepad')}]`);
+    const panels = () => page.eval(`[${exists('.keypad:not(.collapsed)')}, ${exists('.mousepad')}]`);
     const show = (view) => page.eval(`fixture.show(${lit(view)})`);
     assert.deepEqual(await panels(), [true, true]);
     await show('terminal');
@@ -662,7 +662,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       assert.equal(before.rows, true);
 
       await requestIme();
-      assert.equal((await geometry()).rows, false);
+      assert.equal((await geometry()).rows, true);
       if (auto) {
         await resize({ ...portrait, height: 350 });
         await page.until(`matchMedia('(orientation: landscape)').matches && ${exists('.keypad.ime')}`,
@@ -751,14 +751,14 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await page.eval(`Storage.prototype.setItem = () => { throw new DOMException('Storage blocked', 'SecurityError'); };
       fixture.openChannel(); fixture.receive({ t: 'opened', id: 1 });`);
     await page.until('fixture.revealed', 'terminal revealed');
-    assert.ok(await page.eval(exists('.keypad')));
+    assert.ok(await page.eval(exists('.keypad:not(.collapsed)')));
     await key('KeyA');
-    assert.equal(await page.eval(exists('.keypad')), false);
+    assert.ok(await page.eval(exists('.keypad.collapsed')));
     for (const [w, h] of [[844, 390], [390, 844]]) {
       await page.metrics(w, h, true);
       await page.eval('new Promise(requestAnimationFrame)');
     }
-    assert.equal(await page.eval(exists('.keypad')), false);
+    assert.ok(await page.eval(exists('.keypad.collapsed')));
   });
 
   const rowHeight = () => page.eval("document.querySelector('.xterm-screen').getBoundingClientRect().height / fixture.term.rows");
@@ -1323,16 +1323,128 @@ test('Disconnect takes the session keyboard and returns it to the terminal', asy
   assert.equal(await page.eval('fixture.sent.join("")'), 'a');
 });
 
+test('only the terminal keeps a keyboard bar when collapsed', async (t) => {
+  const { page, load } = await launch(t);
+  for (const [w, h] of [[390, 844], [844, 390]]) {
+    await page.metrics(w, h, true);
+    await load();
+    const bar = await page.eval(`(() => {
+      const pad = document.querySelector('.keypad');
+      const rect = pad.getBoundingClientRect();
+      const terminal = document.querySelector('.terminal-surface').getBoundingClientRect();
+      return {
+        width: rect.width, bottom: rect.bottom, top: rect.top, terminalBottom: terminal.bottom,
+        switchVisible: !!pad.querySelector('.kb-ime').offsetParent,
+        actions: [...pad.querySelectorAll('.kb-action')].filter((action) => action.offsetParent)
+          .map((action) => action.textContent),
+      };
+    })()`);
+    assert.equal(bar.width, w);
+    assert.equal(bar.bottom, h);
+    assert.ok(bar.terminalBottom <= bar.top);
+    assert.equal(bar.switchVisible, false);
+    assert.deepEqual(bar.actions, ['Compose', 'Images']);
+
+    await page.eval("fixture.toggleInputPanel('keyboard')");
+    assert.ok(await page.eval("!!document.querySelector('.keypad:not(.collapsed)')"));
+    await page.eval("fixture.toggleInputPanel('keyboard')");
+    assert.ok(await page.eval("!!document.querySelector('.keypad.collapsed')"));
+    await page.eval("fixture.show('files')");
+    assert.ok(await page.eval("!document.querySelector('.kb-bar')"));
+    await page.eval("fixture.showDesktop()");
+    assert.ok(await page.eval("!document.querySelector('.kb-bar')"));
+  }
+});
+
+test('terminal mode switches wait for the visual viewport and place the terminal once each', async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(390, 844, true);
+  await load();
+  const { held, modes, insets, keypad, ime } = await page.eval(`(async () => {
+    fixture.openKeyboard();
+    const terminal = document.querySelector('.terminal-surface');
+    const switchMode = document.querySelector('.kb-ime');
+    const rowsVisible = () => !!document.querySelector('.kb-row').offsetParent;
+    const records = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(terminal, { attributeFilter: ['style'], attributeOldValue: true });
+    const keypad = terminal.style.inset;
+    const height = visualViewport.height;
+    const frame = () => new Promise(requestAnimationFrame);
+
+    switchMode.click();
+    await frame();
+    const held = [[rowsVisible(), terminal.style.inset]];
+    fixture.visualViewportHeight(height - 300);
+    const ime = terminal.style.inset;
+    const modes = [rowsVisible()];
+
+    switchMode.click();
+    await frame();
+    held.push([rowsVisible(), terminal.style.inset]);
+    fixture.visualViewportHeight(null);
+    modes.push(rowsVisible());
+
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+    const probe = document.createElement('div');
+    const insets = [keypad, ...records.map(({ oldValue }) => {
+      probe.style.cssText = oldValue ?? '';
+      return probe.style.inset;
+    }), terminal.style.inset].filter((inset, index, values) => index === 0 || inset !== values[index - 1]);
+    return { held, modes, insets, keypad, ime };
+  })()`);
+  assert.notEqual(ime, keypad);
+  assert.deepEqual(held, [[true, keypad], [false, ime]]);
+  assert.deepEqual(modes, [false, true]);
+  assert.deepEqual(insets, [keypad, ime, keypad]);
+});
+
+test('a long toolbar panel scrolls to its last item above the portrait keypad', async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(390, 844, true);
+  await load();
+  const layout = await page.eval(`(() => {
+    fixture.openKeyboard();
+    fixture.openPanel();
+    const panels = document.querySelector('.panels');
+    panels.style.setProperty('--toolbar-h', '48px');
+    const panel = panels.firstElementChild;
+    const filler = document.createElement('div');
+    filler.style.height = '1000px';
+    const last = document.createElement('button');
+    last.textContent = 'Last item';
+    panel.append(filler, last);
+    panels.scrollTop = panels.scrollHeight;
+    const pad = document.querySelector('.keypad');
+    return {
+      keyboardTop: pad.getBoundingClientRect().top,
+      publishedTop: parseFloat(document.querySelector('.session').style.getPropertyValue('--keyboard-top')),
+      panelBottom: panels.getBoundingClientRect().bottom,
+      lastBottom: last.getBoundingClientRect().bottom,
+      maxHeight: parseFloat(getComputedStyle(panels).maxHeight),
+      height: panels.clientHeight,
+      scroll: panels.scrollTop,
+    };
+  })()`);
+  assert.equal(layout.publishedTop, layout.keyboardTop);
+  assert.ok(layout.panelBottom < layout.keyboardTop);
+  assert.equal(layout.height, layout.maxHeight);
+  assert.ok(layout.scroll > 0);
+  assert.ok(layout.lastBottom <= layout.panelBottom);
+});
+
 test('the system input keyboard remembers its mode and sends the quick keys', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   const tapAt = async (selector) => tap(page, await centre(page, selector));
   const output = () => page.eval('fixture.sent.join("")');
-  await load();
-  await page.eval('fixture.setRemoteOs("macos"); fixture.openKeyboard()');
+  await load({ os: 'macos' });
+  await tapAt('.kb-expand');
   for (const [code, label] of [['ControlLeft', '⌃'], ['AltLeft', '⌥'], ['MetaLeft', '⌘']]) {
     assert.equal(await page.eval(`document.querySelector(${lit(onscreenKey(code))}).textContent`), label);
   }
   await tapAt('.kb-ime');
+  await page.until("!!document.querySelector('.keypad.ime')", 'IME mode after the viewport timeout');
   assert.equal(await page.eval(`document.querySelector('.kb-ime').textContent`), 'Keyboard');
   assert.equal(await page.eval(`document.querySelector('#kb-ime-tip').textContent`), 'Switch back to the on-screen keyboard');
   const buttons = (row) => page.eval(`[...document.querySelectorAll(${lit(row)})].map((button) => button.textContent)`);
@@ -1349,14 +1461,19 @@ test('the system input keyboard remembers its mode and sends the quick keys', { 
   } finally {
     await touch(page, 'touchEnd', []);
   }
-  await load({ attach: true });
+  await tapAt('.kb-hide');
+  assert.equal(await page.eval(`document.querySelector('.kb-expand').ariaLabel`), 'Expand keyboard');
+  await tapAt('.kb-expand');
+  assert.ok(await page.eval(`document.querySelector('.keypad.ime') && document.activeElement.matches('.typer')`));
+
+  await load({ attach: true, os: 'macos' });
   await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1 })})`);
   await page.until('fixture.revealed', 'terminal revealed');
   assert.equal(await page.eval(`document.querySelector('.keypad').classList.contains('ime')`), true);
   await assertTypingFocus(page, stageTyping);
   await tap(page, await page.eval('fixture.cell(3, 0)'));
   await assertTypingFocus(page, '.typer');
-  await page.eval('fixture.setRemoteOs("macos"); fixture.showDesktop()');
+  await page.eval('fixture.showDesktop()');
   assert.deepEqual(await buttons('.kb-quick .mod'), ['⌘', '⌥', '⌃', '⇧']);
   await tapAt('.kb-quick [data-code="MetaLeft"]');
   assert.equal(await page.eval(`document.querySelector('.kb-quick [data-code="MetaLeft"]').getAttribute('aria-pressed')`), 'true');

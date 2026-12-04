@@ -511,13 +511,16 @@ export class TerminalView {
     this.place(area.x, area.y, area.x + area.w, stripTop);
   }
 
-  // Keep the terminal in the larger of the spaces left by the floating keyboard.
-  placeKeypad(pad) {
+  // Keep the terminal above the docked bar or in the larger space left by the floating keyboard.
+  placeKeypad(pad, docked) {
     if (!pad) { this.el.style.inset = ''; return; }
     const stage = this.s.stage.getBoundingClientRect();
     const key = pad.getBoundingClientRect();
-    if (key.top - stage.top >= stage.bottom - key.bottom) this.place(stage.left, stage.top, stage.right, key.top);
-    else this.place(stage.left, key.bottom, stage.right, stage.bottom);
+    if (docked || key.top - stage.top >= stage.bottom - key.bottom) {
+      this.place(stage.left, stage.top, stage.right, key.top);
+    } else {
+      this.place(stage.left, key.bottom, stage.right, stage.bottom);
+    }
   }
 
   place(left, top, right, bottom) {

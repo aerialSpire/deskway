@@ -648,6 +648,7 @@
   "kb.arrows": "Slide for arrow keys",
   "kb.key.command": "Command",
   "kb.hide": "Hide keyboard",
+  "kb.expand": "Expand keyboard",
   "kb.barLabel": "Drag to move the keyboard",
   "kb.typerLabel": "Text input: type with this device’s input method; the words you choose go to the remote cursor",
   "kb.key.Space": "Space",
