@@ -15,7 +15,7 @@
 //
 // Public surface: share, gen, owner, remote, news, serving, fetching, pendingText, ui,
 // setShare(on), toggleShare(), onHostMessage(m), onFileText(m), onFileBytes(data), check(),
-// take(), cancelServing(), cancelFetch(r), destroy().
+// take(), cancelServing(), cancelFetch(r), forget(), destroy().
 import { h, isFilePickerReturn } from '../dom.js';
 import { randomId } from '../env.js';
 import { t } from '../i18n.js';
