@@ -94,17 +94,15 @@ impl workspace::unlock::Verifier for ConsoleVerifier {
         locked_account(user).map(|(_, name, _)| name)
     }
 
-    fn verify(&self, user: u64, password: &str) -> workspace::unlock::Verification {
+    fn verify(&self, user: u64, password: &str) -> Option<workspace::unlock::Verification> {
         use windows::Win32::Foundation::{CloseHandle, ERROR_LOGON_FAILURE, HANDLE};
         use windows::Win32::Security::{LogonUserW, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT};
         use workspace::unlock::Verification;
         use zeroize::Zeroizing;
 
-        let Some(account) = locked_account(user) else {
-            return Verification::Unavailable;
-        };
+        let account = locked_account(user)?;
         let (id, name, domain) = &account;
-        let Some(sid) = console_user(*id) else { return Verification::Unavailable; };
+        let sid = console_user(*id)?;
         let password = Zeroizing::new(password.encode_utf16().chain([0]).collect::<Vec<_>>());
         let mut token = HANDLE::default();
         let result = unsafe {
@@ -112,7 +110,7 @@ impl workspace::unlock::Verifier for ConsoleVerifier {
                 LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, &mut token)
         };
         drop(password);
-        match result {
+        Some(match result {
             Ok(()) => {
                 let verified = crate::service::ipc::token_sid(token).is_ok_and(|actual| actual == sid);
                 let _ = unsafe { CloseHandle(token) };
@@ -121,7 +119,7 @@ impl workspace::unlock::Verifier for ConsoleVerifier {
             }
             Err(error) if error.code() == ERROR_LOGON_FAILURE.to_hresult() => Verification::Wrong,
             Err(_) => Verification::Unavailable,
-        }
+        })
     }
 }
 

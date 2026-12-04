@@ -14,7 +14,8 @@ pub(crate) enum Verification { Verified, Wrong, Unavailable }
 
 pub(crate) trait Verifier: Send + Sync {
     fn account(&self, user: u64) -> Option<String>;
-    fn verify(&self, user: u64, password: &str) -> Verification;
+    // None means the platform returned before calling its password verifier.
+    fn verify(&self, user: u64, password: &str) -> Option<Verification>;
 }
 
 #[derive(Default)]
@@ -65,7 +66,7 @@ struct NoConsole;
 #[cfg(not(desktop_host))]
 impl Verifier for NoConsole {
     fn account(&self, _: u64) -> Option<String> { None }
-    fn verify(&self, _: u64, _: &str) -> Verification { Verification::Unavailable }
+    fn verify(&self, _: u64, _: &str) -> Option<Verification> { None }
 }
 
 impl Default for Unlock {
@@ -87,7 +88,7 @@ impl Unlock {
 
     pub fn account(&self, user: u64) -> Option<String> { self.verifier.account(user) }
 
-    // The flag identifies attempts for which the verifier could check the password.
+    // The flag identifies attempts that completed a native password verification call.
     pub fn attempt(&self, user: u64, password: &str, eligible: impl FnOnce() -> bool, grant: impl FnOnce() -> bool) -> (Control, bool) {
         let unavailable = || (reply(UnlockResult::Unavailable), false);
         // Serialize the check, the native call and recording the result across connections.
@@ -99,12 +100,12 @@ impl Unlock {
         if password.is_empty() || password.len() > 4096 || password.contains('\0') {
             return unavailable();
         }
-        let checked = self.verifier.verify(user, password);
+        let Some(checked) = self.verifier.verify(user, password) else { return unavailable(); };
         let outcome = match checked {
             Verification::Verified if !grant() => Verification::Unavailable,
             outcome => outcome,
         };
-        (limit.record(Instant::now(), outcome), checked != Verification::Unavailable)
+        (limit.record(Instant::now(), outcome), true)
     }
 }
 
@@ -134,9 +135,13 @@ mod tests {
     struct Fake;
     impl Verifier for Fake {
         fn account(&self, user: u64) -> Option<String> { (user == 42).then(|| "Console user".into()) }
-        fn verify(&self, user: u64, password: &str) -> Verification {
-            if self.account(user).is_none() { return Verification::Unavailable; }
-            if password == "fixture" { Verification::Verified } else { Verification::Wrong }
+        fn verify(&self, user: u64, password: &str) -> Option<Verification> {
+            self.account(user)?;
+            Some(match password {
+                "fixture" => Verification::Verified,
+                "expired" => Verification::Unavailable,
+                _ => Verification::Wrong,
+            })
         }
     }
 
@@ -146,6 +151,8 @@ mod tests {
         let unavailable = reply(UnlockResult::Unavailable);
         assert_eq!(unlock.attempt(0, "fixture", || true, || panic!("wrong sign-in")), (unavailable.clone(), false));
         assert_eq!(unlock.attempt(42, "fixture", || false, || panic!("ineligible")), (unavailable.clone(), false));
+        assert_eq!(unlock.attempt(42, "", || true, || panic!("malformed")), (unavailable.clone(), false));
+        assert_eq!(unlock.attempt(42, "expired", || true, || panic!("native refusal")), (unavailable.clone(), true));
         assert_eq!(unlock.attempt(42, "fixture", || true, || false), (unavailable, true));
         assert_eq!(unlock.attempt(42, "fixture", || true, || true), (reply(UnlockResult::Ok), true));
         for _ in 0..ATTEMPTS {

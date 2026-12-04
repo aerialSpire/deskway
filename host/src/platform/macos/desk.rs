@@ -94,27 +94,23 @@ impl workspace::unlock::Verifier for ConsoleVerifier {
         (!name.is_empty()).then_some(name)
     }
 
-    fn verify(&self, user: u64, password: &str) -> workspace::unlock::Verification {
+    fn verify(&self, user: u64, password: &str) -> Option<workspace::unlock::Verification> {
         use workspace::unlock::Verification;
-        let Some(account) = self.account(user) else { return Verification::Unavailable; };
+        let account = self.account(user)?;
         let name = CFString::from_str(&account);
         let local = CFString::from_str("/Local/Default");
         let users = CFString::from_str("dsRecTypeStandard:Users");
         unsafe {
-            let Some(node) = NonNull::new(ODNodeCreateWithName(null(), null(), &*local, null_mut())) else {
-                return Verification::Unavailable;
-            };
+            let node = NonNull::new(ODNodeCreateWithName(null(), null(), &*local, null_mut()))?;
             let node = CFRetained::from_raw(node);
-            let Some(record) = NonNull::new(ODNodeCopyRecord(&*node, &*users, &*name, null(), null_mut())) else {
-                return Verification::Unavailable;
-            };
+            let record = NonNull::new(ODNodeCopyRecord(&*node, &*users, &*name, null(), null_mut()))?;
             let record = CFRetained::from_raw(record);
             let password = CFString::from_str(password);
             let mut error = null_mut();
             let verified = ODRecordVerifyPassword(&*record, &*password, &mut error) != 0;
             drop(password);
             let error = NonNull::new(error).map(|error| CFRetained::from_raw(error));
-            if self.account(user).as_deref() != Some(account.as_str()) {
+            Some(if self.account(user).as_deref() != Some(account.as_str()) {
                 Verification::Unavailable
             } else if verified {
                 Verification::Verified
@@ -122,7 +118,7 @@ impl workspace::unlock::Verifier for ConsoleVerifier {
                 Verification::Wrong
             } else {
                 Verification::Unavailable
-            }
+            })
         }
     }
 }

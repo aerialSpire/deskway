@@ -155,12 +155,12 @@ impl Data {
                 session: lease.id(), tool: "workspace_unlock", what, detail: String::new(), ms,
             });
             let eligible = || lease.seated() && lease.workspace_access() == Some(Reason::Locked);
-            let (result, checked) = match lease.user() {
+            let (result, completed) = match lease.user() {
                 Some(user) => unlock.attempt(user, password.expose(), eligible, || lease.unlock(user)),
                 None => (reply(UnlockResult::Unavailable), false),
             };
             drop(password);
-            if checked {
+            if completed {
                 if let Control::WorkspaceUnlockResult { result, .. } = &result {
                     write_audit(result.as_str(), Some(started.elapsed().as_millis() as u64));
                 }
