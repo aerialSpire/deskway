@@ -87,22 +87,24 @@ impl Unlock {
 
     pub fn account(&self, user: u64) -> Option<String> { self.verifier.account(user) }
 
-    pub fn attempt(&self, user: u64, password: &str, eligible: impl FnOnce() -> bool, grant: impl FnOnce() -> bool) -> Control {
+    // The flag identifies attempts for which the verifier could check the password.
+    pub fn attempt(&self, user: u64, password: &str, eligible: impl FnOnce() -> bool, grant: impl FnOnce() -> bool) -> (Control, bool) {
+        let unavailable = || (reply(UnlockResult::Unavailable), false);
         // Serialize the check, the native call and recording the result across connections.
-        let Ok(mut limit) = self.limit.try_lock() else { return reply(UnlockResult::Unavailable); };
-        if !eligible() { return reply(UnlockResult::Unavailable); }
+        let Ok(mut limit) = self.limit.try_lock() else { return unavailable(); };
+        if !eligible() { return unavailable(); }
         if let Some(seconds) = limit.wait(Instant::now()) {
-            return Control::WorkspaceUnlockResult { result: UnlockResult::Wait, tries: None, seconds: Some(seconds) };
+            return (Control::WorkspaceUnlockResult { result: UnlockResult::Wait, tries: None, seconds: Some(seconds) }, false);
         }
-        let outcome = if password.is_empty() || password.len() > 4096 || password.contains('\0') {
-            Verification::Unavailable
-        } else {
-            match self.verifier.verify(user, password) {
-                Verification::Verified if !grant() => Verification::Unavailable,
-                outcome => outcome,
-            }
+        if password.is_empty() || password.len() > 4096 || password.contains('\0') {
+            return unavailable();
+        }
+        let checked = self.verifier.verify(user, password);
+        let outcome = match checked {
+            Verification::Verified if !grant() => Verification::Unavailable,
+            outcome => outcome,
         };
-        limit.record(Instant::now(), outcome)
+        (limit.record(Instant::now(), outcome), checked != Verification::Unavailable)
     }
 }
 
@@ -141,8 +143,16 @@ mod tests {
     #[test]
     fn verification_only_grants_the_still_current_session() {
         let unlock = Unlock::new(Fake);
-        assert_eq!(unlock.attempt(0, "fixture", || true, || panic!("wrong sign-in")), reply(UnlockResult::Unavailable));
-        assert_eq!(unlock.attempt(42, "fixture", || true, || false), reply(UnlockResult::Unavailable));
-        assert_eq!(unlock.attempt(42, "fixture", || true, || true), reply(UnlockResult::Ok));
+        let unavailable = reply(UnlockResult::Unavailable);
+        assert_eq!(unlock.attempt(0, "fixture", || true, || panic!("wrong sign-in")), (unavailable.clone(), false));
+        assert_eq!(unlock.attempt(42, "fixture", || false, || panic!("ineligible")), (unavailable.clone(), false));
+        assert_eq!(unlock.attempt(42, "fixture", || true, || false), (unavailable, true));
+        assert_eq!(unlock.attempt(42, "fixture", || true, || true), (reply(UnlockResult::Ok), true));
+        for _ in 0..ATTEMPTS {
+            assert!(unlock.attempt(42, "wrong", || true, || panic!("wrong password")).1);
+        }
+        let (result, checked) = unlock.attempt(42, "fixture", || true, || panic!("in cooldown"));
+        assert!(matches!(result, Control::WorkspaceUnlockResult { result: UnlockResult::Wait, .. }));
+        assert!(!checked);
     }
 }

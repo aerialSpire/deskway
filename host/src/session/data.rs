@@ -142,6 +142,10 @@ impl Data {
         if !cx.active() || !self.authenticated() { return; }
         let Some(live) = &mut self.live else { return; };
         if live.unlocking || live.unlock_reply.is_some() { return; }
+        if self.lease.workspace_access() != Some(Reason::Locked) {
+            live.unlock_reply = Some(reply(UnlockResult::Unavailable));
+            return;
+        }
         let (lease, own) = (self.lease.clone(), self.own.clone());
         let (unlock, audit, device) = (live.workspace.unlock.clone(), live.workspace.audit.clone(), live.workspace.device.clone());
         live.unlocking = std::thread::Builder::new().name("workspace-unlock".into()).spawn(move || {
@@ -150,15 +154,16 @@ impl Data {
                 at: crate::auth::unix_now(), client: &lease.name(), device: &device,
                 session: lease.id(), tool: "workspace_unlock", what, detail: String::new(), ms,
             });
-            write_audit("start", None);
             let eligible = || lease.seated() && lease.workspace_access() == Some(Reason::Locked);
-            let result = match lease.user() {
+            let (result, checked) = match lease.user() {
                 Some(user) => unlock.attempt(user, password.expose(), eligible, || lease.unlock(user)),
-                None => reply(UnlockResult::Unavailable),
+                None => (reply(UnlockResult::Unavailable), false),
             };
             drop(password);
-            if let Control::WorkspaceUnlockResult { result, .. } = &result {
-                write_audit(result.as_str(), Some(started.elapsed().as_millis() as u64));
+            if checked {
+                if let Control::WorkspaceUnlockResult { result, .. } = &result {
+                    write_audit(result.as_str(), Some(started.elapsed().as_millis() as u64));
+                }
             }
             let _ = own.send(SessionEvent::WorkspaceUnlock(result));
         }).is_ok();
