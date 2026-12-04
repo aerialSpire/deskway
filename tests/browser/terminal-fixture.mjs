@@ -178,6 +178,7 @@ window.fixture = {
     terminal.reveal();
   },
   openChannel() { channel.readyState = 'open'; channel.onopen(); },
+  takeover(allowed) { s.takeover = allowed; },
   returnTo(id) {
     s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
     terminal.select(id);

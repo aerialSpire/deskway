@@ -456,7 +456,7 @@ export class TerminalView {
     if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     const target = this.s.hasCap(CAPS.WORKSPACE) ? this.target : undefined;
     if (this.stream.size(this.emulator.rows, this.emulator.cols, target,
-      this.take && (this.s.takeover || this.holderRev !== undefined), this.holderRev)) {
+      this.take && this.s.takeover, this.holderRev)) {
       this.take = false;
       this.holderRev = undefined;
     }
@@ -583,7 +583,7 @@ export class TerminalView {
     if (!refused || !rows) return;
     const row = rows.find(({ id }) => id === refused.id);
     const text = terminalReturnNotice(t, row);
-    const revision = row?.holder_rev;
+    const revision = this.s.takeover ? row?.holder_rev : undefined;
     if (text === refused.text && revision === refused.revision) return;
     refused.text = text;
     refused.revision = revision;

@@ -222,7 +222,7 @@ fn retry(e: &io::Error) -> bool {
 fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, holder_rev: Option<u64>, takeover: bool) -> Option<Selection> {
     if let Some(revision) = holder_rev {
         return match (id, new, take) {
-            (Some(id), None, Some(true)) => Some(Selection::Take { id, revision }),
+            (Some(id), None, Some(true)) if takeover => Some(Selection::Take { id, revision }),
             _ => None,
         };
     }
@@ -499,6 +499,9 @@ mod tests {
         ] {
             assert_eq!(selection(id, new, take, None, takeover), expected);
         }
+        assert_eq!(selection(Some(7), None, Some(true), Some(3), false), None);
+        assert_eq!(selection(Some(7), None, Some(true), Some(3), true),
+            Some(Selection::Take { id: 7, revision: 3 }));
     }
 
     #[test]

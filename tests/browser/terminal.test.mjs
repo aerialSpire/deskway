@@ -72,12 +72,14 @@ test('a refused return explains the terminal holder and offers a direct takeover
   const host = (terminal) => page.eval(`fixture.hostMessage(${lit({
     t: 'terminal-list', rev: 1, more: false, terminals: terminal ? [terminal] : [],
   })})`);
-  for (const [holder, text] of [
-    [{ attached: true, here: true, name: 'This computer' }, 'Terminal 7 is back in the terminal window on the computer.'],
-    [{ attached: true, name: 'Tablet' }, 'Tablet is using it'],
-    [null, 'Could not return to the terminal.'],
+  for (const [holder, text, takeover] of [
+    [{ attached: true, here: true, name: 'This computer' }, 'Terminal 7 is back in the terminal window on the computer.', true],
+    [{ attached: true, name: 'Tablet' }, 'Tablet is using it', true],
+    [{ attached: true, name: 'Tablet' }, 'Tablet is using it', false],
+    [null, 'Could not return to the terminal.', true],
   ]) {
-    await load({ attach: true });
+    await load({ attach: true, os: takeover ? 'windows' : 'linux' });
+    await page.eval(`fixture.takeover(${lit(takeover)})`);
     await page.eval(`fixture.returnTo(${lit(id)})`);
     await page.until(`fixture.frames.some(({ t, id }) => t === 'open' && id === ${lit(id)})`, 'return request');
     // The control list can arrive before or after the error on the terminal channel.
@@ -87,8 +89,8 @@ test('a refused return explains the terminal holder and offers a direct takeover
     assert.equal(await page.eval(`${notice}.hidden`), false);
     assert.equal(await page.eval(`${notice}.querySelector('.text').textContent`), text);
     assert.deepEqual(await page.eval(`Array.from(${notice}.querySelectorAll('button'), (button) => button.textContent)`),
-      holder ? ['Take over'] : []);
-    if (!holder) continue;
+      holder && takeover ? ['Take over'] : []);
+    if (!holder || !takeover) continue;
     await page.eval(`${notice}.querySelector('button').click()`);
     await page.until("fixture.frames.some(({ t, take }) => t === 'open' && take)", 'direct takeover request');
     const request = await page.eval("fixture.frames.find(({ t, take }) => t === 'open' && take)");
