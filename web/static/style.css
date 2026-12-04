@@ -577,16 +577,19 @@ html[data-own-launch] #own-launch {
   border-radius: var(--r-box); background: var(--dark); color: var(--dark-ink); box-shadow: var(--shadow-float); outline: none;
 }
 
-/* Notes at the top right of the screen, one under the other (.notice.dark), under the toolbar's
-   tab, which may say who else controls the computer; they end above the keyboard (--keyboard-top,
-   onscreen-keyboard.js). */
+/* Notes sit below the toolbar or its tab and end above the keyboard. */
 .stack {
+  --stack-origin: 0px;
   --stack-top: calc(env(safe-area-inset-top) + var(--s6) + var(--s1));
   position: absolute; z-index: 6; top: var(--stack-top); right: var(--s2);
   display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2);
   width: min(360px, calc(100% - var(--s4))); pointer-events: none;
-  max-height: max(0px, calc(var(--keyboard-top, 100dvh) - env(safe-area-inset-top) - var(--stack-top) - var(--s2)));
+  max-height: max(0px, calc(var(--keyboard-top, 100dvh) - var(--stack-origin) - var(--stack-top) - var(--s2)));
   overflow-y: auto; overscroll-behavior: contain;
+}
+.stage .stack { --stack-origin: env(safe-area-inset-top); }
+.toolbar.shown ~ .stage .stack, .files-session > .stack {
+  --stack-top: calc(var(--toolbar-bottom, 0px) - var(--stack-origin) + var(--s1));
 }
 .stack > * { flex: none; pointer-events: auto; }
 .stack > :is(.xfer, .transfer-list) { width: min(var(--w-session-note), 100%); }
@@ -676,11 +679,11 @@ html[data-own-launch] #own-launch {
   .tool-group > .tool { flex: 1 0 auto; padding: 0 var(--s2); font-size: var(--fs-mini); }
 }
 
-/* Floating panels: under the toolbar, over the screen, never moving it. --toolbar-h is the
-   toolbar's height, set when a panel opens (toolbar.js placePanels). */
+/* Floating panels share the toolbar measurement with the session stack. */
 .panels {
-  position: absolute; z-index: 9; top: calc(max(var(--s2), env(safe-area-inset-top)) + var(--toolbar-h) + var(--s1)); inset-inline: 0; margin-inline: auto;
-  width: min(440px, calc(100vw - var(--s4))); max-height: max(0px, calc(var(--keyboard-top, 100%) - var(--toolbar-h) - var(--s6) - env(safe-area-inset-top))); overflow-y: auto;
+  --panels-top: calc(var(--toolbar-bottom, 0px) + var(--s1));
+  position: absolute; z-index: 9; top: var(--panels-top); inset-inline: 0; margin-inline: auto;
+  width: min(440px, calc(100vw - var(--s4))); max-height: max(0px, calc(var(--keyboard-top, 100%) - var(--panels-top) - var(--s2))); overflow-y: auto;
 }
 .panels:empty { display: none; }
 .panel { flex: none; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop); }

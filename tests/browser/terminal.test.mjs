@@ -2173,6 +2173,17 @@ test('the shared transfer and clipboard stack ends above the keyboard', { timeou
     await page.eval(`document.querySelector('.transfer-list > button').click()`);
     assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 1);
   }
+
+  await page.metrics(390, 844, true);
+  await load();
+  await page.eval(`fixture.launchFromDetail([], undefined, 'desktop')`);
+  await page.until("fixture.launchSession.caps?.has('workspace')", 'unified workspace');
+  await page.eval(`fixture.launchSession.showView('files'); fixture.launchSession.note('Transfer', 8000)`);
+  assert.equal(await page.eval(`(() => {
+    const toolbar = document.querySelector('.files-session > .toolbar').getBoundingClientRect();
+    const stack = document.querySelector('.files-session > .stack').getBoundingClientRect();
+    return toolbar.height > 0 && stack.height > 0 && stack.top > toolbar.bottom;
+  })()`), true, 'the portrait Files stack starts below the toolbar');
 });
 
 test('Files restores global settings and falls back when a computer’s saved folder is gone', { timeout: 30000 }, async (t) => {

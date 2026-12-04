@@ -63,6 +63,7 @@ export class Toolbar {
     this.aiText.textContent = name ? t('tb.aiAlso', { name }) : '';
     this.aiText.title = this.aiText.textContent;
     this.aiLine.hidden = !name;
+    if (this.el.classList.contains('shown')) this.fit();
     this.tabMark.textContent = text;
     this.tabMark.title = text;
     this.tabMark.hidden = !text;
@@ -160,9 +161,9 @@ export class Toolbar {
     if (this.panelKind === kind) this.panels.replaceChildren(this.builders[kind]());
   }
 
-  // Panels open under the toolbar at its measured height.
+  // Panels and notices share the toolbar's bottom at its shown position.
   placePanels() {
-    this.panels.style.setProperty('--toolbar-h', `${this.el.offsetHeight}px`);
+    this.s.root.style.setProperty('--toolbar-bottom', `${this.el.offsetTop + this.el.offsetHeight}px`);
   }
 
   show() {
@@ -179,6 +180,7 @@ export class Toolbar {
       const cut = this.nameText.scrollWidth > this.nameText.clientWidth;
       if (this.main.scrollWidth > this.main.clientWidth + 1 || (cut && this.nameText.clientWidth < 6 * parseFloat(getComputedStyle(this.nameText).fontSize))) this.el.classList.add('small');
     }
+    this.placePanels();
   }
 
   hideSoon(ms) {
