@@ -59,6 +59,8 @@
   "login.submit": "登录",
   "login.user": "账号",
   "login.password": "密码",
+  "password.show": "显示密码",
+  "password.hide": "隐藏密码",
   "login.wrong": "账号或密码不正确",
   "wait.back": "返回登录",
   "approve.signingInTitle": "有 AI 客户端正在登录",

@@ -5,6 +5,7 @@ import { socket } from '../net.js';
 import { bindLogin, currentRoots, LoginKeySaveError, revokeLogin, signInWithPassword, withLoginLock } from '../controller-login.js';
 import { loginKeys, sameLogin } from '../login-keys.js';
 import { passwordCharacters } from '../host-key.js';
+import { passwordField } from '../password-field.js';
 import { state, setView, currentSession } from '../state.js';
 import { closeDialogs } from '../dialogs.js';
 import { ownComputer } from '../windows.js';
@@ -86,7 +87,7 @@ export function showLogin(message) {
   socket.close();
   setView('login');
   const user = h('input', { class: 'input', autocomplete: 'username', required: true });
-  const pass = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', required: true });
+  const pass = h('input', { class: 'input', id: 'login-password', type: 'password', autocomplete: 'current-password', required: true });
   const error = h('div', { class: 'error', role: 'alert' }, message ? t(message) : '');
   const submit = h('button', { class: 'btn primary block', type: 'submit' }, t('login.submit'));
   const form = h('form', {
@@ -115,7 +116,8 @@ export function showLogin(message) {
   mcpSignInNotice(),
   h('div', { class: 'fields' },
     h('label', {}, t('login.user'), user),
-    h('label', {}, t('login.password'), pass)),
+    h('div', { class: 'password-entry' },
+      h('label', { for: pass.id }, t('login.password')), passwordField(pass, t).el)),
   error,
   submit);
   // A new language redraws the page, keeping the account name already typed.

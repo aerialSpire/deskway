@@ -87,6 +87,7 @@ fn component_asset(path: &str) -> Option<Asset> {
         "/js/focus.js" => include_str!("../../../web/static/js/focus.js"),
         "/js/confirmation.js" => include_str!("../../../web/static/js/confirmation.js"),
         "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
+        "/js/password-field.js" => include_str!("../../../web/static/js/password-field.js"),
         "/js/views/menu.js" => include_str!("../../../web/static/js/views/menu.js"),
         "/js/views/stepper.js" => include_str!("../../../web/static/js/views/stepper.js"),
         "/window-buttons.js" => include_str!("window-buttons.js"),
@@ -503,6 +504,9 @@ impl Panel {
     }
 
     fn hide(&mut self, terminal_open: bool) {
+        if let Some(page) = self.page.as_ref().filter(|page| page.ready) {
+            let _ = page.view.evaluate_script("hideLoginPassword()");
+        }
         if let Some(window) = self.window() {
             native::hide_panel(window, terminal_open);
         }
@@ -1199,7 +1203,7 @@ mod tests {
             assert_eq!(document.body().as_ref(), page.as_bytes());
         }
         for path in ["/lang.js", "/page-context.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
-            "/js/views/menu.js", "/js/views/stepper.js"] {
+            "/js/password-field.js", "/js/views/menu.js", "/js/views/stepper.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }
         assert_eq!(page_asset(panel, None, "/missing.js").status(), 404);

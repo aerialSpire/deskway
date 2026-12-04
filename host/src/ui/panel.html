@@ -95,7 +95,10 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
       <div class="fields">
         <label><span data-i18n="login.server"></span><input class="input" id="server" required></label>
         <label><span data-i18n="login.user"></span><input class="input" id="user" autocomplete="username" required></label>
-        <label><span data-i18n="login.password"></span><input class="input" id="password" type="password" autocomplete="current-password" required></label>
+        <div class="password-entry">
+          <label for="password" data-i18n="login.password"></label>
+          <input class="input" id="password" type="password" autocomplete="current-password" required>
+        </div>
       </div>
       <div class="error" id="error" role="alert"></div>
       <button class="btn primary block" id="submit" type="submit"><span class="spinner" aria-hidden="true" hidden></span><span></span></button>
@@ -222,8 +225,11 @@ body { display: flex; flex-direction: column; user-select: none; overflow: hidde
 import { hostLanguage } from './lang.js';
 import { confirmation } from './confirmation.js';
 import { dialogKeys } from './js/confirmation.js';
+import { passwordField } from './js/password-field.js';
 import { windowButton } from './window-buttons.js';
 
+const loginPassword = passwordField($('password'), t);
+window.hideLoginPassword = loginPassword.hide;
 const windowControl = (id) => windowButton(id, id, `panel.${id}_aria`, () => send({ cmd: id }));
 const minimize = windowControl('minimize');
 minimize.hidden = true;
@@ -235,6 +241,7 @@ const confirmQuit = confirmation($('quit-dialog'), $('quit-no'), $('quit-yes'),
   (allow) => send({ cmd: 'quit-answer', allow }));
 
 followLanguage(() => {
+  loginPassword.translate();
   if (window.last) window.render(window.last);
   renderLocalServers();
 }, hostLanguage($('lang')));

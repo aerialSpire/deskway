@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
-import { centre, clipboardStub, HOST_TEXTS, lit, q, t as tText, tap } from '../e2e/harness.mjs';
+import { centre, clipboardStub, HOST_TEXTS, lit, q, t as tText, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
 
 async function assertTypingFocus(page, expected) {
@@ -1428,7 +1428,7 @@ test('browser sign-in, dialogs, and main pages keep focus in typing places', asy
   await page.until(`document.activeElement.autocomplete === 'username'`, 'sign-in account field');
   await key('Tab', 9);
   assert.equal(await active(), 'current-password');
-  assert.equal(await page.eval('getComputedStyle(document.activeElement).outlineStyle'), 'solid');
+  assert.equal(await page.eval('getComputedStyle(document.activeElement.closest(".password-field")).outlineStyle'), 'solid');
   await press('ShiftLeft', true);
   await key('Tab', 9);
   await press('ShiftLeft', false);
@@ -1483,6 +1483,132 @@ test('browser sign-in, dialogs, and main pages keep focus in typing places', asy
     await key('Tab', 9);
     await assertTypingFocus(page, 'body');
   }
+});
+
+test('password visibility in web and host forms', async (t) => {
+  const { page, load, loadHost } = await launch(t);
+  const value = 'An example password';
+  const read = (selector) => page.eval(`(() => {
+    const field = document.querySelector(${lit(selector)});
+    const input = field.querySelector('input');
+    const button = field.querySelector('button');
+    return [input.type, input.value, document.activeElement === input,
+      input.selectionStart, input.selectionEnd, input.selectionDirection, input.autocomplete,
+      button.getAttribute('aria-label'), button.getAttribute('aria-pressed'), button.type];
+  })()`);
+  const typeOf = (selector) => page.eval(`document.querySelector(${lit(selector + ' input')}).type`);
+  const toggle = async (selector, pointer = click) => pointer(page, await centre(page, selector + ' button'));
+  const checkToggle = async (selector, autocomplete, { pointer = click, texts = WEB_TEXTS.en } = {}) => {
+    await page.eval(`(() => {
+      const input = document.querySelector(${lit(selector + ' input')});
+      input.value = ${lit(value)};
+      input.focus();
+      input.setSelectionRange(3, 8, 'backward');
+    })()`);
+    const state = (visible) => [
+      visible ? 'text' : 'password', value, true, 3, 8, 'backward', autocomplete,
+      texts[visible ? 'password.hide' : 'password.show'], String(visible), 'button',
+    ];
+    assert.deepEqual(await read(selector), state(false));
+    await toggle(selector, pointer);
+    assert.deepEqual(await read(selector), state(true));
+    await toggle(selector, pointer);
+    assert.deepEqual(await read(selector), state(false));
+    const bounds = await page.eval(`(() => {
+      const field = document.querySelector(${lit(selector)});
+      const input = field.querySelector('input');
+      const button = field.querySelector('button');
+      const outer = field.getBoundingClientRect();
+      const area = button.getBoundingClientRect();
+      return { width: area.width, height: area.height, compact: parseFloat(getComputedStyle(button).getPropertyValue('--h-compact')),
+        gap: area.left - input.getBoundingClientRect().right, inset: outer.right - area.right };
+    })()`);
+    assert.ok(bounds.width >= bounds.compact && bounds.height >= bounds.compact, JSON.stringify(bounds));
+    assert.ok(bounds.gap >= -0.5 && bounds.inset > 0, JSON.stringify(bounds));
+  };
+
+  await t.test('web sign-in keeps the selection on touch and masks before submission', async () => {
+    await load();
+    await page.eval(`import('/js/views/login.js').then(({ showLogin }) => { showLogin(); })`);
+    const field = '.login .password-field';
+    await checkToggle(field, 'current-password', { pointer: tap });
+    const { press } = keyboardOf(page);
+    await press('Tab', true);
+    await press('Tab', false);
+    assert.equal(await page.eval('document.activeElement.matches(".login .password-toggle:focus-visible")'), true);
+    await press('Space', true);
+    await press('Space', false);
+    assert.equal(await typeOf(field), 'text');
+    await assertTypingFocus(page, '#login-password');
+    assert.equal(await page.eval(`(() => {
+      const form = document.querySelector('.login');
+      const input = document.getElementById('login-password');
+      form.querySelector('[autocomplete="username"]').value = 'lin';
+      let submitted;
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        submitted = [input.type, input.value];
+      }, { capture: true });
+      form.requestSubmit();
+      return submitted?.[0] === 'password' && submitted?.[1] === ${lit(value)};
+    })()`), true);
+  });
+
+  await t.test('web setup reveals the new and repeated passwords independently', async () => {
+    await page.metrics(1280, 800);
+    await load();
+    await page.eval(`import('/js/views/setup.js').then(({ showSetup }) => showSetup({
+      details: async () => Response.json({ kind: 'reset', name: 'lin' }),
+    }))`);
+    const pass = '.setup .password-field:has(#setup-password)';
+    const again = '.setup .password-field:has(#setup-password-again)';
+    await checkToggle(pass, 'new-password');
+    await checkToggle(again, 'new-password');
+    await toggle(pass);
+    assert.equal(await typeOf(again), 'password');
+    await toggle(again);
+    assert.equal(await typeOf(pass), 'text');
+  });
+
+  await t.test('web account changes mask passwords when the dialog closes', async () => {
+    await load();
+    await page.eval(`(async () => {
+      const { state } = await import('/js/state.js');
+      const { renderAccount } = await import('/js/views/account.js');
+      state.me = { display: 'Lin', user: 'lin' };
+      renderAccount();
+    })()`);
+    const change = (key) => page.eval(`[...document.querySelectorAll('.setting-row')]
+      .find((row) => row.textContent.includes(${q(key)})).querySelector('button').click()`);
+    const field = (index) => `#dialog-root .password-field:nth-child(${index})`;
+    await change('account.password');
+    for (const [index, autocomplete] of [[1, 'current-password'], [2, 'new-password'], [3, 'new-password']]) {
+      await checkToggle(field(index), autocomplete);
+    }
+    await toggle(field(2));
+    await page.eval(`window.revealedPassword = document.querySelector(${lit(field(2) + ' input')});`);
+    await click(page, await centre(page, '#dialog-root .dialog-actions button[type="button"]'));
+    assert.equal(await page.eval('!revealedPassword.isConnected && revealedPassword.type === "password"'), true);
+    await change('account.name');
+    await checkToggle('#dialog-root .password-field', 'current-password');
+  });
+
+  await t.test('host panel sign-in masks when the persistent form is hidden', async () => {
+    await loadHost('panel', 'zh-Hant', 380, 700);
+    await page.eval(`render(${lit({ name: 'Office PC', enrolled: false, online: false })})`);
+    const field = '#login .password-field';
+    await checkToggle(field, 'current-password', { texts: HOST_TEXTS['zh-Hant'] });
+    await toggle(field);
+    await page.eval(`setLang(${lit({ lang: 'en', dict: HOST_TEXTS.en })})`);
+    assert.equal(await page.eval('document.querySelector("#login .password-toggle").getAttribute("aria-label")'), HOST_TEXTS.en['password.hide']);
+    await page.eval('hideLoginPassword()');
+    assert.equal(await typeOf(field), 'password');
+    await toggle(field);
+    await page.eval(`render(${lit({ name: 'Office PC', enrolled: true, online: true })})`);
+    assert.equal(await typeOf(field), 'password');
+    assert.equal(await page.eval('bridge.some(({ cmd }) => cmd === "login")'), false);
+  });
 });
 
 test('Disconnect takes the session keyboard and returns it to the terminal', async (t) => {

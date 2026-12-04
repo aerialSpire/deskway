@@ -139,6 +139,8 @@
   "login.server": "伺服器位址",
   "login.user": "帳號",
   "login.password": "密碼",
+  "password.show": "顯示密碼",
+  "password.hide": "隱藏密碼",
   "login.submit": "登入",
   "login.signing_in": "正在登入…",
   "panel.close_aria": "關閉視窗，Deskway Host 會繼續在背景執行",

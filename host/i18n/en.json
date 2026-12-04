@@ -138,6 +138,8 @@
   "login.server": "Server address",
   "login.user": "Account",
   "login.password": "Password",
+  "password.show": "Show password",
+  "password.hide": "Hide password",
   "login.submit": "Sign in",
   "login.signing_in": "Signing in…",
   "panel.close_aria": "Close window. Deskway Host keeps running in the background",

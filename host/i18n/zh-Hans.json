@@ -139,6 +139,8 @@
   "login.server": "服务器地址",
   "login.user": "账号",
   "login.password": "密码",
+  "password.show": "显示密码",
+  "password.hide": "隐藏密码",
   "login.submit": "登录",
   "login.signing_in": "正在登录…",
   "panel.close_aria": "关闭窗口，Deskway Host 继续在后台运行",

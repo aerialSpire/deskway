@@ -59,6 +59,8 @@
   "login.submit": "Sign in",
   "login.user": "Account",
   "login.password": "Password",
+  "password.show": "Show password",
+  "password.hide": "Hide password",
   "login.wrong": "Wrong account or password",
   "wait.back": "Back to sign in",
   "approve.signingInTitle": "An AI client is signing in",

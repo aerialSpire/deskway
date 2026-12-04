@@ -9,6 +9,7 @@ import { formDialog, gotIt, shownError } from '../dialogs.js';
 import { canPromptInstall, promptInstall } from '../pwa.js';
 import { signOut } from './login.js';
 import { computerKey, passwordCharacters, passwordKeys, rekeyUpdate, validPassword } from '../host-key.js';
+import { passwordField } from '../password-field.js';
 import { currentRoots, serverIdentity } from '../controller-login.js';
 import { dropdown, menuSeparator } from './menu.js';
 import { pageHead, updateNote, settingRow } from './common.js';
@@ -89,7 +90,7 @@ function showChangeDisplay() {
 function showChangeName() {
   const name = h('input', { class: 'input', value: state.me.user, maxlength: 32, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: t('signin.new'), 'aria-label': t('signin.new') });
   const password = secretInput(t('pw.current'), 'current-password');
-  formDialog(t('signin.title'), t('signin.intro'), [name, h('div', { class: 'hint' }, t('signin.rule')), password], t('common.save'), async () => {
+  formDialog(t('signin.title'), t('signin.intro'), [name, h('div', { class: 'hint' }, t('signin.rule')), passwordField(password, t).el], t('common.save'), async () => {
     const value = name.value.trim();
     if (!/^[A-Za-z0-9._-]{2,32}$/.test(value)) throw shownError('signin.rule');
     if (!passwordCharacters(password.value)) throw shownError('pw.characters');
@@ -119,7 +120,7 @@ function showChangePassword() {
   const next = secretInput(t('pw.new'), 'new-password');
   const again = secretInput(t('pw.again'), 'new-password');
   formDialog(t('pw.title'), t('pw.intro'),
-    [current, next, again], t('common.save'), async () => {
+    [current, next, again].map((input) => passwordField(input, t).el), t('common.save'), async () => {
       if (![current, next, again].every(({ value }) => passwordCharacters(value))) throw shownError('pw.characters');
       if (!validPassword(next.value)) throw shownError('pw.rule');
       if (next.value.normalize('NFC') !== again.value.normalize('NFC')) throw shownError('pw.mismatch');
