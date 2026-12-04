@@ -22,6 +22,7 @@ pub(super) fn supported() -> bool {
 pub(super) struct Privacy {
     windows: native::PrivacyWindows,
     panel: Option<(WindowId, bool)>,
+    strip: Option<WindowId>,
     pub wake: Option<Instant>,
 }
 
@@ -33,6 +34,7 @@ impl Privacy {
                 self.windows = native::PrivacyWindows::default();
                 native::privacy_order(panel, strip, false);
                 self.panel = None;
+                self.strip = None;
                 self.wake = None;
             }
             return;
@@ -45,9 +47,11 @@ impl Privacy {
             self.wake = Some(now + REFRESH);
         }
         let panel_state = panel.map(|window| (window.id(), window.is_visible()));
-        if moved || refresh || !was_on || self.panel != panel_state {
+        let strip_id = strip.map(Window::id);
+        if moved || refresh || !was_on || self.panel != panel_state || self.strip != strip_id {
             native::privacy_order(panel, strip, true);
             self.panel = panel_state;
+            self.strip = strip_id;
         }
     }
 }

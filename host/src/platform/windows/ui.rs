@@ -2,6 +2,7 @@ use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{GetLastError, SetLastError, COLORREF, HWND, LPARAM, LRESULT, POINT, WIN32_ERROR, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateDIBSection, CreateSolidBrush, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use anyhow::Result;
@@ -469,6 +470,47 @@ pub fn indicator_builder(builder: WindowBuilder) -> WindowBuilder {
 pub struct PrivacyWindows {
     windows: Vec<Option<PrivacyWindow>>,
     rectangles: Vec<(i32, i32, i32, i32)>,
+    hooks: Option<[HWINEVENTHOOK; 2]>,
+}
+
+#[derive(Default)]
+struct PrivacyOrder {
+    covers: Vec<HWND>,
+    controls: [Option<HWND>; 2],
+}
+
+thread_local! {
+    static PRIVACY_ORDER: std::cell::RefCell<PrivacyOrder> = std::cell::RefCell::default();
+}
+
+fn raise_privacy_window(hwnd: HWND, topmost: bool) {
+    let level = if topmost { HWND_TOPMOST } else { HWND_NOTOPMOST };
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    unsafe { let _ = SetWindowPos(hwnd, Some(level), 0, 0, 0, 0, flags); }
+}
+
+impl PrivacyOrder {
+    fn raise(&self) {
+        for &hwnd in self.covers.iter().chain(self.controls.iter().flatten()) {
+            raise_privacy_window(hwnd, true);
+        }
+    }
+}
+
+unsafe extern "system" fn privacy_event(
+    _: HWINEVENTHOOK, event: u32, hwnd: HWND, object: i32, child: i32, _: u32, _: u32,
+) {
+    if hwnd.is_invalid() || object != OBJID_WINDOW.0 || child != 0
+        || !matches!(event, EVENT_SYSTEM_FOREGROUND | EVENT_OBJECT_SHOW | EVENT_OBJECT_REORDER)
+        || unsafe { GetAncestor(hwnd, GA_ROOT) } != hwnd {
+        return;
+    }
+    PRIVACY_ORDER.with(|slot| {
+        // SetWindowPos can dispatch another WinEvent while changing the order.
+        if let Ok(order) = slot.try_borrow_mut() {
+            order.raise();
+        }
+    });
 }
 
 pub fn privacy_supported() -> bool {
@@ -487,7 +529,8 @@ impl PrivacyWindows {
         rectangles.sort_unstable();
         rectangles.dedup();
         if rectangles == self.rectangles {
-            return false;
+            // Fall back to the existing refresh if either subscription was unavailable.
+            return self.hooks.is_some_and(|hooks| hooks.iter().any(HWINEVENTHOOK::is_invalid));
         }
         self.windows.resize_with(rectangles.len(), || None);
         for (window, &(x, y, w, h)) in self.windows.iter_mut().zip(&rectangles) {
@@ -505,20 +548,43 @@ impl PrivacyWindows {
             }
         }
         self.rectangles = rectangles;
+        PRIVACY_ORDER.with(|slot| {
+            slot.borrow_mut().covers = self.windows.iter().flatten().map(|window| window.0).collect();
+        });
+        if self.hooks.is_none() && self.windows.iter().any(Option::is_some) {
+            // Out-of-context events arrive on the UI thread. Ignore our own z-order changes.
+            self.hooks = Some([
+                (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
+                (EVENT_OBJECT_SHOW, EVENT_OBJECT_REORDER),
+            ].map(|(first, last)| unsafe {
+                SetWinEventHook(first, last, None, Some(privacy_event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)
+            }));
+        }
         true
     }
 }
 
+impl Drop for PrivacyWindows {
+    fn drop(&mut self) {
+        if let Some(hooks) = self.hooks.take() {
+            for hook in hooks.into_iter().filter(|hook| !hook.is_invalid()) {
+                unsafe { let _ = UnhookWinEvent(hook); }
+            }
+        }
+        PRIVACY_ORDER.with(|slot| *slot.borrow_mut() = PrivacyOrder::default());
+    }
+}
+
 pub fn privacy_order(panel: Option<&Window>, indicator: Option<&Window>, on: bool) {
-    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-    unsafe {
-        if let Some(panel) = panel {
-            let level = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
-            let _ = SetWindowPos(HWND(panel.hwnd() as _), Some(level), 0, 0, 0, 0, flags);
-        }
-        if let Some(indicator) = indicator.filter(|_| on) {
-            let _ = SetWindowPos(HWND(indicator.hwnd() as _), Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
-        }
+    let panel = panel.map(|window| HWND(window.hwnd() as _));
+    if on {
+        PRIVACY_ORDER.with(|slot| {
+            let mut order = slot.borrow_mut();
+            order.controls = [panel, indicator.map(|window| HWND(window.hwnd() as _))];
+            order.raise();
+        });
+    } else if let Some(panel) = panel {
+        raise_privacy_window(panel, false);
     }
 }
 

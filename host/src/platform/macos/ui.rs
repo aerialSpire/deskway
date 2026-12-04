@@ -13,7 +13,8 @@ use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{MainThreadMarker, MainThreadOnly as _, Message as _};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSApplicationDidChangeScreenParametersNotification,
-    NSBackingStoreType, NSColor, NSEvent, NSEventMask, NSScreen, NSStatusWindowLevel, NSWindow,
+    NSBackingStoreType, NSColor, NSEvent, NSEventMask, NSPopUpMenuWindowLevel, NSScreen,
+    NSStatusWindowLevel, NSWindow,
     NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
 };
 use objc2_core_foundation::{CGPoint, CGRect};
@@ -439,6 +440,8 @@ impl Border {
 #[derive(Default)]
 pub struct PrivacyWindows(std::collections::BTreeMap<u32, Retained<NSWindow>>);
 
+const PRIVACY_LEVEL: isize = NSPopUpMenuWindowLevel + 1;
+
 impl PrivacyWindows {
     pub fn sync<T: 'static>(&mut self, _target: &EventLoopWindowTarget<T>) -> bool {
         let mtm = MainThreadMarker::new().expect("privacy windows use the main thread");
@@ -454,7 +457,9 @@ impl PrivacyWindows {
             let window = self.0.entry(id).or_insert_with(|| {
                 // The host design's --screen color, without adding another blur renderer.
                 let color = NSColor::colorWithSRGBRed_green_blue_alpha(30.0 / 255.0, 34.0 / 255.0, 38.0 / 255.0, 0.96);
-                borderless_overlay(mtm, &color, false)
+                let window = borderless_overlay(mtm, &color, false);
+                window.setLevel(PRIVACY_LEVEL);
+                window
             });
             if window.frame() != frame { window.setFrame_display(frame, true); }
         }
@@ -477,9 +482,12 @@ impl Drop for PrivacyWindows {
     }
 }
 
-pub fn privacy_order(panel: Option<&Window>, _indicator: Option<&Window>, on: bool) {
+pub fn privacy_order(panel: Option<&Window>, indicator: Option<&Window>, on: bool) {
     if let Some(panel) = panel {
-        native(panel).setLevel(if on { NSStatusWindowLevel + 1 } else { 0 });
+        native(panel).setLevel(if on { PRIVACY_LEVEL + 1 } else { 0 });
+    }
+    if let Some(indicator) = indicator {
+        native(indicator).setLevel(if on { PRIVACY_LEVEL + 2 } else { NSStatusWindowLevel + 2 });
     }
 }
 
