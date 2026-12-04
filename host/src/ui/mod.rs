@@ -161,9 +161,12 @@ pub enum PageMessage {
     TransferReady,
     TransferSize { w: f64, h: f64 },
     Drag,
-    DragRegion { rect: Option<[f64; 4]> },
+    DragRegion {
+        rect: Option<[f64; 4]>,
+        #[cfg(target_os = "macos")]
+        title_center: f64,
+    },
     Close,
-    Minimize,
     Disconnect,
     /// The strip's confirmed request to turn off remote access.
     DisableRemote,
@@ -412,14 +415,15 @@ struct PanelFrame {
 
 impl PanelFrame {
     fn new(target: &EventLoopWindowTarget<UiEvent>, proxy: &EventLoopProxy<UiEvent>) -> Result<Self> {
-        let window = native::panel_window(WindowBuilder::new())
+        let builder = native::panel_window(WindowBuilder::new())
             .with_title(crate::product::NAME)
-            .with_decorations(false)
             .with_inner_size(LogicalSize::new(380.0, native::panel_height(target.primary_monitor())))
             .with_resizable(false)
             .with_maximizable(false)
-            .with_visible(false)
-            .build(target)?;
+            .with_visible(false);
+        #[cfg(windows)]
+        let builder = builder.with_decorations(false);
+        let window = builder.build(target)?;
         let screens = proxy.clone();
         let native = native::PanelWindow::new(&window, move || {
             let _ = screens.send_event(UiEvent::ScreenChanged);
@@ -946,6 +950,11 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                             page.ready = true;
                             // A reload starts with an empty list and needs a fresh browse.
                             page.discovery = None;
+                            #[cfg(target_os = "macos")]
+                            if let Some(frame) = &panel.frame {
+                                let inset = native::traffic_light_inset(&frame.window);
+                                let _ = page.view.evaluate_script(&format!("setPanelTrafficInset({inset})"));
+                            }
                         }
                         // The language may have changed while the page was loading.
                         panel.relabel();
@@ -976,8 +985,14 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                     PageMessage::Drag => {
                         if let Some(window) = panel.window() { let _ = window.drag_window(); }
                     }
-                    PageMessage::DragRegion { rect } => {
-                        if let Some(frame) = &panel.frame { frame.native.set_region(rect); }
+                    PageMessage::DragRegion { rect, #[cfg(target_os = "macos")] title_center } => {
+                        if let Some(frame) = &panel.frame {
+                            frame.native.set_region(rect);
+                            #[cfg(target_os = "macos")]
+                            if let Some(page) = &panel.page {
+                                native::center_traffic_lights(&frame.window, &page.view, title_center);
+                            }
+                        }
                     }
                     PageMessage::Close => {
                         app.remote_answer(false);
@@ -998,9 +1013,6 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                         panel.render(&app);
                     }
                     PageMessage::OpenTerminal => open_terminal(&mut terminal, &mut terminal_generation, &app, target, &mut ctx, &proxy),
-                    PageMessage::Minimize => {
-                        if let Some(window) = panel.window() { native::minimize_panel(window); }
-                    }
                     PageMessage::FindLocalServers => {
                         if let Some(page) = &mut panel.page {
                             page.discovery = None;
@@ -1232,7 +1244,11 @@ mod tests {
         assert_eq!(m(r#"{"cmd":"disable-remote"}"#).request(), Some(PanelRequest::DisableRemoteAccess));
         assert_eq!(m(r#"{"cmd":"allow-remote"}"#).request(), None);
         assert_eq!(m(r#"{"cmd":"lock","on":true}"#).request(), Some(PanelRequest::AutoLock(true)));
-        assert_eq!(m(r#"{"cmd":"drag-region","rect":null}"#), PageMessage::DragRegion { rect: None });
+        assert_eq!(m(r#"{"cmd":"drag-region","rect":null,"title_center":30}"#), PageMessage::DragRegion {
+            rect: None,
+            #[cfg(target_os = "macos")]
+            title_center: 30.0,
+        });
         assert_eq!(m(r#"{"cmd":"overlay-size","w":200,"h":28}"#).request(), None);
         assert_eq!(m(r#"{"cmd":"full-disk-access-settings"}"#), PageMessage::FullDiskAccessSettings);
     }

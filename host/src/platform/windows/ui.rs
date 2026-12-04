@@ -240,10 +240,6 @@ pub fn hide_panel(window: &Window, _terminal_open: bool) {
     window.set_visible(false);
 }
 
-pub fn minimize_panel(window: &Window) {
-    window.set_minimized(true);
-}
-
 /// Windows keeps the panel on the screens itself.
 pub fn fit_panel(_window: &Window) {}
 

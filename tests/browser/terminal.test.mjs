@@ -2263,7 +2263,6 @@ test('host window components', { timeout: 90000 }, async (t) => {
 
   const surfaces = [
     { name: 'panel', load: async () => { await loadHost('panel', 'en', 380, 700); await mountPanel(); }, controls: ['close'] },
-    { name: 'panel on macOS', load: async () => { await loadHost('panel', 'en', 380, 700); await mountPanel({ mac: macPanel }); }, controls: ['minimize', 'close'] },
     { name: 'setup', load: async () => { await loadHost('setup', 'en', 500, 520); await page.eval(`render(${lit(setup)})`); }, controls: ['close'] },
     { name: 'terminal', load: () => loadSettings('en', 800, 500), controls: ['minimize', 'maximize', 'window-close'] },
     { name: 'terminal on macOS', load: async () => { await loadSettings('en', 800, 500); await page.eval('initShell(true, [], null, 72)'); }, controls: [] },
@@ -2293,6 +2292,34 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await page.until(`document.querySelector(${lit(selector)}).matches(':hover') &&
         getComputedStyle(document.querySelector(${lit(selector)})).backgroundColor !== 'rgba(0, 0, 0, 0)'`, 'shared window-button hover');
     }
+  });
+
+  await t.test('the macOS panel aligns its title and drag region with the native controls', async () => {
+    await loadHost('panel', 'en', 380, 700);
+    const inset = 76;
+    await page.eval(`setPanelTrafficInset(${lit(inset)})`);
+    await mountPanel({ mac: macPanel });
+    await page.until("bridge.some((m) => m.cmd === 'drag-region' && m.rect)", 'macOS panel drag region');
+    const layout = await page.eval(`(() => {
+      const bounds = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const title = bounds('#title');
+      const area = bounds('.head-text');
+      const language = bounds('#lang .lang-btn');
+      const drag = bridge.findLast((m) => m.cmd === 'drag-region');
+      return { titleLeft: title.left, titleCenter: (title.top + title.bottom) / 2,
+        drag, area: [area.left, area.top, area.right, area.bottom],
+        languageLeft: language.left, languageCenter: (language.top + language.bottom) / 2,
+        languageRightGap: innerWidth - language.right,
+        customButtons: [...document.querySelectorAll('.window-buttons > button')].filter((el) => el.offsetWidth).length };
+    })()`);
+    assert.equal(layout.customButtons, 0);
+    assert.equal(layout.titleLeft, inset);
+    assert.equal(layout.drag.title_center, layout.titleCenter);
+    assert.deepEqual(layout.drag.rect, layout.area);
+    assert.equal(layout.drag.rect[0], inset);
+    assert.ok(layout.drag.rect[2] <= layout.languageLeft);
+    assert.equal(layout.languageRightGap, 8);
+    assert.ok(Math.abs(layout.languageCenter - layout.titleCenter) <= 0.5);
   });
 
   for (const { name, load } of surfaces.filter(({ name }) => ['panel', 'setup', 'terminal'].includes(name))) {

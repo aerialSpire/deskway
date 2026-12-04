@@ -157,11 +157,7 @@ impl TerminalWindow {
             .with_inner_size(LogicalSize::new(800.0, 500.0))
             .with_min_inner_size(LogicalSize::new(640.0, 480.0));
         #[cfg(target_os = "macos")]
-        let builder = {
-            use tao::platform::macos::WindowBuilderExtMacOS;
-            native::panel_window(builder)
-                .with_fullsize_content_view(true).with_titlebar_transparent(true).with_title_hidden(true)
-        };
+        let builder = native::panel_window(builder);
         #[cfg(windows)]
         let builder = {
             use tao::platform::windows::WindowBuilderExtWindows;
@@ -284,8 +280,8 @@ impl TerminalWindow {
                             .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
                         #[cfg(target_os = "macos")]
                         let inset = {
-                            native::center_terminal_traffic_lights(&self.window, &self.view, bar_height);
-                            native::terminal_traffic_inset(&self.window)
+                            native::center_traffic_lights(&self.window, &self.view, bar_height / 2.0);
+                            native::traffic_light_inset(&self.window)
                         };
                         #[cfg(windows)]
                         let inset = 0.0;

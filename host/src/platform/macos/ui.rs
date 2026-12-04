@@ -24,7 +24,7 @@ use objc2_foundation::{
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use tao::event_loop::EventLoop;
 use tao::monitor::MonitorHandle;
-use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, WindowExtMacOS};
+use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, WindowBuilderExtMacOS, WindowExtMacOS};
 use tao::window::{Window, WindowBuilder};
 
 use crate::display::DisplayInfo;
@@ -99,7 +99,7 @@ pub const TRAY_TEMPLATE: bool = true;
 pub const NOTE_WINDOW: bool = true;
 
 pub fn tray_size() -> u32 {
-    32
+    36 // The status item is 18 points, at 2× on Retina.
 }
 
 pub fn configure_event_loop<T: 'static>(event_loop: &mut EventLoop<T>) {
@@ -107,9 +107,9 @@ pub fn configure_event_loop<T: 'static>(event_loop: &mut EventLoop<T>) {
     event_loop.set_activate_ignoring_other_apps(false);
 }
 
-/// The panel window as macOS has it: nothing to add.
+/// The page draws into the title bar while AppKit owns the window buttons.
 pub fn panel_window(builder: WindowBuilder) -> WindowBuilder {
-    builder
+    builder.with_fullsize_content_view(true).with_titlebar_transparent(true).with_title_hidden(true)
 }
 
 /// `fit_panel` keeps it inside the screen it is on.
@@ -153,10 +153,6 @@ pub fn hide_panel(window: &Window, terminal_open: bool) {
 
 pub fn terminal_closed(panel_open: bool) {
     accessory_if_closed(panel_open);
-}
-
-pub fn minimize_panel(window: &Window) {
-    window.set_minimized(true);
 }
 
 fn panel_frame(frame: NSRect, screen: NSRect, available: NSRect) -> NSRect {
@@ -609,17 +605,17 @@ pub fn terminal_fonts() -> Vec<String> {
 }
 
 
-/// Centres the traffic lights on the page's bar. The webview keeps the inset through redraws.
-pub fn center_terminal_traffic_lights(window: &Window, view: &wry::WebView, bar_height: f64) {
+/// Centres the traffic lights at the page's title line. The webview keeps the inset through redraws.
+pub fn center_traffic_lights(window: &Window, view: &wry::WebView, center_y: f64) {
     use objc2_app_kit::NSWindowButton;
     use wry::WebViewExtMacOS;
     let Some(close) = native(window).standardWindowButton(NSWindowButton::CloseButton) else { return };
     let frame = close.frame();
-    let top = ((bar_height - frame.size.height) / 2.0).max(0.0);
+    let top = (center_y - frame.size.height / 2.0).max(0.0);
     let _ = view.set_traffic_light_inset(tao::dpi::LogicalPosition::new(frame.origin.x, top));
 }
 
-pub fn terminal_traffic_inset(window: &Window) -> f64 {
+pub fn traffic_light_inset(window: &Window) -> f64 {
     use objc2_app_kit::NSWindowButton;
     native(window).standardWindowButton(NSWindowButton::ZoomButton).map_or(76.0, |button| {
         let frame = button.frame();
