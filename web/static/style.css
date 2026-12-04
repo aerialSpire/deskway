@@ -888,9 +888,10 @@ img, svg { -webkit-user-drag: none; }
 }
 .terminal-selection-text {
   position: relative; flex: 1; min-height: 0; max-width: 100%; overflow: hidden auto; scrollbar-width: none; margin: 0;
-  white-space: pre; direction: ltr; letter-spacing: 0; font-kerning: none; font-variant-ligatures: none; touch-action: pan-y;
+  white-space: pre; direction: ltr; letter-spacing: 0; font-kerning: none; font-variant-ligatures: none; touch-action: pan-y; overflow-anchor: none;
   -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
 }
+.terminal-selection-content { display: block; position: relative; }
 .terminal-selection-row { position: absolute; inset-inline: 0; height: 1lh; overflow: clip; }
 .terminal-selection-cell { display: inline-block; vertical-align: top; letter-spacing: normal; }
 .terminal-selection-actions { align-self: flex-end; display: flex; gap: var(--s2); }

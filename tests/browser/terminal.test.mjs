@@ -313,18 +313,20 @@ test('copy mode follows the terminal grid in both layouts and renderers', { time
         await page.metrics(width, height, portrait, portrait ? 3 : 1.25);
         await load();
         await page.until(`!!${renderer === 'DOM' ? domRows : webglCanvas}`, renderer);
-        await page.eval('fixture.writeCopySample(137)');
+        await page.eval('fixture.writeCopySample(900)');
         await touch(page, 'touchStart', [await page.eval('fixture.cell(3, 0)')]);
         try { await page.until(`!!document.querySelector(${lit(overlay)})`, 'copy mode'); }
         finally { await touch(page, 'touchEnd', []); }
 
-        const alignment = await page.eval(`(() => {
+        const inspectGrid = `(() => {
           const term = fixture.term;
           const screen = term.element.querySelector('.xterm-screen').getBoundingClientRect();
           const cellWidth = screen.width / term.cols, cellHeight = screen.height / term.rows;
           const output = document.querySelector('.terminal-selection-text');
           const origin = output.getBoundingClientRect();
           const rows = [...output.querySelectorAll('[data-row]')];
+          const first = Math.floor(output.scrollTop / cellHeight);
+          const last = Math.ceil((output.scrollTop + output.clientHeight) / cellHeight);
           const buffer = term.buffer.active;
           const range = document.createRange();
           const failures = [];
@@ -332,9 +334,12 @@ test('copy mode follows the terminal grid in both layouts and renderers', { time
           const close = (actual, expected, label) => {
             if (Math.abs(actual - expected) > 1) failures.push([label, actual, expected]);
           };
-          close(output.scrollTop, buffer.viewportY * cellHeight, 'initial scroll');
           close(origin.left, screen.left, 'grid origin');
-          for (const [index, row] of rows.entries()) {
+          const visible = [];
+          for (const row of rows) {
+            const index = Number(row.dataset.row);
+            if (index < first || index >= last) continue;
+            visible.push(index);
             const line = buffer.getLine(index);
             const rect = row.getBoundingClientRect();
             close(rect.top, origin.top + index * cellHeight - output.scrollTop, 'row ' + index);
@@ -354,31 +359,57 @@ test('copy mode follows the terminal grid in both layouts and renderers', { time
               close(glyph.left, origin.left + col * cellWidth, [index, col, text, 'left']);
               if (/^[ -~]$/.test(text)) close(glyph.width, cellWidth, [index, col, text, 'width']);
               else if (cell.getWidth() === 2 && text !== '😀') {
-                close(node.parentElement.getBoundingClientRect().width, 2 * cellWidth, [index, col, text, 'wide cell']);
+                const width = node.parentElement.classList.contains('terminal-selection-cell')
+                  ? node.parentElement.getBoundingClientRect().width : glyph.width;
+                close(width, 2 * cellWidth, [index, col, text, 'wide cell']);
               }
               checked++;
               col += cell.getWidth();
             }
           }
-          return { failures: failures.slice(0, 12), checked, rows: rows.length, length: buffer.length,
-            overflow: output.scrollWidth - output.clientWidth };
-        })()`);
-        assert.deepEqual(alignment.failures, []);
-        assert.equal(alignment.rows, alignment.length);
-        assert.equal(alignment.overflow, 0);
-        assert.ok(alignment.checked > 0);
+          return { failures: failures.slice(0, 12), checked, visible, first, last, rows: rows.length,
+            length: buffer.length, cellHeight, scrollHeight: output.scrollHeight, scrollTop: output.scrollTop,
+            initialTop: buffer.viewportY * cellHeight, overflow: output.scrollWidth - output.clientWidth };
+        })()`;
+        const checkGrid = async () => {
+          const alignment = await page.eval(inspectGrid);
+          assert.deepEqual(alignment.failures, []);
+          const count = Math.min(alignment.last, alignment.length) - alignment.first;
+          assert.deepEqual(alignment.visible, Array.from({ length: count }, (_, i) => alignment.first + i));
+          assert.equal(alignment.overflow, 0);
+          assert.ok(alignment.checked > 0);
+          assert.ok(Math.abs(alignment.scrollHeight - alignment.length * alignment.cellHeight) <= 1);
+          return alignment;
+        };
+        const initial = await checkGrid();
+        assert.ok(Math.abs(initial.scrollTop - initial.initialTop) <= 1);
+        assert.ok(initial.rows < initial.length);
 
-        const copied = await page.eval(`(() => {
+        const [grew, retained, atTop, copied] = await page.eval(`(async () => {
           const output = document.querySelector('.terminal-selection-text');
-          const first = output.children[fixture.term.buffer.active.viewportY + 2];
+          const first = output.querySelector('[data-row="' + (fixture.term.buffer.active.viewportY + 2) + '"]');
           const second = first.nextElementSibling;
-          getSelection().setBaseAndExtent(second.querySelector('span').firstChild, 4,
-            first.querySelector('span').firstChild, fixture.term.cols - 3);
+          const anchor = second.querySelector('span').firstChild, focus = first.querySelector('span').firstChild;
+          getSelection().setBaseAndExtent(anchor, 4, focus, fixture.term.cols - 3);
+          const earliest = output.querySelector('[data-row]');
+          const edge = Number(earliest.dataset.row);
+          const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          output.scrollTop = (edge + 20) * ${lit(initial.cellHeight)};
+          await frame();
+          const grew = Number(output.querySelector('[data-row]').dataset.row) < edge;
+          output.scrollTop = 0;
+          await frame();
+          const atTop = output.querySelector('[data-row="0"]') !== null;
+          const retained = getSelection().anchorNode === anchor && getSelection().focusNode === focus && earliest.isConnected;
           const clipboardData = new DataTransfer();
           output.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }));
-          return clipboardData.getData('text/plain');
+          return [grew, retained, atTop, clipboardData.getData('text/plain')];
         })()`);
+        assert.ok(grew);
+        assert.ok(retained);
+        assert.ok(atTop);
         assert.equal(copied, 'aaacont');
+        assert.equal((await checkGrid()).scrollTop, 0);
         assert.deepEqual(page.errors, []);
       });
     }
@@ -887,8 +918,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await clipboardStub(page, { writeDeny: true });
     const select = () => page.eval(`(() => {
       const range = document.createRange();
-      range.setStart(${text}.children[0].firstChild.firstChild, ${lit('before'.length)});
-      range.setEnd(${text}.children[1].firstChild.firstChild, ${lit('next  '.length)});
+      const rows = ${text}.querySelectorAll('[data-row]');
+      range.setStart(rows[0].firstChild.firstChild, ${lit('before'.length)});
+      range.setEnd(rows[1].firstChild.firstChild, ${lit('next  '.length)});
       getSelection().removeAllRanges();
       getSelection().addRange(range);
     })()`);

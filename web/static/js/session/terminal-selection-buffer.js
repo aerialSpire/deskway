@@ -35,6 +35,9 @@ function cellStyle(cell, theme, bright) {
   return { color, background, bold, italic, underline };
 }
 
+const narrow = /^[ -~]$/;
+const wide = /^(?:\p{Unified_Ideograph}|\p{Script_Extensions=Hiragana}|\p{Script_Extensions=Katakana}|\p{Script=Hangul}|[\uF900-\uFAFF\u{2F800}-\u{2FA1F}\uFF01-\uFF60\uFFE0-\uFFE6])$/u;
+
 export function selectionRow(line, theme, bright) {
   const runs = [], fixed = [];
   let text = '', run, part, cell;
@@ -49,16 +52,16 @@ export function selectionRow(line, theme, bright) {
       runs.push(run);
       part = null;
     }
-    // Keep wide cells and variable-advance glyphs on the grid. Ordinary monospace
-    // text stays in a single text node per run.
-    if (width !== 1 || !/^[ -~]$/.test(chars)) {
-      const glyph = { text: chars, offset: text.length, column: col, width };
-      fixed.push(glyph);
-      run.parts.push(glyph);
+    const doubleWidth = width === 2 && wide.test(chars);
+    const spaced = doubleWidth || (width === 1 && narrow.test(chars));
+    // Keep the UTF-16 mapping for every cell that needs it, even in a shared span.
+    if (!spaced || doubleWidth) fixed.push({ text: chars, offset: text.length, column: col, width });
+    if (!spaced) {
+      run.parts.push({ text: chars, width });
       part = null;
     } else {
-      if (!part) {
-        part = { text: '' };
+      if (!part || part.doubleWidth !== doubleWidth) {
+        part = { text: '', doubleWidth };
         run.parts.push(part);
       }
       part.text += chars;
@@ -90,7 +93,7 @@ function textOffset(row, column) {
   return column + adjustment;
 }
 
-export function selectionCopyEnds(rows) {
+function selectionCopyEnds(rows) {
   const ends = Array(rows.length);
   let trimming = true;
   for (let i = rows.length - 1; i >= 0; i--) {
@@ -108,13 +111,22 @@ export function selectionCopyEnds(rows) {
   return ends;
 }
 
-export function selectedBufferText(rows, ends, start, end) {
+export function selectedBufferText(readRow, start, end) {
+  const rows = [];
+  // A selection ending in a wrapped line still uses the trim of the whole logical line.
+  for (let i = start.row; ; i++) {
+    const row = readRow(i);
+    if (!row || (i > end.row && !row.wrapped)) break;
+    rows.push(row);
+  }
+  const ends = selectionCopyEnds(rows);
   const text = [];
-  for (let i = start.row; i <= end.row && i < rows.length; i++) {
+  const last = end.row - start.row;
+  for (let i = 0; i <= last && i < rows.length; i++) {
     const row = rows[i];
-    if (i > start.row && !row.wrapped) text.push('\n');
-    const from = i === start.row ? textOffset(row, start.column) : 0;
-    const to = i === end.row ? Math.min(ends[i], textOffset(row, end.column)) : ends[i];
+    if (i > 0 && !row.wrapped) text.push('\n');
+    const from = i === 0 ? textOffset(row, start.column) : 0;
+    const to = i === last ? Math.min(ends[i], textOffset(row, end.column)) : ends[i];
     text.push(row.text.slice(from, to));
   }
   return text.join('');

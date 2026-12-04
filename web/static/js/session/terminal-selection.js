@@ -1,9 +1,12 @@
 import { copyText, h } from '../dom.js';
 import { t } from '../i18n.js';
-import { selectedBufferText, selectionColumn, selectionCopyEnds, selectionRow } from './terminal-selection-buffer.js';
+import { selectedBufferText, selectionColumn, selectionRow } from './terminal-selection-buffer.js';
 
-function measureSpacing(output, boldWeight, cellWidth) {
-  const sample = 'W'.repeat(32);
+const renderAhead = 200;
+const renderThreshold = 50;
+
+function measureSpacing(output, boldWeight, cellWidth, char, width) {
+  const sample = char.repeat(32);
   const probes = Array.from({ length: 4 }, (_, index) => {
     const probe = h('span', {}, sample);
     probe.style.fontWeight = index & 1 ? boldWeight : 'inherit';
@@ -11,16 +14,17 @@ function measureSpacing(output, boldWeight, cellWidth) {
     return probe;
   });
   output.append(...probes);
-  const spacing = probes.map((probe) => (cellWidth - probe.getBoundingClientRect().width / sample.length) + 'px');
+  const spacing = probes.map((probe) => (width * cellWidth - probe.getBoundingClientRect().width / sample.length) + 'px');
   for (const probe of probes) probe.remove();
   return spacing;
 }
 
-function renderRow(runs, index, spacing, cellWidth, cellHeight, boldWeight) {
+function renderRow(runs, index, spacing, wideSpacing, cellWidth, cellHeight, boldWeight) {
   const el = h('span', { class: 'terminal-selection-row', 'data-row': index });
   el.style.top = (index * cellHeight) + 'px';
   for (const { style, parts } of runs) {
     const run = h('span');
+    let font = 0;
     if (style) {
       const { color, background, bold, italic, underline } = style;
       run.style.color = color;
@@ -28,13 +32,19 @@ function renderRow(runs, index, spacing, cellWidth, cellHeight, boldWeight) {
       if (bold) run.style.fontWeight = boldWeight;
       if (italic) run.style.fontStyle = 'italic';
       if (underline) run.style.textDecoration = 'underline';
-      run.style.letterSpacing = spacing[Number(bold) + 2 * Number(italic)];
+      font = Number(bold) + 2 * Number(italic);
+      run.style.letterSpacing = spacing[font];
     }
     for (const part of parts) {
       if (part.width) {
         const glyph = h('span', { class: 'terminal-selection-cell' }, part.text);
         glyph.style.width = (part.width * cellWidth) + 'px';
         run.append(glyph);
+      } else if (part.doubleWidth) {
+        const glyphs = parts.length === 1 ? run : h('span');
+        glyphs.style.letterSpacing = wideSpacing[font];
+        glyphs.append(part.text);
+        if (glyphs !== run) run.append(glyphs);
       } else {
         run.append(part.text);
       }
@@ -42,6 +52,16 @@ function renderRow(runs, index, spacing, cellWidth, cellHeight, boldWeight) {
     el.append(run);
   }
   return el;
+}
+
+function rowAtOrAfter(children, row) {
+  let start = 0, end = children.length;
+  while (start < end) {
+    const mid = Math.floor((start + end) / 2);
+    if (Number(children[mid].dataset.row) < row) start = mid + 1;
+    else end = mid;
+  }
+  return children[start] ?? null;
 }
 
 export class TerminalSelection {
@@ -82,18 +102,53 @@ export class TerminalSelection {
     this.el.style.color = theme.foreground ?? '#ffffff';
     surface.append(this.el);
 
-    const spacing = measureSpacing(output, fontWeightBold, cellWidth);
+    const spacing = measureSpacing(output, fontWeightBold, cellWidth, 'W', 1);
+    const wideSpacing = measureSpacing(output, fontWeightBold, cellWidth, '\u4e2d', 2);
     output.style.letterSpacing = spacing[0];
-    const rendered = document.createDocumentFragment();
-    this.rows = [];
-    for (let i = 0; i < buffer.length; i++) {
-      const { runs, ...row } = selectionRow(buffer.getLine(i), theme, drawBoldTextInBrightColors);
-      rendered.append(renderRow(runs, i, spacing, cellWidth, cellHeight, fontWeightBold));
-      this.rows.push(row);
+    this.content = h('span', { class: 'terminal-selection-content' });
+    this.length = buffer.length;
+    this.content.style.height = (this.length * cellHeight) + 'px';
+    output.append(this.content);
+    this.rows = new Map();
+    this.readRow = (index) => {
+      if (index >= this.length) return;
+      const line = buffer.getLine(index);
+      return line && selectionRow(line, theme, drawBoldTextInBrightColors);
+    };
+    this.renderRow = (runs, index) => renderRow(runs, index, spacing, wideSpacing, cellWidth, cellHeight, fontWeightBold);
+
+    const scrollTop = buffer.viewportY * cellHeight;
+    const renderViewport = (top) => {
+      const start = Math.floor(top / cellHeight), end = Math.ceil((top + output.clientHeight) / cellHeight);
+      const first = Math.max(0, start - renderThreshold), last = Math.min(this.length, end + renderThreshold);
+      for (let index = first; index < last; index++) {
+        if (this.rows.has(index)) continue;
+        this.renderRows(Math.max(0, start - renderAhead), Math.min(this.length, end + renderAhead));
+        break;
+      }
+    };
+    renderViewport(scrollTop);
+    output.scrollTop = scrollTop;
+    output.addEventListener('scroll', () => renderViewport(output.scrollTop), options);
+  }
+
+  renderRows(start, end) {
+    const fragment = document.createDocumentFragment();
+    // Insert gaps in buffer order without moving any existing selection endpoints.
+    for (let index = start; index < end; index++) {
+      const existing = this.rows.get(index);
+      if (existing) {
+        if (fragment.firstChild) this.content.insertBefore(fragment, existing.element);
+        continue;
+      }
+      const line = this.readRow(index);
+      if (!line) break;
+      const { runs, ...row } = line;
+      const element = this.renderRow(runs, index);
+      fragment.append(element);
+      this.rows.set(index, { ...row, element });
     }
-    this.copyEnds = selectionCopyEnds(this.rows);
-    output.append(rendered);
-    output.scrollTop = buffer.viewportY * cellHeight;
+    if (fragment.firstChild) this.content.insertBefore(fragment, rowAtOrAfter(this.content.children, end));
   }
 
   get selection() {
@@ -103,20 +158,29 @@ export class TerminalSelection {
   }
 
   position(node, offset, end) {
-    if (node === this.output) return { row: offset, column: 0 };
+    if (node === this.output) offset = offset ? this.content.childElementCount : 0;
+    if (node === this.output || node === this.content) {
+      const next = this.content.children[offset];
+      const previous = this.content.children[offset - 1];
+      if (end && previous) {
+        const row = Number(previous.dataset.row);
+        return { row, column: selectionColumn(this.rows.get(row), previous.textContent.length) };
+      }
+      return { row: next ? Number(next.dataset.row) : this.length, column: 0 };
+    }
     const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
     const row = el.closest('[data-row]');
     const prefix = document.createRange();
     prefix.selectNodeContents(row);
     prefix.setEnd(node, offset);
     const index = Number(row.dataset.row);
-    return { row: index, column: selectionColumn(this.rows[index], prefix.toString().length, end) };
+    return { row: index, column: selectionColumn(this.rows.get(index), prefix.toString().length, end) };
   }
 
   selectedText() {
     const range = this.selection?.getRangeAt(0);
     if (!range) return '';
-    return selectedBufferText(this.rows, this.copyEnds,
+    return selectedBufferText((index) => this.rows.get(index) ?? this.readRow(index),
       this.position(range.startContainer, range.startOffset, false),
       this.position(range.endContainer, range.endOffset, true));
   }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Terminal } from '../../web/static/vendor/xterm.mjs';
-import { selectedBufferText, selectionColumn, selectionCopyEnds, selectionRow } from '../../web/static/js/session/terminal-selection-buffer.js';
+import { selectedBufferText, selectionColumn, selectionRow } from '../../web/static/js/session/terminal-selection-buffer.js';
 import { Element } from './dom.mjs';
 import { DEFAULT_TEXT_SIZE } from '../../web/static/js/terminal-text-size.js';
 
@@ -252,9 +252,27 @@ test('copy offsets preserve wide and combined cells and skip unused wrap padding
     assert.equal(selectionColumn(rows[1], 1), 2);
     assert.equal(selectionColumn(rows[1], 2), 2);
     assert.equal(selectionColumn(rows[1], 2, true), 3);
-    const ends = selectionCopyEnds(rows);
-    assert.equal(selectedBufferText(rows, ends, { row: 0, column: 4 }, { row: 2, column: 5 }), 'e中e\u0301\nend');
-    assert.equal(selectedBufferText(rows, ends, { row: 1, column: 2 }, { row: 1, column: 3 }), 'e\u0301');
+    const read = (row) => rows[row];
+    assert.equal(selectedBufferText(read, { row: 0, column: 4 }, { row: 2, column: 5 }), 'e中e\u0301\nend');
+    assert.equal(selectedBufferText(read, { row: 1, column: 2 }, { row: 1, column: 3 }), 'e\u0301');
+  } finally {
+    term.dispose();
+  }
+});
+
+test('grouped CJK runs preserve cell boundaries in text selections', async () => {
+  const term = new Terminal({ cols: 24, rows: 2 });
+  try {
+    await new Promise((done) => term.write('a中ア한Ａ𠀀\x1b[31m日中\x1b[0m😀z', done));
+    const row = selectionRow(term.buffer.active.getLine(0), {});
+    assert.deepEqual(row.runs.map(({ parts }) => parts.filter((part) => part.doubleWidth).map(({ text }) => text)),
+      [['中ア한Ａ𠀀'], ['日中'], []]);
+    assert.ok(row.runs[2].parts.some((part) => part.text === '😀' && part.width));
+    assert.deepEqual(Array.from({ length: 9 }, (_, offset) => selectionColumn(row, offset)),
+      [0, 1, 3, 5, 7, 9, 9, 11, 13]);
+    assert.equal(selectionColumn(row, 6, true), 11);
+    assert.equal(selectedBufferText((i) => i === 0 ? row : undefined,
+      { row: 0, column: 3 }, { row: 0, column: 13 }), 'ア한Ａ𠀀日');
   } finally {
     term.dispose();
   }
