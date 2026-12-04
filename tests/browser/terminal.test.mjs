@@ -566,6 +566,30 @@ test('copy mode keeps scrollback stable while returning output credit', { timeou
   assert.deepEqual(page.errors, []);
 });
 
+test('terminal exit follows the final output held in copy mode', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`fixture.write('Before copy mode\\r\\n')`);
+  await touch(page, 'touchStart', [await page.eval('fixture.cell(3, 0)')]);
+  try { await page.until(`!!document.querySelector(${lit(overlay)})`, 'copy mode'); }
+  finally { await touch(page, 'touchEnd', []); }
+
+  assert.equal(await page.eval(`(() => {
+    fixture.receive('Final line one\\r\\n');
+    fixture.receive('Final line two');
+    fixture.exit();
+    return document.querySelector('.terminal-status').hidden;
+  })()`), true, 'exit status waits for the held writes');
+  await page.until("!document.querySelector('.terminal-status').hidden", 'exit status');
+  assert.deepEqual(await page.eval(`(() => {
+    const buffer = fixture.term.buffer.active;
+    const row = buffer.baseY + buffer.cursorY;
+    return [row - 1, row].map((index) => buffer.getLine(index).translateToString(true));
+  })()`), ['Final line one', 'Final line two']);
+  assert.equal(await page.eval(`!!document.querySelector(${lit(overlay)})`), false);
+  assert.deepEqual(page.errors, []);
+});
+
 test('host terminal IME stays at the settled cursor during output and follows after quiet', { timeout: 30000 }, async (t) => {
   const { page, loadSettings } = await launch(t);
   await loadSettings('en', 800, 500);

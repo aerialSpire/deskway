@@ -280,14 +280,16 @@ export class TerminalView {
       return;
     }
     // Finish writing at the old size before fitting to any layout changes made during copy mode.
-    const flush = this.copyFlush = Symbol();
+    const flush = this.copyFlush = {};
     const last = chunks.pop();
     for (const bytes of chunks) this.renderOutput(bytes);
     this.renderOutput(last, () => {
-      if (this.copyFlush !== flush) return;
-      this.copyFlush = null;
-      this.syncScrollback();
-      this.fit();
+      if (this.copyFlush === flush) {
+        this.copyFlush = null;
+        this.syncScrollback();
+        this.fit();
+      }
+      flush.onDone?.();
     });
   }
 
@@ -518,6 +520,17 @@ export class TerminalView {
   }
 
   onStatus(m) {
+    if ([Msg.EXIT, Msg.DETACHED, Msg.CLOSED].includes(m.t)) {
+      // Held writes have already returned credit, so the end status can arrive before xterm parses them.
+      this.closeSelection();
+      if (this.copyFlush) {
+        const stream = this.stream;
+        this.copyFlush.onDone = () => {
+          if (this.stream === stream && !this.s.closed) this.onStatus(m);
+        };
+        return;
+      }
+    }
     if (m.t === Msg.CLOSED) { this.s.leave(); return; }
     if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
     if (m.why === 'close' && this.terminalVisible && !this.revealed) this.showWaiting();
