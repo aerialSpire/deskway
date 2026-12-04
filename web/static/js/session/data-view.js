@@ -18,8 +18,7 @@ export class DataView {
     this.deviceStatus = deviceStatus;
     this.currentView = view;
     this.terminal = new TerminalView(s, target, (id) => this.terminalTaken(id));
-    this.strip = h('div', { class: 'file-transfer-strip' });
-    const transferView = [this.strip, () => s.connected, () => this.files.update(),
+    const transferView = [s.stack, () => s.connected, () => this.files.update(),
       (path) => this.files.uploaded(path), () => this.openTransfers(), () => {
         const manager = this.files.manager;
         if (!s.hasCap(CAPS.WORKSPACE) || manager?.channel.readyState === 'closed') return null;

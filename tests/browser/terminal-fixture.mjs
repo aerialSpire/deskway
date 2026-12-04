@@ -1,8 +1,10 @@
 import { installAppFeel } from '/js/app-feel.js';
 import { setLanguage } from '/js/i18n.js';
 import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
+import { Clipboard } from '/js/session/clipboard.js';
 import { DataView } from '/js/session/data-view.js';
 import { Desktop } from '/js/session/desktop.js';
+import { FileTransfers } from '/js/session/file-transfers.js';
 import { FilesView } from '/js/session/files-view.js';
 import { Keyboard } from '/js/session/keyboard.js';
 import { MousePad } from '/js/session/mouse-pad.js';
@@ -151,12 +153,36 @@ window.fixture = {
       if (type !== 'image_cache') throw new Error('Unexpected image request: ' + type);
       return { dir: { path: ['fixture-cache'], stamp: 'cache' }, absolute: 'C:\\Profile Name\\Cache\\images' };
     } };
-    data.transfers = {
-      ready: true,
-      operation(name, cancel) { return { update() {}, finish() {}, cancel }; },
-      cancelBatch(batch) { batches.find((item) => item.batch === batch).cancelled = true; },
-      uploadTree(items, batch) { batches.push({ names: items.map((item) => item.file.name), items, batch }); },
+    const transfers = data.transfers = new FileTransfers(stack, () => true, () => {}, () => {});
+    transfers.attach(Object.assign(new EventTarget(), { readyState: 'open', send() {} }));
+    transfers.uploadTree = (items, batch) => {
+      batches.push({ names: items.map((item) => item.file.name), items });
+      FileTransfers.prototype.uploadTree.call(transfers, items, batch);
     };
+  },
+  imageTransfer: () => data.transfers,
+  finishImage(problem) { data.transfers.end(data.transfers.current, problem); },
+  prepareClipboard() {
+    for (const cap of [CAPS.DESK, CAPS.INPUT]) caps.add(cap);
+    const clipboard = new Clipboard(s);
+    clipboard.tapOnly = true;
+    clipboard.share = true;
+    Object.defineProperties(document, {
+      hidden: { get: () => document.visibilityState === 'hidden' },
+      visibilityState: { get: () => this.visibilityState ?? 'visible' },
+    });
+    this.clipboard = clipboard;
+    return clipboard;
+  },
+  visibility(state) {
+    this.visibilityState = state;
+    document.dispatchEvent(new Event('visibilitychange'));
+  },
+  showStackToolbar() {
+    const toolbar = new Toolbar(s, [], []);
+    root.prepend(toolbar.el, toolbar.tab);
+    toolbar.bind();
+    toolbar.show();
   },
   imageEvent(type, names, text) {
     const transfer = new DataTransfer();

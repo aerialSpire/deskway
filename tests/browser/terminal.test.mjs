@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
-import { centre, clipboardStub, HOST_TEXTS, lit, q, tap } from '../e2e/harness.mjs';
+import { centre, clipboardStub, HOST_TEXTS, lit, q, t as tText, tap } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
 
 async function assertTypingFocus(page, expected) {
@@ -1443,9 +1443,9 @@ test('terminal image batches paste only after every upload, with compose taking 
   assert.deepEqual(names, ['20260102-030405-1.png', '20260102-030405-2.jpeg']);
   assert.deepEqual(await page.eval('fixture.imageBatches[0].items.map(({ path, stamp }) => [path, stamp])'),
     [[['fixture-cache'], 'cache'], [['fixture-cache'], 'cache']]);
-  await page.eval('fixture.imageBatches[0].batch.complete()');
+  await page.eval('fixture.finishImage()');
   assert.equal(await output(), 'clipboard text');
-  await page.eval('fixture.imageBatches[0].batch.complete()');
+  await page.eval('fixture.finishImage()');
   const absolute = (name) => `"C:\\Profile Name\\Cache\\images\\${name}"`;
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
 
@@ -1454,7 +1454,7 @@ test('terminal image batches paste only after every upload, with compose taking 
   await event('paste', [png]);
   await page.until('fixture.imageBatches.length === 2', 'clipboard image queued');
   assert.deepEqual(await page.eval('fixture.imageBatches[1].names'), ['20260102-030405-3.png']);
-  await page.eval('fixture.imageBatches[1].batch.complete()');
+  await page.eval('fixture.finishImage()');
   assert.equal(await page.eval(`document.querySelector('.terminal-compose textarea').value`),
     absolute(await page.eval('fixture.imageBatches[1].names[0]')));
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
@@ -1463,9 +1463,158 @@ test('terminal image batches paste only after every upload, with compose taking 
   await event('drop', [png]);
   await page.until('fixture.imageBatches.length === 3', 'another transfer queued');
   assert.deepEqual(await page.eval('fixture.imageBatches[2].names'), ['20260102-030406-1.png']);
-  await page.eval(`fixture.imageBatches[2].batch.complete('cancelled'); fixture.imageBatches[2].batch.complete()`);
-  assert.equal(await page.eval('fixture.imageBatches[2].cancelled'), true);
+  await page.eval(`fixture.finishImage('cancelled')`);
+  assert.equal(await page.eval(`document.querySelector('.transfer-list .x-detail').textContent`), tText('files.transfer.cancelled'));
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
+});
+
+test('the four native pickers suppress only their own clipboard return', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  const returned = `fixture.visibility('hidden'); fixture.visibility('visible');`;
+  const offer = () => page.eval(`!!document.querySelector('.stack > .clip-note')`);
+  const preparation = () => page.eval(`document.querySelector('.transfer-list .x-detail')?.textContent ?? null`);
+  await page.eval(`fixture.prepareClipboard(); fixture.prepareImages(); fixture.openKeyboard();
+    window.imagePicker = document.querySelector('.terminal-surface input[type=file]');
+    window.imageButton = [...document.querySelectorAll('.kb-action')].find((button) => button.textContent === ${q('terminal.images')});
+    imagePicker.click = () => {};
+    imageButton.click(); ${returned}`);
+  assert.equal(await offer(), false);
+  assert.equal(await preparation(), tText('terminal.imagePreparing'));
+  await page.eval(returned);
+  assert.equal(await offer(), true);
+  await page.eval(`imagePicker.dispatchEvent(new Event('cancel')); fixture.clipboard.dismissOffer()`);
+  assert.equal(await preparation(), null);
+
+  for (const type of ['change', 'cancel']) {
+    await page.eval(`imageButton.click(); imagePicker.dispatchEvent(new Event(${lit(type)})); ${returned}`);
+    assert.equal(await offer(), true, `${type} clears the open picker before a later return`);
+    await page.eval('fixture.clipboard.dismissOffer()');
+  }
+
+  await page.eval(`const panel = fixture.clipboard.ui.buildPanel();
+    document.querySelector('.panels').append(panel);
+    const picker = panel.querySelector('.clip-actions input'); picker.click = () => {};
+    panel.querySelector('.clip-actions button').click(); ${returned}
+    picker.dispatchEvent(new Event('cancel')); panel.remove()`);
+  assert.equal(await offer(), false);
+
+  await page.eval('fixture.showFiles()');
+  for (const label of ['files.uploadFiles', 'files.uploadFolder']) {
+    assert.equal(await page.eval(`(() => {
+      const bar = document.querySelector('.files-bar');
+      const picker = bar.querySelector(${lit(label === 'files.uploadFiles' ? 'input[type=file]:not([webkitdirectory])' : 'input[webkitdirectory]')});
+      let opened = false;
+      picker.click = () => { opened = true; };
+      [...bar.querySelectorAll('button')].find((button) => button.getClientRects().length && button.textContent === ${q('files.upload')}).click();
+      [...document.querySelectorAll('.menu button')].find((button) => button.textContent === ${q(label)}).click();
+      ${returned} picker.dispatchEvent(new Event('cancel'));
+      return opened;
+    })()`), true, label);
+    assert.equal(await offer(), false, label);
+  }
+});
+
+test('selected images show preparation, resize before upload, then show upload progress and completion', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  const detail = '.transfer-list .x-detail';
+  await page.eval(`(async () => {
+    fixture.prepareImages(); fixture.prepareClipboard(); fixture.openKeyboard();
+    const encode = async (width, height, type) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'royalblue'; ctx.fillRect(0, 0, width, height);
+      return new Promise((resolve) => canvas.toBlob(resolve, type));
+    };
+    const jpeg = await encode(2400, 1200, 'image/jpeg');
+    const exif = new Uint8Array([255, 225, 0, 34, 69, 120, 105, 102, 0, 0,
+      77, 77, 0, 42, 0, 0, 0, 8, 0, 1, 1, 18, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]);
+    const gif = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), (ch) => ch.charCodeAt(0));
+    new DataView(gif.buffer).setUint16(6, 2400, true);
+    gif[23] = 10;
+    const gifFrames = [gif.subarray(0, -1), gif.subarray(19, -1), gif.subarray(-1)];
+    const make = (parts, name, type) => new File(parts, name, { type: 'image/' + type });
+    window.imageInputs = [
+      make([await encode(2400, 1200, 'image/png')], 'large.png', 'png'),
+      make([jpeg.slice(0, 2), exif, jpeg.slice(2)], 'rotated.jpg', 'jpeg'),
+      make([await encode(1200, 2400, 'image/webp')], 'large.webp', 'webp'),
+      make([await encode(2000, 100, 'image/png')], 'small.png', 'png'),
+      make(gifFrames, 'animated.gif', 'gif'),
+      make(['unreadable'], 'corrupt.jpg', 'jpeg'),
+    ];
+    window.imagePicker = document.querySelector('.terminal-surface input[type=file]');
+    imagePicker.click = () => {};
+    [...document.querySelectorAll('.kb-action')].find((button) => button.textContent === ${q('terminal.images')}).click();
+    fixture.visibility('hidden'); fixture.visibility('visible');
+    window.preparationCard = document.querySelector('.transfer-list .xfer');
+  })()`);
+  assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.imagePreparing'));
+  await page.eval(`const decode = createImageBitmap;
+    window.createImageBitmap = (...args) => new Promise((resolve) => {
+      window.resumeImageResize = () => { window.createImageBitmap = decode; resolve(decode(...args)); };
+    });
+    const files = new DataTransfer();
+    for (const file of imageInputs) files.items.add(file);
+    imagePicker.files = files.files;
+    imagePicker.dispatchEvent(new Event('change'))`);
+  assert.ok(await page.eval(`preparationCard === document.querySelector('.transfer-list .xfer') && !fixture.imageBatches.length`));
+  assert.equal(await page.eval(`document.querySelector(${lit(detail)}).textContent`), tText('terminal.imagePreparing'));
+  await page.eval('resumeImageResize()');
+  await page.until('fixture.imageBatches.length === 1', 'resized images queued');
+  assert.deepEqual(await page.eval(`Promise.all(fixture.imageBatches[0].items.map(async ({ file }, index) => {
+    if (index < 3) {
+      const bitmap = await createImageBitmap(file);
+      const result = [file.type, bitmap.width, bitmap.height];
+      bitmap.close();
+      return result;
+    }
+    const original = new Uint8Array(await imageInputs[index].arrayBuffer());
+    const uploaded = new Uint8Array(await file.arrayBuffer());
+    return file.size === original.length && uploaded.every((byte, offset) => byte === original[offset]);
+  }))`), [['image/png', 2000, 1000], ['image/jpeg', 1000, 2000], ['image/webp', 1000, 2000], true, true, true]);
+  assert.equal(await page.eval(`document.querySelector('.transfer-list .x-pct').textContent`), '0%');
+  await page.eval(`const transfers = fixture.imageTransfer(), job = transfers.current;
+    job.rateStart = { offset: 0, at: performance.now() - 1000 };
+    transfers.moved(job, Math.ceil(job.size / 2))`);
+  assert.equal(await page.eval(`document.querySelector('.transfer-list .x-pct').textContent`), '50%');
+  assert.match(await page.eval(`document.querySelector(${lit(detail)}).textContent`), /\/s$/);
+  await page.eval('for (let i = 0; i < imageInputs.length; i++) fixture.finishImage()');
+  assert.equal(await page.eval(`document.querySelector('.transfer-list .xfer.ok .x-detail').textContent`), tText('terminal.imageSent'));
+  await page.eval(`document.querySelector('.transfer-list .x-btn').click()`);
+  assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 0);
+});
+
+test('the shared transfer and clipboard stack fits between the toolbar and keyboard', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  for (const [width, height] of [[390, 844], [844, 390]]) {
+    await page.metrics(width, height, true);
+    await load();
+    await page.eval(`fixture.prepareImages(); fixture.prepareClipboard(); fixture.showStackToolbar(); fixture.openKeyboard();
+      fixture.visibility('hidden'); fixture.visibility('visible');
+      for (let i = 0; i < 20; i++) fixture.imageTransfer().operation('Transfer ' + i, () => {}, 'Working…');`);
+    await page.until(`document.querySelector('.toolbar.shown').getBoundingClientRect().top >= 0 &&
+      document.querySelector('.session').style.getPropertyValue('--session-toolbar-height')`, 'measured toolbar');
+    const fits = () => page.eval(`(() => {
+      const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const stack = rect('.stack'), clipboard = rect('.clip-note'), transfers = rect('.transfer-list');
+      return Math.min(clipboard.top, transfers.top) >= rect('.toolbar').bottom &&
+        Math.max(clipboard.bottom, transfers.bottom) <= stack.bottom + 1 && stack.bottom <= rect('.keypad').top;
+    })()`);
+    assert.equal(await fits(), true, `${width}×${height} collapsed`);
+    assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 1);
+    await page.eval(`document.querySelector('.transfer-list > button').click()`);
+    assert.equal(await fits(), true, `${width}×${height} expanded`);
+    assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 20);
+    assert.ok(await page.eval(`(() => {
+      const rows = document.querySelector('.transfer-list > div');
+      rows.scrollTop = rows.scrollHeight;
+      return rows.scrollTop > 0;
+    })()`));
+    await page.eval(`document.querySelector('.transfer-list > button').click()`);
+    assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 1);
+  }
 });
 
 test('Files restores global settings and falls back when a computer’s saved folder is gone', { timeout: 30000 }, async (t) => {

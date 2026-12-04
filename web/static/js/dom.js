@@ -34,6 +34,36 @@ export async function copyText(text) {
   }
 }
 
+let pickerEvents;
+const pickerReturns = new WeakSet();
+
+// A native picker can hide the page and return before its input gets the selection.
+export function openFilePicker(input, onReturn) {
+  pickerEvents?.abort();
+  const events = pickerEvents = new AbortController();
+  const { signal } = events;
+  const clear = () => {
+    events.abort();
+    pickerEvents = null;
+  };
+  const options = { signal, capture: true };
+  let wasHidden = false;
+  input.addEventListener('change', clear, options);
+  input.addEventListener('cancel', clear, options);
+  document.addEventListener('visibilitychange', (event) => {
+    if (document.hidden) wasHidden = true;
+    else if (wasHidden && document.visibilityState === 'visible') {
+      // Mark the event before the clipboard's regular visibility listener sees it.
+      pickerReturns.add(event);
+      clear();
+      onReturn?.();
+    }
+  }, options);
+  input.click();
+}
+
+export const isFilePickerReturn = (event) => pickerReturns.has(event);
+
 export const ICONS = {
   // The way back, drawn in the title's own type: sized by the title (style.css .title-back).
   titleBack: '<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 1.5 2 10l8 8.5"/></svg>',

@@ -455,19 +455,6 @@ img, svg { -webkit-user-drag: none; }
   margin: var(--s2) auto; border-radius: var(--r-box); background: var(--surface);
 }
 .files-surface[hidden] { display: none; }
-.file-transfer-strip {
-  display: flex; flex-direction: column; gap: var(--s1);
-  padding: var(--s1) var(--s2); background: var(--surface);
-}
-.file-transfer-strip:empty { display: none; }
-.file-transfer-strip > button { align-self: flex-start; gap: var(--s1); }
-.file-transfer-strip > button[aria-expanded="true"] svg { transform: rotate(180deg); }
-.file-transfer-items { display: grid; gap: var(--s1); overflow-y: auto; max-height: 35dvh; }
-.file-transfer-items:empty { display: none; }
-/* One row that never wraps, so the buttons keep their place on the right; when space runs
-   short the texts shrink and wrap inside their own boxes instead. */
-.file-transfer-strip .x-name { flex: 1 1 12ch; }
-.file-transfer-strip .x-detail { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .files-bar {
   display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s3);
   border-bottom: 1px solid var(--line);
@@ -580,12 +567,42 @@ img, svg { -webkit-user-drag: none; }
   border-radius: var(--r-box); background: var(--dark); color: var(--dark-ink); box-shadow: var(--shadow-float); outline: none;
 }
 
-/* Notes at the top right of the screen, one under the other (.notice.dark). */
-/* Notes start under the toolbar's tab, which may say who else controls the computer. */
-.stack { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top) + var(--s6) + var(--s1)); right: var(--s2); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); width: min(360px, calc(100% - var(--s4))); pointer-events: none; }
-.stack > * { pointer-events: auto; }
-.stack > .xfer { width: min(var(--w-session-note), 100%); }
+/* Notes fit between the toolbar and the visible area's bottom or keyboard. */
+.stack {
+  --stack-top: calc(env(safe-area-inset-top) + max(var(--s6), var(--session-toolbar-height, 0px) + var(--s2)) + var(--s1));
+  position: absolute; z-index: 6; top: var(--stack-top); right: var(--s2);
+  display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2);
+  width: min(360px, calc(100% - var(--s4))); pointer-events: none;
+  max-height: max(0px, calc(100% - var(--stack-top) - var(--stack-bottom-inset, 0px) - var(--s2)));
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.stack > * { flex: none; pointer-events: auto; }
+.stack > :is(.xfer, .transfer-list) { width: min(var(--w-session-note), 100%); }
 .stack > .notice.passive { pointer-events: none; }
+.transfer-list { display: flex; flex-direction: column; gap: var(--s1); }
+.transfer-list:empty { display: none; }
+.transfer-list > button { flex: none; align-self: flex-end; gap: var(--s1); }
+.transfer-list > button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.transfer-list > div { display: grid; gap: var(--s1); }
+.stack > .transfer-list.expanded {
+  flex: 0 1 auto; min-height: calc(var(--h-compact) + var(--s1) + var(--h-session-note));
+}
+.transfer-list.expanded > div { max-height: 35dvh; overflow-y: auto; }
+
+/* The toolbar and keypad can leave room for just one row in short landscape windows. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .stack:has(> .transfer-list:not(:empty)) {
+    bottom: calc(var(--stack-bottom-inset, 0px) + var(--s2));
+    width: max-content; max-width: calc(100% - var(--s4));
+    flex-direction: row; justify-content: flex-end; align-items: flex-start;
+  }
+  .stack:has(> .transfer-list:not(:empty)) > * { flex: 0 1 auto; min-width: 0; }
+  .stack > .transfer-list, .stack > .transfer-list.expanded {
+    width: auto; max-height: 100%; min-height: 0; flex-direction: row;
+  }
+  .transfer-list > button { align-self: flex-start; }
+  .transfer-list > div { width: var(--w-session-note); min-width: 0; }
+}
 
 /* Toolbar: one height for everything in it, larger only where fingers are the pointer. */
 .toolbar {
@@ -718,6 +735,8 @@ img, svg { -webkit-user-drag: none; }
 .xfer.bad { background: var(--dark-warn); }
 .xfer .x-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .stack .xfer .x-name { flex: 1; }
+.transfer-list .xfer .x-name { flex-basis: 12ch; }
+.transfer-list .x-detail { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .xfer:has(> .x-btn.accent) { padding-block: var(--s1); }
 .x-thumb { flex: none; width: var(--h-session-note); height: var(--h-session-note); object-fit: cover; border-radius: var(--r-control); }
 .xfer .x-pct { font-variant-numeric: tabular-nums; }

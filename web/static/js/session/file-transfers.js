@@ -14,18 +14,18 @@ const sizeOk = (size) => Number.isSafeInteger(size) && size >= 0;
 let lastId = 0;
 
 export class FileTransfers {
-  constructor(strip, connected, update, uploaded, reopen, uploadManager) {
+  constructor(stack, connected, update, uploaded, reopen, uploadManager) {
     this.jobs = [];
-    this.mount(strip, connected, update, uploaded, reopen, uploadManager);
+    this.mount(stack, connected, update, uploaded, reopen, uploadManager);
   }
 
-  mount(strip, connected, update, uploaded, reopen, uploadManager) {
+  mount(stack, connected, update, uploaded, reopen, uploadManager) {
     this.connected = connected;
     this.update = update;
     this.uploaded = uploaded;
     this.reopen = reopen;
     this.uploadManager = uploadManager;
-    this.list = new TransferList(strip, this);
+    this.list = new TransferList(stack, this);
   }
 
   get ready() { return this.channel?.readyState === 'open' && this.connected(); }
@@ -67,8 +67,8 @@ export class FileTransfers {
     this.jobs.push({ request, size: request.size, phase: 'waiting', done: 0 });
   }
 
-  operation(name, cancel) {
-    const job = { phase: 'operation', request: { name }, operation: { cancel, detail: '' } };
+  operation(name, cancel, detail = '') {
+    const job = { phase: 'operation', request: { name }, operation: { cancel, detail } };
     this.jobs.push(job);
     this.render();
     return {
@@ -83,6 +83,7 @@ export class FileTransfers {
         job.operation = { detail, tone };
         this.render();
       },
+      remove: () => { if (job.phase === 'operation') this.dismiss(job); },
     };
   }
 

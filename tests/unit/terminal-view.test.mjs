@@ -19,6 +19,15 @@ globalThis.matchMedia = () => ({ matches: false });
 globalThis.getComputedStyle = () => ({ fontSize: '14px', getPropertyValue: () => '' });
 const { DataView } = await import('../../web/static/js/session/data-view.js');
 const { TerminalView } = await import('../../web/static/js/session/terminal-view.js');
+const { imageSize } = await import('../../web/static/js/session/terminal-images.js');
+
+test('terminal image sizing caps the longer edge and preserves aspect ratio', () => {
+  assert.deepEqual(imageSize(800, 600), [800, 600]);
+  assert.deepEqual(imageSize(2000, 2000), [2000, 2000]);
+  assert.deepEqual(imageSize(4032, 3024), [2000, 1500]);
+  assert.deepEqual(imageSize(1199, 2400), [999, 2000]);
+  assert.deepEqual(imageSize(1, 6000), [1, 2000]);
+});
 
 function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
