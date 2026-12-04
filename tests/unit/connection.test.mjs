@@ -353,6 +353,62 @@ test('a refresh timeout restarts with the current ICE configuration', async () =
   assert.deepEqual(env.peer.config.iceServers, scoped.ice);
 });
 
+test('an active connection can use the relay and return to automatic path selection', async () => {
+  const env = await active({ ...scoped, answersRefresh: false });
+  env.c.useRelay(true);
+  env.timers.advance(1000);
+  await settle();
+  assert.equal(env.c.relayOnly, true);
+  assert.equal(env.peer.config.iceTransportPolicy, 'relay');
+  assert.deepEqual(env.peer.config.iceServers, scoped.ice);
+  assert.equal(env.sent('restart').length, 1);
+
+  env.c.useRelay(false);
+  const fresh = [{ ...mainRelay, credential: 'fresh' }];
+  env.signal({ type: 'ice', epoch: 2, ice: fresh });
+  await settle();
+  assert.equal(env.c.relayOnly, false);
+  assert.equal(env.peer.config.iceTransportPolicy, 'all');
+  assert.deepEqual(env.peer.config.iceServers, fresh);
+  assert.equal(env.sent('restart').length, 2);
+});
+
+test('using the relay is ignored while connecting and when the policy is unchanged', async () => {
+  const env = await offered(scoped);
+  env.c.useRelay(true);
+  assert.equal(env.c.relayOnly, false);
+  env.c.channels.input.open();
+  assert.equal(env.c.state, 'active');
+  env.c.useRelay(false);
+  await settle();
+  assert.equal(env.sent('ice').length, 0);
+});
+
+test('recovering a connection using the relay restores automatic path selection', async () => {
+  const env = await active(scoped);
+  env.c.useRelay(true);
+  await settle();
+  env.peer.set('disconnected');
+  assert.equal(env.c.state, 'recovering');
+  assert.equal(env.c.relayOnly, false);
+  await settle();
+  assert.equal(env.peer.config.iceTransportPolicy, 'all');
+  assert.equal(env.sent('restart').length, 2);
+});
+
+test('TURN URLs in the current ICE configuration allow a relay', async () => {
+  const env = await offered();
+  for (const [iceServers, canRelay] of [
+    [[], false],
+    [[{ urls: 'stun:example.test' }], false],
+    [[{ urls: ['stun:example.test', 'turn:example.test'] }], true],
+    [[{ urls: 'turns:example.test' }], true],
+  ]) {
+    env.peer.setConfiguration({ iceServers });
+    assert.equal(env.c.canRelay, canRelay);
+  }
+});
+
 test('B3 recovering: a new restart replaces the outstanding restart and discards its pending candidates', async () => {
   const env = await active();
   env.peer.set('disconnected');

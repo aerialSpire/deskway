@@ -705,7 +705,8 @@ The source of truth is the viewer's constraints.
   of the video budget waits to be sent, encoding pauses (`network_behind`), and below 50 ms it
   resumes with the screen as it is then. The screens in between are skipped, but nothing already
   encoded is dropped, so no keyframe is needed. The browser's connection details show the
-  estimate and whether encoding waits (`send-rate`).
+  estimate and whether encoding waits (`send-rate`). The person can ask to measure again
+  (`reprobe`, at most once every 10 s), which starts the estimate afresh like a new connection.
 - Recovery after a display goes missing is signalled by `CaptureAvailable(false/true)` from the
   platform. The browser then requests a keyframe and waits for the next presented frame with
   `requestVideoFrameCallback`.
@@ -956,6 +957,9 @@ js/terminal-font.js  waits for regular and bold or returns the system stack, sha
 vendor/              upstream xterm.js modules and stylesheet for Terminal, and qrcode-generator
                      for the Scan to open dialog
 ```
+
+Connection details let the person measure bandwidth again or use the relay for the session,
+with automatic path selection restored on recovery.
 
 ## Tests
 

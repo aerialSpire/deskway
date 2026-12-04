@@ -18,6 +18,8 @@
 //   connection.onSignal(m)                         ice, nonce, attached, presence, answer, candidate, bye
 //   connection.onSocketUp(), onSocketDown()        the signaling socket came back or is gone
 //   connection.restart()                           an ICE restart (the next epoch)
+//   connection.useRelay(on)                        choose the relay or automatic path selection
+//   connection.relayOnly, connection.canRelay       relay-only policy and TURN availability
 //   connection.epoch
 //
 // With a missing login key or a failed answer proof the page ends its attempt.
@@ -55,6 +57,7 @@ export class Connection {
     this.handlers = {};
     this.channels = null;
     this.pc = null;
+    this.relayOnly = false;
     // The negotiation waited for: its number, and whether its answer came.
     this.epoch = 0;
     this.answered = false;
@@ -93,6 +96,11 @@ export class Connection {
   get ended() { return this.state === 'ended'; }
 
   get cause() { return this.serverDown ? 'server' : this.hostAway ? 'host' : 'network'; }
+
+  get canRelay() {
+    return this.pc?.getConfiguration().iceServers.some(({ urls }) =>
+      [].concat(urls).some((url) => /^turns?:/.test(url))) ?? false;
+  }
 
   setState(state) {
     this.state = state;
@@ -202,6 +210,12 @@ export class Connection {
     for (const c of this.candidates) this.send(c);
   }
 
+  useRelay(on) {
+    if (this.state !== 'active' || on === this.relayOnly) return;
+    this.relayOnly = on;
+    this.restart();
+  }
+
   // An ICE restart on the same peer connection: new ICE credentials, the same DTLS, so the
   // computer takes it without a new proof. It replaces any restart still unanswered. While the
   // socket is down or the computer away it waits: attaching again, or the computer coming back,
@@ -225,10 +239,10 @@ export class Connection {
       this.send({ type: Signal.ICE, session: this.id, epoch });
     });
     if (this.ended || epoch !== this.epoch || this.hostAway || !this.deps.socket.isOpen() || (recovering && this.state !== 'recovering')) return;
-    if (ice) {
-      try { pc.setConfiguration({ ...pc.getConfiguration(), iceServers: ice }); }
-      catch { /* restart with the current configuration */ }
-    }
+    try {
+      pc.setConfiguration({ ...pc.getConfiguration(), ...(ice && { iceServers: ice }),
+        iceTransportPolicy: this.relayOnly ? 'relay' : 'all' });
+    } catch { /* restart with the current configuration */ }
     this.answered = false;
     this.described = false;
     this.candidates = [];
@@ -359,6 +373,7 @@ export class Connection {
       this.setState('active');
     } else if ((st === 'disconnected' || st === 'failed') && this.state === 'active') {
       this.arm();
+      this.relayOnly = false;
       this.setState('recovering');
       this.restart();
     } else if (st === 'failed' && this.state === 'recovering') {

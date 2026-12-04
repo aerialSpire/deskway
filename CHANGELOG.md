@@ -10,6 +10,7 @@ Notable changes to Deskway are recorded here. The format follows
 
 - Connection details show whether the picture is waiting for the network, the network jitter and
   the bandwidth the computer estimates it can use.
+- In connection details, switch the session to the relay or measure bandwidth again.
 
 ### Changed
 
