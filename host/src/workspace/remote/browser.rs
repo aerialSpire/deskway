@@ -327,6 +327,8 @@ impl Drop for ResourceLink {
 }
 
 impl Upload for ResourceLink {
+    fn set_workspace_unlock(&mut self, unlocked: bool) { self.unlocked = unlocked; }
+
     fn conflict(&mut self, seated: &dyn Fn() -> bool) -> Result<Option<Conflict>, Error> {
         self.files(Step::Conflict, seated)
     }
@@ -358,6 +360,8 @@ struct Source {
 }
 
 impl Download for Source {
+    fn set_workspace_unlock(&mut self, unlocked: bool) { self.resource.unlocked = unlocked; }
+
     fn size(&self) -> u64 { self.size }
 
     fn rewind(&mut self, seated: &dyn Fn() -> bool) -> Result<(), Error> {

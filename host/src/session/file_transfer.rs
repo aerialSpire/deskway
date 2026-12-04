@@ -688,8 +688,16 @@ impl State {
         }
         let size = self.size.unwrap();
         match self.file.as_mut().unwrap() {
-            OpenFile::Upload(file) => upload(id, size, file.as_mut(), &mut self.replace, &mut self.staged, io)?,
-            OpenFile::Download(file, digest) => download(id, size, file.as_mut(), digest, io)?,
+            OpenFile::Upload(file) => {
+                #[cfg(desktop_host)]
+                file.set_workspace_unlock(io.lease.unlocked());
+                upload(id, size, file.as_mut(), &mut self.replace, &mut self.staged, io)?;
+            }
+            OpenFile::Download(file, digest) => {
+                #[cfg(desktop_host)]
+                file.set_workspace_unlock(io.lease.unlocked());
+                download(id, size, file.as_mut(), digest, io)?;
+            }
         }
         self.file = None;
         Ok(())
