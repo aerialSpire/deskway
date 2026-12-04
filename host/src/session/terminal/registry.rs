@@ -706,7 +706,13 @@ impl Lease {
             || !state.terminals.get(&id)?.closable_by(session, Instant::now()) {
             return None;
         }
+        #[cfg(desktop_host)]
+        state.terminals.get_mut(&id)?.shell.pty.set_workspace_unlock(self.unlocked());
         let result = state.terminate_terminal(id);
+        #[cfg(desktop_host)]
+        if let Some(kept) = state.terminals.get_mut(&id).filter(|kept| matches!(kept.place, Place::Left(_))) {
+            kept.shell.pty.set_workspace_unlock(false);
+        }
         if matches!(result, Some(Ok(true))) { self.shared.changed(); }
         result
     }

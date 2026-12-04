@@ -657,7 +657,7 @@ impl Resource {
                 if !allowed() {
                     return match step {
                         Step::Resize(..) | Step::Redraw(..) => value(Ok::<(), PtyError>(())),
-                        Step::Terminate => value(Ok::<bool, PtyError>(false)),
+                        Step::Terminate => value(Err::<bool, _>(PtyError::Denied)),
                         Step::PtyWrite(_) => value(Err::<usize, _>(PtyError::Wait)),
                         _ => Err(invalid()),
                     };
