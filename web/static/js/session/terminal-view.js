@@ -86,10 +86,14 @@ export class TerminalView {
     this.listeners = new AbortController();
     const options = { signal: this.listeners.signal };
     window.addEventListener('storage', (e) => {
-      if (this.emulator && (e.key === SCROLLBACK_KEY || e.key === null)) {
-        this.emulator.options.scrollback = scrollback(store.get(SCROLLBACK_KEY));
-      }
+      if (e.key === SCROLLBACK_KEY || e.key === null) this.syncScrollback();
     }, options);
+  }
+
+  syncScrollback() {
+    if (this.emulator && !this.copyWrites && !this.copyFlush) {
+      this.emulator.options.scrollback = scrollback(store.get(SCROLLBACK_KEY));
+    }
   }
 
   useChannels({ terminal }, take = false) {
@@ -101,7 +105,7 @@ export class TerminalView {
     if (this.xterm) this.mountEmulator();
     this.status.hidden = true;
     this.switching = false;
-    this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done),
+    this.stream = new TerminalChannel(terminal, (bytes, done) => this.writeOutput(bytes, done),
       (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip);
     terminal.onopen = () => this.active();
     this.s.updateRemoteControls();
@@ -239,16 +243,58 @@ export class TerminalView {
   }
 
   openSelection() {
-    if (this.selectionOverlay) return;
+    if (this.copyWrites) return;
     this.search?.close();
-    this.selectionOverlay = new TerminalSelection(this.el, this.emulator, () => this.closeSelection(true));
+    // Stop admitting writes to xterm before waiting for ones it already has to finish parsing.
+    this.copyWrites = [];
+    this.showSelection();
+  }
+
+  showSelection() {
+    if (this.copyWrites && !this.selectionOverlay && !this.writing) {
+      this.selectionOverlay = new TerminalSelection(this.el, this.emulator, () => this.closeSelection(true));
+    }
   }
 
   closeSelection(focus = false) {
-    if (!this.selectionOverlay) return;
-    this.selectionOverlay.close();
+    const writes = this.copyWrites;
+    if (!writes) return;
+    this.selectionOverlay?.close();
     this.selectionOverlay = null;
+    this.copyWrites = null;
     if (focus) this.s.stage.focus({ preventScroll: true });
+    if (!writes.length) {
+      this.syncScrollback();
+      this.fit();
+      return;
+    }
+    // Finish writing at the old size before fitting to any layout changes made during copy mode.
+    const flush = this.copyFlush = Symbol();
+    const [lastBytes, lastDone] = writes.pop();
+    for (const [bytes, done] of writes) this.renderOutput(bytes, done);
+    this.renderOutput(lastBytes, () => {
+      lastDone();
+      if (this.copyFlush !== flush) return;
+      this.copyFlush = null;
+      this.syncScrollback();
+      this.fit();
+    });
+  }
+
+  writeOutput(bytes, done) {
+    // Hold renderer callbacks with the bytes so the stream's existing credit window bounds the queue.
+    if (this.copyWrites) this.copyWrites.push([bytes, done]);
+    else this.renderOutput(bytes, done);
+  }
+
+  renderOutput(bytes, done) {
+    const emulator = this.emulator;
+    this.writing++;
+    emulator.write(bytes, () => {
+      if (emulator === this.emulator) this.writing--;
+      done();
+      if (emulator === this.emulator) this.showSelection();
+    });
   }
 
   closeTerminalTools() {
@@ -267,7 +313,7 @@ export class TerminalView {
   }
 
   toolKey(code) {
-    if (!this.search?.term && !this.selectionOverlay) return false;
+    if (!this.search?.term && !this.copyWrites) return false;
     if (code === 'Escape') {
       if (this.search?.term) this.search.close(true);
       else this.closeSelection(true);
@@ -329,6 +375,8 @@ export class TerminalView {
     // Files can keep the terminal attached at its last size while the stage is hidden.
     const size = this.emulator ? { rows: this.emulator.rows, cols: this.emulator.cols } : {};
     this.emulator?.dispose();
+    this.writing = 0;
+    this.copyFlush = null;
     const { Terminal, FitAddon } = this.xterm;
     const css = getComputedStyle(document.documentElement);
     const value = (token) => css.getPropertyValue(token).trim();
@@ -375,7 +423,7 @@ export class TerminalView {
   }
 
   fit() {
-    if (!this.fitter || !this.screen.clientWidth || !this.screen.clientHeight) return;
+    if (this.copyWrites || this.copyFlush || !this.fitter || !this.screen.clientWidth || !this.screen.clientHeight) return;
     this.fitter.fit();
     if (this.stream && this.s.connected && !this.switching && this.s.hasCap(CAPS.WORKSPACE)) this.size();
   }

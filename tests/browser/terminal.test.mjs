@@ -416,6 +416,49 @@ test('copy mode follows the terminal grid in both layouts and renderers', { time
   }
 });
 
+test('copy mode keeps capped scrollback stable and returns output credit after Done', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`(async () => {
+    fixture.term.options.scrollback = 2;
+    await fixture.write('first\\r\\nsecond\\r\\n' + 'history\\r\\n'.repeat(fixture.term.rows - 1));
+    fixture.term.scrollToTop();
+  })()`);
+  await touch(page, 'touchStart', [await page.eval('fixture.cell(3, 0)')]);
+  try { await page.until(`!!document.querySelector(${lit(overlay)})`, 'copy mode'); }
+  finally { await touch(page, 'touchEnd', []); }
+
+  const copiedText = `(() => {
+    const output = document.querySelector('.terminal-selection-text');
+    const text = output.querySelector('[data-row="0"] span').firstChild;
+    getSelection().setBaseAndExtent(text, 0, text, 5);
+    const clipboardData = new DataTransfer();
+    output.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }));
+    return clipboardData.getData('text/plain');
+  })()`;
+  const acks = `fixture.frames.filter(({ t }) => t === 'ack').map(({ bytes }) => bytes)`;
+  const lines = `(() => {
+    const buffer = fixture.term.buffer.active;
+    return [0, buffer.length - 2, buffer.length - 1].map((row) => buffer.getLine(row).translateToString(true));
+  })()`;
+  const initial = await page.eval(lines);
+  assert.equal(await page.eval(copiedText), 'first');
+  const chunks = ['new one\r\n', 'new two'];
+  await page.eval(`(async () => {
+    for (const chunk of ${lit(chunks)}) fixture.receive(chunk);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  })()`);
+  assert.deepEqual(await page.eval(lines), initial);
+  assert.deepEqual(await page.eval(acks), []);
+  assert.equal(await page.eval(copiedText), 'first');
+
+  await tap(page, await centre(page, done));
+  await page.until(`${acks}.length === 2`, 'both writes acknowledged');
+  assert.deepEqual(await page.eval(acks), chunks.map((chunk) => Buffer.byteLength(chunk)));
+  assert.deepEqual(await page.eval(lines), ['second', 'new one', 'new two']);
+  assert.deepEqual(page.errors, []);
+});
+
 test('IME stays at the settled cursor during output and follows after quiet', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();
