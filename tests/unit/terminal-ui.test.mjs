@@ -13,8 +13,9 @@ test('the panel describes the running terminals and disables Return for the curr
   const open = (target) => calls.push(target);
   for (const current of [undefined, 4]) {
     const { rows: [detached, attached], newTerminal } = terminalActions(d, t, ago, open, current);
-    assert.deepEqual(detached.text, ['terminal.detached', { id: 2, name: 'Phone', ago: 'since 123' }]);
-    assert.deepEqual(attached.text, ['terminal.attached', { id: 4, name: 'Browser' }]);
+    assert.deepEqual(detached.heading, ['terminal.numbered', { id: 2 }]);
+    assert.deepEqual(detached.status, ['terminal.detached', { name: 'Phone', ago: 'since 123' }]);
+    assert.deepEqual(attached.status, ['terminal.attached', { name: 'Browser' }]);
     assert.equal(detached.label, 'terminal.return');
     assert.equal(detached.disabled, false);
     assert.equal(attached.label, current ? 'terminal.current' : 'terminal.return');
@@ -48,7 +49,7 @@ test('a terminal here offers takeover only with the live capability', () => {
   for (const takeover of [false, true]) {
     const calls = [];
     const { rows: [row] } = terminalActions(device, t, null, (...args) => calls.push(args), undefined, takeover);
-    assert.deepEqual(row.text, takeover ? ['terminal.here', { id: 7 }] : ['terminal.attached', { id: 7, name: 'This computer' }]);
+    assert.deepEqual(row.status, takeover ? 'terminal.here' : ['terminal.attached', { name: 'This computer' }]);
     assert.equal(row.label, takeover ? 'terminal.takeOver' : 'terminal.return');
     row.run();
     assert.deepEqual(calls, [takeover ? [7, true] : [7]]);
@@ -61,30 +62,29 @@ test('a terminal left at this computer uses the browser wording when marked here
   const ago = (since) => `since ${since}`;
   const terminal = { id: 7, name: 'This computer', attached: false, left: 123 };
   for (const [status, text] of [
-    [terminal, ['terminal.detached', { id: 7, name: 'This computer', ago: 'since 123' }]],
-    [{ ...terminal, here: true }, ['terminal.detachedHere', { id: 7, ago: 'since 123' }]],
+    [terminal, ['terminal.detached', { name: 'This computer', ago: 'since 123' }]],
+    [{ ...terminal, here: true }, ['terminal.detachedHere', { name: 'This computer', ago: 'since 123' }]],
   ]) {
     const calls = [];
     const { rows: [row] } = terminalActions({ terminals: [status] }, t, ago, (...args) => calls.push(args), undefined, true);
-    assert.deepEqual(row.text, text);
+    assert.deepEqual(row.status, text);
     assert.equal(row.label, 'terminal.return');
     row.run();
     assert.deepEqual(calls, [[7]]);
   }
 });
 
-test('a shell tag splits the existing localized row directly after the terminal number', () => {
-  const device = { terminals: [{ id: 7, attached: true, name: 'Phone', shell: 'Git Bash' }] };
-  const variants = [
-    ['Terminal {id} · {name} is using it.', ['Terminal 7', ' · Phone is using it.']],
-    ['终端 {id} · {name} 正在使用。', ['终端 7', ' · Phone 正在使用。']],
-    ['終端機 {id} · {name} 正在使用。', ['終端機 7', ' · Phone 正在使用。']],
-  ];
-  for (const [copy, split] of variants) {
-    const t = (_, args) => args ? copy.replace('{id}', args.id).replace('{name}', args.name) : '';
-    const { rows: [row] } = terminalActions(device, t, null, () => {});
-    assert.equal(row.shell, 'Git Bash');
-    assert.deepEqual(row.split, split);
-    assert.equal(row.text, split.join(''));
-  }
+test('the terminal status ages after a minute and a bell takes precedence', () => {
+  const now = 100;
+  const device = { terminals: [
+    { id: 1, attached: true, last_output: 41, shell: 'Git Bash', title: '/repo' },
+    { id: 2, attached: true, last_output: 40 },
+    { id: 3, attached: true, last_output: 99, bell: true },
+    { id: 4, attached: true },
+  ] };
+  const { rows } = terminalActions(device, (key) => key, String, () => {}, undefined, false, now);
+  assert.deepEqual(rows.map(({ tone, recentUntil }) => [tone, recentUntil]),
+    [['ok', 101], ['', undefined], ['warn', undefined], ['', undefined]]);
+  assert.equal(rows[0].title, '/repo');
+  assert.equal(rows[0].shell, 'Git Bash');
 });

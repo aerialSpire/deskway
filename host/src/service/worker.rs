@@ -73,7 +73,7 @@ pub fn run(kind: Kind) -> Result<()> {
         super::log_to(&dir.join("AppData").join("Local").join("Deskway").join(log));
     }
     if kind == Kind::User {
-        crate::platform::workspace::sweep_home();
+        crate::platform::workspace::sweep_user_files();
     }
     let activity = (kind == Kind::User).then(|| Arc::new(crate::platform::workspace::WorkspaceActivity::default()));
     let ws: Arc<dyn Workspace> = Arc::new(match kind {

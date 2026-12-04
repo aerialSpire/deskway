@@ -23,20 +23,38 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 .btn.tab[aria-selected="true"] { gap: 0; padding-inline-end: var(--s1); }
 .tab > .dropdown { display: flex; margin-inline: var(--s2) calc(var(--s1) / 2); }
 .tab .btn.icon.inline { width: var(--s5); min-height: var(--s5); }
-.tab-title, .pane-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-title, .pane-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
 #pane-area { position: relative; }
 #panes { padding: var(--s1); }
+#panes:has(.pane) { background: var(--screen); }
+#panes:has(> .pane) { padding: 0; }
+#panes > .pane { border-radius: 0; }
 #pane-area > .terminal-search { top: var(--s2); right: var(--s3); max-width: calc(100% - var(--s3)); }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
-.gap { flex: 0 0 5px; cursor: col-resize; touch-action: none; }
+.gap { flex: 0 0 5px; cursor: col-resize; touch-action: none; background: var(--dark-key-quiet); }
 .down > .gap { cursor: row-resize; }
-.pane-label .btn { margin-inline-start: auto; }
+.pane-label { cursor: grab; touch-action: none; user-select: none; }
+.pane-label > .dropdown { margin-inline-start: auto; }
+.pane-label > :is(.dropdown, button) { flex: none; }
 .pane-label b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.emulator { flex: 1; min-height: 0; padding: var(--s1) var(--s2); }
+.pane-dragging, .pane-dragging :is(.pane-label, .btn, .gap, .xterm) { cursor: grabbing; }
+.pane-dragging .pane:not(.dragged)::before, .pane-dragging .pane:not(.dragged)::after {
+  content: ''; position: absolute; z-index: 2; pointer-events: none;
+  border: 0 dashed color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.pane-dragging .pane:not(.dragged)::before { inset: 25% 0; border-block-width: 1px; }
+.pane-dragging .pane:not(.dragged)::after { inset: 0 25%; border-inline-width: 1px; }
+#pane-drop-preview {
+  position: fixed; z-index: 2; pointer-events: none;
+  border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: var(--r-inline-icon);
+}
+#pane-drop-preview.tab-insertion { background: var(--accent); }
+.emulator { flex: 1; min-height: 0; padding: var(--s1) var(--s2); isolation: isolate; }
 #status { padding: var(--s3); }
 #detail { white-space: pre-line; }
 /* The sample shares the last two rows with the shortcuts. */
@@ -71,7 +89,14 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 </head>
 <body class="host-terminal">
 <header class="hbar">
-  <h1 id="brand" class="window-title shell-brand"><svg viewBox="96 106 320 300" aria-hidden="true"><path d="M140 106H266V406H140A44 44 0 0 1 96 362V150A44 44 0 0 1 140 106Z" fill="#2563eb"/><path d="M266 106A150 150 0 0 1 266 406Z" fill="#8db8ff"/><path d="M266 106A150 150 0 0 0 266 406Z" fill="#173bb0"/></svg>Deskway Shell</h1>
+  <h1 id="brand" class="window-title shell-brand" hidden><svg viewBox="96 106 408 398" aria-hidden="true">
+    <path d="M140 106H266V406H140A44 44 0 0 1 96 362V150A44 44 0 0 1 140 106Z" fill="#2563eb"/>
+    <path d="M266 106A150 150 0 0 1 266 406Z" fill="#8db8ff"/>
+    <path d="M266 106A150 150 0 0 0 266 406Z" fill="#173bb0"/>
+    <rect x="300" y="300" width="196" height="196" rx="44" fill="#1E2226" stroke="#fff" stroke-width="16"/>
+    <path d="M346 360l40 38-40 38" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M400 440h44" stroke="#fff" stroke-width="22" stroke-linecap="round"/>
+  </svg>Deskway Shell</h1>
   <div id="tabs" class="tabs" role="tablist"></div>
   <button id="add" class="btn icon compact" type="button"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
   <div id="tab-picker" hidden></div>
@@ -81,6 +106,7 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 </header>
 <p id="status" class="note warn" role="status" hidden></p>
 <main id="pane-area"><div id="panes"></div></main>
+<div id="pane-drop-preview" aria-hidden="true" hidden></div>
 <div id="resize-strips" aria-hidden="true"></div>
 <dialog id="settings" autofocus class="dialog dialog-wide compact" aria-labelledby="settings-title">
   <div class="dialog-head">

@@ -1,6 +1,7 @@
 // A paged directory in the data-only session.
 import { h, emptyState } from '../dom.js';
 import { formDialog, shownError } from '../dialogs.js';
+import { store } from '../env.js';
 import { dateTimeText, fmtSize, numberText, t } from '../i18n.js';
 import { CAPS, CHANNEL } from '../proto.js';
 import { dropdown, moreButton } from '../views/menu.js';
@@ -14,6 +15,15 @@ import { sendToComputer } from './file-relay.js';
 import { droppedTree, folderTargets, pickedTree } from './folder-upload.js';
 
 const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
+const SORT_KEY = 'deskway.files.sort';
+const HIDDEN_KEY = 'deskway.files.hidden';
+const SORT_FIELDS = ['name', 'size', 'modified'];
+const SORT_DIRECTIONS = ['asc', 'desc'];
+
+function savedSort(fallback = { by: 'name', direction: 'asc' }) {
+  const [by, direction] = (store.get(SORT_KEY) ?? '').split(':');
+  return SORT_FIELDS.includes(by) && SORT_DIRECTIONS.includes(direction) ? { by, direction } : fallback;
+}
 
 export class FilesView {
   constructor(s, transfers) {
@@ -25,8 +35,9 @@ export class FilesView {
     this.selection = h('div', { class: 'files-selbar', hidden: true });
     this.path = undefined;
     this.generation = 0;
-    this.sort = { by: 'name', direction: 'asc' };
-    this.hidden = false;
+    this.dirKey = `deskway.files.dir.${s.device.id}`;
+    this.sort = savedSort();
+    this.hidden = store.get(HIDDEN_KEY) === '1';
     this.notice = h('p', { class: 'notice', role: 'status', hidden: true });
     this.breadcrumbs = h('nav', { class: 'files-path', 'aria-label': t('files.path') });
     this.picker = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => {
@@ -49,6 +60,7 @@ export class FilesView {
       this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
       this.manager?.ready && item(t('files.showHidden'), () => {
         this.hidden = !this.hidden;
+        store.set(HIDDEN_KEY, this.hidden ? '1' : '0');
         this.open(this.path);
       }, { checked: this.hidden }),
       this.dir && this.transferable(this.selectedRows()) && item(t('files.compress'), () => this.actions.zip(this.selectedRows())),
@@ -111,7 +123,7 @@ export class FilesView {
     if (!this.manager.ready) {
       this.fail();
       if (!this.el.hidden) this.s.firstContent();
-    } else if (this.started) this.open(this.path);
+    } else if (this.started) this.open(this.path, { restore: true });
     this.update();
     this.transfers.next();
   }
@@ -131,9 +143,10 @@ export class FilesView {
     });
     this.sortButton = button(this.sortLabel(), () => {});
     this.sortMenu = dropdown('files:sort', this.sortButton, (item) =>
-      ['name', 'size', 'modified'].flatMap((by) => ['asc', 'desc'].map((direction) =>
+      SORT_FIELDS.flatMap((by) => SORT_DIRECTIONS.map((direction) =>
         item(this.sortLabel({ by, direction }), () => {
           this.sort = { by, direction };
+          store.set(SORT_KEY, `${by}:${direction}`);
           this.sortButton.textContent = this.sortLabel();
           this.open(this.path);
         }, { checked: this.sort.by === by && this.sort.direction === direction }))),
@@ -343,18 +356,33 @@ export class FilesView {
     this.menu.el.querySelector('button').disabled = !ready;
     if (!ready) this.observer.disconnect();
     if (this.el.hidden || !ready || this.queue) return;
-    if (!this.started) this.open();
+    if (!this.started) this.open(this.savedFolder(), { restore: true });
     else if (this.cursor) this.observer.observe(this.tail);
   }
 
   show(visible) {
+    const entering = visible && this.el.hidden;
     this.el.hidden = !visible;
     if (!visible) {
       this.observer.disconnect();
       this.entryMenu?.close();
       this.menu.close();
     }
+    if (entering) {
+      this.sort = savedSort(this.sort);
+      const hidden = store.get(HIDDEN_KEY);
+      if (hidden !== null) this.hidden = hidden === '1';
+      if (this.sortButton) this.sortButton.textContent = this.sortLabel();
+      if (this.started && this.ready) this.open(this.savedFolder() ?? this.path, { restore: true });
+    }
     this.update();
+  }
+
+  savedFolder() {
+    try {
+      const path = JSON.parse(store.get(this.dirKey));
+      if (Array.isArray(path) && path.every((part) => typeof part === 'string')) return path;
+    } catch { /* An invalid saved path opens the top level. */ }
   }
 
   drawPath() {
@@ -371,12 +399,12 @@ export class FilesView {
     this.breadcrumbs.scrollLeft = this.breadcrumbs.scrollWidth;
   }
 
-  open(path) {
+  open(path, options) {
     this.cancelSearch();
-    return this.enqueue(() => this.loadFolder(path));
+    return this.enqueue(() => this.loadFolder(path, options));
   }
 
-  async loadFolder(path, { keepContent = false } = {}) {
+  async loadFolder(path, { keepContent = false, restore = false } = {}) {
     this.started = true;
     this.generation++;
     this.path = path;
@@ -399,14 +427,14 @@ export class FilesView {
     this.drawPath();
     this.update();
     this.showNotice(t('common.loading'));
-    await this.load();
+    await this.load(undefined, restore);
   }
 
   next() {
     if (this.ready && !this.queue && !this.search && this.cursor && !this.el.hidden) return this.enqueue(() => this.load(this.cursor), true);
   }
 
-  async load(cursor) {
+  async load(cursor, restore = false) {
     const generation = this.generation;
     try {
       // A reconnect drops the manager until the new one opens.
@@ -415,8 +443,8 @@ export class FilesView {
       if (generation !== this.generation) return;
       if (!cursor) {
         this.path = result.dir?.path || [];
+        store.set(this.dirKey, JSON.stringify(this.path));
         this.dir = result.dir;
-        this.lastFolder = crumbs(this.path || []).at(-1)?.label;
         this.listed = true;
         this.roots = result.roots === true;
         this.drawPath();
@@ -431,6 +459,10 @@ export class FilesView {
       if (generation !== this.generation) return;
       this.cursor = undefined;
       if (cursor && error.why === 'stale') { await this.loadFolder(this.path); return; }
+      if (restore && this.path?.length && ['not_found', 'invalid_path', 'not_regular'].includes(error.why)) {
+        await this.loadFolder([]);
+        return;
+      }
       this.showNotice(error.message);
     }
     if (!this.el.hidden) this.s.firstContent();

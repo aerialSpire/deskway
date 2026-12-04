@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crate::display::DisplayInfo;
 use crate::input::keys::{Key, NO};
-use crate::input::{Backend, KeyState, Lock, Typed};
+use crate::input::{Backend, IndicatorPassthrough, KeyState, Lock, Typed};
 use wire::types::Mods;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -108,14 +108,8 @@ impl Backend for WinInput {
         super::desktop::input() == crate::platform::Desk::Other
     }
 
-    fn over_indicator(&self) -> bool {
-        let mut point = windows::Win32::Foundation::POINT::default();
-        unsafe {
-            if GetCursorPos(&mut point).is_err() { return false; }
-            let window = WindowFromPoint(point);
-            let root = GetAncestor(window, GA_ROOT);
-            !root.is_invalid() && !GetPropW(root, super::ui::INDICATOR_PROPERTY).is_invalid()
-        }
+    fn indicator_passthrough(&self) -> anyhow::Result<Option<IndicatorPassthrough>> {
+        super::ui::indicator_passthrough()
     }
 
     fn follow_input_desktop(&mut self) {

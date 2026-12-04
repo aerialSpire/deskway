@@ -414,6 +414,8 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
 - `list` builds a sorted, bounded index. An opaque cursor is valid for the same lease, directory
   identity, sort order, and visibility options. Folders stay first in both directions. A stale
   cursor asks the browser to reload the first page.
+- `image_cache` prepares the workspace user's image cache and returns `image_cache_dir` with
+  a stamped directory for uploads and its absolute path for inserting into the terminal.
 - `places` and `resolve_dir` return native path components. `mkdir`, `ensure_dir` and `rename`
   operate on scoped references. A folder upload creates its relative directory tree with
   `ensure_dir`, then sends regular files using `file-transfer`.

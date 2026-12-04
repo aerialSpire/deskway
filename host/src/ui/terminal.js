@@ -6,13 +6,14 @@ import { svg, ICONS } from './js/dom.js';
 import { loadTerminalFont, terminalFont } from './js/terminal-font.js';
 import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
+import { installTerminalLinks } from './js/session/terminal-interaction.js';
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
 import { closeDropdown, dropdown, menuSeparator } from './js/views/menu.js';
 import { confirmation } from './confirmation.js';
 import { dialogKeys, showDialog } from './js/confirmation.js';
 import { windowButton, windowIcon } from './window-buttons.js';
 import { stepper } from './js/views/stepper.js';
-import { clampRatio, emptyLayout, leaves, reduceLayout } from './terminal-layout.js';
+import { clampRatio, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
 
 const encoder = new TextEncoder();
@@ -48,8 +49,8 @@ let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = 
 let fonts = [], mac = false, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
-let tabMenu, menuPane;
-const selected = () => layout.tabs.find(({ id }) => id === layout.selected);
+let tabMenu, menuPane, paneDrag;
+const selected = () => layout.tabs.find(({ id }) => id === (paneDrag?.tab ?? layout.selected));
 const focused = () => panes.get(selected()?.focus);
 const searchLabels = () => ({ search: t('terminal.search'), previous: t('terminal.previous'), next: t('terminal.next'), close: t('common.close') });
 const search = new TerminalSearch(searchLabels(), () => focused()?.term?.focus());
@@ -127,9 +128,42 @@ function message(key) {
   $('status').hidden = !key;
 }
 
+function localTerminalLinks(screen, term) {
+  const listeners = new AbortController();
+  const options = { capture: true, signal: listeners.signal };
+  let press;
+  screen.addEventListener('pointerdown', (event) => {
+    press = event.isPrimary && event.button === 0
+      ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  }, options);
+  const moved = (event) => {
+    if (press?.id === event.pointerId && (event.clientX !== press.x || event.clientY !== press.y)) press = null;
+  };
+  screen.addEventListener('pointermove', moved, options);
+  screen.addEventListener('pointerup', moved, options);
+  for (const type of ['pointerleave', 'pointercancel']) {
+    screen.addEventListener(type, (event) => {
+      if (event.target === screen && press?.id === event.pointerId) press = null;
+    }, options);
+  }
+  const provider = installTerminalLinks(term, (event, url) => {
+    if (!press || event.button !== 0 || event.detail !== 1) return;
+    press = null;
+    event.preventDefault();
+    send({ cmd: 'open-url', url: url.href });
+  });
+  return {
+    dispose() {
+      listeners.abort();
+      provider.dispose();
+    },
+  };
+}
+
 function mount(pane) {
   if (search.term === pane.term) search.close();
   pane.stream?.dispose();
+  pane.terminalLinks?.dispose();
   pane.term?.dispose();
   // New panes and background tabs can mount before their elements enter the document.
   const css = getComputedStyle(document.documentElement);
@@ -144,7 +178,7 @@ function mount(pane) {
   const fitter = new FitAddon();
   term.loadAddon(fitter);
   term.open(pane.screen);
-  Object.assign(pane, { term, fit: fitter });
+  Object.assign(pane, { term, fit: fitter, terminalLinks: localTerminalLinks(pane.screen, term) });
   pane.stream = new TerminalChannel(pane.channel, (data, done) => term.write(data, done), (event) => {
     if (pane.term !== term) return;
     if (event.t === TerminalMsg.OPENED) {
@@ -177,14 +211,17 @@ function connect(id, target) {
     },
   };
   const label = h('div', { class: 'pane-label' });
-  const screen = h('div', { class: 'emulator' });
   const who = h('p');
-  const button = h('button', { class: 'btn primary compact', type: 'button' });
+  const button = h('button', { class: 'btn primary', type: 'button' });
+  // Under the heading only: a taken pane still shows its name and can be dragged by it.
   const overlay = h('div', { class: 'pane-taken' }, h('div', {}, who, button));
   overlay.hidden = true;
-  const el = h('section', { class: 'pane' }, label, screen, overlay);
+  const screen = h('div', { class: 'emulator' });
+  // The screen turns inert while taken, so the overlay is its sibling, not its child.
+  const el = h('section', { class: 'pane' }, label, h('div', { class: 'pane-body' }, screen, overlay));
   const pane = { id, target, channel, el, label, screen, overlay, who, button, serial: link };
   button.onclick = () => take(pane);
+  label.onpointerdown = (event) => startPaneDrag(event, pane);
   el.onpointerdown = (event) => {
     if (!event.defaultPrevented && !event.target.closest('button')) selectPane(pane);
   };
@@ -202,6 +239,7 @@ function connect(id, target) {
 }
 
 function disconnect(pane) {
+  if (paneDrag?.pane === pane) endPaneDrag();
   if (menuPane === pane) {
     contextMenu.close();
     menuPane = undefined;
@@ -209,6 +247,7 @@ function disconnect(pane) {
   if (search.term === pane.term) search.close();
   pane.stream?.dispose();
   pane.channel.close();
+  pane.terminalLinks?.dispose();
   pane.term?.dispose();
   pane.el.remove();
   links.delete(pane.serial);
@@ -309,7 +348,7 @@ window.terminalEnded = (id) => {
 
 function open(direction, pane = focused()) {
   if (!rows || pending) return;
-  const tab = pane ? layout.tabs.find(({ tree }) => leaves(tree).includes(pane.id)) : selected();
+  const tab = pane ? paneTab(layout, pane.id) : selected();
   pending = connect(null, { tab: tab?.id, focus: pane?.id ?? tab?.focus, direction });
 }
 
@@ -330,15 +369,121 @@ function select(id) {
 }
 
 function selectPane(pane) {
-  if (!pane.id || focused() === pane) return;
+  if (!pane.id || paneDrag?.active || focused() === pane) return;
   layout = reduceLayout(layout, { type: 'focus', id: pane.id });
   showFocus();
   save();
 }
 
+const paneArea = $('pane-area');
+const dropPreview = $('pane-drop-preview');
+const PANE_DRAG_THRESHOLD = 4;
+const TAB_HOVER_MS = 300;
+
+function startPaneDrag(event, pane) {
+  if (paneDrag || !event.isPrimary || event.button !== 0 || event.target.closest('.dropdown, button')) return;
+  paneDrag = { pane, pointer: event.pointerId, x: event.clientX, y: event.clientY,
+    tab: layout.selected, origin: layout.selected };
+  // This element stays attached when the panes are replaced during a tab preview.
+  paneArea.setPointerCapture(event.pointerId);
+  hitRegions();
+}
+
+function paneDropTarget(event) {
+  const { clientX, clientY } = event;
+  const el = document.elementFromPoint(clientX, clientY);
+  const tab = el?.closest('[data-tab-id]');
+  if (tab) return { tab: Number(tab.dataset.tabId) };
+  const add = $('add').getBoundingClientRect();
+  const tabEnd = $('tabs').getBoundingClientRect().right;
+  if (el === $('drag') || (el === titleBar && clientX >= tabEnd && clientX < add.left)) {
+    return { action: { type: 'move-to-new-tab' }, rect: new DOMRect(add.left - 3, add.top, 2, add.height) };
+  }
+  const pane = el?.closest('.pane');
+  const target = Number(pane?.dataset.paneId);
+  if (!pane || target === paneDrag.pane.id) return {};
+  const rect = pane.getBoundingClientRect();
+  const x = (clientX - rect.left) / rect.width;
+  const y = (clientY - rect.top) / rect.height;
+  const nearest = Math.min(x, 1 - x, y, 1 - y);
+  const acrossTabs = paneDrag.tab !== paneDrag.origin;
+  if (nearest >= .25) return acrossTabs ? {} : { action: { type: 'swap-panes', target }, rect };
+
+  const side = nearest === x ? 'left' : nearest === 1 - x ? 'right' : nearest === y ? 'up' : 'down';
+  const horizontal = side === 'left' || side === 'right';
+  const width = horizontal ? rect.width / 2 : rect.width;
+  const height = horizontal ? rect.height : rect.height / 2;
+  return {
+    action: { type: acrossTabs ? 'move-to-tab' : 'move-pane', tab: paneDrag.tab, target, side },
+    rect: new DOMRect(side === 'right' ? rect.right - width : rect.left,
+      side === 'down' ? rect.bottom - height : rect.top, width, height),
+  };
+}
+
+function trackPaneDrag(event) {
+  const drag = paneDrag;
+  if (drag?.pointer !== event.pointerId) return;
+  if (!drag.active) {
+    if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) <= PANE_DRAG_THRESHOLD) return;
+    drag.active = true;
+    closeDropdown();
+    search.close();
+    drag.pane.el.classList.add('dragged');
+    document.body.classList.add('pane-dragging');
+  }
+  const { action, rect, tab } = paneDropTarget(event);
+  if (tab !== drag.hover) {
+    clearTimeout(drag.timer);
+    drag.hover = tab;
+    if (tab != null && tab !== drag.tab) {
+      drag.timer = setTimeout(() => {
+        if (!layout.tabs.some(({ id }) => id === tab)) return;
+        drag.tab = tab;
+        render();
+      }, TAB_HOVER_MS);
+    }
+  }
+  dropPreview.hidden = !rect;
+  if (rect) {
+    dropPreview.classList.toggle('tab-insertion', action.type === 'move-to-new-tab');
+    for (const key of ['left', 'top', 'width', 'height']) dropPreview.style[key] = rect[key] + 'px';
+  }
+}
+
+function endPaneDrag(event) {
+  const drag = paneDrag;
+  if (!drag) return;
+  const action = event && drag.active ? paneDropTarget(event).action : null;
+  paneDrag = undefined;
+  clearTimeout(drag.timer);
+  if (paneArea.hasPointerCapture(drag.pointer)) paneArea.releasePointerCapture(drag.pointer);
+  dropPreview.hidden = true;
+  drag.pane.el.classList.remove('dragged');
+  document.body.classList.remove('pane-dragging');
+  hitRegions();
+  if (action) movePane({ ...action, id: drag.pane.id });
+  else if (drag.tab !== layout.selected) {
+    render();
+    focused()?.term?.focus();
+  }
+}
+
+window.addEventListener('pointermove', trackPaneDrag);
+window.addEventListener('pointerup', (event) => {
+  if (paneDrag?.pointer === event.pointerId) endPaneDrag(event);
+});
+window.addEventListener('pointercancel', (event) => {
+  if (paneDrag?.pointer === event.pointerId) endPaneDrag();
+});
+paneArea.onlostpointercapture = (event) => {
+  if (event.target === paneArea && paneDrag?.pointer === event.pointerId) endPaneDrag();
+};
+window.addEventListener('blur', () => endPaneDrag());
+
 function showFocus() {
-  if (search.term && search.term !== focused()?.term) search.close();
-  for (const pane of panes.values()) pane.el.classList.toggle('focused', pane === focused());
+  const pane = focused();
+  if (search.term && (search.term !== pane?.term || busy(status(pane.id)))) search.close();
+  for (const item of panes.values()) item.el.classList.toggle('focused', item === pane);
 }
 
 function splitView(tree, tab, path = []) {
@@ -373,15 +518,17 @@ function splitView(tree, tab, path = []) {
 }
 
 function render() {
+  const activeTab = selected();
   $('tabs').replaceChildren(...layout.tabs.map((tab) => {
-    const el = h('div', { class: 'btn text compact tab', role: 'tab', 'aria-selected': String(tab.id === layout.selected) }, tabLabel(tab));
+    const active = tab === activeTab;
+    const el = h('div', { class: 'btn text compact tab', role: 'tab', 'data-tab-id': tab.id,
+      'aria-selected': String(active) }, tabLabel(tab));
     el.onclick = (event) => { if (!event.target.closest('button, .dropdown')) select(tab.id); };
-    if (tab.id === layout.selected) {
+    if (active) {
       const close = h('button', { class: 'btn icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
       close.onclick = () => closeTab(tab);
       const split = h('button', { class: 'btn icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
-      const menu = dropdown('split:' + tab.id, split, (item) => ['right', 'down'].map((action) =>
-        actionItem(item, action, () => shortcutActions[action](focused()))),
+      const menu = dropdown('split:' + tab.id, split, splitItems,
       { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, className: 'host-menu' });
       menu.el.querySelector('.menu').id = 'split-menu';
       el.append(menu.el, close);
@@ -398,35 +545,44 @@ function render() {
   tabMenu.el.hidden = previousPicker.hidden;
   previousPicker.replaceWith(tabMenu.el);
 
-  const tab = selected();
-  const ids = tab ? leaves(tab.tree) : [];
+  const ids = activeTab ? leaves(activeTab.tree) : [];
   const visible = new Set(ids);
+  let untaken;
   for (const { tree } of layout.tabs) for (const id of leaves(tree)) {
     if (!panes.has(id)) connect(id);
     const pane = panes.get(id);
     const row = status(id);
-    pane.overlay.hidden = !busy(row);
-    pane.who.textContent = row ? t('terminal.window_using', { device: row.name }) : '';
+    pane.el.dataset.paneId = id;
+    const taken = !!busy(row);
+    if (pane.screen.inert && !taken && id === activeTab?.focus) untaken = pane;
+    pane.screen.inert = taken;
+    pane.overlay.hidden = !taken;
+    pane.who.textContent = row ? t('terminal.window_using', { device: row.name, id }) : '';
     pane.button.textContent = t('terminal.window_take');
     // Every pane has its heading, alone in its tab or not, and is closed from there.
     pane.label.hidden = !visible.has(id);
     const shell = pane.shell ?? row?.shell;
     const heading = t('terminal.window_tab', { id });
     if (!pane.label.hidden) {
+      const split = h('button', { class: 'btn icon inline dark', type: 'button',
+        'aria-label': t('terminal.split_pane') }, $('split-icon').content.cloneNode(true));
+      const menu = dropdown('pane-split:' + id, split, (item) => paneSplitItems(item, pane),
+        { floating: 'top-layer', className: 'host-menu' });
       const close = h('button', { class: 'btn icon inline dark', type: 'button', 'aria-label': t('terminal.close_pane'), hidden: busy(row) }, $('close-icon').content.cloneNode(true));
       close.onclick = () => closePane(pane);
       pane.label.replaceChildren(h('b', {}, shell ? heading + ' · ' + shell : heading),
-        h('span', {}, row?.title ? '· ' + row.title : ''), close);
+        h('span', {}, row?.title ? '· ' + row.title : ''), menu.el, close);
     }
   }
 
-  if (visibleTree !== tab?.tree || ids.some((id) => !$('panes').contains(panes.get(id)?.el))) {
-    visibleTree = tab?.tree;
-    $('panes').replaceChildren(...(tab ? [splitView(tab.tree, tab)] : []));
+  if (visibleTree !== activeTab?.tree || ids.some((id) => !$('panes').contains(panes.get(id)?.el))) {
+    visibleTree = activeTab?.tree;
+    $('panes').replaceChildren(...(activeTab ? [splitView(activeTab.tree, activeTab)] : []));
   }
   showFocus();
   overflow();
   for (const id of ids) fit(panes.get(id));
+  if (untaken?.stream?.attached && !document.querySelector('dialog[open]')) untaken.term.focus();
 }
 
 function overflow() {
@@ -445,6 +601,7 @@ function reconcile() {
   const next = reduceLayout(layout, { type: 'reconcile', rows: live });
   const changed = JSON.stringify(next) !== JSON.stringify(layout);
   layout = next;
+  if (paneDrag && !layout.tabs.some(({ id }) => id === paneDrag.tab)) endPaneDrag();
   const remaining = new Set(layout.tabs.flatMap(({ tree }) => leaves(tree)));
   for (const pane of panes.values()) {
     if (!remaining.has(pane.id) && !closing.has(pane.id)) disconnect(pane);
@@ -458,6 +615,7 @@ window.setTerminalStatus = (list, locked, incarnation) => {
   rows = list;
   $('add').disabled = !list;
   if (!list) {
+    endPaneDrag();
     if (!settings.open) closeDropdown();
     for (const pane of links.values()) disconnect(pane);
     pending = undefined;
@@ -469,6 +627,7 @@ window.setTerminalStatus = (list, locked, incarnation) => {
   }
   if (!previous) message();
   if (epoch !== incarnation) {
+    endPaneDrag();
     for (const pane of links.values()) disconnect(pane);
     pending = undefined;
     closing.clear();
@@ -560,7 +719,7 @@ const shortcutActions = {
   paste: (pane) => {
     if (pane?.stream?.running) send({ cmd: 'paste', id: pane.serial });
   },
-  search: (pane) => { if (pane?.term) search.open(pane.term, $('pane-area')); },
+  search: (pane) => { if (pane?.term && !pane.screen.inert) search.open(pane.term, $('pane-area')); },
 };
 
 function actionItem(item, action, run, disabled = false) {
@@ -568,12 +727,56 @@ function actionItem(item, action, run, disabled = false) {
   return item(actionName(action), run, { disabled, hint: label && h('small', { class: 'menu-hint' }, label) });
 }
 
+function splitItems(item, pane) {
+  return ['right', 'down'].map((action) => actionItem(item, action, () => shortcutActions[action](pane ?? focused())));
+}
+
+function paneSplitItems(item, pane) {
+  const source = paneTab(layout, pane.id);
+  const tabs = layout.tabs.filter((tab) => tab !== source);
+  const submenu = h('div', { class: 'menu host-menu pane-merge-menu', role: 'menu', hidden: true },
+    ...tabs.map((tab) => item(tabLabel(tab), () => {
+      movePane({ type: 'move-to-tab', id: pane.id, tab: tab.id });
+    })));
+  const trigger = h('button', { class: 'menu-item pane-merge-trigger', type: 'button', role: 'menuitem',
+    disabled: !tabs.length, 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+  t('terminal.merge_pane'), h('span', { 'aria-hidden': 'true' }, '›'));
+  function showSubmenu() {
+    if (trigger.disabled) return;
+    submenu.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    const rect = trigger.getBoundingClientRect();
+    const width = submenu.offsetWidth;
+    const left = rect.right + width <= document.documentElement.clientWidth ? rect.right : rect.left - width;
+    submenu.style.left = Math.max(0, left) + 'px';
+    submenu.style.top = Math.max(0, Math.min(rect.top, innerHeight - submenu.offsetHeight)) + 'px';
+  }
+  trigger.onclick = showSubmenu;
+  trigger.onpointerenter = showSubmenu;
+  const group = h('div', {}, trigger, submenu);
+  group.onpointerleave = () => {
+    submenu.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+  };
+  return [
+    ...splitItems(item, pane), menuSeparator(), group,
+    item(t('terminal.detach_pane'), () => movePane({ type: 'move-to-new-tab', id: pane.id }),
+      { disabled: !source || typeof source.tree === 'number' }),
+  ];
+}
+
+function movePane(event) {
+  search.close();
+  change(event);
+  focused()?.term?.focus();
+}
+
 const contextMenu = dropdown('terminal-context', null, (item) => {
   const pane = menuPane;
   const entry = (action, disabled) => actionItem(item, action, () => shortcutActions[action](pane), disabled);
   return [
     entry('copy', !pane.term.hasSelection()), entry('paste'), entry('search'), menuSeparator(),
-    entry('right'), entry('down'), menuSeparator(), entry('close_pane'),
+    ...paneSplitItems(item, pane), menuSeparator(), entry('close_pane'),
   ];
 }, { className: 'host-menu' });
 contextMenu.el.id = 'terminal-context-menu';
@@ -585,6 +788,12 @@ window.terminalPaste = (id, text) => {
 };
 
 window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && paneDrag) {
+    event.preventDefault();
+    event.stopPropagation();
+    endPaneDrag();
+    return;
+  }
   if (!prefs || event.defaultPrevented) return;
   if (recording && settings.open) {
     const candidate = chord(event);
@@ -652,7 +861,7 @@ const DOUBLE_PRESS_MS = 500;
 let lastPress = -Infinity;
 for (const id of ['drag', 'brand']) {
   $(id).onpointerdown = (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || paneDrag?.active) return;
     const double = event.timeStamp - lastPress < DOUBLE_PRESS_MS;
     lastPress = double ? -Infinity : event.timeStamp;
     send({ cmd: double ? 'toggle-maximize' : 'drag' });
@@ -668,8 +877,9 @@ function hitRegions() {
   const modal = settings.open || confirm.open;
   if (modal) window.setShellMaximizeHover(false);
   const empty = [0, 0, 0, 0];
-  const regions = { cmd: 'regions', maximize: modal ? empty : rect('maximize'),
-    drag: modal ? [empty, empty] : [rect('drag'), rect('brand')] };
+  const blocked = modal || paneDrag;
+  const regions = { cmd: 'regions', maximize: blocked ? empty : rect('maximize'),
+    drag: blocked ? [empty, empty] : [rect('drag'), rect('brand')] };
   const serialized = JSON.stringify(regions);
   if (sentRegions !== serialized) {
     sentRegions = serialized;

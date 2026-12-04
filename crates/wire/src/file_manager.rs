@@ -333,6 +333,9 @@ wire_enum! {
         "r" r: u32,
         "text" text: String,
         },
+        "image_cache" => ImageCache {
+        "r" r: u32,
+        },
         "mkdir" => Mkdir {
         "r" r: u32,
         "dir" dir: FileDir,
@@ -412,6 +415,11 @@ wire_enum! {
         "r" r: u32,
         "dir" dir: FileDir,
         },
+        "image_cache_dir" => ImageCacheDir {
+        "r" r: u32,
+        "dir" dir: FileDir,
+        "absolute" absolute: String,
+        },
         "ok" => Ok {
         "r" r: u32,
         },
@@ -470,6 +478,7 @@ impl Request {
             Self::List { r, .. }
             | Self::Places { r, .. }
             | Self::ResolveDir { r, .. }
+            | Self::ImageCache { r }
             | Self::Mkdir { r, .. }
             | Self::EnsureDir { r, .. }
             | Self::Rename { r, .. }

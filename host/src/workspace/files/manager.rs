@@ -163,6 +163,10 @@ impl Manager {
                     dir: self.open_dir(Path::new(&text))?.wire,
                 }
             }
+            Request::ImageCache { .. } => {
+                let (path, file) = super::image_cache::open(true, allowed).map_err(io_error)?;
+                self.image_cache_dir(r, path, file, allowed)?
+            }
             Request::Places { .. } => Reply::Places {
                 r,
                 items: self.places(allowed)?,
@@ -896,6 +900,17 @@ impl Manager {
     fn open_dir(&self, path: &Path) -> Result<BoundDir, Error> {
         let resolved = path.canonicalize().map_err(io_error)?;
         let file = native::pin_directory(&resolved).map_err(io_error)?;
+        self.checked_dir(resolved, file)
+    }
+
+    fn image_cache_dir(&self, r: u32, path: PathBuf, file: File, allowed: &dyn Fn() -> bool) -> Result<Reply, Error> {
+        super::image_cache::sweep(&file, allowed);
+        let dir = self.open_dir(&path)?.wire;
+        let absolute = path.into_os_string().into_string().map_err(|_| Error::InvalidPath)?;
+        Ok(Reply::ImageCacheDir { r, dir, absolute })
+    }
+
+    fn checked_dir(&self, resolved: PathBuf, file: File) -> Result<BoundDir, Error> {
         let identity = native::identity(&file).map_err(io_error)?;
         let dir = self.bind_dir(resolved, file, identity);
         if dir.wire.path.len() > MAX_DEPTH
@@ -1282,6 +1297,55 @@ mod tests {
         fn drop(&mut self) {
             self.manager = Manager::default();
             let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    #[test]
+    fn image_cache_directory_stamp_survives_reopening_for_upload() {
+        let f = Fixture::new();
+        let (path, cache) = super::super::image_cache::open_at(&f.path, &["Cache", "images"], true, &|| true).unwrap();
+        let Reply::ImageCacheDir { dir, absolute, .. } = f.manager.image_cache_dir(1, path.clone(), cache, &|| true).unwrap() else {
+            panic!("expected an image cache directory");
+        };
+        assert_eq!(Path::new(&absolute), path);
+        assert_eq!(f.manager.bound_dir(&dir).unwrap().path, path.canonicalize().unwrap());
+    }
+
+    #[test]
+    fn image_cache_only_expires_old_regular_files_at_its_top_level() {
+        use super::super::image_cache;
+        use std::time::SystemTime;
+
+        let f = Fixture::new();
+        let parts = &["Cache", "images"];
+        assert!(image_cache::open_at(&f.path, parts, false, &|| true).is_err());
+        let (path, cache) = image_cache::open_at(&f.path, parts, true, &|| true).unwrap();
+        assert_eq!(path, f.path.join("Cache").join("images"));
+
+        let old = SystemTime::now() - Duration::from_secs(4 * 24 * 60 * 60);
+        let expired = path.join("expired.png");
+        let outside = f.path.join("outside.png");
+        let nested = path.join("nested");
+        fs::create_dir(&nested).unwrap();
+        for file in [&expired, &outside, &nested.join("old.png")] {
+            File::create(file).unwrap().set_modified(old).unwrap();
+        }
+        fs::write(path.join("fresh.png"), b"fresh").unwrap();
+        let link = path.join("link.png");
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&outside, &link);
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&outside, &link);
+
+        image_cache::sweep(&cache, &|| false);
+        assert!(expired.exists());
+        image_cache::sweep(&cache, &|| true);
+        assert!(!expired.exists());
+        assert!(path.join("fresh.png").is_file());
+        assert!(nested.join("old.png").is_file());
+        assert!(outside.is_file());
+        if linked.is_ok() {
+            assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
         }
     }
 

@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::ptr::{self, NonNull};
@@ -7,7 +7,8 @@ use std::sync::Mutex;
 
 use anyhow::{bail, Context, Result};
 use block2::RcBlock;
-use objc2::rc::Retained;
+use dispatch2::DispatchQueue;
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{MainThreadMarker, MainThreadOnly as _, Message as _};
 use objc2_app_kit::{
@@ -28,6 +29,7 @@ use tao::window::{Window, WindowBuilder};
 
 use crate::display::DisplayInfo;
 use crate::i18n::t;
+use crate::input::IndicatorPassthrough;
 
 const OVERLAY_BEHAVIOR: NSWindowCollectionBehavior = NSWindowCollectionBehavior::CanJoinAllSpaces
     .union(NSWindowCollectionBehavior::FullScreenAuxiliary)
@@ -243,13 +245,24 @@ pub fn indicator_builder(builder: WindowBuilder) -> WindowBuilder {
     builder.with_focusable(false)
 }
 
-pub fn prepare_indicator(window: &Window, _: bool) -> Result<()> {
+thread_local! {
+    static INDICATOR_WINDOW: RefCell<Option<Weak<NSWindow>>> = const { RefCell::new(None) };
+}
+
+pub fn prepare_indicator(window: &Window, strip: bool) -> Result<()> {
     let window = native(window);
     window.setCollectionBehavior(OVERLAY_BEHAVIOR);
     window.setHidesOnDeactivate(false);
     window.setExcludedFromWindowsMenu(true);
     window.setLevel(NSStatusWindowLevel + 1);
+    if strip {
+        INDICATOR_WINDOW.with(|slot| *slot.borrow_mut() = Some(Weak::new(window)));
+    }
     Ok(())
+}
+
+pub fn reset_indicator_mouse(window: &Window) {
+    native(window).setIgnoresMouseEvents(false);
 }
 
 /// The visible strip's frame in Quartz coordinates.
@@ -267,11 +280,33 @@ pub fn set_indicator_frame(window: Option<&Window>) {
 }
 
 /// Checks the last frame without accessing AppKit from the input thread.
-pub(super) fn over_indicator(point: CGPoint) -> bool {
+fn over_indicator(point: CGPoint) -> bool {
     INDICATOR_FRAME.lock().unwrap().is_some_and(|frame| {
         point.x >= frame.origin.x && point.x < frame.origin.x + frame.size.width
             && point.y >= frame.origin.y && point.y < frame.origin.y + frame.size.height
     })
+}
+
+fn set_indicator_ignores_mouse(ignores: bool) -> bool {
+    let mut changed = false;
+    DispatchQueue::main().exec_sync(|| {
+        let window = INDICATOR_WINDOW.with(|slot| slot.borrow().as_ref().and_then(Weak::load));
+        if let Some(window) = window {
+            window.setIgnoresMouseEvents(ignores);
+            changed = true;
+        }
+    });
+    changed
+}
+
+pub(super) fn indicator_passthrough(point: CGPoint) -> Option<IndicatorPassthrough> {
+    if over_indicator(point) && set_indicator_ignores_mouse(true) {
+        Some(IndicatorPassthrough::new(|| {
+            set_indicator_ignores_mouse(false);
+        }))
+    } else {
+        None
+    }
 }
 
 fn screen_for(mtm: MainThreadMarker, id: Option<u32>) -> Option<Retained<NSScreen>> {

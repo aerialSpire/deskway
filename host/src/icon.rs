@@ -145,6 +145,32 @@ pub fn rgba_with_badge(size: u32, template: bool, badge: Option<TrayBadge>) -> V
     })
 }
 
+/// The host tile with the terminal window's prompt badge, sampled together at each size.
+#[cfg(any(windows, test))]
+#[allow(dead_code)] // The build script and iconset example draw only the unbadged mark.
+pub fn terminal_rgba(size: u32) -> Vec<u8> {
+    draw(size, |x, y| {
+        let px = x * 512.0;
+        let py = y * 512.0;
+        let distance = (px - px.clamp(344.0, 452.0)).powi(2)
+            + (py - py.clamp(344.0, 452.0)).powi(2);
+        if distance > 52.0_f32.powi(2) {
+            return tile_pixel(x, y, Tile::Host);
+        }
+
+        let stroke = |(ax, ay): (f32, f32), (bx, by): (f32, f32)| {
+            let (dx, dy) = (bx - ax, by - ay);
+            let t = (((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            (px - ax - t * dx).powi(2) + (py - ay - t * dy).powi(2) <= 11.0_f32.powi(2)
+        };
+        let white = distance >= 36.0_f32.powi(2)
+            || stroke((346.0, 360.0), (386.0, 398.0))
+            || stroke((386.0, 398.0), (346.0, 436.0))
+            || stroke((400.0, 440.0), (444.0, 440.0));
+        Some((if white { WHITE } else { [30.0, 34.0, 38.0] }, 1.0))
+    })
+}
+
 /// The Deskway mark without its app tile, for the Windows tray menu.
 #[cfg(windows)]
 #[allow(dead_code)] // This file is also included by build.rs and the iconset example.
@@ -253,6 +279,22 @@ mod tests {
             (32, true, "451d8ebe7b9a8e4e1dbeb687b6d916da43a0146300a39411036696a23541b631"),
         ] {
             assert_eq!(hex(&sha256(&rgba_with_badge(size, template, None))), approved_hash);
+        }
+    }
+
+    #[test]
+    fn terminal_tile_keeps_the_mark_and_draws_the_prompt_badge() {
+        for size in [16, 32, 64] {
+            let plain = rgba(size, false);
+            let terminal = terminal_rgba(size);
+            let pixel = |pixels: &[u8], x: u32, y: u32| {
+                let i = ((y * size + x) * 4) as usize;
+                <[u8; 4]>::try_from(&pixels[i..i + 4]).unwrap()
+            };
+            assert_eq!(pixel(&terminal, size / 2, size / 2), pixel(&plain, size / 2, size / 2));
+            assert_eq!(pixel(&terminal, size * 13 / 16, size * 12 / 16), [30, 34, 38, 255]);
+            let underscore = pixel(&terminal, size * 13 / 16, size * 27 / 32);
+            assert!(underscore[0] > 100, "{size}: {underscore:?}");
         }
     }
 

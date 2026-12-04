@@ -110,7 +110,7 @@ pub fn run() -> Result<()> {
     let mut lock = lock()?;
     lock::record_pid(&mut lock)?;
     let cfg = Config::load()?;
-    crate::workspace::sweep_home(&|| true);
+    crate::workspace::sweep_user_files(&|| true);
     let (settings, awake) = Settings::start(config::dir()?, &cfg, None, control.clone());
     awake?;
     let settings = Arc::new(settings);

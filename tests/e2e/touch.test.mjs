@@ -99,7 +99,8 @@ export const area = {
 
 // ---- the on-screen keyboard: a whole computer keyboard, pressed with real fingers ----
 async function onscreenKeyboard(h, m, sent, clearSent) {
-  const keyAt = (code) => centre(m, `.kb-key[data-code="${code}"]`);
+  const fullKey = (code) => `.kb-row .kb-key[data-code=${lit(code)}]`;
+  const keyAt = (code) => centre(m, fullKey(code));
   const tapKey = async (code) => {
     await tap(m, await keyAt(code), { hold: 40 });
     await sleep(60);
@@ -120,14 +121,14 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await sleep(100);
   h.check('…and hides when the mouse leaves', await m.eval(`document.querySelector('.kb-tip').hidden`));
   h.check('the keyboard is a whole computer keyboard across the bottom: F1–F12, letters, digits, Ctrl/Win/Alt/Shift both sides, arrows, "Input method" and "Hide keyboard"', await m.eval(`(() => {
-    const has = (c) => !!document.querySelector('.kb-key[data-code="' + c + '"]');
+    const has = (c) => !!document.querySelector('.kb-row .kb-key[data-code="' + c + '"]');
     const codes = ['Escape', 'F1', 'F12', 'Delete', 'Backquote', 'Digit1', 'Digit0', 'Minus', 'Equal', 'Backspace', 'Tab', 'KeyQ', 'KeyP', 'BracketLeft', 'Backslash', 'CapsLock', 'KeyA', 'Semicolon', 'Quote', 'Enter', 'ShiftLeft', 'KeyZ', 'Slash', 'ShiftRight', 'ArrowUp', 'ControlLeft', 'MetaLeft', 'AltLeft', 'Space', 'AltRight', 'ControlRight', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
     const k = document.querySelector('.keypad').getBoundingClientRect();
     return codes.every(has) && !!document.querySelector('.kb-ime') && !!document.querySelector('.kb-hide') && !!document.querySelector('.kb-grip')
       && Math.abs(k.left) < 2 && Math.abs(k.width - innerWidth) < 2 && Math.abs(k.bottom - innerHeight) < 2
       && !document.querySelector('.combos') && ![...document.querySelectorAll('.keypad button')].some((b) => b.textContent === '⋯');
   })()`));
-  const keyProblems = (minH) => m.eval(`[...document.querySelectorAll('.keypad .kb-key')].map((b) => {
+  const keyProblems = (minH) => m.eval(`[...document.querySelectorAll('.kb-row .kb-key')].map((b) => {
     const r = b.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     const ok = r.width >= 20 && r.height >= ${minH} && r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && (hit === b || b.contains(hit));
@@ -143,7 +144,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await sleep(60);
   await touch(m, 'touchStart', [ctrl, shift]);
   await sleep(60);
-  h.check('two modifiers held: both light up, nothing sent yet', await m.eval(`[...document.querySelectorAll('.kb-key[data-code="ControlLeft"], .kb-key[data-code="ShiftLeft"]')].every((b) => b.getAttribute('aria-pressed') === 'true')`) && await sent() === '[]', await sent());
+  h.check('two modifiers held: both light up, nothing sent yet', await m.eval(`[...document.querySelectorAll(${lit(fullKey('ControlLeft') + ', ' + fullKey('ShiftLeft'))})].every((b) => b.getAttribute('aria-pressed') === 'true')`) && await sent() === '[]', await sent());
   await touch(m, 'touchStart', [ctrl, shift, tKey]);
   await sleep(60);
   h.check('several fingers at once: Ctrl and Shift held, T pressed: T goes down with Ctrl and Shift already down', await sent() === JSON.stringify(['ControlLeft+', 'ShiftLeft+', 'KeyT+']), await sent());
@@ -165,7 +166,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   // The second finger taps Tab twice. DevTools cannot lift one finger while another stays, so
   // these two taps are pointer events made in the page, the same events a finger produces.
   for (let i = 0; i < 2; i++) {
-    await m.eval(`(() => { const t = document.querySelector('.kb-key[data-code="Tab"]'); const o = { pointerId: 77, pointerType: 'touch', isPrimary: false, bubbles: true, cancelable: true, button: 0 }; t.dispatchEvent(new PointerEvent('pointerdown', o)); t.dispatchEvent(new PointerEvent('pointerup', o)); })()`);
+    await m.eval(`(() => { const t = document.querySelector(${lit(fullKey('Tab'))}); const o = { pointerId: 77, pointerType: 'touch', isPrimary: false, bubbles: true, cancelable: true, button: 0 }; t.dispatchEvent(new PointerEvent('pointerdown', o)); t.dispatchEvent(new PointerEvent('pointerup', o)); })()`);
     await sleep(40);
   }
   h.check('Alt held, Tab tapped twice: Alt stays down on the remote computer the whole time', await sent() === JSON.stringify(['AltLeft+', 'Tab+', 'Tab-', 'Tab+', 'Tab-']), await sent());
@@ -177,7 +178,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   // One hand: tap Ctrl, then C.
   const mods = () => m.v(`JSON.stringify(s.info().mods)`);
   await tapKey('ControlLeft');
-  h.check('one hand: a tapped modifier lights up and sends nothing by itself', await mods() === '{"ControlLeft":1}' && await m.eval(`document.querySelector('.kb-key[data-code="ControlLeft"]').getAttribute('aria-pressed') === 'true'`) && await sent() === '[]', await sent());
+  h.check('one hand: a tapped modifier lights up and sends nothing by itself', await mods() === '{"ControlLeft":1}' && await m.eval(`document.querySelector(${lit(fullKey('ControlLeft'))}).getAttribute('aria-pressed') === 'true'`) && await sent() === '[]', await sent());
   await tapKey('KeyC');
   h.check('one hand: Ctrl tapped, then C, sends Ctrl+C; Ctrl then goes off', await sent() === JSON.stringify(['ControlLeft+', 'KeyC+', 'KeyC-', 'ControlLeft-']) && await mods() === '{}', await sent());
   await clearSent();
@@ -188,7 +189,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   // Twice quickly: stays on for several keys, until tapped again.
   await tapKey('ControlLeft');
   await tapKey('ControlLeft');
-  h.check('a modifier tapped twice quickly stays on', await mods() === '{"ControlLeft":2}' && await m.eval(`document.querySelector('.kb-key[data-code="ControlLeft"]').classList.contains('locked')`));
+  h.check('a modifier tapped twice quickly stays on', await mods() === '{"ControlLeft":2}' && await m.eval(`document.querySelector(${lit(fullKey('ControlLeft'))}).classList.contains('locked')`));
   await tapKey('KeyA');
   await tapKey('KeyV');
   await tapKey('ControlLeft');
@@ -221,7 +222,14 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await clearSent();
   await tap(m, await centre(m, '.kb-ime'));
   await sleep(150);
-  h.check('"Input method" opens the system keyboard, and sends no key, nor its explanation', await m.v(`document.activeElement === s.el.typer && document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'true' && document.querySelector('.kb-tip').hidden`) && await sent() === '[]', await sent());
+  const keysShown = `!!document.querySelector('.kb-row').offsetParent`;
+  const shortcutsShown = `!!document.querySelector('.kb-quick').offsetParent`;
+  const imeSelected = `document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'true'`;
+  const imeLabel = `document.querySelector('.kb-ime').textContent`;
+  h.check('"Input method" focuses typing and immediately shows the compact shortcut row', await m.v(
+    `document.activeElement === s.el.typer && ${imeSelected} && ${imeLabel} === ${q('kb.keyboard')}
+    && document.querySelector('.kb-tip').hidden && !(${keysShown}) && ${shortcutsShown}
+    && !s.el.stage.querySelector('.desktop-surface').classList.contains('ime-stage')`) && await sent() === '[]', await sent());
   await m.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
   await sleep(100);
   h.check('"Input method": the word being typed shows on the keyboard and is not sent yet', await m.eval(`!document.querySelector('.kb-preview').hidden && document.querySelector('.kb-preview').textContent === 'ni'`) && await sent() === '[]', await sent());
@@ -232,11 +240,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await m.v(`(() => { const t = s.el.typer; t.value = '\\u200b\\u200b你好'; t.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: '你好' })); t.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' })); t.dispatchEvent(new InputEvent('input', { inputType: 'insertLineBreak' })); })()`);
   h.check('"Input method": typing sends text, Backspace and Enter', await sent() === JSON.stringify(['x:你好', 'Backspace+', 'Backspace-', 'Enter+', 'Enter-']), await sent());
   await clearSent();
-  // The controller waits for the viewport to give up room before collapsing its keys.
-  const keysShown = `!!document.querySelector('.kb-row').offsetParent`;
-  h.check('"Input method" requested: without a viewport change the keys are still visible', await m.v(`${keysShown} && !s.el.stage.querySelector('.desktop-surface').classList.contains('ime-stage')`));
-  // The phone keyboard folded away by the phone's own button: the text box keeps the focus, only
-  // the visible area grows back. (A stand-in visual viewport: this browser shows no keyboard.)
+  // Simulate the system keyboard reducing the visible viewport in headless Chrome.
   await m.v(`(() => {
     const real = window.visualViewport, page = document.documentElement.clientHeight;
     window.__vv = { width: real.width, height: page - 300, scale: 1, offsetLeft: 0, offsetTop: 0 };
@@ -244,11 +248,11 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
     window.__vvReal = real;
     real.dispatchEvent(new Event('resize'));
   })()`);
-  h.check('"Input method": while the phone keyboard shows, the keys stay aside', await m.v(`!(${keysShown}) && document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'true'`));
-  h.check('the picture stage ends at the keyboard bar, and the bar ends at the visible viewport', await m.v(`(() => {
-    const bar = document.querySelector('.keypad').getBoundingClientRect();
+  h.check('the compact shortcut row stays visible above the phone keyboard', await m.v(`!(${keysShown}) && ${shortcutsShown} && ${imeSelected}`));
+  h.check('the picture stage ends at the compact keypad, which ends at the visible viewport', await m.v(`(() => {
+    const pad = document.querySelector('.keypad').getBoundingClientRect();
     const stage = s.el.stage.querySelector('.desktop-surface').getBoundingClientRect();
-    return Math.abs(stage.bottom - bar.top) < 2 && Math.abs(bar.bottom - visualViewport.height) < 2;
+    return Math.abs(stage.bottom - pad.top) < 2 && Math.abs(pad.bottom - visualViewport.height) < 2;
   })()`));
   await fakeFileChannel(m);
   await m.v(`s.sendFiles([new File(['paste'], 'phone.txt')])`);
@@ -258,13 +262,13 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await m.v(`s.useFileChannel(null)`);
   await clearSent();
   await m.v(`(() => { window.__vv.height = document.documentElement.clientHeight; window.__vvReal.dispatchEvent(new Event('resize')); })()`);
-  h.check('the phone keyboard folded away: the keys come back and "Input method" is released', await m.v(`${keysShown} && document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'false' && document.activeElement !== s.el.typer`));
+  h.check('folding away the phone keyboard blurs typing and leaves the compact row selected', await m.v(
+    `!(${keysShown}) && ${shortcutsShown} && ${imeSelected} && document.activeElement !== s.el.typer`));
   await m.v(`(() => { delete window.visualViewport; window.__vvReal.dispatchEvent(new Event('resize')); })()`);
   await tap(m, await centre(m, '.kb-ime'));
   await sleep(150);
-  await tap(m, await centre(m, '.kb-ime'));
-  await sleep(150);
-  h.check('"Input method" again puts the phone keyboard away and brings the keys back', await m.v(`document.activeElement !== s.el.typer && document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'false' && ${keysShown}`));
+  h.check('"Keyboard" brings back the full keypad', await m.v(
+    `document.activeElement !== s.el.typer && !(${imeSelected}) && ${imeLabel} === ${q('kb.ime')} && ${keysShown} && !(${shortcutsShown})`));
   await clearSent();
 
   // "Hide keyboard", and back from the toolbar.
@@ -290,7 +294,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   })()`;
   await m.until(keypadFits(844, 390), 'landscape viewport and keypad');
   const sideways = await keyProblems(20);
-  h.check('held sideways, every key is on screen and not covered', await m.v(`!!document.querySelector('.keypad .kb-key')`) && sideways === '', sideways);
+  h.check('held sideways, every key is on screen and not covered', await m.v(`!!document.querySelector('.kb-row .kb-key')`) && sideways === '', sideways);
   await m.metrics(390, 844, true);
   await m.until(keypadFits(390, 844), 'portrait viewport and keypad');
   await m.v(`(s.keyboard(false), s.keyboard(true, { auto: true }))`);

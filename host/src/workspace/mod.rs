@@ -210,7 +210,12 @@ pub enum ContentResult {
 pub use file_transfer::{Conflict, Download, FileTransfers, StampedFile, StampedRequest, Upload};
 mod file_transfer;
 
-pub(crate) use files::transfer::sweep_home;
+pub(crate) fn sweep_user_files(allowed: &dyn Fn() -> bool) {
+    files::transfer::sweep_home(allowed);
+    if let Ok((_, cache)) = files::image_cache::open(false, allowed) {
+        files::image_cache::sweep(&cache, allowed);
+    }
+}
 #[cfg(test)]
 pub(crate) use files::transfer::upload as staged_upload;
 

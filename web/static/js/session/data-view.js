@@ -42,6 +42,9 @@ export class DataView {
   get filesVisible() { return this.currentView === 'files'; }
   get searchFocused() { return this.terminal.searchFocused; }
   get canBrowse() { return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE); }
+  get canShowDesktop() {
+    return this.s.mode === 'unified' && (this.s.caps ? this.s.hasCap(CAPS.DESK) : this.s.device.caps?.includes(CAPS.DESK));
+  }
   get hasTerminal() { return this.terminal.opened || !!this.terminal.stream?.attached; }
   get keeps() { return this.terminal.keeps; }
   get canClose() { return this.terminal.canClose; }
@@ -86,6 +89,7 @@ export class DataView {
       if (this.s.connected && this.s.caps) this.s.ready();
     } else {
       this.terminal.resume();
+      if (this.terminal.stream?.attached && !this.terminal.switching) this.terminal.compose.restore(this.terminal.stream.id);
       if (this.s.connected) this.terminal.showWaiting();
       this.s.stage.focus({ preventScroll: true });
     }
@@ -112,42 +116,56 @@ export class DataView {
         ]);
       } else open();
     };
+    const now = Date.now() / 1000;
     const { rows, newTerminal } = terminalActions(this.terminalDevice(), t, (since) => agoText(since, { seen: false }),
-      choose, stream?.attached ? stream.id : undefined, this.s.takeover);
-    const viewRow = (view, label, detail) => {
-      const current = this.currentView === view;
-      return h('div', { class: 'notice view-row' },
-        h('span', { class: 'text' }, t(label), detail ? h('small', { class: 'sub' }, detail) : null),
-        h('button', { class: 'btn compact', type: 'button', 'data-session-target': view, disabled: current, onclick: () => {
+      choose, stream?.attached ? stream.id : undefined, this.s.takeover, now);
+    clearTimeout(this.statusTimer);
+    const next = Math.min(...rows.map((row) => row.recentUntil ?? Infinity));
+    if (Number.isFinite(next)) this.statusTimer = setTimeout(() => this.s.toolbar.refreshPanel('terminals'), Math.min(60, next - now) * 1000);
+    const views = [
+      this.canShowDesktop && ['desktop', 'terminal.desktop'],
+      ['terminal', 'terminal.label'],
+      this.canBrowse && ['files', 'files.label'],
+    ].filter(Boolean);
+    const switcher = views.length > 1 ? h('div', { class: 'view-segments', role: 'group', 'aria-label': t('terminal.switchView') },
+      views.map(([view, label]) => h('button', {
+        class: 'btn compact', type: 'button', 'data-session-target': view, 'aria-pressed': String(this.currentView === view),
+        onclick: () => {
           this.s.toolbar.closePanel(this.viewButton);
+          if (this.currentView === view) return;
+          // An unspecified target lets the host choose the latest available shell atomically.
+          if (view === 'terminal') this.terminal.select(undefined);
           this.s.showView(view);
-        } }, t(current ? 'terminal.currentView' : 'terminal.openView')));
-    };
-    const fallback = !this.s.hasCap(CAPS.WORKSPACE) && this.currentView !== 'terminal';
-    const search = this.currentView === 'terminal' ? h('div', { class: 'notice view-row' },
-      h('span', { class: 'text' }, t('terminal.search')),
-      h('button', { class: 'btn compact', type: 'button', disabled: !this.terminal.canSearch, onclick: () => {
-        this.s.toolbar.closePanel();
-        this.terminal.openSearch();
-      } }, t('terminal.openView'))) : null;
+        },
+      }, t(label)))) : null;
+    const reason = this.terminal.searchUnavailable;
+    const tools = this.currentView === 'terminal' ? h('div', { class: 'terminal-tools' },
+      h('span', { title: reason }, h('button', {
+        class: 'btn compact', type: 'button', disabled: !this.terminal.canSearch,
+        title: reason, 'aria-description': reason, onclick: () => {
+          this.s.toolbar.closePanel();
+          this.terminal.openSearch();
+        },
+      }, t('terminal.search'))),
+      this.terminal.compose.button('btn compact', () => this.s.toolbar.closePanel()),
+      this.terminal.fontStepper()) : null;
+    const shellMenu = this.shellMenu();
     return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
-      this.s.mode === 'unified' ? viewRow('desktop', 'terminal.desktop', this.s.video.pictureBtn.textContent) : null,
-      this.canBrowse ? viewRow('files', 'files.label', this.files.lastFolder) : null,
-      fallback ? viewRow('terminal', 'terminal.label') : null,
+      switcher, tools,
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
-      rows.map(({ text, label, run, disabled, title, lastOutput, bell, shell, split }) => {
-        const detail = [title, lastOutput, bell].filter(Boolean).join(' · ');
-        const heading = split && this.s.hasCap(CAPS.SHELLS)
-          ? [split[0], ' ', h('span', { class: 'tag' }, shell), split[1]] : text;
-        return h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, heading,
-          detail ? h('small', { class: 'sub' }, detail) : null),
-        h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + text, disabled, onclick: run }, label));
-      }),
+      h('h2', { class: 'terminal-picker-heading' }, t('terminal.label')),
+      rows.map(({ heading, status, tone, label, run, disabled, title, lastOutput, bell, shell }) =>
+        h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, heading,
+          shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
+          h('small', { class: 'sub' }, h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }),
+            [bell, lastOutput, status].filter(Boolean).join(' · ')),
+          title ? h('small', { class: 'sub' }, title) : null),
+        h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label))),
       this.s.hasCap(CAPS.WORKSPACE)
-        ? h('button', { class: 'btn compact block', type: 'button', onclick: newTerminal.run }, newTerminal.label) : null,
-      this.shellRow(),
-      search,
-      this.currentView === 'terminal' ? this.terminal.fontStepper() : null);
+        ? h('div', { class: 'terminal-create' }, h('button', {
+          class: 'btn compact', type: 'button', onclick: newTerminal.run,
+        }, newTerminal.label), shellMenu) : null,
+      this.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null);
   }
 
   openShellPanel() {
@@ -186,21 +204,17 @@ export class DataView {
     this.s.toolbar.refreshPanel('terminals');
   }
 
-  shellRow() {
+  shellMenu() {
     const snapshot = this.shellSnapshot;
     if (!this.s.hasCap(CAPS.SHELLS) || !snapshot?.current || snapshot.shells.length < 2) return null;
-    const { current, directory, shells } = snapshot;
+    const { current, shells } = snapshot;
     const label = t('terminal.newShell');
     const button = h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + current.name,
       disabled: this.shellReading || this.shellPending !== undefined }, current.name, svg(ICONS.chevron));
     const menu = dropdown('terminal-shell:' + this.s.id, button,
       (item) => shells.map(({ id, name }) => item(name, () => this.setShell(id), { checked: id === current.id })),
       { floating: true, minAnchorWidth: true });
-    return h('div', { class: 'notice view-row' },
-      h('span', { class: 'text' }, label,
-        directory ? h('small', { class: 'sub' }, directory) : null,
-        this.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null),
-      menu.el);
+    return menu.el;
   }
 
   terminalTaken(id) {
@@ -303,6 +317,7 @@ export class DataView {
   terminate() { this.terminal.terminate(); }
 
   destroy(locked) {
+    clearTimeout(this.statusTimer);
     if (locked && this.transfers.park()) {
       interrupted.set(this.s.device.id, this.transfers);
     } else {

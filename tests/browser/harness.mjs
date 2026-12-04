@@ -9,7 +9,7 @@ const hostRoot = fileURLToPath(new URL('../../host/', import.meta.url));
 const hostPages = new Set(['panel', 'setup', 'terminal', 'overlay']);
 const hostPage = (name) => '/host/src/ui/' + name + '.html';
 const staticRoot = fileURLToPath(new URL('../../web/static/', import.meta.url));
-const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
+const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
 const chrome = process.env.CHROME || {
   win32: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -99,6 +99,9 @@ export async function launch(t, { webgl = false } = {}) {
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   let loadNumber = 0;
   const loadHost = async (name, lang, w, h, scale = 1) => {
+    // A Preferences tab opened by an earlier test leaves this one in the background, where Chrome
+    // throttles timers and may skip rendering.
+    await page.send('Page.bringToFront');
     await page.metrics(w, h, false, scale);
     const visit = fixtures.hostUrl(name === 'transfer' ? 'overlay' : name, lang);
     if (name === 'transfer') visit.searchParams.set('transfer', '1');

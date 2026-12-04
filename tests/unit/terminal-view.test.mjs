@@ -33,7 +33,11 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   const encoder = new TextEncoder();
   const writes = [];
   class Emulator {
-    constructor({ rows, cols }) { Object.assign(this, { rows, cols, output: '', textarea: {}, options: {} }); }
+    constructor({ rows, cols }) {
+      Object.assign(this, { rows, cols, output: '', textarea: {}, options: {},
+        buffer: { active: { type: 'normal' }, onBufferChange() {} },
+      });
+    }
     loadAddon() {}
     open() {}
     onData() {}
@@ -54,6 +58,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   class Fitter { fit() {} }
   const terminal = Object.assign(Object.create(TerminalView.prototype), {
     s, status: {}, el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
+    compose: { restore() {}, close() {}, button: () => new Element('button') }, images: { cancel() {} },
     font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
   Object.assign(terminal.screen, { clientWidth: 1, clientHeight: 1 });
@@ -196,7 +201,7 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   const first = connect();
   devices = { terminals: [{ id: 7, attached: true }, { id: 9, attached: false }] };
   data.refreshTerminalList();
-  const firstAction = () => panel.childNodes.find((row) => row.childNodes?.[0]?.childNodes?.[0] === 'terminal.attached').childNodes[1];
+  const firstAction = () => panel.childNodes.find((row) => row.className === 'notice view-row').childNodes[1];
   assert.equal(firstAction().getAttribute('disabled'), null);
   assert.equal(data.viewText.textContent, 'terminal.label');
 
