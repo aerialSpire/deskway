@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -67,7 +67,7 @@ export const TYPES = Object.freeze({
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
-  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', last_output: 'i?', bell: 'b?', shell: 's?' },
+  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?' },
   ShellChoice: { id: 's', name: 's' },
   Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },
   Approval: { id: 's', label: 's', ip: 's', created: 'i', device: 'a?' },
@@ -129,6 +129,9 @@ export const CHANNELS = Object.freeze({
       'capture-keyframe': msg(B2H),
       displays: msg(H2B, { list: '[Display]', cur: 's' }),
       capture: msg(H2B, { v: 's:no-display|ready' }),
+      'workspace-access': msg(H2B, { reason: 's:locked|no_user_session|view_only?', account: 's?' }),
+      'workspace-unlock': msg(B2H, { password: 's' }),
+      'workspace-unlock-result': msg(H2B, { result: 's:ok|wrong|wait|unavailable', tries: 'i?', seconds: 'i?' }),
       'desktop-video': msg(B2H, { seq: 'i', show: 'b' }),
       'desktop-video-state': msg(H2B, { seq: 'i', state: 's:paused|starting|ready|no-display' }),
       'send-rate': msg(H2B, { state: 's:ok|congested', estimate: 'i' }),
@@ -139,6 +142,8 @@ export const CHANNELS = Object.freeze({
       'set-shell': msg(B2H, { seq: 'i', id: 's' }),
       'set-shell-result': msg(H2B, { seq: 'i', ok: 'b' }),
       'terminal-list': msg(H2B, { rev: 'i', more: 'b', terminals: '[TerminalPresentation]' }),
+      'end-terminal': msg(B2H, { id: 'i' }),
+      'end-terminal-result': msg(H2B, { id: 'i', ok: 'b' }),
       desk: msg(H2B, { v: 's' }),
       cs: msg(H2B, { w: 'i', h: 'i', hx: 'i', hy: 'i', d: 's' }),
       layout: msg(H2B, { name: 's', labels: '{s}', shift: '{s}' }),
@@ -242,8 +247,8 @@ export const CHANNELS = Object.freeze({
   terminal: {
     discriminator: 't',
     messages: Object.freeze({
-      open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?' }),
-      opened: msg(H2B, { id: 'i?', replay: 'i?', encoding: 's:gzip?', dropped: 'b?' }),
+      open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', holder_rev: 'i?' }),
+      opened: msg(H2B, { id: 'i?', replay: 'i?', encoding: 's:gzip?' }),
       resize: msg(B2H, { rows: 'i', cols: 'i' }),
       ack: msg(`${B2H},${H2B}`, { bytes: 'i' }),
       close: msg(B2H),
@@ -270,7 +275,9 @@ export const Control = Object.freeze({
   CAPTURE_KEYFRAME: 'capture-keyframe', DISPLAYS: 'displays', CAPTURE: 'capture', DESK: 'desk',
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',
+  WORKSPACE_ACCESS: 'workspace-access', WORKSPACE_UNLOCK: 'workspace-unlock', WORKSPACE_UNLOCK_RESULT: 'workspace-unlock-result',
   TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate',
+  END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',
   CURSOR_SHAPE: 'cs', LAYOUT: 'layout', CLIP_SHARE: 'clipshare', AUDIO: 'audio', CLIPBOARD: 'cb',
   CLIPBOARD_REQUEST: 'cbreq', CLIPBOARD_DATA: 'cbdata', CLIPBOARD_ERROR: 'cberr',
 });
@@ -279,7 +286,7 @@ export const Move = Object.freeze({ TO: 'm', BY: 'mr', CURSOR_POS: 'cp' });
 export const FileMsg = Object.freeze({ PUT: 'put', READY: 'ready', DONE: 'done', META: 'meta', FIN: 'fin', CANCEL: 'cancel', ERR: 'err' });
 export const FILE_MANAGER_MAX_BYTES = 64 * 1024;
 export const PaneMsg = Object.freeze({
-  BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', TAKE: 'take-pane',
+  BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', TAKE: 'take-pane', RENAME: 'rename',
 });
 export const TerminalMsg = Object.freeze({
   OPEN: 'open', OPENED: 'opened', RESIZE: 'resize', ACK: 'ack', CLOSE: 'close', RELEASED: 'released', TERMINATE: 'terminate', CLOSED: 'closed', DETACHED: 'detached', EXIT: 'exit', ERROR: 'error',

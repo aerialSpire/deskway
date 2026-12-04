@@ -10,6 +10,8 @@ pub struct Conflict {
 }
 
 pub trait Upload: Send {
+    #[cfg(desktop_host)]
+    fn set_workspace_unlock(&mut self, _unlocked: bool) {}
     fn conflict(&mut self, seated: &dyn Fn() -> bool) -> Result<Option<Conflict>, Error>;
     fn accept_conflict(&mut self, seated: &dyn Fn() -> bool) -> Result<(), Error>;
     fn prepare(&mut self, seated: &dyn Fn() -> bool) -> Result<u64, Error>;
@@ -19,6 +21,8 @@ pub trait Upload: Send {
 }
 
 pub trait Download: Send {
+    #[cfg(desktop_host)]
+    fn set_workspace_unlock(&mut self, _unlocked: bool) {}
     fn size(&self) -> u64;
     fn rewind(&mut self, seated: &dyn Fn() -> bool) -> Result<(), Error>;
     fn read(&mut self, bytes: &mut [u8], seated: &dyn Fn() -> bool) -> Result<(), Error>;

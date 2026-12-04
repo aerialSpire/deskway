@@ -33,12 +33,13 @@ export class TerminalChannel {
     return true;
   }
 
-  size(rows, cols, target, take) {
+  size(rows, cols, target, take, holderRev) {
     if (this.phase !== 'ready' && !this.attached) return false;
     const size = `${rows}:${cols}`;
     if (this.lastSize === size) return false;
     const message = this.attached ? { t: Msg.RESIZE, rows, cols }
-      : { t: Msg.OPEN, rows, cols, ...(target === null ? { new: true } : { id: target, ...(take && target !== undefined ? { take: true } : {}) }) };
+      : { t: Msg.OPEN, rows, cols, ...(target === null ? { new: true } : { id: target,
+        ...(take && target !== undefined ? { take: true, holder_rev: holderRev } : {}) }) };
     if (this.phase === 'ready') return this.start(message);
     if (!this.send(message)) return false;
     this.lastSize = size;
@@ -116,7 +117,8 @@ export class TerminalChannel {
       this.closing = false;
       this.reportOpened();
       this.status(m);
-    } else if (m.t === Msg.ERROR || ([Msg.EXIT, Msg.DETACHED].includes(m.t) && this.attached) || (m.t === Msg.CLOSED && this.closing)) {
+    } else if (m.t === Msg.ERROR || ([Msg.EXIT, Msg.DETACHED].includes(m.t) && this.attached)
+        || (m.t === Msg.CLOSED && (this.attached || this.phase === 'opening'))) {
       this.finish(m.t === Msg.EXIT && this.closing ? { t: Msg.CLOSED } : m);
     } else {
       this.protocolError();

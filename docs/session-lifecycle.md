@@ -130,18 +130,19 @@ while Files is visible. Desk-seat takeover or leaving the view ends unfinished t
 list. The host unlinks a partial upload when its record is dropped, including when its resume
 window expires.
 
-On Windows, a locked console or secure desktop ends the data session with the lock reason and
-offers the desktop. The computer page disables the terminal actions and Files. The browser retains
-unfinished transfers on that page and uses the same page handle in the next data
-connection after unlocking. Kept shells and their jobs continue to run. Sign-out and fast user
-switching end the previous user's shells and discard their transfer record. While the console
-is temporarily detached, Deskway reports the retained sign-in as locked. When nobody is signed
-in, the page says so and offers the desktop. Lock and sign-in revocations skip auto-lock.
+When a Windows console or Mac screen locks, the browser keeps its desk seat and peer connection.
+The Terminal and Files views show a workspace access card and offer a return to Desktop. Kept
+shells and their jobs continue to run. Unlocking the computer locally or verifying the signed-in
+account's password in the card restores access within the same session. A paused transfer resumes
+at the receiver's recorded offset.
 
-A Mac applies the same lock and resume rule when the screen locks or fast user switching takes
-the host app's session off the console. Switching back and unlocking lets the browser return.
+On Windows, sign-out and fast user switching end the previous user's shells and discard their
+transfer record. While the console is temporarily detached, Deskway reports the retained sign-in
+as locked. When nobody is signed in, the card says so and offers Desktop. A Mac reports its
+workspace as locked while fast user switching takes the host app's session off the console.
 Logging out of macOS ends the host and its workspace. Before login the Mac appears offline.
-View-only mode omits Terminal and Files.
+Lock and sign-in revocations skip auto-lock. In view-only mode the workspace card explains why
+Terminal and Files are unavailable.
 
 The host keeps Deskway terminals independently of the desk session. Disconnecting, losing
 the channel or switching terminals leaves the shell and its jobs running. The computer's

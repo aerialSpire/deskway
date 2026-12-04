@@ -20,6 +20,8 @@ pub struct Config {
     /// Locks the computer when a remote session ends.
     #[serde(default)]
     pub auto_lock: bool,
+    #[serde(default)]
+    pub privacy_mode: bool,
     /// Sends the computer sound to its controller.
     #[serde(default = "sound_default")]
     pub sound: bool,
@@ -365,6 +367,7 @@ impl Config {
         let _write = lock_config(dir)?;
         if let Some(previous) = Self::previous_in(dir).filter(|previous| previous.same_account(&cfg)) {
             cfg.auto_lock = previous.auto_lock;
+            cfg.privacy_mode = previous.privacy_mode;
             cfg.sound = previous.sound;
             cfg.clip_share = previous.clip_share;
             cfg.lang = previous.lang;

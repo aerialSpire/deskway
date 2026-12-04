@@ -8,27 +8,25 @@ import { dropdown } from '../views/menu.js';
 import { FilesView } from './files-view.js';
 import { FileTransfers } from './file-transfers.js';
 import { TerminalView } from './terminal-view.js';
-
-// A locked host has ended the connection. The page can reconnect with the same page handle.
-const interrupted = new Map();
+import { WorkspaceAccessCard } from './workspace-access.js';
 
 export class DataView {
   constructor(s, view, target, deviceStatus) {
     this.s = s;
     this.deviceStatus = deviceStatus;
     this.currentView = view;
-    this.terminal = new TerminalView(s, target, (id) => this.terminalTaken(id));
-    this.strip = h('div', { class: 'file-transfer-strip' });
-    const transferView = [this.strip, () => s.connected, () => this.files.update(),
+    this.access = s.mode === 'unified' ? null : {};
+    this.accessCard = new WorkspaceAccessCard(s);
+    s.stage.append(this.accessCard.el);
+    this.choosingTerminal = target === 'choose';
+    this.terminal = new TerminalView(s, this.choosingTerminal ? undefined : target, (id) => this.terminalTaken(id));
+    const transferView = [s.stack, () => s.connected && !this.workspaceBlocked, () => this.files.update(),
       (path) => this.files.uploaded(path), () => this.openTransfers(), () => {
         const manager = this.files.manager;
         if (!s.hasCap(CAPS.WORKSPACE) || manager?.channel.readyState === 'closed') return null;
         return manager?.ready ? manager : undefined;
       }];
-    const previous = interrupted.get(s.device.id);
-    interrupted.delete(s.device.id);
-    this.transfers = previous || new FileTransfers(...transferView);
-    if (previous) previous.mount(...transferView);
+    this.transfers = new FileTransfers(...transferView);
     this.files = new FilesView(s, this.transfers);
     this.buttons = this.terminal.buttons;
     this.viewText = h('span');
@@ -39,6 +37,7 @@ export class DataView {
     this.navigation = [this.viewButton];
   }
 
+  get workspaceBlocked() { return this.access === null || !!this.access?.reason; }
   get filesVisible() { return this.currentView === 'files'; }
   get searchFocused() { return this.terminal.searchFocused; }
   get canBrowse() { return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE); }
@@ -48,8 +47,8 @@ export class DataView {
   get hasTerminal() { return this.terminal.opened || !!this.terminal.stream?.attached; }
   get keeps() { return this.terminal.keeps; }
   get canClose() { return this.terminal.canClose; }
-  get controlsReady() { return !this.filesVisible && this.terminal.controlsReady; }
-  get keyboardAvailable() { return !this.filesVisible && this.terminal.keyboardAvailable; }
+  get controlsReady() { return !this.workspaceBlocked && !this.filesVisible && this.terminal.controlsReady; }
+  get keyboardAvailable() { return !this.workspaceBlocked && !this.filesVisible && this.terminal.keyboardAvailable; }
   get blocked() { return !this.controlsReady; }
   get connectingNotice() { return this.filesVisible ? null : this.terminal.connectingNotice; }
   get recoveringNotice() { return this.filesVisible ? null : this.terminal.recoveringNotice; }
@@ -67,37 +66,52 @@ export class DataView {
       else this.terminal.closeTerminalTools();
     }
     this.currentView = view;
-    const files = this.filesVisible;
+    const blocked = this.workspaceBlocked;
+    const files = this.filesVisible && !blocked;
+    this.accessCard?.show(this.access, view !== 'desktop');
     const canBrowse = this.canBrowse;
     this.s.root.classList.toggle('files-session', files);
     this.s.stage.hidden = files;
     if (files) this.s.root.insertBefore(this.s.stack, this.s.toolbar.panels);
     else this.s.stage.append(this.s.stack);
-    this.terminal.el.hidden = view !== 'terminal';
-    this.terminal.status.hidden = view !== 'terminal' || !this.terminal.status.textContent;
-    if (view !== 'desktop') this.s.osk.button.hidden = files;
+    this.terminal.el.hidden = view !== 'terminal' || blocked;
+    this.terminal.status.hidden = view !== 'terminal' || blocked || !this.terminal.status.textContent;
+    if (view !== 'desktop') this.s.osk.button.hidden = files || blocked;
     this.files.show(files);
     this.updateControls();
     if (view === 'desktop') return;
     this.s.updateRemoteControls();
-    if (files) {
+    if (blocked) {
+      if (this.access) {
+        this.s.ready();
+        queueMicrotask(() => this.s.firstContent());
+      }
+    } else if (files) {
       if (this.s.caps && !canBrowse) {
         this.files.showNotice(t('files.unavailable'));
         this.s.firstContent();
       }
       if (this.files.listed) this.s.firstContent();
       if (this.s.connected && this.s.caps) this.s.ready();
+    } else if (this.choosingTerminal) {
+      this.openChooser();
+      if (this.s.caps) this.s.ready();
     } else {
       this.terminal.resume();
       if (this.terminal.stream?.attached && !this.terminal.switching) this.terminal.compose.restore(this.terminal.stream.id);
       if (this.s.connected) this.terminal.showWaiting();
       this.s.stage.focus({ preventScroll: true });
     }
-    this.terminal.active();
+    if (!blocked) this.terminal.active();
     this.s.toolbar.show();
     this.s.layout();
     // On entry, let the caller register the session before releasing the launch cover.
     if (!files) queueMicrotask(() => { if (this.currentView === 'terminal') this.s.firstContent(); });
+  }
+
+  openChooser() {
+    if (this.s.toolbar.panelKind !== 'terminals') this.s.toolbar.togglePanel('terminals');
+    this.s.toolbar.show();
   }
 
   terminalPanel() {
@@ -139,7 +153,7 @@ export class DataView {
         },
       }, t(label)))) : null;
     const reason = this.terminal.searchUnavailable;
-    const tools = this.currentView === 'terminal' ? h('div', { class: 'terminal-tools' },
+    const tools = !this.workspaceBlocked && this.currentView === 'terminal' ? h('div', { class: 'terminal-tools' },
       h('span', { title: reason }, h('button', {
         class: 'btn compact', type: 'button', disabled: !this.terminal.canSearch,
         title: reason, 'aria-description': reason, onclick: () => {
@@ -149,23 +163,56 @@ export class DataView {
       }, t('terminal.search'))),
       this.terminal.compose.button('btn compact', () => this.s.toolbar.closePanel()),
       this.terminal.fontStepper()) : null;
-    const shellMenu = this.shellMenu();
+    const shellMenu = this.workspaceBlocked ? null : this.shellMenu();
     return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
       switcher, tools,
+      ...(this.workspaceBlocked ? [] : this.terminalChoices(rows, newTerminal, shellMenu)));
+  }
+
+  terminalChoices(rows, newTerminal, shellMenu) {
+    return [
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
       h('h2', { class: 'terminal-picker-heading' }, t('terminal.label')),
-      rows.map(({ heading, status, tone, label, run, disabled, title, lastOutput, bell, shell }) =>
+      rows.map(({ id, closable, heading, status, tone, label, run, disabled, title, lastOutput, bell, shell }) =>
         h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, heading,
           shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
           h('small', { class: 'sub' }, h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }),
             [bell, lastOutput, status].filter(Boolean).join(' · ')),
           title ? h('small', { class: 'sub' }, title) : null),
-        h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label))),
+         h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label),
+         this.s.connected && this.rows && closable ? h('button', {
+           class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
+           disabled: this.endingTerminals?.has(id), onclick: () => this.confirmEndTerminal(id),
+         }, svg(ICONS.close)) : null)),
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('div', { class: 'terminal-create' }, h('button', {
           class: 'btn compact', type: 'button', onclick: newTerminal.run,
         }, newTerminal.label), shellMenu) : null,
-      this.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null);
+      this.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null];
+  }
+
+  confirmEndTerminal(id) {
+    const connection = this.s.connection;
+    dialog(t('terminal.closeTitle', { id }), t('terminal.closeDetail'), [
+      { label: t('common.cancel') },
+      { label: t('common.close'), danger: true, run: () => {
+        if (this.s.closed || !this.s.connected || this.s.connection !== connection) return;
+        const pending = this.endingTerminals ??= new Set();
+        if (pending.has(id)) return;
+        if (this.s.send({ t: Control.END_TERMINAL, id })) {
+          pending.add(id);
+          this.s.toolbar.refreshPanel('terminals');
+        } else {
+          this.s.note(t('terminal.closeFailed', { id }));
+        }
+      } },
+    ]);
+  }
+
+  endTerminalResult(message) {
+    if (validate('control', message) || message.ok || !this.endingTerminals?.delete(message.id)) return;
+    this.s.note(t('terminal.closeFailed', { id: message.id }));
+    this.s.toolbar.refreshPanel('terminals');
   }
 
   openShellPanel() {
@@ -175,7 +222,7 @@ export class DataView {
   }
 
   readShellSettings() {
-    if (!this.s.connected || !this.s.hasCap(CAPS.SHELLS) || this.shellPending !== undefined) return;
+    if (this.workspaceBlocked || !this.s.connected || !this.s.hasCap(CAPS.SHELLS) || this.shellPending !== undefined) return;
     if (!this.shellReading) this.shellReading = this.s.send({ t: Control.SHELLS });
     if (this.shellReading) this.shellReadOnOpen = false;
   }
@@ -234,7 +281,7 @@ export class DataView {
   }
 
   terminalList(message) {
-    if (!this.s.hasCap(CAPS.WORKSPACE) || validate('control', message) || message.rev <= (this.revision ?? 0)) return;
+    if (this.workspaceBlocked || !this.s.hasCap(CAPS.WORKSPACE) || validate('control', message) || message.rev <= (this.revision ?? 0)) return;
     if (message.rev !== this.pendingRevision) {
       if (message.rev < (this.pendingRevision ?? 0)) return;
       this.pendingRevision = message.rev;
@@ -245,6 +292,10 @@ export class DataView {
     this.revision = message.rev;
     this.rows = this.pendingRows;
     this.pendingRows = null;
+    this.terminal.updateReturnNotice(this.rows);
+    for (const id of this.endingTerminals ?? []) {
+      if (!this.rows.some((row) => row.id === id)) this.endingTerminals.delete(id);
+    }
     this.updateControls();
   }
 
@@ -270,9 +321,25 @@ export class DataView {
     if (!this.s.hasCap(CAPS.WORKSPACE)) { this.s.connection.end('no_terminal'); return; }
     if (!this.s.hasCap(CAPS.SHELLS)) this.clearShellSettings();
     this.readOpenedShellPanel();
+    if (!this.workspaceBlocked) this.connectFiles();
+    this.show(this.currentView);
+  }
+
+  connectFiles() {
     this.files.connect(this.s.connection.pc);
     this.openTransfers();
+  }
+
+  workspaceAccess(message) {
+    if (validate('control', message)) return;
+    const { reason, account } = message;
+    if (reason && this.access?.reason === reason && this.access.account === account) return;
+    const wasReady = this.access !== null && !this.workspaceBlocked;
+    this.access = { reason, account };
+    if (wasReady) this.resetWorkspace();
+    if (!this.workspaceBlocked) this.connectFiles();
     this.show(this.currentView);
+    this.readOpenedShellPanel();
   }
 
   readOpenedShellPanel() {
@@ -280,6 +347,7 @@ export class DataView {
   }
 
   active() {
+    if (this.workspaceBlocked) return;
     this.readOpenedShellPanel();
     this.openTransfers();
     this.transfers.next();
@@ -293,7 +361,7 @@ export class DataView {
   }
 
   openTransfers() {
-    if (this.s.connected && this.s.hasCap(CAPS.WORKSPACE) && !this.transfers.channel) {
+    if (!this.workspaceBlocked && this.s.connected && this.s.hasCap(CAPS.WORKSPACE) && !this.transfers.channel) {
       this.transfers.attach(this.s.connection.pc.createDataChannel(CHANNEL.FILE_TRANSFER));
     }
   }
@@ -304,11 +372,18 @@ export class DataView {
   }
 
   reconnect() {
+    if (this.s.mode === 'unified') this.access = null;
+    this.resetWorkspace();
+    this.show(this.currentView);
+  }
+
+  resetWorkspace() {
     this.clearShellSettings();
     this.shellReadOnOpen = this.s.toolbar?.panelKind === 'terminals';
-    this.recover();
+    this.transfers.recover({ managerReplaced: true });
     this.revision = this.pendingRevision = undefined;
     this.pendingRows = this.rows = undefined;
+    this.endingTerminals?.clear();
     this.terminal.transportLost();
     this.files.detach();
   }
@@ -316,13 +391,10 @@ export class DataView {
   placeKeypad(...args) { this.terminal.placeKeypad(...args); }
   terminate() { this.terminal.terminate(); }
 
-  destroy(locked) {
+  destroy() {
     clearTimeout(this.statusTimer);
-    if (locked && this.transfers.park()) {
-      interrupted.set(this.s.device.id, this.transfers);
-    } else {
-      this.transfers.destroy();
-    }
+    this.accessCard?.destroy();
+    this.transfers.destroy();
     this.files.destroy();
     this.terminal.destroy();
   }

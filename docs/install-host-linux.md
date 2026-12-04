@@ -131,8 +131,7 @@ as one paste. On a Mac controller, Option can type characters from the local key
 **Disconnect** leaves the terminal and its programs running. In the Terminal view, press
 **Terminal** in the toolbar to return to a shell or choose **New terminal**. The shell you
 leave keeps running. If another device or tab holds the computer, Deskway asks before taking
-over. On return, if older output was discarded,
-the terminal displays a notice in your browser's language. Replay restores private modes
+over. On return, replay restores private modes
 such as bracketed paste and the alternate screen. Colours, cursor position for
 non-full-screen programs, scroll regions and character sets can be lost when older output
 is discarded. Full-screen programs redraw when notified of the terminal size, and shells

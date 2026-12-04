@@ -276,8 +276,11 @@
         "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" },
         "shell": { "type": "string", "optional": true, "meaning": "Shell display name fixed at launch, sent only when both control hellos advertise shells." },
         "title": { "type": "string", "optional": true, "meaning": "shell title, authenticated control and local status only" },
+        "custom_name": { "type": "string", "optional": true, "meaning": "locally assigned pane name, authenticated control and local status only" },
         "last_output": { "type": "integer", "optional": true, "meaning": "Unix seconds of the most recent PTY output, authenticated control and local status only" },
-        "bell": { "type": "boolean", "optional": true, "meaning": "a bell has rung since attachment, authenticated control and local status only" }
+        "bell": { "type": "boolean", "optional": true, "meaning": "a bell has rung since attachment, authenticated control and local status only" },
+        "closable": { "type": "boolean", "optional": true, "meaning": "whether this browser session may end the terminal, authenticated browser control only" },
+        "holder_rev": { "type": "integer", "optional": true, "meaning": "current attachment or reservation revision, authenticated browser control only" }
       }
     },
     "Approval": {
@@ -305,7 +308,7 @@
         "k": { "type": "string", "enum": ["host-mac", "ai-v3"], "optional": false, "meaning": "controller MAC or AI signature" },
         "nonce": { "type": "string", "optional": false, "meaning": "single-use host nonce" },
         "key_epoch": { "type": "integer", "optional": false, "meaning": "password epoch" },
-        "page": { "type": "string", "optional": true, "meaning": "controller page handle and fresh or continuing admission" },
+        "page": { "type": "string", "optional": true, "meaning": "signed controller page proof: +handle for fresh admission, =handle for continuing admission, or =handle/previous_session/terminal_id for an exact terminal return" },
         "mac": { "type": "string", "optional": true, "meaning": "controller HMAC-SHA256, base64url" },
         "ai_id": { "type": "string", "optional": true, "meaning": "AI client's credential id" },
         "grant": { "type": "string", "optional": true, "meaning": "AI approval id used as its grant" },
@@ -874,6 +877,28 @@
           }
         },
         {
+          "type": "workspace-access", "since": 10, "directions": ["host->browser"],
+          "meaning": "The unified session's initial workspace access and any later change. An absent reason means ready.",
+          "fields": {
+            "reason": {"type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true},
+            "account": {"type": "string", "optional": true, "meaning": "Console account eligible for password verification"}
+          }
+        },
+        {
+          "type": "workspace-unlock", "since": 10, "directions": ["browser->host"],
+          "meaning": "Verify the current console account password on the authenticated unified control channel.",
+          "fields": { "password": {"type": "string", "optional": false} }
+        },
+        {
+          "type": "workspace-unlock-result", "since": 10, "directions": ["host->browser"],
+          "meaning": "Result of workspace password verification for this session.",
+          "fields": {
+            "result": {"type": "string", "enum": ["ok", "wrong", "wait", "unavailable"], "optional": false},
+            "tries": {"type": "integer", "optional": true, "meaning": "Remaining attempts after a wrong password"},
+            "seconds": {"type": "integer", "optional": true, "meaning": "Remaining host-wide cooldown on wait"}
+          }
+        },
+        {
           "type": "desktop-video", "status": "new", "since": 5, "directions": ["browser->host"],
           "meaning": "Start or suspend desktop capture in a unified session.",
           "fields": { "seq": { "type": "integer", "optional": false }, "show": { "type": "boolean", "optional": false } }
@@ -933,6 +958,16 @@
             "more": { "type": "boolean", "optional": false },
             "terminals": { "type": "array", "items": "TerminalPresentation", "optional": false }
           }
+        },
+        {
+          "type": "end-terminal", "status": "new", "since": 10, "directions": ["browser->host"],
+          "meaning": "End a terminal by ID. The host checks ownership and reconnect reservations when it receives the request.",
+          "fields": { "id": { "type": "integer", "optional": false } }
+        },
+        {
+          "type": "end-terminal-result", "status": "new", "since": 10, "directions": ["host->browser"],
+          "meaning": "Whether the host accepted the close. The terminal list updates through its usual revisions.",
+          "fields": { "id": { "type": "integer", "optional": false }, "ok": { "type": "boolean", "optional": false } }
         },
         {
           "type": "capture", "status": "current", "since": 1, "directions": ["host->browser"],
@@ -1428,14 +1463,14 @@
       "replay_history_bytes": 1048576,
       "replay_max_bytes": 1049600,
       "messages": [
-        {"type": "open", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Returns to the most recently detached terminal or starts one if none is kept. Sending id and new together, or take without id, is a protocol error.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}, "id": {"type": "integer", "optional": true, "since": 5, "meaning": "return to this terminal"}, "new": {"type": "boolean", "optional": true, "since": 5, "meaning": "true starts a new terminal"}, "take": {"type": "boolean", "optional": true, "since": 5, "meaning": "true with id takes the attachment from its current holder, on a host with desk and workspace"}}},
-        {"type": "opened", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The terminal is attached. Follows open and precedes output. The replay limit for both wire and decoded bytes is replay_max_bytes, which allows 1024 bytes for restored modes in addition to replay_history_bytes.", "fields": {"id": {"type": "integer", "optional": true, "since": 5, "meaning": "the attached terminal ID"}, "replay": {"type": "integer", "optional": true, "meaning": "wire bytes of replay before live output; present when returning to a shell"}, "encoding": {"type": "string", "enum": ["gzip"], "optional": true, "meaning": "encoding of the replay when both peers advertised replay-gzip and compression reduced its size"}, "dropped": {"type": "boolean", "optional": true, "meaning": "older output was discarded from replay"}}},
+        {"type": "open", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Returns to the most recently detached terminal or starts one if none is kept. Sending id and new together, take without id, or holder_rev without take: true is a protocol error.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}, "id": {"type": "integer", "optional": true, "since": 5, "meaning": "return to this terminal"}, "new": {"type": "boolean", "optional": true, "since": 5, "meaning": "true starts a new terminal"}, "take": {"type": "boolean", "optional": true, "since": 5, "meaning": "true with id takes the terminal from its holder. Taking over requires desk and workspace"}, "holder_rev": {"type": "integer", "optional": true, "since": 10, "meaning": "for take: true, require the holder revision from the terminal list"}}},
+        {"type": "opened", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The terminal is attached. Follows open and precedes output. The replay limit for both wire and decoded bytes is replay_max_bytes, which allows 1024 bytes for restored modes in addition to replay_history_bytes.", "fields": {"id": {"type": "integer", "optional": true, "since": 5, "meaning": "the attached terminal ID"}, "replay": {"type": "integer", "optional": true, "meaning": "wire bytes of replay before live output; present when returning to a shell"}, "encoding": {"type": "string", "enum": ["gzip"], "optional": true, "meaning": "encoding of the replay when both peers advertised replay-gzip and compression reduced its size"}}},
         {"type": "resize", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Changes the shell's terminal size.", "fields": {"rows": {"type": "integer", "optional": false, "meaning": "rows (1–65535)"}, "cols": {"type": "integer", "optional": false, "meaning": "columns (1–65535)"}}},
-        {"type": "ack", "status": "current", "since": 4, "directions": ["browser->host", "host->browser"], "meaning": "Returns wire credit after input is written to the PTY or output is processed by the emulator. During gzip replay each frame earns credit after its decoded output is processed, and the last frame also waits for the decoder to finish.", "fields": {"bytes": {"type": "integer", "optional": false, "meaning": "newly consumed wire bytes, between 1 and the remaining unacknowledged byte count"}}},
+        {"type": "ack", "status": "current", "since": 4, "directions": ["browser->host", "host->browser"], "meaning": "Returns wire credit after input is written to the PTY, output is processed by the emulator, or output enters the bounded copy-mode queue. During gzip replay each frame earns credit after its decoded output is processed, and the last frame also waits for the decoder to finish.", "fields": {"bytes": {"type": "integer", "optional": false, "meaning": "newly consumed wire bytes, between 1 and the remaining unacknowledged byte count"}}},
         {"type": "close", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Leaves the terminal channel; the shell keeps running, detached.", "fields": {}},
         {"type": "terminate", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Ends the attached shell and its jobs.", "fields": {}},
         {"type": "released", "status": "new", "since": 5, "directions": ["host->browser"], "meaning": "Acknowledges a browser's close after releasing the attachment.", "fields": {}},
-        {"type": "closed", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "Acknowledges terminate after the shell and jobs are closed.", "fields": {}},
+        {"type": "closed", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The shell and jobs were closed by terminate or end-terminal on the attached browser session.", "fields": {}},
         {"type": "detached", "status": "current", "since": 5, "directions": ["host->browser"], "meaning": "The terminal was taken over. Only the attachment ends.", "fields": {"reason": {"type": "string", "enum": ["taken"], "optional": false}}},
         {"type": "exit", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The shell ended. All output precedes this message.", "fields": {"code": {"type": "integer", "optional": false, "meaning": "process exit code, or negative signal number"}}},
         {"type": "error", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "A terminal operation failed or the attachment was taken over by the computer.", "fields": {"why": {"type": "string", "enum": ["open", "close", "io", "protocol"], "optional": false, "meaning": "open: could not start the shell, or the terminal requested by ID no longer exists or is attached elsewhere; close: could not end the shell and its jobs, attachment stays open; io: PTY I/O failed, or the computer took the terminal on a host without desk; protocol: invalid terminal message"}}}
@@ -1449,6 +1484,7 @@
         {"type":"bound","status":"new","since":5,"directions":["host->panel"],"meaning":"Confirms the pane's terminal ID and may include its shell display name.","fields":{"id":{"type":"integer","optional":false},"shell":{"type":"string","optional":true}}},
         {"type":"attach-ready","status":"new","since":5,"directions":["host->panel"],"meaning":"The bound pane can open a fresh attachment.","fields":{"id":{"type":"integer","optional":false}}},
         {"type":"take-pane","status":"new","since":5,"directions":["panel->host"],"meaning":"A confirmed takeover against the revision in the pane status.","fields":{"id":{"type":"integer","optional":false},"holder_rev":{"type":"integer","optional":false},"rows":{"type":"integer","optional":false},"cols":{"type":"integer","optional":false}}},
+        {"type":"rename","status":"new","since":9,"directions":["panel->host"],"meaning":"Names the bound terminal for its lifetime. An empty name restores the automatic title.","fields":{"name":{"type":"string","optional":false}}},
         {"type":"shells","status":"new","since":7,"directions":["panel->host"],"meaning":"Read the shell choices and start directory without binding a pane.","fields":{}},
         {"type":"shell-settings","status":"new","since":7,"directions":["host->panel"],"meaning":"One reply to shells. A failed read sends an empty list and omits current and directory.","fields":{"shells":{"type":"array","items":"ShellChoice","optional":false},"current":{"type":"ShellChoice","optional":true},"directory":{"type":"string","optional":true}}},
         {"type":"set-shell","status":"new","since":7,"directions":["panel->host"],"meaning":"Save a detected shell for new interactive terminals without binding a pane.","fields":{"seq":{"type":"integer","optional":false},"id":{"type":"string","optional":false}}},

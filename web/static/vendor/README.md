@@ -14,6 +14,8 @@ files. The packages use the MIT license.
 | [@xterm/addon-fit 0.11.0](https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz) | `package/LICENSE` | `addon-fit.LICENSE` | 1103 | `e256f01188af527e4d06d21d06fbf785ae9c50d4b328bf03cbe0ba7f0aa4228f` |
 | [@xterm/addon-search 0.16.0](https://registry.npmjs.org/@xterm/addon-search/-/addon-search-0.16.0.tgz) | `package/lib/addon-search.mjs` | `addon-search.mjs` | 39031 | `3ea90162233f867b938cd29b8ad98f589643436bbb5445bd11b825dc99ff0c04` |
 | [@xterm/addon-search 0.16.0](https://registry.npmjs.org/@xterm/addon-search/-/addon-search-0.16.0.tgz) | `package/LICENSE` | `addon-search.LICENSE` | 1103 | `689ceb10716bd7a87a804c14951d7c2b818cbd60aab83d540902470ce3b13444` |
+| [@xterm/addon-unicode11 0.9.0](https://registry.npmjs.org/@xterm/addon-unicode11/-/addon-unicode11-0.9.0.tgz) | `package/lib/addon-unicode11.mjs` | `addon-unicode11.mjs` | 31220 | `37bb2d573c615661c875398be2a3497e02bd21d7202a5d1159f6ab70a8cfc2f2` |
+| [@xterm/addon-unicode11 0.9.0](https://registry.npmjs.org/@xterm/addon-unicode11/-/addon-unicode11-0.9.0.tgz) | `package/LICENSE` | `addon-unicode11.LICENSE` | 1103 | `e256f01188af527e4d06d21d06fbf785ae9c50d4b328bf03cbe0ba7f0aa4228f` |
 | [@xterm/addon-webgl 0.19.0](https://registry.npmjs.org/@xterm/addon-webgl/-/addon-webgl-0.19.0.tgz) | `package/lib/addon-webgl.mjs` | `addon-webgl.mjs` | 126558 | `5ac2cbbb8a861ba99176eda0ee91f10c08de32d091e3488edf699ad111131ebb` |
 | [@xterm/addon-webgl 0.19.0](https://registry.npmjs.org/@xterm/addon-webgl/-/addon-webgl-0.19.0.tgz) | `package/LICENSE` | `addon-webgl.LICENSE` | 1103 | `21b975c39532001d431dc3b2c29fbff691d83f370833a66b54698bda290fde0e` |
 

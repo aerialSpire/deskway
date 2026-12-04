@@ -16,7 +16,7 @@
 // Public surface: share, gen, owner, remote, news, serving, fetching, pendingText, ui,
 // setShare(on), toggleShare(), onHostMessage(m), onFileText(m), onFileBytes(data), check(),
 // take(), cancelServing(), cancelFetch(r), destroy().
-import { h } from '../dom.js';
+import { h, isFilePickerReturn } from '../dom.js';
 import { randomId } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, CLIPBOARD_INLINE, Control, FileMsg } from '../proto.js';
@@ -168,11 +168,11 @@ export class Clipboard {
       this.writePending();
     };
     let wasHidden = document.visibilityState === 'hidden';
-    this.onVisibility = () => {
+    this.onVisibility = (event) => {
       const state = document.visibilityState;
       const returned = wasHidden && state === 'visible';
       wasHidden = state === 'hidden';
-      if (returned) {
+      if (returned && !isFilePickerReturn(event)) {
         this.check(true);
         this.writePending();
       }

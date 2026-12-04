@@ -27,7 +27,10 @@ export function renderDetail() {
   const preview = cached.node;
   const { notice, available, disabled } = workspaceActions(d, t);
   const showActions = available && d.caps?.includes(CAPS.WORKSPACE);
-  const open = (view) => () => press(device() || d, false, view);
+  const open = (view) => () => {
+    const live = device() || d;
+    press(live, false, view, view === 'terminal' && live.terminals?.length ? 'choose' : undefined);
+  };
   const above = [
     ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d).el, sub: statusLine(d) }),
     updateNote(),

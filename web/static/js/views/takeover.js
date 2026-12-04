@@ -16,6 +16,7 @@ import { dialog, dialogOpen, gotIt } from '../dialogs.js';
 import { noDesktop, showNoDesktop } from './common.js';
 import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
 import { CAPS } from '../proto.js';
+import { supportsUnified } from '../session/connection.js';
 import { ownComputer, openWindow, onWindowView } from '../windows.js';
 import { finishOwnLaunch, nameOwnLaunch, ownLaunchActive } from '../own-launch.js';
 
@@ -42,7 +43,7 @@ export function press(d, again = false, view = 'desktop', target) {
 
 function offered(d, view) {
   if (view !== 'desktop') {
-    if (workspaceNotice(d.workspace_access, t)) {
+    if (!supportsUnified(d) && workspaceNotice(d.workspace_access, t)) {
       show(d, { reason: d.workspace_access }, view);
       return false;
     }
@@ -131,7 +132,7 @@ export function startOwnWindow() {
     const view = params.get('view');
     const terminal = params.get('terminal');
     const id = Number(terminal);
-    const target = terminal === 'new' ? null : id > 0 && Number.isSafeInteger(id) ? id : undefined;
+    const target = terminal === 'choose' ? terminal : terminal === 'new' ? null : id > 0 && Number.isSafeInteger(id) ? id : undefined;
     press(d, false, ['terminal', 'files'].includes(view) ? view : 'desktop', target);
   }
   if (state.view === 'launch' || state.view === 'unreachable') {

@@ -158,11 +158,12 @@ struct Stream {
     input: Input,
     output: Vec<u8>,
     credit: OutputCredit,
+    close_on_exit: bool,
 }
 
 impl Stream {
     fn new(rows: u16, cols: u16, replay: Option<Replay>) -> Self {
-        Self { size: (rows, cols), replay, input: Input::default(), output: Vec::new(), credit: OutputCredit::default() }
+        Self { size: (rows, cols), replay, input: Input::default(), output: Vec::new(), credit: OutputCredit::default(), close_on_exit: false }
     }
 
     fn resize(&mut self, shell: &mut Shell, rows: u16, cols: u16) -> io::Result<()> {
@@ -218,7 +219,13 @@ fn retry(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
 }
 
-fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, takeover: bool) -> Option<Selection> {
+fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, holder_rev: Option<u64>, takeover: bool) -> Option<Selection> {
+    if let Some(revision) = holder_rev {
+        return match (id, new, take) {
+            (Some(id), None, Some(true)) if takeover => Some(Selection::Take { id, revision }),
+            _ => None,
+        };
+    }
     match (id, new, take) {
         (None, None, None) => Some(Selection::LatestOrNew),
         (Some(id), None, None) => Some(Selection::Id { id, take: false }),
@@ -286,20 +293,16 @@ impl Terminal {
 
     fn open(&mut self, rows: u16, cols: u16, target: Selection) {
         #[cfg(desktop_host)]
-        let (automatic, pane_take) = match target {
-            Selection::Pane { revision, .. } => (revision.is_none(), revision.is_some()),
-            _ => (false, false),
-        };
+        let pane_take = matches!(target, Selection::Pane { revision: Some(_), .. });
         #[cfg(not(desktop_host))]
-        let (automatic, pane_take) = (false, false);
+        let pane_take = false;
         let result = self.lease.attach(target, rows, cols, self.notify.clone(), self.replay_gzip);
         match result {
-            Ok(Some(registry::Attachment { key, replay, dropped })) => {
+            Ok(Some(registry::Attachment { key, replay })) => {
                 self.reply = Some(Msg::Opened {
                     id: Some(key.terminal),
                     replay: replay.as_ref().map(|replay| replay.len),
                     encoding: replay.as_ref().and_then(|replay| replay.encoding),
-                    dropped: (dropped && !automatic).then_some(true),
                 });
                 self.attachment = Some(key);
                 self.stream = Some(Stream::new(rows, cols, replay));
@@ -332,8 +335,8 @@ impl Terminal {
             return;
         }
         match serde_json::from_slice(&bytes) {
-            Ok(Msg::Open { rows, cols, id, new, take }) if active && rows > 0 && cols > 0 && self.stream.is_none() => {
-                match selection(id, new, take, self.takeover) {
+            Ok(Msg::Open { rows, cols, id, new, take, holder_rev }) if active && rows > 0 && cols > 0 && self.stream.is_none() => {
+                match selection(id, new, take, holder_rev, self.takeover) {
                     Some(target) => self.open(rows, cols, target),
                     None => self.error(TerminalError::Protocol),
                 }
@@ -376,6 +379,28 @@ impl Terminal {
         }
     }
 
+    pub(super) fn terminate_by_id(&mut self, id: u64) -> bool {
+        match self.lease.terminate_by_id(id) {
+            Some(Ok(terminated)) => {
+                if let Some(stream) = self.stream.as_mut().filter(|_| self.attachment.as_ref()
+                    .is_some_and(|key| key.terminal == id && key.revoked().is_none())) {
+                    if terminated {
+                        self.finish(Some(Msg::Closed {}));
+                    } else {
+                        // The process has already exited. Drain its output before closing.
+                        stream.close_on_exit = true;
+                    }
+                }
+                true
+            }
+            Some(Err(e)) => {
+                eprintln!("{}: {e}", t("terminal.close_failed"));
+                false
+            }
+            None => false,
+        }
+    }
+
     pub(super) fn pump(&mut self, port: &mut impl Port) -> Result<bool, PumpError> {
         self.check_revocation();
         if let Some(reply) = &self.reply {
@@ -408,7 +433,8 @@ impl Terminal {
         }) else { return Ok(false) };
         let (progress, exit) = result?;
         if let Some(code) = exit {
-            self.finish(Some(Msg::Exit { code }));
+            let reply = if stream.close_on_exit { Msg::Closed {} } else { Msg::Exit { code } };
+            self.finish(Some(reply));
         }
         Ok(progress || exit.is_some())
     }
@@ -471,8 +497,11 @@ mod tests {
             (None, None, Some(true), true, None),
             (Some(7), Some(true), Some(true), true, None),
         ] {
-            assert_eq!(selection(id, new, take, takeover), expected);
+            assert_eq!(selection(id, new, take, None, takeover), expected);
         }
+        assert_eq!(selection(Some(7), None, Some(true), Some(3), false), None);
+        assert_eq!(selection(Some(7), None, Some(true), Some(3), true),
+            Some(Selection::Take { id: 7, revision: 3 }));
     }
 
     #[test]

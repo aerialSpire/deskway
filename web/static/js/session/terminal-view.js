@@ -5,8 +5,10 @@ import { t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
 import { loadTerminalFont, terminalFont } from '../terminal-font.js';
 import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
+import { TerminalImeAnchor } from '../terminal-ime-anchor.js';
 import { TerminalSearch } from '../terminal-search.js';
 import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../terminal-text-size.js';
+import { terminalReturnNotice } from '../terminal-ui.js';
 import { stepper } from '../views/stepper.js';
 import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
@@ -17,6 +19,7 @@ import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
 
 const encoder = new TextEncoder();
+const COPY_OUTPUT_LIMIT = 16 * 1024 * 1024;
 
 export class TerminalView {
   constructor(s, target, taken) {
@@ -85,10 +88,14 @@ export class TerminalView {
     this.listeners = new AbortController();
     const options = { signal: this.listeners.signal };
     window.addEventListener('storage', (e) => {
-      if (this.emulator && (e.key === SCROLLBACK_KEY || e.key === null)) {
-        this.emulator.options.scrollback = scrollback(store.get(SCROLLBACK_KEY));
-      }
+      if (e.key === SCROLLBACK_KEY || e.key === null) this.syncScrollback();
     }, options);
+  }
+
+  syncScrollback() {
+    if (this.emulator && !this.copyWrites && !this.copyFlush) {
+      this.emulator.options.scrollback = scrollback(store.get(SCROLLBACK_KEY));
+    }
   }
 
   useChannels({ terminal }, take = false) {
@@ -98,18 +105,21 @@ export class TerminalView {
     this.stream?.dispose();
     // xterm keeps queued writes across reset. Each stream needs its own emulator.
     if (this.xterm) this.mountEmulator();
+    this.status.replaceChildren();
     this.status.hidden = true;
+    this.refusedReturn = undefined;
     this.switching = false;
-    this.stream = new TerminalChannel(terminal, (bytes, done) => this.emulator.write(bytes, done),
+    this.stream = new TerminalChannel(terminal, (bytes, done) => this.writeOutput(bytes, done),
       (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip);
     terminal.onopen = () => this.active();
     this.s.updateRemoteControls();
   }
 
-  select(target, take = false) {
+  select(target, take = false, holderRev) {
     if (!this.stream || this.stream.phase === 'ready') {
       this.target = target;
       this.take = take;
+      this.holderRev = holderRev;
       return;
     }
     if (target != null && target === this.stream.id && this.stream.attached && !this.switching) return;
@@ -117,12 +127,14 @@ export class TerminalView {
     if (this.s.mode === 'unified') {
       this.target = target;
       this.take = take;
+      this.holderRev = holderRev;
       this.releaseCurrent();
       return;
     }
     if (!this.canSwitch) return;
     const stream = this.stream;
     this.target = target;
+    this.holderRev = holderRev;
     this.switching = true;
     this.opened = false;
     this.s.releaseAll();
@@ -136,6 +148,7 @@ export class TerminalView {
   }
 
   resume() {
+    if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     if (this.s.mode === 'unified' && !this.stream && this.s.connected && this.s.hasCap(CAPS.WORKSPACE)) {
       this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CHANNEL.TERMINAL) }, this.take);
     }
@@ -149,6 +162,7 @@ export class TerminalView {
     if (!this.switching) {
       this.target = this.selection;
       this.take = false;
+      this.holderRev = undefined;
     }
     this.releaseCurrent();
   }
@@ -174,6 +188,8 @@ export class TerminalView {
     this.interaction?.cancel();
     if (!this.stream) return;
     this.target = this.selection;
+    if (this.holderRev !== undefined) this.take = false;
+    this.holderRev = undefined;
     this.stream.dispose();
     this.stream = null;
     this.switching = false;
@@ -238,16 +254,69 @@ export class TerminalView {
   }
 
   openSelection() {
-    if (this.selectionOverlay) return;
+    if (this.copyWrites) return;
     this.search?.close();
-    this.selectionOverlay = new TerminalSelection(this.el, this.emulator, () => this.closeSelection(true));
+    // Stop admitting writes to xterm before waiting for ones it already has to finish parsing.
+    this.copyWrites = { chunks: [], bytes: 0 };
+    this.showSelection();
+  }
+
+  showSelection() {
+    if (this.copyWrites && !this.selectionOverlay && !this.writing) {
+      this.selectionOverlay = new TerminalSelection(this.el, this.emulator, () => this.closeSelection(true));
+    }
   }
 
   closeSelection(focus = false) {
-    if (!this.selectionOverlay) return;
-    this.selectionOverlay.close();
+    if (!this.copyWrites) return;
+    const { chunks } = this.copyWrites;
+    this.selectionOverlay?.close();
     this.selectionOverlay = null;
+    this.copyWrites = null;
     if (focus) this.s.stage.focus({ preventScroll: true });
+    if (!chunks.length) {
+      this.syncScrollback();
+      this.fit();
+      return;
+    }
+    // Finish writing at the old size before fitting to any layout changes made during copy mode.
+    const flush = this.copyFlush = {};
+    const last = chunks.pop();
+    for (const bytes of chunks) this.renderOutput(bytes);
+    this.renderOutput(last, () => {
+      if (this.copyFlush === flush) {
+        this.copyFlush = null;
+        this.syncScrollback();
+        this.fit();
+      }
+      flush.onDone?.();
+    });
+  }
+
+  writeOutput(bytes, done) {
+    const held = this.copyWrites;
+    if (!held) { this.renderOutput(bytes, done); return; }
+    if (held.bytes + bytes.byteLength <= COPY_OUTPUT_LIMIT) {
+      held.chunks.push(bytes);
+      held.bytes += bytes.byteLength;
+      done();
+      if (held.bytes < COPY_OUTPUT_LIMIT) return;
+      this.closeSelection(true);
+    } else {
+      this.closeSelection(true);
+      this.renderOutput(bytes, done);
+    }
+    this.s.note(t('terminal.copyOutputLimit'), 3000, { passive: true });
+  }
+
+  renderOutput(bytes, done) {
+    const emulator = this.emulator;
+    this.writing++;
+    emulator.write(bytes, () => {
+      if (emulator === this.emulator) this.writing--;
+      done?.();
+      if (emulator === this.emulator) this.showSelection();
+    });
   }
 
   closeTerminalTools() {
@@ -266,7 +335,7 @@ export class TerminalView {
   }
 
   toolKey(code) {
-    if (!this.search?.term && !this.selectionOverlay) return false;
+    if (!this.search?.term && !this.copyWrites) return false;
     if (code === 'Escape') {
       if (this.search?.term) this.search.close(true);
       else this.closeSelection(true);
@@ -290,6 +359,7 @@ export class TerminalView {
   }
 
   active() {
+    if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
     if (this.switching || !this.s.connected || !this.s.hasCap(CAPS.WORKSPACE) || this.stream?.channel.readyState !== 'open') return;
     if (this.s.stage.hidden) {
@@ -306,12 +376,13 @@ export class TerminalView {
     const styled = new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
     document.head.append(style);
     try {
-      const [{ Terminal }, { FitAddon }, webgl, shippedFont] = await Promise.all([
+      const [{ Terminal }, { FitAddon }, { enableUnicode11 }, webgl, shippedFont] = await Promise.all([
         import('../../vendor/xterm.mjs'), import('../../vendor/addon-fit.mjs'),
+        import('../terminal-unicode.js'),
         import('../../vendor/addon-webgl.mjs').catch(() => null), loadTerminalFont(), styled,
       ]);
       if (this.s.closed) return;
-      this.xterm = { Terminal, FitAddon, WebglAddon: webgl?.WebglAddon };
+      this.xterm = { Terminal, FitAddon, enableUnicode11, WebglAddon: webgl?.WebglAddon };
       this.mountEmulator(shippedFont);
       this.resize = new ResizeObserver(() => this.fit());
       this.resize.observe(this.screen);
@@ -328,11 +399,14 @@ export class TerminalView {
     // Files can keep the terminal attached at its last size while the stage is hidden.
     const size = this.emulator ? { rows: this.emulator.rows, cols: this.emulator.cols } : {};
     this.emulator?.dispose();
-    const { Terminal, FitAddon } = this.xterm;
+    this.writing = 0;
+    this.copyFlush = null;
+    const { Terminal, FitAddon, enableUnicode11 } = this.xterm;
     const css = getComputedStyle(document.documentElement);
     const value = (token) => css.getPropertyValue(token).trim();
     const emulator = new Terminal({
       ...size,
+      allowProposedApi: true,
       scrollback: scrollback(store.get(SCROLLBACK_KEY)),
       fontFamily: terminalFont(undefined, shippedFont),
       fontSize: this.font,
@@ -342,8 +416,10 @@ export class TerminalView {
     this.setRevealPhase('pending');
     this.fitter = new FitAddon();
     emulator.loadAddon(this.fitter);
+    enableUnicode11(emulator);
     emulator.open(this.screen);
     this.useWebgl(emulator);
+    emulator.loadAddon(new TerminalImeAnchor());
     // The session's text boxes own keyboard focus and IME.
     emulator.textarea.inert = true;
     emulator.onData((text) => {
@@ -373,15 +449,18 @@ export class TerminalView {
   }
 
   fit() {
-    if (!this.fitter || !this.screen.clientWidth || !this.screen.clientHeight) return;
+    if (this.copyWrites || this.copyFlush || !this.fitter || !this.screen.clientWidth || !this.screen.clientHeight) return;
     this.fitter.fit();
     if (this.stream && this.s.connected && !this.switching && this.s.hasCap(CAPS.WORKSPACE)) this.size();
   }
 
   size() {
+    if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     const target = this.s.hasCap(CAPS.WORKSPACE) ? this.target : undefined;
-    if (this.stream.size(this.emulator.rows, this.emulator.cols, target, this.take && this.s.takeover)) {
+    if (this.stream.size(this.emulator.rows, this.emulator.cols, target,
+      this.take && this.s.takeover, this.holderRev)) {
       this.take = false;
+      this.holderRev = undefined;
     }
   }
 
@@ -441,6 +520,17 @@ export class TerminalView {
   }
 
   onStatus(m) {
+    if ([Msg.EXIT, Msg.DETACHED, Msg.CLOSED].includes(m.t)) {
+      // Held writes have already returned credit, so the end status can arrive before xterm parses them.
+      this.closeSelection();
+      if (this.copyFlush) {
+        const stream = this.stream;
+        this.copyFlush.onDone = () => {
+          if (this.stream === stream && !this.s.closed) this.onStatus(m);
+        };
+        return;
+      }
+    }
     if (m.t === Msg.CLOSED) { this.s.leave(); return; }
     if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
     if (m.why === 'close' && this.terminalVisible && !this.revealed) this.showWaiting();
@@ -450,7 +540,6 @@ export class TerminalView {
       if (this.terminalVisible) this.compose.restore(this.stream.id);
       this.fit();
       this.reveal();
-      if (m.dropped) this.s.note(t('terminal.dropped'), undefined, { passive: true });
     } else if (m.t === Msg.DETACHED) {
       const id = this.stream.id;
       this.opened = false;
@@ -462,15 +551,17 @@ export class TerminalView {
       this.taken?.(id);
     } else {
       if (m.why !== 'close') this.reveal();
-      const why = m.why === 'open' && this.target != null && this.s.hasCap(CAPS.WORKSPACE) ? 'return' : m.why;
+      const refused = m.why === 'open' && this.target != null && this.s.hasCap(CAPS.WORKSPACE);
+      if (refused) this.refusedReturn = { id: this.target };
       if (m.t === Msg.EXIT || (m.why !== 'close' && this.stream.channel.readyState === 'open')) {
         this.opened = false;
         this.target = this.stream.id = undefined;
       }
       const text = m.t === Msg.EXIT
         ? t(m.code < 0 ? 'terminal.signal' : 'terminal.exit', { code: Math.abs(m.code) })
-        : t(`terminal.error.${why}`);
-      this.showStatus(text);
+        : t(`terminal.error.${m.why}`);
+      if (refused) this.updateReturnNotice(this.s.workspace?.rows);
+      else this.showStatus(text);
     }
     if (!this.s.closed) this.s.updateRemoteControls();
   }
@@ -500,22 +591,42 @@ export class TerminalView {
     emulator.refresh(0, emulator.rows - 1);
   }
 
-  showStatus(text) {
-    this.status.textContent = text;
-    this.status.hidden = false;
+  updateReturnNotice(rows) {
+    const refused = this.refusedReturn;
+    if (!refused || !rows) return;
+    const row = rows.find(({ id }) => id === refused.id);
+    const text = terminalReturnNotice(t, row);
+    const revision = this.s.takeover ? row?.holder_rev : undefined;
+    if (text === refused.text && revision === refused.revision) return;
+    refused.text = text;
+    refused.revision = revision;
+    const action = Number.isSafeInteger(revision) && h('button', { class: 'btn text compact', type: 'button', onclick: () => {
+      if (this.canSwitch && !this.s.closed) this.select(refused.id, true, revision);
+    } }, t('terminal.takeOver'));
+    this.showStatus(text, action);
+  }
+
+  showStatus(text, action) {
+    this.status.replaceChildren(h('span', { class: 'text' }, text), ...(action ? [action] : []));
+    if (action) this.status.classList.remove('passive');
+    else this.status.classList.add('passive');
+    this.status.hidden = !this.terminalVisible;
   }
 
   placeIme(area, stripTop) {
     this.place(area.x, area.y, area.x + area.w, stripTop);
   }
 
-  // Keep the terminal in the larger of the spaces left by the floating keyboard.
-  placeKeypad(pad) {
+  // Keep the terminal above the docked bar or in the larger space left by the floating keyboard.
+  placeKeypad(pad, docked) {
     if (!pad) { this.el.style.inset = ''; return; }
     const stage = this.s.stage.getBoundingClientRect();
     const key = pad.getBoundingClientRect();
-    if (key.top - stage.top >= stage.bottom - key.bottom) this.place(stage.left, stage.top, stage.right, key.top);
-    else this.place(stage.left, key.bottom, stage.right, stage.bottom);
+    if (docked || key.top - stage.top >= stage.bottom - key.bottom) {
+      this.place(stage.left, stage.top, stage.right, key.top);
+    } else {
+      this.place(stage.left, key.bottom, stage.right, stage.bottom);
+    }
   }
 
   place(left, top, right, bottom) {

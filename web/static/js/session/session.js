@@ -61,7 +61,7 @@ export class Session {
     });
     this.toolbar.showAi(this.device);
     this.root = h('div', { class: 'session', 'data-view': view }, this.toolbar.el, this.toolbar.tab, this.stage,
-      this.workspace?.files.el, this.workspace?.strip, this.toolbar.panels);
+      this.workspace?.files.el, this.toolbar.panels);
     $app.replaceChildren(this.root);
 
     this.toolbar.bind();
@@ -96,13 +96,14 @@ export class Session {
     for (const e of events) this.root.addEventListener(e, go, true);
   }
 
-  connect(id, force = false) {
+  connect(id, force = false, terminalReturn) {
+    const page = `${this.readmitting ? '=' : '+'}${this.pageHandle}`;
     this.connection = new Connection({
       id,
       device: this.device,
       force,
       mode: this.mode,
-      page: `${this.readmitting ? '=' : '+'}${this.pageHandle}`,
+      page: terminalReturn ? `${page}/${terminalReturn.session}/${terminalReturn.id}` : page,
       deps: {
         socket,
         Peer: RTCPeerConnection,
@@ -251,7 +252,10 @@ export class Session {
     // decided from the hello only.
     if (!this.caps) return;
     if (m.t === Control.SEND_RATE) this.connectionStats.report(m);
+    else if (m.t === Control.WORKSPACE_ACCESS && this.mode === 'unified') this.workspace.workspaceAccess(m);
+    else if (m.t === Control.WORKSPACE_UNLOCK_RESULT && this.mode === 'unified') this.workspace.accessCard.result(m);
     else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList(m);
+    else if (m.t === Control.END_TERMINAL_RESULT) this.workspace?.endTerminalResult(m);
     else if (m.t === Control.SHELL_SETTINGS) this.workspace?.shellSettings(m);
     else if (m.t === Control.SET_SHELL_RESULT) this.workspace?.shellSetResult(m);
     else if (m.t === Control.OPEN_TERMINAL_URL_RESULT && this.mode === 'unified') this.workspace?.terminal.urlResult(m);
@@ -292,9 +296,19 @@ export class Session {
 
   showView(view, target, take) {
     if (!this.workspace || (view === 'desktop' && this.mode !== 'unified')) return;
-    if (view === 'terminal' && target !== undefined) this.workspace.terminal.select(target, take);
+    if (view === 'terminal' && target !== undefined) {
+      if (target === 'choose') {
+        this.workspace.choosingTerminal = true;
+      } else {
+        this.workspace.choosingTerminal = false;
+        this.workspace.terminal.select(target, take);
+      }
+    }
     if (view === this.currentView) {
-      if (view === 'terminal' && target !== undefined) this.workspace.terminal.active();
+      if (view === 'terminal' && target !== undefined) {
+        if (this.workspace.choosingTerminal) this.workspace.openChooser();
+        else if (!this.workspace.workspaceBlocked) this.workspace.terminal.resume();
+      }
       return;
     }
     this.releaseAll();
@@ -411,7 +425,9 @@ export class Session {
     this.osk.setAvailable(false);
     this.mousePad?.setAvailable(false);
     if (end.established && ['failed', 'gone'].includes(end.reason)
-        && (this.workspace?.transfers.unfinished || (this.mode === 'unified' && this.workspace?.hasTerminal)) && !this.readmitting) {
+        && (this.workspace?.transfers.unfinished || this.workspace?.hasTerminal) && !this.readmitting) {
+      const id = this.workspace.hasTerminal ? this.workspace.terminal.selection : undefined;
+      const terminalReturn = id == null ? undefined : { session: this.connection.id, id };
       this.readmitting = true;
       this.connectionStats.stop();
       this.toolbar.route('reconnecting');
@@ -420,7 +436,7 @@ export class Session {
       this.replayGzip = false;
       this.desktop?.sound.reset();
       this.workspace.reconnect();
-      this.connect(randomId());
+      this.connect(randomId(), false, terminalReturn);
       return;
     }
     this.closed = true;

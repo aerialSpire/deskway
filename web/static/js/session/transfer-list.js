@@ -1,5 +1,5 @@
 import { dialog } from '../dialogs.js';
-import { h, ICONS, svg } from '../dom.js';
+import { h, ICONS, keepEvents, svg } from '../dom.js';
 import { dateText, fmtSize, numberText, t, timeText } from '../i18n.js';
 import { DOWNLOAD_LIMIT } from './download-file.js';
 import { Progress, percent } from './progress.js';
@@ -10,32 +10,38 @@ const errors = {
 };
 
 export class TransferList {
-  constructor(strip, transfers) {
-    this.strip = strip;
+  constructor(stack, transfers) {
+    if (stack) {
+      this.el = h('div', { class: 'transfer-list' });
+      keepEvents(this.el, ['pointerdown', 'pointermove', 'touchstart', 'contextmenu', 'wheel']);
+      stack.append(this.el);
+    }
     this.transfers = transfers;
     this.expanded = false;
     this.rows = new Map();
   }
 
   render(jobs, current) {
-    if (!this.strip) return;
+    if (!this.el) return;
     if (!jobs.length) {
-      this.strip.replaceChildren();
+      this.el.replaceChildren();
       this.toggle = null;
       this.rows.clear();
       this.expanded = false;
       return;
     }
     if (!this.toggle) {
-      this.toggle = h('button', { type: 'button', class: 'btn compact', onclick: () => {
+      this.toggle = h('button', { type: 'button', class: 'btn compact',
+        onpointerdown: (event) => event.preventDefault(), onclick: () => {
         this.expanded = !this.expanded;
         this.items.replaceChildren();
         this.rows.clear();
         this.transfers.render();
       } });
-      this.items = h('div', { class: 'file-transfer-items' });
-      this.strip.append(this.toggle, this.items);
+      this.items = h('div');
+      this.el.append(this.toggle, this.items);
     }
+    this.el.classList.toggle('expanded', this.expanded);
     this.toggle.setAttribute('aria-expanded', String(this.expanded));
     this.toggle.replaceChildren(t('files.transfer.list', { n: jobs.length }), svg(ICONS.chevron));
     const operation = jobs.find((job) => job.phase === 'operation');

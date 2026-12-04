@@ -6,6 +6,7 @@ const BADGE_CONTROLLED: [u8; 3] = [0x3B, 0x82, 0xF6]; // Lighter than --accent f
 const BADGE_ATTENTION: [u8; 3] = [0xD9, 0x8A, 0x1C];
 const WHITE: [f32; 3] = [255.0; 3];
 const APP_SCALE: f32 = 1.12;
+const TRAY_TEMPLATE_SCALE: f32 = 1.44; // The mark spans 320 of 512 units, filling 90% of the slot.
 const RADIUS: f32 = 0.225;
 const HOST_OUTLINE: [u8; 3] = [0xD5, 0xD9, 0xDF];
 const HOST_OUTLINE_WIDTH: f32 = 1.0 / 128.0;
@@ -139,7 +140,7 @@ pub fn rgba_with_badge(size: u32, template: bool, badge: Option<TrayBadge>) -> V
             }
         }
         if template {
-            return mark(x, y, APP_SCALE).map(|region| (WHITE, region.opacity()));
+            return mark(x, y, TRAY_TEMPLATE_SCALE).map(|region| (WHITE, region.opacity()));
         }
         tile_pixel(x, y, Tile::Host)
     })
@@ -232,31 +233,38 @@ mod tests {
     }
 
     #[test]
-    fn the_template_preserves_all_three_opacities() {
-        let pixels = rgba(32, true);
+    fn the_template_fills_ninety_percent_of_the_retina_slot_and_keeps_its_opacities() {
+        let size = 36;
+        let pixels = rgba(size, true);
+        let size = size as usize;
+        assert_eq!(pixels.len(), size * size * 4);
         let pixel = |x: usize, y: usize| {
-            let offset = (y * 32 + x) * 4;
+            let offset = (y * size + x) * 4;
             &pixels[offset..offset + 4]
         };
+        // Count the centre row's solid mark, ignoring the antialiased fringe.
+        let mut mark = (0..size).filter(|&x| pixel(x, 18)[3] >= 92);
+        assert_eq!(mark.next(), Some(2));
+        assert_eq!(mark.next_back(), Some(33));
         assert_eq!(pixel(0, 0), &[0, 0, 0, 0]);
-        assert_eq!(pixel(5, 16), &[255, 255, 255, 158]);
-        assert_eq!(pixel(13, 16), &[255, 255, 255, 255]);
-        assert_eq!(pixel(22, 16), &[255, 255, 255, 92]);
+        assert_eq!(pixel(2, 18), &[255, 255, 255, 158]);
+        assert_eq!(pixel(13, 18), &[255, 255, 255, 255]);
+        assert_eq!(pixel(26, 18), &[255, 255, 255, 92]);
     }
 
     #[test]
     fn tray_badges_cut_out_the_mark_and_show_control_or_attention() {
-        for size in [16, 20, 24, 32] {
+        for (size, template) in [(16, false), (20, false), (24, false), (32, false), (36, true)] {
             let pixel = |pixels: &[u8], x: f32, y: f32| -> [u8; 4] {
                 let offset = ((y * size as f32) as usize * size as usize + (x * size as f32) as usize) * 4;
                 pixels[offset..offset + 4].try_into().unwrap()
             };
-            for (template, badge, centre, edge) in [
-                (false, TrayBadge::Controlled, [0x3B, 0x82, 0xF6, 255], [0x3B, 0x82, 0xF6, 255]),
-                (false, TrayBadge::Attention, [0xD9, 0x8A, 0x1C, 255], [0xD9, 0x8A, 0x1C, 255]),
-                (true, TrayBadge::Controlled, [255; 4], [255; 4]),
-                (true, TrayBadge::Attention, [0; 4], [255; 4]),
-            ] {
+            for (badge, centre, edge) in if template {
+                [(TrayBadge::Controlled, [255; 4], [255; 4]), (TrayBadge::Attention, [0; 4], [255; 4])]
+            } else {
+                [(TrayBadge::Controlled, [0x3B, 0x82, 0xF6, 255], [0x3B, 0x82, 0xF6, 255]),
+                 (TrayBadge::Attention, [0xD9, 0x8A, 0x1C, 255], [0xD9, 0x8A, 0x1C, 255])]
+            } {
                 let unbadged = rgba(size, template);
                 let badged = rgba_with_badge(size, template, Some(badge));
                 assert_eq!(pixel(&badged, 0.79, 0.79), centre);
@@ -271,14 +279,13 @@ mod tests {
     #[test]
     fn the_unbadged_tray_rasters_match_the_approved_rasters() {
         use wire::crypto::{hex, sha256};
-        for (size, template, approved_hash) in [
-            (16, false, "462a82ff1af55c4e6cf22028450b700c2d8c238e4fd447424f9388e893ef439e"),
-            (20, false, "79ed3ff7c17594a4fe667b26f36b2baea3aafb484be6356d86e05743008091e9"),
-            (24, false, "e6eab6f865183471aa2bae45db63761d7a4d84c48390c3e41a257917a671c320"),
-            (32, false, "becf2b8506b6c839e514f3ba081b635eedbcaf014a569e55efc3d897995f75f1"),
-            (32, true, "451d8ebe7b9a8e4e1dbeb687b6d916da43a0146300a39411036696a23541b631"),
+        for (size, approved_hash) in [
+            (16, "462a82ff1af55c4e6cf22028450b700c2d8c238e4fd447424f9388e893ef439e"),
+            (20, "79ed3ff7c17594a4fe667b26f36b2baea3aafb484be6356d86e05743008091e9"),
+            (24, "e6eab6f865183471aa2bae45db63761d7a4d84c48390c3e41a257917a671c320"),
+            (32, "becf2b8506b6c839e514f3ba081b635eedbcaf014a569e55efc3d897995f75f1"),
         ] {
-            assert_eq!(hex(&sha256(&rgba_with_badge(size, template, None))), approved_hash);
+            assert_eq!(hex(&sha256(&rgba(size, false))), approved_hash);
         }
     }
 

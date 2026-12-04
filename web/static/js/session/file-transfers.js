@@ -14,18 +14,14 @@ const sizeOk = (size) => Number.isSafeInteger(size) && size >= 0;
 let lastId = 0;
 
 export class FileTransfers {
-  constructor(strip, connected, update, uploaded, reopen, uploadManager) {
+  constructor(stack, connected, update, uploaded, reopen, uploadManager) {
     this.jobs = [];
-    this.mount(strip, connected, update, uploaded, reopen, uploadManager);
-  }
-
-  mount(strip, connected, update, uploaded, reopen, uploadManager) {
     this.connected = connected;
     this.update = update;
     this.uploaded = uploaded;
     this.reopen = reopen;
     this.uploadManager = uploadManager;
-    this.list = new TransferList(strip, this);
+    this.list = new TransferList(stack, this);
   }
 
   get ready() { return this.channel?.readyState === 'open' && this.connected(); }
@@ -67,8 +63,8 @@ export class FileTransfers {
     this.jobs.push({ request, size: request.size, phase: 'waiting', done: 0 });
   }
 
-  operation(name, cancel) {
-    const job = { phase: 'operation', request: { name }, operation: { cancel, detail: '' } };
+  operation(name, cancel, detail = '') {
+    const job = { phase: 'operation', request: { name }, operation: { cancel, detail } };
     this.jobs.push(job);
     this.render();
     return {
@@ -83,6 +79,7 @@ export class FileTransfers {
         job.operation = { detail, tone };
         this.render();
       },
+      remove: () => { if (job.phase === 'operation') this.dismiss(job); },
     };
   }
 
@@ -203,9 +200,6 @@ export class FileTransfers {
       if (job.saving) {
         void job.saving.then(() => this.end(job), () => this.end(job, 'local_io'));
       } else {
-        if (job.parked && m.why === 'expired') {
-          this.jobs = this.jobs.filter((queued) => queued.phase !== 'waiting');
-        }
         this.end(job, m.why === 'unconfirmed' ? m.why : (job.problem || m.why));
       }
       return;
@@ -418,17 +412,12 @@ export class FileTransfers {
     this.render();
   }
 
-  park() {
-    if (!this.current?.accepted) return false;
-    this.current.parked = true;
-    for (const job of this.jobs) {
-      if (!job.accepted && job.request.file && job.request.stamp) job.request.refreshStamp = true;
+  recover({ managerReplaced = false } = {}) {
+    if (managerReplaced) {
+      for (const job of this.jobs) {
+        if (!job.accepted && job.request.file && job.request.stamp) job.request.refreshStamp = true;
+      }
     }
-    this.recover();
-    return true;
-  }
-
-  recover() {
     const channel = this.channel;
     this.channel = null;
     channel?.close();

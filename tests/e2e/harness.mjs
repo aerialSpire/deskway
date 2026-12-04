@@ -301,7 +301,7 @@ export const pickLang = (p, lang, scope = '') => p.eval(`(() => {
 export const signIn = (p, { user, password }) => p.eval(`(() => {
   const [u, pw] = document.querySelectorAll('.login input');
   u.value = ${lit(user)}; pw.value = ${lit(password)};
-  document.querySelector('.login button').click();
+  document.querySelector('.login button[type="submit"]').click();
 })()`);
 
 // A new device's first step on the waiting screen of `p`: its name (`name`, or the one filled

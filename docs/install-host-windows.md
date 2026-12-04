@@ -95,12 +95,14 @@ Terminal and AI commands use the first `pwsh.exe` on `PATH`, then
 Files starts in your profile folder. The root lists drives, and you can browse, upload, replace
 and download files with your Windows account’s rights.
 
-**Terminal** returns to the last detached shell or starts one. In the Terminal view, press
-**Terminal** in the toolbar to return to a running shell or choose **New terminal**.
-When Windows is locked or showing a secure prompt, take over the desktop and unlock it to
-use these actions. Kept terminals continue to run while Windows is locked. When the
-Windows user signs out or changes, their terminals end. An interrupted upload can resume from
-the same browser page after unlocking. A computer set to view only offers desktop viewing.
+**Terminal** opens the terminal chooser when there are running terminals and starts a shell
+directly when there are none. The same chooser is available from the toolbar.
+While Windows is locked, open Terminal or Files and enter the signed-in Windows account’s
+password. The screen stays locked and access applies to the current browser session. Use
+the Desktop view to sign in, dismiss a secure prompt, or unlock Windows itself.
+Kept terminals continue to run while the screen is locked. Signing out or changing Windows
+users ends their terminals. Interrupted uploads can resume on the same browser page.
+A computer set to view only offers desktop viewing.
 
 Open **Terminal** from the host panel to use Deskway Shell, from the local computer
 or cannot reach the server. Use **+** to open a tab and the split shortcuts in **Settings** to
@@ -120,6 +122,7 @@ tabs when released.
 | **Start with Windows** | On by default. When off, the host doesn't run after a restart and shows as offline |
 | **Keep this computer awake** | Requests that Windows prevent idle sleep while Deskway Host runs. The display may still turn off |
 | **Lock when disconnected** | Locks Windows when a remote desktop session ends |
+| **Privacy mode** | Off by default. Covers every local display during a person's remote desktop session. The remote viewer still sees the desktop |
 | **Sign out** | Stops this computer using the account. Signing in again with the same account brings it back as it was. Choose **Remove from account** from the computer's menu to take it off the account |
 
 On battery below 15%, Deskway releases the setting's keep-awake request. It requests keep-awake
@@ -129,6 +132,12 @@ reissues it when external power returns.
 
 The person at the computer can always see when it is being controlled, and can end any session
 from the on-screen notice or from the panel.
+
+Privacy mode requires Windows 10 version 2004 or later for capture exclusion. Mouse and keyboard
+input remain enabled, including input at the computer. The host
+panel, its confirmations and the control strip stay visible locally. The terminal window stays
+under the cover. The cover cannot appear on the Windows secure desktop, including the lock screen,
+Ctrl+Alt+Del and secure UAC prompts.
 
 ### Keeping a laptop reachable with its lid closed
 

@@ -1,5 +1,5 @@
 // A paged directory in the data-only session.
-import { h, emptyState } from '../dom.js';
+import { h, emptyState, openFilePicker } from '../dom.js';
 import { formDialog, shownError } from '../dialogs.js';
 import { store } from '../env.js';
 import { dateTimeText, fmtSize, numberText, t } from '../i18n.js';
@@ -52,7 +52,7 @@ export class FilesView {
     this.upload = button(t('files.upload'), () => {
       this.uploadPath = this.path;
       this.uploadStamp = this.dir?.stamp;
-      this.picker.click();
+      openFilePicker(this.picker);
     });
     this.refresh = button(t('files.refresh'), () => this.open(this.path));
     this.menu = dropdown('files:bar', moreButton(t('files.actions')), (item) => [
@@ -168,7 +168,7 @@ export class FilesView {
       item(t('files.uploadFiles'), () => this.upload.click()),
       item(t('files.uploadFolder'), () => {
         this.folderUploadDir = this.dir;
-        this.folderPicker.click();
+        openFilePicker(this.folderPicker);
       }),
     ]);
     const bar = this.breadcrumbs.parentElement;

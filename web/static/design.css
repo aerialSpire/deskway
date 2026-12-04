@@ -193,6 +193,16 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
+/* Shared page interaction defaults, paired with js/app-feel.js. */
+html {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+body { overscroll-behavior: none; }
+input, textarea, [contenteditable], .copyable-code, .terminal-selection-text, .note.problem {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+img, svg { -webkit-user-drag: none; }
 body {
   color: var(--ink);
   font: var(--w-text) var(--fs-body)/var(--lh-body) var(--font-body);
@@ -202,8 +212,8 @@ h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { font-weight: 300; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
-/* Focus shows only where typing goes. Without this, the browser draws its own outline on whatever
-   else holds focus, such as an open dialog. */
+/* Text fields and controls that take keyboard focus draw their own outlines. Without this reset,
+   the browser outlines other focus targets, such as an open dialog. */
 :focus, :focus-visible { outline: none; }
 :where(input:not([type]), input:is([type="text"], [type="search"], [type="password"], [type="email"], [type="tel"], [type="url"], [type="number"], [type="date"]), textarea, [data-typing-target]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -236,6 +246,13 @@ button { cursor: pointer; }
   width: 100%; height: var(--h-control); padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-control);
   background: var(--surface); color: var(--ink); user-select: text;
 }
+
+/* Give the eye its own space beside the input, leaving its autofill controls room. */
+.password-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-inline: 0 var(--s1); }
+.password-field > .input { height: 100%; min-width: 0; border: 0; background: transparent; outline: none; }
+.password-field > input::-ms-reveal { display: none; }
+.password-field:has(> input:focus-visible), .password-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.password-entry { display: grid; gap: var(--s1); }
 
 .stepper {
   display: inline-flex; align-items: stretch; flex: none; min-height: var(--h-compact);

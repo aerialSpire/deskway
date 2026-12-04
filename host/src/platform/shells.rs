@@ -11,10 +11,10 @@ use wire::types::ShellChoice;
 
 use super::Pty;
 
-pub(crate) type OpenPty = Arc<dyn Fn(Option<String>, u16, u16) -> io::Result<Box<dyn Pty>> + Send + Sync>;
+pub(crate) type OpenPty = Arc<dyn Fn(Option<String>, u16, u16, bool) -> io::Result<Box<dyn Pty>> + Send + Sync>;
 pub(crate) type ReadShells = Arc<dyn Fn(Option<String>) -> io::Result<ShellSnapshot> + Send + Sync>;
 pub(crate) type CheckShell = Arc<dyn Fn(String) -> io::Result<()> + Send + Sync>;
-pub(crate) type BindPtys = Arc<dyn Fn(u64) -> Option<BrowserPtys> + Send + Sync>;
+pub(crate) type BindPtys = Arc<dyn Fn(u64, bool) -> Option<BrowserPtys> + Send + Sync>;
 
 #[derive(Clone)]
 pub(crate) struct BrowserPtys {
@@ -27,7 +27,7 @@ pub(crate) struct BrowserPtys {
 impl BrowserPtys {
     pub fn testing(open: impl Fn(u16, u16) -> io::Result<Box<dyn Pty>> + Send + Sync + 'static) -> Self {
         Self {
-            open: Arc::new(move |_, rows, cols| open(rows, cols)),
+            open: Arc::new(move |_, rows, cols, _| open(rows, cols)),
             shells: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
             check_shell: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
         }
@@ -235,6 +235,11 @@ pub(super) struct DirectoryUse {
 }
 
 impl DirectoryUse {
+    #[cfg(unix)]
+    pub fn current_directory(&self) -> Option<PathBuf> {
+        self.directories.state.0.lock().unwrap().samplers.get(&self.token).and_then(|sample| sample())
+    }
+
     pub fn used(&self) {
         self.directories.update(|state| {
             state.tracker.used(self.token);

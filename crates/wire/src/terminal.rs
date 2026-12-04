@@ -41,6 +41,8 @@ wire_enum! {
             "new" new: Option<bool>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "take" take: Option<bool>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "holder_rev" holder_rev: Option<u64>,
         },
         "opened" => Opened {
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -49,8 +51,6 @@ wire_enum! {
             "replay" replay: Option<usize>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "encoding" encoding: Option<ReplayEncoding>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            "dropped" dropped: Option<bool>,
         },
         "resize" => Resize { "rows" rows: u16, "cols" cols: u16 },
         "ack" => Ack { "bytes" bytes: usize },
@@ -73,6 +73,7 @@ pub enum PaneRequest {
     SetShell { seq: u32, id: String },
     Bind { id: Option<u64>, rows: u16, cols: u16 },
     TakePane { id: u64, holder_rev: u64, rows: u16, cols: u16 },
+    Rename { name: String },
 }
 
 #[derive(Debug, serde::Serialize)]

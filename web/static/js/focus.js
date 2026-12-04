@@ -1,5 +1,6 @@
 const textFields = 'textarea, input:is(:not([type]), [type="text"], [type="search"], [type="password"], [type="email"], [type="tel"], [type="url"], [type="number"], [type="date"])';
 const typingPlaces = `${textFields}, [data-typing-target]`;
+const focusPlaces = `${typingPlaces}, .password-toggle`;
 const ownTab = '[data-typing-target], .xterm-helper-textarea';
 const controls = 'button, input, select, a[href], summary, label, [tabindex], [role="button"], [role="tab"]';
 
@@ -30,7 +31,7 @@ export function installFocusRule() {
   // Some native controls, such as a checkbox activated through its label, focus on click.
   document.addEventListener('focus', (event) => {
     const el = event.target;
-    if (el === document.body || el === activeDialog() || isTypingPlace(el)) return;
+    if (el === document.body || el === activeDialog() || el.matches(focusPlaces)) return;
     el.blur();
     if (isTypingPlace(event.relatedTarget)) event.relatedTarget.focus({ preventScroll: true });
   }, true);
@@ -40,7 +41,7 @@ export function installFocusRule() {
     const active = document.activeElement;
     if (active?.matches(ownTab)) return;
     event.preventDefault();
-    const fields = [...(activeDialog() ?? document).querySelectorAll(typingPlaces)]
+    const fields = [...(activeDialog() ?? document).querySelectorAll(focusPlaces)]
       .filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert], [hidden]') && el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
     const index = fields.indexOf(active);
     const next = index < 0 ? (event.shiftKey ? fields.at(-1) : fields[0])

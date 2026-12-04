@@ -1,5 +1,6 @@
 import { h, loading } from '../dom.js';
 import { passwordCharacters, passwordKeys, validPassword } from '../host-key.js';
+import { passwordField } from '../password-field.js';
 import { LoginKeySaveError, saveLogin, serverIdentity, withLoginLock } from '../controller-login.js';
 import { hexOf, sha256 } from '../auth-messages.js';
 import { t } from '../i18n.js';
@@ -83,9 +84,11 @@ export async function showSetup(link, signedIn, showLogin) {
     ? h('input', { class: 'input', autocomplete: 'username', value: details.name, readonly: true })
     : h('input', { class: 'input', autocomplete: 'username', maxlength: 32, required: true, autocapitalize: 'none', spellcheck: 'false' });
   const display = h('input', { class: 'input', autocomplete: 'nickname', maxlength: 20 });
-  const secret = () => h('input', { class: 'input', type: 'password', autocomplete: 'new-password', required: true });
-  const pass = secret();
-  const again = secret();
+  const secret = (id) => h('input', { class: 'input', id, type: 'password', autocomplete: 'new-password', required: true });
+  const pass = secret('setup-password');
+  const again = secret('setup-password-again');
+  const passField = passwordField(pass, t);
+  const againField = passwordField(again, t);
   const { el: error, say, translate: translateError } = translatedError();
   const submit = h('button', { class: 'btn primary block', type: 'submit' });
   const onsubmit = async (e) => {
@@ -117,13 +120,15 @@ export async function showSetup(link, signedIn, showLogin) {
   };
   drawBody = () => {
     translateError();
+    passField.translate();
+    againField.translate();
     submit.textContent = t('setup.submit');
     return h('form', { class: 'form setup', onsubmit },
       h('div', { class: 'fields' },
         h('label', {}, t('login.user'), name, details.name ? null : h('span', { class: 'hint' }, t('signin.rule'))),
         h('label', {}, t('members.display'), display),
-        h('label', {}, t('pw.new'), pass),
-        h('label', {}, t('pw.again'), again)),
+        h('div', { class: 'password-entry' }, h('label', { for: pass.id }, t('pw.new')), passField.el),
+        h('div', { class: 'password-entry' }, h('label', { for: again.id }, t('pw.again')), againField.el)),
       error, submit, back());
   };
   formFocus = details.name ? pass : name;

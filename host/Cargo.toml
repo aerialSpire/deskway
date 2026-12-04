@@ -25,6 +25,7 @@ url = "2"
 ureq = { version = "2", default-features = false, features = ["native-tls", "json"] }
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
 sha2 = "0.10"
+zeroize = "1"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 getrandom = "0.2"

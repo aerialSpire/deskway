@@ -21,6 +21,35 @@ wire_values! {
     pub enum Owner { "host" => Host, "browser" => Browser }
 }
 
+wire_values! {
+    pub enum WorkspaceRefusal { "locked" => Locked, "no_user_session" => NoUserSession, "view_only" => ViewOnly }
+}
+
+wire_values! {
+    pub enum UnlockResult { "ok" => Ok, "wrong" => Wrong, "wait" => Wait, "unavailable" => Unavailable }
+}
+
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct Password(String);
+
+impl Password {
+    pub fn expose(&self) -> &str { &self.0 }
+}
+
+impl std::fmt::Debug for Password {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+
+impl Drop for Password {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.0.zeroize();
+    }
+}
+
 wire_enum! {
     /// Every message on the control channel, both directions.
     pub enum Control (tag "t") {
@@ -43,6 +72,20 @@ wire_enum! {
         "display" => ChooseDisplay { "v" id: String },
         "capture-keyframe" => CaptureKeyframe {},
         "displays" => Displays { "list" list: Vec<Display>, "cur" cur: String },
+        "workspace-access" => WorkspaceAccess {
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "reason" reason: Option<WorkspaceRefusal>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "account" account: Option<String>,
+        },
+        "workspace-unlock" => WorkspaceUnlock { "password" password: Password },
+        "workspace-unlock-result" => WorkspaceUnlockResult {
+            "result" result: UnlockResult,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "tries" tries: Option<u8>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "seconds" seconds: Option<u32>,
+        },
         "desktop-video" => DesktopVideo { "seq" seq: u32, "show" show: bool },
         "desktop-video-state" => DesktopVideoState { "seq" seq: u32, "state" state: DesktopVideoState },
         "send-rate" => SendRate { "state" state: SendState, "estimate" estimate: u32 },
@@ -59,6 +102,8 @@ wire_enum! {
         "set-shell" => SetShell { "seq" seq: u32, "id" id: String },
         "set-shell-result" => SetShellResult { "seq" seq: u32, "ok" ok: bool },
         "terminal-list" => TerminalList { "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation> },
+        "end-terminal" => EndTerminal { "id" id: u64 },
+        "end-terminal-result" => EndTerminalResult { "id" id: u64, "ok" ok: bool },
         "capture" => Capture { "v" state: CaptureState },
         "desk" => Desk { "v" name: String },
         "cs" => CursorShape { "w" w: u32, "h" h: u32, "hx" hx: u32, "hy" hy: u32, "d" rgba: String },

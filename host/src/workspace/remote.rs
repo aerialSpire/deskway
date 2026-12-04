@@ -33,6 +33,8 @@ enum RequestOp {
     Work(Op),
     Desktop(DesktopOp),
     Browser(browser::Operation),
+    // Only the network host issues this operation, after verifying the browser's console password.
+    Unlocked { workspace_user: u64, operation: browser::Operation },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -330,6 +332,9 @@ fn serve_requests(
                 RequestOp::Desktop(op) => ws.desktop(op),
                 RequestOp::Browser(op) => browser.as_ref().ok_or_else(|| WorkError::new(Code::Denied, "no browser workspace", ""))
                     .and_then(|worker| worker.call(id, op, &pipe)),
+                RequestOp::Unlocked { workspace_user, operation } => browser.as_ref()
+                    .ok_or_else(|| WorkError::new(Code::Denied, "no browser workspace", ""))
+                    .and_then(|worker| worker.call_with_unlock(id, operation, &pipe, Some(workspace_user))),
             };
             let _ = pipe.send_json(&Reply::Answer { id, answer });
         });
