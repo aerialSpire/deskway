@@ -24,6 +24,9 @@ use crate::wake::Wake;
 pub enum PanelRequest {
     /// Lock the computer when a session ends.
     AutoLock(bool),
+    /// Cover the local displays during a person's remote desktop session.
+    #[cfg(desktop_host)]
+    PrivacyMode(bool),
     /// Send the computer sound to the controller.
     Sound(bool),
     /// The shared clipboard: the person at the computer decides, as the controller can.
@@ -57,6 +60,7 @@ pub enum PanelRequest {
 struct Applied {
     remote_access: bool,
     auto_lock: bool,
+    privacy_mode: bool,
     sound: bool,
     clip_share: bool,
     lang: Option<String>,
@@ -65,7 +69,7 @@ struct Applied {
 
 impl Applied {
     fn of(c: &Config) -> Applied {
-        Applied { remote_access: c.remote_access, auto_lock: c.auto_lock, sound: c.sound, clip_share: c.clip_share, lang: c.lang.clone(), prevent_sleep: c.prevent_sleep }
+        Applied { remote_access: c.remote_access, auto_lock: c.auto_lock, privacy_mode: c.privacy_mode, sound: c.sound, clip_share: c.clip_share, lang: c.lang.clone(), prevent_sleep: c.prevent_sleep }
     }
 }
 
@@ -127,6 +131,8 @@ impl Settings {
     pub fn handle(&self, r: PanelRequest) -> Result<()> {
         let control = match r {
             PanelRequest::AutoLock(on) => return self.change(|c| c.auto_lock = on),
+            #[cfg(desktop_host)]
+            PanelRequest::PrivacyMode(on) => return self.change(|c| c.privacy_mode = on),
             PanelRequest::Sound(on) => return self.change(|c| c.sound = on),
             PanelRequest::ClipShare(on) => return self.change(|c| c.clip_share = on),
             PanelRequest::PreventSleep(on) => return self.change(|c| c.prevent_sleep = on),
@@ -333,6 +339,18 @@ mod tests {
         Config::update_in(&dir, |cfg| cfg.sound = true).unwrap();
         s.reload().unwrap();
         assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Control::SetSound(true), Control::Report]);
+    }
+
+    #[cfg(desktop_host)]
+    #[test]
+    fn privacy_mode_defaults_off_and_reports_changes_after_saving() {
+        let (settings, _, rx, dir) = settings("privacy");
+        assert!(!Config::load_from(&dir).unwrap().privacy_mode);
+        for on in [true, false] {
+            settings.handle(PanelRequest::PrivacyMode(on)).unwrap();
+            assert_eq!(Config::load_from(&dir).unwrap().privacy_mode, on);
+            assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Control::Report]);
+        }
     }
 
     #[test]

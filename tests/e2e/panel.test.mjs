@@ -4,7 +4,7 @@ import { serveFixtures } from '../browser/harness.mjs';
 
 const base = (extra = {}) => ({
   enrolled: true, service: true, service_running: true, service_checked: true, name: 'Office PC', auto_lock: false, sound: true,
-  online: true, remote_access: true, controller: null, autostart: true, prevent_sleep: true,
+  online: true, remote_access: true, controller: null, autostart: true, prevent_sleep: true, privacy_supported: true,
   version: '0.9.3', ...extra,
 });
 
@@ -47,8 +47,8 @@ export const area = {
       };
       const t = HOST_TEXTS[lang];
       const checkSound = async () => {
-        h.check(`panel ${lang}: sound follows auto-lock and displays its setting`, await p.eval(`
-          !$('sound-row').hidden && $('sound-row').previousElementSibling === $('lock-row') &&
+        h.check(`panel ${lang}: sound follows privacy mode and displays its setting`, await p.eval(`
+          !$('sound-row').hidden && $('sound-row').previousElementSibling === $('privacy-row') &&
           $('sound').getAttribute('aria-checked') === 'true' &&
           $('sound').getAttribute('aria-label') === ${lit(t['panel.sound'])} &&
           $('sound-note').textContent === ${lit(t['panel.sound_note'])}`));

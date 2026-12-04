@@ -22,7 +22,7 @@ use objc2_foundation::{
     NSBundle, NSNotification, NSNotificationCenter, NSNumber, NSPoint, NSRect, NSSize, NSString, NSURL,
 };
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
-use tao::event_loop::EventLoop;
+use tao::event_loop::{EventLoop, EventLoopWindowTarget};
 use tao::monitor::MonitorHandle;
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, WindowBuilderExtMacOS, WindowExtMacOS};
 use tao::window::{Window, WindowBuilder};
@@ -247,10 +247,7 @@ thread_local! {
 
 pub fn prepare_indicator(window: &Window, strip: bool) -> Result<()> {
     let window = native(window);
-    window.setCollectionBehavior(OVERLAY_BEHAVIOR);
-    window.setHidesOnDeactivate(false);
-    window.setExcludedFromWindowsMenu(true);
-    window.setLevel(NSStatusWindowLevel + 1);
+    prepare_overlay(window, NSStatusWindowLevel + 2, false);
     if strip {
         INDICATOR_WINDOW.with(|slot| *slot.borrow_mut() = Some(Weak::new(window)));
     }
@@ -258,7 +255,19 @@ pub fn prepare_indicator(window: &Window, strip: bool) -> Result<()> {
 }
 
 pub fn reset_indicator_mouse(window: &Window) {
-    native(window).setIgnoresMouseEvents(false);
+    set_overlay_ignores_mouse(native(window), false);
+}
+
+fn set_overlay_ignores_mouse(window: &NSWindow, ignores: bool) {
+    window.setIgnoresMouseEvents(ignores);
+}
+
+fn prepare_overlay(window: &NSWindow, level: isize, ignores_mouse: bool) {
+    window.setCollectionBehavior(OVERLAY_BEHAVIOR);
+    window.setHidesOnDeactivate(false);
+    window.setExcludedFromWindowsMenu(true);
+    window.setLevel(level);
+    set_overlay_ignores_mouse(window, ignores_mouse);
 }
 
 /// The visible strip's frame in Quartz coordinates.
@@ -288,7 +297,7 @@ fn set_indicator_ignores_mouse(ignores: bool) -> bool {
     DispatchQueue::main().exec_sync(|| {
         let window = INDICATOR_WINDOW.with(|slot| slot.borrow().as_ref().and_then(Weak::load));
         if let Some(window) = window {
-            window.setIgnoresMouseEvents(ignores);
+            set_overlay_ignores_mouse(&window, ignores);
             changed = true;
         }
     });
@@ -308,18 +317,17 @@ pub(super) fn indicator_passthrough(point: CGPoint) -> Option<IndicatorPassthrou
 fn screen_for(mtm: MainThreadMarker, id: Option<u32>) -> Option<Retained<NSScreen>> {
     let screens = NSScreen::screens(mtm);
     if let Some(id) = id {
-        let screen_number = NSString::from_str("NSScreenNumber");
-        if let Some(screen) = screens.iter().find(|screen| {
-            screen
-                .deviceDescription()
-                .objectForKey(&screen_number)
-                .and_then(|value| value.downcast::<NSNumber>().ok())
-                .is_some_and(|number| number.unsignedIntValue() == id)
-        }) {
+        if let Some(screen) = screens.iter().find(|screen| screen_id(screen) == Some(id)) {
             return Some(screen);
         }
     }
     screens.firstObject()
+}
+
+fn screen_id(screen: &NSScreen) -> Option<u32> {
+    screen.deviceDescription()
+        .objectForKey(&NSString::from_str("NSScreenNumber"))?
+        .downcast::<NSNumber>().ok().map(|number| number.unsignedIntValue())
 }
 
 /// Sizes the indicator and puts it against the top of the display's visible area, `top_offset`
@@ -348,6 +356,26 @@ pub struct Border {
     display_id: Cell<Option<u32>>,
 }
 
+fn borderless_overlay(mtm: MainThreadMarker, color: &NSColor, opaque: bool) -> Retained<NSWindow> {
+    let window = unsafe {
+        let window = NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(mtm), NSRect::new(NSPoint::ZERO, NSSize::new(1.0, 1.0)),
+            NSWindowStyleMask::Borderless, NSBackingStoreType::Buffered, false,
+        );
+        window.setReleasedWhenClosed(false);
+        window
+    };
+    window.setOpaque(opaque);
+    window.setBackgroundColor(Some(color));
+    window.setHasShadow(false);
+    prepare_overlay(&window, NSStatusWindowLevel, true);
+    window
+}
+
+fn window_id(window: &NSWindow) -> u32 {
+    u32::try_from(window.windowNumber()).unwrap_or(0)
+}
+
 impl Border {
     pub fn new() -> Result<Self> {
         let mtm = MainThreadMarker::new().context("border uses the main thread")?;
@@ -359,25 +387,7 @@ impl Border {
         );
         let mut windows = Vec::with_capacity(4);
         for _ in 0..4 {
-            let window = unsafe {
-                let window = NSWindow::initWithContentRect_styleMask_backing_defer(
-                    NSWindow::alloc(mtm),
-                    NSRect::new(NSPoint::ZERO, NSSize::new(1.0, 1.0)),
-                    NSWindowStyleMask::Borderless,
-                    NSBackingStoreType::Buffered,
-                    false,
-                );
-                window.setReleasedWhenClosed(false);
-                window
-            };
-            window.setBackgroundColor(Some(&color));
-            window.setHasShadow(false);
-            window.setLevel(NSStatusWindowLevel);
-            window.setCollectionBehavior(OVERLAY_BEHAVIOR);
-            window.setIgnoresMouseEvents(true);
-            window.setHidesOnDeactivate(false);
-            window.setExcludedFromWindowsMenu(true);
-            windows.push(window);
+            windows.push(borderless_overlay(mtm, &color, true));
         }
         Ok(Self {
             windows,
@@ -392,7 +402,7 @@ impl Border {
     pub fn exclude_from_capture(&self, indicator: &Window) {
         let ids = std::array::from_fn(|index| {
             let window = if index == 0 { native(indicator) } else { &self.windows[index - 1] };
-            u32::try_from(window.windowNumber()).unwrap_or(0)
+            window_id(window)
         });
         super::capture::set_overlay_windows(ids);
     }
@@ -423,6 +433,53 @@ impl Border {
             window.setFrame_display(NSRect::new(NSPoint::new(x, y), NSSize::new(w, h)), true);
             window.orderFrontRegardless();
         }
+    }
+}
+
+#[derive(Default)]
+pub struct PrivacyWindows(std::collections::BTreeMap<u32, Retained<NSWindow>>);
+
+impl PrivacyWindows {
+    pub fn sync<T: 'static>(&mut self, _target: &EventLoopWindowTarget<T>) -> bool {
+        let mtm = MainThreadMarker::new().expect("privacy windows use the main thread");
+        let screens: std::collections::BTreeMap<_, _> = NSScreen::screens(mtm).iter()
+            .filter_map(|screen| Some((screen_id(&screen)?, screen.frame())))
+            .collect();
+        self.0.retain(|id, window| {
+            let attached = screens.contains_key(id);
+            if !attached { window.orderOut(None); }
+            attached
+        });
+        for (id, frame) in screens {
+            let window = self.0.entry(id).or_insert_with(|| {
+                // The host design's --screen color, without adding another blur renderer.
+                let color = NSColor::colorWithSRGBRed_green_blue_alpha(30.0 / 255.0, 34.0 / 255.0, 38.0 / 255.0, 0.96);
+                borderless_overlay(mtm, &color, false)
+            });
+            if window.frame() != frame { window.setFrame_display(frame, true); }
+        }
+        let ids: Vec<_> = self.0.values().map(|window| window_id(window)).collect();
+        if super::capture::set_privacy_windows(ids) {
+            for window in self.0.values().filter(|window| !window.isVisible()) {
+                window.orderFrontRegardless();
+            }
+        }
+        false // The panel and strip use higher window levels regardless of cover geometry.
+    }
+}
+
+impl Drop for PrivacyWindows {
+    fn drop(&mut self) {
+        if !self.0.is_empty() {
+            for window in self.0.values() { window.orderOut(None); }
+            super::capture::set_privacy_windows(Vec::new());
+        }
+    }
+}
+
+pub fn privacy_order(panel: Option<&Window>, _indicator: Option<&Window>, on: bool) {
+    if let Some(panel) = panel {
+        native(panel).setLevel(if on { NSStatusWindowLevel + 1 } else { 0 });
     }
 }
 

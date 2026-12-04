@@ -156,6 +156,8 @@
   "panel.sound": "Send sound when controlled",
   "panel.sound_note": "While someone controls this computer, they hear its sound.",
   "panel.lock": "Lock when disconnected",
+  "panel.privacy": "Privacy mode",
+  "panel.privacy_note": "During a remote desktop session, all displays on this computer are covered. Only the remote viewer can see the desktop.",
   "panel.sign_out": "Sign out",
   "panel.account": "{display} ({user})",
   "panel.sign_out_title": "Sign out?",

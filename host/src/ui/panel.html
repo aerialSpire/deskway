@@ -137,6 +137,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <!-- Directly under starting with the computer, on every platform. -->
       <div id="prevent-sleep-row" class="setting-row settings-row" hidden><span><span data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
       <div id="lock-row" class="setting-row settings-row"><span data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
+      <div id="privacy-row" class="setting-row settings-row" hidden><span><span data-i18n="panel.privacy"></span><span class="note" id="privacy-note" data-i18n="panel.privacy_note"></span></span><button class="switch" id="privacy" type="button" role="switch" data-i18n-attr="aria-label=panel.privacy" aria-describedby="privacy-note"><span></span></button></div>
       <div id="sound-row" class="setting-row settings-row" hidden><span><span data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
 
     </div>
@@ -487,6 +488,7 @@ window.render = (s) => {
     $('mac-error').textContent = s.mac.error;
   }
   $('lock-row').hidden = !!s.mac || !s.enrolled;
+  $('privacy-row').hidden = !s.enrolled || !s.privacy_supported;
   $('sound-row').hidden = !s.enrolled;
   $('sound').setAttribute('aria-checked', s.sound);
   if (!localOn) ui.hubSignIn = false;
@@ -513,6 +515,7 @@ window.render = (s) => {
   $('submit').firstElementChild.hidden = !s.busy;
   $('submit').lastElementChild.textContent = t(s.busy ? 'login.signing_in' : 'login.submit');
   if (!s.mac) $('lock').setAttribute('aria-checked', s.auto_lock);
+  $('privacy').setAttribute('aria-checked', !!s.privacy_mode);
   let text = t('status.online'), dot = 'ok';
   if (s.mac && (!s.mac.screen || !s.mac.accessibility)) { text = t('status.mac_permissions'); dot = 'warn'; }
   else if (s.controller) { text = t('status.controlled', { name: s.controller }); dot = 'warn'; }
@@ -652,6 +655,7 @@ $('allow-remote').onclick = () => send({ cmd: 'allow-remote' });
 $('stop-ai').addEventListener('click', () => send({ cmd: 'stop-ai' }));
 $('sound').addEventListener('click', () => send({ cmd: 'sound', on: $('sound').getAttribute('aria-checked') !== 'true' }));
 $('lock').addEventListener('click', () => send({ cmd: 'lock', on: $('lock').getAttribute('aria-checked') !== 'true' }));
+$('privacy').addEventListener('click', () => send({ cmd: 'privacy-mode', on: $('privacy').getAttribute('aria-checked') !== 'true' }));
 // On Windows turning it off is asked first, in the panel; turning it back on is not.
 $('autostart').addEventListener('click', () => {
   const on = $('autostart').getAttribute('aria-checked') === 'true';

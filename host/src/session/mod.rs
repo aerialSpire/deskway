@@ -90,6 +90,9 @@ impl From<PipeEvent> for SessionEvent {
 pub enum SessionUpdate {
     /// The session reached Active for the first time: it controls the computer now.
     Established(String),
+    /// A person's desktop capture started or was paused by switching to a data view.
+    #[cfg(desktop_host)]
+    DesktopVideo { session: String, showing: bool },
     /// The session is over, however it ended.
     Ended(String),
     /// The first observed loss of the established path, cleared on ICE recovery.
@@ -186,6 +189,11 @@ impl Cx<'_> {
     /// Input and clipboard count only while the session is Active.
     pub fn active(&self) -> bool {
         self.peer.machine.active()
+    }
+
+    #[cfg(desktop_host)]
+    fn desktop_video(&self, showing: bool) {
+        let _ = self.peer.updates.send(SessionUpdate::DesktopVideo { session: self.peer.session.clone(), showing });
     }
 
     /// The role's control channel, once open.

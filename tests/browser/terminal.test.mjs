@@ -2,8 +2,36 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
-import { centre, clipboardStub, HOST_TEXTS, lit, q, t as tText, tap, WEB_TEXTS } from '../e2e/harness.mjs';
+import { centre, clipboardStub, HOST_TEXTS, LANGS, lit, q, t as tText, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
+
+test('host panel privacy mode follows the local setting during a session', { timeout: 30000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  for (const lang of LANGS) await t.test(lang, async () => {
+    await loadHost('panel', lang, 380, 700);
+    const dict = HOST_TEXTS[lang];
+    const render = (extra = {}) => page.eval(`(() => {
+      window.render(${lit({ enrolled: true, service: true, service_running: true, service_checked: true,
+        online: true, remote_access: true, privacy_supported: true, controller: 'Phone', ...extra })});
+      return true;
+    })()`);
+    await render();
+    assert.equal(await page.eval(`$('privacy-row').previousElementSibling === $('lock-row') && !$('privacy-row').hidden`), true);
+    assert.equal(await page.eval(`$('privacy').getAttribute('aria-checked')`), 'false');
+    assert.equal(await page.eval(`$('privacy').getAttribute('aria-label')`), dict['panel.privacy']);
+    assert.equal(await page.eval(`$('privacy-note').textContent`), dict['panel.privacy_note']);
+    for (const on of [true, false]) {
+      await page.eval(`$('privacy').click()`);
+      assert.deepEqual(await page.eval(`bridge.filter(m => m.cmd === 'privacy-mode').at(-1)`), { cmd: 'privacy-mode', on });
+      await render({ privacy_mode: on });
+      assert.equal(await page.eval(`$('privacy').getAttribute('aria-checked')`), String(on));
+    }
+    await render({ service: false, mac: { screen: true, accessibility: true } });
+    assert.equal(await page.eval(`$('lock-row').hidden && !$('privacy-row').hidden`), true);
+    await render({ privacy_supported: false });
+    assert.equal(await page.eval(`$('privacy-row').hidden`), true);
+  });
+});
 
 async function assertTypingFocus(page, expected) {
   const state = await page.eval(`(() => {

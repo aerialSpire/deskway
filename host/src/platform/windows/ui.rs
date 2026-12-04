@@ -7,7 +7,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use anyhow::Result;
 use tao::dpi::{PhysicalPosition, PhysicalSize};
 use tao::event::Event;
-use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder};
+use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopWindowTarget};
 use tao::monitor::MonitorHandle;
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::{Window, WindowBuilder};
@@ -263,11 +263,13 @@ unsafe extern "system" fn border_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
 }
 
 /// Keeps a window out of screen capture and duplication.
-pub fn exclude_from_capture(hwnd: HWND) {
-    unsafe {
-        if let Err(e) = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) {
-            eprintln!("cannot exclude window from capture: {e}");
-        }
+fn exclude_from_capture(hwnd: HWND) -> windows::core::Result<()> {
+    unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) }
+}
+
+fn exclude_indicator_window(hwnd: HWND) {
+    if let Err(e) = exclude_from_capture(hwnd) {
+        eprintln!("cannot exclude window from capture: {e}");
     }
 }
 
@@ -294,7 +296,7 @@ impl Border {
             let mut windows = Vec::new();
             for (x, y, cx, cy) in [(0, 0, w, t), (0, h - t, w, t), (0, 0, t, h), (w - t, 0, t, h)] {
                 let hwnd = CreateWindowExW(
-                    WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED,
+                    WS_EX_TOPMOST | OVERLAY_STYLE | PASSTHROUGH_STYLE,
                     class,
                     &HSTRING::new(),
                     WS_POPUP,
@@ -308,7 +310,7 @@ impl Border {
                     None,
                 )?;
                 SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA)?;
-                exclude_from_capture(hwnd);
+                exclude_indicator_window(hwnd);
                 windows.push(hwnd);
             }
             Ok(Border { windows })
@@ -348,7 +350,7 @@ impl Border {
 
     pub fn exclude_for_test(&self) {
         for hwnd in &self.windows {
-            exclude_from_capture(*hwnd);
+            exclude_indicator_window(*hwnd);
         }
     }
 }
@@ -388,7 +390,9 @@ pub fn border_capture_test() -> Result<()> {
 
 /// Marks the strip's native window for the input agent in the same desktop.
 const INDICATOR_PROPERTY: PCWSTR = w!("Deskway.RemoteAccessIndicator");
-const INDICATOR_PASSTHROUGH: isize = (WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
+const OVERLAY_STYLE: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0);
+const PASSTHROUGH_STYLE: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0);
+const INDICATOR_PASSTHROUGH: isize = PASSTHROUGH_STYLE.0 as isize;
 
 fn set_indicator_style(hwnd: HWND, style: isize) -> windows::core::Result<()> {
     unsafe {
@@ -403,11 +407,11 @@ fn set_indicator_style(hwnd: HWND, style: isize) -> windows::core::Result<()> {
 /// Excludes the indicator from capture and marks the strip's root window for hit-testing.
 pub fn prepare_indicator(window: &Window, strip: bool) -> Result<()> {
     let hwnd = HWND(window.hwnd() as _);
-    exclude_from_capture(hwnd);
+    exclude_indicator_window(hwnd);
     unsafe {
         // Clicking the bar must not pull focus away from what the local user is doing.
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | OVERLAY_STYLE.0 as isize);
         if strip {
             SetPropW(hwnd, INDICATOR_PROPERTY, Some(windows::Win32::Foundation::HANDLE(hwnd.0)))?;
         }
@@ -459,6 +463,168 @@ pub(super) fn indicator_passthrough() -> Result<Option<IndicatorPassthrough>> {
 
 pub fn indicator_builder(builder: WindowBuilder) -> WindowBuilder {
     builder.with_skip_taskbar(true)
+}
+
+#[derive(Default)]
+pub struct PrivacyWindows {
+    windows: Vec<Option<PrivacyWindow>>,
+    rectangles: Vec<(i32, i32, i32, i32)>,
+}
+
+pub fn privacy_supported() -> bool {
+    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // Earlier builds accept the affinity but black out the window in the capture.
+    *SUPPORTED.get_or_init(|| sysinfo::System::kernel_version().ok()
+        .and_then(|build| build.parse::<u32>().ok()).is_some_and(|build| build >= 19041))
+}
+
+impl PrivacyWindows {
+    pub fn sync<T: 'static>(&mut self, target: &EventLoopWindowTarget<T>) -> bool {
+        let mut rectangles: Vec<_> = target.available_monitors().map(|monitor| {
+            let (p, s) = (monitor.position(), monitor.size());
+            (p.x, p.y, s.width as i32, s.height as i32)
+        }).collect();
+        rectangles.sort_unstable();
+        rectangles.dedup();
+        if rectangles == self.rectangles {
+            return false;
+        }
+        self.windows.resize_with(rectangles.len(), || None);
+        for (window, &(x, y, w, h)) in self.windows.iter_mut().zip(&rectangles) {
+            let result = (|| -> Result<()> {
+                if window.is_none() {
+                    *window = Some(PrivacyWindow::new()?);
+                }
+                unsafe {
+                    SetWindowPos(window.as_ref().unwrap().0, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+                }
+                Ok(())
+            })();
+            if let Err(e) = result {
+                eprintln!("cannot place a privacy window: {e:#}");
+            }
+        }
+        self.rectangles = rectangles;
+        true
+    }
+}
+
+pub fn privacy_order(panel: Option<&Window>, indicator: Option<&Window>, on: bool) {
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    unsafe {
+        if let Some(panel) = panel {
+            let level = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
+            let _ = SetWindowPos(HWND(panel.hwnd() as _), Some(level), 0, 0, 0, 0, flags);
+        }
+        if let Some(indicator) = indicator.filter(|_| on) {
+            let _ = SetWindowPos(HWND(indicator.hwnd() as _), Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+        }
+    }
+}
+
+struct PrivacyWindow(HWND);
+
+impl PrivacyWindow {
+    fn new() -> Result<Self> {
+        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND};
+        let class = w!("DeskwayPrivacy");
+        unsafe {
+            let instance = GetModuleHandleW(None)?;
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(privacy_proc), hInstance: instance.into(), lpszClassName: class,
+                ..Default::default()
+            };
+            RegisterClassW(&wc);
+            let window = Self(CreateWindowExW(
+                WS_EX_TOPMOST | OVERLAY_STYLE | PASSTHROUGH_STYLE, class, &HSTRING::new(),
+                WS_POPUP, 0, 0, 1, 1, None, None, Some(instance.into()), None,
+            )?);
+            let hwnd = window.0;
+            let corners = DWMWCP_DONOTROUND;
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&raw const corners).cast(), size_of_val(&corners) as u32);
+            let acrylic = privacy_acrylic(hwnd);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, acrylic as isize);
+            SetLayeredWindowAttributes(hwnd, COLORREF(0), if acrylic { 255 } else { 245 }, LWA_ALPHA)?;
+            // Never show the cover if Windows could not exclude it from the picture.
+            exclude_from_capture(hwnd)?;
+            let mut affinity = 0;
+            GetWindowDisplayAffinity(hwnd, &mut affinity)?;
+            anyhow::ensure!(affinity == WDA_EXCLUDEFROMCAPTURE.0, "capture exclusion is unavailable");
+            Ok(window)
+        }
+    }
+}
+
+impl Drop for PrivacyWindow {
+    fn drop(&mut self) {
+        unsafe { let _ = DestroyWindow(self.0); }
+    }
+}
+
+unsafe extern "system" fn privacy_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{FillRect, HDC};
+
+    if msg == WM_ERASEBKGND {
+        let mut rect = RECT::default();
+        let _ = GetClientRect(hwnd, &mut rect);
+        let color = if GetWindowLongPtrW(hwnd, GWLP_USERDATA) == 0 { PRIVACY_COLOR } else { 0 };
+        let brush = CreateSolidBrush(COLORREF(color));
+        FillRect(HDC(w.0 as _), &rect, brush);
+        let _ = DeleteObject(brush.into());
+        return LRESULT(1);
+    }
+    DefWindowProcW(hwnd, msg, w, l)
+}
+
+// #1E2226, the host design's --screen color, in Windows' BGR order.
+const PRIVACY_COLOR: u32 = 0x0026_221e;
+
+unsafe fn privacy_acrylic(hwnd: HWND) -> bool {
+    use windows::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
+    use windows::Win32::System::LibraryLoader::GetProcAddress;
+    use windows::Win32::UI::Controls::MARGINS;
+
+    #[repr(C)]
+    struct AccentPolicy { state: u32, flags: u32, color: u32, animation: u32 }
+    #[repr(C)]
+    struct Attribute { kind: u32, data: *const AccentPolicy, size: usize }
+    type Compose = unsafe extern "system" fn(HWND, *const Attribute) -> windows::core::BOOL;
+    const ACCENT_ENABLE_ACRYLIC_BLUR_BEHIND: u32 = 4;
+    const WCA_ACCENT_POLICY: u32 = 19;
+    let Ok(user) = GetModuleHandleW(w!("user32.dll")) else { return false };
+    let Some(compose) = GetProcAddress(user, windows::core::s!("SetWindowCompositionAttribute")) else { return false };
+    let compose: Compose = std::mem::transmute(compose);
+    // The accent policy tints the DWM acrylic itself, leaving the window fully click-through.
+    let policy = AccentPolicy { state: ACCENT_ENABLE_ACRYLIC_BLUR_BEHIND, flags: 0, color: (230 << 24) | PRIVACY_COLOR, animation: 0 };
+    let mut attr = Attribute { kind: WCA_ACCENT_POLICY, data: &policy, size: size_of_val(&policy) };
+    let margins = MARGINS { cxLeftWidth: -1, ..Default::default() };
+    if !compose(hwnd, &attr).as_bool() {
+        return false;
+    }
+    if DwmExtendFrameIntoClientArea(hwnd, &margins).is_ok() {
+        return true;
+    }
+    let disabled = AccentPolicy { state: 0, ..policy };
+    attr.data = &disabled;
+    let _ = compose(hwnd, &attr);
+    false
+}
+
+#[cfg(test)]
+#[test]
+fn privacy_window_is_excluded_and_click_through_before_showing() {
+    let window = PrivacyWindow::new().unwrap();
+    unsafe {
+        assert!(!IsWindowVisible(window.0).as_bool());
+        let styles = GetWindowLongPtrW(window.0, GWL_EXSTYLE) as u32;
+        let required = (WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED).0;
+        assert_eq!(styles & required, required);
+        let mut affinity = 0;
+        GetWindowDisplayAffinity(window.0, &mut affinity).unwrap();
+        assert_eq!(affinity, WDA_EXCLUDEFROMCAPTURE.0);
+    }
 }
 
 /// Sizes the indicator for the display it goes to and puts it against the top edge, `top`

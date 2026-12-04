@@ -1,7 +1,6 @@
 use std::ffi::c_void;
 use std::ptr::{null_mut, NonNull};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
@@ -37,16 +36,46 @@ use crate::video::{fit, CaptureChanges, Capturer, CursorShape, Done, NoDisplay, 
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const THUMB_TIMEOUT: Duration = Duration::from_secs(2);
 const NV12: u32 = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
-type OverlayWindows = [CGWindowID; 5];
-static OVERLAY_WINDOWS: Mutex<Option<OverlayWindows>> = Mutex::new(None);
-/// Set when the overlay windows change, so a running capture updates its filter.
-static OVERLAYS_CHANGED: AtomicBool = AtomicBool::new(false);
+// None means the filter excludes the entire Deskway app. A list means it excludes only
+// those windows. The UI orders in privacy windows only after every capture excludes them.
+type Exclusions = Mutex<Option<Vec<CGWindowID>>>;
 
-pub(super) fn set_overlay_windows(ids: OverlayWindows) {
-    if !ids.contains(&0) {
-        *OVERLAY_WINDOWS.lock().unwrap() = Some(ids);
-        OVERLAYS_CHANGED.store(true, Ordering::Release);
+struct Overlays {
+    indicator: Option<[CGWindowID; 5]>,
+    privacy: Vec<CGWindowID>,
+    captures: Vec<Weak<Exclusions>>,
+    revision: u64,
+}
+
+static OVERLAYS: Mutex<Overlays> = Mutex::new(Overlays {
+    indicator: None, privacy: Vec::new(), captures: Vec::new(), revision: 0,
+});
+
+impl Overlays {
+    fn windows(&self) -> Vec<CGWindowID> {
+        self.indicator.map_or_else(Vec::new, |strip| strip.into_iter().chain(self.privacy.iter().copied()).collect())
     }
+}
+
+pub(super) fn set_overlay_windows(ids: [CGWindowID; 5]) {
+    let mut overlays = OVERLAYS.lock().unwrap();
+    if !ids.contains(&0) && overlays.indicator != Some(ids) {
+        overlays.indicator = Some(ids);
+        overlays.revision += 1;
+    }
+}
+
+pub(super) fn set_privacy_windows(ids: Vec<CGWindowID>) -> bool {
+    let mut overlays = OVERLAYS.lock().unwrap();
+    // A cover with no WindowServer ID must stay hidden. Leave the last filter in place.
+    if ids.contains(&0) { return false; }
+    if overlays.privacy != ids {
+        overlays.privacy = ids;
+        overlays.revision += 1;
+    }
+    overlays.captures.iter().filter_map(Weak::upgrade).all(|capture| {
+        capture.lock().unwrap().as_ref().is_none_or(|ids| overlays.privacy.iter().all(|id| ids.contains(id)))
+    })
 }
 
 // ScreenCaptureKit's immutable snapshot is transferred from the completion handler to
@@ -338,7 +367,8 @@ pub struct ScreenCapture {
     scaled_ready: bool,
     transfer: CFRetained<VTPixelTransferSession>,
     display: Display,
-    excluded_overlays: Option<OverlayWindows>,
+    exclusions: Arc<Exclusions>,
+    overlay_revision: u64,
     /// The overlay windows were not registered yet: try again from this time.
     overlay_retry: Option<Instant>,
     report_cursor: bool,
@@ -352,6 +382,15 @@ impl ScreenCapture {
         );
         let displays = Display::list();
         ensure!(!displays.is_empty(), NoDisplay);
+        // Start conservatively so the UI cannot order in a new cover while the initial
+        // ScreenCaptureKit snapshot is being taken.
+        let exclusions = Arc::new(Mutex::new(Some(Vec::new())));
+        let (overlay_revision, overlay_windows, has_privacy_windows) = {
+            let mut overlays = OVERLAYS.lock().unwrap();
+            overlays.captures.retain(|capture| capture.strong_count() != 0);
+            overlays.captures.push(Arc::downgrade(&exclusions));
+            (overlays.revision, overlays.windows(), !overlays.privacy.is_empty())
+        };
         let content = shareable_content(false)?;
         unsafe {
             let shareable = content.0.displays();
@@ -368,10 +407,22 @@ impl ScreenCapture {
                 .into_iter()
                 .find(|(d, _)| d.info.id == chosen.id)
                 .context("selected display unavailable")?;
-            let overlay_windows = *OVERLAY_WINDOWS.lock().unwrap();
-            let (filter, excluded_overlays) = overlay_windows
-                .and_then(|ids| live_filter(&content.0, &sc_display, &ids).map(|f| (f, Some(ids))))
-                .unwrap_or_else(|| (preview_filter(&content.0, &sc_display), None));
+            let filter = live_filter(&content.0, &sc_display, &overlay_windows).filter(|_| {
+                let overlays = OVERLAYS.lock().unwrap();
+                if overlays.revision != overlay_revision { return false; }
+                *exclusions.lock().unwrap() = Some(overlay_windows.clone());
+                true
+            });
+            let overlay_retry = (!overlay_windows.is_empty() && filter.is_none()).then(Instant::now);
+            let filter = match filter {
+                Some(filter) => filter,
+                None => {
+                    let (filter, app_excluded) = preview_filter(&content.0, &sc_display);
+                    ensure!(!has_privacy_windows || app_excluded, "cannot exclude privacy windows from screen capture");
+                    if app_excluded { *exclusions.lock().unwrap() = None; }
+                    filter
+                }
+            };
             let rect = filter.contentRect();
             let scale = f64::from(filter.pointPixelScale());
             let width = (rect.size.width * scale).round() as usize;
@@ -425,8 +476,9 @@ impl ScreenCapture {
                 scaled_ready: false,
                 transfer,
                 display,
-                excluded_overlays,
-                overlay_retry: (overlay_windows.is_some() && excluded_overlays.is_none()).then(Instant::now),
+                exclusions,
+                overlay_revision,
+                overlay_retry,
                 report_cursor: !draw_cursor,
             };
             let (tx, rx) = mpsc::channel();
@@ -467,9 +519,8 @@ impl ScreenCapture {
     }
 
     /// Ok(false) while WindowServer has not registered the overlay windows yet.
-    fn refresh_overlays(&mut self) -> Result<bool> {
-        let Some(wanted) = *OVERLAY_WINDOWS.lock().unwrap() else { return Ok(true) };
-        if self.excluded_overlays == Some(wanted) {
+    fn refresh_overlays(&self, revision: u64, wanted: Vec<CGWindowID>) -> Result<bool> {
+        if self.exclusions.lock().unwrap().as_ref() == Some(&wanted) {
             return Ok(true);
         }
 
@@ -479,11 +530,31 @@ impl ScreenCapture {
             .iter()
             .find(|display| unsafe { display.displayID() } == self.display.id)
             .context("selected display unavailable")?;
-        let (filter, excluded) = match live_filter(&content.0, &display, &wanted) {
-            Some(filter) => (filter, Some(wanted)),
-            // Keep all Deskway overlays out of the stream while WindowServer is registering them.
-            None if self.excluded_overlays.is_none() => return Ok(false),
-            None => (preview_filter(&content.0, &display), None),
+        let filter = live_filter(&content.0, &display, &wanted);
+        let excluded = if filter.is_some() {
+            let overlays = OVERLAYS.lock().unwrap();
+            if overlays.revision != revision { return Ok(false); }
+            // While the switch is in flight, the UI can rely on only the windows excluded
+            // by both filters. No new cover is ordered in on the strength of a pending update.
+            let mut current = self.exclusions.lock().unwrap();
+            match current.as_mut() {
+                Some(ids) => ids.retain(|id| wanted.contains(id)),
+                None => *current = Some(wanted.clone()),
+            }
+            Some(wanted.clone())
+        } else {
+            // WindowServer may not enumerate a hidden window yet. The app-wide filter
+            // lets it appear safely while we wait to narrow the exclusion to the overlays.
+            if self.exclusions.lock().unwrap().is_none() { return Ok(wanted.is_empty()); }
+            None
+        };
+        let filter = match filter {
+            Some(filter) => filter,
+            None => {
+                let (filter, app_excluded) = preview_filter(&content.0, &display);
+                if !app_excluded { return Ok(false); }
+                filter
+            }
         };
         let (tx, rx) = mpsc::channel();
         let completion = RcBlock::new(move |error: *mut NSError| {
@@ -499,8 +570,9 @@ impl ScreenCapture {
         {
             bail!("update screen capture filter: {error}");
         }
-        self.excluded_overlays = excluded;
-        Ok(true)
+        let done = excluded.is_some() || wanted.is_empty();
+        *self.exclusions.lock().unwrap() = excluded;
+        Ok(done)
     }
 }
 
@@ -562,8 +634,13 @@ impl Capturer for ScreenCapture {
         // Display changes arrive as `Command::DisplaysChanged` (Quartz's reconfiguration
         // callback); only the overlay windows are checked here, from memory.
         let retry = self.overlay_retry.is_some_and(|t| t.elapsed() >= Duration::from_secs(1));
-        if OVERLAYS_CHANGED.swap(false, Ordering::AcqRel) || retry {
-            let done = autoreleasepool(|_| self.refresh_overlays())?;
+        let overlays = {
+            let state = OVERLAYS.lock().unwrap();
+            (state.revision != self.overlay_revision || retry).then(|| (state.revision, state.windows()))
+        };
+        if let Some((revision, windows)) = overlays {
+            let done = autoreleasepool(|_| self.refresh_overlays(revision, windows))?;
+            self.overlay_revision = revision;
             self.overlay_retry = (!done).then(Instant::now);
         }
         let updates = self.frames.updates.lock().unwrap();
@@ -701,7 +778,8 @@ fn shareable_content(current_process: bool) -> Result<ShareableContent> {
         .map_err(anyhow::Error::msg)
 }
 
-fn live_filter(content: &SCShareableContent, display: &SCDisplay, ids: &OverlayWindows) -> Option<Retained<SCContentFilter>> {
+fn live_filter(content: &SCShareableContent, display: &SCDisplay, ids: &[CGWindowID]) -> Option<Retained<SCContentFilter>> {
+    if ids.is_empty() { return None; }
     unsafe {
         let find_overlays = |content: &SCShareableContent| {
             content.windows().iter()
@@ -724,7 +802,7 @@ fn live_filter(content: &SCShareableContent, display: &SCDisplay, ids: &OverlayW
     }
 }
 
-fn preview_filter(content: &SCShareableContent, display: &SCDisplay) -> Retained<SCContentFilter> {
+fn preview_filter(content: &SCShareableContent, display: &SCDisplay) -> (Retained<SCContentFilter>, bool) {
     unsafe {
         // Previews may be visible before the controller has been authorized.
         let pid = std::process::id() as libc::pid_t;
@@ -733,18 +811,19 @@ fn preview_filter(content: &SCShareableContent, display: &SCDisplay) -> Retained
             .iter()
             .filter(|app| app.processID() == pid)
             .collect();
-        SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(
+        let filter = SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(
             SCContentFilter::alloc(),
             display,
             &NSArray::from_retained_slice(&excluded),
             &NSArray::new(),
-        )
+        );
+        (filter, !excluded.is_empty())
     }
 }
 
 /// A still of `display`, at most `max` wide.
 fn screenshot(content: &SCShareableContent, display: &SCDisplay, max: usize) -> Option<Still> {
-    let filter = preview_filter(content, display);
+    let (filter, _) = preview_filter(content, display);
     let (config, size) = unsafe {
         let rect = filter.contentRect();
         let (w, h) = fit(rect.size.width as usize, rect.size.height as usize, max)?;

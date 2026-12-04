@@ -80,6 +80,10 @@ pub struct Status {
     /// The account this computer belongs to, as the server last said.
     pub account: Option<crate::config::Account>,
     pub auto_lock: bool,
+    #[cfg(desktop_host)]
+    pub privacy_mode: bool,
+    #[cfg(desktop_host)]
+    pub privacy_active: bool,
     pub sound: bool,
     /// Why the server cannot be reached, when it cannot.
     pub problem: Option<String>,
@@ -110,11 +114,19 @@ impl Status {
 
     /// Before the first connection attempt.
     pub fn offline(cfg: &Config) -> Status {
-        Status { name: cfg.name.clone(), server: cfg.server.clone(), account: cfg.account.clone(), auto_lock: cfg.auto_lock, sound: cfg.sound, lang: cfg.lang.clone(), prevent_sleep: cfg.prevent_sleep, remote_access: cfg.remote_access, ..Status::default() }
+        Status { name: cfg.name.clone(), server: cfg.server.clone(), account: cfg.account.clone(), auto_lock: cfg.auto_lock,
+            #[cfg(desktop_host)]
+            privacy_mode: cfg.privacy_mode,
+            sound: cfg.sound, lang: cfg.lang.clone(), prevent_sleep: cfg.prevent_sleep, remote_access: cfg.remote_access, ..Status::default() }
     }
 }
 
 pub type Notifier = Box<dyn Fn(Status) + Send>;
+
+#[cfg(desktop_host)]
+fn privacy_active(enabled: bool, person_desktops: usize) -> bool {
+    enabled && person_desktops != 0
+}
 
 fn describe(e: &anyhow::Error) -> String {
     if matches!(e.downcast_ref::<ureq::Error>(), Some(ureq::Error::Status(404, _))) {
@@ -344,6 +356,9 @@ struct Host {
     problem: Option<String>,
     quit: bool,
     desktop: Option<Desktop>,
+    /// A desktop role's video request, separate from the shared human seat (also used by data).
+    #[cfg(desktop_host)]
+    desktop_video: Option<String>,
     terminal: Option<Terminals>,
     status_pending: bool,
     hello_pending: bool,
@@ -530,6 +545,13 @@ impl Host {
     fn report(&self) {
         // Settings an administrator or the panel changed meanwhile show at once.
         let cfg = self.settings.load().unwrap_or_else(|_| self.cfg.clone());
+        #[cfg(desktop_host)]
+        let person_desktop = {
+            let desk = self.sessions.of(Seat::Desk);
+            desk.controller().is_some() && desk.current().is_some_and(|entry| {
+                self.desktop_video.as_deref() == Some(entry.id.as_str())
+            })
+        };
         self.update_facts(&cfg.name);
         (self.notify)(Status {
             online: self.online,
@@ -544,6 +566,10 @@ impl Host {
             server: cfg.server,
             account: cfg.account,
             auto_lock: cfg.auto_lock,
+            #[cfg(desktop_host)]
+            privacy_mode: cfg.privacy_mode,
+            #[cfg(desktop_host)]
+            privacy_active: privacy_active(cfg.privacy_mode, usize::from(person_desktop)),
             sound: cfg.sound,
             problem: if self.online && self.key_ready { None } else { self.problem.clone() },
             note: self.note.clone(),
@@ -1191,6 +1217,16 @@ impl Host {
                     self.status_changed();
                 }
             }
+            #[cfg(desktop_host)]
+            SessionUpdate::DesktopVideo { session, showing } => {
+                if self.sessions.of(Seat::Desk).current().is_some_and(|entry| entry.id == session) {
+                    let video = showing.then_some(session);
+                    if self.desktop_video != video {
+                        self.desktop_video = video;
+                        self.report();
+                    }
+                }
+            }
             SessionUpdate::Ended(id) => self.on_ended(&id),
             SessionUpdate::PathChanged(id, lost_at) => {
                 if let Some(terminal) = &self.terminal {
@@ -1204,6 +1240,8 @@ impl Host {
 
     fn on_ended(&mut self, session: &str) {
         self.session_logins.remove(session);
+        #[cfg(desktop_host)]
+        if self.desktop_video.as_deref() == Some(session) { self.desktop_video = None; }
         if let Some(terminal) = &self.terminal {
             terminal.end(session, TerminalRelease::Lost(Instant::now()));
         }
@@ -1806,6 +1844,8 @@ impl Host {
             problem: None,
             quit: false,
             desktop,
+            #[cfg(desktop_host)]
+            desktop_video: None,
             terminal,
             status_pending: false,
             hello_pending: false,
@@ -2514,6 +2554,57 @@ mod tests {
     }
 
     const CLAUDE: &str = "Q0xBVURF";
+
+    #[cfg(desktop_host)]
+    #[test]
+    fn privacy_requires_the_setting_and_at_least_one_person_desktop() {
+        for (enabled, desktops, expected) in [
+            (false, 0, false), (false, 1, false), (false, 2, false),
+            (true, 0, false), (true, 1, true), (true, 2, true),
+        ] {
+            assert_eq!(privacy_active(enabled, desktops), expected);
+        }
+    }
+
+    #[cfg(desktop_host)]
+    #[test]
+    fn privacy_follows_desktop_video_and_the_saved_setting() {
+        let mut t = Test::new("privacy-video", true, true);
+        let shown = t.shown.clone();
+        let active = || shown.lock().unwrap().last().unwrap().privacy_active;
+        let video = |session: &str, showing| SessionUpdate::DesktopVideo { session: session.into(), showing };
+        t.host.settings.handle(PanelRequest::PrivacyMode(true)).unwrap();
+        t.q.drain_local(&mut t.host, None);
+        let _ai = t.seated(Seat::Ai, "ai", CLAUDE);
+        t.host.report();
+        assert!(!active(), "an AI client alone");
+
+        let _person = t.holding(PHONE);
+        t.host.report();
+        assert!(!active(), "a person using data without video");
+        t.host.on_update(video("ai", true));
+        assert!(!active(), "the video's session must hold the human seat");
+        t.host.on_update(video("s1", true));
+        assert!(active());
+        t.host.on_update(video("s1", false));
+        assert!(!active(), "switching from Desktop to Terminal or Files");
+        t.host.on_update(video("s1", true));
+        assert!(active());
+
+        for on in [false, true] {
+            t.host.settings.handle(PanelRequest::PrivacyMode(on)).unwrap();
+            t.q.drain_local(&mut t.host, None);
+            assert_eq!(active(), on);
+        }
+        let _data = t.seated(Seat::Desk, "data", PHONE);
+        t.host.report();
+        assert!(!active(), "a replacement data session does not inherit the old desktop");
+        t.host.on_update(video("data", true));
+        assert!(active(), "the replacement can enter its desktop");
+        t.host.on_ended("data");
+        t.host.on_update(video("s1", true));
+        assert!(!active(), "the last desktop ended, even if an old update arrives");
+    }
     const CURSOR: &str = "Q1VSU09S";
 
     const PHONE: &str = "UEhPTkU";

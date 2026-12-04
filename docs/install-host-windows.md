@@ -120,6 +120,7 @@ tabs when released.
 | **Start with Windows** | On by default. When off, the host doesn't run after a restart and shows as offline |
 | **Keep this computer awake** | Requests that Windows prevent idle sleep while Deskway Host runs. The display may still turn off |
 | **Lock when disconnected** | Locks Windows when a remote desktop session ends |
+| **Privacy mode** | Off by default. Covers every local display during a person's remote desktop session. The remote viewer still sees the desktop |
 | **Sign out** | Stops this computer using the account. Signing in again with the same account brings it back as it was. Choose **Remove from account** from the computer's menu to take it off the account |
 
 On battery below 15%, Deskway releases the setting's keep-awake request. It requests keep-awake
@@ -129,6 +130,12 @@ reissues it when external power returns.
 
 The person at the computer can always see when it is being controlled, and can end any session
 from the on-screen notice or from the panel.
+
+Privacy mode requires Windows 10 version 2004 or later for capture exclusion. Mouse and keyboard
+input remain enabled, including input at the computer. The host
+panel, its confirmations and the control strip stay visible locally. The terminal window stays
+under the cover. The cover cannot appear on the Windows secure desktop, including the lock screen,
+Ctrl+Alt+Del and secure UAC prompts.
 
 ### Keeping a laptop reachable with its lid closed
 

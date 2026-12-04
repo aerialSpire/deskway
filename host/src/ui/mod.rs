@@ -33,6 +33,7 @@ use crate::signal::{latency_bars, Status};
 
 mod indicator;
 mod local;
+mod privacy;
 mod terminal;
 #[cfg(target_os = "macos")]
 mod inprocess;
@@ -182,6 +183,7 @@ pub enum PageMessage {
     StopAi,
     OpenFolder,
     Lock { on: bool },
+    PrivacyMode { on: bool },
     Sound { on: bool },
     Autostart { on: bool },
     PreventSleep { on: bool },
@@ -208,6 +210,7 @@ impl PageMessage {
             PageMessage::DisableRemote => PanelRequest::DisableRemoteAccess,
             PageMessage::StopAi => PanelRequest::StopAi,
             PageMessage::Lock { on } => PanelRequest::AutoLock(*on),
+            PageMessage::PrivacyMode { on } => PanelRequest::PrivacyMode(*on),
             PageMessage::Sound { on } => PanelRequest::Sound(*on),
             PageMessage::Autostart { on } => PanelRequest::AutoStart(*on),
             PageMessage::PreventSleep { on } => PanelRequest::PreventSleep(*on),
@@ -266,6 +269,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
     let s = status.unwrap_or(&none);
     let mut state = json!({
         "name": crate::shown_name(&s.name), "auto_lock": s.auto_lock, "sound": s.sound,
+        "privacy_mode": s.privacy_mode, "privacy_supported": privacy::supported(),
         "remote_access": status.map(|s| s.remote_access),
         "online": s.online, "controller": s.controller,
         "latency": s.rtt.map(|ms| json!({ "bars": latency_bars(ms), "text": latency_text(ms) })), "version": env!("CARGO_PKG_VERSION"),
@@ -771,6 +775,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     }
 
     let mut indicator: Option<Indicator> = None;
+    let mut privacy = privacy::Privacy::default();
     let mut terminal: Option<TerminalWindow> = None;
     let mut terminal_generation = 0u64;
     let mut tray_badge = None;
@@ -787,8 +792,12 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         if panel.close_at.is_some_and(|deadline| Instant::now() >= deadline) {
             panel.release();
         }
-        let next = panel.close_at.into_iter().chain(tray_wake).min();
+        let next = panel.close_at.into_iter().chain(tray_wake).chain(privacy.wake).min();
         *flow = next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
+        let panel_ipc = matches!(&event, Event::UserEvent(UiEvent::PanelIpc(..)));
+        let refresh_privacy = matches!(&event, Event::UserEvent(UiEvent::ScreenChanged))
+            || matches!(&event, Event::WindowEvent { event: WindowEvent::Focused(true), window_id, .. }
+                if panel.window().is_some_and(|window| window.id() == *window_id));
         let event = match event {
             Event::UserEvent(UiEvent::PanelIpc(generation, text)) => {
                 if panel.page.is_none() || generation != panel.generation { return; }
@@ -983,6 +992,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                             i.fit_note(w, h);
                         }
                     }
+                    PageMessage::PrivacyMode { .. } if !panel_ipc || !privacy::supported() => {},
                     PageMessage::Drag => {
                         if let Some(window) = panel.window() { let _ = window.drag_window(); }
                     }
@@ -1074,8 +1084,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             let _ = menu_bitmaps.update();
         }
         if *flow != ControlFlow::Exit {
+            privacy.sync(privacy::supported() && status.is_some_and(|s| s.privacy_active), refresh_privacy, target, panel.window(), indicator.as_ref().map(|i| &i.window));
             panel.sync_discovery(&proxy);
-            let next = panel.close_at.into_iter().chain(tray_wake).min();
+            let next = panel.close_at.into_iter().chain(tray_wake).chain(privacy.wake).min();
             *flow = next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         }
     })
@@ -1245,6 +1256,7 @@ mod tests {
         assert_eq!(m(r#"{"cmd":"disable-remote"}"#).request(), Some(PanelRequest::DisableRemoteAccess));
         assert_eq!(m(r#"{"cmd":"allow-remote"}"#).request(), None);
         assert_eq!(m(r#"{"cmd":"lock","on":true}"#).request(), Some(PanelRequest::AutoLock(true)));
+        assert_eq!(m(r#"{"cmd":"privacy-mode","on":true}"#).request(), Some(PanelRequest::PrivacyMode(true)));
         assert_eq!(m(r#"{"cmd":"drag-region","rect":null,"title_center":30}"#), PageMessage::DragRegion {
             rect: None,
             #[cfg(target_os = "macos")]

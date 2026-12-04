@@ -157,6 +157,8 @@
   "panel.sound": "远程时传送声音",
   "panel.sound_note": "控制这台电脑时，在控制端听到它的声音",
   "panel.lock": "断开后自动锁屏",
+  "panel.privacy": "隐私模式",
+  "panel.privacy_note": "远程桌面时，这台电脑的所有屏幕都会被遮住，只有控制端看得到桌面。",
   "panel.sign_out": "退出登录",
   "panel.account": "{display}（{user}）",
   "panel.sign_out_title": "退出登录？",
