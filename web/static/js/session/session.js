@@ -252,6 +252,7 @@ export class Session {
     if (!this.caps) return;
     if (m.t === Control.SEND_RATE) this.connectionStats.report(m);
     else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList(m);
+    else if (m.t === Control.END_TERMINAL_RESULT) this.workspace?.endTerminalResult(m);
     else if (m.t === Control.SHELL_SETTINGS) this.workspace?.shellSettings(m);
     else if (m.t === Control.SET_SHELL_RESULT) this.workspace?.shellSetResult(m);
     else if (m.t === Control.OPEN_TERMINAL_URL_RESULT && this.mode === 'unified') this.workspace?.terminal.urlResult(m);

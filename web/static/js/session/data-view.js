@@ -153,18 +153,46 @@ export class DataView {
       switcher, tools,
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
       h('h2', { class: 'terminal-picker-heading' }, t('terminal.label')),
-      rows.map(({ heading, status, tone, label, run, disabled, title, lastOutput, bell, shell }) =>
+      rows.map(({ id, closable, heading, status, tone, label, run, disabled, title, lastOutput, bell, shell }) =>
         h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, heading,
           shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
           h('small', { class: 'sub' }, h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }),
             [bell, lastOutput, status].filter(Boolean).join(' · ')),
           title ? h('small', { class: 'sub' }, title) : null),
-        h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label))),
+         h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label),
+         this.s.connected && this.rows && closable ? h('button', {
+           class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
+           disabled: this.endingTerminals?.has(id), onclick: () => this.confirmEndTerminal(id),
+         }, svg(ICONS.close)) : null)),
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('div', { class: 'terminal-create' }, h('button', {
           class: 'btn compact', type: 'button', onclick: newTerminal.run,
         }, newTerminal.label), shellMenu) : null,
       this.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null);
+  }
+
+  confirmEndTerminal(id) {
+    const connection = this.s.connection;
+    dialog(t('terminal.closeTitle', { id }), t('terminal.closeDetail'), [
+      { label: t('common.cancel') },
+      { label: t('common.close'), danger: true, run: () => {
+        if (this.s.closed || !this.s.connected || this.s.connection !== connection) return;
+        const pending = this.endingTerminals ??= new Set();
+        if (pending.has(id)) return;
+        if (this.s.send({ t: Control.END_TERMINAL, id })) {
+          pending.add(id);
+          this.s.toolbar.refreshPanel('terminals');
+        } else {
+          this.s.note(t('terminal.closeFailed', { id }));
+        }
+      } },
+    ]);
+  }
+
+  endTerminalResult(message) {
+    if (validate('control', message) || message.ok || !this.endingTerminals?.delete(message.id)) return;
+    this.s.note(t('terminal.closeFailed', { id: message.id }));
+    this.s.toolbar.refreshPanel('terminals');
   }
 
   openShellPanel() {
@@ -244,6 +272,9 @@ export class DataView {
     this.revision = message.rev;
     this.rows = this.pendingRows;
     this.pendingRows = null;
+    for (const id of this.endingTerminals ?? []) {
+      if (!this.rows.some((row) => row.id === id)) this.endingTerminals.delete(id);
+    }
     this.updateControls();
   }
 
@@ -308,6 +339,7 @@ export class DataView {
     this.recover();
     this.revision = this.pendingRevision = undefined;
     this.pendingRows = this.rows = undefined;
+    this.endingTerminals?.clear();
     this.terminal.transportLost();
     this.files.detach();
   }

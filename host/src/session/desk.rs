@@ -448,6 +448,10 @@ impl Role for Desk {
                         workspace.request_shells(cx, d.id, Some((seq, id)));
                         return false;
                     }
+                    Ok(Control::EndTerminal { id }) if !d.binary => {
+                        workspace.end_terminal(cx, id);
+                        return false;
+                    }
                     Ok(Control::OpenTerminalUrl { seq, id, url })
                         if !d.binary && !self.view_only && cx.active() && workspace.authenticated() =>
                     {

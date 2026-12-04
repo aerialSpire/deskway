@@ -58,7 +58,8 @@ const s = {
   note: Session.prototype.note,
   layout: Session.prototype.layout,
   onHello: Session.prototype.onHello,
-  connection: { pc: {} }, connectionStats: { start() {} },
+  leave: Session.prototype.leave,
+  connection: { pc: {}, end(reason) { s.endReason = reason; } }, connectionStats: { start() {} },
   releaseAll() { this.keyboard.release(); },
 };
 s.osk = new OnscreenKeyboard(s);
@@ -236,11 +237,8 @@ window.fixture = {
   control,
   toggleShellPanel: () => s.toolbar.togglePanel('terminals'),
   shellsCap(on) { if (on) s.caps.add(CAPS.SHELLS); else s.caps.delete(CAPS.SHELLS); },
-  shellMessage(message) {
-    if (message.t === 'terminal-list') data.terminalList(message);
-    else if (message.t === 'shell-settings') data.shellSettings(message);
-    else data.shellSetResult(message);
-  },
+  hostMessage(message) { Session.prototype.onHostMessage.call(s, JSON.stringify(message)); },
+  get endReason() { return s.endReason ?? null; },
   show,
   exit: () => receive({ t: 'exit', code: 0 }),
   terminate: () => terminal.terminate(),

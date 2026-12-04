@@ -116,7 +116,8 @@ export class TerminalChannel {
       this.closing = false;
       this.reportOpened();
       this.status(m);
-    } else if (m.t === Msg.ERROR || ([Msg.EXIT, Msg.DETACHED].includes(m.t) && this.attached) || (m.t === Msg.CLOSED && this.closing)) {
+    } else if (m.t === Msg.ERROR || ([Msg.EXIT, Msg.DETACHED].includes(m.t) && this.attached)
+        || (m.t === Msg.CLOSED && (this.attached || this.phase === 'opening'))) {
       this.finish(m.t === Msg.EXIT && this.closing ? { t: Msg.CLOSED } : m);
     } else {
       this.protocolError();

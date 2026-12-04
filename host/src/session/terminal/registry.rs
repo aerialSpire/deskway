@@ -293,7 +293,7 @@ impl LocalTerminals {
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
         let rows = state.status().into_iter().map(|terminal| {
             let kept = &state.terminals[&terminal.id];
-            let terminal = kept.present(terminal);
+            let terminal = kept.present(terminal, None);
             LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned() }
         }).collect();
         Ok((self.0.epoch.clone(), rows))
@@ -460,7 +460,11 @@ impl Lease {
     pub(in crate::session) fn presentation(&self) -> Option<Vec<TerminalPresentation>> {
         let state = self.shared.state.lock().unwrap();
         if state.seat.as_deref() != Some(self.id()) || !self.admitted(&state) { return None; }
-        Some(state.status().into_iter().map(|row| state.terminals[&row.id].present(row)).collect())
+        let now = Instant::now();
+        Some(state.status().into_iter().map(|row| {
+            let kept = &state.terminals[&row.id];
+            kept.present(row, Some(kept.closable_by(self.id(), now)))
+        }).collect())
     }
 
     pub(super) fn accessible(&self) -> bool {
@@ -599,6 +603,18 @@ impl Lease {
     pub(super) fn terminate(&self, key: &AttachmentId) -> Option<io::Result<bool>> {
         let mut state = self.shared.state.lock().unwrap();
         let result = self.admitted(&state).then(|| state.terminate(key)).flatten();
+        if matches!(result, Some(Ok(true))) { self.shared.changed(); }
+        result
+    }
+
+    pub(super) fn terminate_by_id(&self, id: u64) -> Option<io::Result<bool>> {
+        let mut state = self.shared.state.lock().unwrap();
+        let session = self.id();
+        if state.seat.as_deref() != Some(session) || !self.admitted(&state)
+            || !state.terminals.get(&id)?.closable_by(session, Instant::now()) {
+            return None;
+        }
+        let result = state.terminate_terminal(id);
         if matches!(result, Some(Ok(true))) { self.shared.changed(); }
         result
     }
@@ -911,16 +927,15 @@ impl State {
         (more, deadline, changed)
     }
 
-    fn close_attached(&mut self, key: &AttachmentId, why: Closed) -> bool {
-        if self.attached(key).is_none() { return false; }
-        self.close(key.terminal, why);
-        true
+    fn terminate(&mut self, key: &AttachmentId) -> Option<io::Result<bool>> {
+        self.attached(key)?;
+        self.terminate_terminal(key.terminal)
     }
 
-    fn terminate(&mut self, key: &AttachmentId) -> Option<io::Result<bool>> {
-        let result = self.attached(key)?.pty.terminate();
+    fn terminate_terminal(&mut self, id: u64) -> Option<io::Result<bool>> {
+        let result = self.terminals.get_mut(&id)?.shell.pty.terminate();
         if matches!(result, Ok(true)) {
-            self.close_attached(key, Closed::Person);
+            self.close(id, Closed::Person);
         }
         Some(result)
     }
@@ -950,13 +965,22 @@ impl State {
 }
 
 impl Kept {
-    fn present(&self, mut status: TerminalStatus) -> TerminalPresentation {
+    fn closable_by(&self, session: &str, now: Instant) -> bool {
+        match &self.place {
+            Place::Attached { holder, .. } => matches!(holder, Holder::Desk(owner) if owner == session),
+            Place::Left(left) => left.reserved_until.is_none_or(|until| now >= until)
+                || left.reserved_session.as_deref() == Some(session),
+        }
+    }
+
+    fn present(&self, mut status: TerminalStatus, closable: Option<bool>) -> TerminalPresentation {
         status.cred = None;
         TerminalPresentation {
             shell: self.shell.pty.shell_choice().map(|shell| shell.name.clone()),
             status,
             title: self.shell.presentation.title.clone(),
             custom_name: self.custom_name.clone(),
+            closable,
             last_output: self.shell.presentation.last_output,
             bell: self.shell.presentation.bell.then_some(true),
         }
@@ -1155,7 +1179,7 @@ mod tests {
         pane.rename(key.terminal, "Build");
         other.rename(key.terminal, "Other pane");
         let browser = desk.presentation().unwrap().remove(0);
-        assert_eq!(local.status(user).unwrap().1[0].terminal, browser);
+        assert_eq!(local.status(user).unwrap().1[0].terminal, TerminalPresentation { closable: None, ..browser.clone() });
         let json = serde_json::to_value(&browser).unwrap();
         assert_eq!(json["name"], "Phone");
         assert_eq!(json["title"], "Program title");
@@ -1263,6 +1287,37 @@ mod tests {
             .unwrap().unwrap();
         assert!(!returned);
         (key.terminal, process)
+    }
+
+    #[test]
+    fn the_browser_can_end_only_its_own_or_unreserved_terminals() {
+        for (holder, release, allowed) in [
+            (desk("one"), Some(Release::Explicit(Reason::Left)), true),
+            (desk("one"), None, true),
+            (desk("other"), None, false),
+            (Holder::Pane(1), None, false),
+            (desk("other"), Some(Release::Lost(Instant::now())), false),
+            (desk("one"), Some(Release::Lost(Instant::now())), true),
+        ] {
+            let (updates, _) = Waker::default().channel();
+            let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+            let viewer = registry.admit("one".into(), "Phone".into(), "cred1".into());
+            let now = Instant::now();
+            let (id, process) = {
+                let mut state = registry.shared.state.lock().unwrap();
+                let (id, process) = open_fake(&mut state, now);
+                let Place::Attached { holder: current, .. } = &mut state.terminals.get_mut(&id).unwrap().place
+                    else { unreachable!() };
+                *current = holder;
+                if let Some(release) = release { state.detach(id, release, now, UNIX_EPOCH, None); }
+                (id, process)
+            };
+
+            assert_eq!(viewer.presentation().unwrap()[0].closable, Some(allowed));
+            assert_eq!(viewer.terminate_by_id(id).map(Result::unwrap), allowed.then_some(true));
+            assert_eq!(registry.status().is_empty(), allowed);
+            assert_eq!(process.lock().unwrap().drops, usize::from(allowed));
+        }
     }
 
     #[test]
@@ -1610,7 +1665,7 @@ mod tests {
                     let mut stream = Stream::new(24, 80, None);
                     let (_, exit) = stream.pump(shell(&mut state, "one"), 0, |_, _| Ok(true)).unwrap();
                     assert_eq!(exit, Some(code));
-                    assert!(state.close_attached(attached.as_ref().unwrap(), Closed::Exit(code)));
+                    state.close(attached.as_ref().unwrap().terminal, Closed::Exit(code));
                 }
                 Closed::Person => assert!(state.terminate(attached.as_ref().unwrap()).unwrap().unwrap()),
                 Closed::Io => {
@@ -1686,8 +1741,8 @@ mod tests {
             }).unwrap();
             if let Some(code) = exit {
                 assert_eq!(code, 17);
-                assert!(state.close_attached(&attached, Closed::Exit(code)));
-                assert!(!state.close_attached(&attached, Closed::Exit(code)));
+                state.close(attached.terminal, Closed::Exit(code));
+                assert!(state.attached(&attached).is_none());
                 break;
             }
             if progress {

@@ -1221,7 +1221,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
 
   await run('the shell picker reads on open and reads again only after a successful change', async () => {
     const shells = [{ id: 'cmd', name: 'Command Prompt' }, { id: 'git-bash', name: 'Git Bash' }];
-    const message = (frame) => page.eval(`fixture.shellMessage(${lit(frame)})`);
+    const message = (frame) => page.eval(`fixture.hostMessage(${lit(frame)})`);
     const read = { t: 'shells' };
     const snapshot = (choices, current = choices[0]) => ({ t: 'shell-settings', shells: choices, current, directory: 'C:\\Work' });
     const toggle = () => page.eval('fixture.toggleShellPanel()');
@@ -1285,6 +1285,60 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   assert.deepEqual(page.errors, []);
 });
 
+
+test('the terminal picker confirms and closes only terminals offered by the host', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  const message = (frame) => page.eval(`fixture.hostMessage(${lit(frame)})`);
+  const close = (id) => `.view-row button[aria-label="Close Terminal ${id}"]`;
+  const press = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
+  const dialog = '[role="dialog"]';
+  const rows = [
+    { id: 1, attached: true, closable: true },
+    { id: 2, attached: false, left: 2, closable: true },
+    { id: 3, attached: true, closable: false },
+    { id: 4, attached: true, here: true, closable: false },
+    { id: 5, attached: true, closable: false },
+    { id: 6, attached: true, closable: true },
+  ].map((row) => ({ since: 1, name: 'Browser', ...row }));
+  const list = (rev, terminals) => message({ t: 'terminal-list', rev, more: false, terminals });
+
+  await page.eval('fixture.openPanel()');
+  assert.equal(await page.eval(`document.querySelectorAll(${lit('.view-row button.icon')}).length`), 0);
+  await list(1, rows);
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-row button.icon')})]
+    .map((button) => [button.getAttribute('aria-label'), button === button.parentElement.lastElementChild])`),
+  [['Close Terminal 1', true], ['Close Terminal 2', true], ['Close Terminal 6', true]]);
+
+  await press(close(2));
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(`${dialog} h2, ${dialog} p, ${dialog} button`)})]
+    .map((el) => el.textContent)`), ['Close Terminal 2?', 'The programs running in it will end.', 'Cancel', 'Close']);
+  await press(`${dialog} button:first-of-type`);
+  assert.deepEqual(await page.eval('fixture.control'), []);
+
+  const confirm = async (id) => {
+    await press(close(id));
+    await press(`${dialog} button.danger`);
+  };
+  await confirm(2);
+  assert.deepEqual(await page.eval('fixture.control'), [{ t: 'end-terminal', id: 2 }]);
+  await message({ t: 'end-terminal-result', id: 2, ok: false });
+  assert.equal(await page.eval(`document.querySelector(${lit(close(2))}).disabled`), false);
+  assert.equal(await page.eval("document.querySelector('.stack').textContent.includes('Could not close Terminal 2.')"), true);
+
+  await confirm(2);
+  await message({ t: 'end-terminal-result', id: 2, ok: true });
+  assert.equal(await page.eval(`!!document.querySelector(${lit(close(2))})`), true);
+  await list(2, rows.filter(({ id }) => id !== 2));
+  assert.equal(await page.eval("[...document.querySelectorAll('.view-row .text')].some((row) => row.textContent.startsWith('Terminal 2'))"), false);
+  assert.equal(await page.eval('fixture.endReason'), null);
+
+  await confirm(1);
+  await message({ t: 'end-terminal-result', id: 1, ok: true });
+  await page.eval(`fixture.receive(${lit({ t: 'closed' })})`);
+  await page.until("fixture.endReason === 'left'", 'closing the attached terminal ends the session');
+  assert.deepEqual(page.errors, []);
+});
 
 test('the browser computer menu fits a narrow viewport and leaves focus alone', async (t) => {
   const { page, load } = await launch(t);

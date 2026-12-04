@@ -158,11 +158,12 @@ struct Stream {
     input: Input,
     output: Vec<u8>,
     credit: OutputCredit,
+    close_on_exit: bool,
 }
 
 impl Stream {
     fn new(rows: u16, cols: u16, replay: Option<Replay>) -> Self {
-        Self { size: (rows, cols), replay, input: Input::default(), output: Vec::new(), credit: OutputCredit::default() }
+        Self { size: (rows, cols), replay, input: Input::default(), output: Vec::new(), credit: OutputCredit::default(), close_on_exit: false }
     }
 
     fn resize(&mut self, shell: &mut Shell, rows: u16, cols: u16) -> io::Result<()> {
@@ -376,6 +377,28 @@ impl Terminal {
         }
     }
 
+    pub(super) fn terminate_by_id(&mut self, id: u64) -> bool {
+        match self.lease.terminate_by_id(id) {
+            Some(Ok(terminated)) => {
+                if let Some(stream) = self.stream.as_mut().filter(|_| self.attachment.as_ref()
+                    .is_some_and(|key| key.terminal == id && key.revoked().is_none())) {
+                    if terminated {
+                        self.finish(Some(Msg::Closed {}));
+                    } else {
+                        // The process has already exited. Drain its output before closing.
+                        stream.close_on_exit = true;
+                    }
+                }
+                true
+            }
+            Some(Err(e)) => {
+                eprintln!("{}: {e}", t("terminal.close_failed"));
+                false
+            }
+            None => false,
+        }
+    }
+
     pub(super) fn pump(&mut self, port: &mut impl Port) -> Result<bool, PumpError> {
         self.check_revocation();
         if let Some(reply) = &self.reply {
@@ -408,7 +431,8 @@ impl Terminal {
         }) else { return Ok(false) };
         let (progress, exit) = result?;
         if let Some(code) = exit {
-            self.finish(Some(Msg::Exit { code }));
+            let reply = if stream.close_on_exit { Msg::Closed {} } else { Msg::Exit { code } };
+            self.finish(Some(reply));
         }
         Ok(progress || exit.is_some())
     }

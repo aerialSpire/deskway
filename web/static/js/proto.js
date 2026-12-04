@@ -67,7 +67,7 @@ export const TYPES = Object.freeze({
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
-  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?' },
+  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?' },
   ShellChoice: { id: 's', name: 's' },
   Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },
   Approval: { id: 's', label: 's', ip: 's', created: 'i', device: 'a?' },
@@ -139,6 +139,8 @@ export const CHANNELS = Object.freeze({
       'set-shell': msg(B2H, { seq: 'i', id: 's' }),
       'set-shell-result': msg(H2B, { seq: 'i', ok: 'b' }),
       'terminal-list': msg(H2B, { rev: 'i', more: 'b', terminals: '[TerminalPresentation]' }),
+      'end-terminal': msg(B2H, { id: 'i' }),
+      'end-terminal-result': msg(H2B, { id: 'i', ok: 'b' }),
       desk: msg(H2B, { v: 's' }),
       cs: msg(H2B, { w: 'i', h: 'i', hx: 'i', hy: 'i', d: 's' }),
       layout: msg(H2B, { name: 's', labels: '{s}', shift: '{s}' }),
@@ -271,6 +273,7 @@ export const Control = Object.freeze({
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',
   TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate',
+  END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',
   CURSOR_SHAPE: 'cs', LAYOUT: 'layout', CLIP_SHARE: 'clipshare', AUDIO: 'audio', CLIPBOARD: 'cb',
   CLIPBOARD_REQUEST: 'cbreq', CLIPBOARD_DATA: 'cbdata', CLIPBOARD_ERROR: 'cberr',
 });

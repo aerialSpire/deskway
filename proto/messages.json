@@ -278,7 +278,8 @@
         "title": { "type": "string", "optional": true, "meaning": "shell title, authenticated control and local status only" },
         "custom_name": { "type": "string", "optional": true, "meaning": "locally assigned pane name, authenticated control and local status only" },
         "last_output": { "type": "integer", "optional": true, "meaning": "Unix seconds of the most recent PTY output, authenticated control and local status only" },
-        "bell": { "type": "boolean", "optional": true, "meaning": "a bell has rung since attachment, authenticated control and local status only" }
+        "bell": { "type": "boolean", "optional": true, "meaning": "a bell has rung since attachment, authenticated control and local status only" },
+        "closable": { "type": "boolean", "optional": true, "meaning": "whether this browser session may end the terminal, authenticated browser control only" }
       }
     },
     "Approval": {
@@ -936,6 +937,16 @@
           }
         },
         {
+          "type": "end-terminal", "status": "new", "since": 9, "directions": ["browser->host"],
+          "meaning": "End a terminal by ID. The host checks ownership and reconnect reservations when it receives the request.",
+          "fields": { "id": { "type": "integer", "optional": false } }
+        },
+        {
+          "type": "end-terminal-result", "status": "new", "since": 9, "directions": ["host->browser"],
+          "meaning": "Whether the host accepted the close. The terminal list updates through its usual revisions.",
+          "fields": { "id": { "type": "integer", "optional": false }, "ok": { "type": "boolean", "optional": false } }
+        },
+        {
           "type": "capture", "status": "current", "since": 1, "directions": ["host->browser"],
           "meaning": "Whether anything can be captured (CaptureAvailable).",
           "fields": {
@@ -1436,7 +1447,7 @@
         {"type": "close", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Leaves the terminal channel; the shell keeps running, detached.", "fields": {}},
         {"type": "terminate", "status": "current", "since": 4, "directions": ["browser->host"], "meaning": "Ends the attached shell and its jobs.", "fields": {}},
         {"type": "released", "status": "new", "since": 5, "directions": ["host->browser"], "meaning": "Acknowledges a browser's close after releasing the attachment.", "fields": {}},
-        {"type": "closed", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "Acknowledges terminate after the shell and jobs are closed.", "fields": {}},
+        {"type": "closed", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The shell and jobs were closed by terminate or end-terminal on the attached browser session.", "fields": {}},
         {"type": "detached", "status": "current", "since": 5, "directions": ["host->browser"], "meaning": "The terminal was taken over. Only the attachment ends.", "fields": {"reason": {"type": "string", "enum": ["taken"], "optional": false}}},
         {"type": "exit", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The shell ended. All output precedes this message.", "fields": {"code": {"type": "integer", "optional": false, "meaning": "process exit code, or negative signal number"}}},
         {"type": "error", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "A terminal operation failed or the attachment was taken over by the computer.", "fields": {"why": {"type": "string", "enum": ["open", "close", "io", "protocol"], "optional": false, "meaning": "open: could not start the shell, or the terminal requested by ID no longer exists or is attached elsewhere; close: could not end the shell and its jobs, attachment stays open; io: PTY I/O failed, or the computer took the terminal on a host without desk; protocol: invalid terminal message"}}}

@@ -374,6 +374,14 @@ a bell flag. Shell titles and directories stay within authenticated control and 
 pane status. Signaling carries only the status fields of each terminal. With `shells` in both live
 control hellos, a row may also include `shell`, the display name assigned to that terminal at launch.
 
+In either workspace mode, the browser's authenticated rows include `closable` for the receiving
+session. A browser can send `end-terminal{id}` for a row with `closable: true`. The host checks
+that the browser still holds the desk seat and that the terminal is attached to that session or
+is detached without an active reconnect reservation for another session. It replies with
+`end-terminal-result{id, ok}`. A successful close updates the terminal lists through the normal
+status flow. When the requesting browser holds the terminal's attachment, the terminal channel
+sends `closed` and the browser ends the session, as it does after `terminate`.
+
 On the authenticated control link in either workspace mode, the browser sends `shells{}` when it
 opens the terminal picker. The host responds with `shell-settings{shells, current?, directory?}`.
 Reads received before a settings reply is sent share that reply. A read received during a write

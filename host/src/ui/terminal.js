@@ -584,7 +584,7 @@ function renderPaneHeading(pane, row) {
     pane.splitMenu = dropdown('pane-split:' + pane.id, pane.splitButton, (item) => paneSplitItems(item, pane),
       { floating: 'top-layer', className: 'host-menu' });
     pane.closeButton = h('button', { class: 'btn icon inline dark', type: 'button' },
-      $('close-icon').content.cloneNode(true));
+      svg(ICONS.close));
     pane.closeButton.onclick = () => closePane(pane);
     pane.label.append(pane.heading, pane.titleLabel, pane.splitMenu.el, pane.closeButton);
   }
@@ -604,7 +604,7 @@ function render() {
       'aria-selected': String(active) }, tabLabel(tab));
     el.onclick = (event) => { if (!event.target.closest('button, .dropdown')) select(tab.id); };
     if (active) {
-      const close = h('button', { class: 'btn icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, $('close-icon').content.cloneNode(true));
+      const close = h('button', { class: 'btn icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, svg(ICONS.close));
       close.onclick = () => closeTab(tab);
       const split = h('button', { class: 'btn icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
       const menu = dropdown('split:' + tab.id, split, splitItems,

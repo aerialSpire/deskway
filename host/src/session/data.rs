@@ -167,6 +167,18 @@ impl Data {
         }
     }
 
+    pub(super) fn end_terminal(&mut self, cx: &mut Cx, id: u64) {
+        if let Some(reply) = self.end_terminal_reply(cx.active(), id) {
+            super::send_message(cx.rtc, cx.control(), &reply);
+        }
+    }
+
+    fn end_terminal_reply(&mut self, active: bool, id: u64) -> Option<Control> {
+        self.greeting.is_none().then(|| Control::EndTerminalResult {
+            id, ok: active && self.terminal.terminate_by_id(id),
+        })
+    }
+
     fn pump_shell_replies(&mut self, id: ChannelId, port: &mut impl Port) -> anyhow::Result<bool> {
         let mut send = |reply: &ShellReply| -> anyhow::Result<bool> {
             Ok(port.buffered() <= wire::DATA_CHUNK
@@ -327,6 +339,7 @@ impl Role for Data {
                 }
                 Ok(Control::Shells {}) => self.request_shells(cx, d.id, None),
                 Ok(Control::SetShell { seq, id }) => self.request_shells(cx, d.id, Some((seq, id))),
+                Ok(Control::EndTerminal { id }) => self.end_terminal(cx, id),
                 Ok(Control::End { reason, .. }) => return cx.signal(Signal::PeerEnded(reason)),
                 _ => {}
             }
@@ -543,6 +556,41 @@ mod tests {
             }
         }
         assert_eq!(registry.status().len(), 1);
+    }
+
+    #[test]
+    fn end_terminal_replies_for_detached_and_attached_shells() {
+        use serde_json::json;
+        use terminal::FakePort;
+        use wire::terminal::Terminal as Msg;
+
+        for attached in [false, true] {
+            let (updates, _) = Waker::default().channel();
+            let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty()), updates);
+            let mut data = admitted(&registry, "session");
+            let target = terminal::registry::seed_replay(&data.lease, b"");
+            let mut port = FakePort::default();
+            if attached {
+                let open = Msg::Open { id: Some(target), rows: 24, cols: 80, new: None, take: None };
+                data.terminal.message(true, false, serde_json::to_vec(&open).unwrap());
+                data.terminal.pump(&mut port).unwrap();
+                assert!(matches!(serde_json::from_slice::<Msg>(&port.writes[0].1).unwrap(),
+                    Msg::Opened { id: Some(id), .. } if id == target));
+                port.writes.clear();
+            }
+
+            for (active, id, ok) in [(false, target, false), (true, target + 1, false), (true, target, true)] {
+                let request = serde_json::from_value(json!({"t": "end-terminal", "id": id})).unwrap();
+                let Control::EndTerminal { id } = request else { unreachable!() };
+                let reply = data.end_terminal_reply(active, id).unwrap();
+                assert_eq!(serde_json::to_value(reply).unwrap(), json!({"t": "end-terminal-result", "id": id, "ok": ok}));
+                assert_eq!(data.lease.presentation().unwrap().is_empty(), ok);
+            }
+            assert_eq!(data.terminal.pump(&mut port).unwrap(), attached);
+            if attached {
+                assert_eq!(port.writes, [(false, serde_json::to_vec(&Msg::Closed {}).unwrap())]);
+            }
+        }
     }
 
     #[test]
