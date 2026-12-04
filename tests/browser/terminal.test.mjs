@@ -35,6 +35,42 @@ const webglCanvas = "document.querySelector('.terminal-emulator .xterm-screen > 
 const domRows = "document.querySelector('.terminal-emulator .xterm-rows')";
 const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
 const chineseOutput = Buffer.from('中').toString('base64');
+
+test('a refused return explains the terminal holder and offers a direct takeover', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const notice = "document.querySelector('.terminal-status')";
+  const error = { t: 'error', why: 'open' };
+  const id = 7;
+  const host = (terminal) => page.eval(`fixture.hostMessage(${lit({
+    t: 'terminal-list', rev: 1, more: false, terminals: terminal ? [terminal] : [],
+  })})`);
+  for (const [holder, text] of [
+    [{ attached: true, here: true, name: 'This computer' }, 'Terminal 7 is back in the terminal window on the computer.'],
+    [{ attached: true, name: 'Tablet' }, 'Tablet is using it'],
+    [null, 'Could not return to the terminal.'],
+  ]) {
+    await load({ attach: true });
+    await page.eval(`fixture.returnTo(${lit(id)})`);
+    await page.until(`fixture.frames.some(({ t, id }) => t === 'open' && id === ${lit(id)})`, 'return request');
+    // The control list can arrive before or after the error on the terminal channel.
+    if (holder?.here) await host({ id, since: 1, holder_rev: 3, ...holder });
+    await page.eval(`fixture.receive(${lit(error)})`);
+    if (!holder?.here) await host(holder && { id, since: 1, holder_rev: 3, ...holder });
+    assert.equal(await page.eval(`${notice}.hidden`), false);
+    assert.equal(await page.eval(`${notice}.querySelector('.text').textContent`), text);
+    assert.deepEqual(await page.eval(`Array.from(${notice}.querySelectorAll('button'), (button) => button.textContent)`),
+      holder ? ['Take over'] : []);
+    if (!holder) continue;
+    await page.eval(`${notice}.querySelector('button').click()`);
+    await page.until("fixture.frames.some(({ t, take }) => t === 'open' && take)", 'direct takeover request');
+    const request = await page.eval("fixture.frames.find(({ t, take }) => t === 'open' && take)");
+    assert.deepEqual([request.id, request.holder_rev], [id, 3]);
+    assert.equal(await page.eval("!!document.querySelector('dialog[open]')"), false);
+    await page.eval(`fixture.receive(${lit({ t: 'opened', id })})`);
+    assert.equal(await page.eval(`${notice}.hidden`), true);
+  }
+});
+
 const systemMono = [
   'ui-monospace', 'SFMono-Regular', 'SF Mono', 'Menlo', 'Monaco', 'Cascadia Mono', 'Consolas', 'Courier New',
   'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Roboto Mono', 'Droid Sans Mono',

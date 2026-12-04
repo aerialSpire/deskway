@@ -24,6 +24,13 @@ export function terminalTakenNotice(t, id) {
   return t('terminal.takenHere', { id });
 }
 
+export function terminalReturnNotice(t, row) {
+  if (!row) return t('terminal.error.return');
+  const { id, name, attached, here } = row;
+  if (!attached) return t('terminal.returnDetached', { id });
+  return here ? t('terminal.returnHere', { id }) : t('terminal.attached', { name });
+}
+
 export function terminalDisconnectActions(t, close, leave, canClose) {
   return [
     { label: t('common.cancel') },

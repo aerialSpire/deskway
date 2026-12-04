@@ -96,13 +96,14 @@ export class Session {
     for (const e of events) this.root.addEventListener(e, go, true);
   }
 
-  connect(id, force = false) {
+  connect(id, force = false, terminalReturn) {
+    const page = `${this.readmitting ? '=' : '+'}${this.pageHandle}`;
     this.connection = new Connection({
       id,
       device: this.device,
       force,
       mode: this.mode,
-      page: `${this.readmitting ? '=' : '+'}${this.pageHandle}`,
+      page: terminalReturn ? `${page}/${terminalReturn.session}/${terminalReturn.id}` : page,
       deps: {
         socket,
         Peer: RTCPeerConnection,
@@ -412,7 +413,9 @@ export class Session {
     this.osk.setAvailable(false);
     this.mousePad?.setAvailable(false);
     if (end.established && ['failed', 'gone'].includes(end.reason)
-        && (this.workspace?.transfers.unfinished || (this.mode === 'unified' && this.workspace?.hasTerminal)) && !this.readmitting) {
+        && (this.workspace?.transfers.unfinished || this.workspace?.hasTerminal) && !this.readmitting) {
+      const id = this.workspace.hasTerminal ? this.workspace.terminal.selection : undefined;
+      const terminalReturn = id == null ? undefined : { session: this.connection.id, id };
       this.readmitting = true;
       this.connectionStats.stop();
       this.toolbar.route('reconnecting');
@@ -421,7 +424,7 @@ export class Session {
       this.replayGzip = false;
       this.desktop?.sound.reset();
       this.workspace.reconnect();
-      this.connect(randomId());
+      this.connect(randomId(), false, terminalReturn);
       return;
     }
     this.closed = true;

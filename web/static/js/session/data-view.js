@@ -272,6 +272,7 @@ export class DataView {
     this.revision = message.rev;
     this.rows = this.pendingRows;
     this.pendingRows = null;
+    this.terminal.updateReturnNotice(this.rows);
     for (const id of this.endingTerminals ?? []) {
       if (!this.rows.some((row) => row.id === id)) this.endingTerminals.delete(id);
     }

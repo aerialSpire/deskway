@@ -74,7 +74,7 @@ const channel = {
   },
   close() { this.readyState = 'closed'; this.onclose(); },
 };
-const receive = (data) => channel.onmessage({ data: data instanceof ArrayBuffer ? data
+const receive = (data) => terminal.stream.channel.onmessage({ data: data instanceof ArrayBuffer ? data
   : typeof data === 'string' ? encoder.encode(data).buffer : JSON.stringify(data) });
 const data = Object.assign(Object.create(DataView.prototype), {
   s, terminal, currentView: 'terminal', deviceStatus: () => device,
@@ -128,6 +128,11 @@ window.fixture = {
     terminal.reveal();
   },
   openChannel() { channel.readyState = 'open'; channel.onopen(); },
+  returnTo(id) {
+    s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
+    terminal.select(id);
+    this.openChannel();
+  },
   switchTerminal(id) {
     s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
     terminal.select(id);

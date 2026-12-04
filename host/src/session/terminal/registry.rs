@@ -120,6 +120,15 @@ impl Registry {
         self.shared.state.lock().unwrap().seat.as_deref() == Some(id)
     }
 
+    pub fn resuming_terminal(&self, session: &str, page: &str, cred: &str, id: u64) -> bool {
+        let state = self.shared.state.lock().unwrap();
+        state.seat.as_deref() == Some(session) && !page.is_empty() && state.desk_page == page
+            && !cred.is_empty() && state.terminals.get(&id).is_some_and(|kept| {
+                matches!(&kept.place, Place::Attached { holder: Holder::Desk(owner), .. } if owner == session)
+                    && matches!(&kept.last, Attacher::Device { cred: Some(owner), .. } if owner == cred)
+            })
+    }
+
     pub fn workspace_changed(&self, next: WorkspaceState) {
         let mut state = self.shared.state.lock().unwrap();
         let previous_user = state.workspace.and_then(|workspace| workspace.user);
@@ -659,6 +668,7 @@ pub(super) struct Attachment {
 pub(super) enum Selection {
     LatestOrNew,
     Id { id: u64, take: bool },
+    Take { id: u64, revision: u64 },
     #[cfg(desktop_host)]
     Pane { id: u64, revision: Option<u64> },
     New,
@@ -738,6 +748,7 @@ impl State {
         }
         let pane = holder.pane();
         let (selection, expected_revision): (Selection, Option<u64>) = match selection {
+            Selection::Take { id, revision } => (Selection::Id { id, take: true }, Some(revision)),
             #[cfg(desktop_host)]
             Selection::Pane { id, revision } => {
                 let Some(kept) = self.terminals.get(&id) else { return Ok(None) };
@@ -771,6 +782,7 @@ impl State {
             }
             #[cfg(desktop_host)]
             Selection::Pane { .. } => unreachable!(),
+            Selection::Take { .. } => unreachable!(),
             Selection::New => None,
             Selection::LatestOrNew => loop {
                 let latest = self.terminals.iter()
@@ -981,6 +993,7 @@ impl Kept {
             title: self.shell.presentation.title.clone(),
             custom_name: self.custom_name.clone(),
             closable,
+            holder_rev: closable.map(|_| self.holder_rev),
             last_output: self.shell.presentation.last_output,
             bell: self.shell.presentation.bell.then_some(true),
         }
@@ -1179,7 +1192,9 @@ mod tests {
         pane.rename(key.terminal, "Build");
         other.rename(key.terminal, "Other pane");
         let browser = desk.presentation().unwrap().remove(0);
-        assert_eq!(local.status(user).unwrap().1[0].terminal, TerminalPresentation { closable: None, ..browser.clone() });
+        assert_eq!(local.status(user).unwrap().1[0].terminal, TerminalPresentation {
+            closable: None, holder_rev: None, ..browser.clone()
+        });
         let json = serde_json::to_value(&browser).unwrap();
         assert_eq!(json["name"], "Phone");
         assert_eq!(json["title"], "Program title");
@@ -1318,6 +1333,61 @@ mod tests {
             assert_eq!(registry.status().is_empty(), allowed);
             assert_eq!(process.lock().unwrap().drops, usize::from(allowed));
         }
+    }
+
+    #[test]
+    fn a_returning_page_replaces_only_its_exact_terminal_session() {
+        for (session, page, cred, id, allowed) in [
+            ("one", "page", "cred", 1, true),
+            ("other", "page", "cred", 1, false),
+            ("one", "page", "other", 1, false),
+            ("one", "other", "cred", 1, false),
+            ("one", "page", "cred", 2, false),
+        ] {
+            let (updates, _) = Waker::default().channel();
+            let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+            let user = WorkspaceState::READY.user.unwrap();
+            let old = registry.admit_user("one".into(), "Phone".into(), "cred".into(), "page".into(), user);
+            let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false).unwrap();
+            let original = attach(&old, Selection::New).unwrap();
+            let local = registry.local_handle().lease(user).unwrap();
+            let pane = attach(&local, Selection::New).unwrap();
+            assert_eq!(pane.key.terminal, 2);
+
+            assert_eq!(registry.resuming_terminal(session, page, cred, id), allowed);
+            if allowed {
+                registry.end(session, Release::Lost(Instant::now()));
+                assert_eq!(original.key.revoked(), Some(Reason::Failed));
+                let next = registry.admit_user("two".into(), "Phone".into(), cred.into(), page.into(), user);
+                let resumed = attach(&next, Selection::Id { id, take: false }).unwrap();
+                assert_eq!(resumed.key.terminal, original.key.terminal);
+                assert!(resumed.replay.is_some());
+            } else {
+                assert!(registry.holds("one"));
+                assert!(original.key.revoked().is_none());
+            }
+            assert!(pane.key.revoked().is_none());
+        }
+    }
+
+    #[test]
+    fn takeover_requires_the_holder_revision_the_browser_saw() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let browser = registry.admit("browser".into(), "Phone".into(), "cred".into());
+        let local = registry.local_handle().lease(WorkspaceState::READY.user.unwrap()).unwrap();
+        let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false).unwrap();
+        let first = attach(&local, Selection::New).unwrap();
+        let id = first.key.terminal;
+        let revision = || browser.presentation().unwrap()[0].holder_rev.unwrap();
+        let before = revision();
+        local.detach(&first.key, Release::Explicit(Reason::Left));
+        let current = attach(&local, Selection::Id { id, take: false }).unwrap();
+
+        assert!(attach(&browser, Selection::Take { id, revision: before }).is_none());
+        assert!(current.key.revoked().is_none());
+        assert!(attach(&browser, Selection::Take { id, revision: revision() }).is_some());
+        assert_eq!(current.key.revoked(), Some(Reason::Taken));
     }
 
     #[test]

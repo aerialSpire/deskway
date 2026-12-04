@@ -620,6 +620,8 @@
   "terminal.closeDetail": "其中运行的程序会结束。",
   "terminal.closeFailed": "无法关闭终端 {id}。",
   "terminal.takenHere": "终端 {id} 已在这台电脑上使用。",
+  "terminal.returnHere": "终端 {id} 已回到电脑上的终端窗口。",
+  "terminal.returnDetached": "终端 {id} 当前未连接。",
   "terminal.attached": "{name} 正在使用",
   "terminal.detached": "{name} 于{ago}离开",
   "terminal.detachedHere": "于{ago}在这台电脑上离开",

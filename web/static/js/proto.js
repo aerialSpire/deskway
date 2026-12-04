@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -67,7 +67,7 @@ export const TYPES = Object.freeze({
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
-  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?' },
+  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?' },
   ShellChoice: { id: 's', name: 's' },
   Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },
   Approval: { id: 's', label: 's', ip: 's', created: 'i', device: 'a?' },
@@ -244,7 +244,7 @@ export const CHANNELS = Object.freeze({
   terminal: {
     discriminator: 't',
     messages: Object.freeze({
-      open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?' }),
+      open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', holder_rev: 'i?' }),
       opened: msg(H2B, { id: 'i?', replay: 'i?', encoding: 's:gzip?', dropped: 'b?' }),
       resize: msg(B2H, { rows: 'i', cols: 'i' }),
       ack: msg(`${B2H},${H2B}`, { bytes: 'i' }),

@@ -620,6 +620,8 @@
   "terminal.closeDetail": "其中執行的程式會結束。",
   "terminal.closeFailed": "無法關閉終端機 {id}。",
   "terminal.takenHere": "終端機 {id} 已在這台電腦上使用。",
+  "terminal.returnHere": "終端機 {id} 已回到電腦上的終端機視窗。",
+  "terminal.returnDetached": "終端機 {id} 目前未連線。",
   "terminal.attached": "{name} 正在使用",
   "terminal.detached": "{name} 於{ago}離開",
   "terminal.detachedHere": "於{ago}在這台電腦上離開",

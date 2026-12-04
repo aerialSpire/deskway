@@ -41,6 +41,8 @@ wire_enum! {
             "new" new: Option<bool>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "take" take: Option<bool>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "holder_rev" holder_rev: Option<u64>,
         },
         "opened" => Opened {
             #[serde(skip_serializing_if = "Option::is_none")]

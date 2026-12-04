@@ -69,7 +69,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   }
   class Fitter { fit() {} }
   const terminal = Object.assign(Object.create(TerminalView.prototype), {
-    s, status: {}, el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
+    s, status: new Element('div'), el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
     compose: { restore() {}, close() {}, button: () => new Element('button') }, images: { cancel() {} },
     font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter, enableUnicode11 }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });

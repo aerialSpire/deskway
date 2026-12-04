@@ -8,6 +8,7 @@ import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
 import { TerminalImeAnchor } from '../terminal-ime-anchor.js';
 import { TerminalSearch } from '../terminal-search.js';
 import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../terminal-text-size.js';
+import { terminalReturnNotice } from '../terminal-ui.js';
 import { stepper } from '../views/stepper.js';
 import { MODIFIERS, charMessage, eventModifiers, isModifier } from './input-messages.js';
 import { terminalKey, terminalNativeKey } from './terminal-keys.js';
@@ -103,7 +104,9 @@ export class TerminalView {
     this.stream?.dispose();
     // xterm keeps queued writes across reset. Each stream needs its own emulator.
     if (this.xterm) this.mountEmulator();
+    this.status.replaceChildren();
     this.status.hidden = true;
+    this.refusedReturn = undefined;
     this.switching = false;
     this.stream = new TerminalChannel(terminal, (bytes, done) => this.writeOutput(bytes, done),
       (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip);
@@ -111,10 +114,11 @@ export class TerminalView {
     this.s.updateRemoteControls();
   }
 
-  select(target, take = false) {
+  select(target, take = false, holderRev) {
     if (!this.stream || this.stream.phase === 'ready') {
       this.target = target;
       this.take = take;
+      this.holderRev = holderRev;
       return;
     }
     if (target != null && target === this.stream.id && this.stream.attached && !this.switching) return;
@@ -122,12 +126,14 @@ export class TerminalView {
     if (this.s.mode === 'unified') {
       this.target = target;
       this.take = take;
+      this.holderRev = holderRev;
       this.releaseCurrent();
       return;
     }
     if (!this.canSwitch) return;
     const stream = this.stream;
     this.target = target;
+    this.holderRev = holderRev;
     this.switching = true;
     this.opened = false;
     this.s.releaseAll();
@@ -154,6 +160,7 @@ export class TerminalView {
     if (!this.switching) {
       this.target = this.selection;
       this.take = false;
+      this.holderRev = undefined;
     }
     this.releaseCurrent();
   }
@@ -179,6 +186,8 @@ export class TerminalView {
     this.interaction?.cancel();
     if (!this.stream) return;
     this.target = this.selection;
+    if (this.holderRev !== undefined) this.take = false;
+    this.holderRev = undefined;
     this.stream.dispose();
     this.stream = null;
     this.switching = false;
@@ -433,8 +442,10 @@ export class TerminalView {
 
   size() {
     const target = this.s.hasCap(CAPS.WORKSPACE) ? this.target : undefined;
-    if (this.stream.size(this.emulator.rows, this.emulator.cols, target, this.take && this.s.takeover)) {
+    if (this.stream.size(this.emulator.rows, this.emulator.cols, target,
+      this.take && (this.s.takeover || this.holderRev !== undefined), this.holderRev)) {
       this.take = false;
+      this.holderRev = undefined;
     }
   }
 
@@ -515,15 +526,17 @@ export class TerminalView {
       this.taken?.(id);
     } else {
       if (m.why !== 'close') this.reveal();
-      const why = m.why === 'open' && this.target != null && this.s.hasCap(CAPS.WORKSPACE) ? 'return' : m.why;
+      const refused = m.why === 'open' && this.target != null && this.s.hasCap(CAPS.WORKSPACE);
+      if (refused) this.refusedReturn = { id: this.target };
       if (m.t === Msg.EXIT || (m.why !== 'close' && this.stream.channel.readyState === 'open')) {
         this.opened = false;
         this.target = this.stream.id = undefined;
       }
       const text = m.t === Msg.EXIT
         ? t(m.code < 0 ? 'terminal.signal' : 'terminal.exit', { code: Math.abs(m.code) })
-        : t(`terminal.error.${why}`);
-      this.showStatus(text);
+        : t(`terminal.error.${m.why}`);
+      if (refused) this.updateReturnNotice(this.s.workspace?.rows);
+      else this.showStatus(text);
     }
     if (!this.s.closed) this.s.updateRemoteControls();
   }
@@ -553,9 +566,26 @@ export class TerminalView {
     emulator.refresh(0, emulator.rows - 1);
   }
 
-  showStatus(text) {
-    this.status.textContent = text;
-    this.status.hidden = false;
+  updateReturnNotice(rows) {
+    const refused = this.refusedReturn;
+    if (!refused || !rows) return;
+    const row = rows.find(({ id }) => id === refused.id);
+    const text = terminalReturnNotice(t, row);
+    const revision = row?.holder_rev;
+    if (text === refused.text && revision === refused.revision) return;
+    refused.text = text;
+    refused.revision = revision;
+    const action = Number.isSafeInteger(revision) && h('button', { class: 'btn text compact', type: 'button', onclick: () => {
+      if (this.canSwitch && !this.s.closed) this.select(refused.id, true, revision);
+    } }, t('terminal.takeOver'));
+    this.showStatus(text, action);
+  }
+
+  showStatus(text, action) {
+    this.status.replaceChildren(h('span', { class: 'text' }, text), ...(action ? [action] : []));
+    if (action) this.status.classList.remove('passive');
+    else this.status.classList.add('passive');
+    this.status.hidden = !this.terminalVisible;
   }
 
   placeIme(area, stripTop) {

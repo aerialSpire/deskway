@@ -35,7 +35,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 8, in lockstep.** The server requires the current version on both signaling
+- **Protocol 10, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -114,7 +114,7 @@ The client opens signaling with its authenticated login and asks the computer fo
 
 An AI offer includes a client and grant ID with a P-256 signature over the transcript. The computer requires the corresponding local grant and an enabled AI switch. It replies with its MCP transport-key signature, which the AI client verifies using its first-contact pin.
 
-The client verifies the answer before applying SDP. ICE restart keeps both existing DTLS fingerprints. A new connection always uses a fresh offer proof. A recognized page handle allows automatic readmission for retained transfers.
+The client verifies the answer before applying SDP. ICE restart keeps both existing DTLS fingerprints. A new connection always uses a fresh offer proof. A recognized page handle allows automatic readmission for retained transfers. On a terminal reconnect, the signed page proof `=handle/previous_session/terminal_id` identifies the exact attachment to resume. The host checks the page, login, preceding desk session, and terminal attachment before ending that session as lost. This happens at offer admission, before the replacement connection can open its terminal channel. The existing 60-second reservation and the local pane's priority after it expires still apply.
 
 ## Session lifecycle
 
@@ -458,12 +458,12 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
 The browser offers a terminal when the live host advertises `workspace`, verifies the answer as
 usual, and waits for the control hello to confirm the capability.
 
-The browser sends `open{rows, cols, id?, new?, take?}` the first time the Terminal view is shown and can
+The browser sends `open{rows, cols, id?, new?, take?, holder_rev?}` the first time the Terminal view is shown and can
 size the emulator. Without a selector, the host returns to the most recently detached shell
 or starts a login shell if none is kept. An `id` returns to that shell. `new: true` starts a
 login shell. The host sends `error{why: "open"}` if it cannot start a shell or if the
 shell requested by ID no longer exists or is attached elsewhere without `take: true`.
-Sending both `id` and `new`, or `take` without `id`, yields `error{why: "protocol"}`. The host assigns IDs in increasing
+Sending both `id` and `new`, `take` without `id`, or `holder_rev` without `take: true` yields `error{why: "protocol"}`. The host assigns IDs in increasing
 order for its lifetime and sends `opened` before any binary output. Each channel has one
 attachment. To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
 same connection. The host accepts one `terminal` channel at a time from the seated session.
@@ -480,6 +480,9 @@ On a host with `desk` and `workspace` (Windows and macOS), a browser can send
 receives `detached{reason: "taken"}`, as does a browser whose terminal the computer takes. This
 ends only the attachment. The desk session, Files and active transfers
 continue. The new attachment receives any pending PTY output and exit code.
+The authenticated terminal list includes each row's `holder_rev`. A take request after a refused
+return supplies the revision shown to the browser. A changed revision yields `error{why: "open"}`
+without displacing the current holder.
 
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per
 pane. On Windows, its dedicated UI-pipe connection starts with the JSON request

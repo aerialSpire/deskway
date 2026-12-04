@@ -232,7 +232,7 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                     (Some(bound), Some(PaneRequest::Rename { name })) => lease.rename(bound, &name),
                     (Some(bound), None) => {
                         let open = (!frame.binary).then(|| serde_json::from_slice::<Msg>(&frame.bytes).ok()).flatten();
-                        if let Some(Msg::Open { id: Some(id), rows, cols, new: None, take: None }) = open {
+                        if let Some(Msg::Open { id: Some(id), rows, cols, new: None, take: None, holder_rev: None }) = open {
                             if id != bound || !announced || rows == 0 || cols == 0 { break; }
                             if terminal.stream.is_none() {
                                 terminal.open(rows, cols, Selection::Pane { id, revision: None });

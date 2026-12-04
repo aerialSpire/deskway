@@ -943,8 +943,12 @@ impl Host {
         let name = verified.name.clone();
         let returning = (data_only || unified) && seat == Seat::Desk && self.sessions.of(seat).current()
             .is_some_and(|c| self.transfers.is_returning(&verified.controller, &verified.page, &c.id)
-                || unified && c.controller == verified.controller && self.terminal.as_ref()
-                    .is_some_and(|registry| registry.resuming(&c.id, &verified.page, Instant::now())));
+                || c.controller == verified.controller && self.terminal.as_ref().is_some_and(|registry| {
+                    (unified && registry.resuming(&c.id, &verified.page, Instant::now()))
+                        || verified.terminal_return.as_ref().is_some_and(|(previous, id)| {
+                            previous == &c.id && registry.resuming_terminal(previous, &verified.page, &verified.controller, *id)
+                        })
+                }));
         match self.sessions.of(seat).admit(&verified.controller, force || returning) {
             Admit::Busy { holder } => {
                 self.send(&Wire::Bye { session, reason: Reason::Busy, by: None, same: None, holder: Some(holder) });

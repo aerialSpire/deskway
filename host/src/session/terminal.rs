@@ -219,7 +219,13 @@ fn retry(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
 }
 
-fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, takeover: bool) -> Option<Selection> {
+fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, holder_rev: Option<u64>, takeover: bool) -> Option<Selection> {
+    if let Some(revision) = holder_rev {
+        return match (id, new, take) {
+            (Some(id), None, Some(true)) => Some(Selection::Take { id, revision }),
+            _ => None,
+        };
+    }
     match (id, new, take) {
         (None, None, None) => Some(Selection::LatestOrNew),
         (Some(id), None, None) => Some(Selection::Id { id, take: false }),
@@ -333,8 +339,8 @@ impl Terminal {
             return;
         }
         match serde_json::from_slice(&bytes) {
-            Ok(Msg::Open { rows, cols, id, new, take }) if active && rows > 0 && cols > 0 && self.stream.is_none() => {
-                match selection(id, new, take, self.takeover) {
+            Ok(Msg::Open { rows, cols, id, new, take, holder_rev }) if active && rows > 0 && cols > 0 && self.stream.is_none() => {
+                match selection(id, new, take, holder_rev, self.takeover) {
                     Some(target) => self.open(rows, cols, target),
                     None => self.error(TerminalError::Protocol),
                 }
@@ -495,7 +501,7 @@ mod tests {
             (None, None, Some(true), true, None),
             (Some(7), Some(true), Some(true), true, None),
         ] {
-            assert_eq!(selection(id, new, take, takeover), expected);
+            assert_eq!(selection(id, new, take, None, takeover), expected);
         }
     }
 

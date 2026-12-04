@@ -620,6 +620,8 @@
   "terminal.closeDetail": "The programs running in it will end.",
   "terminal.closeFailed": "Could not close Terminal {id}.",
   "terminal.takenHere": "Terminal {id} is now used at this computer.",
+  "terminal.returnHere": "Terminal {id} is back in the terminal window on the computer.",
+  "terminal.returnDetached": "Terminal {id} is currently detached.",
   "terminal.attached": "{name} is using it",
   "terminal.detached": "{name} left {ago}",
   "terminal.detachedHere": "Left at this computer {ago}",
