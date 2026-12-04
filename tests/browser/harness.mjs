@@ -102,6 +102,8 @@ export async function launch(t, { webgl = false } = {}) {
     // A Preferences tab opened by an earlier test leaves this one in the background, where Chrome
     // throttles timers and may skip rendering.
     await page.send('Page.bringToFront');
+    // Host windows are desktop windows used with a mouse: no touch emulation, so hover applies.
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await page.metrics(w, h, false, scale);
     const visit = fixtures.hostUrl(name === 'transfer' ? 'overlay' : name, lang);
     if (name === 'transfer') visit.searchParams.set('transfer', '1');
@@ -119,6 +121,7 @@ export async function launch(t, { webgl = false } = {}) {
     async load({ attach = false, lang = 'en', os = 'windows' } = {}) {
       // A new Preferences tab can leave this one hidden and xterm waiting to render.
       await page.send('Page.bringToFront');
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
       const visit = new URL(url);
       visit.searchParams.set('run', ++loadNumber);
       if (lang !== 'en') visit.searchParams.set('lang', lang);

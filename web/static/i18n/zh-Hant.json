@@ -811,6 +811,7 @@
   "members.copiedText": "已複製到剪貼簿。",
   "members.copyFailed": "這個瀏覽器不允許網頁複製，請手動記下。",
   "relays.title": "中繼",
+  "relays.lead": "裝置之間無法直接連線時，畫面和資料會經由中繼轉送。",
   "relays.add": "新增中繼",
   "relays.refresh": "重新整理",
   "relays.check": "檢查",

@@ -241,7 +241,7 @@ export const area = {
       await a.until(`document.querySelectorAll('.display-btn').length === ${displays.length}`, 'display panel');
       await a.shot('session-displays', 1440, 900);
       await a.metrics(1440, 900);
-      await a.eval(`document.querySelector('.display-btn:not(.current)').click()`);
+      await a.eval(`document.querySelector('.display-btn[aria-pressed='false']').click()`);
       const target = displays.find((d) => d.id !== first);
       await a.until(`s.info().display === ${lit(target.id)}`, 'host switched display');
       const frames = await a.v(`s.stats().then((x) => x.decoded)`);

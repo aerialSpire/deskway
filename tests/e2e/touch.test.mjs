@@ -224,7 +224,7 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   await sleep(150);
   const keysShown = `!!document.querySelector('.kb-row').offsetParent`;
   const shortcutsShown = `!!document.querySelector('.kb-quick').offsetParent`;
-  const imeSelected = `document.querySelector('.kb-ime').getAttribute('aria-pressed') === 'true'`;
+  const imeSelected = `document.querySelector('.kb-ime').textContent === ${q('kb.keyboard')}`;
   const imeLabel = `document.querySelector('.kb-ime').textContent`;
   h.check('"Input method" focuses typing and immediately shows the compact shortcut row', await m.v(
     `document.activeElement === s.el.typer && ${imeSelected} && ${imeLabel} === ${q('kb.keyboard')}
@@ -256,8 +256,8 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   })()`));
   await fakeFileChannel(m);
   await m.v(`s.sendFiles([new File(['paste'], 'phone.txt')])`);
-  await m.until(`!!s.el.xferCard?.querySelector('.x-btn.accent')`, 'Paste card with the phone keyboard open');
-  await tap(m, await centre(m, '.stack .xfer .x-btn.accent'));
+  await m.until(`!!s.el.xferCard?.querySelector('.btn.primary')`, 'Paste card with the phone keyboard open');
+  await tap(m, await centre(m, '.stack .note-card .btn.primary'));
   h.check('tapping Paste runs it and keeps the phone keyboard’s text box focused', await m.v(`!s.el.xferCard && document.activeElement === s.el.typer`) && JSON.parse(await sent()).includes('KeyV+'), await sent());
   await m.v(`s.useFileChannel(null)`);
   await clearSent();
@@ -474,16 +474,16 @@ async function phoneTaps(h, p) {
   await tapOn('account name', `document.querySelector('.topbar .name-btn')`);
   h.check('phone: tapping the account name opens its menu', await p.eval(`!document.querySelector('.topbar .name-btn + .menu').hidden`));
   await tapOn('menu My devices', btn('.menu-item', t('devices.title')));
-  await p.until(`document.querySelectorAll('.device-list.grouped').length === 2`, 'phone: my devices');
+  await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: my devices');
   h.check('phone: My devices opens from the menu', true);
 
-  const browserRow = `[...document.querySelectorAll('.device-row')].find((r) => r.textContent.includes(${q('devices.tagThis')}))`;
+  const browserRow = `[...document.querySelectorAll('.list-row')].find((r) => r.textContent.includes(${q('devices.tagThis')}))`;
   const menus = { 'this device': browserRow, computer: `document.querySelector('.page-head .heading-end')` };
   const more = (kind) => `${menus[kind]}?.querySelector('.more')`;
   const item = (kind, text) => `[...(${menus[kind]})?.querySelectorAll('.menu-item') || []].find((b) => b.textContent.trim() === ${lit(text)})`;
   for (const [kind, text, title] of [['this device', t('devices.signOut'), t('devices.signOutTitle')], ['computer', t('common.rename'), ''], ['computer', t('computer.removeFromAccount'), fixed('computer.removeTitle')]]) {
     if (kind === 'computer' && await p.v(`d.view() === 'devices'`)) {
-      await tapOn('computer row', `document.querySelector('[data-page="devices"] section .device-list.grouped .device-add')`);
+      await tapOn('computer row', `document.querySelector('[data-page="devices"] section .list button.list-row')`);
       await p.until(`!!document.querySelector('.heading-end .more')`, 'phone: computer page');
     }
     for (const during of [null, push]) {
@@ -505,7 +505,7 @@ async function phoneTaps(h, p) {
     h.check(`phone computer page: AI control stays off after Cancel${how}`, await p.eval(`${aiSwitch}.getAttribute('aria-checked') === 'false'`));
   }
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
-  await p.until(`document.querySelectorAll('.device-list.grouped').length === 2`, 'phone: returned to My devices');
+  await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: returned to My devices');
 
   const sw = (label) => `[...document.querySelectorAll('.setting-row')].find((r) => r.textContent.includes(${lit(label)}))?.querySelector('.switch')`;
   await p.eval(`localStorage.setItem('deskway.autofull', '1'); window.__seen = []`);
@@ -524,7 +524,7 @@ async function phoneTaps(h, p) {
   await p.eval(`localStorage.setItem('deskway.autofull', '0')`);
 
   await tapOn('back to My devices', `document.querySelector('.title-back')`);
-  await p.until(`document.querySelectorAll('.device-list.grouped').length === 2`, 'phone: My devices again');
+  await p.until(`document.querySelectorAll('.list').length === 2`, 'phone: My devices again');
   await p.eval(`window.__seen = []`);
   const y0 = await p.eval(`scrollY`);
   await p.v(push);

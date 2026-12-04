@@ -4,33 +4,45 @@
 .window-title { font-size: var(--fs-title); line-height: var(--lh-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .window-buttons { flex: none; display: flex; align-items: center; gap: var(--s1); }
 .window-buttons .btn.icon.is-hovered { background: var(--hover); }
-.btn.compact.text-caption { font-size: var(--fs-caption); }
-.btn.icon.inline { width: var(--h-inline-icon); min-height: var(--h-inline-icon); border: 0; border-radius: var(--r-inline-icon); }
-:where(.host-terminal) .btn.icon.dark { color: var(--dark-quiet); }
-:where(.host-terminal) .btn.icon.dark:hover { background: var(--dark-hover); }
-.btn.tab { color: var(--ink); cursor: pointer; white-space: nowrap; }
-.btn.tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+
+/* ---- Window tabs (Deskway Shell), drawn like a browser's: on the strip's frame colour the current
+   tab rises in the colour of what it shows (--tab-page, the surface unless set), rounded at the top,
+   outlined and lit from above, over the strip's bottom line, and runs on into its page; the others lie flat in the quiet colour, a hairline between two of them,
+   and fill lightly under the pointer. ---- */
+.tab {
+  /* It reaches down to the strip's bottom line; its contents stay centred with the strip's controls. */
+  position: relative; display: inline-flex; align-items: center; gap: var(--s2); align-self: flex-end;
+  height: calc(var(--h-compact) + var(--s1)); padding: 0 var(--s3) var(--s1); border-radius: var(--r-box) var(--r-box) 0 0; color: var(--quiet); font-size: var(--fs-small);
+}
+.tab[aria-selected="true"] { z-index: 1; background: var(--tab-page, var(--surface)); color: var(--tab-page-ink, var(--ink)); box-shadow: var(--shadow-tab); clip-path: inset(-6px -6px 0 -6px); }
+.tab:not([aria-selected="true"]) + .tab:not([aria-selected="true"])::before {
+  content: ""; position: absolute; left: calc(-1 * var(--s1) / 2 - 1px); top: var(--s2); bottom: calc(var(--s2) + var(--s1)); width: 1px; background: var(--line-strong);
+}
+/* The current tab's feet curve out into its page, as a browser's do. */
+.tab[aria-selected="true"]::before, .tab[aria-selected="true"]::after {
+  content: ""; position: absolute; bottom: 0; width: var(--r-box); height: var(--r-box); pointer-events: none;
+  --foot: transparent calc(var(--r-box) - .5px), var(--tab-page, var(--surface)) var(--r-box);
+}
+.tab[aria-selected="true"]::before { left: calc(-1 * var(--r-box)); background: radial-gradient(circle at 0 0, var(--foot)); }
+.tab[aria-selected="true"]::after { right: calc(-1 * var(--r-box)); background: radial-gradient(circle at 100% 0, var(--foot)); }
+@media (any-hover: hover) { .tab:not([aria-selected="true"]):hover { background: var(--hover); } }
 
 /* ---- Host settings, notes and dialogs ---- */
 .sec { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
 
-.settings-row { min-height: var(--h-control); padding: var(--s2) 0; gap: var(--s3); line-height: var(--lh-tight); }
-.settings-row.compact { gap: var(--s2); border-bottom-width: 0; }
-.settings-row.compact:has(~ .settings-row) { border-bottom-width: 1px; }
-.settings-row .btn.text { margin-left: calc(-1 * var(--s3)); }
+.host-panel .setting-row .btn.text { margin-left: calc(-1 * var(--s3)); }
+/* Text buttons in the panel's rows and callouts lead somewhere: the accent, like Advanced. */
+.host-panel :is(.setting-row, .callout) { --btn-text: var(--accent); }
+.host-panel #permissions .btn.text { margin-left: calc(-1 * var(--s3)); }
 
-.note.text-mini { font-size: var(--fs-mini); }
-.note.faint { color: var(--faint); }
 .tab-title .warn, .note.warn { color: var(--warn); }
 .note.warn { line-height: var(--lh-tight); }
 .note.problem { margin-top: var(--s2); color: var(--danger); line-height: var(--lh-body); overflow-wrap: anywhere; white-space: pre-line; }
 :where(.host-terminal) .dialog.compact { font-size: var(--fs-small); }
 :where(.host-terminal) .dialog.compact h2 { font-size: var(--fs-subtitle); }
 
-/* ---- Inline confirm: removing one row of a list, in place ---- */
-.confirm { margin: var(--s1) 0 var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--danger-line); border-radius: var(--r-box); background: var(--danger-soft); }
-.confirm .title { font-size: var(--fs-small); font-weight: 400; line-height: var(--lh-tight); }
-.confirm p { margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-body); }
+/* ---- Inline confirm: a danger callout (design.css) in place, with its actions ---- */
+.confirm { margin: var(--s1) 0 var(--s2); }
 .confirm .actions { margin-top: var(--s3); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 
 .thin-scrollbar, .host-menu { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
@@ -40,9 +52,8 @@
   position: fixed; inset: auto; margin: 0; color: var(--ink);
   overflow: auto; overscroll-behavior: contain;
 }
-.btn.menu-trigger { width: 100%; justify-content: space-between; padding-inline: var(--s2); text-align: start; }
+.menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
 .menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.menu-trigger > svg { flex: none; }
 
 .host-menu.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
 
@@ -60,51 +71,31 @@
 
 /* ---- Panel status cards, discovery results and permissions ---- */
 .host-panel .account { flex: 1; min-width: 0; color: var(--quiet); font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.host-panel .account .server { color: var(--faint); }
+.host-panel .account .server { color: var(--quiet); }
 .host-panel .sub { margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-small); }
-.host-panel .activity-row { margin-top: var(--s3); padding: var(--s2) var(--s3); display: flex; align-items: center; gap: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); line-height: var(--lh-tight); }
-.host-panel .activity-row > .activity-text { flex: 1; min-width: 0; }
-.host-panel .activity-row > .btn { flex: none; }
-.host-panel .activity-row > .dot { background: var(--warn); }
-.host-panel .activity-row > .dot.off { display: none; }
-.host-panel .hub-row { margin-top: var(--s3); padding: var(--s2) var(--s2) var(--s2) var(--s3); display: flex; align-items: center; gap: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); line-height: var(--lh-tight); }
-.host-panel .hub-row > .text { flex: 1; min-width: 0; font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.host-panel .hub-row > .btn { flex: none; }
-.host-panel .hub-row.bad { border-color: var(--danger-line); background: var(--danger-soft); }
-.host-panel .hub-row.bad > .text { color: var(--danger); white-space: normal; }
+.host-panel .status-row { margin-top: var(--s3); }
+.host-panel #local-status > .text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.host-panel #local-status.bad > .text { white-space: normal; }
 .host-panel #local-confirm .spinner, .host-panel #submit .spinner { width: 12px; height: 12px; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); border-top-color: var(--on-accent); }
-.host-panel .dev { min-height: 52px; padding: var(--s1) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); border-bottom: 1px solid var(--line); }
-.host-panel .dev.new { background: var(--accent-soft); }
-.host-panel .dn { min-width: 0; display: flex; flex-direction: column; line-height: var(--lh-tight); }
-.host-panel .dn b { font-size: var(--fs-small); font-weight: 400; overflow-wrap: anywhere; }
-.host-panel .dn .dname { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-.host-panel .dn .dname > .tag { flex: none; }
+.host-panel .dn { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: var(--lh-tight); }
+.host-panel .dn b { font-size: var(--fs-small); font-weight: 400; }
 .host-panel .dn span { font-size: var(--fs-caption); color: var(--quiet); }
-.host-panel .dn span.live { color: var(--ok); }
 .host-panel .found { margin-top: var(--s4); }
 .host-panel .found h2 { color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
-.host-panel .found-box { --found-row: 52px; margin-top: var(--s2); height: calc(var(--found-row) + 2px); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-box); }
+.host-panel .found-box { --found-row: var(--h-list); margin-top: var(--s2); height: calc(var(--found-row) + 2px); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-box); }
 .host-panel .found-box.many { height: auto; max-height: calc(2.5 * var(--found-row) + 2px); overflow-y: auto; }
 .host-panel .found-state { height: 100%; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s2) 0 var(--s3); color: var(--quiet); font-size: var(--fs-caption); }
 .host-panel .found-state span:last-of-type { flex: 1; }
-.host-panel .found-box .dev { width: 100%; height: var(--found-row); min-height: 0; padding: 0 var(--s3); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--ink); text-align: start; }
-.host-panel .found-box .dev:last-child { border-bottom: 0; }
-.host-panel .found-box .dev[aria-pressed="true"] { background: var(--accent-soft); }
+.host-panel .found-box .dev { height: var(--found-row); }
 .host-panel .found-box .dn > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.host-panel .found-box .pick { flex: none; color: var(--quiet); font-size: var(--fs-caption); }
-.host-panel .found-box .dev[aria-pressed="true"] .pick { color: var(--accent); }
-.host-panel .empty { margin-top: var(--s3); padding: var(--s4); border: 1px dashed var(--line-strong); border-radius: var(--r-box); text-align: center; }
-.host-panel .empty p { color: var(--quiet); font-size: var(--fs-small); }
-.host-panel .empty .title { color: var(--ink); font-size: var(--fs-body); font-weight: 400; }
-.host-panel .empty .btn { margin-top: var(--s3); }
-.host-panel #permissions { margin-top: var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--danger-line); border-radius: var(--r-box); background: var(--danger-soft); color: var(--danger); }
-.host-panel #permissions p { font-size: var(--fs-small); }
+.host-panel .found-box .pick { flex: none; font-size: var(--fs-caption); }
+.host-panel #permissions { margin-top: var(--s3); }
 .host-panel .permission-row { min-height: var(--h-compact); display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .host-panel .permission-granted { color: var(--ok); font-size: var(--fs-small); }
 /* ---- Setup steps and enrollment details ---- */
-.host-setup .logo { width: var(--h-control); height: var(--h-control); border-radius: var(--r-box); background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center; }
-.host-setup .info { margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r-box); background: var(--accent-soft); font-size: var(--fs-small); }
-.host-setup .info b { font-weight: 400; color: var(--ink); }
+.host-setup .logo { display: block; width: var(--h-control); height: var(--h-control); }
+.host-setup .callout { margin-top: var(--s4); }
+.host-setup .callout b { display: inline; }
 .host-setup .steps { margin: var(--s5) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s3); }
 .host-setup .steps li { display: flex; align-items: center; gap: var(--s3); color: var(--faint); }
 .host-setup .steps li.now { color: var(--ink); }
@@ -125,9 +116,6 @@
 .host-terminal .pane-taken p { margin: 0 0 var(--s3); font-size: var(--fs-title); overflow-wrap: anywhere; }
 .host-terminal .pane-merge-menu { position: fixed; inset: auto; max-height: 100dvh; overflow: auto; }
 .host-terminal .pane-merge-trigger { display: flex; justify-content: space-between; gap: var(--s3); }
-/* ---- Control strip actions ---- */
-.host-overlay .warning { color: var(--warn); background: transparent; padding: 0 var(--s1); }
-.host-overlay .warning svg { display: block; }
-.host-overlay #disable-remote { height: auto; background: transparent; color: var(--ink); padding: 0; text-decoration: underline; }
-.host-overlay button { height: 22px; padding: 0 var(--s2); border: 0; border-radius: var(--r-control); background: var(--accent); color: var(--on-accent); cursor: pointer; }
-.host-overlay button.quiet { background: var(--frame); color: var(--ink); }
+/* ---- Control strip: its buttons are mini buttons; the warning in its colour ---- */
+.host-overlay .warning { --btn-text: var(--warn); }
+.host-overlay #disable-remote { --btn-text: var(--accent); --btn-pad: 0; display: inline; min-height: 0; }

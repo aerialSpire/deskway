@@ -42,7 +42,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 
 .advanced { margin-top: var(--s5); }
 .advanced .sec { margin-top: 0; }
-.advanced .btn.text { margin-inline-start: calc(-1 * var(--s3)); color: var(--accent); }
+.advanced .btn.text { margin-inline-start: calc(-1 * var(--s3)); }
+.advanced { --btn-text: var(--accent); }
 .advanced .note { margin-top: 0; }
 
 .head h1 .n { flex: none; color: var(--quiet); font-size: var(--fs-body); font-weight: var(--w-text); }
@@ -68,7 +69,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
     </div>
   </header>
   <div class="main thin-scrollbar">
-    <div class="hub-row" id="local-status" role="status" hidden>
+    <div class="status-row" id="local-status" role="status" hidden>
       <span class="dot ok" id="local-dot" aria-hidden="true"></span><span class="spinner" id="local-spinner" aria-hidden="true"></span>
       <span class="text" id="local-line"></span>
       <button class="btn compact" type="button" id="local-open" aria-describedby="local-link-note"></button>
@@ -89,7 +90,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
             <span class="dot" aria-hidden="true"></span><span role="status" data-i18n="login.found_none"></span>
             <button class="btn text compact" id="find-again" type="button" data-i18n="login.found_retry"></button>
           </div>
-          <div id="found-servers" hidden></div>
+          <div class="list plain" id="found-servers" hidden></div>
         </div>
       </section>
       <div class="fields">
@@ -110,55 +111,55 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 
     <div class="note problem" id="problem" role="status" hidden></div>
     <div id="running" hidden>
-      <div class="activity-row" id="remote-off" hidden>
-        <span class="activity-text" data-i18n="panel.remote_off"></span>
+      <div class="status-row" id="remote-off" hidden>
+        <span class="text" data-i18n="panel.remote_off"></span>
         <button class="btn compact" id="allow-remote" type="button" data-i18n="panel.allow_remote"></button>
       </div>
       <button class="btn primary block" id="end" type="button" hidden></button>
-      <div class="activity-row" id="ai-row" hidden><span class="dot" id="ai-dot" aria-hidden="true"></span><span class="activity-text" id="ai-line"></span><button class="btn compact" id="stop-ai" type="button"></button></div>
-      <p class="activity-text" id="ai-stop-warning" role="status" hidden></p>
+      <div class="status-row" id="ai-row" hidden><span class="dot accent" id="ai-dot" aria-hidden="true"></span><span class="text" id="ai-line"></span><button class="btn compact" id="stop-ai" type="button"></button></div>
+      <p class="note" id="ai-stop-warning" role="status" hidden></p>
       <button class="btn primary block" id="start-service" type="button" hidden data-i18n="panel.start_service"></button>
-      <div class="activity-row" id="terminal-row" hidden>
-        <span class="activity-text"><span data-i18n="panel.terminal"></span><span class="note" id="terminal-count" hidden></span></span>
+      <div class="status-row" id="terminal-row" hidden>
+        <span class="text"><span data-i18n="panel.terminal"></span><span class="note" id="terminal-count" hidden></span></span>
         <button class="btn compact" id="open-terminal" type="button" data-i18n="panel.terminal_open"></button>
       </div>
       <h2 class="sec" data-i18n="panel.settings"></h2>
       <!-- Windows: the services' start type. macOS: the login item. -->
-      <div id="autostart-row" class="setting-row settings-row" hidden>
+      <div id="autostart-row" class="setting-row dense" hidden>
         <span><span id="autostart-label" data-i18n="panel.autostart"></span><span class="note" id="autostart-note" role="status"></span>
           <button class="btn text compact" id="login-settings" type="button" hidden data-i18n="mac.login_settings"></button>
         </span>
         <button class="switch" id="autostart" type="button" role="switch" data-i18n-attr="aria-label=panel.autostart" aria-describedby="autostart-note"><span></span></button>
       </div>
-      <div class="confirm" id="autostart-confirm" role="alertdialog" hidden>
+      <div class="callout danger confirm" id="autostart-confirm" role="alertdialog" hidden>
         <p data-i18n="panel.autostart_confirm"></p>
         <div class="actions"><button class="btn compact" id="autostart-no" type="button" data-i18n="common.cancel"></button><button class="btn compact danger primary" id="autostart-yes" type="button" data-i18n="panel.autostart_off"></button></div>
       </div>
       <!-- Directly under starting with the computer, on every platform. -->
-      <div id="prevent-sleep-row" class="setting-row settings-row" hidden><span><span data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
-      <div id="lock-row" class="setting-row settings-row"><span data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
-      <div id="privacy-row" class="setting-row settings-row" hidden><span><span data-i18n="panel.privacy"></span><span class="note" id="privacy-note" data-i18n="panel.privacy_note"></span></span><button class="switch" id="privacy" type="button" role="switch" data-i18n-attr="aria-label=panel.privacy" aria-describedby="privacy-note"><span></span></button></div>
-      <div id="sound-row" class="setting-row settings-row" hidden><span><span data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
+      <div id="prevent-sleep-row" class="setting-row dense" hidden><span><span data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
+      <div id="lock-row" class="setting-row dense"><span data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
+      <div id="privacy-row" class="setting-row dense" hidden><span><span data-i18n="panel.privacy"></span><span class="note" id="privacy-note" data-i18n="panel.privacy_note"></span></span><button class="switch" id="privacy" type="button" role="switch" data-i18n-attr="aria-label=panel.privacy" aria-describedby="privacy-note"><span></span></button></div>
+      <div id="sound-row" class="setting-row dense" hidden><span><span data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
 
     </div>
 
     <section id="mac" hidden>
       <div id="mac-permissions" hidden>
-        <div id="permissions" role="group" data-i18n-attr="aria-label=mac.permissions_aria" hidden>
+        <div class="callout warn" id="permissions" role="group" data-i18n-attr="aria-label=mac.permissions_aria" hidden>
           <p id="permission-request" role="status"></p>
           <div class="permission-row">
-            <button class="btn text compact" id="screen-request" type="button" data-i18n="mac.screen_request"></button>
+            <button class="btn compact" id="screen-request" type="button" data-i18n="mac.screen_request"></button>
             <span class="permission-granted" id="screen-granted" hidden data-i18n="mac.screen_granted"></span>
             <button class="btn text compact" id="screen-settings" type="button" hidden data-i18n="mac.screen_settings"></button>
           </div>
           <div class="permission-row">
-            <button class="btn text compact" id="accessibility-request" type="button" data-i18n="mac.accessibility_request"></button>
+            <button class="btn compact" id="accessibility-request" type="button" data-i18n="mac.accessibility_request"></button>
             <span class="permission-granted" id="accessibility-granted" hidden data-i18n="mac.accessibility_granted"></span>
             <button class="btn text compact" id="accessibility-settings" type="button" hidden data-i18n="mac.accessibility_settings"></button>
           </div>
           <button class="btn text compact" id="reopen-for-permissions" type="button" hidden data-i18n="mac.reopen"></button>
         </div>
-        <div class="setting-row settings-row" id="full-disk-access" role="group" aria-labelledby="full-disk-access-label">
+        <div class="setting-row dense" id="full-disk-access" role="group" aria-labelledby="full-disk-access-label">
           <div>
             <div class="permission-row">
               <span id="full-disk-access-label" data-i18n="mac.full_disk_access"></span>
@@ -275,7 +276,7 @@ function renderLocalServers() {
   const buttons = servers.map(({ name, address }) => {
     const chosen = serverChoice !== 'typed' && field.value === address;
     const origin = address.split('#', 1)[0];
-    const row = h('button', { type: 'button', class: 'btn text dev', 'aria-pressed': String(chosen), 'data-address': address },
+    const row = h('button', { type: 'button', class: 'list-row dense dev', 'aria-pressed': String(chosen), 'data-address': address },
       h('span', { class: 'dn' }, h('b', { title: name }, name), h('span', { title: origin }, origin)),
       h('span', { class: 'pick' }, t(chosen ? 'login.found_chosen' : 'login.found_choose')));
     row.onclick = () => {
@@ -326,7 +327,7 @@ function renderLeave(s) {
   const actions = h('div', { class: 'actions' });
   actions.append(button(t('common.cancel'), 'btn compact', () => { ui.leaving = false; window.render(window.last); }),
     button(t('panel.sign_out'), 'btn compact danger primary', () => { ui.leaving = false; send({ cmd: 'leave' }); }));
-  $('leave-confirm').replaceChildren(h('div', { class: 'confirm', role: 'alertdialog' },
+  $('leave-confirm').replaceChildren(h('div', { class: 'callout danger confirm', role: 'alertdialog' },
     h('div', { class: 'title' }, t('panel.sign_out_title')), h('p', null, t('panel.sign_out_text')), actions));
 }
 
@@ -518,7 +519,7 @@ window.render = (s) => {
   $('privacy').setAttribute('aria-checked', !!s.privacy_mode);
   let text = t('status.online'), dot = 'ok';
   if (s.mac && (!s.mac.screen || !s.mac.accessibility)) { text = t('status.mac_permissions'); dot = 'warn'; }
-  else if (s.controller) { text = t('status.controlled', { name: s.controller }); dot = 'warn'; }
+  else if (s.controller) { text = t('status.controlled', { name: s.controller }); dot = 'accent'; }
   else if (!s.online) { text = t('status.connecting'); dot = ''; }
   if (s.enrolled) {
     renderLeave(s);
@@ -569,7 +570,7 @@ window.render = (s) => {
   $('ai-line').textContent = ai;
   $('ai-stop-warning').hidden = !s.ai_stop_save_failed;
   $('ai-stop-warning').textContent = s.ai_stop_save_failed ? t('panel.ai_stop_save_failed') : '';
-  $('ai-dot').className = s.ai_client ? 'dot' : 'dot off';
+  $('ai-dot').hidden = !s.ai_client;
   $('stop-ai').hidden = s.ai_state !== 'on';
   $('stop-ai').textContent = s.ai_client ? t('overlay.disconnect') : t('panel.stop_ai');
   $('terminal-row').hidden = s.terminal_count == null;

@@ -21,6 +21,7 @@ import { t } from '../i18n.js';
 import { Control } from '../proto.js';
 import { MODIFIERS, eventModifiers, syncMessage, isModifier, releasedWithCommand } from './input-messages.js';
 import { bindTextBox } from './text-box.js';
+import { noteCard, closeButton } from './progress.js';
 
 // The input method here takes this key: what it makes arrives in the text box.
 const imeTakes = (e) => e.isComposing || (e.keyCode === 229 && !e.ctrlKey && !e.altKey && !e.metaKey);
@@ -198,7 +199,7 @@ export class Keyboard {
     const drop = () => { this.hintEl?.remove(); this.hintEl = null; };
     drop();
     clearTimeout(this.hintTimer);
-    this.hintEl = h('div', { class: 'notice dark keys-hint', role: 'status' }, h('span', { class: 'text' }, text), h('button', { class: 'x-btn', type: 'button', 'aria-label': t('common.close'), onclick: drop }, '✕'));
+    this.hintEl = noteCard('keys-hint', h('span', { class: 'text' }, text), closeButton(t('common.close'), drop));
     this.s.stack.append(this.hintEl);
     this.hintTimer = setTimeout(drop, 8000);
   }

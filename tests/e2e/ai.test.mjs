@@ -98,8 +98,8 @@ export const area = {
       [...document.querySelectorAll('.dialog button')].map((b) => b.textContent).join('') === ${q('common.deny')}`));
     await sendApprovals([]);
 
-    await a.until(`!!document.querySelector('.device-add')`, 'Add an AI client in My devices');
-    await a.eval(`document.querySelector('.device-add').click()`);
+    await a.until(`!!document.querySelector('button.list-row')`, 'Add an AI client in My devices');
+    await a.eval(`document.querySelector('button.list-row').click()`);
     await a.until(`!!document.querySelector('[data-ai-mode="remote"]')`, 'the two connection choices');
     const me = await a.eval(`fetch('/api/me').then((r) => r.json())`);
     const windowUntil = () => a.eval(`fetch('/api/ai/window').then((r) => r.json()).then((w) => w.until)`);
@@ -161,9 +161,9 @@ export const area = {
 
     // "My devices" tags the AI client. The computer row opens its page.
     await a.v(`d.show('devices')`);
-    await a.until(`[...document.querySelectorAll('.device-row')].some((r) => r.textContent.includes('Claude E2E') && r.textContent.includes(${q('devices.tagAI')}))`, 'the AI client in Controllers');
+    await a.until(`[...document.querySelectorAll('.list-row')].some((r) => r.textContent.includes('Claude E2E') && r.textContent.includes(${q('devices.tagAI')}))`, 'the AI client in Controllers');
     h.check('My devices lists the client with the local AI client tag', true);
-    await a.clickText('section .device-list.grouped .device-add', computer);
+    await a.clickText('section .list button.list-row', computer);
     const sw = `document.querySelector('[data-ai=${lit(h.hostId)}]')`;
     await a.until(`!!${sw}`, 'AI control on the computer page');
     h.check('the computer has an Allow AI control switch, off', await a.eval(`${sw}?.getAttribute('aria-checked') === 'false'`));
@@ -326,7 +326,7 @@ export const area = {
     await a.eval(`document.querySelector('.audit-toggle').click()`);
     await a.until(`${rows}.length > 3`, "the AI activity on the computer's page", 20000);
     h.check("the computer's page lists the AI calls made there", true, await a.eval(`${rows}.length`));
-    h.check('the AI control card shows the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && document.querySelector('.ai-control .device-add')?.textContent.includes(${q('devices.addAI')})`));
+    h.check('the AI control card shows the allowed switch and the way to add an AI client', await a.eval(`${sw}.getAttribute('aria-checked') === 'true' && document.querySelector('.ai-control button.list-row')?.textContent.includes(${q('devices.addAI')})`));
     await a.shot('ai-activity-wide', 1440, 900);
     await a.eval(`document.querySelector('.audit').scrollIntoView()`);
     await a.shot('ai-activity-records', 1440, 900);

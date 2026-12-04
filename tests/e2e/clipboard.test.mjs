@@ -53,7 +53,7 @@ export const area = {
     await host({ t: 'cberr', gen: 2, id: cb.id, why: 'io' });
     await a.until(`s.recorded().filter((e) => e.t === 'cb').length === 2`, 'announce the newer copy after a refusal', 3000);
     h.check('cberr is followed by a check for a newer copy', (await sent('cb'))[1].formats.some((f) => f.kind === 'html'));
-    const notPlaced = `[...document.querySelectorAll('.notice.dark')].filter((e) => e.textContent.includes(${q('clip.notPlaced')})).length`;
+    const notPlaced = `[...document.querySelectorAll('.note-card')].filter((e) => e.textContent.includes(${q('clip.notPlaced')})).length`;
     h.check('…and the person is told it did not get there, not left guessing', await a.eval(notPlaced) === 1);
     await host({ t: 'cberr', gen: 2, id: (await sent('cb'))[1].id, why: 'io' });
     await sleep(100);
@@ -71,7 +71,7 @@ export const area = {
     await a.until(`s.recorded().some((e) => e.t === 'cberr')`, 'refusal of an old generation', 3000);
     h.check('a request for an older generation is refused: gone', (await sent('cberr'))[0].why === 'gone');
     const os = (await h.computer(a)).os;
-    await a.v(`s.el.clipNote.querySelector('.x-btn.accent').click()`);
+    await a.v(`s.el.clipNote.querySelector('.btn.primary').click()`);
     const mod = os === 'macos' ? 'MetaLeft' : 'ControlLeft';
     h.check('Paste sends the computer’s shortcut once', JSON.stringify((await sent('k')).map(({ c, d }) => [c, d])) === JSON.stringify([[mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]));
     const beforePaste = await a.v(`(() => {
@@ -95,7 +95,7 @@ export const area = {
     h.check('the image offer shows a 28 px thumbnail and the dimensions', await a.v(`s.el.clipNote.querySelector('.x-thumb').clientWidth === 28 && s.el.clipNote.querySelector('.x-name').textContent === ${q('clip.image', { size: '32×32' })}`));
     await host({ t: 'cbreq', gen: 4, format: 'image', id: 'p2' });
     await a.until(`!!s.el.clipNote && s.el.clipNote.textContent.includes(${q('clip.pasting')})`, 'paste note', 3000);
-    h.check('a slow paste shows "Pasting on the remote computer…" with ✕ at the top right', await a.v(`!!s.el.clipNote.querySelector('.x-btn') && s.el.stack.contains(s.el.clipNote)`));
+    h.check('a slow paste shows "Pasting on the remote computer…" with ✕ at the top right', await a.v(`!!s.el.clipNote.querySelector('.btn') && s.el.stack.contains(s.el.clipNote)`));
     await a.until(`!s.info().clip.serving`, 'image paste done', 5000);
     const put = await a.v(`window.__files.sent.find((m) => m.t === 'put')`);
     h.check('the picture went as a put of kind image with the request id and generation', put.id === 'p2' && put.gen === 4 && put.kind === 'image' && (await sent('cbdata')).at(-1).size === picture.size, JSON.stringify(put));
@@ -106,7 +106,7 @@ export const area = {
     await a.v(`window.__files.delay = 900`);
     await host({ t: 'cbreq', gen: 4, format: 'image', id: 'p3' });
     await a.until(`s.el.clipNote?.textContent.includes(${q('clip.pasting')})`, 'note of a slow paste transfer', 3000);
-    await a.v(`s.el.clipNote.querySelector('.x-btn').click()`);
+    await a.v(`s.el.clipNote.querySelector('.btn').click()`);
     const cancelled = (await sent('cberr')).find((e) => e.id === 'p3');
     h.check('✕ cancels the paste: cberr cancelled, and the note goes', cancelled?.why === 'cancelled' && await a.v(`!s.el.clipNote && !s.info().clip.serving`), JSON.stringify(cancelled));
     await a.v(`window.__files.delay = 0`);
@@ -135,7 +135,7 @@ export const area = {
     await a.eval(`window.dispatchEvent(new Event('focus'))`);
     h.check('focus does not retry the refused background write', await a.v(`window.__clip.writeTextCalls === ${backgroundWrites + 1}`));
     await a.eval(`document.querySelector('.clip-item button').click()`);
-    await a.until(`[...document.querySelectorAll('.notice.dark')].some((n) => n.textContent === ${q('clip.taken')})`, 'clipboard write success note');
+    await a.until(`[...document.querySelectorAll('.note-card')].some((n) => n.textContent === ${q('clip.taken')})`, 'clipboard write success note');
     h.check('Get it here writes exactly the inline text once with ClipboardItem, without fetching', await a.v(`JSON.stringify(window.__clip.writeCalls) === '[["text/plain"]]' && window.__clip.writes.at(-1)[1] === ${JSON.stringify(inline)}`) && (await sent('cbreq')).length === 0);
     await a.v(`s.checkClipboard()`);
     h.check('text taken from the computer is not announced back as a local copy', (await sent('cb')).length === 0);
@@ -165,7 +165,7 @@ export const area = {
     await a.v(`(window.__clip.itemWriteDeny = true, s.clearRecorded(), s.takeFromRemote())`);
     id = await lastId('cbreq');
     await host({ t: 'cbdata', gen: 7, format: 'text', id, text: 'refused in the tap' });
-    await a.until(`[...document.querySelectorAll('.notice.dark')].some((n) => n.textContent === ${q('xfer.failed')})`, 'clipboard write failure note');
+    await a.until(`[...document.querySelectorAll('.note-card')].some((n) => n.textContent === ${q('xfer.failed')})`, 'clipboard write failure note');
     h.check('a refused text write reports failure without downloading the text', await a.v(`!window.__blobs.length && window.__clip.writes.at(-1)[1].length === 60000`));
     await a.v(`(window.__clip.itemWriteDeny = false, window.__clip.writeDeny = false)`);
 
@@ -202,10 +202,10 @@ export const area = {
     // Taking can be cancelled: the computer is told on both channels.
     await a.v(`(s.clearRecorded(), window.__files.sent.length = 0, s.takeFromRemote())`);
     await a.until(`!!s.el.clipNote && s.el.clipNote.textContent.includes('r.bin')`, 'note while taking', 3000);
-    await a.v(`s.el.clipNote.querySelector('.x-btn').click()`);
+    await a.v(`s.el.clipNote.querySelector('.btn').click()`);
     const gaveUp = (await sent('cberr'))[0];
     h.check('✕ while taking: cberr cancelled and the file channel cancel', gaveUp?.why === 'cancelled' && await a.v(`window.__files.sent.some((m) => m.t === 'cancel' && m.id === ${JSON.stringify(gaveUp?.id)})`), JSON.stringify(gaveUp));
-    await a.v(`(() => { while (s.el.clipNote) s.el.clipNote.querySelector('.x-btn').click(); })()`);
+    await a.v(`(() => { while (s.el.clipNote) s.el.clipNote.querySelector('.btn').click(); })()`);
 
     // Sharing off: what was offered goes.
     await host({ t: 'clipshare', on: false });
@@ -297,10 +297,10 @@ export const area = {
     await h.closePage(background);
     await a.until(generic, 'generic offer on the next return');
     const reads = await a.v(`window.__clip.reads`);
-    await a.v(`s.el.clipNote.querySelector('.x-btn.accent').click()`);
+    await a.v(`s.el.clipNote.querySelector('.btn.primary').click()`);
     await a.until(`s.el.clipNote?.classList.contains('bad') && s.el.clipNote.textContent.includes(${q('clip.notRead')}) && s.el.clipNote.textContent.includes(${q('common.retry')})`, 'retry offer after dismissing the browser prompt');
     h.check('a refused Paste reads once and sends neither an announcement nor keys', await a.v(`window.__clip.reads`) === reads + 1 && (await sent('cb')).length === 0 && (await sent('k')).length === 0);
-    await a.v(`(window.__clip.deny = false, window.__clip.items = [['text/plain', 'tap copy']], s.el.clipNote.querySelector('.x-btn.accent').click())`);
+    await a.v(`(window.__clip.deny = false, window.__clip.items = [['text/plain', 'tap copy']], s.el.clipNote.querySelector('.btn.primary').click())`);
     await a.until(`s.recorded().some((e) => e.t === 'cb')`, 'gesture read announced');
     const tapped = (await sent('cb'))[0];
     h.check('Try again reads once and waits for the computer before pasting', await a.v(`window.__clip.reads`) === reads + 2 && (await sent('k')).length === 0);

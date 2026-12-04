@@ -24,8 +24,8 @@ function computerPicker(source, signal) {
     };
     const abort = () => finish(null);
     const devices = state.devices.filter((device) => device.id !== source);
-    const list = h('div', { class: 'folder-list', role: 'list' }, devices.map((device) =>
-      h('div', { class: 'folder-choice', role: 'listitem' },
+    const list = h('div', { class: 'list plain folder-list', role: 'list' }, devices.map((device) =>
+      h('div', { class: 'list-row dense folder-choice', role: 'listitem' },
         h('button', { class: 'btn text files-name', type: 'button', disabled: !device.online || !support(device.caps),
           onclick: () => finish(device),
         }, h('bdi', {}, device.name || device.machine?.name || device.id)),

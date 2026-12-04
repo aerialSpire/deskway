@@ -8,6 +8,7 @@ import { h, openFilePicker } from '../dom.js';
 import { t, fmtSize, filesText } from '../i18n.js';
 import { CAPS } from '../proto.js';
 import { Progress, SHOW_AFTER, percent } from './progress.js';
+import { toolButton } from './tool-button.js';
 
 export class ClipboardUi {
   constructor(clip, s) {
@@ -15,7 +16,7 @@ export class ClipboardUi {
     this.s = s;
     this.progress = new Progress(s.stack, 'clip-note');
     this.dot = h('span', { class: 'dot', 'aria-hidden': 'true' });
-    this.button = h('button', { class: 'tool tool-clip', 'aria-pressed': 'false', onclick: () => s.toolbar.togglePanel('clip') });
+    this.button = toolButton({ class: 'tool-clip', 'aria-pressed': 'false', onclick: () => s.toolbar.togglePanel('clip') });
   }
 
   // ---- the toolbar button and the panel ----
