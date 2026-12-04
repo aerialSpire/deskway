@@ -64,6 +64,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |
   | `replay-gzip` | host and browser | both live control hellos must advertise it for gzip terminal replay |
   | `vitals` | host | the server omits `vitals` on preview requests |
+  | `reprobe` | host | no **Measure bandwidth again** in connection details |
 - `shells` and `replay-gzip` are advertised only in live control hellos. `workspace` is also advertised in signaling.
 - A capability exists only while some current peer may leave it out. When every current peer
   has a feature, its capability and the checks for it are removed. Receivers ignore unknown
@@ -381,6 +382,8 @@ While the picture is shown the host sends `send-rate{state, estimate}`: `congest
 encoding waits for what was sent to drain, `ok` otherwise, and its bandwidth estimate in bits
 per second. It is sent when either changes, at most once a second, and again when the control
 channel opens and when the picture is shown. The browser shows it in the connection details.
+When the host advertises `reprobe`, the browser may send `reprobe{}` to start the bandwidth
+estimate afresh. The host accepts a request at most once every 10 seconds.
 
 The host sends authenticated `terminal-list{rev, more, terminals}` frames below 16 KiB. A browser applies a revision when
 its final batch arrives. Rows may include a shell title, last output time in Unix seconds and
