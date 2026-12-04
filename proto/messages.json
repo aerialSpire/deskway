@@ -1253,6 +1253,18 @@
           }
         },
         {
+          "type": "image_cache", "directions": ["browser->host"], "status": "current",
+          "fields": {"r": {"type": "integer", "optional": false}}
+        },
+        {
+          "type": "image_cache_dir", "directions": ["host->browser"], "status": "current",
+          "fields": {
+            "r": {"type": "integer", "optional": false},
+            "dir": {"type": "FileDir", "optional": false},
+            "absolute": {"type": "string", "optional": false}
+          }
+        },
+        {
           "type": "mkdir", "directions": ["browser->host"], "status": "current",
           "fields": {
             "r": {"type": "integer", "optional": false},

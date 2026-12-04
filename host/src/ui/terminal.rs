@@ -38,6 +38,10 @@ fn asset(path: &str) -> Option<Asset> {
         "/web/static/js/terminal-text-size.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-text-size.js")),
         "/js/session/credit.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/credit.js")),
         "/js/session/terminal-channel.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-channel.js")),
+        "/js/session/terminal-interaction.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-interaction.js")),
+        "/js/i18n.js" => ("text/javascript", include_bytes!("../../../web/static/js/i18n.js")),
+        "/js/env.js" => ("text/javascript", include_bytes!("../../../web/static/js/env.js")),
+        "/js/language.js" => ("text/javascript", include_bytes!("../../../web/static/js/language.js")),
         "/fonts/MapleMonoNL-Regular.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Regular.ttf.woff2")),
         "/fonts/MapleMonoNL-Bold.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Bold.ttf.woff2")),
         "/fonts/MapleMonoNL-Italic.ttf.woff2" => ("font/woff2", include_bytes!("../../../web/static/fonts/MapleMonoNL-Italic.ttf.woff2")),
@@ -63,6 +67,15 @@ mod tests {
         assert_eq!(page_asset("", Some(asset), "/js/terminal-font.js").headers()["Content-Type"],
             "text/javascript; charset=utf-8");
     }
+
+    #[test]
+    fn terminal_assets_serve_the_shared_link_provider_and_its_imports() {
+        for path in ["/js/session/terminal-interaction.js", "/js/dom.js", "/js/i18n.js", "/js/env.js", "/js/language.js"] {
+            let response = page_asset("", Some(asset), path);
+            assert_eq!(response.status(), 200, "{path}");
+            assert_eq!(response.headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
+        }
+    }
 }
 
 pub enum Event {
@@ -84,6 +97,7 @@ enum Request {
     Save { state: serde_json::Value },
     Copy { text: String },
     Paste { id: u64 },
+    OpenUrl { url: String },
     Drag,
     #[cfg(windows)]
     Resize { direction: ResizeDirection },
@@ -133,7 +147,7 @@ pub(super) struct TerminalWindow {
 
 impl TerminalWindow {
     pub fn new(target: &EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext, proxy: EventLoopProxy<UiEvent>, generation: u64) -> Result<Self> {
-        let builder = native::panel_window(WindowBuilder::new())
+        let builder = WindowBuilder::new()
             .with_title("Deskway Shell")
             .with_visible(false)
             .with_inner_size(LogicalSize::new(800.0, 500.0))
@@ -141,7 +155,15 @@ impl TerminalWindow {
         #[cfg(target_os = "macos")]
         let builder = {
             use tao::platform::macos::WindowBuilderExtMacOS;
-            builder.with_fullsize_content_view(true).with_titlebar_transparent(true).with_title_hidden(true)
+            native::panel_window(builder)
+                .with_fullsize_content_view(true).with_titlebar_transparent(true).with_title_hidden(true)
+        };
+        #[cfg(windows)]
+        let builder = {
+            use tao::platform::windows::WindowBuilderExtWindows;
+            use tao::window::Icon;
+            let icon = |size| Icon::from_rgba(crate::icon::terminal_rgba(size), size, size).ok();
+            builder.with_window_icon(icon(32)).with_taskbar_icon(icon(64))
         };
         let window = builder.build(target)?;
         #[cfg(windows)]
@@ -287,6 +309,13 @@ impl TerminalWindow {
                     Request::Paste { id } if self.streams.contains_key(&id) => {
                         if let Some(text) = crate::platform::clipboard_text() {
                             self.script(&format!("terminalPaste({id}, {})", json!(text)));
+                        }
+                    }
+                    Request::OpenUrl { url } if self.ready => {
+                        if let Some(url) = crate::workspace::terminal_url(&url) {
+                            if let Err(error) = native::open_browser(url.as_str()) {
+                                eprintln!("terminal link: {error:#}");
+                            }
                         }
                     }
                     Request::Drag => { let _ = self.window.drag_window(); }

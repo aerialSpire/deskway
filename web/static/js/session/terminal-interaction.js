@@ -45,6 +45,24 @@ function links(term, y, activate) {
   return found;
 }
 
+export function installTerminalLinks(term, activate) {
+  const previous = term.options.linkHandler;
+  const handler = {
+    activate: (event, value) => {
+      const url = terminalUrl(value);
+      if (url) activate(event, url, value);
+    },
+  };
+  term.options.linkHandler = handler;
+  const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line, activate)) });
+  return {
+    dispose() {
+      provider.dispose();
+      if (term.options.linkHandler === handler) term.options.linkHandler = previous;
+    },
+  };
+}
+
 export class TerminalInteraction {
   constructor(view, term) {
     this.view = view;
@@ -60,14 +78,8 @@ export class TerminalInteraction {
     this.el.append(this.mark, this.bottom);
     this.subscriptions = [
       term.onScroll(() => this.scrollPosition()), term.onRender(() => this.scrollPosition()),
-      term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line, (...args) => this.link(...args))) }),
+      installTerminalLinks(term, (event, url, value) => this.link(event, url, value)),
     ];
-    term.options.linkHandler = {
-      activate: (event, value) => {
-        const url = terminalUrl(value);
-        if (url) this.link(event, url, value);
-      },
-    };
     const options = { signal: this.listeners.signal, passive: false };
     const capture = { ...options, capture: true };
     view.screen.addEventListener('pointerdown', () => { this.held = null; }, capture);

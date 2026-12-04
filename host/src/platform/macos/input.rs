@@ -26,7 +26,7 @@ use objc2_core_graphics::{
 
 use crate::display::DisplayInfo;
 use crate::input::keys::{Key, NO};
-use crate::input::{Backend, KeyState, Lock, Typed};
+use crate::input::{Backend, IndicatorPassthrough, KeyState, Lock, Typed};
 use wire::types::Mods;
 
 mod text;
@@ -346,8 +346,8 @@ impl Backend for MacInput {
         self.display_id = super::displays::cg_id(&display.id);
     }
 
-    fn over_indicator(&self) -> bool {
-        super::ui::over_indicator(self.position)
+    fn indicator_passthrough(&self) -> anyhow::Result<Option<IndicatorPassthrough>> {
+        Ok(super::ui::indicator_passthrough(self.position))
     }
 
     fn mouse_button(&mut self, button: u8, down: bool) {

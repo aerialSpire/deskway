@@ -240,44 +240,82 @@ impl Backend for Log {
     fn secure_desktop(&self) -> bool {
         *self.secure.lock().unwrap()
     }
-    fn over_indicator(&self) -> bool {
-        *self.indicator.lock().unwrap()
+    fn indicator_passthrough(&self) -> anyhow::Result<Option<IndicatorPassthrough>> {
+        Ok(self.indicator.lock().unwrap().then(|| {
+            self.push("indicator true".into());
+            let log = self.clone();
+            IndicatorPassthrough::new(move || log.push("indicator false".into()))
+        }))
     }
 }
 
 #[test]
-fn the_indicator_drops_remote_buttons_and_wheels_for_either_hand() {
+fn the_indicator_passes_through_clicks_drags_and_wheels_for_either_hand() {
     for hand in [P, A] {
         let log = Log::default();
         let (mut injector, _, _) = injector(&log);
-        for over in [true, false] {
-            *log.indicator.lock().unwrap() = over;
-            injector.apply(hand, Command::Button(0, true), none);
-            injector.apply(hand, Command::Button(0, false), none);
-            injector.apply(hand, Command::Wheel(0.0, 1.0), none);
-            injector.apply(hand, Command::Move(0.25, 0.5, 1), none);
-            let want: &[_] = if over { &["move 0.25 0.5"] }
-                else { &["button 0 true", "button 0 false", "wheel 0 1", "move 0.25 0.5"] };
-            assert_eq!(log.take(), want, "{hand:?}, over={over}");
-        }
+        injector.apply(hand, Command::Wheel(0.0, 1.0), none);
+        assert_eq!(log.take(), ["wheel 0 1"], "clear of the strip");
+
         *log.indicator.lock().unwrap() = true;
+        injector.apply(hand, Command::Wheel(2.0, 1.0), none);
+        injector.apply(hand, Command::Wheel(0.0, -1.0), none);
+        assert_eq!(log.take(), ["indicator true", "wheel 2 1", "wheel 0 -1"]);
+        injector.apply(hand, Command::Move(0.25, 0.5, 1), none);
+        assert_eq!(log.take(), ["indicator false", "move 0.25 0.5"]);
+
         injector.apply(hand, Command::Button(0, true), none);
+        injector.apply(hand, Command::Wheel(0.0, 1.0), none);
         *log.indicator.lock().unwrap() = false;
+        injector.apply(hand, Command::Move(0.25, 0.5, 1), none);
         injector.apply(hand, Command::Button(0, false), none);
-        assert!(log.take().is_empty(), "the matching up is dropped outside the strip too");
+        assert_eq!(log.take(), ["indicator true", "button 0 true", "wheel 0 1", "move 0.25 0.5", "button 0 false", "indicator false"]);
 
         injector.apply(hand, Command::Button(0, true), none);
         *log.indicator.lock().unwrap() = true;
         injector.apply(hand, Command::Button(0, false), none);
-        assert_eq!(log.take(), ["button 0 true", "button 0 false"], "a drag gets its release over the strip");
-
-        injector.apply(hand, Command::Button(0, true), none);
-        injector.release(hand);
-        *log.indicator.lock().unwrap() = false;
-        injector.apply(hand, Command::Button(0, true), none);
-        injector.apply(hand, Command::Button(0, false), none);
-        assert_eq!(log.take(), ["button 0 true", "button 0 false"], "releasing the hand clears dropped buttons");
+        assert_eq!(log.take(), ["button 0 true", "indicator true", "button 0 false", "indicator false"], "a drag can end over the strip");
     }
+}
+
+#[test]
+fn the_indicator_remains_click_through_across_overlapping_buttons_and_hands() {
+    let log = Log::default();
+    let (mut inj, _, _) = injector(&log);
+    *log.indicator.lock().unwrap() = true;
+    inj.apply(P, Command::Button(0, true), none);
+    inj.apply(A, Command::Button(0, true), none);
+    inj.apply(A, Command::Button(2, true), none);
+    inj.apply(P, Command::ReleaseAll, none);
+    assert_eq!(log.take(), ["indicator true", "button 0 true", "button 2 true"]);
+    inj.apply(A, Command::Button(0, false), none);
+    assert_eq!(log.take(), ["button 0 false"]);
+    inj.apply(A, Command::Button(2, false), none);
+    assert_eq!(log.take(), ["button 2 false", "indicator false"]);
+}
+
+#[test]
+fn the_indicator_restores_mouse_handling_when_input_ends() {
+    let log = Log::default();
+    *log.indicator.lock().unwrap() = true;
+    for release in [Command::ReleaseAll, Command::Reset] {
+        let (mut inj, _, _) = injector(&log);
+        inj.apply(A, Command::Button(1, true), none);
+        inj.apply(A, release, none);
+        assert_eq!(log.take(), ["indicator true", "button 1 true", "button 1 false", "indicator false"]);
+    }
+    let (mut inj, _, _) = injector(&log);
+    inj.apply(P, Command::Button(0, true), none);
+    drop(inj);
+    assert_eq!(log.take(), ["indicator true", "button 0 true", "button 0 false", "indicator false"]);
+
+    let (mut inj, _, _) = injector(&log);
+    inj.apply(P, Command::Wheel(0.0, 1.0), none);
+    inj.apply(A, Command::ReleaseAll, none);
+    assert_eq!(log.take(), ["indicator true", "wheel 0 1", "indicator false"]);
+    inj.apply(P, Command::Wheel(0.0, 1.0), none);
+    drop(inj);
+    assert_eq!(log.take(), ["indicator true", "wheel 0 1", "indicator false"]);
 }
 
 fn injector(log: &Log) -> (Injector<Log>, Receiver<PlatformEvent>, AppliedInput) {

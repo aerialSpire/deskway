@@ -165,9 +165,25 @@ pub trait Backend {
     fn secure_desktop(&self) -> bool {
         false
     }
-    /// Whether an injected button or wheel event would land on the local indicator.
-    fn over_indicator(&self) -> bool {
-        false
+    /// Makes the strip under the pointer ignore mouse events until the guard is dropped.
+    /// No guard is needed if the pointer is clear of the strip.
+    fn indicator_passthrough(&self) -> anyhow::Result<Option<IndicatorPassthrough>>;
+}
+
+pub struct IndicatorPassthrough(Option<Box<dyn FnOnce()>>);
+
+impl IndicatorPassthrough {
+    pub fn new(restore: impl FnOnce() + 'static) -> Self {
+        Self(Some(Box::new(restore)))
+    }
+}
+
+impl Drop for IndicatorPassthrough {
+    fn drop(&mut self) {
+        // Native injection queues events. Give the OS time to route the last event before
+        // letting the strip receive mouse input again.
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        (self.0.take().expect("indicator restore runs once"))();
     }
 }
 
@@ -304,8 +320,6 @@ pub enum Hand {
 struct Held {
     keys: HashSet<String>,
     buttons: HashSet<u8>,
-    /// Buttons whose down events were dropped over the indicator.
-    dropped_buttons: HashSet<u8>,
     /// The display its moves refer to.
     display: Option<DisplayInfo>,
 }
@@ -314,6 +328,10 @@ struct Held {
 pub struct Injector<B: Backend> {
     backend: B,
     hands: std::collections::HashMap<Hand, Held>,
+    /// Once a press passes through the strip, keep it transparent until all buttons are up.
+    indicator_passthrough: Option<IndicatorPassthrough>,
+    /// A wheel burst keeps the strip transparent until the next non-wheel command.
+    wheel_passthrough: Option<IndicatorPassthrough>,
     /// The display the backend has now, by id.
     shown: Option<String>,
     /// Codes this host has no key for, each logged once.
@@ -326,7 +344,7 @@ pub struct Injector<B: Backend> {
 
 impl<B: Backend> Injector<B> {
     pub fn new(backend: B, events: Sender<PlatformEvent>, applied: AppliedInput) -> Self {
-        Injector { backend, hands: Default::default(), shown: None, unknown: HashSet::new(), layout: None, events, applied }
+        Injector { backend, hands: Default::default(), indicator_passthrough: None, wheel_passthrough: None, shown: None, unknown: HashSet::new(), layout: None, events, applied }
     }
 
     fn held(&mut self, hand: Hand) -> &mut Held {
@@ -353,6 +371,9 @@ impl<B: Backend> Injector<B> {
 
     pub fn apply(&mut self, hand: Hand, c: Command, make: fn() -> B) {
         self.backend.follow_input_desktop();
+        if !matches!(c, Command::Wheel(..)) {
+            self.wheel_passthrough = None;
+        }
         // An AI client never answers a secure prompt (UAC and the like): its input is held
         // back here, where it would land, whatever let it through before (docs/security.md).
         if hand == Hand::Ai && self.backend.secure_desktop() && !matches!(c, Command::ReleaseAll | Command::Done(_)) {
@@ -375,15 +396,12 @@ impl<B: Backend> Injector<B> {
                     self.applied.set_move(seq);
                 }
             }
-            Command::Button(b, d) => {
-                if d && self.backend.over_indicator() {
-                    self.held(hand).dropped_buttons.insert(b);
-                } else if d || !self.held(hand).dropped_buttons.remove(&b) {
-                    self.button(hand, b, d);
-                }
-            }
+            Command::Button(b, d) => self.button(hand, b, d),
             Command::Wheel(dx, dy) => {
-                if !self.backend.over_indicator() {
+                if let Ok(passthrough) = self.pointer_passthrough() {
+                    if passthrough.is_some() {
+                        self.wheel_passthrough = passthrough;
+                    }
                     self.backend.wheel(dx, dy);
                 }
             }
@@ -426,13 +444,32 @@ impl<B: Backend> Injector<B> {
         }
     }
 
+    fn pointer_passthrough(&self) -> anyhow::Result<Option<IndicatorPassthrough>> {
+        if self.indicator_passthrough.is_some() || self.wheel_passthrough.is_some() {
+            return Ok(None);
+        }
+        self.backend.indicator_passthrough().inspect_err(|e| eprintln!("input: cannot bypass the indicator: {e}"))
+    }
+
     fn button(&mut self, hand: Hand, b: u8, down: bool) {
         let other = self.other_holds_button(hand, b);
-        let held = &mut self.held(hand).buttons;
-        let changed = if down { held.insert(b) } else { held.remove(&b) };
-        // Down once while either holds it; up when the last lets go.
-        if (down && !other) || (!down && changed && !other) {
-            self.backend.mouse_button(b, down);
+        if down {
+            if !other {
+                let Ok(passthrough) = self.pointer_passthrough() else { return };
+                if passthrough.is_some() {
+                    self.indicator_passthrough = passthrough;
+                }
+                self.backend.mouse_button(b, true);
+            }
+            self.held(hand).buttons.insert(b);
+        } else if self.held(hand).buttons.remove(&b) && !other {
+            // A drag may have started clear of the strip and ended over it. Even if the strip
+            // could not be bypassed, release the button so it cannot get stuck.
+            let _passthrough = self.pointer_passthrough().ok();
+            self.backend.mouse_button(b, false);
+            if self.hands.values().all(|held| held.buttons.is_empty()) {
+                self.indicator_passthrough = None;
+            }
         }
     }
 
@@ -513,7 +550,7 @@ impl<B: Backend> Injector<B> {
 
     /// Lifts what `hand` holds; what the other hand holds stays down.
     pub fn release(&mut self, hand: Hand) {
-        self.held(hand).dropped_buttons.clear();
+        self.wheel_passthrough = None;
         let mut keys: Vec<String> = std::mem::take(&mut self.held(hand).keys).into_iter().collect();
         keys.sort();
         for c in keys {
@@ -523,10 +560,8 @@ impl<B: Backend> Injector<B> {
                 }
             }
         }
-        for b in std::mem::take(&mut self.held(hand).buttons) {
-            if !self.other_holds_button(hand, b) {
-                self.backend.mouse_button(b, false);
-            }
+        while let Some(&b) = self.held(hand).buttons.iter().next() {
+            self.button(hand, b, false);
         }
     }
 }

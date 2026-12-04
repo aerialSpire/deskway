@@ -58,7 +58,7 @@ pub(crate) fn workspace_browser(control: Wake<Control>) -> (Browser, WorkspaceWa
         programs::browser_shells(super::programs::DEFAULT_SHELL, std::convert::identity, cwd, || !workspace_state().locked),
         Arc::new(workspace_state),
     );
-    workspace::sweep_home(&|| !workspace_state().locked);
+    workspace::sweep_user_files(&|| !workspace_state().locked);
 
     (browser, WorkspaceWatch::new(control))
 }

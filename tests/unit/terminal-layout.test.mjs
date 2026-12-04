@@ -19,6 +19,55 @@ test('external shells append without focus and busy panes return after their tab
   assert.equal(layout.selected, 2);
 });
 
+const split = (direction, first, second, ratio = .5) => ({ direction, ratio, first, second });
+const tab = (id, tree = id, focus = id) => ({ id, tree, focus });
+
+test('moving a pane to each side collapses its old split and halves its target', () => {
+  const layout = { ...emptyLayout(), selected: 1, tabs: [tab(1, split('right', 1, split('down', 2, 3, .7), .4))] };
+  for (const [side, tree] of [
+    ['left', split('right', 1, 3)],
+    ['right', split('right', 3, 1)],
+    ['up', split('down', 1, 3)],
+    ['down', split('down', 3, 1)],
+  ]) {
+    const moved = reduceLayout(layout, { type: 'move-pane', id: 1, target: 3, side });
+    assert.deepEqual(moved.tabs, [tab(1, split('down', 2, tree, .7))], side);
+    assert.equal(moved.selected, 1);
+  }
+  assert.deepEqual(layout.tabs, [tab(1, split('right', 1, split('down', 2, 3, .7), .4))]);
+});
+
+test('swapping leaves keeps the splits and ratios, and is limited to a single tab', () => {
+  const layout = { ...emptyLayout(), selected: 1, tabs: [tab(1, split('right', 1, split('down', 2, 3, .7), .4)), tab(4)] };
+  const moved = reduceLayout(layout, { type: 'swap-panes', id: 3, target: 1 });
+  assert.deepEqual(moved.tabs[0], tab(1, split('right', 3, split('down', 2, 1, .7), .4), 3));
+  assert.equal(moved.tabs[1], layout.tabs[1]);
+  assert.equal(reduceLayout(layout, { type: 'swap-panes', id: 3, target: 4 }), layout);
+});
+
+test('merging uses the destination focus by default, and removes a vacated tab', () => {
+  const layout = { ...emptyLayout(), selected: 1, tabs: [tab(1, split('right', 1, 2), 2), tab(3, split('down', 3, 4), 4)] };
+  const menuMove = reduceLayout(layout, { type: 'move-to-tab', id: 2, tab: 3 });
+  assert.deepEqual(menuMove, { ...layout, selected: 3, tabs: [tab(1), tab(3, split('down', 3, split('right', 4, 2)), 2)] });
+  const edgeMove = reduceLayout(menuMove, { type: 'move-to-tab', id: 1, tab: 3, target: 3, side: 'up' });
+  assert.deepEqual(edgeMove, { ...layout, selected: 3, tabs: [tab(3, split('down', split('down', 1, 3), split('right', 4, 2)), 1)] });
+  assert.equal(reduceLayout(layout, { type: 'move-to-tab', id: 1, tab: 3, target: 2 }), layout);
+  assert.equal(reduceLayout(layout, { type: 'move-to-tab', id: 1, tab: 999 }), layout);
+});
+
+test('moving to a new tab keeps tab IDs unique even when the original tab keeps the pane ID', () => {
+  const layout = { ...emptyLayout(), selected: 1, tabs: [tab(1, split('right', 1, 2)), tab(3)] };
+  const moved = reduceLayout(layout, { type: 'move-to-new-tab', id: 1 });
+  assert.equal(new Set(moved.tabs.map(({ id }) => id)).size, 3);
+  assert.deepEqual(moved.tabs.map(({ tree, focus }) => [tree, focus]), [[2, 2], [3, 3], [1, 1]]);
+  assert.equal(moved.selected, moved.tabs[2].id);
+  const restored = reduceLayout(moved, { type: 'reconcile', rows: [1, 2, 3].map((id) => ({ id })) });
+  assert.deepEqual(restored, moved);
+  const reordered = reduceLayout(restored, { type: 'move-to-new-tab', id: 2 });
+  assert.deepEqual(reordered.tabs.map(({ tree }) => tree), [3, 1, 2]);
+  assert.equal(reordered.selected, reordered.tabs.at(-1).id);
+});
+
 test('settings normalize recorded shortcuts and fall back to the shipped font', () => {
   for (const [mac, edit, key] of [[false, 'Ctrl+Shift', { ctrlKey: true, shiftKey: true }], [true, 'Meta', { metaKey: true }]]) {
     const original = defaults(mac);
