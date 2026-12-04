@@ -148,6 +148,15 @@ test('terminal backgrounds match the screen token even when mounted off-document
 
   await t.test('host terminal mounted in a background tab', async () => {
     await loadSettings('en', 800, 500);
+    await page.eval(`(async () => {
+      const { Terminal } = await import('/host/src/ui/vendor/xterm.mjs');
+      const open = Terminal.prototype.open;
+      Terminal.prototype.open = function (parent) {
+        Terminal.prototype.open = open;
+        window.hostTerminal = this;
+        return open.call(this, parent);
+      };
+    })()`);
     const rows = [1, 2].map((id) => ({ id, here: true, attached: true, name: 'Host' }));
     const links = await page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch');
       bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)`);
@@ -160,6 +169,7 @@ test('terminal backgrounds match the screen token even when mounted off-document
       }
     }
     assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true] .tab-title').textContent"), 'Terminal 1');
+    assert.equal(await page.eval('hostTerminal.unicode.activeVersion'), '11');
     await assertScreenBackground(page, '.pane');
     await page.eval("document.querySelectorAll('.tab')[1].click()");
     await assertScreenBackground(page, '.pane');
@@ -300,6 +310,20 @@ test('WebGL context loss restores DOM rendering in the same terminal', { timeout
   await page.until(`${domRows}?.textContent.includes('output after context loss')`, 'output rendered after context loss');
   await page.eval('fixture.switchTerminal(2)');
   await page.until(`fixture.term !== originalTerm && !!${webglCanvas}`, 'the new terminal uses WebGL');
+  assert.deepEqual(page.errors, []);
+});
+
+test('terminal output uses Unicode 11 widths for emoji', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  const columns = await page.eval(`(async () => {
+    const buffer = fixture.term.buffer.active;
+    await fixture.write(${lit('✅完成│')});
+    const first = buffer.cursorX;
+    await fixture.write(${lit('\r\n🚀x│')});
+    return [first, buffer.cursorX];
+  })()`);
+  assert.deepEqual(columns, [7, 4]);
   assert.deepEqual(page.errors, []);
 });
 

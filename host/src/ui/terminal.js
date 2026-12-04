@@ -6,6 +6,7 @@ import { svg, ICONS } from './js/dom.js';
 import { loadTerminalFont, terminalFont } from './js/terminal-font.js';
 import { TerminalImeAnchor } from './js/terminal-ime-anchor.js';
 import { TerminalSearch } from './js/terminal-search.js';
+import { enableUnicode11 } from './js/terminal-unicode.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
 import { installTerminalLinks } from './js/session/terminal-interaction.js';
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
@@ -172,12 +173,14 @@ function mount(pane) {
   const fontFamily = terminalFont(prefs.family, pane.shippedFont);
   $('sample').style.fontFamily = fontFamily;
   const term = new Terminal({
+    allowProposedApi: true,
     scrollback: prefs.scrollback, fontFamily, fontSize: prefs.size, rightClickSelectsWord: false,
     theme: { background: color('--screen'), foreground: color('--dark-ink'), cursor: color('--dark-ink'),
       selectionBackground: color('--dark-key-down') },
   });
   const fitter = new FitAddon();
   term.loadAddon(fitter);
+  enableUnicode11(term);
   term.open(pane.screen);
   term.loadAddon(new TerminalImeAnchor());
   Object.assign(pane, { term, fit: fitter, terminalLinks: localTerminalLinks(pane.screen, term) });

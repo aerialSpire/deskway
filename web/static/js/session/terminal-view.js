@@ -353,12 +353,13 @@ export class TerminalView {
     const styled = new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
     document.head.append(style);
     try {
-      const [{ Terminal }, { FitAddon }, webgl, shippedFont] = await Promise.all([
+      const [{ Terminal }, { FitAddon }, { enableUnicode11 }, webgl, shippedFont] = await Promise.all([
         import('../../vendor/xterm.mjs'), import('../../vendor/addon-fit.mjs'),
+        import('../terminal-unicode.js'),
         import('../../vendor/addon-webgl.mjs').catch(() => null), loadTerminalFont(), styled,
       ]);
       if (this.s.closed) return;
-      this.xterm = { Terminal, FitAddon, WebglAddon: webgl?.WebglAddon };
+      this.xterm = { Terminal, FitAddon, enableUnicode11, WebglAddon: webgl?.WebglAddon };
       this.mountEmulator(shippedFont);
       this.resize = new ResizeObserver(() => this.fit());
       this.resize.observe(this.screen);
@@ -377,11 +378,12 @@ export class TerminalView {
     this.emulator?.dispose();
     this.writing = 0;
     this.copyFlush = null;
-    const { Terminal, FitAddon } = this.xterm;
+    const { Terminal, FitAddon, enableUnicode11 } = this.xterm;
     const css = getComputedStyle(document.documentElement);
     const value = (token) => css.getPropertyValue(token).trim();
     const emulator = new Terminal({
       ...size,
+      allowProposedApi: true,
       scrollback: scrollback(store.get(SCROLLBACK_KEY)),
       fontFamily: terminalFont(undefined, shippedFont),
       fontSize: this.font,
@@ -391,6 +393,7 @@ export class TerminalView {
     this.setRevealPhase('pending');
     this.fitter = new FitAddon();
     emulator.loadAddon(this.fitter);
+    enableUnicode11(emulator);
     emulator.open(this.screen);
     this.useWebgl(emulator);
     emulator.loadAddon(new TerminalImeAnchor());

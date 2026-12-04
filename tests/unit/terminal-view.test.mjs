@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Terminal } from '../../web/static/vendor/xterm.mjs';
+import { enableUnicode11 } from '../../web/static/js/terminal-unicode.js';
 import { selectedBufferText, selectionColumn, selectionRow } from '../../web/static/js/session/terminal-selection-buffer.js';
 import { Element } from './dom.mjs';
 import { DEFAULT_TEXT_SIZE } from '../../web/static/js/terminal-text-size.js';
@@ -45,7 +46,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   const writes = [];
   class Emulator {
     constructor({ rows, cols }) {
-      Object.assign(this, { rows, cols, output: '', textarea: {}, options: {},
+      Object.assign(this, { rows, cols, output: '', textarea: {}, options: {}, unicode: {},
         buffer: { active: { type: 'normal' }, onBufferChange() {} },
       });
     }
@@ -70,7 +71,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   const terminal = Object.assign(Object.create(TerminalView.prototype), {
     s, status: {}, el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
     compose: { restore() {}, close() {}, button: () => new Element('button') }, images: { cancel() {} },
-    font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter }, emulator: new Emulator({ rows: 31, cols: 93 }),
+    font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter, enableUnicode11 }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
   Object.assign(terminal.screen, { clientWidth: 1, clientHeight: 1 });
   data.terminal = terminal;
