@@ -256,14 +256,27 @@ pub fn spawn<R: Role>(p: Params, role: impl FnOnce(Sender<SessionEvent>) -> R) -
     std::thread::Builder::new()
         .name("session".into())
         .spawn(move || {
-            let (updates, session) = (p.updates.clone(), p.session.clone());
+            // Dropped when the thread finishes, also by a panic: the registry always hears that
+            // the session is over, so it never holds the seat or the host's status.
+            let _ended = Ended { updates: p.updates.clone(), session: p.session.clone() };
             if let Err(e) = run(p, role, rx, self_tx) {
                 eprintln!("session ended with error: {e:#}");
             }
-            let _ = updates.send(SessionUpdate::Ended(session));
         })
         .expect("spawn session thread");
     tx
+}
+
+/// Tells the registry that the session's thread has finished.
+struct Ended {
+    updates: Wake<SessionUpdate>,
+    session: String,
+}
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        let _ = self.updates.send(SessionUpdate::Ended(std::mem::take(&mut self.session)));
+    }
 }
 
 fn signal_text(m: &Wire) -> String {
@@ -713,6 +726,39 @@ mod tests {
         let tx = spawn(p, |_| Nothing);
         let bye: serde_json::Value = serde_json::from_str(&sent.recv_timeout(Duration::from_secs(10)).expect("told the other end")).unwrap();
         assert_eq!(bye, serde_json::json!({ "type": "bye", "session": "s1", "reason": "failed" }));
+        assert_eq!(heard.recv_timeout(Duration::from_secs(10)).unwrap(), SessionUpdate::Ended("s1".into()), "the registry hears it is over");
+        drop(tx);
+    }
+
+    /// Panics while the session starts.
+    struct Panics;
+    impl Role for Panics {
+        fn releaser(&self) -> Box<dyn Fn() + Send> {
+            panic!("a role that fails");
+        }
+        fn channel_open(&mut self, _: &mut Cx, _: ChannelId, _: &str) -> bool {
+            true
+        }
+        fn channel_data(&mut self, _: &mut Cx, _: ChannelData) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn a_session_thread_that_panics_still_frees_its_seat() {
+        let (out, _sent) = Waker::default().channel();
+        let (updates, heard) = Waker::default().channel();
+        let p = Params {
+            session: "s1".into(),
+            sdp: String::new(),
+            stun: Vec::new(),
+            turn: Vec::new(),
+            out,
+            updates,
+            sign: Box::new(|_, _| AnswerAuth { sig: String::new(), hk: String::new() }),
+            greeting: Vec::new(),
+        };
+        let tx = spawn(p, |_| Panics);
         assert_eq!(heard.recv_timeout(Duration::from_secs(10)).unwrap(), SessionUpdate::Ended("s1".into()), "the registry hears it is over");
         drop(tx);
     }
