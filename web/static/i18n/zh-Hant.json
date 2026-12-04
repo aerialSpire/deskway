@@ -574,6 +574,7 @@
   "terminal.latest": "回到最新輸出 ↓",
   "terminal.openLink": "在電腦上開啟",
   "terminal.copyLink": "複製連結",
+  "terminal.copyOutputLimit": "輸出過多，已退出複製模式",
   "terminal.openLinkFailed": "無法在電腦上開啟連結。",
   "terminal.desktop": "桌面",
   "terminal.switchView": "切換檢視",

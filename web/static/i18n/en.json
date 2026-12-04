@@ -574,6 +574,7 @@
   "terminal.latest": "Back to latest output ↓",
   "terminal.openLink": "Open on the computer",
   "terminal.copyLink": "Copy link",
+  "terminal.copyOutputLimit": "Copy mode closed because there was too much output.",
   "terminal.openLinkFailed": "Couldn’t open the link on the computer.",
   "terminal.desktop": "Desktop",
   "terminal.switchView": "Switch view",

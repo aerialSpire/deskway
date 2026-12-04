@@ -19,6 +19,7 @@ import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
 
 const encoder = new TextEncoder();
+const COPY_OUTPUT_LIMIT = 16 * 1024 * 1024;
 
 export class TerminalView {
   constructor(s, target, taken) {
@@ -256,7 +257,7 @@ export class TerminalView {
     if (this.copyWrites) return;
     this.search?.close();
     // Stop admitting writes to xterm before waiting for ones it already has to finish parsing.
-    this.copyWrites = [];
+    this.copyWrites = { chunks: [], bytes: 0 };
     this.showSelection();
   }
 
@@ -267,23 +268,22 @@ export class TerminalView {
   }
 
   closeSelection(focus = false) {
-    const writes = this.copyWrites;
-    if (!writes) return;
+    if (!this.copyWrites) return;
+    const { chunks } = this.copyWrites;
     this.selectionOverlay?.close();
     this.selectionOverlay = null;
     this.copyWrites = null;
     if (focus) this.s.stage.focus({ preventScroll: true });
-    if (!writes.length) {
+    if (!chunks.length) {
       this.syncScrollback();
       this.fit();
       return;
     }
     // Finish writing at the old size before fitting to any layout changes made during copy mode.
     const flush = this.copyFlush = Symbol();
-    const [lastBytes, lastDone] = writes.pop();
-    for (const [bytes, done] of writes) this.renderOutput(bytes, done);
-    this.renderOutput(lastBytes, () => {
-      lastDone();
+    const last = chunks.pop();
+    for (const bytes of chunks) this.renderOutput(bytes);
+    this.renderOutput(last, () => {
       if (this.copyFlush !== flush) return;
       this.copyFlush = null;
       this.syncScrollback();
@@ -292,9 +292,19 @@ export class TerminalView {
   }
 
   writeOutput(bytes, done) {
-    // Hold renderer callbacks with the bytes so the stream's existing credit window bounds the queue.
-    if (this.copyWrites) this.copyWrites.push([bytes, done]);
-    else this.renderOutput(bytes, done);
+    const held = this.copyWrites;
+    if (!held) { this.renderOutput(bytes, done); return; }
+    if (held.bytes + bytes.byteLength <= COPY_OUTPUT_LIMIT) {
+      held.chunks.push(bytes);
+      held.bytes += bytes.byteLength;
+      done();
+      if (held.bytes < COPY_OUTPUT_LIMIT) return;
+      this.closeSelection(true);
+    } else {
+      this.closeSelection(true);
+      this.renderOutput(bytes, done);
+    }
+    this.s.note(t('terminal.copyOutputLimit'), 3000, { passive: true });
   }
 
   renderOutput(bytes, done) {
@@ -302,7 +312,7 @@ export class TerminalView {
     this.writing++;
     emulator.write(bytes, () => {
       if (emulator === this.emulator) this.writing--;
-      done();
+      done?.();
       if (emulator === this.emulator) this.showSelection();
     });
   }

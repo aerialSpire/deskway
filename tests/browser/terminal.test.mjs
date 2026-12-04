@@ -504,7 +504,7 @@ test('copy mode follows the terminal grid in both layouts and renderers', { time
   }
 });
 
-test('copy mode keeps capped scrollback stable and returns output credit after Done', { timeout: 30000 }, async (t) => {
+test('copy mode keeps scrollback stable while returning output credit', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();
   await page.eval(`(async () => {
@@ -537,13 +537,30 @@ test('copy mode keeps capped scrollback stable and returns output credit after D
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   })()`);
   assert.deepEqual(await page.eval(lines), initial);
-  assert.deepEqual(await page.eval(acks), []);
+  const credited = chunks.map((chunk) => Buffer.byteLength(chunk));
+  assert.deepEqual(await page.eval(acks), credited);
   assert.equal(await page.eval(copiedText), 'first');
 
   await tap(page, await centre(page, done));
-  await page.until(`${acks}.length === 2`, 'both writes acknowledged');
-  assert.deepEqual(await page.eval(acks), chunks.map((chunk) => Buffer.byteLength(chunk)));
+  await page.until(`${lines}.at(-1) === 'new two'`, 'queued writes rendered');
   assert.deepEqual(await page.eval(lines), ['second', 'new one', 'new two']);
+  assert.deepEqual(await page.eval(acks), credited);
+
+  await touch(page, 'touchStart', [await page.eval('fixture.cell(3, 0)')]);
+  try { await page.until(`!!document.querySelector(${lit(overlay)})`, 'copy mode reopened'); }
+  finally { await touch(page, 'touchEnd', []); }
+  await page.eval(`(() => {
+    const chunk = new Uint8Array(16384);
+    // NULs fill the queue without changing the display. The last chunk leaves a visible marker.
+    for (let i = 0; i < 1023; i++) fixture.receive(chunk.buffer);
+    chunk.set(new TextEncoder().encode('\\r\\nlimit reached'), chunk.length - 15);
+    fixture.receive(chunk.buffer);
+  })()`);
+  assert.equal(await page.eval(`!!document.querySelector(${lit(overlay)})`), false);
+  assert.equal(await page.eval("document.querySelector('.stack > .notice.passive:last-child').textContent"),
+    'Copy mode closed because there was too much output.');
+  await page.until(`${lines}.at(-1) === 'limit reached'`, 'output applied after the limit');
+  assert.equal(await page.eval(`${acks}.length`), credited.length + 1024);
   assert.deepEqual(page.errors, []);
 });
 
