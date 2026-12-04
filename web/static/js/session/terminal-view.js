@@ -5,6 +5,7 @@ import { t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
 import { loadTerminalFont, terminalFont } from '../terminal-font.js';
 import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
+import { TerminalImeAnchor } from '../terminal-ime-anchor.js';
 import { TerminalSearch } from '../terminal-search.js';
 import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../terminal-text-size.js';
 import { stepper } from '../views/stepper.js';
@@ -344,6 +345,7 @@ export class TerminalView {
     emulator.loadAddon(this.fitter);
     emulator.open(this.screen);
     this.useWebgl(emulator);
+    emulator.loadAddon(new TerminalImeAnchor());
     // The session's text boxes own keyboard focus and IME.
     emulator.textarea.inert = true;
     emulator.onData((text) => {

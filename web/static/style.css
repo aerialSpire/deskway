@@ -874,13 +874,15 @@ img, svg { -webkit-user-drag: none; }
 @media (pointer: coarse) { .terminal-search .input { font-size: var(--fs-subtitle); } }
 .terminal-selection {
   position: absolute; z-index: 4; inset: 0; display: flex; flex-direction: column; align-items: flex-start;
-  gap: var(--s2); background: var(--screen); color: var(--dark-ink);
+  gap: var(--s2);
 }
 .terminal-selection-text {
-  flex: 1; min-height: 0; width: min(100%, var(--terminal-columns-width)); overflow: auto; margin: 0;
-  font-family: var(--font-mono); white-space: pre-wrap; word-break: break-all; touch-action: pan-y;
+  position: relative; flex: 1; min-height: 0; max-width: 100%; overflow: hidden auto; scrollbar-width: none; margin: 0;
+  white-space: pre; direction: ltr; letter-spacing: 0; font-kerning: none; font-variant-ligatures: none; touch-action: pan-y;
   -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
 }
+.terminal-selection-row { position: absolute; inset-inline: 0; height: 1lh; overflow: clip; }
+.terminal-selection-cell { display: inline-block; vertical-align: top; letter-spacing: normal; }
 .terminal-selection-actions { align-self: flex-end; display: flex; gap: var(--s2); }
 .terminal-scroll-mark { position: absolute; z-index: 2; right: 0; width: 2px; height: 10%; border-radius: var(--r-control); background: var(--accent); pointer-events: none; }
 .terminal-bottom { position: absolute; z-index: 2; right: var(--s3); bottom: var(--s3); color: var(--dark-ink); background: var(--dark); }

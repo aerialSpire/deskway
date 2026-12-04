@@ -1,67 +1,124 @@
 import { copyText, h } from '../dom.js';
 import { t } from '../i18n.js';
+import { selectedBufferText, selectionColumn, selectionCopyEnds, selectionRow } from './terminal-selection-buffer.js';
 
-export function selectableText(buffer) {
-  const lines = [];
-  let offset = 0, length = 0;
-  let line = buffer.getLine(0);
-  for (let row = 0; row < buffer.length && line; row++) {
-    const next = row + 1 < buffer.length ? buffer.getLine(row + 1) : null;
-    if (row > 0 && !line.isWrapped) {
-      lines.push('\n');
-      length++;
+function measureSpacing(output, boldWeight, cellWidth) {
+  const sample = 'W'.repeat(32);
+  const probes = Array.from({ length: 4 }, (_, index) => {
+    const probe = h('span', {}, sample);
+    probe.style.fontWeight = index & 1 ? boldWeight : 'inherit';
+    probe.style.fontStyle = index & 2 ? 'italic' : 'normal';
+    return probe;
+  });
+  output.append(...probes);
+  const spacing = probes.map((probe) => (cellWidth - probe.getBoundingClientRect().width / sample.length) + 'px');
+  for (const probe of probes) probe.remove();
+  return spacing;
+}
+
+function renderRow(runs, index, spacing, cellWidth, cellHeight, boldWeight) {
+  const el = h('span', { class: 'terminal-selection-row', 'data-row': index });
+  el.style.top = (index * cellHeight) + 'px';
+  for (const { style, parts } of runs) {
+    const run = h('span');
+    if (style) {
+      const { color, background, bold, italic, underline } = style;
+      run.style.color = color;
+      run.style.backgroundColor = background;
+      if (bold) run.style.fontWeight = boldWeight;
+      if (italic) run.style.fontStyle = 'italic';
+      if (underline) run.style.textDecoration = 'underline';
+      run.style.letterSpacing = spacing[Number(bold) + 2 * Number(italic)];
     }
-    if (row === buffer.viewportY) offset = length;
-    const wrapped = !!next?.isWrapped;
-    let end = line.length;
-    // A wide character that wrapped can leave an unused cell at the end of the row.
-    if (wrapped && next.getCell(0)?.getWidth() === 2) {
-      const last = line.getCell(end - 1);
-      if (last?.getWidth() === 1 && last.getCode() === 0) end--;
+    for (const part of parts) {
+      if (part.width) {
+        const glyph = h('span', { class: 'terminal-selection-cell' }, part.text);
+        glyph.style.width = (part.width * cellWidth) + 'px';
+        run.append(glyph);
+      } else {
+        run.append(part.text);
+      }
     }
-    const text = line.translateToString(!wrapped, 0, end);
-    lines.push(text);
-    length += text.length;
-    line = next;
+    el.append(run);
   }
-  return { text: lines.join(''), offset };
+  return el;
 }
 
 export class TerminalSelection {
   constructor(surface, term, done) {
-    const { text, offset } = selectableText(term.buffer.active);
-    const output = this.output = h('pre', { class: 'terminal-selection-text' }, text);
+    const buffer = term.buffer.active;
+    const { theme, fontFamily, fontSize, fontWeight, fontWeightBold, drawBoldTextInBrightColors } = term.options;
+    const output = this.output = h('pre', { class: 'terminal-selection-text' });
     const copy = h('button', {
       class: 'btn compact', type: 'button', disabled: true,
       onpointerdown: (event) => event.preventDefault(),
       onclick: async () => {
-        const selected = this.selection?.toString();
+        const selected = this.selectedText();
         if (selected && await copyText(selected) && this.el.isConnected) done();
       },
     }, t('common.copy'));
     const finish = h('button', { class: 'btn compact', type: 'button', onclick: done }, t('terminal.done'));
     this.el = h('div', { class: 'terminal-selection' }, output, h('div', { class: 'terminal-selection-actions' }, copy, finish));
     this.listeners = new AbortController();
-    document.addEventListener('selectionchange', () => { copy.disabled = !this.selection; }, { signal: this.listeners.signal });
-    const screen = surface.querySelector('.xterm-screen');
-    output.style.fontSize = `${term.options.fontSize}px`;
-    output.style.lineHeight = `${screen.clientHeight / term.rows}px`;
-    output.style.setProperty('--terminal-columns-width', `${screen.clientWidth}px`);
+    const options = { signal: this.listeners.signal };
+    document.addEventListener('selectionchange', () => { copy.disabled = !this.selection; }, options);
+    document.addEventListener('copy', (event) => {
+      if (!this.selection || !event.clipboardData) return;
+      event.clipboardData.setData('text/plain', this.selectedText());
+      event.preventDefault();
+    }, options);
+
+    // Both renderers size the public screen element to the terminal grid.
+    const screen = term.element.querySelector('.xterm-screen');
+    const { width, height } = screen.getBoundingClientRect();
+    const cellWidth = width / term.cols, cellHeight = height / term.rows;
+    output.style.fontFamily = fontFamily;
+    output.style.fontSize = fontSize + 'px';
+    output.style.fontWeight = fontWeight;
+    output.style.lineHeight = cellHeight + 'px';
+    output.style.width = width + 'px';
+    output.style.maxHeight = height + 'px';
+    this.el.style.backgroundColor = theme.background ?? '#000000';
+    this.el.style.color = theme.foreground ?? '#ffffff';
     surface.append(this.el);
 
-    // Locate the first visible row in the joined text, even inside a wrapped line.
-    if (offset) {
-      const range = document.createRange();
-      range.setStart(output.firstChild, offset);
-      range.setEnd(output.firstChild, Math.min(offset + 1, text.length));
-      output.scrollTop = range.getBoundingClientRect().top - output.getBoundingClientRect().top;
+    const spacing = measureSpacing(output, fontWeightBold, cellWidth);
+    output.style.letterSpacing = spacing[0];
+    const rendered = document.createDocumentFragment();
+    this.rows = [];
+    for (let i = 0; i < buffer.length; i++) {
+      const { runs, ...row } = selectionRow(buffer.getLine(i), theme, drawBoldTextInBrightColors);
+      rendered.append(renderRow(runs, i, spacing, cellWidth, cellHeight, fontWeightBold));
+      this.rows.push(row);
     }
+    this.copyEnds = selectionCopyEnds(this.rows);
+    output.append(rendered);
+    output.scrollTop = buffer.viewportY * cellHeight;
   }
 
   get selection() {
     const selection = document.getSelection();
     if (selection && !selection.isCollapsed
       && this.output.contains(selection.anchorNode) && this.output.contains(selection.focusNode)) return selection;
+  }
+
+  position(node, offset, end) {
+    if (node === this.output) return { row: offset, column: 0 };
+    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    const row = el.closest('[data-row]');
+    const prefix = document.createRange();
+    prefix.selectNodeContents(row);
+    prefix.setEnd(node, offset);
+    const index = Number(row.dataset.row);
+    return { row: index, column: selectionColumn(this.rows[index], prefix.toString().length, end) };
+  }
+
+  selectedText() {
+    const range = this.selection?.getRangeAt(0);
+    if (!range) return '';
+    return selectedBufferText(this.rows, this.copyEnds,
+      this.position(range.startContainer, range.startOffset, false),
+      this.position(range.endContainer, range.endOffset, true));
   }
 
   close() {

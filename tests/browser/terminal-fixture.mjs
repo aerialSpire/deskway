@@ -233,6 +233,17 @@ window.fixture = {
     };
   },
   write: (text) => new Promise((done) => terminal.emulator.write(text, done)),
+  async writeCopySample(history = 0) {
+    const { cols } = this.term;
+    await this.write('Scrollback\r\n'.repeat(history) + 'Earlier output\r\n'
+      + 'ASCII 中日 😀 ┌─┐ e\u0301 end\r\n'
+      + '\x1b[31mred \x1b[1mbright \x1b[3;4mstyled\x1b[0m '
+      + '\x1b[38;5;202mindexed \x1b[48;2;20;90;110m\x1b[2mdim\x1b[7m inverse \x1b[0m\r\n'
+      + 'wrap: ' + 'a'.repeat(cols - 6) + 'continuation\r\n'
+      + 'padded'.padEnd(cols) + 'next row\r\n'
+      + '└────────┘ done\r\n' + '\r\n'.repeat(this.term.rows));
+    this.term.scrollToLine(history + 1);
+  },
   showPreferences() {
     state.me = { display: 'Test account' };
     renderPreferences();

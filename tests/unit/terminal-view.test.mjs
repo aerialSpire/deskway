@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Terminal } from '../../web/static/vendor/xterm.mjs';
+import { selectedBufferText, selectionColumn, selectionCopyEnds, selectionRow } from '../../web/static/js/session/terminal-selection-buffer.js';
 import { Element } from './dom.mjs';
 import { DEFAULT_TEXT_SIZE } from '../../web/static/js/terminal-text-size.js';
 
@@ -209,4 +211,42 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   assert.equal(firstAction().getAttribute('disabled'), '');
   assert.equal(firstAction().childNodes[0], 'terminal.current');
   assert.equal(data.viewText.textContent, 'terminal.numbered');
+});
+
+test('copy rows group equal styles and use the terminal palette', async () => {
+  const term = new Terminal({ cols: 16, rows: 4 });
+  try {
+    await new Promise((done) => term.write(
+      '\x1b[31mred\x1b[1mB\x1b[0;38;5;202mP\x1b[2;3;4;7;48;2;1;2;3mD', done));
+    const theme = { red: '#123456', brightRed: '#abcdef' };
+    const { runs } = selectionRow(term.buffer.active.getLine(0), theme, true);
+    assert.deepEqual(runs.map(({ parts }) => parts.map(({ text }) => text).join('')),
+      ['red', 'B', 'P', 'D', '          ']);
+    assert.deepEqual(runs.map(({ style }) => [style?.color, style?.background]), [
+      ['#123456', ''], ['#abcdef', ''], ['#ff5f00', ''],
+      ['color-mix(in srgb, #010203 50%, transparent)', '#ff5f00'],
+      [undefined, undefined],
+    ]);
+    assert.ok(runs[1].style.bold);
+    assert.ok(runs[3].style.italic && runs[3].style.underline);
+  } finally {
+    term.dispose();
+  }
+});
+
+test('copy offsets preserve wide and combined cells and skip unused wrap padding', async () => {
+  const term = new Terminal({ cols: 6, rows: 4 });
+  try {
+    await new Promise((done) => term.write('abcde中e\u0301 \r\nend  ', done));
+    const buffer = term.buffer.active;
+    const rows = Array.from({ length: buffer.length }, (_, i) => selectionRow(buffer.getLine(i), {}));
+    assert.equal(selectionColumn(rows[1], 1), 2);
+    assert.equal(selectionColumn(rows[1], 2), 2);
+    assert.equal(selectionColumn(rows[1], 2, true), 3);
+    const ends = selectionCopyEnds(rows);
+    assert.equal(selectedBufferText(rows, ends, { row: 0, column: 4 }, { row: 2, column: 5 }), 'e中e\u0301\nend');
+    assert.equal(selectedBufferText(rows, ends, { row: 1, column: 2 }, { row: 1, column: 3 }), 'e\u0301');
+  } finally {
+    term.dispose();
+  }
 });

@@ -303,6 +303,140 @@ test('WebGL context loss restores DOM rendering in the same terminal', { timeout
   assert.deepEqual(page.errors, []);
 });
 
+test('copy mode follows the terminal grid in both layouts and renderers', { timeout: 60000 }, async (t) => {
+  const { page, load } = await launch(t, { webgl: true });
+  await page.send('Network.enable');
+  for (const renderer of ['WebGL', 'DOM']) {
+    if (renderer === 'DOM') await page.send('Network.setBlockedURLs', { urls: ['*/vendor/addon-webgl.mjs'] });
+    for (const [width, height, portrait] of [[390, 844, true], [1280, 800, false]]) {
+      await t.test(`${renderer} at ${width}×${height}`, async () => {
+        await page.metrics(width, height, portrait, portrait ? 3 : 1.25);
+        await load();
+        await page.until(`!!${renderer === 'DOM' ? domRows : webglCanvas}`, renderer);
+        await page.eval('fixture.writeCopySample(137)');
+        await touch(page, 'touchStart', [await page.eval('fixture.cell(3, 0)')]);
+        try { await page.until(`!!document.querySelector(${lit(overlay)})`, 'copy mode'); }
+        finally { await touch(page, 'touchEnd', []); }
+
+        const alignment = await page.eval(`(() => {
+          const term = fixture.term;
+          const screen = term.element.querySelector('.xterm-screen').getBoundingClientRect();
+          const cellWidth = screen.width / term.cols, cellHeight = screen.height / term.rows;
+          const output = document.querySelector('.terminal-selection-text');
+          const origin = output.getBoundingClientRect();
+          const rows = [...output.querySelectorAll('[data-row]')];
+          const buffer = term.buffer.active;
+          const range = document.createRange();
+          const failures = [];
+          let checked = 0;
+          const close = (actual, expected, label) => {
+            if (Math.abs(actual - expected) > 1) failures.push([label, actual, expected]);
+          };
+          close(output.scrollTop, buffer.viewportY * cellHeight, 'initial scroll');
+          close(origin.left, screen.left, 'grid origin');
+          for (const [index, row] of rows.entries()) {
+            const line = buffer.getLine(index);
+            const rect = row.getBoundingClientRect();
+            close(rect.top, origin.top + index * cellHeight - output.scrollTop, 'row ' + index);
+            const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+            let node = walker.nextNode(), offset = 0;
+            for (let col = 0; col < line.length;) {
+              const cell = line.getCell(col);
+              const text = cell.getChars() || ' ';
+              if (offset === node?.length) { node = walker.nextNode(); offset = 0; }
+              if (node?.data.slice(offset, offset + text.length) !== text) {
+                failures.push(['cell text', index, col, text]);
+                break;
+              }
+              range.setStart(node, offset);
+              range.setEnd(node, offset += text.length);
+              const glyph = range.getBoundingClientRect();
+              close(glyph.left, origin.left + col * cellWidth, [index, col, text, 'left']);
+              if (/^[ -~]$/.test(text)) close(glyph.width, cellWidth, [index, col, text, 'width']);
+              else if (cell.getWidth() === 2 && text !== '😀') {
+                close(node.parentElement.getBoundingClientRect().width, 2 * cellWidth, [index, col, text, 'wide cell']);
+              }
+              checked++;
+              col += cell.getWidth();
+            }
+          }
+          return { failures: failures.slice(0, 12), checked, rows: rows.length, length: buffer.length,
+            overflow: output.scrollWidth - output.clientWidth };
+        })()`);
+        assert.deepEqual(alignment.failures, []);
+        assert.equal(alignment.rows, alignment.length);
+        assert.equal(alignment.overflow, 0);
+        assert.ok(alignment.checked > 0);
+
+        const copied = await page.eval(`(() => {
+          const output = document.querySelector('.terminal-selection-text');
+          const first = output.children[fixture.term.buffer.active.viewportY + 2];
+          const second = first.nextElementSibling;
+          getSelection().setBaseAndExtent(second.querySelector('span').firstChild, 4,
+            first.querySelector('span').firstChild, fixture.term.cols - 3);
+          const clipboardData = new DataTransfer();
+          output.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }));
+          return clipboardData.getData('text/plain');
+        })()`);
+        assert.equal(copied, 'aaacont');
+        assert.deepEqual(page.errors, []);
+      });
+    }
+  }
+});
+
+test('IME stays at the settled cursor during output and follows after quiet', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  const positions = await page.eval(`(async () => {
+    const term = fixture.term;
+    const textarea = term.textarea;
+    const preedit = term.element.querySelector('.composition-view');
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const position = (el) => [parseFloat(el.style.left), parseFloat(el.style.top)];
+    const both = () => [position(textarea), position(preedit)];
+    const expected = (col, row) => {
+      const screen = term.element.querySelector('.xterm-screen').getBoundingClientRect();
+      return [col * screen.width / term.cols, row * screen.height / term.rows];
+    };
+    const compose = (type, data) => textarea.dispatchEvent(new CompositionEvent(type, { data }));
+    const move = (col, row) => fixture.write('\\x1b[' + (row + 1) + ';' + (col + 1) + 'H');
+    await move(6, 2);
+    await pause(190);
+    const idle = position(textarea);
+    await move(1, 9);
+    await pause(30);
+    const busy = position(textarea);
+    compose('compositionstart');
+    compose('compositionupdate', '中文');
+    const composing = [both()];
+    for (let i = 0; i < 7; i++) {
+      await move(10 + i, 12);
+      await pause(30);
+      composing.push(both());
+    }
+    await pause(170);
+    const followed = both();
+    compose('compositionend', '中文');
+    await move(4, 3);
+    await pause(30);
+    const endedBusy = position(textarea);
+    await pause(170);
+    return { idle, busy, composing, followed, endedBusy, endedQuiet: position(textarea),
+      expected: [expected(6, 2), expected(16, 12), expected(4, 3)] };
+  })()`);
+  const [start, afterOutput, afterEnd] = positions.expected;
+  const near = (actual, expected) => actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < 1,
+    `${actual} must match ${expected}`));
+  near(positions.idle, start);
+  near(positions.busy, start);
+  for (const pair of positions.composing) for (const position of pair) near(position, start);
+  for (const position of positions.followed) near(position, afterOutput);
+  near(positions.endedBusy, afterOutput);
+  near(positions.endedQuiet, afterEnd);
+  assert.deepEqual(page.errors, []);
+});
+
 test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => {
   const { page, load, openPreferences } = await launch(t);
   const write = (text) => page.eval(`fixture.write(${lit(text)})`);
@@ -735,7 +869,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   });
 
   await run('selection allows native events and Copy copies exactly the selected text', async () => {
-    const chosen = '  words \nnext  ';
+    const chosen = '  words\nnext  ';
     const text = `document.querySelector(${lit('.terminal-selection-text')})`;
     const button = `document.querySelector(${lit(copy)})`;
     await write('before  words \r\nnext  after');
@@ -753,8 +887,8 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await clipboardStub(page, { writeDeny: true });
     const select = () => page.eval(`(() => {
       const range = document.createRange();
-      range.setStart(${text}.firstChild, ${lit('before'.length)});
-      range.setEnd(${text}.firstChild, ${lit('before'.length + chosen.length)});
+      range.setStart(${text}.children[0].firstChild.firstChild, ${lit('before'.length)});
+      range.setEnd(${text}.children[1].firstChild.firstChild, ${lit('next  '.length)});
       getSelection().removeAllRanges();
       getSelection().addRange(range);
     })()`);
@@ -773,14 +907,12 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.deepEqual(await page.eval('__clip.writes'), [['text', chosen]]);
   });
 
-  await run('selection joins wrapped rows and Done, Esc, a view switch and exit close it', async () => {
+  await run('Done, Esc, a view switch and exit close selection', async () => {
     const cols = await page.eval('fixture.term.cols');
     const path = '/a'.repeat(cols) + '/tail';
     await write(`history\r\n${path}\r\n${scrollRows(80)}`);
     await page.eval('fixture.term.scrollToLine(20)');
     await hold(await cell(3, 1), overlay);
-    assert.match(await page.eval(`document.querySelector('${overlay} pre').textContent`), /^history\n/);
-    assert.ok(await page.eval(`document.querySelector('${overlay} pre').textContent.includes(${lit(path + '\n')})`));
     assert.ok(await page.eval(`document.querySelector('${overlay} pre').scrollTop > 0`));
     await assertTypingFocus(page, stageTyping);
     await tapElement(done);
@@ -842,10 +974,10 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await page.eval(`window.nativeCopies = [];
       document.addEventListener('copy', (event) => {
         event.preventDefault();
-        nativeCopies.push([event.isTrusted, getSelection().toString()]);
+        nativeCopies.push([event.isTrusted, event.clipboardData.getData('text/plain')]);
       });
       const range = document.createRange();
-      const text = document.querySelector('.terminal-selection-text').firstChild;
+      const text = document.querySelector('.terminal-selection-row span').firstChild;
       range.setStart(text, 0);
       range.setEnd(text, 'select this text'.length);
       getSelection().removeAllRanges();

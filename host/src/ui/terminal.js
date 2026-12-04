@@ -4,6 +4,7 @@ import { SCROLLBACK_VALUES } from '../../../web/static/js/terminal-scrollback.js
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../../../web/static/js/terminal-text-size.js';
 import { svg, ICONS } from './js/dom.js';
 import { loadTerminalFont, terminalFont } from './js/terminal-font.js';
+import { TerminalImeAnchor } from './js/terminal-ime-anchor.js';
 import { TerminalSearch } from './js/terminal-search.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
 import { installTerminalLinks } from './js/session/terminal-interaction.js';
@@ -178,6 +179,7 @@ function mount(pane) {
   const fitter = new FitAddon();
   term.loadAddon(fitter);
   term.open(pane.screen);
+  term.loadAddon(new TerminalImeAnchor());
   Object.assign(pane, { term, fit: fitter, terminalLinks: localTerminalLinks(pane.screen, term) });
   pane.stream = new TerminalChannel(pane.channel, (data, done) => term.write(data, done), (event) => {
     if (pane.term !== term) return;
