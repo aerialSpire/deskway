@@ -172,7 +172,8 @@ async function assertFallbackCellWidths(page, cols) {
 }
 
 async function assertScreenBackground(page, paneSelector) {
-  // A pane fades in when its tab becomes current: sample it at rest (the cursor blink never ends).
+  // The current tab's feet and a pane that has just become current fade in: sample the page at rest
+  // (the cursor blink never ends).
   await page.until("document.getAnimations().every((a) => a.effect.getComputedTiming().endTime === Infinity)", "panes at rest");
   const { pane, clip, token } = await page.eval(`(() => {
     const pane = document.querySelector(${lit(paneSelector)});
