@@ -210,8 +210,9 @@ export class Connection {
     for (const c of this.candidates) this.send(c);
   }
 
+  // Only when a restart can go out now, so the choice never claims a policy not applied.
   useRelay(on) {
-    if (this.state !== 'active' || on === this.relayOnly) return;
+    if (this.state !== 'active' || on === this.relayOnly || this.hostAway || !this.deps.socket.isOpen()) return;
     this.relayOnly = on;
     this.restart();
   }

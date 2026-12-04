@@ -109,8 +109,10 @@ impl Rate {
                     return Vec::new();
                 }
                 let target = START.min(self.ceiling.saturating_add(self.audio));
+                // The seed is not an estimate: the browser hears nothing until str0m's next one.
                 self.reprobed = Some(now);
                 self.estimate = target;
+                self.estimated = false;
                 [Action::Reset(target), self.probe()].into_iter().chain(self.rebudget(true)).collect()
             }
             Input::Ceiling(ceiling) => {
@@ -259,13 +261,12 @@ mod tests {
     }
 
     #[test]
-    fn reprobe_waits_ten_seconds_before_it_can_reset_again() {
+    fn reprobe_reports_no_seed_and_waits_ten_seconds_before_it_can_reset_again() {
         let (mut rate, t0) = (Rate::default(), Instant::now());
         rate.handle(Input::Audience(true), t0);
         rate.handle(Input::Estimate(1_000_000), t0);
         let first = t0 + REPORT_EVERY;
-        let report = Action::Report(Report { congested: false, estimate: START });
-        assert_eq!(rate.handle(Input::Reprobe, first).pop(), Some(report));
+        assert!(!rate.handle(Input::Reprobe, first).iter().any(|a| matches!(a, Action::Report(_))), "the seed is not reported");
         assert_eq!(rate.handle(Input::Reprobe, first + Duration::from_secs(9)), []);
         let actions = rate.handle(Input::Reprobe, first + Duration::from_secs(10));
         assert_eq!(actions.first(), Some(&Action::Reset(START)));

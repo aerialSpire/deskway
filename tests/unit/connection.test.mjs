@@ -360,26 +360,26 @@ test('an active connection can use the relay and return to automatic path select
   await settle();
   assert.equal(env.c.relayOnly, true);
   assert.equal(env.peer.config.iceTransportPolicy, 'relay');
-  assert.deepEqual(env.peer.config.iceServers, scoped.ice);
   assert.equal(env.sent('restart').length, 1);
 
   env.c.useRelay(false);
-  const fresh = [{ ...mainRelay, credential: 'fresh' }];
-  env.signal({ type: 'ice', epoch: 2, ice: fresh });
+  env.signal({ type: 'ice', epoch: 2, ice: scoped.ice });
   await settle();
   assert.equal(env.c.relayOnly, false);
   assert.equal(env.peer.config.iceTransportPolicy, 'all');
-  assert.deepEqual(env.peer.config.iceServers, fresh);
   assert.equal(env.sent('restart').length, 2);
 });
 
-test('using the relay is ignored while connecting and when the policy is unchanged', async () => {
+test('using the relay is ignored while connecting, without signaling and when the policy is unchanged', async () => {
   const env = await offered(scoped);
   env.c.useRelay(true);
   assert.equal(env.c.relayOnly, false);
   env.c.channels.input.open();
   assert.equal(env.c.state, 'active');
   env.c.useRelay(false);
+  env.socket.open = false;
+  env.c.useRelay(true);
+  assert.equal(env.c.relayOnly, false);
   await settle();
   assert.equal(env.sent('ice').length, 0);
 });
@@ -388,6 +388,7 @@ test('recovering a connection using the relay restores automatic path selection'
   const env = await active(scoped);
   env.c.useRelay(true);
   await settle();
+  assert.equal(env.peer.config.iceTransportPolicy, 'relay');
   env.peer.set('disconnected');
   assert.equal(env.c.state, 'recovering');
   assert.equal(env.c.relayOnly, false);

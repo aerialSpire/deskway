@@ -706,9 +706,7 @@ The source of truth is the viewer's constraints.
   resumes with the screen as it is then. The screens in between are skipped, but nothing already
   encoded is dropped, so no keyframe is needed. The browser's connection details show the
   estimate and whether encoding waits (`send-rate`). The person can ask to measure again
-  (`reprobe`, at most once every 10 s), which starts the estimate afresh like a new connection. They can also send this session
-  through the relay (`iceTransportPolicy: 'relay'` and an ICE restart), since ICE prefers a
-  direct path whatever its quality; recovering from a lost path drops that choice.
+  (`reprobe`, at most once every 10 s), which starts the estimate afresh like a new connection.
 - Recovery after a display goes missing is signalled by `CaptureAvailable(false/true)` from the
   platform. The browser then requests a keyframe and waits for the next presented frame with
   `requestVideoFrameCallback`.
@@ -919,7 +917,9 @@ js/views/            login, setup (one-time account links), list, detail,
                      computer, vitals (gauges and latency), AI approvals, takeover (opening a browser
                      session and mapping end reasons to messages); common.js holds shared pieces
 js/session/          connection.js (the session's lifecycle: peer connection, negotiation,
-                     state, deadlines, attaching again, the end), session.js (the session's
+                     state, deadlines, attaching again, the end; the relay for this session on
+                     request, since ICE prefers a direct path whatever its quality, dropped
+                     when a lost path recovers), session.js (the session's
                      parts put together), desktop.js (picture and controls), terminal-view.js
                      (emulator and layout), terminal-keys.js (keyboard input for the PTY),
                      terminal-channel.js (byte stream and credit), terminal-interaction.js (links
@@ -930,7 +930,8 @@ js/session/          connection.js (the session's lifecycle: peer connection, ne
                      file-relay.js (sending files to another computer), folder-upload.js,
                      file-listing.js (name and metadata display), file-transfers.js (contents
                      channel and queue), transfer-list.js (list and collision dialog),
-                     connection-stats.js and connection-details.js (the path and its numbers),
+                     connection-stats.js and connection-details.js (the path, its numbers and
+                     the two actions: use the relay, measure again),
                      folder-picker.js (choosing a folder on the computer), file-chunks.js
                      (reading a local file a frame at a time), virtual-file.js (verified
                      downloads served to the page through the service worker),
