@@ -157,11 +157,6 @@ export class Session {
   // is where the others go.
   layout() {
     this.osk.layout();
-    const viewport = window.visualViewport;
-    const keyboard = navigator.virtualKeyboard?.boundingRect;
-    const bottom = Math.min(viewport ? viewport.offsetTop + viewport.height : innerHeight,
-      keyboard?.height ? keyboard.top : Infinity, this.osk.keypad?.getBoundingClientRect().top ?? Infinity);
-    this.root.style.setProperty('--stack-bottom-inset', `${Math.max(0, this.root.getBoundingClientRect().bottom - bottom)}px`);
     if (this.toolbar.panelKind) this.toolbar.placePanels();
     this.content.layout?.();
   }

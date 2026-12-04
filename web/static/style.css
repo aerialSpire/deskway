@@ -567,13 +567,15 @@ img, svg { -webkit-user-drag: none; }
   border-radius: var(--r-box); background: var(--dark); color: var(--dark-ink); box-shadow: var(--shadow-float); outline: none;
 }
 
-/* Notes fit between the toolbar and the visible area's bottom or keyboard. */
+/* Notes at the top right of the screen, one under the other (.notice.dark), under the toolbar's
+   tab, which may say who else controls the computer; they end above the keyboard (--keyboard-top,
+   onscreen-keyboard.js). */
 .stack {
-  --stack-top: calc(env(safe-area-inset-top) + max(var(--s6), var(--session-toolbar-height, 0px) + var(--s2)) + var(--s1));
+  --stack-top: calc(env(safe-area-inset-top) + var(--s6) + var(--s1));
   position: absolute; z-index: 6; top: var(--stack-top); right: var(--s2);
   display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2);
   width: min(360px, calc(100% - var(--s4))); pointer-events: none;
-  max-height: max(0px, calc(100% - var(--stack-top) - var(--stack-bottom-inset, 0px) - var(--s2)));
+  max-height: max(0px, calc(var(--keyboard-top, 100dvh) - env(safe-area-inset-top) - var(--stack-top) - var(--s2)));
   overflow-y: auto; overscroll-behavior: contain;
 }
 .stack > * { flex: none; pointer-events: auto; }
@@ -589,20 +591,6 @@ img, svg { -webkit-user-drag: none; }
 }
 .transfer-list.expanded > div { max-height: 35dvh; overflow-y: auto; }
 
-/* The toolbar and keypad can leave room for just one row in short landscape windows. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .stack:has(> .transfer-list:not(:empty)) {
-    bottom: calc(var(--stack-bottom-inset, 0px) + var(--s2));
-    width: max-content; max-width: calc(100% - var(--s4));
-    flex-direction: row; justify-content: flex-end; align-items: flex-start;
-  }
-  .stack:has(> .transfer-list:not(:empty)) > * { flex: 0 1 auto; min-width: 0; }
-  .stack > .transfer-list, .stack > .transfer-list.expanded {
-    width: auto; max-height: 100%; min-height: 0; flex-direction: row;
-  }
-  .transfer-list > button { align-self: flex-start; }
-  .transfer-list > div { width: var(--w-session-note); min-width: 0; }
-}
 
 /* Toolbar: one height for everything in it, larger only where fingers are the pointer. */
 .toolbar {

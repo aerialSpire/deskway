@@ -177,12 +177,6 @@ window.fixture = {
     this.visibilityState = state;
     document.dispatchEvent(new Event('visibilitychange'));
   },
-  showStackToolbar() {
-    const toolbar = new Toolbar(s, [], []);
-    root.prepend(toolbar.el, toolbar.tab);
-    toolbar.bind();
-    toolbar.show();
-  },
   imageEvent(type, names, text) {
     const transfer = new DataTransfer();
     for (const [name, mime] of names) transfer.items.add(new File(['image'], name, { type: mime }));

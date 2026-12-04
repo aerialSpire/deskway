@@ -1703,21 +1703,19 @@ test('selected images show preparation, resize before upload, then show upload p
   assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 0);
 });
 
-test('the shared transfer and clipboard stack fits between the toolbar and keyboard', { timeout: 30000 }, async (t) => {
+test('the shared transfer and clipboard stack ends above the keyboard', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   for (const [width, height] of [[390, 844], [844, 390]]) {
     await page.metrics(width, height, true);
     await load();
-    await page.eval(`fixture.prepareImages(); fixture.prepareClipboard(); fixture.showStackToolbar(); fixture.openKeyboard();
+    await page.eval(`fixture.prepareImages(); fixture.prepareClipboard(); fixture.openKeyboard();
       fixture.visibility('hidden'); fixture.visibility('visible');
       for (let i = 0; i < 20; i++) fixture.imageTransfer().operation('Transfer ' + i, () => {}, 'Working…');`);
-    await page.until(`document.querySelector('.toolbar.shown').getBoundingClientRect().top >= 0 &&
-      document.querySelector('.session').style.getPropertyValue('--session-toolbar-height')`, 'measured toolbar');
+    await page.until(`document.querySelector('.session').style.getPropertyValue('--keyboard-top')`, 'keyboard top');
     const fits = () => page.eval(`(() => {
       const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
-      const stack = rect('.stack'), clipboard = rect('.clip-note'), transfers = rect('.transfer-list');
-      return Math.min(clipboard.top, transfers.top) >= rect('.toolbar').bottom &&
-        Math.max(clipboard.bottom, transfers.bottom) <= stack.bottom + 1 && stack.bottom <= rect('.keypad').top;
+      const stack = rect('.stack');
+      return stack.height > 0 && stack.bottom <= rect('.keypad').top + 0.5;
     })()`);
     assert.equal(await fits(), true, `${width}×${height} collapsed`);
     assert.equal(await page.eval(`document.querySelectorAll('.transfer-list .xfer').length`), 1);

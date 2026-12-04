@@ -78,10 +78,6 @@ export class Toolbar {
 
   bind() {
     const stage = this.s.stage;
-    this.sizeObserver = new ResizeObserver(() => {
-      this.s.root.style.setProperty('--session-toolbar-height', `${this.el.offsetHeight}px`);
-    });
-    this.sizeObserver.observe(this.el);
     this.onResize = () => this.fit();
     addEventListener('resize', this.onResize);
     this.tab.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.show(); });
@@ -256,7 +252,6 @@ export class Toolbar {
 
   destroy() {
     const root = this.s.root;
-    this.sizeObserver?.disconnect();
     clearTimeout(this.timer);
     removeEventListener('resize', this.onResize);
     root.removeEventListener('keydown', this.onKey, true);
