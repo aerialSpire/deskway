@@ -7,28 +7,40 @@
 
 /* ---- Window tabs (Deskway Shell), drawn like a browser's: on the strip's frame colour the current
    tab rises in the colour of what it shows (--tab-page, the surface unless set), rounded at the top,
-   outlined and lit from above, over the strip's bottom line, and runs on into its page; the others lie flat in the quiet colour, a hairline between two of them,
-   and fill lightly under the pointer. ---- */
+   outlined and lit from above, over the strip's bottom line, and runs on into its page through
+   curved feet; the others lie flat in the quiet colour, a hairline between two of them, and fill
+   under the pointer. Becoming current fades; a new tab rises in. The strip that holds them leaves
+   --r-box on each side for the feet. ---- */
 .tab {
-  /* It reaches down to the strip's bottom line; its contents stay centred with the strip's controls. */
+  /* It reaches down to the strip's bottom line; its contents are centred in it. */
   position: relative; display: inline-flex; align-items: center; gap: var(--s2); align-self: flex-end;
-  height: calc(var(--h-compact) + var(--s1)); padding: 0 var(--s3) var(--s1); border-radius: var(--r-box) var(--r-box) 0 0; color: var(--quiet); font-size: var(--fs-small);
+  height: calc(var(--h-compact) + var(--s1)); padding: 0 var(--s3); border-radius: var(--r-box) var(--r-box) 0 0; color: var(--quiet); font-size: var(--fs-small);
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
+.tab.entering { animation: tab-in .18s ease-out; }
+@keyframes tab-in { from { opacity: 0; transform: translateY(var(--s1)); } }
 .tab[aria-selected="true"] { z-index: 1; background: var(--tab-page, var(--surface)); color: var(--tab-page-ink, var(--ink)); box-shadow: var(--shadow-tab); clip-path: inset(-6px -6px 0 -6px); }
 .tab:not([aria-selected="true"]) + .tab:not([aria-selected="true"])::before {
   content: ""; position: absolute; left: calc(-1 * var(--s1) / 2 - 1px); top: var(--s2); bottom: calc(var(--s2) + var(--s1)); width: 1px; background: var(--line-strong);
 }
 /* The current tab's feet curve out into its page, as a browser's do. */
 .tab[aria-selected="true"]::before, .tab[aria-selected="true"]::after {
-  content: ""; position: absolute; bottom: 0; width: var(--r-box); height: var(--r-box); pointer-events: none;
+  content: ""; position: absolute; bottom: 0; width: var(--r-box); height: var(--r-box); pointer-events: none; animation: tab-foot .15s ease;
   --foot: transparent calc(var(--r-box) - .5px), var(--tab-page, var(--surface)) var(--r-box);
 }
 .tab[aria-selected="true"]::before { left: calc(-1 * var(--r-box)); background: radial-gradient(circle at 0 0, var(--foot)); }
 .tab[aria-selected="true"]::after { right: calc(-1 * var(--r-box)); background: radial-gradient(circle at 100% 0, var(--foot)); }
-@media (any-hover: hover) { .tab:not([aria-selected="true"]):hover { background: var(--hover); } }
+@keyframes tab-foot { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tab, .tab::before, .tab::after { transition: none; animation: none; } }
+:where(:root:not([data-touch])) .tab:not([aria-selected="true"]):hover { background: var(--hover); }
+/* A lit tab drops the hairlines on its two sides, as the current one does. */
+:where(:root:not([data-touch])) .tab:not([aria-selected="true"]):hover::before,
+:where(:root:not([data-touch])) .tab:not([aria-selected="true"]):hover + .tab:not([aria-selected="true"])::before { display: none; }
 
 /* ---- Host settings, notes and dialogs ---- */
 .sec { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
+/* The Shell's settings read in small text. */
+:where(.host-terminal) .dialog.compact { font-size: var(--fs-small); }
 
 .host-panel .setting-row .btn.text { margin-left: calc(-1 * var(--s3)); }
 /* Text buttons in the panel's rows and callouts lead somewhere: the accent, like Advanced. */
@@ -38,8 +50,6 @@
 .tab-title .warn, .note.warn { color: var(--warn); }
 .note.warn { line-height: var(--lh-tight); }
 .note.problem { margin-top: var(--s2); color: var(--danger); line-height: var(--lh-body); overflow-wrap: anywhere; white-space: pre-line; }
-:where(.host-terminal) .dialog.compact { font-size: var(--fs-small); }
-:where(.host-terminal) .dialog.compact h2 { font-size: var(--fs-subtitle); }
 
 /* ---- Inline confirm: a danger callout (design.css) in place, with its actions ---- */
 .confirm { margin: var(--s1) 0 var(--s2); }

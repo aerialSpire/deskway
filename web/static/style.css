@@ -107,7 +107,7 @@ html[data-own-launch] #own-launch {
 .title-back { position: relative; display: inline-block; margin-right: var(--s2); padding: 0; border: 0; background: transparent; color: inherit; vertical-align: baseline; }
 .title-back svg { display: block; width: .4em; height: .66em; }
 .title-back::after { content: ""; position: absolute; right: 0; top: 50%; width: var(--h-control); height: var(--h-control); transform: translateY(-50%); }
-@media (any-hover: hover) { .title-back:hover { color: var(--accent); } }
+:where(:root:not([data-touch])) .title-back:hover { color: var(--accent); }
 .lead { margin-top: var(--s2); max-width: 520px; color: var(--quiet); }
 .hint { color: var(--quiet); }
 .page > .notice { margin-top: var(--s3); }
@@ -143,7 +143,7 @@ html[data-own-launch] #own-launch {
   position: relative; border: 1px solid var(--line); border-radius: var(--r-box);
   background: var(--surface); box-shadow: var(--shadow-card); transition: box-shadow .18s ease;
 }
-@media (any-hover: hover) { .card:hover { box-shadow: var(--shadow-card-hover); } }
+:where(:root:not([data-touch])) .card:hover { box-shadow: var(--shadow-card-hover); }
 [data-keys] .card:has(.card-open:focus-visible) { box-shadow: var(--shadow-card-focus); }
 .card .thumb {
   aspect-ratio: 16 / 10; background: var(--surface); padding: var(--s3) var(--s3) 0;
@@ -196,15 +196,15 @@ html[data-own-launch] #own-launch {
   .audit-head.stuck { padding-top: var(--s3); box-shadow: var(--shadow-card); }
   .audit-head.stuck .audit-bar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s4); }
 }
-.audit-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.audit-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); --input-h: var(--h-compact); }
 .audit-filters > :is(.input, .dropdown) { width: auto; flex: 0 1 auto; min-width: 140px; }
 .audit-filter { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--h-control); font-size: var(--fs-small); color: var(--quiet); }
 .audit-note { margin: 0; font-size: var(--fs-small); color: var(--quiet); }
 .audit-list { display: flex; flex-direction: column; }
 .audit-line { width: 100%; display: grid; grid-template-columns: 10em 9em 8em minmax(0, 1fr) 15em 5em; gap: var(--s3); align-items: center; padding: var(--s2) var(--s1); border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: var(--fs-small); text-align: left; cursor: pointer; }
-@media (any-hover: hover) { .audit-line:hover { background: var(--hover); } }
+:where(:root:not([data-touch])) .audit-line:hover { background: var(--hover); }
 .audit-line.columns { cursor: default; color: var(--quiet); }
-@media (any-hover: hover) { .audit-line.columns:hover { background: transparent; } }
+:where(:root:not([data-touch])) .audit-line.columns:hover { background: transparent; }
 .audit-line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .audit-line .col-args, .audit-line .col-took, .audit-line .col-when { color: var(--quiet); }
 .audit .mono { font-family: var(--font-mono); }
@@ -274,7 +274,7 @@ html[data-own-launch] #own-launch {
 .preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .preview.offline .thumb-inner { background: transparent; color: var(--quiet); font-size: var(--fs-body); }
 .preview.clickable { display: block; width: 100%; cursor: pointer; text-align: inherit; }
-@media (any-hover: hover) { .preview.clickable:hover { box-shadow: var(--shadow-card-hover); } }
+:where(:root:not([data-touch])) .preview.clickable:hover { box-shadow: var(--shadow-card-hover); }
 .preview-hint { margin-bottom: var(--s3); color: var(--quiet); font-size: var(--fs-small); }
 .display-map { position: relative; width: 100%; margin: 0 auto; }
 .display-tile {
@@ -282,7 +282,7 @@ html[data-own-launch] #own-launch {
   background: var(--screen); background-clip: padding-box; color: var(--dark-ink); cursor: pointer;
 }
 .display-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-@media (any-hover: hover) { .display-tile:hover { border-color: var(--accent-line); } }
+:where(:root:not([data-touch])) .display-tile:hover { border-color: var(--accent-line); }
 .display-tile.chosen { border-color: var(--accent); }
 .display-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dark-quiet); font-size: var(--fs-caption); }
 .display-label { position: absolute; left: var(--s2); top: var(--s2); padding: 0 var(--s2); border-radius: var(--r-control); background: var(--dark); font-size: var(--fs-caption); line-height: var(--lh-body); }
@@ -550,14 +550,14 @@ html[data-own-launch] #own-launch {
   position: absolute; z-index: 8; top: env(safe-area-inset-top); left: 50%; width: 64px; height: var(--s4); transform: translateX(-50%);
   padding: 0; border: 0; border-radius: 0 0 var(--r-box) var(--r-box); background: var(--dark-key-down); cursor: pointer;
 }
-@media (any-hover: hover) { .toolbar-tab:hover { background: var(--dark-quiet); } }
+:where(:root:not([data-touch])) .toolbar-tab:hover { background: var(--dark-quiet); }
 /* An AI client controlling the computer too: the tab grows to say who, in the accent, always in sight. */
 .toolbar-tab.ai { width: auto; max-width: 70vw; height: auto; min-height: var(--s4); padding: var(--s1) var(--s3); background: var(--accent); color: var(--on-accent); font-size: var(--fs-caption); line-height: var(--lh-title); }
 .toolbar-tab .tab-ai { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A finger finds the tab in a 44 high band below the screen's edge; it looks no larger. Touch only:
    a mouse resting there would pull the toolbar out. */
 @media (pointer: coarse) { .toolbar-tab::after { content: ""; position: absolute; inset: 0 -10px auto; height: 44px; } }
-@media (any-hover: hover) { .toolbar-tab.ai:hover { background: var(--accent); filter: brightness(1.08); } }
+:where(:root:not([data-touch])) .toolbar-tab.ai:hover { background: var(--accent); filter: brightness(1.08); }
 /* All in one row, never wrapped: the computer's name gives way first. */
 .tool-main { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
 .tool-group, .tool-picture { display: contents; }

@@ -77,7 +77,7 @@ export class ClipboardUi {
       files ? h('div', { class: 'clip-section' }, h('div', { class: 'clip-label' }, t('clip.toRemote')),
         h('p', { class: 'clip-quiet' }, t('clip.filesHint')),
         h('div', { class: 'clip-actions' },
-          h('button', { class: 'btn', onclick: () => openFilePicker(picker) }, t('clip.sendFiles')),
+          h('button', { class: 'btn compact', onclick: () => openFilePicker(picker) }, t('clip.sendFiles')),
           picker)) : null);
   }
 

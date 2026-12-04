@@ -1698,10 +1698,15 @@ test('password visibility in web and host forms', async (t) => {
       const button = field.querySelector('button');
       const outer = field.getBoundingClientRect();
       const area = button.getBoundingClientRect();
-      return { width: area.width, height: area.height, compact: parseFloat(getComputedStyle(button).getPropertyValue('--h-compact')),
-        gap: area.left - input.getBoundingClientRect().right, inset: outer.right - area.right };
+      const compact = parseFloat(getComputedStyle(button).getPropertyValue('--h-compact'));
+      // A finger finds it a compact square across, however small it looks (its sides' middles: the
+      // rounded corners are not pressed).
+      const x = area.left + area.width / 2, y = area.top + area.height / 2, r = compact / 2 - 1;
+      const square = [[x - r, y], [x + r, y], [x, y - r], [x, y + r]]
+        .every(([px, py]) => document.elementFromPoint(px, py)?.closest('button') === button);
+      return { square, compact, gap: area.left - input.getBoundingClientRect().right, inset: outer.right - area.right };
     })()`);
-    assert.ok(bounds.width >= bounds.compact && bounds.height >= bounds.compact, JSON.stringify(bounds));
+    assert.ok(bounds.square, JSON.stringify(bounds));
     assert.ok(bounds.gap >= -0.5 && bounds.inset > 0, JSON.stringify(bounds));
   };
 
@@ -2331,6 +2336,8 @@ test('file controls keep focus through the folder picker, uploads, and Extract',
 test('host window components', { timeout: 90000 }, async (t) => {
   const { page, loadHost, loadSettings } = await launch(t);
   const evalClick = (id) => page.eval(`document.getElementById(${lit(id)}).click()`);
+  // A tab that has just arrived or become current is still moving: measure once it rests.
+  const tabsSettled = () => page.until("document.getElementById('tabs').getAnimations({ subtree: true }).length === 0", 'tabs at rest');
   const controls = () => page.eval(`[...document.querySelectorAll(${lit('#settings .setting-row > [data-i18n], #sample, #shortcuts')})]
     .map((control) => control.id)`);
   const mouseClick = async (selector) => click(page, await centre(page, selector));
@@ -3265,6 +3272,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await activeTab(), 3);
     assert.deepEqual(await visible(), [3, 1]);
     assert.equal(await page.eval("document.querySelectorAll('#tabs .tab').length"), 2);
+    // Two tabs fit: no fade over the last one, no list of all tabs.
+    assert.equal(await page.eval("document.getElementById('tabs').classList.contains('overflow') || !document.getElementById('tab-picker').hidden"), false);
     assert.equal(await page.eval("originalPane.classList.contains('focused') && !!originalPane.closest('.split.right')"), true);
   });
 
@@ -3333,19 +3342,15 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await say(first, { t: 'opened', id: 1, replay: 0 });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
       [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.btn.inline')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
+    await tabsSettled();
     const { tab, pane, label, labelWidth } = await page.eval(`(() => {
       const tab = document.querySelector('.tab[aria-selected="true"]');
       const label = tab.querySelector('.tab-title');
       const text = document.createRange();
       text.selectNodeContents(label);
       const rect = (el) => el.getBoundingClientRect().toJSON();
-      // The tab reaches below its contents to the title bar's bottom line: they centre above that.
-      const above = (row) => {
-        const box = rect(row);
-        return { ...box, height: box.height - parseFloat(getComputedStyle(row).paddingBottom) };
-      };
-      const measure = (row, box = rect) => ({
-        row: box(row),
+      const measure = (row) => ({
+        row: rect(row),
         buttons: [...row.querySelectorAll('.btn.icon.inline')].map((button) => {
           const svg = button.querySelector('svg');
           const shape = svg.firstElementChild;
@@ -3354,7 +3359,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
         }),
       });
       return {
-        tab: measure(tab, above), pane: measure(document.querySelector('.pane-label')),
+        tab: measure(tab), pane: measure(document.querySelector('.pane-label')),
         label: rect(label), labelWidth: text.getBoundingClientRect().width,
       };
     })()`);
@@ -3432,24 +3437,26 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const entries = '#tab-picker [role=menuitem]';
     await status();
     await page.until(`document.querySelector(${lit(overflow)}).getBoundingClientRect().height > 0`, 'visible tab overflow');
+    await tabsSettled();
     assert.deepEqual(await page.eval(`(() => {
       const bar = document.querySelector('.hbar');
       const box = bar.getBoundingClientRect();
       const tab = bar.querySelector('.tab[aria-selected="true"]').getBoundingClientRect();
       const top = tab.top - box.top, bottom = box.bottom - tab.bottom;
       const centre = (rect) => rect.top + rect.height / 2;
-      const items = bar.querySelectorAll('#brand, #brand img, .tab button, #add, #tab-picker > button, #gear, .window-buttons button');
+      const items = bar.querySelectorAll('#brand, #brand img, #add, #tab-picker > button, #gear, .window-buttons button');
       const offCentre = [...items].filter((item) => Math.abs(centre(item.getBoundingClientRect()) - centre(box)) > 1)
         .map((item) => item.id || item.tagName);
-      const title = bar.querySelector('.tab[aria-selected="true"] .tab-title').getBoundingClientRect();
-      const controls = [...bar.querySelectorAll('#add, #gear')].map((item) => item.getBoundingClientRect());
+      const inTab = [...bar.querySelectorAll('.tab-title, .tab button')].map((item) => item.getBoundingClientRect());
       return {
-        // The current tab stands on the strip's bottom line, its title centred with the controls.
+        // The current tab stands on the strip's bottom line, its title and buttons centred in it.
         onBottomLine: Math.abs(bottom) < 1 && top > 0,
-        titleCentred: controls.every((rect) => Math.abs(centre(rect) - centre(title)) <= 1),
+        titleCentred: inTab.every((rect) => Math.abs(centre(rect) - centre(tab)) <= 1),
+        // The strip leaves room for the current tab's feet on both sides, so nothing clips them.
+        feetInside: ['paddingLeft', 'paddingRight'].every((side) => parseFloat(getComputedStyle(bar.querySelector('#tabs'))[side]) >= parseFloat(getComputedStyle(bar).getPropertyValue('--r-box'))),
         offCentre,
       };
-    })()`), { onBottomLine: true, titleCentred: true, offCentre: [] });
+    })()`), { onBottomLine: true, titleCentred: true, feetInside: true, offCentre: [] });
     await mouseClick(overflow);
     await status();
     assert.equal(await page.eval(`document.querySelectorAll(${lit(entries)}).length`), rows.length);
