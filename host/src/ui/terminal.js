@@ -231,6 +231,8 @@ function connect(id, target) {
     if (!event.defaultPrevented && !event.target.closest('button')) selectPane(pane);
   };
   screen.addEventListener('contextmenu', (event) => {
+    // The emulator owns right-clicks on xterm's helper textarea too.
+    event.preventDefault();
     if (event.button !== 2 || !pane.term || !pane.id || pane.term.modes.mouseTrackingMode !== 'none') return;
     selectPane(pane);
     pane.term.focus();

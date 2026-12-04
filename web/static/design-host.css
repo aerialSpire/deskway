@@ -23,7 +23,7 @@
 .note.faint { color: var(--faint); }
 .tab-title .warn, .note.warn { color: var(--warn); }
 .note.warn { line-height: var(--lh-tight); }
-.note.problem { margin-top: var(--s2); color: var(--danger); line-height: var(--lh-body); overflow-wrap: anywhere; white-space: pre-line; user-select: text; }
+.note.problem { margin-top: var(--s2); color: var(--danger); line-height: var(--lh-body); overflow-wrap: anywhere; white-space: pre-line; }
 :where(.host-terminal) .dialog.compact { font-size: var(--fs-small); }
 :where(.host-terminal) .dialog.compact h2 { font-size: var(--fs-subtitle); }
 

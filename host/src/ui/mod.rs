@@ -84,6 +84,7 @@ fn component_asset(path: &str) -> Option<Asset> {
     let script = match path {
         "/lang.js" => include_str!("lang.js"),
         "/page-context.js" => include_str!("page-context.js"),
+        "/js/app-feel.js" => include_str!("../../../web/static/js/app-feel.js"),
         "/js/focus.js" => include_str!("../../../web/static/js/focus.js"),
         "/js/confirmation.js" => include_str!("../../../web/static/js/confirmation.js"),
         "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
@@ -1214,7 +1215,7 @@ mod tests {
             assert_eq!(document.headers()["Content-Type"], "text/html; charset=utf-8");
             assert_eq!(document.body().as_ref(), page.as_bytes());
         }
-        for path in ["/lang.js", "/page-context.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
+        for path in ["/lang.js", "/page-context.js", "/js/app-feel.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
             "/js/password-field.js", "/js/views/menu.js", "/js/views/stepper.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }

@@ -89,16 +89,6 @@ html[data-own-launch] #own-launch {
 }
 .own-launch-status { color: var(--dark-quiet); font-size: var(--fs-small); }
 
-/* An app, not a document (with js/app-feel.js): nothing selected, dragged or offered a
-   long-press menu outside fields and copyable code, no tap flash, no double-tap zoom (pinching still
-   zooms), no pull to refresh or bounce at the edges, text not resized by the browser on turning. */
-html {
-  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
-}
-body { overscroll-behavior: none; }
-input, textarea, [contenteditable], .copyable-code { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-img, svg { -webkit-user-drag: none; }
 .copyable-code { display: block; margin-top: var(--s1); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); font: 400 var(--fs-caption)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- Pages: a top bar, the title, the content, top aligned ---- */
@@ -889,7 +879,6 @@ img, svg { -webkit-user-drag: none; }
 .terminal-selection-text {
   position: relative; flex: 1; min-height: 0; max-width: 100%; overflow: hidden auto; scrollbar-width: none; margin: 0;
   white-space: pre; direction: ltr; letter-spacing: 0; font-kerning: none; font-variant-ligatures: none; touch-action: pan-y; overflow-anchor: none;
-  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
 }
 .terminal-selection-content { display: block; position: relative; }
 .terminal-selection-row { position: absolute; inset-inline: 0; height: 1lh; overflow: clip; }

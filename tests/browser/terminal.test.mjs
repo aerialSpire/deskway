@@ -2554,6 +2554,131 @@ test('host window components', { timeout: 90000 }, async (t) => {
   const terminalMenu = '#terminal-context-menu';
   const menuOpen = () => page.eval(`document.querySelector(${lit(terminalMenu)}).matches(':popover-open')`);
 
+  const selectAll = async () => {
+    // Specify Chrome's editing command so the same shortcut is exercised on every test OS.
+    await page.send('Input.dispatchKeyEvent', {
+      type: 'rawKeyDown', code: 'KeyA', key: 'a', windowsVirtualKeyCode: 65, modifiers: 2, commands: ['SelectAll'],
+    });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyA', key: 'a', modifiers: 2 });
+  };
+  const selection = () => page.eval('getSelection().toString()');
+  const selectionEvents = (selector) => page.eval(`['selectstart', 'dragstart'].map((type) =>
+    document.querySelector(${lit(selector)}).dispatchEvent(new Event(type, { bubbles: true, cancelable: true })))`);
+  const dragText = async (selector) => {
+    const [left, right, y] = await page.eval(`(() => {
+      const text = document.querySelector(${lit(selector)});
+      text.scrollIntoView({ block: 'nearest' });
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const rect = range.getClientRects()[0];
+      return [rect.left + 1, rect.right - 1, rect.top + rect.height / 2];
+    })()`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: left, y });
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: left, y, button: 'left', buttons: 1, clickCount: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: (left + right) / 2, y, button: 'left', buttons: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: right, y, button: 'left', buttons: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: right, y, button: 'left', clickCount: 1 });
+  };
+  const assertUiText = async (selector) => {
+    await page.until("document.readyState === 'complete'", 'host page modules');
+    assert.deepEqual(await selectionEvents(selector), [false, false], selector);
+    await dragText(selector);
+    assert.equal(await selection(), '', `${selector} drag`);
+    await selectAll();
+    assert.equal(await selection(), '', `${selector} Ctrl+A`);
+  };
+  const assertInputSelection = async (selector) => {
+    await page.eval(`document.querySelector(${lit(selector)}).focus()`);
+    await page.send('Input.insertText', { text: 'editable text' });
+    await selectAll();
+    const selected = await page.eval(`(() => {
+      const input = document.querySelector(${lit(selector)});
+      return input.value.slice(input.selectionStart, input.selectionEnd);
+    })()`);
+    assert.equal(selected, 'editable text');
+    assert.deepEqual(await selectionEvents(selector), [true, true], selector);
+  };
+  // Setup and the overlay have no text fields. Exercise the shared field exception in each page.
+  const assertFixtureInput = async () => {
+    await page.eval("document.body.append(Object.assign(document.createElement('input'), { id: 'fixture-input' }))");
+    await assertInputSelection('#fixture-input');
+  };
+
+  await t.test('panel UI text stays unselected while fields and problem notes can be selected', async () => {
+    await loadHost('panel', 'en', 380, 700);
+    await assertUiText('#loading > span:last-child');
+    await mountPanel({ problem: 'Test problem details' });
+    await dragText('#problem');
+    assert.equal(await selection(), 'Test problem details');
+    assert.deepEqual(await selectionEvents('#problem'), [true, true]);
+    await page.eval('getSelection().removeAllRanges()');
+    await mountPanel({ autostart: true });
+    await assertUiText('#autostart-label');
+    await mouseClick('#autostart');
+    await assertUiText('#autostart-confirm p');
+    await mouseClick('#autostart-no');
+    await mountPanel({ local: { state: { phase: 'off', available: true } } });
+    await mouseClick('#local-start');
+    await assertUiText('#local-title');
+    await mouseClick('#local-cancel');
+    await mountPanel({ remote_confirmation: { account: 'Test account', server: 'https://deskway.example' } });
+    await assertUiText('#remote-body');
+    await mountPanel({ quit_confirmation: true });
+    await assertUiText('#quit-dialog h2');
+    await mountPanel({ mac: { ...macPanel, screen: false } });
+    await assertUiText('#permission-request');
+    await mountPanel({ enrolled: false, online: false });
+    await assertUiText('#login-help');
+    await assertInputSelection('#user');
+  });
+
+  await t.test('setup UI text stays unselected and allows input selection', async () => {
+    await loadHost('setup', 'en', 500, 550);
+    for (const step of ['welcome', 'installed', 'uninstall', 'working', 'done', 'failed']) {
+      await page.eval(`render(${lit({ ...setup, page: step, steps: [] })})`);
+      await assertUiText('#main h1');
+    }
+    await assertFixtureInput();
+  });
+
+  await t.test('overlay UI text stays unselected and allows input selection', async () => {
+    await loadHost('overlay', 'en', 560, 180);
+    await page.eval(`setState(${lit({ person: 'Alex', ai: 'Deskway' })})`);
+    await assertUiText('#text');
+    await assertUiText('#ai');
+    await loadHost('transfer', 'en', 560, 180);
+    await page.eval(`setNote(${lit({ text: 'Receiving 2 files' })})`);
+    await assertUiText('#note');
+    await assertFixtureInput();
+  });
+
+  await t.test('terminal window UI text stays unselected and search text can be selected', async () => {
+    await terminalConfirmation();
+    for (const selector of ['#brand', '.tab-title', '.pane-label b']) {
+      assert.deepEqual(await selectionEvents(selector), [false, false], selector);
+    }
+    await evalClick('split');
+    assert.deepEqual(await selectionEvents('#split-menu .menu-item'), [false, false]);
+    await key('Escape');
+    await evalClick('gear');
+    for (const selector of ['#settings-title', '#sample', '#restore']) {
+      assert.deepEqual(await selectionEvents(selector), [false, false], selector);
+    }
+    await assertUiText('#history-label');
+    await key('Escape');
+    await mouseClick('.pane-label > button');
+    await assertUiText('#detail');
+    await key('Escape');
+    await press('ControlLeft', true);
+    await press('ShiftLeft', true);
+    await key('KeyF');
+    await press('ShiftLeft', false);
+    await press('ControlLeft', false);
+    const searchInput = '.terminal-search input';
+    await page.until(`!!document.querySelector(${lit(searchInput)})`, 'host terminal search');
+    await assertInputSelection(searchInput);
+  });
+
   await t.test('host context menus are suppressed outside editable text and the emulator', async () => {
     for (const [name, prepare, targets] of [
       ['panel', () => mountPanel({ enrolled: false, online: false }), [['#close', false], ['#user', true], ['#password', true]]],
@@ -2670,6 +2795,14 @@ test('host window components', { timeout: 90000 }, async (t) => {
     for (const type of ['mousePressed', 'mouseReleased']) {
       await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 3 });
     }
+    assert.equal(await selection(), '', 'xterm selects through its own model');
+    await press('ControlLeft', true);
+    await press('AltLeft', true);
+    await key('KeyK');
+    await press('AltLeft', false);
+    await press('ControlLeft', false);
+    assert.deepEqual(await page.eval("bridge.filter(({ cmd }) => cmd === 'copy').map(({ text }) => text.trim())"),
+      ['Copy from this pane']);
     await rightClick('.pane .xterm-screen');
     assert.equal(await page.eval(`document.querySelector(${lit(menuItem(1))}).disabled`), false);
     await mouseClick(menuItem(1));
