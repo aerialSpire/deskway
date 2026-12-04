@@ -132,33 +132,40 @@ mod tests {
         assert_eq!(state.failures, 0);
     }
 
-    struct Fake;
+    /// Test passwords are random, so no fixed secret appears in the code.
+    struct Fake { good: String, expired: String }
+    impl Fake {
+        fn new() -> Self {
+            let word = || wire::crypto::hex(&wire::crypto::random::<8>());
+            Self { good: word(), expired: word() }
+        }
+    }
     impl Verifier for Fake {
         fn account(&self, user: u64) -> Option<String> { (user == 42).then(|| "Console user".into()) }
         fn verify(&self, user: u64, password: &str) -> Option<Verification> {
             self.account(user)?;
-            Some(match password {
-                "fixture" => Verification::Verified,
-                "expired" => Verification::Unavailable,
-                _ => Verification::Wrong,
-            })
+            Some(if password == self.good { Verification::Verified }
+                else if password == self.expired { Verification::Unavailable }
+                else { Verification::Wrong })
         }
     }
 
     #[test]
     fn verification_only_grants_the_still_current_session() {
-        let unlock = Unlock::new(Fake);
+        let fake = Fake::new();
+        let (good, expired, wrong) = (fake.good.clone(), fake.expired.clone(), format!("{}-", fake.good));
+        let unlock = Unlock::new(fake);
         let unavailable = reply(UnlockResult::Unavailable);
-        assert_eq!(unlock.attempt(0, "fixture", || true, || panic!("wrong sign-in")), (unavailable.clone(), false));
-        assert_eq!(unlock.attempt(42, "fixture", || false, || panic!("ineligible")), (unavailable.clone(), false));
+        assert_eq!(unlock.attempt(0, &good, || true, || panic!("wrong sign-in")), (unavailable.clone(), false));
+        assert_eq!(unlock.attempt(42, &good, || false, || panic!("ineligible")), (unavailable.clone(), false));
         assert_eq!(unlock.attempt(42, "", || true, || panic!("malformed")), (unavailable.clone(), false));
-        assert_eq!(unlock.attempt(42, "expired", || true, || panic!("native refusal")), (unavailable.clone(), true));
-        assert_eq!(unlock.attempt(42, "fixture", || true, || false), (unavailable, true));
-        assert_eq!(unlock.attempt(42, "fixture", || true, || true), (reply(UnlockResult::Ok), true));
+        assert_eq!(unlock.attempt(42, &expired, || true, || panic!("native refusal")), (unavailable.clone(), true));
+        assert_eq!(unlock.attempt(42, &good, || true, || false), (unavailable, true));
+        assert_eq!(unlock.attempt(42, &good, || true, || true), (reply(UnlockResult::Ok), true));
         for _ in 0..ATTEMPTS {
-            assert!(unlock.attempt(42, "wrong", || true, || panic!("wrong password")).1);
+            assert!(unlock.attempt(42, &wrong, || true, || panic!("wrong password")).1);
         }
-        let (result, checked) = unlock.attempt(42, "fixture", || true, || panic!("in cooldown"));
+        let (result, checked) = unlock.attempt(42, &good, || true, || panic!("in cooldown"));
         assert!(matches!(result, Control::WorkspaceUnlockResult { result: UnlockResult::Wait, .. }));
         assert!(!checked);
     }

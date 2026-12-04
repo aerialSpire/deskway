@@ -488,6 +488,8 @@ impl Lease {
         (state.seat.as_deref() == Some(self.id()) && self.admitted(&state)).then(run)
     }
 
+    // Only desktop hosts have holders other than a desk session.
+    #[cfg_attr(not(desktop_host), allow(irrefutable_let_patterns))]
     fn refusal(&self, state: &State) -> Option<Reason> {
         if let Holder::Desk(id) = &self.holder {
             if state.seat.as_ref() != Some(id) { return Some(Reason::Taken); }
