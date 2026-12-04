@@ -9,6 +9,9 @@ export class WorkspaceAccessCard {
   constructor(session) {
     this.session = session;
     this.el = h('section', { class: 'workspace-access', hidden: true });
+    for (const type of ['keydown', 'keyup']) {
+      this.el.addEventListener(type, (event) => event.stopPropagation());
+    }
   }
 
   show(access, visible) {

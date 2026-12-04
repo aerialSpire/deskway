@@ -625,13 +625,18 @@ test('desktop-first workspace access changes on the same connection', { timeout:
   })()`);
   const card = '.workspace-access:not([hidden])';
   const read = (selector = card) => page.eval(`document.querySelector(${lit(selector)})?.textContent`);
-  const submit = () => page.eval(`(() => {
-    const form = document.querySelector(${lit(card + ' form')});
-    const input = form.querySelector('input');
-    input.value = 'fixture';
-    form.requestSubmit();
-    return [input.value, input.type];
-  })()`);
+  const password = `document.querySelector(${lit(card + ' input')})`;
+  const submit = async () => {
+    await page.eval(`${password}.focus(); ${password}.select()`);
+    for (const key of 'fixture\r') {
+      const code = key === '\r' ? 'Enter' : `Key${key.toUpperCase()}`;
+      const event = { code, key: key === '\r' ? 'Enter' : key,
+        windowsVirtualKeyCode: key === '\r' ? 13 : key.toUpperCase().charCodeAt(0) };
+      await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyDown', text: key });
+      await page.send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+    }
+    return page.eval(`[${password}.value, ${password}.type]`);
+  };
 
   await page.eval(`fixture.launchFromDetail(${lit([])}, 'locked', 'desktop')`);
   await page.until("fixture.launchSession.caps?.has('workspace')", 'unified desktop hello');
