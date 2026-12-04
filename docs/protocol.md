@@ -509,8 +509,7 @@ if that stream is smaller than the raw replay. The browser advertises the capabi
 when it can create a gzip `DecompressionStream`. Without `encoding`, the replay is raw.
 Live output is always raw. Credit and acknowledgements count wire bytes. The browser
 acknowledges the end of replay after writing the decoded output, then enables input.
-A decompression failure ends the attachment as a protocol error. The browser shows a
-localized notice when `opened.dropped` is true.
+A decompression failure ends the attachment as a protocol error.
 Once the emulator acknowledges replay, the host applies the latest size and attempts to
 notify the foreground program even when the dimensions are identical. It logs a failure
 and continues with live I/O. On Windows the size is set with `ResizePseudoConsole`.

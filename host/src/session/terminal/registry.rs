@@ -572,7 +572,7 @@ impl Lease {
             });
             Shell::new((ptys.open)(preferred, rows, cols)?, self.shared.wake.clone())
         }).map(|attached| attached.map(|(key, shell, returned)| Attachment {
-            key, replay: returned.then(|| Replay::new(&shell.replay, gzip)), dropped: shell.replay.dropped,
+            key, replay: returned.then(|| Replay::new(&shell.replay, gzip)),
         }));
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
             self.shared.changed();
@@ -661,7 +661,6 @@ impl AttachmentId {
 pub(super) struct Attachment {
     pub(super) key: AttachmentId,
     pub(super) replay: Option<Replay>,
-    pub(super) dropped: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1839,11 +1838,11 @@ mod tests {
         let retained = &retained[..REPLAY_HISTORY];
         let trimmed = [modes, b"older output", retained].concat();
         let restored = [modes, retained].concat();
-        for (gzip, history, decoded, encoding, dropped) in [
-            (true, &trimmed[..], &restored[..], Some(ReplayEncoding::Gzip), Some(true)),
-            (true, &repeated[..], &repeated[..], Some(ReplayEncoding::Gzip), None),
-            (false, &repeated[..], &repeated[..], None, None),
-            (true, b"short", b"short", None, None),
+        for (gzip, history, decoded, encoding, wrapped) in [
+            (true, &trimmed[..], &restored[..], Some(ReplayEncoding::Gzip), true),
+            (true, &repeated[..], &repeated[..], Some(ReplayEncoding::Gzip), false),
+            (false, &repeated[..], &repeated[..], None, false),
+            (true, b"short", b"short", None, false),
         ] {
             let (updates, _) = Waker::default().channel();
             let process = Arc::new(Mutex::new(Process::default()));
@@ -1854,7 +1853,7 @@ mod tests {
             let mut terminal = Terminal::new(lease, || {});
             terminal.negotiate(false, true, gzip);
             terminal.open(24, 80, Selection::Id { id, take: false });
-            if dropped.is_some() {
+            if wrapped {
                 let key = terminal.attachment.as_ref().unwrap();
                 terminal.lease.with_shell(key, |shell| {
                     assert!(!shell.replay.bytes.as_slices().1.is_empty());
@@ -1872,7 +1871,7 @@ mod tests {
                 bytes.iter().copied()
             }).collect();
             assert_eq!(serde_json::from_slice::<Msg>(header).unwrap(), Msg::Opened {
-                id: Some(id), replay: Some(replay.len()), encoding, dropped,
+                id: Some(id), replay: Some(replay.len()), encoding,
             });
             if encoding.is_some() {
                 assert!(replay.len() < decoded.len());
@@ -1920,7 +1919,6 @@ mod tests {
             .unwrap().unwrap();
         assert_eq!(key.terminal, 1);
         assert!(returned);
-        assert!(shell.replay.dropped);
         let mut stream = Stream::new(25, 90, Some(Replay::new(&shell.replay, false)));
         let mut sent = Vec::new();
         let mut pump = |stream: &mut Stream, shell: &mut Shell| {

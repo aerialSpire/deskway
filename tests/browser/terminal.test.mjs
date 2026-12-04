@@ -870,16 +870,6 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     });
   }
 
-  await t.test('discarded terminal output is a passing session note', async () => {
-    await load({ attach: true });
-    const note = `[...document.querySelectorAll(${lit('.stack > [role=status]')})]
-      .find((el) => el.textContent === ${q('terminal.dropped')})`;
-    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1, dropped: true })});`);
-    await page.until(`!!(${note}) && !(${note}).hidden`, 'discarded output notice');
-    assert.equal(await page.eval(`getComputedStyle(${note}).pointerEvents`), 'none');
-    await page.until(`!(${note})`, 'discarded output notice removed');
-  });
-
   await t.test('a physical key dismisses the automatic keypad even when storage is blocked', async () => {
     await load({ attach: true });
     await page.eval(`Storage.prototype.setItem = () => { throw new DOMException('Storage blocked', 'SecurityError'); };

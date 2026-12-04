@@ -107,7 +107,6 @@
   "terminal.window_new": "New terminal",
   "terminal.window_locked": "Terminal is locked.",
   "terminal.window_unavailable": "Terminal unavailable.",
-  "terminal.window_dropped": "Older output was discarded.",
   "panel.terminal": "Terminal",
   "panel.terminal_open": "Open",
   "panel.terminals_running": "● {n} terminals running",

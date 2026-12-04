@@ -595,7 +595,6 @@
   "terminal.unavailable": "Terminal unavailable on this computer",
   "terminal.exit": "The shell exited with code {code}.",
   "terminal.signal": "The shell ended with signal {code}.",
-  "terminal.dropped": "Older terminal output was discarded.",
   "terminal.error.close": "The computer could not end the shell and all its jobs.",
   "terminal.error.open": "The computer could not start the shell.",
   "terminal.error.return": "Could not return to the terminal.",

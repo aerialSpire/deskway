@@ -594,7 +594,6 @@
   "terminal.starting": "正在啟動 shell…",
   "terminal.unavailable": "這台電腦不提供終端機",
   "terminal.exit": "Shell 已結束，結束代碼為 {code}。",
-  "terminal.dropped": "較早的終端機輸出已捨棄。",
   "terminal.error.close": "電腦未能結束 Shell 及其所有工作。",
   "terminal.signal": "Shell 因訊號 {code} 而結束。",
   "terminal.error.open": "電腦無法啟動 shell。",

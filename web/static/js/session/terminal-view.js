@@ -514,7 +514,6 @@ export class TerminalView {
       if (this.terminalVisible) this.compose.restore(this.stream.id);
       this.fit();
       this.reveal();
-      if (m.dropped) this.s.note(t('terminal.dropped'), undefined, { passive: true });
     } else if (m.t === Msg.DETACHED) {
       const id = this.stream.id;
       this.opened = false;

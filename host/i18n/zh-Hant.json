@@ -108,7 +108,6 @@
   "terminal.window_new": "新增終端機",
   "terminal.window_locked": "終端機已鎖定。",
   "terminal.window_unavailable": "終端機無法使用。",
-  "terminal.window_dropped": "較早的輸出已捨棄。",
   "panel.terminal": "終端機",
   "panel.terminal_open": "開啟",
   "panel.terminals_running": "● {n} 個終端機在執行",

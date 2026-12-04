@@ -190,7 +190,6 @@ function mount(pane) {
     if (event.t === TerminalMsg.OPENED) {
       fit(pane);
       if (focused() === pane && !pane.nameField && !search.term && !document.querySelector('dialog[open]')) term.focus();
-      if (event.dropped) message('terminal.window_dropped');
     } else if (event.t === TerminalMsg.ERROR) {
       message(event.why === 'close' ? 'terminal.close_failed' : 'terminal.open_failed');
       if (closing.delete(pane.id)) reconcile();

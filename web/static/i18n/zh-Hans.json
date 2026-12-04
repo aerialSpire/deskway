@@ -594,7 +594,6 @@
   "terminal.starting": "正在启动 shell…",
   "terminal.unavailable": "这台电脑不提供终端",
   "terminal.exit": "Shell 已退出，退出代码为 {code}。",
-  "terminal.dropped": "较早的终端输出已丢弃。",
   "terminal.error.close": "计算机未能结束 Shell 及其所有作业。",
   "terminal.signal": "Shell 因信号 {code} 而结束。",
   "terminal.error.open": "电脑无法启动 shell。",

@@ -293,20 +293,16 @@ impl Terminal {
 
     fn open(&mut self, rows: u16, cols: u16, target: Selection) {
         #[cfg(desktop_host)]
-        let (automatic, pane_take) = match target {
-            Selection::Pane { revision, .. } => (revision.is_none(), revision.is_some()),
-            _ => (false, false),
-        };
+        let pane_take = matches!(target, Selection::Pane { revision: Some(_), .. });
         #[cfg(not(desktop_host))]
-        let (automatic, pane_take) = (false, false);
+        let pane_take = false;
         let result = self.lease.attach(target, rows, cols, self.notify.clone(), self.replay_gzip);
         match result {
-            Ok(Some(registry::Attachment { key, replay, dropped })) => {
+            Ok(Some(registry::Attachment { key, replay })) => {
                 self.reply = Some(Msg::Opened {
                     id: Some(key.terminal),
                     replay: replay.as_ref().map(|replay| replay.len),
                     encoding: replay.as_ref().and_then(|replay| replay.encoding),
-                    dropped: (dropped && !automatic).then_some(true),
                 });
                 self.attachment = Some(key);
                 self.stream = Some(Stream::new(rows, cols, replay));
