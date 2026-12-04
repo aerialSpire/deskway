@@ -158,7 +158,7 @@ mod tests {
         let unavailable = reply(UnlockResult::Unavailable);
         assert_eq!(unlock.attempt(0, &good, || true, || panic!("wrong sign-in")), (unavailable.clone(), false));
         assert_eq!(unlock.attempt(42, &good, || false, || panic!("ineligible")), (unavailable.clone(), false));
-        assert_eq!(unlock.attempt(42, "", || true, || panic!("malformed")), (unavailable.clone(), false));
+        assert_eq!(unlock.attempt(42, &good[..0], || true, || panic!("malformed")), (unavailable.clone(), false));
         assert_eq!(unlock.attempt(42, &expired, || true, || panic!("native refusal")), (unavailable.clone(), true));
         assert_eq!(unlock.attempt(42, &good, || true, || false), (unavailable, true));
         assert_eq!(unlock.attempt(42, &good, || true, || true), (reply(UnlockResult::Ok), true));
