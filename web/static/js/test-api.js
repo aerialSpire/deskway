@@ -195,6 +195,8 @@ function sessionHandle(s) {
     fromHost: (m) => s.onHostMessage(JSON.stringify(m)),
     // As if the computer's control hello had not arrived yet.
     forgetHello: () => { s.caps = null; },
+    // As if the page had connected again as a new session after losing its connection.
+    readmitted: () => s.desktop.reconnect(),
     // A message (text or bytes) on the file channel, as if from the computer.
     fromFiles: (data) => s.transfer.onMessage(data),
     // Transfers go to `fake` (an object like an RTCDataChannel) instead; null puts the real one back.

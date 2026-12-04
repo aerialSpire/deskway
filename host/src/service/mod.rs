@@ -225,7 +225,10 @@ fn supervise(dir: &Path, rx: &std::sync::mpsc::Receiver<bool>) -> Result<()> {
             workspace = Some((cfg.clone(), account));
         }
         let (_, account) = workspace.as_ref().unwrap();
-        let launch = |kind| launch_worker(&exe, &console.as_ref().context("no console user token")?.0, account, kind);
+        // Nobody is signed in yet (the sign-in screen): no worker to start. Each failed start
+        // would lengthen the wait before the first one once the person signs in to this session.
+        let Some((token, _)) = &console else { continue };
+        let launch = |kind| launch_worker(&exe, token, account, kind);
         worker.keep(session, || launch(worker::Kind::User));
         if cfg.remote_access && cfg.enrollment.is_some_and(|key| {
             matches!(key.ai_access(), crate::auth::enrollment::AiAccess::On { admin: true })

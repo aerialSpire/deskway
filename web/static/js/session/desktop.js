@@ -98,6 +98,13 @@ export class Desktop {
     this.sound.sync();
   }
 
+  // The same page connects again as a new session: the computer starts its sound and its
+  // clipboard generations afresh, so nothing of the old session's is kept here.
+  reconnect() {
+    this.sound.reset();
+    this.s.clip.forget();
+  }
+
   recover() {
     const s = this.s;
     s.touch.reset();
