@@ -566,11 +566,27 @@ test('copy mode keeps scrollback stable while returning output credit', { timeou
   assert.deepEqual(page.errors, []);
 });
 
-test('IME stays at the settled cursor during output and follows after quiet', { timeout: 30000 }, async (t) => {
-  const { page, load } = await launch(t);
-  await load();
+test('host terminal IME stays at the settled cursor during output and follows after quiet', { timeout: 30000 }, async (t) => {
+  const { page, loadSettings } = await launch(t);
+  await loadSettings('en', 800, 500);
+  const link = await page.eval(`(async () => {
+    const { Terminal } = await import('/host/src/ui/vendor/xterm.mjs');
+    const open = Terminal.prototype.open;
+    Terminal.prototype.open = function (parent) {
+      window.hostTerminal = this;
+      return open.call(this, parent);
+    };
+    setTerminalStatus(${lit([{ id: 1, here: true, attached: true }])}, false, 'epoch');
+    return bridge.find(({ cmd }) => cmd === 'connect').id;
+  })()`);
+  await page.eval(`terminalConnected(${lit(link)})`);
+  for (const type of ['bound', 'attach-ready', 'opened']) {
+    await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: type, id: 1 }))})`);
+  }
+  await page.until(`document.activeElement.matches(${lit(hostTerminalTyping)})`, 'focused host terminal');
   const positions = await page.eval(`(async () => {
-    const term = fixture.term;
+    const term = window.hostTerminal;
+    if (document.activeElement !== term.textarea || term.textarea.inert) throw new Error('Host textarea is not focusable');
     const textarea = term.textarea;
     const preedit = term.element.querySelector('.composition-view');
     const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -581,7 +597,7 @@ test('IME stays at the settled cursor during output and follows after quiet', { 
       return [col * screen.width / term.cols, row * screen.height / term.rows];
     };
     const compose = (type, data) => textarea.dispatchEvent(new CompositionEvent(type, { data }));
-    const move = (col, row) => fixture.write('\\x1b[' + (row + 1) + ';' + (col + 1) + 'H');
+    const move = (col, row) => new Promise((resolve) => term.write('\\x1b[' + (row + 1) + ';' + (col + 1) + 'H', resolve));
     await move(6, 2);
     await pause(190);
     const idle = position(textarea);
@@ -1958,7 +1974,14 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   await clickAt(compose + ' button:last-child');
   await clickAt('.kb-bar .kb-action');
   assert.equal(await page.eval(`${textarea}.value`), 'first\nsecond');
-  await clickAt(compose + ' button:first-child');
+  assert.equal(await page.eval(`(() => {
+    const button = [...document.querySelectorAll(${lit(compose + ' button')})]
+      .find((button) => button.textContent === ${q('terminal.pasteOnly')});
+    let clicked = false;
+    button.addEventListener('click', () => { clicked = true; }, { once: true });
+    button.click();
+    return clicked;
+  })()`), true, 'Paste only received the click');
   await page.until('fixture.sent.length > 0', 'pasted draft');
   assert.equal(await output(), '\x1b[200~first\rsecond\x1b[201~');
   assert.equal(await page.eval(`${textarea}.value`), '');
