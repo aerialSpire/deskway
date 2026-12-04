@@ -380,7 +380,7 @@ export class DataView {
   resetWorkspace() {
     this.clearShellSettings();
     this.shellReadOnOpen = this.s.toolbar?.panelKind === 'terminals';
-    this.recover();
+    this.transfers.recover({ managerReplaced: true });
     this.revision = this.pendingRevision = undefined;
     this.pendingRows = this.rows = undefined;
     this.endingTerminals?.clear();

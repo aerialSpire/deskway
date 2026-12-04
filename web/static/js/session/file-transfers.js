@@ -16,10 +16,6 @@ let lastId = 0;
 export class FileTransfers {
   constructor(stack, connected, update, uploaded, reopen, uploadManager) {
     this.jobs = [];
-    this.mount(stack, connected, update, uploaded, reopen, uploadManager);
-  }
-
-  mount(stack, connected, update, uploaded, reopen, uploadManager) {
     this.connected = connected;
     this.update = update;
     this.uploaded = uploaded;
@@ -204,9 +200,6 @@ export class FileTransfers {
       if (job.saving) {
         void job.saving.then(() => this.end(job), () => this.end(job, 'local_io'));
       } else {
-        if (job.parked && m.why === 'expired') {
-          this.jobs = this.jobs.filter((queued) => queued.phase !== 'waiting');
-        }
         this.end(job, m.why === 'unconfirmed' ? m.why : (job.problem || m.why));
       }
       return;
@@ -419,17 +412,12 @@ export class FileTransfers {
     this.render();
   }
 
-  park() {
-    if (!this.current?.accepted) return false;
-    this.current.parked = true;
-    for (const job of this.jobs) {
-      if (!job.accepted && job.request.file && job.request.stamp) job.request.refreshStamp = true;
+  recover({ managerReplaced = false } = {}) {
+    if (managerReplaced) {
+      for (const job of this.jobs) {
+        if (!job.accepted && job.request.file && job.request.stamp) job.request.refreshStamp = true;
+      }
     }
-    this.recover();
-    return true;
-  }
-
-  recover() {
     const channel = this.channel;
     this.channel = null;
     channel?.close();
