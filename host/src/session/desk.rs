@@ -31,7 +31,7 @@ use channels::{FileQueue, Incoming};
 /// The desktop capabilities this host announces in both hellos (signaling and control). A
 /// view-only host takes no input and no files.
 pub fn caps(view_only: bool) -> Vec<String> {
-    let caps: &[&str] = if view_only { &[wire::caps::DESK] } else { &[wire::caps::INPUT, wire::caps::DESK] };
+    let caps: &[&str] = if view_only { &[wire::caps::DESK, wire::caps::REPROBE] } else { &[wire::caps::INPUT, wire::caps::DESK, wire::caps::REPROBE] };
     caps.iter().map(|c| c.to_string()).collect()
 }
 
@@ -259,6 +259,7 @@ impl Desk {
             }
             // The browser lost the picture while no display was attached.
             Incoming::Control(Control::CaptureKeyframe {}) if control => self.platform.keyframe(&self.id),
+            Incoming::Control(Control::Reprobe {}) if control => self.feed_rate(cx, rate::Input::Reprobe),
             // Input (keys, sync, kc, moves) reaches the computer only while Active.
             m if self.showing() && !self.view_only && !self.capture_unavailable && cx.active() => match m {
                 Incoming::Move(m) => self.input.pointer(m, &self.id, &*self.platform),
@@ -297,6 +298,7 @@ impl Desk {
                     self.platform.network_behind(&self.id, behind);
                 }
                 rate::Action::Probe(bps) => cx.rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(u64::from(bps))),
+                rate::Action::Reset(bps) => cx.rtc.bwe().reset(Bitrate::bps(u64::from(bps))),
                 rate::Action::Report(rate::Report { congested, estimate }) => {
                     let state = if congested { SendState::Congested } else { SendState::Ok };
                     send_message(cx.rtc, cx.control(), &Control::SendRate { state, estimate });

@@ -17,6 +17,7 @@ export const CAPS = Object.freeze({
   SHELLS: 'shells',
   REPLAY_GZIP: 'replay-gzip',
   VITALS: 'vitals',
+  REPROBE: 'reprobe',
 });
 
 // A desktop host with a workspace hands terminals between the browser and the computer, and
@@ -135,6 +136,7 @@ export const CHANNELS = Object.freeze({
       'desktop-video': msg(B2H, { seq: 'i', show: 'b' }),
       'desktop-video-state': msg(H2B, { seq: 'i', state: 's:paused|starting|ready|no-display' }),
       'send-rate': msg(H2B, { state: 's:ok|congested', estimate: 'i' }),
+      reprobe: msg(B2H),
       'open-terminal-url': msg(B2H, { seq: 'i', id: 'i', url: 's' }),
       'open-terminal-url-result': msg(H2B, { seq: 'i', ok: 'b' }),
       shells: msg(B2H),
@@ -276,7 +278,7 @@ export const Control = Object.freeze({
   OPEN_TERMINAL_URL: 'open-terminal-url', OPEN_TERMINAL_URL_RESULT: 'open-terminal-url-result',
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',
   WORKSPACE_ACCESS: 'workspace-access', WORKSPACE_UNLOCK: 'workspace-unlock', WORKSPACE_UNLOCK_RESULT: 'workspace-unlock-result',
-  TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate',
+  TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate', REPROBE: 'reprobe',
   END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',
   CURSOR_SHAPE: 'cs', LAYOUT: 'layout', CLIP_SHARE: 'clipshare', AUDIO: 'audio', CLIPBOARD: 'cb',
   CLIPBOARD_REQUEST: 'cbreq', CLIPBOARD_DATA: 'cbdata', CLIPBOARD_ERROR: 'cberr',

@@ -1,7 +1,8 @@
 //! The send rate: the one place that decides how fast this computer sends. It hears str0m's
 //! bandwidth estimate, what the encoded size can use, what sound takes and how much is waiting
 //! to be sent, and says what video may spend, whether encoding waits, where probing aims, and
-//! what the browser is told about it. The desk role only feeds it and carries out its actions.
+//! what the browser is told about it. It also starts the estimate afresh when the person asks.
+//! The desk role only feeds it and carries out its actions.
 //!
 //! Real time over completeness. When what this computer sends queues up (a relay over TCP, which
 //! never drops, behind a slow or proxied link), the picture would fall seconds behind the screen.
@@ -24,10 +25,13 @@ const RESUME: Duration = Duration::from_millis(50);
 const RECHECK: Duration = Duration::from_millis(20);
 /// The browser hears of a change at most this often.
 const REPORT_EVERY: Duration = Duration::from_secs(1);
+const REPROBE_GAP: Duration = Duration::from_secs(10);
 
 pub enum Input {
     /// str0m's TWCC estimate, in bits per second.
     Estimate(u32),
+    /// The person asked to measure again.
+    Reprobe,
     /// The most the encoded size can use (`EncodedSize.max_bitrate`).
     Ceiling(u32),
     /// What sound takes now; 0 while it is off.
@@ -47,6 +51,8 @@ pub enum Action {
     Hold(bool),
     /// Where bandwidth probing aims, in bits per second.
     Probe(u32),
+    /// Start the bandwidth estimate afresh from this rate.
+    Reset(u32),
     /// What the browser shows about sending.
     Report(Report),
 }
@@ -70,11 +76,12 @@ pub struct Rate {
     audience: bool,
     /// What the browser was last told, and when; none since it last started to listen.
     reported: Option<(Report, Instant)>,
+    reprobed: Option<Instant>,
 }
 
 impl Default for Rate {
     fn default() -> Self {
-        Rate { estimate: START, ceiling: START, audio: 0, video: budget(START, START, 0), behind: false, estimated: false, audience: false, reported: None }
+        Rate { estimate: START, ceiling: START, audio: 0, video: budget(START, START, 0), behind: false, estimated: false, audience: false, reported: None, reprobed: None }
     }
 }
 
@@ -95,6 +102,15 @@ impl Rate {
                 self.estimate = estimate;
                 self.estimated = true;
                 self.rebudget(false).into_iter().collect()
+            }
+            Input::Reprobe => {
+                if self.reprobed.is_some_and(|at| now.duration_since(at) < REPROBE_GAP) {
+                    return Vec::new();
+                }
+                let target = START.min(self.ceiling.saturating_add(self.audio));
+                self.reprobed = Some(now);
+                self.estimate = target;
+                [Action::Reset(target), self.probe()].into_iter().chain(self.rebudget(true)).collect()
             }
             Input::Ceiling(ceiling) => {
                 self.ceiling = ceiling;
@@ -224,6 +240,34 @@ mod tests {
         assert_eq!(act(&mut rate, Input::Audio(AUDIO)), [Action::Video(1_536_000), Action::Probe(START + AUDIO)], "sound always restates both");
         assert_eq!(act(&mut rate, Input::Ceiling(1_000_000)), [Action::Video(1_000_000), Action::Probe(1_000_000 + AUDIO)]);
         assert_eq!(act(&mut rate, Input::Ceiling(1_050_000)), [Action::Probe(1_050_000 + AUDIO)]);
+    }
+
+    #[test]
+    fn reprobe_starts_the_estimate_afresh_and_restates_probing_and_video() {
+        for (ceiling, audio, target, probe, video) in [
+            (8_000_000, 0, START, 8_000_000, 4_800_000),
+            (8_000_000, AUDIO, START, 8_064_000, 4_736_000),
+            (2_000_000, AUDIO, 2_064_000, 2_064_000, 1_587_200),
+        ] {
+            let mut rate = Rate::default();
+            act(&mut rate, Input::Estimate(1_000_000));
+            act(&mut rate, Input::Ceiling(ceiling));
+            act(&mut rate, Input::Audio(audio));
+            assert_eq!(act(&mut rate, Input::Reprobe), [Action::Reset(target), Action::Probe(probe), Action::Video(video)], "{ceiling} {audio}");
+        }
+    }
+
+    #[test]
+    fn reprobe_waits_ten_seconds_before_it_can_reset_again() {
+        let (mut rate, t0) = (Rate::default(), Instant::now());
+        rate.handle(Input::Audience(true), t0);
+        rate.handle(Input::Estimate(1_000_000), t0);
+        let first = t0 + REPORT_EVERY;
+        let report = Action::Report(Report { congested: false, estimate: START });
+        assert_eq!(rate.handle(Input::Reprobe, first).pop(), Some(report));
+        assert_eq!(rate.handle(Input::Reprobe, first + Duration::from_secs(9)), []);
+        let actions = rate.handle(Input::Reprobe, first + Duration::from_secs(10));
+        assert_eq!(actions.first(), Some(&Action::Reset(START)));
     }
 
     #[test]
