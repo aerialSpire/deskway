@@ -107,6 +107,15 @@ impl Drop for Registry {
 }
 
 impl Page {
+    pub(super) fn ended(&mut self, session: &str, reason: Reason) {
+        if self.session == session {
+            self.attached = false;
+            if !matches!(reason, Reason::Failed | Reason::Locked) {
+                self.record = None;
+            }
+        }
+    }
+
     fn deadline(&self) -> Option<Instant> {
         (!self.attached && self.record.is_some()).then_some(self.expires)
     }
@@ -205,13 +214,7 @@ impl Transfers {
 
     pub fn ended(&mut self, reason: Reason) {
         self.detach();
-        let mut page = self.page.lock().unwrap();
-        if page.session == self.lease.id() {
-            page.attached = false;
-            if !matches!(reason, Reason::Failed | Reason::Locked) {
-                page.record = None;
-            }
-        }
+        self.page.lock().unwrap().ended(self.lease.id(), reason);
     }
 
     fn stop(&mut self, why: Error) {
@@ -1027,7 +1030,7 @@ mod tests {
             };
             let mut file = crate::workspace::staged_upload(&dest, 0, &|| true).unwrap();
             let (updates, _) = Waker::default().channel();
-            let registry = Terminals::guarded(Arc::new(|_| unreachable!()), None, access, WorkspaceState::READY, false, updates);
+            let registry = Terminals::guarded(Arc::new(|_, _| unreachable!()), None, access, WorkspaceState::READY, false, updates);
             let mut replace = false;
             let mut staged = false;
             let wait = Duration::from_secs(5);

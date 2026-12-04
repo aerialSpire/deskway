@@ -436,7 +436,7 @@ fn environment_block(overrides: Vec<(&str, OsString)>) -> Option<Vec<u16>> {
     Some(block)
 }
 
-pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, allowed: Arc<dyn Fn() -> bool + Send + Sync>) -> BrowserPtys {
+pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, access: Arc<dyn Fn(bool) -> bool + Send + Sync>) -> BrowserPtys {
     let directories = Directories::new(profile);
     let catalog = || windows_catalog(pwsh_candidates(), &super::known_folder(super::KnownFolder::ProgramFiles),
         &super::known_folder(super::KnownFolder::System), git_installations(), Path::is_file);
@@ -444,7 +444,11 @@ pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, all
     BrowserPtys {
         shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
         check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
-        open: Arc::new(move |preferred, rows, cols| {
+        open: Arc::new(move |preferred, rows, cols, unlocked| {
+            let unlocked = Arc::new(std::sync::atomic::AtomicBool::new(unlocked));
+            let check = unlocked.clone();
+            let access = access.clone();
+            let allowed = Arc::new(move || access(check.load(std::sync::atomic::Ordering::Acquire)));
             if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
             catalog()?.launch(preferred.as_deref(), &directories, &*allowed, |entry, directory| {
                 let (line, env) = interactive_launch(entry, init.as_deref(), std::env::var_os("PROMPT_COMMAND"));
@@ -452,6 +456,7 @@ pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, all
                 let mut pty = browser_pty(&line, directory, rows, cols, allowed.clone(), env.as_deref())?;
                 pty.directory = Some(Arc::new(directories.opened(pty.launch_directory.clone())));
                 pty.shell = Some(entry.choice.clone());
+                pty.unlocked = unlocked.clone();
                 Ok(Box::new(pty) as Box<dyn Pty>)
             })
         }),
@@ -466,7 +471,7 @@ fn browser_pty(
     let (terminal, writer, output) = start_console(line, Some(directory.as_os_str()), cols, rows, Some((&job, &*allowed)), environment)?;
     Ok(BrowserPty {
         terminal, writer: Some(writer), output: Some(output), input: None, job: Arc::new(job),
-        console: Arc::default(), allowed, launch_directory: directory.to_path_buf(), directory: None, shell: None,
+        console: Arc::default(), allowed, unlocked: Arc::default(), launch_directory: directory.to_path_buf(), directory: None, shell: None,
     })
 }
 
@@ -481,6 +486,7 @@ struct BrowserPty {
     job: Arc<Job>,
     console: Arc<Mutex<Option<HPCON>>>,
     allowed: Arc<dyn Fn() -> bool + Send + Sync>,
+    unlocked: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Write for BrowserPty {
@@ -502,6 +508,10 @@ impl Write for BrowserPty {
 }
 
 impl Pty for BrowserPty {
+    fn set_workspace_unlock(&mut self, unlocked: bool) {
+        self.unlocked.store(unlocked, std::sync::atomic::Ordering::Release);
+    }
+
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&Path> { Some(&self.launch_directory) }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {

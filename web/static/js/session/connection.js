@@ -35,7 +35,7 @@ function fingerprints(sdp) {
 }
 
 export function supportsUnified(device) {
-  return takeover(device.caps) && !device.workspace_access;
+  return takeover(device.caps);
 }
 
 export class Connection {

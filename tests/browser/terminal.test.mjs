@@ -599,6 +599,91 @@ test('IME stays at the settled cursor during output and follows after quiet', { 
   assert.deepEqual(page.errors, []);
 });
 
+test('the computer Terminal action waits for a choice only when terminals exist', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`fixture.launchFromDetail(${lit([{ id: 7, attached: false }])})`);
+  await page.until("!!document.querySelector('.terminal-picker .view-row button')", 'chooser is open');
+  assert.deepEqual(await page.eval("fixture.launchFrames.filter(({ channel }) => channel === 'terminal')"), []);
+  await page.eval("document.querySelector('.terminal-picker .view-row button').click()");
+  await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 7)", 'chosen terminal opened');
+
+  await load();
+  await page.eval(`fixture.launchFromDetail(${lit([])})`);
+  await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'terminal opened directly');
+  assert.equal(await page.eval("!!document.querySelector('.terminal-picker')"), false);
+});
+
+test('desktop-first workspace access changes on the same connection', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  const status = (reason, account) => page.eval(`fixture.launchMessage(${lit({ t: 'workspace-access', reason, account })})`);
+  const result = (value, fields = {}) => page.eval(`fixture.launchMessage(${lit({ t: 'workspace-unlock-result', result: value, ...fields })})`);
+  const switchTo = (view) => page.eval(`(() => {
+    document.querySelector('[data-session-view]').click();
+    document.querySelector('[data-session-target=' + ${lit(view)} + ']').click();
+  })()`);
+  const card = '.workspace-access:not([hidden])';
+  const read = (selector = card) => page.eval(`document.querySelector(${lit(selector)})?.textContent`);
+  const submit = () => page.eval(`(() => {
+    const form = document.querySelector(${lit(card + ' form')});
+    const input = form.querySelector('input');
+    input.value = 'fixture';
+    form.requestSubmit();
+    return [input.value, input.type];
+  })()`);
+
+  await page.eval(`fixture.launchFromDetail(${lit([])}, 'locked', 'desktop')`);
+  await page.until("fixture.launchSession.caps?.has('workspace')", 'unified desktop hello');
+  await switchTo('terminal');
+  assert.match(await read(), /Computer locked.*Local User/);
+  assert.equal(await page.eval("fixture.launchChannels.has('terminal')"), false);
+   await page.eval(`document.querySelector(${lit(card + ' .workspace-access-body > button')}).click()`);
+  assert.equal(await page.eval("fixture.launchSession.currentView"), 'desktop');
+  await switchTo('files');
+  assert.match(await read(), /Computer locked/);
+  await status('no_user_session');
+  assert.match(await read(), /Nobody is signed in/);
+  assert.equal(await page.eval(`!!document.querySelector(${lit(card + ' input')})`), false);
+  await status('view_only');
+  assert.match(await read(), /only allows desktop viewing/);
+  await status('locked', 'Local User');
+  const visibility = await page.eval(`(() => {
+    const form = document.querySelector(${lit(card + ' form')});
+    const input = form.querySelector('input');
+    const toggle = form.querySelector('.password-toggle');
+    input.value = 'fixture';
+    input.focus();
+    input.setSelectionRange(2, 4);
+    const hidden = [input.type, toggle.getAttribute('aria-label')];
+    toggle.click();
+    const shown = [input.type, toggle.getAttribute('aria-label'), document.activeElement === input,
+      input.value, input.selectionStart, input.selectionEnd];
+    return { hidden, shown };
+  })()`);
+  assert.deepEqual(visibility, {
+    hidden: ['password', 'Show password'], shown: ['text', 'Hide password', true, 'fixture', 2, 4],
+  });
+  assert.deepEqual(await submit(), ['', 'password']);
+  assert.deepEqual(await page.eval("fixture.launchFrames.at(-1)"), {
+    channel: 'input', message: { t: 'workspace-unlock', password: 'fixture' },
+  });
+  await result('wrong', { tries: 3 });
+  assert.match(await read(), /Attempts left: 3/);
+  await submit();
+  await result('wait', { seconds: 1 });
+  assert.match(await read(), /Try again in 1 sec/);
+  await page.until(`!document.querySelector(${lit(card + ' button[type=submit]')}).disabled`, 'wait expires');
+  await submit();
+  await result('ok');
+  await status(undefined);
+  assert.equal(await read(), undefined);
+  assert.equal(await page.eval("fixture.launchChannels.has('file-manager')"), true);
+  await switchTo('terminal');
+  await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'terminal opens after password');
+  assert.deepEqual(page.errors, []);
+});
+
 test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => {
   const { page, load, openPreferences } = await launch(t);
   const write = (text) => page.eval(`fixture.write(${lit(text)})`);

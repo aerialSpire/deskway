@@ -299,7 +299,7 @@ pub(crate) fn browser_shells(
     fallback: &'static str,
     prepare: fn(Command) -> Command,
     cwd: fn(libc::pid_t) -> Option<PathBuf>,
-    allowed: fn() -> bool,
+    access: fn(bool) -> bool,
 ) -> BrowserPtys {
     let directories = Directories::new(crate::config::dir().ok());
     let catalog = move || unix_catalog(
@@ -312,16 +312,24 @@ pub(crate) fn browser_shells(
     BrowserPtys {
         shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
         check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
-        open: Arc::new(move |preferred, rows, cols| catalog()?.launch(preferred.as_deref(), &directories, allowed, |entry, directory| {
-            let mut pty = BrowserPty::start(prepare(interactive_launch(&entry.executable, directory)), rows, cols, allowed)?;
-            let child = pty.child.clone();
-            pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf(), Box::new(move || {
-                let slot = child.lock().unwrap();
-                slot.as_ref().and_then(|child| cwd(child.id() as libc::pid_t))
-            }))));
-            pty.shell = Some(entry.choice.clone());
-            Ok(Box::new(pty) as Box<dyn Pty>)
-        })),
+        open: Arc::new(move |preferred, rows, cols, unlocked| {
+            let unlocked = Arc::new(std::sync::atomic::AtomicBool::new(unlocked));
+            let allowed = |check: Arc<std::sync::atomic::AtomicBool>| {
+                move || access(check.load(std::sync::atomic::Ordering::Acquire))
+            };
+            catalog()?.launch(preferred.as_deref(), &directories, allowed(unlocked.clone()), |entry, directory| {
+                let mut pty = BrowserPty::start(prepare(interactive_launch(&entry.executable, directory)), rows, cols, allowed(unlocked.clone()))?;
+                #[cfg(desktop_host)]
+                { pty.unlocked = unlocked.clone(); }
+                let child = pty.child.clone();
+                pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf(), Box::new(move || {
+                    let slot = child.lock().unwrap();
+                    slot.as_ref().and_then(|child| cwd(child.id() as libc::pid_t))
+                }))));
+                pty.shell = Some(entry.choice.clone());
+                Ok(Box::new(pty) as Box<dyn Pty>)
+            })
+        }),
     }
 }
 
@@ -336,6 +344,8 @@ struct BrowserPty {
     shell: Option<ShellChoice>,
     directory: Option<Arc<DirectoryUse>>,
     master: Option<File>,
+    #[cfg(desktop_host)]
+    unlocked: Arc<std::sync::atomic::AtomicBool>,
     child: Arc<Mutex<Option<Child>>>,
     allowed: Arc<dyn Fn() -> bool + Send + Sync>,
     input: Option<PtyWriter>,
@@ -352,6 +362,8 @@ impl BrowserPty {
             Ok(())
         })?;
         Ok(Self { launch_directory, shell: None, directory: None, master: Some(master), child: Arc::new(Mutex::new(Some(child))), allowed: Arc::new(allowed),
+            #[cfg(desktop_host)]
+            unlocked: Arc::default(),
             input: None, reader: None, waiter: None })
     }
 }
@@ -536,6 +548,11 @@ impl Write for BrowserPty {
 }
 
 impl Pty for BrowserPty {
+    #[cfg(desktop_host)]
+    fn set_workspace_unlock(&mut self, unlocked: bool) {
+        self.unlocked.store(unlocked, std::sync::atomic::Ordering::Release);
+    }
+
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&std::path::Path> { self.launch_directory.as_deref() }
     fn current_directory(&self) -> Option<PathBuf> { self.directory.as_ref()?.current_directory() }

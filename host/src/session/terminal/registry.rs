@@ -45,7 +45,7 @@ impl Registry {
         open: Arc<dyn Fn(u64, u16, u16) -> io::Result<Box<dyn Pty>> + Send + Sync>,
         access: Arc<BrowserState>, initial: WorkspaceState, view_only: bool, updates: Wake<SessionUpdate>,
     ) -> Self {
-        Self::guarded(Arc::new(move |user| {
+        Self::guarded(Arc::new(move |user, _| {
             let open = open.clone();
             Some(crate::platform::shells::BrowserPtys::testing(move |rows, cols| open(user, rows, cols)))
         }), None, access, initial, view_only, updates)
@@ -89,7 +89,12 @@ impl Registry {
         self.admit_user(id, name, cred, String::new(), WorkspaceState::READY.user.unwrap())
     }
 
+    #[cfg(test)]
     pub fn admit_user(&self, id: String, name: String, cred: String, page: String, user: u64) -> Lease {
+        self.admit_desk(id, name, cred, page, Some(user), false)
+    }
+
+    pub fn admit_desk(&self, id: String, name: String, cred: String, page: String, user: Option<u64>, unified: bool) -> Lease {
         let mut state = self.shared.state.lock().unwrap();
         if let Some(old) = state.seat.clone().filter(|old| old != &id) {
             if state.end_desk(&old, Release::Explicit(Reason::Taken), Instant::now(), SystemTime::now()) {
@@ -100,7 +105,12 @@ impl Registry {
         state.desk_page = page;
         state.desk_loss = None;
         let identity = Attacher::Device { name, cred: Some(cred).filter(|cred| !cred.is_empty()) };
-        Lease { shared: self.shared.clone(), holder: Holder::Desk(id), identity, user }
+        let permit = unified.then(|| Arc::new(DeskPermit {
+            user: user.map_or_else(Default::default, std::sync::OnceLock::from),
+            unlocked: Default::default(),
+        }));
+        state.desk_permit = permit.clone();
+        Lease { shared: self.shared.clone(), holder: Holder::Desk(id), identity, user, permit }
     }
 
     pub fn path_changed(&self, id: &str, lost_at: Option<Instant>) {
@@ -129,9 +139,26 @@ impl Registry {
             })
     }
 
+    pub fn unified(&self, id: &str) -> bool {
+        let state = self.shared.state.lock().unwrap();
+        state.seat.as_deref() == Some(id) && state.desk_permit.is_some()
+    }
+
+    pub fn unified_user(&self, id: &str) -> Option<u64> {
+        let state = self.shared.state.lock().unwrap();
+        if state.seat.as_deref() != Some(id) { return None; }
+        state.desk_permit.as_ref()?.user.get().copied()
+    }
+
     pub fn workspace_changed(&self, next: WorkspaceState) {
         let mut state = self.shared.state.lock().unwrap();
         let previous_user = state.workspace.and_then(|workspace| workspace.user);
+        if let Some(permit) = &state.desk_permit {
+            if let Some(user) = next.user { let _ = permit.user.set(user); }
+            if permit.user.get().copied() != next.user {
+                permit.unlocked.store(false, std::sync::atomic::Ordering::Release);
+            }
+        }
         let reason = if previous_user.is_some() && previous_user != next.user {
             state.close_all(Closed::UserChanged);
             None
@@ -144,7 +171,8 @@ impl Registry {
         }
         if let Some(reason) = reason {
             let local: Vec<_> = state.terminals.iter().filter_map(|(&id, kept)| {
-                matches!(&kept.place, Place::Attached { holder, .. } if holder.pane().is_some()).then_some(id)
+                let desk_refused = reason != Reason::Locked || !state.desk_permit.as_ref().is_some_and(|permit| permit.unlocked());
+                matches!(&kept.place, Place::Attached { holder, .. } if holder.pane().is_some() || desk_refused).then_some(id)
             }).collect();
             for id in local {
                 state.detach(id, Release::Explicit(reason), Instant::now(), SystemTime::now(), Some(reason));
@@ -287,7 +315,7 @@ impl LocalTerminals {
         }
         state.last_pane += 1;
         Some(Lease {
-            shared: self.0.clone(), holder: Holder::Pane(state.last_pane), identity: Attacher::Here, user,
+            shared: self.0.clone(), holder: Holder::Pane(state.last_pane), identity: Attacher::Here, user: Some(user), permit: None,
         })
     }
 
@@ -358,15 +386,15 @@ impl Holder {
 }
 
 impl Shared {
-    fn live_refusal(&self, user: u64) -> Option<Reason> {
+    fn live_refusal(&self, user: u64, unlocked: bool) -> Option<Reason> {
         let workspace = (self.access)();
-        workspace.refusal(self.view_only).or_else(|| (workspace.user != Some(user)).then_some(Reason::UserChanged))
+        workspace.refusal_with_unlock(self.view_only, unlocked).or_else(|| (workspace.user != Some(user)).then_some(Reason::UserChanged))
     }
 
     fn refusal(&self, state: &State, user: u64) -> Option<Reason> {
         if state.stopping { return Some(Reason::Failed); }
         if state.workspace.and_then(|workspace| workspace.user) != Some(user) { return Some(Reason::UserChanged); }
-        self.live_refusal(user)
+        self.live_refusal(user, false)
     }
 }
 
@@ -394,10 +422,51 @@ pub struct Lease {
     shared: Arc<Shared>,
     holder: Holder,
     identity: Attacher,
-    user: u64,
+    user: Option<u64>,
+    permit: Option<Arc<DeskPermit>>,
+}
+
+struct DeskPermit {
+    user: std::sync::OnceLock<u64>,
+    unlocked: std::sync::atomic::AtomicBool,
+}
+
+impl DeskPermit {
+    fn unlocked(&self) -> bool {
+        self.unlocked.load(std::sync::atomic::Ordering::Acquire)
+    }
 }
 
 impl Lease {
+    pub(in crate::session) fn user(&self) -> Option<u64> {
+        self.user.or_else(|| self.permit.as_ref()?.user.get().copied())
+    }
+
+    pub(in crate::session) fn unlocked(&self) -> bool {
+        self.permit.as_ref().is_some_and(|permit| permit.unlocked())
+    }
+
+    #[cfg(desktop_host)]
+    pub(in crate::session) fn workspace_access(&self) -> Option<Reason> {
+        let state = self.shared.state.lock().unwrap();
+        let reported = state.workspace.unwrap_or(WorkspaceState { user: None, locked: false });
+        reported.refusal_with_unlock(self.shared.view_only, self.unlocked())
+            .or_else(|| (reported.user != self.user()).then_some(Reason::NoUserSession))
+    }
+
+    #[cfg(desktop_host)]
+    pub(in crate::session) fn unlock(&self, user: u64) -> bool {
+        let state = self.shared.state.lock().unwrap();
+        if self.user() != Some(user) || self.refusal(&state) != Some(Reason::Locked) { return false; }
+        let Some(permit) = &self.permit else { return false; };
+        permit.unlocked.store(true, std::sync::atomic::Ordering::Release);
+        true
+    }
+
+    pub(in crate::session) fn seated(&self) -> bool {
+        self.shared.state.lock().unwrap().seat.as_deref() == Some(self.id())
+    }
+
     pub(in crate::session) fn id(&self) -> &str {
         match &self.holder {
             Holder::Desk(id) => id,
@@ -419,8 +488,20 @@ impl Lease {
         (state.seat.as_deref() == Some(self.id()) && self.admitted(&state)).then(run)
     }
 
+    fn refusal(&self, state: &State) -> Option<Reason> {
+        if let Holder::Desk(id) = &self.holder {
+            if state.seat.as_ref() != Some(id) { return Some(Reason::Taken); }
+        }
+        let reported = state.workspace.unwrap_or(WorkspaceState { user: None, locked: false });
+        let unlocked = self.unlocked();
+        reported.refusal_with_unlock(self.shared.view_only, unlocked).or_else(|| {
+            if reported.user != self.user() { return Some(Reason::UserChanged); }
+            self.user().and_then(|user| self.shared.live_refusal(user, unlocked))
+        })
+    }
+
     fn admitted(&self, state: &State) -> bool {
-        self.shared.refusal(state, self.user).is_none()
+        !state.stopping && self.refusal(state).is_none()
     }
 
     #[cfg(desktop_host)]
@@ -477,7 +558,7 @@ impl Lease {
     }
 
     pub(super) fn accessible(&self) -> bool {
-        self.shared.live_refusal(self.user).is_none()
+        self.user().is_some_and(|user| self.shared.live_refusal(user, self.unlocked()).is_none())
     }
 
     fn settings_allowed(&self, state: &State) -> bool {
@@ -517,7 +598,7 @@ impl Lease {
             state.workspace_revision
         };
         let settings = self.shared.settings.as_deref().ok_or(io::ErrorKind::Unsupported)?;
-        let ptys = (self.shared.ptys)(self.user).ok_or(io::ErrorKind::PermissionDenied)?;
+        let ptys = (self.shared.ptys)(self.user().ok_or(io::ErrorKind::PermissionDenied)?, self.unlocked()).ok_or(io::ErrorKind::PermissionDenied)?;
         Ok((revision, settings, ptys))
     }
 
@@ -564,15 +645,17 @@ impl Lease {
         }
         let before = state.terminals.len();
         let info = state.attach(&self.holder, &self.identity, target, (Instant::now(), SystemTime::now()), notify, || {
-            let ptys = (self.shared.ptys)(self.user).ok_or(io::ErrorKind::PermissionDenied)?;
+            let ptys = (self.shared.ptys)(self.user().ok_or(io::ErrorKind::PermissionDenied)?, self.unlocked()).ok_or(io::ErrorKind::PermissionDenied)?;
             let preferred = self.shared.settings.as_ref().and_then(|settings| {
                 settings.interactive_shell()
                     .inspect_err(|error| eprintln!("read interactive shell preference: {error:#}"))
                     .ok().flatten()
             });
-            Shell::new((ptys.open)(preferred, rows, cols)?, self.shared.wake.clone())
-        }).map(|attached| attached.map(|(key, shell, returned)| Attachment {
-            key, replay: returned.then(|| Replay::new(&shell.replay, gzip)),
+            Shell::new((ptys.open)(preferred, rows, cols, self.unlocked())?, self.shared.wake.clone())
+        }).map(|attached| attached.map(|(key, shell, returned)| {
+            #[cfg(desktop_host)]
+            shell.pty.set_workspace_unlock(self.unlocked());
+            Attachment { key, replay: returned.then(|| Replay::new(&shell.replay, gzip)) }
         }));
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
             self.shared.changed();
@@ -634,6 +717,7 @@ struct State {
     workspace: Option<WorkspaceState>,
     workspace_revision: u64,
     seat: Option<String>,
+    desk_permit: Option<Arc<DeskPermit>>,
     desk_page: String,
     desk_loss: Option<Instant>,
     terminals: BTreeMap<u64, Kept>,
@@ -855,6 +939,9 @@ impl State {
     fn end_desk(&mut self, session: &str, why: Release, now: Instant, wall: SystemTime) -> bool {
         if self.seat.as_deref() != Some(session) { return false; }
         self.seat = None;
+        if let Some(permit) = self.desk_permit.take() {
+            permit.unlocked.store(false, std::sync::atomic::Ordering::Release);
+        }
         self.desk_page.clear();
         let first_loss = self.desk_loss.take();
         let why = match (why, first_loss) {
@@ -897,6 +984,8 @@ impl State {
             }
             _ => (None, None),
         };
+        #[cfg(desktop_host)]
+        kept.shell.pty.set_workspace_unlock(false);
         kept.shell.pty.set_attached(false);
         eprintln!("{}", tf("terminal.left", &[("name", kept.last.name().into()), ("reason", why.reason().as_str().into())]));
         kept.place = Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until, reserved_session });
@@ -1491,6 +1580,43 @@ mod tests {
             }
             assert!(desk.holds_seat());
         }
+    }
+
+    #[cfg(desktop_host)]
+    #[test]
+    fn locked_workspace_requires_this_seat_and_this_sign_in() {
+        let (updates, _) = crate::wake::Waker::default().channel();
+        let locked = WorkspaceState { user: Some(15), locked: true };
+        let native = Arc::new(Mutex::new(locked));
+        let access = native.clone();
+        let registry = Registry::test_guarded(
+            Arc::new(|_, _, _| Ok(fake_pty())), Arc::new(move || *access.lock().unwrap()),
+            locked, false, updates,
+        );
+        let admit = |id: &str| registry.admit_desk(id.into(), "Phone".into(), "credential".into(), String::new(), locked.user, true);
+        let first = admit("first");
+        assert_eq!(first.workspace_access(), Some(Reason::Locked));
+        assert!(!first.unlock(16));
+        assert!(first.unlock(15));
+        assert!(first.holds_seat());
+        assert!(first.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().is_some());
+        assert!(!registry.local_handle().accessible(15));
+
+        let next = admit("next");
+        assert!(!first.holds_seat());
+        assert_eq!(next.workspace_access(), Some(Reason::Locked));
+        assert!(next.unlock(15));
+        let no_user = WorkspaceState { user: None, locked: false };
+        *native.lock().unwrap() = no_user;
+        registry.workspace_changed(no_user);
+        assert_eq!(next.workspace_access(), Some(Reason::NoUserSession));
+        assert!(!next.holds_seat());
+
+        let changed = WorkspaceState { user: Some(16), locked: false };
+        *native.lock().unwrap() = changed;
+        registry.workspace_changed(changed);
+        assert!(!next.holds_seat());
+        assert!(!next.unlock(16));
     }
 
     #[test]

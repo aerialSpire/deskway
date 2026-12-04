@@ -364,6 +364,7 @@ struct Host {
     hello_pending: bool,
     browser: Option<crate::workspace::Browser>,
     workspace_state: WorkspaceState,
+    workspace_unlock: Arc<crate::workspace::unlock::Unlock>,
     transfers: session::file_transfer::Registry,
     /// Overview requests received on this socket while the remote gate was closed.
     previews_pending: bool,
@@ -494,10 +495,15 @@ impl Host {
             return false;
         }
         let changed_user = previous.user.is_some() && previous.user != next.user;
-        let reason = if changed_user && next.user.is_some() { Some(Reason::UserChanged) }
+        let unified_sign_in_changed = self.sessions.of(Seat::Desk).current().and_then(|cur| {
+            self.terminal.as_ref()?.unified_user(&cur.id)
+        }).zip(next.user).is_some_and(|(held, console)| held != console);
+        let reason = if (changed_user && next.user.is_some()) || unified_sign_in_changed { Some(Reason::UserChanged) }
             else { next.refusal(self.view_only) };
         if let (Some(terminal), Some(reason)) = (&self.terminal, reason) {
-            if let Some(id) = self.sessions.of(Seat::Desk).current().filter(|cur| terminal.holds(&cur.id)).map(|cur| cur.id.clone()) {
+            if let Some(id) = self.sessions.of(Seat::Desk).current().filter(|cur| {
+                terminal.holds(&cur.id) && (reason == Reason::UserChanged || !terminal.unified(&cur.id))
+            }).map(|cur| cur.id.clone()) {
                 self.end_seat(Seat::Desk, End::plain(reason));
                 self.sessions.of_mut(Seat::Desk).ended(&id);
                 self.replaced.push(id);
@@ -508,6 +514,9 @@ impl Host {
         }
         if let Some(terminal) = &self.terminal {
             terminal.workspace_changed(next);
+            if let Some(cur) = self.sessions.of(Seat::Desk).current().filter(|cur| terminal.unified(&cur.id)) {
+                let _ = cur.handle.send(SessionEvent::TerminalReady);
+            }
         }
         true
     }
@@ -522,7 +531,7 @@ impl Host {
     fn hello(&self) -> Wire {
         let features = self.features();
         let mut caps = features.desk_caps(self.sound);
-        if features.browser && !features.view_only {
+        if features.browser {
             caps.push(wire::caps::WORKSPACE.into());
         }
         if self.machine.is_some() {
@@ -932,7 +941,7 @@ impl Host {
         if unified && (seat != Seat::Desk || !features.unified() || !session::data::unified_offer(&sdp)) {
             return self.bye(&session, Reason::Forbidden);
         }
-        if (data_only || unified) && seat == Seat::Desk {
+        if data_only && seat == Seat::Desk {
             if let Some(reason) = workspace_access {
                 return self.bye(&session, reason);
             }
@@ -945,9 +954,9 @@ impl Host {
         } else {
             None
         };
-        let data_user = if unified || matches!(browser, Some(BrowserSession::Data)) {
+        let data_user = if matches!(browser, Some(BrowserSession::Data)) {
             let Some(user) = self.workspace_state.user else { return self.bye(&session, Reason::NoUserSession); };
-            let Some(files) = self.browser.as_ref().and_then(|b| (b.bind)(user)) else { return self.bye(&session, Reason::NoUserSession); };
+            let Some(files) = self.browser.as_ref().and_then(|b| (b.bind)(user, false)) else { return self.bye(&session, Reason::NoUserSession); };
             Some((user, files))
         } else {
             None
@@ -1019,11 +1028,22 @@ impl Host {
         };
         let ice = ice.as_slice();
         let params = session::Params { session: session.clone(), sdp: sdp.clone(), stun: peer::stun::urls(ice), turn: peer::turn::servers(ice), out: self.out_tx.clone(), updates: self.updates_tx.clone(), sign, greeting };
-        let workspace = data_user.map(|(user, browser)| {
+        let mut admit_workspace = |user, unified| {
             let lease = self.terminal.as_ref().expect("a workspace was admitted")
-                .admit_user(session.clone(), name.clone(), verified.controller.clone(), verified.page.clone(), user);
+                .admit_desk(session.clone(), name.clone(), verified.controller.clone(), verified.page.clone(), user, unified);
             let page = self.transfers.admit(&verified.controller, &verified.page, &session, verified.retain_until());
-            crate::platform::DeskWorkspace { lease, browser, page }
+            (lease, page)
+        };
+        let workspace = unified.then(|| {
+            let (lease, page) = admit_workspace(self.workspace_state.user, true);
+            crate::platform::DeskWorkspace {
+                lease, page, browser: self.browser.as_ref().unwrap().clone(),
+                unlock: self.workspace_unlock.clone(), audit: self.audit.clone(), device: verified.controller.clone(),
+            }
+        });
+        let data = data_user.map(|(user, browser)| {
+            let (lease, page) = admit_workspace(Some(user), false);
+            (lease, browser, page)
         });
         let tx = match browser {
             Some(BrowserSession::Desktop(features)) => {
@@ -1047,7 +1067,7 @@ impl Host {
             Some(BrowserSession::Data) => {
                 let mut params = params;
                 let greeting = std::mem::take(&mut params.greeting);
-                let crate::platform::DeskWorkspace { lease, browser, page } = workspace.expect("data session has a workspace");
+                let (lease, browser, page) = data.expect("data session has a workspace");
                 session::spawn(params, |own| session::data::Data::new(lease, browser, page, own, greeting))
             }
             None => {
@@ -1850,6 +1870,7 @@ impl Host {
             status_pending: false,
             hello_pending: false,
             workspace_state,
+            workspace_unlock: Default::default(),
             browser,
             transfers: Default::default(),
             previews_pending: false,
@@ -2221,8 +2242,8 @@ mod tests {
             let workspace = features.work.then(|| Arc::new(crate::workspace::Local::default()) as Arc<dyn crate::workspace::Workspace>);
             let mut p = Params { cfg, view_only: features.view_only, desktop, browser: features.browser.then(|| crate::workspace::Browser {
                 state: Arc::new(|| WorkspaceState::READY),
-                ptys: Arc::new(|_| Some(crate::platform::shells::BrowserPtys::testing(|_, _| panic!("admission alone must not start a shell")))),
-                bind: Arc::new(|_| Some(crate::workspace::BrowserUser {
+                ptys: Arc::new(|_, _| Some(crate::platform::shells::BrowserPtys::testing(|_, _| panic!("admission alone must not start a shell")))),
+                bind: Arc::new(|_, _| Some(crate::workspace::BrowserUser {
                     #[cfg(desktop_host)]
                     open_url: Arc::new(|_, _| false),
                     manage: Arc::new(|_, _| unreachable!()),
@@ -2302,12 +2323,16 @@ mod tests {
         }
 
         fn offer_from(&mut self, key: &p256::ecdsa::SigningKey, cred: &str, session: &str, force: bool, sdp: &str) -> Vec<Value> {
+            self.offer_from_mode(key, cred, session, force, sdp, false)
+        }
+
+        fn offer_from_mode(&mut self, key: &p256::ecdsa::SigningKey, cred: &str, session: &str, force: bool, sdp: &str, unified: bool) -> Vec<Value> {
             use p256::ecdsa::signature::Signer;
             use wire::host_key::{encode, mac};
             self.host.on_message(&json!({ "type": "challenge", "session": session }).to_string());
             let reply = self.sent().into_iter().find(|m| m["type"] == "nonce").expect("a nonce");
             let nonce = reply["nonce"].as_str().unwrap();
-            let mode = if session::data::data_only(sdp) { "data" } else { "desktop" };
+            let mode = if unified { "unified" } else if session::data::data_only(sdp) { "data" } else { "desktop" };
             let page = if cred == PHONE { format!("+{}", encode(&[1; 16])) } else { String::new() };
             let (ai, name) = match cred {
                 CLAUDE => (CLAUDE, "Claude"),
@@ -2326,7 +2351,7 @@ mod tests {
                 auth["grant"] = json!(ai);
                 auth["sig"] = json!(encode(&signed.to_bytes()));
             }
-            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": session, "epoch": 0, "sdp": sdp, "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u2", "login_id": cred, "from": name, "force": force, "auth": auth }).to_string());
+            self.q.on_message(&mut self.host, &json!({ "type": "offer", "session": session, "epoch": 0, "sdp": sdp, "ice": [], "view": { "w": 1, "h": 1, "maxW": 1, "maxH": 1, "fps": 30 }, "user": "u2", "login_id": cred, "from": name, "force": force, "mode": unified.then_some(mode), "auth": auth }).to_string());
             self.sent()
         }
 
@@ -2722,6 +2747,33 @@ mod tests {
                 assert_eq!(reason(&rx), Some(why));
                 t.host.on_ended("desk");
                 assert!(!t.calls.0.lock().unwrap().contains(&Call::Lock {}));
+            }
+        }
+    }
+
+    #[test]
+    fn an_authenticated_unified_offer_keeps_the_desktop_across_workspace_refusals() {
+        let sdp = TERMINAL_SDP.replace("BUNDLE 0", "BUNDLE 0 1") +
+            "m=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 0.0.0.0\r\na=mid:1\r\na=recvonly\r\na=rtpmap:96 VP8/90000\r\n";
+        assert!(session::data::unified_offer(&sdp));
+        for (native, view_only) in [
+            (WorkspaceState { user: Some(5), locked: true }, false),
+            (WorkspaceState::NO_USER, false),
+            (WorkspaceState::READY, true),
+        ] {
+            let mut t = Test::with_features("unified-workspace-refusal", true, true, Features {
+                desktop: Some(crate::platform::TEST_DESKTOP), browser: true, view_only, ..Features::default()
+            });
+            t.host.on_control(Control::WorkspaceChanged(native));
+            let phone = t.controller_key();
+            t.offer_from_mode(&phone, PHONE, "unified", false, &sdp, true);
+            assert!(t.host.terminal.as_ref().unwrap().unified("unified"));
+            assert_eq!(t.host.sessions.of(Seat::Desk).current().unwrap().id, "unified");
+            t.host.on_control(Control::WorkspaceChanged(WorkspaceState::NO_USER));
+            assert_eq!(t.host.sessions.of(Seat::Desk).current().unwrap().id, "unified");
+            if native.user.is_some() {
+                t.host.on_control(Control::WorkspaceChanged(WorkspaceState { user: Some(6), locked: false }));
+                assert!(t.host.sessions.of(Seat::Desk).current().is_none());
             }
         }
     }

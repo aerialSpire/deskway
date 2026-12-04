@@ -41,7 +41,7 @@ pub fn spawn(mut params: session::Params, mut desk: Params) -> Sender<session::S
     session::spawn(params, |own| {
         let mut role = Desk::new(desk);
         if let Some(workspace) = workspace {
-            role.workspace = Some(Data::new(workspace.lease, workspace.browser, workspace.page, own, greeting.unwrap()));
+            role.workspace = Some(Data::unified(workspace, own, greeting.unwrap()));
             role.video = Some(VideoState { seq: None, showing: false });
         }
         role
@@ -344,10 +344,6 @@ impl Desk {
 }
 
 impl Role for Desk {
-    fn send_guard(&self) -> Option<peer::net::SendGuard> {
-        self.workspace.as_ref().and_then(Role::send_guard)
-    }
-
     fn accepts(&self, sdp: &str) -> bool {
         self.workspace.is_none() || super::data::unified_offer(sdp)
     }
@@ -368,9 +364,13 @@ impl Role for Desk {
         if let Some(workspace) = &mut self.workspace { workspace.shell_reply(channel, reply); }
     }
 
-    fn file_manager_reply(&mut self, text: Vec<u8>) {
+    fn workspace_unlock_result(&mut self, result: Control) {
+        if let Some(workspace) = &mut self.workspace { workspace.unlock_result(result); }
+    }
+
+    fn file_manager_reply(&mut self, channel: ChannelId, text: Vec<u8>) {
         if let Some(workspace) = &mut self.workspace {
-            workspace.file_manager_reply(text);
+            workspace.file_manager_reply(channel, text);
         }
     }
     // Bandwidth estimation also turns on pacing, which spreads each frame out over time.
@@ -421,7 +421,7 @@ impl Role for Desk {
         }
     }
 
-    fn channel_data(&mut self, cx: &mut Cx, d: ChannelData) -> bool {
+    fn channel_data(&mut self, cx: &mut Cx, mut d: ChannelData) -> bool {
         if self.file_ch == Some(d.id) {
             self.on_file_channel(cx.rtc, &d);
             return false;
@@ -431,8 +431,14 @@ impl Role for Desk {
             if !control && self.lossy != Some(d.id) {
                 return workspace.channel_data(cx, d);
             }
-            if control {
+            if control && !d.binary {
                 match serde_json::from_slice(&d.data) {
+                    Ok(Control::WorkspaceUnlock { password }) => {
+                        use zeroize::Zeroize;
+                        d.data.zeroize();
+                        workspace.unlock(cx, password);
+                        return false;
+                    }
                     Ok(Control::Hello { .. }) => {
                         let was_authenticated = workspace.authenticated();
                         let ended = workspace.channel_data(cx, d);

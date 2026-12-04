@@ -147,6 +147,7 @@ export class TerminalView {
   }
 
   resume() {
+    if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     if (this.s.mode === 'unified' && !this.stream && this.s.connected && this.s.hasCap(CAPS.WORKSPACE)) {
       this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CHANNEL.TERMINAL) }, this.take);
     }
@@ -346,6 +347,7 @@ export class TerminalView {
   }
 
   active() {
+    if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
     if (this.switching || !this.s.connected || !this.s.hasCap(CAPS.WORKSPACE) || this.stream?.channel.readyState !== 'open') return;
     if (this.s.stage.hidden) {
@@ -441,6 +443,7 @@ export class TerminalView {
   }
 
   size() {
+    if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     const target = this.s.hasCap(CAPS.WORKSPACE) ? this.target : undefined;
     if (this.stream.size(this.emulator.rows, this.emulator.cols, target,
       this.take && (this.s.takeover || this.holderRev !== undefined), this.holderRev)) {

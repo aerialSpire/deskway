@@ -88,7 +88,7 @@ impl FileManager {
                 let reply = call(request, &allowed);
                 drop(slot);
                 if allowed() {
-                    let _ = wake.send(SessionEvent::FileManager(encode(r, reply)));
+                    let _ = wake.send(SessionEvent::FileManager { channel: id, text: encode(r, reply) });
                 }
             })
             .is_err()

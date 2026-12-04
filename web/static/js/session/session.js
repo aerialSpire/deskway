@@ -252,6 +252,8 @@ export class Session {
     // decided from the hello only.
     if (!this.caps) return;
     if (m.t === Control.SEND_RATE) this.connectionStats.report(m);
+    else if (m.t === Control.WORKSPACE_ACCESS && this.mode === 'unified') this.workspace.workspaceAccess(m);
+    else if (m.t === Control.WORKSPACE_UNLOCK_RESULT && this.mode === 'unified') this.workspace.accessCard.result(m);
     else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList(m);
     else if (m.t === Control.END_TERMINAL_RESULT) this.workspace?.endTerminalResult(m);
     else if (m.t === Control.SHELL_SETTINGS) this.workspace?.shellSettings(m);
@@ -294,9 +296,19 @@ export class Session {
 
   showView(view, target, take) {
     if (!this.workspace || (view === 'desktop' && this.mode !== 'unified')) return;
-    if (view === 'terminal' && target !== undefined) this.workspace.terminal.select(target, take);
+    if (view === 'terminal' && target !== undefined) {
+      if (target === 'choose') {
+        this.workspace.choosingTerminal = true;
+      } else {
+        this.workspace.choosingTerminal = false;
+        this.workspace.terminal.select(target, take);
+      }
+    }
     if (view === this.currentView) {
-      if (view === 'terminal' && target !== undefined) this.workspace.terminal.active();
+      if (view === 'terminal' && target !== undefined) {
+        if (this.workspace.choosingTerminal) this.workspace.openChooser();
+        else if (!this.workspace.workspaceBlocked) this.workspace.terminal.resume();
+      }
       return;
     }
     this.releaseAll();

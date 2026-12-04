@@ -31,9 +31,13 @@ pub struct DeskParams {
     pub workspace: Option<DeskWorkspace>,
 }
 
+#[cfg_attr(not(desktop_host), allow(dead_code))]
 pub struct DeskWorkspace {
     pub lease: session::terminal::registry::Lease,
-    pub browser: crate::workspace::BrowserUser,
+    pub browser: crate::workspace::Browser,
+    pub unlock: Arc<crate::workspace::unlock::Unlock>,
+    pub audit: Arc<crate::audit::Audit>,
+    pub device: String,
     pub page: Arc<std::sync::Mutex<session::file_transfer::Page>>,
 }
 
@@ -58,11 +62,15 @@ impl WorkspaceState {
     pub const NO_USER: Self = Self { user: None, locked: false };
 
     pub fn refusal(self, view_only: bool) -> Option<Reason> {
+        self.refusal_with_unlock(view_only, false)
+    }
+
+    pub fn refusal_with_unlock(self, view_only: bool, unlocked: bool) -> Option<Reason> {
         if view_only {
             Some(Reason::ViewOnly)
         } else if self.user.is_none() {
             Some(Reason::NoUserSession)
-        } else if self.locked {
+        } else if self.locked && !unlocked {
             Some(Reason::Locked)
         } else {
             None
@@ -104,15 +112,14 @@ impl Features {
     }
 
     pub fn unified(self) -> bool {
-        self.desktop.is_some() && self.browser && !self.view_only
+        self.desktop.is_some() && self.browser
     }
 
     pub fn workspace_control_caps(self) -> Vec<String> {
-        if self.browser && !self.view_only {
-            vec![wire::caps::WORKSPACE.into(), wire::caps::SHELLS.into(), wire::caps::REPLAY_GZIP.into()]
-        } else {
-            Vec::new()
-        }
+        if !self.browser { return Vec::new(); }
+        let mut caps = vec![wire::caps::WORKSPACE.into()];
+        if !self.view_only { caps.extend([wire::caps::SHELLS.into(), wire::caps::REPLAY_GZIP.into()]); }
+        caps
     }
 
     fn table(self) -> impl Iterator<Item = &'static (Group, &'static str, Tool)> {

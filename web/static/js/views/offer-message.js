@@ -1,3 +1,5 @@
+import { supportsUnified } from '../session/connection.js';
+
 // What the desk seat's offer refusals and takeover show, independent of the dialog layer.
 export function takeoverMessage(c, t) {
   if (c.device && c.connecting) return { action: 'replace' };
@@ -12,6 +14,7 @@ export function takeoverMessage(c, t) {
 
 export function workspaceActions(d, t) {
   const notice = d.online ? workspaceNotice(d.workspace_access, t) : undefined;
+  if (supportsUnified(d)) return { available: !!d.online, disabled: false };
   const available = !!d.online && (!notice || d.workspace_access === 'locked');
   return { notice, available, disabled: Boolean(notice) };
 }

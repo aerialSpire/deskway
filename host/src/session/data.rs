@@ -17,6 +17,16 @@ use super::terminal::{self, registry::{Lease, Release, ShellReply}, Port, Termin
 use super::file_manager::FileManager;
 use super::{file_transfer::{Page, Transfers}, Cx, Role, SessionEvent};
 use crate::workspace::BrowserUser;
+#[cfg(desktop_host)]
+use wire::control::{Password, UnlockResult, WorkspaceRefusal};
+
+#[cfg(desktop_host)]
+struct LiveWorkspace {
+    workspace: crate::platform::DeskWorkspace,
+    published: Option<(Option<Reason>, Option<u64>)>,
+    unlocking: bool,
+    unlock_reply: Option<Control>,
+}
 
 /// A single enabled application media section, covered by the same proof as a picture offer.
 pub fn data_only(sdp: &str) -> bool {
@@ -52,6 +62,8 @@ impl Port for ChannelPort<'_> {
 
 pub struct Data {
     lease: Lease,
+    #[cfg(desktop_host)]
+    live: Option<LiveWorkspace>,
     greeting: Option<Vec<Control>>,
     #[cfg(desktop_host)]
     sound_hello: Option<Control>,
@@ -74,21 +86,36 @@ pub struct Data {
 
 impl Data {
     pub(crate) fn new(lease: Lease, browser: BrowserUser, page: Arc<Mutex<Page>>, own: Sender<SessionEvent>, greeting: Vec<Control>) -> Self {
+        let mut data = Self::unbound(lease, own, greeting);
+        data.bind_files(browser, page);
+        data
+    }
+
+    #[cfg(desktop_host)]
+    pub(super) fn unified(workspace: crate::platform::DeskWorkspace, own: Sender<SessionEvent>, greeting: Vec<Control>) -> Self {
+        let mut data = Self::unbound(workspace.lease.clone(), own, greeting);
+        data.live = Some(LiveWorkspace { workspace, published: None, unlocking: false, unlock_reply: None });
+        data
+    }
+
+    fn unbound(lease: Lease, own: Sender<SessionEvent>, greeting: Vec<Control>) -> Self {
         let terminal_wake = own.clone();
         Self {
             lease: lease.clone(),
+            #[cfg(desktop_host)]
+            live: None,
             greeting: Some(greeting),
             #[cfg(desktop_host)]
             sound_hello: None,
             terminal: Terminal::new(lease.clone(), move || { let _ = terminal_wake.send(SessionEvent::TerminalReady); }),
             terminal_channel: None,
-            manager: Some(FileManager::new(browser.manage.clone(), browser.close_manager.clone(), lease.clone(), own.clone())),
-            content: Some(Transfers::content(browser.transfers.clone(), browser.read_content.clone(), browser.work_content.clone(), lease.clone(), own.clone())),
-            transfers: Some(Transfers::new(browser.transfers.clone(), page, lease, own.clone())),
+            manager: None,
+            content: None,
+            transfers: None,
             own,
             #[cfg(desktop_host)]
             last_url: None,
-            _browser: Some(browser),
+            _browser: None,
             status: None,
             shells: false,
             shell_request: None,
@@ -97,8 +124,128 @@ impl Data {
         }
     }
 
+    fn bind_files(&mut self, browser: BrowserUser, page: Arc<Mutex<Page>>) {
+        let (lease, own) = (&self.lease, &self.own);
+        self.manager = Some(FileManager::new(browser.manage.clone(), browser.close_manager.clone(), lease.clone(), own.clone()));
+        self.content = Some(Transfers::content(browser.transfers.clone(), browser.read_content.clone(), browser.work_content.clone(), lease.clone(), own.clone()));
+        self.transfers = Some(Transfers::new(browser.transfers.clone(), page, lease.clone(), own.clone()));
+        self._browser = Some(browser);
+    }
+
     pub(super) fn authenticated(&self) -> bool {
-        self.greeting.is_none() && self.lease.holds_seat()
+        self.greeting.is_none() && self.lease.seated()
+    }
+
+    #[cfg(desktop_host)]
+    pub(super) fn unlock(&mut self, cx: &mut Cx, password: Password) {
+        use crate::workspace::unlock::reply;
+        if !cx.active() || !self.authenticated() { return; }
+        let Some(live) = &mut self.live else { return; };
+        if live.unlocking || live.unlock_reply.is_some() { return; }
+        let (lease, own) = (self.lease.clone(), self.own.clone());
+        let (unlock, audit, device) = (live.workspace.unlock.clone(), live.workspace.audit.clone(), live.workspace.device.clone());
+        live.unlocking = std::thread::Builder::new().name("workspace-unlock".into()).spawn(move || {
+            let started = Instant::now();
+            let write_audit = |what, ms| audit.write(&crate::audit::Record {
+                at: crate::auth::unix_now(), client: &lease.name(), device: &device,
+                session: lease.id(), tool: "workspace_unlock", what, detail: String::new(), ms,
+            });
+            write_audit("start", None);
+            let eligible = || lease.seated() && lease.workspace_access() == Some(Reason::Locked);
+            let result = match lease.user() {
+                Some(user) => unlock.attempt(user, password.expose(), eligible, || lease.unlock(user)),
+                None => reply(UnlockResult::Unavailable),
+            };
+            drop(password);
+            if let Control::WorkspaceUnlockResult { result, .. } = &result {
+                write_audit(result.as_str(), Some(started.elapsed().as_millis() as u64));
+            }
+            let _ = own.send(SessionEvent::WorkspaceUnlock(result));
+        }).is_ok();
+        if !live.unlocking { live.unlock_reply = Some(reply(UnlockResult::Unavailable)); }
+    }
+
+    #[cfg(desktop_host)]
+    pub(super) fn unlock_result(&mut self, result: Control) {
+        if let Some(live) = &mut self.live {
+            live.unlocking = false;
+            live.unlock_reply = Some(result);
+        }
+    }
+
+    #[cfg(desktop_host)]
+    fn send_workspace(cx: &mut Cx, message: &Control) -> bool {
+        let bytes = serde_json::to_vec(message).unwrap();
+        cx.control().and_then(|id| cx.rtc.channel(id))
+            .is_some_and(|mut channel| channel.write(false, &bytes).unwrap_or(false))
+    }
+
+    #[cfg(desktop_host)]
+    fn sync_workspace(&mut self, cx: &mut Cx) -> Option<Instant> {
+        let live = self.live.as_mut()?;
+        if let Some(reply) = &live.unlock_reply {
+            if !Self::send_workspace(cx, reply) {
+                return Some(Instant::now() + Duration::from_millis(50));
+            }
+            live.unlock_reply = None;
+        }
+        if self._browser.as_ref().and_then(|browser| browser.send_guard.as_ref()).is_some_and(|guard| !guard()) {
+            self.pause_workspace(cx);
+        }
+        let user = self.lease.user();
+        let mut reason = self.lease.workspace_access();
+        let mut retry = None;
+        if reason.is_some() {
+            if self._browser.is_some() {
+                self.pause_workspace(cx);
+            }
+        } else if self._browser.is_none() {
+            let live = self.live.as_ref().unwrap();
+            let browser = user.and_then(|user| (live.workspace.browser.bind)(user, self.lease.unlocked()));
+            if let Some(browser) = browser {
+                let page = live.workspace.page.clone();
+                self.bind_files(browser, page);
+            } else {
+                reason = Some(Reason::NoUserSession);
+                retry = Some(Instant::now() + Duration::from_millis(250));
+            }
+        }
+        let live = self.live.as_mut().unwrap();
+        if live.published == Some((reason, user)) { return retry; }
+        let account = if reason == Some(Reason::Locked) {
+            user.and_then(|user| live.workspace.unlock.account(user))
+        } else {
+            None
+        };
+        let reason_value = match reason {
+            None => None,
+            Some(Reason::Locked) => Some(WorkspaceRefusal::Locked),
+            Some(Reason::ViewOnly) => Some(WorkspaceRefusal::ViewOnly),
+            Some(_) => Some(WorkspaceRefusal::NoUserSession),
+        };
+        if Self::send_workspace(cx, &Control::WorkspaceAccess { reason: reason_value, account }) {
+            live.published = Some((reason, user));
+            retry
+        } else {
+            Some(Instant::now() + Duration::from_millis(50))
+        }
+    }
+
+    #[cfg(desktop_host)]
+    fn pause_workspace(&mut self, cx: &mut Cx) {
+        self.live.as_mut().unwrap().published = None;
+        let channels = [self.terminal_channel, self.manager.as_ref().and_then(|manager| manager.channel),
+            self.transfers.as_ref().and_then(Transfers::channel), self.content.as_ref().and_then(Transfers::channel)];
+        for id in channels.into_iter().flatten() { cx.rtc.direct_api().close_data_channel(id); }
+        if let Some(id) = self.terminal_channel { self.close_terminal(id, Instant::now()); }
+        self.manager = None;
+        if let Some(mut content) = self.content.take() { content.ended(Reason::Left); }
+        if let Some(mut transfers) = self.transfers.take() { transfers.detach(); }
+        self._browser = None;
+        if let Some(status) = &mut self.status {
+            status.pending.clear();
+            status.last = None;
+        }
     }
 
     #[cfg(desktop_host)]
@@ -271,6 +418,8 @@ impl Role for Data {
         let reliable = cx.rtc.channel(id).is_some_and(|ch| {
             ch.config().is_some_and(|c| c.ordered && matches!(c.reliability, Reliability::Reliable))
         });
+        #[cfg(desktop_host)]
+        let reliable = reliable && (self.live.is_none() || (self.authenticated() && self._browser.is_some() && self.lease.holds_seat()));
         if reliable {
             match label {
                 "control" if cx.control().is_none() => return true,
@@ -343,7 +492,7 @@ impl Role for Data {
                 Ok(Control::End { reason, .. }) => return cx.signal(Signal::PeerEnded(reason)),
                 _ => {}
             }
-        } else if !self.authenticated() {
+        } else if !self.authenticated() || !self.lease.holds_seat() {
             return false;
         } else if self.terminal_channel == Some(d.id) {
             self.terminal.message(cx.active() && self.greeting.is_none(), d.binary, d.data);
@@ -391,8 +540,10 @@ impl Role for Data {
         }
     }
 
-    fn file_manager_reply(&mut self, text: Vec<u8>) {
-        if let Some(manager) = &mut self.manager { manager.reply(text); }
+    fn file_manager_reply(&mut self, channel: ChannelId, text: Vec<u8>) {
+        if let Some(manager) = self.manager.as_mut().filter(|manager| manager.channel == Some(channel)) {
+            manager.reply(text);
+        }
     }
 
     fn ended(&mut self, reason: Reason, lost_at: Option<Instant>) {
@@ -404,19 +555,28 @@ impl Role for Data {
         if let Some(mut content) = self.content.take() { content.ended(Reason::Left); }
         if let Some(mut transfer) = self.transfers.take() {
             transfer.ended(reason);
+        } else {
+            #[cfg(desktop_host)]
+            if let Some(live) = &self.live {
+                live.workspace.page.lock().unwrap().ended(self.lease.id(), reason);
+            }
         }
     }
 
     fn before_wait(&mut self, cx: &mut Cx, _: usize) -> Option<Instant> {
-        if !cx.active() { return None; }
+        if !cx.active() || !self.authenticated() { return None; }
+        #[cfg(desktop_host)]
+        let access = self.sync_workspace(cx);
+        #[cfg(not(desktop_host))]
+        let access: Option<Instant> = None;
+        if !self.lease.holds_seat() { return access; }
         let shells = self.flush_shell_reply(cx);
-        if !self.authenticated() { return shells; }
         let status = self.status.as_mut().and_then(|status| status.poll(cx, &self.lease, self.shells));
         let terminal = self.poll_terminal(cx);
         let transfer = self.transfers.as_mut().and_then(|t| t.poll(cx));
         let manager = self.manager.as_mut().and_then(|m| m.poll(cx));
         let content = self.content.as_mut().and_then(|t| t.poll(cx));
-        terminal.into_iter().chain(transfer).chain(manager).chain(content).chain(status).chain(shells).min()
+        terminal.into_iter().chain(transfer).chain(manager).chain(content).chain(status).chain(shells).chain(access).min()
     }
 }
 
@@ -508,6 +668,8 @@ mod tests {
         let lease = registry.admit(id.into(), "browser".into(), "device".into());
         let data = Data {
             lease: lease.clone(),
+            #[cfg(desktop_host)]
+            live: None,
             greeting: None,
             #[cfg(desktop_host)]
             sound_hello: None,

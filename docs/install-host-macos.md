@@ -134,19 +134,21 @@ them.
 
 ## Terminal and Files
 
-**Terminal** returns to the last detached shell or opens a login shell in your home folder.
-The shell uses `$SHELL -l` or `/bin/zsh -l` if `SHELL` is unset.
+New terminals start a login shell in your home folder with `$SHELL -l`, using
+`/bin/zsh -l` when `SHELL` is unset.
 **Files** starts in your home folder and lets you browse, upload and download
 with your macOS account’s rights. Terminal and Files work without Screen Recording or
 Accessibility. If macOS blocks access to a folder, Files shows the denial at that folder.
 The host panel has an optional **Open Full Disk Access settings** button. The shell runs with
 Deskway Host’s privacy permissions, which can differ from the Terminal app’s permissions.
 
-In the Terminal view, press **Terminal** in the toolbar to return to a running shell or
-choose **New terminal**. Locking the screen or switching to another macOS user ends the
-Terminal or Files session. Kept terminals continue to run, and you can resume an interrupted transfer from the
-same page after you return and unlock the Mac. Logging out ends the host and its terminals.
-A view-only host omits Terminal and Files.
+**Terminal** opens the terminal chooser when there are running terminals and starts a shell
+directly when there are none. The same chooser is available from the toolbar.
+While the screen is locked, enter the signed-in local macOS account’s password in Terminal
+or Files to use them in the current browser session. The screen stays locked. Kept terminals
+continue to run, and interrupted transfers can resume on the same page. Switching users
+ends workspace access. Logging out ends the host and its terminals.
+A computer set to view only offers desktop viewing.
 
 Open **Terminal** from the host panel to use Deskway Shell, from the local computer
 or cannot reach the server. Use **+** to open a tab and the split shortcuts in **Settings** to

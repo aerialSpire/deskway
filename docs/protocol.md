@@ -60,7 +60,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `input` | host | view only: no input or files are sent, input controls are hidden |
   | `desk` | host | no desktop: no picture, shared clipboard, display switching or lock-screen note |
   | `audio` | host | no audio transceiver offered, sound control hidden |
-  | `workspace` | host | no browser terminal or Files. With `desk`, terminals can be handed between the browser and the computer, and one unified session carries the desktop and the workspace |
+  | `workspace` | host | no browser terminal or Files. With `desk`, one unified session carries the desktop and workspace views, including a workspace refusal when access is restricted |
   | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |
   | `replay-gzip` | host and browser | both live control hellos must advertise it for gzip terminal replay |
   | `vitals` | host | the server omits `vitals` on preview requests |
@@ -287,6 +287,20 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   Shift. It is sent at session start and when the active layout changes (detected at the next
   key press). The on-screen keyboard draws these labels, and draws a US keyboard until they
   arrive.
+- In a unified session the host accepts an authenticated desktop offer even while workspace
+  access is refused. After the control hello, it sends `workspace-access{reason?, account?}`
+  and sends it again when access changes. An absent reason means Terminal and Files are ready.
+  Reasons are `locked`, `no_user_session`, and `view_only`. A locked console account
+  that can be verified is identified by `account`. The status applies to this session.
+- The browser may send `workspace-unlock{password}` on the authenticated, end-to-end control
+  channel of the unified session. The host replies with
+  `workspace-unlock-result{result, tries?, seconds?}` using `ok`, `wrong` with
+  attempts left, `wait` with whole seconds left, or `unavailable`. Five failed
+  verifications across the host start a five-minute cooldown. Successful verification
+  clears the failure count and lifts the lock refusal for this session and console sign-in,
+  followed by a ready workspace status. The physical desktop stays locked. Only the
+  verification outcome is recorded in the host audit log.
+
 - Pointer: `m{x, y, s}` (absolute) and `mr{dx, dy, s}` (relative, used in Pointer Lock, a
   session mode that Esc leaves) are sent on the move channel with a single increasing sequence
   number. After an `mr`, button presses leave the pointer where it is until the next `m`. When no

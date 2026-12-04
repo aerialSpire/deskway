@@ -114,7 +114,7 @@ fn terminal_identity_matches_the_worker_account_and_session() {
     }
 }
 
-fn token_sid(token: HANDLE) -> Result<String> {
+pub(crate) fn token_sid(token: HANDLE) -> Result<String> {
     unsafe {
         let mut buf = [0usize; 32];
         let mut len = 0u32;

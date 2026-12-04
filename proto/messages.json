@@ -877,6 +877,28 @@
           }
         },
         {
+          "type": "workspace-access", "since": 10, "directions": ["host->browser"],
+          "meaning": "The unified session's initial workspace access and any later change. An absent reason means ready.",
+          "fields": {
+            "reason": {"type": "string", "enum": ["locked", "no_user_session", "view_only"], "optional": true},
+            "account": {"type": "string", "optional": true, "meaning": "Console account eligible for password verification"}
+          }
+        },
+        {
+          "type": "workspace-unlock", "since": 10, "directions": ["browser->host"],
+          "meaning": "Verify the current console account password on the authenticated unified control channel.",
+          "fields": { "password": {"type": "string", "optional": false} }
+        },
+        {
+          "type": "workspace-unlock-result", "since": 10, "directions": ["host->browser"],
+          "meaning": "Result of workspace password verification for this session.",
+          "fields": {
+            "result": {"type": "string", "enum": ["ok", "wrong", "wait", "unavailable"], "optional": false},
+            "tries": {"type": "integer", "optional": true, "meaning": "Remaining attempts after a wrong password"},
+            "seconds": {"type": "integer", "optional": true, "meaning": "Remaining host-wide cooldown on wait"}
+          }
+        },
+        {
           "type": "desktop-video", "status": "new", "since": 5, "directions": ["browser->host"],
           "meaning": "Start or suspend desktop capture in a unified session.",
           "fields": { "seq": { "type": "integer", "optional": false }, "show": { "type": "boolean", "optional": false } }

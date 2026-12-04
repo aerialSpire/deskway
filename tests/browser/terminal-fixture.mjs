@@ -13,7 +13,9 @@ import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
 import { TerminalView } from '/js/session/terminal-view.js';
 import { Video } from '/js/session/video.js';
-import { state } from '/js/state.js';
+import { currentSession, state } from '/js/state.js';
+import { socket } from '/js/net.js';
+import { renderDetail } from '/js/views/detail.js';
 import { renderPreferences } from '/js/views/preferences.js';
 
 const params = new URLSearchParams(location.search);
@@ -118,6 +120,54 @@ function show(view) {
 s.showView = show;
 
 window.fixture = {
+  launchFromDetail(terminals, workspaceAccess, view = 'terminal') {
+    const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess,
+      caps: [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] };
+    state.me = { display: "Fixture account", user: "fixture-user" };
+    state.devices = [live];
+    state.devicesLoaded = true;
+    state.deviceId = live.id;
+    localStorage.setItem('deskway.autofull', '0');
+    socket.ws = { readyState: WebSocket.OPEN, send() {} };
+    const outgoing = [];
+    const channels = new Map();
+    class FixtureChannel extends EventTarget {
+      readyState = 'open';
+      send(text) { outgoing.push({ channel: this.label, message: JSON.parse(text) }); }
+      close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); }
+    }
+    const pc = { createDataChannel(label) {
+      const ch = new FixtureChannel();
+      ch.label = label;
+      channels.set(label, ch);
+      return ch;
+    } };
+    const original = Session.prototype.connect;
+    Session.prototype.connect = function () {
+      this.connection = { pc, state: 'active', ended: false };
+      this.useChannels({
+        input: pc.createDataChannel('input'),
+        move: pc.createDataChannel('move'),
+        file: pc.createDataChannel('file'),
+      });
+      queueMicrotask(() => {
+        this.onHostMessage(JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: live.caps }));
+        this.onHostMessage(JSON.stringify({ t: Control.WORKSPACE_ACCESS, reason: workspaceAccess, account: workspaceAccess === 'locked' ? 'Local User' : undefined }));
+      });
+    };
+    try {
+      renderDetail();
+      document.querySelector(view === 'desktop' ? '.preview.clickable' : '.computer-actions button').click();
+    } finally {
+      Session.prototype.connect = original;
+    }
+    this.launchFrames = outgoing;
+    this.launchSession = currentSession();
+    this.launchChannels = channels;
+  },
+  launchMessage(message) {
+    this.launchSession.onHostMessage(JSON.stringify(message));
+  },
   get term() { return terminal.emulator; },
   sent, sizes, frames, receive,
   get revealed() { return terminal.revealed; },
