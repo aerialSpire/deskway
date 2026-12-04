@@ -326,10 +326,10 @@ impl LocalTerminals {
     }
 
     pub fn status(&self, user: u64) -> Result<(String, Vec<LocalStatus>), Reason> {
-        let state = self.0.state.lock().unwrap();
+        let mut state = self.0.state.lock().unwrap();
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
         let rows = state.status().into_iter().map(|terminal| {
-            let kept = &state.terminals[&terminal.id];
+            let kept = state.terminals.get_mut(&terminal.id).unwrap();
             let terminal = kept.present(terminal, None);
             LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned() }
         }).collect();
@@ -1187,7 +1187,13 @@ impl Shell {
     }
 
     #[cfg(any(desktop_host, test))]
-    fn cwd(&self) -> Option<&String> {
+    fn cwd(&mut self) -> Option<&String> {
+        #[cfg(unix)]
+        if self.presentation.cwd.is_none() {
+            if let Some(path) = self.pty.current_directory() {
+                self.observed_cwd = Some(path.to_string_lossy().into_owned());
+            }
+        }
         self.presentation.cwd.as_ref().or(self.observed_cwd.as_ref())
     }
 
@@ -1210,12 +1216,6 @@ impl Shell {
                 self.offset = end;
                 if end == data.len() {
                     if cwd.is_some() { self.presentation.cwd.clone_from(cwd); }
-                    #[cfg(unix)]
-                    if self.presentation.cwd.is_none() {
-                        if let Some(path) = self.pty.current_directory() {
-                            self.observed_cwd = Some(path.to_string_lossy().into_owned());
-                        }
-                    }
                     self.pending = None;
                     self.offset = 0;
                     self.pty.consumed();
