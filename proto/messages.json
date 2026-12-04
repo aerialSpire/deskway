@@ -276,6 +276,7 @@
         "here": { "type": "boolean", "optional": true, "meaning": "the terminal's last holder was the computer, with attached showing whether it still holds the terminal" },
         "shell": { "type": "string", "optional": true, "meaning": "Shell display name fixed at launch, sent only when both control hellos advertise shells." },
         "title": { "type": "string", "optional": true, "meaning": "shell title, authenticated control and local status only" },
+        "custom_name": { "type": "string", "optional": true, "meaning": "locally assigned pane name, authenticated control and local status only" },
         "last_output": { "type": "integer", "optional": true, "meaning": "Unix seconds of the most recent PTY output, authenticated control and local status only" },
         "bell": { "type": "boolean", "optional": true, "meaning": "a bell has rung since attachment, authenticated control and local status only" }
       }
@@ -1449,6 +1450,7 @@
         {"type":"bound","status":"new","since":5,"directions":["host->panel"],"meaning":"Confirms the pane's terminal ID and may include its shell display name.","fields":{"id":{"type":"integer","optional":false},"shell":{"type":"string","optional":true}}},
         {"type":"attach-ready","status":"new","since":5,"directions":["host->panel"],"meaning":"The bound pane can open a fresh attachment.","fields":{"id":{"type":"integer","optional":false}}},
         {"type":"take-pane","status":"new","since":5,"directions":["panel->host"],"meaning":"A confirmed takeover against the revision in the pane status.","fields":{"id":{"type":"integer","optional":false},"holder_rev":{"type":"integer","optional":false},"rows":{"type":"integer","optional":false},"cols":{"type":"integer","optional":false}}},
+        {"type":"rename","status":"new","since":9,"directions":["panel->host"],"meaning":"Names the bound terminal for its lifetime. An empty name restores the automatic title.","fields":{"name":{"type":"string","optional":false}}},
         {"type":"shells","status":"new","since":7,"directions":["panel->host"],"meaning":"Read the shell choices and start directory without binding a pane.","fields":{}},
         {"type":"shell-settings","status":"new","since":7,"directions":["host->panel"],"meaning":"One reply to shells. A failed read sends an empty list and omits current and directory.","fields":{"shells":{"type":"array","items":"ShellChoice","optional":false},"current":{"type":"ShellChoice","optional":true},"directory":{"type":"string","optional":true}}},
         {"type":"set-shell","status":"new","since":7,"directions":["panel->host"],"meaning":"Save a detected shell for new interactive terminals without binding a pane.","fields":{"seq":{"type":"integer","optional":false},"id":{"type":"string","optional":false}}},

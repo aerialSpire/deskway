@@ -27,6 +27,7 @@ fn asset(path: &str) -> Option<Asset> {
         "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
         "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
         "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
+        "/terminal-title.js" => ("text/javascript", include_bytes!("terminal-title.js")),
         "/vendor/xterm.css" => ("text/css", include_bytes!("../../../web/static/vendor/xterm.css")),
         "/vendor/xterm.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/xterm.mjs")),
         "/vendor/addon-search.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-search.mjs")),
@@ -288,7 +289,8 @@ impl TerminalWindow {
                         };
                         #[cfg(windows)]
                         let inset = 0.0;
-                        self.script(&format!("initShell({}, {}, {}, {inset})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state)));
+                        let home = std::env::home_dir().map(|path| path.to_string_lossy().into_owned());
+                        self.script(&format!("initShell({}, {}, {}, {inset}, {})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state), json!(home)));
                         #[cfg(windows)]
                         self.window_changed();
                         self.update(status);

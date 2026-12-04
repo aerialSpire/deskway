@@ -28,7 +28,7 @@ body {
 .tab > .dropdown { margin-inline: var(--s2) var(--terminal-action-gap); }
 .tab .btn.icon.inline { --h-inline-icon: var(--s5); }
 .btn.icon.inline { height: var(--h-inline-icon); }
-.tab-title, .pane-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-title, .pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
@@ -48,6 +48,10 @@ body {
 .pane-label > :is(.dropdown, .btn.icon.inline) { flex: none; position: relative; inset-block-start: .5px; }
 .pane-label > .dropdown + .btn.icon.inline { margin-inline-start: calc(var(--terminal-action-gap) - var(--s2)); }
 .pane-label b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-title { flex: 1; min-width: 0; }
+.pane-title[data-directory] { text-overflow: clip; }
+.pane-title.editing { display: flex; align-items: center; gap: var(--s1); overflow: visible; }
+.pane-title .input { flex: 1; min-width: 0; height: var(--s5); padding-inline: var(--s1); cursor: text; touch-action: auto; }
 .pane-dragging, .pane-dragging :is(.pane-label, .btn, .gap, .xterm) { cursor: grabbing; }
 .pane-dragging .pane:not(.dragged)::before, .pane-dragging .pane:not(.dragged)::after {
   content: ''; position: absolute; z-index: 2; pointer-events: none;
@@ -64,7 +68,7 @@ body {
 .emulator { flex: 1; min-height: 0; padding: var(--s1) var(--s2); isolation: isolate; }
 #status { padding: var(--s3); }
 #detail { white-space: pre-line; }
-/* The sample shares the last two rows with the shortcuts. */
+/* The sample shares the last row with the shortcuts. */
 .settings-columns { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s5); }
 .settings-columns::before { content: ''; position: absolute; inset-block: var(--s1); inset-inline-start: 50%; border-inline-start: 1px solid var(--line); }
 .settings-columns > div { display: grid; grid-template-rows: subgrid; grid-row: span 6; }
@@ -72,7 +76,7 @@ body {
 .settings-row > .dropdown, .settings-row > .stepper { flex: none; width: 132px; }
 .settings-row > .stepper output { flex: 1; }
 #shortcuts .btn { flex: none; width: 148px; padding-inline: var(--s2); overflow-wrap: anywhere; }
-#sample { grid-row: span 2; display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--screen); color: var(--dark-ink); overflow: hidden; }
+#sample { display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--screen); color: var(--dark-ink); overflow: hidden; }
 .windows:not(.maximized) .hbar { margin-top: var(--resize-strip); }
 #resize-strips { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
 .maximized #resize-strips, body:has(dialog[open]) #resize-strips { display: none; }
@@ -124,6 +128,7 @@ body {
       <div class="setting-row settings-row compact"><span id="shell-label" data-i18n="terminal.new_shell"></span></div>
       <div class="setting-row settings-row compact"><span id="history-label" data-i18n="terminal.scrollback"></span></div>
       <div class="setting-row settings-row compact"><span id="font-label" data-i18n="terminal.font"></span></div>
+      <div class="setting-row settings-row compact"><span id="title-mode-label" data-i18n="terminal.title_mode"></span></div>
       <div class="setting-row settings-row compact"><span id="text-size-label" data-i18n="terminal.text_size"></span></div>
       <pre id="sample">$ git status  0Oo1lI</pre>
     </div>

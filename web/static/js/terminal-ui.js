@@ -1,13 +1,13 @@
 // Terminal notices and actions.
 export function terminalActions(device, t, ago, open, current, takeover, now = Date.now() / 1000) {
-  const rows = (device?.terminals ?? []).map(({ id, name, left, attached, here, title, last_output, bell, shell }) => {
+  const rows = (device?.terminals ?? []).map(({ id, name, left, attached, here, title, custom_name, last_output, bell, shell }) => {
     const take = attached && here && takeover;
     const key = take ? 'terminal.here' : attached ? 'terminal.attached'
       : here ? 'terminal.detachedHere' : 'terminal.detached';
     const status = t(key, take ? undefined : attached ? { name } : { name, ago: ago(left) });
     const recentUntil = last_output && last_output + 60 > now ? last_output + 60 : undefined;
     return {
-      heading: t('terminal.numbered', { id }), status, shell, title,
+      heading: t('terminal.numbered', { id }), status, shell, title: custom_name ?? title,
       lastOutput: last_output ? t('terminal.outputAgo', { ago: ago(last_output) }) : undefined,
       bell: bell ? t('terminal.bell') : undefined,
       tone: bell ? 'warn' : recentUntil ? 'ok' : '',

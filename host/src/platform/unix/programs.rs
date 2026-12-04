@@ -538,6 +538,7 @@ impl Write for BrowserPty {
 impl Pty for BrowserPty {
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&std::path::Path> { self.launch_directory.as_deref() }
+    fn current_directory(&self) -> Option<PathBuf> { self.directory.as_ref()?.current_directory() }
     fn listen(&mut self, mut events: PtyEvents) -> io::Result<()> {
         if self.waiter.is_some() { return Err(io::ErrorKind::AlreadyExists.into()); }
         let master = self.master.as_ref().unwrap();

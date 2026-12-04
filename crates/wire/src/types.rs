@@ -171,6 +171,8 @@ pub struct TerminalPresentation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_output: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bell: Option<bool>,

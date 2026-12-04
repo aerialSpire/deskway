@@ -58,6 +58,8 @@ impl PtyEvents {
 pub trait Pty: Write + Send {
     fn shell_choice(&self) -> Option<&wire::types::ShellChoice> { None }
     fn launch_directory(&self) -> Option<&std::path::Path> { None }
+    #[cfg(unix)]
+    fn current_directory(&self) -> Option<std::path::PathBuf> { None }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()>;
     fn consumed(&mut self) {}
     fn set_attached(&mut self, _attached: bool) {}

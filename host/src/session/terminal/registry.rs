@@ -294,7 +294,7 @@ impl LocalTerminals {
         let rows = state.status().into_iter().map(|terminal| {
             let kept = &state.terminals[&terminal.id];
             let terminal = kept.present(terminal);
-            LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.presentation.cwd.clone() }
+            LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned() }
         }).collect();
         Ok((self.0.epoch.clone(), rows))
     }
@@ -430,6 +430,20 @@ impl Lease {
         let state = self.shared.state.lock().unwrap();
         let kept = state.terminals.get(&terminal)?;
         Some(self.admitted(&state) && kept.available().is_some())
+    }
+
+    #[cfg(desktop_host)]
+    pub(super) fn rename(&self, terminal: u64, name: &str) {
+        let mut state = self.shared.state.lock().unwrap();
+        let Some(id) = self.holder.pane() else { return };
+        if !self.admitted(&state) { return; }
+        let Some(kept) = state.terminals.get_mut(&terminal) else { return };
+        if kept.pane.as_ref().is_none_or(|pane| pane.id != id) { return; }
+        let name = terminal_name(name);
+        if kept.custom_name != name {
+            kept.custom_name = name;
+            let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
+        }
     }
 
     #[cfg(desktop_host)]
@@ -636,6 +650,7 @@ pub(super) enum Selection {
 
 struct Kept {
     shell: Shell,
+    custom_name: Option<String>,
     place: Place,
     since: u64,
     last: Attacher,
@@ -757,7 +772,7 @@ impl State {
                 let shell = open()?;
                 self.last_id += 1;
                 self.terminals.insert(self.last_id, Kept {
-                    shell, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None, reserved_session: None }),
+                    shell, custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None, reserved_session: None }),
                     since: unix_seconds(wall), last: identity.clone(), holder_rev: 0, pane: None,
                 });
                 self.last_id
@@ -941,6 +956,7 @@ impl Kept {
             shell: self.shell.pty.shell_choice().map(|shell| shell.name.clone()),
             status,
             title: self.shell.presentation.title.clone(),
+            custom_name: self.custom_name.clone(),
             last_output: self.shell.presentation.last_output,
             bell: self.shell.presentation.bell.then_some(true),
         }
@@ -993,6 +1009,14 @@ impl Closed {
     }
 }
 
+#[cfg(any(desktop_host, test))]
+fn terminal_name(name: &str) -> Option<String> {
+    let clean: String = name.chars().filter(|c| !c.is_control()).collect();
+    let mut name: String = clean.trim().chars().take(64).collect();
+    name.truncate(name.trim_end().len());
+    (!name.is_empty()).then_some(name)
+}
+
 fn unix_seconds(wall: SystemTime) -> u64 {
     wall.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
@@ -1006,6 +1030,7 @@ pub(super) struct Shell {
     pub(super) pty: Box<dyn Pty>,
     pub(super) replay: History,
     presentation: Presentation,
+    observed_cwd: Option<String>,
 }
 
 impl Shell {
@@ -1026,9 +1051,13 @@ impl Shell {
                 let _ = writable.try_send(());
             }),
         })?;
-        let mut presentation = Presentation::default();
-        presentation.cwd = pty.launch_directory().map(|path| path.to_string_lossy().into_owned());
-        Ok(Self { events, ready, pending: None, offset: 0, pty, replay: History::default(), presentation })
+        let observed_cwd = pty.launch_directory().map(|path| path.to_string_lossy().into_owned());
+        Ok(Self { events, ready, pending: None, offset: 0, pty, replay: History::default(), presentation: Presentation::default(), observed_cwd })
+    }
+
+    #[cfg(any(desktop_host, test))]
+    fn cwd(&self) -> Option<&String> {
+        self.presentation.cwd.as_ref().or(self.observed_cwd.as_ref())
     }
 
     pub(super) fn output(&mut self, capacity: usize, send: impl FnOnce(&[u8]) -> anyhow::Result<bool>) -> anyhow::Result<(usize, Option<i32>)> {
@@ -1050,6 +1079,12 @@ impl Shell {
                 self.offset = end;
                 if end == data.len() {
                     if cwd.is_some() { self.presentation.cwd.clone_from(cwd); }
+                    #[cfg(unix)]
+                    if self.presentation.cwd.is_none() {
+                        if let Some(path) = self.pty.current_directory() {
+                            self.observed_cwd = Some(path.to_string_lossy().into_owned());
+                        }
+                    }
                     self.pending = None;
                     self.offset = 0;
                     self.pty.consumed();
@@ -1089,6 +1124,48 @@ mod tests {
     }
 
     struct FakePty(Arc<Mutex<Process>>, Option<wire::types::ShellChoice>);
+
+    #[test]
+    fn terminal_names_strip_controls_trim_and_limit_unicode_characters() {
+        assert_eq!(terminal_name("\x1b \u{3000}Build\0🚀 \u{85}").as_deref(), Some("Build🚀"));
+        assert_eq!(terminal_name(" \t\x7f"), None);
+        let full = "🚀".repeat(64);
+        assert_eq!(terminal_name(&format!("{full} extra")).as_deref(), Some(full.as_str()));
+        let nearly_full = "🚀".repeat(63);
+        assert_eq!(terminal_name(&format!("{nearly_full} a")).as_deref(), Some(nearly_full.as_str()));
+    }
+
+    #[cfg(desktop_host)]
+    #[test]
+    fn the_bound_pane_renames_a_terminal_for_both_presentations() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let desk = registry.admit("session".into(), "Phone".into(), "phone".into());
+        let key = desk.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap().key;
+        let local = registry.local_handle();
+        let user = local.user().unwrap();
+        let pane = local.lease(user).unwrap();
+        let other = local.lease(user).unwrap();
+        assert!(pane.bind(key.terminal, Arc::new(|| {})));
+        desk.with_shell(&key, |shell| {
+            shell.presentation.append(b"\x1b]2;Program title\x07", 10);
+            ((), None)
+        }).unwrap();
+
+        pane.rename(key.terminal, "Build");
+        other.rename(key.terminal, "Other pane");
+        let browser = desk.presentation().unwrap().remove(0);
+        assert_eq!(local.status(user).unwrap().1[0].terminal, browser);
+        let json = serde_json::to_value(&browser).unwrap();
+        assert_eq!(json["name"], "Phone");
+        assert_eq!(json["title"], "Program title");
+        assert_eq!(json["custom_name"], "Build");
+
+        pane.rename(key.terminal, "");
+        let json = serde_json::to_value(&desk.presentation().unwrap()[0]).unwrap();
+        assert_eq!(json["title"], "Program title");
+        assert!(json.get("custom_name").is_none());
+    }
 
     pub(in crate::session) fn fake_pty() -> Box<dyn Pty> {
         Box::new(FakePty(Arc::default(), None))

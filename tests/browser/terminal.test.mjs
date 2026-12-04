@@ -1269,10 +1269,13 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       { t: 'set-shell', seq: 2, id: 'git-bash' }, read]);
     await message(snapshot(shells, shells[1]));
     await message({ t: 'terminal-list', rev: 2, more: false, terminals: [
-      { id: 1, since: 1, name: 'Phone', attached: true, shell: 'Git Bash' },
+      { id: 1, since: 1, name: 'Phone', attached: true, shell: 'Git Bash', title: 'Program title', custom_name: 'Build' },
+      { id: 2, since: 2, name: 'Tablet', attached: true, title: 'Program title' },
     ] });
     assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.terminal-picker .tag')}).parentElement.childNodes]
-      .map((node) => node.textContent)`), ['Terminal 1', 'Git Bash', 'Phone is using it']);
+      .map((node) => node.textContent)`), ['Terminal 1', 'Git Bash', 'Phone is using it', 'Build']);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.terminal-picker small.sub + small.sub')})]
+      .map((node) => node.textContent)`), ['Build', 'Program title']);
     await toggle();
     await toggle();
     await message({ t: 'shell-settings', shells: [] });
@@ -2396,7 +2399,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
         : el.matches('.menu-sep') ? 'separator' : [el.firstElementChild.textContent, el.firstElementChild.disabled])`),
       [['Copy', 'Ctrl+Alt+K', true], ['Paste', 'Ctrl+Shift+V', false], ['Search', 'Ctrl+Shift+F', false],
         'separator', ['Split right', 'Alt+Shift+D', false], ['Split down', 'Alt+Shift+E', false],
-        'separator', ['Move to another tab›', true], ['Move to a new tab', 'Move to a new tab', true],
+        'separator', ['Rename', 'Rename', false], ['Move to another tab›', true], ['Move to a new tab', 'Move to a new tab', true],
         'separator', ['Close pane', 'Alt+Shift+W', false]]);
     const separators = await page.eval(`[...document.querySelectorAll(${lit(terminalMenu + ' .menu-sep')})]
       .map((el) => el.getBoundingClientRect().height)`);
@@ -2463,7 +2466,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await page.eval("document.activeElement.matches('#pane-area .terminal-search input')"), true);
     await key('Escape');
     await rightClick(firstFocused);
-    await mouseClick(menuItem(7));
+    await mouseClick(menuItem(8));
     const question = () => page.eval("document.getElementById('question').textContent");
     assert.equal(await page.eval("document.getElementById('confirm').open"), true);
     const contextQuestion = await question();
@@ -2485,6 +2488,85 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await menuOpen(), false);
     assert.match(await inputFrom(first), /\x1b\[<2;/);
     await assertTypingFocus(page, hostTerminalTyping);
+  });
+
+  await t.test('pane rename is inline and the host status controls the heading', async () => {
+    await loadSettings('en', 800, 500);
+    const home = 'C:\\Users\\Owner';
+    let row = { id: 1, here: true, attached: true, shell: 'Git Bash', title: 'Program title', cwd: home + '\\repo' };
+    const update = async (changes = {}) => {
+      row = { ...row, ...changes };
+      await page.eval(`setTerminalStatus(${lit([row])}, false, 'epoch')`);
+    };
+    await page.eval(`initShell(false, [], null, 0, ${lit(home)})`);
+    await update();
+    const link = await openLink();
+    await connected(link);
+    const say = (frame) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(frame))})`);
+    await say({ t: 'bound', id: 1, shell: 'Git Bash' });
+    await say({ t: 'attach-ready', id: 1 });
+    await say({ t: 'opened', id: 1 });
+    await observeContextMenu();
+
+    const title = '.pane-title';
+    const input = title + ' input';
+    const shownTitle = () => page.eval(`document.querySelector(${lit(title)}).textContent`);
+    const value = () => page.eval(`document.querySelector(${lit(input)}).value`);
+    const type = (text) => page.eval(`document.querySelector(${lit(input)}).value = ${lit(text)}`);
+    const renames = () => page.eval(`bridge.filter((m) => m.cmd === 'send' && m.id === ${lit(link)} && !m.binary)
+      .map((m) => JSON.parse(m.data)).filter((m) => m.t === 'rename')`);
+    const edit = async (context = false) => {
+      if (context) await rightClick('.pane .xterm-screen');
+      else await mouseClick('.pane-label .dropdown > button');
+      const menu = context ? terminalMenu : '.pane-label .dropdown > .menu';
+      await page.eval(`[...document.querySelectorAll(${lit(menu + ' > button')})]
+        .find((item) => item.textContent === 'Rename').click()`);
+      await assertTypingFocus(page, input);
+    };
+
+    assert.equal(await shownTitle(), '· Program title');
+    await edit();
+    assert.equal(await value(), 'Program title');
+    await type('Discard this');
+    await update({ title: 'Updated title' });
+    assert.equal(await value(), 'Discard this');
+    await assertTypingFocus(page, input);
+    await key('Escape');
+    assert.equal(await shownTitle(), '· Updated title');
+    assert.deepEqual(await renames(), []);
+
+    await edit(true);
+    await type('  Build\x1b 🚀  ');
+    await key('Enter');
+    const rename = (name) => ({ t: 'rename', name });
+    assert.deepEqual(await renames(), [rename('Build 🚀')]);
+    await update({ custom_name: 'Build 🚀' });
+    assert.equal(await shownTitle(), '· Build 🚀');
+    assert.equal(await page.eval("document.querySelector('.pane-label b').textContent"), 'Terminal 1 · Git Bash');
+
+    await evalClick('gear');
+    await mouseClick(button('title-mode'));
+    assert.equal(await choose('title-mode', 'Current folder'), true);
+    assert.equal((await saved()).titleMode, 'cwd');
+    await evalClick('settings-close');
+    assert.equal(await shownTitle(), '· Build 🚀');
+
+    await edit();
+    assert.equal(await value(), 'Build 🚀');
+    await type('  ');
+    await mouseClick('.pane .xterm-screen');
+    assert.deepEqual(await renames(), [rename('Build 🚀'), rename('')]);
+    await update({ custom_name: undefined });
+    assert.equal(await shownTitle(), '· ~\\repo');
+    const long = home + '\\' + 'long-folder\\'.repeat(25) + 'final';
+    await update({ cwd: long });
+    const clipped = await shownTitle();
+    assert.match(clipped, /^· ….{1,}\\final$/);
+    assert.equal(await page.eval(`document.querySelector(${lit(title)}).title`), long);
+    await page.metrics(640, 500, false);
+    await page.until(`document.querySelector(${lit(title)}).textContent.length < ${clipped.length}`, 'directory clips on resize');
+    await update({ cwd: undefined });
+    assert.equal(await shownTitle(), '');
   });
 
   await t.test('a terminal wider than the window does not widen the page', async () => {
@@ -3011,7 +3093,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
         assert.deepEqual(await page.eval(`(({ cursor, userSelect }) => [cursor, userSelect])(getComputedStyle(document.getElementById(${lit('brand')})))`), ['default', 'none']);
       }
       await evalClick('gear');
-      assert.deepEqual(await controls(), ['shell-label', 'history-label', 'font-label', 'text-size-label', 'sample', 'shortcuts']);
+      assert.deepEqual(await controls(), ['shell-label', 'history-label', 'font-label', 'title-mode-label', 'text-size-label', 'sample', 'shortcuts']);
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
       await page.eval('document.fonts.ready.then(() => true)');
       const geometry = await page.eval(`(() => {
@@ -3050,7 +3132,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
           padding: [head.top - dialog.top, dialog.bottom - actions.bottom, columns.left - dialog.left, dialog.right - columns.right],
           borders, partGaps, rowPadding, rowBorders: rows.map((column) => column.map(rowBorder)), wrappedLabels,
           columnGap: rightColumn.left - leftColumn.right,
-          sampleOffsets: [sample.top - rows[1][4].getBoundingClientRect().top, sample.bottom - rightColumn.bottom],
+          sampleOffsets: [sample.top - rows[1][5].getBoundingClientRect().top, sample.bottom - rightColumn.bottom],
           iconSize: [icon.width, icon.height], iconRight: icon.right - columns.right,
           centres: [title, close].map((part) => part.top + part.height / 2 - (head.top + head.height / 2)),
           heights };
@@ -3071,8 +3153,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
       assert.ok(geometry.heights.every((height) => height === 32), `${lang}: ${geometry.heights}`);
       assert.deepEqual(geometry.borders, [1, 1], lang);
       assert.equal(geometry.columnGap, 20, lang);
-      assert.deepEqual(geometry.rowPadding, Array.from({ length: 10 }, () => [8, 8]), lang);
-      assert.deepEqual(geometry.rowBorders, [[1, 1, 1, 0], [1, 1, 1, 1, 1, 0]], lang);
+      assert.deepEqual(geometry.rowPadding, Array.from({ length: 11 }, () => [8, 8]), lang);
+      assert.deepEqual(geometry.rowBorders, [[1, 1, 1, 1, 0], [1, 1, 1, 1, 1, 0]], lang);
       assert.deepEqual(geometry.sampleOffsets, [0, 0], lang);
       await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
         document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);

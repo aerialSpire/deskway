@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { terminalActions, terminalDisconnectActions, terminalTakenNotice } from '../../web/static/js/terminal-ui.js';
+import { fitDirectory, paneTitle, terminalName } from '../../host/src/ui/terminal-title.js';
+
+test('pane titles shorten only the home path and keep native separators', () => {
+  const cwd = (path, home, windows = false) => paneTitle({ cwd: path }, 'cwd', home, windows);
+  assert.deepEqual(cwd('/home/me', '/home/me/'), { text: '~', path: '/home/me' });
+  assert.deepEqual(cwd('/home/me/repo', '/home/me'), { text: '~/repo', path: '/home/me/repo' });
+  assert.equal(cwd('/home/meet/repo', '/home/me').text, '/home/meet/repo');
+  assert.equal(cwd('/repo', '/').text, '~/repo');
+  assert.deepEqual(cwd('c:/Users/Me/Repo', 'C:\\users\\me', true), { text: '~\\Repo', path: 'c:\\Users\\Me\\Repo' });
+  assert.deepEqual(paneTitle({ title: 'Program' }, 'cwd', '/home/me', false), { text: '' });
+});
+
+test('directory truncation fits the measured width and keeps the end of the path', () => {
+  const measure = (text) => Array.from(text).reduce((width, char) => width + (char === '🚀' ? 2 : 1), 0);
+  assert.equal(fitDirectory('~/x', 3, measure), '~/x');
+  assert.equal(fitDirectory('~/repo/🚀/bin', 7, measure), '…🚀/bin');
+  assert.equal(fitDirectory('~/repo/🚀/bin', 6, measure), '…/bin');
+  assert.equal(fitDirectory('~/repo/🚀', 1, measure), '…');
+});
+
+test('the edit removes control characters and counts Unicode characters', () => {
+  assert.equal(terminalName('\x1b \u3000Build\x00🚀 \x85'), 'Build🚀');
+  assert.equal(terminalName('🚀'.repeat(63) + ' a'), '🚀'.repeat(63));
+  assert.equal(terminalName(' \t\x7f'), '');
+});
 
 test('the panel describes the running terminals and disables Return for the current one', () => {
   const d = { terminals: [

@@ -17,6 +17,7 @@ import { windowButton, windowIcon } from './window-buttons.js';
 import { stepper } from './js/views/stepper.js';
 import { clampRatio, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
+import { fitDirectory, paneTitle, terminalName } from './terminal-title.js';
 
 const encoder = new TextEncoder();
 const panes = new Map();
@@ -48,7 +49,7 @@ maximize.append(restoreIcon);
 windowButtons.append(minimize, maximize, windowButton('window-close', 'close', 'common.close', () => send({ cmd: 'close' })));
 document.querySelector('.dialog-head').append(windowButton('settings-close', 'close', 'common.close', () => settings.close()));
 let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
-let fonts = [], mac = false, prefs, recording, visibleTree;
+let fonts = [], mac = false, homeDirectory, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
 let tabMenu, menuPane, paneDrag;
@@ -188,7 +189,7 @@ function mount(pane) {
     if (pane.term !== term) return;
     if (event.t === TerminalMsg.OPENED) {
       fit(pane);
-      if (focused() === pane && !search.term && !document.querySelector('dialog[open]')) term.focus();
+      if (focused() === pane && !pane.nameField && !search.term && !document.querySelector('dialog[open]')) term.focus();
       if (event.dropped) message('terminal.window_dropped');
     } else if (event.t === TerminalMsg.ERROR) {
       message(event.why === 'close' ? 'terminal.close_failed' : 'terminal.open_failed');
@@ -254,6 +255,8 @@ function disconnect(pane) {
   pane.channel.close();
   pane.terminalLinks?.dispose();
   pane.term?.dispose();
+  pane.nameField = undefined;
+  pane.headingSize?.disconnect();
   pane.el.remove();
   links.delete(pane.serial);
   panes.delete(pane.id);
@@ -312,6 +315,7 @@ window.terminalMessage = (id, binary, data) => {
   if (!binary) {
     const event = JSON.parse(data);
     if (event.t === PaneMsg.BOUND) {
+      pane.bound = true;
       pane.shell = event.shell;
       if (pane.id === null) {
         pane.id = event.id;
@@ -386,7 +390,7 @@ const PANE_DRAG_THRESHOLD = 4;
 const TAB_HOVER_MS = 300;
 
 function startPaneDrag(event, pane) {
-  if (paneDrag || !event.isPrimary || event.button !== 0 || event.target.closest('.dropdown, button')) return;
+  if (paneDrag || !event.isPrimary || event.button !== 0 || event.target.closest('.dropdown, button, input')) return;
   paneDrag = { pane, pointer: event.pointerId, x: event.clientX, y: event.clientY,
     tab: layout.selected, origin: layout.selected };
   // This element stays attached when the panes are replaced during a tab preview.
@@ -522,6 +526,76 @@ function splitView(tree, tab, path = []) {
   return root;
 }
 
+const titleMeasure = document.createElement('canvas').getContext('2d');
+const displayedTitle = (pane) => paneTitle(status(pane.id), prefs.titleMode, homeDirectory, !mac);
+
+function renderPaneTitle(pane) {
+  const label = pane.titleLabel;
+  if (!label || pane.nameField) return;
+  const { text, path } = displayedTitle(pane);
+  if (path) {
+    const style = getComputedStyle(label);
+    titleMeasure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  }
+  const shown = path ? fitDirectory(text, label.clientWidth, (value) => titleMeasure.measureText('· ' + value).width) : text;
+  label.textContent = shown ? '· ' + shown : '';
+  label.toggleAttribute('data-directory', !!path);
+  if (path) label.title = path;
+  else label.removeAttribute('title');
+}
+
+function renamePane(pane) {
+  if (pane.nameField) return pane.nameField.focus();
+  selectPane(pane);
+  const label = pane.titleLabel;
+  const field = h('input', { type: 'text', class: 'input', 'aria-label': t('terminal.rename_pane') });
+  field.value = displayedTitle(pane).text;
+  pane.nameField = field;
+  label.removeAttribute('title');
+  label.classList.add('editing');
+  label.replaceChildren(h('span', { 'aria-hidden': 'true' }, '·'), field);
+  function finish(save) {
+    if (pane.nameField !== field) return;
+    pane.nameField = undefined;
+    if (save && pane.channel.readyState === 'open') {
+      pane.channel.send(JSON.stringify({ t: PaneMsg.RENAME, name: terminalName(field.value) }));
+    }
+    label.classList.remove('editing');
+    renderPaneTitle(pane);
+  }
+  field.onblur = () => finish(true);
+  field.onkeydown = (event) => {
+    if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
+    event.preventDefault();
+    finish(event.key === 'Enter');
+    if (focused() === pane) pane.term?.focus();
+  };
+  field.focus();
+  field.select();
+}
+
+function renderPaneHeading(pane, row) {
+  if (!pane.titleLabel) {
+    pane.heading = h('b');
+    pane.titleLabel = h('span', { class: 'pane-title' });
+    pane.headingSize = new ResizeObserver(() => renderPaneTitle(pane));
+    pane.headingSize.observe(pane.titleLabel);
+    pane.splitButton = h('button', { class: 'btn icon inline dark', type: 'button' }, $('split-icon').content.cloneNode(true));
+    pane.splitMenu = dropdown('pane-split:' + pane.id, pane.splitButton, (item) => paneSplitItems(item, pane),
+      { floating: 'top-layer', className: 'host-menu' });
+    pane.closeButton = h('button', { class: 'btn icon inline dark', type: 'button' },
+      $('close-icon').content.cloneNode(true));
+    pane.closeButton.onclick = () => closePane(pane);
+    pane.label.append(pane.heading, pane.titleLabel, pane.splitMenu.el, pane.closeButton);
+  }
+  pane.splitButton.setAttribute('aria-label', t('terminal.split_pane'));
+  pane.closeButton.setAttribute('aria-label', t('terminal.close_pane'));
+  pane.closeButton.hidden = !!busy(row);
+  pane.heading.textContent = [t('terminal.window_tab', { id: pane.id }), pane.shell ?? row?.shell].filter(Boolean).join(' · ');
+  pane.splitMenu.refresh();
+  renderPaneTitle(pane);
+}
+
 function render() {
   const activeTab = selected();
   $('tabs').replaceChildren(...layout.tabs.map((tab) => {
@@ -566,18 +640,7 @@ function render() {
     pane.button.textContent = t('terminal.window_take');
     // Every pane has its heading, alone in its tab or not, and is closed from there.
     pane.label.hidden = !visible.has(id);
-    const shell = pane.shell ?? row?.shell;
-    const heading = t('terminal.window_tab', { id });
-    if (!pane.label.hidden) {
-      const split = h('button', { class: 'btn icon inline dark', type: 'button',
-        'aria-label': t('terminal.split_pane') }, $('split-icon').content.cloneNode(true));
-      const menu = dropdown('pane-split:' + id, split, (item) => paneSplitItems(item, pane),
-        { floating: 'top-layer', className: 'host-menu' });
-      const close = h('button', { class: 'btn icon inline dark', type: 'button', 'aria-label': t('terminal.close_pane'), hidden: busy(row) }, $('close-icon').content.cloneNode(true));
-      close.onclick = () => closePane(pane);
-      pane.label.replaceChildren(h('b', {}, shell ? heading + ' · ' + shell : heading),
-        h('span', {}, row?.title ? '· ' + row.title : ''), menu.el, close);
-    }
+    if (!pane.label.hidden) renderPaneHeading(pane, row);
   }
 
   if (visibleTree !== activeTab?.tree || ids.some((id) => !$('panes').contains(panes.get(id)?.el))) {
@@ -587,7 +650,7 @@ function render() {
   showFocus();
   overflow();
   for (const id of ids) fit(panes.get(id));
-  if (untaken?.stream?.attached && !document.querySelector('dialog[open]')) untaken.term.focus();
+  if (untaken?.stream?.attached && !untaken.nameField && !document.querySelector('dialog[open]')) untaken.term.focus();
 }
 
 function overflow() {
@@ -676,6 +739,7 @@ const shellPicker = settingsPicker('shell-label', (id) => {
 });
 const historyPicker = settingsPicker('history-label', (lines) => { prefs.scrollback = lines; applyPreferences(); });
 const fontPicker = settingsPicker('font-label', (font) => { prefs.family = font; applyPreferences(); });
+const titlePicker = settingsPicker('title-mode-label', (mode) => { prefs.titleMode = mode; applyPreferences(); });
 const sizeStepper = stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, (size) => { prefs.size = textSize(size); applyPreferences(); });
 $('text-size-label').parentElement.append(sizeStepper.el);
 
@@ -687,6 +751,7 @@ function renderSettings() {
   sizeStepper.update(prefs.size, t('terminal.smaller'), t('terminal.larger'));
   const number = new Intl.NumberFormat(lang() === 'zh-Hant' ? 'zh-TW' : lang());
   historyPicker(SCROLLBACK_VALUES.map((lines) => [lines, number.format(lines)]), prefs.scrollback);
+  titlePicker([['program', t('terminal.title_program')], ['cwd', t('terminal.title_directory')]], prefs.titleMode);
   $('sample').style.fontFamily = terminalFont(prefs.family, focused()?.shippedFont);
   $('sample').style.fontSize = prefs.size + 'px';
   $('shortcuts').replaceChildren(...actions.map((action) => {
@@ -703,6 +768,7 @@ function renderSettings() {
 
 function applyPreferences() {
   for (const pane of panes.values()) {
+    renderPaneTitle(pane);
     if (!pane.term) continue;
     pane.term.options.fontFamily = terminalFont(prefs.family, pane.shippedFont);
     pane.term.options.fontSize = prefs.size;
@@ -764,7 +830,8 @@ function paneSplitItems(item, pane) {
     trigger.setAttribute('aria-expanded', 'false');
   };
   return [
-    ...splitItems(item, pane), menuSeparator(), group,
+    ...splitItems(item, pane), menuSeparator(),
+    item(t('terminal.rename_pane'), () => renamePane(pane), { disabled: !pane.bound }), group,
     item(t('terminal.detach_pane'), () => movePane({ type: 'move-to-new-tab', id: pane.id }),
       { disabled: !source || typeof source.tree === 'number' }),
   ];
@@ -793,6 +860,7 @@ window.terminalPaste = (id, text) => {
 };
 
 window.addEventListener('keydown', (event) => {
+  if (event.target.closest?.('.pane-title input')) return;
   if (event.key === 'Escape' && paneDrag) {
     event.preventDefault();
     event.stopPropagation();
@@ -910,9 +978,10 @@ window.setShellMaximized = (on) => {
 };
 window.setShellMaximizeHover = (on) => maximize.classList.toggle('is-hovered', on && !settings.open && !confirm.open);
 
-window.initShell = (isMac, installed, saved, inset) => {
+window.initShell = (isMac, installed, saved, inset, home) => {
   fonts = installed;
   mac = isMac;
+  homeDirectory = home;
   document.body.classList.toggle('mac', mac);
   document.body.classList.toggle('windows', !mac);
   if (!mac && !$('resize-strips').childElementCount) {

@@ -73,6 +73,7 @@ pub enum PaneRequest {
     SetShell { seq: u32, id: String },
     Bind { id: Option<u64>, rows: u16, cols: u16 },
     TakePane { id: u64, holder_rev: u64, rows: u16, cols: u16 },
+    Rename { name: String },
 }
 
 #[derive(Debug, serde::Serialize)]

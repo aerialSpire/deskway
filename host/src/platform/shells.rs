@@ -235,6 +235,11 @@ pub(super) struct DirectoryUse {
 }
 
 impl DirectoryUse {
+    #[cfg(unix)]
+    pub fn current_directory(&self) -> Option<PathBuf> {
+        self.directories.state.0.lock().unwrap().samplers.get(&self.token).and_then(|sample| sample())
+    }
+
     pub fn used(&self) {
         self.directories.update(|state| {
             state.tracker.used(self.token);
