@@ -56,6 +56,10 @@ export class Toolbar {
     this.aiName = '';
   }
 
+  get visible() {
+    return this.el.classList.contains('shown') || this.s.root?.classList.contains('files-session');
+  }
+
   // The device list changed: whether an AI client is using this computer now.
   showAi(device) {
     const text = aiUsing(device);
@@ -63,7 +67,7 @@ export class Toolbar {
     this.aiText.textContent = name ? t('tb.aiAlso', { name }) : '';
     this.aiText.title = this.aiText.textContent;
     this.aiLine.hidden = !name;
-    if (this.el.classList.contains('shown')) this.fit();
+    if (this.visible) this.fit();
     this.tabMark.textContent = text;
     this.tabMark.title = text;
     this.tabMark.hidden = !text;
@@ -207,7 +211,7 @@ export class Toolbar {
     this.routeButton.disabled = !hasDetails;
     this.routeArrow.hidden = !hasDetails;
     this.routeButton.setAttribute('aria-label', hasDetails ? t('connectionDetails.open', { route: label }) : label);
-    if (this.el.classList.contains('shown')) this.fit();
+    if (this.visible) this.fit();
   }
 
   async toggleFullscreen() {
@@ -248,6 +252,7 @@ export class Toolbar {
     this.fullBtn.setAttribute('aria-pressed', this.isFull ? 'true' : 'false');
     if (this.panelKind === 'connection') this.closePanel();
     this.el.classList.remove('shown');
+    if (this.visible) this.fit();
     if (!this.isFull && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
     this.s.stage.focus();
   }

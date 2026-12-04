@@ -2228,11 +2228,20 @@ test('the shared transfer and clipboard stack ends above the keyboard', { timeou
   await page.eval(`fixture.launchFromDetail([], undefined, 'desktop')`);
   await page.until("fixture.launchSession.caps?.has('workspace')", 'unified workspace');
   await page.eval(`fixture.launchSession.showView('files'); fixture.launchSession.note('Transfer', 8000)`);
-  assert.equal(await page.eval(`(() => {
+  const belowToolbar = `(() => {
     const toolbar = document.querySelector('.files-session > .toolbar').getBoundingClientRect();
     const stack = document.querySelector('.files-session > .stack').getBoundingClientRect();
     return toolbar.height > 0 && stack.height > 0 && stack.top > toolbar.bottom;
-  })()`), true, 'the portrait Files stack starts below the toolbar');
+  })()`;
+  assert.equal(await page.eval(belowToolbar), true, 'the portrait Files stack starts below the toolbar');
+  await page.eval(`(() => {
+    const { toolbar, device } = fixture.launchSession;
+    toolbar.isFull = true;
+    toolbar.applyFull();
+    toolbar.showAi({ ...device, ai: { name: 'Fixture AI' } });
+  })()`);
+  assert.equal(await page.eval("fixture.launchSession.toolbar.el.classList.contains('shown')"), false);
+  assert.equal(await page.eval(belowToolbar), true, 'the Files stack stays below the added AI row');
 });
 
 test('Files restores global settings and falls back when a computer’s saved folder is gone', { timeout: 30000 }, async (t) => {
