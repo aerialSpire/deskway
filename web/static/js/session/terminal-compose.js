@@ -12,15 +12,15 @@ export class TerminalCompose {
     if (!drafts.has(this.key)) drafts.set(this.key, new Map());
     this.drafts = drafts.get(this.key);
     this.input = h('textarea', {
-      class: 'input', rows: '3', 'aria-label': t('terminal.compose'), placeholder: t('terminal.composePlaceholder'),
+      class: 'input on-dark', rows: '3', 'aria-label': t('terminal.compose'), placeholder: t('terminal.composePlaceholder'),
     });
     this.input.addEventListener('input', () => this.save());
     this.input.addEventListener('focus', () => this.s.osk.composeFocus(true));
     this.input.addEventListener('blur', () => this.s.osk.composeFocus(false));
     const action = (label, run, primary = false) => h('button', {
-      class: primary ? 'btn primary compact' : 'btn compact', type: 'button', onclick: run,
+      class: primary ? 'btn on-dark primary compact' : 'btn on-dark compact', type: 'button', onclick: run,
     }, t(label));
-    const close = h('button', { class: 'btn text compact', type: 'button',
+    const close = h('button', { class: 'btn on-dark text compact', type: 'button',
       'aria-label': t('terminal.closeCompose'), title: t('terminal.closeCompose'), onclick: () => this.close(true),
     }, '×');
     this.pasteButton = action('terminal.pasteOnly', () => this.send(false));

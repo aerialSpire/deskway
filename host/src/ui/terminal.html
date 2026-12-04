@@ -13,16 +13,19 @@ body {
 }
 .hbar {
   position: relative; cursor: default; display: flex; align-items: center; gap: var(--s1);
-  height: calc(var(--h-compact) + 2 * var(--s1)); flex: none; padding-inline: var(--s3) var(--s2);
+  height: calc(var(--h-compact) + 2 * var(--s1)); flex: none; padding-inline: var(--s3) var(--s2); background: var(--frame);
 }
-.hbar::after { content: ''; position: absolute; inset: auto 0 0; border-bottom: 1px solid var(--line); pointer-events: none; }
+/* The strip's bottom line; the current tab rises over it. */
+.hbar::after { content: ''; position: absolute; inset: auto 0 0; border-bottom: 1px solid var(--line-strong); pointer-events: none; }
 .mac .hbar { padding-right: var(--s3); }
 .shell-brand { display: flex; gap: var(--s2); align-items: center; margin-right: var(--s3); flex: none; }
 .shell-brand svg { flex: none; width: var(--h-inline-icon); height: var(--h-inline-icon); }
-.tabs { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; gap: var(--s1); overflow-x: auto; scrollbar-width: none; }
+.tabs { display: flex; align-items: flex-end; flex: 0 1 auto; min-width: 0; align-self: stretch; gap: var(--s1); overflow-x: auto; scrollbar-width: none; }
 .tabs.overflow { mask-image: linear-gradient(to right, var(--ink) 96%, transparent); }
-.btn.tab { flex: none; min-width: calc(2 * var(--h-compact)); border: 0; }
-.btn.tab[aria-selected="true"] { gap: 0; padding-inline-end: var(--s1); }
+/* A tab shows its terminals: the current one is in their colour. */
+.tabs { --tab-page: var(--screen); --tab-page-ink: var(--dark-ink); }
+.tab { flex: none; min-width: calc(2 * var(--h-compact)); white-space: nowrap; cursor: pointer; }
+.tab[aria-selected="true"] { gap: 0; padding-inline-end: var(--s1); }
 :is(.tab, .pane-label) > .dropdown { display: flex; }
 .tab > .dropdown { margin-inline: var(--s2) var(--terminal-action-gap); }
 .tab .btn.icon.inline { --h-inline-icon: var(--s5); }
@@ -35,7 +38,8 @@ body {
 #panes { padding: var(--s1); }
 #panes:has(.pane) { background: var(--screen); }
 #panes:has(> .pane) { padding: 0; }
-#panes > .pane { border-radius: 0; }
+/* One terminal alone needs no mark for the focused one, and runs on from its tab unbroken. */
+#panes > .pane { border-radius: 0; border-color: transparent; }
 #pane-area > .terminal-search { top: var(--s2); right: var(--s3); max-width: calc(100% - var(--s3)); }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
@@ -71,9 +75,9 @@ body {
 .settings-columns { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s5); }
 .settings-columns::before { content: ''; position: absolute; inset-block: var(--s1); inset-inline-start: 50%; border-inline-start: 1px solid var(--line); }
 .settings-columns > div { display: grid; grid-template-rows: subgrid; grid-row: span 6; }
-.settings-columns .settings-row { align-self: start; }
-.settings-row > .dropdown, .settings-row > .stepper { flex: none; width: 132px; }
-.settings-row > .stepper output { flex: 1; }
+.settings-columns .setting-row { align-self: start; gap: var(--s2); }
+.setting-row > .dropdown, .setting-row > .stepper { flex: none; width: 132px; }
+.setting-row > .stepper output { flex: 1; }
 #shortcuts .btn { flex: none; width: 148px; padding-inline: var(--s2); overflow-wrap: anywhere; }
 #sample { display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--screen); color: var(--dark-ink); overflow: hidden; }
 .windows:not(.maximized) .hbar { margin-top: var(--resize-strip); }
@@ -124,19 +128,19 @@ body {
   </div>
   <div class="dialog-content settings-columns">
     <div>
-      <div class="setting-row settings-row compact"><span id="shell-label" data-i18n="terminal.new_shell"></span></div>
-      <div class="setting-row settings-row compact"><span id="history-label" data-i18n="terminal.scrollback"></span></div>
-      <div class="setting-row settings-row compact"><span id="font-label" data-i18n="terminal.font"></span></div>
-      <div class="setting-row settings-row compact"><span id="title-mode-label" data-i18n="terminal.title_mode"></span></div>
-      <div class="setting-row settings-row compact"><span id="text-size-label" data-i18n="terminal.text_size"></span></div>
+      <div class="setting-row dense"><span id="shell-label" data-i18n="terminal.new_shell"></span></div>
+      <div class="setting-row dense"><span id="history-label" data-i18n="terminal.scrollback"></span></div>
+      <div class="setting-row dense"><span id="font-label" data-i18n="terminal.font"></span></div>
+      <div class="setting-row dense"><span id="title-mode-label" data-i18n="terminal.title_mode"></span></div>
+      <div class="setting-row dense"><span id="text-size-label" data-i18n="terminal.text_size"></span></div>
       <pre id="sample">$ git status  0Oo1lI</pre>
     </div>
     <div id="shortcuts" role="group" data-i18n-attr="aria-label=terminal.shortcuts"></div>
   </div>
   <form method="dialog" class="dialog-actions">
     <div class="dialog-status">
-      <p id="shell-warning" class="note warn text-mini" role="status" hidden></p>
-      <p id="shortcut-warning" class="note warn text-mini" role="status" hidden></p>
+      <p id="shell-warning" class="note warn" role="status" hidden></p>
+      <p id="shortcut-warning" class="note warn" role="status" hidden></p>
     </div>
     <button id="restore" type="button" class="btn text compact" data-i18n="terminal.restore"></button>
     <button class="btn primary compact" data-i18n="terminal.done"></button>

@@ -21,7 +21,7 @@ export const area = {
     h.check('toolbar: every control has the same height', await b.eval(`(() => { const hs = [...document.querySelectorAll('.toolbar .tool')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().height); return hs.length > 3 && hs.every((x) => x === hs[0]); })()`));
     h.check('toolbar: one way out, no separate back button', await b.eval(`!document.querySelector('.toolbar .tool.icon') && [...document.querySelectorAll('.toolbar button')].filter((x) => x.textContent === ${q('tb.disconnect')}).length === 1`));
     // An AI client working there: said once over the picture, and on the tab while the bar is away.
-    h.check('an AI client starting to control it is said over the picture', await b.eval(`[...document.querySelectorAll('.notice')].some((n) => n.textContent.includes('${AI_NAME}'))`));
+    h.check('an AI client starting to control it is said over the picture', await b.eval(`[...document.querySelectorAll('.note-card')].some((n) => n.textContent.includes('${AI_NAME}'))`));
     // The toolbar floats and stays out of the way; shown, it fits any window and nothing overlaps.
     await b.v(`s.hideToolbar()`);
     await sleep(350);
@@ -68,13 +68,13 @@ export const area = {
     const sound = `s.el.clipBtn.nextElementSibling`;
     const paused = `${sound}.getAttribute('aria-label') === ${q('tb.soundPaused')}`;
     const playing = `${sound}.getAttribute('aria-label') === ${q('tb.soundOn')} && !!${sound}.querySelector('.dot.ok')`;
-    const card = `[...s.el.stack.querySelectorAll('.xfer')].find((e) => e.querySelector('.x-name')?.textContent === ${q('sound.paused')})`;
+    const card = `[...s.el.stack.querySelectorAll('.note-card')].find((e) => e.querySelector('.x-name')?.textContent === ${q('sound.paused')})`;
     if (await L.v(`s.info().caps.includes('audio')`)) {
       await L.until(`(${paused}) && !!(${card})`, 'autoplay rejection shows the sound card');
       h.check('sound follows Clipboard and stays on when autoplay is blocked', await L.v(`
         ${sound}.textContent === ${q('tb.sound')} && !${sound}.hidden
         && ${sound}.getAttribute('aria-pressed') === 'true' && !!${sound}.querySelector('.dot.warn')`));
-      await L.v(`(${card}).querySelector('.x-btn[aria-label]').click()`);
+      await L.v(`(${card}).querySelector('.btn[aria-label]').click()`);
       await sleep(150);
       h.check('closing the autoplay card keeps the warning and does not retry', await L.v(`
         !(${card}) && (${paused}) && window.soundPlayback.attempts === 1`));
@@ -83,7 +83,7 @@ export const area = {
       for (const gesture of [
         `s.el.stage.querySelector('.desktop-surface').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))`,
         `s.el.stage.querySelector('.desktop-surface').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }))`,
-        `(${card}).querySelector('.x-btn.accent').click()`,
+        `(${card}).querySelector('.btn.primary').click()`,
       ]) {
         await L.v(`${sound}.click()`);
         h.check('toolbar turns sound off and saves the browser setting', await L.v(`

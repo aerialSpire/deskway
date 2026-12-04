@@ -24,7 +24,7 @@ export class WorkspaceAccessCard {
     this.el.replaceChildren();
     if (!access?.reason) return;
     if (access.reason !== 'locked') {
-      this.el.append(h('p', { role: 'status' }, t(`workspace.${access.reason}`)));
+      this.el.append(h('p', { class: 'dialog', role: 'status' }, t(`workspace.${access.reason}`)));
       return;
     }
     const { account } = access;
@@ -33,7 +33,7 @@ export class WorkspaceAccessCard {
     const password = passwordField(this.input, t);
     this.submit = h('button', { type: 'submit', class: 'btn primary' }, t('workspace.confirm'));
     this.feedback = h('p', { class: 'sub', role: 'status', hidden: true });
-    this.el.append(h('div', { class: 'workspace-access-body' }, svg(LOCK), h('h2', {}, t('workspace.locked')), h('p', {}, t('workspace.lockedText')),
+    this.el.append(h('div', { class: 'dialog workspace-access-body' }, svg(LOCK), h('h2', {}, t('workspace.locked')), h('p', {}, t('workspace.lockedText')),
       account ? h('form', { onsubmit: (event) => this.unlock(event) },
         h('div', { class: 'password-entry' }, h('label', { for: this.input.id }, t('workspace.password', { account })), password.el),
         this.submit, this.feedback, h('small', { class: 'sub' }, t('workspace.passwordNote'))) : h('p', { class: 'sub' }, t('workspace.unavailable')),

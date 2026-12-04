@@ -25,7 +25,7 @@ export const area = {
       await owner.clickText('.page button', t('common.change'), { exact: true });
       if (!await owner.eval("!!document.querySelector('.dialog input[type=password]')")) {
         await owner.clickText('.dialog button', t('common.cancel'), { exact: true });
-        await owner.eval("[...document.querySelectorAll('.page .setting-list button')].at(-1).click()");
+        await owner.eval("[...document.querySelectorAll('.page .list button')].at(-1).click()");
       }
       await owner.until(`document.querySelector('.dialog h2')?.textContent === ${q('pw.title')}`, 'password dialog');
       await owner.eval(`(() => {

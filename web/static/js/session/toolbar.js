@@ -15,6 +15,7 @@
 import { $dialogs, h, ICONS, svg } from '../dom.js';
 import { aiUsing } from '../views/common.js';
 import { t } from '../i18n.js';
+import { toolButton } from './tool-button.js';
 
 export class Toolbar {
   constructor(s, buttons, picture, navigation = []) {
@@ -27,13 +28,15 @@ export class Toolbar {
     this.buttons = {};
     this.routeText = h('span', {}, t('route.connecting'));
     this.routeDot = h('span', { class: 'dot', 'aria-hidden': 'true' });
-    this.routeArrow = h('span', { class: 'route-arrow', hidden: true }, svg(ICONS.chevron));
-    this.routeButton = h('button', {
-      class: 'tool status tool-status', type: 'button', disabled: true, 'aria-expanded': 'false',
+    // An SVG has no hidden property: the attribute hides it (design.css [hidden]).
+    this.routeArrow = svg(ICONS.chevron);
+    this.routeArrow.setAttribute('hidden', '');
+    this.routeButton = toolButton({
+      class: 'picker tool-status', disabled: true, 'aria-expanded': 'false',
       'aria-controls': 'connection-details', onclick: () => this.togglePanel('connection'),
     }, this.routeDot, this.routeText, this.routeArrow);
     this.panels = h('div', { class: 'panels' });
-    this.fullBtn = h('button', { class: 'tool', 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() }, t('tb.full'));
+    this.fullBtn = toolButton({ 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() }, t('tb.full'));
     this.nameText = h('span', { class: 'tool-name-text', title: s.device.name }, s.device.name);
     // The buttons as one group: in line on a wide window, a row of their own on a narrow one.
     this.remoteButtons = buttons.filter(Boolean);
@@ -44,7 +47,7 @@ export class Toolbar {
       picture.length ? h('div', { class: 'tool-picture' }, ...picture) : null,
       group,
       h('span', { class: 'tool-sep', 'aria-hidden': 'true' }),
-      h('button', { class: 'tool end', onclick: () => s.confirmLeave() }, t('tb.disconnect')));
+      h('button', { class: 'btn primary compact tool end', type: 'button', onclick: () => s.confirmLeave() }, t('tb.disconnect')));
     // An AI client controlling the computer too: who, along the bar's bottom.
     this.aiText = h('span', { class: 'text' });
     this.aiLine = h('div', { class: 'tool-ai', role: 'status', hidden: true }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), this.aiText);
@@ -176,13 +179,17 @@ export class Toolbar {
     this.hideSoon(3000);
   }
 
-  // A wide window: the buttons' words go small when the row does not fit with the computer's
-  // name given a few words. In a narrow window CSS wraps the buttons.
+  // A portrait window stacks the bar: who and how first, the buttons wrapped beneath. A landscape
+  // one keeps a single row, its buttons' words small when the row does not fit with the
+  // computer's name given a few words, and stacks only when even that does not fit.
   fit() {
-    this.el.classList.remove('small');
-    if (getComputedStyle(this.main).display !== 'grid') {
-      const cut = this.nameText.scrollWidth > this.nameText.clientWidth;
-      if (this.main.scrollWidth > this.main.clientWidth + 1 || (cut && this.nameText.clientWidth < 6 * parseFloat(getComputedStyle(this.nameText).fontSize))) this.el.classList.add('small');
+    const tight = () => this.main.scrollWidth > this.main.clientWidth + 1
+      || (this.nameText.scrollWidth > this.nameText.clientWidth && this.nameText.clientWidth < 6 * parseFloat(getComputedStyle(this.nameText).fontSize));
+    this.el.classList.remove('small', 'stacked');
+    if (matchMedia('(orientation: portrait)').matches) this.el.classList.add('stacked');
+    else if (tight()) {
+      this.el.classList.add('small');
+      if (tight()) this.el.classList.replace('small', 'stacked');
     }
     this.placePanels();
   }
@@ -209,7 +216,7 @@ export class Toolbar {
     this.routeText.textContent = label;
     this.routeDot.className = kind === 'connecting' ? 'dot' : kind === 'reconnecting' ? 'dot warn' : 'dot ok';
     this.routeButton.disabled = !hasDetails;
-    this.routeArrow.hidden = !hasDetails;
+    this.routeArrow.toggleAttribute('hidden', !hasDetails);
     this.routeButton.setAttribute('aria-label', hasDetails ? t('connectionDetails.open', { route: label }) : label);
     if (this.visible) this.fit();
   }

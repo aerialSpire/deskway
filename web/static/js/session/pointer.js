@@ -11,6 +11,7 @@ import { buzz, COARSE, HAS_MOUSE } from '../env.js';
 import { t } from '../i18n.js';
 import { CAPS, Control } from '../proto.js';
 import { moveTo, moveBy, reportIsStale } from './input-messages.js';
+import { toolButton } from './tool-button.js';
 
 const DEFAULT_CURSOR = { url: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="28" viewBox="0 0 20 28"><path d="M1 1v22l6-6 4 9 3-1.5-4-8.5h8z" fill="#000" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>')}`, w: 20, h: 28, hx: 1, hy: 1 };
 const BUTTONS = { 0: 0, 1: 1, 2: 2 };
@@ -34,7 +35,7 @@ export class Pointer {
     this.locked = false;
     // Which pointer drives the screen now: a finger draws the remote pointer, a mouse does not.
     this.touchInput = false;
-    this.lockBtn = h('button', { class: 'tool', type: 'button', hidden: true, 'aria-pressed': 'false', title: t('tb.pointerLockLabel'), 'aria-label': t('tb.pointerLockLabel'), onclick: () => this.toggleLock() }, t('tb.pointerLock'));
+    this.lockBtn = toolButton({ hidden: true, 'aria-pressed': 'false', title: t('tb.pointerLockLabel'), 'aria-label': t('tb.pointerLockLabel'), onclick: () => this.toggleLock() }, t('tb.pointerLock'));
   }
 
   // Mouse on the stage; fingers and pens go to touch.

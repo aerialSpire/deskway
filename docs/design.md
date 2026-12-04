@@ -24,12 +24,12 @@ or shadow is written as a literal anywhere else.
 | Colour, lines | `--line` dividers, `--line-strong` control borders, `--hover` hover and pressed fill, `--scrim` behind dialogs |
 | Colour, meaning | `--accent` (+ `--accent-soft` fill, `--accent-line` border), `--ok` (+ `--ok-soft`), `--warn` (+ `--warn-soft`), `--danger` (+ `--danger-soft`, `--danger-line`), `--on-accent` text on filled colours, `--switch-off` |
 | Colour, over the remote picture | `--dark` panels, `--dark-solid` the keyboard, `--dark-ink`, `--dark-quiet`, `--dark-key`, `--dark-key-quiet`, `--dark-key-down`, `--dark-hover` |
-| Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28. `--lh-body` 1.6, `--lh-tight` 1.4, `--lh-title` 1.25. Weights 300 (light titles and display type), `--w-text` 350 (body and secondary text), and 400 (emphasis and standard buttons). |
+| Type | `--fs-caption` 12, `--fs-small` 13, `--fs-body` 14, `--fs-subtitle` 16, `--fs-title` 20, `--fs-display` 28. `--lh-body` 1.6, `--lh-tight` 1.4, `--lh-title` 1.25. Weights 300 (light titles and display type), `--w-text` 350 (body and secondary text), and 400 (headings, emphasis and buttons). `--fs-mini` 11 only where readings must fit and cannot wrap: the gauges on a computer card in a portrait window, and the session toolbar's buttons when its row is tight. Text the person sizes (terminal text, 8 to 32) is content, not interface. |
 | Spacing | `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 20, `--s6` 24, `--s8` 32, `--s12` 48 |
 | Radius | `--r-inline-icon` 3 (inline icon buttons), `--r-control` 4 (buttons, inputs, switches, tags), `--r-box` 6 (cards, dialogs, menus, notices, panels); circles use `50%` |
-| Height | `--h-inline-icon` 18 (inline icon buttons), `--h-control` 44 (actions and inputs, touch-sized), `--h-compact` 32 (in-row actions, selects, the toolbar with a mouse), `--h-session-note` 28 (the session's note cards) |
+| Height | `--h-inline-icon` 18 (inline icon buttons), `--h-mini` 24 (buttons in note cards and the control strip), `--h-compact` 32 (in-row actions, the toolbar with a mouse), `--h-row` 40 (menu items), `--h-control` 44 (actions, inputs and dense rows, touch-sized), `--h-list` 64 (rows on pages), `--h-session-note` 28 (the session's note cards) |
 | Width | `--w-session-note` 300 (the session's note cards, in every language and state) |
-| Shadow | `--shadow-card`, `--shadow-card-hover`, `--shadow-pop` (menus, dialogs, the toolbar), `--shadow-float` (anything over the remote picture), `--shadow-terminal-pop` (dialogs and menus over a terminal pane) |
+| Shadow | `--shadow-card`, `--shadow-card-hover`, `--shadow-card-focus` (a card reached by keyboard), `--shadow-pop` (menus, dialogs, the toolbar), `--shadow-float` (anything over the remote picture), `--shadow-terminal-pop` (dialogs and menus over a terminal pane) |
 
 There is one font stack per language (`--font-zh-hans`, `--font-zh-hant`, `--font-en`), selected
 by the document's `lang` attribute, and `--font-mono` for codes.
@@ -38,7 +38,7 @@ The web client and Host bundle the upright variable font from [Inter v4.1](https
 `web/static/fonts/InterVariable-latin.woff2` was subset with fontTools to the Google Fonts
 Latin range listed below. It retains the variable weight axis (100–900) and OpenType layout
 features. The Simplified and Traditional Chinese stacks keep their existing fallback fonts.
-On Windows, both stacks still use a Light face for Chinese body text. Inter is distributed under
+On Windows the Chinese faces are chosen by weight (`Deskway Windows CJK SC` and `TC`): light titles (300) use the Light face and all other text the Regular face, which stays legible at small sizes. Inter is distributed under
 the [SIL Open Font License 1.1](../web/static/fonts/Inter-OFL.txt).
 
 ```text
@@ -90,31 +90,39 @@ strip's document with a transfer flag.
 
 | Component | Classes and rules | Surfaces | Stylesheet |
 |---|---|---|---|
-| Button | `.btn` is a secondary (outlined) button by default. `.primary` is filled with the accent colour, `.text` has no border or fill, and `.danger` uses the danger colour for its text, or as its fill when combined with `.primary`. The height is `--h-control`, or `--h-compact` with `.compact`. `.icon` is a square button holding only an icon, framed only while hovered or open (for example a window's close button). `.more` is the borderless, unfilled ⋯ menu button. Its dots align with the content's right edge and use `--quiet` at rest, `--ink` on hover and `--accent` while pressed or open. A transparent 40 × 44 px hit area takes no layout space, and the keyboard focus outline remains. A view or dialog has at most one primary button, placed rightmost among its actions. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
-| Input | `.input` uses `--h-control` and `--r-control`. Native `<select>` is not used: a choice among a few options is a menu (`.dropdown`) whose entries are `menuitemradio`, with the current choice checked. | Browser, panel, terminal | `design.css` |
+| Button | `.btn` is every button. It is secondary (outlined) by default; `.primary` is filled with the accent colour, `.text` has no border or fill, and `.danger` uses the danger colour for its text, or as its fill with `.primary`. Heights: `--h-control` by default, `.compact` (`--h-compact`), `.mini` (`--h-mini`) and `.inline` (`--h-inline-icon`). `.icon` is a square button holding only an icon. `.on-dark` sits on the remote picture, a terminal, the on-screen keyboard or a note card. `.picker` opens a menu and turns its chevron while the menu is open. `.more` is the borderless ⋯ menu button: its dots align with the content's right edge, use `--quiet` at rest, `--ink` on hover and `--accent` while open, and a transparent 40 × 44 px hit area takes no layout space. A container sizes its buttons through `--btn-h`, `--btn-fs` and `--btn-pad`, and colours its text and icon buttons through `--btn-text`. A view or dialog has at most one primary button, placed rightmost among its actions. | All | `design.css` |
+| Selected | One rule for every pressed, selected or open control: `aria-pressed`, `aria-selected` or `.selected` (and an open text or icon button) fill it with `--accent-soft` and colour it `--accent`; a bordered control also takes the accent border, and a dark button the accent fill. Components set the state only. | All | `design.css` |
+| Option | `.option` is a bordered choice among a few: the displays, the ways to add an AI client (a `.card` there). | Browser | `design.css` |
+| Input | `.input` uses `--h-control` and `--r-control`; `.input.on-dark` is a field on a dark layer. `passwordField()` adds the show-password button to a password input. Native `<select>` is not used: a choice among a few options is a menu (`.dropdown`) whose entries are `menuitemradio`, with the current choice checked. | Browser, panel, terminal | `design.css` |
 | Form fields | `.fields` is a column of labelled inputs. `.check` is a checkbox with its label, and `.error` (`role="alert"`) is the line below the fields that says what went wrong. | Browser, panel, setup | `design.css` |
-| Switch | `.switch[aria-checked]`. | Browser, panel | `design.css` |
-| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `.dialog-head` pairs a title and close button. Use `.dialog.dialog-wide` with direct children `.dialog-head`, `.dialog-content` and `.dialog-actions`. The wide dialog is 560 px wide and takes its height from its content. It has `--s3` top padding, `--s4` side and bottom padding, and a `--s6` head that centres the compact close button. The content has full inner-width hairlines with `--s3` above and below each. Put optional status text in `.dialog-status` before the action buttons. Browser dialogs use the overlay in `js/dialogs.js`. Native host confirmations use `confirmation.js` to dispatch both answers and treat Escape as the negative answer. | Browser, panel, terminal | `design.css`, `design-host.css` |
-| QR code | `.qr` centers a square frame around the inline SVG. | Browser | `style.css` |
-| Inline confirm | `.confirm` puts the confirmation within the list. | Panel | `design-host.css` |
-| Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. Over the remote picture the same component is `.notice.dark`. | Browser | `style.css` |
-| Menu | `dropdown()` in `menu.js` shares the menu and its dismissal behavior. Menus fit their contents and follow their triggers. Browser menu items are in the tab order. Host menus opt into Arrow, Home and End navigation and focus the item reached by keyboard. Escape closes the menu and restores focus. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
-| Status | `.status` with a `.dot` (`.ok`, `.warn`, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel | `design.css` |
+| Switch | `.switch[aria-checked]`; pressed anywhere in a 44 square around it. | Browser, panel | `design.css` |
+| Dialog | `.dialog` and `.dialog-actions` supply the shared surface, padding, scrim and action row. `.dialog-head` pairs a title and close button. Use `.dialog.dialog-wide` with direct children `.dialog-head`, `.dialog-content` and `.dialog-actions`. The wide dialog is 560 px wide and takes its height from its content. It has `--s3` top padding, `--s4` side and bottom padding, and a `--s6` head that centres the compact close button. The content has full inner-width hairlines with `--s3` above and below each. Put optional status text in `.dialog-status` before the action buttons. A card in the middle of the remote picture (Terminal and Files on a locked computer) uses the dialog's surface. Browser dialogs use the overlay in `js/dialogs.js`. Native host confirmations use `confirmation.js` to dispatch both answers and treat Escape as the negative answer. | Browser, panel, terminal | `design.css` |
+| List | `.list` is a white card of rows with a line between them; `.list.plain` has no frame (a file list, the servers found). A row is `.list-row`: its `.list-icon`, its `.list-name` over a `.list-sub`, and its `.list-end`; 64 high (`--h-list`) on pages and `.dense` (`--h-control`) in panels, windows and file lists. `listRow()` in `dom.js` builds every page row; a row that opens something is a button ending in the forward icon. | All | `design.css` |
+| Setting row | `.setting-row` is a label (with its `.sub` line) and its control at the end, built by `settingRow()` in `views/common.js` on pages. 64 high, `.dense` 44 in host windows and panels. Inside a `.list` the list draws the lines. | All | `design.css` |
+| Callout | `.callout` is a tinted box that explains: accent by default, `.warn` (a step still to take, such as a macOS permission), `.danger`; `.outlined` adds the tone's border. An inline confirmation is `.callout.danger.confirm` with its actions. | All | `design.css`, `design-host.css` |
+| Status row | `.status-row` is a framed line with its dot, its words and its actions; `.bad` when it failed. The panel's AI, terminal, remote access and local service rows. | Panel | `design.css` |
+| Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. | Browser | `style.css` |
+| Note card | `.note-card` is every note over the remote picture, one under another at the top right: `noteCard()` makes a standing note (connecting, locked, a key hint, the terminal's state), `Progress` one that comes and goes (a transfer, the clipboard), filling it with its progress. Tones `.ok`, `.bad`, `.warn`; buttons from `noteButton()` and `closeButton()` (`session/progress.js`). | Browser | `style.css` |
+| Empty | `emptyState()` in `dom.js` draws a dashed box where the list would start, with an optional title. | All | `design.css` |
+| Menu | `dropdown()` in `menu.js` shares the menu and its dismissal behavior. Menus fit their contents and follow their triggers. Browser menu items are in the tab order. Host menus opt into Arrow, Home and End navigation and focus the item reached by keyboard. Escape closes the menu and restores focus. A terminal link's menu uses the same `.menu` and `.menu-item` at the pressed point. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
+| Session toolbar | `toolButton()` (`session/tool-button.js`) makes every button of the bar, a `.btn.text.compact.tool`; the bar gives them their height (32, or 44 where fingers point). In a landscape window everything is one row; when it does not fit the words go to `--fs-caption` (`.small`), and when even that does not fit the bar stacks as in a portrait window (`.stacked`): name, connection, picture and Disconnect first, the buttons stretched in rows beneath. Disconnect is the bar's one primary button. | Browser | `style.css` |
+| Status | `.status` with a `.dot` (`.ok`, `.warn`, `.accent` while someone controls the computer, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel | `design.css` |
 | Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `style.css` |
 | Tag | `.tag` (`.accent`, `.ok`, or plain). | Browser, panel, control strip | `design.css` |
 | Spinner, loading | `.spinner` is the spinner. `.loading` is a spinner together with a description of what is being waited for. | Browser, panel, setup | `design.css` |
 | Window title and buttons | `.window-title`, `.window-buttons` and `window-buttons.js` use the panel’s title text and 32 px icon buttons with 12 px, single-stroke glyphs. Each bar supplies the window margin. The terminal settings header uses the same close button. | Panel, setup, terminal | `design-host.css` |
 | Language picker | `hostLanguage()` supplies the globe and current language label. Each language is written in its own name. | Panel, setup | `design-host.css` |
-| Settings rows and section headings | `.setting-row` supplies the label and control alignment. Host rows add `.settings-row`, with a compact variant for Deskway Shell. `.sec` styles the panel section headings. | Browser, panel, terminal | `design.css`, `design-host.css` |
+| Section headings | `.sec` styles the panel section headings. | Panel | `design-host.css` |
 | Note and warning text | `.note` is small secondary text. Host modifiers apply the status colours and emphasis. | Panel, setup, terminal | `design.css`, `design-host.css` |
 | Stepper | `.stepper` and `stepper.js` pair decrement and increment buttons with a numeric output and explicit limits. | Browser terminal, terminal | `design.css` |
 | Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/terminal-search.js`. | Browser terminal, terminal | `design.css` |
-| Tab and pane | `.btn.tab` highlights the active tab. Pane headers use compact icon actions and an accent outline marks the focused pane. | Terminal | `design-host.css` |
+| Tab and pane | A tab is a `.btn.text.compact` with `aria-selected`, under the one selected rule. Pane headers use `.btn.on-dark.icon.inline` actions and an accent outline marks the focused pane. | Terminal | `design-host.css` |
 | Scrollbar | Dialogs use the shared thin neutral scrollbar. `.thin-scrollbar` and `.host-menu` apply it to the host panel and menus. | Browser, panel, setup, terminal | `design.css`, `design-host.css` |
 | Code and text tips | `.tip-text` truncates long labels. `.code` supplies a mono typeface. The browser uses `.text-tip` and `.tip-surface` for supplemental text. | Browser, terminal | `design.css`, `style.css` |
-| Panel cards and rows | The panel’s activity, hub, discovery and permissions styles use the common status, button and spinner components. | Panel | `design-host.css` |
-| Setup steps | The mark, enrollment information and progress steps use the common status tokens. | Setup | `design-host.css` |
-| Control strip | The control strip uses a compact warning, disconnect and folder actions alongside the shared tag. | Control strip | `design-host.css` |
+| Icons | `ICONS` in `dom.js` holds every icon in content: close, chevron, forward, ⋯, the Deskway mark, a folder, a file, a link and the rest. Window buttons keep their own thin glyphs (`window-buttons.js`), drawn like the system's caption buttons. | All | — |
+| Keyboard focus | `app-feel.js` marks the page (`html[data-keys]`) when Tab, an arrow, Home or End is pressed, and clears the mark on any pointer press. A field always shows where typing goes (accent border, soft ring). Under the mark, rows and menu items take the hover fill, and buttons, switches, options and cards a 3 px accent ring. In the browser, Tab moves between fields only (`focus.js`), as on a Mac. | All | `design.css` |
+| Setup steps | The mark, enrollment information (a callout) and progress steps use the common status tokens. | Setup | `design-host.css` |
+| Control strip | The control strip uses mini buttons: the warning, the folder, and the primary Disconnect, alongside the shared tag. | Control strip | `design-host.css` |
 
 On the computer list, the name, tags and menu share the first row of the card body. The
 status line and the three-column CPU, memory and system disk gauges use the full card width.
@@ -128,9 +136,17 @@ computer goes offline.
 
 Pages place the top bar, title and content in order on the page ground. The home page has a quiet
 computer count below the top bar in place of a title. Content sits directly on the page, with cards
-for individual items or related controls.
+for individual items or related controls. List and settings pages (**My devices**, **Account**,
+**Preferences**, **Members**, **Relays**) use the page's full content width like every other page,
+and their rows are `.list` cards. A list with nothing in it shows `emptyState()` where it
+would start.
 
-The browser's top bar (`.topbar`) shows `Deskway` on the left. On the right, the **Scan to open**
+Layouts change with the window's orientation only: one for portrait and one for landscape, plus
+tighter spacing in a landscape window lower than 500. Within a layout, components adapt to their
+own width (container queries) and the session toolbar fits itself (Session toolbar). The on-screen
+keyboard keeps its own sizes (Exceptions). Host windows have fixed sizes.
+
+The browser's top bar (`.topbar`) shows the Deskway mark and `Deskway` on the left. On the right, the **Scan to open**
 and language icons come first, followed by the account menu on signed-in pages that have one.
 **Scan to open** shows a QR code and copyable address for the site's root. When the local hub
 provides a guide address, the dialog uses it and mentions the one-time certificate install. The
@@ -155,9 +171,9 @@ are available only in editable fields and `.copyable-code`.
 
 The host panel puts the computer's name, language menu and window buttons on the top row.
 The status line beneath them shows presence and measured signaling latency, with the installed
-version aligned to the content's right edge. The footer shows the account and server host,
-with the full text on hover, alongside **Sign out**. Below Settings, a **Device access** row
-shows the device count and opens the page for searching, adding and removing devices. At the
+version aligned to the content's right edge. On macOS the native traffic lights take the
+window buttons' place. The footer shows the account and server host,
+with the full text on hover, alongside **Sign out**. At the
 bottom of the home view, **Advanced** offers to run the local service when available and off.
 An active or failed service shows its status and actions at the top of the content.
 
@@ -189,8 +205,19 @@ truncated. Hover, click, tap, or use keyboard focus to show the full text in a t
 
 Each thing has one name across both apps, as listed in the glossary in `docs/i18n.md`.
 
+## One implementation per component
+
+Each component above has one home stylesheet, and only there does it draw itself: its fill,
+border, corners, shadow and colour. Elsewhere a rule may place it, size it through its variables
+and set its text, never draw it again. Any other box a stylesheet draws (a fill with rounded
+corners) belongs to a page or session piece that exists once, and is listed by name.
+`tests/unit/design.test.mjs` holds the homes, the listed boxes and the exceptions, so a new
+look-alike fails the test until it is either the component it resembles or a listed piece.
+
 ## Exceptions
 
 Exceptions are allowed only where `tests/unit/design.test.mjs` lists them, each with its reason:
 the on-screen keyboard's key sizes (which follow a real keyboard's proportions), the remote
-pointer, and the drawn icon of the clipboard ball.
+pointer, the drawn icon of the clipboard ball, dialogs and menus over a terminal pane (an outlined
+shadow on the dark pane), and the mirrored hover of the Windows maximize button (Snap Layouts take
+the pointer from the page).

@@ -1,13 +1,13 @@
 // My devices: every device on the account, in two groups: the ones used to control (this phone,
 // a laptop) and the computers being controlled, each group one card. A device's actions are
 // under its ⋯. Each computer row opens its page.
-import { $app, h, svg, ICONS, loading, emptyState } from '../dom.js';
+import { $app, h, svg, ICONS, loading, emptyState, listRow } from '../dom.js';
 import { t, agoText, currentLang } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { withdrawAI } from '../ai-grants.js';
 import { state, navigate } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../dialogs.js';
-import { statusOf, pageHead, updateNote, deviceLink } from './common.js';
+import { statusOf, pageHead, updateNote } from './common.js';
 import { addAiClientRow } from './ai-client.js';
 import { dropdown, moreButton } from './menu.js';
 import { accountMenu } from './account.js';
@@ -47,12 +47,8 @@ export async function renderDevices() {
   shown = now;
   // A device: its name alone on the first line (… when long), then its tags and its state, which
   // may take a second line; its ⋯ at the end.
-  const row = (icon, name, tags, sub, menu) => h('div', { class: 'device-row' },
-    h('div', { class: 'device-icon' }, icon),
-    h('div', { class: 'device-text' },
-      h('div', { class: 'device-name' }, h('span', { class: 'name', title: name }, name)),
-      h('div', { class: 'device-sub' }, ...tags.map(([text, cls]) => h('span', { class: `tag ${cls || ''}` }, text)), sub)),
-    h('div', { class: 'device-actions' }, menu));
+  const row = (icon, name, tags, sub, menu) => listRow({ icon, name, end: menu,
+    sub: [...tags.map(([text, cls]) => h('span', { class: `tag ${cls || ''}` }, text)), sub] });
 
   const controllers = rows.map((r) => {
     const name = (r.device && r.device.name) || r.label;
@@ -75,17 +71,17 @@ export async function renderDevices() {
   const computers = state.devices.map((d) => {
     const s = statusOf(d);
     const tag = d.ai?.state === 'on' ? h('span', { class: 'tag accent' }, t('devices.aiTag')) : null;
-    const status = h('span', { class: 'device-state' }, h('span', { class: `dot ${s.dot}`, 'aria-hidden': 'true' }), s.text);
-    return deviceLink(ICONS.screen, d.name, [tag, status], () => navigate('detail', d.id));
+    const status = h('span', {}, h('span', { class: `dot ${s.dot}`, 'aria-hidden': 'true' }), s.text);
+    return listRow({ icon: ICONS.screen, name: d.name, sub: [tag, status], onclick: () => navigate('detail', d.id) });
   });
 
   page(
     h('h2', { class: 'section-title' }, t('devices.controllers'), h('span', {}, t('devices.controllersSub'))),
-    h('div', { class: 'device-list grouped' }, controllers, addAiClientRow('devices.addAISub')),
+    h('div', { class: 'list' }, controllers, addAiClientRow('devices.addAISub')),
     h('p', { class: 'hint add-hint' }, t('devices.addController', { host: location.host })),
     h('section', {},
       h('h2', { class: 'section-title' }, t('devices.computers'), h('span', {}, t('devices.computersSub'))),
-      computers.length ? h('div', { class: 'device-list grouped' }, computers) : emptyState(t('devices.noComputers')),
+      computers.length ? h('div', { class: 'list' }, computers) : emptyState(t('devices.noComputers')),
       h('p', { class: 'hint add-hint' }, t('devices.addComputer'))));
 }
 

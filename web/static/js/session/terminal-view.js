@@ -17,6 +17,7 @@ import { TerminalCompose } from './terminal-compose.js';
 import { TerminalImages } from './terminal-images.js';
 import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
+import { noteCard, noteButton } from './progress.js';
 
 const encoder = new TextEncoder();
 const COPY_OUTPUT_LIMIT = 16 * 1024 * 1024;
@@ -35,7 +36,8 @@ export class TerminalView {
     this.compose = new TerminalCompose(this);
     this.images = new TerminalImages(this);
     this.el = h('div', { class: 'terminal-surface' }, this.screen, this.compose.el, this.images.picker);
-    this.status = h('div', { class: 'notice dark passive terminal-status', role: 'status', hidden: true });
+    this.status = noteCard('passive terminal-status');
+    this.status.hidden = true;
     s.stage.prepend(this.el);
     s.stack.append(this.status);
   }
@@ -600,7 +602,7 @@ export class TerminalView {
     if (text === refused.text && revision === refused.revision) return;
     refused.text = text;
     refused.revision = revision;
-    const action = Number.isSafeInteger(revision) && h('button', { class: 'btn text compact', type: 'button', onclick: () => {
+    const action = Number.isSafeInteger(revision) && noteButton({ onclick: () => {
       if (this.canSwitch && !this.s.closed) this.select(refused.id, true, revision);
     } }, t('terminal.takeOver'));
     this.showStatus(text, action);

@@ -9,6 +9,7 @@ import { FilesView } from './files-view.js';
 import { FileTransfers } from './file-transfers.js';
 import { TerminalView } from './terminal-view.js';
 import { WorkspaceAccessCard } from './workspace-access.js';
+import { toolButton } from './tool-button.js';
 
 export class DataView {
   constructor(s, view, target, deviceStatus) {
@@ -30,10 +31,10 @@ export class DataView {
     this.files = new FilesView(s, this.transfers);
     this.buttons = this.terminal.buttons;
     this.viewText = h('span');
-    this.viewButton = h('button', {
-      class: 'tool', type: 'button', 'data-session-view': '', 'aria-expanded': 'false',
+    this.viewButton = toolButton({
+      class: 'picker', 'data-session-view': '', 'aria-expanded': 'false',
       onclick: () => s.toolbar.togglePanel('terminals'),
-    }, this.viewText, h('span', { class: 'route-arrow' }, svg(ICONS.chevron)));
+    }, this.viewText, svg(ICONS.chevron));
     this.navigation = [this.viewButton];
   }
 
@@ -173,8 +174,8 @@ export class DataView {
     return [
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
       h('h2', { class: 'terminal-picker-heading' }, t('terminal.label')),
-      rows.map(({ id, closable, heading, status, tone, label, run, disabled, title, lastOutput, bell, shell }) =>
-        h('div', { class: 'notice view-row' }, h('span', { class: 'text' }, heading,
+      rows.length ? h('div', { class: 'list' }, rows.map(({ id, closable, heading, status, tone, label, run, disabled, title, lastOutput, bell, shell }) =>
+        h('div', { class: 'list-row dense view-row' }, h('span', { class: 'list-text text' }, heading,
           shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
           h('small', { class: 'sub' }, h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }),
             [bell, lastOutput, status].filter(Boolean).join(' · ')),
@@ -183,7 +184,7 @@ export class DataView {
          this.s.connected && this.rows && closable ? h('button', {
            class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
            disabled: this.endingTerminals?.has(id), onclick: () => this.confirmEndTerminal(id),
-         }, svg(ICONS.close)) : null)),
+         }, svg(ICONS.close)) : null))) : null,
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('div', { class: 'terminal-create' }, h('button', {
           class: 'btn compact', type: 'button', onclick: newTerminal.run,

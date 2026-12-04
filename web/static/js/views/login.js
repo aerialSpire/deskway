@@ -112,7 +112,7 @@ export function showLogin(message) {
       submit.disabled = false;
     },
   },
-  separateHomeScreenApp() ? h('div', { class: 'note-box', role: 'note' }, t('home.newDeviceText')) : null,
+  separateHomeScreenApp() ? h('div', { class: 'callout', role: 'note' }, t('home.newDeviceText')) : null,
   mcpSignInNotice(),
   h('div', { class: 'fields' },
     h('label', {}, t('login.user'), user),

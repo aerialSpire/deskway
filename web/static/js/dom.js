@@ -78,6 +78,14 @@ export const ICONS = {
   person: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.8-3.3 3.3-5 6.5-5s5.7 1.7 6.5 5"/></svg>',
   plus: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>',
   screen: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="10" rx="1"/><path d="M10 13.5v3M7 16.5h6"/></svg>',
+  // A row that opens a page.
+  forward: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>',
+  // The Deskway mark: a screen and a circle (host/src/icon.rs draws the same shapes).
+  mark: '<svg viewBox="96 106 320 300" aria-hidden="true"><path d="M140 106H266V406H140A44 44 0 0 1 96 362V150A44 44 0 0 1 140 106Z" fill="#2563EB"/><path d="M266 106A150 150 0 0 1 266 406Z" fill="#8DB8FF"/><path d="M266 106A150 150 0 0 0 266 406Z" fill="#173BB0"/></svg>',
+  // Entries of a folder, by kind.
+  folder: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5a1 1 0 0 1 1-1h4l1.6 1.8h7.4a1 1 0 0 1 1 1v8.2a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/></svg>',
+  file: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h6.5l3.5 3.5v11.5H5z"/><path d="M11.5 2.5V6H15"/></svg>',
+  link: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M8.5 11.5l3-3"/><path d="M9.5 6.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7l-1.2 1.2"/><path d="M10.5 13.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7l1.2-1.2"/></svg>',
   // Hide keyboard: a keyboard with an arrow pointing down.
   hideKeyboard: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="19" height="11.5" rx="2"/><path d="M6 6.8h.01M9.3 6.8h.01M12.6 6.8h.01M15.9 6.8h.01M18 6.8h.01M6 10.6h.01M18 10.6h.01M9 10.6h6"/><path d="M8.5 18l3.5 3 3.5-3"/></svg>',
 };
@@ -89,6 +97,19 @@ export const loading = (text, cls = '') => h('div', { class: `loading ${cls}`, r
 export const emptyState = (text, { title } = {}) => h('div', { class: 'empty' },
   title ? h('h2', {}, title) : null,
   h('p', {}, text));
+
+// A row of a .list (design.css): its icon, its name, the line under it and its end. With
+// `onclick` the whole row is a button that opens something, and its end is the way forward.
+// `name` is a string (one line, … when long) or a node; `sub` and `end` are text, nodes or lists.
+export function listRow({ icon, name, sub, end, onclick, link = false, dense = false, className = '', attrs = {} }) {
+  const button = !!onclick;
+  return h(button ? 'button' : 'div', { class: `list-row${dense ? ' dense' : ''}${className ? ` ${className}` : ''}`, ...(button ? { type: 'button', onclick } : {}), ...attrs },
+    icon ? h('span', { class: 'list-icon' }, typeof icon === 'string' ? svg(icon) : icon) : null,
+    h('span', { class: 'list-text' },
+      h('span', { class: `list-name${link ? ' link' : ''}` }, typeof name === 'string' ? h('span', { class: 'name', title: name }, name) : name),
+      sub === undefined || sub === null ? null : h('span', { class: 'list-sub' }, sub)),
+    button ? h('span', { class: 'list-end' }, svg(ICONS.forward)) : end ? h('span', { class: 'list-end' }, end) : null);
+}
 
 // Floating controls over the remote screen keep their events: the screen must not see them.
 export function keepEvents(el, kinds) {

@@ -31,7 +31,7 @@ export class TransferList {
       return;
     }
     if (!this.toggle) {
-      this.toggle = h('button', { type: 'button', class: 'btn compact',
+      this.toggle = h('button', { type: 'button', class: 'btn on-dark compact picker',
         onpointerdown: (event) => event.preventDefault(), onclick: () => {
         this.expanded = !this.expanded;
         this.items.replaceChildren();

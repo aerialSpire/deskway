@@ -13,6 +13,7 @@ import { FileActions } from './file-actions.js';
 import { FileEditor } from './file-editor.js';
 import { sendToComputer } from './file-relay.js';
 import { droppedTree, folderTargets, pickedTree } from './folder-upload.js';
+import { entryIcon } from './folder-picker.js';
 
 const button = (label, action) => h('button', { class: 'btn compact', type: 'button', onclick: action }, label);
 const SORT_KEY = 'deskway.files.sort';
@@ -66,7 +67,7 @@ export class FilesView {
       this.dir && this.transferable(this.selectedRows()) && item(t('files.compress'), () => this.actions.zip(this.selectedRows())),
       this.content?.ready && this.transferable(this.selectedRows()) && item(t('files.send'), () => sendToComputer(this, this.selectedRows())),
     ]);
-    this.rows = h('div', { role: 'list' });
+    this.rows = h('div', { class: 'list plain', role: 'list' });
     this.tail = h('div', { 'aria-hidden': 'true' });
     this.empty = emptyState(t('files.empty'));
     this.empty.setAttribute('role', 'status');
@@ -506,11 +507,11 @@ export class FilesView {
       onchange: () => {
         if (checkbox.checked) this.selected.set(managed.ref.stamp, { row: managed, checkbox });
         else this.selected.delete(managed.ref.stamp);
-        row.classList.toggle('on', checkbox.checked);
+        row.classList.toggle('selected', checkbox.checked);
         this.renderSelection();
       } });
-    const row = h('div', { class: managed ? 'files-row sel' : 'files-row', role: 'listitem' }, checkbox,
-      h('div', { class: 'files-label' }, this.preview?.marker(managed) || h('span', { class: `files-mark ${entry.kind}`, 'aria-hidden': 'true' }), label,
+    const row = h('div', { class: managed ? 'list-row dense files-row sel' : 'list-row dense files-row', role: 'listitem' }, checkbox,
+      h('div', { class: 'files-label' }, this.preview?.marker(managed) || entryIcon(entry.kind), label,
         target ? h('span', { class: 'files-target', title: target }, '→ ', h('bdi', {}, target)) : null),
       h('div', { class: 'files-meta' }, search ? [crumbs(path).map(({ label }) => label).join(' › '), ' · '] : null,
         t(`files.kind.${entry.kind}`), ' · ', fmtSize(entry.size),
@@ -528,7 +529,7 @@ export class FilesView {
   clearSelection() {
     for (const { checkbox } of this.selected.values()) {
       checkbox.checked = false;
-      checkbox.parentElement?.classList.remove('on');
+      checkbox.parentElement?.classList.remove('selected');
     }
     this.selected.clear();
     this.renderSelection();

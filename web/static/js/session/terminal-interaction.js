@@ -72,7 +72,7 @@ export class TerminalInteraction {
     this.listeners = new AbortController();
     this.mark = h('span', { class: 'terminal-scroll-mark', 'aria-hidden': 'true', hidden: true });
     this.bottom = h('button', {
-      class: 'btn compact terminal-bottom', type: 'button', hidden: true,
+      class: 'btn on-dark compact terminal-bottom', type: 'button', hidden: true,
       onclick: () => { this.cancelMotion(); this.term.scrollToBottom(); },
     }, t('terminal.latest'));
     this.el.append(this.mark, this.bottom);
@@ -260,14 +260,14 @@ export class TerminalInteraction {
     event.preventDefault();
     this.closeMenu();
     const open = this.view.canOpenUrl ? h('button', {
-      type: 'button', class: 'btn', role: 'menuitem',
+      type: 'button', class: 'menu-item', role: 'menuitem',
       onclick: () => { this.closeMenu(); this.view.openUrl(url); },
     }, t('terminal.openLink')) : null;
     const copy = h('button', {
-      type: 'button', class: 'btn', role: 'menuitem',
+      type: 'button', class: 'menu-item', role: 'menuitem',
       onclick: () => { this.closeMenu(); copyText(value); },
     }, t('terminal.copyLink'));
-    this.menu = h('div', { class: 'terminal-url-menu', role: 'menu' },
+    this.menu = h('div', { class: 'menu terminal-url-menu', role: 'menu' },
       h('div', { class: 'terminal-url-destination' }, url.href), open, copy);
     this.el.append(this.menu);
     const rect = this.el.getBoundingClientRect();

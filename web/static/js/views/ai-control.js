@@ -12,10 +12,13 @@ export function aiControl(d) {
   const using = aiUsing(d);
   return h('section', { class: 'vitals-card ai-control', 'aria-label': title },
     h('div', { class: 'ai-head' }, h('h2', {}, title),
-      using ? h('span', { class: 'ai-now' }, h('span', { class: 'dot warn', 'aria-hidden': 'true' }), using) : null),
-    aiSupported(d) ? aiSettings(d) : h('p', { class: 'device-note' }, t('devices.aiOld')),
+      using ? h('span', { class: 'ai-now' }, h('span', { class: 'dot accent', 'aria-hidden': 'true' }), using) : null),
+    aiSupported(d) ? aiSettings(d) : note(t('devices.aiOld')),
     addAiClientRow('aiControl.addSub', 'ai-entry'));
 }
+
+// A line about the permissions, in the place of a setting.
+const note = (text) => h('div', { class: 'setting-row dense' }, h('p', { class: 'sub' }, text));
 
 // Both permissions use one signed switch. Turning AI on after a local Stop signs
 // the computer's resume nonce. Administrator rights are offered only while AI is allowed.
@@ -43,6 +46,6 @@ function aiSettings(d) {
     { title: t('devices.aiOnTitle', { name: d.name }), text: t('devices.aiOnText') }, (yes) => set(yes, false));
   const rights = on ? toggle(t('devices.allowAdmin'), t('devices.allowAdminSub'), admin, { 'data-ai-admin': d.id },
     { title: t('devices.adminOnTitle', { name: d.name }), text: t('devices.adminOnText') }, (yes) => set(true, yes)) : null;
-  const stopped = d.ai?.state === 'stopped' ? h('p', { class: 'device-note' }, t('devices.aiStopped')) : null;
+  const stopped = d.ai?.state === 'stopped' ? note(t('devices.aiStopped')) : null;
   return [ai, rights, stopped];
 }

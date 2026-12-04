@@ -811,6 +811,7 @@
   "members.copiedText": "已复制到剪贴板。",
   "members.copyFailed": "这个浏览器不允许网页复制，请手动记下。",
   "relays.title": "中继",
+  "relays.lead": "设备之间无法直连时，经中继转发画面和数据。",
   "relays.add": "添加中继",
   "relays.refresh": "刷新",
   "relays.check": "检查",

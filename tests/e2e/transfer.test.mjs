@@ -46,10 +46,10 @@ export const area = {
     // A quick transfer shows its result, skipping the in-progress card.
     await a.v(`s.sendFiles([new File([new Uint8Array(3000)], 'quick.bin')])`);
     await a.until(`!s.info().transferring && window.__files.bin === 3000`, 'quick transfer done', 4000);
-    h.check('a quick transfer goes straight to a sent card with Paste', await a.v(`s.el.xferCard?.matches('.ok') && s.el.xferCard.textContent.includes(${q('xfer.filesSent', { n: 1 })}) && s.el.xferCard.querySelector('.x-btn.accent')?.textContent === ${q('clip.paste')}`));
+    h.check('a quick transfer goes straight to a sent card with Paste', await a.v(`s.el.xferCard?.matches('.ok') && s.el.xferCard.textContent.includes(${q('xfer.filesSent', { n: 1 })}) && s.el.xferCard.querySelector('.btn.primary')?.textContent === ${q('clip.paste')}`));
     await sleep(2700);
-    h.check('the sent card with Paste is still there after 2.5 seconds', await a.v(`!!s.el.xferCard?.querySelector('.x-btn.accent')`));
-    await a.v(`s.el.xferCard.querySelector('.x-btn.accent').click()`);
+    h.check('the sent card with Paste is still there after 2.5 seconds', await a.v(`!!s.el.xferCard?.querySelector('.btn.primary')`));
+    await a.v(`s.el.xferCard.querySelector('.btn.primary').click()`);
     const mod = computer.os === 'macos' ? 'MetaLeft' : 'ControlLeft';
     const combo = JSON.stringify([[mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]);
     h.check('Paste sends the shortcut and closes the sent card', await a.v(`!s.el.xferCard && JSON.stringify(s.recorded().filter((m) => m.t === 'k').map(({ c, d }) => [c, d])) === ${lit(combo)}`));
@@ -61,7 +61,7 @@ export const area = {
     try {
       await a.v(`s.sendFiles([new File(['view-only'], 'view-only.txt')])`);
       await a.until(`s.el.xferCard?.matches('.ok')`, 'view-only transfer done', 4000);
-      h.check('a sent card without input access has no Paste action', await a.v(`!s.el.xferCard.querySelector('.x-btn.accent')`));
+      h.check('a sent card without input access has no Paste action', await a.v(`!s.el.xferCard.querySelector('.btn.primary')`));
       await a.until(`!s.el.xferCard`, 'view-only sent card timed out', 4000);
       h.check('the sent card without Paste still times out', true);
     } finally {
@@ -73,7 +73,7 @@ export const area = {
       await a.v(`s.sendFiles([${file}])`);
       await a.until(`!s.info().transferring && s.el.xferCard?.matches('.ok')`, 'picture send completed', 4000);
       const label = kind === 'image' ? q('xfer.imagePlaced') : q('xfer.filesSent', { n: 1 });
-      h.check(`${type}: sends as ${kind} with a Paste action`, await a.v(`window.__files.put.kind === '${kind}' && window.__files.put.items[0].n === 'picture.png' && !('gen' in window.__files.put) && s.el.xferCard.querySelector('.x-name').textContent === ${label} && s.el.xferCard.querySelector('.x-btn.accent')?.textContent === ${q('clip.paste')} && !s.recorded().some((e) => e.t === 'k')`));
+      h.check(`${type}: sends as ${kind} with a Paste action`, await a.v(`window.__files.put.kind === '${kind}' && window.__files.put.items[0].n === 'picture.png' && !('gen' in window.__files.put) && s.el.xferCard.querySelector('.x-name').textContent === ${label} && s.el.xferCard.querySelector('.btn.primary')?.textContent === ${q('clip.paste')} && !s.recorded().some((e) => e.t === 'k')`));
       if (type === 'image/jpeg') {
         const bytes = await fake('f.firstBytes');
         h.check('JPEG is sent with the PNG signature', bytes.join() === '137,80,78,71,13,10,26,10', bytes.join());
@@ -87,7 +87,7 @@ export const area = {
     await a.eval(`window.__files.delay = 1500`);
     await a.v(`s.sendFiles([new File(['report'], '报告.pdf'), new File(['data'], 'data.xlsx')])`);
     await a.until(`s.el.xferCard && s.el.xferCard.textContent.includes(${q('xfer.files', { n: 2, name: '报告.pdf' })})`, 'card for a slower transfer', 3000);
-    h.check('a transfer that takes a moment shows one small line: what, progress and ✕', await a.v(`(() => { const c = s.el.xferCard, r = c.getBoundingClientRect(), st = s.el.stage.getBoundingClientRect(), t = c.textContent; return r.height <= 30 && r.width <= 360 && r.top - st.top <= 32 && st.right - r.right <= 12 && t.includes(${q('xfer.files', { n: 2, name: '报告.pdf' })}) && t.includes('%') && !!c.querySelector('.x-btn') && !t.includes('null'); })()`), await a.v(`(() => { const c = s.el.xferCard, r = c.getBoundingClientRect(), st = s.el.stage.getBoundingClientRect(); return c.textContent + ' ' + JSON.stringify({ h: r.height, w: r.width, top: r.top - st.top, right: st.right - r.right, above: [...c.parentElement.children].filter((e) => e !== c && e.getClientRects().length).map((e) => e.className + ':' + e.textContent.slice(0, 40)) }); })()`));
+    h.check('a transfer that takes a moment shows one small line: what, progress and ✕', await a.v(`(() => { const c = s.el.xferCard, r = c.getBoundingClientRect(), st = s.el.stage.getBoundingClientRect(), t = c.textContent; return r.height <= 30 && r.width <= 360 && r.top - st.top <= 32 && st.right - r.right <= 12 && t.includes(${q('xfer.files', { n: 2, name: '报告.pdf' })}) && t.includes('%') && !!c.querySelector('.btn') && !t.includes('null'); })()`), await a.v(`(() => { const c = s.el.xferCard, r = c.getBoundingClientRect(), st = s.el.stage.getBoundingClientRect(); return c.textContent + ' ' + JSON.stringify({ h: r.height, w: r.width, top: r.top - st.top, right: st.right - r.right, above: [...c.parentElement.children].filter((e) => e !== c && e.getClientRects().length).map((e) => e.className + ':' + e.textContent.slice(0, 40)) }); })()`));
     await a.shot('transfer-card', 1440, 900);
     await a.metrics(1440, 900);
     await a.until(`!s.info().transferring`, 'slower transfer done', 6000);
@@ -106,7 +106,7 @@ export const area = {
     await a.eval(`window.__files.delay = 5000`);
     await a.v(`s.sendFiles([new File(['slow'], 'slow.txt')])`);
     await a.until(`!!s.el.xferCard`, 'card before cancelling', 2000);
-    await a.v(`s.el.xferCard.querySelector('.x-btn').click()`);
+    await a.v(`s.el.xferCard.querySelector('.btn').click()`);
     h.check('cancelling tells the host and removes the card', await fake(`f.sent.some((m) => m.t === 'cancel' && m.id === f.put.id)`) && await a.v(`!s.el.xferCard && !s.info().transferring`));
 
     // A transfer that stops moving ends with a message, and the next one goes.
