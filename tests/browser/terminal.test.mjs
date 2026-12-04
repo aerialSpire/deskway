@@ -2605,48 +2605,54 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await say(first, { t: 'opened', id: 1, replay: 0 });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#panes .pane-label')})].map((label) =>
       [label.hidden, label.querySelector(${lit('b')}).textContent, label.querySelector(${lit('.btn.inline')}).hidden])`), [[false, 'Terminal 1 · Git Bash', false]]);
-    // The tab and pane split and close buttons keep their icons centred.
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.btn.inline')})].map((button) => {
-      const [box, icon] = [button, button.firstElementChild].map((part) => part.getBoundingClientRect());
-      return [box.left + box.width / 2 - icon.left - icon.width / 2, box.top + box.height / 2 - icon.top - icon.height / 2].map(Math.round);
-    })`), [[0, 0], [0, 0], [0, 0], [0, 0]]);
-    const [label, split, close] = await page.eval(`['.tab-title', '#split svg', '.tab > button svg'].map((selector) => {
-      const { top, height } = document.querySelector(selector).getBoundingClientRect();
-      return top + height / 2;
-    })`);
-    assert.ok(Math.max(label, split, close) - Math.min(label, split, close) <= 0.5, `centres: ${label}, ${split}, ${close}`);
-    const tabGeometry = await page.eval(`(() => {
+    const { tab, pane, label, labelWidth } = await page.eval(`(() => {
       const tab = document.querySelector('.tab[aria-selected="true"]');
-      const [label, split, close] = ['.tab-title', '#split', '.tab > button'].map((selector) => tab.querySelector(selector));
-      const [tabBox, labelBox, splitBox, closeBox] = [tab, label, split, close].map((part) => part.getBoundingClientRect());
+      const label = tab.querySelector('.tab-title');
       const text = document.createRange();
       text.selectNodeContents(label);
-      const glyphs = [split, close, document.querySelector('.pane-label > button')].map((button) => {
-        const icon = button.querySelector('svg');
-        const { width, height } = icon.getBoundingClientRect();
-        const shape = icon.firstElementChild;
-        const bounds = shape.getBoundingClientRect();
-        // The split outline and the round-capped cross extend half a stroke on each side.
-        const stroke = parseFloat(getComputedStyle(shape).strokeWidth);
-        return { width, height, ink: [bounds.width + stroke, bounds.height + stroke], stroke };
+      const rect = (el) => el.getBoundingClientRect().toJSON();
+      const measure = (row) => ({
+        row: rect(row),
+        buttons: [...row.querySelectorAll('.btn.icon.inline')].map((button) => {
+          const svg = button.querySelector('svg');
+          const shape = svg.firstElementChild;
+          return { box: rect(button), icon: rect(svg), shape: rect(shape),
+            stroke: parseFloat(getComputedStyle(shape).strokeWidth) };
+        }),
       });
       return {
-        width: tabBox.width, labelWidth: text.getBoundingClientRect().width,
-        gaps: [labelBox.left - tabBox.left, splitBox.left - labelBox.right,
-          closeBox.left - splitBox.right, tabBox.right - closeBox.right],
-        buttons: [splitBox, closeBox].map(({ width, height }) => [width, height]), glyphs,
+        tab: measure(tab), pane: measure(document.querySelector('.pane-label')),
+        label: rect(label), labelWidth: text.getBoundingClientRect().width,
       };
     })()`);
-    assert.deepEqual(tabGeometry.gaps, [12, 8, 2, 4]);
-    assert.deepEqual(tabGeometry.buttons, [[20, 20], [20, 20]]);
-    assert.ok(Math.abs(tabGeometry.width - (tabGeometry.labelWidth + 2 * 20 + 12 + 8 + 2 + 4)) <= 0.5, 'tab fits its content');
-    const [splitGlyph, closeGlyph, paneGlyph] = tabGeometry.glyphs;
-    for (const glyph of tabGeometry.glyphs) {
-      assert.deepEqual([glyph.width, glyph.height, glyph.stroke], [12, 12, 1.25]);
-      assert.ok(glyph.ink.every((size) => Math.abs(size - 11) <= 0.5), `glyph ink: ${glyph.ink}`);
+    const near = (actual, expected, message) =>
+      assert.ok(Math.abs(actual - expected) <= 0.5, `${message}: ${actual} vs ${expected}`);
+    const centerX = ({ left, width }) => left + width / 2;
+    const centerY = ({ top, height }) => top + height / 2;
+    const buttonGap = ({ buttons: [split, close] }) => close.box.left - split.box.right;
+    for (const [name, { row, buttons }] of Object.entries({ tab, pane })) {
+      assert.equal(buttons.length, 2, name);
+      const [split, close] = buttons;
+      near(split.box.width, close.box.width, `${name} button widths`);
+      near(split.box.height, close.box.height, `${name} button heights`);
+      for (const { box, icon, stroke } of buttons) {
+        near(box.width, box.height, `${name} square button`);
+        near(centerY(box), centerY(row), `${name} button centered in row`);
+        near(centerX(icon), centerX(box), `${name} icon centered horizontally`);
+        near(centerY(icon), centerY(box), `${name} icon centered vertically`);
+        assert.deepEqual([icon.width, icon.height, stroke], [12, 12, 1.25]);
+      }
+      assert.deepEqual([split.shape.width, split.shape.height], [9.75, 9.75]);
+      // Match the diagonal stroke length to the side of the split outline.
+      near(Math.hypot(close.shape.width, close.shape.height), split.shape.width, `${name} close stroke length`);
     }
-    assert.ok(splitGlyph.ink.every((size, axis) => Math.abs(size - closeGlyph.ink[axis]) <= 0.5));
-    assert.deepEqual(paneGlyph, closeGlyph);
+    near(buttonGap(pane), buttonGap(tab), 'matching button gaps');
+    const [split, close] = tab.buttons.map(({ box }) => box);
+    assert.deepEqual([label.left - tab.row.left, split.left - label.right, buttonGap(tab),
+      tab.row.right - close.right], [12, 8, 2, 4]);
+    assert.deepEqual([split.width, split.height, close.width, close.height], [20, 20, 20, 20]);
+    near(centerY(label), centerY(tab.row), 'tab label centered in row');
+    near(tab.row.width, labelWidth + 2 * 20 + 12 + 8 + 2 + 4, 'tab fits its content');
 
     await page.eval(`document.getElementById(${lit('split')}).click()`);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>

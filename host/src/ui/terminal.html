@@ -7,7 +7,10 @@
 <link rel="stylesheet" href="./vendor/xterm.css">
 <style>
 html, body { height: 100%; }
-body { display: flex; flex-direction: column; background: var(--surface); --resize-strip: var(--s1); }
+body {
+  display: flex; flex-direction: column; background: var(--surface);
+  --resize-strip: var(--s1); --terminal-action-gap: calc(var(--s1) / 2);
+}
 /* The bar is the window's title bar: its words are not text to select. */
 .hbar {
   position: relative; cursor: default; user-select: none; display: flex; align-items: center; gap: var(--s1);
@@ -21,8 +24,10 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 .tabs.overflow { mask-image: linear-gradient(to right, var(--ink) 96%, transparent); }
 .btn.tab { flex: none; min-width: calc(2 * var(--h-compact)); border: 0; }
 .btn.tab[aria-selected="true"] { gap: 0; padding-inline-end: var(--s1); }
-.tab > .dropdown { display: flex; margin-inline: var(--s2) calc(var(--s1) / 2); }
-.tab .btn.icon.inline { width: var(--s5); min-height: var(--s5); }
+:is(.tab, .pane-label) > .dropdown { display: flex; }
+.tab > .dropdown { margin-inline: var(--s2) var(--terminal-action-gap); }
+.tab .btn.icon.inline { --h-inline-icon: var(--s5); }
+.btn.icon.inline { height: var(--h-inline-icon); }
 .tab-title, .pane-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
@@ -39,7 +44,9 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 .down > .gap { cursor: row-resize; }
 .pane-label { cursor: grab; touch-action: none; user-select: none; }
 .pane-label > .dropdown { margin-inline-start: auto; }
-.pane-label > :is(.dropdown, button) { flex: none; }
+/* Center the controls on the full heading, including its 1px bottom border. */
+.pane-label > :is(.dropdown, .btn.icon.inline) { flex: none; position: relative; inset-block-start: .5px; }
+.pane-label > .dropdown + .btn.icon.inline { margin-inline-start: calc(var(--terminal-action-gap) - var(--s2)); }
 .pane-label b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-dragging, .pane-dragging :is(.pane-label, .btn, .gap, .xterm) { cursor: grabbing; }
 .pane-dragging .pane:not(.dragged)::before, .pane-dragging .pane:not(.dragged)::after {
@@ -138,7 +145,7 @@ body { display: flex; flex-direction: column; background: var(--surface); --resi
 </template>
 <template id="close-icon">
   <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" aria-hidden="true">
-    <path d="M1.125 1.125L10.875 10.875 M10.875 1.125L1.125 10.875"/>
+    <path d="M2.5 2.5L9.5 9.5 M9.5 2.5L2.5 9.5"/>
   </svg>
 </template>
 <dialog id="confirm" autofocus class="dialog" aria-labelledby="question" aria-describedby="detail">
