@@ -21,7 +21,6 @@ pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
 #[derive(Default)]
 pub(super) struct History {
     pub(super) bytes: VecDeque<u8>,
-    pub(super) dropped: bool,
     head: Boundary,
 }
 
@@ -44,7 +43,6 @@ impl History {
         for &byte in bytes {
             if self.bytes.len() == LIMIT {
                 self.head.advance(self.bytes.pop_front().unwrap());
-                self.dropped = true;
             }
             while !self.head.ground() && !self.bytes.is_empty() {
                 self.head.advance(self.bytes.pop_front().unwrap());
@@ -137,9 +135,7 @@ mod tests {
             }
             replay.append(&tail[..tail.len() - 1]);
             assert_eq!(replay.bytes.len(), LIMIT);
-            assert!(!replay.dropped);
             replay.append(&tail[tail.len() - 1..]);
-            assert!(replay.dropped, "{prefix:?}");
             assert!(replay.bytes.iter().copied().eq(tail), "{prefix:?}");
         }
     }
@@ -149,7 +145,6 @@ mod tests {
         let mut replay = History::default();
         replay.append(b"\x1b]2;");
         replay.append(&vec![b'x'; LIMIT * 2]);
-        assert!(replay.dropped);
         assert!(replay.bytes.is_empty());
         replay.append(b"\x1b");
         replay.append(b"\\prompt");
@@ -171,7 +166,6 @@ mod tests {
             replay.append(discarded.as_bytes());
             replay.append(&vec![b'x'; LIMIT - retained.len()]);
             replay.append(retained.as_bytes());
-            assert!(replay.dropped);
             assert_eq!(replay.mode_prefix(), prefix.as_bytes(), "{discarded:?}");
             assert!(replay.bytes.range(LIMIT - retained.len()..).copied().eq(retained.bytes()));
         }

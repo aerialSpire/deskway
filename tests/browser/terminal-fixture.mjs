@@ -1,8 +1,10 @@
 import { installAppFeel } from '/js/app-feel.js';
 import { setLanguage } from '/js/i18n.js';
 import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
+import { Clipboard } from '/js/session/clipboard.js';
 import { DataView } from '/js/session/data-view.js';
 import { Desktop } from '/js/session/desktop.js';
+import { FileTransfers } from '/js/session/file-transfers.js';
 import { FilesView } from '/js/session/files-view.js';
 import { Keyboard } from '/js/session/keyboard.js';
 import { MousePad } from '/js/session/mouse-pad.js';
@@ -11,7 +13,9 @@ import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
 import { TerminalView } from '/js/session/terminal-view.js';
 import { Video } from '/js/session/video.js';
-import { state } from '/js/state.js';
+import { currentSession, state } from '/js/state.js';
+import { socket } from '/js/net.js';
+import { renderDetail } from '/js/views/detail.js';
 import { renderPreferences } from '/js/views/preferences.js';
 
 const params = new URLSearchParams(location.search);
@@ -22,7 +26,7 @@ const stage = root.querySelector('.stage');
 const stack = root.querySelector('.stack');
 const panels = root.querySelector('.panels');
 const caps = new Set([CAPS.WORKSPACE]);
-const device = { id: 'fixture', os: 'windows', caps: [...caps], terminals: [{ id: 1, attached: true }] };
+const device = { id: 'fixture', os: params.get('os') ?? 'windows', caps: [...caps], terminals: [{ id: 1, attached: true }] };
 const sent = [];
 const sizes = [];
 const control = [];
@@ -56,7 +60,8 @@ const s = {
   note: Session.prototype.note,
   layout: Session.prototype.layout,
   onHello: Session.prototype.onHello,
-  connection: { pc: {} }, connectionStats: { start() {} },
+  leave: Session.prototype.leave,
+  connection: { pc: {}, end(reason) { s.endReason = reason; } }, connectionStats: { start() {} },
   releaseAll() { this.keyboard.release(); },
 };
 s.osk = new OnscreenKeyboard(s);
@@ -71,7 +76,7 @@ const channel = {
   },
   close() { this.readyState = 'closed'; this.onclose(); },
 };
-const receive = (data) => channel.onmessage({ data: data instanceof ArrayBuffer ? data
+const receive = (data) => terminal.stream.channel.onmessage({ data: data instanceof ArrayBuffer ? data
   : typeof data === 'string' ? encoder.encode(data).buffer : JSON.stringify(data) });
 const data = Object.assign(Object.create(DataView.prototype), {
   s, terminal, currentView: 'terminal', deviceStatus: () => device,
@@ -115,6 +120,54 @@ function show(view) {
 s.showView = show;
 
 window.fixture = {
+  launchFromDetail(terminals, workspaceAccess, view = 'terminal') {
+    const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess,
+      caps: [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] };
+    state.me = { display: "Fixture account", user: "fixture-user" };
+    state.devices = [live];
+    state.devicesLoaded = true;
+    state.deviceId = live.id;
+    localStorage.setItem('deskway.autofull', '0');
+    socket.ws = { readyState: WebSocket.OPEN, send() {} };
+    const outgoing = [];
+    const channels = new Map();
+    class FixtureChannel extends EventTarget {
+      readyState = 'open';
+      send(text) { outgoing.push({ channel: this.label, message: JSON.parse(text) }); }
+      close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); }
+    }
+    const pc = { createDataChannel(label) {
+      const ch = new FixtureChannel();
+      ch.label = label;
+      channels.set(label, ch);
+      return ch;
+    } };
+    const original = Session.prototype.connect;
+    Session.prototype.connect = function () {
+      this.connection = { pc, state: 'active', ended: false };
+      this.useChannels({
+        input: pc.createDataChannel('input'),
+        move: pc.createDataChannel('move'),
+        file: pc.createDataChannel('file'),
+      });
+      queueMicrotask(() => {
+        this.onHostMessage(JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: live.caps }));
+        this.onHostMessage(JSON.stringify({ t: Control.WORKSPACE_ACCESS, reason: workspaceAccess, account: workspaceAccess === 'locked' ? 'Local User' : undefined }));
+      });
+    };
+    try {
+      renderDetail();
+      document.querySelector(view === 'desktop' ? '.preview.clickable' : '.computer-actions button').click();
+    } finally {
+      Session.prototype.connect = original;
+    }
+    this.launchFrames = outgoing;
+    this.launchSession = currentSession();
+    this.launchChannels = channels;
+  },
+  launchMessage(message) {
+    this.launchSession.onHostMessage(JSON.stringify(message));
+  },
   get term() { return terminal.emulator; },
   sent, sizes, frames, receive,
   get revealed() { return terminal.revealed; },
@@ -125,6 +178,12 @@ window.fixture = {
     terminal.reveal();
   },
   openChannel() { channel.readyState = 'open'; channel.onopen(); },
+  takeover(allowed) { s.takeover = allowed; },
+  returnTo(id) {
+    s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
+    terminal.select(id);
+    this.openChannel();
+  },
   switchTerminal(id) {
     s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
     terminal.select(id);
@@ -143,7 +202,6 @@ window.fixture = {
     s.workspace = data;
   },
   openKeyboard: () => s.osk.toggle(true),
-  setRemoteOs(os) { device.os = os; },
   prepareImages() {
     const batches = [];
     this.imageBatches = batches;
@@ -151,12 +209,30 @@ window.fixture = {
       if (type !== 'image_cache') throw new Error('Unexpected image request: ' + type);
       return { dir: { path: ['fixture-cache'], stamp: 'cache' }, absolute: 'C:\\Profile Name\\Cache\\images' };
     } };
-    data.transfers = {
-      ready: true,
-      operation(name, cancel) { return { update() {}, finish() {}, cancel }; },
-      cancelBatch(batch) { batches.find((item) => item.batch === batch).cancelled = true; },
-      uploadTree(items, batch) { batches.push({ names: items.map((item) => item.file.name), items, batch }); },
+    const transfers = data.transfers = new FileTransfers(stack, () => true, () => {}, () => {});
+    transfers.attach(Object.assign(new EventTarget(), { readyState: 'open', send() {} }));
+    transfers.uploadTree = (items, batch) => {
+      batches.push({ names: items.map((item) => item.file.name), items });
+      FileTransfers.prototype.uploadTree.call(transfers, items, batch);
     };
+  },
+  imageTransfer: () => data.transfers,
+  finishImage(problem) { data.transfers.end(data.transfers.current, problem); },
+  prepareClipboard() {
+    for (const cap of [CAPS.DESK, CAPS.INPUT]) caps.add(cap);
+    const clipboard = new Clipboard(s);
+    clipboard.tapOnly = true;
+    clipboard.share = true;
+    Object.defineProperties(document, {
+      hidden: { get: () => document.visibilityState === 'hidden' },
+      visibilityState: { get: () => this.visibilityState ?? 'visible' },
+    });
+    this.clipboard = clipboard;
+    return clipboard;
+  },
+  visibility(state) {
+    this.visibilityState = state;
+    document.dispatchEvent(new Event('visibilitychange'));
   },
   imageEvent(type, names, text) {
     const transfer = new DataTransfer();
@@ -217,11 +293,8 @@ window.fixture = {
   control,
   toggleShellPanel: () => s.toolbar.togglePanel('terminals'),
   shellsCap(on) { if (on) s.caps.add(CAPS.SHELLS); else s.caps.delete(CAPS.SHELLS); },
-  shellMessage(message) {
-    if (message.t === 'terminal-list') data.terminalList(message);
-    else if (message.t === 'shell-settings') data.shellSettings(message);
-    else data.shellSetResult(message);
-  },
+  hostMessage(message) { Session.prototype.onHostMessage.call(s, JSON.stringify(message)); },
+  get endReason() { return s.endReason ?? null; },
   show,
   exit: () => receive({ t: 'exit', code: 0 }),
   terminate: () => terminal.terminate(),
@@ -233,9 +306,25 @@ window.fixture = {
     };
   },
   write: (text) => new Promise((done) => terminal.emulator.write(text, done)),
+  async writeCopySample(history = 0) {
+    const { cols } = this.term;
+    await this.write('History 中日かな한글ＡＢ 😀 ┌─┐\r\n'.repeat(history) + 'Earlier output\r\n'
+      + 'ASCII 中日 😀 ┌─┐ e\u0301 end\r\n'
+      + '\x1b[31mred \x1b[1mbright \x1b[3;4mstyled\x1b[0m '
+      + '\x1b[38;5;202mindexed \x1b[48;2;20;90;110m\x1b[2mdim\x1b[7m inverse \x1b[0m\r\n'
+      + 'wrap: ' + 'a'.repeat(cols - 6) + 'continuation\r\n'
+      + 'padded'.padEnd(cols) + 'next row\r\n'
+      + '└────────┘ done\r\n' + '\r\n'.repeat(this.term.rows));
+    this.term.scrollToLine(history + 1);
+  },
   showPreferences() {
     state.me = { display: 'Test account' };
     renderPreferences();
+  },
+  visualViewportHeight(height) {
+    if (height === null) delete visualViewport.height;
+    else Object.defineProperty(visualViewport, 'height', { value: height, configurable: true });
+    visualViewport.dispatchEvent(new Event('resize'));
   },
   // Exercise the browser's overlay-keyboard geometry path without launching an OS keyboard.
   keyboardInset(top) {

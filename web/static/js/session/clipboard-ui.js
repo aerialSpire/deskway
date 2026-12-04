@@ -4,7 +4,7 @@
 //
 // Public surface: button, progress (the note), update(), buildPanel(), noteSoon(), drawNote(),
 // destroy().
-import { h } from '../dom.js';
+import { h, openFilePicker } from '../dom.js';
 import { t, fmtSize, filesText } from '../i18n.js';
 import { CAPS } from '../proto.js';
 import { Progress, SHOW_AFTER, percent } from './progress.js';
@@ -76,7 +76,7 @@ export class ClipboardUi {
       files ? h('div', { class: 'clip-section' }, h('div', { class: 'clip-label' }, t('clip.toRemote')),
         h('p', { class: 'clip-quiet' }, t('clip.filesHint')),
         h('div', { class: 'clip-actions' },
-          h('button', { class: 'btn', onclick: () => picker.click() }, t('clip.sendFiles')),
+          h('button', { class: 'btn', onclick: () => openFilePicker(picker) }, t('clip.sendFiles')),
           picker)) : null);
   }
 

@@ -221,14 +221,14 @@ pub(crate) use files::transfer::upload as staged_upload;
 
 pub(crate) fn local_browser(ptys: crate::platform::shells::BrowserPtys, state: Arc<BrowserState>) -> Browser {
     let terminal_access = state.clone();
-    let ptys = Arc::new(move |id| {
+    let ptys = Arc::new(move |id, unlocked| {
         let now = terminal_access();
-        (now.user == Some(id) && now.refusal(false).is_none()).then(|| ptys.clone())
+        (now.user == Some(id) && now.refusal_with_unlock(false, unlocked).is_none()).then(|| ptys.clone())
     });
     let access = state.clone();
-    Browser { state, ptys, bind: Arc::new(move |id| {
+    Browser { state, ptys, bind: Arc::new(move |id, unlocked| {
         let now = access();
-        if now.user != Some(id) || now.refusal(false).is_some() { return None; }
+        if now.user != Some(id) || now.refusal_with_unlock(false, unlocked).is_some() { return None; }
         let manager = Arc::new(std::sync::Mutex::new(FileManager::default()));
         let content = manager.clone();
         let work = manager.clone();
@@ -254,12 +254,15 @@ pub(crate) fn local_browser(ptys: crate::platform::shells::BrowserPtys, state: A
 
 pub(crate) use files::manager::Manager as FileManager;
 
+pub(crate) mod unlock;
+
 pub type BrowserState = dyn Fn() -> crate::platform::WorkspaceState + Send + Sync;
 
+#[derive(Clone)]
 pub struct Browser {
     pub state: Arc<BrowserState>,
     pub(crate) ptys: crate::platform::shells::BindPtys,
-    pub bind: Arc<dyn Fn(u64) -> Option<BrowserUser> + Send + Sync>,
+    pub bind: Arc<dyn Fn(u64, bool) -> Option<BrowserUser> + Send + Sync>,
 }
 
 #[cfg(desktop_host)]

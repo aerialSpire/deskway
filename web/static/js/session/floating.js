@@ -16,7 +16,7 @@ export class PortraitPanel {
   }
 
   followWindow() {
-    this.show(!!this.available && (this.choice ?? (this.s.osk.orientation() === 'portrait' && this.canOpenByItself)));
+    return this.show(!!this.available && (this.choice ?? (this.s.osk.orientation() === 'portrait' && this.canOpenByItself)));
   }
 
   placeKey(name) { return `deskway.${name}.${this.s.osk.orientation()}`; }

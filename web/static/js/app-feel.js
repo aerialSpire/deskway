@@ -1,14 +1,14 @@
 // The page behaves like an app, not a document: nothing on it is selected, dragged out, or given
-// the browser's long-press menu outside editable fields and copyable code. Held presses
+// the browser's long-press menu outside editable fields and copyable text. Held presses
 // (a mouse button held through the mouse panel, a key held on the on-screen keyboard, a long
 // press on a computer) are the app's own, never the browser's.
 //
-// One place for the whole page, with style.css (`user-select`, `-webkit-touch-callout`):
+// One place for the whole page, with design.css (`user-select`, `-webkit-touch-callout`):
 // components do not repeat it.
 //
 // Public surface: installAppFeel().
 
-const SELECTABLE = 'input, textarea, [contenteditable=""], [contenteditable="true"], .copyable-code, .terminal-selection-text';
+const SELECTABLE = 'input, textarea, [contenteditable=""], [contenteditable="true"], .copyable-code, .terminal-selection-text, .note.problem';
 
 // The element an event is about: a selection starts on a text node.
 function elementOf(target) {

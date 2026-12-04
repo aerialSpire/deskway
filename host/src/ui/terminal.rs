@@ -27,13 +27,17 @@ fn asset(path: &str) -> Option<Asset> {
         "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
         "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
         "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
+        "/terminal-title.js" => ("text/javascript", include_bytes!("terminal-title.js")),
         "/vendor/xterm.css" => ("text/css", include_bytes!("../../../web/static/vendor/xterm.css")),
         "/vendor/xterm.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/xterm.mjs")),
         "/vendor/addon-search.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-search.mjs")),
         "/vendor/addon-fit.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-fit.mjs")),
+        "/vendor/addon-unicode11.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-unicode11.mjs")),
         "/js/proto.js" => ("text/javascript", include_bytes!("../../../web/static/js/proto.js")),
         "/js/terminal-font.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-font.js")),
+        "/js/terminal-ime-anchor.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-ime-anchor.js")),
         "/js/terminal-search.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-search.js")),
+        "/js/terminal-unicode.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-unicode.js")),
         "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-scrollback.js")),
         "/web/static/js/terminal-text-size.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-text-size.js")),
         "/js/session/credit.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/credit.js")),
@@ -153,11 +157,7 @@ impl TerminalWindow {
             .with_inner_size(LogicalSize::new(800.0, 500.0))
             .with_min_inner_size(LogicalSize::new(640.0, 480.0));
         #[cfg(target_os = "macos")]
-        let builder = {
-            use tao::platform::macos::WindowBuilderExtMacOS;
-            native::panel_window(builder)
-                .with_fullsize_content_view(true).with_titlebar_transparent(true).with_title_hidden(true)
-        };
+        let builder = native::panel_window(builder);
         #[cfg(windows)]
         let builder = {
             use tao::platform::windows::WindowBuilderExtWindows;
@@ -280,12 +280,13 @@ impl TerminalWindow {
                             .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
                         #[cfg(target_os = "macos")]
                         let inset = {
-                            native::center_terminal_traffic_lights(&self.window, &self.view, bar_height);
-                            native::terminal_traffic_inset(&self.window)
+                            native::center_traffic_lights(&self.window, &self.view, bar_height / 2.0);
+                            native::traffic_light_inset(&self.window)
                         };
                         #[cfg(windows)]
                         let inset = 0.0;
-                        self.script(&format!("initShell({}, {}, {}, {inset})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state)));
+                        let home = std::env::home_dir().map(|path| path.to_string_lossy().into_owned());
+                        self.script(&format!("initShell({}, {}, {}, {inset}, {})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state), json!(home)));
                         #[cfg(windows)]
                         self.window_changed();
                         self.update(status);

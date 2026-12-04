@@ -33,6 +33,7 @@ use crate::signal::{latency_bars, Status};
 
 mod indicator;
 mod local;
+mod privacy;
 mod terminal;
 #[cfg(target_os = "macos")]
 mod inprocess;
@@ -84,9 +85,11 @@ fn component_asset(path: &str) -> Option<Asset> {
     let script = match path {
         "/lang.js" => include_str!("lang.js"),
         "/page-context.js" => include_str!("page-context.js"),
+        "/js/app-feel.js" => include_str!("../../../web/static/js/app-feel.js"),
         "/js/focus.js" => include_str!("../../../web/static/js/focus.js"),
         "/js/confirmation.js" => include_str!("../../../web/static/js/confirmation.js"),
         "/js/dom.js" => include_str!("../../../web/static/js/dom.js"),
+        "/js/password-field.js" => include_str!("../../../web/static/js/password-field.js"),
         "/js/views/menu.js" => include_str!("../../../web/static/js/views/menu.js"),
         "/js/views/stepper.js" => include_str!("../../../web/static/js/views/stepper.js"),
         "/window-buttons.js" => include_str!("window-buttons.js"),
@@ -160,9 +163,12 @@ pub enum PageMessage {
     TransferReady,
     TransferSize { w: f64, h: f64 },
     Drag,
-    DragRegion { rect: Option<[f64; 4]> },
+    DragRegion {
+        rect: Option<[f64; 4]>,
+        #[cfg(target_os = "macos")]
+        title_center: f64,
+    },
     Close,
-    Minimize,
     Disconnect,
     /// The strip's confirmed request to turn off remote access.
     DisableRemote,
@@ -177,6 +183,7 @@ pub enum PageMessage {
     StopAi,
     OpenFolder,
     Lock { on: bool },
+    PrivacyMode { on: bool },
     Sound { on: bool },
     Autostart { on: bool },
     PreventSleep { on: bool },
@@ -203,6 +210,7 @@ impl PageMessage {
             PageMessage::DisableRemote => PanelRequest::DisableRemoteAccess,
             PageMessage::StopAi => PanelRequest::StopAi,
             PageMessage::Lock { on } => PanelRequest::AutoLock(*on),
+            PageMessage::PrivacyMode { on } => PanelRequest::PrivacyMode(*on),
             PageMessage::Sound { on } => PanelRequest::Sound(*on),
             PageMessage::Autostart { on } => PanelRequest::AutoStart(*on),
             PageMessage::PreventSleep { on } => PanelRequest::PreventSleep(*on),
@@ -261,6 +269,7 @@ fn panel_state(status: Option<&Status>, extras: Value) -> Value {
     let s = status.unwrap_or(&none);
     let mut state = json!({
         "name": crate::shown_name(&s.name), "auto_lock": s.auto_lock, "sound": s.sound,
+        "privacy_mode": s.privacy_mode, "privacy_supported": privacy::supported(),
         "remote_access": status.map(|s| s.remote_access),
         "online": s.online, "controller": s.controller,
         "latency": s.rtt.map(|ms| json!({ "bars": latency_bars(ms), "text": latency_text(ms) })), "version": env!("CARGO_PKG_VERSION"),
@@ -411,14 +420,15 @@ struct PanelFrame {
 
 impl PanelFrame {
     fn new(target: &EventLoopWindowTarget<UiEvent>, proxy: &EventLoopProxy<UiEvent>) -> Result<Self> {
-        let window = native::panel_window(WindowBuilder::new())
+        let builder = native::panel_window(WindowBuilder::new())
             .with_title(crate::product::NAME)
-            .with_decorations(false)
             .with_inner_size(LogicalSize::new(380.0, native::panel_height(target.primary_monitor())))
             .with_resizable(false)
             .with_maximizable(false)
-            .with_visible(false)
-            .build(target)?;
+            .with_visible(false);
+        #[cfg(windows)]
+        let builder = builder.with_decorations(false);
+        let window = builder.build(target)?;
         let screens = proxy.clone();
         let native = native::PanelWindow::new(&window, move || {
             let _ = screens.send_event(UiEvent::ScreenChanged);
@@ -503,6 +513,9 @@ impl Panel {
     }
 
     fn hide(&mut self, terminal_open: bool) {
+        if let Some(page) = self.page.as_ref().filter(|page| page.ready) {
+            let _ = page.view.evaluate_script("hideLoginPassword()");
+        }
         if let Some(window) = self.window() {
             native::hide_panel(window, terminal_open);
         }
@@ -762,6 +775,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     }
 
     let mut indicator: Option<Indicator> = None;
+    let mut privacy = privacy::Privacy::default();
     let mut terminal: Option<TerminalWindow> = None;
     let mut terminal_generation = 0u64;
     let mut tray_badge = None;
@@ -778,8 +792,12 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         if panel.close_at.is_some_and(|deadline| Instant::now() >= deadline) {
             panel.release();
         }
-        let next = panel.close_at.into_iter().chain(tray_wake).min();
+        let next = panel.close_at.into_iter().chain(tray_wake).chain(privacy.wake).min();
         *flow = next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
+        let panel_ipc = matches!(&event, Event::UserEvent(UiEvent::PanelIpc(..)));
+        let refresh_privacy = matches!(&event, Event::UserEvent(UiEvent::ScreenChanged))
+            || matches!(&event, Event::WindowEvent { event: WindowEvent::Focused(true), window_id, .. }
+                if panel.window().is_some_and(|window| window.id() == *window_id));
         let event = match event {
             Event::UserEvent(UiEvent::PanelIpc(generation, text)) => {
                 if panel.page.is_none() || generation != panel.generation { return; }
@@ -942,6 +960,11 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                             page.ready = true;
                             // A reload starts with an empty list and needs a fresh browse.
                             page.discovery = None;
+                            #[cfg(target_os = "macos")]
+                            if let Some(frame) = &panel.frame {
+                                let inset = native::traffic_light_inset(&frame.window);
+                                let _ = page.view.evaluate_script(&format!("setPanelTrafficInset({inset})"));
+                            }
                         }
                         // The language may have changed while the page was loading.
                         panel.relabel();
@@ -969,11 +992,18 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                             i.fit_note(w, h);
                         }
                     }
+                    PageMessage::PrivacyMode { .. } if !panel_ipc || !privacy::supported() => {},
                     PageMessage::Drag => {
                         if let Some(window) = panel.window() { let _ = window.drag_window(); }
                     }
-                    PageMessage::DragRegion { rect } => {
-                        if let Some(frame) = &panel.frame { frame.native.set_region(rect); }
+                    PageMessage::DragRegion { rect, #[cfg(target_os = "macos")] title_center } => {
+                        if let Some(frame) = &panel.frame {
+                            frame.native.set_region(rect);
+                            #[cfg(target_os = "macos")]
+                            if let Some(page) = &panel.page {
+                                native::center_traffic_lights(&frame.window, &page.view, title_center);
+                            }
+                        }
                     }
                     PageMessage::Close => {
                         app.remote_answer(false);
@@ -994,9 +1024,6 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                         panel.render(&app);
                     }
                     PageMessage::OpenTerminal => open_terminal(&mut terminal, &mut terminal_generation, &app, target, &mut ctx, &proxy),
-                    PageMessage::Minimize => {
-                        if let Some(window) = panel.window() { native::minimize_panel(window); }
-                    }
                     PageMessage::FindLocalServers => {
                         if let Some(page) = &mut panel.page {
                             page.discovery = None;
@@ -1057,8 +1084,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             let _ = menu_bitmaps.update();
         }
         if *flow != ControlFlow::Exit {
+            privacy.sync(privacy::supported() && status.is_some_and(|s| s.privacy_active), refresh_privacy, target, panel.window(), indicator.as_ref().map(|i| &i.window));
             panel.sync_discovery(&proxy);
-            let next = panel.close_at.into_iter().chain(tray_wake).min();
+            let next = panel.close_at.into_iter().chain(tray_wake).chain(privacy.wake).min();
             *flow = next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         }
     })
@@ -1198,8 +1226,8 @@ mod tests {
             assert_eq!(document.headers()["Content-Type"], "text/html; charset=utf-8");
             assert_eq!(document.body().as_ref(), page.as_bytes());
         }
-        for path in ["/lang.js", "/page-context.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
-            "/js/views/menu.js", "/js/views/stepper.js"] {
+        for path in ["/lang.js", "/page-context.js", "/js/app-feel.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
+            "/js/password-field.js", "/js/views/menu.js", "/js/views/stepper.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }
         assert_eq!(page_asset(panel, None, "/missing.js").status(), 404);
@@ -1228,7 +1256,12 @@ mod tests {
         assert_eq!(m(r#"{"cmd":"disable-remote"}"#).request(), Some(PanelRequest::DisableRemoteAccess));
         assert_eq!(m(r#"{"cmd":"allow-remote"}"#).request(), None);
         assert_eq!(m(r#"{"cmd":"lock","on":true}"#).request(), Some(PanelRequest::AutoLock(true)));
-        assert_eq!(m(r#"{"cmd":"drag-region","rect":null}"#), PageMessage::DragRegion { rect: None });
+        assert_eq!(m(r#"{"cmd":"privacy-mode","on":true}"#).request(), Some(PanelRequest::PrivacyMode(true)));
+        assert_eq!(m(r#"{"cmd":"drag-region","rect":null,"title_center":30}"#), PageMessage::DragRegion {
+            rect: None,
+            #[cfg(target_os = "macos")]
+            title_center: 30.0,
+        });
         assert_eq!(m(r#"{"cmd":"overlay-size","w":200,"h":28}"#).request(), None);
         assert_eq!(m(r#"{"cmd":"full-disk-access-settings"}"#), PageMessage::FullDiskAccessSettings);
     }

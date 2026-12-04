@@ -13,10 +13,11 @@ const turn = () => new Promise((resolve) => setImmediate(resolve));
 const digest = (data) => createHash('sha256').update(data).digest('hex');
 const file = (name, length = 0) => new File([new Uint8Array(length)], name);
 
-function fixture() {
+function fixture(uploadManager) {
   const sent = [];
   const refreshed = [];
-  const transfers = new FileTransfers(null, () => !!channel, () => {}, (path) => refreshed.push(path));
+  const transfers = new FileTransfers(null, () => !!channel, () => {}, (path) => refreshed.push(path),
+    undefined, uploadManager);
   const connect = () => {
     const next = new EventTarget();
     next.readyState = 'open';
@@ -289,16 +290,15 @@ test('a new session view on the page gets a new transfer id', () => {
   assert(second.sent[0].id > first.sent[0].id);
 });
 
-test('after readmission, an active upload resumes and queued uploads get fresh folder stamps', async () => {
-  const f = fixture();
+test('after a file manager rebind, an active upload resumes and queued uploads get fresh folder stamps', async () => {
+  let manager;
+  const f = fixture(() => manager);
   const path = ['folder'];
   f.transfers.uploadTree(['active', 'queued'].map((name) => ({ path, file: file(name), stamp: 'old' })));
   f.ready();
   await turn();
   const id = f.transfers.current.id;
-  assert.equal(f.transfers.park(), true);
-  let manager;
-  f.transfers.mount(null, () => true, () => {}, () => {}, () => {}, () => manager);
+  f.transfers.recover({ managerReplaced: true });
   f.connect();
   assert.deepEqual(f.sent.at(-1), { t: 'resume', id });
   await finishUpload(f);

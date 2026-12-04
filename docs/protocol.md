@@ -35,7 +35,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 8, in lockstep.** The server requires the current version on both signaling
+- **Protocol 10, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -60,7 +60,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
   | `input` | host | view only: no input or files are sent, input controls are hidden |
   | `desk` | host | no desktop: no picture, shared clipboard, display switching or lock-screen note |
   | `audio` | host | no audio transceiver offered, sound control hidden |
-  | `workspace` | host | no browser terminal or Files. With `desk`, terminals can be handed between the browser and the computer, and one unified session carries the desktop and the workspace |
+  | `workspace` | host | no browser terminal or Files. With `desk`, one unified session carries the desktop and workspace views, including a workspace refusal when access is restricted |
   | `shells` | host and browser | both live control hellos must advertise it to exchange shell settings and include the shell display name in terminal rows |
   | `replay-gzip` | host and browser | both live control hellos must advertise it for gzip terminal replay |
   | `vitals` | host | the server omits `vitals` on preview requests |
@@ -114,7 +114,7 @@ The client opens signaling with its authenticated login and asks the computer fo
 
 An AI offer includes a client and grant ID with a P-256 signature over the transcript. The computer requires the corresponding local grant and an enabled AI switch. It replies with its MCP transport-key signature, which the AI client verifies using its first-contact pin.
 
-The client verifies the answer before applying SDP. ICE restart keeps both existing DTLS fingerprints. A new connection always uses a fresh offer proof. A recognized page handle allows automatic readmission for retained transfers.
+The client verifies the answer before applying SDP. ICE restart keeps both existing DTLS fingerprints. A new connection always uses a fresh offer proof. A recognized page handle allows automatic readmission for retained transfers. On a terminal reconnect, the signed page proof `=handle/previous_session/terminal_id` identifies the exact attachment to resume. The host checks the page, login, preceding desk session, and terminal attachment before ending that session as lost. This happens at offer admission, before the replacement connection can open its terminal channel. The existing 60-second reservation and the local pane's priority after it expires still apply.
 
 ## Session lifecycle
 
@@ -287,6 +287,20 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
   Shift. It is sent at session start and when the active layout changes (detected at the next
   key press). The on-screen keyboard draws these labels, and draws a US keyboard until they
   arrive.
+- In a unified session the host accepts an authenticated desktop offer even while workspace
+  access is refused. After the control hello, it sends `workspace-access{reason?, account?}`
+  and sends it again when access changes. An absent reason means Terminal and Files are ready.
+  Reasons are `locked`, `no_user_session`, and `view_only`. A locked console account
+  that can be verified is identified by `account`. The status applies to this session.
+- The browser may send `workspace-unlock{password}` on the authenticated, end-to-end control
+  channel of the unified session. The host replies with
+  `workspace-unlock-result{result, tries?, seconds?}` using `ok`, `wrong` with
+  attempts left, `wait` with whole seconds left, or `unavailable`. Five failed
+  verifications across the host start a five-minute cooldown. Successful verification
+  clears the failure count and lifts the lock refusal for this session and console sign-in,
+  followed by a ready workspace status. The physical desktop stays locked. Only the
+  verification outcome is recorded in the host audit log.
+
 - Pointer: `m{x, y, s}` (absolute) and `mr{dx, dy, s}` (relative, used in Pointer Lock, a
   session mode that Esc leaves) are sent on the move channel with a single increasing sequence
   number. After an `mr`, button presses leave the pointer where it is until the next `m`. When no
@@ -374,6 +388,14 @@ a bell flag. Shell titles and directories stay within authenticated control and 
 pane status. Signaling carries only the status fields of each terminal. With `shells` in both live
 control hellos, a row may also include `shell`, the display name assigned to that terminal at launch.
 
+In either workspace mode, the browser's authenticated rows include `closable` for the receiving
+session. A browser can send `end-terminal{id}` for a row with `closable: true`. The host checks
+that the browser still holds the desk seat and that the terminal is attached to that session or
+is detached without an active reconnect reservation for another session. It replies with
+`end-terminal-result{id, ok}`. A successful close updates the terminal lists through the normal
+status flow. When the requesting browser holds the terminal's attachment, the terminal channel
+sends `closed` and the browser ends the session, as it does after `terminate`.
+
 On the authenticated control link in either workspace mode, the browser sends `shells{}` when it
 opens the terminal picker. The host responds with `shell-settings{shells, current?, directory?}`.
 Reads received before a settings reply is sent share that reply. A read received during a write
@@ -450,12 +472,12 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
 The browser offers a terminal when the live host advertises `workspace`, verifies the answer as
 usual, and waits for the control hello to confirm the capability.
 
-The browser sends `open{rows, cols, id?, new?, take?}` the first time the Terminal view is shown and can
+The browser sends `open{rows, cols, id?, new?, take?, holder_rev?}` the first time the Terminal view is shown and can
 size the emulator. Without a selector, the host returns to the most recently detached shell
 or starts a login shell if none is kept. An `id` returns to that shell. `new: true` starts a
 login shell. The host sends `error{why: "open"}` if it cannot start a shell or if the
 shell requested by ID no longer exists or is attached elsewhere without `take: true`.
-Sending both `id` and `new`, or `take` without `id`, yields `error{why: "protocol"}`. The host assigns IDs in increasing
+Sending both `id` and `new`, `take` without `id`, or `holder_rev` without `take: true` yields `error{why: "protocol"}`. The host assigns IDs in increasing
 order for its lifetime and sends `opened` before any binary output. Each channel has one
 attachment. To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
 same connection. The host accepts one `terminal` channel at a time from the seated session.
@@ -472,6 +494,9 @@ On a host with `desk` and `workspace` (Windows and macOS), a browser can send
 receives `detached{reason: "taken"}`, as does a browser whose terminal the computer takes. This
 ends only the attachment. The desk session, Files and active transfers
 continue. The new attachment receives any pending PTY output and exit code.
+The authenticated terminal list includes each row's `holder_rev`. A take request after a refused
+return supplies the revision shown to the browser. A changed revision yields `error{why: "open"}`
+without displacing the current holder.
 
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per
 pane. On Windows, its dedicated UI-pipe connection starts with the JSON request
@@ -498,8 +523,7 @@ if that stream is smaller than the raw replay. The browser advertises the capabi
 when it can create a gzip `DecompressionStream`. Without `encoding`, the replay is raw.
 Live output is always raw. Credit and acknowledgements count wire bytes. The browser
 acknowledges the end of replay after writing the decoded output, then enables input.
-A decompression failure ends the attachment as a protocol error. The browser shows a
-localized notice when `opened.dropped` is true.
+A decompression failure ends the attachment as a protocol error.
 Once the emulator acknowledges replay, the host applies the latest size and attempts to
 notify the foreground program even when the dimensions are identical. It logs a failure
 and continues with live I/O. On Windows the size is set with `ResizePseudoConsole`.

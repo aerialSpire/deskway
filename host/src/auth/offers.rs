@@ -1,4 +1,4 @@
-//! Identity proved by one offer. Page handles can retain an interrupted transfer.
+//! Identity proved by one offer. Page handles can retain an interrupted transfer or terminal.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -14,6 +14,7 @@ pub struct Verified {
     pub role: Role,
     pub since: Instant,
     pub page: String,
+    pub terminal_return: Option<(String, u64)>,
 }
 
 impl Verified {
@@ -62,7 +63,17 @@ pub fn verify(
     };
     match auth.k {
         AuthKind::HostMac => {
-            let (continued, id) = page.split_at_checked(1).unwrap_or_default();
+            let (continued, page_proof) = page.split_at_checked(1).unwrap_or_default();
+            let (id, terminal_return) = if let Some((id, previous)) = page_proof.split_once('/') {
+                let Some((previous, terminal)) = previous.split_once('/') else { return Err(Reason::Auth) };
+                let terminal = terminal.parse::<u64>().ok().filter(|&id| id > 0).ok_or(Reason::Auth)?;
+                if continued != "=" || previous.is_empty() || previous == session {
+                    return Err(Reason::Auth);
+                }
+                (id, Some((previous.to_owned(), terminal)))
+            } else {
+                (page_proof, None)
+            };
             if !matches!(continued, "+" | "=") || wire::host_key::decode::<16>(id).is_none()
                 || !authority.logins.contains(login)
                 || !enrollment.controller_offer(&context, sdp, auth.mac.as_deref().unwrap_or_default()) {
@@ -87,7 +98,7 @@ pub fn verify(
             });
             let verified = Verified {
                 controller: login.into(), name: from.unwrap_or("Browser").into(),
-                role: Role::Browser, since: now, page: id.to_string(),
+                role: Role::Browser, since: now, page: id.to_string(), terminal_return,
             };
             Ok((verified, Some(answer)))
         }
@@ -102,7 +113,7 @@ pub fn verify(
             }
             let verified = Verified {
                 controller: grant.into(), name: from.unwrap_or("AI").into(),
-                role: Role::Ai, since: now, page: String::new(),
+                role: Role::Ai, since: now, page: String::new(), terminal_return: None,
             };
             Ok((verified, None))
         }
@@ -176,5 +187,27 @@ mod tests {
                 assert!(pages.is_empty(), "{name}: an expired page is dropped");
             }
         }
+    }
+
+    #[test]
+    fn a_terminal_return_is_signed_and_preserves_the_page_handle() {
+        let page = encode(&[1; 16]);
+        let proof = format!("={page}/previous/7");
+        let auth = browser_auth(&proof, ("phone", "unified", "v=0"));
+        let now = Instant::now();
+        let enrollment = enrollment();
+        let authority = LiveAuthority { logins: BTreeSet::from(["phone".into()]), grants: BTreeSet::new() };
+        let mut pages = HashMap::from([(("phone".into(), page.clone()), now + Duration::from_secs(60))]);
+        let offer = Offer {
+            enrollment: &enrollment, authority: &authority, auth: &auth, user: "account", login: "phone",
+            session: "s1", from: None, sdp: "v=0", mode: "unified", takeover: false,
+        };
+        let (verified, _) = verify(&offer, &mut pages, now).unwrap();
+        assert_eq!(verified.page, page);
+        assert_eq!(verified.terminal_return, Some(("previous".into(), 7)));
+
+        let altered_auth = OfferAuth { page: Some(format!("={page}/different/7")), ..auth.clone() };
+        let altered = Offer { auth: &altered_auth, ..offer };
+        assert!(matches!(verify(&altered, &mut pages, now), Err(Reason::Auth)));
     }
 }

@@ -12,7 +12,7 @@ import (
 // browser accepts; the server refuses no one for it and only passes a host's version on
 // (docs/protocol.md, "Versions and capabilities").
 const (
-	Version    = 9
+	Version    = 10
 	MinVersion = Version
 )
 

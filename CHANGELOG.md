@@ -21,7 +21,7 @@ Notable changes to Deskway are recorded here. The format follows
   `-fetch-clients` are removed. Reinstall each AI client from **My devices → Add an AI client**.
 - Approving an AI client compares a 16-character code bound to its key.
 - After a local Stop, only an AI enable signed after it turns AI control back on.
-- Every part of Deskway speaks exactly the current protocol version (8). A server, computer or
+- Every part of Deskway speaks exactly the current protocol version (10). A server, computer or
   AI client from another version is refused until it is updated.
 - Every connection gets the main relay and the regional relay nearest the computer, the same on
   both ends, and fresh relay settings when it reconnects. The server's `-multi-relay` flag is

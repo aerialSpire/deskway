@@ -56,6 +56,10 @@ export class Toolbar {
     this.aiName = '';
   }
 
+  get visible() {
+    return this.el.classList.contains('shown') || this.s.root?.classList.contains('files-session');
+  }
+
   // The device list changed: whether an AI client is using this computer now.
   showAi(device) {
     const text = aiUsing(device);
@@ -63,6 +67,7 @@ export class Toolbar {
     this.aiText.textContent = name ? t('tb.aiAlso', { name }) : '';
     this.aiText.title = this.aiText.textContent;
     this.aiLine.hidden = !name;
+    if (this.visible) this.fit();
     this.tabMark.textContent = text;
     this.tabMark.title = text;
     this.tabMark.hidden = !text;
@@ -160,9 +165,9 @@ export class Toolbar {
     if (this.panelKind === kind) this.panels.replaceChildren(this.builders[kind]());
   }
 
-  // Panels open under the toolbar at its measured height.
+  // Panels and notices share the toolbar's bottom at its shown position.
   placePanels() {
-    this.panels.style.setProperty('--toolbar-h', `${this.el.offsetHeight}px`);
+    this.s.root.style.setProperty('--toolbar-bottom', `${this.el.offsetTop + this.el.offsetHeight}px`);
   }
 
   show() {
@@ -179,6 +184,7 @@ export class Toolbar {
       const cut = this.nameText.scrollWidth > this.nameText.clientWidth;
       if (this.main.scrollWidth > this.main.clientWidth + 1 || (cut && this.nameText.clientWidth < 6 * parseFloat(getComputedStyle(this.nameText).fontSize))) this.el.classList.add('small');
     }
+    this.placePanels();
   }
 
   hideSoon(ms) {
@@ -205,7 +211,7 @@ export class Toolbar {
     this.routeButton.disabled = !hasDetails;
     this.routeArrow.hidden = !hasDetails;
     this.routeButton.setAttribute('aria-label', hasDetails ? t('connectionDetails.open', { route: label }) : label);
-    if (this.el.classList.contains('shown')) this.fit();
+    if (this.visible) this.fit();
   }
 
   async toggleFullscreen() {
@@ -246,6 +252,7 @@ export class Toolbar {
     this.fullBtn.setAttribute('aria-pressed', this.isFull ? 'true' : 'false');
     if (this.panelKind === 'connection') this.closePanel();
     this.el.classList.remove('shown');
+    if (this.visible) this.fit();
     if (!this.isFull && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
     this.s.stage.focus();
   }

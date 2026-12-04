@@ -387,15 +387,15 @@ export const area = {
       await waitFor(() => readdirSync(remote).some((name) => name.endsWith('.partial')
         && statSync(join(remote, name)).size > 0), 'upload active before switching');
       await page.eval(`window.workspaceBeforeSwitch = {
-        peer: window.deskwayTestPeers.at(-1), strip: document.querySelector('.file-transfer-strip'),
+        peer: window.deskwayTestPeers.at(-1), transfers: document.querySelector('.stack > .transfer-list'),
         preview: document.querySelector('.preview-body pre'),
       }; true`);
       const peersBeforeSwitch = await page.v('window.deskwayTestPeers.length');
       await switchView(page, 'desktop');
-      h.check('Desktop shows the same transfer strip while the upload and zip job are pending', await page.eval(`
-        window.workspaceBeforeSwitch.strip === document.querySelector('.file-transfer-strip') &&
-        window.workspaceBeforeSwitch.strip.getBoundingClientRect().height > 0 &&
-        window.workspaceBeforeSwitch.strip.textContent.includes('data.bin')`));
+      h.check('Desktop shows the same transfer cards while the upload and zip job are pending', await page.eval(`
+        window.workspaceBeforeSwitch.transfers === document.querySelector('.stack > .transfer-list') &&
+        window.workspaceBeforeSwitch.transfers.getBoundingClientRect().height > 0 &&
+        window.workspaceBeforeSwitch.transfers.textContent.includes('data.bin')`));
       await page.eval('window.releaseWorkspaceUpload(); window.releaseWorkspaceJob(); true');
       await verified(target, data);
       await waitFor(() => {
@@ -404,12 +404,12 @@ export const area = {
       }, 'zip job completes with Desktop visible');
       h.check('the upload and file-manager job complete while Desktop is visible', true);
       await switchView(page, 'files');
-      h.check('Files returns on the same peer with one view button, the same preview and the same strip', await page.eval(`
+      h.check('Files returns on the same peer with one view button, the same preview and the same transfer cards', await page.eval(`
         window.deskwayTestPeers.length === ${lit(peersBeforeSwitch)} &&
         window.deskwayTestPeers.at(-1) === window.workspaceBeforeSwitch.peer &&
         document.querySelectorAll(${lit(viewButton)}).length === 1 &&
         document.querySelector(${lit(viewButton)}).textContent === ${q('files.label')} &&
-        document.querySelector('.file-transfer-strip') === window.workspaceBeforeSwitch.strip &&
+        document.querySelector('.stack > .transfer-list') === window.workspaceBeforeSwitch.transfers &&
         document.querySelector('.preview-body pre') === window.workspaceBeforeSwitch.preview &&
         !document.querySelector('.preview-pane').hidden`));
       await clickLabel(page, '.preview-top button', t('common.close'));
@@ -530,7 +530,7 @@ export const area = {
         if (Date.now() - movingSince > 60000) throw new Error('The streamed host download stopped advancing');
         return false;
       }, 'the streamed host download', 360000).catch(async (error) => {
-        const jobs = await page.eval('document.querySelector(".file-transfer-strip")?.textContent || ""');
+        const jobs = await page.eval('document.querySelector(".stack > .transfer-list")?.textContent || ""');
         const pending = readdirSync(downloads).map((name) => [name, statSync(join(downloads, name)).size]);
         throw new Error([error.message, jobs, ...pending.map(([name, size]) => name + ': ' + size)].join('\n'));
       });
@@ -553,22 +553,25 @@ export const area = {
         };
       })()`);
       await upload(page, resume);
-      await waitFor(() => readdirSync(remote).some((name) => name.endsWith('.partial')
-        && statSync(join(remote, name)).size > 0), 'partially staged upload');
+      const staged = await waitFor(() => {
+        const partial = readdirSync(remote).find((name) => name.endsWith('.partial'));
+        return partial && statSync(join(remote, partial)).size;
+      }, 'partially staged upload');
+      await page.eval('window.workspacePeer = window.deskwayTestPeers.at(-1); window.workspaceSession = document.querySelector(".session")');
+      const sameSession = `document.querySelector('.session') === window.workspaceSession &&
+        window.deskwayTestPeers.at(-1) === window.workspacePeer`;
+      const accessCard = "document.querySelector('.workspace-access:not([hidden])')";
       writeFileSync(lock, 'locked');
-      await page.until(`(${device})?.workspace_access === 'locked' && !document.querySelector('.session')`, 'lock ends the workspace session');
-      await page.until(`document.querySelector('.dialog')?.textContent.includes(${q('detail.workspaceLocked')})`, 'session lock reason');
-      h.check('lock disables Terminal and Files while still offering the desktop', await page.eval(
-        `document.querySelectorAll('.computer-actions button:disabled').length === 2 &&
-        !document.querySelector('.terminal-kept button') &&
-        [...document.querySelectorAll('.dialog button')].some(e => e.textContent === ${q('detail.hint')})`));
-      await clickLabel(page, '.dialog button', t('common.back'));
+      await page.until(`(${device})?.workspace_access === 'locked' &&
+        ${accessCard}?.textContent.includes(${q('workspace.locked')})`, 'lock shows the workspace access card');
+      h.check('the locked workspace keeps its Files view and peer', await page.eval(
+        `${sameSession} && document.querySelector('.session').dataset.view === 'files'`));
       writeFileSync(lock, 'ready');
-      await page.until(`!(${device})?.workspace_access`, 'unlock');
+      await page.until(`!(${device})?.workspace_access && !${accessCard}`, 'workspace access restored in Files');
       await page.eval('window.releaseWorkspaceUpload(); true');
-      await enterWorkspace(page, 'files.label');
       await verified(join(remote, 'resume.bin'), data);
-      h.check('a lock interrupts an upload and unlock resumes at its recorded offset', await page.eval('window.resumeOffset > 0'));
+      h.check('unlock resumes the upload on the same peer at its recorded offset', await page.eval(
+        `${sameSession} && document.querySelector('.session').dataset.view === 'files' && window.resumeOffset === ${lit(staged)}`));
       await pickTerminal(page, originalId);
       await page.until(`(${terminal}).includes('interrupt-returned')`, 'kept terminal survived lock');
       await page.until(`document.querySelector(${lit(viewButton)}).textContent === ${q('terminal.numbered', { id: originalId })}`, 'original terminal selected');

@@ -107,6 +107,15 @@ impl Drop for Registry {
 }
 
 impl Page {
+    pub(super) fn ended(&mut self, session: &str, reason: Reason) {
+        if self.session == session {
+            self.attached = false;
+            if !matches!(reason, Reason::Failed | Reason::Locked) {
+                self.record = None;
+            }
+        }
+    }
+
     fn deadline(&self) -> Option<Instant> {
         (!self.attached && self.record.is_some()).then_some(self.expires)
     }
@@ -205,13 +214,7 @@ impl Transfers {
 
     pub fn ended(&mut self, reason: Reason) {
         self.detach();
-        let mut page = self.page.lock().unwrap();
-        if page.session == self.lease.id() {
-            page.attached = false;
-            if !matches!(reason, Reason::Failed | Reason::Locked) {
-                page.record = None;
-            }
-        }
+        self.page.lock().unwrap().ended(self.lease.id(), reason);
     }
 
     fn stop(&mut self, why: Error) {
@@ -685,8 +688,16 @@ impl State {
         }
         let size = self.size.unwrap();
         match self.file.as_mut().unwrap() {
-            OpenFile::Upload(file) => upload(id, size, file.as_mut(), &mut self.replace, &mut self.staged, io)?,
-            OpenFile::Download(file, digest) => download(id, size, file.as_mut(), digest, io)?,
+            OpenFile::Upload(file) => {
+                #[cfg(desktop_host)]
+                file.set_workspace_unlock(io.lease.unlocked());
+                upload(id, size, file.as_mut(), &mut self.replace, &mut self.staged, io)?;
+            }
+            OpenFile::Download(file, digest) => {
+                #[cfg(desktop_host)]
+                file.set_workspace_unlock(io.lease.unlocked());
+                download(id, size, file.as_mut(), digest, io)?;
+            }
         }
         self.file = None;
         Ok(())
@@ -1027,7 +1038,7 @@ mod tests {
             };
             let mut file = crate::workspace::staged_upload(&dest, 0, &|| true).unwrap();
             let (updates, _) = Waker::default().channel();
-            let registry = Terminals::guarded(Arc::new(|_| unreachable!()), None, access, WorkspaceState::READY, false, updates);
+            let registry = Terminals::guarded(Arc::new(|_, _| unreachable!()), None, access, WorkspaceState::READY, false, updates);
             let mut replace = false;
             let mut staged = false;
             let wait = Duration::from_secs(5);

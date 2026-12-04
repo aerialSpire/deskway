@@ -24,7 +24,7 @@ pub fn start_terminal(command: Option<&str>, cwd: Option<&str>, cols: u16, rows:
 }
 
 pub(super) fn browser_shells() -> BrowserPtys {
-    programs::browser_shells(DEFAULT_SHELL, prepare_child, cwd, || true)
+    programs::browser_shells(DEFAULT_SHELL, prepare_child, cwd, |_| true)
 }
 
 fn cwd(pid: libc::pid_t) -> Option<PathBuf> {

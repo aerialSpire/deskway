@@ -58,8 +58,12 @@ impl PtyEvents {
 pub trait Pty: Write + Send {
     fn shell_choice(&self) -> Option<&wire::types::ShellChoice> { None }
     fn launch_directory(&self) -> Option<&std::path::Path> { None }
+    #[cfg(unix)]
+    fn current_directory(&self) -> Option<std::path::PathBuf> { None }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()>;
     fn consumed(&mut self) {}
+    #[cfg(desktop_host)]
+    fn set_workspace_unlock(&mut self, _unlocked: bool) {}
     fn set_attached(&mut self, _attached: bool) {}
     fn resize(&mut self, rows: u16, cols: u16) -> io::Result<()>;
     /// Apply the size and notify the foreground program even if the size is unchanged.

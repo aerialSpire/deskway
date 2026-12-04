@@ -42,18 +42,19 @@ fn session_info(id: u32) -> Option<WTSINFOEX_LEVEL1_W> {
     }
 }
 
+fn session_text(id: u32, field: WTS_INFO_CLASS) -> Option<String> {
+    let mut buf = PWSTR::null();
+    let mut len = 0;
+    unsafe {
+        WTSQuerySessionInformationW(None, id, field, &mut buf, &mut len).ok()?;
+        let result = (!buf.is_null()).then(|| buf.to_string().ok()).flatten();
+        WTSFreeMemory(buf.0.cast());
+        result
+    }
+}
+
 fn console_user(id: u32) -> Option<String> {
-    let read = |field| {
-        let mut buf = PWSTR::null();
-        let mut len = 0;
-        unsafe {
-            WTSQuerySessionInformationW(None, id, field, &mut buf, &mut len).ok()?;
-            let result = (!buf.is_null()).then(|| buf.to_string().ok()).flatten();
-            WTSFreeMemory(buf.0.cast());
-            result
-        }
-    };
-    let name = HSTRING::from(format!("{}\\{}", read(WTSDomainName)?, read(WTSUserName)?));
+    let name = HSTRING::from(format!("{}\\{}", session_text(id, WTSDomainName)?, session_text(id, WTSUserName)?));
     unsafe {
         let mut sid_len = 0;
         let mut domain_len = 0;
@@ -70,6 +71,55 @@ fn console_user(id: u32) -> Option<String> {
         let value = text.to_string().ok();
         let _ = LocalFree(Some(HLOCAL(text.0.cast())));
         value
+    }
+}
+
+pub(crate) struct ConsoleVerifier;
+
+fn locked_account(user: u64) -> Option<(u32, String, String)> {
+    let id = unsafe { WTSGetActiveConsoleSessionId() };
+    let info = session_info(id)?;
+    if info.LogonTime as u64 != user || info.SessionFlags != WTS_SESSIONSTATE_LOCK as i32 {
+        return None;
+    }
+    let name = session_text(id, WTSUserName)?;
+    if name.trim().is_empty() { return None; }
+    let domain = session_text(id, WTSDomainName)?;
+    if domain.is_empty() { return None; }
+    Some((id, name, domain))
+}
+
+impl workspace::unlock::Verifier for ConsoleVerifier {
+    fn account(&self, user: u64) -> Option<String> {
+        locked_account(user).map(|(_, name, _)| name)
+    }
+
+    fn verify(&self, user: u64, password: &str) -> Option<workspace::unlock::Verification> {
+        use windows::Win32::Foundation::{CloseHandle, ERROR_LOGON_FAILURE, HANDLE};
+        use windows::Win32::Security::{LogonUserW, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT};
+        use workspace::unlock::Verification;
+        use zeroize::Zeroizing;
+
+        let account = locked_account(user)?;
+        let (id, name, domain) = &account;
+        let sid = console_user(*id)?;
+        let password = Zeroizing::new(password.encode_utf16().chain([0]).collect::<Vec<_>>());
+        let mut token = HANDLE::default();
+        let result = unsafe {
+            LogonUserW(&HSTRING::from(name.as_str()), &HSTRING::from(domain.as_str()), PCWSTR(password.as_ptr()),
+                LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, &mut token)
+        };
+        drop(password);
+        Some(match result {
+            Ok(()) => {
+                let verified = crate::service::ipc::token_sid(token).is_ok_and(|actual| actual == sid);
+                let _ = unsafe { CloseHandle(token) };
+                if verified && locked_account(user).as_ref() == Some(&account) { Verification::Verified }
+                else { Verification::Unavailable }
+            }
+            Err(error) if error.code() == ERROR_LOGON_FAILURE.to_hresult() => Verification::Wrong,
+            Err(_) => Verification::Unavailable,
+        })
     }
 }
 
@@ -130,7 +180,7 @@ pub fn browser(test_lock: Option<PathBuf>, powershell_init: Option<String>) -> B
         state
     });
     let current = state.clone();
-    let ptys = super::programs::browser_shells(profile, powershell_init, Arc::new(move || current().refusal(false).is_none()));
+    let ptys = super::programs::browser_shells(profile, powershell_init, Arc::new(move |unlocked| current().refusal_with_unlock(false, unlocked).is_none()));
     workspace::local_browser(ptys, state)
 }
 

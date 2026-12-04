@@ -4,12 +4,13 @@
 //! user's session is on the console and whether its screen is locked. That is the signal; no
 //! guessing from the frontmost application.
 
+use std::ptr::{null, null_mut, NonNull};
 use std::sync::{Arc, Mutex};
 
 use objc2::rc::Retained;
 use objc2::{define_class, msg_send, sel, AnyThread, DefinedClass};
 use objc2_app_kit::{NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceSessionDidBecomeActiveNotification, NSWorkspaceSessionDidResignActiveNotification};
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFError, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::CGSessionCopyCurrentDictionary;
 use objc2_foundation::{NSDistributedNotificationCenter, NSNotification, NSNotificationCenter, NSNotificationSuspensionBehavior, NSObject, NSObjectProtocol, NSString};
 
@@ -23,18 +24,21 @@ use super::programs::cwd;
 /// This session's desktop: `Default` when it is on the console and unlocked; `Winlogon` when
 /// the lock screen or the login window (another user, fast user switching) is showing.
 pub fn current() -> Desk {
-    let Some(session) = CGSessionCopyCurrentDictionary() else {
-        return Desk::Winlogon;
-    };
+    session().map_or(Desk::Winlogon, |session| {
+        classify(flag(&session, "kCGSSessionOnConsoleKey"), flag(&session, "CGSSessionScreenIsLocked"))
+    })
+}
+
+fn session() -> Option<CFRetained<CFDictionary<CFString, CFType>>> {
+    let session = CGSessionCopyCurrentDictionary()?;
     // The session dictionary is keyed by CFString.
-    let session = unsafe { CFRetained::cast_unchecked::<CFDictionary<CFString, CFType>>(session) };
-    let flag = |key: &str| {
-        session
-            .get(&CFString::from_str(key))
-            .and_then(|value| value.downcast::<CFBoolean>().ok())
-            .is_some_and(|value| value.as_bool())
-    };
-    classify(flag("kCGSSessionOnConsoleKey"), flag("CGSSessionScreenIsLocked"))
+    Some(unsafe { CFRetained::cast_unchecked(session) })
+}
+
+fn flag(session: &CFDictionary<CFString, CFType>, key: &str) -> bool {
+    session.get(&CFString::from_str(key))
+        .and_then(|value| value.downcast::<CFBoolean>().ok())
+        .is_some_and(|value| value.as_bool())
 }
 
 fn classify(on_console: bool, locked: bool) -> Desk {
@@ -46,16 +50,82 @@ fn classify(on_console: bool, locked: bool) -> Desk {
 }
 
 fn workspace_state() -> WorkspaceState {
-    browser_state(current())
+    session().as_deref().map_or(WorkspaceState::NO_USER, workspace_for_session)
 }
 
-fn browser_state(desk: Desk) -> WorkspaceState {
-    WorkspaceState { locked: desk != Desk::Default, ..WorkspaceState::READY }
+fn workspace_for_session(session: &CFDictionary<CFString, CFType>) -> WorkspaceState {
+    let user = session.get(&CFString::from_str("kCGSSessionUserIDKey"))
+        .and_then(|value| value.downcast::<CFNumber>().ok()?.as_i64())
+        .and_then(|uid| u64::try_from(uid).ok());
+    let on_console = flag(session, "kCGSSessionOnConsoleKey") && flag(session, "kCGSessionLoginDoneKey");
+    browser_state(user, on_console, flag(session, "CGSSessionScreenIsLocked"), unsafe { libc::getuid() }.into())
+}
+
+fn browser_state(user: Option<u64>, on_console: bool, locked: bool, own_uid: u64) -> WorkspaceState {
+    if on_console && user == Some(own_uid) {
+        WorkspaceState { user, locked }
+    } else {
+        WorkspaceState::NO_USER
+    }
+}
+
+#[link(name = "OpenDirectory", kind = "framework")]
+unsafe extern "C" {
+    fn ODNodeCreateWithName(allocator: *const std::ffi::c_void, session: *const CFType, node: *const CFString, error: *mut *mut CFError) -> *mut CFType;
+    fn ODNodeCopyRecord(node: *const CFType, kind: *const CFString, name: *const CFString, attributes: *const CFArray, error: *mut *mut CFError) -> *mut CFType;
+    fn ODRecordVerifyPassword(record: *const CFType, password: *const CFString, error: *mut *mut CFError) -> u8;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFErrorGetCode(error: *const CFError) -> isize;
+}
+
+const OD_CREDENTIALS_INVALID: isize = 5000;
+
+pub(crate) struct ConsoleVerifier;
+
+impl workspace::unlock::Verifier for ConsoleVerifier {
+    fn account(&self, user: u64) -> Option<String> {
+        let session = session()?;
+        let state = workspace_for_session(&session);
+        if state.user != Some(user) || !state.locked { return None; }
+        let name = session.get(&CFString::from_str("kCGSSessionUserNameKey"))?.downcast::<CFString>().ok()?.to_string();
+        (!name.is_empty()).then_some(name)
+    }
+
+    fn verify(&self, user: u64, password: &str) -> Option<workspace::unlock::Verification> {
+        use workspace::unlock::Verification;
+        let account = self.account(user)?;
+        let name = CFString::from_str(&account);
+        let local = CFString::from_str("/Local/Default");
+        let users = CFString::from_str("dsRecTypeStandard:Users");
+        unsafe {
+            let node = NonNull::new(ODNodeCreateWithName(null(), null(), &*local, null_mut()))?;
+            let node = CFRetained::from_raw(node);
+            let record = NonNull::new(ODNodeCopyRecord(&*node, &*users, &*name, null(), null_mut()))?;
+            let record = CFRetained::from_raw(record);
+            let password = CFString::from_str(password);
+            let mut error = null_mut();
+            let verified = ODRecordVerifyPassword(&*record, &*password, &mut error) != 0;
+            drop(password);
+            let error = NonNull::new(error).map(|error| CFRetained::from_raw(error));
+            Some(if self.account(user).as_deref() != Some(account.as_str()) {
+                Verification::Unavailable
+            } else if verified {
+                Verification::Verified
+            } else if error.as_deref().is_some_and(|error| CFErrorGetCode(error) == OD_CREDENTIALS_INVALID) {
+                Verification::Wrong
+            } else {
+                Verification::Unavailable
+            })
+        }
+    }
 }
 
 pub(crate) fn workspace_browser(control: Wake<Control>) -> (Browser, WorkspaceWatch) {
     let browser = workspace::local_browser(
-        programs::browser_shells(super::programs::DEFAULT_SHELL, std::convert::identity, cwd, || !workspace_state().locked),
+        programs::browser_shells(super::programs::DEFAULT_SHELL, std::convert::identity, cwd, |unlocked| workspace_state().refusal_with_unlock(false, unlocked).is_none()),
         Arc::new(workspace_state),
     );
     workspace::sweep_user_files(&|| !workspace_state().locked);
@@ -163,9 +233,11 @@ mod tests {
             (false, true, Desk::Winlogon),
         ] {
             assert_eq!(classify(on_console, locked), desk);
-            let workspace = browser_state(desk);
-            assert_eq!(workspace.user, WorkspaceState::READY.user);
-            assert_eq!(workspace.refusal(false), (desk != Desk::Default).then_some(Reason::Locked));
+            let workspace = browser_state(Some(501), on_console, locked, 501);
+            assert_eq!(workspace.user, on_console.then_some(501));
+            let refusal = if !on_console { Some(Reason::NoUserSession) } else { locked.then_some(Reason::Locked) };
+            assert_eq!(workspace.refusal(false), refusal);
+            assert_eq!(browser_state(Some(502), true, locked, 501), WorkspaceState::NO_USER);
             assert_eq!(workspace.refusal(true), Some(Reason::ViewOnly));
         }
     }

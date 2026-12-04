@@ -75,7 +75,7 @@ test('switching sends close and waits for the channel and outstanding emulator w
 
 test('replay consumes ordinary output credit and enables input after the emulator catches up', () => {
   const { terminal, sent, output, status, receive } = setup();
-  const opened = { t: 'opened', replay: 5, dropped: true };
+  const opened = { t: 'opened', replay: 5 };
   receive(opened);
   assert.equal(terminal.attached, true);
   receive(new ArrayBuffer(3));

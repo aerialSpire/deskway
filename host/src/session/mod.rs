@@ -59,12 +59,14 @@ pub enum SessionEvent {
     Sound(bool),
     /// An answer to an AI client's MCP request (`crate::mcp`), to send it.
     Mcp(String),
-    FileManager(Vec<u8>),
+    FileManager { channel: ChannelId, text: Vec<u8> },
     /// A file transfer worker has output for the session.
     TransferReady,
     /// The interactive user's URL opener answered a terminal link action.
     #[cfg(desktop_host)]
     TerminalUrlResult { seq: u32, ok: bool },
+    #[cfg(desktop_host)]
+    WorkspaceUnlock(Control),
     /// The terminal has output, exited, or can accept more input.
     TerminalReady,
     ShellReply { channel: ChannelId, reply: terminal::registry::ShellReply },
@@ -90,6 +92,9 @@ impl From<PipeEvent> for SessionEvent {
 pub enum SessionUpdate {
     /// The session reached Active for the first time: it controls the computer now.
     Established(String),
+    /// A person's desktop capture started or was paused by switching to a data view.
+    #[cfg(desktop_host)]
+    DesktopVideo { session: String, showing: bool },
     /// The session is over, however it ended.
     Ended(String),
     /// The first observed loss of the established path, cleared on ICE recovery.
@@ -154,7 +159,9 @@ pub trait Role: Send + 'static {
     #[cfg(desktop_host)]
     fn terminal_url_result(&mut self, _cx: &mut Cx, _seq: u32, _ok: bool) {}
     fn shell_reply(&mut self, _channel: ChannelId, _reply: terminal::registry::ShellReply) {}
-    fn file_manager_reply(&mut self, _text: Vec<u8>) {}
+    #[cfg(desktop_host)]
+    fn workspace_unlock_result(&mut self, _result: Control) {}
+    fn file_manager_reply(&mut self, _channel: ChannelId, _text: Vec<u8>) {}
     /// A tunnel's connection gave bytes, or closed.
     fn pipe(&mut self, _cx: &mut Cx, _e: PipeEvent) {}
     /// After each pass over str0m's output.
@@ -186,6 +193,11 @@ impl Cx<'_> {
     /// Input and clipboard count only while the session is Active.
     pub fn active(&self) -> bool {
         self.peer.machine.active()
+    }
+
+    #[cfg(desktop_host)]
+    fn desktop_video(&self, showing: bool) {
+        let _ = self.peer.updates.send(SessionUpdate::DesktopVideo { session: self.peer.session.clone(), showing });
     }
 
     /// The role's control channel, once open.
@@ -491,7 +503,9 @@ impl<R: Role> Session<R> {
             #[cfg(desktop_host)]
             SessionEvent::TerminalUrlResult { seq, ok } => self.role.terminal_url_result(cx!(self, rtc), seq, ok),
             SessionEvent::ShellReply { channel, reply } => self.role.shell_reply(channel, reply),
-            SessionEvent::FileManager(text) => self.role.file_manager_reply(text),
+            #[cfg(desktop_host)]
+            SessionEvent::WorkspaceUnlock(result) => self.role.workspace_unlock_result(result),
+            SessionEvent::FileManager { channel, text } => self.role.file_manager_reply(channel, text),
             SessionEvent::TransferReady | SessionEvent::TerminalReady => {}
             SessionEvent::Pipe(e) => self.role.pipe(cx!(self, rtc), e),
             SessionEvent::RemoteCandidate(s) => {
