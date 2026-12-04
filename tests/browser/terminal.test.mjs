@@ -2343,6 +2343,9 @@ test('host window components', { timeout: 90000 }, async (t) => {
   const button = (name) => `${picker(name)} > button`;
   const menu = (name) => `${picker(name)} .menu`;
   const shown = (name) => page.eval(`[!document.querySelector(${lit(menu(name))}).hidden, document.getElementById('settings').open]`);
+  const watchSettingsClose = () => page.eval(`window.settingsClosed = new Promise((resolve) =>
+    document.getElementById('settings').addEventListener('close', () => resolve(true), { once: true }));
+    true;`);
   const shownValue = (name) => page.eval(`document.querySelector(${lit(button(name) + ' span')}).textContent`);
   const frames = () => page.eval(`bridge.filter((m) => m.cmd === ${lit('send')}).map((m) => JSON.parse(m.data))`);
   const saved = () => page.eval(`bridge.findLast((m) => m.cmd === 'save')?.state.prefs`);
@@ -2401,7 +2404,6 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await assertTypingFocus(page, '#settings');
       const recording = await page.eval("document.querySelector('#shortcuts button').textContent");
       await mouseClick(button('font'));
-      await page.until(`!document.querySelector(${lit(menu('font'))}).hidden`, 'font menu');
       assert.deepEqual(await shown('font'), [true, true]);
       await key('Escape');
       assert.deepEqual(await shown('font'), [false, true]);
@@ -2410,9 +2412,12 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await key('Tab');
       await press('ShiftLeft', false);
       assert.equal((await saved()).bindings.right, 'Shift+Tab');
+      await watchSettingsClose();
       await key(dismiss);
       assert.equal(await page.eval("document.getElementById('settings').open"), false);
       await assertTypingFocus(page, 'body');
+      // The close event dismisses menus asynchronously, so let it finish before reopening Settings.
+      await page.eval('settingsClosed');
     }
   });
 
@@ -2940,9 +2945,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await press('AltLeft', false);
     await press('ControlLeft', false);
     // Settings' close handler dismisses menus. Wait for it before opening the context menu.
-    await page.eval(`window.settingsClosed = new Promise((resolve) =>
-      document.getElementById('settings').addEventListener('close', () => resolve(true), { once: true }));
-      true;`);
+    await watchSettingsClose();
     await key('Escape');
     await page.eval('settingsClosed');
 
@@ -2999,7 +3002,11 @@ test('host window components', { timeout: 90000 }, async (t) => {
     for (const type of ['mousePressed', 'mouseReleased']) {
       await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 3 });
     }
-    assert.equal(await selection(), '', 'xterm selects through its own model');
+    // On Linux xterm selects its helper textarea for the primary selection. Read the document range.
+    assert.equal(await page.eval(`(() => {
+      const selection = getSelection();
+      return selection.rangeCount ? selection.getRangeAt(0).toString() : '';
+    })()`), '', 'xterm leaves rendered UI text unselected');
     await press('ControlLeft', true);
     await press('AltLeft', true);
     await key('KeyK');
@@ -3173,8 +3180,9 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const visible = () => page.eval("[...document.querySelectorAll('[data-pane-id]')].map(el => Number(el.dataset.paneId))");
     const activeTab = () => page.eval("Number(document.querySelector('.tab[aria-selected=true]').dataset.tabId)");
     const saves = () => page.eval("bridge.filter(m => m.cmd === 'save').length");
+    // Chromium can clear the held drag state on a move with button 'none', even with buttons: 1.
     const pointer = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y,
-      button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+      button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
     const begin = async (id) => {
       const start = await centre(page, heading(id));
       await pointer('mousePressed', start);
