@@ -37,12 +37,11 @@ export class ConnectionDetails {
     });
     this.pathTable = h('table', { class: 'connection-readings connection-path', hidden: true },
       h('tbody', {}, this.pathRows.map((r) => r.el)));
-    this.useRelayLabel = h('span', {}, t('connectionDetails.useRelay'));
-    this.autoPathLabel = h('span', { hidden: true }, t('connectionDetails.autoPath'));
-    this.relayButton = h('button', { type: 'button', class: 'btn compact', onclick: () => relay(!this.useRelayLabel.hidden) },
-      this.useRelayLabel, this.autoPathLabel);
+    // What the relay button does now: 'use' the relay, or go back to 'auto'.
+    this.relayAction = null;
+    this.relayButton = h('button', { type: 'button', class: 'btn compact', onclick: () => relay(this.relayAction === 'use') });
     this.reprobeButton = h('button', { type: 'button', class: 'btn compact', onclick: reprobe }, t('connectionDetails.reprobe'));
-    this.actions = h('div', { hidden: true }, this.relayButton, this.reprobeButton);
+    this.actions = h('div', { class: 'connection-actions', hidden: true }, this.relayButton, this.reprobeButton);
     this.previous = h('th', { scope: 'col' }, t('connectionDetails.previous'));
     this.header = h('thead', {}, h('tr', {}, h('th', { scope: 'col', 'aria-label': t('connectionDetails.metric') }),
       h('th', { scope: 'col' }, t('connectionDetails.recent')), this.previous));
@@ -83,9 +82,9 @@ export class ConnectionDetails {
     const hasVideo = this.rows.some(({ key }) => key !== 'rtt' && current[key] != null);
     const actions = panelActions({ route, relayOnly, canRelay, reprobe, hasVideo });
     this.actions.hidden = !actions.relay && !actions.reprobe;
+    this.relayAction = actions.relay;
     this.relayButton.hidden = !actions.relay;
-    this.useRelayLabel.hidden = actions.relay !== 'use';
-    this.autoPathLabel.hidden = actions.relay !== 'auto';
+    if (actions.relay) this.relayButton.textContent = t(actions.relay === 'use' ? 'connectionDetails.useRelay' : 'connectionDetails.autoPath');
     this.reprobeButton.hidden = !actions.reprobe;
     const hasPrevious = this.rows.some(({ key }) => current[key] != null && previous[key] != null);
     this.header.hidden = !hasPrevious;

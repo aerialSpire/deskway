@@ -25,6 +25,7 @@ const RESUME: Duration = Duration::from_millis(50);
 const RECHECK: Duration = Duration::from_millis(20);
 /// The browser hears of a change at most this often.
 const REPORT_EVERY: Duration = Duration::from_secs(1);
+/// A person's request to measure again is taken at most this often.
 const REPROBE_GAP: Duration = Duration::from_secs(10);
 
 pub enum Input {
