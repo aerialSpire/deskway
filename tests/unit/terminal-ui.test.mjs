@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { terminalActions, terminalDisconnectActions, terminalTakenNotice } from '../../web/static/js/terminal-ui.js';
-import { fitDirectory, paneTitle, terminalName } from '../../host/src/ui/terminal-title.js';
+import { fitDirectory, paneTitle } from '../../host/src/ui/terminal-title.js';
 
 test('pane titles shorten only the home path and keep native separators', () => {
   const cwd = (path, home, windows = false) => paneTitle({ cwd: path }, 'cwd', home, windows);
@@ -19,12 +19,6 @@ test('directory truncation fits the measured width and keeps the end of the path
   assert.equal(fitDirectory('~/repo/🚀/bin', 7, measure), '…🚀/bin');
   assert.equal(fitDirectory('~/repo/🚀/bin', 6, measure), '…/bin');
   assert.equal(fitDirectory('~/repo/🚀', 1, measure), '…');
-});
-
-test('the edit removes control characters and counts Unicode characters', () => {
-  assert.equal(terminalName('\x1b \u3000Build\x00🚀 \x85'), 'Build🚀');
-  assert.equal(terminalName('🚀'.repeat(63) + ' a'), '🚀'.repeat(63));
-  assert.equal(terminalName(' \t\x7f'), '');
 });
 
 test('the panel describes the running terminals and disables Return for the current one', () => {

@@ -17,7 +17,7 @@ import { windowButton, windowIcon } from './window-buttons.js';
 import { stepper } from './js/views/stepper.js';
 import { clampRatio, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
-import { fitDirectory, paneTitle, terminalName } from './terminal-title.js';
+import { fitDirectory, paneTitle } from './terminal-title.js';
 
 const encoder = new TextEncoder();
 const panes = new Map();
@@ -549,7 +549,7 @@ function renamePane(pane) {
   if (pane.nameField) return pane.nameField.focus();
   selectPane(pane);
   const label = pane.titleLabel;
-  const field = h('input', { type: 'text', class: 'input', 'aria-label': t('terminal.rename_pane') });
+  const field = h('input', { type: 'text', class: 'input', maxlength: 64, 'aria-label': t('terminal.rename_pane') });
   field.value = displayedTitle(pane).text;
   pane.nameField = field;
   label.removeAttribute('title');
@@ -559,7 +559,7 @@ function renamePane(pane) {
     if (pane.nameField !== field) return;
     pane.nameField = undefined;
     if (save && pane.channel.readyState === 'open') {
-      pane.channel.send(JSON.stringify({ t: PaneMsg.RENAME, name: terminalName(field.value) }));
+      pane.channel.send(JSON.stringify({ t: PaneMsg.RENAME, name: field.value }));
     }
     label.classList.remove('editing');
     renderPaneTitle(pane);

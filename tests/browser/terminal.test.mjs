@@ -2930,7 +2930,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.deepEqual(await renames(), []);
 
     await edit(true);
-    await type('  Build\x1b 🚀  ');
+    await type('Build 🚀');
     await key('Enter');
     const rename = (name) => ({ t: 'rename', name });
     assert.deepEqual(await renames(), [rename('Build 🚀')]);
@@ -2949,7 +2949,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await value(), 'Build 🚀');
     await type('  ');
     await mouseClick('.pane .xterm-screen');
-    assert.deepEqual(await renames(), [rename('Build 🚀'), rename('')]);
+    assert.deepEqual(await renames(), [rename('Build 🚀'), rename('  ')]);
     await update({ custom_name: undefined });
     assert.equal(await shownTitle(), '· ~\\repo');
     const long = home + '\\' + 'long-folder\\'.repeat(25) + 'final';

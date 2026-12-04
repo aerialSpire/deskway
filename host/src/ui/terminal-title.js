@@ -27,8 +27,3 @@ export function fitDirectory(path, width, measure) {
   }
   return '…' + suffix;
 }
-
-export function terminalName(text) {
-  const clean = text.replace(/\p{Cc}/gu, '').replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
-  return Array.from(clean).slice(0, 64).join('').replace(/\p{White_Space}+$/u, '');
-}
