@@ -140,6 +140,15 @@ impl Presentation {
                             let text = [title.trim(), body.trim()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(": ");
                             if let Some(notice) = notice(&text, wall) { self.notice = Some(notice); }
                         }
+                        "7799" => {
+                            if let Some(paths) = self.send_token.as_ref().and_then(|token| crate::terminal_send::decode(token, osc)) {
+                                if self.send_offers.len() == crate::terminal_send::PENDING_OFFERS {
+                                    self.send_offers.pop_front();
+                                }
+                                self.send_offers.push_back(paths);
+                            }
+                            return;
+                        }
                         _ => return,
                     }
                 }
@@ -181,6 +190,9 @@ mod tests {
                 assert!(presentation.notice.is_none() && !presentation.bell);
             }
         }
+    }
+
+    #[test]
     fn private_file_offer_can_span_output_chunks() {
         let token = [22; 16];
         let path = if cfg!(windows) { "C:/fixture.txt" } else { "/fixture.txt" };

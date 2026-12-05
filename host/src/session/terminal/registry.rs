@@ -1416,7 +1416,7 @@ mod tests {
         let directories = Arc::new(Mutex::new(Vec::<Option<PathBuf>>::new()));
         let open = directories.clone();
         let mut ptys = BrowserPtys::testing(|_, _| unreachable!());
-        ptys.open = Arc::new(move |_, directory, _, _, _| { open.lock().unwrap().push(directory); Ok(fake_pty()) });
+        ptys.open = Arc::new(move |_, directory, _, _, _, _| { open.lock().unwrap().push(directory); Ok(fake_pty()) });
         let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
             WorkspaceState::READY, false, updates);
         let stale = registry.admit("stale".into(), "Old browser".into(), "old".into());
@@ -1430,7 +1430,7 @@ mod tests {
         assert!(!lease.edit_group(create(&directory.join("Cargo.toml"))));
         assert!(lease.edit_group(create(&directory)));
         let id = lease.presentation().unwrap().groups[0].id.clone();
-        let first = lease.attach(Selection::Group(id.clone()), 24, 80, Arc::new(|| {}), false).unwrap().unwrap().key.terminal;
+        let first = lease.attach(Selection::Group(id.clone()), 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key.terminal;
         assert_eq!(*directories.lock().unwrap(), [Some(directory.clone())]);
         let snapshot = lease.presentation().unwrap();
         assert_eq!(snapshot.terminals[0].group, id);
@@ -1442,7 +1442,7 @@ mod tests {
         let delete = TerminalGroupEdit { op: GroupOp::Delete, id: Some(id.clone()), terminal: None,
             name: None, color: None, directory: None, workspace: None };
         assert!(lease.edit_group(delete));
-        assert!(lease.attach(Selection::Group(id), 24, 80, Arc::new(|| {}), false).unwrap().is_none());
+        assert!(lease.attach(Selection::Group(id), 24, 80, Arc::new(|| {}), false, None).unwrap().is_none());
         assert_eq!(registry.status().iter().map(|row| row.id).collect::<Vec<_>>(), [first]);
 
         let (updates, _) = Waker::default().channel();
@@ -2198,7 +2198,7 @@ mod tests {
             let mut terminal = Terminal::new(lease, || {});
             terminal.negotiate(false, true, gzip);
             terminal.message(true, false, serde_json::to_vec(&Msg::Open {
-                rows: 24, cols: 80, id: Some(id), new: None, take: None, holder_rev: None, replay_limit,
+                rows: 24, cols: 80, id: Some(id), new: None, take: None, holder_rev: None, group: None, replay_limit,
             }).unwrap());
             if wrapped {
                 let key = terminal.attachment.as_ref().unwrap();
