@@ -872,21 +872,23 @@ test('list switching shows progress immediately and the chooser marks the last t
     terminals: [
       { id: 2, since: 1, attached: false, left: 2, name: 'Phone', group: workspace.id },
       { id: 7, since: 1, attached: false, left: 2, name: 'Phone', group: otherGroup.id },
+      { id: 8, since: 1, attached: false, left: 2, name: 'Phone', group: otherGroup.id },
     ] };
   await page.eval(`fixture.launchMessage(${lit(grouped)})`);
   const groupedRows = '.terminal-group-list';
-  const other = `${groupedRows} [data-group=other]`;
-  const assertPinned = async () => {
-    assert.equal(await page.eval(`document.querySelector(${lit(groupedRows + ' > .list .tag')})?.textContent`), tText('terminal.lastUsed'));
-    assert.equal(await page.eval(`document.querySelectorAll(${lit(row + ' .tag')}).length`), 1);
-    assert.equal(await page.eval(`document.querySelectorAll(${lit(other + ' .view-row')}).length`), 0);
+  const topLevel = groupedRows + ' > .list';
+  const toggle = groupedRows + ' .terminal-group-toggle';
+  const assertTopLevel = async () => {
+    assert.equal(await page.eval(`document.querySelector(${lit(topLevel + ' .tag')})?.textContent`), tText('terminal.lastUsed'));
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(topLevel + ' .view-row > button:first-of-type')})]
+      .map((button) => button.getAttribute('aria-label'))`), [7, 8].map((id) => tText('terminal.return') + ' · ' + tText('terminal.numbered', { id })));
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(groupedRows + ' section')})].map((el) => el.dataset.group)`),
-      [workspace.id, otherGroup.id]);
+      [workspace.id]);
   };
-  await assertPinned();
-  await page.eval(`document.querySelector(${lit(other + ' .terminal-group-toggle')}).click()`);
-  assert.equal(await page.eval(`document.querySelector(${lit(other + ' .terminal-group-toggle')}).getAttribute('aria-expanded')`), 'false');
-  await assertPinned();
+  await assertTopLevel();
+  assert.equal(await page.eval(`document.querySelector(${lit(toggle)}).getAttribute('aria-expanded')`), 'false');
+  await page.eval(`document.querySelector(${lit(toggle)}).click()`);
+  await assertTopLevel();
 });
 
 test('skip history reopens the same terminal with a bounded replay', { timeout: 30000 }, async (t) => {
@@ -1874,6 +1876,9 @@ test('the controller applies grouped revisions and offers group actions', { time
   const message = (frame) => page.eval(`fixture.hostMessage(${lit(frame)})`);
   const container = '.terminal-group-list';
   const group = `${container} [data-group="${custom.id}"]`;
+  const toggle = group + ' .terminal-group-toggle';
+  const expanded = () => page.eval(`document.querySelector(${lit(toggle)}).getAttribute('aria-expanded')`);
+  const stored = () => page.eval("JSON.parse(localStorage.getItem('deskway.terminalGroupsExpanded.fixture'))");
   const press = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
   for (const [lang, width, height] of [['en', 390, 844], ['zh-Hans', 844, 390], ['zh-Hant', 390, 844]]) {
     await page.metrics(width, height, true);
@@ -1884,6 +1889,12 @@ test('the controller applies grouped revisions and offers group actions', { time
     await message({ t: 'terminal-list', rev: 1, more: false, groups: [], terminals: rows });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(container + ' .terminal-group-header bdi')})]
       .map((label) => label.textContent)`), ['Release', 'app']);
+    assert.equal(await expanded(), lang === 'en' ? 'false' : 'true');
+    if (lang === 'en') {
+      assert.equal(await page.eval(`!!document.querySelector(${lit(group + ' .view-row')})`), false);
+      await press(toggle);
+      assert.deepEqual(await stored(), [custom.id]);
+    }
     const typography = await page.eval(`(() => {
       const name = document.querySelector(${lit(group + ' .terminal-group-header > bdi')});
       const rowTitle = document.querySelector(${lit(group + ' .view-row .list-text')});
@@ -1907,7 +1918,7 @@ test('the controller applies grouped revisions and offers group actions', { time
     await press(group + ' .terminal-group-header .more');
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' [role=menuitem]')}).textContent`), WEB_TEXTS[lang]['terminal.groupNewTerminal']);
     assert.equal(await page.eval(`document.querySelector(${lit(container)})?.firstElementChild
-      .querySelector('.list-text')?.textContent.startsWith(${lit(tText('terminal.numbered', { id: 3 }, lang))})`), true);
+      .querySelector('.list-text')?.textContent.startsWith(${lit(WEB_TEXTS[lang]['terminal.numbered'].replace('{id}', '3'))})`), true);
     assert.equal(await page.eval(`!!document.querySelector(${lit(container + ' [data-group=other]')})`), false);
     assert.ok(await page.eval("!!document.querySelector('.terminal-create > button')"));
   }
@@ -1949,13 +1960,14 @@ test('the controller applies grouped revisions and offers group actions', { time
   await page.clickText(group + ' .view-row [role=menuitem]', localization['terminal.groupUnassign'], { exact: true });
   assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 2, op: { kind: 'unassign', terminal: 1 } });
   await page.until(updatedTitle('Build finished'), 'the row menu closes and the status tick renders');
-  await press(group + ' .terminal-group-toggle');
+  await press(toggle);
   assert.equal(await page.eval(`!!document.querySelector(${lit(group + ' .view-row')})`), false);
+  assert.deepEqual(await stored(), []);
   await load({ attach: true });
   await page.eval('fixture.openPanel()');
   await message({ t: 'terminal-list', rev: 1, more: false, groups, terminals: rows });
-  assert.equal(await page.eval(`document.querySelector(${lit(group + ' .terminal-group-toggle')}).getAttribute('aria-expanded')`), 'false');
-  await press(group + ' .terminal-group-toggle');
+  assert.equal(await expanded(), 'false');
+  await press(toggle);
   await press(group + ' .terminal-group-header .btn[title]');
   await page.eval('fixture.openChannel()');
   await page.until(`fixture.frames.some((frame) => frame.t === 'open' && frame.new && frame.group === ${lit(custom.id)})`, 'new terminal in group');

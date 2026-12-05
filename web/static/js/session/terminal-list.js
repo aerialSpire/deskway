@@ -17,15 +17,15 @@ export class TerminalList {
     this.deviceStatus = deviceStatus;
   }
 
-  get groupKey() { return `deskway.terminalGroups.${this.s.device.id}`; }
-  get collapsedGroups() {
-    if (!this.groupCollapse) {
+  get groupKey() { return `deskway.terminalGroupsExpanded.${this.s.device.id}`; }
+  get expandedGroups() {
+    if (!this.groupExpansion) {
       let saved;
       try { saved = JSON.parse(store.get(this.groupKey)); }
-      catch { /* A visit without saved state starts expanded. */ }
-      this.groupCollapse = new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : []);
+      catch { /* Ignore malformed saved state. */ }
+      this.groupExpansion = new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : []);
     }
-    return this.groupCollapse;
+    return this.groupExpansion;
   }
   terminalChoices({ stream, choose, shellMenu }) {
     this.panelPending = false;
@@ -101,17 +101,17 @@ export class TerminalList {
   terminalSection({ group, rows, alerts }, actions, pinned) {
     const visible = rows.filter((row) => row !== pinned);
     const { name } = group;
-    const collapsed = this.collapsedGroups.has(group.id);
+    const expanded = this.expandedGroups.has(group.id);
     const canCreate = this.s.connected;
     const menu = canCreate && this.groupMenu(`terminal-group:${group.id}`, name, actions.section(group));
     const bodyId = `terminal-section-${group.id}`;
     return h('section', { class: 'terminal-group-section', 'data-group': group.id },
       h('div', { class: 'terminal-group-header' },
         h('button', { class: 'btn text icon compact terminal-group-toggle', type: 'button',
-          'aria-controls': bodyId, 'aria-label': name, 'aria-expanded': String(!collapsed), onclick: (event) => {
-            if (collapsed) this.collapsedGroups.delete(group.id);
-            else this.collapsedGroups.add(group.id);
-            store.set(this.groupKey, JSON.stringify([...this.collapsedGroups]));
+          'aria-controls': bodyId, 'aria-label': name, 'aria-expanded': String(expanded), onclick: (event) => {
+            if (expanded) this.expandedGroups.delete(group.id);
+            else this.expandedGroups.add(group.id);
+            store.set(this.groupKey, JSON.stringify([...this.expandedGroups]));
             const keyboard = event.currentTarget.matches(':focus-visible');
             this.refreshPanel();
             if (keyboard) document.getElementById(bodyId)?.previousElementSibling.firstElementChild.focus({ preventScroll: true });
@@ -122,8 +122,8 @@ export class TerminalList {
         canCreate ? h('button', { class: 'btn text icon compact', type: 'button',
           'aria-label': t('terminal.groupNewTerminal'), title: t('terminal.groupNewTerminal'),
           onclick: () => actions.open(group.id) }, svg(ICONS.plus)) : null, menu?.el),
-      h('div', { id: bodyId, class: 'terminal-group-body', hidden: collapsed },
-        !collapsed && visible.length ? h('div', { class: 'list' }, visible.map((row) => this.terminalRow(row, group, actions))) : null));
+      h('div', { id: bodyId, class: 'terminal-group-body', hidden: !expanded },
+        expanded && visible.length ? h('div', { class: 'list' }, visible.map((row) => this.terminalRow(row, group, actions))) : null));
   }
 
   terminalGroupActions(open) {

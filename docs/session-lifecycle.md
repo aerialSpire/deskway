@@ -115,7 +115,8 @@ the file view and terminal attachment.
 Opening Files starts no shell. Entering Terminal with a current attachment returns to it directly.
 Without an attachment, Terminal opens the chooser when the computer has terminals and starts a shell
 when the list is empty. The chooser pins the last terminal used in this session above the group
-sections and labels it **Last used**. Its group keeps its saved collapse state. While the terminal
+sections and labels it **Last used**. Groups start collapsed, and the browser remembers which
+groups were expanded for each computer. While the terminal
 channel is open and the browser is still preparing the terminal, the opening card shows
 **Preparing terminal**. In a legacy data-only session, Files can keep the terminal attached.
 In a unified session, switching away releases the attachment. Taking over
