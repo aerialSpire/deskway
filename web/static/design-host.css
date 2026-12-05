@@ -112,18 +112,6 @@
 .host-setup .mark { flex: none; width: var(--s4); height: var(--s4); display: flex; align-items: center; justify-content: center; }
 .host-setup .mark.ok { color: var(--ok); }
 /* ---- Terminal pane chrome ---- */
-@media (prefers-color-scheme: dark) {
-  .host-terminal {
-    color-scheme: dark;
-    --frame: color-mix(in srgb, var(--screen), var(--dark-ink) 5%);
-    --surface: var(--screen);
-    --ink: var(--dark-ink); --quiet: var(--dark-quiet); --faint: var(--dark-key-down);
-    --line: var(--dark-key-quiet); --line-strong: var(--dark-key);
-    --hover: var(--dark-key-quiet); --press: var(--dark-key);
-    --accent-soft: color-mix(in srgb, var(--screen), var(--dark-accent) 28%);
-    --warn: var(--warn-on-dark); --danger: var(--danger-on-dark);
-  }
-}
 .host-terminal :is(.dialog, .menu) { box-shadow: var(--shadow-terminal-pop); }
 .host-terminal .pane-label { display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3); font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key); }
 .host-terminal .pane { position: relative; background: var(--screen); color: var(--dark-ink); border: 1px solid transparent; border-radius: var(--r-control); overflow: hidden; }

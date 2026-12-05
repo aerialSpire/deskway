@@ -146,7 +146,6 @@
   --dark-ok: rgba(47, 125, 91, .92);
   --dark-warn: rgba(168, 97, 42, .95);
   --warn-on-dark: #F3C37A;
-  --danger-on-dark: color-mix(in srgb, var(--danger), var(--dark-ink) 50%);
 
   /* Type */
   --font-cjk-system: system-ui, sans-serif;
