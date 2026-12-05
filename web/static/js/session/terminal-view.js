@@ -153,6 +153,7 @@ export class TerminalView {
   syncScrollback() {
     if (this.emulator && !this.copyWrites && !this.copyFlush) {
       this.emulator.options.scrollback = scrollback(store.get(SCROLLBACK_KEY));
+      this.updateEarlierOutput();
     }
   }
 
@@ -223,7 +224,7 @@ export class TerminalView {
   updateEarlierOutput() {
     const buffer = this.emulator?.buffer.active;
     this.earlierOutput.hidden = !this.controlsReady || !this.stream.truncated
-      || buffer?.type !== 'normal' || buffer.viewportY !== 0;
+      || buffer?.type !== 'normal' || buffer.viewportY !== 0 || buffer.length >= this.emulator.options.scrollback;
   }
 
   resume() {
@@ -413,7 +414,10 @@ export class TerminalView {
     emulator.write(bytes, () => {
       if (emulator === this.emulator) this.writing--;
       done?.();
-      if (emulator === this.emulator) this.showSelection();
+      if (emulator === this.emulator) {
+        if (this.stream?.truncated) this.updateEarlierOutput();
+        this.showSelection();
+      }
     });
   }
 

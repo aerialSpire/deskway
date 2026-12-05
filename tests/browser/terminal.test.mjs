@@ -895,7 +895,7 @@ test('a bounded replay loads earlier output and restores the top line', { timeou
   const { page, load } = await launch(t);
   await load();
   const output = (start, count) => Array.from({ length: count }, (_, i) => 'History line ' + (start + i)).join('\r\n');
-  const tail = output(151, 100);
+  const tail = output(151, 100) + '\r\nlog'.repeat(900);
   const full = output(1, 150) + '\r\n' + tail;
   const receive = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
   const replay = (text, truncated) => receive({ t: 'opened', id: 7, replay: Buffer.byteLength(text), truncated });
@@ -921,6 +921,14 @@ test('a bounded replay loads earlier output and restores the top line', { timeou
   await page.until(`!!document.querySelector(${lit(button)})`, 'the history action at the top');
   assert.equal(await topLine(), 'History line 151');
   assert.equal(await page.eval(`document.querySelector(${lit(button)}).textContent`), tText('terminal.loadEarlier'));
+
+  const setScrollback = (lines) => page.eval(`localStorage.setItem('deskway.scrollback', ${lit(String(lines))});
+    window.dispatchEvent(new StorageEvent('storage', { key: 'deskway.scrollback' }));`);
+  await setScrollback(1000);
+  assert.equal(await page.eval(`${scrollback}.length`), 1000);
+  assert.equal(await page.eval(`!!document.querySelector(${lit(button)})`), false);
+  await setScrollback(20000);
+  await page.until(`!!document.querySelector(${lit(button)})`, 'the history action returns when the buffer has room');
 
   await page.eval(`document.querySelector(${lit(button)}).click()`);
   assert.equal(await page.eval("!!document.querySelector('.terminal-opening')"), true);
