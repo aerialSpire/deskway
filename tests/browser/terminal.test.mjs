@@ -2084,6 +2084,19 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
     message.id === ${lit(groupLink)}).data)`),
   { t: 'terminal-group', seq: groupLink, op: { kind: 'create', name: 'Nightly', color: 'blue', terminal: 2 } });
   await page.eval(`terminalMessage(${lit(groupLink)}, false, ${lit(lit({ t: 'terminal-group-result', seq: groupLink, ok: true }))})`);
+  const custom = { id: 'custom:nightly', name: 'Nightly', kind: 'custom', color: 'blue' };
+  const customHeader = '[data-group="custom:nightly"] .group-sidebar-header';
+  const customStatus = (name) => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([{ ...custom, name }, ...groups])})`);
+  await customStatus(custom.name);
+  await page.eval(`document.querySelector(${lit(customHeader + ' .more')}).click()`);
+  await page.clickText(customHeader + ' [role=menuitem]', HOST_TEXTS.en['terminal.groupRenameMenu'], { exact: true });
+  await page.eval(`document.querySelector(${lit(draft)}).value = 'Discarded draft'`);
+  await toggleGroup();
+  assert.equal(await page.eval(`!!document.querySelector(${lit(draft)})`), false);
+  await customStatus('Updated Nightly');
+  await page.until(`document.querySelector(${lit(customHeader + ' bdi')})?.textContent === 'Updated Nightly'`, 'sidebar redraw after cancelling rename');
+  assert.equal(await page.eval("bridge.findLast((message) => message.cmd === 'connect').id"), groupLink);
+  await toggleGroup();
   await click(page, await centre(page, sidebarRow(2)));
   assert.deepEqual(await visible(), [2]);
   assert.equal(await page.eval("document.querySelector('.pane.focused .pane-group').textContent"), 'app');

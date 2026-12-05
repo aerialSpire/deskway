@@ -50,17 +50,17 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   }
 
   function editName(group, color, run) {
-    editing = { id: group?.id, color };
-    const label = renderSidebar(true);
-    const field = inlineRename(h, label, {
+    const label = renderSidebar(true, { id: group?.id, color });
+    editing = inlineRename(h, label, {
       value: group?.name ?? '', maxLength: 40, name: t(group ? 'terminal.groupRename' : 'terminal.groupCreate'),
       saveOnBlur: false,
       submit(value) {
         const name = value.trim();
         if (name && name !== group?.name) run(name);
       },
-      done() {
+      done(interactive) {
         editing = undefined;
+        if (!interactive) return;
         renderSidebar(true);
         if (group) {
           [...sidebarList.querySelectorAll('section')].find((section) => section.dataset.group === group.id)
@@ -71,8 +71,8 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       },
     });
     label.scrollIntoView({ block: 'nearest' });
-    field.focus({ preventScroll: true });
-    field.select();
+    editing.field.focus({ preventScroll: true });
+    editing.field.select();
   }
 
   function sidebarActions() {
@@ -112,7 +112,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     return expanded ? withMenu(surface, `sidebar-row:${row.id}`, number, actions.row(row, group)) : surface;
   }
 
-  function groupHeader(group, rows, alerts, actions, bodyId, expanded, current) {
+  function groupHeader(group, rows, alerts, actions, bodyId, expanded, current, renaming) {
     const { id, name } = group;
     const header = h('div', { class: 'group-sidebar-header', 'aria-current': current ? 'true' : null },
       groupToggle(h, svg(ICONS.chevron), { bodyId, name, expanded, size: 'inline', toggle: () => {
@@ -123,7 +123,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       } }),
       group.kind === 'custom' ? groupMark(h, group.color) : null,
       h('span', { class: 'group-sidebar-name', title: group.directory ?? name }, h('bdi', {}, name)));
-    if (editing?.id === group.id) return header;
+    if (renaming) return header;
     header.append(h('span', { class: 'group-sidebar-count' }, memberCount(t, rows.length)),
       ...(alerts ? [h('span', { class: 'warn group-sidebar-alerts' }, '· ', alertCount(t, alerts))] : []));
     const add = icon(ICONS.plus, t('terminal.groupNewTerminal'));
@@ -146,17 +146,16 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   sidebarList.addEventListener('focusout', flushSidebar);
   sidebarList.addEventListener('toggle', flushSidebar, true);
 
-  function renderSidebar(force = false) {
+  function renderSidebar(force = false, draft) {
     const prefs = preferences();
     const sidebar = $('group-sidebar');
     sidebar.hidden = !rows || !groups || !prefs;
+    const expanded = sidebarExpanded(prefs?.groupsExpanded, wideSidebar.matches);
+    if (force || !expanded || sidebar.hidden) editing?.cancel();
     if (sidebar.hidden) {
       sidebarPending = false;
-      editing = undefined;
       return;
     }
-    const expanded = sidebarExpanded(prefs.groupsExpanded, wideSidebar.matches);
-    if (!expanded) editing = undefined;
     sidebar.classList.toggle('sidebar-compact', !expanded);
     const toggle = $('group-toggle');
     toggle.replaceChildren(svg(ICONS.chevron));
@@ -185,13 +184,13 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       const members = open ? rows.map((row) => terminalRow(row, group, actions, expanded, selected, visible)) : [];
       return h('section', { 'data-group': group.id, 'data-color': group.color,
         class: group.kind === 'custom' ? 'terminal-group-mark' : null },
-      expanded ? groupHeader(group, rows, alerts, actions, bodyId, open, current) : null,
+      expanded ? groupHeader(group, rows, alerts, actions, bodyId, open, current, draft?.id === group.id) : null,
       expanded ? h('div', { id: bodyId, hidden: !open }, members) : members);
     });
-    const newHeader = editing && editing.id === undefined ? h('div', { class: 'group-sidebar-header' },
-      groupMark(h, editing.color), h('span', { class: 'group-sidebar-name' })) : null;
+    const newHeader = draft && draft.id === undefined ? h('div', { class: 'group-sidebar-header' },
+      groupMark(h, draft.color), h('span', { class: 'group-sidebar-name' })) : null;
     sidebarList.replaceChildren(...looseRows, ...(newHeader ? [newHeader] : []), ...content);
-    return newHeader?.lastElementChild ?? content.find((section) => section.dataset.group === editing?.id)
+    return newHeader?.lastElementChild ?? content.find((section) => section.dataset.group === draft?.id)
       ?.querySelector('.group-sidebar-name');
   }
 

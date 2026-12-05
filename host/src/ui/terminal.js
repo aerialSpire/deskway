@@ -613,7 +613,7 @@ function renderPaneTitle(pane) {
 function renamePane(pane) {
   if (pane.nameField) return pane.nameField.focus();
   selectPane(pane);
-  const field = pane.nameField = inlineRename(h, pane.titleLabel, {
+  const { field } = inlineRename(h, pane.titleLabel, {
     value: displayedTitle(pane).text, maxLength: 64, name: t('terminal.rename_pane'),
     prefix: h('span', { 'aria-hidden': 'true' }, '·'),
     submit(name) {
@@ -624,6 +624,7 @@ function renamePane(pane) {
       renderPaneTitle(pane);
     },
   });
+  pane.nameField = field;
   field.addEventListener('keydown', (event) => {
     if (event.defaultPrevented && focused() === pane) pane.term?.focus();
   });

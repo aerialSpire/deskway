@@ -35,19 +35,19 @@ export function inlineRename(h, label, { value, maxLength, name, prefix, submit,
   label.removeAttribute('title');
   label.classList.add('editing');
   label.replaceChildren(...(prefix ? [prefix, field] : [field]));
-  function finish(save) {
+  function finish(save, interactive) {
     if (!editing) return;
     editing = false;
     label.classList.remove('editing');
     if (save) submit(field.value);
-    done();
+    done(interactive);
   }
-  if (saveOnBlur) field.onblur = () => finish(true);
+  if (saveOnBlur) field.onblur = () => finish(true, true);
   field.onkeydown = (event) => {
     if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
-    finish(event.key === 'Enter');
+    finish(event.key === 'Enter', true);
   };
-  return field;
+  return { field, cancel: () => finish(false, false) };
 }
