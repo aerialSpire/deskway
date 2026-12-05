@@ -39,7 +39,7 @@ const RETURN_GRACE: Duration = Duration::from_secs(60);
 
 pub struct Registry {
     shared: Arc<Shared>,
-    workers: Option<(JoinHandle<()>, JoinHandle<()>)>,
+    worker: Option<JoinHandle<()>>,
 }
 
 impl Registry {
@@ -95,9 +95,9 @@ impl Registry {
         let worker = thread::Builder::new().name("terminal".into()).spawn(move || runner.drain(ready))
             .expect("spawn terminal thread");
         let runner = shared.clone();
-        let sampler = thread::Builder::new().name("terminal-sampler".into()).spawn(move || sampler::run(&runner, sample_ready))
+        thread::Builder::new().name("terminal-sampler".into()).spawn(move || sampler::run(&runner, sample_ready))
             .expect("spawn terminal sampler");
-        Self { shared, workers: Some((worker, sampler)) }
+        Self { shared, worker: Some(worker) }
     }
 
     #[cfg(test)]
@@ -219,13 +219,12 @@ impl Registry {
     }
 
     pub fn stop(&mut self) {
-        if let Some((worker, sampler)) = self.workers.take() {
+        if let Some(worker) = self.worker.take() {
             let mut state = self.shared.state.lock().unwrap();
             state.stop();
             self.shared.notify();
             drop(state);
             worker.join().expect("join terminal thread");
-            sampler.join().expect("join terminal sampler");
         }
     }
 }
@@ -258,36 +257,54 @@ impl Shared {
             let programs = kept.shell.samples_programs(now).then(|| kept.shell.pty.program_source()).flatten();
             let directory = kept.shell.pty.directory_use();
             if programs.is_none() && directory.is_none() && !kept.cwd_changed() { return None; }
-            Some(SampleTarget { terminal: TerminalSample::new(id, kept), programs, directory, group_cwd: kept.group_cwd.clone() })
+            Some(SampleTarget { terminal: TerminalSample::new(id, kept), programs, directory })
         }).collect();
         let unlocked = state.desk_permit.as_ref().is_some_and(|permit| permit.unlocked());
         Some((state.workspace_revision, state.workspace.and_then(|workspace| workspace.user), unlocked, targets))
     }
 
-    fn apply_samples(&self, revision: u64, results: Vec<SampleResult>) {
+    fn apply_samples(&self, revision: u64, results: Vec<SampleResult>) -> Vec<TerminalSample> {
         let mut state = self.state.lock().unwrap();
-        if state.workspace_revision != revision { return; }
+        if state.workspace_revision != revision || state.stopping { return Vec::new(); }
         let mut changed = false;
+        let mut targets = Vec::new();
         for result in results {
             let Some(kept) = result.terminal.current(&mut state) else { continue };
             if let Some(cwd) = result.cwd {
+                changed |= kept.shell.cwd() != Some(&cwd);
                 kept.shell.presentation.cwd = Some(cwd);
             }
             if let Some(programs) = result.programs {
                 changed |= kept.shell.status.update_programs(&programs, &kept.shell.presentation);
             }
-            match result.workspace {
-                Some(Ok(workspace)) => {
-                    kept.group_cwd = kept.shell.cwd().cloned();
+            if kept.cwd_changed() {
+                targets.push(TerminalSample::new(result.terminal.id, kept));
+            }
+        }
+        if changed {
+            state.presentation_pending = true;
+            let _ = self.wake.try_send(());
+        }
+        targets
+    }
+
+    fn apply_workspaces(&self, revision: u64, results: Vec<(TerminalSample, Result<Option<Workspace>, io::ErrorKind>)>) {
+        let mut state = self.state.lock().unwrap();
+        if state.workspace_revision != revision || state.stopping { return; }
+        let mut changed = false;
+        for (terminal, result) in results {
+            let Some(kept) = terminal.current(&mut state) else { continue };
+            match result {
+                Ok(workspace) => {
+                    kept.group_cwd = terminal.cwd;
                     kept.workspace = workspace;
                     changed = true;
                 }
-                Some(Err(_)) => {
+                Err(_) => {
                     // Keep the location dirty so a transient probe error is retried on the next tick.
                     kept.group_cwd = None;
                     changed |= kept.workspace.take().is_some();
                 }
-                None => {}
             }
         }
         if changed {
@@ -1519,7 +1536,17 @@ mod tests {
 
         assert_eq!(probing.recv_timeout(timeout).unwrap(), second);
         assert!(registry.shared.state.try_lock().unwrap().terminals[&key.terminal].workspace.is_none());
-        release.send(()).unwrap();
+
+        let (stopped, done) = mpsc::channel();
+        let stop = thread::spawn(move || {
+            let mut registry = registry;
+            registry.stop();
+            stopped.send(()).unwrap();
+        });
+        let finished = done.recv_timeout(Duration::from_secs(2));
+        let _ = release.send(());
+        stop.join().unwrap();
+        finished.expect("registry stop waited for the workspace probe");
     }
 
     #[test]

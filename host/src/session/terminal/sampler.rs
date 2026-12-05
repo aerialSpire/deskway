@@ -19,14 +19,12 @@ pub(super) struct Target {
     pub terminal: TerminalSample,
     pub programs: Option<ProgramSource>,
     pub directory: Option<Arc<DirectoryUse>>,
-    pub group_cwd: Option<String>,
 }
 
 pub(super) struct Sample {
     pub terminal: TerminalSample,
     pub programs: Option<Vec<String>>,
     pub cwd: Option<String>,
-    pub workspace: Option<io::Result<Option<Workspace>>>,
 }
 
 pub(super) fn run(registry: &Shared, ready: Receiver<()>) {
@@ -43,29 +41,29 @@ pub(super) fn run(registry: &Shared, ready: Receiver<()>) {
                 cache_user = user;
             }
             let mut sample = ProgramSample::default();
-            let mut probes = BTreeMap::new();
-            let mut ptys = None;
             let results = targets.into_iter().map(|target| {
                 let programs = target.programs.and_then(|source| source.programs(&mut sample));
                 let cwd = target.directory.and_then(|directory| directory.current_directory())
                     .map(|cwd| cwd.to_string_lossy().into_owned());
-                let group_cwd = cwd.as_ref().or(target.terminal.cwd.as_ref());
-                let workspace = if group_cwd != target.group_cwd.as_ref() {
-                    ptys.get_or_insert_with(|| user.filter(|&user| registry.live_refusal(user, unlocked).is_none())
-                        .and_then(|user| (registry.ptys)(user, unlocked))).as_ref().map(|ptys| {
-                        let Some(cwd) = group_cwd else { return Ok(None) };
+                Sample { terminal: target.terminal, programs, cwd }
+            }).collect();
+            let targets = registry.apply_samples(revision, results);
+            if let Some(ptys) = user.filter(|&user| !targets.is_empty() && registry.live_refusal(user, unlocked).is_none())
+                .and_then(|user| (registry.ptys)(user, unlocked))
+            {
+                let mut probes = BTreeMap::new();
+                let results = targets.into_iter().map(|target| {
+                    let workspace = target.cwd.as_ref().map_or(Ok(None), |cwd| {
                         let directory: PathBuf = Path::new(cwd).components().collect();
                         probes.entry(directory.clone()).or_insert_with(|| {
                             cache.resolve(&directory, Instant::now, |path| (ptys.workspace_root)(path))
                                 .map_err(|error| error.kind())
-                        }).clone().map_err(io::Error::from)
-                    })
-                } else {
-                    None
-                };
-                Sample { terminal: target.terminal, programs, cwd, workspace }
-            }).collect();
-            registry.apply_samples(revision, results);
+                        }).clone()
+                    });
+                    (target, workspace)
+                }).collect();
+                registry.apply_workspaces(revision, results);
+            }
             sample_at = Instant::now() + INTERVAL;
         }
         let delay = if idle { INTERVAL } else { sample_at.saturating_duration_since(Instant::now()) };

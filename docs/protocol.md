@@ -393,8 +393,9 @@ control hellos, a row may also include `shell`, the display name assigned to tha
 
 Each row has a `group` ID. An entire revision carries the ordered definitions
 `{id, name, kind, color?, directory?}`, including empty custom groups. Workspace names come
-from their Git roots. Discovery runs on the registry worker outside the registry lock. It caches
-both positive and negative repository lookups for 30 seconds. Failed probes can be retried.
+from their Git roots. The sampler applies process and directory updates before probing Git roots
+outside the registry lock. It caches both positive and negative repository lookups for 30 seconds.
+Failed probes can be retried.
 The controller receives workspace IDs and names. Only local pane status
 includes workspace root paths. Group definitions, notifications and plugin states stay off
 signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The latter is present
