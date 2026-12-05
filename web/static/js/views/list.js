@@ -1,7 +1,6 @@
 // Home: the account's computers, with their previews and vitals.
 import { $app, h, loading, emptyState } from '../dom.js';
 import { holdToOpen } from './hold-menu.js';
-export { holdToOpen } from './hold-menu.js';
 import { t } from '../i18n.js';
 import { state, navigate } from '../state.js';
 import { statusOf, statusLine, staleNote, thumbFor, pageHead, updateNote, hereTag } from './common.js';
