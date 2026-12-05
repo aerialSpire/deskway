@@ -13,7 +13,7 @@ use super::super::groups::Workspace;
 
 const INTERVAL: Duration = Duration::from_secs(1);
 const CACHE_SIZE: usize = 128;
-const MISS_TTL: Duration = Duration::from_secs(30);
+const CACHE_TTL: Duration = Duration::from_secs(30);
 
 pub(super) struct Target {
     pub terminal: TerminalSample,
@@ -89,7 +89,7 @@ impl WorkspaceCache {
         if !directory.is_absolute() { return Ok(None); }
         if let Some(index) = self.0.iter().position(|entry| entry.directory == directory) {
             let entry = self.0.remove(index).unwrap();
-            if entry.workspace.is_some() || now().saturating_duration_since(entry.checked) < MISS_TTL {
+            if now().saturating_duration_since(entry.checked) < CACHE_TTL {
                 let workspace = entry.workspace.clone();
                 self.0.push_back(entry);
                 return Ok(workspace);
@@ -119,12 +119,13 @@ mod tests {
     fn nearest_workspace_probe_caches_hits_and_misses() {
         let mut cache = WorkspaceCache::default();
         let git = path("/outer/worktree/.git");
+        let worktree_exists = Cell::new(true);
         let probes = Cell::new(0);
         let clock = Cell::new(Instant::now());
         let now = || clock.get();
         let resolve = |cwd: PathBuf| {
             probes.set(probes.get() + 1);
-            repository_root(&cwd, |candidate| Ok(candidate == git || candidate == path("/outer/.git")))
+            repository_root(&cwd, |candidate| Ok((worktree_exists.get() && candidate == git) || candidate == path("/outer/.git")))
         };
         for _ in 0..3 {
             let found = cache.resolve(&path("/outer/worktree/sub"), now, resolve).unwrap().unwrap();
@@ -133,14 +134,16 @@ mod tests {
         }
         assert_eq!(probes.get(), 2);
 
-        clock.set(now() + MISS_TTL);
-        assert!(cache.resolve(&path("/outer/worktree/sub"), now, |_| panic!("expired hit")).unwrap().is_some());
+        worktree_exists.set(false);
+        clock.set(now() + CACHE_TTL);
+        let found = cache.resolve(&path("/outer/worktree/sub"), now, resolve).unwrap().unwrap();
+        assert_eq!(found.root, path("/outer"));
         assert!(cache.resolve(&path("/outside"), now, |_| Err(io::ErrorKind::TimedOut.into())).is_err());
         assert!(cache.resolve(&path("/outside"), now, |cwd| Ok(Some(cwd))).unwrap().is_some());
         for i in 0..CACHE_SIZE { cache.resolve(&path(&format!("/outside/{i}")), now, resolve).unwrap(); }
         assert_eq!(cache.0.len(), CACHE_SIZE);
         cache.resolve(&path("/outside"), now, resolve).unwrap();
-        assert_eq!(probes.get(), CACHE_SIZE + 3);
+        assert_eq!(probes.get(), CACHE_SIZE + 4);
     }
 
 }
