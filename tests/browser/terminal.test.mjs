@@ -1915,8 +1915,12 @@ test('the controller applies grouped revisions and offers group actions', { time
   await page.eval(`document.querySelector(${lit(row + ' .list-text')}).dispatchEvent(
     new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
   await press(rowMenu + ' .submenu-trigger');
-  assert.equal(await page.eval(`document.querySelector(${lit(rowMenu + ' button')}).textContent`),
-    '‹' + localization['common.back']);
+  const back = rowMenu + ' .submenu-back';
+  assert.deepEqual(await page.eval(`(() => {
+    const item = document.querySelector(${lit(back)});
+    const style = getComputedStyle(item);
+    return [item.textContent, !!item.querySelector('svg[aria-hidden=true]'), style.columnGap, style.getPropertyValue('--s2').trim()];
+  })()`), [localization['common.back'], true, '8px', '8px']);
   assert.equal(await page.eval("!!document.querySelector('.submenu:popover-open')"), false);
   await press(rowMenu + ' button');
   await tick(row, 3, 'Build finished');

@@ -562,7 +562,8 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .menu-item.submenu-trigger { display: flex; justify-content: space-between; gap: var(--s3); }
 .submenu-trigger[aria-expanded="true"] { background: var(--hover); }
 .menu.submenu { max-height: 100dvh; }
-.menu-item:has(> .terminal-group-mark) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
+.menu-item:is(.submenu-back, :has(> .terminal-group-mark)) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
+.submenu-back > svg { flex: none; transform: rotate(90deg); }
 .menu-item > .terminal-group-mark ~ svg { margin-inline-start: auto; }
 
 .tip-surface { border-radius: var(--r-box); background: var(--surface); color: var(--ink); font-size: var(--fs-caption); box-shadow: var(--shadow-float); }

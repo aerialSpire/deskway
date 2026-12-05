@@ -83,8 +83,8 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
       trigger.setAttribute('aria-expanded', 'true');
       const children = choices(entry).filter(Boolean);
       if (inPlace) {
-        const backItem = h('button', { class: 'menu-item', type: 'button', role: 'menuitem', onclick: back },
-          h('span', { 'aria-hidden': 'true' }, '‹'), h('span', {}, backLabel));
+        const backItem = h('button', { class: 'menu-item submenu-back', type: 'button', role: 'menuitem', onclick: back },
+          svg(ICONS.chevron), h('span', {}, backLabel));
         menu.replaceChildren(backItem, menuSeparator(), ...children);
         place();
         if (focus) backItem.focus({ preventScroll: true });
