@@ -229,3 +229,17 @@ test('file names preserve spaces in breadcrumbs, rows, link targets and confirma
     assert.ok(selectors.includes(selector), selector);
   }
 });
+
+test('hover is drawn by the input in use, never by a media query', () => {
+  // app-feel.js marks the page (html[data-touch]) while a finger is in use; a machine with a touch
+  // screen reports no hover to media queries even while its trackpad hovers.
+  const GATE = ':where(:root:not([data-touch])) ';
+  for (const [file, css] of [['web/static/design.css', read('web/static/design.css')], ...sheets]) {
+    assert.doesNotMatch(css, /\(\s*(any-)?hover\s*:/, `${file}: a hover media query`);
+    for (const { selector } of rules(css)) {
+      for (const part of selector.split(/,(?![^(]*\))/)) {
+        if (part.includes(':hover')) assert.ok(part.trim().startsWith(GATE), `${file}: ${part.trim()} hovers without the gate`);
+      }
+    }
+  }
+});

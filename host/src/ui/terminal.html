@@ -20,7 +20,7 @@ body {
 .mac .hbar { padding-right: var(--s3); }
 .shell-brand { display: flex; gap: var(--s2); align-items: center; margin-right: var(--s3); flex: none; }
 .shell-brand svg { flex: none; width: var(--h-inline-icon); height: var(--h-inline-icon); }
-.tabs { display: flex; align-items: flex-end; flex: 0 1 auto; min-width: 0; align-self: stretch; gap: var(--s1); overflow-x: auto; scrollbar-width: none; }
+.tabs { display: flex; align-items: flex-end; flex: 0 1 auto; min-width: 0; align-self: stretch; gap: var(--s1); padding-inline: var(--r-box); overflow-x: auto; scrollbar-width: none; }
 .tabs.overflow { mask-image: linear-gradient(to right, var(--ink) 96%, transparent); }
 /* A tab shows its terminals: the current one is in their colour. */
 .tabs { --tab-page: var(--screen); --tab-page-ink: var(--dark-ink); }
@@ -40,6 +40,10 @@ body {
 #panes:has(> .pane) { padding: 0; }
 /* One terminal alone needs no mark for the focused one, and runs on from its tab unbroken. */
 #panes > .pane { border-radius: 0; border-color: transparent; }
+/* Another tab's terminals fade in. */
+#panes > .arriving { animation: panes-in .16s ease-out; }
+@keyframes panes-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #panes > .arriving { animation: none; } }
 #pane-area > .terminal-search { top: var(--s2); right: var(--s3); max-width: calc(100% - var(--s3)); }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
@@ -155,8 +159,8 @@ body {
   <h2 id="question"></h2>
   <p id="detail"></p>
   <div class="dialog-actions">
-    <button class="btn" id="confirm-cancel" type="button" data-i18n="common.cancel"></button>
-    <button class="btn primary" id="confirm-action" type="button"></button>
+    <button class="btn compact" id="confirm-cancel" type="button" data-i18n="common.cancel"></button>
+    <button class="btn primary compact" id="confirm-action" type="button"></button>
   </div>
 </dialog>
 <!--page-->

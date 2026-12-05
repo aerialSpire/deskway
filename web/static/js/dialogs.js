@@ -66,7 +66,7 @@ function openDialog(surface) {
 // `text` is a string or an element; each action is { label, primary, danger, disabled, run }.
 export function dialog(title, text, actions) {
   const buttons = actions.filter(Boolean).map((a) => h('button', {
-    class: ['btn', a.primary && 'primary', a.danger && 'danger'].filter(Boolean).join(' '),
+    class: ['btn compact', a.primary && 'primary', a.danger && 'danger'].filter(Boolean).join(' '),
     disabled: a.disabled,
     onclick: () => { closeDialogs(); if (a.run) a.run(); afterClose(); },
   }, a.label));
@@ -112,7 +112,7 @@ export async function scanOpenDialog(me) {
 // follows, or nothing to just close.
 export function formDialog(title, intro, fields, submitLabel, submit) {
   const error = h('div', { class: 'error', role: 'alert' });
-  const go = h('button', { class: 'btn primary', type: 'submit' }, submitLabel);
+  const go = h('button', { class: 'btn primary compact', type: 'submit' }, submitLabel);
   const form = h('form', {
     class: 'dialog form', role: 'dialog', 'aria-modal': 'true', 'aria-label': title,
     onsubmit: async (e) => {
@@ -139,7 +139,7 @@ export function formDialog(title, intro, fields, submitLabel, submit) {
   h('div', { class: 'fields' }, fields),
   error,
   h('div', { class: 'dialog-actions' },
-    h('button', { class: 'btn', type: 'button', onclick: () => { closeDialogs(); afterClose(); } }, t('common.cancel')),
+    h('button', { class: 'btn compact', type: 'button', onclick: () => { closeDialogs(); afterClose(); } }, t('common.cancel')),
     go));
   openDialog(form);
 }

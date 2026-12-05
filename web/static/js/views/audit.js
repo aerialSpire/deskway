@@ -84,7 +84,7 @@ const keyOf = (c) => `${c.at}|${c.session}|${c.tool}|${c.args}`;
 
 function filterMenu(key, label, value, options, onChange) {
   const current = options.find(([id]) => id === value)?.[1] ?? options[0][1];
-  const button = h('button', { class: 'btn picker', type: 'button', 'aria-label': label }, current, svg(ICONS.chevron));
+  const button = h('button', { class: 'btn compact picker', type: 'button', 'aria-label': label }, current, svg(ICONS.chevron));
   return dropdown(key, button, (item) => options.map(([id, text]) =>
     item(text, () => onChange(id), { checked: id === value })), { floating: true, align: 'start' }).el;
 }
