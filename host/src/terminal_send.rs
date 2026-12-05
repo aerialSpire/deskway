@@ -18,7 +18,7 @@ use crate::session::terminal::osc::OSC_LIMIT;
 pub(crate) const TOKEN_ENV: &str = "DESKWAY_TERMINAL_TOKEN";
 pub(crate) const LANG_ENV: &str = "DESKWAY_TERMINAL_LANG";
 pub(crate) type Token = [u8; 16];
-pub(crate) const PENDING_OFFERS: usize = 8;
+const PENDING_OFFERS: usize = 8;
 const MAX_FILES: usize = 20;
 const PREFIX: &str = "7799;send;";
 
@@ -60,6 +60,8 @@ impl PendingOffers {
             self.paths.push_back(paths);
         }
     }
+
+    pub fn front(&self) -> Option<&[String]> { self.paths.front().map(Vec::as_slice) }
 
     pub fn pop(&mut self) -> Option<Vec<String>> { self.paths.pop_front() }
 

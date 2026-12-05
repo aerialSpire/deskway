@@ -613,9 +613,10 @@ returns `no_directory`. A missing path returns `not_found`.
 Deskway adds its data directory's `bin` to the PATH of its interactive terminals. Running
 `deskway-send <file…>` accepts up to 20 regular files. The command writes a single
 `OSC 7799;send;<token>;<base64url of {"paths":[…]}> ST` limited to the 4096-byte OSC body budget.
-The host checks the 128-bit per-terminal token before resolving file metadata under the workspace user's account.
-The current controller receives `terminal-send-offer{id,files:[{path,name,size}]}` on `control`.
-A save or preview action opens the existing file transfer or content channel. Windows offers carry
+The host checks the 128-bit per-terminal token and sends `terminal-send-offer{id,paths:[...]}`
+on `control` to the current controller. The controller shows the file names immediately and uses
+`resolve-terminal-path` for sizes and preview availability under the workspace user's account.
+A save or preview action uses the existing file transfer or content channel. Windows offers carry
 plain absolute drive or UNC paths. Once a compatible image is ready on a touch device, the download
 card offers Save to Photos alongside Save. Without a controller,
 the host drops the offer and shows a short notice in the bound local pane when available.

@@ -75,8 +75,10 @@ test('terminal file path actions and file offer cards use the Files view', { tim
   await page.until("fixture.fileEvents.some(([type, , , path]) => type === 'resolve' && path === '.')", 'reveal cwd');
 
   const windowsPath = 'C:\\fixture\\sample.png';
-  const offer = { t: 'terminal-send-offer', id: 1, files: [{ path: windowsPath, name: 'sample.png', size: 12 }] };
-  await page.eval('fixture.fileEvents.length = 0; fixture.hostMessage(' + lit(offer) + ')');
+  const offer = { t: 'terminal-send-offer', id: 1, paths: [windowsPath] };
+  const offeredName = await page.eval('fixture.fileEvents.length = 0; fixture.hostMessage(' + lit(offer) + '); ' +
+    "document.querySelector('.terminal-send-note bdi').textContent");
+  assert.equal(offeredName, 'sample.png');
   await page.until("document.querySelector('.terminal-send-note')?.textContent.includes('Preview')", 'previewable offer');
   assert.equal(await page.eval("fixture.fileEvents.some(([type]) => type === 'download' || type === 'preview')"), false);
   assert.equal(await page.eval("document.querySelector('.terminal-send-note bdi').title"), windowsPath);

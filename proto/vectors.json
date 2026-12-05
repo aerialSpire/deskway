@@ -1,7 +1,7 @@
 {
   "terminal_send": {
     "resolve": {"t":"resolve-terminal-path","r":1,"id":3,"text":"./artifact.txt"},
-    "offer": {"t":"terminal-send-offer","id":3,"files":[{"path":"/workspace/artifact.txt","name":"artifact.txt","size":21}]},
+    "offer": {"t":"terminal-send-offer","id":3,"paths":["/workspace/artifact.txt"]},
     "no_directory": {"t":"error","r":1,"why":"no_directory"}
   },
   "notes": [

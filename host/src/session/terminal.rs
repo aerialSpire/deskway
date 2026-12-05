@@ -4,12 +4,13 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::io;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use wire::terminal::{DetachReason, ReplayEncoding, Terminal as Msg, TerminalError, FRAME, INPUT_WINDOW, OUTPUT_WINDOW, REPLAY_HISTORY};
 
 use crate::i18n::t;
+use wire::control::Control;
 use wire::types::Reason;
 use registry::{AttachmentId, Closed, Lease, Release, Selection, Shell};
 use replay::History;
@@ -475,10 +476,20 @@ impl Terminal {
         Some(move || lease.holds_seat() && lease.with_shell(&key, |_| ((), None)).is_some())
     }
 
-    pub(super) fn take_send_offer(&self) -> Option<(registry::AttachmentId, Vec<String>)> {
+    pub(super) fn poll_send_offers(&self, cx: &mut super::Cx) -> Option<Instant> {
         let key = self.attachment.as_ref()?;
-        let paths = self.lease.with_shell(key, |shell| (shell.offers.pop(), None))??;
-        Some((key.clone(), paths))
+        let mut channel = cx.rtc.channel(cx.control()?)?;
+        self.lease.with_shell(key, |shell| {
+            while let Some(paths) = shell.offers.front() {
+                let offer = Control::TerminalSendOffer { id: key.terminal, paths: paths.to_vec() };
+                let bytes = serde_json::to_vec(&offer).expect("terminal send offer serializes");
+                if !channel.write(false, &bytes).unwrap_or(false) {
+                    return (Some(Instant::now() + Duration::from_millis(10)), None);
+                }
+                shell.offers.pop();
+            }
+            (None, None)
+        }).flatten()
     }
 
     pub(super) fn loss_cause(&self, at: Instant) -> Release {

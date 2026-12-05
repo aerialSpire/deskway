@@ -265,13 +265,6 @@
         "name": { "type": "string", "optional": false, "meaning": "The shell's display name." }
       }
     },
-    "TerminalSendFile": {
-      "fields": {
-        "path": {"type": "string", "optional": false},
-        "name": {"type": "string", "optional": false},
-        "size": {"type": "integer", "optional": false}
-      }
-    },
     "TerminalPresentation": {
       "meaning": "A terminal row on authenticated control, with shell display metadata.",
       "fields": {
@@ -1012,7 +1005,7 @@
           "type": "terminal-send-offer", "status": "current", "since": 11, "directions": ["host->browser"],
           "fields": {
             "id": {"type": "integer", "optional": false},
-            "files": {"type": "array", "items": "TerminalSendFile", "optional": false}
+            "paths": {"type": "array", "items": "string", "optional": false}
           }
         },
         {

@@ -1,21 +1,16 @@
 use std::collections::VecDeque;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use str0m::channel::ChannelId;
-use wire::control::{Control, TerminalSendFile};
-use wire::file_manager::{Error, FileKind, Reply, Request, MAX_BYTES};
+use wire::file_manager::{Error, Reply, Request, MAX_BYTES};
 
 use super::data::WorkerSlot;
-use super::terminal::registry::{AttachmentId, Lease};
+use super::terminal::registry::Lease;
 use super::{Cx, SessionEvent};
 use crate::workspace::{ManageFiles, terminal_path::terminal_path};
-
-type SendOffer = (AttachmentId, Vec<String>);
-type SendReply = (AttachmentId, Vec<TerminalSendFile>);
 
 pub(super) struct FileManager {
     pub channel: Option<ChannelId>,
@@ -27,9 +22,6 @@ pub(super) struct FileManager {
     reply: Option<Vec<u8>>,
     running: bool,
     active: Arc<AtomicBool>,
-    offers: VecDeque<SendOffer>,
-    preparing_offer: Option<Receiver<SendReply>>,
-    ready_offer: Option<SendReply>,
 }
 
 impl FileManager {
@@ -44,9 +36,6 @@ impl FileManager {
             reply: None,
             running: false,
             active: Arc::new(AtomicBool::new(true)),
-            offers: VecDeque::new(),
-            preparing_offer: None,
-            ready_offer: None,
         }
     }
 
@@ -114,64 +103,6 @@ impl FileManager {
         {
             self.reply(encode(r, Reply::Error { r, why: Error::Io }));
             return Some(Instant::now());
-        }
-        None
-    }
-
-    pub fn offer(&mut self, key: AttachmentId, paths: Vec<String>) {
-        if self.offers.len() == crate::terminal_send::PENDING_OFFERS {
-            self.offers.pop_front();
-        }
-        self.offers.push_back((key, paths));
-    }
-
-    pub fn poll_offer(&mut self, cx: &mut Cx) -> Option<Instant> {
-        if let Some(work) = &self.preparing_offer {
-            match work.try_recv() {
-                Ok(result) => self.ready_offer = Some(result),
-                Err(mpsc::TryRecvError::Empty) => return None,
-                Err(mpsc::TryRecvError::Disconnected) => {}
-            }
-            self.preparing_offer = None;
-        }
-        if let Some((key, files)) = self.ready_offer.take().filter(|(_, files)| !files.is_empty()) {
-            let bytes = serde_json::to_vec(&Control::TerminalSendOffer { id: key.terminal, files: files.clone() }).ok()?;
-            let sent = self.lease.while_attached(&key, || {
-                cx.control().and_then(|id| cx.rtc.channel(id))
-                    .is_some_and(|mut channel| channel.write(false, &bytes).unwrap_or(false))
-            });
-            if sent == Some(false) {
-                self.ready_offer = Some((key, files));
-                return Some(Instant::now() + Duration::from_millis(10));
-            }
-        }
-        if self.offers.is_empty() { return None; }
-        let Some(slot) = WorkerSlot::for_files() else {
-            return Some(Instant::now() + Duration::from_millis(10));
-        };
-        let (key, paths) = self.offers.pop_front()?;
-        let (done, work) = mpsc::channel();
-        let call = self.call.clone();
-        let lease = self.lease.clone();
-        let wake = self.wake.clone();
-        let active = self.active.clone();
-        if std::thread::Builder::new().name("terminal-send".into()).spawn(move || {
-            let allowed = || active.load(Ordering::Acquire) && lease.while_attached(&key, || ()).is_some();
-            let mut files = Vec::new();
-            for text in paths {
-                if !allowed() { break; }
-                let request = Request::ResolveTerminalPath { r: 0, id: key.terminal, text };
-                if let Reply::ResolvedTerminalPath { path, kind: FileKind::File, size, .. } = call(request, &allowed) {
-                    if let Some(name) = Path::new(&path).file_name().and_then(|name| name.to_str()).map(str::to_owned) {
-                        files.push(TerminalSendFile { path, name, size });
-                    }
-                }
-            }
-            drop(slot);
-            let _ = done.send((key, files));
-            let _ = wake.send(SessionEvent::TerminalReady);
-        }).is_ok() {
-            self.preparing_offer = Some(work);
         }
         None
     }

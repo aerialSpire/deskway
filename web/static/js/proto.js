@@ -42,7 +42,6 @@ const CBERR = 's:cancelled|gone|denied|big|unsupported|io';
 export const TYPES = Object.freeze({
   FileDir: { path: '[s]', stamp: 's' },
   FileRef: { dir: 'FileDir', entry: 's', stamp: 's' },
-  TerminalSendFile: { path: 's', name: 's', size: 'i' },
   FileRow: { entry: 'FileEntry', stamp: 's', preview: 's:image|text|pdf|video|audio?', open_default: 'b?' },
   FileSort: { by: 's:name|size|modified', direction: 's:asc|desc' },
   FileVolume: { label: 's', free: 'i?', total: 'i?' },
@@ -157,7 +156,7 @@ export const CHANNELS = Object.freeze({
       'terminal-list': msg(H2B, { rev: 'i', more: 'b', terminals: '[TerminalPresentation]', groups: '[TerminalGroup]' }),
       'terminal-group': msg(B2H, { seq: 'i', op: 'TerminalGroupOp' }),
       'terminal-group-result': msg(H2B, { seq: 'i', ok: 'b' }),
-      'terminal-send-offer': msg(H2B, { id: 'i', files: '[TerminalSendFile]' }),
+      'terminal-send-offer': msg(H2B, { id: 'i', paths: '[s]' }),
       'end-terminal': msg(B2H, { id: 'i' }),
       'end-terminal-result': msg(H2B, { id: 'i', ok: 'b' }),
       desk: msg(H2B, { v: 's' }),

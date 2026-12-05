@@ -820,10 +820,6 @@ impl Lease {
         info
     }
 
-    pub(in crate::session) fn while_attached<T>(&self, key: &AttachmentId, run: impl FnOnce() -> T) -> Option<T> {
-        self.with_shell(key, |_| (run(), None))
-    }
-
     pub(super) fn with_shell<T>(&self, key: &AttachmentId, f: impl FnOnce(&mut Shell) -> (T, Option<Closed>)) -> Option<T> {
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) { return None; }

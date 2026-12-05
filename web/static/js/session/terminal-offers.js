@@ -23,8 +23,8 @@ export class TerminalOffers {
 
   terminalSendOffer(message) {
     if (this.view.workspaceBlocked || validate('control', message)) return;
-    const { id, files } = message;
-    if (!files.length || files.length > 20) return;
+    const { id, paths } = message;
+    if (!paths.length || paths.length > 20) return;
     if (this.fileOffers.size >= 4) {
       const oldest = this.fileOffers.values().next().value;
       oldest.remove();
@@ -36,25 +36,34 @@ export class TerminalOffers {
       this.fileOffers.delete(card);
       card.remove();
     };
-    const label = t(files.length === 1 ? 'terminal.sendOfferOne' : 'terminal.sendOffer', { id, n: files.length });
-    const detail = h('span', { class: 'terminal-send-files' }, files.map(({ path, name, size }) =>
-      h('span', {}, h('bdi', { title: path }, name), ' · ', fmtSize(size))));
+    const label = t(paths.length === 1 ? 'terminal.sendOfferOne' : 'terminal.sendOffer', { id, n: paths.length });
+    const separator = this.view.s.device.os === 'windows' ? /[/\\]/ : '/';
+    const names = paths.map((path) => h('span', {}, h('bdi', { title: path }, path.split(separator).at(-1))));
+    const detail = h('span', { class: 'terminal-send-files' }, names);
     const draw = (preview) => {
       if (!this.fileOffers.has(card)) return;
       const actions = [{ text: t('common.save'), accent: true, run: () => {
         close();
-        void this.saveTerminalFiles(id, files);
+        void this.saveTerminalFiles(id, paths);
       } }];
       if (preview) actions.push({ text: t('files.preview'), run: () => {
         close();
-        void this.useTerminalPath('preview', id, files[0].path);
+        void this.useTerminalPath('preview', id, paths[0]);
       } });
       card.draw({ label, detail, actions, close: { label: t('common.close'), run: close } });
     };
     draw(false);
-    // The lookup returns metadata and the preview type. File bytes are requested by the action.
-    if (files.length === 1) {
-      void this.resolveTerminalPath(id, files[0].path).then((item) => draw(!!item.row?.preview), () => {});
+    void this.fillOfferDetails(id, paths, names, card, draw);
+  }
+
+  async fillOfferDetails(id, paths, names, card, draw) {
+    for (const [index, path] of paths.entries()) {
+      if (!this.fileOffers.has(card)) return;
+      const item = await this.resolveTerminalPath(id, path).catch(() => null);
+      if (!this.fileOffers.has(card)) return;
+      if (!item?.row) continue;
+      names[index].append(' · ', fmtSize(item.row.entry.size));
+      if (paths.length === 1) draw(!!item.row.preview);
     }
   }
 
@@ -96,9 +105,9 @@ export class TerminalOffers {
     }
   }
 
-  async saveTerminalFiles(id, files) {
+  async saveTerminalFiles(id, paths) {
     let message;
-    for (const { path } of files) {
+    for (const path of paths) {
       try {
         const item = await this.resolveTerminalPath(id, path);
         if (this.view.s.closed || this.view.workspaceBlocked) return;
