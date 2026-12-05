@@ -36,7 +36,7 @@ struct Rule {
 pub(super) enum Assignment {
     #[default]
     Inherit,
-    Automatic,
+    Except(String),
     Custom(String),
 }
 
@@ -84,7 +84,7 @@ impl GroupSettings {
             if self.custom(id).is_some() { return id; }
         }
         if let Some(workspace) = workspace {
-            if *assignment == Assignment::Inherit {
+            if !matches!(assignment, Assignment::Except(id) if *id == workspace.id) {
                 if let Some(rule) = self.workspaces.get(&workspace.id).filter(|rule| self.custom(&rule.group).is_some()) {
                     return &rule.group;
                 }
@@ -98,7 +98,7 @@ impl GroupSettings {
         if let Some(group) = self.custom(id) {
             Some((group.directory.as_deref().map(PathBuf::from), Assignment::Custom(id.to_owned())))
         } else if let Some(workspace) = workspace {
-            Some((Some(workspace.root.clone()), Assignment::Inherit))
+            Some((Some(workspace.root.clone()), Assignment::Except(workspace.id.clone())))
         } else {
             None
         }
@@ -138,8 +138,14 @@ impl GroupSettings {
         Some(Change::Saved)
     }
 
-    pub(super) fn unassign(&self, terminal: u64) -> Change {
-        Change::Terminal(terminal, Assignment::Automatic)
+    pub(super) fn unassign(&self, terminal: u64, workspace: Option<&Workspace>) -> Change {
+        let assignment = match workspace {
+            Some(workspace) if self.group(&Assignment::Inherit, Some(workspace)) != workspace.id => {
+                Assignment::Except(workspace.id.clone())
+            }
+            _ => Assignment::Inherit,
+        };
+        Change::Terminal(terminal, assignment)
     }
 
     pub(super) fn definitions<'a>(&self, workspaces: impl Iterator<Item = &'a Workspace>, local: bool) -> Vec<TerminalGroup> {
@@ -204,18 +210,25 @@ mod tests {
             assert!(matches!(settings.create(name, GroupColor::Blue, None, None, || id.into()), Some(Change::Saved)));
         }
         assert!(matches!(settings.assign("first".into(), None, Some(&a)), Some(Change::Saved)));
+        assert!(matches!(settings.unassign(1, Some(&b)), Change::Terminal(1, Assignment::Inherit)));
+        assert!(matches!(settings.unassign(1, None), Change::Terminal(1, Assignment::Inherit)));
+        assert!(matches!(settings.assign("second".into(), None, Some(&b)), Some(Change::Saved)));
         let decoded: GroupSettings = serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
         assert_eq!(decoded, settings);
+        let Change::Terminal(1, unassigned) = decoded.unassign(1, Some(&a)) else { panic!("expected terminal assignment") };
         for (assignment, workspace, group) in [
             (Assignment::Custom("second".into()), Some(&a), "second"), (Assignment::Inherit, Some(&a), "first"),
-            (Assignment::Automatic, Some(&a), a.id.as_str()),
-            (Assignment::Inherit, Some(&b), b.id.as_str()), (Assignment::Inherit, None, OTHER),
+            (unassigned.clone(), Some(&a), a.id.as_str()),
+            (unassigned, Some(&b), "second"), (Assignment::Inherit, None, OTHER),
         ] { assert_eq!(decoded.group(&assignment, workspace), group); }
         let definitions = decoded.definitions([&b, &a, &b].into_iter(), false);
         assert_eq!(definitions.iter().map(|group| group.name.as_str()).collect::<Vec<_>>(),
             ["Zeta", "Alpha", "app — work/a", "app — work/b", "Other"]);
         assert!(definitions.iter().all(|group| group.directory.is_none()));
-        assert_eq!(decoded.start(&b.id, Some(&b)), Some((Some(b.root.clone()), Assignment::Inherit)));
+        let (directory, assignment) = decoded.start(&b.id, Some(&b)).unwrap();
+        assert_eq!(directory, Some(b.root.clone()));
+        assert_eq!(decoded.group(&assignment, Some(&b)), b.id);
+        assert_eq!(decoded.group(&assignment, Some(&a)), "first");
         assert!(matches!(settings.delete("first".into()), Some(Change::Delete(_))));
         assert_eq!(settings.group(&Assignment::Inherit, Some(&a)), a.id);
     }

@@ -691,7 +691,8 @@ impl Lease {
             TerminalGroupOp::Assign { id, member: GroupMember::Workspace { workspace } } => {
                 groups.assign(id, None, state.group_workspace(&workspace))
             }
-            TerminalGroupOp::Unassign { terminal } if live(terminal) => Some(groups.unassign(terminal)),
+            TerminalGroupOp::Unassign { terminal } => state.terminals.get(&terminal)
+                .map(|kept| groups.unassign(terminal, kept.workspace.as_ref())),
             _ => None,
         };
         let Some(change) = change else { return false };
@@ -708,7 +709,7 @@ impl Lease {
             Change::Saved => {}
             Change::Delete(id) => {
                 for kept in state.terminals.values_mut().filter(|kept| matches!(&kept.assignment, Assignment::Custom(group) if *group == id)) {
-                    kept.assignment = Assignment::Automatic;
+                    kept.assignment = Assignment::Inherit;
                 }
             }
             Change::Terminal(id, assignment) => state.terminals.get_mut(&id).unwrap().assignment = assignment,
