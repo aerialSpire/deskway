@@ -2543,6 +2543,33 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.ok(Math.abs(layout.languageCenter - layout.titleCenter) <= 0.5);
   });
 
+  await t.test('the panel header alone sets the distance to whatever shows first under it', async () => {
+    await loadHost('panel', 'en', 380, 700);
+    const running = { service: true, service_running: true, service_checked: true };
+    const states = {
+      'signed out': { enrolled: false, online: false },
+      'AI client': { ...running, ai_client: 'Claude Code', ai_allowed: true },
+      'remote off': { ...running, remote_access: false },
+      'service stopped': { ...running, service_running: false },
+      'settings heading': { ...running, mac: macPanel },
+      'problem': { ...running, online: false, problem: 'Cannot reach the server.' },
+      'macOS permissions': { ...running, mac: { screen: false, accessibility: false, full_disk_access: false } },
+    };
+    for (const [name, state] of Object.entries(states)) {
+      await mountPanel(state);
+      // From the header's last line to the first thing drawn under it, through the groups that hold it.
+      const gap = await page.eval(`(() => {
+        const shown = (el) => [...el.children].find((e) => e.getClientRects().length && e.getBoundingClientRect().height);
+        const head = document.querySelector('#home > .head');
+        const last = [...head.children].filter((e) => e.getClientRects().length).at(-1).getBoundingClientRect().bottom;
+        let el = shown(document.querySelector('#home .main'));
+        while (['login', 'running', 'mac-permissions'].includes(el.id)) el = shown(el);
+        return el.getBoundingClientRect().top - last;
+      })()`);
+      assert.equal(gap, 16, name);
+    }
+  });
+
   for (const { name, load } of surfaces.filter(({ name }) => ['panel', 'setup', 'terminal'].includes(name))) {
     await t.test(`${name} menus dismiss without moving focus`, async () => {
       await load();
