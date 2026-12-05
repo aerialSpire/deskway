@@ -676,7 +676,9 @@ pub fn center_traffic_lights(window: &Window, view: &wry::WebView, center_y: f64
     use wry::WebViewExtMacOS;
     let Some(close) = native(window).standardWindowButton(NSWindowButton::CloseButton) else { return };
     let frame = close.frame();
-    let top = (center_y - frame.size.height / 2.0).max(0.0);
+    // wry makes the title bar the inset plus one button tall but keeps each button where AppKit put it,
+    // frame.origin.y (a few points) above the bar's bottom: the buttons' top lands that much above the inset.
+    let top = (center_y - frame.size.height / 2.0 + frame.origin.y).max(0.0);
     let _ = view.set_traffic_light_inset(tao::dpi::LogicalPosition::new(frame.origin.x, top));
 }
 
