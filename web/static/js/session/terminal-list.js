@@ -55,7 +55,7 @@ export class TerminalList {
         : rows.length ? h('div', { class: 'list' }, rows.map((row) => this.terminalRow(row))) : null,
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('div', { class: 'terminal-create' }, newButton, actions && this.s.connected ? h('button', { class: 'btn compact', type: 'button',
-          onclick: () => actions.create() }, t('terminal.groupCreate') + '…') : null, shellMenu) : null,
+          onclick: () => actions.create() }, t('terminal.groupCreateMenu')) : null, shellMenu) : null,
       this.view.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null] };
   }
 
@@ -125,7 +125,7 @@ export class TerminalList {
   }
 
   terminalGroupActions(open) {
-    return groupActions({ h, t, groups: this.groups, open, dialogLabels: true,
+    return groupActions({ h, t, groups: this.groups, open,
       edit: (change) => this.editTerminalGroup(change),
       input: (group, _color, run) => {
         const title = t(group ? 'terminal.groupRename' : 'terminal.groupCreate');

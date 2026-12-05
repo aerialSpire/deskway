@@ -30,16 +30,15 @@ export function groupMark(h, color) {
   return h('span', { class: 'dot terminal-group-mark', 'data-color': color, 'aria-hidden': 'true' });
 }
 
-export function groupActions({ h, t, groups, edit, open, input, directory, confirm, dialogLabels = false }) {
+export function groupActions({ h, t, groups, edit, open, input, directory, confirm }) {
   const create = (terminal) => input(undefined, groupColors[0],
     (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
   const custom = groups.filter((group) => group.kind === 'custom');
   const backLabel = t('common.back');
-  const dialogSuffix = dialogLabels ? '…' : '';
   const move = (submenu, key, member, current) => submenu(t(key), (item) => [
     ...custom.filter(({ id }) => id !== current).map(({ id, name, color }) =>
       item(name, () => edit({ kind: 'assign', id, ...member }), { leading: groupMark(h, color) })),
-    member.terminal === undefined ? null : item(t('terminal.groupCreate') + '…', () => create(member.terminal)),
+    member.terminal === undefined ? null : item(t('terminal.groupCreateMenu'), () => create(member.terminal)),
   ], { backLabel });
   return {
     create, open,
@@ -57,15 +56,15 @@ export function groupActions({ h, t, groups, edit, open, input, directory, confi
       }
       if (group.kind === 'custom') {
         commands.push(separator(),
-          item(t('terminal.groupRename') + dialogSuffix, () => input(group, group.color,
+          item(t('terminal.groupRenameMenu'), () => input(group, group.color,
             (name) => edit({ kind: 'update', id: group.id, name }))),
           submenu(t('terminal.groupColor'), (choice) => groupColors.map((color) =>
             choice(t('terminal.groupColor.' + color), () => edit({ kind: 'update', id: group.id, color }),
               { leading: groupMark(h, color), checked: color === group.color })), { backLabel }),
-          item(t('terminal.groupDirectory') + '…', () => directory(group,
+          item(t('terminal.groupDirectoryMenu'), () => directory(group,
             (directory) => edit({ kind: 'update', id: group.id, directory }))),
           separator(),
-          item(t('terminal.groupDelete') + dialogSuffix, () => confirm(t('terminal.groupDeleteTitle', { name: group.name }),
+          item(t('terminal.groupDeleteMenu'), () => confirm(t('terminal.groupDeleteTitle', { name: group.name }),
             t('terminal.groupDelete'), () => edit({ kind: 'delete', id: group.id })), { danger: true }));
       }
       return commands;

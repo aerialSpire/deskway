@@ -1903,7 +1903,7 @@ test('the controller applies grouped revisions and offers group actions', { time
   };
   const updatedTitle = (title) => `document.querySelector(${lit(group + ' .view-row')})?.textContent.includes(${lit(title)})`;
   await tick(group + ' .terminal-group-header', 2, 'Build started');
-  await page.clickText(group + ' [role=menuitem]', localization['terminal.groupRename'] + '…', { exact: true });
+  await page.clickText(group + ' [role=menuitem]', localization['terminal.groupRenameMenu'], { exact: true });
   await page.until(updatedTitle('Build started'), 'the group menu closes and the status tick renders');
   const input = '[role=dialog] input';
   await page.eval(`document.querySelector(${lit(input)}).value = ${lit(' Nightly ')};`);
@@ -1973,7 +1973,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await page.eval(`document.querySelector(${lit(sidebarRow(2))}).dispatchEvent(
     new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }));`);
   await page.eval(`document.querySelector(${lit(pointMenu + ' .submenu-trigger')}).click()`);
-  await page.clickText('.host-menu.submenu:popover-open button', HOST_TEXTS.en['terminal.groupCreate'] + '…', { exact: true });
+  await page.clickText('.host-menu.submenu:popover-open button', HOST_TEXTS.en['terminal.groupCreateMenu'], { exact: true });
   const draft = '.group-sidebar-name input';
   assert.equal(await page.eval(`document.activeElement.matches(${lit(draft)})`), true);
   await page.eval(`(() => {
