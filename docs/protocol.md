@@ -400,6 +400,7 @@ The controller receives workspace IDs and names. Only local pane status
 includes workspace root paths. Group definitions, notifications and plugin states stay off
 signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The latter is present
 for the `working`, `waiting` and `done` states of a [terminal status rule](terminal-status-rules.md).
+The controller and Shell use `last_output` with their own saved timestamps to mark unseen output.
 A rule in `idle` omits `status`.
 The host identifies the program from the terminal's local processes. Process names and IDs
 stay on the host.

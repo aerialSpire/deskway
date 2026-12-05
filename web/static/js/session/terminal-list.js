@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { alertCount, groupActions, groupMark, groupSections, groupToggle, memberCount } from '../terminal-groups.js';
+import { alertCount, groupActions, groupMark, groupSections, groupToggle, memberCount, outputTimes, recordShownOutput, terminalProgressClass } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -27,15 +27,29 @@ export class TerminalList {
     }
     return this.groupExpansion;
   }
+  get outputKey() { return `deskway.terminalLastShown.${this.s.device.id}`; }
+  get lastShown() {
+    if (!this.shownOutput) {
+      let saved;
+      try { saved = JSON.parse(store.get(this.outputKey)); }
+      catch { /* Ignore malformed saved state. */ }
+      this.shownOutput = outputTimes(saved);
+    }
+    return this.shownOutput;
+  }
+
+  recordCurrentOutput() {
+    const { terminal, currentView, choosingTerminal } = this.view;
+    if (currentView !== 'terminal' || choosingTerminal || !terminal.controlsReady || !terminal.terminalVisible) return;
+    const row = this.terminalDevice()?.terminals?.find(({ id }) => id === terminal.stream.id);
+    if (row && recordShownOutput(this.lastShown, row)) store.set(this.outputKey, JSON.stringify(this.lastShown));
+  }
+
   terminalChoices({ stream, choose, shellMenu }) {
     this.panelPending = false;
-    const now = Date.now() / 1000;
     const { rows, newTerminal } = terminalActions(this.terminalDevice(), t, (since) => agoText(since, { seen: false }),
-      choose, stream?.attached ? stream.id : undefined, this.s.takeover, now, this.view.terminal.lastUsed);
+      choose, stream?.attached ? stream.id : undefined, this.s.takeover, this.view.terminal.lastUsed, this.lastShown);
     const empty = this.view.choosingTerminal && !rows.length;
-    clearTimeout(this.statusTimer);
-    const next = Math.min(...rows.map((row) => row.recentUntil ?? Infinity));
-    if (Number.isFinite(next)) this.statusTimer = setTimeout(() => this.refreshPanel(), Math.min(60, next - now) * 1000);
     if (this.view.workspaceBlocked) return { empty, items: [] };
     const newButton = h('button', { class: 'btn compact', type: 'button', onclick: newTerminal.run }, newTerminal.label);
     if (empty) return { empty, items: [
@@ -70,7 +84,7 @@ export class TerminalList {
         shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
         lastUsed ? h('span', { class: 'tag' }, t('terminal.lastUsed')) : null,
         h('small', { class: 'sub', title: [line, notice].filter(Boolean).join(' · ') },
-          h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }), line),
+          h('span', { class: terminalProgressClass(tone), 'aria-hidden': 'true' }), line),
         title ? h('small', { class: 'sub' }, title) : null),
       h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label),
       menu?.el,
@@ -92,6 +106,7 @@ export class TerminalList {
   }
 
   refreshPanel() {
+    this.recordCurrentOutput();
     const { toolbar } = this.s;
     this.panelPending = !!this.groups && this.s.connected && !this.view.workspaceBlocked
       && !!toolbar.panels.querySelector('.terminal-group-list [role="menu"]:not([hidden])');
@@ -237,6 +252,4 @@ export class TerminalList {
     this.endingTerminals?.clear();
     this.endedTerminals?.clear();
   }
-
-  destroy() { clearTimeout(this.statusTimer); }
 }

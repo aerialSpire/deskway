@@ -19,6 +19,7 @@ import { clampRatio, emptyLayout, leaves, paneTab, reduceLayout } from './termin
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
 import { fitDirectory, inlineRename, paneTitle } from './terminal-title.js';
 import { terminalSidebar } from './terminal-sidebar.js';
+import { outputTimes, recordShownOutput, terminalProgress, terminalProgressClass } from '../../../web/static/js/terminal-groups.js';
 
 const encoder = new TextEncoder();
 const panes = new Map();
@@ -50,6 +51,7 @@ maximize.append(restoreIcon);
 windowButtons.append(minimize, maximize, windowButton('window-close', 'close', 'common.close', () => send({ cmd: 'close' })));
 document.querySelector('.dialog-head').append(windowButton('settings-close', 'close', 'common.close', () => settings.close()));
 let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
+let lastShown = {};
 let fonts = [], mac = false, homeDirectory, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
@@ -67,7 +69,7 @@ const busy = (row) => row?.attached && !row.here;
 const actionName = (action) => t(`terminal.${action}`);
 
 function save() {
-  send({ cmd: 'save', state: { version: 1, prefs, epoch, layout } });
+  send({ cmd: 'save', state: { version: 1, prefs, epoch, layout, lastShown } });
 }
 
 function change(event) {
@@ -404,6 +406,7 @@ const sidebar = terminalSidebar({
   title: (row) => paneTitle(row, prefs.titleMode, homeDirectory, !mac).text,
   focusedId: () => focused()?.id,
   visibleIds: () => selected() ? leaves(selected().tree) : [],
+  lastShown: (id) => lastShown[id],
   open: (group) => open(undefined, focused(), group),
   select: selectGroupTerminal,
   drag: startSidebarDrag,
@@ -429,6 +432,7 @@ function selectPane(pane) {
   if (!pane.id || paneDrag?.active || focused() === pane) return;
   layout = reduceLayout(layout, { type: 'focus', id: pane.id });
   showFocus();
+  sidebar.render();
   save();
 }
 
@@ -630,6 +634,7 @@ function renamePane(pane) {
 function renderPaneHeading(pane, row) {
   if (!pane.titleLabel) {
     pane.heading = h('b');
+    pane.progress = h('span', { 'aria-hidden': 'true' });
     pane.groupLabel = h('span', { class: 'pane-group', hidden: true });
     pane.titleLabel = h('span', { class: 'pane-title' });
     pane.headingSize = new ResizeObserver(() => renderPaneTitle(pane));
@@ -640,12 +645,14 @@ function renderPaneHeading(pane, row) {
     pane.closeButton = h('button', { class: 'btn on-dark icon inline', type: 'button' },
       svg(ICONS.close));
     pane.closeButton.onclick = () => closePane(pane);
-    pane.label.append(pane.heading, pane.groupLabel, pane.titleLabel, pane.splitMenu.el, pane.closeButton);
+    pane.label.append(pane.progress, pane.heading, pane.groupLabel, pane.titleLabel, pane.splitMenu.el, pane.closeButton);
   }
   pane.splitButton.setAttribute('aria-label', t('terminal.split_pane'));
   pane.closeButton.setAttribute('aria-label', t('terminal.close_pane'));
   pane.closeButton.hidden = !!busy(row);
   pane.heading.textContent = [t('terminal.window_tab', { id: pane.id }), pane.shell ?? row?.shell].filter(Boolean).join(' · ');
+  const { tone } = terminalProgress(row ?? {}, t, lastShown[pane.id]);
+  pane.progress.className = terminalProgressClass(tone);
   sidebar.heading(pane.groupLabel, row?.group);
   pane.splitMenu.refresh();
   renderPaneTitle(pane);
@@ -706,7 +713,7 @@ function render() {
 
   const ids = activeTab ? leaves(activeTab.tree) : [];
   const visible = new Set(ids);
-  let untaken;
+  let untaken, shownOutputChanged = false;
   for (const { tree } of layout.tabs) for (const id of leaves(tree)) {
     if (!panes.has(id)) connect(id);
     const pane = panes.get(id);
@@ -720,7 +727,10 @@ function render() {
     pane.button.textContent = t('terminal.window_take');
     // Every pane has its heading, alone in its tab or not, and is closed from there.
     pane.label.hidden = !visible.has(id);
-    if (!pane.label.hidden) renderPaneHeading(pane, row);
+    if (!pane.label.hidden) {
+      if (row && !taken && recordShownOutput(lastShown, row)) shownOutputChanged = true;
+      renderPaneHeading(pane, row);
+    }
   }
 
   if (visibleTree !== activeTab?.tree || ids.some((id) => !$('panes').contains(panes.get(id)?.el))) {
@@ -733,6 +743,7 @@ function render() {
   tabsDrawn = true;
   showFocus();
   sidebar.render();
+  if (shownOutputChanged) save();
   overflow();
   for (const id of ids) fit(panes.get(id));
   if (untaken?.stream?.attached && !untaken.nameField && !document.querySelector('dialog[open]')) untaken.term.focus();
@@ -788,8 +799,9 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
     closing.clear();
     created.clear();
     epoch = incarnation;
-    layout = restored?.epoch === epoch && Array.isArray(restored.layout?.tabs) && Array.isArray(restored.layout.waiting)
-      ? restored.layout : emptyLayout();
+    const saved = restored?.epoch === epoch ? restored : undefined;
+    lastShown = outputTimes(saved?.lastShown);
+    layout = Array.isArray(saved?.layout?.tabs) && Array.isArray(saved.layout.waiting) ? saved.layout : emptyLayout();
     restored = undefined;
   }
   const live = new Set(list.map(({ id }) => id));

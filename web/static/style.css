@@ -793,7 +793,7 @@ html[data-own-launch] #own-launch {
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
 .terminal-picker .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
 .terminal-picker .tag { margin-inline-start: var(--s2); }
-.terminal-picker .sub > .dot { display: inline-block; margin-inline-end: var(--s2); vertical-align: 2px; }
+.terminal-picker .sub > .terminal-progress { display: inline-block; margin-inline-end: var(--s2); vertical-align: 2px; }
 .terminal-group-list > .list + .terminal-group-section { margin-block-start: var(--s3); }
 .terminal-group-section + .terminal-group-section {
   border-top: 1px solid var(--line); margin-top: var(--s2); padding-top: var(--s2);

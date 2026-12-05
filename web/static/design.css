@@ -458,9 +458,6 @@ button { cursor: pointer; }
 .dot.warn { background: var(--warn); }
 .dot.accent { background: var(--accent); }
 .terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.dot.working { background: var(--accent); animation: terminal-working 2s ease-in-out infinite; }
-@keyframes terminal-working { 50% { opacity: .5; } }
-@media (prefers-reduced-motion: reduce) { .dot.working { animation: none; } }
 .dot.terminal-group-mark { background: var(--group-color, var(--faint)); }
 .terminal-group-mark[data-color="blue"] { --group-color: var(--accent); }
 .terminal-group-mark[data-color="teal"] { --group-color: color-mix(in srgb, var(--accent) 35%, var(--ok)); }
@@ -496,6 +493,8 @@ button { cursor: pointer; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+.spinner.terminal-progress { width: 6px; height: 6px; border-width: 1px; border-top-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .spinner.terminal-progress { animation: none; } }
 /* Loading: the spinner and what is being waited for. */
 .loading { display: flex; align-items: center; gap: var(--s3); color: var(--quiet); }
 

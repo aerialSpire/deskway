@@ -335,7 +335,6 @@ export class DataView {
   terminate() { this.terminal.terminate({ then: () => this.s.leave() }); }
 
   destroy() {
-    this.terminalList.destroy();
     this.accessCard?.destroy();
     this.transfers.destroy();
     this.terminalOffers?.clear();

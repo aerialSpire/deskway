@@ -4,16 +4,30 @@ const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'vi
 export const memberCount = (t, count) => t(count === 1 ? 'terminal.groupCount.one' : 'terminal.groupCount.other', { count });
 export const alertCount = (t, count) => t(count === 1 ? 'terminal.groupAlerts.one' : 'terminal.groupAlerts.other', { count });
 
-export function terminalProgress(row, t, now) {
+export function terminalProgress(row, t, lastShown = 0) {
   const progress = row.status;
-  const alert = !!(row.bell || row.notice);
-  const recentUntil = row.last_output && row.last_output + 60 > now ? row.last_output + 60 : undefined;
+  const alert = Boolean(row.bell || row.notice || progress?.state === 'waiting');
+  const pluginTone = { working: 'working', done: 'ok' }[progress?.state];
   return {
-    tone: { working: 'working', waiting: 'warn', done: 'ok' }[progress?.state] ?? (alert ? 'warn' : recentUntil ? 'ok' : ''),
-    alert: alert || progress?.state === 'waiting',
+    tone: alert ? 'warn' : pluginTone ?? (row.last_output > lastShown ? 'accent' : ''),
+    alert,
     detail: progress ? `${progress.plugin} · ${t('terminal.groupStatus.' + progress.state)}` : undefined,
-    recentUntil: progress || alert ? undefined : recentUntil,
   };
+}
+
+export function terminalProgressClass(tone) {
+  return tone === 'working' ? 'spinner terminal-progress' : `dot terminal-progress ${tone}`.trimEnd();
+}
+
+export function outputTimes(saved) {
+  return Object.fromEntries(Object.entries(saved ?? {}).filter(([id, time]) => /^\d+$/.test(id) && Number.isFinite(time)));
+}
+
+// The output timestamp of the newest row shown on this surface uses the host's clock.
+export function recordShownOutput(lastShown, { id, last_output }) {
+  if (!(last_output > (lastShown[id] ?? 0))) return false;
+  lastShown[id] = last_output;
+  return true;
 }
 
 export function groupSections(groups, rows) {

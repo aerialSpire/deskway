@@ -3,14 +3,14 @@ import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
 import { showDialog } from './js/confirmation.js';
 import { inlineRename } from './terminal-title.js';
-import { alertCount, groupActions, groupMark, groupSections, groupToggle, memberCount, terminalProgress } from '../../../web/static/js/terminal-groups.js';
+import { alertCount, groupActions, groupMark, groupSections, groupToggle, memberCount, terminalProgress, terminalProgressClass } from '../../../web/static/js/terminal-groups.js';
 
 const sidebarExpanded = (saved, wide) => typeof saved === 'boolean' ? saved : wide;
 const iconClass = 'btn text icon inline';
 const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start' };
 
-export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, preferences, title, focusedId, visibleIds, open, select, drag }) {
-  let rows, groups, groupRequest, groupFailed = false, groupTimer, sidebarPending = false, editing;
+export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, preferences, title, focusedId, visibleIds, lastShown, open, select, drag }) {
+  let rows, groups, groupRequest, groupFailed = false, sidebarPending = false, editing;
   const wideSidebar = matchMedia('(min-width: 900px)');
   const sidebarList = $('group-sidebar-list');
   const directoryDialog = $('group-directory');
@@ -100,7 +100,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const number = t('terminal.window_tab', row);
     const tooltip = [expanded ? null : group?.name, number, row.label, row.detail, row.notice?.text,
       row.inUse && t('terminal.groupInUse')].filter(Boolean).join(' · ');
-    const dot = h('span', { class: `dot ${row.tone}`, 'aria-hidden': 'true' });
+    const dot = h('span', { class: terminalProgressClass(row.tone), 'aria-hidden': 'true' });
     const button = h('button', { class: expanded ? 'btn text compact group-sidebar-terminal' : 'btn text compact group-sidebar-chip',
       type: 'button', title: tooltip, 'aria-label': expanded ? null : tooltip,
       'aria-current': selected === row.id ? 'true' : null, 'data-group-terminal': row.id,
@@ -148,7 +148,6 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
 
   function renderSidebar(force = false) {
     const prefs = preferences();
-    clearTimeout(groupTimer);
     const sidebar = $('group-sidebar');
     sidebar.hidden = !rows || !groups || !prefs;
     if (sidebar.hidden) {
@@ -166,13 +165,10 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     $('group-create').title = t('terminal.groupCreate');
     $('group-warning').hidden = !groupFailed || !expanded;
     $('group-warning').textContent = groupFailed ? t('terminal.groupFailed') : '';
-    const now = Date.now() / 1000;
     const presented = rows.map((row) => ({
-      ...row, ...terminalProgress(row, t, now), label: title(row), inUse: row.attached && !row.here,
+      ...row, ...terminalProgress(row, t, lastShown(row.id)), label: title(row), inUse: row.attached && !row.here,
     }));
     const { ungrouped, sections } = groupSections(groups, presented);
-    const next = Math.min(...presented.map((row) => row.recentUntil ?? Infinity));
-    if (Number.isFinite(next)) groupTimer = setTimeout(renderSidebar, (next - now) * 1000);
     if (!force && expanded && (editing || sidebarList.querySelector('[role="menu"]:not([hidden]), .group-sidebar-row :focus, .group-sidebar-header .terminal-group-toggle:focus-visible'))) {
       sidebarPending = true;
       return;

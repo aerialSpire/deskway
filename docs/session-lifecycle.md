@@ -155,8 +155,10 @@ page offers **Terminal** and **Files**. In the Terminal view, the toolbar picker
 terminal's ID when a shell is attached and **Terminal** otherwise. The authenticated list shows
 ungrouped terminals first, followed by workspace and custom group sections and the global
 **New terminal** action.
-Workspace and custom group headings have a **+** action. Terminal rows show the active status
-and holder, with notification text available in the tooltip. Right-click a terminal row or
+Workspace and custom group headings have a **+** action. The controller rows, Shell sidebar and pane
+headings use an orange dot for attention, a spinning ring for work, a green dot for completion, a blue
+dot for unseen output, and a grey dot otherwise. Each surface remembers which output it showed.
+The terminal list shows the holder and keeps notification text in the tooltip. Right-click a terminal row or
 hold it on a touch screen to open the same menu as **⋯**. An empty
 chooser offers **New terminal** and **Disconnect**. In Files, the button returns to the Terminal
 view. The panel marks the current shell when it opens and shows who is using or last left each shell.

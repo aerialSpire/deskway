@@ -1,7 +1,7 @@
 // Terminal notices and actions.
 import { terminalProgress } from './terminal-groups.js';
 
-export function terminalActions(device, t, ago, open, current, takeover, now = Date.now() / 1000, lastUsed) {
+export function terminalActions(device, t, ago, open, current, takeover, lastUsed, lastShown = {}) {
   const rows = (device?.terminals ?? []).map((row) => {
     const { id, name, left, attached, here, title, custom_name, last_output, bell, shell, closable, group, notice } = row;
     const take = attached && here && takeover;
@@ -14,7 +14,7 @@ export function terminalActions(device, t, ago, open, current, takeover, now = D
       lastOutput: last_output ? t('terminal.outputAgo', { ago: ago(last_output) }) : undefined,
       bell: bell ? t('terminal.bell') : undefined,
       notice: notice?.text,
-      ...terminalProgress(row, t, now),
+      ...terminalProgress(row, t, lastShown[id]),
       label: t(take ? 'terminal.takeOver' : id === current ? 'terminal.current' : 'terminal.return'),
       disabled: !take && id === current,
       run: take ? () => open(id, true) : () => open(id),
