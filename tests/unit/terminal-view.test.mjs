@@ -20,6 +20,7 @@ globalThis.matchMedia = () => ({ matches: false });
 globalThis.getComputedStyle = () => ({ fontSize: '14px', getPropertyValue: () => '' });
 const { DataView } = await import('../../web/static/js/session/data-view.js');
 const { TerminalView } = await import('../../web/static/js/session/terminal-view.js');
+const { TerminalList } = await import('../../web/static/js/session/terminal-list.js');
 const { imageSize } = await import('../../web/static/js/session/terminal-images.js');
 
 test('terminal image sizing caps the longer edge and preserves aspect ratio', () => {
@@ -48,6 +49,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
     constructor({ rows, cols }) {
       Object.assign(this, { rows, cols, output: '', textarea: {}, options: {}, unicode: {},
         buffer: { active: { type: 'normal' }, onBufferChange() {} },
+        parser: { registerOscHandler() {} },
       });
     }
     loadAddon() {}
@@ -69,7 +71,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   }
   class Fitter { fit() {} }
   const terminal = Object.assign(Object.create(TerminalView.prototype), {
-    s, status: new Element('div'), el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
+    s, status: new Element('div'), earlierOutput: new Element('div'), el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
     compose: { restore() {}, close() {}, button: () => new Element('button') }, images: { cancel() {} },
     font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter, enableUnicode11 }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
@@ -101,7 +103,6 @@ function setup(view = 'files', { queueWrites = false } = {}) {
 
 test('fresh admission reattaches an open terminal from Files at its last size', () => {
   const { s, data, terminal, connect, encoder, output } = setup();
-  assert.equal(terminal.waiting, 'terminal.starting');
   const first = connect();
   assert.deepEqual(first.sent, []);
   s.stage.hidden = false;
@@ -115,10 +116,9 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   data.currentView = 'files';
   first.channel.readyState = 'closed';
   first.channel.onclose();
-  assert.equal(terminal.waiting, 'terminal.reconnecting');
   assert.equal(data.hasTerminal, true);
   const second = connect();
-  assert.deepEqual(second.sent, [{ t: 'open', rows: 31, cols: 93 }]);
+  assert.deepEqual(second.sent, [{ t: 'open', rows: 31, cols: 93, replay_limit: 80 * 1024 }]);
   second.receive({ t: 'opened', replay: 14 });
   second.receive('earlier output');
   assert.equal(data.canClose, true);
@@ -136,7 +136,6 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   assert.equal(output(), 'earlier output current');
   second.receive({ t: 'exit', code: 0 });
   assert.equal(data.hasTerminal, false);
-  assert.equal(terminal.waiting, 'terminal.starting');
 });
 
 test('fresh admission uses a pending selection before the previous channel finishes closing', () => {
@@ -151,7 +150,7 @@ test('fresh admission uses a pending selection before the previous channel finis
     const reconnected = connect();
     first.channel.readyState = 'closed';
     lateClose();
-    assert.deepEqual(reconnected.sent, [{ t: 'open', rows: 31, cols: 93, ...selection }]);
+    assert.deepEqual(reconnected.sent, [{ t: 'open', rows: 31, cols: 93, replay_limit: 80 * 1024, ...selection }]);
   }
 });
 
@@ -185,12 +184,13 @@ test('terminal switch progress clears at reveal only for the visible terminal', 
 
     s.stage.hidden = hiddenOnClose;
     first.closed();
-    assert.equal(s.waiting, hiddenOnClose ? null : 'terminal.reconnecting');
+    assert.equal(s.waiting?.firstElementChild?.textContent, hiddenOnClose ? 'terminal.openPrepare' : 'terminal.openNumbered');
 
     s.stage.hidden = hiddenOnOpen;
     if (hiddenOnOpen) s.setWaiting('files notice');
     next.receive({ t: 'opened', id: 9 });
-    assert.equal(s.waiting, hiddenOnOpen ? 'files notice' : 'terminal.reconnecting');
+    assert.equal(hiddenOnOpen ? s.waiting : s.waiting?.firstElementChild?.textContent,
+      hiddenOnOpen ? 'files notice' : 'terminal.openDraw');
     terminal.emulator.render();
     assert.equal(s.waiting, hiddenOnOpen ? 'files notice' : null);
   }
@@ -201,7 +201,7 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   let devices = {};
   let panel;
   Object.assign(data, {
-    deviceStatus: () => devices,
+    terminalList: new TerminalList(data, () => devices),
     viewText: { textContent: 'terminal.label' }, viewButton: new Element('button'),
   });
   s.toolbar = {

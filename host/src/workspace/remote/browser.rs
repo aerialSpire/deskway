@@ -22,7 +22,7 @@ use super::{Link, Remote, Reply, RequestOp};
 use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::service::ipc::Pipe;
 use crate::platform::{Pty, WorkspaceState};
-use crate::platform::shells::{BrowserPtys, ShellSnapshot};
+use crate::platform::shells::{BrowserPtys, PtyRequest, ShellSnapshot};
 use crate::platform::workspace::{WorkspaceActivity, WorkspaceUse};
 use crate::workspace::{Answer, Browser, BrowserUser, Code, Conflict, ContentWork, ContentResult, Download, StampedFile, StampedRequest, Upload, WorkError};
 
@@ -37,9 +37,11 @@ pub(super) enum Operation {
     Stamped { lease: u64, request: StampedRequest },
     ContentWork { lease: u64, request: ContentWork },
     ContentRead { lease: u64, handle: String, offset: u64, length: usize },
-    OpenPty { rows: u16, cols: u16, preferred: Option<String> },
+    OpenPty(PtyRequest),
     ShellSettings { preferred: Option<String> },
     CheckShell { id: String },
+    CheckTerminalDirectory { directory: Vec<u16> },
+    TerminalWorkspace { directory: Vec<u16> },
     OpenTerminalUrl { url: String },
     ListenPty { resource: u64 },
     PtyConsumed { resource: u64 },
@@ -169,16 +171,20 @@ impl Link {
         let verified = unlocked.then_some(user);
         let worker = self.clone();
         let checker = self.clone();
+        let directories = self.clone();
+        let workspaces = self.clone();
         let can_open = allowed.clone();
         let can_read = allowed.clone();
+        let can_check = allowed.clone();
+        let can_probe = allowed.clone();
         BrowserPtys {
-            open: Arc::new(move |preferred, rows, cols, _| {
+            open: Arc::new(move |request| {
                 if !can_open() { return Err(io::ErrorKind::PermissionDenied.into()); }
-                let opened = self.browser_request_as::<Result<PtyOpened, PtyError>>(Operation::OpenPty { rows, cols, preferred }, None, verified)
+                let opened = self.browser_request_as::<Result<PtyOpened, PtyError>>(Operation::OpenPty(request), None, verified)
                     .map_err(|_| io::ErrorKind::BrokenPipe)??;
                 let pty = ResourceLink {
                     link: self.clone(), id: opened.id, shell: opened.shell,
-                    user, unlocked, launch_directory: opened.launch_directory.as_deref().map(path),
+                    user, unlocked, launch_directory: opened.launch_directory.as_deref().map(path), shell_pid: opened.shell_pid,
                 };
                 if !can_open() { return Err(io::ErrorKind::PermissionDenied.into()); }
                 Ok(Box::new(pty))
@@ -197,13 +203,30 @@ impl Link {
                 if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
                 Ok(())
             }),
+            check_directory: Arc::new(move |directory| {
+                if !can_check() { return Err(io::ErrorKind::PermissionDenied.into()); }
+                let directory = wide(&directory);
+                directories.browser_request_as::<Result<(), PtyError>>(Operation::CheckTerminalDirectory { directory }, Some(PUBLISH_REPLY_TIMEOUT), verified)
+                    .map_err(|_| io::ErrorKind::BrokenPipe)??;
+                if !can_check() { return Err(io::ErrorKind::PermissionDenied.into()); }
+                Ok(())
+            }),
+            workspace_root: Arc::new(move |directory| {
+                if !can_probe() { return Err(io::ErrorKind::PermissionDenied.into()); }
+                let directory = wide(&directory);
+                let root = workspaces.browser_request_as::<Result<Option<Vec<u16>>, PtyError>>(
+                    Operation::TerminalWorkspace { directory }, Some(PUBLISH_REPLY_TIMEOUT), verified,
+                ).map_err(|_| io::ErrorKind::BrokenPipe)??;
+                if !can_probe() { return Err(io::ErrorKind::PermissionDenied.into()); }
+                Ok(root.as_deref().map(path))
+            }),
         }
     }
 
     fn browser_user(self: Arc<Self>, user: u64, unlocked: bool, allowed: peer::net::SendGuard) -> Option<BrowserUser> {
         let verified = unlocked.then_some(user);
         let id = self.browser_request_as::<Result<u64, Error>>(Operation::OpenLease, None, verified).ok()?.ok()?;
-        let lease = Arc::new(ResourceLink { link: self.clone(), id, user, unlocked, launch_directory: None, shell: None });
+        let lease = Arc::new(ResourceLink { link: self.clone(), id, user, unlocked, launch_directory: None, shell: None, shell_pid: None });
         let open_url = self.clone();
         let (manage, read, content) = (self.clone(), self.clone(), self.clone());
         let close_manager = self.clone();
@@ -254,7 +277,7 @@ impl Link {
             transfers: Arc::new(move |request, seated| {
                 let (name, resource, size): (Vec<u16>, u64, Option<u64>) =
                     stamped.files(Operation::Stamped { lease: id, request }, seated, verified)?;
-                let resource = ResourceLink { link: stamped.clone(), id: resource, user, unlocked, launch_directory: None, shell: None };
+                let resource = ResourceLink { link: stamped.clone(), id: resource, user, unlocked, launch_directory: None, shell: None, shell_pid: None };
                 let file = match size {
                     Some(size) => StampedFile::Download(Box::new(Source { resource, size })),
                     None => StampedFile::Upload(Box::new(resource)),
@@ -296,6 +319,8 @@ struct PtyOpened {
     id: u64,
     launch_directory: Option<Vec<u16>>,
     shell: Option<ShellChoice>,
+    #[serde(default)]
+    shell_pid: Option<u32>,
 }
 
 struct ResourceLink {
@@ -305,6 +330,7 @@ struct ResourceLink {
     unlocked: bool,
     launch_directory: Option<PathBuf>,
     shell: Option<ShellChoice>,
+    shell_pid: Option<u32>,
 }
 
 impl ResourceLink {
@@ -392,6 +418,7 @@ impl Pty for ResourceLink {
 
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&Path> { self.launch_directory.as_deref() }
+    fn shell_pid(&self) -> Option<u32> { self.shell_pid }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         self.link.terminals.lock().unwrap().insert(self.id, events);
         self.link.browser_request::<Result<(), PtyError>>(Operation::ListenPty { resource: self.id }, None)
@@ -620,13 +647,15 @@ impl Worker {
                 user.and_then(|user| (self.browser.bind)(user, unlocked)).ok_or_else(invalid)?;
                 value(if allowed() { self.insert(Resource::Lease(crate::workspace::FileManager::default())) } else { Err(Error::Cancelled) })
             }
-            Operation::OpenPty { rows, cols, preferred } => value((|| {
+            Operation::OpenPty(mut request) => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
-                let pty = (ptys.open)(preferred, rows, cols, unlocked).map_err(PtyError::from)?;
+                request.unlocked = unlocked;
+                let pty = (ptys.open)(request).map_err(PtyError::from)?;
                 if !allowed() { return Err(PtyError::Denied); }
                 let launch_directory = pty.launch_directory().map(wide);
                 let shell = pty.shell_choice().cloned();
-                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, launch_directory, shell }).map_err(|_| PtyError::Io)
+                let shell_pid = pty.shell_pid();
+                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, launch_directory, shell, shell_pid }).map_err(|_| PtyError::Io)
             })()),
             Operation::ShellSettings { preferred } => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
@@ -639,6 +668,14 @@ impl Worker {
                 (ptys.check_shell)(id).map_err(PtyError::from)?;
                 if !allowed() { return Err(PtyError::Denied); }
                 Ok(())
+            })()),
+            Operation::CheckTerminalDirectory { directory } => value((|| {
+                let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
+                (ptys.check_directory)(path(&directory)).map_err(PtyError::from)
+            })()),
+            Operation::TerminalWorkspace { directory } => value((|| {
+                let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
+                (ptys.workspace_root)(path(&directory)).map(|root| root.as_deref().map(wide)).map_err(PtyError::from)
             })()),
             Operation::OpenTerminalUrl { url } => {
                 let browser = user.and_then(|user| (self.browser.bind)(user, unlocked)).ok_or_else(invalid)?;
@@ -758,7 +795,7 @@ mod tests {
         assert!(!usage.recv_timeout(Duration::from_secs(5)).unwrap());
         assert!(worker.resources.lock().unwrap().is_empty());
         let user = (browser.bind)(0, false).unwrap();
-        let mut pty = ((browser.ptys)(0, false).unwrap().open)(None, 24, 80, false).unwrap();
+        let mut pty = ((browser.ptys)(0, false).unwrap().open)(PtyRequest { preferred: None, start: None, rows: 24, cols: 80, unlocked: false, token: [0; 16] }).unwrap();
         let (listener, events) = crate::platform::pty::test_events();
         pty.listen(listener).unwrap();
         assert_eq!(pty.write(b"pty bytes").unwrap(), 9);
@@ -772,8 +809,9 @@ mod tests {
         let path = dir.canonicalize().unwrap().join("example.txt");
         let chunks = [vec![1; CHUNK], vec![2; CHUNK], vec![3; 3]];
         let length = chunks.iter().map(Vec::len).sum::<usize>();
-        let text = path.parent().unwrap().to_str().unwrap().into();
-        let manager::Reply::Directory { dir: folder, .. } = (user.manage)(manager::Request::ResolveDir { r: 1, text }, &|| true) else {
+        let text = path.parent().unwrap().to_str().unwrap().to_owned();
+        let manager::Reply::Directory { dir: folder, .. } =
+            (user.manage)(manager::Request::ResolveDir { r: 1, text: Some(text), dir: None }, &|| true) else {
             panic!("the user worker should resolve the folder");
         };
         let upload = |size: usize| {

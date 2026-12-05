@@ -26,6 +26,8 @@ fn asset(path: &str) -> Option<Asset> {
     Some(match path {
         "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
         "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
+        "/terminal-sidebar.js" => ("text/javascript", include_bytes!("terminal-sidebar.js")),
+        "/web/static/js/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-groups.js")),
         "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
         "/terminal-title.js" => ("text/javascript", include_bytes!("terminal-title.js")),
         "/vendor/xterm.css" => ("text/css", include_bytes!("../../../web/static/vendor/xterm.css")),
@@ -204,7 +206,8 @@ impl TerminalWindow {
         if self.ready {
             let locked = status.is_some_and(|s| s.terminal_locked);
             let epoch = status.and_then(|status| status.terminal_epoch.as_ref());
-            self.script(&format!("setTerminalStatus({}, {locked}, {})", json!(terminals), json!(epoch)));
+            let groups = status.and_then(|status| status.terminal_groups.as_ref());
+            self.script(&format!("setTerminalStatus({}, {locked}, {}, {})", json!(terminals), json!(epoch), json!(groups)));
         }
     }
 

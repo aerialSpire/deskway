@@ -39,9 +39,9 @@ export class Progress {
   }
 
   // The whole card: { tone ('ok' | 'bad' | null), icon, label, pct (number, or null for none),
-  // thumbnail (optional node), detail (optional text), more (how many wait),
+  // thumbnail (optional node), detail (optional), wrap (stack and wrap the text), more (how many wait),
   // actions: [{ text, run, accent }], close: { label, run } }.
-  draw({ tone = null, icon = null, thumbnail, label, detail, pct = null, more = 0, actions = [], close }) {
+  draw({ tone = null, icon = null, thumbnail, label, detail, wrap = false, pct = null, more = 0, actions = [], close }) {
     if (!this.el) {
       this.el = noteCard(this.cls);
       const keepFocus = (e) => { if (e.target.closest('button')) e.preventDefault(); };
@@ -53,11 +53,12 @@ export class Progress {
     this.el.classList.toggle('bad', tone === 'bad');
     this.el.classList.toggle('ok', tone === 'ok');
     this.el.style.setProperty('--p', `${pct || 0}%`);
+    const name = h('span', { class: 'x-name' }, label);
+    const description = detail ? h('span', { class: 'x-detail' }, detail) : null;
     this.el.replaceChildren(...[
       icon ? h('span', { 'aria-hidden': 'true' }, icon) : null,
       thumbnail,
-      h('span', { class: 'x-name' }, label),
-      detail ? h('span', { class: 'x-detail' }, detail) : null,
+      ...(wrap ? [h('span', { class: 'text' }, name, description)] : [name, description]),
       pct === null ? null : h('span', { class: 'x-pct' }, `${pct}%`),
       more > 0 ? h('span', { class: 'x-more' }, ` · ${t('xfer.more', { n: more })}`) : null,
       ...actions.map((a) => noteButton({ class: a.accent ? 'primary' : '', onclick: a.run }, a.text)),

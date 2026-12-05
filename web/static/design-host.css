@@ -124,8 +124,6 @@
 }
 .host-terminal .pane-taken > div { padding: var(--s4); text-align: center; }
 .host-terminal .pane-taken p { margin: 0 0 var(--s3); font-size: var(--fs-title); overflow-wrap: anywhere; }
-.host-terminal .pane-merge-menu { position: fixed; inset: auto; max-height: 100dvh; overflow: auto; }
-.host-terminal .pane-merge-trigger { display: flex; justify-content: space-between; gap: var(--s3); }
 /* ---- Control strip: its buttons are mini buttons; the warning in its colour ---- */
 .host-overlay .warning { --btn-text: var(--warn); }
 .host-overlay #disable-remote { --btn-text: var(--accent); --btn-pad: 0; display: inline; min-height: 0; }

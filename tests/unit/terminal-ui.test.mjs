@@ -1,3 +1,4 @@
+import { terminalProgress } from '../../web/static/js/terminal-groups.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { terminalActions, terminalDisconnectActions, terminalTakenNotice } from '../../web/static/js/terminal-ui.js';
@@ -93,17 +94,30 @@ test('a terminal left at this computer uses the browser wording when marked here
   }
 });
 
-test('the terminal status ages after a minute and a bell takes precedence', () => {
-  const now = 100;
-  const device = { terminals: [
-    { id: 1, attached: true, last_output: 41, shell: 'Git Bash', title: '/repo' },
-    { id: 2, attached: true, last_output: 40 },
-    { id: 3, attached: true, last_output: 99, bell: true },
-    { id: 4, attached: true },
-  ] };
-  const { rows } = terminalActions(device, (key) => key, String, () => {}, undefined, false, now);
-  assert.deepEqual(rows.map(({ tone, recentUntil }) => [tone, recentUntil]),
-    [['ok', 101], ['', undefined], ['warn', undefined], ['', undefined]]);
-  assert.equal(rows[0].title, '/repo');
-  assert.equal(rows[0].shell, 'Git Bash');
+test('terminal status gives attention, working and done priority over unseen output', () => {
+  const t = (key) => key;
+  const status = (state) => ({ status: { state, plugin: 'Builder' }, last_output: 100 });
+  const cases = [
+    [{}, 0, '', false],
+    [{ last_output: 100 }, 100, '', false],
+    [{ last_output: 100 }, 99, 'accent', false],
+    [status('done'), 99, 'ok', false],
+    [status('working'), 99, 'working', false],
+    [status('waiting'), 99, 'warn', true],
+    [{ ...status('working'), bell: true }, 99, 'warn', true],
+    [{ ...status('done'), notice: { text: 'Approval needed' } }, 99, 'warn', true],
+    [{ bell: true }, 0, 'warn', true],
+    [{ notice: { text: 'Approval needed' } }, 0, 'warn', true],
+  ];
+  for (const [row, lastShown, tone, alert] of cases) {
+    const actual = terminalProgress(row, t, lastShown);
+    assert.deepEqual({ tone: actual.tone, alert: actual.alert }, { tone, alert }, JSON.stringify(row));
+  }
+  const device = { terminals: [{ id: 1, attached: true, last_output: 100, shell: 'Git Bash', title: '/repo' }] };
+  const { rows: [shown] } = terminalActions(device, (key, params) => params ? [key, params] : key,
+    String, () => {}, undefined, false, undefined, { 1: 100 });
+  assert.equal(shown.tone, '');
+  assert.deepEqual(shown.lastOutput, ['terminal.outputAgo', { ago: '100' }]);
+  assert.equal(shown.title, '/repo');
+  assert.equal(shown.shell, 'Git Bash');
 });

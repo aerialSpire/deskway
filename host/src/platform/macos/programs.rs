@@ -70,7 +70,7 @@ pub fn session_members(id: libc::pid_t) -> io::Result<Vec<libc::pid_t>> {
     Ok(pids)
 }
 
-fn process_ids() -> io::Result<Vec<libc::pid_t>> {
+pub(crate) fn process_ids() -> io::Result<Vec<libc::pid_t>> {
     let count = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) };
     if count <= 0 {
         return Err(io::Error::last_os_error());

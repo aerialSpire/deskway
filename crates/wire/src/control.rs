@@ -1,6 +1,6 @@
 //! `control`: the reliable, ordered data channel ("input").
 
-use super::types::{Display, Format, FormatKind, Labels, Locks, Mods, ClipboardError, Reason, ShellChoice, TerminalPresentation};
+use super::types::{Display, Format, FormatKind, Labels, Locks, Mods, ClipboardError, Reason, ShellChoice, TerminalGroup, TerminalGroupOp, TerminalPresentation};
 use super::{wire_enum, wire_values};
 
 wire_values! {
@@ -102,7 +102,10 @@ wire_enum! {
         },
         "set-shell" => SetShell { "seq" seq: u32, "id" id: String },
         "set-shell-result" => SetShellResult { "seq" seq: u32, "ok" ok: bool },
-        "terminal-list" => TerminalList { "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation> },
+        "terminal-list" => TerminalList { "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation>, "groups" groups: Vec<TerminalGroup> },
+        "terminal-group" => TerminalGroup { "seq" seq: u32, "op" op: TerminalGroupOp },
+        "terminal-group-result" => TerminalGroupResult { "seq" seq: u32, "ok" ok: bool },
+        "terminal-send-offer" => TerminalSendOffer { "id" id: u64, "paths" paths: Vec<String> },
         "end-terminal" => EndTerminal { "id" id: u64 },
         "end-terminal-result" => EndTerminalResult { "id" id: u64, "ok" ok: bool },
         "capture" => Capture { "v" state: CaptureState },

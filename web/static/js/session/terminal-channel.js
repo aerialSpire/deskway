@@ -9,12 +9,13 @@ export function supportsReplayGzip() {
 }
 
 export class TerminalChannel {
-  constructor(channel, write, status, releaseReceipt = () => false, replayGzip = () => false) {
+  constructor(channel, write, status, releaseReceipt = () => false, replayGzip = () => false, openingProgress) {
     this.channel = channel;
     this.write = write;
     this.status = status;
     this.releaseReceipt = releaseReceipt;
     this.replayGzip = replayGzip;
+    this.openingProgress = openingProgress;
     this.phase = 'ready';
     this.outputCredit = new Credit(TERMINAL_OUTPUT_WINDOW);
     this.replayLeft = 0;
@@ -33,13 +34,14 @@ export class TerminalChannel {
     return true;
   }
 
-  size(rows, cols, target, take, holderRev) {
+  size(rows, cols, target, take, holderRev, group, replayLimit) {
     if (this.phase !== 'ready' && !this.attached) return false;
     const size = `${rows}:${cols}`;
     if (this.lastSize === size) return false;
     const message = this.attached ? { t: Msg.RESIZE, rows, cols }
-      : { t: Msg.OPEN, rows, cols, ...(target === null ? { new: true } : { id: target,
-        ...(take && target !== undefined ? { take: true, holder_rev: holderRev } : {}) }) };
+      : { t: Msg.OPEN, rows, cols, ...(target === null ? { new: true, group } : { id: target,
+        ...(take && target !== undefined ? { take: true, holder_rev: holderRev } : {}) }),
+        ...(replayLimit === undefined ? {} : { replay_limit: replayLimit }) };
     if (this.phase === 'ready') return this.start(message);
     if (!this.send(message)) return false;
     this.lastSize = size;
@@ -50,6 +52,7 @@ export class TerminalChannel {
     if (this.phase !== 'ready' || !this.send(message)) return false;
     this.lastSize = message.rows + ':' + message.cols;
     this.phase = 'opening';
+    this.openingProgress?.();
     return true;
   }
 
@@ -79,7 +82,10 @@ export class TerminalChannel {
         this.protocolError();
         return;
       }
-      if (this.replayPending) this.replayLeft -= n;
+      if (this.replayLeft) {
+        this.replayLeft -= n;
+        this.openingProgress?.();
+      }
       const last = this.replayPending && !this.replayLeft;
       const bytes = new Uint8Array(data);
       if (this.gzip) {
@@ -106,9 +112,12 @@ export class TerminalChannel {
       }
       this.phase = 'running';
       this.id = m.id;
+      this.replayTotal = replay;
       this.replayLeft = replay;
       this.replayPending = replay > 0;
+      this.truncated = m.truncated === true;
       this.opened = m;
+      this.openingProgress?.();
       this.reportOpened();
     } else if (m.t === Msg.ACK && this.attached && this.inputCredit.acknowledge(m.bytes)) {
       this.flushInput();

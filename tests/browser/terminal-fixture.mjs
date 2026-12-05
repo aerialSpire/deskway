@@ -11,6 +11,7 @@ import { MousePad } from '/js/session/mouse-pad.js';
 import { OnscreenKeyboard } from '/js/session/onscreen-keyboard.js';
 import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
+import { TerminalList } from '/js/session/terminal-list.js';
 import { TerminalView } from '/js/session/terminal-view.js';
 import { Video } from '/js/session/video.js';
 import { currentSession, state } from '/js/state.js';
@@ -26,7 +27,7 @@ const stage = root.querySelector('.stage');
 const stack = root.querySelector('.stack');
 const panels = root.querySelector('.panels');
 const caps = new Set([CAPS.WORKSPACE]);
-const device = { id: 'fixture', os: params.get('os') ?? 'windows', caps: [...caps], terminals: [{ id: 1, attached: true }] };
+const device = { id: 'fixture', os: params.get('os') ?? 'windows', caps: [...caps], terminals: [{ id: 1, attached: true, name: 'Fixture' }] };
 const sent = [];
 const sizes = [];
 const control = [];
@@ -55,6 +56,7 @@ const s = {
   remoteControlsReady: Session.prototype.remoteControlsReady,
   firstContent: Session.prototype.firstContent,
   setWaiting: Session.prototype.setWaiting,
+  placeNotice: Session.prototype.placeNotice,
   showNotice: Session.prototype.showNotice,
   ready: Session.prototype.ready,
   note: Session.prototype.note,
@@ -65,7 +67,7 @@ const s = {
   releaseAll() { this.keyboard.release(); },
 };
 s.osk = new OnscreenKeyboard(s);
-const terminal = new TerminalView(s);
+const terminal = new TerminalView(s, undefined, { ended: (id) => data.terminalEnded(id) });
 const channel = {
   readyState: attach ? 'connecting' : 'open',
   send(data) {
@@ -79,10 +81,11 @@ const channel = {
 const receive = (data) => terminal.stream.channel.onmessage({ data: data instanceof ArrayBuffer ? data
   : typeof data === 'string' ? encoder.encode(data).buffer : JSON.stringify(data) });
 const data = Object.assign(Object.create(DataView.prototype), {
-  s, terminal, currentView: 'terminal', deviceStatus: () => device,
+  s, terminal, currentView: 'terminal',
   viewButton: document.createElement('button'), viewText: document.createElement('span'),
   files: { show() {} },
 });
+data.terminalList = new TerminalList(data, () => device);
 s.content = data;
 s.workspace = data;
 if (!attach) s.osk.showManually(false);
@@ -108,7 +111,8 @@ function openPanel() { panels.replaceChildren(data.terminalPanel()); }
 s.toolbar.s = s;
 s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openShellPanel());
 
-function show(view) {
+function show(view, target, take, group) {
+  if (view === s.currentView && target !== undefined) return Session.prototype.showView.call(s, view, target, take, group);
   if (view !== s.currentView) s.osk.setAvailable(false);
   s.currentView = root.dataset.view = view;
   s.content = view === 'desktop' ? s.desktop : data;
@@ -120,6 +124,24 @@ function show(view) {
 s.showView = show;
 
 window.fixture = {
+  terminalFiles() {
+    const events = this.fileEvents = [];
+    const dir = { path: ['fixture'], stamp: 'dir' };
+    const row = { entry: { name: 'sample.png', kind: 'file', size: 12 }, stamp: 'file', preview: 'image' };
+    data.files.manager = { ready: true, request: async (type, { id, text }) => {
+      events.push(['resolve', type, id, text]);
+      const location = text === 'C:\\fixture\\sample.png' ? { ...dir, path: ['C:', 'fixture'] } : dir;
+      return { dir: location, row: text === '.' ? undefined : row };
+    } };
+    data.files.download = (entry, path, stamp, share) => events.push(['download', entry.name, path, stamp, share]);
+    data.files.previewResolved = ({ row }) => events.push(['preview', row.entry.name]);
+    data.files.open = async (path, { reveal }) => events.push(['open', path, reveal?.entry.name]);
+    s.showView = (view) => { data.currentView = view; };
+  },
+  selectOutput(text) {
+    terminal.emulator.select(0, 0, text.length);
+    terminal.screen.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+  },
   launchFromDetail(terminals, workspaceAccess, view = 'terminal') {
     const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess,
       caps: [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] };
@@ -134,7 +156,11 @@ window.fixture = {
     class FixtureChannel extends EventTarget {
       readyState = 'open';
       send(text) { outgoing.push({ channel: this.label, message: JSON.parse(text) }); }
-      close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); }
+      close() {
+        this.readyState = 'closed';
+        this.onclose?.();
+        this.dispatchEvent(new Event('close'));
+      }
     }
     const pc = { createDataChannel(label) {
       const ch = new FixtureChannel();
@@ -144,7 +170,10 @@ window.fixture = {
     } };
     const original = Session.prototype.connect;
     Session.prototype.connect = function () {
-      this.connection = { pc, state: 'active', ended: false };
+      this.connection = { pc, state: 'active', ended: false, end(reason) {
+        this.ended = true;
+        this.endReason = reason;
+      } };
       this.useChannels({
         input: pc.createDataChannel('input'),
         move: pc.createDataChannel('move'),
@@ -167,6 +196,12 @@ window.fixture = {
   },
   launchMessage(message) {
     this.launchSession.onHostMessage(JSON.stringify(message));
+  },
+  launchTerminalMessage(message) {
+    this.launchChannels.get('terminal').onmessage({ data: JSON.stringify(message) });
+  },
+  launchTerminalOutput(text) {
+    this.launchChannels.get('terminal').onmessage({ data: encoder.encode(text).buffer });
   },
   get term() { return terminal.emulator; },
   sent, sizes, frames, receive,

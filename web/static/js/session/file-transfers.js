@@ -3,6 +3,7 @@ import { CAPS, FileTransferMsg as Msg, FILE_TRANSFER_FRAME as FRAME, FILE_TRANSF
   FILE_TRANSFER_WINDOW as WINDOW, validate, CHANNEL } from '../proto.js';
 import { Credit } from './credit.js';
 import { chooseDownload } from './download-file.js';
+import { HAS_TOUCH } from '../env.js';
 import { readFileChunk } from './file-chunks.js';
 import { safeText } from './file-listing.js';
 import { TransferList } from './transfer-list.js';
@@ -53,9 +54,10 @@ export class FileTransfers {
     this.next();
   }
 
-  download(path, entry, name, suggestedName, stamp) {
-    const target = chooseDownload(suggestedName).catch((e) => e.name === 'AbortError' ? null : undefined);
-    this.add({ path, entry, name, suggestedName, target, stamp, direction: 'download' });
+  download(path, entry, name, suggestedName, stamp, imageSize) {
+    const target = chooseDownload(suggestedName, globalThis, { shareSize: HAS_TOUCH ? imageSize : undefined })
+      .catch((e) => e.name === 'AbortError' ? null : undefined);
+    this.add({ path, entry, name, suggestedName, target, stamp, imageSize, direction: 'download' });
     this.next();
   }
 
@@ -320,8 +322,9 @@ export class FileTransfers {
   }
 
   commitTarget(job) {
-    job.saving = job.writer.then((writer) => writer.close()).then((save) => {
-      job.save = save;
+    job.saving = job.writer.then((writer) => writer.close()).then((actions) => {
+      job.save = actions?.save;
+      job.photos = actions?.photos;
       job.saved = true;
     });
     return this.finishTarget(job);
@@ -402,8 +405,8 @@ export class FileTransfers {
       this.add({ ...job.request, batch: {} });
       this.next();
     } else {
-      const { path, entry, name, suggestedName, stamp } = job.request;
-      this.download(path, entry, name, suggestedName, stamp);
+      const { path, entry, name, suggestedName, stamp, imageSize } = job.request;
+      this.download(path, entry, name, suggestedName, stamp, imageSize);
     }
   }
 

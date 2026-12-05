@@ -203,8 +203,8 @@ export class FileActions {
         await sink.abort();
         task.finish(t('files.transfer.cancelled'));
       } else {
-        const save = await sink.close();
-        save?.();
+        const actions = await sink.close();
+        actions?.save?.();
         task.finish(t('files.jobState.done'), 'ok');
       }
     } catch (error) {

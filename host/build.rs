@@ -2,6 +2,9 @@
 // code as the tray and window icons, and its details (name and version: Task Manager, startup
 // apps, Properties), named by src/product.rs like everything else that shows the program.
 
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+
 mod icon {
     include!("src/icon.rs");
 }
@@ -53,10 +56,28 @@ fn ico_file(sizes: &[u32]) -> Vec<u8> {
     out
 }
 
+fn embed_status_rules(out: &Path) {
+    println!("cargo:rerun-if-changed=status-rules");
+    let mut paths: Vec<_> = std::fs::read_dir("status-rules").expect("read built-in terminal status rules")
+        .map(|entry| entry.expect("read built-in terminal status rule entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json") && path.is_file())
+        .collect();
+    paths.sort();
+    let mut code = String::from("&[\n");
+    for path in paths {
+        let name = path.file_name().and_then(|name| name.to_str()).expect("UTF-8 status rule filename");
+        writeln!(code, "({name:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/status-rules/\", {name:?}))),").unwrap();
+    }
+    code.push_str("]\n");
+    std::fs::write(out.join("status-rules.rs"), code).expect("embed built-in terminal status rules");
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=src/icon.rs");
     println!("cargo:rerun-if-changed=src/product.rs");
     println!("cargo:rerun-if-changed=build.rs");
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    embed_status_rules(&out);
     let os = std::env::var("CARGO_CFG_TARGET_OS");
     println!("cargo:rustc-check-cfg=cfg(desktop_host)");
     if matches!(os.as_deref(), Ok("windows" | "macos")) {
@@ -65,7 +86,6 @@ fn main() {
     if os.as_deref() != Ok("windows") {
         return;
     }
-    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
     println!("cargo:rerun-if-env-changed=DESKWAY_SERVER_EXE");
     let server = std::env::var_os("DESKWAY_SERVER_EXE");
     if let Some(server) = &server {

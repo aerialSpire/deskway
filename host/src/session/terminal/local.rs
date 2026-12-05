@@ -210,12 +210,19 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                         let _ = lease.publish_shell_reply(&reply, |bytes| driver.write(false, bytes));
                         break;
                     }
-                    (None, Some(PaneRequest::Bind { id, rows, cols })) if rows > 0 && cols > 0 && lease.accessible() => {
+                    (None, Some(PaneRequest::TerminalGroup { seq, op })) => {
+                        let reply = wire::control::Control::TerminalGroupResult { seq, ok: lease.edit_group(op) };
+                        let bytes = serde_json::to_vec(&reply).expect("group result serializes");
+                        let _ = driver.write(false, &bytes);
+                        break;
+                    }
+                    (None, Some(PaneRequest::Bind { id, rows, cols, group })) if rows > 0 && cols > 0 && lease.accessible() => {
                         if let Some(id) = id {
+                            if group.is_some() { break; }
                             if !lease.bind(id, notify.clone()) { break; }
                             bound = Some(id);
                         } else {
-                            terminal.open(rows, cols, Selection::New);
+                            terminal.open(rows, cols, group.map_or(Selection::New, Selection::Group), None);
                             bound = terminal.attachment.as_ref().map(|key| key.terminal);
                         }
                         if let Some(id) = bound {
@@ -226,16 +233,17 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                     (Some(bound), Some(PaneRequest::TakePane { id, holder_rev, rows, cols }))
                         if bound == id && rows > 0 && cols > 0 => {
                         if terminal.stream.is_none() {
-                            terminal.open(rows, cols, Selection::Pane { id, revision: Some(holder_rev) });
+                            terminal.open(rows, cols, Selection::Pane { id, revision: Some(holder_rev) }, None);
                         }
                     }
                     (Some(bound), Some(PaneRequest::Rename { name })) => lease.rename(bound, &name),
+                    (Some(bound), Some(PaneRequest::Focus)) => lease.focus_pane(bound),
                     (Some(bound), None) => {
                         let open = (!frame.binary).then(|| serde_json::from_slice::<Msg>(&frame.bytes).ok()).flatten();
-                        if let Some(Msg::Open { id: Some(id), rows, cols, new: None, take: None, holder_rev: None }) = open {
+                        if let Some(Msg::Open { id: Some(id), rows, cols, new: None, take: None, holder_rev: None, group: None, replay_limit: None }) = open {
                             if id != bound || !announced || rows == 0 || cols == 0 { break; }
                             if terminal.stream.is_none() {
-                                terminal.open(rows, cols, Selection::Pane { id, revision: None });
+                                terminal.open(rows, cols, Selection::Pane { id, revision: None }, None);
                             }
                         } else if matches!(open, Some(Msg::Open { .. })) {
                             break;
@@ -245,6 +253,11 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                     }
                     _ => break,
                 }
+            }
+
+            if bound.is_some_and(|id| lease.take_send_unavailable(id)) {
+                event = Some(PaneEvent::SendUnavailable {});
+                continue;
             }
 
             match terminal.pump(&mut driver) {
@@ -299,7 +312,7 @@ mod tests {
         let (updates, _) = Waker::default().channel();
         let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
         let desk = registry.admit("session".into(), "Browser".into(), "device".into());
-        let attachment = desk.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
+        let attachment = desk.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
         let id = attachment.key.terminal;
         let local = registry.local_handle();
         let user = local.user().unwrap();

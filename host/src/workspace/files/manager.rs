@@ -154,15 +154,21 @@ impl Manager {
                     allowed,
                 );
             }
-            Request::ResolveDir { text, .. } => {
-                if text.len() > 8192 || !Path::new(&text).is_absolute() {
-                    return Err(Error::InvalidPath);
-                }
+            Request::ResolveDir { text, dir, .. } => {
+                let dir = match (text, dir) {
+                    (Some(text), None) if text.len() <= 8192 && Path::new(&text).is_absolute() => {
+                        self.open_dir(Path::new(&text))?
+                    }
+                    (None, Some(dir)) => self.bound_dir(&dir)?,
+                    _ => return Err(Error::InvalidPath),
+                };
                 Reply::Directory {
                     r,
-                    dir: self.open_dir(Path::new(&text))?.wire,
+                    dir: dir.wire,
+                    absolute: dir.path.to_str().map(str::to_owned),
                 }
             }
+            Request::ResolveTerminalPath { text, .. } => self.resolve_terminal_path(r, &text)?,
             Request::ImageCache { .. } => {
                 let (path, file) = super::image_cache::open(true, allowed).map_err(io_error)?;
                 self.image_cache_dir(r, path, file, allowed)?
@@ -175,13 +181,13 @@ impl Manager {
                 let parent = self.bound_dir(&dir)?;
                 let child = self.make_dir(parent, &[name], false, allowed)?;
                 self.indexes.clear();
-                Reply::Directory { r, dir: child.wire }
+                Reply::Directory { r, dir: child.wire, absolute: None }
             }
             Request::EnsureDir { dir, parts, .. } => {
                 let parent = self.bound_dir(&dir)?;
                 let child = self.make_dir(parent, &parts, true, allowed)?;
                 self.indexes.clear();
-                Reply::Directory { r, dir: child.wire }
+                Reply::Directory { r, dir: child.wire, absolute: None }
             }
             Request::Rename { entry, name, .. } => {
                 let (dir, name_before, pinned) = self.bound_entry(&entry)?;
@@ -903,6 +909,25 @@ impl Manager {
         self.checked_dir(resolved, file)
     }
 
+    fn resolve_terminal_path(&self, r: u32, text: &str) -> Result<Reply, Error> {
+        let source = crate::workspace::terminal_path::workspace_path(text, std::env::home_dir)?;
+        let resolved = source.canonicalize().map_err(io_error)?;
+        let path = resolved.to_str().ok_or(Error::NotUtf8)?.to_owned();
+        let metadata = fs::metadata(&resolved).map_err(io_error)?;
+        if metadata.is_dir() {
+            let dir = self.open_dir(&resolved)?.wire;
+            return Ok(Reply::ResolvedTerminalPath { r, path, kind: FileKind::Folder, size: 0, dir, row: None });
+        }
+        if !metadata.is_file() { return Err(Error::NotRegular); }
+        let parent = resolved.parent().ok_or(Error::NoDirectory)?;
+        let name = resolved.file_name().ok_or(Error::NotFound)?;
+        let dir = self.open_dir(parent)?;
+        let options = Options { sort: FileSort { by: SortBy::Name, direction: SortDirection::Asc }, hidden: true, folders_only: false };
+        let row = self.row(&dir, name, &options, &mut native::Owners::default()).map_err(io_error)?.ok_or(Error::NotFound)?;
+        if row.entry.kind != FileKind::File { return Err(Error::NotRegular); }
+        Ok(Reply::ResolvedTerminalPath { r, path, kind: FileKind::File, size: row.entry.size, dir: dir.wire, row: Some(row) })
+    }
+
     fn image_cache_dir(&self, r: u32, path: PathBuf, file: File, allowed: &dyn Fn() -> bool) -> Result<Reply, Error> {
         super::image_cache::sweep(&file, allowed);
         let dir = self.open_dir(&path)?.wire;
@@ -1227,6 +1252,24 @@ impl Search {
 mod tests {
     use super::*;
 
+    #[test]
+    fn resolving_a_terminal_path_returns_a_stamped_file_or_directory() {
+        let fixture = Fixture::new();
+        let manager = &fixture.manager;
+        let directory = &fixture.path;
+        let path = directory.join("artifact.txt");
+        fs::write(&path, b"terminal fixture").unwrap();
+        let Reply::ResolvedTerminalPath { dir, row: Some(row), size, kind: FileKind::File, .. } =
+            manager.resolve_terminal_path(1, path.to_str().unwrap()).unwrap() else { panic!("expected file") };
+        assert!(size > 0);
+        assert!(!row.stamp.is_empty());
+        assert_eq!(manager.bound_dir(&dir).unwrap().path, directory.canonicalize().unwrap());
+        assert!(matches!(manager.resolve_terminal_path(2, directory.to_str().unwrap()).unwrap(),
+            Reply::ResolvedTerminalPath { kind: FileKind::Folder, row: None, .. }));
+        let missing = directory.join("missing-deskway-terminal-path-fixture");
+        assert!(matches!(manager.resolve_terminal_path(3, missing.to_str().unwrap()), Err(Error::NotFound)));
+    }
+
     use wire::file_manager::{Choice, DeleteMode};
 
     struct Fixture {
@@ -1298,6 +1341,23 @@ mod tests {
             self.manager = Manager::default();
             let _ = fs::remove_dir_all(&self.path);
         }
+    }
+
+    #[test]
+    fn resolving_a_stamped_directory_preserves_its_native_path() {
+        let mut fixture = Fixture::new();
+        let path = fixture.path.join("build.");
+        fs::create_dir(&path).unwrap();
+        let dir = fixture.dir("build.");
+        let reply = fixture.manager.call(Request::ResolveDir { r: 1, text: None, dir: Some(dir.clone()) }, &|| true);
+        let Reply::Directory { dir: resolved, absolute: Some(absolute), .. } = reply else { panic!("{reply:?}") };
+        assert_eq!(resolved, dir);
+        assert_eq!(Path::new(&absolute), path);
+        assert!(matches!(fixture.manager.call(Request::ResolveDir { r: 2, text: Some(absolute), dir: None }, &|| true),
+            Reply::Directory { dir: reopened, .. } if reopened == dir));
+        let stale = FileDir { stamp: "stale".into(), ..dir };
+        assert!(matches!(fixture.manager.call(Request::ResolveDir { r: 3, text: None, dir: Some(stale) }, &|| true),
+            Reply::Error { why: Error::Stale, .. }));
     }
 
     #[test]

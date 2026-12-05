@@ -1,0 +1,101 @@
+// Shared presentation and menu actions for the controller and local shell window.
+const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
+
+export function groupCounts(h, t, members, alerts) {
+  const count = (key, count) => t(`${key}.${count === 1 ? 'one' : 'other'}`, { count });
+  const counts = [h('span', { class: 'terminal-group-count' }, count('terminal.groupCount', members))];
+  if (alerts) counts.push(h('span', { class: 'warn terminal-group-alerts' }, '· ', count('terminal.groupAlerts', alerts)));
+  return counts;
+}
+
+export function terminalProgress(row, t, lastShown = 0) {
+  const progress = row.status;
+  const alert = Boolean(row.bell || row.notice || progress?.state === 'waiting');
+  const pluginTone = { working: 'working', done: 'ok' }[progress?.state];
+  return {
+    tone: alert ? 'warn' : pluginTone ?? (row.last_output > lastShown ? 'accent' : ''),
+    alert,
+    detail: progress ? `${progress.plugin} · ${t('terminal.groupStatus.' + progress.state)}` : undefined,
+  };
+}
+
+export function terminalProgressClass(tone) {
+  return tone === 'working' ? 'spinner terminal-progress' : `dot terminal-progress ${tone}`.trimEnd();
+}
+
+export function outputTimes(saved) {
+  return Object.fromEntries(Object.entries(saved ?? {}).filter(([id, time]) => /^\d+$/.test(id) && Number.isFinite(time)));
+}
+
+// The output timestamp of the newest row shown on this surface uses the host's clock.
+export function recordShownOutput(lastShown, { id, last_output }) {
+  if (!(last_output > (lastShown[id] ?? 0))) return false;
+  lastShown[id] = last_output;
+  return true;
+}
+
+export function groupSections(groups, rows) {
+  const namedGroups = groups.filter((group) => group.kind !== 'other');
+  const byId = new Map(namedGroups.map((group) => [group.id, []]));
+  const ungrouped = [];
+  for (const row of rows) (byId.get(row.group) ?? ungrouped).push(row);
+  const sections = namedGroups.map((group) => {
+    const rows = byId.get(group.id);
+    return { group, rows, alerts: rows.filter((row) => row.alert).length };
+  });
+  return { ungrouped, sections };
+}
+
+export function groupToggle(h, chevron, { bodyId, name, expanded, size = 'compact', toggle }) {
+  return h('button', { class: `btn text icon ${size} terminal-group-toggle`, type: 'button',
+    'aria-controls': bodyId, 'aria-label': name, 'aria-expanded': String(expanded), onclick: (event) => {
+      const keyboard = event.currentTarget.matches(':focus-visible');
+      toggle();
+      if (keyboard) document.getElementById(bodyId)?.previousElementSibling.firstElementChild.focus({ preventScroll: true });
+    } }, chevron);
+}
+
+export function groupMark(h, color) {
+  return h('span', { class: 'dot terminal-group-mark', 'data-color': color, 'aria-hidden': 'true' });
+}
+
+export function groupActions({ h, t, groups, edit, open, input, directory, confirm }) {
+  const create = (terminal) => input(undefined, groupColors[0],
+    (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
+  const custom = groups.filter((group) => group.kind === 'custom');
+  const backLabel = t('common.back');
+  const move = (submenu, key, member, current) => submenu(t(key), (item) => [
+    ...custom.filter(({ id }) => id !== current).map(({ id, name, color }) =>
+      item(name, () => edit({ kind: 'assign', id, ...member }), { leading: groupMark(h, color) })),
+    member.terminal === undefined ? null : item(t('terminal.groupCreateMenu'), () => create(member.terminal)),
+  ], { backLabel });
+  return {
+    create, open,
+    row: (row, group) => (item, submenu, separator) => [
+      move(submenu, 'terminal.groupMove', { terminal: row.id }, group?.id),
+      group?.kind === 'custom' ? separator() : null,
+      group?.kind === 'custom' ? item(t('terminal.groupUnassign'),
+        () => edit({ kind: 'unassign', terminal: row.id })) : null,
+    ],
+    section: (group) => (item, submenu, separator) => {
+      const commands = [item(t('terminal.groupNewTerminal'), () => open(group.id))];
+      if (group.kind === 'workspace' && custom.length) {
+        commands.push(separator(), move(submenu, 'terminal.groupJoin', { workspace: group.id }));
+      }
+      if (group.kind === 'custom') {
+        commands.push(separator(),
+          item(t('terminal.groupRenameMenu'), () => input(group, group.color,
+            (name) => edit({ kind: 'update', id: group.id, name }))),
+          submenu(t('terminal.groupColor'), (choice) => groupColors.map((color) =>
+            choice(t('terminal.groupColor.' + color), () => edit({ kind: 'update', id: group.id, color }),
+              { leading: groupMark(h, color), checked: color === group.color })), { backLabel }),
+          item(t('terminal.groupDirectoryMenu'), () => directory(group,
+            (directory) => edit({ kind: 'update', id: group.id, directory }))),
+          separator(),
+          item(t('terminal.groupDeleteMenu'), () => confirm(t('terminal.groupDeleteTitle', { name: group.name }),
+            t('terminal.groupDelete'), () => edit({ kind: 'delete', id: group.id })), { danger: true }));
+      }
+      return commands;
+    },
+  };
+}

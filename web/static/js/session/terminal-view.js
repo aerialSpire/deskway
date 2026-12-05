@@ -1,7 +1,7 @@
 // A terminal in the shared session stage and toolbar.
 import { h } from '../dom.js';
 import { CONTROLLER_MAC, store } from '../env.js';
-import { t } from '../i18n.js';
+import { fmtSize, t } from '../i18n.js';
 import { CAPS, Control, TerminalMsg as Msg, CHANNEL } from '../proto.js';
 import { loadTerminalFont, terminalFont } from '../terminal-font.js';
 import { SCROLLBACK_KEY, scrollback } from '../terminal-scrollback.js';
@@ -17,17 +17,27 @@ import { TerminalCompose } from './terminal-compose.js';
 import { TerminalImages } from './terminal-images.js';
 import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
+import { terminalClipboardText } from './terminal-offers.js';
 import { noteCard, noteButton } from './progress.js';
 
 const encoder = new TextEncoder();
 const COPY_OUTPUT_LIMIT = 16 * 1024 * 1024;
+const DEFAULT_REPLAY = 80 * 1024;
+const OPEN_PHASE = {
+  connecting: ['terminal.openConnect', 'terminal.openAwaitChannel'],
+  preparing: ['terminal.openPrepare', 'terminal.openAwaitPrepare'],
+  opening: ['terminal.openRequest', 'terminal.openAwaitHost'],
+  receiving: ['terminal.openReceive', 'terminal.openAwaitHistory'],
+  drawing: ['terminal.openDraw', 'terminal.openAwaitRender'],
+};
 
 export class TerminalView {
-  constructor(s, target, taken) {
+  constructor(s, target, { taken, ended } = {}) {
     this.s = s;
     // An ID returns to that shell, null starts a new shell, and undefined uses the host's default.
     this.target = target;
     this.taken = taken;
+    this.ended = ended;
     this.buttons = [s.osk.button];
     this.onscreenCapsLock = false;
     const savedSize = Number(store.get('deskway.terminalTextSize'));
@@ -35,11 +45,14 @@ export class TerminalView {
     this.screen = h('div', { class: 'terminal-emulator' });
     this.compose = new TerminalCompose(this);
     this.images = new TerminalImages(this);
+    this.earlierOutput = noteCard('terminal-load-earlier',
+      noteButton({ onclick: () => this.loadEarlier() }, t('terminal.loadEarlier')));
+    this.earlierOutput.hidden = true;
     this.el = h('div', { class: 'terminal-surface' }, this.screen, this.compose.el, this.images.picker);
     this.status = noteCard('passive terminal-status');
     this.status.hidden = true;
     s.stage.prepend(this.el);
-    s.stack.append(this.status);
+    s.stack.append(this.earlierOutput, this.status);
   }
 
   get controlsReady() { return this.revealed && !!this.stream?.running && !this.switching; }
@@ -51,14 +64,57 @@ export class TerminalView {
   get canSwitch() { return this.s.connected && this.s.hasCap(CAPS.WORKSPACE) && !!this.stream && !this.switching && !this.stream.closing; }
   // A switch owns the next open as soon as the user chooses it.
   get selection() { return this.switching ? this.target : this.stream?.id ?? this.target; }
-  get connectingNotice() {
-    if (this.opened || this.selection != null || (this.selection === undefined && !this.emulator && this.s.device.terminals?.some((terminal) => terminal.left))) {
-      return 'terminal.reconnecting';
+  get openingPhase() {
+    const { stream, s } = this;
+    if ((s.currentView && s.currentView !== 'terminal') || s.stage.hidden
+        || s.workspace?.choosingTerminal || s.workspace?.access?.reason || stream?.closing) return;
+    if (this.switching || !stream || stream.phase === 'ready') {
+      return stream?.channel.readyState === 'open' ? 'preparing' : 'connecting';
     }
+    if (stream.phase === 'opening') return 'opening';
+    if (this.revealed || (stream.phase === 'done' && (!this.emulator || !this.opening))) return;
+    return stream.phase === 'running' && stream.replayLeft ? 'receiving' : 'drawing';
   }
-  get waiting() { return this.connectingNotice || 'terminal.starting'; }
+
   showWaiting() {
-    if (!this.revealed && this.stream?.phase !== 'done') this.revealNoticeId = this.s.setWaiting(t(this.waiting));
+    const phase = this.openingPhase;
+    if (!phase) return false;
+    const [key, detailKey] = OPEN_PHASE[phase];
+    const parent = this.el.hidden ? this.s.stage : this.el;
+    let card = this.opening;
+    if (card?.phase !== phase || card.notice !== this.s.noticeId) {
+      clearTimeout(card?.timer);
+      const label = h('span');
+      const detail = h('small', { hidden: true }, t(detailKey));
+      const bar = phase === 'receiving' ? h('progress', { 'aria-label': t(key) }) : null;
+      const content = h('div', { class: 'terminal-opening-body' }, label, bar, detail);
+      const notice = this.s.setWaiting(content, parent);
+      const timer = setTimeout(() => { if (this.s.noticeId === notice) detail.hidden = false; }, 5000);
+      card = this.opening = { phase, notice, timer, label, bar, parent };
+    } else if (card.parent !== parent) {
+      this.s.placeNotice(parent);
+      card.parent = parent;
+    }
+    const { replayTotal, replayLeft } = this.stream ?? {};
+    const id = this.target;
+    let text = t(key);
+    if (phase === 'opening' && id != null) text = t('terminal.openNumbered', { id });
+    if (card.bar) {
+      const received = replayTotal - replayLeft;
+      card.bar.max = replayTotal;
+      card.bar.value = received;
+      text = t('terminal.openReceiveBytes', { received: fmtSize(received), total: fmtSize(replayTotal) });
+    }
+    if (card.label.textContent !== text) card.label.textContent = text;
+    return true;
+  }
+
+  stopWaiting() {
+    if (!this.opening) return;
+    const { notice, timer } = this.opening;
+    this.opening = null;
+    clearTimeout(timer);
+    this.s.ready(notice);
   }
   get recoveringNotice() {
     if (this.stream?.attached && this.keeps) return 'terminal.reconnecting';
@@ -97,6 +153,7 @@ export class TerminalView {
   syncScrollback() {
     if (this.emulator && !this.copyWrites && !this.copyFlush) {
       this.emulator.options.scrollback = scrollback(store.get(SCROLLBACK_KEY));
+      this.updateEarlierOutput();
     }
   }
 
@@ -110,26 +167,36 @@ export class TerminalView {
     this.status.replaceChildren();
     this.status.hidden = true;
     this.refusedReturn = undefined;
+    this.afterTerminate = undefined;
     this.switching = false;
     this.stream = new TerminalChannel(terminal, (bytes, done) => this.writeOutput(bytes, done),
-      (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip);
-    terminal.onopen = () => this.active();
+      (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip,
+      () => this.showWaiting());
+    terminal.onopen = () => {
+      this.showWaiting();
+      this.active();
+    };
+    this.showWaiting();
     this.s.updateRemoteControls();
   }
 
-  select(target, take = false, holderRev) {
+  select(target, take = false, holderRev, { group, historyAnchor } = {}) {
     if (!this.stream || this.stream.phase === 'ready') {
       this.target = target;
       this.take = take;
       this.holderRev = holderRev;
+      this.group = group;
+      this.historyAnchor = historyAnchor;
       return;
     }
-    if (target != null && target === this.stream.id && this.stream.attached && !this.switching) return;
+    if (target != null && target === this.stream.id && this.stream.attached && !this.switching && historyAnchor === undefined) return;
     this.closeTerminalTools();
     if (this.s.mode === 'unified') {
       this.target = target;
       this.take = take;
       this.holderRev = holderRev;
+      this.group = group;
+      this.historyAnchor = historyAnchor;
       this.releaseCurrent();
       return;
     }
@@ -137,19 +204,31 @@ export class TerminalView {
     const stream = this.stream;
     this.target = target;
     this.holderRev = holderRev;
-    this.switching = true;
-    this.opened = false;
-    this.s.releaseAll();
-    this.s.updateRemoteControls();
+    this.group = group;
+    this.historyAnchor = historyAnchor;
+    this.beginSwitch();
     stream.leave(() => {
       if (this.s.closed || this.stream !== stream) return;
       this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CHANNEL.TERMINAL) }, take);
-      if (this.terminalVisible) this.showWaiting();
       this.active();
     });
   }
 
+  loadEarlier() {
+    if (this.earlierOutput.hidden || !this.canSwitch) return;
+    const { length, viewportY } = this.emulator.buffer.active;
+    this.s.stage.focus({ preventScroll: true });
+    this.select(this.stream.id, false, undefined, { historyAnchor: length - viewportY });
+  }
+
+  updateEarlierOutput() {
+    const buffer = this.emulator?.buffer.active;
+    this.earlierOutput.hidden = !this.terminalVisible || this.s.workspace?.choosingTerminal || !this.controlsReady || !this.stream.truncated
+      || buffer?.type !== 'normal' || buffer.viewportY !== 0 || buffer.length >= this.emulator.options.scrollback;
+  }
+
   resume() {
+    this.showWaiting();
     if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     if (this.s.mode === 'unified' && !this.stream && this.s.connected && this.s.hasCap(CAPS.WORKSPACE)) {
       this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CHANNEL.TERMINAL) }, this.take);
@@ -172,16 +251,22 @@ export class TerminalView {
   releaseCurrent() {
     const stream = this.stream;
     if (!stream || this.switching) return;
-    this.switching = true;
-    this.opened = false;
-    this.s.releaseAll();
-    this.s.updateRemoteControls();
+    this.beginSwitch();
     stream.leave(() => {
       if (this.s.closed || this.stream !== stream) return;
       this.stream = null;
       this.switching = false;
       if (this.s.currentView === 'terminal') this.resume();
     });
+  }
+
+  beginSwitch() {
+    this.switching = true;
+    this.opened = false;
+    this.setRevealPhase('pending');
+    this.showWaiting();
+    this.s.releaseAll();
+    this.s.updateRemoteControls();
   }
 
   transportLost() {
@@ -194,7 +279,10 @@ export class TerminalView {
     this.holderRev = undefined;
     this.stream.dispose();
     this.stream = null;
+    this.afterTerminate = undefined;
     this.switching = false;
+    this.setRevealPhase('pending');
+    this.showWaiting();
   }
 
   get canOpenUrl() {
@@ -255,6 +343,14 @@ export class TerminalView {
     this.search.open(this.emulator, this.el);
   }
 
+  get canUsePaths() { return !!this.stream?.attached && this.s.workspace?.canBrowse && !this.switching; }
+
+  usePath(action, text) {
+    if (!this.canUsePaths) return;
+    this.closeSelection(true);
+    return this.s.workspace.terminalFiles.useTerminalPath(action, this.stream.id, text);
+  }
+
   openSelection() {
     if (this.copyWrites) return;
     this.search?.close();
@@ -265,7 +361,8 @@ export class TerminalView {
 
   showSelection() {
     if (this.copyWrites && !this.selectionOverlay && !this.writing) {
-      this.selectionOverlay = new TerminalSelection(this.el, this.emulator, () => this.closeSelection(true));
+      this.selectionOverlay = new TerminalSelection(this.el, this.emulator, () => this.closeSelection(true),
+        this.canUsePaths ? (action, text) => this.usePath(action, text) : undefined);
     }
   }
 
@@ -317,7 +414,10 @@ export class TerminalView {
     emulator.write(bytes, () => {
       if (emulator === this.emulator) this.writing--;
       done?.();
-      if (emulator === this.emulator) this.showSelection();
+      if (emulator === this.emulator) {
+        if (this.stream?.truncated) this.updateEarlierOutput();
+        this.showSelection();
+      }
     });
   }
 
@@ -390,7 +490,7 @@ export class TerminalView {
       this.resize.observe(this.screen);
       this.fit();
     } catch {
-      this.stream.finish({ t: Msg.ERROR, why: 'load' });
+      this.stream?.finish({ t: Msg.ERROR, why: 'load' });
     }
   }
 
@@ -415,6 +515,13 @@ export class TerminalView {
       theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
     });
     this.emulator = emulator;
+    emulator.parser.registerOscHandler(52, (data) => {
+      if (emulator === this.emulator && this.stream?.attached && !this.stream.replayPending && !this.switching) {
+        const text = terminalClipboardText(data);
+        if (text !== null) this.s.workspace?.terminalFiles.terminalClipboard(this.stream.id, text);
+      }
+      return true;
+    });
     this.setRevealPhase('pending');
     this.fitter = new FitAddon();
     emulator.loadAddon(this.fitter);
@@ -431,9 +538,11 @@ export class TerminalView {
       if (!this.s.blocked) this.stream?.input(Uint8Array.from(text, (char) => char.charCodeAt(0)));
     });
     this.interaction = new TerminalInteraction(this, emulator);
+    emulator.onScroll(() => this.updateEarlierOutput());
     emulator.buffer?.onBufferChange((buffer) => {
       if (buffer.type === 'alternate') this.search?.close(this.search.el.contains(document.activeElement));
-      this.s.toolbar.refreshPanel('terminals');
+      this.updateEarlierOutput();
+      this.s.workspace?.terminalList?.refreshPanel();
     });
   }
 
@@ -460,9 +569,10 @@ export class TerminalView {
     if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     const target = this.s.hasCap(CAPS.WORKSPACE) ? this.target : undefined;
     if (this.stream.size(this.emulator.rows, this.emulator.cols, target,
-      this.take && this.s.takeover, this.holderRev)) {
+      this.take && this.s.takeover, this.holderRev, this.group, this.historyAnchor === undefined ? DEFAULT_REPLAY : undefined)) {
       this.take = false;
       this.holderRev = undefined;
+      this.group = undefined;
     }
   }
 
@@ -533,14 +643,44 @@ export class TerminalView {
         return;
       }
     }
-    if (m.t === Msg.CLOSED) { this.s.leave(); return; }
+    const then = this.afterTerminate;
+    if (m.t !== Msg.OPENED) this.afterTerminate = undefined;
+    if (m.t !== Msg.OPENED && m.why !== 'close') this.historyAnchor = undefined;
+    if (m.t === Msg.EXIT || m.t === Msg.CLOSED) {
+      if (then) { then(); return; }
+      const id = this.stream.id;
+      this.closeTerminalTools();
+      this.opened = false;
+      this.target = this.stream.id = undefined;
+      this.pendingUrl = this.refusedReturn = undefined;
+      this.setRevealPhase('pending');
+      this.status.replaceChildren();
+      this.status.hidden = true;
+      this.stopWaiting();
+      if (this.terminalVisible) {
+        this.s.releaseAll();
+        this.s.ready();
+      }
+      this.ended?.(id);
+      this.s.updateRemoteControls();
+      return;
+    }
     if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
     if (m.why === 'close' && this.terminalVisible && !this.revealed) this.showWaiting();
-    else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) this.s.ready();
+    else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) {
+      this.stopWaiting();
+      this.s.ready();
+    }
     if (m.t === Msg.OPENED) {
       this.opened = true;
+      this.lastUsed = this.stream.id;
       if (this.terminalVisible) this.compose.restore(this.stream.id);
       this.fit();
+      if (this.historyAnchor !== undefined) {
+        const buffer = this.emulator.buffer.active;
+        this.emulator.scrollToLine(Math.max(0, buffer.length - this.historyAnchor));
+        this.historyAnchor = undefined;
+      }
       this.reveal();
     } else if (m.t === Msg.DETACHED) {
       const id = this.stream.id;
@@ -555,16 +695,14 @@ export class TerminalView {
       if (m.why !== 'close') this.reveal();
       const refused = m.why === 'open' && this.target != null && this.s.hasCap(CAPS.WORKSPACE);
       if (refused) this.refusedReturn = { id: this.target };
-      if (m.t === Msg.EXIT || (m.why !== 'close' && this.stream.channel.readyState === 'open')) {
+      if (m.why !== 'close' && this.stream.channel.readyState === 'open') {
         this.opened = false;
         this.target = this.stream.id = undefined;
       }
-      const text = m.t === Msg.EXIT
-        ? t(m.code < 0 ? 'terminal.signal' : 'terminal.exit', { code: Math.abs(m.code) })
-        : t(`terminal.error.${m.why}`);
-      if (refused) this.updateReturnNotice(this.s.workspace?.rows);
-      else this.showStatus(text);
+      if (refused) this.updateReturnNotice(this.s.workspace?.terminalList.rows);
+      else this.showStatus(t(`terminal.error.${m.why}`));
     }
+    this.updateEarlierOutput();
     if (!this.s.closed) this.s.updateRemoteControls();
   }
 
@@ -573,21 +711,20 @@ export class TerminalView {
   setRevealPhase(phase) {
     this.revealPhase = phase;
     this.screen.className = `terminal-emulator${phase === 'pending' ? ' pending' : ''}${phase === 'visible' ? '' : ' unrendered'}`;
+    this.updateEarlierOutput();
   }
 
   reveal() {
     const { emulator, stream } = this;
     if (!emulator || this.revealPhase !== 'pending') return;
-    this.revealNoticeId = this.s.noticeId ?? null;
     // Bring xterm within the viewport so it can render the received output before showing it.
     const render = emulator.onRender(() => {
       render.dispose();
-      if (this.emulator !== emulator) return;
+      if (this.emulator !== emulator || this.stream !== stream || this.revealPhase !== 'rendering'
+          || this.switching || this.s.closed) return;
       this.setRevealPhase('visible');
-      if (this.stream !== stream || this.switching || this.s.closed) return;
-      if (this.terminalVisible) this.s.ready(this.revealNoticeId);
+      this.stopWaiting();
       this.s.updateRemoteControls();
-      this.s.toolbar.refreshPanel('terminals');
     });
     this.setRevealPhase('rendering');
     emulator.refresh(0, emulator.rows - 1);
@@ -637,14 +774,16 @@ export class TerminalView {
       .map((gap) => `${Math.max(0, gap)}px`).join(' ');
   }
 
-  terminate() {
+  terminate({ then } = {}) {
     if (this.stream?.terminate()) {
+      this.afterTerminate = then;
       this.s.setWaiting(t('terminal.closing'));
       this.s.updateRemoteControls();
     }
   }
 
   destroy() {
+    this.stopWaiting();
     this.closeTerminalTools();
     this.listeners?.abort();
     this.interaction?.destroy();

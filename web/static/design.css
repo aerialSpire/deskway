@@ -304,7 +304,7 @@ button { cursor: pointer; }
 
 /* ---- Selected: one look for every pressed, selected, current or open control ---- */
 :is(.btn, .option, .list-row):is([aria-pressed="true"], [aria-selected="true"], .selected),
-.btn:is(.text, .icon)[aria-expanded="true"] {
+.btn:is(.text, .icon)[aria-expanded="true"]:where(:not(.terminal-group-toggle)) {
   background: var(--accent-soft); color: var(--accent);
 }
 :is(.btn:not(.text):not(.icon), .option, .card):is([aria-pressed="true"], [aria-selected="true"], .selected) { border-color: var(--accent); }
@@ -457,6 +457,16 @@ button { cursor: pointer; }
 .dot.ok { background: var(--ok); }
 .dot.warn { background: var(--warn); }
 .dot.accent { background: var(--accent); }
+.terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.terminal-group-count, .terminal-group-alerts { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.terminal-group-count { color: var(--faint); }
+.dot.terminal-group-mark { background: var(--group-color, var(--faint)); }
+.terminal-group-mark[data-color="blue"] { --group-color: var(--accent); }
+.terminal-group-mark[data-color="teal"] { --group-color: color-mix(in srgb, var(--accent) 35%, var(--ok)); }
+.terminal-group-mark[data-color="green"] { --group-color: var(--ok); }
+.terminal-group-mark[data-color="amber"] { --group-color: var(--warn); }
+.terminal-group-mark[data-color="rose"] { --group-color: var(--danger); }
+.terminal-group-mark[data-color="violet"] { --group-color: color-mix(in srgb, var(--accent) 65%, var(--danger)); }
 .status { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
 /* Signaling latency, with a visible value at every level. */
 .lat { display: inline-flex; align-items: center; gap: var(--s1); flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -485,6 +495,11 @@ button { cursor: pointer; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+.spinner.terminal-progress {
+  width: var(--s3); height: var(--s3); border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  border-top-color: var(--accent); border-right-color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) { .spinner.terminal-progress { animation: none; } }
 /* Loading: the spinner and what is being waited for. */
 .loading { display: flex; align-items: center; gap: var(--s3); color: var(--quiet); }
 
@@ -534,7 +549,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   overflow-wrap: anywhere;
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
 }
-.menu.point-menu { position: fixed; inset: auto; margin: 0; overflow: auto; }
+.menu.point-menu, .menu.terminal-group-menu[popover], .menu.submenu { position: fixed; inset: auto; margin: 0; overflow: auto; }
 .menu-item[role="menuitemradio"] > svg { flex: none; }
 .menu-item {
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-control);
@@ -549,6 +564,12 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .menu-item[aria-checked="true"] { font-weight: 400; }
 .menu-item[aria-checked="true"] svg { color: var(--accent); }
+.menu-item.submenu-trigger { display: flex; justify-content: space-between; gap: var(--s3); }
+.submenu-trigger[aria-expanded="true"]:where(:has(+ .submenu[popover])) { background: var(--hover); }
+.menu.submenu { max-height: 100dvh; }
+.menu-item:is(.submenu-back, :has(> .terminal-group-mark)) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
+.submenu-back > svg { flex: none; transform: rotate(90deg); }
+.menu-item > .terminal-group-mark ~ svg { margin-inline-start: auto; }
 
 .tip-surface { border-radius: var(--r-box); background: var(--surface); color: var(--ink); font-size: var(--fs-caption); box-shadow: var(--shadow-float); }
 /* ---- Text that can truncate ---- */

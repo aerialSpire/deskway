@@ -13,6 +13,7 @@ pub(crate) mod file_metadata;
 mod input;
 mod power;
 mod server_root;
+pub(crate) mod processes;
 mod programs;
 pub mod ui;
 mod user;

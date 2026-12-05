@@ -4,21 +4,25 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::io;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use wire::terminal::{DetachReason, ReplayEncoding, Terminal as Msg, TerminalError, FRAME, INPUT_WINDOW, OUTPUT_WINDOW};
+use wire::terminal::{DetachReason, ReplayEncoding, Terminal as Msg, TerminalError, FRAME, INPUT_WINDOW, OUTPUT_WINDOW, REPLAY_HISTORY};
 
 use crate::i18n::t;
+use wire::control::Control;
 use wire::types::Reason;
 use registry::{AttachmentId, Closed, Lease, Release, Selection, Shell};
 use replay::History;
 
 pub mod registry;
+pub(crate) mod groups;
 #[cfg(desktop_host)]
 pub(crate) mod local;
 pub(crate) mod osc;
 mod replay;
+mod status_loader;
+mod status_rules;
 use super::credit::Credit;
 
 const HIGH: usize = 64 * 1024;
@@ -137,18 +141,19 @@ struct Replay {
     // The complete compressed stream, or the mode prefix of a raw replay.
     head: Vec<u8>,
     encoding: Option<ReplayEncoding>,
+    offset: usize,
     len: usize,
     sent: usize,
 }
 
 impl Replay {
-    fn new(history: &History, gzip: bool) -> Self {
-        let head = history.mode_prefix();
-        let len = head.len() + history.bytes.len();
-        if let Some(bytes) = (gzip && len > 0).then(|| replay::gzip(history.parts(&head)).ok()).flatten().filter(|bytes| bytes.len() < len) {
-            return Self { len: bytes.len(), head: bytes, encoding: Some(ReplayEncoding::Gzip), sent: 0 };
+    fn new(history: &History, gzip: bool, limit: Option<usize>) -> Self {
+        let (head, offset) = history.start(limit.unwrap_or(REPLAY_HISTORY));
+        let len = head.len() + history.bytes.len() - offset;
+        if let Some(bytes) = (gzip && len > 0).then(|| replay::gzip(history.parts(&head, offset)).ok()).flatten().filter(|bytes| bytes.len() < len) {
+            return Self { len: bytes.len(), head: bytes, encoding: Some(ReplayEncoding::Gzip), offset, sent: 0 };
         }
-        Self { head, encoding: None, len, sent: 0 }
+        Self { head, encoding: None, offset, len, sent: 0 }
     }
 }
 
@@ -182,7 +187,7 @@ impl Stream {
                     &replay.head[replay.sent..(replay.sent + capacity).min(replay.len)]
                 } else {
                     self.output.clear();
-                    self.output.extend(shell.replay.parts(&replay.head).into_iter().flatten().skip(replay.sent).take(capacity));
+                    self.output.extend(shell.replay.parts(&replay.head, replay.offset).into_iter().flatten().skip(replay.sent).take(capacity));
                     self.output.as_slice()
                 };
                 let sent = !chunk.is_empty() && send(true, chunk)?;
@@ -291,18 +296,19 @@ impl Terminal {
         }
     }
 
-    fn open(&mut self, rows: u16, cols: u16, target: Selection) {
+    fn open(&mut self, rows: u16, cols: u16, target: Selection, replay_limit: Option<usize>) {
         #[cfg(desktop_host)]
         let pane_take = matches!(target, Selection::Pane { revision: Some(_), .. });
         #[cfg(not(desktop_host))]
         let pane_take = false;
-        let result = self.lease.attach(target, rows, cols, self.notify.clone(), self.replay_gzip);
+        let result = self.lease.attach(target, rows, cols, self.notify.clone(), self.replay_gzip, replay_limit);
         match result {
             Ok(Some(registry::Attachment { key, replay })) => {
                 self.reply = Some(Msg::Opened {
                     id: Some(key.terminal),
                     replay: replay.as_ref().map(|replay| replay.len),
                     encoding: replay.as_ref().and_then(|replay| replay.encoding),
+                    truncated: replay.as_ref().and_then(|replay| (replay.offset > 0).then_some(true)),
                 });
                 self.attachment = Some(key);
                 self.stream = Some(Stream::new(rows, cols, replay));
@@ -335,9 +341,16 @@ impl Terminal {
             return;
         }
         match serde_json::from_slice(&bytes) {
-            Ok(Msg::Open { rows, cols, id, new, take, holder_rev }) if active && rows > 0 && cols > 0 && self.stream.is_none() => {
-                match selection(id, new, take, holder_rev, self.takeover) {
-                    Some(target) => self.open(rows, cols, target),
+            Ok(Msg::Open { rows, cols, id, new, take, holder_rev, group, replay_limit })
+                if active && rows > 0 && cols > 0 && self.stream.is_none()
+                    && replay_limit.is_none_or(|limit| (1..=REPLAY_HISTORY).contains(&limit)) => {
+                let target = selection(id, new, take, holder_rev, self.takeover).and_then(|target| match group {
+                    Some(group) if target == Selection::New => Some(Selection::Group(group)),
+                    Some(_) => None,
+                    None => Some(target),
+                });
+                match target {
+                    Some(target) => self.open(rows, cols, target, replay_limit),
                     None => self.error(TerminalError::Protocol),
                 }
             }
@@ -462,6 +475,22 @@ impl Terminal {
         let key = self.attachment.as_ref().filter(|key| key.terminal == id)?.clone();
         let lease = self.lease.clone();
         Some(move || lease.holds_seat() && lease.with_shell(&key, |_| ((), None)).is_some())
+    }
+
+    pub(super) fn poll_send_offers(&self, cx: &mut super::Cx) -> Option<Instant> {
+        let key = self.attachment.as_ref()?;
+        let mut channel = cx.rtc.channel(cx.control()?)?;
+        self.lease.with_shell(key, |shell| {
+            while let Some(paths) = shell.offers.front() {
+                let offer = Control::TerminalSendOffer { id: key.terminal, paths: paths.to_vec() };
+                let bytes = serde_json::to_vec(&offer).expect("terminal send offer serializes");
+                if !channel.write(false, &bytes).unwrap_or(false) {
+                    return (Some(Instant::now() + Duration::from_millis(10)), None);
+                }
+                shell.offers.pop();
+            }
+            (None, None)
+        }).flatten()
     }
 
     pub(super) fn loss_cause(&self, at: Instant) -> Release {

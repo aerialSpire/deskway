@@ -97,6 +97,8 @@ pub struct Status {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminals: Option<Vec<crate::session::terminal::registry::LocalStatus>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal_groups: Option<Vec<wire::types::TerminalGroup>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal_epoch: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub terminal_locked: bool,
@@ -107,9 +109,12 @@ impl Status {
     pub fn project_terminals(&mut self, workspace: Option<(crate::session::terminal::registry::LocalTerminals, u64)>) {
         let terminals = workspace.map(|(local, user)| local.status(user));
         self.terminal_locked = matches!(terminals, Some(Err(Reason::Locked)));
-        let (epoch, rows) = terminals.and_then(Result::ok).unzip();
+        let (epoch, rows, groups) = terminals.and_then(Result::ok).map_or((None, None, None), |(epoch, rows, groups)| {
+            (Some(epoch), Some(rows), Some(groups))
+        });
         self.terminal_epoch = epoch;
         self.terminals = rows;
+        self.terminal_groups = groups;
     }
 
     /// Before the first connection attempt.
@@ -586,6 +591,7 @@ impl Host {
             prevent_sleep: cfg.prevent_sleep,
             terminals: None,
             terminal_epoch: None,
+            terminal_groups: None,
             terminal_locked: false,
         });
     }

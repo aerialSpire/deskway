@@ -23,6 +23,7 @@ pub(crate) mod file_metadata;
 mod lock;
 use super::unix::{open_host_lock, try_lock_host};
 pub use programs::{kill_tree, session_members, start_program, start_terminal};
+pub(crate) use programs::process_ids;
 
 pub fn config_dir() -> Option<PathBuf> {
     let absolute = |name| env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());

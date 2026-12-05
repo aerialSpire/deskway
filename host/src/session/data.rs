@@ -11,7 +11,8 @@ use str0m::channel::{Channel, ChannelData, ChannelId, Reliability};
 use str0m::media::{Direction, MediaKind};
 use str0m::Event;
 use wire::control::Control;
-use wire::types::{Reason, TerminalPresentation};
+use wire::types::Reason;
+use super::terminal::registry::PresentationList;
 
 use super::terminal::{self, registry::{Lease, Release, ShellReply}, Port, Terminal};
 use super::file_manager::FileManager;
@@ -493,6 +494,10 @@ impl Role for Data {
                 }
                 Ok(Control::Shells {}) => self.request_shells(cx, d.id, None),
                 Ok(Control::SetShell { seq, id }) => self.request_shells(cx, d.id, Some((seq, id))),
+                Ok(Control::TerminalGroup { seq, op }) => {
+                    let ok = cx.active() && self.authenticated() && self.lease.edit_group(op);
+                    super::send_message(cx.rtc, Some(d.id), &Control::TerminalGroupResult { seq, ok });
+                }
                 Ok(Control::EndTerminal { id }) => self.end_terminal(cx, id),
                 Ok(Control::End { reason, .. }) => return cx.signal(Signal::PeerEnded(reason)),
                 _ => {}
@@ -578,16 +583,17 @@ impl Role for Data {
         let shells = self.flush_shell_reply(cx);
         let status = self.status.as_mut().and_then(|status| status.poll(cx, &self.lease, self.shells));
         let terminal = self.poll_terminal(cx);
+        let offer = self.terminal.poll_send_offers(cx);
         let transfer = self.transfers.as_mut().and_then(|t| t.poll(cx));
         let manager = self.manager.as_mut().and_then(|m| m.poll(cx));
         let content = self.content.as_mut().and_then(|t| t.poll(cx));
-        terminal.into_iter().chain(transfer).chain(manager).chain(content).chain(status).chain(shells).chain(access).min()
+        terminal.into_iter().chain(offer).chain(transfer).chain(manager).chain(content).chain(status).chain(shells).chain(access).min()
     }
 }
 
 #[derive(Default)]
 struct StatusStream {
-    last: Option<Vec<TerminalPresentation>>,
+    last: Option<PresentationList>,
     next: Option<Instant>,
     revision: u64,
     pending: VecDeque<Vec<u8>>,
@@ -599,14 +605,14 @@ impl StatusStream {
         let mut channel = cx.rtc.channel(id)?;
         let now = Instant::now();
         if self.pending.is_empty() && self.next.is_none_or(|next| now >= next) {
-            let mut rows = lease.presentation()?;
+            let mut snapshot = lease.presentation()?;
             if !shells {
-                for row in &mut rows { row.shell = None; }
+                for row in &mut snapshot.terminals { row.shell = None; }
             }
-            if self.last.as_ref() != Some(&rows) {
+            if self.last.as_ref() != Some(&snapshot) {
                 self.revision += 1;
-                self.pending = status_batches(self.revision, &rows)?;
-                self.last = Some(rows);
+                self.pending = status_batches(self.revision, &snapshot)?;
+                self.last = Some(snapshot);
             }
             self.next = Some(now + Duration::from_secs(1));
         }
@@ -620,23 +626,38 @@ impl StatusStream {
     }
 }
 
-fn status_batches(rev: u64, rows: &[TerminalPresentation]) -> Option<VecDeque<Vec<u8>>> {
+fn status_batches(rev: u64, snapshot: &PresentationList) -> Option<VecDeque<Vec<u8>>> {
+    #[derive(Default)]
+    struct Batch<'a> {
+        groups: Vec<&'a wire::types::TerminalGroup>,
+        terminals: Vec<&'a wire::types::TerminalPresentation>,
+    }
+    impl Batch<'_> {
+        fn frame(self, rev: u64, more: bool) -> Option<Vec<u8>> {
+            // The wire type owns the arrays. Only the entries in this frame are cloned.
+            serde_json::to_vec(&Control::TerminalList { rev, more,
+                terminals: self.terminals.into_iter().cloned().collect(),
+                groups: self.groups.into_iter().cloned().collect(),
+            }).ok()
+        }
+    }
     let mut frames = VecDeque::new();
-    let mut batch = Vec::new();
+    let mut batch = Batch::default();
     // The rest of the frame is the envelope, including the revision and array separators.
     let mut size = 128;
-    for row in rows {
-        let cost = serde_json::to_vec(row).ok()?.len() + 1;
+    for (group, row) in snapshot.groups.iter().map(|group| (Some(group), None))
+        .chain(snapshot.terminals.iter().map(|row| (None, Some(row)))) {
+        let cost = if let Some(group) = group { serde_json::to_vec(group) } else { serde_json::to_vec(row?) }.ok()?.len() + 1;
         if cost + 128 >= wire::DATA_CHUNK { return None; }
         if size + cost >= wire::DATA_CHUNK {
-            let terminals = std::mem::take(&mut batch);
-            frames.push_back(serde_json::to_vec(&Control::TerminalList { rev, more: true, terminals }).ok()?);
+            frames.push_back(std::mem::take(&mut batch).frame(rev, true)?);
             size = 128;
         }
         size += cost;
-        batch.push(row.clone());
+        batch.groups.extend(group);
+        batch.terminals.extend(row);
     }
-    frames.push_back(serde_json::to_vec(&Control::TerminalList { rev, more: false, terminals: batch }).ok()?);
+    frames.push_back(batch.frame(rev, false)?);
     Some(frames)
 }
 
@@ -738,7 +759,7 @@ mod tests {
             let target = terminal::registry::seed_replay(&data.lease, b"");
             let mut port = FakePort::default();
             if attached {
-                let open = Msg::Open { id: Some(target), rows: 24, cols: 80, new: None, take: None, holder_rev: None };
+                let open = Msg::Open { id: Some(target), rows: 24, cols: 80, new: None, take: None, holder_rev: None, group: None, replay_limit: None };
                 data.terminal.message(true, false, serde_json::to_vec(&open).unwrap());
                 data.terminal.pump(&mut port).unwrap();
                 assert!(matches!(serde_json::from_slice::<Msg>(&port.writes[0].1).unwrap(),
@@ -751,7 +772,7 @@ mod tests {
                 let Control::EndTerminal { id } = request else { unreachable!() };
                 let reply = data.end_terminal_reply(active, id).unwrap();
                 assert_eq!(serde_json::to_value(reply).unwrap(), json!({"t": "end-terminal-result", "id": id, "ok": ok}));
-                assert_eq!(data.lease.presentation().unwrap().is_empty(), ok);
+                assert_eq!(data.lease.presentation().unwrap().terminals.is_empty(), ok);
             }
             assert_eq!(data.terminal.pump(&mut port).unwrap(), attached);
             if attached {
@@ -860,7 +881,7 @@ mod tests {
                 }
                 if let Some(channel) = terminal.filter(|_| greeted && !opened) {
                     opened = true;
-                    let open = Msg::Open { id: Some(id), rows: 24, cols: 80, new: None, take: None, holder_rev: None };
+                    let open = Msg::Open { id: Some(id), rows: 24, cols: 80, new: None, take: None, holder_rev: None, group: None, replay_limit: None };
                     assert!(rtc.channel(channel).unwrap().write(false, &serde_json::to_vec(&open).unwrap()).unwrap());
                 }
                 result.is_some()
