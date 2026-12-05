@@ -21,6 +21,18 @@ use super::terminal::Terminal;
 use super::types::*;
 
 #[test]
+fn terminal_send_vectors_round_trip() {
+    let vectors = crate::contract::vectors();
+    let fixtures = &vectors["terminal_send"];
+    let request = serde_json::from_value::<crate::file_manager::Request>(fixtures["resolve"].clone()).unwrap();
+    let offer = serde_json::from_value::<crate::control::Control>(fixtures["offer"].clone()).unwrap();
+    let error = serde_json::from_value::<crate::file_manager::Reply>(fixtures["no_directory"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(request).unwrap(), fixtures["resolve"]);
+    assert_eq!(serde_json::to_value(offer).unwrap(), fixtures["offer"]);
+    assert_eq!(serde_json::to_value(error).unwrap(), fixtures["no_directory"]);
+}
+
+#[test]
 fn audio_control_vectors_round_trip() {
     let all = vectors();
     let cases = all["control"].as_array().unwrap();

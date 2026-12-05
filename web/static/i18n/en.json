@@ -1,4 +1,11 @@
 {
+  "terminal.pathReveal": "Show in Files",
+  "terminal.cwdInFiles": "Open current directory in Files",
+  "terminal.sendOfferOne": "Terminal {id} sent a file",
+  "terminal.sendOffer": "Terminal {id} sent {n} files",
+  "terminal.clipboardOffer": "Terminal {id} requests to write to the clipboard",
+  "terminal.regularFileRequired": "Select a regular file.",
+  "files.error.no_directory": "The terminal’s current directory is unavailable.",
   "setup.accountSaved": "Account set up. Sign in with your password.",
   "setup.resetSaved": "Password changed. Sign in with the new password.",
   "login.keySaveFailed": "The browser couldn’t save your sign-in keys. Sign in again.",

@@ -301,7 +301,9 @@ pub(crate) fn browser_shells(
     cwd: fn(libc::pid_t) -> Option<PathBuf>,
     access: fn(bool) -> bool,
 ) -> BrowserPtys {
-    let directories = Directories::new(crate::config::dir().ok());
+    let profile = crate::config::dir().ok();
+    let helpers = crate::terminal_send::helper_path(profile.as_deref());
+    let directories = Directories::new(profile);
     let catalog = move || unix_catalog(
         &std::fs::read("/etc/shells").unwrap_or_default(), std::env::var("SHELL").ok().as_deref(), fallback,
         |path| path.is_file() && CString::new(path.as_os_str().as_bytes())
@@ -314,13 +316,17 @@ pub(crate) fn browser_shells(
         check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
         check_directory: Arc::new(crate::platform::shells::check_directory),
         workspace_root: Arc::new(crate::platform::shells::workspace_root),
-        open: Arc::new(move |preferred, start, rows, cols, unlocked| {
+        open: Arc::new(move |preferred, start, rows, cols, unlocked, token| {
             let unlocked = Arc::new(std::sync::atomic::AtomicBool::new(unlocked));
             let allowed = |check: Arc<std::sync::atomic::AtomicBool>| {
                 move || access(check.load(std::sync::atomic::Ordering::Acquire))
             };
             catalog()?.launch(preferred.as_deref(), start.as_deref(), &directories, allowed(unlocked.clone()), |entry, directory| {
-                let mut pty = BrowserPty::start(prepare(interactive_launch(&entry.executable, directory)), rows, cols, allowed(unlocked.clone()))?;
+                let mut command = prepare(interactive_launch(&entry.executable, directory));
+                command.env(crate::terminal_send::TOKEN_ENV, wire::crypto::hex(&token));
+                command.env(crate::terminal_send::LANG_ENV, crate::i18n::current().code());
+                if let Some(path) = &helpers { command.env("PATH", path); }
+                let mut pty = BrowserPty::start(command, rows, cols, allowed(unlocked.clone()))?;
                 #[cfg(desktop_host)]
                 { pty.unlocked = unlocked.clone(); }
                 let child = pty.child.clone();

@@ -163,6 +163,7 @@ impl Manager {
                     dir: self.open_dir(Path::new(&text))?.wire,
                 }
             }
+            Request::ResolveTerminalPath { text, .. } => self.resolve_terminal_path(r, &text)?,
             Request::ImageCache { .. } => {
                 let (path, file) = super::image_cache::open(true, allowed).map_err(io_error)?;
                 self.image_cache_dir(r, path, file, allowed)?
@@ -903,6 +904,25 @@ impl Manager {
         self.checked_dir(resolved, file)
     }
 
+    fn resolve_terminal_path(&self, r: u32, text: &str) -> Result<Reply, Error> {
+        let source = crate::workspace::terminal_path::workspace_path(text, std::env::home_dir)?;
+        let resolved = source.canonicalize().map_err(io_error)?;
+        let path = resolved.to_str().ok_or(Error::NotUtf8)?.to_owned();
+        let metadata = fs::metadata(&resolved).map_err(io_error)?;
+        if metadata.is_dir() {
+            let dir = self.open_dir(&resolved)?.wire;
+            return Ok(Reply::ResolvedTerminalPath { r, path, kind: FileKind::Folder, size: 0, dir, row: None });
+        }
+        if !metadata.is_file() { return Err(Error::NotRegular); }
+        let parent = resolved.parent().ok_or(Error::NoDirectory)?;
+        let name = resolved.file_name().ok_or(Error::NotFound)?;
+        let dir = self.open_dir(parent)?;
+        let options = Options { sort: FileSort { by: SortBy::Name, direction: SortDirection::Asc }, hidden: true, folders_only: false };
+        let row = self.row(&dir, name, &options, &mut native::Owners::default()).map_err(io_error)?.ok_or(Error::NotFound)?;
+        if row.entry.kind != FileKind::File { return Err(Error::NotRegular); }
+        Ok(Reply::ResolvedTerminalPath { r, path, kind: FileKind::File, size: row.entry.size, dir: dir.wire, row: Some(row) })
+    }
+
     fn image_cache_dir(&self, r: u32, path: PathBuf, file: File, allowed: &dyn Fn() -> bool) -> Result<Reply, Error> {
         super::image_cache::sweep(&file, allowed);
         let dir = self.open_dir(&path)?.wire;
@@ -1226,6 +1246,24 @@ impl Search {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolving_a_terminal_path_returns_a_stamped_file_or_directory() {
+        let fixture = Fixture::new();
+        let manager = &fixture.manager;
+        let directory = &fixture.path;
+        let path = directory.join("artifact.txt");
+        fs::write(&path, b"terminal fixture").unwrap();
+        let Reply::ResolvedTerminalPath { dir, row: Some(row), size, kind: FileKind::File, .. } =
+            manager.resolve_terminal_path(1, path.to_str().unwrap()).unwrap() else { panic!("expected file") };
+        assert!(size > 0);
+        assert!(!row.stamp.is_empty());
+        assert_eq!(manager.bound_dir(&dir).unwrap().path, directory.canonicalize().unwrap());
+        assert!(matches!(manager.resolve_terminal_path(2, directory.to_str().unwrap()).unwrap(),
+            Reply::ResolvedTerminalPath { kind: FileKind::Folder, row: None, .. }));
+        let missing = directory.join("missing-deskway-terminal-path-fixture");
+        assert!(matches!(manager.resolve_terminal_path(3, missing.to_str().unwrap()), Err(Error::NotFound)));
+    }
 
     use wire::file_manager::{Choice, DeleteMode};
 

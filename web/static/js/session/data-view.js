@@ -7,6 +7,8 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { store } from '../env.js';
 import { alertCount, groupActions, groupName, groupSections, memberCount, rowCommands, sectionCommands } from '../terminal-groups.js';
+import { shownError } from '../dialogs.js';
+import { TerminalOffers } from './terminal-offers.js';
 import { FilesView } from './files-view.js';
 import { folderPicker } from './folder-picker.js';
 import { decodeName } from './file-listing.js';
@@ -179,7 +181,11 @@ export class DataView {
         },
       }, t('terminal.search'))),
       this.terminal.compose.button('btn compact', () => this.s.toolbar.closePanel()),
-      this.terminal.fontStepper()) : null;
+      this.terminal.fontStepper(),
+      stream?.attached ? h('button', { class: 'btn compact', type: 'button', onclick: () => {
+        this.s.toolbar.closePanel();
+        void this.useTerminalPath('reveal', stream.id, '.');
+      } }, t('terminal.cwdInFiles')) : null) : null;
     const shellMenu = this.workspaceBlocked ? null : this.shellMenu();
     return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
       switcher, tools,
@@ -382,6 +388,52 @@ export class DataView {
     return this.s.hasCap(CAPS.WORKSPACE) ? { ...device, terminals: this.rows ?? device?.terminals } : device;
   }
 
+  resolveTerminalPath(id, text) {
+    if (this.workspaceBlocked || !this.files.manager?.ready) return Promise.reject(shownError('files.disconnected'));
+    return this.files.manager.request('resolve-terminal-path', { id, text }, 'resolved-terminal-path');
+  }
+
+  async useTerminalPath(action, id, text) {
+    try {
+      const item = await this.resolveTerminalPath(id, text);
+      if (this.s.closed || this.workspaceBlocked) return;
+      if (action === 'download') {
+        if (!item.row) throw shownError('terminal.regularFileRequired');
+        this.files.download(item.row.entry, item.dir.path, item.row.stamp);
+      } else {
+        if (action === 'preview' && !item.row?.preview) throw shownError('files.previewUnavailable');
+        this.s.showView('files');
+        await this.files.open(item.dir.path, { reveal: action === 'reveal' ? item.row : undefined });
+        if (action === 'preview' && this.filesVisible) this.files.previewResolved(item);
+      }
+    } catch (error) {
+      this.s.note(error.message);
+    }
+  }
+
+  async saveTerminalFiles(id, files) {
+    let message;
+    for (const { path } of files) {
+      try {
+        const item = await this.resolveTerminalPath(id, path);
+        if (this.s.closed || this.workspaceBlocked) return;
+        if (!item.row) throw shownError('terminal.regularFileRequired');
+        this.files.download(item.row.entry, item.dir.path, item.row.stamp, item.row.preview === 'image');
+      } catch (error) { message = error.message; }
+    }
+    if (message) this.s.note(message);
+  }
+
+  terminalSendOffer(message) {
+    if (this.workspaceBlocked || validate('control', message)) return;
+    (this.terminalOffers ??= new TerminalOffers(this)).files(message);
+  }
+
+  terminalClipboard(id, text) {
+    if (this.workspaceBlocked) return;
+    (this.terminalOffers ??= new TerminalOffers(this)).clipboard(id, text);
+  }
+
   terminalList(message) {
     if (this.workspaceBlocked || !this.s.hasCap(CAPS.WORKSPACE) || validate('control', message) || message.rev <= (this.revision ?? 0)) return;
     if (message.rev !== this.pendingRevision) {
@@ -492,6 +544,7 @@ export class DataView {
     this.pendingGroups = this.groups = undefined;
     this.groupPending?.clear();
     this.endingTerminals?.clear();
+    this.terminalOffers?.clear();
     this.terminal.transportLost();
     this.files.detach();
   }
@@ -503,6 +556,7 @@ export class DataView {
     clearTimeout(this.statusTimer);
     this.accessCard?.destroy();
     this.transfers.destroy();
+    this.terminalOffers?.clear();
     this.files.destroy();
     this.terminal.destroy();
   }

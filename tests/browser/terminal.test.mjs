@@ -33,6 +33,89 @@ test('host panel privacy mode follows the local setting during a session', { tim
   });
 });
 
+test('terminal file path actions and file offer cards use the Files view', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const path = './sample.png';
+  const text = 'plain words';
+  await load();
+  await page.eval('fixture.terminalFiles()');
+  await page.eval('fixture.write(' + lit(path + ' ' + text) + ')');
+  await page.eval('fixture.selectOutput(' + lit(path) + ')');
+  const items = "Array.from(document.querySelectorAll('.terminal-url-menu button'), (button) => button.textContent)";
+  assert.deepEqual(await page.eval(items), ['Preview', 'Download', 'Show in Files']);
+  await page.eval("document.querySelector('.terminal-url-menu button:nth-of-type(2)').click()");
+  await page.until("fixture.fileEvents.some(([type]) => type === 'download')", 'selection download');
+  assert.deepEqual(await page.eval('fixture.fileEvents[0]'), ['resolve', 'resolve-terminal-path', 1, path]);
+  await page.eval('fixture.term.select(' + lit(path.length + 1) + ', 0, ' + lit(text.length) + ')');
+  await page.eval("document.querySelector('.terminal-emulator').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))");
+  assert.deepEqual(await page.eval(items), []);
+
+  await page.eval('fixture.term.clearSelection(); (() => {' +
+    'const [clientX, clientY] = fixture.cell(2, 0);' +
+    'document.querySelector(".xterm-screen").dispatchEvent(new PointerEvent("pointerdown", ' +
+    '{ pointerId: 10, pointerType: "touch", clientX, clientY, bubbles: true })); })()');
+  await page.until('(' + items + ').length === 3', 'touch path menu');
+  await page.eval("document.querySelector('.terminal-url-menu button:nth-of-type(3)').click()");
+  await page.until("fixture.fileEvents.some(([type, , name]) => type === 'open' && name === 'sample.png')", 'reveal file');
+
+  await page.eval('fixture.show("terminal"); fixture.openPanel()');
+  await page.eval("Array.from(document.querySelectorAll('.terminal-tools button')).find((button) => " +
+    "button.textContent === 'Open current directory in Files').click()");
+  await page.until("fixture.fileEvents.some(([type, , , path]) => type === 'resolve' && path === '.')", 'reveal cwd');
+
+  const offer = { t: 'terminal-send-offer', id: 1, files: [{ path: '/fixture/sample.png', name: 'sample.png', size: 12 }] };
+  await page.eval('fixture.fileEvents.length = 0; fixture.hostMessage(' + lit(offer) + ')');
+  await page.until("document.querySelector('.terminal-send-note')?.textContent.includes('Preview')", 'previewable offer');
+  assert.equal(await page.eval("fixture.fileEvents.some(([type]) => type === 'download' || type === 'preview')"), false);
+  await page.eval("document.querySelector('.terminal-send-note button').click()");
+  await page.until("fixture.fileEvents.some(([type]) => type === 'download')", 'offer save');
+  assert.deepEqual(await page.eval("fixture.fileEvents.find(([type]) => type === 'download')"),
+    ['download', 'sample.png', ['fixture'], 'file', true]);
+
+  await page.eval('fixture.hostMessage(' + lit(offer) + ')');
+  await page.until("document.querySelector('.terminal-send-note')?.textContent.includes('Preview')", 'second offer');
+  await page.eval("document.querySelector('.terminal-send-note button:nth-of-type(2)').click()");
+  await page.until("fixture.fileEvents.some(([type]) => type === 'preview')", 'offer preview');
+});
+
+test('terminal image saving uses the share sheet only for files the device can share', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  for (const canShare of [true, false]) {
+    const result = await page.eval('(async () => {' +
+      'const { chooseDownload } = await import("/js/session/download-file.js");' +
+      'const recorded = [];' +
+      'const api = { File, navigator: { canShare: ({ files }) => ' + lit(canShare) + ' && files[0].type === "image/png",' +
+      'share: async ({ files }) => recorded.push(["share", files[0].name, files[0].size]) } };' +
+      'const target = await chooseDownload("sample.png", api, { shareSize: 2 });' +
+      'const writer = target.open(2, (blob, name) => recorded.push(["download", name, blob.size]));' +
+      'writer.write(Uint8Array.of(1, 2));' +
+      'const save = writer.close();' +
+      'if (recorded.length) throw Error("saved before the gesture"); await save(); return recorded;' +
+      '})()');
+    assert.deepEqual(result, [[canShare ? 'share' : 'download', 'sample.png', 2]]);
+  }
+});
+
+test('OSC 52 writes request a clipboard tap and reads produce no card', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const text = 'Clipboard sample 文';
+  const payload = Buffer.from(text).toString('base64');
+  await load();
+  await page.eval('window.terminalCopied = []; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => terminalCopied.push(text) } })');
+  const card = "[...document.querySelectorAll('.note-card')].find((e) => e.textContent.includes('requests to write'))";
+  await page.eval('fixture.write(' + lit('\x1b]52;c;?\x07') + ')');
+  assert.equal(await page.eval('!!(' + card + ')'), false);
+  for (const end of ['\x07', '\x1b\\']) {
+    await page.eval('fixture.write(' + lit('\x1b]52;c;' + payload + end) + ')');
+    assert.equal(await page.eval('(' + card + ').querySelector(".x-detail").textContent'), text);
+    const before = await page.eval('terminalCopied.length');
+    await page.eval('(' + card + ').querySelector("button").click()');
+    await page.until('terminalCopied.length === ' + lit(before + 1), 'clipboard gesture');
+    assert.equal(await page.eval('terminalCopied.at(-1)'), text);
+  }
+});
+
 async function assertTypingFocus(page, expected) {
   const state = await page.eval(`(() => {
     const active = document.activeElement;

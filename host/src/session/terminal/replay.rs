@@ -91,6 +91,8 @@ pub(super) struct Presentation {
     pub notice: Option<TerminalNotice>,
     rules: Arc<Rules>,
     tracker: Tracker,
+    pub send_token: Option<crate::terminal_send::Token>,
+    pub send_offers: VecDeque<Vec<String>>,
 }
 
 impl Presentation {
@@ -179,6 +181,18 @@ mod tests {
                 assert!(presentation.notice.is_none() && !presentation.bell);
             }
         }
+    fn private_file_offer_can_span_output_chunks() {
+        let token = [22; 16];
+        let path = if cfg!(windows) { "C:/fixture.txt" } else { "/fixture.txt" };
+        let sequence = crate::terminal_send::encode(&wire::crypto::hex(&token), vec![path.into()]).unwrap();
+        let mut presentation = Presentation { send_token: Some(token), ..Presentation::default() };
+        for byte in sequence.bytes() {
+            presentation.append(&[byte], 1);
+        }
+        assert_eq!(presentation.send_offers.pop_front(), Some(vec![path.into()]));
+        let bad = sequence.replacen("send;", "send;\x1bX", 1);
+        presentation.append(bad.as_bytes(), 2);
+        assert!(presentation.send_offers.is_empty());
     }
 
     #[test]

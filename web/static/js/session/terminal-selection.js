@@ -1,5 +1,6 @@
 import { copyText, h } from '../dom.js';
 import { t } from '../i18n.js';
+import { terminalPath, terminalPathActions } from './terminal-path.js';
 import { selectedBufferText, selectionColumn, selectionRow } from './terminal-selection-buffer.js';
 
 const renderAhead = 200;
@@ -65,7 +66,7 @@ function rowAtOrAfter(children, row) {
 }
 
 export class TerminalSelection {
-  constructor(surface, term, done) {
+  constructor(surface, term, done, usePath) {
     const buffer = term.buffer.active;
     const { theme, fontFamily, fontSize, fontWeight, fontWeightBold, drawBoldTextInBrightColors } = term.options;
     const output = this.output = h('pre', { class: 'terminal-selection-text' });
@@ -78,10 +79,23 @@ export class TerminalSelection {
       },
     }, t('common.copy'));
     const finish = h('button', { class: 'btn on-dark compact', type: 'button', onclick: done }, t('terminal.done'));
-    this.el = h('div', { class: 'terminal-selection' }, output, h('div', { class: 'terminal-selection-actions' }, copy, finish));
+    let path;
+    const fileActions = usePath ? terminalPathActions.map(([action, key]) => h('button', {
+      class: 'btn on-dark compact', type: 'button', hidden: true,
+      onpointerdown: (event) => event.preventDefault(),
+      onclick: () => { if (path) usePath(action, path); },
+    }, t(key))) : [];
+    this.el = h('div', { class: 'terminal-selection' }, output,
+      h('div', { class: 'terminal-selection-actions' }, copy, ...fileActions, finish));
     this.listeners = new AbortController();
     const options = { signal: this.listeners.signal };
-    document.addEventListener('selectionchange', () => { copy.disabled = !this.selection; }, options);
+    document.addEventListener('selectionchange', () => {
+      copy.disabled = !this.selection;
+      if (usePath) {
+        path = terminalPath(this.selectedText());
+        for (const action of fileActions) action.hidden = !path;
+      }
+    }, options);
     document.addEventListener('copy', (event) => {
       if (!this.selection || !event.clipboardData) return;
       event.clipboardData.setData('text/plain', this.selectedText());

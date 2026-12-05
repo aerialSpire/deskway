@@ -585,10 +585,16 @@ impl Role for Data {
         let shells = self.flush_shell_reply(cx);
         let status = self.status.as_mut().and_then(|status| status.poll(cx, &self.lease, self.shells));
         let terminal = self.poll_terminal(cx);
+        let offer = self.manager.as_mut().and_then(|manager| {
+            while let Some((key, paths)) = self.terminal.take_send_offer() {
+                manager.offer(key, paths);
+            }
+            manager.poll_offer(cx)
+        });
         let transfer = self.transfers.as_mut().and_then(|t| t.poll(cx));
         let manager = self.manager.as_mut().and_then(|m| m.poll(cx));
         let content = self.content.as_mut().and_then(|t| t.poll(cx));
-        terminal.into_iter().chain(transfer).chain(manager).chain(content).chain(status).chain(shells).chain(access).min()
+        terminal.into_iter().chain(offer).chain(transfer).chain(manager).chain(content).chain(status).chain(shells).chain(access).min()
     }
 }
 

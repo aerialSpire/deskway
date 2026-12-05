@@ -255,6 +255,11 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                 }
             }
 
+            if bound.is_some_and(|id| lease.take_send_unavailable(id)) {
+                event = Some(PaneEvent::SendUnavailable {});
+                continue;
+            }
+
             match terminal.pump(&mut driver) {
                 Ok(_) if terminal.finished() => {
                     terminal.transport_closed(Instant::now());

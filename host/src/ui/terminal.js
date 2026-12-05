@@ -353,6 +353,14 @@ window.terminalMessage = (id, binary, data) => {
       if (pane.takeOnBind) { pane.takeOnBind = false; take(pane); }
       return;
     }
+    if (event.t === PaneMsg.SEND_UNAVAILABLE) {
+      pane.sendNotice?.remove();
+      const notice = pane.sendNotice = h('div', { class: 'notice terminal-send-unavailable', role: 'status' },
+        t('terminal.send_unavailable'));
+      pane.screen.parentElement.append(notice);
+      setTimeout(() => notice.remove(), 4000);
+      return;
+    }
     if (event.t === PaneMsg.ATTACH_READY) {
       mount(pane);
       pane.stream.size(pane.term.rows, pane.term.cols, pane.id);

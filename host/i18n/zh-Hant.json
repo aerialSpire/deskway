@@ -1,4 +1,11 @@
 {
+  "terminal.send_started": "已送出，正在使用此終端機的裝置將顯示提示。",
+  "terminal.send_outside": "僅能在 Deskway 開啟的終端機中使用。",
+  "terminal.send_usage": "用法：deskway-send <檔案…>，最多 20 個檔案。",
+  "terminal.send_missing": "找不到檔案。",
+  "terminal.send_file_only": "僅支援傳送一般檔案。",
+  "terminal.send_too_long": "檔案路徑過長，無法一次傳送。",
+  "terminal.send_unavailable": "沒有其他裝置使用此終端機，無法傳送。",
   "err.enrollment_retry": "電腦的登入已失效，請重新輸入密碼。",
   "err.password_characters": "密碼只能使用 Unicode 15.0 已定義的字元。",
   "err.account_cleanup": "無法清除原帳號的程式，請再試一次。",

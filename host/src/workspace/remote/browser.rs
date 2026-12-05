@@ -37,7 +37,7 @@ pub(super) enum Operation {
     Stamped { lease: u64, request: StampedRequest },
     ContentWork { lease: u64, request: ContentWork },
     ContentRead { lease: u64, handle: String, offset: u64, length: usize },
-    OpenPty { rows: u16, cols: u16, preferred: Option<String>, directory: Option<Vec<u16>> },
+    OpenPty { rows: u16, cols: u16, preferred: Option<String>, directory: Option<Vec<u16>>, token: crate::terminal_send::Token },
     ShellSettings { preferred: Option<String> },
     CheckShell { id: String },
     CheckTerminalDirectory { directory: Vec<u16> },
@@ -178,10 +178,10 @@ impl Link {
         let can_check = allowed.clone();
         let can_probe = allowed.clone();
         BrowserPtys {
-            open: Arc::new(move |preferred, directory, rows, cols, _| {
+            open: Arc::new(move |preferred, directory, rows, cols, _, token| {
                 if !can_open() { return Err(io::ErrorKind::PermissionDenied.into()); }
                 let directory = directory.as_deref().map(wide);
-                let opened = self.browser_request_as::<Result<PtyOpened, PtyError>>(Operation::OpenPty { rows, cols, preferred, directory }, None, verified)
+                let opened = self.browser_request_as::<Result<PtyOpened, PtyError>>(Operation::OpenPty { rows, cols, preferred, directory, token }, None, verified)
                     .map_err(|_| io::ErrorKind::BrokenPipe)??;
                 let pty = ResourceLink {
                     link: self.clone(), id: opened.id, shell: opened.shell,
@@ -642,9 +642,9 @@ impl Worker {
                 user.and_then(|user| (self.browser.bind)(user, unlocked)).ok_or_else(invalid)?;
                 value(if allowed() { self.insert(Resource::Lease(crate::workspace::FileManager::default())) } else { Err(Error::Cancelled) })
             }
-            Operation::OpenPty { rows, cols, preferred, directory } => value((|| {
+            Operation::OpenPty { rows, cols, preferred, directory, token } => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
-                let pty = (ptys.open)(preferred, directory.as_deref().map(path), rows, cols, unlocked).map_err(PtyError::from)?;
+                let pty = (ptys.open)(preferred, directory.as_deref().map(path), rows, cols, unlocked, token).map_err(PtyError::from)?;
                 if !allowed() { return Err(PtyError::Denied); }
                 let launch_directory = pty.launch_directory().map(wide);
                 let shell = pty.shell_choice().cloned();
@@ -789,7 +789,7 @@ mod tests {
         assert!(!usage.recv_timeout(Duration::from_secs(5)).unwrap());
         assert!(worker.resources.lock().unwrap().is_empty());
         let user = (browser.bind)(0, false).unwrap();
-        let mut pty = ((browser.ptys)(0, false).unwrap().open)(None, None, 24, 80, false).unwrap();
+        let mut pty = ((browser.ptys)(0, false).unwrap().open)(None, None, 24, 80, false, [0; 16]).unwrap();
         let (listener, events) = crate::platform::pty::test_events();
         pty.listen(listener).unwrap();
         assert_eq!(pty.write(b"pty bytes").unwrap(), 9);

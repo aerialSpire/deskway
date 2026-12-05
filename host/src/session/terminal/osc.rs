@@ -105,7 +105,7 @@ impl Boundary {
     }
 }
 
-const OSC_LIMIT: usize = 4096;
+pub(crate) const OSC_LIMIT: usize = 4096;
 
 /// The same VT boundaries used for replay, with a bounded OSC payload.
 /// Strict framing is used for Windows directory tracking. Presentation keeps its historical framing.
@@ -156,7 +156,7 @@ impl<const STRICT: bool> Scanner<STRICT> {
             } else if started {
                 self.osc.clear();
                 self.invalid = false;
-            } else if STRICT && was_after_escape {
+            } else if was_after_escape && (STRICT || self.osc.starts_with(b"7799;")) {
                 self.invalid = true;
             } else if in_osc && self.parser.escape == Osc {
                 if self.osc.len() == capacity || byte < 0x20 || byte == 0x7f {

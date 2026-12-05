@@ -122,6 +122,23 @@ function show(view, target, take, group) {
 s.showView = show;
 
 window.fixture = {
+  terminalFiles() {
+    const events = this.fileEvents = [];
+    const dir = { path: ['fixture'], stamp: 'dir' };
+    const row = { entry: { name: 'sample.png', kind: 'file', size: 12 }, stamp: 'file', preview: 'image' };
+    data.files.manager = { ready: true, request: async (type, { id, text }) => {
+      events.push(['resolve', type, id, text]);
+      return { dir, row: text === '.' ? undefined : row };
+    } };
+    data.files.download = (entry, path, stamp, share) => events.push(['download', entry.name, path, stamp, share]);
+    data.files.previewResolved = ({ row }) => events.push(['preview', row.entry.name]);
+    data.files.open = async (path, { reveal }) => events.push(['open', path, reveal?.entry.name]);
+    s.showView = (view) => { data.currentView = view; };
+  },
+  selectOutput(text) {
+    terminal.emulator.select(0, 0, text.length);
+    terminal.screen.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+  },
   launchFromDetail(terminals, workspaceAccess, view = 'terminal') {
     const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess,
       caps: [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] };

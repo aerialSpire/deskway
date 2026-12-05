@@ -76,6 +76,19 @@ test('terminal group vectors validate on their channels', () => {
   assert.notEqual(proto.validate('control', { ...create, color: '#abcdef' }, { strict: true }), null);
 });
 
+test('terminal file messages match the protocol vectors', () => {
+  const { terminal_send: terminal } = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8'));
+  for (const [channel, message, direction] of [
+    ['file-manager', terminal.resolve, 'browser->host'],
+    ['file-manager', terminal.no_directory, 'host->browser'],
+    ['control', terminal.offer, 'host->browser'],
+  ]) {
+    assert.equal(proto.validate(channel, message, { strict: true, direction }), null);
+    const reverse = direction === 'browser->host' ? 'host->browser' : 'browser->host';
+    assert.notEqual(proto.validate(channel, message, { strict: true, direction: reverse }), null);
+  }
+});
+
 test('shared types', () => {
   for (const name of Object.keys(proto.TYPES)) assert.ok(def.types[name], `${name} is not in messages.json`);
   for (const [name, t] of Object.entries(def.types)) assert.deepEqual(proto.TYPES[name], specsOf(t.fields), `type ${name}`);

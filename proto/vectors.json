@@ -1,4 +1,9 @@
 {
+  "terminal_send": {
+    "resolve": {"t":"resolve-terminal-path","r":1,"id":3,"text":"./artifact.txt"},
+    "offer": {"t":"terminal-send-offer","id":3,"files":[{"path":"/workspace/artifact.txt","name":"artifact.txt","size":21}]},
+    "no_directory": {"t":"error","r":1,"why":"no_directory"}
+  },
   "notes": [
     "Golden vectors for every string the browser and the host both sign, MAC or hash. A change to a format is a new version with new vectors, never an edit of these.",
     "string is exact: \\n separators, no trailing newline unless shown. sha256 is the hex digest of its UTF-8 bytes. sdp, offer and answer inputs appear in strings as their sha256 hex.",

@@ -48,6 +48,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
     constructor({ rows, cols }) {
       Object.assign(this, { rows, cols, output: '', textarea: {}, options: {}, unicode: {},
         buffer: { active: { type: 'normal' }, onBufferChange() {} },
+        parser: { registerOscHandler() {} },
       });
     }
     loadAddon() {}

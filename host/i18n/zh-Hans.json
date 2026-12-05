@@ -1,4 +1,11 @@
 {
+  "terminal.send_started": "已发出；正在使用此终端的设备上会出现提示。",
+  "terminal.send_outside": "只能在 Deskway 打开的终端里使用。",
+  "terminal.send_usage": "用法：deskway-send <文件…>，最多 20 个文件。",
+  "terminal.send_missing": "找不到文件。",
+  "terminal.send_file_only": "仅支持发送普通文件。",
+  "terminal.send_too_long": "文件路径过长，无法一次发送。",
+  "terminal.send_unavailable": "此终端没有其他设备在使用，无法发送。",
   "err.enrollment_retry": "电脑的登录已失效，请重新输入密码。",
   "err.password_characters": "密码只能使用 Unicode 15.0 已定义的字符。",
   "err.account_cleanup": "无法清理原账号的程序，请重试。",

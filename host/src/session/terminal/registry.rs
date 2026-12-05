@@ -614,6 +614,12 @@ impl Lease {
         Some(PresentationList { terminals, groups: state.group_definitions(false) })
     }
 
+    pub(in crate::session) fn terminal_cwd(&self, id: u64) -> Option<PathBuf> {
+        let mut state = self.shared.state.lock().unwrap();
+        if !self.admitted(&state) { return None; }
+        state.terminals.get_mut(&id)?.shell.cwd().map(PathBuf::from)
+    }
+
     pub(super) fn accessible(&self) -> bool {
         self.user().is_some_and(|user| self.shared.live_refusal(user, self.unlocked()).is_none())
     }
@@ -758,8 +764,11 @@ impl Lease {
                     .inspect_err(|error| eprintln!("read interactive shell preference: {error:#}"))
                     .ok().flatten()
             });
-            let pty = (ptys.open)(preferred, start, rows, cols, self.unlocked())?;
-            Ok((Shell::new(pty, self.shared.wake.clone(), self.shared.rules.clone())?, assignment))
+            let token = wire::crypto::random();
+            let pty = (ptys.open)(preferred, start, rows, cols, self.unlocked(), token)?;
+            let mut shell = Shell::new(pty, self.shared.wake.clone(), self.shared.rules.clone())?;
+            shell.presentation.send_token = Some(token);
+            Ok((shell, assignment))
         }).map(|attached| attached.map(|(key, shell, returned)| {
             #[cfg(desktop_host)]
             shell.pty.set_workspace_unlock(self.unlocked());
@@ -770,6 +779,10 @@ impl Lease {
             self.shared.changed();
         }
         info
+    }
+
+    pub(in crate::session) fn while_attached<T>(&self, key: &AttachmentId, run: impl FnOnce() -> T) -> Option<T> {
+        self.with_shell(key, |_| (run(), None))
     }
 
     pub(super) fn with_shell<T>(&self, key: &AttachmentId, f: impl FnOnce(&mut Shell) -> (T, Option<Closed>)) -> Option<T> {
@@ -787,6 +800,19 @@ impl Lease {
             self.shared.changed();
         }
         Some(result)
+    }
+
+    #[cfg(desktop_host)]
+    pub(super) fn take_send_unavailable(&self, id: u64) -> bool {
+        let mut state = self.shared.state.lock().unwrap();
+        if !self.admitted(&state) { return false; }
+        let Some(kept) = state.terminals.get_mut(&id) else { return false };
+        if kept.pane.as_ref().map(|pane| pane.id) != self.holder.pane() { return false; }
+        let held_here = matches!(&kept.place, Place::Attached { holder, .. } if holder == &self.holder);
+        let offers = &mut kept.shell.presentation.send_offers;
+        let pending = held_here && !offers.is_empty();
+        if pending { offers.clear(); }
+        pending | std::mem::take(&mut kept.send_unavailable)
     }
 
     pub(super) fn detach(&self, key: &AttachmentId, why: Release) {
@@ -847,8 +873,8 @@ struct State {
 }
 
 #[derive(Clone)]
-pub(super) struct AttachmentId {
-    pub(super) terminal: u64,
+pub(in crate::session) struct AttachmentId {
+    pub(in crate::session) terminal: u64,
     // Each attachment gets its own token, even when returning to the same shell.
     revoked: Arc<OnceLock<Reason>>,
 }
@@ -886,6 +912,7 @@ struct Kept {
     last: Attacher,
     holder_rev: u64,
     pane: Option<PaneBinding>,
+    send_unavailable: bool,
 }
 
 struct PaneBinding {
@@ -1014,7 +1041,7 @@ impl State {
                 self.terminals.insert(self.last_id, Kept {
                     shell, assignment, workspace: None, group_cwd: None,
                     custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None, reserved_session: None }),
-                    since: unix_seconds(wall), last: identity.clone(), holder_rev: 0, pane: None,
+                    since: unix_seconds(wall), last: identity.clone(), holder_rev: 0, pane: None, send_unavailable: false,
                 });
                 self.last_id
             }
@@ -1108,6 +1135,7 @@ impl State {
     fn detach(&mut self, id: u64, why: Release, now: Instant, wall: SystemTime, revoked: Option<Reason>) {
         let kept = self.terminals.get_mut(&id).unwrap();
         if let Some(reason) = revoked { kept.revoke(reason); }
+        kept.shell.presentation.send_offers.clear();
         let (reserved_until, reserved_session) = match (&kept.place, why, kept.last.cred()) {
             (Place::Attached { holder: Holder::Desk(session), .. }, Release::Lost(at), Some(_)) if at + RETURN_GRACE > now => {
                 (Some(at + RETURN_GRACE), Some(session.clone()))
@@ -1248,7 +1276,15 @@ impl Kept {
     }
 
     fn drain(&mut self) -> Result<bool, Closed> {
-        match self.shell.output(usize::MAX, |_| Ok(true)) {
+        let output = self.shell.output(usize::MAX, |_| Ok(true));
+        if !self.shell.presentation.send_offers.is_empty() {
+            self.shell.presentation.send_offers.clear();
+            if self.pane.is_some() {
+                self.send_unavailable = true;
+                self.wake_pane();
+            }
+        }
+        match output {
             Ok((bytes, None)) => Ok(bytes > 0),
             Ok((_, Some(code))) => Err(Closed::Exit(code)),
             Err(_) => Err(Closed::Io),
@@ -1289,7 +1325,7 @@ pub(super) struct Shell {
     offset: usize,
     pub(super) pty: Box<dyn Pty>,
     pub(super) replay: History,
-    presentation: Presentation,
+    pub(super) presentation: Presentation,
     observed_cwd: Option<String>,
 }
 

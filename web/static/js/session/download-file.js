@@ -3,8 +3,22 @@ import { attachmentWriter, supportsFileStreams } from './virtual-file.js';
 // A bounded fallback for pages without a controlling file stream worker.
 export const DOWNLOAD_LIMIT = 64 * 1024 * 1024;
 
-export async function chooseDownload(name, api = globalThis, { stream = true } = {}) {
-  if (typeof api.showSaveFilePicker === 'function') {
+export async function chooseDownload(name, api = globalThis, { stream = true, shareSize } = {}) {
+  const nav = api.navigator;
+  if (shareSize !== undefined && shareSize <= DOWNLOAD_LIMIT
+      && typeof api.File === 'function' && typeof nav?.share === 'function' && typeof nav.canShare === 'function') {
+    return memoryDownload(name, (blob, save) => {
+      const ext = name.split('.').at(-1).toLowerCase();
+      const files = [new api.File([blob], name, { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) })];
+      if (nav.canShare({ files })) {
+        return nav.share({ files }).catch((error) => {
+          if (error.name !== 'AbortError') save(blob, name);
+        });
+      }
+      return save(blob, name);
+    });
+  }
+  if (typeof api.showSaveFilePicker === 'function' && nav?.userActivation?.isActive !== false) {
     // Invoke the picker in the menu click. Open the writer only when this job reaches the front.
     const handle = await api.showSaveFilePicker({ suggestedName: name });
     return {
@@ -21,6 +35,10 @@ export async function chooseDownload(name, api = globalThis, { stream = true } =
   if (stream && await supportsFileStreams(api)) {
     return { open: (size) => attachmentWriter(name, size) };
   }
+  return memoryDownload(name);
+}
+
+function memoryDownload(name, deliver = (blob, save) => save(blob, name)) {
   return {
     limit: DOWNLOAD_LIMIT,
     open(size, save = saveBlob) {
@@ -36,7 +54,7 @@ export async function chooseDownload(name, api = globalThis, { stream = true } =
         close: () => {
           const blob = new Blob(parts, { type: 'application/octet-stream' });
           parts.length = 0;
-          return () => save(blob, name);
+          return () => deliver(blob, save);
         },
         abort: () => { parts.length = 0; },
       };

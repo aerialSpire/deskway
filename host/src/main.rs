@@ -25,6 +25,7 @@ mod product;
 #[cfg(windows)]
 mod service;
 mod session;
+mod terminal_send;
 mod settings;
 #[cfg(desktop_host)]
 mod kept;
@@ -366,6 +367,14 @@ fn remote_access_command(args: &[String]) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("send")) {
+        if let Ok(lang) = std::env::var(terminal_send::LANG_ENV) {
+            i18n::set(Some(&lang));
+        } else {
+            i18n::from_config();
+        }
+        return terminal_send::run(std::env::args_os().skip(2));
+    }
     #[cfg(desktop_host)]
     platform::attach_console();
     let args: Vec<String> = std::env::args().skip(1).collect();

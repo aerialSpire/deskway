@@ -17,6 +17,7 @@ import { TerminalCompose } from './terminal-compose.js';
 import { TerminalImages } from './terminal-images.js';
 import { TerminalInteraction } from './terminal-interaction.js';
 import { TerminalSelection } from './terminal-selection.js';
+import { terminalClipboardText } from './terminal-offers.js';
 import { noteCard, noteButton } from './progress.js';
 
 const encoder = new TextEncoder();
@@ -322,6 +323,14 @@ export class TerminalView {
     this.search.open(this.emulator, this.el);
   }
 
+  get canUsePaths() { return !!this.stream?.attached && this.s.workspace?.canBrowse && !this.switching; }
+
+  usePath(action, text) {
+    if (!this.canUsePaths) return;
+    this.closeSelection(true);
+    return this.s.workspace.useTerminalPath(action, this.stream.id, text);
+  }
+
   openSelection() {
     if (this.copyWrites) return;
     this.search?.close();
@@ -332,7 +341,8 @@ export class TerminalView {
 
   showSelection() {
     if (this.copyWrites && !this.selectionOverlay && !this.writing) {
-      this.selectionOverlay = new TerminalSelection(this.el, this.emulator, () => this.closeSelection(true));
+      this.selectionOverlay = new TerminalSelection(this.el, this.emulator, () => this.closeSelection(true),
+        this.canUsePaths ? (action, text) => this.usePath(action, text) : undefined);
     }
   }
 
@@ -482,6 +492,13 @@ export class TerminalView {
       theme: { background: value('--screen'), foreground: value('--dark-ink'), cursor: value('--dark-ink'), selectionBackground: value('--dark-key-down') },
     });
     this.emulator = emulator;
+    emulator.parser.registerOscHandler(52, (data) => {
+      if (emulator === this.emulator && this.stream?.attached && !this.stream.replayPending && !this.switching) {
+        const text = terminalClipboardText(data);
+        if (text !== null) this.s.workspace?.terminalClipboard(this.stream.id, text);
+      }
+      return true;
+    });
     this.setRevealPhase('pending');
     this.fitter = new FitAddon();
     emulator.loadAddon(this.fitter);

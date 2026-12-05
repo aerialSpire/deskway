@@ -124,6 +124,10 @@ body {
 [data-direction="north-west"] { cursor: nw-resize; }
 [data-direction="south-east"] { cursor: se-resize; }
 [data-direction="south-west"] { cursor: sw-resize; }
+.terminal-send-unavailable {
+  position: absolute; inset-block-start: var(--s2); inset-inline-end: var(--s2);
+  z-index: 2; max-width: calc(100% - var(--s4)); pointer-events: none;
+}
 </style>
 </head>
 <body class="host-terminal">

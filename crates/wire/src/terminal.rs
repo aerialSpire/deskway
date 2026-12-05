@@ -87,4 +87,5 @@ pub enum PaneRequest {
 pub enum PaneEvent {
     Bound { id: u64, #[serde(skip_serializing_if = "Option::is_none")] shell: Option<String> },
     AttachReady { id: u64 },
+    SendUnavailable {},
 }

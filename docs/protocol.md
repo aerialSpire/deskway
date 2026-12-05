@@ -588,6 +588,27 @@ for that receipt before closing the channel or opening its successor. A browser'
 stream that is lost can be reserved for its controller for 60 seconds from the first observed
 loss. An explicit release returns a bound pane immediately.
 
+### Terminal files and clipboard requests (protocol 11)
+
+A controller can submit `resolve-terminal-path{r,id,text}` on `file-manager`. The host resolves relative
+text with terminal `id`'s tracked working directory. The text `.` opens that directory and `~/`
+uses the workspace user's home. The workspace user's file manager resolves and stats the path. A
+`resolved-terminal-path{r,path,kind,size,dir,row?}` reply carries the canonical path, and the stamped
+directory and optional file row needed by the existing Files actions. An unavailable working directory
+returns `no_directory`. A missing path returns `not_found`.
+
+Deskway adds its data directory's `bin` to the PATH of its interactive terminals. Running
+`deskway-send <file…>` accepts up to 20 regular files. The command writes a single
+`OSC 7799;send;<token>;<base64url of {"paths":[…]}> ST` limited to the 4096-byte OSC body budget.
+The host checks the 128-bit per-terminal token before resolving file metadata under the workspace user's account.
+The current controller receives `terminal-send-offer{id,files:[{path,name,size}]}` on `control`.
+A save or preview action opens the existing file transfer or content channel. Without a controller,
+the host drops the offer and shows a short notice in the bound local pane when available.
+
+The controller also recognizes live `OSC 52;c;<base64 UTF-8>` writes terminated by BEL or ST.
+A card previews the requested text. The controller writes it to the clipboard on a Copy tap.
+Clipboard reads and requests in replay history are ignored.
+
 ## AI sessions
 
 An AI client's `deskway` connects the same way a browser does (challenge, signed offer with

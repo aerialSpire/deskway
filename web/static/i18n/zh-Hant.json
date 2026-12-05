@@ -1,4 +1,11 @@
 {
+  "terminal.pathReveal": "在檔案中顯示",
+  "terminal.cwdInFiles": "在檔案中開啟目前目錄",
+  "terminal.sendOfferOne": "終端機 {id} 傳來 1 個檔案",
+  "terminal.sendOffer": "終端機 {id} 傳來 {n} 個檔案",
+  "terminal.clipboardOffer": "終端機 {id} 要求寫入剪貼簿",
+  "terminal.regularFileRequired": "請選取一般檔案。",
+  "files.error.no_directory": "無法取得終端機的目前目錄。",
   "setup.accountSaved": "帳號已設定，請使用密碼登入。",
   "setup.resetSaved": "密碼已變更，請使用新密碼登入。",
   "login.keySaveFailed": "瀏覽器未能儲存登入金鑰，請重新登入。",

@@ -112,6 +112,7 @@ wire_values! {
 wire_values! {
     pub enum Error {
         "not_found" => NotFound,
+        "no_directory" => NoDirectory,
         "denied" => Denied,
         "exists" => Exists,
         "not_empty" => NotEmpty,
@@ -333,6 +334,7 @@ wire_enum! {
         "r" r: u32,
         "text" text: String,
         },
+        "resolve-terminal-path" => ResolveTerminalPath { "r" r: u32, "id" id: u64, "text" text: String },
         "image_cache" => ImageCache {
         "r" r: u32,
         },
@@ -415,6 +417,15 @@ wire_enum! {
         "r" r: u32,
         "dir" dir: FileDir,
         },
+        "resolved-terminal-path" => ResolvedTerminalPath {
+        "r" r: u32,
+        "path" path: String,
+        "kind" kind: FileKind,
+        "size" size: u64,
+        "dir" dir: FileDir,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "row" row: Option<FileRow>,
+        },
         "image_cache_dir" => ImageCacheDir {
         "r" r: u32,
         "dir" dir: FileDir,
@@ -478,6 +489,7 @@ impl Request {
             Self::List { r, .. }
             | Self::Places { r, .. }
             | Self::ResolveDir { r, .. }
+            | Self::ResolveTerminalPath { r, .. }
             | Self::ImageCache { r }
             | Self::Mkdir { r, .. }
             | Self::EnsureDir { r, .. }

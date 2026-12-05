@@ -11,7 +11,7 @@ use wire::types::ShellChoice;
 
 use super::Pty;
 
-pub(crate) type OpenPty = Arc<dyn Fn(Option<String>, Option<PathBuf>, u16, u16, bool) -> io::Result<Box<dyn Pty>> + Send + Sync>;
+pub(crate) type OpenPty = Arc<dyn Fn(Option<String>, Option<PathBuf>, u16, u16, bool, crate::terminal_send::Token) -> io::Result<Box<dyn Pty>> + Send + Sync>;
 pub(crate) type CheckDirectory = Arc<dyn Fn(PathBuf) -> io::Result<()> + Send + Sync>;
 pub(crate) type ProbeWorkspace = Arc<dyn Fn(PathBuf) -> Option<PathBuf> + Send + Sync>;
 pub(crate) type ReadShells = Arc<dyn Fn(Option<String>) -> io::Result<ShellSnapshot> + Send + Sync>;
@@ -31,7 +31,7 @@ pub(crate) struct BrowserPtys {
 impl BrowserPtys {
     pub fn testing(open: impl Fn(u16, u16) -> io::Result<Box<dyn Pty>> + Send + Sync + 'static) -> Self {
         Self {
-            open: Arc::new(move |_, _, rows, cols, _| open(rows, cols)),
+            open: Arc::new(move |_, _, rows, cols, _, _| open(rows, cols)),
             shells: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
             check_shell: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
             check_directory: Arc::new(check_directory),

@@ -1,7 +1,15 @@
 //! `control`: the reliable, ordered data channel ("input").
 
 use super::types::{Display, Format, FormatKind, GroupColor, GroupOp, Labels, Locks, Mods, ClipboardError, Reason, ShellChoice, TerminalGroup, TerminalPresentation};
-use super::{wire_enum, wire_values};
+use super::{wire_enum, wire_struct, wire_values};
+
+wire_struct! {
+    pub struct TerminalSendFile {
+        "path" path: String,
+        "name" name: String,
+        "size" size: u64,
+    }
+}
 
 wire_values! {
     pub enum CaptureState { "no-display" => NoDisplay, "ready" => Ready }
@@ -119,6 +127,7 @@ wire_enum! {
             "workspace" workspace: Option<String>,
         },
         "terminal-group-result" => TerminalGroupResult { "seq" seq: u32, "ok" ok: bool },
+        "terminal-send-offer" => TerminalSendOffer { "id" id: u64, "files" files: Vec<TerminalSendFile> },
         "end-terminal" => EndTerminal { "id" id: u64 },
         "end-terminal-result" => EndTerminalResult { "id" id: u64, "ok" ok: bool },
         "capture" => Capture { "v" state: CaptureState },
