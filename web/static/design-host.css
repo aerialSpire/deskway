@@ -99,7 +99,7 @@
 .host-panel .found-box .dev { height: var(--found-row); }
 .host-panel .found-box .dn > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .host-panel .found-box .pick { flex: none; font-size: var(--fs-caption); }
-.host-panel #permissions { margin-top: var(--s3); }
+.host-panel :where(#permissions) { margin-top: var(--s3); }
 .host-panel .permission-row { min-height: var(--h-compact); display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .host-panel .permission-granted { color: var(--ok); font-size: var(--fs-small); }
 /* ---- Setup steps and enrollment details ---- */
