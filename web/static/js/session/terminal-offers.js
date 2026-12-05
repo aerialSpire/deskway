@@ -1,3 +1,5 @@
+import { shownError } from '../dialogs.js';
+import { validate } from '../proto.js';
 import { h } from '../dom.js';
 import { fmtSize, t } from '../i18n.js';
 import { Progress } from './progress.js';
@@ -19,7 +21,9 @@ export class TerminalOffers {
     this.clipboardNote = new Progress(view.s.stack);
   }
 
-  files({ id, files }) {
+  terminalSendOffer(message) {
+    if (this.view.workspaceBlocked || validate('control', message)) return;
+    const { id, files } = message;
     if (!files.length || files.length > 20) return;
     if (this.fileOffers.size >= 4) {
       const oldest = this.fileOffers.values().next().value;
@@ -39,22 +43,23 @@ export class TerminalOffers {
       if (!this.fileOffers.has(card)) return;
       const actions = [{ text: t('common.save'), accent: true, run: () => {
         close();
-        void this.view.saveTerminalFiles(id, files);
+        void this.saveTerminalFiles(id, files);
       } }];
       if (preview) actions.push({ text: t('files.preview'), run: () => {
         close();
-        void this.view.useTerminalPath('preview', id, files[0].path);
+        void this.useTerminalPath('preview', id, files[0].path);
       } });
       card.draw({ label, detail, actions, close: { label: t('common.close'), run: close } });
     };
     draw(false);
     // The lookup returns metadata and the preview type. File bytes are requested by the action.
     if (files.length === 1) {
-      void this.view.resolveTerminalPath(id, files[0].path).then((item) => draw(!!item.row?.preview), () => {});
+      void this.resolveTerminalPath(id, files[0].path).then((item) => draw(!!item.row?.preview), () => {});
     }
   }
 
-  clipboard(id, text) {
+  terminalClipboard(id, text) {
+    if (this.view.workspaceBlocked) return;
     const close = () => this.clipboardNote.remove();
     const preview = Array.from(text.slice(0, 240)).slice(0, 120).join('');
     const detail = preview + (preview.length < text.length ? '…' : '');
@@ -66,6 +71,42 @@ export class TerminalOffers {
           if (this.clipboardNote.el?.firstChild === card) close();
         } catch { this.view.s.note(t('clip.denied')); }
       } }], close: { label: t('common.close'), run: close } });
+  }
+
+  resolveTerminalPath(id, text) {
+    if (this.view.workspaceBlocked || !this.view.files.manager?.ready) return Promise.reject(shownError('files.disconnected'));
+    return this.view.files.manager.request('resolve-terminal-path', { id, text }, 'resolved-terminal-path');
+  }
+
+  async useTerminalPath(action, id, text) {
+    try {
+      const item = await this.resolveTerminalPath(id, text);
+      if (this.view.s.closed || this.view.workspaceBlocked) return;
+      if (action === 'download') {
+        if (!item.row) throw shownError('terminal.regularFileRequired');
+        this.view.files.download(item.row.entry, item.dir.path, item.row.stamp);
+      } else {
+        if (action === 'preview' && !item.row?.preview) throw shownError('files.previewUnavailable');
+        this.view.s.showView('files');
+        await this.view.files.open(item.dir.path, { reveal: action === 'reveal' ? item.row : undefined });
+        if (action === 'preview' && this.view.filesVisible) this.view.files.previewResolved(item);
+      }
+    } catch (error) {
+      this.view.s.note(error.message);
+    }
+  }
+
+  async saveTerminalFiles(id, files) {
+    let message;
+    for (const { path } of files) {
+      try {
+        const item = await this.resolveTerminalPath(id, path);
+        if (this.view.s.closed || this.view.workspaceBlocked) return;
+        if (!item.row) throw shownError('terminal.regularFileRequired');
+        this.view.files.download(item.row.entry, item.dir.path, item.row.stamp, item.row.preview === 'image');
+      } catch (error) { message = error.message; }
+    }
+    if (message) this.view.s.note(message);
   }
 
   clear() {

@@ -337,7 +337,7 @@ export class TerminalView {
   usePath(action, text) {
     if (!this.canUsePaths) return;
     this.closeSelection(true);
-    return this.s.workspace.useTerminalPath(action, this.stream.id, text);
+    return this.s.workspace.terminalFiles.useTerminalPath(action, this.stream.id, text);
   }
 
   openSelection() {
@@ -504,7 +504,7 @@ export class TerminalView {
     emulator.parser.registerOscHandler(52, (data) => {
       if (emulator === this.emulator && this.stream?.attached && !this.stream.replayPending && !this.switching) {
         const text = terminalClipboardText(data);
-        if (text !== null) this.s.workspace?.terminalClipboard(this.stream.id, text);
+        if (text !== null) this.s.workspace?.terminalFiles.terminalClipboard(this.stream.id, text);
       }
       return true;
     });
@@ -678,7 +678,7 @@ export class TerminalView {
         this.opened = false;
         this.target = this.stream.id = undefined;
       }
-      if (refused) this.updateReturnNotice(this.s.workspace?.rows);
+      if (refused) this.updateReturnNotice(this.s.workspace?.terminalList.rows);
       else this.showStatus(t(`terminal.error.${m.why}`));
     }
     if (!this.s.closed) this.s.updateRemoteControls();

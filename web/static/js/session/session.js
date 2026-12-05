@@ -262,10 +262,10 @@ export class Session {
     if (m.t === Control.SEND_RATE) this.connectionStats.report(m);
     else if (m.t === Control.WORKSPACE_ACCESS && this.mode === 'unified') this.workspace.workspaceAccess(m);
     else if (m.t === Control.WORKSPACE_UNLOCK_RESULT && this.mode === 'unified') this.workspace.accessCard.result(m);
-    else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList(m);
-    else if (m.t === Control.TERMINAL_GROUP_RESULT) this.workspace?.terminalGroupResult(m);
-    else if (m.t === Control.TERMINAL_SEND_OFFER) this.workspace?.terminalSendOffer(m);
-    else if (m.t === Control.END_TERMINAL_RESULT) this.workspace?.endTerminalResult(m);
+    else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList.receive(m);
+    else if (m.t === Control.TERMINAL_GROUP_RESULT) this.workspace?.terminalList.terminalGroupResult(m);
+    else if (m.t === Control.TERMINAL_SEND_OFFER) this.workspace?.terminalFiles.terminalSendOffer(m);
+    else if (m.t === Control.END_TERMINAL_RESULT) this.workspace?.terminalList.endTerminalResult(m);
     else if (m.t === Control.SHELL_SETTINGS) this.workspace?.shellSettings(m);
     else if (m.t === Control.SET_SHELL_RESULT) this.workspace?.shellSetResult(m);
     else if (m.t === Control.OPEN_TERMINAL_URL_RESULT && this.mode === 'unified') this.workspace?.terminal.urlResult(m);

@@ -11,6 +11,7 @@ import { MousePad } from '/js/session/mouse-pad.js';
 import { OnscreenKeyboard } from '/js/session/onscreen-keyboard.js';
 import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
+import { TerminalList } from '/js/session/terminal-list.js';
 import { TerminalView } from '/js/session/terminal-view.js';
 import { Video } from '/js/session/video.js';
 import { currentSession, state } from '/js/state.js';
@@ -80,10 +81,11 @@ const channel = {
 const receive = (data) => terminal.stream.channel.onmessage({ data: data instanceof ArrayBuffer ? data
   : typeof data === 'string' ? encoder.encode(data).buffer : JSON.stringify(data) });
 const data = Object.assign(Object.create(DataView.prototype), {
-  s, terminal, currentView: 'terminal', deviceStatus: () => device,
+  s, terminal, currentView: 'terminal',
   viewButton: document.createElement('button'), viewText: document.createElement('span'),
   files: { show() {} },
 });
+data.terminalList = new TerminalList(data, () => device);
 s.content = data;
 s.workspace = data;
 if (!attach) s.osk.showManually(false);

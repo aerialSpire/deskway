@@ -20,6 +20,7 @@ globalThis.matchMedia = () => ({ matches: false });
 globalThis.getComputedStyle = () => ({ fontSize: '14px', getPropertyValue: () => '' });
 const { DataView } = await import('../../web/static/js/session/data-view.js');
 const { TerminalView } = await import('../../web/static/js/session/terminal-view.js');
+const { TerminalList } = await import('../../web/static/js/session/terminal-list.js');
 const { imageSize } = await import('../../web/static/js/session/terminal-images.js');
 
 test('terminal image sizing caps the longer edge and preserves aspect ratio', () => {
@@ -200,7 +201,7 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   let devices = {};
   let panel;
   Object.assign(data, {
-    deviceStatus: () => devices,
+    terminalList: new TerminalList(data, () => devices),
     viewText: { textContent: 'terminal.label' }, viewButton: new Element('button'),
   });
   s.toolbar = {
