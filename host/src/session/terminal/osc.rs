@@ -116,22 +116,13 @@ pub(crate) struct Scanner<const STRICT: bool> {
     invalid: bool,
 }
 
-pub(super) enum Signal<'a> {
+pub(crate) enum Signal<'a> {
     Bell,
     Osc(&'a str),
 }
 
 impl<const STRICT: bool> Scanner<STRICT> {
-    pub(crate) fn append(&mut self, bytes: &[u8], mut osc: impl FnMut(&str)) -> bool {
-        let mut bell = false;
-        self.scan(bytes, |signal| match signal {
-            Signal::Bell => bell = true,
-            Signal::Osc(text) => osc(text),
-        });
-        bell
-    }
-
-    pub(super) fn scan(&mut self, bytes: &[u8], mut signal: impl FnMut(Signal<'_>)) {
+    pub(crate) fn scan(&mut self, bytes: &[u8], mut signal: impl FnMut(Signal<'_>)) {
         use Escape::*;
         // Tracking allows the lead byte of a C1 terminator after a full payload.
         let capacity = OSC_LIMIT + usize::from(STRICT);
@@ -244,7 +235,7 @@ mod tests {
                 let mut scanner = Scanner::<true>::default();
                 let mut directory = None;
                 for part in [&bytes[..split], &bytes[split..]] {
-                    scanner.append(part, |osc| directory = reported_directory(osc, Some("host")));
+                    scanner.scan(part, |signal| if let Signal::Osc(osc) = signal { directory = reported_directory(osc, Some("host")); });
                 }
                 assert_eq!(directory.as_deref(), expected, "{:?}", String::from_utf8_lossy(bytes));
             }

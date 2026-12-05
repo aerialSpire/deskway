@@ -24,7 +24,7 @@ use windows::Win32::System::Threading::{
 use crate::platform::Pty;
 use crate::platform::pty::{PtyEvents, PtyInput};
 use crate::platform::shells::{BrowserPtys, PtyRequest, Catalog, Directories, DirectoryUse, ShellEntry};
-use crate::session::terminal::osc::{Scanner, reported_directory};
+use crate::session::terminal::osc::{Scanner, Signal, reported_directory};
 use wire::types::ShellChoice;
 use crate::workspace::procs::{Program, Started};
 
@@ -562,9 +562,11 @@ impl Pty for BrowserPty {
             events.read(output, |bytes| {
                 let directory = directory.as_ref()?;
                 let mut cwd = None;
-                scanner.append(bytes, |osc| if let Some(path) = reported_directory(osc, computer.as_deref()) {
-                    directory.reported(PathBuf::from(&path));
-                    cwd = Some(path);
+                scanner.scan(bytes, |signal| if let Signal::Osc(osc) = signal {
+                    if let Some(path) = reported_directory(osc, computer.as_deref()) {
+                        directory.reported(PathBuf::from(&path));
+                        cwd = Some(path);
+                    }
                 });
                 cwd
             }, || exited.recv().map_err(io::Error::other)?);

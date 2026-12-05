@@ -1531,11 +1531,16 @@ mod tests {
         change_cwd(&mut registry.shared.state.lock().unwrap(), &first);
         registry.shared.notify();
         assert_eq!(probing.recv_timeout(timeout).unwrap(), first);
-        change_cwd(&mut registry.shared.state.try_lock().expect("probe held the registry lock"), &second);
+        // The registry stays available while the probe is blocked (the probe waits up to 5 s).
+        let shared = registry.shared.clone();
+        let (locked, acquired) = mpsc::channel();
+        thread::spawn(move || { drop(shared.state.lock().unwrap()); let _ = locked.send(()); });
+        acquired.recv_timeout(Duration::from_secs(2)).expect("probe held the registry lock");
+        change_cwd(&mut registry.shared.state.lock().unwrap(), &second);
         release.send(()).unwrap();
 
         assert_eq!(probing.recv_timeout(timeout).unwrap(), second);
-        assert!(registry.shared.state.try_lock().unwrap().terminals[&key.terminal].workspace.is_none());
+        assert!(registry.shared.state.lock().unwrap().terminals[&key.terminal].workspace.is_none());
 
         let (stopped, done) = mpsc::channel();
         let stop = thread::spawn(move || {
