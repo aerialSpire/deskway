@@ -192,7 +192,7 @@ export class DataView {
     if (!this.s.hasCap(CAPS.SHELLS) || !this.shellReading || validate('control', message)) return;
     this.shellReading = false;
     this.shellSnapshot = message;
-    this.s.toolbar.refreshPanel('terminals');
+    this.terminalList.refreshPanel();
   }
 
   setShell(id) {
@@ -201,7 +201,7 @@ export class DataView {
     const seq = this.shellSequence = ((this.shellSequence ?? 0) + 1) >>> 0;
     this.shellFailed = !this.s.send({ t: Control.SET_SHELL, seq, id });
     if (!this.shellFailed) this.shellPending = seq;
-    this.s.toolbar.refreshPanel('terminals');
+    this.terminalList.refreshPanel();
   }
 
   shellSetResult(message) {
@@ -209,7 +209,7 @@ export class DataView {
     this.shellPending = undefined;
     this.shellFailed = !message.ok;
     if (message.ok) this.readShellSettings();
-    this.s.toolbar.refreshPanel('terminals');
+    this.terminalList.refreshPanel();
   }
 
   shellMenu() {
@@ -255,7 +255,7 @@ export class DataView {
       this.viewButton.hidden = hidden;
       this.s.toolbar.fit();
     }
-    this.s.toolbar.refreshPanel('terminals');
+    this.terminalList.refreshPanel();
   }
 
   keyboardSink() { return this.terminal.keyboardSink(); }

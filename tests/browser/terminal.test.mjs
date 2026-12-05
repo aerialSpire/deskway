@@ -1891,15 +1891,30 @@ test('the controller applies grouped revisions and offers group actions', { time
   }
 
   const localization = WEB_TEXTS['zh-Hant'];
+  const tick = async (selector, rev, title) => {
+    const menu = `${selector} [role=menu]:popover-open`;
+    await page.eval(`window.menuBeforeTick = document.querySelector(${lit(menu)});
+      menuBeforeTick.querySelector('[role=menuitem]').focus();
+      window.focusBeforeTick = document.activeElement;`);
+    await message({ t: 'terminal-list', rev, more: false, groups, terminals: [{ ...rows[0], custom_name: title }, rows[1]] });
+    assert.equal(await page.eval(`document.querySelector(${lit(menu)}) === menuBeforeTick`), true, 'menu stays open');
+    assert.equal(await page.eval('document.activeElement === focusBeforeTick'), true, 'focus stays put');
+    assert.equal(await page.eval(`document.querySelector(${lit(group + ' .view-row')}).textContent.includes(${lit(title)})`), false);
+  };
+  const updatedTitle = (title) => `document.querySelector(${lit(group + ' .view-row')})?.textContent.includes(${lit(title)})`;
+  await tick(group + ' .terminal-group-header', 2, 'Build started');
   await page.clickText(group + ' [role=menuitem]', localization['terminal.groupRename'], { exact: true });
+  await page.until(updatedTitle('Build started'), 'the group menu closes and the status tick renders');
   const input = '[role=dialog] input';
   await page.eval(`document.querySelector(${lit(input)}).value = ${lit(' Nightly ')};`);
   await press('[role=dialog] button[type=submit]');
   assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 1, op: { kind: 'update', id: custom.id, name: 'Nightly' } });
   await message({ t: 'terminal-group-result', seq: 1, ok: true });
   await press(group + ' .view-row .more');
+  await tick(group + ' .view-row', 3, 'Build finished');
   await page.clickText(group + ' .view-row [role=menuitem]', localization['terminal.groupUnassign'], { exact: true });
   assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 2, op: { kind: 'unassign', terminal: 1 } });
+  await page.until(updatedTitle('Build finished'), 'the row menu closes and the status tick renders');
   await press(group + ' .terminal-group-toggle');
   assert.equal(await page.eval(`!!document.querySelector(${lit(group + ' .view-row')})`), false);
   await load({ attach: true });

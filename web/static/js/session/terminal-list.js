@@ -27,13 +27,14 @@ export class TerminalList {
     return this.groupCollapse;
   }
   terminalChoices({ stream, choose, shellMenu }) {
+    this.panelPending = false;
     const now = Date.now() / 1000;
     const { rows, newTerminal } = terminalActions(this.terminalDevice(), t, (since) => agoText(since, { seen: false }),
       choose, stream?.attached ? stream.id : undefined, this.s.takeover, now, this.view.terminal.lastUsed);
     const empty = this.view.choosingTerminal && !rows.length;
     clearTimeout(this.statusTimer);
     const next = Math.min(...rows.map((row) => row.recentUntil ?? Infinity));
-    if (Number.isFinite(next)) this.statusTimer = setTimeout(() => this.s.toolbar.refreshPanel('terminals'), Math.min(60, next - now) * 1000);
+    if (Number.isFinite(next)) this.statusTimer = setTimeout(() => this.refreshPanel(), Math.min(60, next - now) * 1000);
     if (this.view.workspaceBlocked) return { empty, items: [] };
     const newButton = h('button', { class: 'btn compact', type: 'button', onclick: newTerminal.run }, newTerminal.label);
     if (empty) return { empty, items: [
@@ -78,8 +79,19 @@ export class TerminalList {
 
   groupMenu(id, label, commands) {
     if (!commands.length || !this.s.connected) return undefined;
-    return dropdown(id, moreButton(t('terminal.groupMenu', { name: label })),
+    const menu = dropdown(id, moreButton(t('terminal.groupMenu', { name: label })),
       (item) => commands.map(([label, run]) => item(label, run)), { floating: 'top-layer' });
+    menu.el.addEventListener('toggle', (event) => {
+      if (event.newState === 'closed' && this.panelPending) this.refreshPanel();
+    }, true);
+    return menu;
+  }
+
+  refreshPanel() {
+    const { toolbar } = this.s;
+    this.panelPending = !!this.groups && this.s.connected && !this.view.workspaceBlocked
+      && !!toolbar.panels.querySelector('.terminal-group-list [role="menu"]:not([hidden])');
+    if (!this.panelPending) toolbar.refreshPanel('terminals');
   }
 
   terminalSection({ group, rows, alerts }, actions, pinned) {
@@ -93,7 +105,7 @@ export class TerminalList {
           if (collapsed) this.collapsedGroups.delete(group.id);
           else this.collapsedGroups.add(group.id);
           store.set(this.groupKey, JSON.stringify([...this.collapsedGroups]));
-          this.s.toolbar.refreshPanel('terminals');
+          this.refreshPanel();
         } }, h('span', { class: 'terminal-group-mark', 'data-color': group.color, 'aria-hidden': 'true' }),
         h('bdi', {}, name), h('small', {}, memberCount(t, rows.length)),
         alerts ? h('small', { class: 'warn' }, alertCount(t, alerts)) : null, svg(ICONS.chevron)), menu?.el),
@@ -161,7 +173,7 @@ export class TerminalList {
         if (pending.has(id)) return;
         if (this.s.send({ t: Control.END_TERMINAL, id })) {
           pending.add(id);
-          this.s.toolbar.refreshPanel('terminals');
+          this.refreshPanel();
         } else {
           this.s.note(t('terminal.closeFailed', { id }));
         }
@@ -172,7 +184,7 @@ export class TerminalList {
   endTerminalResult(message) {
     if (validate('control', message) || message.ok || !this.endingTerminals?.delete(message.id)) return;
     this.s.note(t('terminal.closeFailed', { id: message.id }));
-    this.s.toolbar.refreshPanel('terminals');
+    this.refreshPanel();
   }
 
   terminalDevice() {
