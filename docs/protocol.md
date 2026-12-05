@@ -521,9 +521,11 @@ when all replay bytes have arrived and continues through the emulator’s write 
 Starting in protocol 11, an optional positive `replay_limit` limits the retained history sent on that
 attachment, up to 1 MiB. The controller normally requests 80 KiB. The host starts at a whole UTF-8
 character and VT sequence, restores the private modes at that boundary, and applies gzip after
-sizing the history. If the limit leaves out earlier retained history, the host includes
-`truncated: true` in `opened`. The controller can reopen the same terminal without `replay_limit` to
-request all retained history.
+sizing the history. If the starting boundary falls inside an alternate-screen interval, replay
+starts at that interval's entry when retained, or uses all retained history if the entry has been
+evicted. This may exceed `replay_limit`. The host includes `truncated: true` in `opened` only if
+the resulting start leaves out earlier retained bytes. The controller can reopen the same terminal
+without `replay_limit` to request all retained history.
 To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
 same connection. The host accepts one `terminal` channel at a time from the seated session.
 Binary messages carry raw bytes in both directions. `resize{rows, cols}`

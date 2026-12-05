@@ -25,6 +25,7 @@ pub(super) struct Boundary {
     c1: bool,
     params: Vec<u32>,
     pub(super) modes: VecDeque<(u32, bool)>,
+    pub(super) alternate_screen: bool,
 }
 
 impl Boundary {
@@ -70,6 +71,7 @@ impl Boundary {
             (Esc, 0x20..=0x2f) => Intermediate,
             (Esc, b'c') => {
                 self.modes.clear();
+                self.alternate_screen = false;
                 Ground
             }
             (Csi, b'?') => {
@@ -90,6 +92,9 @@ impl Boundary {
                 // Keep the latest setting in order: different numbers can control the
                 // same emulator state, such as the mouse reporting protocol.
                 for &mode in &self.params {
+                    if matches!(mode, 47 | 1047 | 1049) {
+                        self.alternate_screen = byte == b'h';
+                    }
                     self.modes.retain(|&(number, _)| number != mode);
                     if self.modes.len() == MODE_LIMIT {
                         self.modes.pop_front();

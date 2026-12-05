@@ -39,10 +39,24 @@ impl History {
         }
         let mut boundary = self.head.clone();
         let mut offset = 0;
+        let mut sequence_start = 0;
+        let mut alternate_entry = 0;
+        let mut alternate = boundary.alternate_screen;
         for &byte in &self.bytes {
-            if offset >= requested_offset && boundary.ground() { break; }
+            if sequence_start == offset && offset >= requested_offset { break; }
             boundary.advance(byte);
             offset += 1;
+            if boundary.ground() {
+                if !alternate && boundary.alternate_screen { alternate_entry = sequence_start; }
+                alternate = boundary.alternate_screen;
+                sequence_start = offset;
+            }
+        }
+        if alternate {
+            // Replay the entry and initial paint. Offset zero also covers entries already evicted.
+            offset = alternate_entry;
+            boundary = self.head.clone();
+            for &byte in self.bytes.iter().take(offset) { boundary.advance(byte); }
         }
         (Self::mode_prefix(&boundary), offset)
     }
@@ -259,6 +273,30 @@ mod tests {
             assert_eq!(replay.parts(&prefix, offset).concat(), b"\x1b[?2004hlatest");
             assert_eq!(replay.bytes.len(), history.len());
         }
+    }
+
+    #[test]
+    fn limited_replay_preserves_the_alternate_screen_paint() {
+        const BUDGET: usize = 80 * 1024;
+        let normal = b"earlier\x1b[?2004h\x1b[?47hprevious paint\x1b[?1047l";
+        let paint = b"\x1b[?1;1049h\x1b[1;1Hinitial paint";
+        let updates = b"\x1b[2;1Hworking".repeat(BUDGET / b"\x1b[2;1Hworking".len() + 1);
+        let mut replay = History::default();
+        replay.append(normal);
+        replay.append(paint);
+        replay.append(&updates);
+        let (prefix, offset) = replay.start(BUDGET);
+        assert_eq!(offset, normal.len());
+        assert_eq!(replay.parts(&prefix, offset).concat(),
+            [b"\x1b[?2004h\x1b[?47h\x1b[?1047l".as_slice(), paint, &updates].concat());
+
+        replay.append(&vec![b'x'; LIMIT - updates.len()]);
+        assert_eq!(replay.start(BUDGET).1, 0);
+
+        replay.append(b"\x1b[?1049l");
+        replay.append(&vec![b'y'; BUDGET]);
+        let (_, offset) = replay.start(BUDGET);
+        assert_eq!(replay.bytes.len() - offset, BUDGET);
     }
 
     #[test]
