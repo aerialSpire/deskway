@@ -45,6 +45,8 @@ wire_enum! {
             "holder_rev" holder_rev: Option<u64>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "group" group: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "replay_limit" replay_limit: Option<usize>,
         },
         "opened" => Opened {
             #[serde(skip_serializing_if = "Option::is_none")]

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Context;
-use wire::terminal::{DetachReason, ReplayEncoding, Terminal as Msg, TerminalError, FRAME, INPUT_WINDOW, OUTPUT_WINDOW};
+use wire::terminal::{DetachReason, ReplayEncoding, Terminal as Msg, TerminalError, FRAME, INPUT_WINDOW, OUTPUT_WINDOW, REPLAY_HISTORY};
 
 use crate::i18n::t;
 use wire::types::Reason;
@@ -140,18 +140,19 @@ struct Replay {
     // The complete compressed stream, or the mode prefix of a raw replay.
     head: Vec<u8>,
     encoding: Option<ReplayEncoding>,
+    offset: usize,
     len: usize,
     sent: usize,
 }
 
 impl Replay {
-    fn new(history: &History, gzip: bool) -> Self {
-        let head = history.mode_prefix();
-        let len = head.len() + history.bytes.len();
-        if let Some(bytes) = (gzip && len > 0).then(|| replay::gzip(history.parts(&head)).ok()).flatten().filter(|bytes| bytes.len() < len) {
-            return Self { len: bytes.len(), head: bytes, encoding: Some(ReplayEncoding::Gzip), sent: 0 };
+    fn new(history: &History, gzip: bool, limit: Option<usize>) -> Self {
+        let (head, offset) = history.start(limit.unwrap_or(REPLAY_HISTORY));
+        let len = head.len() + history.bytes.len() - offset;
+        if let Some(bytes) = (gzip && len > 0).then(|| replay::gzip(history.parts(&head, offset)).ok()).flatten().filter(|bytes| bytes.len() < len) {
+            return Self { len: bytes.len(), head: bytes, encoding: Some(ReplayEncoding::Gzip), offset, sent: 0 };
         }
-        Self { head, encoding: None, len, sent: 0 }
+        Self { head, encoding: None, offset, len, sent: 0 }
     }
 }
 
@@ -185,7 +186,7 @@ impl Stream {
                     &replay.head[replay.sent..(replay.sent + capacity).min(replay.len)]
                 } else {
                     self.output.clear();
-                    self.output.extend(shell.replay.parts(&replay.head).into_iter().flatten().skip(replay.sent).take(capacity));
+                    self.output.extend(shell.replay.parts(&replay.head, replay.offset).into_iter().flatten().skip(replay.sent).take(capacity));
                     self.output.as_slice()
                 };
                 let sent = !chunk.is_empty() && send(true, chunk)?;
@@ -294,12 +295,12 @@ impl Terminal {
         }
     }
 
-    fn open(&mut self, rows: u16, cols: u16, target: Selection) {
+    fn open(&mut self, rows: u16, cols: u16, target: Selection, replay_limit: Option<usize>) {
         #[cfg(desktop_host)]
         let pane_take = matches!(target, Selection::Pane { revision: Some(_), .. });
         #[cfg(not(desktop_host))]
         let pane_take = false;
-        let result = self.lease.attach(target, rows, cols, self.notify.clone(), self.replay_gzip);
+        let result = self.lease.attach(target, rows, cols, self.notify.clone(), self.replay_gzip, replay_limit);
         match result {
             Ok(Some(registry::Attachment { key, replay })) => {
                 self.reply = Some(Msg::Opened {
@@ -338,14 +339,16 @@ impl Terminal {
             return;
         }
         match serde_json::from_slice(&bytes) {
-            Ok(Msg::Open { rows, cols, id, new, take, holder_rev, group }) if active && rows > 0 && cols > 0 && self.stream.is_none() => {
+            Ok(Msg::Open { rows, cols, id, new, take, holder_rev, group, replay_limit })
+                if active && rows > 0 && cols > 0 && self.stream.is_none()
+                    && replay_limit.is_none_or(|limit| (1..=REPLAY_HISTORY).contains(&limit)) => {
                 let target = selection(id, new, take, holder_rev, self.takeover).and_then(|target| match group {
                     Some(group) if target == Selection::New => Some(Selection::Group(group)),
                     Some(_) => None,
                     None => Some(target),
                 });
                 match target {
-                    Some(target) => self.open(rows, cols, target),
+                    Some(target) => self.open(rows, cols, target, replay_limit),
                     None => self.error(TerminalError::Protocol),
                 }
             }

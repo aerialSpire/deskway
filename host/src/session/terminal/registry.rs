@@ -61,7 +61,7 @@ impl Registry {
         let desk = registry.admit(session.into(), "Phone".into(), "phone".into());
         let local = registry.local_handle().lease(WorkspaceState::READY.user.unwrap()).unwrap();
         for lease in [desk, local] {
-            assert!(lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().is_some());
+            assert!(lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
         }
         registry
     }
@@ -739,7 +739,7 @@ impl Lease {
         state.terminals.get(&id)?.shell.pty.shell_choice().map(|shell| shell.name.clone())
     }
 
-    pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify, gzip: bool) -> io::Result<Option<Attachment>> {
+    pub(super) fn attach(&self, target: Selection, rows: u16, cols: u16, notify: Notify, gzip: bool, replay_limit: Option<usize>) -> io::Result<Option<Attachment>> {
         let mut state = self.shared.state.lock().unwrap();
         if !self.admitted(&state) {
             return Ok(None);
@@ -763,7 +763,7 @@ impl Lease {
         }).map(|attached| attached.map(|(key, shell, returned)| {
             #[cfg(desktop_host)]
             shell.pty.set_workspace_unlock(self.unlocked());
-            Attachment { key, replay: returned.then(|| Replay::new(&shell.replay, gzip)) }
+            Attachment { key, replay: returned.then(|| Replay::new(&shell.replay, gzip, replay_limit)) }
         }));
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
             self.shared.refresh_locations(&mut state);
@@ -1444,7 +1444,7 @@ mod tests {
         let (updates, _) = Waker::default().channel();
         let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
         let desk = registry.admit("session".into(), "Phone".into(), "phone".into());
-        let key = desk.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap().key;
+        let key = desk.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
         let local = registry.local_handle();
         let user = local.user().unwrap();
         let pane = local.lease(user).unwrap();
@@ -1481,7 +1481,7 @@ mod tests {
     }
 
     pub(in crate::session) fn seed_replay(lease: &Lease, history: &[u8]) -> u64 {
-        let attachment = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
+        let attachment = lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
         lease.with_shell(&attachment.key, |shell| {
             shell.replay.append(history);
             ((), None)
@@ -1614,7 +1614,7 @@ mod tests {
             let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
             let user = WorkspaceState::READY.user.unwrap();
             let old = registry.admit_user("one".into(), "Phone".into(), "cred".into(), "page".into(), user);
-            let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false).unwrap();
+            let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap();
             let original = attach(&old, Selection::New).unwrap();
             let local = registry.local_handle().lease(user).unwrap();
             let pane = attach(&local, Selection::New).unwrap();
@@ -1642,7 +1642,7 @@ mod tests {
         let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
         let browser = registry.admit("browser".into(), "Phone".into(), "cred".into());
         let local = registry.local_handle().lease(WorkspaceState::READY.user.unwrap()).unwrap();
-        let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false).unwrap();
+        let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None).unwrap();
         let first = attach(&local, Selection::New).unwrap();
         let id = first.key.terminal;
         let revision = || browser.presentation().unwrap().terminals[0].holder_rev.unwrap();
@@ -1708,8 +1708,8 @@ mod tests {
             let here = local.lease(user).unwrap();
             let (from, to) = if from_here { (&here, &desk) } else { (&desk, &here) };
             let (wake, ready) = mpsc::channel();
-            let first = from.attach(Selection::New, 24, 80, Arc::new(move || { let _ = wake.send(()); }), false).unwrap().unwrap();
-            let second = to.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
+            let first = from.attach(Selection::New, 24, 80, Arc::new(move || { let _ = wake.send(()); }), false, None).unwrap().unwrap();
+            let second = to.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
             let id = first.key.terminal;
             assert_eq!(registry.status().iter().filter(|t| t.attached).count(), 2);
             assert_eq!(registry.status().iter().find(|t| t.id == id).unwrap().here, from_here.then_some(true));
@@ -1721,7 +1721,7 @@ mod tests {
                 process.emit(PtyEvent::Bytes(b"last output".to_vec(), None));
                 process.exit(17);
             }
-            let result = to.attach(Selection::Id { id, take }, 24, 80, Arc::new(|| {}), false).unwrap();
+            let result = to.attach(Selection::Id { id, take }, 24, 80, Arc::new(|| {}), false, None).unwrap();
             assert_eq!(result.is_some(), take);
             if let Some(result) = result {
                 let status = registry.status();
@@ -1777,7 +1777,7 @@ mod tests {
         assert!(!first.unlock(16));
         assert!(first.unlock(15));
         assert!(first.holds_seat());
-        assert!(first.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().is_some());
+        assert!(first.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
         assert!(!registry.local_handle().accessible(15));
 
         let next = admit("next");
@@ -1809,8 +1809,8 @@ mod tests {
             let desk = registry.admit("one".into(), "Phone".into(), "cred".into());
             let local = registry.local_handle();
             let here = local.lease(local.user().unwrap()).unwrap();
-            let first = here.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
-            let second = desk.attach(Selection::LatestOrNew, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
+            let first = here.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
+            let second = desk.attach(Selection::LatestOrNew, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
             assert_ne!(first.key.terminal, second.key.terminal);
             registry.admit("new".into(), "Laptop".into(), "next".into());
             assert!(desk.with_shell(&second.key, |_| ((), None)).is_none());
@@ -1833,10 +1833,10 @@ mod tests {
             let desk = registry.admit("one".into(), "Phone".into(), "cred".into());
             let mut terminal = Terminal::new(desk, || {});
             terminal.negotiate(takeover, true, false);
-            terminal.open(24, 80, Selection::New);
+            terminal.open(24, 80, Selection::New, None);
             let local = registry.local_handle();
             let here = local.lease(local.user().unwrap()).unwrap();
-            assert!(here.attach(Selection::Id { id: 1, take: true }, 24, 80, Arc::new(|| {}), false).unwrap().is_some());
+            assert!(here.attach(Selection::Id { id: 1, take: true }, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
 
             terminal.message(true, false, br#"{"t":"close"}"#.to_vec());
             let mut port = FakePort::default();
@@ -1863,7 +1863,7 @@ mod tests {
             );
             let lease = registry.admit("one".into(), "Phone".into(), "cred".into());
             for id in [1, 2] {
-                assert_eq!(lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false).unwrap().unwrap().key.terminal, id);
+                assert_eq!(lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key.terminal, id);
             }
             assert!(registry.status().iter().any(|terminal| terminal.id == 2 && terminal.attached));
             let new = registry.admit("two".into(), "Laptop".into(), "other".into());
@@ -1871,7 +1871,7 @@ mod tests {
             let status = registry.status();
             assert_eq!(status.len(), 2);
             assert!(status.iter().all(|terminal| !terminal.attached && terminal.left.is_some() && terminal.name == "Phone"));
-            let attachment = new.attach(Selection::LatestOrNew, 24, 80, Arc::new(|| {}), false).unwrap().unwrap();
+            let attachment = new.attach(Selection::LatestOrNew, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap();
             assert_eq!(attachment.key.terminal, 2);
             state.lock().unwrap().locked = true;
             assert!(new.with_shell(&attachment.key, |_| ((), None)).is_none());
@@ -1909,7 +1909,7 @@ mod tests {
             locked.store(false, Ordering::Relaxed);
             let mut terminal = Terminal::new(registry.admit(id.into(), "browser".into(), "device".into()), || {});
             let target = if id == "live" { Selection::New } else { Selection::Id { id: 1, take: false } };
-            terminal.open(24, 80, target);
+            terminal.open(24, 80, target, None);
             if id == "live" {
                 process.lock().unwrap().emit(PtyEvent::Bytes(b"kept output".to_vec(), None));
             }
@@ -1948,7 +1948,7 @@ mod tests {
             let registry = Registry::new(move |_, _| Ok(Box::new(FakePty(open.clone(), None))), updates);
             let lease = registry.admit("session".into(), "browser".into(), "device".into());
             let mut terminal = Terminal::new(lease, || {});
-            terminal.open(24, 80, Selection::New);
+            terminal.open(24, 80, Selection::New, None);
             let mut port = FakePort::default();
             assert!(!terminal.pump(&mut port).unwrap());
             assert_eq!(port.writes, [(false, br#"{"t":"opened","id":1}"#.to_vec())]);
@@ -2136,17 +2136,22 @@ mod tests {
         use std::io::Read;
         use wire::terminal::{ReplayEncoding, Terminal as Msg, REPLAY_HISTORY};
 
-        let repeated = b"\x1b[32moutput from a retained terminal\x1b[0m\r\n".repeat(200);
+        let line = b"\x1b[32moutput from a retained terminal\x1b[0m\r\n";
+        let repeated = line.repeat(200);
         let modes = b"\x1b[?1h\x1b[?2004l".as_slice();
         let retained = repeated.repeat(REPLAY_HISTORY.div_ceil(repeated.len()));
         let retained = &retained[..REPLAY_HISTORY];
         let trimmed = [modes, b"older output", retained].concat();
         let restored = [modes, retained].concat();
-        for (gzip, history, decoded, encoding, wrapped) in [
-            (true, &trimmed[..], &restored[..], Some(ReplayEncoding::Gzip), true),
-            (true, &repeated[..], &repeated[..], Some(ReplayEncoding::Gzip), false),
-            (false, &repeated[..], &repeated[..], None, false),
-            (true, b"short", b"short", None, false),
+        let bounded = [modes, b"older output", &repeated].concat();
+        let short = [modes, &repeated[190 * line.len()..]].concat();
+        for (gzip, history, decoded, encoding, wrapped, replay_limit) in [
+            (true, &trimmed[..], &restored[..], Some(ReplayEncoding::Gzip), true, None),
+            (true, &repeated[..], &repeated[..], Some(ReplayEncoding::Gzip), false, None),
+            (false, &repeated[..], &repeated[..], None, false, None),
+            (true, b"short", b"short", None, false, None),
+            (true, &bounded[..], &short[..], Some(ReplayEncoding::Gzip), false, Some(10 * line.len())),
+            (false, &bounded[..], &short[..], None, false, Some(10 * line.len())),
         ] {
             let (updates, _) = Waker::default().channel();
             let process = Arc::new(Mutex::new(Process::default()));
@@ -2156,7 +2161,9 @@ mod tests {
             let id = seed_replay(&lease, history);
             let mut terminal = Terminal::new(lease, || {});
             terminal.negotiate(false, true, gzip);
-            terminal.open(24, 80, Selection::Id { id, take: false });
+            terminal.message(true, false, serde_json::to_vec(&Msg::Open {
+                rows: 24, cols: 80, id: Some(id), new: None, take: None, holder_rev: None, replay_limit,
+            }).unwrap());
             if wrapped {
                 let key = terminal.attachment.as_ref().unwrap();
                 terminal.lease.with_shell(key, |shell| {
@@ -2223,7 +2230,7 @@ mod tests {
             .unwrap().unwrap();
         assert_eq!(key.terminal, 1);
         assert!(returned);
-        let mut stream = Stream::new(25, 90, Some(Replay::new(&shell.replay, false)));
+        let mut stream = Stream::new(25, 90, Some(Replay::new(&shell.replay, false, None)));
         let mut sent = Vec::new();
         let mut pump = |stream: &mut Stream, shell: &mut Shell| {
             stream.pump(shell, 0, |binary, bytes| {

@@ -5,6 +5,10 @@
     "keys: P-256 test keys; scalar is the private key (tests only), spki the public key as the wire carries it (SubjectPublicKeyInfo, base64).",
     "js: the export of web/static/js/auth-messages.js that builds the string from inputs (see docs/protocol.md)."
   ],
+  "terminal": [
+    { "t": "open", "rows": 24, "cols": 80, "id": 7 },
+    { "t": "open", "rows": 24, "cols": 80, "id": 7, "replay_limit": 65536 }
+  ],
   "control": [
     { "t": "audio", "on": true },
     { "t": "audio", "on": false }

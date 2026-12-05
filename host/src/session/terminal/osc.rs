@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 const MODE_LIMIT: usize = 64;
 
-#[derive(Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 enum Escape {
     #[default]
     Ground,
@@ -18,7 +18,7 @@ enum Escape {
     String,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Boundary {
     escape: Escape,
     utf8: u8,

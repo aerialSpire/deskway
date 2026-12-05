@@ -760,7 +760,7 @@ mod tests {
             let target = terminal::registry::seed_replay(&data.lease, b"");
             let mut port = FakePort::default();
             if attached {
-                let open = Msg::Open { id: Some(target), rows: 24, cols: 80, new: None, take: None, holder_rev: None, group: None };
+                let open = Msg::Open { id: Some(target), rows: 24, cols: 80, new: None, take: None, holder_rev: None, group: None, replay_limit: None };
                 data.terminal.message(true, false, serde_json::to_vec(&open).unwrap());
                 data.terminal.pump(&mut port).unwrap();
                 assert!(matches!(serde_json::from_slice::<Msg>(&port.writes[0].1).unwrap(),
@@ -882,7 +882,7 @@ mod tests {
                 }
                 if let Some(channel) = terminal.filter(|_| greeted && !opened) {
                     opened = true;
-                    let open = Msg::Open { id: Some(id), rows: 24, cols: 80, new: None, take: None, holder_rev: None, group: None };
+                    let open = Msg::Open { id: Some(id), rows: 24, cols: 80, new: None, take: None, holder_rev: None, group: None, replay_limit: None };
                     assert!(rtc.channel(channel).unwrap().write(false, &serde_json::to_vec(&open).unwrap()).unwrap());
                 }
                 result.is_some()

@@ -55,6 +55,7 @@ const s = {
   remoteControlsReady: Session.prototype.remoteControlsReady,
   firstContent: Session.prototype.firstContent,
   setWaiting: Session.prototype.setWaiting,
+  placeNotice: Session.prototype.placeNotice,
   showNotice: Session.prototype.showNotice,
   ready: Session.prototype.ready,
   note: Session.prototype.note,
@@ -135,7 +136,11 @@ window.fixture = {
     class FixtureChannel extends EventTarget {
       readyState = 'open';
       send(text) { outgoing.push({ channel: this.label, message: JSON.parse(text) }); }
-      close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); }
+      close() {
+        this.readyState = 'closed';
+        this.onclose?.();
+        this.dispatchEvent(new Event('close'));
+      }
     }
     const pc = { createDataChannel(label) {
       const ch = new FixtureChannel();
@@ -168,6 +173,9 @@ window.fixture = {
   },
   launchMessage(message) {
     this.launchSession.onHostMessage(JSON.stringify(message));
+  },
+  launchTerminalMessage(message) {
+    this.launchChannels.get('terminal').onmessage({ data: JSON.stringify(message) });
   },
   get term() { return terminal.emulator; },
   sent, sizes, frames, receive,

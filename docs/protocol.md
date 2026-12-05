@@ -489,14 +489,21 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
 The browser offers a terminal when the live host advertises `workspace`, verifies the answer as
 usual, and waits for the control hello to confirm the capability.
 
-The browser sends `open{rows, cols, id?, new?, take?, holder_rev?}` the first time the Terminal view is shown and can
+The browser sends `open{rows, cols, id?, new?, take?, holder_rev?, replay_limit?}` the first time the Terminal view is shown and can
 size the emulator. Without a selector, the host returns to the most recently detached shell
 or starts a login shell if none is kept. An `id` returns to that shell. `new: true` starts a
 login shell. The host sends `error{why: "open"}` if it cannot start a shell or if the
 shell requested by ID no longer exists or is attached elsewhere without `take: true`.
 Sending both `id` and `new`, `take` without `id`, or `holder_rev` without `take: true` yields `error{why: "protocol"}`. The host assigns IDs in increasing
 order for its lifetime and sends `opened` before any binary output. Each channel has one
-attachment. To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
+attachment. The controller uses the terminal channel state and the announced replay byte count
+for opening progress. With gzip, the count is encoded bytes on the wire. Its rendering phase starts
+when all replay bytes have arrived and continues through the emulator’s write callbacks and first render.
+Starting in protocol 11, an optional positive `replay_limit` limits the retained history sent on that
+attachment, up to 1 MiB. The host starts at a whole UTF-8 character and VT sequence, restores the
+private modes at that boundary, and applies gzip after sizing the history. The terminal’s retained
+history remains available for other attachments.
+To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
 same connection. The host accepts one `terminal` channel at a time from the seated session.
 Binary messages carry raw bytes in both directions. `resize{rows, cols}`
 changes the attached PTY size. Ending the desk session, losing the terminal channel or

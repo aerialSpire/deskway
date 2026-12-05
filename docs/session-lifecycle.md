@@ -112,8 +112,10 @@ over, including if another tab of this browser is connected. Both actions open t
 kind of session. The toolbar switches views on the one connection. An ICE restart preserves
 the file view and terminal attachment.
 
-Opening Files starts no shell. The first visit to Terminal returns to the most recently
-detached shell or starts one. In a legacy data-only session, Files can keep the terminal attached.
+Opening Files starts no shell. Entering Terminal with a current attachment returns to it directly.
+Without an attachment, Terminal opens the chooser when the computer has terminals and starts a shell
+when the list is empty. The chooser puts the last terminal used in this session first and labels it
+**Last used**. In a legacy data-only session, Files can keep the terminal attached.
 In a unified session, switching away releases the attachment. Taking over
 the desk seat detaches the prior browser and leaves its shell running. A session with no terminal has an
 ordinary Disconnect dialog.
@@ -151,8 +153,10 @@ opens a panel with the running shells and **New terminal**. With several shells,
 shows the current terminal's ID and a chevron. In Files, the button returns to the Terminal view.
 The panel marks the current shell when it opens and shows who is using or last left each shell.
 When status marks a departure at the computer, the panel describes it in the browser's language.
-**Return** attaches to a shell and shows its recent output before live output. A terminal switch
-shows progress only in Terminal and clears it when the shell opens.
+**Return** attaches to a shell and shows its recent output before live output. The Terminal view
+shows one opening card while the channel connects, the host answers, history arrives and the
+emulator draws. A stage that lasts more than five seconds identifies what is still pending. During
+history reception, **Skip history** reopens the same terminal with up to 64 KiB of recent output.
 An established connection that recovers in place continues its existing stream. Reconnecting
 after an end restores the selected terminal when it is still running and reopens the last view.
 

@@ -29,14 +29,29 @@ pub(super) struct History {
 }
 
 impl History {
-    pub(super) fn parts<'a>(&'a self, prefix: &'a [u8]) -> [&'a [u8]; 3] {
+    pub(super) fn parts<'a>(&'a self, prefix: &'a [u8], offset: usize) -> [&'a [u8]; 3] {
         let (first, second) = self.bytes.as_slices();
-        [prefix, first, second]
+        [prefix, &first[offset.min(first.len())..], &second[offset.saturating_sub(first.len())..]]
     }
 
-    pub(super) fn mode_prefix(&self) -> Vec<u8> {
+    pub(super) fn start(&self, limit: usize) -> (Vec<u8>, usize) {
+        let requested_offset = self.bytes.len().saturating_sub(limit);
+        if requested_offset == 0 {
+            return (Self::mode_prefix(&self.head), 0);
+        }
+        let mut boundary = self.head.clone();
+        let mut offset = 0;
+        for &byte in &self.bytes {
+            if offset >= requested_offset && boundary.ground() { break; }
+            boundary.advance(byte);
+            offset += 1;
+        }
+        (Self::mode_prefix(&boundary), offset)
+    }
+
+    fn mode_prefix(boundary: &Boundary) -> Vec<u8> {
         let mut prefix = String::new();
-        for &(mode, set) in &self.head.modes {
+        for &(mode, set) in &boundary.modes {
             let final_byte = if set { 'h' } else { 'l' };
             write!(prefix, "\x1b[?{mode}{final_byte}").unwrap();
         }
@@ -224,6 +239,18 @@ mod tests {
     }
 
     #[test]
+    fn limited_replay_starts_at_a_whole_sequence_and_restores_modes() {
+        for sequence in ["中", "\x1b[31m", "\x1b]2;title\x07"] {
+            let history = format!("earlier\x1b[?2004h{sequence}latest");
+            let mut replay = History::default();
+            replay.append(history.as_bytes());
+            let (prefix, offset) = replay.start(b"latest".len() + 1);
+            assert_eq!(replay.parts(&prefix, offset).concat(), b"\x1b[?2004hlatest");
+            assert_eq!(replay.bytes.len(), history.len());
+        }
+    }
+
+    #[test]
     fn replay_restores_private_modes_at_its_start() {
         for (discarded, retained, prefix) in [
             ("\x1b[?2004h", "", "\x1b[?2004h"),
@@ -238,7 +265,7 @@ mod tests {
             replay.append(discarded.as_bytes());
             replay.append(&vec![b'x'; LIMIT - retained.len()]);
             replay.append(retained.as_bytes());
-            assert_eq!(replay.mode_prefix(), prefix.as_bytes(), "{discarded:?}");
+            assert_eq!(replay.start(LIMIT).0, prefix.as_bytes(), "{discarded:?}");
             assert!(replay.bytes.range(LIMIT - retained.len()..).copied().eq(retained.bytes()));
         }
     }

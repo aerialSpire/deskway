@@ -63,11 +63,10 @@ export class DataView {
   get keeps() { return this.terminal.keeps; }
   get canClose() { return this.terminal.canClose; }
   get controlsReady() { return !this.workspaceBlocked && !this.filesVisible && this.terminal.controlsReady; }
-  get keyboardAvailable() { return !this.workspaceBlocked && !this.filesVisible && this.terminal.keyboardAvailable; }
+  get keyboardAvailable() { return !this.workspaceBlocked && !this.filesVisible && !this.choosingTerminal && this.terminal.keyboardAvailable; }
   get blocked() { return !this.controlsReady; }
-  get connectingNotice() { return this.filesVisible ? null : this.terminal.connectingNotice; }
   get recoveringNotice() { return this.filesVisible ? null : this.terminal.recoveringNotice; }
-  get waiting() { return this.filesVisible ? 'common.loading' : this.terminal.waiting; }
+  get waiting() { return 'common.loading'; }
 
   bind() {
     this.terminal.bind();
@@ -90,6 +89,7 @@ export class DataView {
     if (files) this.s.root.insertBefore(this.s.stack, this.s.toolbar.panels);
     else this.s.stage.append(this.s.stack);
     this.terminal.el.hidden = view !== 'terminal' || blocked;
+    if (view !== 'terminal' || this.access?.reason || this.choosingTerminal) this.terminal.stopWaiting();
     this.terminal.status.hidden = view !== 'terminal' || blocked || !this.terminal.status.textContent;
     if (view !== 'desktop') this.s.osk.button.hidden = files || blocked;
     this.files.show(files);
@@ -100,7 +100,7 @@ export class DataView {
       if (this.access) {
         this.s.ready();
         queueMicrotask(() => this.s.firstContent());
-      }
+      } else this.terminal.showWaiting();
     } else if (files) {
       if (this.s.caps && !canBrowse) {
         this.files.showNotice(t('files.unavailable'));
@@ -114,7 +114,7 @@ export class DataView {
     } else {
       this.terminal.resume();
       if (this.terminal.stream?.attached && !this.terminal.switching) this.terminal.compose.restore(this.terminal.stream.id);
-      if (this.s.connected) this.terminal.showWaiting();
+      if (this.terminal.revealed && !this.terminal.switching) this.s.ready();
       this.s.stage.focus({ preventScroll: true });
     }
     if (!blocked) this.terminal.active();
@@ -125,6 +125,7 @@ export class DataView {
   }
 
   openChooser() {
+    this.terminal.stopWaiting();
     if (this.s.toolbar.panelKind !== 'terminals') this.s.toolbar.togglePanel('terminals');
     this.s.toolbar.show();
   }
@@ -147,7 +148,7 @@ export class DataView {
     };
     const now = Date.now() / 1000;
     const { rows, newTerminal } = terminalActions(this.terminalDevice(), t, (since) => agoText(since, { seen: false }),
-      choose, stream?.attached ? stream.id : undefined, this.s.takeover, now);
+      choose, stream?.attached ? stream.id : undefined, this.s.takeover, now, this.terminal.lastUsed);
     clearTimeout(this.statusTimer);
     const next = Math.min(...rows.map((row) => row.recentUntil ?? Infinity));
     if (Number.isFinite(next)) this.statusTimer = setTimeout(() => this.s.toolbar.refreshPanel('terminals'), Math.min(60, next - now) * 1000);
@@ -162,9 +163,10 @@ export class DataView {
         onclick: () => {
           this.s.toolbar.closePanel(this.viewButton);
           if (this.currentView === view) return;
-          // An unspecified target lets the host choose the latest available shell atomically.
-          if (view === 'terminal') this.terminal.select(undefined);
-          this.s.showView(view);
+          const target = view === 'terminal' && (!stream?.attached || this.terminal.switching)
+            ? this.terminalDevice()?.terminals?.length ? 'choose' : null
+            : undefined;
+          this.s.showView(view, target);
         },
       }, t(label)))) : null;
     const reason = this.terminal.searchUnavailable;
@@ -200,13 +202,14 @@ export class DataView {
   }
 
   terminalRow(row, group, actions) {
-    const { id, closable, heading, status, tone, label, run, disabled, title, lastOutput, bell, shell, detail, notice } = row;
+    const { id, closable, heading, status, tone, label, run, disabled, title, lastOutput, bell, shell, detail, notice, lastUsed } = row;
     const menu = actions && this.groupMenu(`terminal-row:${id}`, heading, rowCommands(row, group, t, actions));
     return h('div', { class: 'list-row dense view-row', oncontextmenu: menu ? (event) => {
       event.preventDefault();
       menu.open();
     } : null }, h('span', { class: 'list-text text' }, heading,
       shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
+      lastUsed ? h('span', { class: 'tag' }, t('terminal.lastUsed')) : null,
       h('small', { class: 'sub' }, h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }),
         [detail, notice ?? bell, lastOutput, status].filter(Boolean).join(' · ')),
       title ? h('small', { class: 'sub' }, title) : null),

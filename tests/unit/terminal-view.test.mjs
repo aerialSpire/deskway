@@ -101,7 +101,6 @@ function setup(view = 'files', { queueWrites = false } = {}) {
 
 test('fresh admission reattaches an open terminal from Files at its last size', () => {
   const { s, data, terminal, connect, encoder, output } = setup();
-  assert.equal(terminal.waiting, 'terminal.starting');
   const first = connect();
   assert.deepEqual(first.sent, []);
   s.stage.hidden = false;
@@ -115,7 +114,6 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   data.currentView = 'files';
   first.channel.readyState = 'closed';
   first.channel.onclose();
-  assert.equal(terminal.waiting, 'terminal.reconnecting');
   assert.equal(data.hasTerminal, true);
   const second = connect();
   assert.deepEqual(second.sent, [{ t: 'open', rows: 31, cols: 93 }]);
@@ -136,7 +134,6 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   assert.equal(output(), 'earlier output current');
   second.receive({ t: 'exit', code: 0 });
   assert.equal(data.hasTerminal, false);
-  assert.equal(terminal.waiting, 'terminal.starting');
 });
 
 test('fresh admission uses a pending selection before the previous channel finishes closing', () => {
@@ -185,12 +182,13 @@ test('terminal switch progress clears at reveal only for the visible terminal', 
 
     s.stage.hidden = hiddenOnClose;
     first.closed();
-    assert.equal(s.waiting, hiddenOnClose ? null : 'terminal.reconnecting');
+    assert.equal(s.waiting?.firstElementChild?.textContent, hiddenOnClose ? 'terminal.openConnect' : 'terminal.openNumbered');
 
     s.stage.hidden = hiddenOnOpen;
     if (hiddenOnOpen) s.setWaiting('files notice');
     next.receive({ t: 'opened', id: 9 });
-    assert.equal(s.waiting, hiddenOnOpen ? 'files notice' : 'terminal.reconnecting');
+    assert.equal(hiddenOnOpen ? s.waiting : s.waiting?.firstElementChild?.textContent,
+      hiddenOnOpen ? 'files notice' : 'terminal.openDraw');
     terminal.emulator.render();
     assert.equal(s.waiting, hiddenOnOpen ? 'files notice' : null);
   }

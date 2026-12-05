@@ -677,6 +677,92 @@ test('the computer Terminal action waits for a choice only when terminals exist'
   assert.equal(await page.eval("!!document.querySelector('.terminal-picker')"), false);
 });
 
+
+test('the view switch opens the chooser when terminals already exist', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const row = '.terminal-picker .view-row';
+  const openFrames = "fixture.launchFrames.filter(({ message }) => message.t === 'open').map(({ message }) => message)";
+  const switchToTerminal = `document.querySelector('[data-session-view]').click();
+    document.querySelector('[data-session-target="terminal"]').click();`;
+  for (const terminals of [
+    [{ id: 2, attached: true, here: true }, { id: 7, attached: true, here: true }],
+    [],
+  ]) {
+    await load();
+    await page.eval(`fixture.launchFromDetail(${lit(terminals)}, undefined, 'desktop')`);
+    await page.until("fixture.launchSession.caps?.has('workspace')", 'unified desktop hello');
+    await page.eval(switchToTerminal);
+    if (terminals.length) {
+      assert.equal(await page.eval(`document.querySelectorAll(${lit(row)}).length`), 2);
+      assert.deepEqual(await page.eval(openFrames), []);
+      assert.equal(await page.eval("fixture.launchChannels.has('terminal')"), false);
+    } else {
+      await page.until(openFrames + '.length === 1', 'new terminal opened directly');
+      assert.equal(await page.eval(openFrames + '[0].new'), true);
+      assert.equal(await page.eval("!!document.querySelector('.terminal-picker')"), false);
+    }
+  }
+});
+
+test('list switching shows progress immediately and the chooser marks the last terminal used', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  const row = '.terminal-picker .view-row';
+  const button = '[data-session-view]';
+  const open = (id) => `fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === ${lit(id)})`;
+  const receive = (message) => page.eval(`fixture.launchTerminalMessage(${lit(message)})`);
+  const received = (id) => receive({ t: 'opened', id, replay: 0 });
+  await page.eval(`fixture.launchFromDetail(${lit([{ id: 2 }, { id: 7 }])})`);
+  await page.until(`document.querySelectorAll(${lit(row)}).length === 2`, 'initial terminal chooser');
+  await page.eval(`document.querySelector(${lit(row + ' button')}).click()`);
+  await page.until(open(2), 'terminal 2 opening');
+  await received(2);
+  await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal 2 rendered');
+
+  await page.eval(`document.querySelector(${lit(button)}).click();
+    document.querySelectorAll(${lit(row + ' button')})[1].click()`);
+  assert.equal(await page.eval("document.querySelector('.terminal-opening-body > span')?.textContent"), tText('terminal.openConnect'));
+  assert.equal(await page.eval(open(7)), false);
+  await receive({ t: 'released' });
+  await page.until(open(7), 'terminal 7 opening');
+  assert.equal(await page.eval("document.querySelector('.terminal-opening-body > span')?.textContent"), tText('terminal.openNumbered', { id: 7 }));
+  await received(7);
+  await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal 7 rendered');
+
+  await page.eval("fixture.launchSession.showView('desktop')");
+  await receive({ t: 'released' });
+  await page.eval(`document.querySelector(${lit(button)}).click();
+    document.querySelector('[data-session-target="terminal"]').click()`);
+  assert.equal(await page.eval(`document.querySelector(${lit(row + ' .tag')})?.textContent`), tText('terminal.lastUsed'));
+  assert.equal(await page.eval(`document.querySelector(${lit(row + ' button')})?.getAttribute('aria-label')`),
+    tText('terminal.return') + ' · ' + tText('terminal.numbered', { id: 7 }));
+});
+
+test('skip history reopens the same terminal with a bounded replay', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  const opened = (replay) => page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 7, replay })})`);
+  const lastOpen = "fixture.launchFrames.filter(({ message }) => message.t === 'open').at(-1)?.message";
+  const skip = '.terminal-opening button';
+  await page.eval(`fixture.launchFromDetail(${lit([{ id: 7 }])})`);
+  await page.until("fixture.launchSession.caps?.has('workspace')", 'the control hello');
+  const caps = ['input', 'desk', 'workspace'];
+  await page.eval(`fixture.launchMessage(${lit({ t: 'hello', version: 11, caps })});
+    document.querySelector('.terminal-picker .view-row button').click()`);
+  await page.until(`${lastOpen}?.id === 7`, 'terminal 7 opening');
+  assert.equal(await page.eval(`${lastOpen}.replay_limit`), undefined);
+  await opened(1024 * 1024);
+  assert.equal(await page.eval(`document.querySelector(${lit(skip)})?.textContent`), tText('terminal.skipHistory'));
+  await page.eval(`document.querySelector(${lit(skip)}).click();
+    fixture.launchTerminalMessage(${lit({ t: 'released' })})`);
+  await page.until(`${lastOpen}?.replay_limit === 65536`, 'short replay requested');
+  assert.equal(await page.eval(`${lastOpen}.id`), 7);
+  await opened(0);
+  await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'the reopened terminal rendered');
+  assert.equal(await page.eval("!!document.querySelector('.terminal-opening')"), false);
+  assert.equal(await page.eval("!!document.querySelector('.terminal-status:not([hidden])')"), false);
+});
+
 test('desktop-first workspace access changes on the same connection', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();
@@ -795,14 +881,20 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     const last = 'last replay line';
     const surface = `document.querySelector(${lit('.terminal-surface')})`;
     const screen = `document.querySelector(${lit('.terminal-emulator')})`;
-    const notice = `document.querySelector(${lit('.stack > .note-card.passive:first-child')})`;
+    const notice = 'window.openingNotice';
     const keyboard = `document.querySelector(${lit('.keypad')})`;
     const visible = `getComputedStyle(${screen}).visibility === ${lit('visible')}
       && ${screen}.getBoundingClientRect().left < ${surface}.getBoundingClientRect().right`;
     await page.until(exists('.session[data-laid-out] .keypad'), 'session layout and on-screen keyboard');
+    await page.eval("window.openingNotice = document.querySelector('.terminal-opening')");
     assert.ok(await page.eval(`!${notice}.hidden && ${keyboard}.inert && ${screen}.clientHeight > 0
       && ${surface}.getBoundingClientRect().bottom <= ${keyboard}.getBoundingClientRect().top`));
-    await page.eval(`fixture.openChannel(); fixture.receive(${lit({ t: 'opened', id: 1, replay: first.length + last.length })});`);
+    assert.equal(await page.eval(`${notice}.querySelector('.terminal-opening-body > span').textContent`), tText('terminal.openConnect'));
+    await page.eval('fixture.openChannel()');
+    assert.equal(await page.eval(`${notice}.querySelector('.terminal-opening-body > span').textContent`), tText('terminal.openRequest'));
+    await page.eval(`fixture.receive(${lit({ t: 'opened', id: 1, replay: first.length + last.length })})`);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.terminal-opening progress')].map(bar => [bar.value, bar.max])`),
+      [[0, first.length + last.length]]);
     const watchLastWrite = `fixture.afterWrite(() => {
       window.replayWaiting = !(${visible}) && !${notice}.hidden && ${keyboard}?.inert;
       const render = fixture.term.onRender(() => {
@@ -823,6 +915,8 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await page.eval(`fixture.receive(${lit(first)}); fixture.openPanel()`);
     await page.until(`fixture.frames.some((frame) => frame.t === ${lit('ack')} && frame.bytes === ${lit(first.length)})`, 'first replay frame written');
     assert.ok(await page.eval(`!(${visible}) && !${notice}.hidden && ${keyboard}.inert`));
+    assert.equal(await page.eval(`${notice}.querySelector('progress').value`), first.length);
+    if (rotate) await page.until(`!${notice}.querySelector('small').hidden`, 'history wait explanation', 7000);
     assert.ok(await page.eval(`${searchButton}.disabled`));
     await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')},
       { code: ${lit('KeyF')}, ctrlKey: true, shiftKey: true, bubbles: true }))`);
@@ -834,7 +928,8 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       await page.until(`${keyboard}?.inert && !${keyboard}.classList.contains('collapsed')`, 'expanded keypad is inert during replay');
     }
 
-    await page.eval(`${watchLastWrite} fixture.receive(${lit(last)})`);
+    assert.equal(await page.eval(`${watchLastWrite} fixture.receive(${lit(last)});
+      ${notice}.querySelector('.terminal-opening-body > span').textContent`), tText('terminal.openDraw'));
     await page.until(`(${visible}) && ${notice}.hidden && !${keyboard}.inert && window.firstRender`, 'completed replay revealed');
     assert.equal(await page.eval('replayWaiting'), true);
     assert.match(await page.eval('firstRender'), /last replay line/);
@@ -882,6 +977,8 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       const split = compressed.length - 8;
       const receive = (bytes) => page.eval(`fixture.receive(Uint8Array.from(${lit([...bytes])}).buffer)`);
       await receive(compressed.subarray(0, split));
+      assert.deepEqual(await page.eval(`[...document.querySelectorAll('.terminal-opening progress')].map(bar => [bar.value, bar.max])`),
+        [[split, compressed.length]]);
       await page.until(`fixture.frames.some(({ t }) => t === ${lit('ack')})`, 'gzip frame acknowledged before the footer');
       assert.equal(await page.eval(`${buffer}.getLine(0).translateToString(true)`), line);
       assert.equal(await page.eval('fixture.revealed'), false);
@@ -1480,7 +1577,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       { id: 2, since: 2, name: 'Tablet', attached: true, title: 'Program title' },
     ]));
     assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.terminal-picker .tag')}).parentElement.childNodes]
-      .map((node) => node.textContent)`), ['Terminal 1', 'Git Bash', 'Phone is using it', 'Build']);
+      .map((node) => node.textContent)`), ['Terminal 1', 'Git Bash', tText('terminal.lastUsed'), 'Phone is using it', 'Build']);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.terminal-picker small.sub + small.sub')})]
       .map((node) => node.textContent)`), ['Build', 'Program title']);
     await toggle();

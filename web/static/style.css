@@ -662,6 +662,14 @@ html[data-own-launch] #own-launch {
 .note-card .x-pct { font-variant-numeric: tabular-nums; }
 .note-card .x-more { opacity: .8; }
 .note-card > .btn { flex: none; }
+:is(.stage, .terminal-surface) > .terminal-opening {
+  position: absolute; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: max-content; max-width: calc(100% - var(--s4)); pointer-events: none;
+}
+.terminal-opening-body { min-width: 0; display: grid; gap: var(--s1); }
+.terminal-opening-body > small { color: var(--dark-quiet); }
+.terminal-opening-body > progress { width: 100%; accent-color: var(--dark-ink); }
+.terminal-opening-body > .btn { justify-self: start; pointer-events: auto; }
 
 /* The remote pointer, drawn over the video on touch screens; a light outline keeps a black
    pointer visible on dark backgrounds. */
