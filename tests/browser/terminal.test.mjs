@@ -1883,6 +1883,25 @@ test('the controller applies grouped revisions and offers group actions', { time
     await message({ t: 'terminal-list', rev: 1, more: false, groups: [], terminals: rows });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(container + ' .terminal-group-header bdi')})]
       .map((label) => label.textContent)`), ['Release', 'app', WEB_TEXTS[lang]['terminal.groupOther']]);
+    const typography = await page.eval(`(() => {
+      const name = document.querySelector(${lit(group + ' .terminal-group-header > bdi')});
+      const rowTitle = document.querySelector(${lit(group + ' .view-row .list-text')});
+      const quiet = document.createElement('span');
+      quiet.style.color = 'var(--quiet)';
+      name.after(quiet);
+      const style = getComputedStyle(name);
+      const result = {
+        size: style.fontSize, weight: style.fontWeight, color: style.color,
+        expectedSize: style.getPropertyValue('--fs-small').trim(),
+        expectedColor: getComputedStyle(quiet).color, rowSize: getComputedStyle(rowTitle).fontSize,
+      };
+      quiet.remove();
+      return result;
+    })()`);
+    assert.equal(typography.size, typography.expectedSize, lang);
+    assert.equal(typography.weight, '600', lang);
+    assert.equal(typography.color, typography.expectedColor, lang);
+    assert.ok(parseFloat(typography.size) <= parseFloat(typography.rowSize), lang);
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' .sub')}).textContent.includes(${lit(WEB_TEXTS[lang]['terminal.groupStatus.waiting'])})`), true);
     await press(group + ' .terminal-group-header .more');
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' [role=menuitem]')}).textContent`), WEB_TEXTS[lang]['terminal.groupNewTerminal']);
