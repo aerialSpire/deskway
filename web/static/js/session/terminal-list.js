@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { alertCount, groupActions, groupMark, groupSections, memberCount } from '../terminal-groups.js';
+import { alertCount, groupActions, groupMark, groupSections, groupToggle, memberCount } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -107,15 +107,12 @@ export class TerminalList {
     const bodyId = `terminal-section-${group.id}`;
     return h('section', { class: 'terminal-group-section', 'data-group': group.id },
       h('div', { class: 'terminal-group-header' },
-        h('button', { class: 'btn text icon compact terminal-group-toggle', type: 'button',
-          'aria-controls': bodyId, 'aria-label': name, 'aria-expanded': String(expanded), onclick: (event) => {
-            if (expanded) this.expandedGroups.delete(group.id);
-            else this.expandedGroups.add(group.id);
-            store.set(this.groupKey, JSON.stringify([...this.expandedGroups]));
-            const keyboard = event.currentTarget.matches(':focus-visible');
-            this.refreshPanel();
-            if (keyboard) document.getElementById(bodyId)?.previousElementSibling.firstElementChild.focus({ preventScroll: true });
-          } }, svg(ICONS.chevron)),
+        groupToggle(h, svg(ICONS.chevron), { bodyId, name, expanded, toggle: () => {
+          if (expanded) this.expandedGroups.delete(group.id);
+          else this.expandedGroups.add(group.id);
+          store.set(this.groupKey, JSON.stringify([...this.expandedGroups]));
+          this.refreshPanel();
+        } }),
         group.kind === 'custom' ? groupMark(h, group.color) : null,
         h('bdi', { title: name }, name), h('span', { class: 'terminal-group-count' }, memberCount(t, rows.length)),
         alerts ? h('span', { class: 'warn terminal-group-alerts' }, '· ', alertCount(t, alerts)) : null,

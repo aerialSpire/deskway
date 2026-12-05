@@ -172,7 +172,9 @@ after an end restores the selected terminal when it is still running and reopens
 
 Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
 contain several panes. The sidebar lists ungrouped terminals above the group sections and switches
-to numbered chips with status dots in a narrow window. Custom group names are edited in the sidebar.
+to numbered chips in a narrow window. Its groups start folded and remember their expansion
+independently from the controller. A folded group highlights its heading when it contains the
+focused pane's terminal. Custom group names are edited in the sidebar.
 The pane menu lists the other tabs as merge destinations. The merge command is disabled
 when the window has only one tab.
 A pane taken by another device shows its name and a **Take over** action.

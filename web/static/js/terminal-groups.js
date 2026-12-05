@@ -28,6 +28,15 @@ export function groupSections(groups, rows) {
   return { ungrouped, sections };
 }
 
+export function groupToggle(h, chevron, { bodyId, name, expanded, size = 'compact', toggle }) {
+  return h('button', { class: `btn text icon ${size} terminal-group-toggle`, type: 'button',
+    'aria-controls': bodyId, 'aria-label': name, 'aria-expanded': String(expanded), onclick: (event) => {
+      const keyboard = event.currentTarget.matches(':focus-visible');
+      toggle();
+      if (keyboard) document.getElementById(bodyId)?.previousElementSibling.firstElementChild.focus({ preventScroll: true });
+    } }, chevron);
+}
+
 export function groupMark(h, color) {
   return h('span', { class: 'dot terminal-group-mark', 'data-color': color, 'aria-hidden': 'true' });
 }

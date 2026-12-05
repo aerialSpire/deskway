@@ -806,7 +806,6 @@ html[data-own-launch] #own-launch {
 .terminal-group-count, .terminal-group-alerts { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .terminal-group-count { color: var(--faint); }
 .terminal-group-header .btn { flex: none; }
-.terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .terminal-group-body:not(:empty) { padding-block-start: var(--s1); }
 .terminal-picker .view-row > .dropdown { flex: none; }
 .view-segments, .terminal-tools, .terminal-create { display: flex; align-items: center; gap: var(--s2); }

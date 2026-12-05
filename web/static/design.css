@@ -457,6 +457,7 @@ button { cursor: pointer; }
 .dot.ok { background: var(--ok); }
 .dot.warn { background: var(--warn); }
 .dot.accent { background: var(--accent); }
+.terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .dot.working { background: var(--accent); animation: terminal-working 2s ease-in-out infinite; }
 @keyframes terminal-working { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .dot.working { animation: none; } }

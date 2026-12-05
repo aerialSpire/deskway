@@ -3,7 +3,7 @@ import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
 import { showDialog } from './js/confirmation.js';
 import { inlineRename } from './terminal-title.js';
-import { alertCount, groupActions, groupMark, groupSections, memberCount, terminalProgress } from '../../../web/static/js/terminal-groups.js';
+import { alertCount, groupActions, groupMark, groupSections, groupToggle, memberCount, terminalProgress } from '../../../web/static/js/terminal-groups.js';
 
 const sidebarExpanded = (saved, wide) => typeof saved === 'boolean' ? saved : wide;
 const iconClass = 'btn text icon inline';
@@ -112,9 +112,15 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     return expanded ? withMenu(surface, `sidebar-row:${row.id}`, number, actions.row(row, group)) : surface;
   }
 
-  function groupHeader(group, rows, alerts, actions) {
-    const { name } = group;
-    const header = h('div', { class: 'group-sidebar-header' },
+  function groupHeader(group, rows, alerts, actions, bodyId, expanded, current) {
+    const { id, name } = group;
+    const header = h('div', { class: 'group-sidebar-header', 'aria-current': current ? 'true' : null },
+      groupToggle(h, svg(ICONS.chevron), { bodyId, name, expanded, size: 'inline', toggle: () => {
+        const prefs = preferences();
+        prefs.expandedGroups = expanded ? prefs.expandedGroups.filter((groupId) => groupId !== id) : [...prefs.expandedGroups, id];
+        renderSidebar(true);
+        save();
+      } }),
       group.kind === 'custom' ? groupMark(h, group.color) : null,
       h('span', { class: 'group-sidebar-name', title: group.directory ?? name }, h('bdi', {}, name)));
     if (editing?.id === group.id) return header;
@@ -167,7 +173,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const { ungrouped, sections } = groupSections(groups, presented);
     const next = Math.min(...presented.map((row) => row.recentUntil ?? Infinity));
     if (Number.isFinite(next)) groupTimer = setTimeout(renderSidebar, (next - now) * 1000);
-    if (!force && expanded && (editing || sidebarList.querySelector('[role="menu"]:not([hidden]), .group-sidebar-row :focus'))) {
+    if (!force && expanded && (editing || sidebarList.querySelector('[role="menu"]:not([hidden]), .group-sidebar-row :focus, .group-sidebar-header .terminal-group-toggle:focus-visible'))) {
       sidebarPending = true;
       return;
     }
@@ -176,10 +182,16 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const selected = focusedId();
     const visible = new Set(visibleIds());
     const looseRows = ungrouped.map((row) => terminalRow(row, undefined, actions, expanded, selected, visible));
-    const content = sections.map(({ group, rows, alerts }) => h('section', { 'data-group': group.id, 'data-color': group.color,
-      class: group.kind === 'custom' ? 'terminal-group-mark' : null },
-    expanded ? groupHeader(group, rows, alerts, actions) : null,
-    rows.map((row) => terminalRow(row, group, actions, expanded, selected, visible))));
+    const content = sections.map(({ group, rows, alerts }) => {
+      const bodyId = `group-sidebar-section-${group.id}`;
+      const open = !expanded || prefs.expandedGroups.includes(group.id);
+      const current = !open && rows.some((row) => row.id === selected);
+      const members = open ? rows.map((row) => terminalRow(row, group, actions, expanded, selected, visible)) : [];
+      return h('section', { 'data-group': group.id, 'data-color': group.color,
+        class: group.kind === 'custom' ? 'terminal-group-mark' : null },
+      expanded ? groupHeader(group, rows, alerts, actions, bodyId, open, current) : null,
+      expanded ? h('div', { id: bodyId, hidden: !open }, members) : members);
+    });
     const newHeader = editing && editing.id === undefined ? h('div', { class: 'group-sidebar-header' },
       groupMark(h, editing.color), h('span', { class: 'group-sidebar-name' })) : null;
     sidebarList.replaceChildren(...looseRows, ...(newHeader ? [newHeader] : []), ...content);

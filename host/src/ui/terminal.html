@@ -75,7 +75,7 @@ body {
 .group-sidebar-count { color: var(--faint); }
 .group-sidebar-row { height: var(--h-compact); }
 .group-sidebar-row[data-visible] { background: var(--hover); }
-.group-sidebar-row:has([aria-current="true"]) { background: var(--accent-soft); }
+:is(.group-sidebar-header[aria-current="true"], .group-sidebar-row:has([aria-current="true"])) { background: var(--accent-soft); }
 .group-sidebar-terminal {
   --btn-fs: var(--fs-body); --btn-text: var(--ink); --btn-pad: var(--s1); --w-text: 400;
   flex: 1; min-width: 0; height: 100%; justify-content: flex-start;
@@ -88,7 +88,7 @@ body {
 #group-sidebar .btn.icon.inline { min-width: var(--h-inline-icon); min-height: var(--h-inline-icon); padding: 0; }
 #group-sidebar .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
 #group-sidebar .btn.more::after { content: none; }
-:where(:root:not([data-touch])) :is(.group-sidebar-header, .group-sidebar-row):not(:hover, :focus-within, :has([aria-current="true"], [aria-expanded="true"])) > :is(.group-sidebar-add, .dropdown) {
+:where(:root:not([data-touch])) :is(.group-sidebar-header, .group-sidebar-row):not(:hover, :focus-within, [aria-current="true"], :has([aria-current="true"], .more[aria-expanded="true"])) > :is(.group-sidebar-add, .dropdown) {
   max-width: 0; overflow: clip; opacity: 0; pointer-events: none;
 }
 .sidebar-compact #group-sidebar-title, .sidebar-compact #group-create { display: none; }
