@@ -495,7 +495,10 @@ button { cursor: pointer; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
-.spinner.terminal-progress { width: 6px; height: 6px; border-width: 1px; border-top-color: var(--accent); }
+.spinner.terminal-progress {
+  width: var(--s3); height: var(--s3); border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  border-top-color: var(--accent); border-right-color: var(--accent);
+}
 @media (prefers-reduced-motion: reduce) { .spinner.terminal-progress { animation: none; } }
 /* Loading: the spinner and what is being waited for. */
 .loading { display: flex; align-items: center; gap: var(--s3); color: var(--quiet); }
