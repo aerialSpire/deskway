@@ -22,6 +22,8 @@ body {
 .shell-brand { display: flex; gap: var(--s2); align-items: center; margin-right: var(--s3); flex: none; }
 .shell-brand svg { flex: none; width: var(--h-inline-icon); height: var(--h-inline-icon); }
 .tabs { display: flex; align-items: flex-end; flex: 0 1 auto; min-width: 0; align-self: stretch; gap: var(--s1); padding-inline: var(--r-box); overflow-x: auto; scrollbar-width: none; }
+.tabs.sidebar-aligned { margin-left: var(--sidebar-tab-offset); padding-left: 0; }
+.tabs.sidebar-aligned > .tab:first-child::before { display: none; }
 .tabs.overflow { mask-image: linear-gradient(to right, var(--ink) 96%, transparent); }
 /* A tab shows its terminals: the current one is in their colour. */
 .tabs { --tab-page: var(--screen); --tab-page-ink: var(--dark-ink); }

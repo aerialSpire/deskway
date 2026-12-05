@@ -1025,12 +1025,29 @@ function hitRegions() {
     send(regions);
   }
 }
+function alignTabs() {
+  const tabs = $('tabs');
+  const sidebar = $('group-sidebar');
+  const windowStyle = getComputedStyle(titleBar);
+  const brand = $('brand');
+  const brandEdge = mac ? titleBar.getBoundingClientRect().left + parseFloat(windowStyle.paddingLeft)
+    : brand.getBoundingClientRect().right;
+  const sidebarEdge = sidebar.getBoundingClientRect().right;
+  const aligned = !sidebar.hidden && !sidebar.classList.contains('sidebar-compact') && sidebarEdge > brandEdge;
+  if (aligned) {
+    const gap = mac ? 0 : parseFloat(getComputedStyle(brand).marginRight) + parseFloat(windowStyle.columnGap);
+    tabs.style.setProperty('--sidebar-tab-offset', `${sidebarEdge - brandEdge - gap}px`);
+  }
+  tabs.classList.toggle('sidebar-aligned', aligned);
+}
+
 const layoutObserver = new ResizeObserver(() => {
+  alignTabs();
   overflow();
   hitRegions();
   for (const pane of panes.values()) fit(pane);
 });
-for (const id of ['panes', 'drag', 'brand', 'maximize']) layoutObserver.observe($(id));
+for (const id of ['panes', 'drag', 'brand', 'maximize', 'group-sidebar']) layoutObserver.observe($(id));
 
 const resizeDirections = ['north', 'east', 'south', 'west', 'north-east', 'north-west', 'south-east', 'south-west'];
 const labelMaximize = () => maximize.setAttribute('aria-label',
