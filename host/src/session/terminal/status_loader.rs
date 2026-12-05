@@ -6,13 +6,11 @@ use std::path::Path;
 use super::status_rules::{Rule, Rules};
 
 const FILE_LIMIT: u64 = 256 * 1024;
+const BUILT_INS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/status-rules.rs"));
 
 pub(super) fn load(config: Option<&Path>) -> Rules {
     let mut rules = Rules::default();
-    for (file, json) in [
-        ("claude-code.json", include_str!("../../../status-rules/claude-code.json")),
-        ("codex.json", include_str!("../../../status-rules/codex.json")),
-    ] {
+    for &(file, json) in BUILT_INS {
         match Rule::parse(json) {
             Ok(rule) => rules.insert(rule),
             Err(error) => eprintln!("terminal status rule {file}: {error}"),
@@ -42,4 +40,27 @@ pub(super) fn load(config: Option<&Path>) -> Rules {
         }
     }
     rules
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::load;
+    use crate::session::terminal::{replay::Presentation, status_rules::StatusTracker};
+
+    #[test]
+    fn loads_the_current_built_in_status_rules() {
+        let rules = Arc::new(load(None));
+        for (process, title, name) in [
+            ("claude", "\u{25d0} Build", "Claude Code"),
+            ("codex", "\u{280b} Build", "Codex"),
+        ] {
+            let mut tracker = StatusTracker::new(rules.clone());
+            let mut presentation = Presentation::default();
+            presentation.title = Some(title.into());
+            tracker.update_programs(&[process.into()], &presentation);
+            assert_eq!(tracker.progress().map(|status| status.plugin).as_deref(), Some(name));
+        }
+    }
 }

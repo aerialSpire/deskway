@@ -20,7 +20,8 @@ Place `*.json` under `status-rules` in the host config folder. The host loads th
 
 When `DESKWAY_HOME` is set, the folder is `$DESKWAY_HOME/status-rules`.
 
-A user file with the same `id` replaces the corresponding built-in. User files are read in
+The host build embeds every JSON file in `host/status-rules/`. Adding a built-in rule only
+requires adding its JSON file to that directory. A user file with the same `id` replaces the corresponding built-in. User files are read in
 filename order. Each invalid file is skipped and logged at startup.
 
 The embedded `claude-code` and `codex` rule IDs can be overridden with locally verified
