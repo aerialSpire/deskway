@@ -104,11 +104,19 @@ impl Presentation {
         self.tracker.progress(&self.rules)
     }
 
+    pub fn plugin_active(&self) -> bool { self.tracker.is_active() }
+
+    pub fn update_programs(&mut self, programs: &[String]) -> bool {
+        self.tracker.update_programs(&self.rules, programs, Signals {
+            title: self.title.as_deref(), notice: self.notice.as_ref().map(|notice| notice.text.as_str()), bell: self.bell,
+        })
+    }
+
     pub fn clear_alerts(&mut self) -> bool {
         if !self.bell && self.notice.is_none() { return false; }
         self.bell = false;
         self.notice = None;
-        self.tracker.observe(&self.rules, Signals { title: self.title.as_deref(), notice: None, bell: false }, false);
+        self.tracker.observe(&self.rules, Signals { title: self.title.as_deref(), notice: None, bell: false });
         true
     }
 
@@ -116,7 +124,6 @@ impl Presentation {
         self.last_output = Some(wall);
         self.serial = self.serial.wrapping_add(1);
         self.parser.scan(bytes, |signal| {
-            let mut title_changed = false;
             match signal {
                 Signal::Bell => self.bell = true,
                 Signal::Osc(osc) => {
@@ -124,9 +131,7 @@ impl Presentation {
                     match kind {
                         "0" | "2" => {
                             let end = text.floor_char_boundary(TITLE_LIMIT.min(text.len()));
-                            let title = (end > 0).then(|| text[..end].to_owned());
-                            title_changed = self.title != title;
-                            self.title = title;
+                            self.title = (end > 0).then(|| text[..end].to_owned());
                         }
                         "7" if cfg!(not(windows)) => {
                             if let Some((_, path)) = file_directory(text) { self.cwd = Some(path); }
@@ -155,7 +160,7 @@ impl Presentation {
             }
             self.tracker.observe(&self.rules, Signals {
                 title: self.title.as_deref(), notice: self.notice.as_ref().map(|notice| notice.text.as_str()), bell: self.bell,
-            }, title_changed);
+            });
         });
     }
 }

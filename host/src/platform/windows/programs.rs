@@ -520,6 +520,7 @@ impl Pty for BrowserPty {
 
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&Path> { Some(&self.launch_directory) }
+    fn shell_pid(&self) -> Option<u32> { Some(self.terminal.pid()) }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         let output = self.output.take().ok_or(io::ErrorKind::AlreadyExists)?;
         let mut writer = self.writer.take().expect("new terminal has input");

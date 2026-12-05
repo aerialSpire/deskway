@@ -19,7 +19,7 @@ use crate::platform::Pty;
 use crate::platform::shells::{BindPtys, BrowserPtys, ShellSnapshot};
 use crate::settings::Settings;
 use wire::control::Control;
-use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
+use crate::platform::pty::{ProgramSample, PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::platform::WorkspaceState;
 use crate::workspace::BrowserState;
 use crate::session::SessionUpdate;
@@ -275,8 +275,7 @@ impl Shared {
     // Detached output drains independently of signaling. An attached terminal's session
     // applies browser credit before consuming output.
     fn drain(&self, ready: Receiver<()>) {
-        #[cfg(unix)]
-        let mut cwd_at = Instant::now();
+        let mut sample_at = Instant::now();
         loop {
             let deadline = {
                 let mut state = self.state.lock().unwrap();
@@ -284,16 +283,25 @@ impl Shared {
                 let count = state.terminals.len();
                 let now = Instant::now();
                 let (more, deadline, changed) = state.drain_left(now);
-                #[cfg(unix)]
-                let cwd_deadline = (!state.terminals.is_empty()).then(|| {
-                    if now >= cwd_at {
-                        for kept in state.terminals.values_mut() { kept.shell.sample_cwd(); }
-                        cwd_at = now + Duration::from_secs(1);
+                let sampling = if cfg!(unix) { !state.terminals.is_empty() } else {
+                    state.terminals.values().any(|kept| kept.shell.samples_programs(now))
+                };
+                let sample_deadline = sampling.then(|| {
+                    if now >= sample_at {
+                        let mut sample = ProgramSample::default();
+                        let mut progress_changed = false;
+                        for kept in state.terminals.values_mut() {
+                            #[cfg(unix)]
+                            kept.shell.sample_cwd();
+                            if kept.shell.samples_programs(now) {
+                                progress_changed |= kept.shell.sample_programs(&mut sample);
+                            }
+                        }
+                        state.presentation_pending |= progress_changed;
+                        sample_at = Instant::now() + Duration::from_secs(1);
                     }
-                    cwd_at
+                    sample_at
                 });
-                #[cfg(not(unix))]
-                let cwd_deadline: Option<Instant> = None;
                 let locations_changed = self.refresh_locations(&mut state);
                 state.presentation_pending |= more || locations_changed;
                 let presentation = state.presentation_pending.then(|| {
@@ -321,7 +329,7 @@ impl Shared {
                     thread::yield_now();
                     continue;
                 }
-                deadline.into_iter().chain(presentation_deadline).chain(cwd_deadline).min()
+                deadline.into_iter().chain(presentation_deadline).chain(sample_deadline).min()
             };
             if let Some(deadline) = deadline {
                 let _ = ready.recv_timeout(deadline.saturating_duration_since(Instant::now()));
@@ -1327,6 +1335,7 @@ pub(super) struct Shell {
     pub(super) replay: History,
     pub(super) presentation: Presentation,
     observed_cwd: Option<String>,
+    output_at: Option<Instant>,
 }
 
 impl Shell {
@@ -1348,7 +1357,8 @@ impl Shell {
             }),
         })?;
         let observed_cwd = pty.launch_directory().map(|path| path.to_string_lossy().into_owned());
-        Ok(Self { events, ready, pending: None, offset: 0, pty, replay: History::default(), presentation: Presentation::with_rules(rules), observed_cwd })
+        Ok(Self { events, ready, pending: None, offset: 0, pty, replay: History::default(),
+            presentation: Presentation::with_rules(rules), observed_cwd, output_at: None })
     }
 
     #[cfg(unix)]
@@ -1360,6 +1370,14 @@ impl Shell {
 
     fn cwd(&self) -> Option<&String> {
         self.presentation.cwd.as_ref().or(self.observed_cwd.as_ref())
+    }
+
+    fn samples_programs(&self, now: Instant) -> bool {
+        self.presentation.plugin_active() || self.output_at.is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(10))
+    }
+
+    fn sample_programs(&mut self, sample: &mut ProgramSample) -> bool {
+        self.pty.programs(sample).is_some_and(|programs| self.presentation.update_programs(&programs))
     }
 
     pub(super) fn output(&mut self, capacity: usize, send: impl FnOnce(&[u8]) -> anyhow::Result<bool>) -> anyhow::Result<(usize, Option<i32>)> {
@@ -1375,6 +1393,7 @@ impl Shell {
                 let end = self.offset + capacity.min(data.len() - self.offset);
                 let bytes = &data[self.offset..end];
                 if !send(bytes)? { return Ok((0, None)); }
+                self.output_at = Some(Instant::now());
                 self.presentation.append(bytes, unix_seconds(SystemTime::now()));
                 self.replay.append(bytes);
                 let sent = bytes.len();
@@ -1407,6 +1426,24 @@ mod tests {
     use crate::wake::Waker;
     use std::io::Write;
     use wire::terminal::{FRAME, OUTPUT_WINDOW};
+
+    #[test]
+    fn idle_shells_keep_sampling_only_while_a_plugin_is_active() {
+        use super::super::status_rules::Rule;
+
+        let mut rules = Rules::default();
+        rules.insert(Rule::parse(r#"{"version":1,"id":"builder","name":"Builder","detect":{"process":["builder"]},"states":[]}"#).unwrap());
+        let mut shell = Shell::new(fake_pty(), mpsc::sync_channel(1).0, Arc::new(rules)).unwrap();
+        let now = Instant::now();
+        assert!(!shell.samples_programs(now));
+        shell.output_at = Some(now);
+        assert!(shell.samples_programs(now + Duration::from_secs(9)));
+        assert!(!shell.samples_programs(now + Duration::from_secs(10)));
+        assert!(shell.presentation.update_programs(&["builder.exe".into()]));
+        assert!(shell.samples_programs(now + Duration::from_secs(60)));
+        assert!(shell.presentation.update_programs(&[]));
+        assert!(!shell.samples_programs(now + Duration::from_secs(60)));
+    }
 
     #[test]
     fn group_edits_require_workspace_admission_and_launch_in_the_saved_directory() {

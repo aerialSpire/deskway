@@ -7,7 +7,6 @@ use std::path::Path;
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT, STILL_ACTIVE, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId, GetExitCodeProcess, GetProcessId, OpenProcess, QueryFullProcessImageNameW, TerminateProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
 use windows::Win32::UI::Shell::{FOLDERID_CommonPrograms, FOLDERID_Programs, SHGetKnownFolderPath, ShellExecuteExW, KNOWN_FOLDER_FLAG, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -216,26 +215,11 @@ fn quote(a: &str) -> String {
 /// The programs called `name` (notepad, or notepad.exe; any case).
 pub fn pids_named(name: &str) -> Vec<u32> {
     let want = name.to_lowercase();
-    let want = want.strip_suffix(".exe").unwrap_or(&want).to_string();
-    let mut out = Vec::new();
-    unsafe {
-        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return out };
-        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
-        if Process32FirstW(snap, &mut e).is_ok() {
-            loop {
-                let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
-                let exe = String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase();
-                if exe.strip_suffix(".exe").unwrap_or(&exe) == want {
-                    out.push(e.th32ProcessID);
-                }
-                if Process32NextW(snap, &mut e).is_err() {
-                    break;
-                }
-            }
-        }
-        let _ = CloseHandle(snap);
-    }
-    out
+    let want = want.strip_suffix(".exe").unwrap_or(&want);
+    super::processes::snapshot().unwrap_or_default().into_iter().filter_map(|process| {
+        let exe = process.name.to_lowercase();
+        (exe.strip_suffix(".exe").unwrap_or(&exe) == want).then_some(process.pid)
+    }).collect()
 }
 
 /// Asks the programs `pids` to end: their windows closed, or ended outright. How many windows

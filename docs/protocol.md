@@ -397,6 +397,8 @@ from their Git roots. The controller receives workspace IDs and names. Only loca
 includes workspace root paths. Group definitions, notifications and plugin states stay off
 signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The latter is present
 when a [terminal status rule](terminal-status-rules.md) has established a state.
+The host identifies the program from the terminal's local processes. Process names and IDs
+stay on the host.
 
 `terminal-group{seq, op, ...}` requests an edit. `create` takes `name` and `color`, with optional
 `directory` and `terminal`. `update` uses `id` with any of `name`, `color`, or `directory`.

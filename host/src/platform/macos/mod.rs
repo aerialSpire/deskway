@@ -20,6 +20,7 @@ pub use capture::ScreenCapture as NativeCapture;
 pub use clipboard::Clipboard as NativeClipboard;
 pub use clipboard::{set_text as set_clipboard_text, text as clipboard_text};
 pub use programs::{kill_tree, session_members, start_program, start_terminal};
+pub(crate) use programs::process_ids;
 pub use displays::DisplayWatch;
 pub(crate) use desk::{workspace_browser, ConsoleVerifier, WorkspaceWatch};
 pub(crate) mod file_metadata;

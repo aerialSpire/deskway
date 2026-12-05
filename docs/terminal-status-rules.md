@@ -24,7 +24,13 @@ A user file with the same `id` replaces the corresponding built-in. User files a
 filename order. Each invalid file is skipped and logged at startup.
 
 The embedded `claude-code` and `codex` rule IDs can be overridden with locally verified
-patterns. The built-in files currently have no active state mappings.
+patterns. In Claude Code, set `preferredNotifChannel` to `iterm2` for OSC 9 notifications.
+In Codex, enable `tui.notifications` for terminal notifications. Notification delivery depends
+on the program and terminal focus. Deskway reads the signals that the CLI emits.
+
+The Claude Code preset uses title changes for work and completion, and OSC 9 text for permission
+and input requests. The Codex preset uses the title spinner for work and completion. In a Windows
+ConPTY capture, its approval prompt produced the same title as idle and emitted no OSC notice or bell.
 
 ## Version 1
 
@@ -35,21 +41,30 @@ This example describes a program that writes a title and sends a notice when it 
   "version": 1,
   "id": "build-runner",
   "name": "Build Runner",
-  "detect": [{ "title": { "prefix_any": ["Build Runner "] } }],
+  "detect": { "process": ["build-runner"] },
   "states": [
     { "when": { "notice": { "contains_any": ["Approval required"] } }, "state": "waiting" },
-    { "when": { "title": { "equals_any": ["Build Runner compiling"] } }, "state": "working" },
-    { "when": { "title": { "equals_any": ["Build Runner finished"] } }, "state": "done" }
+    { "when": { "title": { "prefix_any": ["Build Runner compiling"] } }, "state": "working" },
+    { "when": { "title": { "prefix_none": ["Build Runner compiling"] } }, "after": "working", "state": "done" }
   ]
 }
 ```
 
 - `id` uses 1–64 lowercase ASCII letters, digits, or hyphens. `name` is the display name, up to
   64 characters.
-- Each `detect` or `when` condition can use `title` (OSC 0/2), `notice` (OSC 9/777), and `bell`
-  (`true` or `false`). All fields in a condition must match. Any matching `detect` can activate a rule.
+- `detect.process` takes up to 32 process names, each up to 64 characters. A name matches the
+  executable's file stem without regard to case. On Windows, the host checks descendants of the
+  shell using one process snapshot per tick. On macOS and Linux, it checks the PTY's foreground
+  process group. Sampling runs at most once per second while a terminal has output in the last
+  ten seconds or has an active rule. The rule and its state clear when its last matching process leaves.
+- Each `when` condition can use `title` (OSC 0/2), `notice` (OSC 9/777), and `bell`
+  (`true` or `false`). All fields in a condition must match.
 - `title` and `notice` each take one of `prefix_any`, `contains_any`, and `equals_any`. Matching is
   literal and case-sensitive. Use up to 32 strings per matcher and up to 64 characters per string.
-- Use up to 32 `detect` conditions and 32 `states` entries per file. The first matching `when`
-  sets the state, which holds until a later match or until the terminal title leaves the rule's
-  detection patterns. An empty `detect` disables the rule. Files can be up to 256 KiB.
+- A title matcher can also use `prefix_none`. It requires a title that starts with none of the
+  listed strings. Optional `after` restricts a transition to the given previous state. A rule
+  can use `after: "working"` to mark a stopped spinner as done while leaving the initial idle
+  title without a state.
+- Use up to 32 `states` entries per file. The first matching transition sets the state, which
+  holds until a later match or until process detection ends. An empty `detect.process` disables
+  the rule. Files can be up to 256 KiB.

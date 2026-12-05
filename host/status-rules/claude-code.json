@@ -2,6 +2,10 @@
   "version": 1,
   "id": "claude-code",
   "name": "Claude Code",
-  "detect": [],
-  "states": []
+  "detect": { "process": ["claude"] },
+  "states": [
+    { "when": { "title": { "prefix_any": ["\u25d0 ", "\u25d1 "] } }, "state": "working" },
+    { "when": { "title": { "prefix_none": ["\u25d0 ", "\u25d1 "] } }, "after": "working", "state": "done" },
+    { "when": { "notice": { "equals_any": ["Claude needs your permission", "Claude is waiting for your input"] } }, "state": "waiting" }
+  ]
 }

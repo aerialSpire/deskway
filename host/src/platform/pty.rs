@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 
 use wire::terminal::{FRAME, OUTPUT_WINDOW};
 
+mod programs;
+pub use programs::ProgramSample;
+
 pub(crate) const OUTPUT_FRAMES: usize = OUTPUT_WINDOW / FRAME;
 
 #[derive(Debug)]
@@ -60,6 +63,14 @@ pub trait Pty: Write + Send {
     fn launch_directory(&self) -> Option<&std::path::Path> { None }
     #[cfg(unix)]
     fn current_directory(&self) -> Option<std::path::PathBuf> { None }
+    #[cfg(windows)]
+    fn shell_pid(&self) -> Option<u32> { None }
+    /// `None` leaves the last sample in place when the native query fails.
+    fn programs(&self, _sample: &mut ProgramSample) -> Option<Vec<String>> {
+        #[cfg(windows)]
+        if let Some(pid) = self.shell_pid() { return _sample.descendants(pid); }
+        Some(Vec::new())
+    }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()>;
     fn consumed(&mut self) {}
     #[cfg(desktop_host)]

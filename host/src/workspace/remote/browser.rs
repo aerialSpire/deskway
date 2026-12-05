@@ -185,7 +185,7 @@ impl Link {
                     .map_err(|_| io::ErrorKind::BrokenPipe)??;
                 let pty = ResourceLink {
                     link: self.clone(), id: opened.id, shell: opened.shell,
-                    user, unlocked, launch_directory: opened.launch_directory.as_deref().map(path),
+                    user, unlocked, launch_directory: opened.launch_directory.as_deref().map(path), shell_pid: opened.shell_pid,
                 };
                 if !can_open() { return Err(io::ErrorKind::PermissionDenied.into()); }
                 Ok(Box::new(pty))
@@ -225,7 +225,7 @@ impl Link {
     fn browser_user(self: Arc<Self>, user: u64, unlocked: bool, allowed: peer::net::SendGuard) -> Option<BrowserUser> {
         let verified = unlocked.then_some(user);
         let id = self.browser_request_as::<Result<u64, Error>>(Operation::OpenLease, None, verified).ok()?.ok()?;
-        let lease = Arc::new(ResourceLink { link: self.clone(), id, user, unlocked, launch_directory: None, shell: None });
+        let lease = Arc::new(ResourceLink { link: self.clone(), id, user, unlocked, launch_directory: None, shell: None, shell_pid: None });
         let open_url = self.clone();
         let (manage, read, content) = (self.clone(), self.clone(), self.clone());
         let close_manager = self.clone();
@@ -276,7 +276,7 @@ impl Link {
             transfers: Arc::new(move |request, seated| {
                 let (name, resource, size): (Vec<u16>, u64, Option<u64>) =
                     stamped.files(Operation::Stamped { lease: id, request }, seated, verified)?;
-                let resource = ResourceLink { link: stamped.clone(), id: resource, user, unlocked, launch_directory: None, shell: None };
+                let resource = ResourceLink { link: stamped.clone(), id: resource, user, unlocked, launch_directory: None, shell: None, shell_pid: None };
                 let file = match size {
                     Some(size) => StampedFile::Download(Box::new(Source { resource, size })),
                     None => StampedFile::Upload(Box::new(resource)),
@@ -318,6 +318,8 @@ struct PtyOpened {
     id: u64,
     launch_directory: Option<Vec<u16>>,
     shell: Option<ShellChoice>,
+    #[serde(default)]
+    shell_pid: Option<u32>,
 }
 
 struct ResourceLink {
@@ -327,6 +329,7 @@ struct ResourceLink {
     unlocked: bool,
     launch_directory: Option<PathBuf>,
     shell: Option<ShellChoice>,
+    shell_pid: Option<u32>,
 }
 
 impl ResourceLink {
@@ -414,6 +417,7 @@ impl Pty for ResourceLink {
 
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&Path> { self.launch_directory.as_deref() }
+    fn shell_pid(&self) -> Option<u32> { self.shell_pid }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         self.link.terminals.lock().unwrap().insert(self.id, events);
         self.link.browser_request::<Result<(), PtyError>>(Operation::ListenPty { resource: self.id }, None)
@@ -648,7 +652,8 @@ impl Worker {
                 if !allowed() { return Err(PtyError::Denied); }
                 let launch_directory = pty.launch_directory().map(wide);
                 let shell = pty.shell_choice().cloned();
-                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, launch_directory, shell }).map_err(|_| PtyError::Io)
+                let shell_pid = pty.shell_pid();
+                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, launch_directory, shell, shell_pid }).map_err(|_| PtyError::Io)
             })()),
             Operation::ShellSettings { preferred } => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
