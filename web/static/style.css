@@ -670,10 +670,7 @@ html[data-own-launch] #own-launch {
 .terminal-opening-body { min-width: 0; display: grid; gap: var(--s1); }
 .terminal-opening-body > small { color: var(--dark-quiet); }
 .terminal-opening-body > progress { width: 100%; accent-color: var(--dark-ink); }
-.terminal-load-earlier {
-  position: absolute; z-index: 3; inset-block-start: var(--s2); inset-inline-start: 50%; translate: -50% 0;
-  padding-inline: var(--s1);
-}
+.stack > .terminal-load-earlier { width: auto; padding-inline: var(--s1); }
 
 /* The remote pointer, drawn over the video on touch screens; a light outline keeps a black
    pointer visible on dark backgrounds. */

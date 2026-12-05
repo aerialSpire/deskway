@@ -48,11 +48,11 @@ export class TerminalView {
     this.earlierOutput = noteCard('terminal-load-earlier',
       noteButton({ onclick: () => this.loadEarlier() }, t('terminal.loadEarlier')));
     this.earlierOutput.hidden = true;
-    this.el = h('div', { class: 'terminal-surface' }, this.screen, this.earlierOutput, this.compose.el, this.images.picker);
+    this.el = h('div', { class: 'terminal-surface' }, this.screen, this.compose.el, this.images.picker);
     this.status = noteCard('passive terminal-status');
     this.status.hidden = true;
     s.stage.prepend(this.el);
-    s.stack.append(this.status);
+    s.stack.append(this.earlierOutput, this.status);
   }
 
   get controlsReady() { return this.revealed && !!this.stream?.running && !this.switching; }
@@ -223,7 +223,7 @@ export class TerminalView {
 
   updateEarlierOutput() {
     const buffer = this.emulator?.buffer.active;
-    this.earlierOutput.hidden = !this.controlsReady || !this.stream.truncated
+    this.earlierOutput.hidden = !this.terminalVisible || this.s.workspace?.choosingTerminal || !this.controlsReady || !this.stream.truncated
       || buffer?.type !== 'normal' || buffer.viewportY !== 0 || buffer.length >= this.emulator.options.scrollback;
   }
 

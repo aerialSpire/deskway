@@ -80,6 +80,7 @@ export class DataView {
     if (files) this.s.root.insertBefore(this.s.stack, this.s.toolbar.panels);
     else this.s.stage.append(this.s.stack);
     this.terminal.el.hidden = view !== 'terminal' || blocked;
+    this.terminal.updateEarlierOutput();
     if (view !== 'terminal' || this.access?.reason || this.choosingTerminal) this.terminal.stopWaiting();
     this.terminal.status.hidden = view !== 'terminal' || blocked || !this.terminal.status.textContent;
     if (view !== 'desktop') this.s.osk.button.hidden = files || blocked;

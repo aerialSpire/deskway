@@ -168,8 +168,8 @@ shows one opening card while the channel connects, the host answers, history arr
 emulator draws. A stage that lasts more than five seconds identifies what is still pending. The
 controller requests up to 80 KiB of recent output on open. When more history is available and the
 terminal buffer is below the configured scrollback limit, scroll to the top and choose **Load
-earlier output** to retrieve the retained history and keep the current line at the top of the
-viewport.
+earlier output** in the top-right notes to retrieve the retained history and keep the current line
+at the top of the viewport.
 An established connection that recovers in place continues its existing stream. Reconnecting
 after an end restores the selected terminal when it is still running and reopens the last view.
 
