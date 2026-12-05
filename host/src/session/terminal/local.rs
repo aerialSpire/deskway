@@ -210,12 +210,19 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                         let _ = lease.publish_shell_reply(&reply, |bytes| driver.write(false, bytes));
                         break;
                     }
-                    (None, Some(PaneRequest::Bind { id, rows, cols })) if rows > 0 && cols > 0 && lease.accessible() => {
+                    (None, Some(PaneRequest::TerminalGroup { seq, edit })) => {
+                        let reply = wire::control::Control::TerminalGroupResult { seq, ok: lease.edit_group(edit) };
+                        let bytes = serde_json::to_vec(&reply).expect("group result serializes");
+                        let _ = driver.write(false, &bytes);
+                        break;
+                    }
+                    (None, Some(PaneRequest::Bind { id, rows, cols, group })) if rows > 0 && cols > 0 && lease.accessible() => {
                         if let Some(id) = id {
+                            if group.is_some() { break; }
                             if !lease.bind(id, notify.clone()) { break; }
                             bound = Some(id);
                         } else {
-                            terminal.open(rows, cols, Selection::New);
+                            terminal.open(rows, cols, group.map_or(Selection::New, Selection::Group));
                             bound = terminal.attachment.as_ref().map(|key| key.terminal);
                         }
                         if let Some(id) = bound {
@@ -230,9 +237,10 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                         }
                     }
                     (Some(bound), Some(PaneRequest::Rename { name })) => lease.rename(bound, &name),
+                    (Some(bound), Some(PaneRequest::Focus)) => lease.focus_pane(bound),
                     (Some(bound), None) => {
                         let open = (!frame.binary).then(|| serde_json::from_slice::<Msg>(&frame.bytes).ok()).flatten();
-                        if let Some(Msg::Open { id: Some(id), rows, cols, new: None, take: None, holder_rev: None }) = open {
+                        if let Some(Msg::Open { id: Some(id), rows, cols, new: None, take: None, holder_rev: None, group: None }) = open {
                             if id != bound || !announced || rows == 0 || cols == 0 { break; }
                             if terminal.stream.is_none() {
                                 terminal.open(rows, cols, Selection::Pane { id, revision: None });

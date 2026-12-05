@@ -15,10 +15,13 @@ use registry::{AttachmentId, Closed, Lease, Release, Selection, Shell};
 use replay::History;
 
 pub mod registry;
+pub(crate) mod groups;
 #[cfg(desktop_host)]
 pub(crate) mod local;
 pub(crate) mod osc;
 mod replay;
+mod status_loader;
+mod status_rules;
 use super::credit::Credit;
 
 const HIGH: usize = 64 * 1024;
@@ -335,8 +338,13 @@ impl Terminal {
             return;
         }
         match serde_json::from_slice(&bytes) {
-            Ok(Msg::Open { rows, cols, id, new, take, holder_rev }) if active && rows > 0 && cols > 0 && self.stream.is_none() => {
-                match selection(id, new, take, holder_rev, self.takeover) {
+            Ok(Msg::Open { rows, cols, id, new, take, holder_rev, group }) if active && rows > 0 && cols > 0 && self.stream.is_none() => {
+                let target = selection(id, new, take, holder_rev, self.takeover).and_then(|target| match group {
+                    Some(group) if target == Selection::New => Some(Selection::Group(group)),
+                    Some(_) => None,
+                    None => Some(target),
+                });
+                match target {
                     Some(target) => self.open(rows, cols, target),
                     None => self.error(TerminalError::Protocol),
                 }

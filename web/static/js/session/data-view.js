@@ -1,11 +1,15 @@
 // Terminal and Files share one authenticated connection and one toolbar.
-import { dialog } from '../dialogs.js';
+import { dialog, formDialog, shownError } from '../dialogs.js';
 import { h, ICONS, svg } from '../dom.js';
 import { agoText, t } from '../i18n.js';
 import { CAPS, Control, validate, CHANNEL } from '../proto.js';
 import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
-import { dropdown } from '../views/menu.js';
+import { dropdown, moreButton } from '../views/menu.js';
+import { store } from '../env.js';
+import { alertCount, groupActions, groupName, groupSections, memberCount, rowCommands, sectionCommands } from '../terminal-groups.js';
 import { FilesView } from './files-view.js';
+import { folderPicker } from './folder-picker.js';
+import { decodeName } from './file-listing.js';
 import { FileTransfers } from './file-transfers.js';
 import { TerminalView } from './terminal-view.js';
 import { WorkspaceAccessCard } from './workspace-access.js';
@@ -39,6 +43,16 @@ export class DataView {
   }
 
   get workspaceBlocked() { return this.access === null || !!this.access?.reason; }
+  get groupKey() { return `deskway.terminalGroups.${this.s.device.id}`; }
+  get collapsedGroups() {
+    if (!this.groupCollapse) {
+      let saved;
+      try { saved = JSON.parse(store.get(this.groupKey)); }
+      catch { /* A visit without saved state starts expanded. */ }
+      this.groupCollapse = new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : []);
+    }
+    return this.groupCollapse;
+  }
   get filesVisible() { return this.currentView === 'files'; }
   get searchFocused() { return this.terminal.searchFocused; }
   get canBrowse() { return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE); }
@@ -117,12 +131,12 @@ export class DataView {
 
   terminalPanel() {
     const stream = this.terminal.stream;
-    const choose = (target, take) => {
+    const choose = (target, take, group) => {
       const open = () => {
         if (this.s.closed) return;
         this.takenId = undefined;
         this.s.toolbar.closePanel(this.s.stage);
-        this.s.showView('terminal', target, take);
+        this.s.showView('terminal', target, take, group);
       };
       if (take) {
         dialog(t('terminal.takeOverTitle', { id: target }), null, [
@@ -167,29 +181,113 @@ export class DataView {
     const shellMenu = this.workspaceBlocked ? null : this.shellMenu();
     return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
       switcher, tools,
-      ...(this.workspaceBlocked ? [] : this.terminalChoices(rows, newTerminal, shellMenu)));
+      ...(this.workspaceBlocked ? [] : this.terminalChoices(rows, newTerminal, shellMenu, (group) => choose(null, false, group))));
   }
 
-  terminalChoices(rows, newTerminal, shellMenu) {
+  terminalChoices(rows, newTerminal, shellMenu, open) {
+    const actions = this.groups && this.terminalGroupActions(open);
     return [
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
-      h('h2', { class: 'terminal-picker-heading' }, t('terminal.label')),
-      rows.length ? h('div', { class: 'list' }, rows.map(({ id, closable, heading, status, tone, label, run, disabled, title, lastOutput, bell, shell }) =>
-        h('div', { class: 'list-row dense view-row' }, h('span', { class: 'list-text text' }, heading,
-          shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
-          h('small', { class: 'sub' }, h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }),
-            [bell, lastOutput, status].filter(Boolean).join(' · ')),
-          title ? h('small', { class: 'sub' }, title) : null),
-         h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label),
-         this.s.connected && this.rows && closable ? h('button', {
-           class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
-           disabled: this.endingTerminals?.has(id), onclick: () => this.confirmEndTerminal(id),
-         }, svg(ICONS.close)) : null))) : null,
+      actions ? h('div', { class: 'terminal-group-list' }, groupSections(this.groups, rows)
+        .map((section) => this.terminalSection(section, actions)))
+        : rows.length ? h('div', { class: 'list' }, rows.map((row) => this.terminalRow(row))) : null,
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('div', { class: 'terminal-create' }, h('button', {
           class: 'btn compact', type: 'button', onclick: newTerminal.run,
-        }, newTerminal.label), shellMenu) : null,
+        }, newTerminal.label), actions && this.s.connected ? h('button', { class: 'btn compact', type: 'button',
+          onclick: () => actions.create() }, t('terminal.groupCreate')) : null, shellMenu) : null,
       this.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null];
+  }
+
+  terminalRow(row, group, actions) {
+    const { id, closable, heading, status, tone, label, run, disabled, title, lastOutput, bell, shell, detail, notice } = row;
+    const menu = actions && this.groupMenu(`terminal-row:${id}`, heading, rowCommands(row, group, t, actions));
+    return h('div', { class: 'list-row dense view-row', oncontextmenu: menu ? (event) => {
+      event.preventDefault();
+      menu.open();
+    } : null }, h('span', { class: 'list-text text' }, heading,
+      shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
+      h('small', { class: 'sub' }, h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }),
+        [detail, notice ?? bell, lastOutput, status].filter(Boolean).join(' · ')),
+      title ? h('small', { class: 'sub' }, title) : null),
+    h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label), menu?.el,
+    this.s.connected && this.rows && closable ? h('button', {
+      class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
+      disabled: this.endingTerminals?.has(id), onclick: () => this.confirmEndTerminal(id),
+    }, svg(ICONS.close)) : null);
+  }
+
+  groupMenu(id, label, commands) {
+    if (!commands.length || !this.s.connected) return undefined;
+    return dropdown(id, moreButton(t('terminal.groupMenu', { name: label })),
+      (item) => commands.map(([label, run]) => item(label, run)), { floating: 'top-layer' });
+  }
+
+  terminalSection({ group, rows, alerts }, actions) {
+    const name = groupName(group, t);
+    const collapsed = this.collapsedGroups.has(group.id);
+    const menu = this.groupMenu(`terminal-group:${group.id}`, name, sectionCommands(group, this.groups, t, actions));
+    return h('section', { class: 'terminal-group-section', 'data-group': group.id },
+      h('div', { class: 'terminal-group-header' },
+        h('button', { class: 'btn text compact terminal-group-toggle', type: 'button', 'aria-expanded': String(!collapsed), onclick: () => {
+          if (collapsed) this.collapsedGroups.delete(group.id);
+          else this.collapsedGroups.add(group.id);
+          store.set(this.groupKey, JSON.stringify([...this.collapsedGroups]));
+          this.s.toolbar.refreshPanel('terminals');
+        } }, h('span', { class: 'terminal-group-mark', 'data-color': group.color, 'aria-hidden': 'true' }),
+        h('bdi', {}, name), h('small', {}, memberCount(t, rows.length)),
+        alerts ? h('small', { class: 'warn' }, alertCount(t, alerts)) : null, svg(ICONS.chevron)), menu?.el),
+      collapsed ? null : h('div', { class: 'terminal-group-body' },
+        rows.length ? h('div', { class: 'list' }, rows.map((row) => this.terminalRow(row, group, actions))) : null,
+        h('button', { class: 'btn compact', type: 'button', onclick: () => actions.open(group.id) }, t('terminal.groupNewTerminal'))));
+  }
+
+  terminalGroupActions(open) {
+    return groupActions({ t, groups: this.groups, open,
+      edit: (change) => this.editTerminalGroup(change),
+      input: (title, value, run) => {
+        const field = h('input', { class: 'input', required: true, value, 'aria-label': title });
+        formDialog(title, null, [field], t('common.save'), () => {
+          const name = field.value.trim();
+          if (!name || [...name].length > 40) throw shownError('terminal.groupNameInvalid');
+          run(name);
+        });
+      },
+      choose: (title, choices) => dialog(title, null, [
+        { label: t('common.cancel') },
+        ...choices.map(([label, run, color]) => ({ label: [color && h('span', { class: 'terminal-group-mark', 'data-color': color }), label], run })),
+      ]),
+      directory: (group, run) => dialog(t('terminal.groupDirectory'), group.directory,
+        [{ label: t('common.cancel') }, group.directory && { label: t('terminal.groupClearDirectory'), run: () => run('') },
+          { label: t('terminal.groupChooseDirectory'), primary: true, run: () => void this.chooseGroupDirectory(group, run) }]),
+      confirm: (title, label, run) => dialog(title, null, [{ label: t('common.cancel') }, { label, run, danger: true }]),
+    });
+  }
+
+  async chooseGroupDirectory(group, run) {
+    const manager = this.files.manager;
+    if (!manager?.ready) { this.s.note(t('terminal.groupFailed')); return; }
+    try {
+      const path = group.directory ? (await manager.request('resolve_dir', { text: group.directory }, 'directory').catch(() => null))?.dir.path : undefined;
+      const dir = await folderPicker(manager, { title: t('terminal.groupDirectory'), accept: t('common.save'), path, space: (volume) => this.files.space(volume) });
+      if (!dir || this.files.manager !== manager) return;
+      const parts = dir.path.map((key) => decodeName(key).value);
+      if (parts.some((part) => part === undefined)) { this.s.note(t('terminal.groupFailed')); return; }
+      const directory = this.s.device.os === 'windows' ? parts.join('\\') + (parts.length === 1 ? '\\' : '') : '/' + parts.join('/');
+      run(directory);
+    } catch { this.s.note(t('terminal.groupFailed')); }
+  }
+
+  editTerminalGroup(change) {
+    if (this.workspaceBlocked || !this.s.connected || !this.groups) return;
+    const seq = this.groupSequence = ((this.groupSequence ?? 0) + 1) >>> 0;
+    if (!this.s.send({ t: Control.TERMINAL_GROUP, seq, ...change })) this.s.note(t('terminal.groupFailed'));
+    else (this.groupPending ??= new Set()).add(seq);
+  }
+
+  terminalGroupResult(message) {
+    if (validate('control', message) || !this.groupPending?.delete(message.seq)) return;
+    if (!message.ok) this.s.note(t('terminal.groupFailed'));
   }
 
   confirmEndTerminal(id) {
@@ -287,12 +385,16 @@ export class DataView {
       if (message.rev < (this.pendingRevision ?? 0)) return;
       this.pendingRevision = message.rev;
       this.pendingRows = [];
+      this.pendingGroups = [];
     }
     this.pendingRows.push(...message.terminals);
+    this.pendingGroups.push(...message.groups);
     if (message.more) return;
     this.revision = message.rev;
     this.rows = this.pendingRows;
+    this.groups = this.pendingGroups;
     this.pendingRows = null;
+    this.pendingGroups = null;
     this.terminal.updateReturnNotice(this.rows);
     for (const id of this.endingTerminals ?? []) {
       if (!this.rows.some((row) => row.id === id)) this.endingTerminals.delete(id);
@@ -384,6 +486,8 @@ export class DataView {
     this.transfers.recover({ managerReplaced: true });
     this.revision = this.pendingRevision = undefined;
     this.pendingRows = this.rows = undefined;
+    this.pendingGroups = this.groups = undefined;
+    this.groupPending?.clear();
     this.endingTerminals?.clear();
     this.terminal.transportLost();
     this.files.detach();

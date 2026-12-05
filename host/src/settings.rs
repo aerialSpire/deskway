@@ -186,6 +186,14 @@ impl Settings {
         Ok(())
     }
 
+    pub(crate) fn directory(&self) -> &std::path::Path { &self.dir }
+
+    pub(crate) fn set_terminal_groups(&self, groups: crate::session::terminal::groups::GroupSettings) -> Result<()> {
+        Config::update_in(&self.dir, |current| current.terminal_groups = groups)
+            .with_context(|| t("err.save_settings"))?;
+        Ok(())
+    }
+
     pub fn load(&self) -> Result<Config> {
         Config::load_from(&self.dir).context("cannot read settings")
     }

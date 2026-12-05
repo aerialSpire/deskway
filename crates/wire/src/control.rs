@@ -1,6 +1,6 @@
 //! `control`: the reliable, ordered data channel ("input").
 
-use super::types::{Display, Format, FormatKind, Labels, Locks, Mods, ClipboardError, Reason, ShellChoice, TerminalPresentation};
+use super::types::{Display, Format, FormatKind, GroupColor, GroupOp, Labels, Locks, Mods, ClipboardError, Reason, ShellChoice, TerminalGroup, TerminalPresentation};
 use super::{wire_enum, wire_values};
 
 wire_values! {
@@ -102,7 +102,23 @@ wire_enum! {
         },
         "set-shell" => SetShell { "seq" seq: u32, "id" id: String },
         "set-shell-result" => SetShellResult { "seq" seq: u32, "ok" ok: bool },
-        "terminal-list" => TerminalList { "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation> },
+        "terminal-list" => TerminalList { "rev" rev: u64, "more" more: bool, "terminals" terminals: Vec<TerminalPresentation>, "groups" groups: Vec<TerminalGroup> },
+        "terminal-group" => TerminalGroup {
+            "seq" seq: u32, "op" op: GroupOp,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "id" id: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "name" name: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "color" color: Option<GroupColor>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "directory" directory: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "terminal" terminal: Option<u64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "workspace" workspace: Option<String>,
+        },
+        "terminal-group-result" => TerminalGroupResult { "seq" seq: u32, "ok" ok: bool },
         "end-terminal" => EndTerminal { "id" id: u64 },
         "end-terminal-result" => EndTerminalResult { "id" id: u64, "ok" ok: bool },
         "capture" => Capture { "v" state: CaptureState },

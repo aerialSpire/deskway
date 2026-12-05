@@ -26,7 +26,7 @@ const stage = root.querySelector('.stage');
 const stack = root.querySelector('.stack');
 const panels = root.querySelector('.panels');
 const caps = new Set([CAPS.WORKSPACE]);
-const device = { id: 'fixture', os: params.get('os') ?? 'windows', caps: [...caps], terminals: [{ id: 1, attached: true }] };
+const device = { id: 'fixture', os: params.get('os') ?? 'windows', caps: [...caps], terminals: [{ id: 1, attached: true, name: 'Fixture' }] };
 const sent = [];
 const sizes = [];
 const control = [];
@@ -108,7 +108,8 @@ function openPanel() { panels.replaceChildren(data.terminalPanel()); }
 s.toolbar.s = s;
 s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openShellPanel());
 
-function show(view) {
+function show(view, target, take, group) {
+  if (view === 'terminal' && target !== undefined) terminal.select(target, take, undefined, group);
   if (view !== s.currentView) s.osk.setAvailable(false);
   s.currentView = root.dataset.view = view;
   s.content = view === 'desktop' ? s.desktop : data;

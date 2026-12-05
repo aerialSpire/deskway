@@ -3,11 +3,15 @@
 use std::collections::VecDeque;
 use std::fmt::Write;
 use std::io;
+use std::sync::Arc;
 
 use flate2::{Compression, write::GzEncoder};
 use wire::terminal::REPLAY_HISTORY as LIMIT;
 
-use super::osc::{Boundary, Scanner, file_directory};
+use wire::types::{TerminalNotice, TerminalProgress};
+
+use super::osc::{Boundary, Scanner, Signal, file_directory};
+use super::status_rules::{Rules, Signals, Tracker};
 
 pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
     use io::Write;
@@ -59,6 +63,7 @@ impl History {
 
 
 const TITLE_LIMIT: usize = 256;
+const NOTICE_LIMIT: usize = 512;
 /// Presentation scans only newly consumed PTY bytes, at the same parser boundaries as replay.
 #[derive(Default)]
 pub(super) struct Presentation {
@@ -68,31 +73,98 @@ pub(super) struct Presentation {
     pub last_output: Option<u64>,
     pub serial: u64,
     pub bell: bool,
+    pub notice: Option<TerminalNotice>,
+    rules: Arc<Rules>,
+    tracker: Tracker,
 }
 
 impl Presentation {
+    pub fn with_rules(rules: Arc<Rules>) -> Self {
+        Self { rules, ..Self::default() }
+    }
+
+    pub fn progress(&self) -> Option<TerminalProgress> {
+        self.tracker.progress(&self.rules)
+    }
+
+    pub fn clear_alerts(&mut self) -> bool {
+        if !self.bell && self.notice.is_none() { return false; }
+        self.bell = false;
+        self.notice = None;
+        self.tracker.observe(&self.rules, Signals { title: self.title.as_deref(), notice: None, bell: false }, false);
+        true
+    }
+
     pub fn append(&mut self, bytes: &[u8], wall: u64) {
         self.last_output = Some(wall);
         self.serial = self.serial.wrapping_add(1);
-        self.bell |= self.parser.append(bytes, |osc| {
-            let Some((kind, text)) = osc.split_once(';') else { return };
-            match kind {
-                "0" | "2" => {
-                    let end = text.floor_char_boundary(TITLE_LIMIT.min(text.len()));
-                    self.title = (end > 0).then(|| text[..end].to_owned());
+        self.parser.scan(bytes, |signal| {
+            let mut title_changed = false;
+            match signal {
+                Signal::Bell => self.bell = true,
+                Signal::Osc(osc) => {
+                    let Some((kind, text)) = osc.split_once(';') else { return };
+                    match kind {
+                        "0" | "2" => {
+                            let end = text.floor_char_boundary(TITLE_LIMIT.min(text.len()));
+                            let title = (end > 0).then(|| text[..end].to_owned());
+                            title_changed = self.title != title;
+                            self.title = title;
+                        }
+                        "7" if cfg!(not(windows)) => {
+                            if let Some((_, path)) = file_directory(text) { self.cwd = Some(path); }
+                            return;
+                        }
+                        "9" if !matches!(text.split(';').next(), Some("9" | "4")) => {
+                            if let Some(notice) = notice(text, wall) { self.notice = Some(notice); }
+                        }
+                        "777" => {
+                            let Some((title, body)) = text.strip_prefix("notify;").and_then(|text| text.split_once(';')) else { return };
+                            let text = [title.trim(), body.trim()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(": ");
+                            if let Some(notice) = notice(&text, wall) { self.notice = Some(notice); }
+                        }
+                        _ => return,
+                    }
                 }
-                "7" if cfg!(not(windows)) => {
-                    if let Some((_, path)) = file_directory(text) { self.cwd = Some(path); }
-                }
-                _ => {}
             }
+            self.tracker.observe(&self.rules, Signals {
+                title: self.title.as_deref(), notice: self.notice.as_ref().map(|notice| notice.text.as_str()), bell: self.bell,
+            }, title_changed);
         });
     }
+}
+
+fn notice(text: &str, at: u64) -> Option<TerminalNotice> {
+    let text = text.trim();
+    let end = text.floor_char_boundary(NOTICE_LIMIT.min(text.len()));
+    (end > 0).then(|| TerminalNotice { text: text[..end].to_owned(), at })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notification_sequences_and_bell_survive_every_output_split() {
+        for (input, expected) in [
+            ("\x1b]9;Ready\x07", Some("Ready")),
+            ("\x1b]777;notify;Ready;Build finished\x1b\\", Some("Ready: Build finished")),
+            ("\x1b]9;9;C:/Work\x07\x1b]9;4;1;20\x07", None),
+            ("\x1b]777;other;Ready;Finished\x07", None),
+        ] {
+            let input = input.as_bytes();
+            for split in 0..=input.len() {
+                let mut presentation = Presentation::default();
+                presentation.append(&input[..split], 42);
+                presentation.append(&input[split..], 42);
+                assert_eq!(presentation.notice.as_ref().map(|notice| (notice.text.as_str(), notice.at)), expected.map(|text| (text, 42)));
+                assert!(!presentation.bell);
+                presentation.append(b"\x07", 43);
+                assert!(presentation.bell && presentation.clear_alerts());
+                assert!(presentation.notice.is_none() && !presentation.bell);
+            }
+        }
+    }
 
     #[test]
     fn presentation_scans_a_live_stream_across_output_boundaries() {

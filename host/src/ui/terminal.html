@@ -35,6 +35,27 @@ body {
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
 #pane-area { position: relative; }
+.terminal-workspace { display: flex; flex: 1; min-height: 0; }
+#group-sidebar { display: flex; flex-direction: column; flex: 0 0 226px; min-width: 0; padding: var(--s1); border-inline-end: 1px solid var(--line); }
+#group-sidebar[hidden] { display: none; }
+#group-sidebar.sidebar-compact { flex-basis: calc(var(--h-compact) + 2 * var(--s1)); }
+.group-sidebar-tools, .group-sidebar-header, .group-sidebar-row { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
+.group-sidebar-tools { justify-content: space-between; }
+#group-sidebar-list { overflow: auto; min-height: 0; }
+#group-sidebar-list section + section { border-top: 1px solid var(--line); margin-top: var(--s1); }
+.group-sidebar-header { padding: var(--s1); }
+.group-sidebar-header > bdi { font-weight: 650; flex: 1; }
+.group-sidebar-header > bdi, .group-sidebar-terminal > bdi, .pane-group > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-sidebar-terminal { flex: 1; min-width: 0; justify-content: flex-start; cursor: grab; touch-action: none; }
+.group-sidebar-terminal[aria-current="true"] { background: var(--frame); }
+.group-sidebar-terminal b { white-space: nowrap; }
+.group-sidebar-row .more, .group-sidebar-header .more { flex: none; }
+.group-sidebar-icon { margin-bottom: var(--s1); }
+.pane-group { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; max-width: 28%; }
+.pane-group[hidden] { display: none; }
+#group-dialog-content > .input { width: 100%; }
+.group-dialog-choices { display: grid; gap: var(--s1); }
+.group-dialog-choices button { justify-content: flex-start; }
 #panes { padding: var(--s1); }
 #panes:has(.pane) { background: var(--screen); }
 #panes:has(> .pane) { padding: 0; }
@@ -123,7 +144,17 @@ body {
   <div class="window-buttons"></div>
 </header>
 <p id="status" class="note warn" role="status" hidden></p>
-<main id="pane-area"><div id="panes"></div></main>
+<div class="terminal-workspace">
+  <aside id="group-sidebar" hidden>
+    <div class="group-sidebar-tools">
+      <button id="group-toggle" class="btn compact icon" type="button" aria-controls="group-sidebar-list"></button>
+      <button id="group-create" class="btn compact icon" type="button">+</button>
+    </div>
+    <small id="group-warning" class="warn" role="status" hidden></small>
+    <div id="group-sidebar-list"></div>
+  </aside>
+  <main id="pane-area"><div id="panes"></div></main>
+</div>
 <div id="pane-drop-preview" aria-hidden="true" hidden></div>
 <div id="resize-strips" aria-hidden="true"></div>
 <dialog id="settings" autofocus class="dialog dialog-wide compact" aria-labelledby="settings-title">
@@ -162,6 +193,17 @@ body {
     <button class="btn compact" id="confirm-cancel" type="button" data-i18n="common.cancel"></button>
     <button class="btn primary compact" id="confirm-action" type="button"></button>
   </div>
+</dialog>
+<dialog id="group-dialog" class="dialog compact" aria-labelledby="group-dialog-title">
+  <div class="dialog-head"><h2 id="group-dialog-title"></h2></div>
+  <form id="group-dialog-form" method="dialog" class="dialog-content">
+    <div id="group-dialog-content"></div>
+    <p id="group-dialog-error" class="warn" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button id="group-dialog-cancel" class="btn compact" type="button"></button>
+      <button id="group-dialog-save" class="btn primary compact" type="submit"></button>
+    </div>
+  </form>
 </dialog>
 <!--page-->
 <script type="module" src="./terminal.js"></script>

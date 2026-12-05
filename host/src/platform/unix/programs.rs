@@ -312,12 +312,14 @@ pub(crate) fn browser_shells(
     BrowserPtys {
         shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
         check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
-        open: Arc::new(move |preferred, rows, cols, unlocked| {
+        check_directory: Arc::new(crate::platform::shells::check_directory),
+        workspace_root: Arc::new(crate::platform::shells::workspace_root),
+        open: Arc::new(move |preferred, start, rows, cols, unlocked| {
             let unlocked = Arc::new(std::sync::atomic::AtomicBool::new(unlocked));
             let allowed = |check: Arc<std::sync::atomic::AtomicBool>| {
                 move || access(check.load(std::sync::atomic::Ordering::Acquire))
             };
-            catalog()?.launch(preferred.as_deref(), &directories, allowed(unlocked.clone()), |entry, directory| {
+            catalog()?.launch(preferred.as_deref(), start.as_deref(), &directories, allowed(unlocked.clone()), |entry, directory| {
                 let mut pty = BrowserPty::start(prepare(interactive_launch(&entry.executable, directory)), rows, cols, allowed(unlocked.clone()))?;
                 #[cfg(desktop_host)]
                 { pty.unlocked = unlocked.clone(); }

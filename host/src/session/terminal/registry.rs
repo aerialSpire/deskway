@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc::{self, Receiver, SyncSender, TryRecvError}, Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
@@ -11,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::wake::Wake;
 
-use wire::types::{Reason, TerminalPresentation, TerminalStatus};
+use wire::types::{Reason, TerminalGroup, TerminalGroupEdit, TerminalPresentation, TerminalStatus};
 
 use crate::i18n::{t, tf};
 use crate::platform::Pty;
@@ -23,6 +24,8 @@ use crate::platform::WorkspaceState;
 use crate::workspace::BrowserState;
 use crate::session::SessionUpdate;
 use super::{replay::{History, Presentation}, Notify, Replay};
+use super::groups::{Assignment, Change, GroupSettings, Workspace, WorkspaceCache};
+use super::status_rules::Rules;
 
 #[cfg(test)]
 pub(in crate::session) use tests::{fake_pty, fake_pty_with_shell, seed_replay};
@@ -68,9 +71,13 @@ impl Registry {
         initial: WorkspaceState, view_only: bool, updates: Wake<SessionUpdate>,
     ) -> Self {
         let (wake, ready) = mpsc::sync_channel(1);
-        let state = Mutex::new(State { workspace: Some(initial), ..State::default() });
+        let groups = settings.as_ref().and_then(|settings| settings.load()
+            .inspect_err(|error| eprintln!("read terminal group settings: {error:#}"))
+            .ok().map(|config| config.terminal_groups)).unwrap_or_default();
+        let rules = Arc::new(super::status_loader::load(settings.as_ref().map(|settings| settings.directory())));
+        let state = Mutex::new(State { workspace: Some(initial), groups, ..State::default() });
         let shared = Arc::new(Shared {
-            ptys, settings, access, view_only, updates, state, wake,
+            ptys, settings, access, view_only, updates, state, wake, rules,
             #[cfg(any(desktop_host, test))]
             epoch: {
                 let mut epoch = [0; 16];
@@ -161,6 +168,7 @@ impl Registry {
         }
         let reason = if previous_user.is_some() && previous_user != next.user {
             state.close_all(Closed::UserChanged);
+            state.workspace_cache = WorkspaceCache::default();
             None
         } else {
             next.refusal(self.shared.view_only)
@@ -227,11 +235,27 @@ struct Shared {
     updates: Wake<SessionUpdate>,
     state: Mutex<State>,
     wake: SyncSender<()>,
+    rules: Arc<Rules>,
     #[cfg(any(desktop_host, test))]
     epoch: String,
 }
 
 impl Shared {
+    fn refresh_locations(&self, state: &mut State) -> bool {
+        if !state.terminals.values().any(Kept::cwd_changed) { return false; }
+        let Some(user) = state.workspace.and_then(|workspace| workspace.user) else { return false };
+        let unlocked = state.desk_permit.as_ref().is_some_and(|permit| permit.unlocked());
+        if self.live_refusal(user, unlocked).is_some() { return false; }
+        let Some(ptys) = (self.ptys)(user, unlocked) else { return false };
+        for kept in state.terminals.values_mut().filter(|kept| kept.cwd_changed()) {
+            kept.group_cwd = kept.shell.cwd().cloned();
+            kept.workspace = kept.group_cwd.as_deref().and_then(|cwd| {
+                state.workspace_cache.resolve(Path::new(cwd), |cwd| (ptys.workspace_root)(cwd.to_owned()))
+            });
+        }
+        true
+    }
+
     fn changed(&self) {
         let _ = self.updates.send(SessionUpdate::TerminalChanged);
         self.notify();
@@ -251,6 +275,8 @@ impl Shared {
     // Detached output drains independently of signaling. An attached terminal's session
     // applies browser credit before consuming output.
     fn drain(&self, ready: Receiver<()>) {
+        #[cfg(unix)]
+        let mut cwd_at = Instant::now();
         loop {
             let deadline = {
                 let mut state = self.state.lock().unwrap();
@@ -258,7 +284,18 @@ impl Shared {
                 let count = state.terminals.len();
                 let now = Instant::now();
                 let (more, deadline, changed) = state.drain_left(now);
-                state.presentation_pending |= more;
+                #[cfg(unix)]
+                let cwd_deadline = (!state.terminals.is_empty()).then(|| {
+                    if now >= cwd_at {
+                        for kept in state.terminals.values_mut() { kept.shell.sample_cwd(); }
+                        cwd_at = now + Duration::from_secs(1);
+                    }
+                    cwd_at
+                });
+                #[cfg(not(unix))]
+                let cwd_deadline: Option<Instant> = None;
+                let locations_changed = self.refresh_locations(&mut state);
+                state.presentation_pending |= more || locations_changed;
                 let presentation = state.presentation_pending.then(|| {
                     state.presentation_at.map_or(now, |last| last + Duration::from_secs(1))
                 });
@@ -284,7 +321,7 @@ impl Shared {
                     thread::yield_now();
                     continue;
                 }
-                deadline.into_iter().chain(presentation_deadline).min()
+                deadline.into_iter().chain(presentation_deadline).chain(cwd_deadline).min()
             };
             if let Some(deadline) = deadline {
                 let _ = ready.recv_timeout(deadline.saturating_duration_since(Instant::now()));
@@ -325,15 +362,15 @@ impl LocalTerminals {
         self.0.refusal(&self.0.state.lock().unwrap(), user).is_none()
     }
 
-    pub fn status(&self, user: u64) -> Result<(String, Vec<LocalStatus>), Reason> {
-        let mut state = self.0.state.lock().unwrap();
+    pub fn status(&self, user: u64) -> Result<(String, Vec<LocalStatus>, Vec<TerminalGroup>), Reason> {
+        let state = self.0.state.lock().unwrap();
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
         let rows = state.status().into_iter().map(|terminal| {
-            let kept = state.terminals.get_mut(&terminal.id).unwrap();
-            let terminal = kept.present(terminal, None);
+            let kept = &state.terminals[&terminal.id];
+            let terminal = kept.present(terminal, None, &state.groups);
             LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned() }
         }).collect();
-        Ok((self.0.epoch.clone(), rows))
+        Ok((self.0.epoch.clone(), rows, state.group_definitions(true)))
     }
 }
 
@@ -344,6 +381,12 @@ pub struct LocalStatus {
     pub holder_rev: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+}
+
+#[derive(PartialEq)]
+pub(in crate::session) struct PresentationList {
+    pub terminals: Vec<TerminalPresentation>,
+    pub groups: Vec<TerminalGroup>,
 }
 
 #[derive(Clone)]
@@ -539,6 +582,17 @@ impl Lease {
     }
 
     #[cfg(desktop_host)]
+    pub(super) fn focus_pane(&self, terminal: u64) {
+        let mut state = self.shared.state.lock().unwrap();
+        if !self.admitted(&state) { return; }
+        let Some(kept) = state.terminals.get_mut(&terminal) else { return };
+        if matches!(&kept.place, Place::Attached { holder, .. } if *holder == self.holder)
+            && kept.shell.presentation.clear_alerts() {
+            let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
+        }
+    }
+
+    #[cfg(desktop_host)]
     pub(super) fn unbind(&self, terminal: u64) {
         let mut state = self.shared.state.lock().unwrap();
         if let Some(kept) = state.terminals.get_mut(&terminal) {
@@ -549,14 +603,15 @@ impl Lease {
         }
     }
 
-    pub(in crate::session) fn presentation(&self) -> Option<Vec<TerminalPresentation>> {
+    pub(in crate::session) fn presentation(&self) -> Option<PresentationList> {
         let state = self.shared.state.lock().unwrap();
         if state.seat.as_deref() != Some(self.id()) || !self.admitted(&state) { return None; }
         let now = Instant::now();
-        Some(state.status().into_iter().map(|row| {
+        let terminals = state.status().into_iter().map(|row| {
             let kept = &state.terminals[&row.id];
-            kept.present(row, Some(kept.closable_by(self.id(), now)))
-        }).collect())
+            kept.present(row, Some(kept.closable_by(self.id(), now)), &state.groups)
+        }).collect();
+        Some(PresentationList { terminals, groups: state.group_definitions(false) })
     }
 
     pub(super) fn accessible(&self) -> bool {
@@ -569,6 +624,50 @@ impl Lease {
             #[cfg(any(desktop_host, test))]
             Holder::Pane(_) => true,
         }
+    }
+
+    pub(in crate::session) fn edit_group(&self, edit: TerminalGroupEdit) -> bool {
+        let revision = {
+            let state = self.shared.state.lock().unwrap();
+            if !self.settings_allowed(&state) { return false; }
+            state.workspace_revision
+        };
+        if let Some(directory) = edit.directory.as_deref().filter(|path| !path.is_empty()) {
+            if directory.len() > 4096 || directory.chars().any(char::is_control) || !Path::new(directory).is_absolute() {
+                return false;
+            }
+            let Some(ptys) = self.user().and_then(|user| (self.shared.ptys)(user, self.unlocked())) else { return false };
+            if (ptys.check_directory)(PathBuf::from(directory)).is_err() { return false; }
+        }
+        let Ok(mut state) = self.lock_shell_workspace(revision) else { return false };
+        let mut groups = state.groups.clone();
+        let workspace = edit.workspace.as_deref().and_then(|id| state.group_workspace(id));
+        let terminal_exists = edit.terminal.is_some_and(|id| state.terminals.contains_key(&id));
+        let Some(change) = groups.edit(edit, || {
+            let mut id = [0; 16];
+            getrandom::getrandom(&mut id).expect("terminal group id");
+            format!("custom:{}", wire::crypto::hex(&id))
+        }, workspace, terminal_exists) else { return false };
+        if groups != state.groups {
+            if let Some(settings) = &self.shared.settings {
+                if let Err(error) = settings.set_terminal_groups(groups.clone()) {
+                    eprintln!("save terminal groups: {error:#}");
+                    return false;
+                }
+            }
+            state.groups = groups;
+        }
+        match change {
+            Change::Saved => {}
+            Change::Delete(id) => {
+                for kept in state.terminals.values_mut().filter(|kept| matches!(&kept.assignment, Assignment::Custom(group) if *group == id)) {
+                    kept.assignment = Assignment::Automatic;
+                }
+            }
+            Change::Terminal(id, assignment) => state.terminals.get_mut(&id).unwrap().assignment = assignment,
+        }
+        let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
+        true
     }
 
     pub(in crate::session) fn shell_reply(&self, request: Option<(u32, String)>) -> ShellReply {
@@ -646,6 +745,12 @@ impl Lease {
             return Ok(None);
         }
         let before = state.terminals.len();
+        let (start, assignment) = if let Selection::Group(id) = &target {
+            let Some(start) = state.groups.start(id, state.group_workspace(id)) else { return Ok(None) };
+            start
+        } else {
+            (None, Assignment::Inherit)
+        };
         let info = state.attach(&self.holder, &self.identity, target, (Instant::now(), SystemTime::now()), notify, || {
             let ptys = (self.shared.ptys)(self.user().ok_or(io::ErrorKind::PermissionDenied)?, self.unlocked()).ok_or(io::ErrorKind::PermissionDenied)?;
             let preferred = self.shared.settings.as_ref().and_then(|settings| {
@@ -653,13 +758,15 @@ impl Lease {
                     .inspect_err(|error| eprintln!("read interactive shell preference: {error:#}"))
                     .ok().flatten()
             });
-            Shell::new((ptys.open)(preferred, rows, cols, self.unlocked())?, self.shared.wake.clone())
+            let pty = (ptys.open)(preferred, start, rows, cols, self.unlocked())?;
+            Ok((Shell::new(pty, self.shared.wake.clone(), self.shared.rules.clone())?, assignment))
         }).map(|attached| attached.map(|(key, shell, returned)| {
             #[cfg(desktop_host)]
             shell.pty.set_workspace_unlock(self.unlocked());
             Attachment { key, replay: returned.then(|| Replay::new(&shell.replay, gzip)) }
         }));
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
+            self.shared.refresh_locations(&mut state);
             self.shared.changed();
         }
         info
@@ -729,6 +836,8 @@ struct State {
     desk_page: String,
     desk_loss: Option<Instant>,
     terminals: BTreeMap<u64, Kept>,
+    groups: GroupSettings,
+    workspace_cache: WorkspaceCache,
     last_id: u64,
     #[cfg(any(desktop_host, test))]
     last_pane: u64,
@@ -763,10 +872,14 @@ pub(super) enum Selection {
     #[cfg(desktop_host)]
     Pane { id: u64, revision: Option<u64> },
     New,
+    Group(String),
 }
 
 struct Kept {
     shell: Shell,
+    assignment: Assignment,
+    workspace: Option<Workspace>,
+    group_cwd: Option<String>,
     custom_name: Option<String>,
     place: Place,
     since: u64,
@@ -818,6 +931,14 @@ pub enum Closed {
 }
 
 impl State {
+    fn group_workspace(&self, id: &str) -> Option<&Workspace> {
+        self.terminals.values().filter_map(|kept| kept.workspace.as_ref()).find(|workspace| workspace.id == id)
+    }
+
+    fn group_definitions(&self, local: bool) -> Vec<TerminalGroup> {
+        self.groups.definitions(self.terminals.values().filter_map(|kept| kept.workspace.as_ref()), local)
+    }
+
     // The newest departure comes first.
     fn status(&self) -> Vec<TerminalStatus> {
         let mut terminals: Vec<_> = self.terminals.iter().collect();
@@ -832,7 +953,7 @@ impl State {
     fn attach(
         &mut self, holder: &Holder, identity: &Attacher, selection: Selection,
         (now, wall): (Instant, SystemTime), notify: Notify,
-        open: impl FnOnce() -> io::Result<Shell>,
+        open: impl FnOnce() -> io::Result<(Shell, Assignment)>,
     ) -> io::Result<Option<(AttachmentId, &mut Shell, bool)>> {
         if self.stopping || matches!(holder, Holder::Desk(session) if self.seat.as_ref() != Some(session)) {
             return Ok(None);
@@ -874,7 +995,7 @@ impl State {
             #[cfg(desktop_host)]
             Selection::Pane { .. } => unreachable!(),
             Selection::Take { .. } => unreachable!(),
-            Selection::New => None,
+            Selection::New | Selection::Group(_) => None,
             Selection::LatestOrNew => loop {
                 let latest = self.terminals.iter()
                     .filter_map(|(&id, kept)| Some((kept.available().filter(|_| kept.pane.is_none())?.at, id)))
@@ -888,10 +1009,11 @@ impl State {
         let id = match target {
             Some(id) => id,
             None => {
-                let shell = open()?;
+                let (shell, assignment) = open()?;
                 self.last_id += 1;
                 self.terminals.insert(self.last_id, Kept {
-                    shell, custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None, reserved_session: None }),
+                    shell, assignment, workspace: None, group_cwd: None,
+                    custom_name: None, place: Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until: None, reserved_session: None }),
                     since: unix_seconds(wall), last: identity.clone(), holder_rev: 0, pane: None,
                 });
                 self.last_id
@@ -909,7 +1031,7 @@ impl State {
         kept.holder_rev += 1;
         kept.last = identity.clone();
         if !matches!(selection, Selection::Id { take: false, .. } if pane.is_some()) {
-            kept.shell.presentation.bell = false;
+            kept.shell.presentation.clear_alerts();
         }
         kept.shell.pty.set_attached(true);
         let event = if target.is_some() { "terminal.returned" } else { "terminal.opened" };
@@ -1073,6 +1195,8 @@ impl State {
 }
 
 impl Kept {
+    fn cwd_changed(&self) -> bool { self.shell.cwd() != self.group_cwd.as_ref() }
+
     fn closable_by(&self, session: &str, now: Instant) -> bool {
         match &self.place {
             Place::Attached { holder, .. } => matches!(holder, Holder::Desk(owner) if owner == session),
@@ -1081,9 +1205,10 @@ impl Kept {
         }
     }
 
-    fn present(&self, mut status: TerminalStatus, closable: Option<bool>) -> TerminalPresentation {
+    fn present(&self, mut status: TerminalStatus, closable: Option<bool>, groups: &GroupSettings) -> TerminalPresentation {
         status.cred = None;
         TerminalPresentation {
+            group: groups.group(&self.assignment, self.workspace.as_ref()).into(),
             shell: self.shell.pty.shell_choice().map(|shell| shell.name.clone()),
             status,
             title: self.shell.presentation.title.clone(),
@@ -1092,6 +1217,8 @@ impl Kept {
             holder_rev: closable.map(|_| self.holder_rev),
             last_output: self.shell.presentation.last_output,
             bell: self.shell.presentation.bell.then_some(true),
+            notice: self.shell.presentation.notice.clone(),
+            progress: self.shell.presentation.progress(),
         }
     }
 
@@ -1167,7 +1294,7 @@ pub(super) struct Shell {
 }
 
 impl Shell {
-    fn new(mut pty: Box<dyn Pty>, wake: SyncSender<()>) -> io::Result<Self> {
+    fn new(mut pty: Box<dyn Pty>, wake: SyncSender<()>, rules: Arc<Rules>) -> io::Result<Self> {
         let (sender, events) = mpsc::sync_channel(OUTPUT_FRAMES);
         let writable = wake.clone();
         let ready = Arc::new(AtomicBool::new(false));
@@ -1185,17 +1312,17 @@ impl Shell {
             }),
         })?;
         let observed_cwd = pty.launch_directory().map(|path| path.to_string_lossy().into_owned());
-        Ok(Self { events, ready, pending: None, offset: 0, pty, replay: History::default(), presentation: Presentation::default(), observed_cwd })
+        Ok(Self { events, ready, pending: None, offset: 0, pty, replay: History::default(), presentation: Presentation::with_rules(rules), observed_cwd })
     }
 
-    #[cfg(any(desktop_host, test))]
-    fn cwd(&mut self) -> Option<&String> {
-        #[cfg(unix)]
-        if self.presentation.cwd.is_none() {
-            if let Some(path) = self.pty.current_directory() {
-                self.observed_cwd = Some(path.to_string_lossy().into_owned());
-            }
+    #[cfg(unix)]
+    fn sample_cwd(&mut self) {
+        if let Some(path) = self.pty.current_directory() {
+            self.presentation.cwd = Some(path.to_string_lossy().into_owned());
         }
+    }
+
+    fn cwd(&self) -> Option<&String> {
         self.presentation.cwd.as_ref().or(self.observed_cwd.as_ref())
     }
 
@@ -1245,6 +1372,49 @@ mod tests {
     use std::io::Write;
     use wire::terminal::{FRAME, OUTPUT_WINDOW};
 
+    #[test]
+    fn group_edits_require_workspace_admission_and_launch_in_the_saved_directory() {
+        use wire::types::{GroupColor, GroupOp};
+
+        let (updates, _) = Waker::default().channel();
+        let directories = Arc::new(Mutex::new(Vec::<Option<PathBuf>>::new()));
+        let open = directories.clone();
+        let mut ptys = BrowserPtys::testing(|_, _| unreachable!());
+        ptys.open = Arc::new(move |_, directory, _, _, _| { open.lock().unwrap().push(directory); Ok(fake_pty()) });
+        let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
+            WorkspaceState::READY, false, updates);
+        let stale = registry.admit("stale".into(), "Old browser".into(), "old".into());
+        let lease = registry.admit("live".into(), "Browser".into(), "new".into());
+        let directory = std::env::current_dir().unwrap();
+        let create = |directory: &Path| TerminalGroupEdit {
+            op: GroupOp::Create, id: None, name: Some("Build".into()), color: Some(GroupColor::Green),
+            directory: Some(directory.to_string_lossy().into_owned()), terminal: None, workspace: None,
+        };
+        assert!(!stale.edit_group(create(&directory)));
+        assert!(!lease.edit_group(create(&directory.join("Cargo.toml"))));
+        assert!(lease.edit_group(create(&directory)));
+        let id = lease.presentation().unwrap().groups[0].id.clone();
+        let first = lease.attach(Selection::Group(id.clone()), 24, 80, Arc::new(|| {}), false).unwrap().unwrap().key.terminal;
+        assert_eq!(*directories.lock().unwrap(), [Some(directory.clone())]);
+        let snapshot = lease.presentation().unwrap();
+        assert_eq!(snapshot.terminals[0].group, id);
+        assert_eq!(snapshot.groups[0].directory.as_deref().map(Path::new), Some(directory.as_path()));
+        let unassign = TerminalGroupEdit { op: GroupOp::Unassign, terminal: Some(first), id: None,
+            name: None, color: None, directory: None, workspace: None };
+        assert!(lease.edit_group(unassign));
+        assert_eq!(lease.presentation().unwrap().terminals[0].group, "other");
+        let delete = TerminalGroupEdit { op: GroupOp::Delete, id: Some(id.clone()), terminal: None,
+            name: None, color: None, directory: None, workspace: None };
+        assert!(lease.edit_group(delete));
+        assert!(lease.attach(Selection::Group(id), 24, 80, Arc::new(|| {}), false).unwrap().is_none());
+        assert_eq!(registry.status().iter().map(|row| row.id).collect::<Vec<_>>(), [first]);
+
+        let (updates, _) = Waker::default().channel();
+        let read_only = Registry::test_guarded(Arc::new(|_, _, _| unreachable!()), Arc::new(|| WorkspaceState::READY),
+            WorkspaceState::READY, true, updates);
+        assert!(!read_only.admit("viewer".into(), "Browser".into(), "viewer".into()).edit_group(create(&directory)));
+    }
+
     #[derive(Default)]
     struct Process {
         events: Option<PtyEvents>,
@@ -1287,7 +1457,7 @@ mod tests {
 
         pane.rename(key.terminal, "Build");
         other.rename(key.terminal, "Other pane");
-        let browser = desk.presentation().unwrap().remove(0);
+        let browser = desk.presentation().unwrap().terminals.remove(0);
         assert_eq!(local.status(user).unwrap().1[0].terminal, TerminalPresentation {
             closable: None, holder_rev: None, ..browser.clone()
         });
@@ -1297,7 +1467,7 @@ mod tests {
         assert_eq!(json["custom_name"], "Build");
 
         pane.rename(key.terminal, "");
-        let json = serde_json::to_value(&desk.presentation().unwrap()[0]).unwrap();
+        let json = serde_json::to_value(&desk.presentation().unwrap().terminals[0]).unwrap();
         assert_eq!(json["title"], "Program title");
         assert!(json.get("custom_name").is_none());
     }
@@ -1394,7 +1564,7 @@ mod tests {
     fn open_fake(state: &mut State, now: Instant) -> (u64, Arc<Mutex<Process>>) {
         let process = Arc::new(Mutex::new(Process::default()));
         let (key, _, returned) = state.attach(&desk("one"), &device("Phone", "cred1"), Selection::New, (now, UNIX_EPOCH + Duration::from_secs(100)), Arc::new(|| {}),
-            || Shell::new(Box::new(FakePty(process.clone(), None)), mpsc::sync_channel(1).0))
+            || Ok((Shell::new(Box::new(FakePty(process.clone(), None)), mpsc::sync_channel(1).0, Arc::default())?, Assignment::Inherit)))
             .unwrap().unwrap();
         assert!(!returned);
         (key.terminal, process)
@@ -1424,7 +1594,7 @@ mod tests {
                 (id, process)
             };
 
-            assert_eq!(viewer.presentation().unwrap()[0].closable, Some(allowed));
+            assert_eq!(viewer.presentation().unwrap().terminals[0].closable, Some(allowed));
             assert_eq!(viewer.terminate_by_id(id).map(Result::unwrap), allowed.then_some(true));
             assert_eq!(registry.status().is_empty(), allowed);
             assert_eq!(process.lock().unwrap().drops, usize::from(allowed));
@@ -1475,7 +1645,7 @@ mod tests {
         let attach = |lease: &Lease, selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false).unwrap();
         let first = attach(&local, Selection::New).unwrap();
         let id = first.key.terminal;
-        let revision = || browser.presentation().unwrap()[0].holder_rev.unwrap();
+        let revision = || browser.presentation().unwrap().terminals[0].holder_rev.unwrap();
         let before = revision();
         local.detach(&first.key, Release::Explicit(Reason::Left));
         let current = attach(&local, Selection::Id { id, take: false }).unwrap();

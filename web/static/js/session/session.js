@@ -261,6 +261,7 @@ export class Session {
     else if (m.t === Control.WORKSPACE_ACCESS && this.mode === 'unified') this.workspace.workspaceAccess(m);
     else if (m.t === Control.WORKSPACE_UNLOCK_RESULT && this.mode === 'unified') this.workspace.accessCard.result(m);
     else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList(m);
+    else if (m.t === Control.TERMINAL_GROUP_RESULT) this.workspace?.terminalGroupResult(m);
     else if (m.t === Control.END_TERMINAL_RESULT) this.workspace?.endTerminalResult(m);
     else if (m.t === Control.SHELL_SETTINGS) this.workspace?.shellSettings(m);
     else if (m.t === Control.SET_SHELL_RESULT) this.workspace?.shellSetResult(m);
@@ -300,14 +301,14 @@ export class Session {
     this.send({ t: Control.DESKTOP_VIDEO, seq: this.videoSeq, show });
   }
 
-  showView(view, target, take) {
+  showView(view, target, take, group) {
     if (!this.workspace || (view === 'desktop' && this.mode !== 'unified')) return;
     if (view === 'terminal' && target !== undefined) {
       if (target === 'choose') {
         this.workspace.choosingTerminal = true;
       } else {
         this.workspace.choosingTerminal = false;
-        this.workspace.terminal.select(target, take);
+        this.workspace.terminal.select(target, take, undefined, group);
       }
     }
     if (view === this.currentView) {

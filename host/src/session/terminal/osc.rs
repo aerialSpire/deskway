@@ -116,14 +116,27 @@ pub(crate) struct Scanner<const STRICT: bool> {
     invalid: bool,
 }
 
+pub(super) enum Signal<'a> {
+    Bell,
+    Osc(&'a str),
+}
+
 impl<const STRICT: bool> Scanner<STRICT> {
     pub(crate) fn append(&mut self, bytes: &[u8], mut osc: impl FnMut(&str)) -> bool {
-        use Escape::*;
         let mut bell = false;
+        self.scan(bytes, |signal| match signal {
+            Signal::Bell => bell = true,
+            Signal::Osc(text) => osc(text),
+        });
+        bell
+    }
+
+    pub(super) fn scan(&mut self, bytes: &[u8], mut signal: impl FnMut(Signal<'_>)) {
+        use Escape::*;
         // Tracking allows the lead byte of a C1 terminator after a full payload.
         let capacity = OSC_LIMIT + usize::from(STRICT);
         for &byte in bytes {
-            bell |= self.parser.ground() && byte == 7;
+            if self.parser.ground() && byte == 7 { signal(Signal::Bell); }
             let in_osc = self.parser.escape == Osc;
             let was_after_escape = self.parser.escape == OscAfterEsc;
             let c1 = self.parser.c1 && self.parser.utf8 == 1;
@@ -137,7 +150,7 @@ impl<const STRICT: bool> Scanner<STRICT> {
                 if c1_end { self.osc.pop(); }
                 if !self.invalid && self.osc.len() <= OSC_LIMIT {
                     if let Ok(text) = std::str::from_utf8(&self.osc) {
-                        if !text.chars().any(char::is_control) { osc(text); }
+                        if !text.chars().any(char::is_control) { signal(Signal::Osc(text)); }
                     }
                 }
             } else if started {
@@ -153,7 +166,6 @@ impl<const STRICT: bool> Scanner<STRICT> {
                 }
             }
         }
-        bell
     }
 }
 

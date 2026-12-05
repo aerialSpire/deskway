@@ -61,6 +61,15 @@ test('audio control vectors carry the browser setting', () => {
   for (const m of vectors.control) assert.equal(proto.validate('control', m, { strict: true }), null);
 });
 
+test('terminal group vectors validate on their channels', () => {
+  const vectors = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8')).terminal_groups;
+  for (const [channel, frames] of Object.entries(vectors)) {
+    for (const frame of frames) assert.equal(proto.validate(channel, frame, { strict: true }), null);
+  }
+  const [create] = vectors.control;
+  assert.notEqual(proto.validate('control', { ...create, color: '#abcdef' }, { strict: true }), null);
+});
+
 test('shared types', () => {
   for (const name of Object.keys(proto.TYPES)) assert.ok(def.types[name], `${name} is not in messages.json`);
   for (const [name, t] of Object.entries(def.types)) assert.deepEqual(proto.TYPES[name], specsOf(t.fields), `type ${name}`);
@@ -114,9 +123,10 @@ test('device lists accept a detached terminal with and without a last holder at 
 
 test('type constants', () => {
   const pane = def.channels['terminal-pane'].messages;
-  const shells = [proto.Control.SHELLS, proto.Control.SHELL_SETTINGS, proto.Control.SET_SHELL, proto.Control.SET_SHELL_RESULT];
-  assert.deepEqual([...Object.values(proto.PaneMsg), ...shells].sort(), pane.map((m) => m.type).sort());
-  for (const type of shells) {
+  const shared = [proto.Control.SHELLS, proto.Control.SHELL_SETTINGS, proto.Control.SET_SHELL, proto.Control.SET_SHELL_RESULT,
+    proto.Control.TERMINAL_GROUP, proto.Control.TERMINAL_GROUP_RESULT];
+  assert.deepEqual([...Object.values(proto.PaneMsg), ...shared].sort(), pane.map((m) => m.type).sort());
+  for (const type of shared) {
     const message = pane.find((m) => m.type === type);
     assert.deepEqual(specsOf(message.fields), proto.CHANNELS.control.messages[type].fields);
   }

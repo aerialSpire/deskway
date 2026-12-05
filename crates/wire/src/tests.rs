@@ -32,6 +32,20 @@ fn audio_control_vectors_round_trip() {
     }
 }
 
+#[test]
+fn terminal_group_vectors_round_trip() {
+    let all = vectors();
+    let groups = &all["terminal_groups"];
+    for value in groups["control"].as_array().unwrap() {
+        let message: Control = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(message).unwrap(), *value);
+    }
+    for value in groups["terminal"].as_array().unwrap() {
+        let message: Terminal = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(message).unwrap(), *value);
+    }
+}
+
 // ---- samples from the definition ----
 
 fn sample(def: &Value, field: &Value, full: bool) -> Value {

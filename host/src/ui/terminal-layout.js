@@ -97,7 +97,7 @@ export function reduceLayout(layout, event) {
           ? { ...tab, focus: event.id, tree: split(tab.tree, event.focus, event.id, event.direction) } : item) };
       }
       const created = newTab(event.id, tabs);
-      return { ...layout, tabs: [...tabs, created], selected: created.id };
+      return { ...layout, tabs: [...tabs, created], selected: created.id, waiting: waiting.filter((id) => id !== event.id) };
     }
     case 'move-pane':
     case 'move-to-tab':

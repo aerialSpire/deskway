@@ -444,13 +444,15 @@ pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, acc
     BrowserPtys {
         shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
         check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
-        open: Arc::new(move |preferred, rows, cols, unlocked| {
+        check_directory: Arc::new(crate::platform::shells::check_directory),
+        workspace_root: Arc::new(crate::platform::shells::workspace_root),
+        open: Arc::new(move |preferred, start, rows, cols, unlocked| {
             let unlocked = Arc::new(std::sync::atomic::AtomicBool::new(unlocked));
             let check = unlocked.clone();
             let access = access.clone();
             let allowed = Arc::new(move || access(check.load(std::sync::atomic::Ordering::Acquire)));
             if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
-            catalog()?.launch(preferred.as_deref(), &directories, &*allowed, |entry, directory| {
+            catalog()?.launch(preferred.as_deref(), start.as_deref(), &directories, &*allowed, |entry, directory| {
                 let (line, env) = interactive_launch(entry, init.as_deref(), std::env::var_os("PROMPT_COMMAND"));
                 let env = environment_block(env);
                 let mut pty = browser_pty(&line, directory, rows, cols, allowed.clone(), env.as_deref())?;

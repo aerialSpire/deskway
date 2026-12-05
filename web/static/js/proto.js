@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -68,7 +68,10 @@ export const TYPES = Object.freeze({
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
-  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?' },
+  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
+  TerminalGroup: { id: 's', name: 's', kind: 's:custom|workspace|other', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' },
+  TerminalProgress: { state: 's:working|waiting|done', plugin: 's' },
+  TerminalNotice: { text: 's', at: 'i' },
   ShellChoice: { id: 's', name: 's' },
   Holder: { session: 's', cred: 's?', name: 's', user: 's', established: 'b', since: 'i?' },
   Approval: { id: 's', label: 's', ip: 's', created: 'i', device: 'a?' },
@@ -143,7 +146,9 @@ export const CHANNELS = Object.freeze({
       'shell-settings': msg(H2B, { shells: '[ShellChoice]', current: 'ShellChoice?', directory: 's?' }),
       'set-shell': msg(B2H, { seq: 'i', id: 's' }),
       'set-shell-result': msg(H2B, { seq: 'i', ok: 'b' }),
-      'terminal-list': msg(H2B, { rev: 'i', more: 'b', terminals: '[TerminalPresentation]' }),
+      'terminal-list': msg(H2B, { rev: 'i', more: 'b', terminals: '[TerminalPresentation]', groups: '[TerminalGroup]' }),
+      'terminal-group': msg(B2H, { seq: 'i', op: 's:create|update|delete|assign|unassign', id: 's?', name: 's?', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?', terminal: 'i?', workspace: 's?' }),
+      'terminal-group-result': msg(H2B, { seq: 'i', ok: 'b' }),
       'end-terminal': msg(B2H, { id: 'i' }),
       'end-terminal-result': msg(H2B, { id: 'i', ok: 'b' }),
       desk: msg(H2B, { v: 's' }),
@@ -249,7 +254,7 @@ export const CHANNELS = Object.freeze({
   terminal: {
     discriminator: 't',
     messages: Object.freeze({
-      open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', holder_rev: 'i?' }),
+      open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', holder_rev: 'i?', group: 's?' }),
       opened: msg(H2B, { id: 'i?', replay: 'i?', encoding: 's:gzip?' }),
       resize: msg(B2H, { rows: 'i', cols: 'i' }),
       ack: msg(`${B2H},${H2B}`, { bytes: 'i' }),
@@ -279,6 +284,7 @@ export const Control = Object.freeze({
   SHELLS: 'shells', SHELL_SETTINGS: 'shell-settings', SET_SHELL: 'set-shell', SET_SHELL_RESULT: 'set-shell-result',
   WORKSPACE_ACCESS: 'workspace-access', WORKSPACE_UNLOCK: 'workspace-unlock', WORKSPACE_UNLOCK_RESULT: 'workspace-unlock-result',
   TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate', REPROBE: 'reprobe',
+  TERMINAL_GROUP: 'terminal-group', TERMINAL_GROUP_RESULT: 'terminal-group-result',
   END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',
   CURSOR_SHAPE: 'cs', LAYOUT: 'layout', CLIP_SHARE: 'clipshare', AUDIO: 'audio', CLIPBOARD: 'cb',
   CLIPBOARD_REQUEST: 'cbreq', CLIPBOARD_DATA: 'cbdata', CLIPBOARD_ERROR: 'cberr',
@@ -289,6 +295,7 @@ export const FileMsg = Object.freeze({ PUT: 'put', READY: 'ready', DONE: 'done',
 export const FILE_MANAGER_MAX_BYTES = 64 * 1024;
 export const PaneMsg = Object.freeze({
   BIND: 'bind', BOUND: 'bound', ATTACH_READY: 'attach-ready', TAKE: 'take-pane', RENAME: 'rename',
+  FOCUS: 'focus',
 });
 export const TerminalMsg = Object.freeze({
   OPEN: 'open', OPENED: 'opened', RESIZE: 'resize', ACK: 'ack', CLOSE: 'close', RELEASED: 'released', TERMINATE: 'terminate', CLOSED: 'closed', DETACHED: 'detached', EXIT: 'exit', ERROR: 'error',

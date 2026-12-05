@@ -35,7 +35,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 10, in lockstep.** The server requires the current version on both signaling
+- **Protocol 11, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -385,11 +385,25 @@ channel opens and when the picture is shown. The browser shows it in the connect
 When the host advertises `reprobe`, the browser may send `reprobe{}` to start the bandwidth
 estimate afresh. The host accepts a request at most once every 10 seconds.
 
-The host sends authenticated `terminal-list{rev, more, terminals}` frames below 16 KiB. A browser applies a revision when
+The host sends authenticated `terminal-list{rev, more, terminals, groups}` frames below 16 KiB. A browser applies a revision when
 its final batch arrives. Rows may include a shell title, last output time in Unix seconds and
 a bell flag. Shell titles and directories stay within authenticated control and the local
-pane status. Signaling carries only the status fields of each terminal. With `shells` in both live
+pane status. Signaling carries only the attachment status fields of each terminal. With `shells` in both live
 control hellos, a row may also include `shell`, the display name assigned to that terminal at launch.
+
+Each row has a `group` ID. An entire revision carries the ordered definitions
+`{id, name, kind, color?, directory?}`, including empty custom groups. Workspace names come
+from their Git roots. The controller receives workspace IDs and names. Only local pane status
+includes workspace root paths. Group definitions, notifications and plugin states stay off
+signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The latter is present
+when a [terminal status rule](terminal-status-rules.md) has established a state.
+
+`terminal-group{seq, op, ...}` requests an edit. `create` takes `name` and `color`, with optional
+`directory` and `terminal`. `update` uses `id` with any of `name`, `color`, or `directory`.
+An empty `directory` clears the start folder. `delete` uses `id`. `assign` uses `id` and one of
+`terminal` or `workspace`. `unassign` uses `terminal` and restores that terminal's automatic
+membership. Edits use the same access rules as shell preferences. The host sends
+`terminal-group-result{seq, ok}`. The local pane link accepts the same messages before binding.
 
 In either workspace mode, the browser's authenticated rows include `closable` for the receiving
 session. A browser can send `end-terminal{id}` for a row with `closable: true`. The host checks
@@ -500,6 +514,11 @@ continue. The new attachment receives any pending PTY output and exit code.
 The authenticated terminal list includes each row's `holder_rev`. A take request after a refused
 return supplies the revision shown to the browser. A changed revision yields `error{why: "open"}`
 without displacing the current holder.
+
+An `open{new:true, group}` or local `bind{id:null, group}` asks the host to start a shell in that
+group. A workspace starts in its Git root. A custom group starts in its saved folder if set,
+otherwise it uses the last used directory. A shell created in a custom group has an explicit
+assignment for its lifetime. A local `focus` clears the notification and bell on its bound pane.
 
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per
 pane. On Windows, its dedicated UI-pipe connection starts with the JSON request

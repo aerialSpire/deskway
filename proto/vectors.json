@@ -9,6 +9,22 @@
     { "t": "audio", "on": true },
     { "t": "audio", "on": false }
   ],
+  "terminal_groups": {
+    "control": [
+      { "t": "terminal-group", "seq": 1, "op": "create", "name": "Release", "color": "teal", "terminal": 2 },
+      { "t": "terminal-group", "seq": 2, "op": "assign", "id": "custom:example", "workspace": "ws:example" },
+      { "t": "terminal-group-result", "seq": 2, "ok": true },
+      {
+        "t": "terminal-list", "rev": 1, "more": false,
+        "groups": [{ "id": "custom:example", "name": "Release", "kind": "custom", "color": "teal" }],
+        "terminals": [{
+          "id": 2, "since": 1, "attached": true, "name": "Controller", "group": "custom:example",
+          "status": { "state": "waiting", "plugin": "Builder" }, "notice": { "text": "Approve build", "at": 2 }
+        }]
+      }
+    ],
+    "terminal": [{ "t": "open", "rows": 24, "cols": 80, "new": true, "group": "custom:example" }]
+  },
   "keys": {
     "device_key": {
       "scalar": "1111111111111111111111111111111111111111111111111111111111111111",

@@ -457,6 +457,16 @@ button { cursor: pointer; }
 .dot.ok { background: var(--ok); }
 .dot.warn { background: var(--warn); }
 .dot.accent { background: var(--accent); }
+.dot.working { background: var(--accent); animation: terminal-working 2s ease-in-out infinite; }
+@keyframes terminal-working { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .dot.working { animation: none; } }
+.terminal-group-mark { display: inline-block; flex: none; width: var(--s2); height: var(--s2); border-radius: 50%; background: var(--group-color, var(--faint)); }
+.terminal-group-mark[data-color="blue"] { --group-color: var(--accent); }
+.terminal-group-mark[data-color="teal"] { --group-color: color-mix(in srgb, var(--accent) 35%, var(--ok)); }
+.terminal-group-mark[data-color="green"] { --group-color: var(--ok); }
+.terminal-group-mark[data-color="amber"] { --group-color: var(--warn); }
+.terminal-group-mark[data-color="rose"] { --group-color: var(--danger); }
+.terminal-group-mark[data-color="violet"] { --group-color: color-mix(in srgb, var(--accent) 65%, var(--danger)); }
 .status { display: flex; align-items: center; gap: var(--s2); color: var(--quiet); }
 /* Signaling latency, with a visible value at every level. */
 .lat { display: inline-flex; align-items: center; gap: var(--s1); flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }

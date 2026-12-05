@@ -462,6 +462,7 @@ impl Role for Desk {
                         workspace.end_terminal(cx, id);
                         return false;
                     }
+                    Ok(Control::TerminalGroup { .. }) => return workspace.channel_data(cx, d),
                     Ok(Control::OpenTerminalUrl { seq, id, url })
                         if !d.binary && !self.view_only && cx.active() && workspace.authenticated() =>
                     {

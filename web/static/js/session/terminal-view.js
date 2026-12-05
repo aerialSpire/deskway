@@ -117,11 +117,12 @@ export class TerminalView {
     this.s.updateRemoteControls();
   }
 
-  select(target, take = false, holderRev) {
+  select(target, take = false, holderRev, group) {
     if (!this.stream || this.stream.phase === 'ready') {
       this.target = target;
       this.take = take;
       this.holderRev = holderRev;
+      this.group = group;
       return;
     }
     if (target != null && target === this.stream.id && this.stream.attached && !this.switching) return;
@@ -130,6 +131,7 @@ export class TerminalView {
       this.target = target;
       this.take = take;
       this.holderRev = holderRev;
+      this.group = group;
       this.releaseCurrent();
       return;
     }
@@ -137,6 +139,7 @@ export class TerminalView {
     const stream = this.stream;
     this.target = target;
     this.holderRev = holderRev;
+    this.group = group;
     this.switching = true;
     this.opened = false;
     this.s.releaseAll();
@@ -460,9 +463,10 @@ export class TerminalView {
     if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     const target = this.s.hasCap(CAPS.WORKSPACE) ? this.target : undefined;
     if (this.stream.size(this.emulator.rows, this.emulator.cols, target,
-      this.take && this.s.takeover, this.holderRev)) {
+      this.take && this.s.takeover, this.holderRev, this.group)) {
       this.take = false;
       this.holderRev = undefined;
+      this.group = undefined;
     }
   }
 

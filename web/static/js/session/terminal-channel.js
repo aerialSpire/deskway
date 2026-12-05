@@ -33,12 +33,12 @@ export class TerminalChannel {
     return true;
   }
 
-  size(rows, cols, target, take, holderRev) {
+  size(rows, cols, target, take, holderRev, group) {
     if (this.phase !== 'ready' && !this.attached) return false;
     const size = `${rows}:${cols}`;
     if (this.lastSize === size) return false;
     const message = this.attached ? { t: Msg.RESIZE, rows, cols }
-      : { t: Msg.OPEN, rows, cols, ...(target === null ? { new: true } : { id: target,
+      : { t: Msg.OPEN, rows, cols, ...(target === null ? { new: true, group } : { id: target,
         ...(take && target !== undefined ? { take: true, holder_rev: holderRev } : {}) }) };
     if (this.phase === 'ready') return this.start(message);
     if (!this.send(message)) return false;

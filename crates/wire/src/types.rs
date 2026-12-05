@@ -164,6 +164,7 @@ pub struct ShellChoice {
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TerminalPresentation {
+    pub group: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
     #[serde(flatten)]
@@ -180,6 +181,62 @@ pub struct TerminalPresentation {
     pub last_output: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bell: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notice: Option<TerminalNotice>,
+    #[serde(rename = "status", skip_serializing_if = "Option::is_none")]
+    pub progress: Option<TerminalProgress>,
+}
+
+wire_values! {
+    pub enum ProgressState { "working" => Working, "waiting" => Waiting, "done" => Done }
+}
+
+wire_values! {
+    pub enum GroupKind { "custom" => Custom, "workspace" => Workspace, "other" => Other }
+}
+
+wire_values! {
+    pub enum GroupColor {
+        "blue" => Blue, "teal" => Teal, "green" => Green, "amber" => Amber, "rose" => Rose, "violet" => Violet,
+    }
+}
+
+wire_values! {
+    pub enum GroupOp { "create" => Create, "update" => Update, "delete" => Delete, "assign" => Assign, "unassign" => Unassign }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TerminalGroup {
+    pub id: String,
+    pub name: String,
+    pub kind: GroupKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<GroupColor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TerminalNotice {
+    pub text: String,
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TerminalProgress {
+    pub state: ProgressState,
+    pub plugin: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct TerminalGroupEdit {
+    pub op: GroupOp,
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub color: Option<GroupColor>,
+    pub directory: Option<String>,
+    pub terminal: Option<u64>,
+    pub workspace: Option<String>,
 }
 
 wire_values! {

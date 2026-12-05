@@ -43,6 +43,8 @@ wire_enum! {
             "take" take: Option<bool>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "holder_rev" holder_rev: Option<u64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "group" group: Option<String>,
         },
         "opened" => Opened {
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -71,9 +73,11 @@ wire_enum! {
 pub enum PaneRequest {
     Shells,
     SetShell { seq: u32, id: String },
-    Bind { id: Option<u64>, rows: u16, cols: u16 },
+    Bind { id: Option<u64>, rows: u16, cols: u16, group: Option<String> },
     TakePane { id: u64, holder_rev: u64, rows: u16, cols: u16 },
     Rename { name: String },
+    TerminalGroup { seq: u32, #[serde(flatten)] edit: crate::types::TerminalGroupEdit },
+    Focus,
 }
 
 #[derive(Debug, serde::Serialize)]
