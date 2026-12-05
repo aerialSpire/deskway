@@ -560,7 +560,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .menu-item[aria-checked="true"] { font-weight: 400; }
 .menu-item[aria-checked="true"] svg { color: var(--accent); }
 .menu-item.submenu-trigger { display: flex; justify-content: space-between; gap: var(--s3); }
-.submenu-trigger[aria-expanded="true"] { background: var(--hover); }
+.submenu-trigger[aria-expanded="true"]:where(:has(+ .submenu[popover])) { background: var(--hover); }
 .menu.submenu { max-height: 100dvh; }
 .menu-item:is(.submenu-back, :has(> .terminal-group-mark)) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
 .submenu-back > svg { flex: none; transform: rotate(90deg); }

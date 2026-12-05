@@ -3150,15 +3150,18 @@ test('host window components', { timeout: 90000 }, async (t) => {
     }
   });
 
+  const bindTerminal = async (link, id) => {
+    await connected(link);
+    for (const message of [{ t: 'bound', id, shell: 'Git Bash' }, { t: 'attach-ready', id }, { t: 'opened', id, replay: 0 }]) {
+      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit(message))})`);
+    }
+    return link;
+  };
+
   const terminalConfirmation = async () => {
     await loadSettings('en', 800, 500);
     await status();
-    const link = await openLink();
-    await connected(link);
-    for (const message of [{ t: 'bound', id: 1, shell: 'Git Bash' }, { t: 'attach-ready', id: 1 }, { t: 'opened', id: 1, replay: 0 }]) {
-      await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
-    }
-    return link;
+    return bindTerminal(await openLink(), 1);
   };
 
   await t.test('host terminal controls leave focus in the current typing place', async () => {
@@ -3790,14 +3793,67 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await mouseClick(pane(1) + ' .pane-label .dropdown > button');
     const menu = pane(1) + ' .pane-label .dropdown > .menu';
     assert.equal(await page.eval(`document.querySelector(${lit(menu + ' > button:last-child')}).disabled`), true);
-    await mouseClick(menu + ' .pane-merge-trigger');
-    await mouseClick(menu + ' .pane-merge-menu > button:nth-child(2)');
+    await mouseClick(menu + ' button[aria-haspopup="menu"]');
+    await mouseClick(menu + ' [role="menu"] > button:nth-child(2)');
     assert.equal(await activeTab(), 3);
     assert.deepEqual(await visible(), [3, 1]);
     assert.equal(await page.eval("document.querySelectorAll('#tabs .tab').length"), 2);
     // Two tabs fit: no fade over the last one, no list of all tabs.
     assert.equal(await page.eval("document.getElementById('tabs').classList.contains('overflow') || !document.getElementById('tab-picker').hidden"), false);
     assert.equal(await page.eval("originalPane.classList.contains('focused') && !!originalPane.closest('.split.right')"), true);
+  });
+
+  await t.test('pane context menu merge flyout accepts pointer and keyboard input', async () => {
+    await loadHost('terminal', 'en', 800, 600);
+    const layout = { selected: 1, waiting: [], tabs: [1, 2].map((id) => ({ id, focus: id, tree: id })) };
+    const rows = [1, 2].map((id) => ({ id, here: true, attached: id === 1 }));
+    await page.eval(`initShell(false, [], ${lit({ version: 1, epoch: 'epoch', layout })}, 0);
+      setTerminalStatus(${lit(rows)}, false, 'epoch');`);
+    const firstLink = await page.eval("bridge.find((m) => m.cmd === 'connect').id");
+    await bindTerminal(firstLink, 1);
+
+    const menu = '#terminal-context-menu';
+    const trigger = menu + ' button[aria-haspopup="menu"]';
+    const flyout = menu + ' [role="menu"]';
+    const choice = flyout + ' > button';
+    const screen = '[data-pane-id="1"] .xterm-screen';
+    const open = async () => {
+      await page.until(`!!document.querySelector(${lit(screen)})`, 'pane emulator');
+      await click(page, await centre(page, screen), 'right');
+      await page.until(`document.querySelector(${lit(menu)}).matches(':popover-open')`, 'pane context menu');
+    };
+    const expanded = () => page.eval(`[document.querySelector(${lit(trigger)}).getAttribute('aria-expanded'),
+      document.querySelector(${lit(flyout)}).hidden]`);
+    const move = ([x, y]) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' });
+    await open();
+    assert.deepEqual(await expanded(), ['false', true]);
+    await move(await centre(page, trigger));
+    assert.deepEqual(await expanded(), ['true', false]);
+    await move(await centre(page, choice));
+    assert.deepEqual(await expanded(), ['true', false]);
+    await move([0, 0]);
+    assert.deepEqual(await expanded(), ['false', true]);
+    await page.eval(`document.querySelector(${lit(trigger)}).click()`);
+    assert.deepEqual(await expanded(), ['true', false]);
+    const hasTypingFocus = () => page.eval("document.activeElement.matches('.pane.focused .xterm-helper-textarea')");
+    await key('Tab');
+    assert.equal(await hasTypingFocus(), true);
+    assert.deepEqual(await expanded(), ['true', false]);
+    await key('Escape');
+    assert.equal(await page.eval(`document.querySelector(${lit(menu)}).hidden`), true);
+    assert.equal(await hasTypingFocus(), true);
+
+    await open();
+    await mouseClick(trigger);
+    await mouseClick(choice);
+    assert.equal(await page.eval("document.querySelector('.tab[aria-selected=true]').dataset.tabId"), '2');
+    assert.equal(await page.eval("document.querySelectorAll('#tabs .tab').length"), 1);
+    assert.equal(await page.eval(`document.querySelector(${lit(menu)}).hidden`), true);
+
+    await open();
+    assert.equal(await page.eval(`document.querySelector(${lit(trigger)}).disabled`), true);
+    await move(await centre(page, trigger));
+    assert.deepEqual(await expanded(), ['false', true]);
   });
 
   await t.test('host links open with one click through IPC and use the shared URL rules', async () => {

@@ -56,7 +56,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   }
 
   function back() {
-    if (!branch) return false;
+    if (!branch?.panel.hasAttribute('popover')) return false;
     const { label, inPlace, trigger } = branch;
     closeBranch();
     if (inPlace) {
@@ -69,12 +69,12 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     return true;
   }
 
-  function submenu(label, choices, { disabled = false, backLabel = label } = {}) {
+  function submenu(label, choices, { disabled = false, backLabel = label, popover = true } = {}) {
     const trigger = h('button', { class: 'menu-item submenu-trigger', type: 'button', role: 'menuitem',
       disabled, 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
     h('span', {}, label), h('span', { 'aria-hidden': 'true' }, '›'));
     const panel = h('div', { class: ['menu', 'submenu', className].filter(Boolean).join(' '),
-      role: 'menu', 'aria-label': label, hidden: true, popover: 'manual' });
+      role: 'menu', 'aria-label': label, hidden: true, popover: popover ? 'manual' : null });
     const group = h('div', {}, trigger, panel);
     function show(inPlace, focus = false) {
       if (trigger.disabled) return;
@@ -91,29 +91,30 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
       } else {
         panel.replaceChildren(...children);
         panel.hidden = false;
-        panel.showPopover();
+        if (popover) panel.showPopover();
         placeBranch();
         if (focus) panel.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
       }
     }
     const touch = (event) => event.pointerType ? event.pointerType === 'touch'
       : document.documentElement.hasAttribute('data-touch') || matchMedia('(hover: none)').matches;
-    trigger.onclick = (event) => show(touch(event), true);
-    trigger.onpointerenter = (event) => { if (!touch(event)) show(false); };
+    // A fixed child flyout leaves focus where it was when the parent menu opened.
+    trigger.onclick = (event) => show(popover && touch(event), popover);
+    trigger.onpointerenter = (event) => { if (!popover || !touch(event)) show(false); };
     trigger.onkeydown = (event) => {
-      if (event.key !== 'ArrowRight') return;
+      if (!popover || event.key !== 'ArrowRight') return;
       event.preventDefault();
       show(touch(event), true);
     };
     group.onpointerleave = () => {
-      if (branch?.trigger === trigger && !branch.inPlace && !panel.contains(document.activeElement)) closeBranch();
+      if (branch?.trigger === trigger && !branch.inPlace && (!popover || !panel.contains(document.activeElement))) closeBranch();
     };
     group.onkeydown = (event) => {
-      if (event.key !== 'ArrowLeft' || branch?.trigger !== trigger) return;
+      if (!popover || event.key !== 'ArrowLeft' || branch?.trigger !== trigger) return;
       event.preventDefault();
       back();
     };
-    if (restoreTrigger?.label === label) restoreTrigger.apply = () => {
+    if (popover && restoreTrigger?.label === label) restoreTrigger.apply = () => {
       if (restoreTrigger.focus) trigger.focus({ preventScroll: true });
       else show(restoreTrigger.inPlace);
     };

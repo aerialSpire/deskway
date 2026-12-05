@@ -419,6 +419,8 @@ An empty `directory` clears the custom start directory. The host responds with
 When **New group…** is chosen from a terminal's **Move to group** submenu, the
 client sends the terminal ID with `create` so the host creates the group and assigns the terminal
 in the same operation.
+The Shell window's pane layout is local. Merging a pane into another tab preserves its
+terminal attachment and group assignment.
 
 In either workspace mode, the browser's authenticated rows include `closable` for the receiving
 session. A browser can send `end-terminal{id}` for a row with `closable: true`. The host checks

@@ -169,6 +169,8 @@ after an end restores the selected terminal when it is still running and reopens
 Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
 contain several panes. The sidebar lists terminals by group and switches to numbered chips
 with status dots in a narrow window. Custom group names are edited in the sidebar.
+The pane menu lists the other tabs as merge destinations. The merge command is disabled
+when the window has only one tab.
 A pane taken by another device shows its name and a **Take over** action.
 Explicit release returns the shell to that pane with replay. A dropped transport gives the same
 controller up to 60 seconds from the first observed loss before the pane returns. If the user
