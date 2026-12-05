@@ -47,6 +47,7 @@ export class TerminalList {
 
   terminalChoices({ stream, choose, shellMenu }) {
     this.panelPending = false;
+    this.rowHolds = [];
     const { rows, newTerminal } = terminalActions(this.terminalDevice(), t, (since) => agoText(since, { seen: false }),
       choose, stream?.attached ? stream.id : undefined, this.s.takeover, this.view.terminal.lastUsed, this.lastShown);
     const empty = this.view.choosingTerminal && !rows.length;
@@ -92,7 +93,9 @@ export class TerminalList {
         class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
         disabled: this.endingTerminals?.has(id), onclick: () => this.confirmEndTerminal(id),
       }, svg(ICONS.close)) : null);
-    if (menu) holdToOpen(el, menu);
+    if (menu) this.rowHolds.push(holdToOpen(el, menu, () => {
+      if (this.panelPending) this.refreshPanel();
+    }));
     return el;
   }
 
@@ -109,7 +112,7 @@ export class TerminalList {
     this.recordCurrentOutput();
     const { toolbar } = this.s;
     this.panelPending = !!this.groups && this.s.connected && !this.view.workspaceBlocked
-      && !!toolbar.panels.querySelector('.terminal-group-list [role="menu"]:not([hidden])');
+      && (this.rowHolds?.some((hold) => hold.pending) || !!toolbar.panels.querySelector('.terminal-group-list [role="menu"]:not([hidden])'));
     if (!this.panelPending) toolbar.refreshPanel('terminals');
   }
 

@@ -1968,8 +1968,14 @@ test('the controller applies grouped revisions and offers group actions', { time
   await message({ t: 'terminal-group-result', seq: 1, ok: true });
   const row = group + ' .view-row';
   const rowMenu = row + ' .menu:popover-open';
-  await page.eval(`document.querySelector(${lit(row + ' .list-text')}).dispatchEvent(
-    new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+  const pressed = row + ' .list-text';
+  const liveTick = { t: 'terminal-list', rev: 3, more: false, groups, terminals: [{ ...rows[0], custom_name: 'Build running' }, rows[1]] };
+  await page.eval(`window.pressedTerminal = document.querySelector(${lit(pressed)});
+    pressedTerminal.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+    fixture.hostMessage(${lit(liveTick)});`);
+  assert.equal(await page.eval(`document.querySelector(${lit(pressed)}) === pressedTerminal`), true);
+  await page.until(`!!document.querySelector(${lit(rowMenu)})`, 'the held row opens its menu after the status tick');
+  await page.eval("pressedTerminal.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', bubbles: true }))");
   await press(rowMenu + ' .submenu-trigger');
   const back = rowMenu + ' .submenu-back';
   assert.deepEqual(await page.eval(`(() => {
@@ -1979,7 +1985,7 @@ test('the controller applies grouped revisions and offers group actions', { time
   })()`), [localization['common.back'], true, '8px', '8px']);
   assert.equal(await page.eval("!!document.querySelector('.submenu:popover-open')"), false);
   await press(rowMenu + ' button');
-  await tick(row, 3, 'Build finished');
+  await tick(row, 4, 'Build finished');
   await page.clickText(group + ' .view-row [role=menuitem]', localization['terminal.groupUnassign'], { exact: true });
   assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 2, op: { kind: 'unassign', terminal: 1 } });
   await page.until(updatedTitle('Build finished'), 'the row menu closes and the status tick renders');

@@ -538,7 +538,7 @@ export class TerminalView {
     emulator.buffer?.onBufferChange((buffer) => {
       if (buffer.type === 'alternate') this.search?.close(this.search.el.contains(document.activeElement));
       this.updateEarlierOutput();
-      this.s.toolbar.refreshPanel('terminals');
+      this.s.workspace?.terminalList?.refreshPanel();
     });
   }
 
@@ -721,7 +721,6 @@ export class TerminalView {
       this.setRevealPhase('visible');
       this.stopWaiting();
       this.s.updateRemoteControls();
-      this.s.toolbar.refreshPanel('terminals');
     });
     this.setRevealPhase('rendering');
     emulator.refresh(0, emulator.rows - 1);
