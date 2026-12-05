@@ -3771,8 +3771,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await mouseClick(pane(1) + ' .pane-label .dropdown > button');
     const menu = pane(1) + ' .pane-label .dropdown > .menu';
     assert.equal(await page.eval(`document.querySelector(${lit(menu + ' > button:last-child')}).disabled`), true);
-    await mouseClick(menu + ' .submenu-trigger');
-    await mouseClick(menu + ' .submenu > button:nth-child(2)');
+    await mouseClick(menu + ' .pane-merge-trigger');
+    await mouseClick(menu + ' .pane-merge-menu > button:nth-child(2)');
     assert.equal(await activeTab(), 3);
     assert.deepEqual(await visible(), [3, 1]);
     assert.equal(await page.eval("document.querySelectorAll('#tabs .tab').length"), 2);

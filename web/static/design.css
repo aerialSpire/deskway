@@ -304,7 +304,7 @@ button { cursor: pointer; }
 
 /* ---- Selected: one look for every pressed, selected, current or open control ---- */
 :is(.btn, .option, .list-row):is([aria-pressed="true"], [aria-selected="true"], .selected),
-.btn:is(.text, .icon)[aria-expanded="true"]:where(:not(.disclosure)) {
+.btn:is(.text, .icon)[aria-expanded="true"]:where(:not(.terminal-group-toggle)) {
   background: var(--accent-soft); color: var(--accent);
 }
 :is(.btn:not(.text):not(.icon), .option, .card):is([aria-pressed="true"], [aria-selected="true"], .selected) { border-color: var(--accent); }
@@ -544,7 +544,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   overflow-wrap: anywhere;
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
 }
-.menu[popover] { position: fixed; inset: auto; margin: 0; overflow: auto; }
+.menu.point-menu, .menu.terminal-group-menu[popover], .menu.submenu { position: fixed; inset: auto; margin: 0; overflow: auto; }
 .menu-item[role="menuitemradio"] > svg { flex: none; }
 .menu-item {
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-control);

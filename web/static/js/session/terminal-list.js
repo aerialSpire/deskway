@@ -82,7 +82,7 @@ export class TerminalList {
 
   groupMenu(id, label, items) {
     if (!this.s.connected) return undefined;
-    const menu = dropdown(id, moreButton(t('terminal.groupMenu', { name: label })), items, { floating: 'top-layer' });
+    const menu = dropdown(id, moreButton(t('terminal.groupMenu', { name: label })), items, { floating: 'top-layer', className: 'terminal-group-menu' });
     menu.el.querySelector(':scope > .menu').addEventListener('toggle', (event) => {
       if (event.newState === 'closed' && this.panelPending) this.refreshPanel();
     });
@@ -105,7 +105,7 @@ export class TerminalList {
     const bodyId = `terminal-section-${group.id}`;
     return h('section', { class: 'terminal-group-section', 'data-group': group.id },
       h('div', { class: 'terminal-group-header' },
-        h('button', { class: 'btn text icon compact disclosure terminal-group-toggle', type: 'button',
+        h('button', { class: 'btn text icon compact terminal-group-toggle', type: 'button',
           'aria-controls': bodyId, 'aria-label': name, 'aria-expanded': String(!collapsed), onclick: (event) => {
             if (collapsed) this.collapsedGroups.delete(group.id);
             else this.collapsedGroups.add(group.id);

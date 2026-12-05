@@ -635,7 +635,7 @@ function renderPaneHeading(pane, row) {
     pane.headingSize = new ResizeObserver(() => renderPaneTitle(pane));
     pane.headingSize.observe(pane.titleLabel);
     pane.splitButton = h('button', { class: 'btn on-dark icon inline', type: 'button' }, $('split-icon').content.cloneNode(true));
-    pane.splitMenu = dropdown('pane-split:' + pane.id, pane.splitButton, (item, submenu) => paneSplitItems(item, submenu, pane),
+    pane.splitMenu = dropdown('pane-split:' + pane.id, pane.splitButton, (item) => paneSplitItems(item, pane),
       { floating: 'top-layer', className: 'host-menu' });
     pane.closeButton = h('button', { class: 'btn on-dark icon inline', type: 'button' },
       svg(ICONS.close));
@@ -889,15 +889,36 @@ function splitItems(item, pane) {
   return ['right', 'down'].map((action) => actionItem(item, action, () => shortcutActions[action](pane ?? focused())));
 }
 
-function paneSplitItems(item, submenu, pane) {
+function paneSplitItems(item, pane) {
   const source = paneTab(layout, pane.id);
   const tabs = layout.tabs.filter((tab) => tab !== source);
+  const submenu = h('div', { class: 'menu host-menu pane-merge-menu', role: 'menu', hidden: true },
+    ...tabs.map((tab) => item(tabLabel(tab), () => {
+      movePane({ type: 'move-to-tab', id: pane.id, tab: tab.id });
+    })));
+  const trigger = h('button', { class: 'menu-item pane-merge-trigger', type: 'button', role: 'menuitem',
+    disabled: !tabs.length, 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+  t('terminal.merge_pane'), h('span', { 'aria-hidden': 'true' }, '›'));
+  function showSubmenu() {
+    if (trigger.disabled) return;
+    submenu.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    const rect = trigger.getBoundingClientRect();
+    const width = submenu.offsetWidth;
+    const left = rect.right + width <= document.documentElement.clientWidth ? rect.right : rect.left - width;
+    submenu.style.left = Math.max(0, left) + 'px';
+    submenu.style.top = Math.max(0, Math.min(rect.top, innerHeight - submenu.offsetHeight)) + 'px';
+  }
+  trigger.onclick = showSubmenu;
+  trigger.onpointerenter = showSubmenu;
+  const group = h('div', {}, trigger, submenu);
+  group.onpointerleave = () => {
+    submenu.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+  };
   return [
     ...splitItems(item, pane), menuSeparator(),
-    item(t('terminal.rename_pane'), () => renamePane(pane), { disabled: !pane.bound }),
-    submenu(t('terminal.merge_pane'), (choice) => tabs.map((tab) => choice(tabLabel(tab), () =>
-      movePane({ type: 'move-to-tab', id: pane.id, tab: tab.id }))),
-    { disabled: !tabs.length, backLabel: t('common.back') }),
+    item(t('terminal.rename_pane'), () => renamePane(pane), { disabled: !pane.bound }), group,
     item(t('terminal.detach_pane'), () => movePane({ type: 'move-to-new-tab', id: pane.id }),
       { disabled: !source || typeof source.tree === 'number' }),
   ];
@@ -909,12 +930,12 @@ function movePane(event) {
   focused()?.term?.focus();
 }
 
-const contextMenu = dropdown('terminal-context', null, (item, submenu) => {
+const contextMenu = dropdown('terminal-context', null, (item) => {
   const pane = menuPane;
   const entry = (action, disabled) => actionItem(item, action, () => shortcutActions[action](pane), disabled);
   return [
     entry('copy', !pane.term.hasSelection()), entry('paste'), entry('search'), menuSeparator(),
-    ...paneSplitItems(item, submenu, pane), menuSeparator(), entry('close_pane'),
+    ...paneSplitItems(item, pane), menuSeparator(), entry('close_pane'),
   ];
 }, { className: 'host-menu' });
 contextMenu.el.id = 'terminal-context-menu';
