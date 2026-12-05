@@ -7,7 +7,6 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { store } from '../env.js';
 import { alertCount, groupActions, groupName, groupSections, memberCount, rowCommands, sectionCommands } from '../terminal-groups.js';
-import { shownError } from '../dialogs.js';
 import { TerminalOffers } from './terminal-offers.js';
 import { FilesView } from './files-view.js';
 import { folderPicker } from './folder-picker.js';
