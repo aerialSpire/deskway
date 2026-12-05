@@ -1,5 +1,5 @@
 // Shared presentation and menu actions for the controller and local shell window.
-export const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
+const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
 
 export const groupName = (group, t) => group.kind === 'other' ? t('terminal.groupOther') : group.name;
 export const memberCount = (t, count) => t(count === 1 ? 'terminal.groupCount.one' : 'terminal.groupCount.other', { count });

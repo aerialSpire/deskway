@@ -10,7 +10,7 @@ import { enableUnicode11 } from './js/terminal-unicode.js';
 import { TerminalChannel } from './js/session/terminal-channel.js';
 import { installTerminalLinks } from './js/session/terminal-interaction.js';
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
-import { closeDropdown, dropdown, menuSeparator, moreButton } from './js/views/menu.js';
+import { closeDropdown, dropdown, menuSeparator } from './js/views/menu.js';
 import { confirmation } from './confirmation.js';
 import { dialogKeys, showDialog } from './js/confirmation.js';
 import { windowButton, windowIcon } from './window-buttons.js';

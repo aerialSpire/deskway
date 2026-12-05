@@ -15,7 +15,8 @@ pub(super) const OTHER: &str = "other";
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct GroupSettings {
     custom: Vec<Custom>,
-    workspaces: BTreeMap<String, Rule>,
+    #[serde(deserialize_with = "workspace_rules")]
+    workspaces: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,10 +27,20 @@ struct Custom {
     directory: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Rule {
-    root: PathBuf,
-    group: String,
+fn workspace_rules<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<BTreeMap<String, String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum GroupId {
+        Id(String),
+        Legacy { group: String },
+    }
+    let rules = BTreeMap::<String, GroupId>::deserialize(deserializer)?;
+    Ok(rules.into_iter().map(|(workspace, rule)| {
+        let group = match rule {
+            GroupId::Id(group) | GroupId::Legacy { group } => group,
+        };
+        (workspace, group)
+    }).collect())
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -85,8 +96,8 @@ impl GroupSettings {
         }
         if let Some(workspace) = workspace {
             if !matches!(assignment, Assignment::Except(id) if *id == workspace.id) {
-                if let Some(rule) = self.workspaces.get(&workspace.id).filter(|rule| self.custom(&rule.group).is_some()) {
-                    return &rule.group;
+                if let Some(group) = self.workspaces.get(&workspace.id).filter(|group| self.custom(group).is_some()) {
+                    return group;
                 }
             }
             return &workspace.id;
@@ -125,7 +136,7 @@ impl GroupSettings {
     pub(super) fn delete(&mut self, id: String) -> Option<Change> {
         let index = self.custom.iter().position(|group| group.id == id)?;
         self.custom.remove(index);
-        self.workspaces.retain(|_, rule| rule.group != id);
+        self.workspaces.retain(|_, group| *group != id);
         Some(Change::Delete(id))
     }
 
@@ -134,7 +145,7 @@ impl GroupSettings {
         if let Some(terminal) = terminal { return Some(Change::Terminal(terminal, Assignment::Custom(id))); }
         let workspace = workspace?;
         if self.workspaces.len() >= MAX_RULES && !self.workspaces.contains_key(&workspace.id) { return None; }
-        self.workspaces.insert(workspace.id.clone(), Rule { root: workspace.root.clone(), group: id });
+        self.workspaces.insert(workspace.id.clone(), id);
         Some(Change::Saved)
     }
 
@@ -213,8 +224,13 @@ mod tests {
         assert!(matches!(settings.unassign(1, Some(&b)), Change::Terminal(1, Assignment::Inherit)));
         assert!(matches!(settings.unassign(1, None), Change::Terminal(1, Assignment::Inherit)));
         assert!(matches!(settings.assign("second".into(), None, Some(&b)), Some(Change::Saved)));
-        let decoded: GroupSettings = serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
+        let encoded = serde_json::to_value(&settings).unwrap();
+        assert_eq!(encoded["workspaces"], serde_json::json!({ (&a.id): "first", (&b.id): "second" }));
+        let decoded: GroupSettings = serde_json::from_value(encoded.clone()).unwrap();
         assert_eq!(decoded, settings);
+        let mut legacy = encoded;
+        legacy["workspaces"][&a.id] = serde_json::json!({ "group": "first", "root": a.root });
+        assert_eq!(serde_json::from_value::<GroupSettings>(legacy).unwrap(), settings);
         let Change::Terminal(1, unassigned) = decoded.unassign(1, Some(&a)) else { panic!("expected terminal assignment") };
         for (assignment, workspace, group) in [
             (Assignment::Custom("second".into()), Some(&a), "second"), (Assignment::Inherit, Some(&a), "first"),

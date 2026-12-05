@@ -329,8 +329,6 @@
   "terminal.groupInUse": "使用中",
   "terminal.groupFailed": "無法變更終端機群組。",
   "terminal.groupNameInvalid": "群組名稱須為 1 到 40 個字元。",
-  "terminal.groupChooseDirectory": "選擇資料夾…",
-  "terminal.groupClearDirectory": "清除資料夾設定",
   "terminal.groupStatus.working": "執行中",
   "terminal.groupStatus.waiting": "等候處理",
   "terminal.groupStatus.done": "已完成",

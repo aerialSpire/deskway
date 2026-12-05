@@ -329,8 +329,6 @@
   "terminal.groupInUse": "In use",
   "terminal.groupFailed": "Could not change the terminal group.",
   "terminal.groupNameInvalid": "Enter a group name of 1–40 characters.",
-  "terminal.groupChooseDirectory": "Choose folder…",
-  "terminal.groupClearDirectory": "Clear folder",
   "terminal.groupStatus.working": "Working",
   "terminal.groupStatus.waiting": "Waiting",
   "terminal.groupStatus.done": "Done",
