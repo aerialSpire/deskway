@@ -2,7 +2,7 @@ import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
 import { SCROLLBACK_VALUES } from '../../../web/static/js/terminal-scrollback.js';
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../../../web/static/js/terminal-text-size.js';
-import { h as groupElement, svg, ICONS } from './js/dom.js';
+import { svg, ICONS } from './js/dom.js';
 import { loadTerminalFont, terminalFont } from './js/terminal-font.js';
 import { TerminalImeAnchor } from './js/terminal-ime-anchor.js';
 import { TerminalSearch } from './js/terminal-search.js';
@@ -18,8 +18,7 @@ import { stepper } from './js/views/stepper.js';
 import { clampRatio, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
 import { fitDirectory, paneTitle } from './terminal-title.js';
-import { groupMark, groupSidebar, sidebarExpanded, sidebarSections } from './terminal-groups.js';
-import { groupActions, groupName } from '../../../web/static/js/terminal-groups.js';
+import { terminalSidebar } from './terminal-sidebar.js';
 
 const encoder = new TextEncoder();
 const panes = new Map();
@@ -51,7 +50,6 @@ maximize.append(restoreIcon);
 windowButtons.append(minimize, maximize, windowButton('window-close', 'close', 'common.close', () => send({ cmd: 'close' })));
 document.querySelector('.dialog-head').append(windowButton('settings-close', 'close', 'common.close', () => settings.close()));
 let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
-let groups, groupRequest, groupFailed = false, groupTimer, sidebarPending = false;
 let fonts = [], mac = false, homeDirectory, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
@@ -301,10 +299,7 @@ function shellReply(event) {
 }
 
 window.terminalConnected = async (id) => {
-  if (id === groupRequest?.link) {
-    send({ cmd: 'send', id, binary: false, data: JSON.stringify(groupRequest.request) });
-    return;
-  }
+  if (sidebar.connected(id)) return;
   if (id === shellRequest?.link) {
     send({ cmd: 'send', id, binary: false, data: JSON.stringify(shellRequest.request) });
     return;
@@ -322,13 +317,7 @@ window.terminalConnected = async (id) => {
 };
 
 window.terminalMessage = (id, binary, data) => {
-  if (id === groupRequest?.link && !binary) {
-    const reply = JSON.parse(data);
-    if (reply.t === Control.TERMINAL_GROUP_RESULT && reply.seq === groupRequest.request.seq) {
-      finishGroupRequest(!reply.ok);
-    }
-    return;
-  }
+  if (sidebar.message(id, binary, data)) return;
   if (id === shellRequest?.link) {
     if (!binary) shellReply(JSON.parse(data));
     return;
@@ -371,7 +360,7 @@ window.terminalMessage = (id, binary, data) => {
 };
 
 window.terminalEnded = (id) => {
-  if (id === groupRequest?.link) { finishGroupRequest(true); return; }
+  if (sidebar.ended(id)) return;
   if (id === shellRequest?.link) {
     shellFailed = shellRequest.request.t === Control.SET_SHELL;
     if (!shellFailed) shellSnapshot = undefined;
@@ -407,121 +396,15 @@ function selectGroupTerminal(row) {
   else pane?.term?.focus();
 }
 
-const wideSidebar = matchMedia('(min-width: 900px)');
-const groupDialog = $('group-dialog');
-
-function groupDialogBody(title, body, submit) {
-  closeDropdown();
-  $('group-dialog-title').textContent = title;
-  $('group-dialog-content').replaceChildren(body);
-  $('group-dialog-cancel').textContent = t('common.cancel');
-  $('group-dialog-cancel').onclick = () => groupDialog.close();
-  $('group-dialog-save').textContent = t('common.save');
-  $('group-dialog-save').hidden = !submit;
-  $('group-dialog-error').hidden = true;
-  $('group-dialog-form').onsubmit = (event) => {
-    event.preventDefault();
-    if (submit?.()) groupDialog.close();
-  };
-  showDialog(groupDialog);
-  hitRegions();
-}
-
-groupDialog.addEventListener('close', () => hitRegions());
-
-function groupField(title, value, run, isName) {
-  const field = h('input', { class: 'input', value, type: 'text', 'aria-label': title });
-  groupDialogBody(title, field, () => {
-    const text = field.value.trim();
-    if (isName && (!text || [...text].length > 40)) {
-      $('group-dialog-error').textContent = t('terminal.groupNameInvalid');
-      $('group-dialog-error').hidden = false;
-      return false;
-    }
-    run(text);
-    return true;
-  });
-  field.select();
-}
-
-function editGroup(change) {
-  if (!rows || groupRequest) return;
-  const link = ++serial;
-  groupRequest = { link, request: { t: Control.TERMINAL_GROUP, seq: link, op: change } };
-  groupFailed = false;
-  renderSidebar();
-  send({ cmd: 'connect', id: link });
-}
-
-function finishGroupRequest(failed) {
-  groupRequest = undefined;
-  groupFailed = failed;
-  renderSidebar();
-}
-
-function sidebarActions() {
-  return groupActions({ t, groups, edit: editGroup, open: (group) => open(undefined, focused(), group),
-    input: (title, value, run) => groupField(title, value, run, true),
-    directory: (group, run) => groupField(t('terminal.groupDirectory'), group.directory ?? '', run, false),
-    choose: (title, choices) => groupDialogBody(title, h('div', { class: 'group-dialog-choices' },
-      choices.map(([label, run, color]) => groupElement('button', { class: 'btn compact', type: 'button', onclick: () => {
-        groupDialog.close();
-        run();
-      } }, color && groupMark(h, { color }), label)))),
-    confirm: (title, label, run) => ask(title, '', label, run),
-  });
-}
-
-function toggleSidebar(group) {
-  prefs.groupsExpanded = group ? true : !sidebarExpanded(prefs.groupsExpanded, wideSidebar.matches);
-  renderSidebar();
-  save();
-  if (group) [...$('group-sidebar-list').children].find((section) => section.dataset.group === group)?.scrollIntoView({ block: 'nearest' });
-}
-
-const sidebarList = $('group-sidebar-list');
-
-function flushSidebar() {
-  queueMicrotask(() => { if (sidebarPending) renderSidebar(); });
-}
-
-sidebarList.addEventListener('focusout', flushSidebar);
-sidebarList.addEventListener('toggle', flushSidebar, true);
-
-function renderSidebar() {
-  clearTimeout(groupTimer);
-  $('group-sidebar').hidden = !rows || !groups || !prefs;
-  if ($('group-sidebar').hidden) { sidebarPending = false; return; }
-  const expanded = sidebarExpanded(prefs.groupsExpanded, wideSidebar.matches);
-  $('group-sidebar').classList.toggle('sidebar-compact', !expanded);
-  $('group-sidebar').setAttribute('aria-label', t('terminal.groupSidebar'));
-  $('group-toggle').textContent = expanded ? '«' : '»';
-  $('group-toggle').setAttribute('aria-label', t('terminal.groupSidebar'));
-  $('group-toggle').setAttribute('aria-expanded', String(expanded));
-  $('group-create').hidden = !expanded;
-  $('group-create').disabled = !!groupRequest;
-  $('group-create').setAttribute('aria-label', t('terminal.groupCreate'));
-  $('group-warning').hidden = !groupFailed || !expanded;
-  $('group-warning').textContent = groupFailed ? t('terminal.groupFailed') : '';
-  const now = Date.now() / 1000;
-  const sections = sidebarSections(groups, rows, now, t, (row) => paneTitle(row, prefs.titleMode, homeDirectory, !mac).text);
-  const next = Math.min(...sections.flatMap(({ rows }) => rows.map((row) => row.recentUntil ?? Infinity)));
-  if (Number.isFinite(next)) groupTimer = setTimeout(renderSidebar, (next - now) * 1000);
-  if (sidebarList.querySelector('[role="menu"]:not([hidden]), .group-sidebar-row :focus')) {
-    sidebarPending = true;
-    return;
-  }
-  sidebarPending = false;
-  sidebarList.replaceChildren(...groupSidebar({ h: groupElement, t, groups, sections, expanded, actions: sidebarActions(),
-    selected: focused()?.id, select: selectGroupTerminal, drag: startSidebarDrag, toggle: toggleSidebar,
-    menu: (key, name, commands) => dropdown(key, moreButton(t('terminal.groupMenu', { name })),
-      (item) => commands.map(([label, run]) => item(label, run)), { floating: 'top-layer', className: 'host-menu' }),
-  }));
-}
-
-$('group-toggle').onclick = () => toggleSidebar();
-$('group-create').onclick = () => sidebarActions().create();
-wideSidebar.addEventListener('change', renderSidebar);
+const sidebar = terminalSidebar({
+  $, h, t, send, nextLink: () => ++serial, hitRegions, ask, save,
+  preferences: () => prefs,
+  title: (row) => paneTitle(row, prefs.titleMode, homeDirectory, !mac).text,
+  focusedId: () => focused()?.id,
+  open: (group) => open(undefined, focused(), group),
+  select: selectGroupTerminal,
+  drag: startSidebarDrag,
+});
 
 function tabLabel(tab) {
   const ids = leaves(tab.tree);
@@ -769,12 +652,7 @@ function renderPaneHeading(pane, row) {
   pane.closeButton.setAttribute('aria-label', t('terminal.close_pane'));
   pane.closeButton.hidden = !!busy(row);
   pane.heading.textContent = [t('terminal.window_tab', { id: pane.id }), pane.shell ?? row?.shell].filter(Boolean).join(' · ');
-  const group = groups?.find((group) => group.id === row?.group);
-  pane.groupLabel.hidden = !group;
-  if (group) {
-    pane.groupLabel.replaceChildren(groupMark(h, group), h('bdi', {}, groupName(group, t)));
-    pane.groupLabel.title = group.directory ?? groupName(group, t);
-  }
+  sidebar.heading(pane.groupLabel, row?.group);
   pane.splitMenu.refresh();
   renderPaneTitle(pane);
 }
@@ -860,7 +738,7 @@ function render() {
   shownTab = activeTab?.id;
   tabsDrawn = true;
   showFocus();
-  renderSidebar();
+  sidebar.render();
   overflow();
   for (const id of ids) fit(panes.get(id));
   if (untaken?.stream?.attached && !untaken.nameField && !document.querySelector('dialog[open]')) untaken.term.focus();
@@ -894,7 +772,7 @@ function reconcile() {
 window.setTerminalStatus = (list, locked, incarnation, definitions) => {
   const previous = rows;
   rows = list;
-  groups = definitions;
+  sidebar.setStatus(list, definitions);
   $('add').disabled = !list;
   if (!list) {
     endPaneDrag();
@@ -905,7 +783,7 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
     $('tabs').replaceChildren();
     $('tab-picker').hidden = true;
     message(locked ? 'terminal.window_locked' : 'terminal.window_unavailable');
-    renderSidebar();
+    sidebar.render();
     return;
   }
   if (!previous) message();
@@ -1162,7 +1040,7 @@ function hitRegions() {
     const { x, y, width, height } = $(id).getBoundingClientRect();
     return [x, y, width, height];
   };
-  const modal = settings.open || confirm.open || groupDialog.open;
+  const modal = settings.open || confirm.open || sidebar.dialogOpen;
   if (modal) window.setShellMaximizeHover(false);
   const empty = [0, 0, 0, 0];
   const blocked = modal || paneDrag;

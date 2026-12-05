@@ -26,7 +26,7 @@ fn asset(path: &str) -> Option<Asset> {
     Some(match path {
         "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
         "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
-        "/terminal-groups.js" => ("text/javascript", include_bytes!("terminal-groups.js")),
+        "/terminal-sidebar.js" => ("text/javascript", include_bytes!("terminal-sidebar.js")),
         "/web/static/js/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-groups.js")),
         "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
         "/terminal-title.js" => ("text/javascript", include_bytes!("terminal-title.js")),
