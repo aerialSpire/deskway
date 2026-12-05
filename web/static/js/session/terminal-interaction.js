@@ -1,5 +1,6 @@
 import { copyText, h } from '../dom.js';
 import { t } from '../i18n.js';
+import { terminalPath, terminalPathActions } from './terminal-path.js';
 
 const THRESHOLD = 6;
 const HOLD_MS = 500;
@@ -15,7 +16,7 @@ export function terminalUrl(value) {
   return null;
 }
 
-function links(term, y, activate) {
+function logicalLine(term, y) {
   const buffer = term.buffer.active;
   let first = y - 1;
   // Include a wrapped logical line through the approved URL bound.
@@ -33,6 +34,11 @@ function links(term, y, activate) {
       for (let i = 0; i < chars.length; i++) positions.push({ x: col + 1, y: row + 1 });
     }
   }
+  return { text, positions };
+}
+
+function links(term, y, activate) {
+  const { text, positions } = logicalLine(term, y);
   const found = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
     const value = match[0].replace(/[.,;!?)]*$/, '');
@@ -92,6 +98,8 @@ export class TerminalInteraction {
         if (sameTouch || (type === 'contextmenu' && this.drag)) {
           event.preventDefault();
           event.stopPropagation();
+        } else if (type === 'contextmenu' && this.openPathMenu(event, this.term.getSelection())) {
+          event.stopImmediatePropagation();
         }
       }, capture);
     }
@@ -251,8 +259,16 @@ export class TerminalInteraction {
     this.held = event.pointerId;
     const link = links(this.term, line, (...args) => this.link(...args)).find(({ range: { start, end } }) =>
       start.y * this.term.cols + start.x <= cell && cell <= end.y * this.term.cols + end.x);
-    if (link) link.activate(event);
-    else this.view.openSelection();
+    if (link) { link.activate(event); return; }
+    if (this.view.canUsePaths) {
+      const { text, positions } = logicalLine(this.term, line);
+      const under = [...text.matchAll(/\S+/g)].find(({ 0: word, index }) => {
+        const start = positions[index], end = positions[index + word.length - 1];
+        return start.y * this.term.cols + start.x <= cell && cell <= end.y * this.term.cols + end.x;
+      });
+      if (under && this.openPathMenu(event, under[0])) return;
+    }
+    this.view.openSelection();
   }
 
   link(event, url, value) {
@@ -267,8 +283,29 @@ export class TerminalInteraction {
       type: 'button', class: 'menu-item', role: 'menuitem',
       onclick: () => { this.closeMenu(); copyText(value); },
     }, t('terminal.copyLink'));
+    this.showMenu(event, url.href, [open, copy]);
+  }
+
+  openPathMenu(event, selection) {
+    if (!this.view.canUsePaths) return false;
+    const path = terminalPath(selection);
+    if (!path) return false;
+    event.preventDefault();
+    const actions = terminalPathActions.map(([action, key]) => h('button', {
+      type: 'button', class: 'menu-item', role: 'menuitem',
+      onclick: () => { this.closeMenu(); this.view.usePath(action, path); },
+    }, t(key)));
+    actions.push(h('button', { type: 'button', class: 'menu-item', role: 'menuitem',
+      onclick: () => { this.closeMenu(); copyText(selection); },
+    }, t('common.copy')));
+    this.showMenu(event, path, actions);
+    return true;
+  }
+
+  showMenu(event, destination, actions) {
+    this.closeMenu();
     this.menu = h('div', { class: 'menu terminal-url-menu', role: 'menu' },
-      h('div', { class: 'terminal-url-destination' }, url.href), open, copy);
+      h('div', { class: 'terminal-url-destination' }, destination), ...actions);
     this.el.append(this.menu);
     const rect = this.el.getBoundingClientRect();
     this.menu.style.left = Math.max(0, Math.min(event.clientX - rect.left, rect.width - this.menu.offsetWidth)) + 'px';

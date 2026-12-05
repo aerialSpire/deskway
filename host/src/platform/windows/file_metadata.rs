@@ -21,6 +21,15 @@ use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::IO::OVERLAPPED;
 use wire::file_manager::{FileVolume, PlaceKind, JS_MAX};
 
+pub fn plain_path(path: &str) -> Cow<'_, str> {
+    let Some(path) = path.strip_prefix(r"\\?\") else { return Cow::Borrowed(path); };
+    if let Some(unc) = path.strip_prefix(r"UNC\") {
+        Cow::Owned(format!(r"\\{unc}"))
+    } else {
+        Cow::Borrowed(path)
+    }
+}
+
 pub fn volume_info(path: &Path) -> io::Result<FileVolume> {
     let name = HSTRING::from(path.as_os_str());
     let (mut free, mut total) = (0, 0);
@@ -29,7 +38,7 @@ pub fn volume_info(path: &Path) -> io::Result<FileVolume> {
     unsafe { GetVolumePathNameW(&name, &mut root) }.map_err(error)?;
     let end = root.iter().position(|&unit| unit == 0).unwrap_or(root.len());
     let label = String::from_utf16_lossy(&root[..end]);
-    let label = label.strip_prefix(r"\\?\").unwrap_or(&label);
+    let label = plain_path(&label);
     Ok(FileVolume { label: label.trim_end_matches('\\').into(), free: Some(free.min(JS_MAX)), total: Some(total.min(JS_MAX)) })
 }
 
@@ -504,6 +513,17 @@ mod tests {
             assert_eq!(valid_name(name), valid, "{name:?}");
         }
         assert!(!valid_name(&"😀".repeat(128)));
+    }
+
+    #[test]
+    fn extended_drive_and_share_paths_have_plain_forms() {
+        for (extended, plain) in [
+            (r"\\?\C:\Work\sample.png", r"C:\Work\sample.png"),
+            (r"\\?\UNC\server\share\sample.png", r"\\server\share\sample.png"),
+            (r"C:\Work\sample.png", r"C:\Work\sample.png"),
+        ] {
+            assert_eq!(plain_path(extended), plain);
+        }
     }
 
     #[test]

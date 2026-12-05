@@ -23,8 +23,8 @@ use windows::Win32::System::Threading::{
 
 use crate::platform::Pty;
 use crate::platform::pty::{PtyEvents, PtyInput};
-use crate::platform::shells::{BrowserPtys, Catalog, Directories, DirectoryUse, ShellEntry};
-use crate::session::terminal::osc::{Scanner, reported_directory};
+use crate::platform::shells::{BrowserPtys, PtyRequest, Catalog, Directories, DirectoryUse, ShellEntry};
+use crate::session::terminal::osc::{Scanner, Signal, reported_directory};
 use wire::types::ShellChoice;
 use crate::workspace::procs::{Program, Started};
 
@@ -437,6 +437,7 @@ fn environment_block(overrides: Vec<(&str, OsString)>) -> Option<Vec<u16>> {
 }
 
 pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, access: Arc<dyn Fn(bool) -> bool + Send + Sync>) -> BrowserPtys {
+    let helpers = crate::terminal_send::helper_path(profile.as_deref());
     let directories = Directories::new(profile);
     let catalog = || windows_catalog(pwsh_candidates(), &super::known_folder(super::KnownFolder::ProgramFiles),
         &super::known_folder(super::KnownFolder::System), git_installations(), Path::is_file);
@@ -444,14 +445,19 @@ pub(super) fn browser_shells(profile: Option<PathBuf>, init: Option<String>, acc
     BrowserPtys {
         shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
         check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
-        open: Arc::new(move |preferred, rows, cols, unlocked| {
+        check_directory: Arc::new(crate::platform::shells::check_directory),
+        workspace_root: Arc::new(crate::platform::shells::workspace_root),
+        open: Arc::new(move |PtyRequest { preferred, start, rows, cols, unlocked, token }| {
             let unlocked = Arc::new(std::sync::atomic::AtomicBool::new(unlocked));
             let check = unlocked.clone();
             let access = access.clone();
             let allowed = Arc::new(move || access(check.load(std::sync::atomic::Ordering::Acquire)));
             if !allowed() { return Err(io::ErrorKind::PermissionDenied.into()); }
-            catalog()?.launch(preferred.as_deref(), &directories, &*allowed, |entry, directory| {
-                let (line, env) = interactive_launch(entry, init.as_deref(), std::env::var_os("PROMPT_COMMAND"));
+            catalog()?.launch(preferred.as_deref(), start.as_deref().map(Path::new), &directories, &*allowed, |entry, directory| {
+                let (line, mut env) = interactive_launch(entry, init.as_deref(), std::env::var_os("PROMPT_COMMAND"));
+                env.push((crate::terminal_send::TOKEN_ENV, wire::crypto::hex(&token).into()));
+                env.push((crate::terminal_send::LANG_ENV, crate::i18n::current().code().into()));
+                if let Some(path) = &helpers { env.push(("PATH", path.clone())); }
                 let env = environment_block(env);
                 let mut pty = browser_pty(&line, directory, rows, cols, allowed.clone(), env.as_deref())?;
                 pty.directory = Some(Arc::new(directories.opened(pty.launch_directory.clone())));
@@ -514,6 +520,7 @@ impl Pty for BrowserPty {
 
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&Path> { Some(&self.launch_directory) }
+    fn shell_pid(&self) -> Option<u32> { Some(self.terminal.pid()) }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         let output = self.output.take().ok_or(io::ErrorKind::AlreadyExists)?;
         let mut writer = self.writer.take().expect("new terminal has input");
@@ -555,9 +562,11 @@ impl Pty for BrowserPty {
             events.read(output, |bytes| {
                 let directory = directory.as_ref()?;
                 let mut cwd = None;
-                scanner.append(bytes, |osc| if let Some(path) = reported_directory(osc, computer.as_deref()) {
-                    directory.reported(PathBuf::from(&path));
-                    cwd = Some(path);
+                scanner.scan(bytes, |signal| if let Signal::Osc(osc) = signal {
+                    if let Some(path) = reported_directory(osc, computer.as_deref()) {
+                        directory.reported(PathBuf::from(&path));
+                        cwd = Some(path);
+                    }
                 });
                 cwd
             }, || exited.recv().map_err(io::Error::other)?);
@@ -654,6 +663,67 @@ fn browser_conpty_exchanges_utf8_and_resizes() {
     }
     assert_eq!(events.recv_timeout(std::time::Duration::from_secs(2)).unwrap_err(), mpsc::RecvTimeoutError::Disconnected);
     assert!(!pty.terminate().unwrap());
+}
+
+#[cfg(test)]
+#[test]
+fn browser_conpty_probes_osc_passthrough() {
+    use crate::platform::pty::{PtyEvent, test_events};
+    use std::time::{Duration, Instant};
+    use windows::Win32::System::Console::{
+        CONSOLE_MODE, ENABLE_PROCESSED_OUTPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
+        GetConsoleMode, GetStdHandle, STD_OUTPUT_HANDLE, SetConsoleMode,
+    };
+
+    let cases = [
+        ("clipboard-bel", "\x1b]52;c;Y2xpcGJvYXJk\x07"),
+        ("clipboard-st", "\x1b]52;c;Y2xpcGJvYXJk\x1b\\"),
+        (
+            "send-st",
+            "\x1b]7799;send;0123456789abcdef0123456789abcdef;eyJwYXRocyI6WyJDOi9wcm9iZS50eHQiXX0\x1b\\",
+        ),
+        ("directory-st", "\x1b]9;9;C:\\Windows\x1b\\"),
+    ];
+    const CHILD: &str = "DESKWAY_CONPTY_OSC_PROBE_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        unsafe {
+            let console = GetStdHandle(STD_OUTPUT_HANDLE).unwrap();
+            let mut mode = CONSOLE_MODE::default();
+            GetConsoleMode(console, &mut mode).unwrap();
+            SetConsoleMode(console, mode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING).unwrap();
+        }
+        let mut stdout = io::stdout().lock();
+        for (label, sequence) in cases {
+            writeln!(stdout, "OSC-PROBE-START {label}").unwrap();
+            stdout.write_all(sequence.as_bytes()).unwrap();
+            writeln!(stdout, "OSC-PROBE-END {label}").unwrap();
+        }
+        stdout.flush().unwrap();
+        return;
+    }
+
+    let line = launch_line(&std::env::current_exe().unwrap(),
+        "--exact platform::windows::programs::browser_conpty_probes_osc_passthrough --nocapture");
+    let environment = environment_block(vec![(CHILD, "1".into())]);
+    let dir = std::env::temp_dir();
+    let mut pty = browser_pty(&line, &dir, 24, 120, Arc::new(|| true), environment.as_deref()).unwrap();
+    let (listener, events) = test_events();
+    pty.listen(listener).unwrap();
+    let mut output = Vec::new();
+    wait_for_conpty_output(&events, &mut output, "OSC-PROBE-END directory-st");
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        match events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(PtyEvent::Bytes(bytes, _)) => output.extend(bytes),
+            Ok(PtyEvent::Exit(code)) => { assert_eq!(code, 0); break; }
+            other => panic!("expected exit: {other:?}"),
+        }
+    }
+    let output = String::from_utf8_lossy(&output);
+    println!("capture={output:?}");
+    for (label, expected) in cases {
+        assert!(output.contains(expected), "{label} OSC was not forwarded unchanged: {expected:?}");
+    }
 }
 
 #[cfg(test)]

@@ -112,11 +112,16 @@ over, including if another tab of this browser is connected. Both actions open t
 kind of session. The toolbar switches views on the one connection. An ICE restart preserves
 the file view and terminal attachment.
 
-Opening Files starts no shell. The first visit to Terminal returns to the most recently
-detached shell or starts one. In a legacy data-only session, Files can keep the terminal attached.
+Opening Files starts no shell. Entering Terminal with a current attachment returns to it directly.
+Without an attachment, Terminal opens the chooser when the computer has terminals and starts a shell
+when the list is empty. The chooser pins the last terminal used in this session above the group
+sections and labels it **Last used**. Groups start collapsed, and the browser remembers which
+groups were expanded for each computer. While the terminal
+channel is open and the browser is still preparing the terminal, the opening card shows
+**Preparing terminal**. In a legacy data-only session, Files can keep the terminal attached.
 In a unified session, switching away releases the attachment. Taking over
-the desk seat detaches the prior browser and leaves its shell running. A session with no terminal has an
-ordinary Disconnect dialog.
+the desk seat detaches the prior browser and leaves its shell running. The toolbar opens the ordinary
+Disconnect dialog when the session has no terminal.
 
 The Files and Terminal views share one transfer list. Changing views keeps the list and its
 transfers running. During ICE recovery the active transfer is marked interrupted and the queue
@@ -146,18 +151,36 @@ Terminal and Files are unavailable.
 
 The host keeps Deskway terminals independently of the desk session. Disconnecting, losing
 the channel or switching terminals leaves the shell and its jobs running. The computer's
-page offers **Terminal** and **Files**. In the Terminal view, the toolbar's **Terminal** button
-opens a panel with the running shells and **New terminal**. With several shells, the button
-shows the current terminal's ID and a chevron. In Files, the button returns to the Terminal view.
-The panel marks the current shell when it opens and shows who is using or last left each shell.
+page offers **Terminal** and **Files**. In the Terminal view, the toolbar picker shows the attached
+terminal's ID when a shell is attached and **Terminal** otherwise. The authenticated list shows
+ungrouped terminals first, followed by workspace and custom group sections and the global
+**New terminal** action.
+Workspace and custom group headings have a **+** action. The controller rows, Shell sidebar and pane
+headings use an orange dot for attention, a spinning ring for work, a green dot for completion, a blue
+dot for unseen output, and a grey dot otherwise. Each surface remembers which output it showed.
+The terminal list shows the holder and keeps notification text in the tooltip. Right-click a terminal row or
+hold it on a touch screen to open the same menu as **⋯**. An empty
+chooser offers **New terminal** and **Disconnect**. In Files, the button returns to the Terminal
+view. The panel marks the current shell when it opens and shows who is using or last left each shell.
 When status marks a departure at the computer, the panel describes it in the browser's language.
-**Return** attaches to a shell and shows its recent output before live output. A terminal switch
-shows progress only in Terminal and clears it when the shell opens.
+**Return** attaches to a shell and shows its recent output before live output. The Terminal view
+shows one opening card while the channel connects, the host answers, history arrives and the
+emulator draws. A stage that lasts more than five seconds identifies what is still pending. The
+controller requests up to 80 KiB of recent output on open. When more history is available and the
+terminal buffer is below the configured scrollback limit, scroll to the top and choose **Load
+earlier output** in the top-right notes to retrieve the retained history and keep the current line
+at the top of the viewport.
 An established connection that recovers in place continues its existing stream. Reconnecting
 after an end restores the selected terminal when it is still running and reopens the last view.
 
 Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
-contain several panes. A pane taken by another device shows its name and a **Take over** action.
+contain several panes. The sidebar lists ungrouped terminals above the group sections and switches
+to numbered chips in a narrow window. Its groups start folded and remember their expansion
+independently from the controller. A folded group highlights its heading when it contains the
+focused pane's terminal. Custom group names are edited in the sidebar.
+The pane menu lists the other tabs as merge destinations. The merge command is disabled
+when the window has only one tab.
+A pane taken by another device shows its name and a **Take over** action.
 Explicit release returns the shell to that pane with replay. A dropped transport gives the same
 controller up to 60 seconds from the first observed loss before the pane returns. If the user
 closes a tab that contains a busy terminal, the confirmation names the terminal that will stay
@@ -169,8 +192,10 @@ Leaving Terminal releases its attachment and remembers the selection. Leaving De
 capture. Workspace transfers continue during view changes. Older combinations of browser, server
 and host keep their existing session modes.
 
-A shell ends on exit or confirmed closure. **Close the terminal and disconnect** ends the
-current shell. Turning remote access off releases remote attachments and keeps shells running.
+A shell ends on exit or confirmed closure. When the current shell ends in Terminal, the browser
+keeps the session connected and opens the terminal chooser. If no terminals remain, the chooser
+offers **New terminal** and **Disconnect**. **Close the terminal and disconnect** ends both the
+current shell and the session. Turning remote access off releases remote attachments and keeps shells running.
 Host shutdown, Windows worker loss, sign-out and user change still end the associated shells.
 A workspace lock revokes affected attachments while retaining the shells. The host discards the
 buffer and cleans up the PTY and jobs when a shell ends.

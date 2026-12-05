@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 
 use wire::terminal::{FRAME, OUTPUT_WINDOW};
 
+mod programs;
+pub use programs::{ProgramSample, ProgramSource};
+
 pub(crate) const OUTPUT_FRAMES: usize = OUTPUT_WINDOW / FRAME;
 
 #[derive(Debug)]
@@ -58,8 +61,14 @@ impl PtyEvents {
 pub trait Pty: Write + Send {
     fn shell_choice(&self) -> Option<&wire::types::ShellChoice> { None }
     fn launch_directory(&self) -> Option<&std::path::Path> { None }
-    #[cfg(unix)]
-    fn current_directory(&self) -> Option<std::path::PathBuf> { None }
+    fn directory_use(&self) -> Option<Arc<super::shells::DirectoryUse>> { None }
+    #[cfg(windows)]
+    fn shell_pid(&self) -> Option<u32> { None }
+    fn program_source(&self) -> Option<ProgramSource> {
+        #[cfg(windows)]
+        if let Some(pid) = self.shell_pid() { return Some(ProgramSource::Shell(pid)); }
+        Some(ProgramSource::Empty)
+    }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()>;
     fn consumed(&mut self) {}
     #[cfg(desktop_host)]

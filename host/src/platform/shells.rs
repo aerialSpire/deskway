@@ -1,6 +1,7 @@
 //! Interactive shell choices and the last directory, owned by the user workspace.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
@@ -11,7 +12,22 @@ use wire::types::ShellChoice;
 
 use super::Pty;
 
-pub(crate) type OpenPty = Arc<dyn Fn(Option<String>, u16, u16, bool) -> io::Result<Box<dyn Pty>> + Send + Sync>;
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct PtyRequest {
+    pub preferred: Option<String>,
+    // OsString preserves native Windows path units on the worker link.
+    pub start: Option<OsString>,
+    pub rows: u16,
+    pub cols: u16,
+    // The receiving worker sets this from its workspace authorization.
+    #[serde(skip)]
+    pub unlocked: bool,
+    pub token: crate::terminal_send::Token,
+}
+
+pub(crate) type OpenPty = Arc<dyn Fn(PtyRequest) -> io::Result<Box<dyn Pty>> + Send + Sync>;
+pub(crate) type CheckDirectory = Arc<dyn Fn(PathBuf) -> io::Result<()> + Send + Sync>;
+pub(crate) type ProbeWorkspace = Arc<dyn Fn(PathBuf) -> io::Result<Option<PathBuf>> + Send + Sync>;
 pub(crate) type ReadShells = Arc<dyn Fn(Option<String>) -> io::Result<ShellSnapshot> + Send + Sync>;
 pub(crate) type CheckShell = Arc<dyn Fn(String) -> io::Result<()> + Send + Sync>;
 pub(crate) type BindPtys = Arc<dyn Fn(u64, bool) -> Option<BrowserPtys> + Send + Sync>;
@@ -21,15 +37,19 @@ pub(crate) struct BrowserPtys {
     pub open: OpenPty,
     pub shells: ReadShells,
     pub check_shell: CheckShell,
+    pub check_directory: CheckDirectory,
+    pub workspace_root: ProbeWorkspace,
 }
 
 #[cfg(test)]
 impl BrowserPtys {
     pub fn testing(open: impl Fn(u16, u16) -> io::Result<Box<dyn Pty>> + Send + Sync + 'static) -> Self {
         Self {
-            open: Arc::new(move |_, rows, cols, _| open(rows, cols)),
+            open: Arc::new(move |PtyRequest { rows, cols, .. }| open(rows, cols)),
             shells: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
             check_shell: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
+            check_directory: Arc::new(check_directory),
+            workspace_root: Arc::new(workspace_root),
         }
     }
 }
@@ -78,9 +98,13 @@ impl Catalog {
         })
     }
 
-    pub fn launch<T>(&self, preferred: Option<&str>, directories: &Directories, allowed: impl Fn() -> bool,
+    pub fn launch<T>(&self, preferred: Option<&str>, start: Option<&Path>, directories: &Directories, allowed: impl Fn() -> bool,
         mut open: impl FnMut(&ShellEntry, &Path) -> io::Result<T>) -> io::Result<T> {
         let entry = self.effective(preferred);
+        if let Some(directory) = start {
+            check_directory(directory.to_owned())?;
+            return open(entry, directory);
+        }
         let home = home()?;
         let directory = directories.start_directory(&home);
         match open(entry, &directory) {
@@ -91,6 +115,19 @@ impl Catalog {
             result => result,
         }
     }
+}
+
+pub(super) fn check_directory(path: PathBuf) -> io::Result<()> {
+    if !path.is_absolute() || !path.metadata()?.is_dir() { return Err(io::ErrorKind::InvalidInput.into()); }
+    Ok(())
+}
+
+pub(super) fn workspace_root(path: PathBuf) -> io::Result<Option<PathBuf>> {
+    crate::session::terminal::groups::repository_root(&path, |git| match git.metadata() {
+        Ok(metadata) => Ok(metadata.is_dir() || metadata.is_file()),
+        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(false),
+        Err(error) => Err(error),
+    })
 }
 
 pub(super) fn home() -> io::Result<PathBuf> {
@@ -153,7 +190,7 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 const QUIET_DELAY: Duration = Duration::from_millis(150);
 
 #[cfg(unix)]
-type Sample = Box<dyn Fn() -> Option<PathBuf> + Send>;
+type Sample = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
 
 #[derive(Default)]
 struct State {
@@ -229,15 +266,19 @@ impl Drop for Directories {
     }
 }
 
-pub(super) struct DirectoryUse {
+pub struct DirectoryUse {
     directories: Arc<Directories>,
     token: u64,
 }
 
 impl DirectoryUse {
+    #[cfg(windows)]
+    pub fn current_directory(&self) -> Option<PathBuf> { None }
+
     #[cfg(unix)]
     pub fn current_directory(&self) -> Option<PathBuf> {
-        self.directories.state.0.lock().unwrap().samplers.get(&self.token).and_then(|sample| sample())
+        let sample = self.directories.state.0.lock().unwrap().samplers.get(&self.token).cloned()?;
+        sample()
     }
 
     pub fn used(&self) {

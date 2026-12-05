@@ -35,6 +35,8 @@ pub struct Config {
     pub lang: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interactive_shell: Option<String>,
+    #[serde(default)]
+    pub(crate) terminal_groups: crate::session::terminal::groups::GroupSettings,
     /// Keeps the computer from sleeping while Deskway runs (`power`). The display may still
     /// turn off; a closed laptop lid follows the system's setting.
     #[serde(default)]
@@ -372,6 +374,7 @@ impl Config {
             cfg.clip_share = previous.clip_share;
             cfg.lang = previous.lang;
             cfg.interactive_shell = previous.interactive_shell;
+            cfg.terminal_groups = previous.terminal_groups;
             cfg.prevent_sleep = previous.prevent_sleep;
         } else {
             Config::forget_locked(dir)?;

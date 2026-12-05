@@ -10,6 +10,7 @@ html, body { height: 100%; }
 body {
   display: flex; flex-direction: column; background: var(--surface);
   --resize-strip: var(--s1); --terminal-action-gap: calc(var(--s1) / 2);
+  --pane-heading-height: calc(max(var(--h-inline-icon), var(--fs-small) * var(--lh-body)) + 2 * var(--s1) + 1px);
 }
 .hbar {
   position: relative; cursor: default; display: flex; align-items: center; gap: var(--s1);
@@ -21,6 +22,8 @@ body {
 .shell-brand { display: flex; gap: var(--s2); align-items: center; margin-right: var(--s3); flex: none; }
 .shell-brand svg { flex: none; width: var(--h-inline-icon); height: var(--h-inline-icon); }
 .tabs { display: flex; align-items: flex-end; flex: 0 1 auto; min-width: 0; align-self: stretch; gap: var(--s1); padding-inline: var(--r-box); overflow-x: auto; scrollbar-width: none; }
+.tabs.sidebar-aligned { margin-left: var(--sidebar-tab-offset); padding-left: 0; }
+.tabs.sidebar-aligned > .tab:first-child::before { display: none; }
 .tabs.overflow { mask-image: linear-gradient(to right, var(--ink) 96%, transparent); }
 /* A tab shows its terminals: the current one is in their colour. */
 .tabs { --tab-page: var(--screen); --tab-page-ink: var(--dark-ink); }
@@ -35,6 +38,68 @@ body {
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
 #pane-area { position: relative; }
+.terminal-workspace { display: flex; flex: 1; min-height: 0; }
+#group-sidebar {
+  display: flex; flex-direction: column; flex: 0 0 240px; min-width: 0;
+  background: var(--frame); border-inline-end: 1px solid var(--line-strong);
+}
+#group-sidebar[hidden] { display: none; }
+#group-sidebar.sidebar-compact { flex-basis: calc(var(--h-compact) + 2 * var(--s1)); }
+.group-sidebar-tools, .group-sidebar-header, .group-sidebar-row {
+  display: flex; align-items: center; min-width: 0; padding-inline: var(--s2);
+}
+.group-sidebar-tools {
+  flex: none; height: calc(var(--pane-heading-height) + 1px); gap: var(--s1); border-bottom: 1px solid var(--line-strong);
+  color: var(--quiet); font-size: var(--fs-small);
+}
+.terminal-workspace:has(#panes > .split) .group-sidebar-tools {
+  height: calc(var(--pane-heading-height) + var(--s1) + 1px); padding-block-start: var(--s1);
+}
+.group-sidebar-tools > span { flex: 1; }
+#group-toggle svg { transform: rotate(90deg); }
+#group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+#group-sidebar-list { flex: 1; min-height: 0; overflow: hidden auto; padding-block: var(--s1); }
+#group-sidebar-list > :is(.group-sidebar-row, section) + section { border-top: 1px solid var(--line); margin-top: var(--s1); padding-top: var(--s1); }
+#group-warning { margin-inline: var(--s2); }
+.group-sidebar-header {
+  height: var(--h-compact); color: var(--quiet); font-size: var(--fs-small);
+}
+.group-sidebar-header > .dot { margin-inline-end: var(--s1); }
+.group-sidebar-name { flex: 1; min-width: 0; font-weight: 600; }
+.group-sidebar-name > bdi, .group-sidebar-terminal > bdi, .pane-group > bdi {
+  display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.group-sidebar-header > :is(.terminal-group-count, .terminal-group-alerts) { margin-inline-start: var(--s1); }
+.group-sidebar-row { height: var(--h-compact); }
+.group-sidebar-row[data-visible] { background: var(--hover); }
+:is(.group-sidebar-header[aria-current="true"], .group-sidebar-row:has([aria-current="true"])) { background: var(--accent-soft); }
+.group-sidebar-terminal {
+  --btn-fs: var(--fs-body); --btn-text: var(--ink); --btn-pad: var(--s1); --w-text: 400;
+  flex: 1; min-width: 0; height: 100%; justify-content: flex-start;
+  gap: var(--s1); cursor: grab; touch-action: pan-y;
+}
+.group-sidebar-number { color: var(--quiet); white-space: nowrap; }
+.group-sidebar-use { margin-inline-start: auto; font-size: var(--fs-small); white-space: nowrap; }
+:where(:root:not([data-touch])) .group-sidebar-terminal:enabled:hover { background: transparent; }
+.group-sidebar-header > .dropdown, .group-sidebar-add, .group-sidebar-row > .dropdown { display: flex; flex: none; }
+#group-sidebar .btn.icon.inline { min-width: var(--h-inline-icon); min-height: var(--h-inline-icon); padding: 0; }
+#group-sidebar .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
+#group-sidebar .btn.more::after { content: none; }
+:where(:root:not([data-touch])) :is(.group-sidebar-header, .group-sidebar-row):not(:hover, :focus-within, [aria-current="true"], :has([aria-current="true"], .more[aria-expanded="true"])) > :is(.group-sidebar-add, .dropdown) {
+  max-width: 0; overflow: clip; opacity: 0; pointer-events: none;
+}
+.sidebar-compact #group-sidebar-title, .sidebar-compact #group-create { display: none; }
+.sidebar-compact .group-sidebar-tools { justify-content: center; padding: 0; }
+.sidebar-compact #group-sidebar-list section { margin-inline: var(--s1); }
+.sidebar-compact #group-sidebar-list section[data-color] { border-inline-start: 1px solid var(--group-color); }
+.sidebar-compact .group-sidebar-row { justify-content: center; padding: 0; }
+.group-sidebar-chip {
+  --btn-pad: 0; width: 100%; max-width: var(--h-compact); height: var(--h-compact);
+  gap: var(--s1); touch-action: pan-y;
+}
+.pane-group { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; max-width: 28%; color: var(--dark-quiet); }
+.pane-group > .dot:not([data-color]) { background: currentColor; }
+.pane-group[hidden] { display: none; }
 #panes { padding: var(--s1); }
 #panes:has(.pane) { background: var(--screen); }
 #panes:has(> .pane) { padding: 0; }
@@ -49,7 +114,7 @@ body {
 .split.down, .pane { flex-direction: column; }
 .gap { flex: 0 0 5px; cursor: col-resize; touch-action: none; background: var(--dark-key-quiet); }
 .down > .gap { cursor: row-resize; }
-.pane-label { cursor: grab; touch-action: none; }
+.pane-label { min-height: var(--pane-heading-height); cursor: grab; touch-action: none; }
 .pane-label > .dropdown { margin-inline-start: auto; }
 /* Center the controls on the full heading, including its 1px bottom border. */
 .pane-label > :is(.dropdown, .btn.icon.inline) { flex: none; position: relative; inset-block-start: .5px; }
@@ -57,8 +122,8 @@ body {
 .pane-label b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-title { flex: 1; min-width: 0; }
 .pane-title[data-directory] { text-overflow: clip; }
-.pane-title.editing { display: flex; align-items: center; gap: var(--s1); overflow: visible; }
-.pane-title .input { flex: 1; min-width: 0; height: var(--s5); padding-inline: var(--s1); cursor: text; touch-action: auto; }
+:is(.pane-title, .group-sidebar-name).editing { display: flex; align-items: center; gap: var(--s1); overflow: visible; }
+:is(.pane-title, .group-sidebar-name) .input { flex: 1; min-width: 0; height: var(--s5); padding-inline: var(--s1); cursor: text; touch-action: auto; }
 .pane-dragging, .pane-dragging :is(.pane-label, .btn, .gap, .xterm) { cursor: grabbing; }
 .pane-dragging .pane:not(.dragged)::before, .pane-dragging .pane:not(.dragged)::after {
   content: ''; position: absolute; z-index: 2; pointer-events: none;
@@ -103,6 +168,10 @@ body {
 [data-direction="north-west"] { cursor: nw-resize; }
 [data-direction="south-east"] { cursor: se-resize; }
 [data-direction="south-west"] { cursor: sw-resize; }
+.terminal-send-unavailable {
+  flex: none; margin: 0; padding: var(--s2) var(--s3); background: var(--frame);
+  border-bottom: 1px solid var(--line-strong); overflow-wrap: anywhere;
+}
 </style>
 </head>
 <body class="host-terminal">
@@ -123,7 +192,18 @@ body {
   <div class="window-buttons"></div>
 </header>
 <p id="status" class="note warn" role="status" hidden></p>
-<main id="pane-area"><div id="panes"></div></main>
+<div class="terminal-workspace">
+  <aside id="group-sidebar" aria-labelledby="group-sidebar-title" hidden>
+    <div class="group-sidebar-tools">
+      <span id="group-sidebar-title" data-i18n="terminal.groupSidebar"></span>
+      <button id="group-create" class="btn text icon inline" type="button" data-i18n-attr="aria-label=terminal.groupCreate"></button>
+      <button id="group-toggle" class="btn text icon inline terminal-group-toggle" type="button" aria-controls="group-sidebar-list" data-i18n-attr="aria-label=terminal.groupSidebar"></button>
+    </div>
+    <small id="group-warning" class="warn" role="status" hidden></small>
+    <div id="group-sidebar-list" class="thin-scrollbar"></div>
+  </aside>
+  <main id="pane-area"><div id="panes"></div></main>
+</div>
 <div id="pane-drop-preview" aria-hidden="true" hidden></div>
 <div id="resize-strips" aria-hidden="true"></div>
 <dialog id="settings" autofocus class="dialog dialog-wide compact" aria-labelledby="settings-title">
@@ -162,6 +242,24 @@ body {
     <button class="btn compact" id="confirm-cancel" type="button" data-i18n="common.cancel"></button>
     <button class="btn primary compact" id="confirm-action" type="button"></button>
   </div>
+</dialog>
+<dialog id="group-directory" class="dialog compact" aria-labelledby="group-directory-title">
+  <div class="dialog-head">
+    <h2 id="group-directory-title" data-i18n="terminal.groupDirectory"></h2>
+  </div>
+  <form id="group-directory-form" method="dialog" class="dialog-content">
+    <div class="fields">
+      <label class="field-label">
+        <span data-i18n="terminal.groupDirectoryField"></span>
+        <input id="group-directory-field" class="input" type="text" autofocus>
+      </label>
+    </div>
+    <div class="dialog-actions">
+      <button id="group-directory-clear" class="btn compact" type="button" data-i18n="terminal.groupDirectoryClear"></button>
+      <button id="group-directory-cancel" class="btn compact" type="button" data-i18n="common.cancel"></button>
+      <button class="btn primary compact" type="submit" data-i18n="common.save"></button>
+    </div>
+  </form>
 </dialog>
 <!--page-->
 <script type="module" src="./terminal.js"></script>

@@ -86,7 +86,7 @@ export class Session {
       else this.fullAtFirstInput();
     }
     // The stage reports progress until its contents are ready.
-    this.setWaiting(t(this.content.connectingNotice || 'session.connecting'));
+    if (!this.workspace?.terminal.showWaiting()) this.setWaiting(t('session.connecting'));
 
     this.connect(this.id, force);
   }
@@ -155,7 +155,11 @@ export class Session {
     document.addEventListener('visibilitychange', this.onHidden);
     window.addEventListener('blur', this.onHidden);
     // Back in front: the lock and modifier state may have changed meanwhile.
-    this.onFront = () => { if (!document.hidden) this.keyboard.needSync(); };
+    this.onFront = () => {
+      if (document.hidden) return;
+      this.keyboard.needSync();
+      this.workspace?.terminalList.recordCurrentOutput();
+    };
     document.addEventListener('visibilitychange', this.onFront);
     window.addEventListener('focus', this.onFront);
   }
@@ -221,8 +225,10 @@ export class Session {
       if (this.onFirstContent && this.firstContentTimer === undefined) {
         this.firstContentTimer = setTimeout(() => this.firstContent(), FIRST_CONTENT_TIMEOUT_MS);
       }
-      if (this.waiting) this.setWaiting(t(this.content.waiting));
-      else this.showNotice(null);
+      if (!this.workspace?.terminal.showWaiting()) {
+        if (this.waiting) this.setWaiting(t(this.content.waiting));
+        else this.showNotice(null);
+      }
       this.toolbar.route('connected');
       this.connectionStats.start(this.connection.pc);
       if (!this.helloSent) {
@@ -243,9 +249,9 @@ export class Session {
         this.workspace?.recover();
       }
       this.toolbar.route('reconnecting');
-      this.showNotice(t(this.content.recoveringNotice || AWAY_TEXT[cause]));
+      if (!this.workspace?.terminal.showWaiting()) this.showNotice(t(this.content.recoveringNotice || AWAY_TEXT[cause]));
     } else if (state === 'connecting') {
-      this.setWaiting(t(this.content.connectingNotice || (cause === 'network' ? 'session.connecting' : AWAY_TEXT[cause])));
+      if (!this.workspace?.terminal.showWaiting()) this.setWaiting(t(cause === 'network' ? 'session.connecting' : AWAY_TEXT[cause]));
     }
   }
 
@@ -260,8 +266,10 @@ export class Session {
     if (m.t === Control.SEND_RATE) this.connectionStats.report(m);
     else if (m.t === Control.WORKSPACE_ACCESS && this.mode === 'unified') this.workspace.workspaceAccess(m);
     else if (m.t === Control.WORKSPACE_UNLOCK_RESULT && this.mode === 'unified') this.workspace.accessCard.result(m);
-    else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList(m);
-    else if (m.t === Control.END_TERMINAL_RESULT) this.workspace?.endTerminalResult(m);
+    else if (m.t === Control.TERMINAL_LIST) this.workspace?.terminalList.receive(m);
+    else if (m.t === Control.TERMINAL_GROUP_RESULT) this.workspace?.terminalList.terminalGroupResult(m);
+    else if (m.t === Control.TERMINAL_SEND_OFFER) this.workspace?.terminalFiles.terminalSendOffer(m);
+    else if (m.t === Control.END_TERMINAL_RESULT) this.workspace?.terminalList.endTerminalResult(m);
     else if (m.t === Control.SHELL_SETTINGS) this.workspace?.shellSettings(m);
     else if (m.t === Control.SET_SHELL_RESULT) this.workspace?.shellSetResult(m);
     else if (m.t === Control.OPEN_TERMINAL_URL_RESULT && this.mode === 'unified') this.workspace?.terminal.urlResult(m);
@@ -300,14 +308,14 @@ export class Session {
     this.send({ t: Control.DESKTOP_VIDEO, seq: this.videoSeq, show });
   }
 
-  showView(view, target, take) {
+  showView(view, target, take, group) {
     if (!this.workspace || (view === 'desktop' && this.mode !== 'unified')) return;
     if (view === 'terminal' && target !== undefined) {
       if (target === 'choose') {
         this.workspace.choosingTerminal = true;
       } else {
         this.workspace.choosingTerminal = false;
-        this.workspace.terminal.select(target, take);
+        this.workspace.terminal.select(target, take, undefined, { group });
       }
     }
     if (view === this.currentView) {
@@ -364,10 +372,11 @@ export class Session {
   // ---- what the stage says about the connection ----
 
   // A neutral progress message on the stage, cleared when the view is ready.
-  setWaiting(text) {
+  setWaiting(content, centerIn) {
     this.waiting = this.noticeId = Symbol();
+    this.placeNotice(centerIn);
     this.notice.hidden = false;
-    this.notice.replaceChildren(spinner(), text);
+    this.notice.replaceChildren(spinner(), content);
     return this.noticeId;
   }
 
@@ -386,6 +395,7 @@ export class Session {
   showNotice(text) {
     // The waiting message stays until the view is ready.
     if (!text && this.waiting) return;
+    this.placeNotice();
     this.noticeId = Symbol();
     this.notice.hidden = !text;
     this.notice.replaceChildren(...(text ? [h('span', { class: 'dot warn', 'aria-hidden': 'true' }), text] : []));
@@ -393,10 +403,17 @@ export class Session {
 
   flash(text) {
     clearTimeout(this.flashTimer);
+    this.placeNotice();
     this.noticeId = Symbol();
     this.notice.hidden = false;
     this.notice.replaceChildren(h('span', { class: 'dot ok', 'aria-hidden': 'true' }), text);
     this.flashTimer = setTimeout(() => { if (this.notice.textContent === text) this.notice.hidden = true; }, 4000);
+  }
+
+  placeNotice(centerIn) {
+    const parent = centerIn ?? this.stack;
+    this.notice.classList.toggle('terminal-opening', !!centerIn);
+    if (this.notice.parentElement !== parent) parent.prepend(this.notice);
   }
 
   // ---- ending ----

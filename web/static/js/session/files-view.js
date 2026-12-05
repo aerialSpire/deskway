@@ -405,7 +405,8 @@ export class FilesView {
     return this.enqueue(() => this.loadFolder(path, options));
   }
 
-  async loadFolder(path, { keepContent = false, restore = false } = {}) {
+  async loadFolder(path, { keepContent = false, restore = false, reveal } = {}) {
+    this.revealEntry = reveal;
     this.started = true;
     this.generation++;
     this.path = path;
@@ -451,7 +452,17 @@ export class FilesView {
         this.drawPath();
       }
       this.cursor = result.cursor;
-      this.rows.append(...result.rows.map((row) => this.row(row.entry, row, result.dir)));
+      const revealed = this.revealEntry;
+      const sameEntry = (row) => row.entry.name === revealed?.entry.name;
+      const rows = cursor && revealed ? result.rows.filter((row) => !sameEntry(row)) : result.rows;
+      if (!cursor && revealed && !rows.some(sameEntry)) rows.unshift(revealed);
+      const rendered = rows.map((row) => this.row(row.entry, row, result.dir));
+      this.rows.append(...rendered);
+      if (!cursor && revealed) {
+        const target = rendered[rows.findIndex(sameEntry)];
+        target?.querySelector('.files-check')?.click();
+        target?.scrollIntoView({ block: 'nearest' });
+      }
       this.footer.replaceChildren(h('span', { class: 'space' }, this.space(result.volume)),
         t('files.items', { n: numberText(result.count) }));
       this.footer.hidden = false;
@@ -566,9 +577,14 @@ export class FilesView {
     return !!this.contentPC && row?.preview === 'text' && row.entry.size <= 1024 * 1024;
   }
 
-  download(entry, path, stamp) {
+  download(entry, path, stamp, shareImage = false) {
     const name = displayName(entry.name);
-    this.transfers.download(path, entry.name, name, decodeName(entry.name).value ?? name, stamp);
+    this.transfers.download(path, entry.name, name, decodeName(entry.name).value ?? name, stamp, shareImage ? entry.size : undefined);
+  }
+
+  previewResolved({ dir, row }) {
+    row.ref = { dir, entry: row.entry.name, stamp: row.stamp };
+    return this.preview?.show(row);
   }
 
   openable(row) {

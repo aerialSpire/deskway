@@ -21,6 +21,18 @@ use super::terminal::Terminal;
 use super::types::*;
 
 #[test]
+fn terminal_send_vectors_round_trip() {
+    let vectors = crate::contract::vectors();
+    let fixtures = &vectors["terminal_send"];
+    let request = serde_json::from_value::<crate::file_manager::Request>(fixtures["resolve"].clone()).unwrap();
+    let offer = serde_json::from_value::<crate::control::Control>(fixtures["offer"].clone()).unwrap();
+    let error = serde_json::from_value::<crate::file_manager::Reply>(fixtures["no_directory"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(request).unwrap(), fixtures["resolve"]);
+    assert_eq!(serde_json::to_value(offer).unwrap(), fixtures["offer"]);
+    assert_eq!(serde_json::to_value(error).unwrap(), fixtures["no_directory"]);
+}
+
+#[test]
 fn audio_control_vectors_round_trip() {
     let all = vectors();
     let cases = all["control"].as_array().unwrap();
@@ -29,6 +41,27 @@ fn audio_control_vectors_round_trip() {
         let m = Control::Audio { on };
         assert_eq!(serde_json::from_value::<Control>(vector.clone()).unwrap(), m);
         assert_eq!(serde_json::to_value(m).unwrap(), *vector);
+    }
+}
+
+#[test]
+fn terminal_group_vectors_round_trip() {
+    let all = vectors();
+    let groups = &all["terminal_groups"];
+    for value in groups["control"].as_array().unwrap() {
+        let message: Control = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(message).unwrap(), *value);
+    }
+    for value in groups["control"].as_array().unwrap().iter().filter(|value| value["t"] == "terminal-group") {
+        assert!(serde_json::from_value::<crate::terminal::PaneRequest>(value.clone()).is_ok());
+    }
+    let assign = &groups["control"][1];
+    let mut invalid = assign.clone();
+    invalid["op"]["terminal"] = json!(2);
+    assert!(serde_json::from_value::<Control>(invalid).is_err());
+    for value in groups["terminal"].as_array().unwrap() {
+        let message: Terminal = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(message).unwrap(), *value);
     }
 }
 
@@ -50,6 +83,12 @@ fn sample(def: &Value, field: &Value, full: bool) -> Value {
         name => {
             let t = &def["types"][name];
             assert!(t.is_object(), "unknown type {name}");
+            if let Some(variants) = t["variants"].as_object() {
+                let (kind, shapes) = variants.iter().next().unwrap();
+                let mut value = object(def, &shapes[0], full);
+                value[t["discriminator"].as_str().unwrap()] = json!(kind);
+                return value;
+            }
             object(def, &t["fields"], full)
         }
     }

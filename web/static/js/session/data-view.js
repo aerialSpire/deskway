@@ -1,10 +1,11 @@
 // Terminal and Files share one authenticated connection and one toolbar.
 import { dialog } from '../dialogs.js';
 import { h, ICONS, svg } from '../dom.js';
-import { agoText, t } from '../i18n.js';
+import { t } from '../i18n.js';
 import { CAPS, Control, validate, CHANNEL } from '../proto.js';
-import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown } from '../views/menu.js';
+import { TerminalList } from './terminal-list.js';
+import { TerminalOffers } from './terminal-offers.js';
 import { FilesView } from './files-view.js';
 import { FileTransfers } from './file-transfers.js';
 import { TerminalView } from './terminal-view.js';
@@ -14,13 +15,16 @@ import { toolButton } from './tool-button.js';
 export class DataView {
   constructor(s, view, target, deviceStatus) {
     this.s = s;
-    this.deviceStatus = deviceStatus;
+    this.terminalList = new TerminalList(this, deviceStatus);
     this.currentView = view;
     this.access = s.mode === 'unified' ? null : {};
     this.accessCard = new WorkspaceAccessCard(s);
     s.stage.append(this.accessCard.el);
     this.choosingTerminal = target === 'choose';
-    this.terminal = new TerminalView(s, this.choosingTerminal ? undefined : target, (id) => this.terminalTaken(id));
+    this.terminal = new TerminalView(s, this.choosingTerminal ? undefined : target, {
+      taken: (id) => this.terminalTaken(id),
+      ended: (id) => this.terminalEnded(id),
+    });
     const transferView = [s.stack, () => s.connected && !this.workspaceBlocked, () => this.files.update(),
       (path) => this.files.uploaded(path), () => this.openTransfers(), () => {
         const manager = this.files.manager;
@@ -38,6 +42,7 @@ export class DataView {
     this.navigation = [this.viewButton];
   }
 
+  get terminalFiles() { return this.terminalOffers ??= new TerminalOffers(this); }
   get workspaceBlocked() { return this.access === null || !!this.access?.reason; }
   get filesVisible() { return this.currentView === 'files'; }
   get searchFocused() { return this.terminal.searchFocused; }
@@ -49,11 +54,10 @@ export class DataView {
   get keeps() { return this.terminal.keeps; }
   get canClose() { return this.terminal.canClose; }
   get controlsReady() { return !this.workspaceBlocked && !this.filesVisible && this.terminal.controlsReady; }
-  get keyboardAvailable() { return !this.workspaceBlocked && !this.filesVisible && this.terminal.keyboardAvailable; }
+  get keyboardAvailable() { return !this.workspaceBlocked && !this.filesVisible && !this.choosingTerminal && this.terminal.keyboardAvailable; }
   get blocked() { return !this.controlsReady; }
-  get connectingNotice() { return this.filesVisible ? null : this.terminal.connectingNotice; }
   get recoveringNotice() { return this.filesVisible ? null : this.terminal.recoveringNotice; }
-  get waiting() { return this.filesVisible ? 'common.loading' : this.terminal.waiting; }
+  get waiting() { return 'common.loading'; }
 
   bind() {
     this.terminal.bind();
@@ -76,6 +80,8 @@ export class DataView {
     if (files) this.s.root.insertBefore(this.s.stack, this.s.toolbar.panels);
     else this.s.stage.append(this.s.stack);
     this.terminal.el.hidden = view !== 'terminal' || blocked;
+    this.terminal.updateEarlierOutput();
+    if (view !== 'terminal' || this.access?.reason || this.choosingTerminal) this.terminal.stopWaiting();
     this.terminal.status.hidden = view !== 'terminal' || blocked || !this.terminal.status.textContent;
     if (view !== 'desktop') this.s.osk.button.hidden = files || blocked;
     this.files.show(files);
@@ -86,7 +92,7 @@ export class DataView {
       if (this.access) {
         this.s.ready();
         queueMicrotask(() => this.s.firstContent());
-      }
+      } else this.terminal.showWaiting();
     } else if (files) {
       if (this.s.caps && !canBrowse) {
         this.files.showNotice(t('files.unavailable'));
@@ -100,7 +106,7 @@ export class DataView {
     } else {
       this.terminal.resume();
       if (this.terminal.stream?.attached && !this.terminal.switching) this.terminal.compose.restore(this.terminal.stream.id);
-      if (this.s.connected) this.terminal.showWaiting();
+      if (this.terminal.revealed && !this.terminal.switching) this.s.ready();
       this.s.stage.focus({ preventScroll: true });
     }
     if (!blocked) this.terminal.active();
@@ -111,18 +117,19 @@ export class DataView {
   }
 
   openChooser() {
+    this.terminal.stopWaiting();
     if (this.s.toolbar.panelKind !== 'terminals') this.s.toolbar.togglePanel('terminals');
     this.s.toolbar.show();
   }
 
   terminalPanel() {
     const stream = this.terminal.stream;
-    const choose = (target, take) => {
+    const choose = (target, take, group) => {
       const open = () => {
         if (this.s.closed) return;
-        this.takenId = undefined;
+        this.terminalList.takenId = undefined;
         this.s.toolbar.closePanel(this.s.stage);
-        this.s.showView('terminal', target, take);
+        this.s.showView('terminal', target, take, group);
       };
       if (take) {
         dialog(t('terminal.takeOverTitle', { id: target }), null, [
@@ -131,12 +138,6 @@ export class DataView {
         ]);
       } else open();
     };
-    const now = Date.now() / 1000;
-    const { rows, newTerminal } = terminalActions(this.terminalDevice(), t, (since) => agoText(since, { seen: false }),
-      choose, stream?.attached ? stream.id : undefined, this.s.takeover, now);
-    clearTimeout(this.statusTimer);
-    const next = Math.min(...rows.map((row) => row.recentUntil ?? Infinity));
-    if (Number.isFinite(next)) this.statusTimer = setTimeout(() => this.s.toolbar.refreshPanel('terminals'), Math.min(60, next - now) * 1000);
     const views = [
       this.canShowDesktop && ['desktop', 'terminal.desktop'],
       ['terminal', 'terminal.label'],
@@ -148,13 +149,17 @@ export class DataView {
         onclick: () => {
           this.s.toolbar.closePanel(this.viewButton);
           if (this.currentView === view) return;
-          // An unspecified target lets the host choose the latest available shell atomically.
-          if (view === 'terminal') this.terminal.select(undefined);
-          this.s.showView(view);
+          const target = view === 'terminal' && (!stream?.attached || this.terminal.switching)
+            ? this.terminalList.terminalDevice()?.terminals?.length ? 'choose' : null
+            : undefined;
+          this.s.showView(view, target);
         },
       }, t(label)))) : null;
+    const { empty, items } = this.terminalList.terminalChoices({
+      stream, choose, shellMenu: this.workspaceBlocked ? null : this.shellMenu(),
+    });
     const reason = this.terminal.searchUnavailable;
-    const tools = !this.workspaceBlocked && this.currentView === 'terminal' ? h('div', { class: 'terminal-tools' },
+    const tools = !empty && !this.workspaceBlocked && this.currentView === 'terminal' ? h('div', { class: 'terminal-tools' },
       h('span', { title: reason }, h('button', {
         class: 'btn compact', type: 'button', disabled: !this.terminal.canSearch,
         title: reason, 'aria-description': reason, onclick: () => {
@@ -163,57 +168,13 @@ export class DataView {
         },
       }, t('terminal.search'))),
       this.terminal.compose.button('btn compact', () => this.s.toolbar.closePanel()),
-      this.terminal.fontStepper()) : null;
-    const shellMenu = this.workspaceBlocked ? null : this.shellMenu();
+      this.terminal.fontStepper(),
+      stream?.attached ? h('button', { class: 'btn compact', type: 'button', onclick: () => {
+        this.s.toolbar.closePanel();
+        void this.terminalFiles.useTerminalPath('reveal', stream.id, '.');
+      } }, t('terminal.cwdInFiles')) : null) : null;
     return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
-      switcher, tools,
-      ...(this.workspaceBlocked ? [] : this.terminalChoices(rows, newTerminal, shellMenu)));
-  }
-
-  terminalChoices(rows, newTerminal, shellMenu) {
-    return [
-      this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
-      h('h2', { class: 'terminal-picker-heading' }, t('terminal.label')),
-      rows.length ? h('div', { class: 'list' }, rows.map(({ id, closable, heading, status, tone, label, run, disabled, title, lastOutput, bell, shell }) =>
-        h('div', { class: 'list-row dense view-row' }, h('span', { class: 'list-text text' }, heading,
-          shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
-          h('small', { class: 'sub' }, h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }),
-            [bell, lastOutput, status].filter(Boolean).join(' · ')),
-          title ? h('small', { class: 'sub' }, title) : null),
-         h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label),
-         this.s.connected && this.rows && closable ? h('button', {
-           class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
-           disabled: this.endingTerminals?.has(id), onclick: () => this.confirmEndTerminal(id),
-         }, svg(ICONS.close)) : null))) : null,
-      this.s.hasCap(CAPS.WORKSPACE)
-        ? h('div', { class: 'terminal-create' }, h('button', {
-          class: 'btn compact', type: 'button', onclick: newTerminal.run,
-        }, newTerminal.label), shellMenu) : null,
-      this.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null];
-  }
-
-  confirmEndTerminal(id) {
-    const connection = this.s.connection;
-    dialog(t('terminal.closeTitle', { id }), t('terminal.closeDetail'), [
-      { label: t('common.cancel') },
-      { label: t('common.close'), danger: true, run: () => {
-        if (this.s.closed || !this.s.connected || this.s.connection !== connection) return;
-        const pending = this.endingTerminals ??= new Set();
-        if (pending.has(id)) return;
-        if (this.s.send({ t: Control.END_TERMINAL, id })) {
-          pending.add(id);
-          this.s.toolbar.refreshPanel('terminals');
-        } else {
-          this.s.note(t('terminal.closeFailed', { id }));
-        }
-      } },
-    ]);
-  }
-
-  endTerminalResult(message) {
-    if (validate('control', message) || message.ok || !this.endingTerminals?.delete(message.id)) return;
-    this.s.note(t('terminal.closeFailed', { id: message.id }));
-    this.s.toolbar.refreshPanel('terminals');
+      switcher, tools, ...items);
   }
 
   openShellPanel() {
@@ -232,7 +193,7 @@ export class DataView {
     if (!this.s.hasCap(CAPS.SHELLS) || !this.shellReading || validate('control', message)) return;
     this.shellReading = false;
     this.shellSnapshot = message;
-    this.s.toolbar.refreshPanel('terminals');
+    this.terminalList.refreshPanel();
   }
 
   setShell(id) {
@@ -241,7 +202,7 @@ export class DataView {
     const seq = this.shellSequence = ((this.shellSequence ?? 0) + 1) >>> 0;
     this.shellFailed = !this.s.send({ t: Control.SET_SHELL, seq, id });
     if (!this.shellFailed) this.shellPending = seq;
-    this.s.toolbar.refreshPanel('terminals');
+    this.terminalList.refreshPanel();
   }
 
   shellSetResult(message) {
@@ -249,7 +210,7 @@ export class DataView {
     this.shellPending = undefined;
     this.shellFailed = !message.ok;
     if (message.ok) this.readShellSettings();
-    this.s.toolbar.refreshPanel('terminals');
+    this.terminalList.refreshPanel();
   }
 
   shellMenu() {
@@ -267,38 +228,21 @@ export class DataView {
 
   terminalTaken(id) {
     if (this.s.closed) return;
-    this.takenId = id;
+    this.terminalList.takenId = id;
     const { toolbar } = this.s;
     if (toolbar.panelKind !== 'terminals') toolbar.togglePanel('terminals');
     toolbar.show();
     if (!this.filesVisible) this.s.firstContent();
   }
 
+  terminalEnded(id) {
+    // The terminal channel can deliver the end before the revised list reaches the controller.
+    if (id !== undefined) (this.terminalList.endedTerminals ??= new Set()).add(id);
+    this.terminalList.takenId = undefined;
+    if (this.currentView === 'terminal') this.s.showView('terminal', 'choose');
+  }
+
   refreshTerminalList() { this.updateControls(); }
-
-  terminalDevice() {
-    const device = this.deviceStatus();
-    return this.s.hasCap(CAPS.WORKSPACE) ? { ...device, terminals: this.rows ?? device?.terminals } : device;
-  }
-
-  terminalList(message) {
-    if (this.workspaceBlocked || !this.s.hasCap(CAPS.WORKSPACE) || validate('control', message) || message.rev <= (this.revision ?? 0)) return;
-    if (message.rev !== this.pendingRevision) {
-      if (message.rev < (this.pendingRevision ?? 0)) return;
-      this.pendingRevision = message.rev;
-      this.pendingRows = [];
-    }
-    this.pendingRows.push(...message.terminals);
-    if (message.more) return;
-    this.revision = message.rev;
-    this.rows = this.pendingRows;
-    this.pendingRows = null;
-    this.terminal.updateReturnNotice(this.rows);
-    for (const id of this.endingTerminals ?? []) {
-      if (!this.rows.some((row) => row.id === id)) this.endingTerminals.delete(id);
-    }
-    this.updateControls();
-  }
 
   updateControls() {
     const stream = this.terminal.stream;
@@ -312,7 +256,7 @@ export class DataView {
       this.viewButton.hidden = hidden;
       this.s.toolbar.fit();
     }
-    this.s.toolbar.refreshPanel('terminals');
+    this.terminalList.refreshPanel();
   }
 
   keyboardSink() { return this.terminal.keyboardSink(); }
@@ -382,20 +326,19 @@ export class DataView {
     this.clearShellSettings();
     this.shellReadOnOpen = this.s.toolbar?.panelKind === 'terminals';
     this.transfers.recover({ managerReplaced: true });
-    this.revision = this.pendingRevision = undefined;
-    this.pendingRows = this.rows = undefined;
-    this.endingTerminals?.clear();
+    this.terminalList.reset();
+    this.terminalOffers?.clear();
     this.terminal.transportLost();
     this.files.detach();
   }
   placeIme(...args) { this.terminal.placeIme(...args); }
   placeKeypad(...args) { this.terminal.placeKeypad(...args); }
-  terminate() { this.terminal.terminate(); }
+  terminate() { this.terminal.terminate({ then: () => this.s.leave() }); }
 
   destroy() {
-    clearTimeout(this.statusTimer);
     this.accessCard?.destroy();
     this.transfers.destroy();
+    this.terminalOffers?.clear();
     this.files.destroy();
     this.terminal.destroy();
   }

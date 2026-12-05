@@ -16,6 +16,7 @@ pub mod elements;
 #[cfg(desktop_host)]
 mod desktop;
 mod files;
+pub(crate) mod terminal_path;
 mod local;
 pub mod procs;
 #[cfg(windows)]

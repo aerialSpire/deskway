@@ -35,7 +35,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 10, in lockstep.** The server requires the current version on both signaling
+- **Protocol 11, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -385,11 +385,43 @@ channel opens and when the picture is shown. The browser shows it in the connect
 When the host advertises `reprobe`, the browser may send `reprobe{}` to start the bandwidth
 estimate afresh. The host accepts a request at most once every 10 seconds.
 
-The host sends authenticated `terminal-list{rev, more, terminals}` frames below 16 KiB. A browser applies a revision when
+The host sends authenticated `terminal-list{rev, more, terminals, groups}` frames below 16 KiB. A browser applies a revision when
 its final batch arrives. Rows may include a shell title, last output time in Unix seconds and
 a bell flag. Shell titles and directories stay within authenticated control and the local
-pane status. Signaling carries only the status fields of each terminal. With `shells` in both live
+pane status. Signaling carries only the attachment status fields of each terminal. With `shells` in both live
 control hellos, a row may also include `shell`, the display name assigned to that terminal at launch.
+
+Each row has a `group` ID. An entire revision carries the ordered definitions
+`{id, name, kind, color?, directory?}`, including empty custom groups. Workspace names come
+from their Git roots. The sampler applies process and directory updates before probing Git roots
+outside the registry lock. It caches both positive and negative repository lookups for 30 seconds.
+Failed probes can be retried.
+The controller receives workspace IDs and names. Only local pane status
+includes workspace root paths. Group definitions, notifications and plugin states stay off
+signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The latter is present
+for the `working`, `waiting` and `done` states of a [terminal status rule](terminal-status-rules.md).
+The controller and Shell use `last_output` with their own saved timestamps to mark unseen output.
+A rule in `idle` omits `status`.
+The host identifies the program from the terminal's local processes. Process names and IDs
+stay on the host.
+
+`terminal-group{seq, op}` requests an edit. The `op` object is tagged by `kind`.
+
+| Kind | Fields |
+| --- | --- |
+| `create` | `name`, `color`, optional `directory` and `terminal` |
+| `update` | `id`, optional `name`, `color` and `directory` |
+| `delete` | `id` |
+| `assign` | `id` and exactly one of `terminal` or `workspace` |
+| `unassign` | `terminal` |
+
+An empty `directory` clears the custom start directory. The host responds with
+`terminal-group-result{seq, ok}`. The local pane link accepts the same messages before binding.
+When **New group…** is chosen from a terminal's **Move to group** submenu, the
+client sends the terminal ID with `create` so the host creates the group and assigns the terminal
+in the same operation.
+The Shell window's pane layout is local. Merging a pane into another tab preserves its
+terminal attachment and group assignment.
 
 In either workspace mode, the browser's authenticated rows include `closable` for the receiving
 session. A browser can send `end-terminal{id}` for a row with `closable: true`. The host checks
@@ -397,7 +429,7 @@ that the browser still holds the desk seat and that the terminal is attached to 
 is detached without an active reconnect reservation for another session. It replies with
 `end-terminal-result{id, ok}`. A successful close updates the terminal lists through the normal
 status flow. When the requesting browser holds the terminal's attachment, the terminal channel
-sends `closed` and the browser ends the session, as it does after `terminate`.
+sends `closed` and the browser opens the terminal chooser on the same connection.
 
 On the authenticated control link in either workspace mode, the browser sends `shells{}` when it
 opens the terminal picker. The host responds with `shell-settings{shells, current?, directory?}`.
@@ -441,8 +473,9 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
   cursor asks the browser to reload the first page.
 - `image_cache` prepares the workspace user's image cache and returns `image_cache_dir` with
   a stamped directory for uploads and its absolute path for inserting into the terminal.
-- `places` and `resolve_dir` return native path components. `mkdir`, `ensure_dir` and `rename`
-  operate on scoped references. A folder upload creates its relative directory tree with
+- `places` returns native path components. `resolve_dir` accepts absolute path text or a stamped
+  directory and returns the stamped directory with its canonical host path when representable as text.
+  `mkdir`, `ensure_dir` and `rename` operate on scoped references. A folder upload creates its relative directory tree with
   `ensure_dir`, then sends regular files using `file-transfer`.
 - Name searches use `job_start`, `job_next` and `job_cancel`. Each pull supplies a bounded
   batch and reports examined entries. The host stops at 15 seconds, 100,000 examined entries,
@@ -475,14 +508,25 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
 The browser offers a terminal when the live host advertises `workspace`, verifies the answer as
 usual, and waits for the control hello to confirm the capability.
 
-The browser sends `open{rows, cols, id?, new?, take?, holder_rev?}` the first time the Terminal view is shown and can
+The browser sends `open{rows, cols, id?, new?, take?, holder_rev?, replay_limit?}` the first time the Terminal view is shown and can
 size the emulator. Without a selector, the host returns to the most recently detached shell
 or starts a login shell if none is kept. An `id` returns to that shell. `new: true` starts a
 login shell. The host sends `error{why: "open"}` if it cannot start a shell or if the
 shell requested by ID no longer exists or is attached elsewhere without `take: true`.
 Sending both `id` and `new`, `take` without `id`, or `holder_rev` without `take: true` yields `error{why: "protocol"}`. The host assigns IDs in increasing
 order for its lifetime and sends `opened` before any binary output. Each channel has one
-attachment. To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
+attachment. The controller uses the terminal channel state and the announced replay byte count
+for opening progress. With gzip, the count is encoded bytes on the wire. Its rendering phase starts
+when all replay bytes have arrived and continues through the emulator’s write callbacks and first render.
+Starting in protocol 11, an optional positive `replay_limit` limits the retained history sent on that
+attachment, up to 1 MiB. The controller normally requests 80 KiB. The host starts at a whole UTF-8
+character and VT sequence, restores the private modes at that boundary, and applies gzip after
+sizing the history. If the starting boundary falls inside an alternate-screen interval, replay
+starts at that interval's entry when retained, or uses all retained history if the entry has been
+evicted. This may exceed `replay_limit`. The host includes `truncated: true` in `opened` only if
+the resulting start leaves out earlier retained bytes. The controller can reopen the same terminal
+without `replay_limit` to request all retained history.
+To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
 same connection. The host accepts one `terminal` channel at a time from the seated session.
 Binary messages carry raw bytes in both directions. `resize{rows, cols}`
 changes the attached PTY size. Ending the desk session, losing the terminal channel or
@@ -501,6 +545,12 @@ The authenticated terminal list includes each row's `holder_rev`. A take request
 return supplies the revision shown to the browser. A changed revision yields `error{why: "open"}`
 without displacing the current holder.
 
+An `open{new:true, group}` or local `bind{id:null, group}` asks the host to start a shell in that
+group. A workspace starts in its Git root. A custom group starts in its saved folder if set,
+otherwise it uses the last used directory. A shell created in a custom group has an explicit
+assignment for its lifetime. Only workspace and custom groups accept a group-specific start.
+A local `focus` clears the notification and bell on its bound pane.
+
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per
 pane. On Windows, its dedicated UI-pipe connection starts with the JSON request
 `"TerminalPane"`. Subsequent frames use a 32-bit little-endian length, a tag (0 for JSON, 1
@@ -512,7 +562,8 @@ The host accepts `terminate` only from an attached session and replies
 with `closed` after the shell and jobs are gone. On failure it sends `error{why: "close"}`
 and keeps the attachment. The host sends `exit{code}` after the final output, using a negative
 number for a signal. Once the browser has processed the preceding output, `closed` or `exit`
-completes a requested close. Otherwise the browser shows the exit result. An attachment
+opens the chooser for the current terminal. If the controller sent `terminate` from
+**Close the terminal and disconnect**, either reply completes the disconnect. An attachment
 failure carries `error{why}`.
 
 The host keeps the most recent 1 MiB (1,048,576 bytes) of output per PTY in memory and keeps
@@ -561,6 +612,30 @@ The host sends a browser `released` after committing an explicit `close`. The br
 for that receipt before closing the channel or opening its successor. A browser's terminal
 stream that is lost can be reserved for its controller for 60 seconds from the first observed
 loss. An explicit release returns a bound pane immediately.
+
+### Terminal files and clipboard requests (protocol 11)
+
+A controller can submit `resolve-terminal-path{r,id,text}` on `file-manager`. The host resolves relative
+text with terminal `id`'s tracked working directory. The text `.` opens that directory and `~/`
+uses the workspace user's home. The workspace user's file manager resolves and stats the path. A
+`resolved-terminal-path{r,path,kind,size,dir,row?}` reply carries the canonical path, and the stamped
+directory and optional file row needed by the existing Files actions. An unavailable working directory
+returns `no_directory`. A missing path returns `not_found`.
+
+Deskway adds its data directory's `bin` to the PATH of its interactive terminals. Running
+`deskway-send <file…>` accepts up to 20 regular files. The command writes a single
+`OSC 7799;send;<token>;<base64url of {"paths":[…]}> ST` limited to the 4096-byte OSC body budget.
+The host checks the 128-bit per-terminal token and sends `terminal-send-offer{id,paths:[...]}`
+on `control` to the current controller. The controller shows the file names immediately and uses
+`resolve-terminal-path` for sizes and preview availability under the workspace user's account.
+A save or preview action uses the existing file transfer or content channel. Windows offers carry
+plain absolute drive or UNC paths. Once a compatible image is ready on a touch device, the download
+card offers Save to Photos alongside Save. Without a controller,
+the host drops the offer and shows a short notice in the bound local pane when available.
+
+The controller also recognizes live `OSC 52;c;<base64 UTF-8>` writes terminated by BEL or ST.
+A card previews the requested text. The controller writes it to the clipboard on a Copy tap.
+Clipboard reads and requests in replay history are ignored.
 
 ## AI sessions
 

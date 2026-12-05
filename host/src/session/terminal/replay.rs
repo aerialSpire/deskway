@@ -7,7 +7,9 @@ use std::io;
 use flate2::{Compression, write::GzEncoder};
 use wire::terminal::REPLAY_HISTORY as LIMIT;
 
-use super::osc::{Boundary, Scanner, file_directory};
+use wire::types::TerminalNotice;
+
+use super::osc::{Boundary, Scanner, Signal, file_directory};
 
 pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
     use io::Write;
@@ -25,14 +27,43 @@ pub(super) struct History {
 }
 
 impl History {
-    pub(super) fn parts<'a>(&'a self, prefix: &'a [u8]) -> [&'a [u8]; 3] {
+    pub(super) fn parts<'a>(&'a self, prefix: &'a [u8], offset: usize) -> [&'a [u8]; 3] {
         let (first, second) = self.bytes.as_slices();
-        [prefix, first, second]
+        [prefix, &first[offset.min(first.len())..], &second[offset.saturating_sub(first.len())..]]
     }
 
-    pub(super) fn mode_prefix(&self) -> Vec<u8> {
+    pub(super) fn start(&self, limit: usize) -> (Vec<u8>, usize) {
+        let requested_offset = self.bytes.len().saturating_sub(limit);
+        if requested_offset == 0 {
+            return (Self::mode_prefix(&self.head), 0);
+        }
+        let mut boundary = self.head.clone();
+        let mut offset = 0;
+        let mut sequence_start = 0;
+        let mut alternate_entry = 0;
+        let mut alternate = boundary.alternate_screen;
+        for &byte in &self.bytes {
+            if sequence_start == offset && offset >= requested_offset { break; }
+            boundary.advance(byte);
+            offset += 1;
+            if boundary.ground() {
+                if !alternate && boundary.alternate_screen { alternate_entry = sequence_start; }
+                alternate = boundary.alternate_screen;
+                sequence_start = offset;
+            }
+        }
+        if alternate {
+            // Replay the entry and initial paint. Offset zero also covers entries already evicted.
+            offset = alternate_entry;
+            boundary = self.head.clone();
+            for &byte in self.bytes.iter().take(offset) { boundary.advance(byte); }
+        }
+        (Self::mode_prefix(&boundary), offset)
+    }
+
+    fn mode_prefix(boundary: &Boundary) -> Vec<u8> {
         let mut prefix = String::new();
-        for &(mode, set) in &self.head.modes {
+        for &(mode, set) in &boundary.modes {
             let final_byte = if set { 'h' } else { 'l' };
             write!(prefix, "\x1b[?{mode}{final_byte}").unwrap();
         }
@@ -59,6 +90,7 @@ impl History {
 
 
 const TITLE_LIMIT: usize = 256;
+const NOTICE_LIMIT: usize = 512;
 /// Presentation scans only newly consumed PTY bytes, at the same parser boundaries as replay.
 #[derive(Default)]
 pub(super) struct Presentation {
@@ -68,26 +100,68 @@ pub(super) struct Presentation {
     pub last_output: Option<u64>,
     pub serial: u64,
     pub bell: bool,
+    pub notice: Option<TerminalNotice>,
 }
 
 impl Presentation {
-    pub fn append(&mut self, bytes: &[u8], wall: u64) {
+    pub fn clear_alerts(&mut self) -> bool {
+        if !self.bell && self.notice.is_none() { return false; }
+        self.bell = false;
+        self.notice = None;
+        true
+    }
+
+    pub fn append(&mut self, bytes: &[u8], wall: u64,
+        mut status: impl FnMut(Option<&str>, Option<&TerminalNotice>, bool, bool), mut offer: impl FnMut(&str),
+    ) {
         self.last_output = Some(wall);
         self.serial = self.serial.wrapping_add(1);
-        self.bell |= self.parser.append(bytes, |osc| {
-            let Some((kind, text)) = osc.split_once(';') else { return };
-            match kind {
-                "0" | "2" => {
-                    let end = text.floor_char_boundary(TITLE_LIMIT.min(text.len()));
-                    self.title = (end > 0).then(|| text[..end].to_owned());
+        self.parser.scan(bytes, |signal| {
+            let mut new_notice = false;
+            match signal {
+                Signal::Bell => self.bell = true,
+                Signal::Osc(osc) => {
+                    let Some((kind, text)) = osc.split_once(';') else { return };
+                    match kind {
+                        "0" | "2" => {
+                            let end = text.floor_char_boundary(TITLE_LIMIT.min(text.len()));
+                            self.title = (end > 0).then(|| text[..end].to_owned());
+                        }
+                        "7" if cfg!(not(windows)) => {
+                            if let Some((_, path)) = file_directory(text) { self.cwd = Some(path); }
+                            return;
+                        }
+                        "9" if !matches!(text.split(';').next(), Some("9" | "4")) => {
+                            if let Some(notice) = notice(text, wall) {
+                                new_notice = true;
+                                self.notice = Some(notice);
+                            }
+                        }
+                        "777" => {
+                            let Some((title, body)) = text.strip_prefix("notify;").and_then(|text| text.split_once(';')) else { return };
+                            let text = [title.trim(), body.trim()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(": ");
+                            if let Some(notice) = notice(&text, wall) {
+                                new_notice = true;
+                                self.notice = Some(notice);
+                            }
+                        }
+                        "7799" => {
+                            offer(osc);
+                            return;
+                        }
+                        _ => return,
+                    }
                 }
-                "7" if cfg!(not(windows)) => {
-                    if let Some((_, path)) = file_directory(text) { self.cwd = Some(path); }
-                }
-                _ => {}
             }
+            status(self.title.as_deref(), self.notice.as_ref(), self.bell, new_notice);
         });
     }
+}
+
+fn notice(text: &str, at: u64) -> Option<TerminalNotice> {
+    let text = text.trim();
+    let end = text.floor_char_boundary(NOTICE_LIMIT.min(text.len()));
+    (end > 0).then(|| TerminalNotice { text: text[..end].to_owned(), at })
 }
 
 #[cfg(test)]
@@ -95,18 +169,56 @@ mod tests {
     use super::*;
 
     #[test]
+    fn notification_sequences_and_bell_survive_every_output_split() {
+        for (input, expected) in [
+            ("\x1b]9;Ready\x07", Some("Ready")),
+            ("\x1b]777;notify;Ready;Build finished\x1b\\", Some("Ready: Build finished")),
+            ("\x1b]9;9;C:/Work\x07\x1b]9;4;1;20\x07", None),
+            ("\x1b]777;other;Ready;Finished\x07", None),
+        ] {
+            let input = input.as_bytes();
+            for split in 0..=input.len() {
+                let mut presentation = Presentation::default();
+                presentation.append(&input[..split], 42, |_, _, _, _| {}, |_| {});
+                presentation.append(&input[split..], 42, |_, _, _, _| {}, |_| {});
+                assert_eq!(presentation.notice.as_ref().map(|notice| (notice.text.as_str(), notice.at)), expected.map(|text| (text, 42)));
+                assert!(!presentation.bell);
+                presentation.append(b"\x07", 43, |_, _, _, _| {}, |_| {});
+                assert!(presentation.bell && presentation.clear_alerts());
+                assert!(presentation.notice.is_none() && !presentation.bell);
+            }
+        }
+    }
+
+    #[test]
+    fn private_file_offer_can_span_output_chunks() {
+        let token = [22; 16];
+        let path = if cfg!(windows) { "C:/fixture.txt" } else { "/fixture.txt" };
+        let sequence = crate::terminal_send::encode(&wire::crypto::hex(&token), vec![path.into()]).unwrap();
+        let mut presentation = Presentation::default();
+        let mut offers = crate::terminal_send::PendingOffers::new(token);
+        for byte in sequence.bytes() {
+            presentation.append(&[byte], 1, |_, _, _, _| {}, |raw| offers.observe(raw));
+        }
+        assert_eq!(offers.pop(), Some(vec![path.into()]));
+        let bad = sequence.replacen("send;", "send;\x1bX", 1);
+        presentation.append(bad.as_bytes(), 2, |_, _, _, _| {}, |raw| offers.observe(raw));
+        assert!(offers.pop().is_none());
+    }
+
+    #[test]
     fn presentation_scans_a_live_stream_across_output_boundaries() {
         let mut presentation = Presentation::default();
         for part in [b"\x1b]2;task".as_slice(), b" title\x1b", b"\\", b"\x1b]7;file:///Work/a%20b\x07"] {
-            presentation.append(part, 10);
+            presentation.append(part, 10, |_, _, _, _| {}, |_| {});
         }
         assert_eq!(presentation.title.as_deref(), Some("task title"));
         assert_eq!(presentation.cwd.as_deref(), cfg!(not(windows)).then_some("/Work/a b"));
         assert!(!presentation.bell);
-        presentation.append(b"\x07", 11);
+        presentation.append(b"\x07", 11, |_, _, _, _| {}, |_| {});
         assert!(presentation.bell);
         assert_eq!(presentation.last_output, Some(11));
-        presentation.append(b"\x1b]2;invalid\x00title\x07", 12);
+        presentation.append(b"\x1b]2;invalid\x00title\x07", 12, |_, _, _, _| {}, |_| {});
         assert_eq!(presentation.title.as_deref(), Some("task title"));
 
         for (report, cwd) in [
@@ -116,7 +228,7 @@ mod tests {
             ("7;file:///Work/%0A", "/Work/old framing"),
             (r"9;9;C:\Work", "/Work/old framing"),
         ].into_iter().filter(|_| cfg!(not(windows))) {
-            presentation.append(format!("\x1b]{report}\x07").as_bytes(), 13);
+            presentation.append(format!("\x1b]{report}\x07").as_bytes(), 13, |_, _, _, _| {}, |_| {});
             assert_eq!(presentation.cwd.as_deref(), Some(cwd), "{report}");
         }
     }
@@ -152,6 +264,42 @@ mod tests {
     }
 
     #[test]
+    fn limited_replay_starts_at_a_whole_sequence_and_restores_modes() {
+        for sequence in ["中", "\x1b[31m", "\x1b]2;title\x07"] {
+            let history = format!("earlier\x1b[?2004h{sequence}latest");
+            let mut replay = History::default();
+            replay.append(history.as_bytes());
+            let (prefix, offset) = replay.start(b"latest".len() + 1);
+            assert_eq!(replay.parts(&prefix, offset).concat(), b"\x1b[?2004hlatest");
+            assert_eq!(replay.bytes.len(), history.len());
+        }
+    }
+
+    #[test]
+    fn limited_replay_preserves_the_alternate_screen_paint() {
+        const BUDGET: usize = 80 * 1024;
+        let normal = b"earlier\x1b[?2004h\x1b[?47hprevious paint\x1b[?1047l";
+        let paint = b"\x1b[?1;1049h\x1b[1;1Hinitial paint";
+        let updates = b"\x1b[2;1Hworking".repeat(BUDGET / b"\x1b[2;1Hworking".len() + 1);
+        let mut replay = History::default();
+        replay.append(normal);
+        replay.append(paint);
+        replay.append(&updates);
+        let (prefix, offset) = replay.start(BUDGET);
+        assert_eq!(offset, normal.len());
+        assert_eq!(replay.parts(&prefix, offset).concat(),
+            [b"\x1b[?2004h\x1b[?47h\x1b[?1047l".as_slice(), paint, &updates].concat());
+
+        replay.append(&vec![b'x'; LIMIT - updates.len()]);
+        assert_eq!(replay.start(BUDGET).1, 0);
+
+        replay.append(b"\x1b[?1049l");
+        replay.append(&vec![b'y'; BUDGET]);
+        let (_, offset) = replay.start(BUDGET);
+        assert_eq!(replay.bytes.len() - offset, BUDGET);
+    }
+
+    #[test]
     fn replay_restores_private_modes_at_its_start() {
         for (discarded, retained, prefix) in [
             ("\x1b[?2004h", "", "\x1b[?2004h"),
@@ -166,7 +314,7 @@ mod tests {
             replay.append(discarded.as_bytes());
             replay.append(&vec![b'x'; LIMIT - retained.len()]);
             replay.append(retained.as_bytes());
-            assert_eq!(replay.mode_prefix(), prefix.as_bytes(), "{discarded:?}");
+            assert_eq!(replay.start(LIMIT).0, prefix.as_bytes(), "{discarded:?}");
             assert!(replay.bytes.range(LIMIT - retained.len()..).copied().eq(retained.bytes()));
         }
     }

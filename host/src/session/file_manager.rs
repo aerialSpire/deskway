@@ -10,7 +10,7 @@ use wire::file_manager::{Error, Reply, Request, MAX_BYTES};
 use super::data::WorkerSlot;
 use super::terminal::registry::Lease;
 use super::{Cx, SessionEvent};
-use crate::workspace::ManageFiles;
+use crate::workspace::{ManageFiles, terminal_path::terminal_path};
 
 pub(super) struct FileManager {
     pub channel: Option<ChannelId>,
@@ -85,7 +85,15 @@ impl FileManager {
             .name("file-manager".into())
             .spawn(move || {
                 let allowed = || active.load(Ordering::Acquire) && lease.holds_seat();
-                let reply = call(request, &allowed);
+                let reply = match request {
+                    Request::ResolveTerminalPath { r, id, text } => {
+                        match terminal_path(&text, || lease.terminal_cwd(id)) {
+                            Ok(text) => call(Request::ResolveTerminalPath { r, id, text }, &allowed),
+                            Err(why) => Reply::Error { r, why },
+                        }
+                    }
+                    request => call(request, &allowed),
+                };
                 drop(slot);
                 if allowed() {
                     let _ = wake.send(SessionEvent::FileManager { channel: id, text: encode(r, reply) });

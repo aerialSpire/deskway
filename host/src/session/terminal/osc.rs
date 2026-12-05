@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 const MODE_LIMIT: usize = 64;
 
-#[derive(Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 enum Escape {
     #[default]
     Ground,
@@ -18,13 +18,14 @@ enum Escape {
     String,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Boundary {
     escape: Escape,
     utf8: u8,
     c1: bool,
     params: Vec<u32>,
     pub(super) modes: VecDeque<(u32, bool)>,
+    pub(super) alternate_screen: bool,
 }
 
 impl Boundary {
@@ -70,6 +71,7 @@ impl Boundary {
             (Esc, 0x20..=0x2f) => Intermediate,
             (Esc, b'c') => {
                 self.modes.clear();
+                self.alternate_screen = false;
                 Ground
             }
             (Csi, b'?') => {
@@ -90,6 +92,9 @@ impl Boundary {
                 // Keep the latest setting in order: different numbers can control the
                 // same emulator state, such as the mouse reporting protocol.
                 for &mode in &self.params {
+                    if matches!(mode, 47 | 1047 | 1049) {
+                        self.alternate_screen = byte == b'h';
+                    }
                     self.modes.retain(|&(number, _)| number != mode);
                     if self.modes.len() == MODE_LIMIT {
                         self.modes.pop_front();
@@ -105,7 +110,7 @@ impl Boundary {
     }
 }
 
-const OSC_LIMIT: usize = 4096;
+pub(crate) const OSC_LIMIT: usize = 4096;
 
 /// The same VT boundaries used for replay, with a bounded OSC payload.
 /// Strict framing is used for Windows directory tracking. Presentation keeps its historical framing.
@@ -116,14 +121,18 @@ pub(crate) struct Scanner<const STRICT: bool> {
     invalid: bool,
 }
 
+pub(crate) enum Signal<'a> {
+    Bell,
+    Osc(&'a str),
+}
+
 impl<const STRICT: bool> Scanner<STRICT> {
-    pub(crate) fn append(&mut self, bytes: &[u8], mut osc: impl FnMut(&str)) -> bool {
+    pub(crate) fn scan(&mut self, bytes: &[u8], mut signal: impl FnMut(Signal<'_>)) {
         use Escape::*;
-        let mut bell = false;
         // Tracking allows the lead byte of a C1 terminator after a full payload.
         let capacity = OSC_LIMIT + usize::from(STRICT);
         for &byte in bytes {
-            bell |= self.parser.ground() && byte == 7;
+            if self.parser.ground() && byte == 7 { signal(Signal::Bell); }
             let in_osc = self.parser.escape == Osc;
             let was_after_escape = self.parser.escape == OscAfterEsc;
             let c1 = self.parser.c1 && self.parser.utf8 == 1;
@@ -137,13 +146,13 @@ impl<const STRICT: bool> Scanner<STRICT> {
                 if c1_end { self.osc.pop(); }
                 if !self.invalid && self.osc.len() <= OSC_LIMIT {
                     if let Ok(text) = std::str::from_utf8(&self.osc) {
-                        if !text.chars().any(char::is_control) { osc(text); }
+                        if !text.chars().any(char::is_control) { signal(Signal::Osc(text)); }
                     }
                 }
             } else if started {
                 self.osc.clear();
                 self.invalid = false;
-            } else if STRICT && was_after_escape {
+            } else if was_after_escape && (STRICT || self.osc.starts_with(b"7799;")) {
                 self.invalid = true;
             } else if in_osc && self.parser.escape == Osc {
                 if self.osc.len() == capacity || byte < 0x20 || byte == 0x7f {
@@ -153,7 +162,6 @@ impl<const STRICT: bool> Scanner<STRICT> {
                 }
             }
         }
-        bell
     }
 }
 
@@ -232,7 +240,7 @@ mod tests {
                 let mut scanner = Scanner::<true>::default();
                 let mut directory = None;
                 for part in [&bytes[..split], &bytes[split..]] {
-                    scanner.append(part, |osc| directory = reported_directory(osc, Some("host")));
+                    scanner.scan(part, |signal| if let Signal::Osc(osc) = signal { directory = reported_directory(osc, Some("host")); });
                 }
                 assert_eq!(directory.as_deref(), expected, "{:?}", String::from_utf8_lossy(bytes));
             }

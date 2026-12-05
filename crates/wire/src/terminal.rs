@@ -43,6 +43,10 @@ wire_enum! {
             "take" take: Option<bool>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "holder_rev" holder_rev: Option<u64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "group" group: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "replay_limit" replay_limit: Option<usize>,
         },
         "opened" => Opened {
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -51,6 +55,8 @@ wire_enum! {
             "replay" replay: Option<usize>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "encoding" encoding: Option<ReplayEncoding>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "truncated" truncated: Option<bool>,
         },
         "resize" => Resize { "rows" rows: u16, "cols" cols: u16 },
         "ack" => Ack { "bytes" bytes: usize },
@@ -71,9 +77,11 @@ wire_enum! {
 pub enum PaneRequest {
     Shells,
     SetShell { seq: u32, id: String },
-    Bind { id: Option<u64>, rows: u16, cols: u16 },
+    Bind { id: Option<u64>, rows: u16, cols: u16, group: Option<String> },
     TakePane { id: u64, holder_rev: u64, rows: u16, cols: u16 },
     Rename { name: String },
+    TerminalGroup { seq: u32, op: crate::types::TerminalGroupOp },
+    Focus,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -81,4 +89,5 @@ pub enum PaneRequest {
 pub enum PaneEvent {
     Bound { id: u64, #[serde(skip_serializing_if = "Option::is_none")] shell: Option<String> },
     AttachReady { id: u64 },
+    SendUnavailable {},
 }

@@ -36,7 +36,12 @@ function sample(f, full) {
     case 'object': case 'any': return {};
     case 'array': return [sample({ type: f.items }, full)];
     case 'map': return { KeyA: sample({ type: f.values }, full) };
-    default: return object(def.types[f.type].fields, full);
+    default: {
+      const type = def.types[f.type];
+      if (!type.variants) return object(type.fields, full);
+      const [kind, [fields]] = Object.entries(type.variants)[0];
+      return { [type.discriminator]: kind, ...object(fields, full) };
+    }
   }
 }
 
@@ -55,15 +60,51 @@ test('version and capabilities', () => {
   for (const name of Object.values(proto.CHANNEL)) assert.ok(def.channels[name], name);
 });
 
+test('terminal replay vectors carry the requested limit and the truncation flag', () => {
+  const { terminal: [full, limited, opened] } = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8'));
+  for (const m of [full, limited]) assert.equal(proto.validate('terminal', m, { strict: true, direction: 'browser->host' }), null);
+  assert.deepEqual(limited, { ...full, replay_limit: 80 * 1024 });
+  assert.equal(proto.validate('terminal', opened, { strict: true, direction: 'host->browser' }), null);
+  assert.equal(opened.truncated, true);
+});
+
 test('audio control vectors carry the browser setting', () => {
   const vectors = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8'));
   assert.deepEqual(vectors.control, [true, false].map((on) => ({ t: proto.Control.AUDIO, on })));
   for (const m of vectors.control) assert.equal(proto.validate('control', m, { strict: true }), null);
 });
 
+test('terminal group vectors validate on their channels', () => {
+  const vectors = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8')).terminal_groups;
+  for (const [channel, frames] of Object.entries(vectors)) {
+    for (const frame of frames) assert.equal(proto.validate(channel, frame, { strict: true }), null);
+  }
+  const [create, assign] = vectors.control;
+  assert.notEqual(proto.validate('control', { ...create, op: { ...create.op, color: '#abcdef' } }), null);
+  assert.notEqual(proto.validate('control', { ...assign, op: { ...assign.op, terminal: 2 } }), null);
+});
+
+test('terminal file messages match the protocol vectors', () => {
+  const { terminal_send: terminal } = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8'));
+  for (const [channel, message, direction] of [
+    ['file-manager', terminal.resolve, 'browser->host'],
+    ['file-manager', terminal.no_directory, 'host->browser'],
+    ['control', terminal.offer, 'host->browser'],
+  ]) {
+    assert.equal(proto.validate(channel, message, { strict: true, direction }), null);
+    const reverse = direction === 'browser->host' ? 'host->browser' : 'browser->host';
+    assert.notEqual(proto.validate(channel, message, { strict: true, direction: reverse }), null);
+  }
+});
+
 test('shared types', () => {
   for (const name of Object.keys(proto.TYPES)) assert.ok(def.types[name], `${name} is not in messages.json`);
-  for (const [name, t] of Object.entries(def.types)) assert.deepEqual(proto.TYPES[name], specsOf(t.fields), `type ${name}`);
+  for (const [name, t] of Object.entries(def.types)) {
+    const specs = t.variants
+      ? { discriminator: t.discriminator, variants: Object.fromEntries(Object.entries(t.variants).map(([kind, shapes]) => [kind, shapes.map(specsOf)])) }
+      : specsOf(t.fields);
+    assert.deepEqual(proto.TYPES[name], specs, `type ${name}`);
+  }
 });
 
 test('channels, messages, directions and fields', () => {
@@ -114,9 +155,10 @@ test('device lists accept a detached terminal with and without a last holder at 
 
 test('type constants', () => {
   const pane = def.channels['terminal-pane'].messages;
-  const shells = [proto.Control.SHELLS, proto.Control.SHELL_SETTINGS, proto.Control.SET_SHELL, proto.Control.SET_SHELL_RESULT];
-  assert.deepEqual([...Object.values(proto.PaneMsg), ...shells].sort(), pane.map((m) => m.type).sort());
-  for (const type of shells) {
+  const shared = [proto.Control.SHELLS, proto.Control.SHELL_SETTINGS, proto.Control.SET_SHELL, proto.Control.SET_SHELL_RESULT,
+    proto.Control.TERMINAL_GROUP, proto.Control.TERMINAL_GROUP_RESULT];
+  assert.deepEqual([...Object.values(proto.PaneMsg), ...shared].sort(), pane.map((m) => m.type).sort());
+  for (const type of shared) {
     const message = pane.find((m) => m.type === type);
     assert.deepEqual(specsOf(message.fields), proto.CHANNELS.control.messages[type].fields);
   }

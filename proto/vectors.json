@@ -1,14 +1,44 @@
 {
+  "terminal_send": {
+    "resolve": {"t":"resolve-terminal-path","r":1,"id":3,"text":"./artifact.txt"},
+    "offer": {"t":"terminal-send-offer","id":3,"paths":["/workspace/artifact.txt"]},
+    "no_directory": {"t":"error","r":1,"why":"no_directory"}
+  },
   "notes": [
     "Golden vectors for every string the browser and the host both sign, MAC or hash. A change to a format is a new version with new vectors, never an edit of these.",
     "string is exact: \\n separators, no trailing newline unless shown. sha256 is the hex digest of its UTF-8 bytes. sdp, offer and answer inputs appear in strings as their sha256 hex.",
     "keys: P-256 test keys; scalar is the private key (tests only), spki the public key as the wire carries it (SubjectPublicKeyInfo, base64).",
     "js: the export of web/static/js/auth-messages.js that builds the string from inputs (see docs/protocol.md)."
   ],
+  "terminal": [
+    { "t": "open", "rows": 24, "cols": 80, "id": 7 },
+    { "t": "open", "rows": 24, "cols": 80, "id": 7, "replay_limit": 81920 },
+    { "t": "opened", "id": 7, "replay": 12345, "encoding": "gzip", "truncated": true }
+  ],
   "control": [
     { "t": "audio", "on": true },
     { "t": "audio", "on": false }
   ],
+  "terminal_groups": {
+    "control": [
+      {"t": "terminal-group", "seq": 1, "op": {"kind": "create", "name": "Release", "color": "teal", "terminal": 2}},
+      {"t": "terminal-group", "seq": 2, "op": {"kind": "assign", "id": "custom:example", "workspace": "ws:example"}},
+      {"t": "terminal-group", "seq": 3, "op": {"kind": "assign", "id": "custom:example", "terminal": 2}},
+      {"t": "terminal-group", "seq": 4, "op": {"kind": "update", "id": "custom:example", "directory": ""}},
+      {"t": "terminal-group", "seq": 5, "op": {"kind": "delete", "id": "custom:example"}},
+      {"t": "terminal-group", "seq": 6, "op": {"kind": "unassign", "terminal": 2}},
+      { "t": "terminal-group-result", "seq": 2, "ok": true },
+      {
+        "t": "terminal-list", "rev": 1, "more": false,
+        "groups": [{ "id": "custom:example", "name": "Release", "kind": "custom", "color": "teal" }],
+        "terminals": [{
+          "id": 2, "since": 1, "attached": true, "name": "Controller", "group": "custom:example",
+          "status": { "state": "waiting", "plugin": "Builder" }, "notice": { "text": "Approve build", "at": 2 }
+        }]
+      }
+    ],
+    "terminal": [{ "t": "open", "rows": 24, "cols": 80, "new": true, "group": "custom:example" }]
+  },
   "keys": {
     "device_key": {
       "scalar": "1111111111111111111111111111111111111111111111111111111111111111",

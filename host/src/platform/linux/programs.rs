@@ -54,14 +54,11 @@ fn prepare_child(mut c: Command) -> Command {
 
 pub fn session_members(id: libc::pid_t) -> io::Result<Vec<libc::pid_t>> {
     let mut pids = Vec::new();
-    for entry in std::fs::read_dir("/proc")? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let Some(pid) = name.to_str().and_then(|n| n.parse::<libc::pid_t>().ok()) else { continue };
+    for pid in process_ids()? {
         if pid <= 1 || unsafe { libc::getsid(pid) } != id {
             continue;
         }
-        let status = match std::fs::read(entry.path().join("status")) {
+        let status = match std::fs::read(format!("/proc/{pid}/status")) {
             Ok(status) => status,
             // A process that ends during the scan: its files are gone (NotFound) or answer ESRCH.
             Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH) => continue,
@@ -72,6 +69,14 @@ pub fn session_members(id: libc::pid_t) -> io::Result<Vec<libc::pid_t>> {
         if !state.is_some_and(|s| matches!(s.trim_ascii_start().first(), Some(b'Z' | b'X'))) {
             pids.push(pid);
         }
+    }
+    Ok(pids)
+}
+
+pub(crate) fn process_ids() -> io::Result<Vec<libc::pid_t>> {
+    let mut pids = Vec::new();
+    for entry in std::fs::read_dir("/proc")? {
+        if let Some(pid) = entry?.file_name().to_str().and_then(|name| name.parse().ok()) { pids.push(pid); }
     }
     Ok(pids)
 }

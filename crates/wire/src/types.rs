@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{wire_struct, wire_values};
+use super::{wire_enum, wire_struct, wire_values};
 
 wire_struct! {
     /// A display attached to the host, in physical pixels of its virtual desktop.
@@ -164,6 +164,7 @@ pub struct ShellChoice {
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TerminalPresentation {
+    pub group: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
     #[serde(flatten)]
@@ -180,6 +181,82 @@ pub struct TerminalPresentation {
     pub last_output: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bell: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notice: Option<TerminalNotice>,
+    #[serde(rename = "status", skip_serializing_if = "Option::is_none")]
+    pub progress: Option<TerminalProgress>,
+}
+
+wire_values! {
+    pub enum ProgressState { "working" => Working, "waiting" => Waiting, "done" => Done }
+}
+
+wire_values! {
+    pub enum GroupKind { "custom" => Custom, "workspace" => Workspace, "other" => Other }
+}
+
+wire_values! {
+    pub enum GroupColor {
+        "blue" => Blue, "teal" => Teal, "green" => Green, "amber" => Amber, "rose" => Rose, "violet" => Violet,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TerminalGroup {
+    pub id: String,
+    pub name: String,
+    pub kind: GroupKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<GroupColor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TerminalNotice {
+    pub text: String,
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TerminalProgress {
+    pub state: ProgressState,
+    pub plugin: String,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum GroupMember {
+    Terminal { terminal: u64 },
+    Workspace { workspace: String },
+}
+
+wire_enum! {
+    pub enum TerminalGroupOp (tag "kind") {
+        "create" => Create {
+            "name" name: String, "color" color: GroupColor,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "directory" directory: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "terminal" terminal: Option<u64>,
+        },
+        "update" => Update {
+            "id" id: String,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "name" name: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "color" color: Option<GroupColor>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "directory" directory: Option<String>,
+        },
+        "delete" => Delete { "id" id: String },
+        "assign" => Assign {
+            "id" id: String,
+            #[serde(flatten)]
+            "member" member: GroupMember,
+        },
+        "unassign" => Unassign { "terminal" terminal: u64 },
+    }
 }
 
 wire_values! {

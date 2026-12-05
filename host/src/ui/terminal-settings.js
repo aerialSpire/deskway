@@ -23,6 +23,8 @@ export function defaults(mac) {
     size: DEFAULT_TEXT_SIZE,
     scrollback: DEFAULT_SCROLLBACK,
     titleMode: 'program',
+    groupsExpanded: null,
+    expandedGroups: [],
     bindings: Object.fromEntries(actions.map((action, i) => [action,
       i < 3 ? 'Alt+Shift+Key' + 'DEW'[i] : edit + '+Key' + 'CVF'[i - 3]])),
   };
@@ -42,6 +44,8 @@ export function preferences(saved, mac, fonts) {
     size: Number.isFinite(saved?.size) ? textSize(saved.size) : base.size,
     scrollback: scrollback(saved?.scrollback),
     titleMode: saved?.titleMode === 'cwd' ? 'cwd' : base.titleMode,
+    groupsExpanded: typeof saved?.groupsExpanded === 'boolean' ? saved.groupsExpanded : base.groupsExpanded,
+    expandedGroups: Array.isArray(saved?.expandedGroups) ? saved.expandedGroups.filter((id) => typeof id === 'string') : base.expandedGroups,
     bindings: candidate.every((value) => typeof value === 'string' && value.length > 0)
       && new Set(candidate).size === actions.length ? saved.bindings : base.bindings,
   };

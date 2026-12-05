@@ -19,9 +19,9 @@ use wire::terminal::{FRAME, OUTPUT_WINDOW};
 
 use crate::i18n::t;
 use crate::platform::Pty;
-use crate::platform::shells::{BrowserPtys, Directories, DirectoryUse, unix_catalog};
+use crate::platform::shells::{BrowserPtys, PtyRequest, Directories, DirectoryUse, unix_catalog};
 use wire::types::ShellChoice;
-use crate::platform::pty::{PtyEvent, PtyEvents};
+use crate::platform::pty::{ProgramSource, PtyEvent, PtyEvents};
 use crate::workspace::procs::{Program, Started};
 
 const PROBE_OUTPUT: usize = 64 * 1024;
@@ -301,7 +301,9 @@ pub(crate) fn browser_shells(
     cwd: fn(libc::pid_t) -> Option<PathBuf>,
     access: fn(bool) -> bool,
 ) -> BrowserPtys {
-    let directories = Directories::new(crate::config::dir().ok());
+    let profile = crate::config::dir().ok();
+    let helpers = crate::terminal_send::helper_path(profile.as_deref());
+    let directories = Directories::new(profile);
     let catalog = move || unix_catalog(
         &std::fs::read("/etc/shells").unwrap_or_default(), std::env::var("SHELL").ok().as_deref(), fallback,
         |path| path.is_file() && CString::new(path.as_os_str().as_bytes())
@@ -312,19 +314,25 @@ pub(crate) fn browser_shells(
     BrowserPtys {
         shells: Arc::new(move |preferred| catalog()?.settings(preferred.as_deref(), &preview)),
         check_shell: Arc::new(move |id| catalog()?.check_shell(&id)),
-        open: Arc::new(move |preferred, rows, cols, unlocked| {
+        check_directory: Arc::new(crate::platform::shells::check_directory),
+        workspace_root: Arc::new(crate::platform::shells::workspace_root),
+        open: Arc::new(move |PtyRequest { preferred, start, rows, cols, unlocked, token }| {
             let unlocked = Arc::new(std::sync::atomic::AtomicBool::new(unlocked));
             let allowed = |check: Arc<std::sync::atomic::AtomicBool>| {
                 move || access(check.load(std::sync::atomic::Ordering::Acquire))
             };
-            catalog()?.launch(preferred.as_deref(), &directories, allowed(unlocked.clone()), |entry, directory| {
-                let mut pty = BrowserPty::start(prepare(interactive_launch(&entry.executable, directory)), rows, cols, allowed(unlocked.clone()))?;
+            catalog()?.launch(preferred.as_deref(), start.as_deref().map(Path::new), &directories, allowed(unlocked.clone()), |entry, directory| {
+                let mut command = prepare(interactive_launch(&entry.executable, directory));
+                command.env(crate::terminal_send::TOKEN_ENV, wire::crypto::hex(&token));
+                command.env(crate::terminal_send::LANG_ENV, crate::i18n::current().code());
+                if let Some(path) = &helpers { command.env("PATH", path); }
+                let mut pty = BrowserPty::start(command, rows, cols, allowed(unlocked.clone()))?;
                 #[cfg(desktop_host)]
                 { pty.unlocked = unlocked.clone(); }
                 let child = pty.child.clone();
-                pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf(), Box::new(move || {
-                    let slot = child.lock().unwrap();
-                    slot.as_ref().and_then(|child| cwd(child.id() as libc::pid_t))
+                pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf(), Arc::new(move || {
+                    let pid = child.lock().unwrap().as_ref()?.id();
+                    cwd(pid as libc::pid_t)
                 }))));
                 pty.shell = Some(entry.choice.clone());
                 Ok(Box::new(pty) as Box<dyn Pty>)
@@ -555,7 +563,12 @@ impl Pty for BrowserPty {
 
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&std::path::Path> { self.launch_directory.as_deref() }
-    fn current_directory(&self) -> Option<PathBuf> { self.directory.as_ref()?.current_directory() }
+    fn directory_use(&self) -> Option<Arc<DirectoryUse>> { self.directory.clone() }
+    fn program_source(&self) -> Option<ProgramSource> {
+        let master = self.master.as_ref()?;
+        let group = unsafe { libc::tcgetpgrp(master.as_raw_fd()) };
+        (group > 0).then_some(ProgramSource::Foreground(group))
+    }
     fn listen(&mut self, mut events: PtyEvents) -> io::Result<()> {
         if self.waiter.is_some() { return Err(io::ErrorKind::AlreadyExists.into()); }
         let master = self.master.as_ref().unwrap();

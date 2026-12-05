@@ -61,12 +61,12 @@ async function takeFromPicker(page, id) {
   await clickLabel(page, '.dialog button', t('terminal.takeOver'));
 }
 
-async function switchView(page, view) {
+async function switchView(page, view, { chooser = false } = {}) {
   await openViewPicker(page);
   const label = { desktop: 'terminal.desktop', terminal: 'terminal.label', files: 'files.label' }[view];
   await clickLabel(page, '.view-segments [data-session-target=' + lit(view) + ']', t(label));
   await page.until('document.querySelector(".session")?.dataset.view === ' + lit(view)
-    + ' && !document.querySelector(".terminal-picker")', view);
+    + ' && !!document.querySelector(".terminal-picker") === ' + lit(chooser), view);
 }
 
 async function enterWorkspace(page, label) {
@@ -228,7 +228,10 @@ export const area = {
       await switchView(page, 'desktop');
       await waitFor(async () => await page.v(frameCount) > pausedFrames, 'resumed desktop frames');
       h.check('Desktop, Terminal, and Files keep one peer', await page.v('window.deskwayTestPeers.length') === peers);
-      await switchView(page, 'terminal');
+      await switchView(page, 'terminal', { chooser: true });
+      await page.until('[...document.querySelectorAll(".terminal-picker .view-row:first-child .tag")]'
+        + '.some(tag => tag.textContent === ' + q('terminal.lastUsed') + ')', 'the last used terminal');
+      await clickLabel(page, '.terminal-picker .view-row button', t('terminal.return'));
       await page.until('(' + terminal + ').includes("deskway-ready")', 'terminal replay after changing views');
       h.check('the selected shell output survives switching views', true);
 
