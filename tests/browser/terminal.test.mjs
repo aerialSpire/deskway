@@ -1869,6 +1869,7 @@ test('the controller applies grouped revisions and offers group actions', { time
     { id: 1, since: 1, attached: false, left: 2, name: 'Phone', group: custom.id, custom_name: 'Build',
       status: { state: 'waiting', plugin: 'Builder' }, notice: { text: 'Approval required', at: 2 } },
     { id: 2, since: 1, attached: true, name: 'Laptop', here: true, group: workspace.id },
+    { id: 3, since: 1, attached: false, left: 2, name: 'Phone', group: 'other' },
   ];
   const message = (frame) => page.eval(`fixture.hostMessage(${lit(frame)})`);
   const container = '.terminal-group-list';
@@ -1882,7 +1883,7 @@ test('the controller applies grouped revisions and offers group actions', { time
     assert.equal(await page.eval(`!!document.querySelector(${lit(container)})`), false);
     await message({ t: 'terminal-list', rev: 1, more: false, groups: [], terminals: rows });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(container + ' .terminal-group-header bdi')})]
-      .map((label) => label.textContent)`), ['Release', 'app', WEB_TEXTS[lang]['terminal.groupOther']]);
+      .map((label) => label.textContent)`), ['Release', 'app']);
     const typography = await page.eval(`(() => {
       const name = document.querySelector(${lit(group + ' .terminal-group-header > bdi')});
       const rowTitle = document.querySelector(${lit(group + ' .view-row .list-text')});
@@ -1905,7 +1906,9 @@ test('the controller applies grouped revisions and offers group actions', { time
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' .sub')}).textContent.includes(${lit(WEB_TEXTS[lang]['terminal.groupStatus.waiting'])})`), true);
     await press(group + ' .terminal-group-header .more');
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' [role=menuitem]')}).textContent`), WEB_TEXTS[lang]['terminal.groupNewTerminal']);
-    assert.equal(await page.eval(`!!document.querySelector(${lit(container + ' [data-group=other] .more, ' + container + ' [data-group=other] .terminal-group-body > button')})`), false);
+    assert.equal(await page.eval(`document.querySelector(${lit(container)})?.firstElementChild
+      .querySelector('.list-text')?.textContent.startsWith(${lit(tText('terminal.numbered', { id: 3 }, lang))})`), true);
+    assert.equal(await page.eval(`!!document.querySelector(${lit(container + ' [data-group=other]')})`), false);
     assert.ok(await page.eval("!!document.querySelector('.terminal-create > button')"));
   }
 
@@ -1975,7 +1978,8 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await loadHost('terminal', 'en', 1024, 600);
   await mount();
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-expanded')"), 'true');
-  assert.equal(await page.eval("!!document.querySelector('#group-sidebar-list [data-group=other] .group-sidebar-header .more')"), false);
+  assert.equal(await page.eval("$('group-sidebar-list').firstElementChild.querySelector('[data-group-terminal=\"1\"]')?.dataset.groupTerminal"), '1');
+  assert.equal(await page.eval("!!document.querySelector('#group-sidebar-list [data-group=other]')"), false);
   const menu = '#group-sidebar-list .group-sidebar-row [role=menu]:popover-open';
   const tick = (title) => page.eval(`setTerminalStatus(${lit([rows[0], { ...rows[1], title }])}, false, 'epoch', ${lit(groups)})`);
   await page.eval(`window.sidebarButton = document.querySelector(${lit(sidebarRow(2))});
@@ -2034,7 +2038,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-label')"), HOST_TEXTS['zh-Hans']['terminal.groupSidebar']);
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.group-sidebar-chip .tab-title')].map((label) => [
     label.textContent, label.clientWidth > 0 && label.clientWidth >= label.scrollWidth,
-  ])`), [['2', true], ['1', true]]);
+  ])`), [['1', true], ['2', true]]);
   assert.deepEqual(page.errors, []);
 });
 

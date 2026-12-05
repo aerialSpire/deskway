@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { alertCount, groupActions, groupMark, groupName, groupSections, memberCount } from '../terminal-groups.js';
+import { alertCount, groupActions, groupMark, groupSections, memberCount } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -44,13 +44,15 @@ export class TerminalList {
         h('button', { class: 'btn compact', type: 'button', onclick: () => this.s.leave() }, t('tb.disconnect'))),
     ] };
     const actions = this.groups && this.terminalGroupActions((group) => choose(null, false, group));
-    const sections = actions ? groupSections(this.groups, rows) : [];
+    const { ungrouped, sections } = groupSections(this.groups ?? [], rows);
     const pinned = rows.find((row) => row.lastUsed);
     const pinnedGroup = pinned && sections.find((section) => section.rows.includes(pinned))?.group;
+    const topLevel = actions ? [pinned && this.terminalRow(pinned, pinnedGroup, actions),
+      ...ungrouped.filter((row) => row !== pinned).map((row) => this.terminalRow(row, undefined, actions))].filter(Boolean) : [];
     return { empty, items: [
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
       actions ? h('div', { class: 'terminal-group-list' },
-        pinnedGroup ? h('div', { class: 'list' }, this.terminalRow(pinned, pinnedGroup, actions)) : null,
+        topLevel.length ? h('div', { class: 'list' }, topLevel) : null,
         sections.map((section) => this.terminalSection(section, actions, pinned)))
         : rows.length ? h('div', { class: 'list' }, rows.map((row) => this.terminalRow(row))) : null,
       this.s.hasCap(CAPS.WORKSPACE)
@@ -98,9 +100,9 @@ export class TerminalList {
 
   terminalSection({ group, rows, alerts }, actions, pinned) {
     const visible = rows.filter((row) => row !== pinned);
-    const name = groupName(group, t);
+    const { name } = group;
     const collapsed = this.collapsedGroups.has(group.id);
-    const canCreate = group.kind !== 'other' && this.s.connected;
+    const canCreate = this.s.connected;
     const menu = canCreate && this.groupMenu(`terminal-group:${group.id}`, name, actions.section(group));
     const bodyId = `terminal-section-${group.id}`;
     return h('section', { class: 'terminal-group-section', 'data-group': group.id },

@@ -310,7 +310,6 @@
   "setup.retry": "重試",
   "panel.settings": "設定",
   "panel.advanced": "進階",
-  "terminal.groupOther": "其他",
   "terminal.groupSidebar": "群組",
   "terminal.groupCount.one": "{count} 個",
   "terminal.groupCount.other": "{count} 個",

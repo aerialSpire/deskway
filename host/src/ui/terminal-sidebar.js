@@ -3,7 +3,7 @@ import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
 import { showDialog } from './js/confirmation.js';
 import { inlineRename } from './terminal-title.js';
-import { alertCount, groupActions, groupMark, groupName, groupSections, memberCount, terminalProgress } from '../../../web/static/js/terminal-groups.js';
+import { alertCount, groupActions, groupMark, groupSections, memberCount, terminalProgress } from '../../../web/static/js/terminal-groups.js';
 
 const sidebarExpanded = (saved, wide) => typeof saved === 'boolean' ? saved : wide;
 const iconClass = 'btn text icon inline';
@@ -98,7 +98,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
 
   function terminalRow(row, group, actions, expanded, selected, visible) {
     const number = t('terminal.window_tab', row);
-    const tooltip = [expanded ? null : groupName(group, t), number, row.label, row.detail, row.notice?.text,
+    const tooltip = [expanded ? null : group?.name, number, row.label, row.detail, row.notice?.text,
       row.inUse && t('terminal.groupInUse')].filter(Boolean).join(' · ');
     const dot = h('span', { class: `dot ${row.tone}`, 'aria-hidden': 'true' });
     const button = h('button', { class: expanded ? 'btn text compact group-sidebar-terminal' : 'btn text compact group-sidebar-chip',
@@ -113,20 +113,17 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   }
 
   function groupHeader(group, rows, alerts, actions) {
-    const name = groupName(group, t);
+    const { name } = group;
     const header = h('div', { class: 'group-sidebar-header' },
       group.kind === 'custom' ? groupMark(h, group.color) : null,
       h('span', { class: 'group-sidebar-name', title: group.directory ?? name }, h('bdi', {}, name)));
     if (editing?.id === group.id) return header;
     header.append(h('span', { class: 'group-sidebar-count' }, memberCount(t, rows.length)),
       ...(alerts ? [h('span', { class: 'warn group-sidebar-alerts' }, '· ', alertCount(t, alerts))] : []));
-    if (group.kind !== 'other') {
-      const add = icon(ICONS.plus, t('terminal.groupNewTerminal'));
-      add.onclick = () => actions.open(group.id);
-      header.append(h('div', { class: 'group-sidebar-add' }, add));
-      withMenu(header, `sidebar-group:${group.id}`, name, actions.section(group));
-    }
-    return header;
+    const add = icon(ICONS.plus, t('terminal.groupNewTerminal'));
+    add.onclick = () => actions.open(group.id);
+    header.append(h('div', { class: 'group-sidebar-add' }, add));
+    return withMenu(header, `sidebar-group:${group.id}`, name, actions.section(group));
   }
 
   function toggleSidebar() {
@@ -164,10 +161,11 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     $('group-warning').hidden = !groupFailed || !expanded;
     $('group-warning').textContent = groupFailed ? t('terminal.groupFailed') : '';
     const now = Date.now() / 1000;
-    const sections = groupSections(groups, rows.map((row) => ({
+    const presented = rows.map((row) => ({
       ...row, ...terminalProgress(row, t, now), label: title(row), inUse: row.attached && !row.here,
-    })));
-    const next = Math.min(...sections.flatMap(({ rows }) => rows.map((row) => row.recentUntil ?? Infinity)));
+    }));
+    const { ungrouped, sections } = groupSections(groups, presented);
+    const next = Math.min(...presented.map((row) => row.recentUntil ?? Infinity));
     if (Number.isFinite(next)) groupTimer = setTimeout(renderSidebar, (next - now) * 1000);
     if (!force && expanded && (editing || sidebarList.querySelector('[role="menu"]:not([hidden]), .group-sidebar-row :focus'))) {
       sidebarPending = true;
@@ -177,13 +175,14 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const actions = sidebarActions();
     const selected = focusedId();
     const visible = new Set(visibleIds());
+    const looseRows = ungrouped.map((row) => terminalRow(row, undefined, actions, expanded, selected, visible));
     const content = sections.map(({ group, rows, alerts }) => h('section', { 'data-group': group.id, 'data-color': group.color,
       class: group.kind === 'custom' ? 'terminal-group-mark' : null },
     expanded ? groupHeader(group, rows, alerts, actions) : null,
     rows.map((row) => terminalRow(row, group, actions, expanded, selected, visible))));
     const newHeader = editing && editing.id === undefined ? h('div', { class: 'group-sidebar-header' },
       groupMark(h, editing.color), h('span', { class: 'group-sidebar-name' })) : null;
-    sidebarList.replaceChildren(...(newHeader ? [newHeader, ...content] : content));
+    sidebarList.replaceChildren(...looseRows, ...(newHeader ? [newHeader] : []), ...content);
     return newHeader?.lastElementChild ?? content.find((section) => section.dataset.group === editing?.id)
       ?.querySelector('.group-sidebar-name');
   }
@@ -198,11 +197,11 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     setStatus(list, definitions) { rows = list; groups = definitions; },
     render: renderSidebar,
     heading(label, id) {
-      const group = groups?.find((group) => group.id === id);
+      const group = groups?.find((group) => group.id === id && group.kind !== 'other');
       label.hidden = !group;
       if (group) {
-        label.replaceChildren(groupMark(h, group.color), h('bdi', {}, groupName(group, t)));
-        label.title = group.directory ?? groupName(group, t);
+        label.replaceChildren(groupMark(h, group.color), h('bdi', {}, group.name));
+        label.title = group.directory ?? group.name;
       }
     },
     connected(id) {

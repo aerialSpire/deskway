@@ -907,7 +907,6 @@
   "aiControl.addSub": "連接 Claude Code、Codex 等 AI 工具，由 AI 操作這台電腦",
   "prefs.title": "偏好設定",
   "prefs.lead": "僅套用於目前的瀏覽器。",
-  "terminal.groupOther": "其他",
   "terminal.groupCount.one": "{count} 個",
   "terminal.groupCount.other": "{count} 個",
   "terminal.groupAlerts.one": "{count} 則提醒",

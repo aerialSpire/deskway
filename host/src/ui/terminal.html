@@ -59,7 +59,7 @@ body {
 #group-toggle svg { transform: rotate(90deg); }
 #group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 #group-sidebar-list { flex: 1; min-height: 0; overflow: hidden auto; padding-block: var(--s1); }
-#group-sidebar-list section + section { border-top: 1px solid var(--line); margin-top: var(--s1); padding-top: var(--s1); }
+#group-sidebar-list > :is(.group-sidebar-row, section) + section { border-top: 1px solid var(--line); margin-top: var(--s1); padding-top: var(--s1); }
 #group-warning { margin-inline: var(--s2); }
 .group-sidebar-header {
   height: var(--h-compact); color: var(--quiet); font-size: var(--fs-small);

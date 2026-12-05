@@ -152,7 +152,8 @@ The host keeps Deskway terminals independently of the desk session. Disconnectin
 the channel or switching terminals leaves the shell and its jobs running. The computer's
 page offers **Terminal** and **Files**. In the Terminal view, the toolbar picker shows the attached
 terminal's ID when a shell is attached and **Terminal** otherwise. The authenticated list shows
-running shells in group sections, with a global **New terminal** action below them.
+ungrouped terminals first, followed by workspace and custom group sections and the global
+**New terminal** action.
 Workspace and custom group headings have a **+** action. Terminal rows show the active status
 and holder, with notification text available in the tooltip. Right-click a terminal row or
 hold it on a touch screen to open the same menu as **⋯**. An empty
@@ -167,8 +168,8 @@ An established connection that recovers in place continues its existing stream. 
 after an end restores the selected terminal when it is still running and reopens the last view.
 
 Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
-contain several panes. The sidebar lists terminals by group and switches to numbered chips
-with status dots in a narrow window. Custom group names are edited in the sidebar.
+contain several panes. The sidebar lists ungrouped terminals above the group sections and switches
+to numbered chips with status dots in a narrow window. Custom group names are edited in the sidebar.
 The pane menu lists the other tabs as merge destinations. The merge command is disabled
 when the window has only one tab.
 A pane taken by another device shows its name and a **Take over** action.

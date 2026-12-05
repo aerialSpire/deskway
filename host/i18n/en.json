@@ -310,7 +310,6 @@
   "setup.retry": "Try again",
   "panel.settings": "Settings",
   "panel.advanced": "Advanced",
-  "terminal.groupOther": "Other",
   "terminal.groupSidebar": "Groups",
   "terminal.groupCount.one": "{count} terminal",
   "terminal.groupCount.other": "{count} terminals",

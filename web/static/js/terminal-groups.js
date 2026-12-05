@@ -1,7 +1,6 @@
 // Shared presentation and menu actions for the controller and local shell window.
 const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
 
-export const groupName = (group, t) => group.kind === 'other' ? t('terminal.groupOther') : group.name;
 export const memberCount = (t, count) => t(count === 1 ? 'terminal.groupCount.one' : 'terminal.groupCount.other', { count });
 export const alertCount = (t, count) => t(count === 1 ? 'terminal.groupAlerts.one' : 'terminal.groupAlerts.other', { count });
 
@@ -18,12 +17,15 @@ export function terminalProgress(row, t, now) {
 }
 
 export function groupSections(groups, rows) {
-  const byId = new Map(groups.map((group) => [group.id, []]));
-  for (const row of rows) (byId.get(row.group) ?? byId.get('other'))?.push(row);
-  return groups.map((group) => {
+  const namedGroups = groups.filter((group) => group.kind !== 'other');
+  const byId = new Map(namedGroups.map((group) => [group.id, []]));
+  const ungrouped = [];
+  for (const row of rows) (byId.get(row.group) ?? ungrouped).push(row);
+  const sections = namedGroups.map((group) => {
     const rows = byId.get(group.id);
     return { group, rows, alerts: rows.filter((row) => row.alert).length };
   });
+  return { ungrouped, sections };
 }
 
 export function groupMark(h, color) {
@@ -49,7 +51,6 @@ export function groupActions({ h, t, groups, edit, open, input, directory, confi
         () => edit({ kind: 'unassign', terminal: row.id })) : null,
     ],
     section: (group) => (item, submenu, separator) => {
-      if (group.kind === 'other') return [];
       const commands = [item(t('terminal.groupNewTerminal'), () => open(group.id))];
       if (group.kind === 'workspace' && custom.length) {
         commands.push(separator(), move(submenu, 'terminal.groupJoin', { workspace: group.id }));

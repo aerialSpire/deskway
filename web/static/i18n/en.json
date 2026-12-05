@@ -907,7 +907,6 @@
   "aiControl.addSub": "Connect Claude Code, Codex or another AI tool to work on this computer",
   "prefs.title": "Preferences",
   "prefs.lead": "These settings apply to this browser only.",
-  "terminal.groupOther": "Other",
   "terminal.groupCount.one": "{count} terminal",
   "terminal.groupCount.other": "{count} terminals",
   "terminal.groupAlerts.one": "{count} alert",
