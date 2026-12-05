@@ -458,6 +458,8 @@ button { cursor: pointer; }
 .dot.warn { background: var(--warn); }
 .dot.accent { background: var(--accent); }
 .terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.terminal-group-count, .terminal-group-alerts { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.terminal-group-count { color: var(--faint); }
 .dot.terminal-group-mark { background: var(--group-color, var(--faint)); }
 .terminal-group-mark[data-color="blue"] { --group-color: var(--accent); }
 .terminal-group-mark[data-color="teal"] { --group-color: color-mix(in srgb, var(--accent) 35%, var(--ok)); }

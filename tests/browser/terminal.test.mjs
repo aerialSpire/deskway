@@ -2059,7 +2059,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.equal(await page.eval("!!document.querySelector('#group-sidebar-list [data-group=other]')"), false);
   assert.equal(await expanded(), 'false');
   assert.equal(await page.eval(`!!document.querySelector(${lit(sidebarRow(2))})`), false);
-  assert.equal(await page.eval(`document.querySelector(${lit(header + ' .group-sidebar-count')}).textContent`), '1 terminal');
+  assert.equal(await page.eval(`document.querySelector(${lit(header + ' .terminal-group-count')}).textContent`), '1 terminal');
   await toggleGroup();
   assert.equal(await expanded(), 'true');
   const progress = sidebarRow(2) + ' .terminal-progress';

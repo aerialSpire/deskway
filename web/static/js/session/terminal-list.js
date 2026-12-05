@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { alertCount, groupActions, groupMark, groupSections, groupToggle, memberCount, outputTimes, recordShownOutput, terminalProgressClass } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupMark, groupSections, groupToggle, outputTimes, recordShownOutput, terminalProgressClass } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -132,8 +132,7 @@ export class TerminalList {
           this.refreshPanel();
         } }),
         group.kind === 'custom' ? groupMark(h, group.color) : null,
-        h('bdi', { title: name }, name), h('span', { class: 'terminal-group-count' }, memberCount(t, rows.length)),
-        alerts ? h('span', { class: 'warn terminal-group-alerts' }, '· ', alertCount(t, alerts)) : null,
+        h('bdi', { title: name }, name), ...groupCounts(h, t, rows.length, alerts),
         canCreate ? h('button', { class: 'btn text icon compact', type: 'button',
           'aria-label': t('terminal.groupNewTerminal'), title: t('terminal.groupNewTerminal'),
           onclick: () => actions.open(group.id) }, svg(ICONS.plus)) : null, menu?.el),

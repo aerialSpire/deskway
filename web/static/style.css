@@ -803,8 +803,6 @@ html[data-own-launch] #own-launch {
   color: var(--quiet); font-size: var(--fs-small);
 }
 .terminal-group-header > bdi { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.terminal-group-count, .terminal-group-alerts { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.terminal-group-count { color: var(--faint); }
 .terminal-group-header .btn { flex: none; }
 .terminal-group-body:not(:empty) { padding-block-start: var(--s1); }
 .terminal-picker .view-row > .dropdown { flex: none; }

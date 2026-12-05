@@ -1,8 +1,12 @@
 // Shared presentation and menu actions for the controller and local shell window.
 const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
 
-export const memberCount = (t, count) => t(count === 1 ? 'terminal.groupCount.one' : 'terminal.groupCount.other', { count });
-export const alertCount = (t, count) => t(count === 1 ? 'terminal.groupAlerts.one' : 'terminal.groupAlerts.other', { count });
+export function groupCounts(h, t, members, alerts) {
+  const count = (key, count) => t(`${key}.${count === 1 ? 'one' : 'other'}`, { count });
+  const counts = [h('span', { class: 'terminal-group-count' }, count('terminal.groupCount', members))];
+  if (alerts) counts.push(h('span', { class: 'warn terminal-group-alerts' }, '· ', count('terminal.groupAlerts', alerts)));
+  return counts;
+}
 
 export function terminalProgress(row, t, lastShown = 0) {
   const progress = row.status;

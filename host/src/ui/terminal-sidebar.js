@@ -3,7 +3,7 @@ import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
 import { showDialog } from './js/confirmation.js';
 import { inlineRename } from './terminal-title.js';
-import { alertCount, groupActions, groupMark, groupSections, groupToggle, memberCount, terminalProgress, terminalProgressClass } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupMark, groupSections, groupToggle, terminalProgress, terminalProgressClass } from '../../../web/static/js/terminal-groups.js';
 
 const sidebarExpanded = (saved, wide) => typeof saved === 'boolean' ? saved : wide;
 const iconClass = 'btn text icon inline';
@@ -124,8 +124,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       group.kind === 'custom' ? groupMark(h, group.color) : null,
       h('span', { class: 'group-sidebar-name', title: group.directory ?? name }, h('bdi', {}, name)));
     if (renaming) return header;
-    header.append(h('span', { class: 'group-sidebar-count' }, memberCount(t, rows.length)),
-      ...(alerts ? [h('span', { class: 'warn group-sidebar-alerts' }, '· ', alertCount(t, alerts))] : []));
+    header.append(...groupCounts(h, t, rows.length, alerts));
     const add = icon(ICONS.plus, t('terminal.groupNewTerminal'));
     add.onclick = () => actions.open(group.id);
     header.append(h('div', { class: 'group-sidebar-add' }, add));
