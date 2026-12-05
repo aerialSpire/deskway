@@ -141,6 +141,7 @@ session/
   credit.rs        byte credit shared by terminal and file transfers
   terminal.rs      one PTY attachment's protocol, credit and resize over a transport port
   terminal/        registry.rs: PTYs, desk and local holders, attachment IDs, pane bindings and transport-loss grace;
+                   sampler.rs: PTY process, working directory and workspace sampling;
                    replay.rs: bounded recent output; local.rs: the bounded local stream runner
   ai.rs            the AI role, an AI client's deskway: control and ai channels (MCP in
                    frames, wire::mcp), no media. Decides when the AI seat is idle

@@ -19,13 +19,17 @@ use crate::platform::Pty;
 use crate::platform::shells::{BindPtys, BrowserPtys, ShellSnapshot};
 use crate::settings::Settings;
 use wire::control::Control;
-use crate::platform::pty::{ProgramSample, PtyEvent, PtyEvents, OUTPUT_FRAMES};
+use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::platform::WorkspaceState;
 use crate::workspace::BrowserState;
 use crate::session::SessionUpdate;
 use super::{replay::{History, Presentation}, Notify, Replay};
-use super::groups::{Assignment, Change, GroupSettings, Workspace, WorkspaceCache};
+use super::groups::{Assignment, Change, GroupSettings, Workspace};
 use super::status_rules::Rules;
+
+#[path = "sampler.rs"]
+mod sampler;
+use sampler::{Sample as SampleResult, Target as SampleTarget};
 
 #[cfg(test)]
 pub(in crate::session) use tests::{fake_pty, fake_pty_with_shell, seed_replay};
@@ -34,7 +38,7 @@ const RETURN_GRACE: Duration = Duration::from_secs(60);
 
 pub struct Registry {
     shared: Arc<Shared>,
-    worker: Option<JoinHandle<()>>,
+    workers: Option<(JoinHandle<()>, JoinHandle<()>)>,
 }
 
 impl Registry {
@@ -71,13 +75,14 @@ impl Registry {
         initial: WorkspaceState, view_only: bool, updates: Wake<SessionUpdate>,
     ) -> Self {
         let (wake, ready) = mpsc::sync_channel(1);
+        let (sample_wake, sample_ready) = mpsc::sync_channel(1);
         let groups = settings.as_ref().and_then(|settings| settings.load()
             .inspect_err(|error| eprintln!("read terminal group settings: {error:#}"))
             .ok().map(|config| config.terminal_groups)).unwrap_or_default();
         let rules = Arc::new(super::status_loader::load(settings.as_ref().map(|settings| settings.directory())));
         let state = Mutex::new(State { workspace: Some(initial), groups, ..State::default() });
         let shared = Arc::new(Shared {
-            ptys, settings, access, view_only, updates, state, wake, rules,
+            ptys, settings, access, view_only, updates, state, wake, sample_wake, rules,
             #[cfg(any(desktop_host, test))]
             epoch: {
                 let mut epoch = [0; 16];
@@ -88,7 +93,10 @@ impl Registry {
         let runner = shared.clone();
         let worker = thread::Builder::new().name("terminal".into()).spawn(move || runner.drain(ready))
             .expect("spawn terminal thread");
-        Self { shared, worker: Some(worker) }
+        let runner = shared.clone();
+        let sampler = thread::Builder::new().name("terminal-sampler".into()).spawn(move || sampler::run(&runner, sample_ready))
+            .expect("spawn terminal sampler");
+        Self { shared, workers: Some((worker, sampler)) }
     }
 
     #[cfg(test)]
@@ -210,12 +218,13 @@ impl Registry {
     }
 
     pub fn stop(&mut self) {
-        if let Some(worker) = self.worker.take() {
+        if let Some((worker, sampler)) = self.workers.take() {
             let mut state = self.shared.state.lock().unwrap();
             state.stop();
             self.shared.notify();
             drop(state);
             worker.join().expect("join terminal thread");
+            sampler.join().expect("join terminal sampler");
         }
     }
 }
@@ -234,81 +243,55 @@ struct Shared {
     updates: Wake<SessionUpdate>,
     state: Mutex<State>,
     wake: SyncSender<()>,
+    sample_wake: SyncSender<()>,
     rules: Arc<Rules>,
     #[cfg(any(desktop_host, test))]
     epoch: String,
 }
 
 impl Shared {
-    fn sample_programs(&self, now: Instant) {
-        let targets: Vec<_> = {
-            let state = self.state.lock().unwrap();
-            state.terminals.iter().filter_map(|(&id, kept)| {
-                let programs = kept.shell.samples_programs(now).then(|| kept.shell.pty.program_source()).flatten();
-                let directory = kept.shell.pty.directory_use();
-                if programs.is_none() && directory.is_none() { return None; }
-                Some((TerminalSample::new(id, kept), programs, directory))
-            }).collect()
-        };
-        let mut sample = ProgramSample::default();
-        let results: Vec<_> = targets.into_iter().map(|(target, programs, directory)| {
-            let programs = programs.and_then(|source| source.programs(&mut sample));
-            let cwd = directory.and_then(|directory| directory.current_directory());
-            (target, programs, cwd)
+    fn sample_targets(&self, now: Instant) -> Option<(u64, Option<u64>, bool, Vec<SampleTarget>)> {
+        let state = self.state.lock().unwrap();
+        if state.stopping { return None; }
+        let targets = state.terminals.iter().filter_map(|(&id, kept)| {
+            let programs = kept.shell.samples_programs(now).then(|| kept.shell.pty.program_source()).flatten();
+            let directory = kept.shell.pty.directory_use();
+            if programs.is_none() && directory.is_none() && !kept.cwd_changed() { return None; }
+            Some(SampleTarget { terminal: TerminalSample::new(id, kept), programs, directory, group_cwd: kept.group_cwd.clone() })
         }).collect();
-        let mut state = self.state.lock().unwrap();
-        for (target, programs, cwd) in results {
-            let Some(kept) = target.current(&mut state) else { continue };
-            if let Some(cwd) = cwd {
-                kept.shell.presentation.cwd = Some(cwd.to_string_lossy().into_owned());
-            }
-            if let Some(programs) = programs {
-                state.presentation_pending |= kept.shell.presentation.update_programs(&programs);
-            }
-        }
+        let unlocked = state.desk_permit.as_ref().is_some_and(|permit| permit.unlocked());
+        Some((state.workspace_revision, state.workspace.and_then(|workspace| workspace.user), unlocked, targets))
     }
 
-    fn refresh_locations(&self, cache: &mut WorkspaceCache, cache_user: &mut Option<u64>) {
-        let (targets, user, unlocked, revision) = {
-            let state = self.state.lock().unwrap();
-            let Some(user) = state.workspace.and_then(|workspace| workspace.user) else { return };
-            let targets: Vec<_> = state.terminals.iter().filter(|(_, kept)| kept.cwd_changed())
-                .map(|(&id, kept)| TerminalSample::new(id, kept)).collect();
-            let unlocked = state.desk_permit.as_ref().is_some_and(|permit| permit.unlocked());
-            (targets, user, unlocked, state.workspace_revision)
-        };
-        if targets.is_empty() || self.live_refusal(user, unlocked).is_some() { return; }
-        let Some(ptys) = (self.ptys)(user, unlocked) else { return };
-        if *cache_user != Some(user) {
-            *cache = WorkspaceCache::default();
-            *cache_user = Some(user);
-        }
-        let mut probes = BTreeMap::new();
-        let results: Vec<_> = targets.into_iter().map(|target| {
-            let result = if let Some(cwd) = &target.cwd {
-                let directory: PathBuf = Path::new(cwd).components().collect();
-                probes.entry(directory.clone()).or_insert_with(|| {
-                    cache.resolve(&directory, Instant::now, |path| (ptys.workspace_root)(path))
-                        .map_err(|error| error.kind())
-                }).clone()
-            } else {
-                Ok(None)
-            };
-            (target, result)
-        }).collect();
+    fn apply_samples(&self, revision: u64, results: Vec<SampleResult>) {
         let mut state = self.state.lock().unwrap();
         if state.workspace_revision != revision { return; }
-        for (target, result) in results {
-            let Some(kept) = target.current(&mut state) else { continue };
-            if let Ok(workspace) = result {
-                kept.group_cwd = target.cwd;
-                kept.workspace = workspace;
-                state.presentation_pending = true;
-            } else {
-                // Keep the location dirty so a transient probe error is retried on the next tick.
-                kept.group_cwd = None;
-                state.presentation_pending |= kept.workspace.take().is_some();
+        let mut changed = false;
+        for result in results {
+            let Some(kept) = result.terminal.current(&mut state) else { continue };
+            if let Some(cwd) = result.cwd {
+                kept.shell.presentation.cwd = Some(cwd);
             }
+            if let Some(programs) = result.programs {
+                changed |= kept.shell.presentation.update_programs(&programs);
+            }
+            match result.workspace {
+                Some(Ok(workspace)) => {
+                    kept.group_cwd = kept.shell.cwd().cloned();
+                    kept.workspace = workspace;
+                    changed = true;
+                }
+                Some(Err(_)) => {
+                    // Keep the location dirty so a transient probe error is retried on the next tick.
+                    kept.group_cwd = None;
+                    changed |= kept.workspace.take().is_some();
+                }
+                None => {}
+            }
+        }
+        if changed {
+            state.presentation_pending = true;
+            let _ = self.wake.try_send(());
         }
     }
 
@@ -326,25 +309,19 @@ impl Shared {
 
     fn notify(&self) {
         let _ = self.wake.try_send(());
+        let _ = self.sample_wake.try_send(());
     }
 
     // Detached output drains independently of signaling. An attached terminal's session
     // applies browser credit before consuming output.
     fn drain(&self, ready: Receiver<()>) {
-        let mut sample_at = Instant::now();
-        let mut workspace_cache = WorkspaceCache::default();
-        let mut cache_user = None;
         loop {
-            let (more, sample, deadline) = {
+            let (more, deadline) = {
                 let mut state = self.state.lock().unwrap();
                 if state.stopping { break; }
                 let count = state.terminals.len();
                 let now = Instant::now();
                 let (more, deadline, changed) = state.drain_left(now);
-                let sampling = state.terminals.values().any(|kept| {
-                    cfg!(unix) || kept.shell.samples_programs(now) || kept.cwd_changed()
-                });
-                let sample = sampling && now >= sample_at;
                 state.presentation_pending |= more;
                 let presentation = state.presentation_pending.then(|| {
                     state.presentation_at.map_or(now, |last| last + Duration::from_secs(1))
@@ -366,16 +343,8 @@ impl Shared {
                         }
                     }
                 }
-                let deadline = deadline.into_iter().chain(presentation_deadline)
-                    .chain(sampling.then_some(sample_at)).min();
-                (more, sample, deadline)
+                (more, deadline.into_iter().chain(presentation_deadline).min())
             };
-            if sample {
-                self.sample_programs(Instant::now());
-                self.refresh_locations(&mut workspace_cache, &mut cache_user);
-                sample_at = Instant::now() + Duration::from_secs(1);
-                continue;
-            }
             if more {
                 thread::yield_now();
                 continue;
