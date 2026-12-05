@@ -110,7 +110,7 @@ s.toolbar.s = s;
 s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openShellPanel());
 
 function show(view, target, take, group) {
-  if (view === 'terminal' && target !== undefined) terminal.select(target, take, undefined, group);
+  if (view === 'terminal' && target !== undefined) terminal.select(target, take, undefined, { group });
   if (view !== s.currentView) s.osk.setAvailable(false);
   s.currentView = root.dataset.view = view;
   s.content = view === 'desktop' ? s.desktop : data;
