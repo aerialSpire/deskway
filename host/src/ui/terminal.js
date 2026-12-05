@@ -48,10 +48,13 @@ const maximizeIcon = maximize.firstElementChild;
 const restoreIcon = windowIcon('restore');
 restoreIcon.setAttribute('hidden', '');
 maximize.append(restoreIcon);
-windowButtons.append(minimize, maximize, windowButton('window-close', 'close', 'common.close', () => send({ cmd: 'close' })));
+windowButtons.append(minimize, maximize, windowButton('window-close', 'close', 'common.close', () => {
+  checkpointShownOutput();
+  send({ cmd: 'close' });
+}));
 document.querySelector('.dialog-head').append(windowButton('settings-close', 'close', 'common.close', () => settings.close()));
 let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
-let lastShown = {};
+let lastShown = {}, shownOutputDirty = false;
 let fonts = [], mac = false, homeDirectory, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
@@ -70,6 +73,24 @@ const actionName = (action) => t(`terminal.${action}`);
 
 function save() {
   send({ cmd: 'save', state: { version: 1, prefs, epoch, layout, lastShown } });
+  shownOutputDirty = false;
+}
+
+function checkpointShownOutput() {
+  if (shownOutputDirty) save();
+}
+
+window.addEventListener('blur', checkpointShownOutput);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) checkpointShownOutput();
+  else if (rows) render();
+});
+
+function recordPaneOutput(pane, row) {
+  if (document.hidden || !pane.stream?.running || !row || busy(row)) return false;
+  if (!recordShownOutput(lastShown, row)) return false;
+  shownOutputDirty = true;
+  return true;
 }
 
 function change(event) {
@@ -198,6 +219,11 @@ function mount(pane) {
     if (pane.term !== term) return;
     if (event.t === TerminalMsg.OPENED) {
       fit(pane);
+      const row = status(pane.id);
+      if ($('panes').contains(pane.el) && recordPaneOutput(pane, row)) {
+        renderPaneHeading(pane, row);
+        sidebar.render();
+      }
       if (focused() === pane && !pane.nameField && !search.term && !document.querySelector('dialog[open]')) term.focus();
     } else if (event.t === TerminalMsg.ERROR) {
       message(event.why === 'close' ? 'terminal.close_failed' : 'terminal.open_failed');
@@ -714,7 +740,7 @@ function render() {
 
   const ids = activeTab ? leaves(activeTab.tree) : [];
   const visible = new Set(ids);
-  let untaken, shownOutputChanged = false;
+  let untaken;
   for (const { tree } of layout.tabs) for (const id of leaves(tree)) {
     if (!panes.has(id)) connect(id);
     const pane = panes.get(id);
@@ -729,7 +755,7 @@ function render() {
     // Every pane has its heading, alone in its tab or not, and is closed from there.
     pane.label.hidden = !visible.has(id);
     if (!pane.label.hidden) {
-      if (row && !taken && recordShownOutput(lastShown, row)) shownOutputChanged = true;
+      recordPaneOutput(pane, row);
       renderPaneHeading(pane, row);
     }
   }
@@ -744,7 +770,6 @@ function render() {
   tabsDrawn = true;
   showFocus();
   sidebar.render();
-  if (shownOutputChanged) save();
   overflow();
   for (const id of ids) fit(panes.get(id));
   if (untaken?.stream?.attached && !untaken.nameField && !document.querySelector('dialog[open]')) untaken.term.focus();
@@ -802,10 +827,15 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
     epoch = incarnation;
     const saved = restored?.epoch === epoch ? restored : undefined;
     lastShown = outputTimes(saved?.lastShown);
+    shownOutputDirty = false;
     layout = Array.isArray(saved?.layout?.tabs) && Array.isArray(saved.layout.waiting) ? saved.layout : emptyLayout();
     restored = undefined;
   }
   const live = new Set(list.map(({ id }) => id));
+  for (const id of Object.keys(lastShown)) if (!live.has(Number(id))) {
+    delete lastShown[id];
+    shownOutputDirty = true;
+  }
   for (const id of closing) if (!live.has(id)) closing.delete(id);
   for (const id of created) if (live.has(id)) created.delete(id);
   if (pending) return;

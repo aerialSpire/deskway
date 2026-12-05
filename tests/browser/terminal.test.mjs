@@ -2040,6 +2040,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
     button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   await loadHost('terminal', 'en', 1024, 600);
   await mount();
+  const [, secondLink] = await page.eval("bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)");
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-expanded')"), 'true');
   assert.equal(await page.eval("$('group-sidebar-list').firstElementChild.querySelector('[data-group-terminal=\"1\"]')?.dataset.groupTerminal"), '1');
   assert.equal(await page.eval("!!document.querySelector('#group-sidebar-list [data-group=other]')"), false);
@@ -2100,8 +2101,21 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await click(page, await centre(page, sidebarRow(2)));
   assert.deepEqual(await visible(), [2]);
   assert.equal(await page.eval("document.querySelector('.pane.focused .pane-group').textContent"), 'app');
-  assert.equal(await page.eval(`document.querySelector(${lit(progress)}).className`), 'dot terminal-progress');
+  const seen = () => page.eval(`document.querySelector(${lit(progress)}).className`);
+  assert.equal(await seen(), 'dot terminal-progress accent');
+  await page.eval(`terminalConnected(${lit(secondLink)})`);
+  for (const frame of [{ t: 'bound', id: 2 }, { t: 'attach-ready', id: 2 }, { t: 'opened', id: 2, replay: 5 }]) {
+    await page.eval(`terminalMessage(${lit(secondLink)}, false, ${lit(lit(frame))})`);
+  }
+  assert.equal(await seen(), 'dot terminal-progress accent');
+  const saves = () => page.eval("bridge.filter(({ cmd }) => cmd === 'save').length");
+  const beforeReplay = await saves();
+  await page.eval(`terminalMessage(${lit(secondLink)}, true, btoa('Build'))`);
+  await page.until(`document.querySelector(${lit(progress)})?.className === 'dot terminal-progress'`, 'unseen output clears after replay');
   assert.equal(await page.eval("document.querySelector('.pane.focused .pane-label .terminal-progress').className"), 'dot terminal-progress');
+  await page.eval(`setTerminalStatus(${lit([rows[0], { ...rows[1], last_output: 6 }])}, false, 'epoch', ${lit(groups)})`);
+  assert.equal(await seen(), 'dot terminal-progress');
+  assert.equal(await saves(), beforeReplay);
   await toggleGroup();
   assert.equal(await expanded(), 'false');
   assert.equal(await page.eval(`document.querySelector(${lit(header)}).getAttribute('aria-current')`), 'true');
@@ -2122,13 +2136,15 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   const saved = await page.eval("bridge.findLast((message) => message.cmd === 'save').state");
   assert.equal(saved.prefs.groupsExpanded, false);
   assert.deepEqual(saved.prefs.expandedGroups, ['ws:app']);
-  assert.equal(saved.lastShown[2], 5);
+  assert.equal(saved.lastShown[2], 6);
   await loadHost('terminal', 'zh-Hant', 1024, 600);
   await mount(saved);
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-expanded')"), 'false');
   await page.eval("$('group-toggle').click()");
   assert.equal(await expanded(), 'true');
   assert.equal(await page.eval(`!!document.querySelector(${lit(sidebarRow(2))})`), true);
+  await page.eval(`setTerminalStatus(${lit([rows[0]])}, false, 'epoch', ${lit(groups)})`);
+  assert.deepEqual(await page.eval("bridge.findLast((message) => message.cmd === 'save').state.lastShown"), {});
   await loadHost('terminal', 'zh-Hans', 800, 600);
   await mount();
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-expanded')"), 'false');
