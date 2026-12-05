@@ -150,10 +150,11 @@ Terminal and Files are unavailable.
 
 The host keeps Deskway terminals independently of the desk session. Disconnecting, losing
 the channel or switching terminals leaves the shell and its jobs running. The computer's
-page offers **Terminal** and **Files**. In the Terminal view, the toolbar's **Terminal** button
-opens a panel with the running shells and **New terminal**. With several shells, the button
-shows the current terminal's ID and a chevron. In Files, the button returns to the Terminal view.
-The panel marks the current shell when it opens and shows who is using or last left each shell.
+page offers **Terminal** and **Files**. In the Terminal view, the toolbar picker shows the attached
+terminal's ID when a shell is attached and **Terminal** otherwise. The authenticated list shows
+running shells in group sections, with a global **New terminal** action below them. An empty
+chooser offers **New terminal** and **Disconnect**. In Files, the button returns to the Terminal
+view. The panel marks the current shell when it opens and shows who is using or last left each shell.
 When status marks a departure at the computer, the panel describes it in the browser's language.
 **Return** attaches to a shell and shows its recent output before live output. The Terminal view
 shows one opening card while the channel connects, the host answers, history arrives and the
