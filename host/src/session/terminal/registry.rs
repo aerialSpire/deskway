@@ -250,6 +250,10 @@ struct Shared {
 }
 
 impl Shared {
+    fn sampling_stopped(&self) -> bool {
+        self.state.lock().unwrap().stopping
+    }
+
     fn sample_targets(&self, now: Instant) -> Option<(u64, Option<u64>, bool, Vec<SampleTarget>)> {
         let state = self.state.lock().unwrap();
         if state.stopping { return None; }

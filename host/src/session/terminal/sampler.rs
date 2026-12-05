@@ -33,9 +33,13 @@ pub(super) fn run(registry: &Shared, ready: Receiver<()>) {
     let mut sample_at = Instant::now();
     loop {
         let now = Instant::now();
+        if now < sample_at {
+            if registry.sampling_stopped() { return; }
+            let _ = ready.recv_timeout(sample_at - now);
+            continue;
+        }
         let Some((revision, user, unlocked, targets)) = registry.sample_targets(now) else { return };
-        let idle = targets.is_empty();
-        if now >= sample_at && !idle {
+        if !targets.is_empty() {
             if cache_user != user {
                 cache = WorkspaceCache::default();
                 cache_user = user;
@@ -64,10 +68,8 @@ pub(super) fn run(registry: &Shared, ready: Receiver<()>) {
                 }).collect();
                 registry.apply_workspaces(revision, results);
             }
-            sample_at = Instant::now() + INTERVAL;
         }
-        let delay = if idle { INTERVAL } else { sample_at.saturating_duration_since(Instant::now()) };
-        let _ = ready.recv_timeout(delay);
+        sample_at = Instant::now() + INTERVAL;
     }
 }
 
