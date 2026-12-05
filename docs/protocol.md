@@ -466,8 +466,9 @@ folder. When the host's two filesystem workers are occupied, requests answer `bu
   cursor asks the browser to reload the first page.
 - `image_cache` prepares the workspace user's image cache and returns `image_cache_dir` with
   a stamped directory for uploads and its absolute path for inserting into the terminal.
-- `places` and `resolve_dir` return native path components. `mkdir`, `ensure_dir` and `rename`
-  operate on scoped references. A folder upload creates its relative directory tree with
+- `places` returns native path components. `resolve_dir` accepts absolute path text or a stamped
+  directory and returns the stamped directory with its canonical host path when representable as text.
+  `mkdir`, `ensure_dir` and `rename` operate on scoped references. A folder upload creates its relative directory tree with
   `ensure_dir`, then sends regular files using `file-transfer`.
 - Name searches use `job_start`, `job_next` and `job_cancel`. Each pull supplies a bounded
   batch and reports examined entries. The host stops at 15 seconds, 100,000 examined entries,

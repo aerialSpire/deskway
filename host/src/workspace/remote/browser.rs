@@ -809,8 +809,9 @@ mod tests {
         let path = dir.canonicalize().unwrap().join("example.txt");
         let chunks = [vec![1; CHUNK], vec![2; CHUNK], vec![3; 3]];
         let length = chunks.iter().map(Vec::len).sum::<usize>();
-        let text = path.parent().unwrap().to_str().unwrap().into();
-        let manager::Reply::Directory { dir: folder, .. } = (user.manage)(manager::Request::ResolveDir { r: 1, text }, &|| true) else {
+        let text = path.parent().unwrap().to_str().unwrap().to_owned();
+        let manager::Reply::Directory { dir: folder, .. } =
+            (user.manage)(manager::Request::ResolveDir { r: 1, text: Some(text), dir: None }, &|| true) else {
             panic!("the user worker should resolve the folder");
         };
         let upload = |size: usize| {

@@ -8,7 +8,6 @@ import { dropdown, moreButton } from '../views/menu.js';
 import { store } from '../env.js';
 import { alertCount, groupActions, groupName, groupSections, memberCount, rowCommands, sectionCommands } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
-import { decodeName } from './file-listing.js';
 
 export class TerminalList {
   constructor(view, deviceStatus) {
@@ -133,10 +132,10 @@ export class TerminalList {
       const path = group.directory ? (await manager.request('resolve_dir', { text: group.directory }, 'directory').catch(() => null))?.dir.path : undefined;
       const dir = await folderPicker(manager, { title: t('terminal.groupDirectory'), accept: t('common.save'), path, space: (volume) => this.view.files.space(volume) });
       if (!dir || this.view.files.manager !== manager) return;
-      const parts = dir.path.map((key) => decodeName(key).value);
-      if (parts.some((part) => part === undefined)) { this.s.note(t('terminal.groupFailed')); return; }
-      const directory = this.s.device.os === 'windows' ? parts.join('\\') + (parts.length === 1 ? '\\' : '') : '/' + parts.join('/');
-      run(directory);
+      const { absolute } = await manager.request('resolve_dir', { dir }, 'directory');
+      if (this.view.files.manager !== manager) return;
+      if (!absolute) { this.s.note(t('terminal.groupFailed')); return; }
+      run(absolute);
     } catch { this.s.note(t('terminal.groupFailed')); }
   }
 

@@ -332,7 +332,10 @@ wire_enum! {
         },
         "resolve_dir" => ResolveDir {
         "r" r: u32,
-        "text" text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "text" text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "dir" dir: Option<FileDir>,
         },
         "resolve-terminal-path" => ResolveTerminalPath { "r" r: u32, "id" id: u64, "text" text: String },
         "image_cache" => ImageCache {
@@ -416,6 +419,8 @@ wire_enum! {
         "directory" => Directory {
         "r" r: u32,
         "dir" dir: FileDir,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        "absolute" absolute: Option<String>,
         },
         "resolved-terminal-path" => ResolvedTerminalPath {
         "r" r: u32,

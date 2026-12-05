@@ -1366,16 +1366,19 @@
         },
         {
           "type": "resolve_dir", "directions": ["browser->host"], "status": "current",
+          "meaning": "Resolve an absolute path or a stamped directory. Exactly one of text and dir is required.",
           "fields": {
             "r": {"type": "integer", "optional": false},
-            "text": {"type": "string", "optional": false}
+            "text": {"type": "string", "optional": true},
+            "dir": {"type": "FileDir", "optional": true}
           }
         },
         {
           "type": "directory", "directions": ["host->browser"], "status": "current",
           "fields": {
             "r": {"type": "integer", "optional": false},
-            "dir": {"type": "FileDir", "optional": false}
+            "dir": {"type": "FileDir", "optional": false},
+            "absolute": {"type": "string", "optional": true, "meaning": "Canonical host path from resolve_dir when representable as Unicode."}
           }
         },
         {
