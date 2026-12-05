@@ -33,11 +33,12 @@ const OPEN_PHASE = {
 };
 
 export class TerminalView {
-  constructor(s, target, taken) {
+  constructor(s, target, { taken, ended } = {}) {
     this.s = s;
     // An ID returns to that shell, null starts a new shell, and undefined uses the host's default.
     this.target = target;
     this.taken = taken;
+    this.ended = ended;
     this.buttons = [s.osk.button];
     this.onscreenCapsLock = false;
     const savedSize = Number(store.get('deskway.terminalTextSize'));
@@ -168,6 +169,7 @@ export class TerminalView {
     this.status.replaceChildren();
     this.status.hidden = true;
     this.refusedReturn = undefined;
+    this.afterTerminate = undefined;
     this.switching = false;
     this.stream = new TerminalChannel(terminal, (bytes, done) => this.writeOutput(bytes, done),
       (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip,
@@ -266,6 +268,7 @@ export class TerminalView {
     this.holderRev = undefined;
     this.stream.dispose();
     this.stream = null;
+    this.afterTerminate = undefined;
     this.switching = false;
     this.setRevealPhase('pending');
     this.showWaiting();
@@ -624,7 +627,27 @@ export class TerminalView {
         return;
       }
     }
-    if (m.t === Msg.CLOSED) { this.s.leave(); return; }
+    const then = this.afterTerminate;
+    if (m.t !== Msg.OPENED) this.afterTerminate = undefined;
+    if (m.t === Msg.EXIT || m.t === Msg.CLOSED) {
+      if (then) { then(); return; }
+      const id = this.stream.id;
+      this.closeTerminalTools();
+      this.opened = false;
+      this.target = this.stream.id = undefined;
+      this.pendingUrl = this.refusedReturn = undefined;
+      this.setRevealPhase('pending');
+      this.status.replaceChildren();
+      this.status.hidden = true;
+      this.stopWaiting();
+      if (this.terminalVisible) {
+        this.s.releaseAll();
+        this.s.ready();
+      }
+      this.ended?.(id);
+      this.s.updateRemoteControls();
+      return;
+    }
     if (m.t !== Msg.OPENED && m.why !== 'close') this.closeTerminalTools();
     if (m.why === 'close' && this.terminalVisible && !this.revealed) this.showWaiting();
     else if (m.t !== Msg.OPENED && (!this.emulator || this.revealed || m.t === Msg.DETACHED) && this.terminalVisible) {
@@ -651,15 +674,12 @@ export class TerminalView {
       if (m.why !== 'close') this.reveal();
       const refused = m.why === 'open' && this.target != null && this.s.hasCap(CAPS.WORKSPACE);
       if (refused) this.refusedReturn = { id: this.target };
-      if (m.t === Msg.EXIT || (m.why !== 'close' && this.stream.channel.readyState === 'open')) {
+      if (m.why !== 'close' && this.stream.channel.readyState === 'open') {
         this.opened = false;
         this.target = this.stream.id = undefined;
       }
-      const text = m.t === Msg.EXIT
-        ? t(m.code < 0 ? 'terminal.signal' : 'terminal.exit', { code: Math.abs(m.code) })
-        : t(`terminal.error.${m.why}`);
       if (refused) this.updateReturnNotice(this.s.workspace?.rows);
-      else this.showStatus(text);
+      else this.showStatus(t(`terminal.error.${m.why}`));
     }
     if (!this.s.closed) this.s.updateRemoteControls();
   }
@@ -677,7 +697,8 @@ export class TerminalView {
     // Bring xterm within the viewport so it can render the received output before showing it.
     const render = emulator.onRender(() => {
       render.dispose();
-      if (this.emulator !== emulator || this.stream !== stream || this.switching || this.s.closed) return;
+      if (this.emulator !== emulator || this.stream !== stream || this.revealPhase !== 'rendering'
+          || this.switching || this.s.closed) return;
       this.setRevealPhase('visible');
       this.stopWaiting();
       this.s.updateRemoteControls();
@@ -731,8 +752,9 @@ export class TerminalView {
       .map((gap) => `${Math.max(0, gap)}px`).join(' ');
   }
 
-  terminate() {
+  terminate({ then } = {}) {
     if (this.stream?.terminate()) {
+      this.afterTerminate = then;
       this.s.setWaiting(t('terminal.closing'));
       this.s.updateRemoteControls();
     }

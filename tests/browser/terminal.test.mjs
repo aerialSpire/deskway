@@ -708,9 +708,11 @@ test('terminal exit follows the final output held in copy mode', { timeout: 3000
     fixture.receive('Final line one\\r\\n');
     fixture.receive('Final line two');
     fixture.exit();
-    return document.querySelector('.terminal-status').hidden;
-  })()`), true, 'exit status waits for the held writes');
-  await page.until("!document.querySelector('.terminal-status').hidden", 'exit status');
+    return !document.querySelector('.terminal-picker');
+  })()`), true, 'the chooser waits for the held writes');
+  await page.until("!!document.querySelector('.terminal-picker')", 'chooser after shell exit');
+  assert.equal(await page.eval("document.querySelector('.terminal-status').hidden"), true);
+  assert.equal(await page.eval('fixture.endReason'), null);
   assert.deepEqual(await page.eval(`(() => {
     const buffer = fixture.term.buffer.active;
     const row = buffer.baseY + buffer.cursorY;
@@ -1787,7 +1789,72 @@ test('the terminal picker confirms and closes only terminals offered by the host
   await confirm(1);
   await message({ t: 'end-terminal-result', id: 1, ok: true });
   await page.eval(`fixture.receive(${lit({ t: 'closed' })})`);
-  await page.until("fixture.endReason === 'left'", 'closing the attached terminal ends the session');
+  await list(3, rows.filter(({ id }) => id > 2));
+  assert.equal(await page.eval("document.querySelector('[data-session-target=terminal]').getAttribute('aria-pressed')"), 'true');
+  assert.equal(await page.eval("document.querySelectorAll('.terminal-picker .view-row').length"), 4);
+  assert.equal(await page.eval("!!document.querySelector('.terminal-picker button[aria-label=\"Close Terminal 1\"]')"), false);
+  assert.equal(await page.eval(`[...document.querySelectorAll('.terminal-picker button')].some((el) => el.textContent === ${q('tb.disconnect')})`), false);
+  assert.equal(await page.eval('fixture.endReason'), null);
+  assert.deepEqual(page.errors, []);
+});
+
+test('closing the last terminal keeps the unified session in the empty chooser', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const rows = [{ id: 1, since: 1, name: 'Browser', attached: true, closable: true }];
+  const press = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
+  const host = (frame) => page.eval(`fixture.launchMessage(${lit(frame)})`);
+  const terminal = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
+  const sentOpen = (condition) => `fixture.launchFrames.some(({ message }) => message.t === 'open' && ${condition})`;
+  const actions = '.terminal-picker .terminal-create > button';
+  const empty = async () => {
+    assert.equal(await page.eval("fixture.launchSession.currentView"), 'terminal');
+    assert.equal(await page.eval("fixture.launchSession.connection.ended"), false);
+    assert.equal(await page.eval("document.querySelector('.terminal-picker > .sub')?.textContent"), tText('terminal.empty'));
+    assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll(${lit(actions)}), (button) => button.textContent)`),
+      [tText('terminal.new'), tText('tb.disconnect')]);
+  };
+
+  await load();
+  await page.eval(`fixture.launchFromDetail(${lit(rows)})`);
+  await page.until("!!document.querySelector('.terminal-picker .view-row button')", 'initial chooser');
+  await press('.terminal-picker .view-row button');
+  await page.until(sentOpen('message.id === 1'), 'terminal 1 opening');
+  await terminal({ t: 'opened', id: 1 });
+  await host(terminalList(1, rows));
+  await press('[data-session-view]');
+  await press('.terminal-picker .view-row button.icon');
+  await press('[role=dialog] button.danger');
+  assert.equal(await page.eval("fixture.launchFrames.some(({ message }) => message.t === 'end-terminal' && message.id === 1)"), true);
+  await host({ t: 'end-terminal-result', id: 1, ok: true });
+  await terminal({ t: 'closed' });
+  await empty();
+  await host(terminalList(2, []));
+
+  await press(actions + ':first-child');
+  await page.until(sentOpen('message.new'), 'new terminal opened from the chooser');
+  await terminal({ t: 'opened', id: 2 });
+  await host(terminalList(3, [{ ...rows[0], id: 2 }]));
+  await terminal({ t: 'closed' }); // The controller did not request this close.
+  await empty();
+  await press(actions + ':last-child');
+  assert.equal(await page.eval('fixture.launchSession.connection.endReason'), 'left');
+  assert.deepEqual(page.errors, []);
+});
+
+test('closing the terminal through the disconnect dialog still leaves the session', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  for (const reply of [{ t: 'closed' }, { t: 'exit', code: 0 }]) {
+    await load();
+    await page.eval('fixture.showDisconnect(); document.querySelector(".toolbar .tool.end").click()');
+    assert.equal(await page.eval("document.querySelector('[role=dialog] button.danger')?.textContent"),
+      tText('terminal.closeAndDisconnect'));
+    await page.eval("document.querySelector('[role=dialog] button.danger').click()");
+    assert.deepEqual(await page.eval('fixture.frames.at(-1)'), { t: 'terminate' });
+    assert.equal(await page.eval('fixture.endReason'), null);
+    await page.eval(`fixture.receive(${lit(reply)})`);
+    assert.equal(await page.eval('fixture.endReason'), 'left');
+    assert.equal(await page.eval("!!document.querySelector('.terminal-picker')"), false);
+  }
   assert.deepEqual(page.errors, []);
 });
 

@@ -416,7 +416,7 @@ that the browser still holds the desk seat and that the terminal is attached to 
 is detached without an active reconnect reservation for another session. It replies with
 `end-terminal-result{id, ok}`. A successful close updates the terminal lists through the normal
 status flow. When the requesting browser holds the terminal's attachment, the terminal channel
-sends `closed` and the browser ends the session, as it does after `terminate`.
+sends `closed` and the browser opens the terminal chooser on the same connection.
 
 On the authenticated control link in either workspace mode, the browser sends `shells{}` when it
 opens the terminal picker. The host responds with `shell-settings{shells, current?, directory?}`.
@@ -544,7 +544,8 @@ The host accepts `terminate` only from an attached session and replies
 with `closed` after the shell and jobs are gone. On failure it sends `error{why: "close"}`
 and keeps the attachment. The host sends `exit{code}` after the final output, using a negative
 number for a signal. Once the browser has processed the preceding output, `closed` or `exit`
-completes a requested close. Otherwise the browser shows the exit result. An attachment
+opens the chooser for the current terminal. If the controller sent `terminate` from
+**Close the terminal and disconnect**, either reply completes the disconnect. An attachment
 failure carries `error{why}`.
 
 The host keeps the most recent 1 MiB (1,048,576 bytes) of output per PTY in memory and keeps

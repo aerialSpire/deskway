@@ -66,7 +66,7 @@ const s = {
   releaseAll() { this.keyboard.release(); },
 };
 s.osk = new OnscreenKeyboard(s);
-const terminal = new TerminalView(s);
+const terminal = new TerminalView(s, undefined, { ended: (id) => data.terminalEnded(id) });
 const channel = {
   readyState: attach ? 'connecting' : 'open',
   send(data) {
@@ -110,7 +110,7 @@ s.toolbar.s = s;
 s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openShellPanel());
 
 function show(view, target, take, group) {
-  if (view === 'terminal' && target !== undefined) terminal.select(target, take, undefined, { group });
+  if (view === s.currentView && target !== undefined) return Session.prototype.showView.call(s, view, target, take, group);
   if (view !== s.currentView) s.osk.setAvailable(false);
   s.currentView = root.dataset.view = view;
   s.content = view === 'desktop' ? s.desktop : data;
@@ -168,7 +168,10 @@ window.fixture = {
     } };
     const original = Session.prototype.connect;
     Session.prototype.connect = function () {
-      this.connection = { pc, state: 'active', ended: false };
+      this.connection = { pc, state: 'active', ended: false, end(reason) {
+        this.ended = true;
+        this.endReason = reason;
+      } };
       this.useChannels({
         input: pc.createDataChannel('input'),
         move: pc.createDataChannel('move'),

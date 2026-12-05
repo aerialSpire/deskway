@@ -119,8 +119,8 @@ sections and labels it **Last used**. Its group keeps its saved collapse state. 
 channel is open and the browser is still preparing the terminal, the opening card shows
 **Preparing terminal**. In a legacy data-only session, Files can keep the terminal attached.
 In a unified session, switching away releases the attachment. Taking over
-the desk seat detaches the prior browser and leaves its shell running. A session with no terminal has an
-ordinary Disconnect dialog.
+the desk seat detaches the prior browser and leaves its shell running. The toolbar opens the ordinary
+Disconnect dialog when the session has no terminal.
 
 The Files and Terminal views share one transfer list. Changing views keeps the list and its
 transfers running. During ICE recovery the active transfer is marked interrupted and the queue
@@ -175,8 +175,10 @@ Leaving Terminal releases its attachment and remembers the selection. Leaving De
 capture. Workspace transfers continue during view changes. Older combinations of browser, server
 and host keep their existing session modes.
 
-A shell ends on exit or confirmed closure. **Close the terminal and disconnect** ends the
-current shell. Turning remote access off releases remote attachments and keeps shells running.
+A shell ends on exit or confirmed closure. When the current shell ends in Terminal, the browser
+keeps the session connected and opens the terminal chooser. If no terminals remain, the chooser
+offers **New terminal** and **Disconnect**. **Close the terminal and disconnect** ends both the
+current shell and the session. Turning remote access off releases remote attachments and keeps shells running.
 Host shutdown, Windows worker loss, sign-out and user change still end the associated shells.
 A workspace lock revokes affected attachments while retaining the shells. The host discards the
 buffer and cleans up the PTY and jobs when a shell ends.

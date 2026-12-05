@@ -25,7 +25,10 @@ export class DataView {
     this.accessCard = new WorkspaceAccessCard(s);
     s.stage.append(this.accessCard.el);
     this.choosingTerminal = target === 'choose';
-    this.terminal = new TerminalView(s, this.choosingTerminal ? undefined : target, (id) => this.terminalTaken(id));
+    this.terminal = new TerminalView(s, this.choosingTerminal ? undefined : target, {
+      taken: (id) => this.terminalTaken(id),
+      ended: (id) => this.terminalEnded(id),
+    });
     const transferView = [s.stack, () => s.connected && !this.workspaceBlocked, () => this.files.update(),
       (path) => this.files.uploaded(path), () => this.openTransfers(), () => {
         const manager = this.files.manager;
@@ -150,6 +153,7 @@ export class DataView {
     const now = Date.now() / 1000;
     const { rows, newTerminal } = terminalActions(this.terminalDevice(), t, (since) => agoText(since, { seen: false }),
       choose, stream?.attached ? stream.id : undefined, this.s.takeover, now, this.terminal.lastUsed);
+    const empty = this.choosingTerminal && !rows.length;
     clearTimeout(this.statusTimer);
     const next = Math.min(...rows.map((row) => row.recentUntil ?? Infinity));
     if (Number.isFinite(next)) this.statusTimer = setTimeout(() => this.s.toolbar.refreshPanel('terminals'), Math.min(60, next - now) * 1000);
@@ -171,7 +175,7 @@ export class DataView {
         },
       }, t(label)))) : null;
     const reason = this.terminal.searchUnavailable;
-    const tools = !this.workspaceBlocked && this.currentView === 'terminal' ? h('div', { class: 'terminal-tools' },
+    const tools = !empty && !this.workspaceBlocked && this.currentView === 'terminal' ? h('div', { class: 'terminal-tools' },
       h('span', { title: reason }, h('button', {
         class: 'btn compact', type: 'button', disabled: !this.terminal.canSearch,
         title: reason, 'aria-description': reason, onclick: () => {
@@ -188,10 +192,16 @@ export class DataView {
     const shellMenu = this.workspaceBlocked ? null : this.shellMenu();
     return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
       switcher, tools,
-      ...(this.workspaceBlocked ? [] : this.terminalChoices(rows, newTerminal, shellMenu, (group) => choose(null, false, group))));
+      ...(this.workspaceBlocked ? [] : this.terminalChoices(rows, newTerminal, shellMenu, (group) => choose(null, false, group), empty)));
   }
 
-  terminalChoices(rows, newTerminal, shellMenu, open) {
+  terminalChoices(rows, newTerminal, shellMenu, open, empty) {
+    const newButton = h('button', { class: 'btn compact', type: 'button', onclick: newTerminal.run }, newTerminal.label);
+    if (empty) return [
+      h('div', { class: 'sub' }, t('terminal.empty')),
+      h('div', { class: 'terminal-create' }, newButton,
+        h('button', { class: 'btn compact', type: 'button', onclick: () => this.s.leave() }, t('tb.disconnect'))),
+    ];
     const actions = this.groups && this.terminalGroupActions(open);
     const sections = actions ? groupSections(this.groups, rows) : [];
     const pinned = rows.find((row) => row.lastUsed);
@@ -203,9 +213,7 @@ export class DataView {
         sections.map((section) => this.terminalSection(section, actions, pinned)))
         : rows.length ? h('div', { class: 'list' }, rows.map((row) => this.terminalRow(row))) : null,
       this.s.hasCap(CAPS.WORKSPACE)
-        ? h('div', { class: 'terminal-create' }, h('button', {
-          class: 'btn compact', type: 'button', onclick: newTerminal.run,
-        }, newTerminal.label), actions && this.s.connected ? h('button', { class: 'btn compact', type: 'button',
+        ? h('div', { class: 'terminal-create' }, newButton, actions && this.s.connected ? h('button', { class: 'btn compact', type: 'button',
           onclick: () => actions.create() }, t('terminal.groupCreate')) : null, shellMenu) : null,
       this.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null];
   }
@@ -386,11 +394,23 @@ export class DataView {
     if (!this.filesVisible) this.s.firstContent();
   }
 
+  terminalEnded(id) {
+    // The terminal channel can deliver the end before the revised list reaches the controller.
+    if (id !== undefined) (this.endedTerminals ??= new Set()).add(id);
+    this.takenId = undefined;
+    if (this.currentView === 'terminal') this.s.showView('terminal', 'choose');
+  }
+
   refreshTerminalList() { this.updateControls(); }
 
   terminalDevice() {
     const device = this.deviceStatus();
-    return this.s.hasCap(CAPS.WORKSPACE) ? { ...device, terminals: this.rows ?? device?.terminals } : device;
+    if (!this.s.hasCap(CAPS.WORKSPACE)) return device;
+    const terminals = this.rows ?? device?.terminals;
+    return {
+      ...device,
+      terminals: this.endedTerminals?.size ? terminals?.filter(({ id }) => !this.endedTerminals.has(id)) : terminals,
+    };
   }
 
   resolveTerminalPath(id, text) {
@@ -458,6 +478,9 @@ export class DataView {
     this.terminal.updateReturnNotice(this.rows);
     for (const id of this.endingTerminals ?? []) {
       if (!this.rows.some((row) => row.id === id)) this.endingTerminals.delete(id);
+    }
+    for (const id of this.endedTerminals ?? []) {
+      if (!this.rows.some((row) => row.id === id)) this.endedTerminals.delete(id);
     }
     this.updateControls();
   }
@@ -549,13 +572,14 @@ export class DataView {
     this.pendingGroups = this.groups = undefined;
     this.groupPending?.clear();
     this.endingTerminals?.clear();
+    this.endedTerminals?.clear();
     this.terminalOffers?.clear();
     this.terminal.transportLost();
     this.files.detach();
   }
   placeIme(...args) { this.terminal.placeIme(...args); }
   placeKeypad(...args) { this.terminal.placeKeypad(...args); }
-  terminate() { this.terminal.terminate(); }
+  terminate() { this.terminal.terminate({ then: () => this.s.leave() }); }
 
   destroy() {
     clearTimeout(this.statusTimer);
