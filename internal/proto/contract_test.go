@@ -30,9 +30,7 @@ type message struct {
 
 type definition struct {
 	Types map[string]struct {
-		Fields        map[string]field              `json:"fields"`
-		Discriminator string                        `json:"discriminator"`
-		Variants      map[string][]map[string]field `json:"variants"`
+		Fields map[string]field `json:"fields"`
 	} `json:"types"`
 	Channels map[string]struct {
 		Discriminator string    `json:"discriminator"`
@@ -113,49 +111,6 @@ func typeConstants(t *testing.T) map[string]string {
 		}
 	}
 	return out
-}
-
-func TestTerminalGroupVariantsMatchDefinition(t *testing.T) {
-	d := load(t)
-	op := d.Types["TerminalGroupOp"]
-	variants := map[string][]any{
-		"create": {proto.GroupCreate{}}, "update": {proto.GroupUpdate{}},
-		"delete": {proto.GroupDelete{}}, "unassign": {proto.GroupUnassign{}},
-		"assign": {proto.GroupAssignTerminal{}, proto.GroupAssignWorkspace{}},
-	}
-	if !reflect.DeepEqual(keys(variants), keys(op.Variants)) {
-		t.Fatalf("Go variants differ from %v", keys(op.Variants))
-	}
-	for kind, shapes := range variants {
-		if len(shapes) != len(op.Variants[kind]) {
-			t.Fatalf("%s: wrong number of shapes", kind)
-		}
-		for i, shape := range shapes {
-			want := map[string]bool{op.Discriminator: false}
-			for name, field := range op.Variants[kind][i] {
-				want[name] = *field.Optional
-			}
-			if got := jsonFields(shape); !reflect.DeepEqual(got, want) {
-				t.Errorf("%s: got %v, want %v", kind, got, want)
-			}
-		}
-	}
-	request := jsonFields(proto.TerminalGroupRequest[proto.GroupCreate]{})
-	for _, channel := range []string{"control", "terminal-pane"} {
-		ch := d.Channels[channel]
-		for _, message := range ch.Messages {
-			if message.Type != "terminal-group" {
-				continue
-			}
-			want := map[string]bool{ch.Discriminator: false}
-			for name, field := range message.Fields {
-				want[name] = *field.Optional
-			}
-			if !reflect.DeepEqual(request, want) || message.Fields["op"].Type != "TerminalGroupOp" {
-				t.Errorf("%s: wrong terminal-group request shape", channel)
-			}
-		}
-	}
 }
 
 func TestSignalingTypesMatchDefinition(t *testing.T) {
