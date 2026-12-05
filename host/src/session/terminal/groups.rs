@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use wire::types::{GroupColor, GroupKind, GroupOp, TerminalGroup, TerminalGroupEdit};
+use wire::types::{GroupColor, GroupKind, TerminalGroup};
 
 const MAX_GROUPS: usize = 32;
 const MAX_RULES: usize = 64;
@@ -104,63 +104,42 @@ impl GroupSettings {
         }
     }
 
-    pub(super) fn edit(&mut self, edit: TerminalGroupEdit, new_id: impl FnOnce() -> String,
-        workspace: Option<&Workspace>, terminal_exists: bool,
+    pub(super) fn create(&mut self, name: &str, color: GroupColor, directory: Option<String>,
+        terminal: Option<u64>, new_id: impl FnOnce() -> String,
     ) -> Option<Change> {
-        let TerminalGroupEdit { op, id, name, color, directory, terminal, workspace: workspace_id } = edit;
-        let name = match name {
-            Some(name) => {
-                let name = name.trim();
-                if !(1..=40).contains(&name.chars().count()) || name.chars().any(char::is_control) { return None; }
-                Some(name.to_owned())
-            }
-            None => None,
-        };
-        let group = match op {
-            GroupOp::Create if id.is_none() && workspace_id.is_none() && self.custom.len() < MAX_GROUPS => {
-                if terminal.is_some() && !terminal_exists { return None; }
-                let id = new_id();
-                self.custom.push(Custom { id: id.clone(), name: name?, color: color?, directory: directory.filter(|p| !p.is_empty()) });
-                return Some(match terminal {
-                    Some(terminal) => Change::Terminal(terminal, Assignment::Custom(id)),
-                    None => Change::Saved,
-                });
-            }
-            GroupOp::Unassign if id.is_none() && name.is_none() && color.is_none() && directory.is_none()
-                && workspace_id.is_none() && terminal_exists => {
-                return Some(Change::Terminal(terminal?, Assignment::Automatic));
-            }
-            _ => self.custom.iter_mut().find(|group| Some(&group.id) == id.as_ref())?,
-        };
-        match op {
-            GroupOp::Update if terminal.is_none() && workspace_id.is_none() => {
-                if let Some(name) = name { group.name = name; }
-                if let Some(color) = color { group.color = color; }
-                if let Some(path) = directory { group.directory = (!path.is_empty()).then_some(path); }
-                Some(Change::Saved)
-            }
-            GroupOp::Delete if terminal.is_none() && workspace_id.is_none()
-                && name.is_none() && color.is_none() && directory.is_none() => {
-                let id = group.id.clone();
-                self.custom.retain(|group| group.id != id);
-                self.workspaces.retain(|_, rule| rule.group != id);
-                Some(Change::Delete(id))
-            }
-            GroupOp::Assign if name.is_none() && color.is_none() && directory.is_none() => {
-                match (terminal, workspace) {
-                    (Some(terminal), None) if workspace_id.is_none() && terminal_exists => {
-                        Some(Change::Terminal(terminal, Assignment::Custom(group.id.clone())))
-                    }
-                    (None, Some(workspace)) if workspace_id.as_deref() == Some(&workspace.id)
-                        && (self.workspaces.len() < MAX_RULES || self.workspaces.contains_key(&workspace.id)) => {
-                        self.workspaces.insert(workspace.id.clone(), Rule { root: workspace.root.clone(), group: group.id.clone() });
-                        Some(Change::Saved)
-                    }
-                    _ => None,
-                }
-            }
-            _ => None,
-        }
+        let name = group_name(name)?;
+        if self.custom.len() >= MAX_GROUPS { return None; }
+        let id = new_id();
+        self.custom.push(Custom { id: id.clone(), name, color, directory: directory.filter(|path| !path.is_empty()) });
+        Some(terminal.map_or(Change::Saved, |terminal| Change::Terminal(terminal, Assignment::Custom(id))))
+    }
+
+    pub(super) fn update(&mut self, id: &str, name: Option<String>, color: Option<GroupColor>, directory: Option<String>) -> Option<Change> {
+        let group = self.custom.iter_mut().find(|group| group.id == id)?;
+        if let Some(name) = name { group.name = group_name(&name)?; }
+        if let Some(color) = color { group.color = color; }
+        if let Some(path) = directory { group.directory = (!path.is_empty()).then_some(path); }
+        Some(Change::Saved)
+    }
+
+    pub(super) fn delete(&mut self, id: String) -> Option<Change> {
+        let index = self.custom.iter().position(|group| group.id == id)?;
+        self.custom.remove(index);
+        self.workspaces.retain(|_, rule| rule.group != id);
+        Some(Change::Delete(id))
+    }
+
+    pub(super) fn assign(&mut self, id: String, terminal: Option<u64>, workspace: Option<&Workspace>) -> Option<Change> {
+        self.custom(&id)?;
+        if let Some(terminal) = terminal { return Some(Change::Terminal(terminal, Assignment::Custom(id))); }
+        let workspace = workspace?;
+        if self.workspaces.len() >= MAX_RULES && !self.workspaces.contains_key(&workspace.id) { return None; }
+        self.workspaces.insert(workspace.id.clone(), Rule { root: workspace.root.clone(), group: id });
+        Some(Change::Saved)
+    }
+
+    pub(super) fn unassign(&self, terminal: u64) -> Change {
+        Change::Terminal(terminal, Assignment::Automatic)
     }
 
     pub(super) fn definitions<'a>(&self, workspaces: impl Iterator<Item = &'a Workspace>, local: bool) -> Vec<TerminalGroup> {
@@ -200,6 +179,11 @@ fn parent_tail(root: &Path, depth: usize) -> PathBuf {
         .collect::<Vec<_>>().into_iter().rev().collect()
 }
 
+fn group_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    ((1..=40).contains(&name.chars().count()) && !name.chars().any(char::is_control)).then(|| name.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,21 +195,15 @@ mod tests {
         PathBuf::from(text)
     }
 
-    fn edit(op: GroupOp) -> TerminalGroupEdit {
-        TerminalGroupEdit { op, id: None, name: None, color: None, directory: None, terminal: None, workspace: None }
-    }
-
     #[test]
     fn membership_order_naming_and_settings_round_trip() {
         let mut settings = GroupSettings::default();
         let a = Workspace::new(path("/work/a/app"));
         let b = Workspace::new(path("/work/b/app"));
         for (id, name) in [("first", "  Zeta  "), ("second", "Alpha")] {
-            let create = TerminalGroupEdit { name: Some(name.into()), color: Some(GroupColor::Blue), ..edit(GroupOp::Create) };
-            assert!(matches!(settings.edit(create, || id.into(), None, false), Some(Change::Saved)));
+            assert!(matches!(settings.create(name, GroupColor::Blue, None, None, || id.into()), Some(Change::Saved)));
         }
-        let rule = TerminalGroupEdit { id: Some("first".into()), workspace: Some(a.id.clone()), ..edit(GroupOp::Assign) };
-        assert!(matches!(settings.edit(rule, || unreachable!(), Some(&a), false), Some(Change::Saved)));
+        assert!(matches!(settings.assign("first".into(), None, Some(&a)), Some(Change::Saved)));
         let decoded: GroupSettings = serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
         assert_eq!(decoded, settings);
         for (assignment, workspace, group) in [
@@ -238,8 +216,7 @@ mod tests {
             ["Zeta", "Alpha", "app — work/a", "app — work/b", "Other"]);
         assert!(definitions.iter().all(|group| group.directory.is_none()));
         assert_eq!(decoded.start(&b.id, Some(&b)), Some((Some(b.root.clone()), Assignment::Inherit)));
-        let delete = TerminalGroupEdit { id: Some("first".into()), ..edit(GroupOp::Delete) };
-        assert!(matches!(settings.edit(delete, || unreachable!(), None, false), Some(Change::Delete(_))));
+        assert!(matches!(settings.delete("first".into()), Some(Change::Delete(_))));
         assert_eq!(settings.group(&Assignment::Inherit, Some(&a)), a.id);
     }
 
@@ -247,17 +224,14 @@ mod tests {
     fn names_and_persistent_counts_are_bounded() {
         let mut settings = GroupSettings::default();
         for name in ["  ".to_owned(), "🐈".repeat(41), "line\nbreak".into()] {
-            let create = TerminalGroupEdit { name: Some(name), color: Some(GroupColor::Amber), ..edit(GroupOp::Create) };
-            assert!(settings.edit(create, || "bad".into(), None, false).is_none());
+            assert!(settings.create(&name, GroupColor::Amber, None, None, || "bad".into()).is_none());
         }
         for i in 0..=MAX_GROUPS {
-            let create = TerminalGroupEdit { name: Some("Build".into()), color: Some(GroupColor::Amber), ..edit(GroupOp::Create) };
-            assert_eq!(settings.edit(create, || i.to_string(), None, false).is_some(), i < MAX_GROUPS);
+            assert_eq!(settings.create("Build", GroupColor::Amber, None, None, || i.to_string()).is_some(), i < MAX_GROUPS);
         }
         for i in 0..=MAX_RULES {
             let workspace = Workspace::new(path(&format!("/workspace/{i}")));
-            let rule = TerminalGroupEdit { id: Some("0".into()), workspace: Some(workspace.id.clone()), ..edit(GroupOp::Assign) };
-            assert_eq!(settings.edit(rule, || unreachable!(), Some(&workspace), false).is_some(), i < MAX_RULES);
+            assert_eq!(settings.assign("0".into(), None, Some(&workspace)).is_some(), i < MAX_RULES);
         }
     }
 }

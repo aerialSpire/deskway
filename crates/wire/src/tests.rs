@@ -52,6 +52,13 @@ fn terminal_group_vectors_round_trip() {
         let message: Control = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(serde_json::to_value(message).unwrap(), *value);
     }
+    for value in groups["control"].as_array().unwrap().iter().filter(|value| value["t"] == "terminal-group") {
+        assert!(serde_json::from_value::<crate::terminal::PaneRequest>(value.clone()).is_ok());
+    }
+    let assign = &groups["control"][1];
+    let mut invalid = assign.clone();
+    invalid["op"]["terminal"] = json!(2);
+    assert!(serde_json::from_value::<Control>(invalid).is_err());
     for value in groups["terminal"].as_array().unwrap() {
         let message: Terminal = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(serde_json::to_value(message).unwrap(), *value);
@@ -76,6 +83,12 @@ fn sample(def: &Value, field: &Value, full: bool) -> Value {
         name => {
             let t = &def["types"][name];
             assert!(t.is_object(), "unknown type {name}");
+            if let Some(variants) = t["variants"].as_object() {
+                let (kind, shapes) = variants.iter().next().unwrap();
+                let mut value = object(def, &shapes[0], full);
+                value[t["discriminator"].as_str().unwrap()] = json!(kind);
+                return value;
+            }
             object(def, &t["fields"], full)
         }
     }

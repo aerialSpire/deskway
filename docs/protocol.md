@@ -403,11 +403,17 @@ A rule in `idle` omits `status`.
 The host identifies the program from the terminal's local processes. Process names and IDs
 stay on the host.
 
-`terminal-group{seq, op, ...}` requests an edit. `create` takes `name` and `color`, with optional
-`directory` and `terminal`. `update` uses `id` with any of `name`, `color`, or `directory`.
-An empty `directory` clears the start folder. `delete` uses `id`. `assign` uses `id` and one of
-`terminal` or `workspace`. `unassign` uses `terminal` and restores that terminal's automatic
-membership. Edits use the same access rules as shell preferences. The host sends
+`terminal-group{seq, op}` requests an edit. The `op` object is tagged by `kind`.
+
+| Kind | Fields |
+| --- | --- |
+| `create` | `name`, `color`, optional `directory` and `terminal` |
+| `update` | `id`, optional `name`, `color` and `directory` |
+| `delete` | `id` |
+| `assign` | `id` and exactly one of `terminal` or `workspace` |
+| `unassign` | `terminal` |
+
+An empty `directory` clears the custom start directory. The host responds with
 `terminal-group-result{seq, ok}`. The local pane link accepts the same messages before binding.
 
 In either workspace mode, the browser's authenticated rows include `closable` for the receiving

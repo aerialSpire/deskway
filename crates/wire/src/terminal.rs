@@ -78,7 +78,7 @@ pub enum PaneRequest {
     Bind { id: Option<u64>, rows: u16, cols: u16, group: Option<String> },
     TakePane { id: u64, holder_rev: u64, rows: u16, cols: u16 },
     Rename { name: String },
-    TerminalGroup { seq: u32, #[serde(flatten)] edit: crate::types::TerminalGroupEdit },
+    TerminalGroup { seq: u32, op: crate::types::TerminalGroupOp },
     Focus,
 }
 

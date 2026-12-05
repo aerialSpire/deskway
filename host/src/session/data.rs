@@ -11,7 +11,7 @@ use str0m::channel::{Channel, ChannelData, ChannelId, Reliability};
 use str0m::media::{Direction, MediaKind};
 use str0m::Event;
 use wire::control::Control;
-use wire::types::{Reason, TerminalGroupEdit};
+use wire::types::Reason;
 use super::terminal::registry::PresentationList;
 
 use super::terminal::{self, registry::{Lease, Release, ShellReply}, Port, Terminal};
@@ -494,10 +494,8 @@ impl Role for Data {
                 }
                 Ok(Control::Shells {}) => self.request_shells(cx, d.id, None),
                 Ok(Control::SetShell { seq, id }) => self.request_shells(cx, d.id, Some((seq, id))),
-                Ok(Control::TerminalGroup { seq, op, id, name, color, directory, terminal, workspace }) => {
-                    let ok = cx.active() && self.authenticated() && self.lease.edit_group(TerminalGroupEdit {
-                        op, id, name, color, directory, terminal, workspace,
-                    });
+                Ok(Control::TerminalGroup { seq, op }) => {
+                    let ok = cx.active() && self.authenticated() && self.lease.edit_group(op);
                     super::send_message(cx.rtc, Some(d.id), &Control::TerminalGroupResult { seq, ok });
                 }
                 Ok(Control::EndTerminal { id }) => self.end_terminal(cx, id),

@@ -36,7 +36,12 @@ function sample(f, full) {
     case 'object': case 'any': return {};
     case 'array': return [sample({ type: f.items }, full)];
     case 'map': return { KeyA: sample({ type: f.values }, full) };
-    default: return object(def.types[f.type].fields, full);
+    default: {
+      const type = def.types[f.type];
+      if (!type.variants) return object(type.fields, full);
+      const [kind, [fields]] = Object.entries(type.variants)[0];
+      return { [type.discriminator]: kind, ...object(fields, full) };
+    }
   }
 }
 
@@ -72,8 +77,9 @@ test('terminal group vectors validate on their channels', () => {
   for (const [channel, frames] of Object.entries(vectors)) {
     for (const frame of frames) assert.equal(proto.validate(channel, frame, { strict: true }), null);
   }
-  const [create] = vectors.control;
-  assert.notEqual(proto.validate('control', { ...create, color: '#abcdef' }, { strict: true }), null);
+  const [create, assign] = vectors.control;
+  assert.notEqual(proto.validate('control', { ...create, op: { ...create.op, color: '#abcdef' } }), null);
+  assert.notEqual(proto.validate('control', { ...assign, op: { ...assign.op, terminal: 2 } }), null);
 });
 
 test('terminal file messages match the protocol vectors', () => {
@@ -91,7 +97,12 @@ test('terminal file messages match the protocol vectors', () => {
 
 test('shared types', () => {
   for (const name of Object.keys(proto.TYPES)) assert.ok(def.types[name], `${name} is not in messages.json`);
-  for (const [name, t] of Object.entries(def.types)) assert.deepEqual(proto.TYPES[name], specsOf(t.fields), `type ${name}`);
+  for (const [name, t] of Object.entries(def.types)) {
+    const specs = t.variants
+      ? { discriminator: t.discriminator, variants: Object.fromEntries(Object.entries(t.variants).map(([kind, shapes]) => [kind, shapes.map(specsOf)])) }
+      : specsOf(t.fields);
+    assert.deepEqual(proto.TYPES[name], specs, `type ${name}`);
+  }
 });
 
 test('channels, messages, directions and fields', () => {

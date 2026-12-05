@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{wire_struct, wire_values};
+use super::{wire_enum, wire_struct, wire_values};
 
 wire_struct! {
     /// A display attached to the host, in physical pixels of its virtual desktop.
@@ -201,10 +201,6 @@ wire_values! {
     }
 }
 
-wire_values! {
-    pub enum GroupOp { "create" => Create, "update" => Update, "delete" => Delete, "assign" => Assign, "unassign" => Unassign }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TerminalGroup {
     pub id: String,
@@ -228,15 +224,39 @@ pub struct TerminalProgress {
     pub plugin: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
-pub struct TerminalGroupEdit {
-    pub op: GroupOp,
-    pub id: Option<String>,
-    pub name: Option<String>,
-    pub color: Option<GroupColor>,
-    pub directory: Option<String>,
-    pub terminal: Option<u64>,
-    pub workspace: Option<String>,
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum GroupMember {
+    Terminal { terminal: u64 },
+    Workspace { workspace: String },
+}
+
+wire_enum! {
+    pub enum TerminalGroupOp (tag "kind") {
+        "create" => Create {
+            "name" name: String, "color" color: GroupColor,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "directory" directory: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "terminal" terminal: Option<u64>,
+        },
+        "update" => Update {
+            "id" id: String,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "name" name: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "color" color: Option<GroupColor>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "directory" directory: Option<String>,
+        },
+        "delete" => Delete { "id" id: String },
+        "assign" => Assign {
+            "id" id: String,
+            #[serde(flatten)]
+            "member" member: GroupMember,
+        },
+        "unassign" => Unassign { "terminal" terminal: u64 },
+    }
 }
 
 wire_values! {

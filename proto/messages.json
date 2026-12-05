@@ -294,6 +294,27 @@
         "holder_rev": { "type": "integer", "optional": true, "meaning": "current attachment or reservation revision, authenticated browser control only" }
       }
     },
+    "TerminalGroupOp": {
+      "discriminator": "kind",
+      "variants": {
+        "create": [
+          {"name": {"type": "string", "optional": false}, "color": {"type": "string", "enum": ["blue", "teal", "green", "amber", "rose", "violet"], "optional": false}, "directory": {"type": "string", "optional": true}, "terminal": {"type": "integer", "optional": true}}
+        ],
+        "update": [
+          {"id": {"type": "string", "optional": false}, "name": {"type": "string", "optional": true}, "color": {"type": "string", "enum": ["blue", "teal", "green", "amber", "rose", "violet"], "optional": true}, "directory": {"type": "string", "optional": true}}
+        ],
+        "delete": [
+          {"id": {"type": "string", "optional": false}}
+        ],
+        "assign": [
+          {"id": {"type": "string", "optional": false}, "terminal": {"type": "integer", "optional": false}},
+          {"id": {"type": "string", "optional": false}, "workspace": {"type": "string", "optional": false}}
+        ],
+        "unassign": [
+          {"terminal": {"type": "integer", "optional": false}}
+        ]
+      }
+    },
     "TerminalGroup": {
       "fields": {
         "id": { "type": "string", "optional": false },
@@ -1009,13 +1030,7 @@
           "meaning": "Edit custom terminal groups. Assign identifies either a live terminal or workspace by ID. An empty directory clears the custom start directory.",
           "fields": {
             "seq": { "type": "integer", "optional": false },
-            "op": { "type": "string", "enum": ["create", "update", "delete", "assign", "unassign"], "optional": false },
-            "id": { "type": "string", "optional": true },
-            "name": { "type": "string", "optional": true },
-            "color": { "type": "string", "enum": ["blue", "teal", "green", "amber", "rose", "violet"], "optional": true },
-            "directory": { "type": "string", "optional": true },
-            "terminal": { "type": "integer", "optional": true },
-            "workspace": { "type": "string", "optional": true }
+            "op": { "type": "TerminalGroupOp", "optional": false }
           }
         },
         {
@@ -1574,7 +1589,7 @@
         {"type":"set-shell","status":"new","since":7,"directions":["panel->host"],"meaning":"Save a detected shell for new interactive terminals without binding a pane.","fields":{"seq":{"type":"integer","optional":false},"id":{"type":"string","optional":false}}},
         {"type":"set-shell-result","status":"new","since":7,"directions":["host->panel"],"meaning":"Acknowledges the preference write.","fields":{"seq":{"type":"integer","optional":false},"ok":{"type":"boolean","optional":false}}},
         {"type":"focus","status":"new","since":11,"directions":["panel->host"],"meaning":"Clears alerts for the bound and attached pane.","fields":{}},
-        {"type":"terminal-group","status":"new","since":11,"directions":["panel->host"],"meaning":"The same edit as on control, on an unbound pane link.","fields":{"seq":{"type":"integer","optional":false},"op":{"type":"string","enum":["create","update","delete","assign","unassign"],"optional":false},"id":{"type":"string","optional":true},"name":{"type":"string","optional":true},"color":{"type":"string","enum":["blue","teal","green","amber","rose","violet"],"optional":true},"directory":{"type":"string","optional":true},"terminal":{"type":"integer","optional":true},"workspace":{"type":"string","optional":true}}},
+        {"type":"terminal-group","status":"new","since":11,"directions":["panel->host"],"meaning":"The same edit as on control, on an unbound pane link.","fields":{"seq":{"type":"integer","optional":false},"op":{"type":"TerminalGroupOp","optional":false}}},
         {"type":"terminal-group-result","status":"new","since":11,"directions":["host->panel"],"meaning":"Acknowledges a group edit.","fields":{"seq":{"type":"integer","optional":false},"ok":{"type":"boolean","optional":false}}}
       ]
     },

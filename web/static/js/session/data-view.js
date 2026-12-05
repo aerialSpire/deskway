@@ -303,7 +303,7 @@ export class DataView {
   editTerminalGroup(change) {
     if (this.workspaceBlocked || !this.s.connected || !this.groups) return;
     const seq = this.groupSequence = ((this.groupSequence ?? 0) + 1) >>> 0;
-    if (!this.s.send({ t: Control.TERMINAL_GROUP, seq, ...change })) this.s.note(t('terminal.groupFailed'));
+    if (!this.s.send({ t: Control.TERMINAL_GROUP, seq, op: change })) this.s.note(t('terminal.groupFailed'));
     else (this.groupPending ??= new Set()).add(seq);
   }
 

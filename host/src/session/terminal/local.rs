@@ -210,8 +210,8 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                         let _ = lease.publish_shell_reply(&reply, |bytes| driver.write(false, bytes));
                         break;
                     }
-                    (None, Some(PaneRequest::TerminalGroup { seq, edit })) => {
-                        let reply = wire::control::Control::TerminalGroupResult { seq, ok: lease.edit_group(edit) };
+                    (None, Some(PaneRequest::TerminalGroup { seq, op })) => {
+                        let reply = wire::control::Control::TerminalGroupResult { seq, ok: lease.edit_group(op) };
                         let bytes = serde_json::to_vec(&reply).expect("group result serializes");
                         let _ = driver.write(false, &bytes);
                         break;

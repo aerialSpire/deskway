@@ -179,6 +179,55 @@ type Holder struct {
 	Since       int64  `json:"since,omitempty"` // unix seconds: since when it holds the computer
 }
 
+// TerminalGroupRequest is shared by the authenticated control and pane channels.
+type TerminalGroupRequest[Op TerminalGroupOp] struct {
+	Type string `json:"t"`
+	Seq  uint32 `json:"seq"`
+	Op   Op     `json:"op"`
+}
+
+type TerminalGroupOp interface {
+	GroupCreate | GroupUpdate | GroupDelete | GroupAssignTerminal | GroupAssignWorkspace | GroupUnassign
+}
+
+type GroupCreate struct {
+	Kind      string  `json:"kind"`
+	Name      string  `json:"name"`
+	Color     string  `json:"color"`
+	Directory *string `json:"directory,omitempty"`
+	Terminal  *uint64 `json:"terminal,omitempty"`
+}
+
+type GroupUpdate struct {
+	Kind      string  `json:"kind"`
+	ID        string  `json:"id"`
+	Name      *string `json:"name,omitempty"`
+	Color     *string `json:"color,omitempty"`
+	Directory *string `json:"directory,omitempty"`
+}
+
+type GroupDelete struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
+type GroupAssignTerminal struct {
+	Kind     string `json:"kind"`
+	ID       string `json:"id"`
+	Terminal uint64 `json:"terminal"`
+}
+
+type GroupAssignWorkspace struct {
+	Kind      string `json:"kind"`
+	ID        string `json:"id"`
+	Workspace string `json:"workspace"`
+}
+
+type GroupUnassign struct {
+	Kind     string `json:"kind"`
+	Terminal uint64 `json:"terminal"`
+}
+
 // TerminalStatus describes a running terminal and its last attachment.
 type TerminalStatus struct {
 	Since    int64  `json:"since"` // the shell's creation time

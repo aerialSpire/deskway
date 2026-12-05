@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::wake::Wake;
 
-use wire::types::{Reason, TerminalGroup, TerminalGroupEdit, TerminalPresentation, TerminalStatus};
+use wire::types::{GroupMember, Reason, TerminalGroup, TerminalGroupOp, TerminalPresentation, TerminalStatus};
 
 use crate::i18n::{t, tf};
 use crate::platform::Pty;
@@ -659,13 +659,17 @@ impl Lease {
         }
     }
 
-    pub(in crate::session) fn edit_group(&self, edit: TerminalGroupEdit) -> bool {
+    pub(in crate::session) fn edit_group(&self, op: TerminalGroupOp) -> bool {
         let revision = {
             let state = self.shared.state.lock().unwrap();
             if !self.settings_allowed(&state) { return false; }
             state.workspace_revision
         };
-        if let Some(directory) = edit.directory.as_deref().filter(|path| !path.is_empty()) {
+        let directory = match &op {
+            TerminalGroupOp::Create { directory, .. } | TerminalGroupOp::Update { directory, .. } => directory.as_deref(),
+            _ => None,
+        };
+        if let Some(directory) = directory.filter(|path| !path.is_empty()) {
             if directory.len() > 4096 || directory.chars().any(char::is_control) || !Path::new(directory).is_absolute() {
                 return false;
             }
@@ -674,13 +678,23 @@ impl Lease {
         }
         let Ok(mut state) = self.lock_shell_workspace(revision) else { return false };
         let mut groups = state.groups.clone();
-        let workspace = edit.workspace.as_deref().and_then(|id| state.group_workspace(id));
-        let terminal_exists = edit.terminal.is_some_and(|id| state.terminals.contains_key(&id));
-        let Some(change) = groups.edit(edit, || {
-            let mut id = [0; 16];
-            getrandom::getrandom(&mut id).expect("terminal group id");
-            format!("custom:{}", wire::crypto::hex(&id))
-        }, workspace, terminal_exists) else { return false };
+        let live = |id| state.terminals.contains_key(&id);
+        let change = match op {
+            TerminalGroupOp::Create { name, color, directory, terminal } if terminal.is_none_or(live) => {
+                groups.create(&name, color, directory, terminal, || format!("custom:{}", wire::crypto::hex(&wire::crypto::random::<16>())))
+            }
+            TerminalGroupOp::Update { id, name, color, directory } => groups.update(&id, name, color, directory),
+            TerminalGroupOp::Delete { id } => groups.delete(id),
+            TerminalGroupOp::Assign { id, member: GroupMember::Terminal { terminal } } if live(terminal) => {
+                groups.assign(id, Some(terminal), None)
+            }
+            TerminalGroupOp::Assign { id, member: GroupMember::Workspace { workspace } } => {
+                groups.assign(id, None, state.group_workspace(&workspace))
+            }
+            TerminalGroupOp::Unassign { terminal } if live(terminal) => Some(groups.unassign(terminal)),
+            _ => None,
+        };
+        let Some(change) = change else { return false };
         if groups != state.groups {
             if let Some(settings) = &self.shared.settings {
                 if let Err(error) = settings.set_terminal_groups(groups.clone()) {
@@ -1513,7 +1527,7 @@ mod tests {
 
     #[test]
     fn group_edits_require_workspace_admission_and_launch_in_the_saved_directory() {
-        use wire::types::{GroupColor, GroupOp};
+        use wire::types::GroupColor;
 
         let (updates, _) = Waker::default().channel();
         let directories = Arc::new(Mutex::new(Vec::<Option<PathBuf>>::new()));
@@ -1525,9 +1539,9 @@ mod tests {
         let stale = registry.admit("stale".into(), "Old browser".into(), "old".into());
         let lease = registry.admit("live".into(), "Browser".into(), "new".into());
         let directory = std::env::current_dir().unwrap();
-        let create = |directory: &Path| TerminalGroupEdit {
-            op: GroupOp::Create, id: None, name: Some("Build".into()), color: Some(GroupColor::Green),
-            directory: Some(directory.to_string_lossy().into_owned()), terminal: None, workspace: None,
+        let create = |directory: &Path| TerminalGroupOp::Create {
+            name: "Build".into(), color: GroupColor::Green,
+            directory: Some(directory.to_string_lossy().into_owned()), terminal: None,
         };
         assert!(!stale.edit_group(create(&directory)));
         assert!(lease.attach(Selection::Group("other".into()), 24, 80, Arc::new(|| {}), false, None).unwrap().is_none());
@@ -1539,12 +1553,10 @@ mod tests {
         let snapshot = lease.presentation().unwrap();
         assert_eq!(snapshot.terminals[0].group, id);
         assert_eq!(snapshot.groups[0].directory.as_deref().map(Path::new), Some(directory.as_path()));
-        let unassign = TerminalGroupEdit { op: GroupOp::Unassign, terminal: Some(first), id: None,
-            name: None, color: None, directory: None, workspace: None };
+        let unassign = TerminalGroupOp::Unassign { terminal: first };
         assert!(lease.edit_group(unassign));
         assert_eq!(lease.presentation().unwrap().terminals[0].group, "other");
-        let delete = TerminalGroupEdit { op: GroupOp::Delete, id: Some(id.clone()), terminal: None,
-            name: None, color: None, directory: None, workspace: None };
+        let delete = TerminalGroupOp::Delete { id: id.clone() };
         assert!(lease.edit_group(delete));
         assert!(lease.attach(Selection::Group(id), 24, 80, Arc::new(|| {}), false, None).unwrap().is_none());
         assert_eq!(registry.status().iter().map(|row| row.id).collect::<Vec<_>>(), [first]);

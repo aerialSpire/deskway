@@ -70,6 +70,13 @@ export const TYPES = Object.freeze({
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
   TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
+  TerminalGroupOp: { discriminator: 'kind', variants: {
+    create: [{ name: 's', color: 's:blue|teal|green|amber|rose|violet', directory: 's?', terminal: 'i?' }],
+    update: [{ id: 's', name: 's?', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' }],
+    delete: [{ id: 's' }],
+    assign: [{ id: 's', terminal: 'i' }, { id: 's', workspace: 's' }],
+    unassign: [{ terminal: 'i' }],
+  } },
   TerminalGroup: { id: 's', name: 's', kind: 's:custom|workspace|other', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' },
   TerminalProgress: { state: 's:working|waiting|done', plugin: 's' },
   TerminalNotice: { text: 's', at: 'i' },
@@ -148,7 +155,7 @@ export const CHANNELS = Object.freeze({
       'set-shell': msg(B2H, { seq: 'i', id: 's' }),
       'set-shell-result': msg(H2B, { seq: 'i', ok: 'b' }),
       'terminal-list': msg(H2B, { rev: 'i', more: 'b', terminals: '[TerminalPresentation]', groups: '[TerminalGroup]' }),
-      'terminal-group': msg(B2H, { seq: 'i', op: 's:create|update|delete|assign|unassign', id: 's?', name: 's?', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?', terminal: 'i?', workspace: 's?' }),
+      'terminal-group': msg(B2H, { seq: 'i', op: 'TerminalGroupOp' }),
       'terminal-group-result': msg(H2B, { seq: 'i', ok: 'b' }),
       'terminal-send-offer': msg(H2B, { id: 'i', files: '[TerminalSendFile]' }),
       'end-terminal': msg(B2H, { id: 'i' }),
@@ -362,8 +369,13 @@ function checkValue(spec, v, path) {
       }
       return null;
     default:
-      if (!TYPES[p.of]) return `${path}: unknown type ${p.of}`;
-      return checkFields(TYPES[p.of], v, path, false);
+      const type = TYPES[p.of];
+      if (!type) return `${path}: unknown type ${p.of}`;
+      if (!type.variants) return checkFields(type, v, path, false);
+      if (!isObject(v)) return `${path}: not an object`;
+      const { [type.discriminator]: kind, ...fields } = v;
+      return Object.hasOwn(type.variants, kind) && type.variants[kind].some((shape) => !checkFields(shape, fields, path, true))
+        ? null : `${path}: invalid ${p.of} variant`;
   }
 }
 

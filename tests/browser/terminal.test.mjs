@@ -1893,11 +1893,11 @@ test('the controller applies grouped revisions and offers group actions', { time
   const input = '[role=dialog] input';
   await page.eval(`document.querySelector(${lit(input)}).value = ${lit(' Nightly ')};`);
   await press('[role=dialog] button[type=submit]');
-  assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 1, op: 'update', id: custom.id, name: 'Nightly' });
+  assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 1, op: { kind: 'update', id: custom.id, name: 'Nightly' } });
   await message({ t: 'terminal-group-result', seq: 1, ok: true });
   await press(group + ' .view-row .more');
   await page.clickText(group + ' .view-row [role=menuitem]', localization['terminal.groupUnassign'], { exact: true });
-  assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 2, op: 'unassign', terminal: 1 });
+  assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 2, op: { kind: 'unassign', terminal: 1 } });
   await press(group + ' .terminal-group-toggle');
   assert.equal(await page.eval(`!!document.querySelector(${lit(group + ' .view-row')})`), false);
   await load({ attach: true });

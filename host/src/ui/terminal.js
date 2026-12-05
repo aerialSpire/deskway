@@ -447,7 +447,7 @@ function groupField(title, value, run, isName) {
 function editGroup(change) {
   if (!rows || groupRequest) return;
   const link = ++serial;
-  groupRequest = { link, request: { t: Control.TERMINAL_GROUP, seq: link, ...change } };
+  groupRequest = { link, request: { t: Control.TERMINAL_GROUP, seq: link, op: change } };
   groupFailed = false;
   renderSidebar();
   send({ cmd: 'connect', id: link });

@@ -45,24 +45,24 @@ export function sectionCommands(group, groups, t, actions) {
 
 export function rowCommands(row, group, t, actions) {
   const commands = [[t('terminal.groupMove'), () => actions.move({ terminal: row.id }, group?.id)]];
-  if (group?.kind === 'custom') commands.push([t('terminal.groupUnassign'), () => actions.edit({ op: 'unassign', terminal: row.id })]);
+  if (group?.kind === 'custom') commands.push([t('terminal.groupUnassign'), () => actions.edit({ kind: 'unassign', terminal: row.id })]);
   return commands;
 }
 
 export function groupActions({ t, groups, edit, open, input, choose, directory, confirm }) {
-  const create = (terminal) => input(t('terminal.groupCreate'), '', (name) => edit({ op: 'create', color: groupColors[0], name, terminal }));
+  const create = (terminal) => input(t('terminal.groupCreate'), '', (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
   return {
     edit, open, create,
-    name: (group) => input(t('terminal.groupRename'), group.name, (name) => edit({ op: 'update', id: group.id, name })),
+    name: (group) => input(t('terminal.groupRename'), group.name, (name) => edit({ kind: 'update', id: group.id, name })),
     color: (group) => choose(t('terminal.groupColor'), groupColors.map((color) => [
-      t('terminal.groupColor.' + color), () => edit({ op: 'update', id: group.id, color }), color,
+      t('terminal.groupColor.' + color), () => edit({ kind: 'update', id: group.id, color }), color,
     ])),
-    directory: (group) => directory(group, (directory) => edit({ op: 'update', id: group.id, directory })),
+    directory: (group) => directory(group, (directory) => edit({ kind: 'update', id: group.id, directory })),
     remove: (group) => confirm(t('terminal.groupDeleteTitle', { name: group.name }), t('terminal.groupDelete'),
-      () => edit({ op: 'delete', id: group.id })),
+      () => edit({ kind: 'delete', id: group.id })),
     move: (member, current) => choose(t(member.workspace ? 'terminal.groupJoin' : 'terminal.groupMove'), [
       ...groups.filter((group) => group.kind === 'custom' && group.id !== current).map((group) => [
-        group.name, () => edit({ op: 'assign', id: group.id, ...member }), group.color,
+        group.name, () => edit({ kind: 'assign', id: group.id, ...member }), group.color,
       ]),
       ...(member.terminal === undefined ? [] : [[t('terminal.groupCreate'), () => create(member.terminal)]]),
     ]),
