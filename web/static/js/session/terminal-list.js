@@ -40,7 +40,7 @@ export class TerminalList {
 
   recordCurrentOutput() {
     const { terminal, currentView, choosingTerminal } = this.view;
-    if (currentView !== 'terminal' || choosingTerminal || !terminal.controlsReady || !terminal.terminalVisible) return;
+    if (document.hidden || currentView !== 'terminal' || choosingTerminal || !terminal.controlsReady || !terminal.terminalVisible) return;
     const row = this.terminalDevice()?.terminals?.find(({ id }) => id === terminal.stream.id);
     if (row && recordShownOutput(this.lastShown, row)) store.set(this.outputKey, JSON.stringify(this.lastShown));
   }

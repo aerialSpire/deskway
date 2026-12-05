@@ -2020,10 +2020,17 @@ test('the controller clears unseen output after the terminal is shown', { timeou
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 7)", 'terminal 7 opening');
   await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 7, replay: 0 })})`);
   await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal 7 visible');
+  const lastShown = () => page.eval("JSON.parse(localStorage.getItem('deskway.terminalLastShown.fixture'))[7]");
+  assert.equal(await lastShown(), output);
+  await page.eval(`Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    fixture.launchMessage(${lit({ ...listing, rev: 2, terminals: [{ ...rows[0], last_output: output + 1 }] })});`);
+  assert.equal(await lastShown(), output);
+  await page.eval("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))");
+  assert.equal(await lastShown(), output + 1);
   await page.eval("document.querySelector('[data-session-view]').click()");
   assert.equal(await page.eval(`document.querySelector(${lit(progress)})?.className`), 'dot terminal-progress');
   assert.match(await page.eval(`document.querySelector(${lit(picker + ' .view-row')})?.textContent`), /output/i);
-  assert.equal(await page.eval("JSON.parse(localStorage.getItem('deskway.terminalLastShown.fixture'))[7]"), output);
   assert.deepEqual(page.errors, []);
 });
 

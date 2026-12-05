@@ -155,7 +155,11 @@ export class Session {
     document.addEventListener('visibilitychange', this.onHidden);
     window.addEventListener('blur', this.onHidden);
     // Back in front: the lock and modifier state may have changed meanwhile.
-    this.onFront = () => { if (!document.hidden) this.keyboard.needSync(); };
+    this.onFront = () => {
+      if (document.hidden) return;
+      this.keyboard.needSync();
+      this.workspace?.terminalList.recordCurrentOutput();
+    };
     document.addEventListener('visibilitychange', this.onFront);
     window.addEventListener('focus', this.onFront);
   }
