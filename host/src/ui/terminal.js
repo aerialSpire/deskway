@@ -53,6 +53,10 @@ let fonts = [], mac = false, homeDirectory, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
 let tabMenu, menuPane, paneDrag;
+// Each tab's element, kept from one render to the next so that becoming current moves (CSS
+// transitions) instead of jumping; the tab shown last, to fade its panes in when another is chosen.
+const tabElements = new Map();
+let tabsDrawn = false, shownTab;
 const selected = () => layout.tabs.find(({ id }) => id === (paneDrag?.tab ?? layout.selected));
 const focused = () => panes.get(selected()?.focus);
 const searchLabels = () => ({ search: t('terminal.search'), previous: t('terminal.previous'), next: t('terminal.next'), close: t('common.close') });
@@ -597,13 +601,33 @@ function renderPaneHeading(pane, row) {
   renderPaneTitle(pane);
 }
 
+// An entrance played once: `cls` starts the CSS animation `name`, and goes when that ends (not when
+// another animation of the element or its pseudo-elements does).
+function playOnce(el, cls, name) {
+  el.classList.add(cls);
+  const ended = (event) => {
+    if (event.animationName !== name) return;
+    el.classList.remove(cls);
+    el.removeEventListener('animationend', ended);
+  };
+  el.addEventListener('animationend', ended);
+}
+
 function render() {
   const activeTab = selected();
-  $('tabs').replaceChildren(...layout.tabs.map((tab) => {
+  const tabEls = layout.tabs.map((tab) => {
     const active = tab === activeTab;
-    const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': tab.id,
-      'aria-selected': String(active) }, tabLabel(tab));
-    el.onclick = (event) => { if (!event.target.closest('button, .dropdown')) select(tab.id); };
+    const id = tab.id;
+    let el = tabElements.get(id);
+    if (!el) {
+      el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id });
+      el.onclick = (event) => { if (!event.target.closest('button, .dropdown')) select(id); };
+      // A tab opened while the window is up arrives; the ones there when it opens are simply there.
+      if (tabsDrawn) playOnce(el, 'entering', 'tab-in');
+      tabElements.set(id, el);
+    }
+    el.setAttribute('aria-selected', String(active));
+    el.replaceChildren(tabLabel(tab));
     if (active) {
       const close = h('button', { class: 'btn on-dark icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, svg(ICONS.close));
       close.onclick = () => closeTab(tab);
@@ -614,7 +638,12 @@ function render() {
       el.append(menu.el, close);
     }
     return el;
-  }));
+  });
+  for (const id of [...tabElements.keys()]) if (!layout.tabs.some((tab) => tab.id === id)) tabElements.delete(id);
+  // Put back only when the order changed: a tab taken out of the page and put back starts over,
+  // without its transition.
+  const tabStrip = $('tabs');
+  if (tabEls.length !== tabStrip.children.length || tabEls.some((el, i) => tabStrip.children[i] !== el)) tabStrip.replaceChildren(...tabEls);
   const tabList = h('button', { class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.all_tabs') }, svg(ICONS.chevron));
   tabMenu = dropdown('tab-list', tabList, (item) => layout.tabs.map((tab) => {
     const directory = status(tab.focus)?.cwd;
@@ -647,7 +676,11 @@ function render() {
   if (visibleTree !== activeTab?.tree || ids.some((id) => !$('panes').contains(panes.get(id)?.el))) {
     visibleTree = activeTab?.tree;
     $('panes').replaceChildren(...(activeTab ? [splitView(activeTab.tree, activeTab)] : []));
+    // Another tab chosen: its terminals fade in rather than snap.
+    if (tabsDrawn && activeTab && activeTab.id !== shownTab) playOnce($('panes').firstElementChild, 'arriving', 'panes-in');
   }
+  shownTab = activeTab?.id;
+  tabsDrawn = true;
   showFocus();
   overflow();
   for (const id of ids) fit(panes.get(id));

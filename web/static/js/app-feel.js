@@ -7,7 +7,12 @@
 // the page (html[data-keys]); any pointer press clears the mark. design.css draws each control's
 // focus under that mark, so a click or a tap never leaves a ring behind.
 //
-// One place for the whole page, with design.css (`user-select`, `-webkit-touch-callout`, focus):
+// Hover is drawn only while a mouse, trackpad or pen is in use: a finger marks the page
+// (html[data-touch]) and the next movement of any other pointer clears it, so a tap never leaves
+// a control lit. Decided by the input, not by the machine: a laptop with a touch screen still
+// reports no hover to CSS media queries while its trackpad hovers.
+//
+// One place for the whole page, with design.css (`user-select`, `-webkit-touch-callout`, focus, hover):
 // components do not repeat it.
 //
 // Public surface: installAppFeel().
@@ -32,4 +37,11 @@ export function installAppFeel() {
   const root = document.documentElement;
   document.addEventListener('keydown', (e) => { if (NAVIGATION_KEYS.has(e.key)) root.dataset.keys = ''; }, true);
   document.addEventListener('pointerdown', () => { delete root.dataset.keys; }, true);
+  // Written only when it changes: pointermove runs for every movement over the remote picture.
+  const pointer = (e) => {
+    const touch = e.pointerType === 'touch';
+    if (touch !== ('touch' in root.dataset)) root.toggleAttribute('data-touch', touch);
+  };
+  document.addEventListener('pointerdown', pointer, true);
+  document.addEventListener('pointermove', pointer, true);
 }
