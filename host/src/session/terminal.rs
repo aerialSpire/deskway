@@ -308,6 +308,7 @@ impl Terminal {
                     id: Some(key.terminal),
                     replay: replay.as_ref().map(|replay| replay.len),
                     encoding: replay.as_ref().and_then(|replay| replay.encoding),
+                    truncated: replay.as_ref().and_then(|replay| (replay.offset > 0).then_some(true)),
                 });
                 self.attachment = Some(key);
                 self.stream = Some(Stream::new(rows, cols, replay));

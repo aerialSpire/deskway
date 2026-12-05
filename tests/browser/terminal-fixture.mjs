@@ -200,6 +200,9 @@ window.fixture = {
   launchTerminalMessage(message) {
     this.launchChannels.get('terminal').onmessage({ data: JSON.stringify(message) });
   },
+  launchTerminalOutput(text) {
+    this.launchChannels.get('terminal').onmessage({ data: encoder.encode(text).buffer });
+  },
   get term() { return terminal.emulator; },
   sent, sizes, frames, receive,
   get revealed() { return terminal.revealed; },

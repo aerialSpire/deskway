@@ -71,7 +71,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   }
   class Fitter { fit() {} }
   const terminal = Object.assign(Object.create(TerminalView.prototype), {
-    s, status: new Element('div'), el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
+    s, status: new Element('div'), earlierOutput: new Element('div'), el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
     compose: { restore() {}, close() {}, button: () => new Element('button') }, images: { cancel() {} },
     font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter, enableUnicode11 }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
@@ -118,7 +118,7 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   first.channel.onclose();
   assert.equal(data.hasTerminal, true);
   const second = connect();
-  assert.deepEqual(second.sent, [{ t: 'open', rows: 31, cols: 93 }]);
+  assert.deepEqual(second.sent, [{ t: 'open', rows: 31, cols: 93, replay_limit: 80 * 1024 }]);
   second.receive({ t: 'opened', replay: 14 });
   second.receive('earlier output');
   assert.equal(data.canClose, true);
@@ -150,7 +150,7 @@ test('fresh admission uses a pending selection before the previous channel finis
     const reconnected = connect();
     first.channel.readyState = 'closed';
     lateClose();
-    assert.deepEqual(reconnected.sent, [{ t: 'open', rows: 31, cols: 93, ...selection }]);
+    assert.deepEqual(reconnected.sent, [{ t: 'open', rows: 31, cols: 93, replay_limit: 80 * 1024, ...selection }]);
   }
 });
 

@@ -55,6 +55,8 @@ wire_enum! {
             "replay" replay: Option<usize>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "encoding" encoding: Option<ReplayEncoding>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            "truncated" truncated: Option<bool>,
         },
         "resize" => Resize { "rows" rows: u16, "cols" cols: u16 },
         "ack" => Ack { "bytes" bytes: usize },

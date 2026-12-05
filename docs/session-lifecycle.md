@@ -163,8 +163,10 @@ view. The panel marks the current shell when it opens and shows who is using or 
 When status marks a departure at the computer, the panel describes it in the browser's language.
 **Return** attaches to a shell and shows its recent output before live output. The Terminal view
 shows one opening card while the channel connects, the host answers, history arrives and the
-emulator draws. A stage that lasts more than five seconds identifies what is still pending. During
-history reception, **Skip history** reopens the same terminal with up to 64 KiB of recent output.
+emulator draws. A stage that lasts more than five seconds identifies what is still pending. The
+controller requests up to 80 KiB of recent output on open. When more history is available, scroll
+to the top and choose **Load earlier output** to retrieve the retained history and keep the current
+line at the top of the viewport.
 An established connection that recovers in place continues its existing stream. Reconnecting
 after an end restores the selected terminal when it is still running and reopens the last view.
 

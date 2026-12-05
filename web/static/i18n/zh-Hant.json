@@ -629,7 +629,7 @@
   "terminal.openDraw": "正在繪製",
   "terminal.openAwaitRender": "等待終端機完成畫面更新。",
   "terminal.lastUsed": "剛才使用",
-  "terminal.skipHistory": "略過歷程",
+  "terminal.loadEarlier": "載入較早的輸出",
   "terminal.unavailable": "這台電腦不提供終端機",
   "terminal.error.close": "電腦未能結束 Shell 及其所有工作。",
   "terminal.error.open": "電腦無法啟動 shell。",

@@ -60,10 +60,12 @@ test('version and capabilities', () => {
   for (const name of Object.values(proto.CHANNEL)) assert.ok(def.channels[name], name);
 });
 
-test('terminal open vectors accept an optional history limit', () => {
-  const { terminal } = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8'));
-  for (const m of terminal) assert.equal(proto.validate('terminal', m, { strict: true, direction: 'browser->host' }), null);
-  assert.deepEqual(terminal[1], { ...terminal[0], replay_limit: 64 * 1024 });
+test('terminal replay vectors carry the requested limit and the truncation flag', () => {
+  const { terminal: [full, limited, opened] } = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8'));
+  for (const m of [full, limited]) assert.equal(proto.validate('terminal', m, { strict: true, direction: 'browser->host' }), null);
+  assert.deepEqual(limited, { ...full, replay_limit: 80 * 1024 });
+  assert.equal(proto.validate('terminal', opened, { strict: true, direction: 'host->browser' }), null);
+  assert.equal(opened.truncated, true);
 });
 
 test('audio control vectors carry the browser setting', () => {

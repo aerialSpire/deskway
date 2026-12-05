@@ -629,7 +629,7 @@
   "terminal.openDraw": "Rendering terminal",
   "terminal.openAwaitRender": "Waiting for the terminal to draw.",
   "terminal.lastUsed": "Last used",
-  "terminal.skipHistory": "Skip history",
+  "terminal.loadEarlier": "Load earlier output",
   "terminal.unavailable": "Terminal unavailable on this computer",
   "terminal.error.close": "The computer could not end the shell and all its jobs.",
   "terminal.error.open": "The computer could not start the shell.",

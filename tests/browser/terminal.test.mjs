@@ -891,29 +891,52 @@ test('list switching shows progress immediately and the chooser marks the last t
   await assertTopLevel();
 });
 
-test('skip history reopens the same terminal with a bounded replay', { timeout: 30000 }, async (t) => {
+test('a bounded replay loads earlier output and restores the top line', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();
-  const opened = (replay) => page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 7, replay })})`);
-  const lastOpen = "fixture.launchFrames.filter(({ message }) => message.t === 'open').at(-1)?.message";
-  const skip = '.terminal-opening button';
+  const output = (start, count) => Array.from({ length: count }, (_, i) => 'History line ' + (start + i)).join('\r\n');
+  const tail = output(151, 100);
+  const full = output(1, 150) + '\r\n' + tail;
+  const receive = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
+  const replay = (text, truncated) => receive({ t: 'opened', id: 7, replay: Buffer.byteLength(text), truncated });
+  const write = (text) => page.eval(`fixture.launchTerminalOutput(${lit(text)})`);
+  const openFrames = "fixture.launchFrames.filter(({ message }) => message.t === 'open')";
+  const lastOpen = openFrames + '.at(-1)?.message';
+  const terminal = 'fixture.launchSession.workspace.terminal';
+  const scrollback = terminal + '.emulator.buffer.active';
+  const topLine = () => page.eval(`${scrollback}.getLine(${scrollback}.viewportY).translateToString(true)`);
+  const button = '.terminal-load-earlier:not([hidden]) button';
+
   await page.eval(`fixture.launchFromDetail(${lit([{ id: 7 }])})`);
   await page.until("fixture.launchSession.caps?.has('workspace')", 'the control hello');
-  const caps = ['input', 'desk', 'workspace'];
-  await page.eval(`fixture.launchMessage(${lit({ t: 'hello', version: 11, caps })});
-    document.querySelector('.terminal-picker .view-row button').click()`);
+  await page.eval("document.querySelector('.terminal-picker .view-row button').click()");
   await page.until(`${lastOpen}?.id === 7`, 'terminal 7 opening');
+  assert.equal(await page.eval(`${lastOpen}.replay_limit`), 80 * 1024);
+  await replay(tail, true);
+  assert.equal(await page.eval(`!!document.querySelector(${lit(button)})`), false);
+  await write(tail);
+  await page.until(terminal + '.controlsReady', 'the recent output rendered');
+  assert.equal(await page.eval(`!!document.querySelector(${lit(button)})`), false);
+  await page.eval(terminal + '.emulator.scrollToTop()');
+  await page.until(`!!document.querySelector(${lit(button)})`, 'the history action at the top');
+  assert.equal(await topLine(), 'History line 151');
+  assert.equal(await page.eval(`document.querySelector(${lit(button)}).textContent`), tText('terminal.loadEarlier'));
+
+  await page.eval(`document.querySelector(${lit(button)}).click()`);
+  assert.equal(await page.eval("!!document.querySelector('.terminal-opening')"), true);
+  await receive({ t: 'released' });
+  await page.until(openFrames + '.length === 2', 'full history requested');
   assert.equal(await page.eval(`${lastOpen}.replay_limit`), undefined);
-  await opened(1024 * 1024);
-  assert.equal(await page.eval(`document.querySelector(${lit(skip)})?.textContent`), tText('terminal.skipHistory'));
-  await page.eval(`document.querySelector(${lit(skip)}).click();
-    fixture.launchTerminalMessage(${lit({ t: 'released' })})`);
-  await page.until(`${lastOpen}?.replay_limit === 65536`, 'short replay requested');
   assert.equal(await page.eval(`${lastOpen}.id`), 7);
-  await opened(0);
-  await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'the reopened terminal rendered');
+  await replay(full);
+  await write(full);
+  await page.until(terminal + '.controlsReady', 'the full history rendered');
+  assert.equal(await topLine(), 'History line 151');
+  assert.equal(await page.eval(`${scrollback}.getLine(0).translateToString(true)`), 'History line 1');
   assert.equal(await page.eval("!!document.querySelector('.terminal-opening')"), false);
-  assert.equal(await page.eval("!!document.querySelector('.terminal-status:not([hidden])')"), false);
+  await page.eval(terminal + '.emulator.scrollToTop()');
+  assert.equal(await page.eval(`!!document.querySelector(${lit(button)})`), false);
+  assert.deepEqual(page.errors, []);
 });
 
 test('desktop-first workspace access changes on the same connection', { timeout: 30000 }, async (t) => {

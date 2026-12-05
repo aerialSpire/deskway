@@ -518,9 +518,11 @@ attachment. The controller uses the terminal channel state and the announced rep
 for opening progress. With gzip, the count is encoded bytes on the wire. Its rendering phase starts
 when all replay bytes have arrived and continues through the emulator’s write callbacks and first render.
 Starting in protocol 11, an optional positive `replay_limit` limits the retained history sent on that
-attachment, up to 1 MiB. The host starts at a whole UTF-8 character and VT sequence, restores the
-private modes at that boundary, and applies gzip after sizing the history. The terminal’s retained
-history remains available for other attachments.
+attachment, up to 1 MiB. The controller normally requests 80 KiB. The host starts at a whole UTF-8
+character and VT sequence, restores the private modes at that boundary, and applies gzip after
+sizing the history. If the limit leaves out earlier retained history, the host includes
+`truncated: true` in `opened`. The controller can reopen the same terminal without `replay_limit` to
+request all retained history.
 To switch, the browser sends `close`, closes that channel and opens a fresh `terminal` channel on the
 same connection. The host accepts one `terminal` channel at a time from the seated session.
 Binary messages carry raw bytes in both directions. `resize{rows, cols}`

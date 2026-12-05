@@ -12,7 +12,8 @@
   ],
   "terminal": [
     { "t": "open", "rows": 24, "cols": 80, "id": 7 },
-    { "t": "open", "rows": 24, "cols": 80, "id": 7, "replay_limit": 65536 }
+    { "t": "open", "rows": 24, "cols": 80, "id": 7, "replay_limit": 81920 },
+    { "t": "opened", "id": 7, "replay": 12345, "encoding": "gzip", "truncated": true }
   ],
   "control": [
     { "t": "audio", "on": true },

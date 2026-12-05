@@ -629,7 +629,7 @@
   "terminal.openDraw": "正在绘制",
   "terminal.openAwaitRender": "正在等待终端完成绘制。",
   "terminal.lastUsed": "刚才使用",
-  "terminal.skipHistory": "跳过历史",
+  "terminal.loadEarlier": "加载更早的输出",
   "terminal.unavailable": "这台电脑不提供终端",
   "terminal.error.close": "计算机未能结束 Shell 及其所有作业。",
   "terminal.error.open": "电脑无法启动 shell。",

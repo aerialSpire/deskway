@@ -2331,6 +2331,7 @@ mod tests {
             (true, &repeated[..], &repeated[..], Some(ReplayEncoding::Gzip), false, None),
             (false, &repeated[..], &repeated[..], None, false, None),
             (true, b"short", b"short", None, false, None),
+            (false, b"short", b"short", None, false, Some(10)),
             (true, &bounded[..], &short[..], Some(ReplayEncoding::Gzip), false, Some(10 * line.len())),
             (false, &bounded[..], &short[..], None, false, Some(10 * line.len())),
         ] {
@@ -2364,6 +2365,7 @@ mod tests {
             }).collect();
             assert_eq!(serde_json::from_slice::<Msg>(header).unwrap(), Msg::Opened {
                 id: Some(id), replay: Some(replay.len()), encoding,
+                truncated: replay_limit.filter(|&limit| limit < history.len()).map(|_| true),
             });
             if encoding.is_some() {
                 assert!(replay.len() < decoded.len());
