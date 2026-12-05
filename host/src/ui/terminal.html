@@ -67,7 +67,9 @@ body {
 .group-sidebar-name > bdi, .group-sidebar-terminal > bdi, .pane-group > bdi {
   display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.group-sidebar-count, .group-sidebar-alerts { flex: none; margin-inline-start: var(--s1); white-space: nowrap; }
+.group-sidebar-count, .group-sidebar-alerts {
+  flex: none; margin-inline-start: var(--s1); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
 .group-sidebar-count { color: var(--faint); }
 .group-sidebar-row { height: var(--h-compact); }
 .group-sidebar-row[data-visible] { background: var(--hover); }
