@@ -25,7 +25,8 @@ use crate::workspace::BrowserState;
 use crate::session::SessionUpdate;
 use super::{replay::{History, Presentation}, Notify, Replay};
 use super::groups::{Assignment, Change, GroupSettings, Workspace};
-use super::status_rules::Rules;
+use super::status_rules::{Rules, StatusTracker};
+use crate::terminal_send::{PendingOffers, Token};
 
 #[path = "sampler.rs"]
 mod sampler;
@@ -273,7 +274,7 @@ impl Shared {
                 kept.shell.presentation.cwd = Some(cwd);
             }
             if let Some(programs) = result.programs {
-                changed |= kept.shell.presentation.update_programs(&programs);
+                changed |= kept.shell.status.update_programs(&programs, &kept.shell.presentation);
             }
             match result.workspace {
                 Some(Ok(workspace)) => {
@@ -613,7 +614,7 @@ impl Lease {
         if !self.admitted(&state) { return; }
         let Some(kept) = state.terminals.get_mut(&terminal) else { return };
         if matches!(&kept.place, Place::Attached { holder, .. } if *holder == self.holder)
-            && kept.shell.presentation.clear_alerts() {
+            && kept.shell.clear_alerts() {
             let _ = self.shared.updates.send(SessionUpdate::TerminalPresentation);
         }
     }
@@ -792,8 +793,7 @@ impl Lease {
             });
             let token = wire::crypto::random();
             let pty = (ptys.open)(preferred, start, rows, cols, self.unlocked(), token)?;
-            let mut shell = Shell::new(pty, self.shared.wake.clone(), self.shared.rules.clone())?;
-            shell.presentation.send_token = Some(token);
+            let shell = Shell::new(pty, self.shared.wake.clone(), self.shared.rules.clone(), token)?;
             Ok((shell, assignment))
         }).map(|attached| attached.map(|(key, shell, returned)| {
             #[cfg(desktop_host)]
@@ -834,9 +834,7 @@ impl Lease {
         let Some(kept) = state.terminals.get_mut(&id) else { return false };
         if kept.pane.as_ref().map(|pane| pane.id) != self.holder.pane() { return false; }
         let held_here = matches!(&kept.place, Place::Attached { holder, .. } if holder == &self.holder);
-        let offers = &mut kept.shell.presentation.send_offers;
-        let pending = held_here && !offers.is_empty();
-        if pending { offers.clear(); }
+        let pending = held_here && kept.shell.offers.clear();
         pending | std::mem::take(&mut kept.send_unavailable)
     }
 
@@ -1101,7 +1099,7 @@ impl State {
         kept.holder_rev += 1;
         kept.last = identity.clone();
         if !matches!(selection, Selection::Id { take: false, .. } if pane.is_some()) {
-            kept.shell.presentation.clear_alerts();
+            kept.shell.clear_alerts();
         }
         kept.shell.pty.set_attached(true);
         let event = if target.is_some() { "terminal.returned" } else { "terminal.opened" };
@@ -1178,7 +1176,7 @@ impl State {
     fn detach(&mut self, id: u64, why: Release, now: Instant, wall: SystemTime, revoked: Option<Reason>) {
         let kept = self.terminals.get_mut(&id).unwrap();
         if let Some(reason) = revoked { kept.revoke(reason); }
-        kept.shell.presentation.send_offers.clear();
+        kept.shell.offers.clear();
         let (reserved_until, reserved_session) = match (&kept.place, why, kept.last.cred()) {
             (Place::Attached { holder: Holder::Desk(session), .. }, Release::Lost(at), Some(_)) if at + RETURN_GRACE > now => {
                 (Some(at + RETURN_GRACE), Some(session.clone()))
@@ -1289,7 +1287,7 @@ impl Kept {
             last_output: self.shell.presentation.last_output,
             bell: self.shell.presentation.bell.then_some(true),
             notice: self.shell.presentation.notice.clone(),
-            progress: self.shell.presentation.progress(),
+            progress: self.shell.status.progress(),
         }
     }
 
@@ -1320,12 +1318,9 @@ impl Kept {
 
     fn drain(&mut self) -> Result<bool, Closed> {
         let output = self.shell.output(usize::MAX, |_| Ok(true));
-        if !self.shell.presentation.send_offers.is_empty() {
-            self.shell.presentation.send_offers.clear();
-            if self.pane.is_some() {
-                self.send_unavailable = true;
-                self.wake_pane();
-            }
+        if self.shell.offers.clear() && self.pane.is_some() {
+            self.send_unavailable = true;
+            self.wake_pane();
         }
         match output {
             Ok((bytes, None)) => Ok(bytes > 0),
@@ -1368,13 +1363,15 @@ pub(super) struct Shell {
     offset: usize,
     pub(super) pty: Box<dyn Pty>,
     pub(super) replay: History,
-    pub(super) presentation: Presentation,
+    presentation: Presentation,
+    status: StatusTracker,
+    pub(super) offers: PendingOffers,
     observed_cwd: Option<String>,
     output_at: Option<Instant>,
 }
 
 impl Shell {
-    fn new(mut pty: Box<dyn Pty>, wake: SyncSender<()>, rules: Arc<Rules>) -> io::Result<Self> {
+    fn new(mut pty: Box<dyn Pty>, wake: SyncSender<()>, rules: Arc<Rules>, token: Token) -> io::Result<Self> {
         let (sender, events) = mpsc::sync_channel(OUTPUT_FRAMES);
         let writable = wake.clone();
         let ready = Arc::new(AtomicBool::new(false));
@@ -1393,15 +1390,22 @@ impl Shell {
         })?;
         let observed_cwd = pty.launch_directory().map(|path| path.to_string_lossy().into_owned());
         Ok(Self { events, ready, pending: None, offset: 0, pty, replay: History::default(),
-            presentation: Presentation::with_rules(rules), observed_cwd, output_at: None })
+            presentation: Presentation::default(), status: StatusTracker::new(rules), offers: PendingOffers::new(token),
+            observed_cwd, output_at: None })
     }
 
     fn cwd(&self) -> Option<&String> {
         self.presentation.cwd.as_ref().or(self.observed_cwd.as_ref())
     }
 
+    fn clear_alerts(&mut self) -> bool {
+        if !self.presentation.clear_alerts() { return false; }
+        self.status.observe(self.presentation.title.as_deref(), None, false, false);
+        true
+    }
+
     fn samples_programs(&self, now: Instant) -> bool {
-        self.presentation.plugin_active() || self.output_at.is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(10))
+        self.status.is_active() || self.output_at.is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(10))
     }
 
     pub(super) fn output(&mut self, capacity: usize, send: impl FnOnce(&[u8]) -> anyhow::Result<bool>) -> anyhow::Result<(usize, Option<i32>)> {
@@ -1418,7 +1422,10 @@ impl Shell {
                 let bytes = &data[self.offset..end];
                 if !send(bytes)? { return Ok((0, None)); }
                 self.output_at = Some(Instant::now());
-                self.presentation.append(bytes, unix_seconds(SystemTime::now()));
+                self.presentation.append(bytes, unix_seconds(SystemTime::now()),
+                    |title, notice, bell, new_notice| self.status.observe(title, notice, bell, new_notice),
+                    |raw| self.offers.observe(raw),
+                );
                 self.replay.append(bytes);
                 let sent = bytes.len();
                 self.offset = end;
@@ -1457,15 +1464,15 @@ mod tests {
 
         let mut rules = Rules::default();
         rules.insert(Rule::parse(r#"{"version":1,"id":"builder","name":"Builder","detect":{"process":["builder"]},"states":[]}"#).unwrap());
-        let mut shell = Shell::new(fake_pty(), mpsc::sync_channel(1).0, Arc::new(rules)).unwrap();
+        let mut shell = Shell::new(fake_pty(), mpsc::sync_channel(1).0, Arc::new(rules), [0; 16]).unwrap();
         let now = Instant::now();
         assert!(!shell.samples_programs(now));
         shell.output_at = Some(now);
         assert!(shell.samples_programs(now + Duration::from_secs(9)));
         assert!(!shell.samples_programs(now + Duration::from_secs(10)));
-        assert!(shell.presentation.update_programs(&["builder.exe".into()]));
+        assert!(shell.status.update_programs(&["builder.exe".into()], &shell.presentation));
         assert!(shell.samples_programs(now + Duration::from_secs(60)));
-        assert!(shell.presentation.update_programs(&[]));
+        assert!(shell.status.update_programs(&[], &shell.presentation));
         assert!(!shell.samples_programs(now + Duration::from_secs(60)));
     }
 
@@ -1584,7 +1591,7 @@ mod tests {
         let other = local.lease(user).unwrap();
         assert!(pane.bind(key.terminal, Arc::new(|| {})));
         desk.with_shell(&key, |shell| {
-            shell.presentation.append(b"\x1b]2;Program title\x07", 10);
+            shell.presentation.append(b"\x1b]2;Program title\x07", 10, |_, _, _, _| {}, |_| {});
             ((), None)
         }).unwrap();
 
@@ -1697,7 +1704,7 @@ mod tests {
     fn open_fake(state: &mut State, now: Instant) -> (u64, Arc<Mutex<Process>>) {
         let process = Arc::new(Mutex::new(Process::default()));
         let (key, _, returned) = state.attach(&desk("one"), &device("Phone", "cred1"), Selection::New, (now, UNIX_EPOCH + Duration::from_secs(100)), Arc::new(|| {}),
-            || Ok((Shell::new(Box::new(FakePty(process.clone(), None)), mpsc::sync_channel(1).0, Arc::default())?, Assignment::Inherit)))
+            || Ok((Shell::new(Box::new(FakePty(process.clone(), None)), mpsc::sync_channel(1).0, Arc::default(), [0; 16])?, Assignment::Inherit)))
             .unwrap().unwrap();
         assert!(!returned);
         (key.terminal, process)

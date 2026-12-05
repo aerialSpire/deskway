@@ -3,15 +3,13 @@
 use std::collections::VecDeque;
 use std::fmt::Write;
 use std::io;
-use std::sync::Arc;
 
 use flate2::{Compression, write::GzEncoder};
 use wire::terminal::REPLAY_HISTORY as LIMIT;
 
-use wire::types::{TerminalNotice, TerminalProgress};
+use wire::types::TerminalNotice;
 
 use super::osc::{Boundary, Scanner, Signal, file_directory};
-use super::status_rules::{Rules, Signals, Tracker};
 
 pub(super) fn gzip(parts: [&[u8]; 3]) -> io::Result<Vec<u8>> {
     use io::Write;
@@ -89,42 +87,23 @@ pub(super) struct Presentation {
     pub serial: u64,
     pub bell: bool,
     pub notice: Option<TerminalNotice>,
-    notice_serial: u64,
-    rules: Arc<Rules>,
-    tracker: Tracker,
-    pub send_token: Option<crate::terminal_send::Token>,
-    pub send_offers: VecDeque<Vec<String>>,
 }
 
 impl Presentation {
-    pub fn with_rules(rules: Arc<Rules>) -> Self {
-        Self { rules, ..Self::default() }
-    }
-
-    pub fn progress(&self) -> Option<TerminalProgress> {
-        self.tracker.progress(&self.rules)
-    }
-
-    pub fn plugin_active(&self) -> bool { self.tracker.is_active() }
-
-    pub fn update_programs(&mut self, programs: &[String]) -> bool {
-        self.tracker.update_programs(&self.rules, programs, Signals {
-            title: self.title.as_deref(), notice: self.notice.as_ref().map(|notice| (self.notice_serial, notice.text.as_str())), bell: self.bell,
-        })
-    }
-
     pub fn clear_alerts(&mut self) -> bool {
         if !self.bell && self.notice.is_none() { return false; }
         self.bell = false;
         self.notice = None;
-        self.tracker.observe(&self.rules, Signals { title: self.title.as_deref(), notice: None, bell: false });
         true
     }
 
-    pub fn append(&mut self, bytes: &[u8], wall: u64) {
+    pub fn append(&mut self, bytes: &[u8], wall: u64,
+        mut status: impl FnMut(Option<&str>, Option<&TerminalNotice>, bool, bool), mut offer: impl FnMut(&str),
+    ) {
         self.last_output = Some(wall);
         self.serial = self.serial.wrapping_add(1);
         self.parser.scan(bytes, |signal| {
+            let mut new_notice = false;
             match signal {
                 Signal::Bell => self.bell = true,
                 Signal::Osc(osc) => {
@@ -140,7 +119,7 @@ impl Presentation {
                         }
                         "9" if !matches!(text.split(';').next(), Some("9" | "4")) => {
                             if let Some(notice) = notice(text, wall) {
-                                self.notice_serial = self.notice_serial.wrapping_add(1);
+                                new_notice = true;
                                 self.notice = Some(notice);
                             }
                         }
@@ -148,26 +127,19 @@ impl Presentation {
                             let Some((title, body)) = text.strip_prefix("notify;").and_then(|text| text.split_once(';')) else { return };
                             let text = [title.trim(), body.trim()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(": ");
                             if let Some(notice) = notice(&text, wall) {
-                                self.notice_serial = self.notice_serial.wrapping_add(1);
+                                new_notice = true;
                                 self.notice = Some(notice);
                             }
                         }
                         "7799" => {
-                            if let Some(paths) = self.send_token.as_ref().and_then(|token| crate::terminal_send::decode(token, osc)) {
-                                if self.send_offers.len() == crate::terminal_send::PENDING_OFFERS {
-                                    self.send_offers.pop_front();
-                                }
-                                self.send_offers.push_back(paths);
-                            }
+                            offer(osc);
                             return;
                         }
                         _ => return,
                     }
                 }
             }
-            self.tracker.observe(&self.rules, Signals {
-                title: self.title.as_deref(), notice: self.notice.as_ref().map(|notice| (self.notice_serial, notice.text.as_str())), bell: self.bell,
-            });
+            status(self.title.as_deref(), self.notice.as_ref(), self.bell, new_notice);
         });
     }
 }
@@ -193,11 +165,11 @@ mod tests {
             let input = input.as_bytes();
             for split in 0..=input.len() {
                 let mut presentation = Presentation::default();
-                presentation.append(&input[..split], 42);
-                presentation.append(&input[split..], 42);
+                presentation.append(&input[..split], 42, |_, _, _, _| {}, |_| {});
+                presentation.append(&input[split..], 42, |_, _, _, _| {}, |_| {});
                 assert_eq!(presentation.notice.as_ref().map(|notice| (notice.text.as_str(), notice.at)), expected.map(|text| (text, 42)));
                 assert!(!presentation.bell);
-                presentation.append(b"\x07", 43);
+                presentation.append(b"\x07", 43, |_, _, _, _| {}, |_| {});
                 assert!(presentation.bell && presentation.clear_alerts());
                 assert!(presentation.notice.is_none() && !presentation.bell);
             }
@@ -209,29 +181,30 @@ mod tests {
         let token = [22; 16];
         let path = if cfg!(windows) { "C:/fixture.txt" } else { "/fixture.txt" };
         let sequence = crate::terminal_send::encode(&wire::crypto::hex(&token), vec![path.into()]).unwrap();
-        let mut presentation = Presentation { send_token: Some(token), ..Presentation::default() };
+        let mut presentation = Presentation::default();
+        let mut offers = crate::terminal_send::PendingOffers::new(token);
         for byte in sequence.bytes() {
-            presentation.append(&[byte], 1);
+            presentation.append(&[byte], 1, |_, _, _, _| {}, |raw| offers.observe(raw));
         }
-        assert_eq!(presentation.send_offers.pop_front(), Some(vec![path.into()]));
+        assert_eq!(offers.pop(), Some(vec![path.into()]));
         let bad = sequence.replacen("send;", "send;\x1bX", 1);
-        presentation.append(bad.as_bytes(), 2);
-        assert!(presentation.send_offers.is_empty());
+        presentation.append(bad.as_bytes(), 2, |_, _, _, _| {}, |raw| offers.observe(raw));
+        assert!(offers.pop().is_none());
     }
 
     #[test]
     fn presentation_scans_a_live_stream_across_output_boundaries() {
         let mut presentation = Presentation::default();
         for part in [b"\x1b]2;task".as_slice(), b" title\x1b", b"\\", b"\x1b]7;file:///Work/a%20b\x07"] {
-            presentation.append(part, 10);
+            presentation.append(part, 10, |_, _, _, _| {}, |_| {});
         }
         assert_eq!(presentation.title.as_deref(), Some("task title"));
         assert_eq!(presentation.cwd.as_deref(), cfg!(not(windows)).then_some("/Work/a b"));
         assert!(!presentation.bell);
-        presentation.append(b"\x07", 11);
+        presentation.append(b"\x07", 11, |_, _, _, _| {}, |_| {});
         assert!(presentation.bell);
         assert_eq!(presentation.last_output, Some(11));
-        presentation.append(b"\x1b]2;invalid\x00title\x07", 12);
+        presentation.append(b"\x1b]2;invalid\x00title\x07", 12, |_, _, _, _| {}, |_| {});
         assert_eq!(presentation.title.as_deref(), Some("task title"));
 
         for (report, cwd) in [
@@ -241,7 +214,7 @@ mod tests {
             ("7;file:///Work/%0A", "/Work/old framing"),
             (r"9;9;C:\Work", "/Work/old framing"),
         ].into_iter().filter(|_| cfg!(not(windows))) {
-            presentation.append(format!("\x1b]{report}\x07").as_bytes(), 13);
+            presentation.append(format!("\x1b]{report}\x07").as_bytes(), 13, |_, _, _, _| {}, |_| {});
             assert_eq!(presentation.cwd.as_deref(), Some(cwd), "{report}");
         }
     }

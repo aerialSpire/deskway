@@ -2,7 +2,10 @@
 
 use serde::Deserialize;
 use std::path::Path;
-use wire::types::{ProgressState, TerminalProgress};
+use std::sync::Arc;
+use wire::types::{ProgressState, TerminalNotice, TerminalProgress};
+
+use super::replay::Presentation;
 
 const LIMIT: usize = 32;
 
@@ -140,8 +143,37 @@ impl Rules {
     }
 }
 
+pub(super) struct StatusTracker {
+    rules: Arc<Rules>,
+    tracker: Tracker,
+    notice_serial: u64,
+}
+
+impl StatusTracker {
+    pub fn new(rules: Arc<Rules>) -> Self {
+        Self { rules, tracker: Tracker::default(), notice_serial: 0 }
+    }
+
+    pub fn progress(&self) -> Option<TerminalProgress> { self.tracker.progress(&self.rules) }
+    pub fn is_active(&self) -> bool { self.tracker.is_active() }
+
+    pub fn update_programs(&mut self, programs: &[String], presentation: &Presentation) -> bool {
+        self.tracker.update_programs(&self.rules, programs, Signals {
+            title: presentation.title.as_deref(),
+            notice: presentation.notice.as_ref().map(|notice| (self.notice_serial, notice.text.as_str())),
+            bell: presentation.bell,
+        })
+    }
+
+    pub fn observe(&mut self, title: Option<&str>, notice: Option<&TerminalNotice>, bell: bool, new_notice: bool) {
+        if new_notice { self.notice_serial = self.notice_serial.wrapping_add(1); }
+        let notice = notice.map(|notice| (self.notice_serial, notice.text.as_str()));
+        self.tracker.observe(&self.rules, Signals { title, notice, bell });
+    }
+}
+
 #[derive(Default)]
-pub(super) struct Tracker {
+struct Tracker {
     active: Option<usize>,
     state: Option<RuleState>,
     observed_notice: Option<u64>,

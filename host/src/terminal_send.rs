@@ -1,5 +1,6 @@
 //! Terminal send envelope, launcher environment, and the send command.
 
+use std::collections::VecDeque;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
@@ -43,6 +44,30 @@ pub(crate) fn decode(token: &Token, osc: &str) -> Option<Vec<String>> {
     (!paths.is_empty() && paths.len() <= MAX_FILES && paths.iter().all(|path| {
         Path::new(path).is_absolute() && path.chars().count() <= 1024 && !path.chars().any(char::is_control)
     })).then_some(paths)
+}
+
+pub(crate) struct PendingOffers {
+    token: Token,
+    paths: VecDeque<Vec<String>>,
+}
+
+impl PendingOffers {
+    pub fn new(token: Token) -> Self { Self { token, paths: VecDeque::new() } }
+
+    pub fn observe(&mut self, envelope: &str) {
+        if let Some(paths) = decode(&self.token, envelope) {
+            if self.paths.len() == PENDING_OFFERS { self.paths.pop_front(); }
+            self.paths.push_back(paths);
+        }
+    }
+
+    pub fn pop(&mut self) -> Option<Vec<String>> { self.paths.pop_front() }
+
+    pub fn clear(&mut self) -> bool {
+        let pending = !self.paths.is_empty();
+        self.paths.clear();
+        pending
+    }
 }
 
 fn prepare(token: Option<&OsStr>, args: impl IntoIterator<Item = OsString>) -> Result<String, &'static str> {

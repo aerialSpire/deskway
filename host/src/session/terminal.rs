@@ -477,7 +477,7 @@ impl Terminal {
 
     pub(super) fn take_send_offer(&self) -> Option<(registry::AttachmentId, Vec<String>)> {
         let key = self.attachment.as_ref()?;
-        let paths = self.lease.with_shell(key, |shell| (shell.presentation.send_offers.pop_front(), None))??;
+        let paths = self.lease.with_shell(key, |shell| (shell.offers.pop(), None))??;
         Some((key.clone(), paths))
     }
 

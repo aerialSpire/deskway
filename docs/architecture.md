@@ -36,8 +36,9 @@ retains the desk lease when capture is paused. The unified and data-only roles s
 the workspace channels, including file jobs and content streams. The browser keeps the Files
 view and transfer strip mounted as it switches views. Capture updates carry the session and generation
 through the platform and Windows agent, so the desk role can discard stale updates. Shell
-presentation is produced by the PTY output scanner and published to the local pane and
-authenticated control channel. Signaling and server state carry each terminal's status fields only.
+presentation is produced from the PTY output scanner and published to the local pane and
+authenticated control channel. The shell routes scanned signals to its status tracker and
+pending file offers. Signaling and server state carry each terminal's status fields only.
 
 ## Processes
 
