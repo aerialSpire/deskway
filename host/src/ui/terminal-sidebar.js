@@ -1,86 +1,38 @@
-import { h as groupElement } from './js/dom.js';
+import { h, ICONS, svg } from './js/dom.js';
 import { Control } from './js/proto.js';
-import { closeDropdown, dropdown, moreButton } from './js/views/menu.js';
+import { closeDropdown, dropdown } from './js/views/menu.js';
 import { showDialog } from './js/confirmation.js';
-import { alertCount, groupName, groupSections, groupActions, memberCount, rowCommands, sectionCommands, terminalProgress } from '../../../web/static/js/terminal-groups.js';
+import { inlineRename } from './terminal-title.js';
+import { alertCount, groupActions, groupMark, groupName, groupSections, memberCount, terminalProgress } from '../../../web/static/js/terminal-groups.js';
 
 const sidebarExpanded = (saved, wide) => typeof saved === 'boolean' ? saved : wide;
+const iconClass = 'btn text icon inline';
+const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start' };
 
-function sidebarSections(groups, rows, now, t, title) {
-  return groupSections(groups, rows.map((row) => ({
-    ...row, ...terminalProgress(row, t, now),
-    label: title(row), inUse: row.attached && !row.here,
-  })));
-}
-
-function groupMark(h, group) {
-  return h('span', { class: 'terminal-group-mark', 'data-color': group.color, 'aria-hidden': 'true' });
-}
-
-function groupSidebar({ h, t, sections, groups, actions, selected, select, drag, menu, expanded, toggle }) {
-  return sections.map(({ group, rows, alerts }) => {
-    const name = groupName(group, t);
-    const commands = sectionCommands(group, groups, t, actions);
-    const header = expanded
-      ? h('div', { class: 'group-sidebar-header', title: group.directory }, groupMark(h, group), h('bdi', {}, name),
-        h('small', {}, memberCount(t, rows.length)),
-        alerts ? h('small', { class: 'warn' }, alertCount(t, alerts)) : null,
-        commands.length ? menu(`sidebar-group:${group.id}`, name, commands).el : null)
-      : h('button', { class: 'btn compact icon group-sidebar-icon', type: 'button', title: name,
-        'aria-label': name, onclick: () => toggle(group.id) }, groupMark(h, group));
-    return h('section', { 'data-group': group.id }, header, expanded ? rows.map((row) => {
-      const rowMenu = menu(`sidebar-row:${row.id}`, t('terminal.window_tab', row), rowCommands(row, group, t, actions));
-      const title = [row.label, row.detail, row.notice?.text, row.inUse && t('terminal.groupInUse')].filter(Boolean).join(' · ');
-      const button = h('button', { class: 'btn text compact group-sidebar-terminal', type: 'button', title,
-        'aria-current': selected === row.id ? 'true' : null, 'data-group-terminal': row.id,
-        onclick: () => select(row), onpointerdown: (event) => drag(event, row.id),
-        oncontextmenu: (event) => { event.preventDefault(); rowMenu.open(); } },
-      h('span', { class: `dot ${row.tone}`, 'aria-hidden': 'true' }),
-      h('b', {}, t('terminal.window_tab', row)), h('bdi', {}, row.label),
-      row.inUse ? h('small', { class: 'warn' }, t('terminal.groupInUse')) : null);
-      return h('div', { class: 'group-sidebar-row' }, button, rowMenu.el);
-    }) : null);
-  });
-}
-
-export function terminalSidebar({ $, h, t, send, nextLink, hitRegions, ask, save, preferences, title, focusedId, open, select, drag }) {
-  let rows, groups, groupRequest, groupFailed = false, groupTimer, sidebarPending = false;
+export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, preferences, title, focusedId, visibleIds, open, select, drag }) {
+  let rows, groups, groupRequest, groupFailed = false, groupTimer, sidebarPending = false, editing;
   const wideSidebar = matchMedia('(min-width: 900px)');
-  const groupDialog = $('group-dialog');
+  const sidebarList = $('group-sidebar-list');
+  const directoryDialog = $('group-directory');
+  const directoryField = $('group-directory-field');
+  const icon = (image, label) => h('button', { class: iconClass, type: 'button', 'aria-label': label, title: label }, svg(image));
 
-  function groupDialogBody(title, body, submit) {
+  function editDirectory(group, run) {
     closeDropdown();
-    $('group-dialog-title').textContent = title;
-    $('group-dialog-content').replaceChildren(body);
-    $('group-dialog-cancel').textContent = t('common.cancel');
-    $('group-dialog-cancel').onclick = () => groupDialog.close();
-    $('group-dialog-save').textContent = t('common.save');
-    $('group-dialog-save').hidden = !submit;
-    $('group-dialog-error').hidden = true;
-    $('group-dialog-form').onsubmit = (event) => {
+    directoryField.value = group.directory ?? '';
+    $('group-directory-clear').onclick = () => { directoryDialog.close(); run(''); };
+    $('group-directory-form').onsubmit = (event) => {
       event.preventDefault();
-      if (submit?.()) groupDialog.close();
+      directoryDialog.close();
+      run(directoryField.value.trim());
     };
-    showDialog(groupDialog);
+    showDialog(directoryDialog);
+    directoryField.select();
     hitRegions();
   }
 
-  groupDialog.addEventListener('close', () => hitRegions());
-
-  function groupField(title, value, run, isName) {
-    const field = h('input', { class: 'input', value, type: 'text', 'aria-label': title });
-    groupDialogBody(title, field, () => {
-      const text = field.value.trim();
-      if (isName && (!text || [...text].length > 40)) {
-        $('group-dialog-error').textContent = t('terminal.groupNameInvalid');
-        $('group-dialog-error').hidden = false;
-        return false;
-      }
-      run(text);
-      return true;
-    });
-    field.select();
-  }
+  $('group-directory-cancel').onclick = () => directoryDialog.close();
+  directoryDialog.addEventListener('close', () => hitRegions());
 
   function editGroup(change) {
     if (!rows || groupRequest) return;
@@ -97,28 +49,92 @@ export function terminalSidebar({ $, h, t, send, nextLink, hitRegions, ask, save
     renderSidebar();
   }
 
+  function editName(group, color, run) {
+    editing = { id: group?.id, color };
+    const label = renderSidebar(true);
+    const field = inlineRename(h, label, {
+      value: group?.name ?? '', maxLength: 40, name: t(group ? 'terminal.groupRename' : 'terminal.groupCreate'),
+      saveOnBlur: false,
+      submit(value) {
+        const name = value.trim();
+        if (name && name !== group?.name) run(name);
+      },
+      done() {
+        editing = undefined;
+        renderSidebar(true);
+        if (group) {
+          [...sidebarList.querySelectorAll('section')].find((section) => section.dataset.group === group.id)
+            ?.querySelector('.group-sidebar-header .more')?.focus({ preventScroll: true });
+        } else {
+          $('group-create').focus({ preventScroll: true });
+        }
+      },
+    });
+    label.scrollIntoView({ block: 'nearest' });
+    field.focus({ preventScroll: true });
+    field.select();
+  }
+
   function sidebarActions() {
-    return groupActions({ t, groups, edit: editGroup, open,
-      input: (title, value, run) => groupField(title, value, run, true),
-      directory: (group, run) => groupField(t('terminal.groupDirectory'), group.directory ?? '', run, false),
-      choose: (title, choices) => groupDialogBody(title, h('div', { class: 'group-dialog-choices' },
-        choices.map(([label, run, color]) => groupElement('button', { class: 'btn compact', type: 'button', onclick: () => {
-          groupDialog.close();
-          run();
-        } }, color && groupMark(h, { color }), label)))),
-      confirm: (title, label, run) => ask(title, '', label, run),
+    return groupActions({ h, t, groups, edit: editGroup, open,
+      input: editName, directory: editDirectory,
+      confirm: (title, label, run) => ask(title, '', label, run, true),
     });
   }
 
-  function toggleSidebar(group) {
-    const prefs = preferences();
-    prefs.groupsExpanded = group ? true : !sidebarExpanded(prefs.groupsExpanded, wideSidebar.matches);
-    renderSidebar();
-    save();
-    if (group) [...$('group-sidebar-list').children].find((section) => section.dataset.group === group)?.scrollIntoView({ block: 'nearest' });
+  function withMenu(surface, key, name, items) {
+    const button = icon(ICONS.more, t('terminal.groupMenu', { name }));
+    button.classList.add('more');
+    const anchored = dropdown(key, button, items, menuOptions);
+    const point = dropdown(key, null, items, menuOptions);
+    surface.append(anchored.el, point.el);
+    surface.addEventListener('contextmenu', (event) => {
+      if (event.target.closest('.menu, input')) return;
+      event.preventDefault();
+      point.open({ x: event.clientX, y: event.clientY });
+    });
+    return surface;
   }
 
-  const sidebarList = $('group-sidebar-list');
+  function terminalRow(row, group, actions, expanded, selected, visible) {
+    const number = t('terminal.window_tab', row);
+    const tooltip = [expanded ? null : groupName(group, t), number, row.label, row.detail, row.notice?.text,
+      row.inUse && t('terminal.groupInUse')].filter(Boolean).join(' · ');
+    const dot = h('span', { class: `dot ${row.tone}`, 'aria-hidden': 'true' });
+    const button = h('button', { class: expanded ? 'btn text compact group-sidebar-terminal' : 'btn text compact group-sidebar-chip',
+      type: 'button', title: tooltip, 'aria-label': expanded ? null : tooltip,
+      'aria-current': selected === row.id ? 'true' : null, 'data-group-terminal': row.id,
+      onclick: () => select(row), onpointerdown: (event) => drag(event, row.id) },
+    dot, expanded ? h('span', { class: 'group-sidebar-number' }, number) : h('span', { class: 'tab-title' }, String(row.id)),
+    expanded && row.label ? h('bdi', {}, row.label) : null,
+    expanded && row.inUse ? h('span', { class: 'warn group-sidebar-use' }, t('terminal.groupInUse')) : null);
+    const surface = h('div', { class: 'group-sidebar-row', 'data-visible': visible.has(row.id) ? '' : null }, button);
+    return expanded ? withMenu(surface, `sidebar-row:${row.id}`, number, actions.row(row, group)) : surface;
+  }
+
+  function groupHeader(group, rows, alerts, actions) {
+    const name = groupName(group, t);
+    const header = h('div', { class: 'group-sidebar-header' },
+      group.kind === 'custom' ? groupMark(h, group.color) : null,
+      h('span', { class: 'group-sidebar-name', title: group.directory ?? name }, h('bdi', {}, name)));
+    if (editing?.id === group.id) return header;
+    header.append(h('span', { class: 'group-sidebar-count' }, memberCount(t, rows.length)),
+      ...(alerts ? [h('span', { class: 'warn group-sidebar-alerts' }, '· ', alertCount(t, alerts))] : []));
+    if (group.kind !== 'other') {
+      const add = icon(ICONS.plus, t('terminal.groupNewTerminal'));
+      add.onclick = () => actions.open(group.id);
+      header.append(h('div', { class: 'group-sidebar-add' }, add));
+      withMenu(header, `sidebar-group:${group.id}`, name, actions.section(group));
+    }
+    return header;
+  }
+
+  function toggleSidebar() {
+    const prefs = preferences();
+    prefs.groupsExpanded = !sidebarExpanded(prefs.groupsExpanded, wideSidebar.matches);
+    renderSidebar(true);
+    save();
+  }
 
   function flushSidebar() {
     queueMicrotask(() => { if (sidebarPending) renderSidebar(); });
@@ -127,51 +143,65 @@ export function terminalSidebar({ $, h, t, send, nextLink, hitRegions, ask, save
   sidebarList.addEventListener('focusout', flushSidebar);
   sidebarList.addEventListener('toggle', flushSidebar, true);
 
-  function renderSidebar() {
+  function renderSidebar(force = false) {
     const prefs = preferences();
     clearTimeout(groupTimer);
-    $('group-sidebar').hidden = !rows || !groups || !prefs;
-    if ($('group-sidebar').hidden) { sidebarPending = false; return; }
+    const sidebar = $('group-sidebar');
+    sidebar.hidden = !rows || !groups || !prefs;
+    if (sidebar.hidden) {
+      sidebarPending = false;
+      editing = undefined;
+      return;
+    }
     const expanded = sidebarExpanded(prefs.groupsExpanded, wideSidebar.matches);
-    $('group-sidebar').classList.toggle('sidebar-compact', !expanded);
-    $('group-sidebar').setAttribute('aria-label', t('terminal.groupSidebar'));
-    $('group-toggle').textContent = expanded ? '«' : '»';
-    $('group-toggle').setAttribute('aria-label', t('terminal.groupSidebar'));
-    $('group-toggle').setAttribute('aria-expanded', String(expanded));
-    $('group-create').hidden = !expanded;
+    if (!expanded) editing = undefined;
+    sidebar.classList.toggle('sidebar-compact', !expanded);
+    const toggle = $('group-toggle');
+    toggle.replaceChildren(svg(ICONS.chevron));
+    toggle.setAttribute('aria-expanded', String(expanded));
     $('group-create').disabled = !!groupRequest;
-    $('group-create').setAttribute('aria-label', t('terminal.groupCreate'));
+    $('group-create').title = t('terminal.groupCreate');
     $('group-warning').hidden = !groupFailed || !expanded;
     $('group-warning').textContent = groupFailed ? t('terminal.groupFailed') : '';
     const now = Date.now() / 1000;
-    const sections = sidebarSections(groups, rows, now, t, title);
+    const sections = groupSections(groups, rows.map((row) => ({
+      ...row, ...terminalProgress(row, t, now), label: title(row), inUse: row.attached && !row.here,
+    })));
     const next = Math.min(...sections.flatMap(({ rows }) => rows.map((row) => row.recentUntil ?? Infinity)));
     if (Number.isFinite(next)) groupTimer = setTimeout(renderSidebar, (next - now) * 1000);
-    if (sidebarList.querySelector('[role="menu"]:not([hidden]), .group-sidebar-row :focus')) {
+    if (!force && expanded && (editing || sidebarList.querySelector('[role="menu"]:not([hidden]), .group-sidebar-row :focus'))) {
       sidebarPending = true;
       return;
     }
     sidebarPending = false;
-    sidebarList.replaceChildren(...groupSidebar({ h: groupElement, t, groups, sections, expanded, actions: sidebarActions(),
-      selected: focusedId(), select, drag, toggle: toggleSidebar,
-      menu: (key, name, commands) => dropdown(key, moreButton(t('terminal.groupMenu', { name })),
-        (item) => commands.map(([label, run]) => item(label, run)), { floating: 'top-layer', className: 'host-menu' }),
-    }));
+    const actions = sidebarActions();
+    const selected = focusedId();
+    const visible = new Set(visibleIds());
+    const content = sections.map(({ group, rows, alerts }) => h('section', { 'data-group': group.id, 'data-color': group.color,
+      class: group.kind === 'custom' ? 'terminal-group-mark' : null },
+    expanded ? groupHeader(group, rows, alerts, actions) : null,
+    rows.map((row) => terminalRow(row, group, actions, expanded, selected, visible))));
+    const newHeader = editing && editing.id === undefined ? h('div', { class: 'group-sidebar-header' },
+      groupMark(h, editing.color), h('span', { class: 'group-sidebar-name' })) : null;
+    sidebarList.replaceChildren(...(newHeader ? [newHeader, ...content] : content));
+    return newHeader?.lastElementChild ?? content.find((section) => section.dataset.group === editing?.id)
+      ?.querySelector('.group-sidebar-name');
   }
 
-  $('group-toggle').onclick = () => toggleSidebar();
+  $('group-toggle').onclick = toggleSidebar;
+  $('group-create').replaceChildren(svg(ICONS.plus));
   $('group-create').onclick = () => sidebarActions().create();
-  wideSidebar.addEventListener('change', renderSidebar);
+  wideSidebar.addEventListener('change', () => renderSidebar());
 
   return {
-    get dialogOpen() { return groupDialog.open; },
+    get dialogOpen() { return directoryDialog.open; },
     setStatus(list, definitions) { rows = list; groups = definitions; },
     render: renderSidebar,
     heading(label, id) {
       const group = groups?.find((group) => group.id === id);
       label.hidden = !group;
       if (group) {
-        label.replaceChildren(groupMark(h, group), h('bdi', {}, groupName(group, t)));
+        label.replaceChildren(groupMark(h, group.color), h('bdi', {}, groupName(group, t)));
         label.title = group.directory ?? groupName(group, t);
       }
     },

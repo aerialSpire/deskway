@@ -146,6 +146,7 @@
   --dark-ok: rgba(47, 125, 91, .92);
   --dark-warn: rgba(168, 97, 42, .95);
   --warn-on-dark: #F3C37A;
+  --danger-on-dark: color-mix(in srgb, var(--danger), var(--dark-ink) 50%);
 
   /* Type */
   --font-cjk-system: system-ui, sans-serif;
@@ -304,7 +305,7 @@ button { cursor: pointer; }
 
 /* ---- Selected: one look for every pressed, selected, current or open control ---- */
 :is(.btn, .option, .list-row):is([aria-pressed="true"], [aria-selected="true"], .selected),
-.btn:is(.text, .icon)[aria-expanded="true"] {
+.btn:is(.text, .icon)[aria-expanded="true"]:where(:not(.disclosure)) {
   background: var(--accent-soft); color: var(--accent);
 }
 :is(.btn:not(.text):not(.icon), .option, .card):is([aria-pressed="true"], [aria-selected="true"], .selected) { border-color: var(--accent); }
@@ -460,7 +461,7 @@ button { cursor: pointer; }
 .dot.working { background: var(--accent); animation: terminal-working 2s ease-in-out infinite; }
 @keyframes terminal-working { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .dot.working { animation: none; } }
-.terminal-group-mark { display: inline-block; flex: none; width: var(--s2); height: var(--s2); border-radius: 50%; background: var(--group-color, var(--faint)); }
+.dot.terminal-group-mark { background: var(--group-color, var(--faint)); }
 .terminal-group-mark[data-color="blue"] { --group-color: var(--accent); }
 .terminal-group-mark[data-color="teal"] { --group-color: color-mix(in srgb, var(--accent) 35%, var(--ok)); }
 .terminal-group-mark[data-color="green"] { --group-color: var(--ok); }
@@ -544,7 +545,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   overflow-wrap: anywhere;
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
 }
-.menu.point-menu { position: fixed; inset: auto; margin: 0; overflow: auto; }
+.menu[popover] { position: fixed; inset: auto; margin: 0; overflow: auto; }
 .menu-item[role="menuitemradio"] > svg { flex: none; }
 .menu-item {
   display: block; width: 100%; min-height: var(--h-row); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-control);
@@ -559,6 +560,11 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .menu-item[aria-checked="true"] { font-weight: 400; }
 .menu-item[aria-checked="true"] svg { color: var(--accent); }
+.menu-item.submenu-trigger { display: flex; justify-content: space-between; gap: var(--s3); }
+.submenu-trigger[aria-expanded="true"] { background: var(--hover); }
+.menu.submenu { max-height: 100dvh; }
+.menu-item:has(> .terminal-group-mark) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
+.menu-item > .terminal-group-mark ~ svg { margin-inline-start: auto; }
 
 .tip-surface { border-radius: var(--r-box); background: var(--surface); color: var(--ink); font-size: var(--fs-caption); box-shadow: var(--shadow-float); }
 /* ---- Text that can truncate ---- */

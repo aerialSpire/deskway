@@ -26,45 +26,49 @@ export function groupSections(groups, rows) {
   });
 }
 
-export function sectionCommands(group, groups, t, actions) {
-  if (group.kind === 'other') return [];
-  const commands = [[t('terminal.groupNewTerminal'), () => actions.open(group.id)]];
-  if (group.kind === 'workspace' && groups.some((item) => item.kind === 'custom')) {
-    commands.push([t('terminal.groupJoin'), () => actions.move({ workspace: group.id })]);
-  }
-  if (group.kind === 'custom') {
-    commands.push(
-      [t('terminal.groupRename'), () => actions.name(group)],
-      [t('terminal.groupColor'), () => actions.color(group)],
-      [t('terminal.groupDirectory'), () => actions.directory(group)],
-      [t('terminal.groupDelete'), () => actions.remove(group)],
-    );
-  }
-  return commands;
+export function groupMark(h, color) {
+  return h('span', { class: 'dot terminal-group-mark', 'data-color': color, 'aria-hidden': 'true' });
 }
 
-export function rowCommands(row, group, t, actions) {
-  const commands = [[t('terminal.groupMove'), () => actions.move({ terminal: row.id }, group?.id)]];
-  if (group?.kind === 'custom') commands.push([t('terminal.groupUnassign'), () => actions.edit({ kind: 'unassign', terminal: row.id })]);
-  return commands;
-}
-
-export function groupActions({ t, groups, edit, open, input, choose, directory, confirm }) {
-  const create = (terminal) => input(t('terminal.groupCreate'), '', (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
+export function groupActions({ h, t, groups, edit, open, input, directory, confirm, dialogLabels = false }) {
+  const create = (terminal) => input(undefined, groupColors[0],
+    (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
+  const custom = groups.filter((group) => group.kind === 'custom');
+  const backLabel = t('common.back');
+  const dialogSuffix = dialogLabels ? '…' : '';
+  const move = (submenu, key, member, current) => submenu(t(key), (item) => [
+    ...custom.filter(({ id }) => id !== current).map(({ id, name, color }) =>
+      item(name, () => edit({ kind: 'assign', id, ...member }), { leading: groupMark(h, color) })),
+    member.terminal === undefined ? null : item(t('terminal.groupCreate') + '…', () => create(member.terminal)),
+  ], { backLabel });
   return {
-    edit, open, create,
-    name: (group) => input(t('terminal.groupRename'), group.name, (name) => edit({ kind: 'update', id: group.id, name })),
-    color: (group) => choose(t('terminal.groupColor'), groupColors.map((color) => [
-      t('terminal.groupColor.' + color), () => edit({ kind: 'update', id: group.id, color }), color,
-    ])),
-    directory: (group) => directory(group, (directory) => edit({ kind: 'update', id: group.id, directory })),
-    remove: (group) => confirm(t('terminal.groupDeleteTitle', { name: group.name }), t('terminal.groupDelete'),
-      () => edit({ kind: 'delete', id: group.id })),
-    move: (member, current) => choose(t(member.workspace ? 'terminal.groupJoin' : 'terminal.groupMove'), [
-      ...groups.filter((group) => group.kind === 'custom' && group.id !== current).map((group) => [
-        group.name, () => edit({ kind: 'assign', id: group.id, ...member }), group.color,
-      ]),
-      ...(member.terminal === undefined ? [] : [[t('terminal.groupCreate'), () => create(member.terminal)]]),
-    ]),
+    create, open,
+    row: (row, group) => (item, submenu, separator) => [
+      move(submenu, 'terminal.groupMove', { terminal: row.id }, group?.id),
+      group?.kind === 'custom' ? separator() : null,
+      group?.kind === 'custom' ? item(t('terminal.groupUnassign'),
+        () => edit({ kind: 'unassign', terminal: row.id })) : null,
+    ],
+    section: (group) => (item, submenu, separator) => {
+      if (group.kind === 'other') return [];
+      const commands = [item(t('terminal.groupNewTerminal'), () => open(group.id))];
+      if (group.kind === 'workspace' && custom.length) {
+        commands.push(separator(), move(submenu, 'terminal.groupJoin', { workspace: group.id }));
+      }
+      if (group.kind === 'custom') {
+        commands.push(separator(),
+          item(t('terminal.groupRename') + dialogSuffix, () => input(group, group.color,
+            (name) => edit({ kind: 'update', id: group.id, name }))),
+          submenu(t('terminal.groupColor'), (choice) => groupColors.map((color) =>
+            choice(t('terminal.groupColor.' + color), () => edit({ kind: 'update', id: group.id, color }),
+              { leading: groupMark(h, color), checked: color === group.color })), { backLabel }),
+          item(t('terminal.groupDirectory') + '…', () => directory(group,
+            (directory) => edit({ kind: 'update', id: group.id, directory }))),
+          separator(),
+          item(t('terminal.groupDelete') + dialogSuffix, () => confirm(t('terminal.groupDeleteTitle', { name: group.name }),
+            t('terminal.groupDelete'), () => edit({ kind: 'delete', id: group.id })), { danger: true }));
+      }
+      return commands;
+    },
   };
 }

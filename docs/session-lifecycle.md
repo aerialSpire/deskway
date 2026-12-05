@@ -152,7 +152,10 @@ The host keeps Deskway terminals independently of the desk session. Disconnectin
 the channel or switching terminals leaves the shell and its jobs running. The computer's
 page offers **Terminal** and **Files**. In the Terminal view, the toolbar picker shows the attached
 terminal's ID when a shell is attached and **Terminal** otherwise. The authenticated list shows
-running shells in group sections, with a global **New terminal** action below them. An empty
+running shells in group sections, with a global **New terminal** action below them.
+Workspace and custom group headings have a **+** action. Terminal rows show the active status
+and holder, with notification text available in the tooltip. Right-click a terminal row or
+hold it on a touch screen to open the same menu as **⋯**. An empty
 chooser offers **New terminal** and **Disconnect**. In Files, the button returns to the Terminal
 view. The panel marks the current shell when it opens and shows who is using or last left each shell.
 When status marks a departure at the computer, the panel describes it in the browser's language.
@@ -164,7 +167,9 @@ An established connection that recovers in place continues its existing stream. 
 after an end restores the selected terminal when it is still running and reopens the last view.
 
 Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
-contain several panes. A pane taken by another device shows its name and a **Take over** action.
+contain several panes. The sidebar lists terminals by group and switches to numbered chips
+with status dots in a narrow window. Custom group names are edited in the sidebar.
+A pane taken by another device shows its name and a **Take over** action.
 Explicit release returns the shell to that pane with replay. A dropped transport gives the same
 controller up to 60 seconds from the first observed loss before the pane returns. If the user
 closes a tab that contains a busy terminal, the confirmation names the terminal that will stay

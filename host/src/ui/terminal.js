@@ -17,7 +17,7 @@ import { windowButton, windowIcon } from './window-buttons.js';
 import { stepper } from './js/views/stepper.js';
 import { clampRatio, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
-import { fitDirectory, paneTitle } from './terminal-title.js';
+import { fitDirectory, inlineRename, paneTitle } from './terminal-title.js';
 import { terminalSidebar } from './terminal-sidebar.js';
 
 const encoder = new TextEncoder();
@@ -76,11 +76,12 @@ function change(event) {
   save();
 }
 
-function ask(title, detail, label, run) {
+function ask(title, detail, label, run, danger = false) {
   if (confirm.open) return;
   $('question').textContent = title;
   $('detail').textContent = detail;
   confirmAction.textContent = label;
+  confirmAction.classList.toggle('danger', danger);
   pendingConfirmation = run;
   setConfirm(true);
   hitRegions();
@@ -344,10 +345,11 @@ window.terminalMessage = (id, binary, data) => {
     }
     if (event.t === PaneMsg.SEND_UNAVAILABLE) {
       pane.sendNotice?.remove();
-      const notice = pane.sendNotice = h('div', { class: 'notice terminal-send-unavailable', role: 'status' },
+      const notice = pane.sendNotice = h('div', { class: 'note warn terminal-send-unavailable', role: 'status' },
         t('terminal.send_unavailable'));
-      pane.screen.parentElement.append(notice);
-      setTimeout(() => notice.remove(), 4000);
+      pane.screen.before(notice);
+      fit(pane);
+      setTimeout(() => { notice.remove(); fit(pane); }, 4000);
       return;
     }
     if (event.t === PaneMsg.ATTACH_READY) {
@@ -397,10 +399,11 @@ function selectGroupTerminal(row) {
 }
 
 const sidebar = terminalSidebar({
-  $, h, t, send, nextLink: () => ++serial, hitRegions, ask, save,
+  $, t, send, nextLink: () => ++serial, hitRegions, ask, save,
   preferences: () => prefs,
   title: (row) => paneTitle(row, prefs.titleMode, homeDirectory, !mac).text,
   focusedId: () => focused()?.id,
+  visibleIds: () => selected() ? leaves(selected().tree) : [],
   open: (group) => open(undefined, focused(), group),
   select: selectGroupTerminal,
   drag: startSidebarDrag,
@@ -606,29 +609,20 @@ function renderPaneTitle(pane) {
 function renamePane(pane) {
   if (pane.nameField) return pane.nameField.focus();
   selectPane(pane);
-  const label = pane.titleLabel;
-  const field = h('input', { type: 'text', class: 'input', maxlength: 64, 'aria-label': t('terminal.rename_pane') });
-  field.value = displayedTitle(pane).text;
-  pane.nameField = field;
-  label.removeAttribute('title');
-  label.classList.add('editing');
-  label.replaceChildren(h('span', { 'aria-hidden': 'true' }, '·'), field);
-  function finish(save) {
-    if (pane.nameField !== field) return;
-    pane.nameField = undefined;
-    if (save && pane.channel.readyState === 'open') {
-      pane.channel.send(JSON.stringify({ t: PaneMsg.RENAME, name: field.value }));
-    }
-    label.classList.remove('editing');
-    renderPaneTitle(pane);
-  }
-  field.onblur = () => finish(true);
-  field.onkeydown = (event) => {
-    if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
-    event.preventDefault();
-    finish(event.key === 'Enter');
-    if (focused() === pane) pane.term?.focus();
-  };
+  const field = pane.nameField = inlineRename(h, pane.titleLabel, {
+    value: displayedTitle(pane).text, maxLength: 64, name: t('terminal.rename_pane'),
+    prefix: h('span', { 'aria-hidden': 'true' }, '·'),
+    submit(name) {
+      if (pane.channel.readyState === 'open') pane.channel.send(JSON.stringify({ t: PaneMsg.RENAME, name }));
+    },
+    done: () => {
+      pane.nameField = undefined;
+      renderPaneTitle(pane);
+    },
+  });
+  field.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented && focused() === pane) pane.term?.focus();
+  });
   field.focus();
   field.select();
 }
@@ -641,7 +635,7 @@ function renderPaneHeading(pane, row) {
     pane.headingSize = new ResizeObserver(() => renderPaneTitle(pane));
     pane.headingSize.observe(pane.titleLabel);
     pane.splitButton = h('button', { class: 'btn on-dark icon inline', type: 'button' }, $('split-icon').content.cloneNode(true));
-    pane.splitMenu = dropdown('pane-split:' + pane.id, pane.splitButton, (item) => paneSplitItems(item, pane),
+    pane.splitMenu = dropdown('pane-split:' + pane.id, pane.splitButton, (item, submenu) => paneSplitItems(item, submenu, pane),
       { floating: 'top-layer', className: 'host-menu' });
     pane.closeButton = h('button', { class: 'btn on-dark icon inline', type: 'button' },
       svg(ICONS.close));
@@ -688,7 +682,7 @@ function render() {
       const close = h('button', { class: 'btn on-dark icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, svg(ICONS.close));
       close.onclick = () => closeTab(tab);
       const split = h('button', { class: 'btn on-dark icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
-      const menu = dropdown('split:' + tab.id, split, splitItems,
+    const menu = dropdown('split:' + tab.id, split, (item) => splitItems(item),
       { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, className: 'host-menu' });
       menu.el.querySelector('.menu').id = 'split-menu';
       el.append(menu.el, close);
@@ -895,36 +889,15 @@ function splitItems(item, pane) {
   return ['right', 'down'].map((action) => actionItem(item, action, () => shortcutActions[action](pane ?? focused())));
 }
 
-function paneSplitItems(item, pane) {
+function paneSplitItems(item, submenu, pane) {
   const source = paneTab(layout, pane.id);
   const tabs = layout.tabs.filter((tab) => tab !== source);
-  const submenu = h('div', { class: 'menu host-menu pane-merge-menu', role: 'menu', hidden: true },
-    ...tabs.map((tab) => item(tabLabel(tab), () => {
-      movePane({ type: 'move-to-tab', id: pane.id, tab: tab.id });
-    })));
-  const trigger = h('button', { class: 'menu-item pane-merge-trigger', type: 'button', role: 'menuitem',
-    disabled: !tabs.length, 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
-  t('terminal.merge_pane'), h('span', { 'aria-hidden': 'true' }, '›'));
-  function showSubmenu() {
-    if (trigger.disabled) return;
-    submenu.hidden = false;
-    trigger.setAttribute('aria-expanded', 'true');
-    const rect = trigger.getBoundingClientRect();
-    const width = submenu.offsetWidth;
-    const left = rect.right + width <= document.documentElement.clientWidth ? rect.right : rect.left - width;
-    submenu.style.left = Math.max(0, left) + 'px';
-    submenu.style.top = Math.max(0, Math.min(rect.top, innerHeight - submenu.offsetHeight)) + 'px';
-  }
-  trigger.onclick = showSubmenu;
-  trigger.onpointerenter = showSubmenu;
-  const group = h('div', {}, trigger, submenu);
-  group.onpointerleave = () => {
-    submenu.hidden = true;
-    trigger.setAttribute('aria-expanded', 'false');
-  };
   return [
     ...splitItems(item, pane), menuSeparator(),
-    item(t('terminal.rename_pane'), () => renamePane(pane), { disabled: !pane.bound }), group,
+    item(t('terminal.rename_pane'), () => renamePane(pane), { disabled: !pane.bound }),
+    submenu(t('terminal.merge_pane'), (choice) => tabs.map((tab) => choice(tabLabel(tab), () =>
+      movePane({ type: 'move-to-tab', id: pane.id, tab: tab.id }))),
+    { disabled: !tabs.length, backLabel: t('common.back') }),
     item(t('terminal.detach_pane'), () => movePane({ type: 'move-to-new-tab', id: pane.id }),
       { disabled: !source || typeof source.tree === 'number' }),
   ];
@@ -936,12 +909,12 @@ function movePane(event) {
   focused()?.term?.focus();
 }
 
-const contextMenu = dropdown('terminal-context', null, (item) => {
+const contextMenu = dropdown('terminal-context', null, (item, submenu) => {
   const pane = menuPane;
   const entry = (action, disabled) => actionItem(item, action, () => shortcutActions[action](pane), disabled);
   return [
     entry('copy', !pane.term.hasSelection()), entry('paste'), entry('search'), menuSeparator(),
-    ...paneSplitItems(item, pane), menuSeparator(), entry('close_pane'),
+    ...paneSplitItems(item, submenu, pane), menuSeparator(), entry('close_pane'),
   ];
 }, { className: 'host-menu' });
 contextMenu.el.id = 'terminal-context-menu';

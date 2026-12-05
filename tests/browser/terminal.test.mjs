@@ -1881,7 +1881,7 @@ test('the controller applies grouped revisions and offers group actions', { time
     await message({ t: 'terminal-list', rev: 1, more: true, groups, terminals: [] });
     assert.equal(await page.eval(`!!document.querySelector(${lit(container)})`), false);
     await message({ t: 'terminal-list', rev: 1, more: false, groups: [], terminals: rows });
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(container + ' .terminal-group-toggle bdi')})]
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(container + ' .terminal-group-header bdi')})]
       .map((label) => label.textContent)`), ['Release', 'app', WEB_TEXTS[lang]['terminal.groupOther']]);
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' .sub')}).textContent.includes(${lit(WEB_TEXTS[lang]['terminal.groupStatus.waiting'])})`), true);
     await press(group + ' .terminal-group-header .more');
@@ -1903,15 +1903,23 @@ test('the controller applies grouped revisions and offers group actions', { time
   };
   const updatedTitle = (title) => `document.querySelector(${lit(group + ' .view-row')})?.textContent.includes(${lit(title)})`;
   await tick(group + ' .terminal-group-header', 2, 'Build started');
-  await page.clickText(group + ' [role=menuitem]', localization['terminal.groupRename'], { exact: true });
+  await page.clickText(group + ' [role=menuitem]', localization['terminal.groupRename'] + '…', { exact: true });
   await page.until(updatedTitle('Build started'), 'the group menu closes and the status tick renders');
   const input = '[role=dialog] input';
   await page.eval(`document.querySelector(${lit(input)}).value = ${lit(' Nightly ')};`);
   await press('[role=dialog] button[type=submit]');
   assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 1, op: { kind: 'update', id: custom.id, name: 'Nightly' } });
   await message({ t: 'terminal-group-result', seq: 1, ok: true });
-  await press(group + ' .view-row .more');
-  await tick(group + ' .view-row', 3, 'Build finished');
+  const row = group + ' .view-row';
+  const rowMenu = row + ' .menu:popover-open';
+  await page.eval(`document.querySelector(${lit(row + ' .list-text')}).dispatchEvent(
+    new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+  await press(rowMenu + ' .submenu-trigger');
+  assert.equal(await page.eval(`document.querySelector(${lit(rowMenu + ' button')}).textContent`),
+    '‹' + localization['common.back']);
+  assert.equal(await page.eval("!!document.querySelector('.submenu:popover-open')"), false);
+  await press(rowMenu + ' button');
+  await tick(row, 3, 'Build finished');
   await page.clickText(group + ' .view-row [role=menuitem]', localization['terminal.groupUnassign'], { exact: true });
   assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 2, op: { kind: 'unassign', terminal: 1 } });
   await page.until(updatedTitle('Build finished'), 'the row menu closes and the status tick renders');
@@ -1922,7 +1930,7 @@ test('the controller applies grouped revisions and offers group actions', { time
   await message({ t: 'terminal-list', rev: 1, more: false, groups, terminals: rows });
   assert.equal(await page.eval(`document.querySelector(${lit(group + ' .terminal-group-toggle')}).getAttribute('aria-expanded')`), 'false');
   await press(group + ' .terminal-group-toggle');
-  await press(group + ' .terminal-group-body > button');
+  await press(group + ' .terminal-group-header .btn[title]');
   await page.eval('fixture.openChannel()');
   await page.until(`fixture.frames.some((frame) => frame.t === 'open' && frame.new && frame.group === ${lit(custom.id)})`, 'new terminal in group');
   assert.deepEqual(page.errors, []);
@@ -1961,6 +1969,24 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.equal(await page.eval('sidebarButton === document.activeElement && sidebarButton.isConnected'), true);
   await page.eval('sidebarButton.blur()');
   await page.until(`document.querySelector(${lit(sidebarRow(2) + ' bdi')}).textContent === 'Build again'`, 'sidebar redraw after focus leaves');
+  const pointMenu = '#group-sidebar-list .point-menu:popover-open';
+  await page.eval(`document.querySelector(${lit(sidebarRow(2))}).dispatchEvent(
+    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }));`);
+  await page.eval(`document.querySelector(${lit(pointMenu + ' .submenu-trigger')}).click()`);
+  await page.clickText('.host-menu.submenu:popover-open button', HOST_TEXTS.en['terminal.groupCreate'] + '…', { exact: true });
+  const draft = '.group-sidebar-name input';
+  assert.equal(await page.eval(`document.activeElement.matches(${lit(draft)})`), true);
+  await page.eval(`(() => {
+    const field = document.querySelector(${lit(draft)});
+    field.value = ' Nightly ';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  })()`);
+  const groupLink = await page.eval("bridge.findLast((message) => message.cmd === 'connect').id");
+  await page.eval(`terminalConnected(${lit(groupLink)})`);
+  assert.deepEqual(await page.eval(`JSON.parse(bridge.findLast((message) => message.cmd === 'send' &&
+    message.id === ${lit(groupLink)}).data)`),
+  { t: 'terminal-group', seq: groupLink, op: { kind: 'create', name: 'Nightly', color: 'blue', terminal: 2 } });
+  await page.eval(`terminalMessage(${lit(groupLink)}, false, ${lit(lit({ t: 'terminal-group-result', seq: groupLink, ok: true }))})`);
   await click(page, await centre(page, sidebarRow(2)));
   assert.deepEqual(await visible(), [2]);
   assert.equal(await page.eval("document.querySelector('.pane.focused .pane-group').textContent"), 'app');
@@ -1983,6 +2009,9 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await mount();
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-expanded')"), 'false');
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-label')"), HOST_TEXTS['zh-Hans']['terminal.groupSidebar']);
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.group-sidebar-chip .tab-title')].map((label) => [
+    label.textContent, label.clientWidth > 0 && label.clientWidth >= label.scrollWidth,
+  ])`), [['2', true], ['1', true]]);
   assert.deepEqual(page.errors, []);
 });
 
@@ -3738,8 +3767,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await mouseClick(pane(1) + ' .pane-label .dropdown > button');
     const menu = pane(1) + ' .pane-label .dropdown > .menu';
     assert.equal(await page.eval(`document.querySelector(${lit(menu + ' > button:last-child')}).disabled`), true);
-    await mouseClick(menu + ' .pane-merge-trigger');
-    await mouseClick(menu + ' .pane-merge-menu > button:nth-child(2)');
+    await mouseClick(menu + ' .submenu-trigger');
+    await mouseClick(menu + ' .submenu > button:nth-child(2)');
     assert.equal(await activeTab(), 3);
     assert.deepEqual(await visible(), [3, 1]);
     assert.equal(await page.eval("document.querySelectorAll('#tabs .tab').length"), 2);

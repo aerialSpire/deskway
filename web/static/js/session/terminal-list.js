@@ -5,8 +5,9 @@ import { agoText, t } from '../i18n.js';
 import { CAPS, Control, validate } from '../proto.js';
 import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
+import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { alertCount, groupActions, groupName, groupSections, memberCount, rowCommands, sectionCommands } from '../terminal-groups.js';
+import { alertCount, groupActions, groupMark, groupName, groupSections, memberCount } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -54,36 +55,37 @@ export class TerminalList {
         : rows.length ? h('div', { class: 'list' }, rows.map((row) => this.terminalRow(row))) : null,
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('div', { class: 'terminal-create' }, newButton, actions && this.s.connected ? h('button', { class: 'btn compact', type: 'button',
-          onclick: () => actions.create() }, t('terminal.groupCreate')) : null, shellMenu) : null,
+          onclick: () => actions.create() }, t('terminal.groupCreate') + '…') : null, shellMenu) : null,
       this.view.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null] };
   }
 
   terminalRow(row, group, actions) {
     const { id, closable, heading, status, tone, label, run, disabled, title, lastOutput, bell, shell, detail, notice, lastUsed } = row;
-    const menu = actions && this.groupMenu(`terminal-row:${id}`, heading, rowCommands(row, group, t, actions));
-    return h('div', { class: 'list-row dense view-row', oncontextmenu: menu ? (event) => {
-      event.preventDefault();
-      menu.open();
-    } : null }, h('span', { class: 'list-text text' }, heading,
-      shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
-      lastUsed ? h('span', { class: 'tag' }, t('terminal.lastUsed')) : null,
-      h('small', { class: 'sub' }, h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }),
-        [detail, notice ?? bell, lastOutput, status].filter(Boolean).join(' · ')),
-      title ? h('small', { class: 'sub' }, title) : null),
-    h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label), menu?.el,
-    this.s.connected && this.rows && closable ? h('button', {
-      class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
-      disabled: this.endingTerminals?.has(id), onclick: () => this.confirmEndTerminal(id),
-    }, svg(ICONS.close)) : null);
+    const menu = actions && this.groupMenu(`terminal-row:${id}`, heading, actions.row(row, group));
+    const line = [detail ?? bell ?? lastOutput, status].filter(Boolean).join(' · ');
+    const el = h('div', { class: 'list-row dense view-row' },
+      h('span', { class: 'list-text text' }, heading,
+        shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
+        lastUsed ? h('span', { class: 'tag' }, t('terminal.lastUsed')) : null,
+        h('small', { class: 'sub', title: [line, notice].filter(Boolean).join(' · ') },
+          h('span', { class: `dot ${tone}`, 'aria-hidden': 'true' }), line),
+        title ? h('small', { class: 'sub' }, title) : null),
+      h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label),
+      menu?.el,
+      this.s.connected && this.rows && closable ? h('button', {
+        class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
+        disabled: this.endingTerminals?.has(id), onclick: () => this.confirmEndTerminal(id),
+      }, svg(ICONS.close)) : null);
+    if (menu) holdToOpen(el, menu);
+    return el;
   }
 
-  groupMenu(id, label, commands) {
-    if (!commands.length || !this.s.connected) return undefined;
-    const menu = dropdown(id, moreButton(t('terminal.groupMenu', { name: label })),
-      (item) => commands.map(([label, run]) => item(label, run)), { floating: 'top-layer' });
-    menu.el.addEventListener('toggle', (event) => {
+  groupMenu(id, label, items) {
+    if (!this.s.connected) return undefined;
+    const menu = dropdown(id, moreButton(t('terminal.groupMenu', { name: label })), items, { floating: 'top-layer' });
+    menu.el.querySelector(':scope > .menu').addEventListener('toggle', (event) => {
       if (event.newState === 'closed' && this.panelPending) this.refreshPanel();
-    }, true);
+    });
     return menu;
   }
 
@@ -98,38 +100,43 @@ export class TerminalList {
     const visible = rows.filter((row) => row !== pinned);
     const name = groupName(group, t);
     const collapsed = this.collapsedGroups.has(group.id);
-    const menu = this.groupMenu(`terminal-group:${group.id}`, name, sectionCommands(group, this.groups, t, actions));
+    const canCreate = group.kind !== 'other' && this.s.connected;
+    const menu = canCreate && this.groupMenu(`terminal-group:${group.id}`, name, actions.section(group));
+    const bodyId = `terminal-section-${group.id}`;
     return h('section', { class: 'terminal-group-section', 'data-group': group.id },
       h('div', { class: 'terminal-group-header' },
-        h('button', { class: 'btn text compact terminal-group-toggle', type: 'button', 'aria-expanded': String(!collapsed), onclick: () => {
-          if (collapsed) this.collapsedGroups.delete(group.id);
-          else this.collapsedGroups.add(group.id);
-          store.set(this.groupKey, JSON.stringify([...this.collapsedGroups]));
-          this.refreshPanel();
-        } }, h('span', { class: 'terminal-group-mark', 'data-color': group.color, 'aria-hidden': 'true' }),
-        h('bdi', {}, name), h('small', {}, memberCount(t, rows.length)),
-        alerts ? h('small', { class: 'warn' }, alertCount(t, alerts)) : null, svg(ICONS.chevron)), menu?.el),
-      collapsed ? null : h('div', { class: 'terminal-group-body' },
-        visible.length ? h('div', { class: 'list' }, visible.map((row) => this.terminalRow(row, group, actions))) : null,
-        group.kind !== 'other' ? h('button', { class: 'btn compact', type: 'button', onclick: () => actions.open(group.id) },
-          t('terminal.groupNewTerminal')) : null));
+        h('button', { class: 'btn text icon compact disclosure terminal-group-toggle', type: 'button',
+          'aria-controls': bodyId, 'aria-label': name, 'aria-expanded': String(!collapsed), onclick: (event) => {
+            if (collapsed) this.collapsedGroups.delete(group.id);
+            else this.collapsedGroups.add(group.id);
+            store.set(this.groupKey, JSON.stringify([...this.collapsedGroups]));
+            const keyboard = event.currentTarget.matches(':focus-visible');
+            this.refreshPanel();
+            if (keyboard) document.getElementById(bodyId)?.previousElementSibling.firstElementChild.focus({ preventScroll: true });
+          } }, svg(ICONS.chevron)),
+        group.kind === 'custom' ? groupMark(h, group.color) : null,
+        h('bdi', { title: name }, name), h('span', { class: 'terminal-group-count' }, memberCount(t, rows.length)),
+        alerts ? h('span', { class: 'warn terminal-group-alerts' }, '· ', alertCount(t, alerts)) : null,
+        canCreate ? h('button', { class: 'btn text icon compact', type: 'button',
+          'aria-label': t('terminal.groupNewTerminal'), title: t('terminal.groupNewTerminal'),
+          onclick: () => actions.open(group.id) }, svg(ICONS.plus)) : null, menu?.el),
+      h('div', { id: bodyId, class: 'terminal-group-body', hidden: collapsed },
+        !collapsed && visible.length ? h('div', { class: 'list' }, visible.map((row) => this.terminalRow(row, group, actions))) : null));
   }
 
   terminalGroupActions(open) {
-    return groupActions({ t, groups: this.groups, open,
+    return groupActions({ h, t, groups: this.groups, open, dialogLabels: true,
       edit: (change) => this.editTerminalGroup(change),
-      input: (title, value, run) => {
-        const field = h('input', { class: 'input', required: true, value, 'aria-label': title });
-        formDialog(title, null, [field], t('common.save'), () => {
+      input: (group, _color, run) => {
+        const title = t(group ? 'terminal.groupRename' : 'terminal.groupCreate');
+        const field = h('input', { class: 'input', required: true, value: group?.name ?? '' });
+        formDialog(title, null, [h('label', { class: 'field-label' }, t('common.name'), field)], t('common.save'), () => {
           const name = field.value.trim();
           if (!name || [...name].length > 40) throw shownError('terminal.groupNameInvalid');
-          run(name);
+          if (name !== group?.name) run(name);
         });
+        field.select();
       },
-      choose: (title, choices) => dialog(title, null, [
-        { label: t('common.cancel') },
-        ...choices.map(([label, run, color]) => ({ label: [color && h('span', { class: 'terminal-group-mark', 'data-color': color }), label], run })),
-      ]),
       directory: (group, run) => dialog(t('terminal.groupDirectory'), group.directory,
         [{ label: t('common.cancel') }, group.directory && { label: t('terminal.groupClearDirectory'), run: () => run('') },
           { label: t('terminal.groupChooseDirectory'), primary: true, run: () => void this.chooseGroupDirectory(group, run) }]),

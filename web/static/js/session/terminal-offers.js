@@ -18,7 +18,7 @@ export class TerminalOffers {
   constructor(view) {
     this.view = view;
     this.fileOffers = new Set();
-    this.clipboardNote = new Progress(view.s.stack);
+    this.clipboardNote = new Progress(view.s.stack, 'clip-note');
   }
 
   terminalSendOffer(message) {
@@ -50,7 +50,7 @@ export class TerminalOffers {
         close();
         void this.useTerminalPath('preview', id, paths[0]);
       } });
-      card.draw({ label, detail, actions, close: { label: t('common.close'), run: close } });
+      card.draw({ label, detail, wrap: true, actions, close: { label: t('common.close'), run: close } });
     };
     draw(false);
     void this.fillOfferDetails(id, paths, names, card, draw);
@@ -72,7 +72,7 @@ export class TerminalOffers {
     const close = () => this.clipboardNote.remove();
     const preview = Array.from(text.slice(0, 240)).slice(0, 120).join('');
     const detail = preview + (preview.length < text.length ? '…' : '');
-    this.clipboardNote.draw({ label: t('terminal.clipboardOffer', { id }), detail,
+    this.clipboardNote.draw({ label: t('terminal.clipboardOffer', { id }), detail, wrap: true,
       actions: [{ text: t('common.copy'), accent: true, run: async () => {
         try {
           const card = this.clipboardNote.el.firstChild;

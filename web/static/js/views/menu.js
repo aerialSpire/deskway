@@ -11,7 +11,7 @@ document.defaultView?.addEventListener('keydown', (event) => {
   if (!current || event.key !== 'Escape') return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  closeDropdown();
+  if (!current.back()) closeDropdown();
 }, true);
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
@@ -22,7 +22,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
   const wrap = button ? h('div', { class: 'dropdown' }, button, menu) : menu;
-  const entry = (label, run, { danger = false, disabled = false, checked = null, lang = null, hint } = {}) => h('button', {
+  const entry = (label, run, { danger = false, disabled = false, checked = null, lang = null, hint, leading } = {}) => h('button', {
     class: danger ? 'menu-item danger' : 'menu-item',
     type: 'button',
     role: checked === null ? 'menuitem' : 'menuitemradio',
@@ -33,10 +33,95 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
       close();
       run();
     },
-  }, h('span', {}, label), checked ? svg(ICONS.check) : null, hint);
+  }, leading, h('span', {}, label), checked ? svg(ICONS.check) : null, hint);
+
+  let branch, restoreTrigger;
+  function placeBranch() {
+    if (!branch || branch.inPlace) return;
+    const { trigger, panel } = branch;
+    const rect = trigger.getBoundingClientRect();
+    const width = panel.offsetWidth;
+    const left = rect.right + width <= document.documentElement.clientWidth ? rect.right : rect.left - width;
+    panel.style.left = `${Math.max(0, left)}px`;
+    panel.style.top = `${Math.max(0, Math.min(rect.top, innerHeight - panel.offsetHeight))}px`;
+  }
+
+  function closeBranch() {
+    if (!branch) return;
+    const { trigger, panel } = branch;
+    if (panel?.matches(':popover-open')) panel.hidePopover();
+    if (panel) panel.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    branch = null;
+  }
+
+  function back() {
+    if (!branch) return false;
+    const { label, inPlace, trigger } = branch;
+    closeBranch();
+    if (inPlace) {
+      build({ label, focus: true });
+      place();
+      applyRestore();
+    } else {
+      trigger.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  function submenu(label, choices, { disabled = false, backLabel = label } = {}) {
+    const trigger = h('button', { class: 'menu-item submenu-trigger', type: 'button', role: 'menuitem',
+      disabled, 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+    h('span', {}, label), h('span', { 'aria-hidden': 'true' }, '›'));
+    const panel = h('div', { class: ['menu', 'submenu', className].filter(Boolean).join(' '),
+      role: 'menu', 'aria-label': label, hidden: true, popover: 'manual' });
+    const group = h('div', {}, trigger, panel);
+    function show(inPlace, focus = false) {
+      if (trigger.disabled) return;
+      closeBranch();
+      branch = { label, trigger, panel, inPlace };
+      trigger.setAttribute('aria-expanded', 'true');
+      const children = choices(entry).filter(Boolean);
+      if (inPlace) {
+        const backItem = h('button', { class: 'menu-item', type: 'button', role: 'menuitem', onclick: back },
+          h('span', { 'aria-hidden': 'true' }, '‹'), h('span', {}, backLabel));
+        menu.replaceChildren(backItem, menuSeparator(), ...children);
+        place();
+        if (focus) backItem.focus({ preventScroll: true });
+      } else {
+        panel.replaceChildren(...children);
+        panel.hidden = false;
+        panel.showPopover();
+        placeBranch();
+        if (focus) panel.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+      }
+    }
+    const touch = (event) => event.pointerType ? event.pointerType === 'touch'
+      : document.documentElement.hasAttribute('data-touch') || matchMedia('(hover: none)').matches;
+    trigger.onclick = (event) => show(touch(event), true);
+    trigger.onpointerenter = (event) => { if (!touch(event)) show(false); };
+    trigger.onkeydown = (event) => {
+      if (event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      show(touch(event), true);
+    };
+    group.onpointerleave = () => {
+      if (branch?.trigger === trigger && !branch.inPlace && !panel.contains(document.activeElement)) closeBranch();
+    };
+    group.onkeydown = (event) => {
+      if (event.key !== 'ArrowLeft' || branch?.trigger !== trigger) return;
+      event.preventDefault();
+      back();
+    };
+    if (restoreTrigger?.label === label) restoreTrigger.apply = () => {
+      if (restoreTrigger.focus) trigger.focus({ preventScroll: true });
+      else show(restoreTrigger.inPlace);
+    };
+    return group;
+  }
 
   const outside = (event) => { if (!wrap.contains(event.target)) close(); };
-  function place(event) {
+  function placeRoot(event) {
     if (event?.target === menu) return;
     if (!placeable()) { close(); return; }
     if (point) {
@@ -69,10 +154,16 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     menu.style.top = `${aboveButton ? bottom - menu.offsetHeight : top}px`;
   }
 
+  function place(event) {
+    placeRoot(event);
+    placeBranch();
+  }
+
   const placeable = () => wrap.isConnected && (!button || (!button.disabled && button.getClientRects().length));
   let point, resize, redraw;
   function close() {
     if (menu.hidden) return;
+    closeBranch();
     if (topLayer && menu.matches(':popover-open')) menu.hidePopover();
     menu.hidden = true;
     button?.setAttribute('aria-expanded', 'false');
@@ -84,21 +175,29 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     current = null;
   }
 
-  function build() {
-    menu.replaceChildren(...items(entry).filter(Boolean));
+  function applyRestore() {
+    restoreTrigger?.apply?.();
+    restoreTrigger = null;
+  }
+
+  function build(restore) {
+    closeBranch();
+    restoreTrigger = restore;
+    menu.replaceChildren(...items(entry, submenu, menuSeparator).filter(Boolean));
     return menu.childElementCount;
   }
 
-  function open(at) {
+  function open(at, restore) {
     if (!menu.hidden || !placeable() || (!button && !at)) return;
-    if (!build()) return;
+    if (!build(restore)) return;
     closeDropdown();
     point = button ? null : at;
-    current = { key, wrap, close };
+    current = { key, wrap, close, back, branch: () => branch && { label: branch.label, inPlace: branch.inPlace } };
     menu.hidden = false;
     if (topLayer) menu.showPopover();
     button?.setAttribute('aria-expanded', 'true');
     place();
+    applyRestore();
     document.addEventListener('pointerdown', outside, true);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
@@ -117,8 +216,9 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
   function refresh() {
     if (menu.hidden) return;
     if (!placeable()) { close(); return; }
-    if (!build()) { close(); return; }
+    if (!build(current.branch())) { close(); return; }
     place();
+    applyRestore();
   }
 
   button?.setAttribute('aria-haspopup', 'menu');
@@ -130,7 +230,7 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     const previous = current;
     queueMicrotask(() => {
       if (previous !== current || previous.wrap.isConnected || !placeable()) return;
-      open();
+      open(null, previous.branch());
     });
   }
   return { el: wrap, open, close, refresh };

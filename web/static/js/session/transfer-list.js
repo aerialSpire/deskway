@@ -79,7 +79,8 @@ export class TransferList {
       if (job.save) {
         const actions = [{ text: t('common.save'), run: job.save }];
         if (job.photos) actions.push({ text: t('files.transfer.saveToPhotos'), run: job.photos });
-        return { label: name, detail: t('files.transfer.readyToSave', { size: fmtSize(job.size) }), tone: 'ok', actions, close: dismiss };
+        return { label: name, detail: t('files.transfer.readyToSave', { size: fmtSize(job.size) }),
+          tone: 'ok', wrap: !!job.photos, actions, close: dismiss };
       }
       if (!job.problem) return { label: name, detail: t('files.transfer.verified', { size: fmtSize(job.size) }), tone: 'ok', close: dismiss };
       const cancelled = job.problem === 'cancelled';

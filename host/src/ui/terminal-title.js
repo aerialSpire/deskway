@@ -27,3 +27,27 @@ export function fitDirectory(path, width, measure) {
   }
   return '…' + suffix;
 }
+
+// Pane titles and group headers use the same editor and composition-safe keyboard handling.
+export function inlineRename(h, label, { value, maxLength, name, prefix, submit, done, saveOnBlur = true }) {
+  const field = h('input', { type: 'text', class: 'input', maxlength: maxLength, 'aria-label': name, value });
+  let editing = true;
+  label.removeAttribute('title');
+  label.classList.add('editing');
+  label.replaceChildren(...(prefix ? [prefix, field] : [field]));
+  function finish(save) {
+    if (!editing) return;
+    editing = false;
+    label.classList.remove('editing');
+    if (save) submit(field.value);
+    done();
+  }
+  if (saveOnBlur) field.onblur = () => finish(true);
+  field.onkeydown = (event) => {
+    if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    finish(event.key === 'Enter');
+  };
+  return field;
+}
