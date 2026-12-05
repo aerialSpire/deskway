@@ -128,7 +128,8 @@ window.fixture = {
     const row = { entry: { name: 'sample.png', kind: 'file', size: 12 }, stamp: 'file', preview: 'image' };
     data.files.manager = { ready: true, request: async (type, { id, text }) => {
       events.push(['resolve', type, id, text]);
-      return { dir, row: text === '.' ? undefined : row };
+      const location = text === 'C:\\fixture\\sample.png' ? { ...dir, path: ['C:', 'fixture'] } : dir;
+      return { dir: location, row: text === '.' ? undefined : row };
     } };
     data.files.download = (entry, path, stamp, share) => events.push(['download', entry.name, path, stamp, share]);
     data.files.previewResolved = ({ row }) => events.push(['preview', row.entry.name]);

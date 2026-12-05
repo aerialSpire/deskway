@@ -16,11 +16,12 @@ export function groupMark(h, group) {
 export function groupSidebar({ h, t, sections, groups, actions, selected, select, drag, menu, expanded, toggle }) {
   return sections.map(({ group, rows, alerts }) => {
     const name = groupName(group, t);
+    const commands = sectionCommands(group, groups, t, actions);
     const header = expanded
       ? h('div', { class: 'group-sidebar-header', title: group.directory }, groupMark(h, group), h('bdi', {}, name),
         h('small', {}, memberCount(t, rows.length)),
         alerts ? h('small', { class: 'warn' }, alertCount(t, alerts)) : null,
-        menu(`sidebar-group:${group.id}`, name, sectionCommands(group, groups, t, actions)).el)
+        commands.length ? menu(`sidebar-group:${group.id}`, name, commands).el : null)
       : h('button', { class: 'btn compact icon group-sidebar-icon', type: 'button', title: name,
         'aria-label': name, onclick: () => toggle(group.id) }, groupMark(h, group));
     return h('section', { 'data-group': group.id }, header, expanded ? rows.map((row) => {

@@ -33,8 +33,8 @@ export class TerminalOffers {
       card.remove();
     };
     const label = t(files.length === 1 ? 'terminal.sendOfferOne' : 'terminal.sendOffer', { id, n: files.length });
-    const detail = h('span', { class: 'terminal-send-files' }, files.map(({ name, size }) =>
-      h('span', {}, h('bdi', {}, name), ' · ', fmtSize(size))));
+    const detail = h('span', { class: 'terminal-send-files' }, files.map(({ path, name, size }) =>
+      h('span', {}, h('bdi', { title: path }, name), ' · ', fmtSize(size))));
     const draw = (preview) => {
       if (!this.fileOffers.has(card)) return;
       const actions = [{ text: t('common.save'), accent: true, run: () => {

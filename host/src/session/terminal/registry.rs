@@ -168,7 +168,6 @@ impl Registry {
         }
         let reason = if previous_user.is_some() && previous_user != next.user {
             state.close_all(Closed::UserChanged);
-            state.workspace_cache = WorkspaceCache::default();
             None
         } else {
             next.refusal(self.shared.view_only)
@@ -241,19 +240,76 @@ struct Shared {
 }
 
 impl Shared {
-    fn refresh_locations(&self, state: &mut State) -> bool {
-        if !state.terminals.values().any(Kept::cwd_changed) { return false; }
-        let Some(user) = state.workspace.and_then(|workspace| workspace.user) else { return false };
-        let unlocked = state.desk_permit.as_ref().is_some_and(|permit| permit.unlocked());
-        if self.live_refusal(user, unlocked).is_some() { return false; }
-        let Some(ptys) = (self.ptys)(user, unlocked) else { return false };
-        for kept in state.terminals.values_mut().filter(|kept| kept.cwd_changed()) {
-            kept.group_cwd = kept.shell.cwd().cloned();
-            kept.workspace = kept.group_cwd.as_deref().and_then(|cwd| {
-                state.workspace_cache.resolve(Path::new(cwd), |cwd| (ptys.workspace_root)(cwd.to_owned()))
-            });
+    fn sample_programs(&self, now: Instant) {
+        let targets: Vec<_> = {
+            let state = self.state.lock().unwrap();
+            state.terminals.iter().filter_map(|(&id, kept)| {
+                let programs = kept.shell.samples_programs(now).then(|| kept.shell.pty.program_source()).flatten();
+                let directory = kept.shell.pty.directory_use();
+                if programs.is_none() && directory.is_none() { return None; }
+                Some((TerminalSample::new(id, kept), programs, directory))
+            }).collect()
+        };
+        let mut sample = ProgramSample::default();
+        let results: Vec<_> = targets.into_iter().map(|(target, programs, directory)| {
+            let programs = programs.and_then(|source| source.programs(&mut sample));
+            let cwd = directory.and_then(|directory| directory.current_directory());
+            (target, programs, cwd)
+        }).collect();
+        let mut state = self.state.lock().unwrap();
+        for (target, programs, cwd) in results {
+            let Some(kept) = target.current(&mut state) else { continue };
+            if let Some(cwd) = cwd {
+                kept.shell.presentation.cwd = Some(cwd.to_string_lossy().into_owned());
+            }
+            if let Some(programs) = programs {
+                state.presentation_pending |= kept.shell.presentation.update_programs(&programs);
+            }
         }
-        true
+    }
+
+    fn refresh_locations(&self, cache: &mut WorkspaceCache, cache_user: &mut Option<u64>) {
+        let (targets, user, unlocked, revision) = {
+            let state = self.state.lock().unwrap();
+            let Some(user) = state.workspace.and_then(|workspace| workspace.user) else { return };
+            let targets: Vec<_> = state.terminals.iter().filter(|(_, kept)| kept.cwd_changed())
+                .map(|(&id, kept)| TerminalSample::new(id, kept)).collect();
+            let unlocked = state.desk_permit.as_ref().is_some_and(|permit| permit.unlocked());
+            (targets, user, unlocked, state.workspace_revision)
+        };
+        if targets.is_empty() || self.live_refusal(user, unlocked).is_some() { return; }
+        let Some(ptys) = (self.ptys)(user, unlocked) else { return };
+        if *cache_user != Some(user) {
+            *cache = WorkspaceCache::default();
+            *cache_user = Some(user);
+        }
+        let mut probes = BTreeMap::new();
+        let results: Vec<_> = targets.into_iter().map(|target| {
+            let result = if let Some(cwd) = &target.cwd {
+                let directory: PathBuf = Path::new(cwd).components().collect();
+                probes.entry(directory.clone()).or_insert_with(|| {
+                    cache.resolve(&directory, Instant::now, |path| (ptys.workspace_root)(path))
+                        .map_err(|error| error.kind())
+                }).clone()
+            } else {
+                Ok(None)
+            };
+            (target, result)
+        }).collect();
+        let mut state = self.state.lock().unwrap();
+        if state.workspace_revision != revision { return; }
+        for (target, result) in results {
+            let Some(kept) = target.current(&mut state) else { continue };
+            if let Ok(workspace) = result {
+                kept.group_cwd = target.cwd;
+                kept.workspace = workspace;
+                state.presentation_pending = true;
+            } else {
+                // Keep the location dirty so a transient probe error is retried on the next tick.
+                kept.group_cwd = None;
+                state.presentation_pending |= kept.workspace.take().is_some();
+            }
+        }
     }
 
     fn changed(&self) {
@@ -276,34 +332,20 @@ impl Shared {
     // applies browser credit before consuming output.
     fn drain(&self, ready: Receiver<()>) {
         let mut sample_at = Instant::now();
+        let mut workspace_cache = WorkspaceCache::default();
+        let mut cache_user = None;
         loop {
-            let deadline = {
+            let (more, sample, deadline) = {
                 let mut state = self.state.lock().unwrap();
                 if state.stopping { break; }
                 let count = state.terminals.len();
                 let now = Instant::now();
                 let (more, deadline, changed) = state.drain_left(now);
-                let sampling = if cfg!(unix) { !state.terminals.is_empty() } else {
-                    state.terminals.values().any(|kept| kept.shell.samples_programs(now))
-                };
-                let sample_deadline = sampling.then(|| {
-                    if now >= sample_at {
-                        let mut sample = ProgramSample::default();
-                        let mut progress_changed = false;
-                        for kept in state.terminals.values_mut() {
-                            #[cfg(unix)]
-                            kept.shell.sample_cwd();
-                            if kept.shell.samples_programs(now) {
-                                progress_changed |= kept.shell.sample_programs(&mut sample);
-                            }
-                        }
-                        state.presentation_pending |= progress_changed;
-                        sample_at = Instant::now() + Duration::from_secs(1);
-                    }
-                    sample_at
+                let sampling = state.terminals.values().any(|kept| {
+                    cfg!(unix) || kept.shell.samples_programs(now) || kept.cwd_changed()
                 });
-                let locations_changed = self.refresh_locations(&mut state);
-                state.presentation_pending |= more || locations_changed;
+                let sample = sampling && now >= sample_at;
+                state.presentation_pending |= more;
                 let presentation = state.presentation_pending.then(|| {
                     state.presentation_at.map_or(now, |last| last + Duration::from_secs(1))
                 });
@@ -324,13 +366,20 @@ impl Shared {
                         }
                     }
                 }
-                if more {
-                    drop(state);
-                    thread::yield_now();
-                    continue;
-                }
-                deadline.into_iter().chain(presentation_deadline).chain(sample_deadline).min()
+                let deadline = deadline.into_iter().chain(presentation_deadline)
+                    .chain(sampling.then_some(sample_at)).min();
+                (more, sample, deadline)
             };
+            if sample {
+                self.sample_programs(Instant::now());
+                self.refresh_locations(&mut workspace_cache, &mut cache_user);
+                sample_at = Instant::now() + Duration::from_secs(1);
+                continue;
+            }
+            if more {
+                thread::yield_now();
+                continue;
+            }
             if let Some(deadline) = deadline {
                 let _ = ready.recv_timeout(deadline.saturating_duration_since(Instant::now()));
             } else if ready.recv().is_err() {
@@ -783,7 +832,6 @@ impl Lease {
             Attachment { key, replay: returned.then(|| Replay::new(&shell.replay, gzip, replay_limit)) }
         }));
         if matches!(info, Ok(Some(_))) || before != state.terminals.len() {
-            self.shared.refresh_locations(&mut state);
             self.shared.changed();
         }
         info
@@ -871,7 +919,6 @@ struct State {
     desk_loss: Option<Instant>,
     terminals: BTreeMap<u64, Kept>,
     groups: GroupSettings,
-    workspace_cache: WorkspaceCache,
     last_id: u64,
     #[cfg(any(desktop_host, test))]
     last_pane: u64,
@@ -907,6 +954,25 @@ pub(super) enum Selection {
     Pane { id: u64, revision: Option<u64> },
     New,
     Group(String),
+}
+
+struct TerminalSample {
+    id: u64,
+    cwd: Option<String>,
+    // Each shell has its own ready flag through all its attachment changes.
+    identity: Arc<AtomicBool>,
+}
+
+impl TerminalSample {
+    fn new(id: u64, kept: &Kept) -> Self {
+        Self { id, cwd: kept.shell.cwd().cloned(), identity: kept.shell.ready.clone() }
+    }
+
+    fn current<'a>(&self, state: &'a mut State) -> Option<&'a mut Kept> {
+        state.terminals.get_mut(&self.id).filter(|kept| {
+            Arc::ptr_eq(&self.identity, &kept.shell.ready) && kept.shell.cwd() == self.cwd.as_ref()
+        })
+    }
 }
 
 struct Kept {
@@ -1361,23 +1427,12 @@ impl Shell {
             presentation: Presentation::with_rules(rules), observed_cwd, output_at: None })
     }
 
-    #[cfg(unix)]
-    fn sample_cwd(&mut self) {
-        if let Some(path) = self.pty.current_directory() {
-            self.presentation.cwd = Some(path.to_string_lossy().into_owned());
-        }
-    }
-
     fn cwd(&self) -> Option<&String> {
         self.presentation.cwd.as_ref().or(self.observed_cwd.as_ref())
     }
 
     fn samples_programs(&self, now: Instant) -> bool {
         self.presentation.plugin_active() || self.output_at.is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(10))
-    }
-
-    fn sample_programs(&mut self, sample: &mut ProgramSample) -> bool {
-        self.pty.programs(sample).is_some_and(|programs| self.presentation.update_programs(&programs))
     }
 
     pub(super) fn output(&mut self, capacity: usize, send: impl FnOnce(&[u8]) -> anyhow::Result<bool>) -> anyhow::Result<(usize, Option<i32>)> {
@@ -1446,6 +1501,41 @@ mod tests {
     }
 
     #[test]
+    fn workspace_probes_leave_the_registry_available_and_discard_an_old_cwd() {
+        let (updates, _) = Waker::default().channel();
+        let (started, probing) = mpsc::channel();
+        let (release, waiting) = mpsc::channel();
+        let waiting = Mutex::new(waiting);
+        let timeout = Duration::from_secs(5);
+        let mut ptys = BrowserPtys::testing(|_, _| Ok(fake_pty()));
+        ptys.workspace_root = Arc::new(move |directory| {
+            started.send(directory.clone()).map_err(io::Error::other)?;
+            waiting.lock().unwrap().recv_timeout(timeout).map_err(io::Error::other)?;
+            Ok(Some(directory))
+        });
+        let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
+            WorkspaceState::READY, false, updates);
+        let desk = registry.admit("live".into(), "Browser".into(), "browser".into());
+        let key = desk.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().unwrap().key;
+        let directory = std::env::current_dir().unwrap();
+        let first = directory.join("first");
+        let second = directory.join("second");
+        let change_cwd = |state: &mut State, path: &Path| {
+            state.attached(&key).unwrap().presentation.cwd = Some(path.to_string_lossy().into_owned());
+        };
+
+        change_cwd(&mut registry.shared.state.lock().unwrap(), &first);
+        registry.shared.notify();
+        assert_eq!(probing.recv_timeout(timeout).unwrap(), first);
+        change_cwd(&mut registry.shared.state.try_lock().expect("probe held the registry lock"), &second);
+        release.send(()).unwrap();
+
+        assert_eq!(probing.recv_timeout(timeout).unwrap(), second);
+        assert!(registry.shared.state.try_lock().unwrap().terminals[&key.terminal].workspace.is_none());
+        release.send(()).unwrap();
+    }
+
+    #[test]
     fn group_edits_require_workspace_admission_and_launch_in_the_saved_directory() {
         use wire::types::{GroupColor, GroupOp};
 
@@ -1464,6 +1554,7 @@ mod tests {
             directory: Some(directory.to_string_lossy().into_owned()), terminal: None, workspace: None,
         };
         assert!(!stale.edit_group(create(&directory)));
+        assert!(lease.attach(Selection::Group("other".into()), 24, 80, Arc::new(|| {}), false, None).unwrap().is_none());
         assert!(!lease.edit_group(create(&directory.join("Cargo.toml"))));
         assert!(lease.edit_group(create(&directory)));
         let id = lease.presentation().unwrap().groups[0].id.clone();

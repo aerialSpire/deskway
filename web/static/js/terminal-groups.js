@@ -27,6 +27,7 @@ export function groupSections(groups, rows) {
 }
 
 export function sectionCommands(group, groups, t, actions) {
+  if (group.kind === 'other') return [];
   const commands = [[t('terminal.groupNewTerminal'), () => actions.open(group.id)]];
   if (group.kind === 'workspace' && groups.some((item) => item.kind === 'custom')) {
     commands.push([t('terminal.groupJoin'), () => actions.move({ workspace: group.id })]);

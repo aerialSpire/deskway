@@ -286,7 +286,7 @@
         "title": { "type": "string", "optional": true, "meaning": "shell title, authenticated control and local status only" },
         "custom_name": { "type": "string", "optional": true, "meaning": "locally assigned pane name, authenticated control and local status only" },
         "group": { "type": "string", "optional": false, "meaning": "ID of this terminal's one group in the same revision" },
-        "status": { "type": "TerminalProgress", "optional": true },
+        "status": { "type": "TerminalProgress", "optional": true, "meaning": "Present when a plugin reports working, waiting or done. The rule-file value idle omits this field." },
         "notice": { "type": "TerminalNotice", "optional": true },
         "last_output": { "type": "integer", "optional": true, "meaning": "Unix seconds of the most recent PTY output, authenticated control and local status only" },
         "bell": { "type": "boolean", "optional": true, "meaning": "a bell has rung since attachment, authenticated control and local status only" },

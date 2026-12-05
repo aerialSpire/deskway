@@ -720,9 +720,8 @@ fn browser_conpty_probes_osc_passthrough() {
     let output = String::from_utf8_lossy(&output);
     println!("capture={output:?}");
     for (label, expected) in cases {
-        println!("{label}: exact={} sent={expected:?}", output.contains(expected));
+        assert!(output.contains(expected), "{label} OSC was not forwarded unchanged: {expected:?}");
     }
-    assert!(output.contains("\x1b]9;9;C:\\Windows\x1b\\"), "directory OSC control was not forwarded");
 }
 
 #[cfg(test)]

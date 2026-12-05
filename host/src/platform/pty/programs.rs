@@ -8,6 +8,27 @@ use std::collections::HashSet;
 #[cfg(windows)]
 use crate::platform::windows::processes::{self, Process};
 
+pub enum ProgramSource {
+    Empty,
+    #[cfg(windows)]
+    Shell(u32),
+    #[cfg(unix)]
+    Foreground(libc::pid_t),
+}
+
+impl ProgramSource {
+    /// A failed native query leaves the last sample in place.
+    pub fn programs(self, sample: &mut ProgramSample) -> Option<Vec<String>> {
+        match self {
+            Self::Empty => Some(Vec::new()),
+            #[cfg(windows)]
+            Self::Shell(pid) => sample.descendants(pid),
+            #[cfg(unix)]
+            Self::Foreground(group) => sample.foreground(group),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct ProgramSample {
     #[cfg(windows)]

@@ -1,7 +1,9 @@
 //! Terminal membership and the workspace directory cache.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use wire::types::{GroupColor, GroupKind, GroupOp, TerminalGroup, TerminalGroupEdit};
@@ -9,6 +11,7 @@ use wire::types::{GroupColor, GroupKind, GroupOp, TerminalGroup, TerminalGroupEd
 const MAX_GROUPS: usize = 32;
 const MAX_RULES: usize = 64;
 const CACHE_SIZE: usize = 128;
+const MISS_TTL: Duration = Duration::from_secs(30);
 pub(super) const OTHER: &str = "other";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,29 +62,42 @@ impl Workspace {
     }
 }
 
+struct CacheEntry {
+    directory: PathBuf,
+    workspace: Option<Workspace>,
+    checked: Instant,
+}
+
 #[derive(Default)]
-pub(super) struct WorkspaceCache(VecDeque<(PathBuf, Option<Workspace>)>);
+pub(super) struct WorkspaceCache(VecDeque<CacheEntry>);
 
 impl WorkspaceCache {
-    pub fn resolve(&mut self, directory: &Path, probe: impl FnOnce(&Path) -> Option<PathBuf>) -> Option<Workspace> {
-        if !directory.is_absolute() { return None; }
-        let directory: PathBuf = directory.components().collect();
-        if let Some(index) = self.0.iter().position(|(path, _)| *path == directory) {
+    pub fn resolve(&mut self, directory: &Path, now: impl Fn() -> Instant,
+        probe: impl FnOnce(PathBuf) -> io::Result<Option<PathBuf>>,
+    ) -> io::Result<Option<Workspace>> {
+        if !directory.is_absolute() { return Ok(None); }
+        if let Some(index) = self.0.iter().position(|entry| entry.directory == directory) {
             let entry = self.0.remove(index).unwrap();
-            let workspace = entry.1.clone();
-            self.0.push_back(entry);
-            return workspace;
+            if entry.workspace.is_some() || now().saturating_duration_since(entry.checked) < MISS_TTL {
+                let workspace = entry.workspace.clone();
+                self.0.push_back(entry);
+                return Ok(workspace);
+            }
         }
-        let workspace = probe(&directory).map(Workspace::new);
+        let workspace = probe(directory.to_owned())?.map(Workspace::new);
         if self.0.len() == CACHE_SIZE { self.0.pop_front(); }
-        self.0.push_back((directory, workspace.clone()));
-        workspace
+        self.0.push_back(CacheEntry { directory: directory.to_owned(), workspace: workspace.clone(), checked: now() });
+        Ok(workspace)
     }
 }
 
-pub(crate) fn repository_root(directory: &Path, has_git: impl Fn(&Path) -> bool) -> Option<PathBuf> {
-    if !directory.is_absolute() { return None; }
-    directory.ancestors().find(|root| has_git(&root.join(".git"))).map(Path::to_owned)
+pub(crate) fn repository_root(directory: &Path, has_git: impl Fn(&Path) -> io::Result<bool>) -> io::Result<Option<PathBuf>> {
+    if directory.is_absolute() {
+        for root in directory.ancestors() {
+            if has_git(&root.join(".git"))? { return Ok(Some(root.to_owned())); }
+        }
+    }
+    Ok(None)
 }
 
 pub(super) enum Change {
@@ -115,8 +131,6 @@ impl GroupSettings {
             Some((group.directory.as_deref().map(PathBuf::from), Assignment::Custom(id.to_owned())))
         } else if let Some(workspace) = workspace {
             Some((Some(workspace.root.clone()), Assignment::Inherit))
-        } else if id == OTHER {
-            Some((None, Assignment::Inherit))
         } else {
             None
         }
@@ -239,19 +253,26 @@ mod tests {
         let mut cache = WorkspaceCache::default();
         let git = path("/outer/worktree/.git");
         let probes = Cell::new(0);
-        let resolve = |cwd: &Path| {
+        let clock = Cell::new(Instant::now());
+        let now = || clock.get();
+        let resolve = |cwd: PathBuf| {
             probes.set(probes.get() + 1);
-            repository_root(cwd, |candidate| candidate == git || candidate == path("/outer/.git"))
+            repository_root(&cwd, |candidate| Ok(candidate == git || candidate == path("/outer/.git")))
         };
         for _ in 0..3 {
-            let found = cache.resolve(&path("/outer/worktree/sub"), resolve).unwrap();
+            let found = cache.resolve(&path("/outer/worktree/sub"), now, resolve).unwrap().unwrap();
             assert_eq!(found.root, path("/outer/worktree"));
-            assert!(cache.resolve(&path("/outside"), resolve).is_none());
+            assert!(cache.resolve(&path("/outside"), now, resolve).unwrap().is_none());
         }
         assert_eq!(probes.get(), 2);
-        for i in 0..CACHE_SIZE { cache.resolve(&path(&format!("/outside/{i}")), resolve); }
+
+        clock.set(now() + MISS_TTL);
+        assert!(cache.resolve(&path("/outer/worktree/sub"), now, |_| panic!("expired hit")).unwrap().is_some());
+        assert!(cache.resolve(&path("/outside"), now, |_| Err(io::ErrorKind::TimedOut.into())).is_err());
+        assert!(cache.resolve(&path("/outside"), now, |cwd| Ok(Some(cwd))).unwrap().is_some());
+        for i in 0..CACHE_SIZE { cache.resolve(&path(&format!("/outside/{i}")), now, resolve).unwrap(); }
         assert_eq!(cache.0.len(), CACHE_SIZE);
-        cache.resolve(&path("/outside"), resolve);
+        cache.resolve(&path("/outside"), now, resolve).unwrap();
         assert_eq!(probes.get(), CACHE_SIZE + 3);
     }
 

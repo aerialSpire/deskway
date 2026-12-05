@@ -114,8 +114,10 @@ the file view and terminal attachment.
 
 Opening Files starts no shell. Entering Terminal with a current attachment returns to it directly.
 Without an attachment, Terminal opens the chooser when the computer has terminals and starts a shell
-when the list is empty. The chooser puts the last terminal used in this session first and labels it
-**Last used**. In a legacy data-only session, Files can keep the terminal attached.
+when the list is empty. The chooser pins the last terminal used in this session above the group
+sections and labels it **Last used**. Its group keeps its saved collapse state. While the terminal
+channel is open and the browser is still preparing the terminal, the opening card shows
+**Preparing terminal**. In a legacy data-only session, Files can keep the terminal attached.
 In a unified session, switching away releases the attachment. Taking over
 the desk seat detaches the prior browser and leaves its shell running. A session with no terminal has an
 ordinary Disconnect dialog.

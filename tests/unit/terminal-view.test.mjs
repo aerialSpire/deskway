@@ -183,7 +183,7 @@ test('terminal switch progress clears at reveal only for the visible terminal', 
 
     s.stage.hidden = hiddenOnClose;
     first.closed();
-    assert.equal(s.waiting?.firstElementChild?.textContent, hiddenOnClose ? 'terminal.openConnect' : 'terminal.openNumbered');
+    assert.equal(s.waiting?.firstElementChild?.textContent, hiddenOnClose ? 'terminal.openPrepare' : 'terminal.openNumbered');
 
     s.stage.hidden = hiddenOnOpen;
     if (hiddenOnOpen) s.setWaiting('files notice');

@@ -51,7 +51,7 @@ maximize.append(restoreIcon);
 windowButtons.append(minimize, maximize, windowButton('window-close', 'close', 'common.close', () => send({ cmd: 'close' })));
 document.querySelector('.dialog-head').append(windowButton('settings-close', 'close', 'common.close', () => settings.close()));
 let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
-let groups, groupRequest, groupFailed = false, groupTimer;
+let groups, groupRequest, groupFailed = false, groupTimer, sidebarPending = false;
 let fonts = [], mac = false, homeDirectory, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
@@ -479,10 +479,19 @@ function toggleSidebar(group) {
   if (group) [...$('group-sidebar-list').children].find((section) => section.dataset.group === group)?.scrollIntoView({ block: 'nearest' });
 }
 
+const sidebarList = $('group-sidebar-list');
+
+function flushSidebar() {
+  queueMicrotask(() => { if (sidebarPending) renderSidebar(); });
+}
+
+sidebarList.addEventListener('focusout', flushSidebar);
+sidebarList.addEventListener('toggle', flushSidebar, true);
+
 function renderSidebar() {
   clearTimeout(groupTimer);
   $('group-sidebar').hidden = !rows || !groups || !prefs;
-  if ($('group-sidebar').hidden) return;
+  if ($('group-sidebar').hidden) { sidebarPending = false; return; }
   const expanded = sidebarExpanded(prefs.groupsExpanded, wideSidebar.matches);
   $('group-sidebar').classList.toggle('sidebar-compact', !expanded);
   $('group-sidebar').setAttribute('aria-label', t('terminal.groupSidebar'));
@@ -498,7 +507,12 @@ function renderSidebar() {
   const sections = sidebarSections(groups, rows, now, t, (row) => paneTitle(row, prefs.titleMode, homeDirectory, !mac).text);
   const next = Math.min(...sections.flatMap(({ rows }) => rows.map((row) => row.recentUntil ?? Infinity)));
   if (Number.isFinite(next)) groupTimer = setTimeout(renderSidebar, (next - now) * 1000);
-  $('group-sidebar-list').replaceChildren(...groupSidebar({ h: groupElement, t, groups, sections, expanded, actions: sidebarActions(),
+  if (sidebarList.querySelector('[role="menu"]:not([hidden]), .group-sidebar-row :focus')) {
+    sidebarPending = true;
+    return;
+  }
+  sidebarPending = false;
+  sidebarList.replaceChildren(...groupSidebar({ h: groupElement, t, groups, sections, expanded, actions: sidebarActions(),
     selected: focused()?.id, select: selectGroupTerminal, drag: startSidebarDrag, toggle: toggleSidebar,
     menu: (key, name, commands) => dropdown(key, moreButton(t('terminal.groupMenu', { name })),
       (item) => commands.map(([label, run]) => item(label, run)), { floating: 'top-layer', className: 'host-menu' }),

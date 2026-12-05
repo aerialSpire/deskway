@@ -13,7 +13,7 @@ use super::Pty;
 
 pub(crate) type OpenPty = Arc<dyn Fn(Option<String>, Option<PathBuf>, u16, u16, bool, crate::terminal_send::Token) -> io::Result<Box<dyn Pty>> + Send + Sync>;
 pub(crate) type CheckDirectory = Arc<dyn Fn(PathBuf) -> io::Result<()> + Send + Sync>;
-pub(crate) type ProbeWorkspace = Arc<dyn Fn(PathBuf) -> Option<PathBuf> + Send + Sync>;
+pub(crate) type ProbeWorkspace = Arc<dyn Fn(PathBuf) -> io::Result<Option<PathBuf>> + Send + Sync>;
 pub(crate) type ReadShells = Arc<dyn Fn(Option<String>) -> io::Result<ShellSnapshot> + Send + Sync>;
 pub(crate) type CheckShell = Arc<dyn Fn(String) -> io::Result<()> + Send + Sync>;
 pub(crate) type BindPtys = Arc<dyn Fn(u64, bool) -> Option<BrowserPtys> + Send + Sync>;
@@ -108,9 +108,11 @@ pub(super) fn check_directory(path: PathBuf) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn workspace_root(path: PathBuf) -> Option<PathBuf> {
-    crate::session::terminal::groups::repository_root(&path, |git| {
-        git.metadata().is_ok_and(|metadata| metadata.is_dir() || metadata.is_file())
+pub(super) fn workspace_root(path: PathBuf) -> io::Result<Option<PathBuf>> {
+    crate::session::terminal::groups::repository_root(&path, |git| match git.metadata() {
+        Ok(metadata) => Ok(metadata.is_dir() || metadata.is_file()),
+        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(false),
+        Err(error) => Err(error),
     })
 }
 
@@ -174,7 +176,7 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 const QUIET_DELAY: Duration = Duration::from_millis(150);
 
 #[cfg(unix)]
-type Sample = Box<dyn Fn() -> Option<PathBuf> + Send>;
+type Sample = Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>;
 
 #[derive(Default)]
 struct State {
@@ -250,15 +252,19 @@ impl Drop for Directories {
     }
 }
 
-pub(super) struct DirectoryUse {
+pub struct DirectoryUse {
     directories: Arc<Directories>,
     token: u64,
 }
 
 impl DirectoryUse {
+    #[cfg(windows)]
+    pub fn current_directory(&self) -> Option<PathBuf> { None }
+
     #[cfg(unix)]
     pub fn current_directory(&self) -> Option<PathBuf> {
-        self.directories.state.0.lock().unwrap().samplers.get(&self.token).and_then(|sample| sample())
+        let sample = self.directories.state.0.lock().unwrap().samplers.get(&self.token).cloned()?;
+        sample()
     }
 
     pub fn used(&self) {

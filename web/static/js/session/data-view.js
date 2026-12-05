@@ -193,10 +193,14 @@ export class DataView {
 
   terminalChoices(rows, newTerminal, shellMenu, open) {
     const actions = this.groups && this.terminalGroupActions(open);
+    const sections = actions ? groupSections(this.groups, rows) : [];
+    const pinned = rows.find((row) => row.lastUsed);
+    const pinnedGroup = pinned && sections.find((section) => section.rows.includes(pinned))?.group;
     return [
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
-      actions ? h('div', { class: 'terminal-group-list' }, groupSections(this.groups, rows)
-        .map((section) => this.terminalSection(section, actions)))
+      actions ? h('div', { class: 'terminal-group-list' },
+        pinnedGroup ? h('div', { class: 'list' }, this.terminalRow(pinned, pinnedGroup, actions)) : null,
+        sections.map((section) => this.terminalSection(section, actions, pinned)))
         : rows.length ? h('div', { class: 'list' }, rows.map((row) => this.terminalRow(row))) : null,
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('div', { class: 'terminal-create' }, h('button', {
@@ -231,7 +235,8 @@ export class DataView {
       (item) => commands.map(([label, run]) => item(label, run)), { floating: 'top-layer' });
   }
 
-  terminalSection({ group, rows, alerts }, actions) {
+  terminalSection({ group, rows, alerts }, actions, pinned) {
+    const visible = rows.filter((row) => row !== pinned);
     const name = groupName(group, t);
     const collapsed = this.collapsedGroups.has(group.id);
     const menu = this.groupMenu(`terminal-group:${group.id}`, name, sectionCommands(group, this.groups, t, actions));
@@ -246,8 +251,9 @@ export class DataView {
         h('bdi', {}, name), h('small', {}, memberCount(t, rows.length)),
         alerts ? h('small', { class: 'warn' }, alertCount(t, alerts)) : null, svg(ICONS.chevron)), menu?.el),
       collapsed ? null : h('div', { class: 'terminal-group-body' },
-        rows.length ? h('div', { class: 'list' }, rows.map((row) => this.terminalRow(row, group, actions))) : null,
-        h('button', { class: 'btn compact', type: 'button', onclick: () => actions.open(group.id) }, t('terminal.groupNewTerminal'))));
+        visible.length ? h('div', { class: 'list' }, visible.map((row) => this.terminalRow(row, group, actions))) : null,
+        group.kind !== 'other' ? h('button', { class: 'btn compact', type: 'button', onclick: () => actions.open(group.id) },
+          t('terminal.groupNewTerminal')) : null));
   }
 
   terminalGroupActions(open) {

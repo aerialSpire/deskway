@@ -54,8 +54,11 @@ fn prepare(token: Option<&OsStr>, args: impl IntoIterator<Item = OsString>) -> R
     let paths = args.iter().map(|arg| {
         let path = fs::canonicalize(arg).map_err(|_| "terminal.send_missing")?;
         if !path.metadata().is_ok_and(|metadata| metadata.is_file()) { return Err("terminal.send_file_only"); }
-        path.into_os_string().into_string().ok().filter(|path| path.chars().count() <= 1024 && !path.chars().any(char::is_control))
-            .ok_or("terminal.send_too_long")
+        let path = path.into_os_string().into_string().map_err(|_| "terminal.send_too_long")?;
+        #[cfg(windows)]
+        let path = crate::platform::file_metadata::plain_path(&path).into_owned();
+        if path.chars().count() > 1024 || path.chars().any(char::is_control) { return Err("terminal.send_too_long"); }
+        Ok(path)
     }).collect::<Result<Vec<_>, _>>()?;
     encode(token, paths)
 }
@@ -181,7 +184,12 @@ mod tests {
         assert_eq!(prepare(token, std::iter::repeat_n(OsString::from("."), 21)), Err("terminal.send_usage"));
         assert_eq!(prepare(token, [OsString::from(".")]), Err("terminal.send_file_only"));
         assert_eq!(prepare(token, [OsString::from("missing/deskway-send-fixture")]), Err("terminal.send_missing"));
-        assert!(prepare(token, [OsString::from("Cargo.toml")]).is_ok());
+        let osc = prepare(token, [OsString::from("Cargo.toml")]).unwrap();
+        let paths = decode(&[2; 16], &osc[2..osc.len() - 2]).unwrap();
+        assert_eq!(paths.len(), 1);
+        assert!(Path::new(&paths[0]).ends_with("Cargo.toml"));
+        #[cfg(windows)]
+        assert!(!paths[0].starts_with(r"\\?\"));
     }
 
     #[test]

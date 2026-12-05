@@ -322,8 +322,9 @@ export class FileTransfers {
   }
 
   commitTarget(job) {
-    job.saving = job.writer.then((writer) => writer.close()).then((save) => {
-      job.save = save;
+    job.saving = job.writer.then((writer) => writer.close()).then((actions) => {
+      job.save = actions?.save;
+      job.photos = actions?.photos;
       job.saved = true;
     });
     return this.finishTarget(job);

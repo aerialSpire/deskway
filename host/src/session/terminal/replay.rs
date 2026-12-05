@@ -89,6 +89,7 @@ pub(super) struct Presentation {
     pub serial: u64,
     pub bell: bool,
     pub notice: Option<TerminalNotice>,
+    notice_serial: u64,
     rules: Arc<Rules>,
     tracker: Tracker,
     pub send_token: Option<crate::terminal_send::Token>,
@@ -108,7 +109,7 @@ impl Presentation {
 
     pub fn update_programs(&mut self, programs: &[String]) -> bool {
         self.tracker.update_programs(&self.rules, programs, Signals {
-            title: self.title.as_deref(), notice: self.notice.as_ref().map(|notice| notice.text.as_str()), bell: self.bell,
+            title: self.title.as_deref(), notice: self.notice.as_ref().map(|notice| (self.notice_serial, notice.text.as_str())), bell: self.bell,
         })
     }
 
@@ -138,12 +139,18 @@ impl Presentation {
                             return;
                         }
                         "9" if !matches!(text.split(';').next(), Some("9" | "4")) => {
-                            if let Some(notice) = notice(text, wall) { self.notice = Some(notice); }
+                            if let Some(notice) = notice(text, wall) {
+                                self.notice_serial = self.notice_serial.wrapping_add(1);
+                                self.notice = Some(notice);
+                            }
                         }
                         "777" => {
                             let Some((title, body)) = text.strip_prefix("notify;").and_then(|text| text.split_once(';')) else { return };
                             let text = [title.trim(), body.trim()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(": ");
-                            if let Some(notice) = notice(&text, wall) { self.notice = Some(notice); }
+                            if let Some(notice) = notice(&text, wall) {
+                                self.notice_serial = self.notice_serial.wrapping_add(1);
+                                self.notice = Some(notice);
+                            }
                         }
                         "7799" => {
                             if let Some(paths) = self.send_token.as_ref().and_then(|token| crate::terminal_send::decode(token, osc)) {
@@ -159,7 +166,7 @@ impl Presentation {
                 }
             }
             self.tracker.observe(&self.rules, Signals {
-                title: self.title.as_deref(), notice: self.notice.as_ref().map(|notice| notice.text.as_str()), bell: self.bell,
+                title: self.title.as_deref(), notice: self.notice.as_ref().map(|notice| (self.notice_serial, notice.text.as_str())), bell: self.bell,
             });
         });
     }

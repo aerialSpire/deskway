@@ -38,11 +38,15 @@ test('terminal file path actions and file offer cards use the Files view', { tim
   const path = './sample.png';
   const text = 'plain words';
   await load();
-  await page.eval('fixture.terminalFiles()');
+  await page.eval('fixture.terminalFiles(); window.pathCopies = []; Object.defineProperty(navigator, "clipboard", ' +
+    '{ configurable: true, value: { writeText: async (text) => pathCopies.push(text) } })');
   await page.eval('fixture.write(' + lit(path + ' ' + text) + ')');
   await page.eval('fixture.selectOutput(' + lit(path) + ')');
   const items = "Array.from(document.querySelectorAll('.terminal-url-menu button'), (button) => button.textContent)";
-  assert.deepEqual(await page.eval(items), ['Preview', 'Download', 'Show in Files']);
+  assert.deepEqual(await page.eval(items), ['Preview', 'Download', 'Show in Files', 'Copy']);
+  await page.eval("document.querySelector('.terminal-url-menu button:last-child').click()");
+  assert.deepEqual(await page.eval('pathCopies'), [path]);
+  await page.eval('fixture.selectOutput(' + lit(path) + ')');
   await page.eval("document.querySelector('.terminal-url-menu button:nth-of-type(2)').click()");
   await page.until("fixture.fileEvents.some(([type]) => type === 'download')", 'selection download');
   assert.deepEqual(await page.eval('fixture.fileEvents[0]'), ['resolve', 'resolve-terminal-path', 1, path]);
@@ -50,11 +54,18 @@ test('terminal file path actions and file offer cards use the Files view', { tim
   await page.eval("document.querySelector('.terminal-emulator').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))");
   assert.deepEqual(await page.eval(items), []);
 
-  await page.eval('fixture.term.clearSelection(); (() => {' +
+  const hold = () => page.eval('fixture.term.clearSelection(); (() => {' +
     'const [clientX, clientY] = fixture.cell(2, 0);' +
     'document.querySelector(".xterm-screen").dispatchEvent(new PointerEvent("pointerdown", ' +
     '{ pointerId: 10, pointerType: "touch", clientX, clientY, bubbles: true })); })()');
-  await page.until('(' + items + ').length === 3', 'touch path menu');
+  await hold();
+  await page.until('(' + items + ').length === 4', 'touch path menu');
+  await page.eval("document.querySelector('.terminal-url-menu button:last-child').click(); " +
+    'document.querySelector(".xterm-screen").dispatchEvent(new PointerEvent("pointerup", ' +
+    '{ pointerId: 10, pointerType: "touch", bubbles: true }));');
+  assert.deepEqual(await page.eval('pathCopies'), [path, path]);
+  await hold();
+  await page.until('(' + items + ').length === 4', 'touch file actions');
   await page.eval("document.querySelector('.terminal-url-menu button:nth-of-type(3)').click()");
   await page.until("fixture.fileEvents.some(([type, , name]) => type === 'open' && name === 'sample.png')", 'reveal file');
 
@@ -63,14 +74,18 @@ test('terminal file path actions and file offer cards use the Files view', { tim
     "button.textContent === 'Open current directory in Files').click()");
   await page.until("fixture.fileEvents.some(([type, , , path]) => type === 'resolve' && path === '.')", 'reveal cwd');
 
-  const offer = { t: 'terminal-send-offer', id: 1, files: [{ path: '/fixture/sample.png', name: 'sample.png', size: 12 }] };
+  const windowsPath = 'C:\\fixture\\sample.png';
+  const offer = { t: 'terminal-send-offer', id: 1, files: [{ path: windowsPath, name: 'sample.png', size: 12 }] };
   await page.eval('fixture.fileEvents.length = 0; fixture.hostMessage(' + lit(offer) + ')');
   await page.until("document.querySelector('.terminal-send-note')?.textContent.includes('Preview')", 'previewable offer');
   assert.equal(await page.eval("fixture.fileEvents.some(([type]) => type === 'download' || type === 'preview')"), false);
+  assert.equal(await page.eval("document.querySelector('.terminal-send-note bdi').title"), windowsPath);
   await page.eval("document.querySelector('.terminal-send-note button').click()");
   await page.until("fixture.fileEvents.some(([type]) => type === 'download')", 'offer save');
   assert.deepEqual(await page.eval("fixture.fileEvents.find(([type]) => type === 'download')"),
-    ['download', 'sample.png', ['fixture'], 'file', true]);
+    ['download', 'sample.png', ['C:', 'fixture'], 'file', true]);
+  assert.deepEqual(await page.eval("fixture.fileEvents.filter(([type]) => type === 'resolve').at(-1)"),
+    ['resolve', 'resolve-terminal-path', 1, windowsPath]);
 
   await page.eval('fixture.hostMessage(' + lit(offer) + ')');
   await page.until("document.querySelector('.terminal-send-note')?.textContent.includes('Preview')", 'second offer');
@@ -82,18 +97,42 @@ test('terminal image saving uses the share sheet only for files the device can s
   const { page, load } = await launch(t);
   await load();
   for (const canShare of [true, false]) {
-    const result = await page.eval('(async () => {' +
-      'const { chooseDownload } = await import("/js/session/download-file.js");' +
-      'const recorded = [];' +
-      'const api = { File, navigator: { canShare: ({ files }) => ' + lit(canShare) + ' && files[0].type === "image/png",' +
-      'share: async ({ files }) => recorded.push(["share", files[0].name, files[0].size]) } };' +
-      'const target = await chooseDownload("sample.png", api, { shareSize: 2 });' +
-      'const writer = target.open(2, (blob, name) => recorded.push(["download", name, blob.size]));' +
-      'writer.write(Uint8Array.of(1, 2));' +
-      'const save = writer.close();' +
-      'if (recorded.length) throw Error("saved before the gesture"); await save(); return recorded;' +
-      '})()');
-    assert.deepEqual(result, [[canShare ? 'share' : 'download', 'sample.png', 2]]);
+    await page.eval(`(async () => {
+      const { chooseDownload } = await import('/js/session/download-file.js');
+      const { TransferList } = await import('/js/session/transfer-list.js');
+      window.shareEvents = [];
+      const stack = document.createElement('div');
+      stack.id = 'share-test';
+      document.getElementById(stack.id)?.remove();
+      document.body.append(stack);
+      let tapping = false;
+      stack.addEventListener('click', () => { tapping = true; }, true);
+      stack.addEventListener('click', () => { tapping = false; });
+      const api = { File, navigator: { canShare: ({ files }) => ${lit(canShare)} && files[0].type === 'image/png',
+        share: async ({ files: [file] }) => shareEvents.push(['share', file.name, file.size, tapping]) } };
+      const target = await chooseDownload('sample.png', api, { shareSize: 2 });
+      const writer = target.open(2, (blob, name) => shareEvents.push(['download', name, blob.size]));
+      const list = new TransferList(stack, {});
+      const job = { request: { name: 'sample.png', direction: 'download' }, phase: 'receiving', size: 2, done: 0 };
+      list.render([job], job);
+      window.finishImage = () => {
+        writer.write(Uint8Array.of(1, 2));
+        Object.assign(job, writer.close(), { phase: 'ended' });
+        list.render([job]);
+      };
+    })()`);
+    const actions = "#share-test .note-card button";
+    const labels = `[...document.querySelectorAll(${lit(actions)})].map((button) => button.textContent).filter(Boolean)`;
+    assert.deepEqual(await page.eval(labels), []);
+    await page.eval('finishImage()');
+    assert.deepEqual(await page.eval('shareEvents'), []);
+    assert.deepEqual(await page.eval(labels), canShare ? ['Save', 'Save to Photos'] : ['Save']);
+    await page.eval(`document.querySelector(${lit(actions)}).click()`);
+    assert.deepEqual(await page.eval('shareEvents'), [['download', 'sample.png', 2]]);
+    if (canShare) {
+      await page.eval(`document.querySelectorAll(${lit(actions)})[1].click()`);
+      assert.deepEqual(await page.eval('shareEvents'), [['download', 'sample.png', 2], ['share', 'sample.png', 2, true]]);
+    }
   }
 });
 
@@ -362,9 +401,13 @@ test('both terminals wait for the shipped faces and can open with system fonts',
       });
     });
   }` });
-  const gate = async (outcome) => {
+  const gate = async (surface, outcome) => {
     await page.until('window.fontLoads?.size === 2 && !window.fixture', 'regular and bold font requests');
     assert.deepEqual(await page.eval('[...fontLoads.keys()]'), requests);
+    if (surface === 'browser') {
+      assert.equal(await page.eval("document.querySelector('.terminal-opening-body > span')?.textContent"),
+        WEB_TEXTS['zh-Hans']['terminal.openPrepare']);
+    }
     assert.equal(await page.eval("!!document.querySelector('.xterm')"), false);
     await page.eval(`fontLoads.get(${lit(requests[0])})(true)`);
     await page.until(`Array.from(document.fonts).some((face) => face.family.includes(${lit(family)})
@@ -380,7 +423,7 @@ test('both terminals wait for the shipped faces and can open with system fonts',
     await t.test(`${surface} opens ${outcome}`, async () => {
       let cols;
       if (surface === 'browser') {
-        await Promise.all([load({ lang: 'zh-Hans' }), gate(outcome)]);
+        await Promise.all([load({ lang: 'zh-Hans' }), gate(surface, outcome)]);
         await page.eval("fixture.write('中')");
         assert.equal(await page.eval('fixture.term.buffer.active.getLine(0).getCell(0).getWidth()'), 2);
         cols = await page.eval('fixture.term.cols');
@@ -389,7 +432,7 @@ test('both terminals wait for the shipped faces and can open with system fonts',
         assert.equal(await page.eval('fontLoads.size'), 0);
         assert.equal(await page.eval("performance.getEntriesByType('resource').some(({ name }) => name.includes('/fonts/MapleMonoNL-'))"), false);
         const link = await page.eval(`setTerminalStatus([], false, 'epoch'); bridge.findLast(({ cmd }) => cmd === 'connect').id`);
-        await Promise.all([page.eval(`terminalConnected(${link})`), gate(outcome)]);
+        await Promise.all([page.eval(`terminalConnected(${link})`), gate(surface, outcome)]);
         await message(link, { t: 'bound', id: 1, shell: 'PowerShell' });
         const frames = () => page.eval("bridge.filter(({ cmd }) => cmd === 'send').map(({ data }) => JSON.parse(data))");
         const [bind] = await frames();
@@ -804,7 +847,7 @@ test('list switching shows progress immediately and the chooser marks the last t
 
   await page.eval(`document.querySelector(${lit(button)}).click();
     document.querySelectorAll(${lit(row + ' button')})[1].click()`);
-  assert.equal(await page.eval("document.querySelector('.terminal-opening-body > span')?.textContent"), tText('terminal.openConnect'));
+  assert.equal(await page.eval("document.querySelector('.terminal-opening-body > span')?.textContent"), tText('terminal.openPrepare'));
   assert.equal(await page.eval(open(7)), false);
   await receive({ t: 'released' });
   await page.until(open(7), 'terminal 7 opening');
@@ -819,6 +862,27 @@ test('list switching shows progress immediately and the chooser marks the last t
   assert.equal(await page.eval(`document.querySelector(${lit(row + ' .tag')})?.textContent`), tText('terminal.lastUsed'));
   assert.equal(await page.eval(`document.querySelector(${lit(row + ' button')})?.getAttribute('aria-label')`),
     tText('terminal.return') + ' · ' + tText('terminal.numbered', { id: 7 }));
+
+  const workspace = { id: 'ws:app', name: 'app', kind: 'workspace' };
+  const grouped = { t: 'terminal-list', rev: 1, more: false, groups: [workspace, otherGroup],
+    terminals: [
+      { id: 2, since: 1, attached: false, left: 2, name: 'Phone', group: workspace.id },
+      { id: 7, since: 1, attached: false, left: 2, name: 'Phone', group: otherGroup.id },
+    ] };
+  await page.eval(`fixture.launchMessage(${lit(grouped)})`);
+  const groupedRows = '.terminal-group-list';
+  const other = `${groupedRows} [data-group=other]`;
+  const assertPinned = async () => {
+    assert.equal(await page.eval(`document.querySelector(${lit(groupedRows + ' > .list .tag')})?.textContent`), tText('terminal.lastUsed'));
+    assert.equal(await page.eval(`document.querySelectorAll(${lit(row + ' .tag')}).length`), 1);
+    assert.equal(await page.eval(`document.querySelectorAll(${lit(other + ' .view-row')}).length`), 0);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(groupedRows + ' section')})].map((el) => el.dataset.group)`),
+      [workspace.id, otherGroup.id]);
+  };
+  await assertPinned();
+  await page.eval(`document.querySelector(${lit(other + ' .terminal-group-toggle')}).click()`);
+  assert.equal(await page.eval(`document.querySelector(${lit(other + ' .terminal-group-toggle')}).getAttribute('aria-expanded')`), 'false');
+  await assertPinned();
 });
 
 test('skip history reopens the same terminal with a bounded replay', { timeout: 30000 }, async (t) => {
@@ -1753,6 +1817,8 @@ test('the controller applies grouped revisions and offers group actions', { time
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' .sub')}).textContent.includes(${lit(WEB_TEXTS[lang]['terminal.groupStatus.waiting'])})`), true);
     await press(group + ' .terminal-group-header .more');
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' [role=menuitem]')}).textContent`), WEB_TEXTS[lang]['terminal.groupNewTerminal']);
+    assert.equal(await page.eval(`!!document.querySelector(${lit(container + ' [data-group=other] .more, ' + container + ' [data-group=other] .terminal-group-body > button')})`), false);
+    assert.ok(await page.eval("!!document.querySelector('.terminal-create > button')"));
   }
 
   const localization = WEB_TEXTS['zh-Hant'];
@@ -1794,6 +1860,23 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await loadHost('terminal', 'en', 1024, 600);
   await mount();
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-expanded')"), 'true');
+  assert.equal(await page.eval("!!document.querySelector('#group-sidebar-list [data-group=other] .group-sidebar-header .more')"), false);
+  const menu = '#group-sidebar-list .group-sidebar-row [role=menu]:popover-open';
+  const tick = (title) => page.eval(`setTerminalStatus(${lit([rows[0], { ...rows[1], title }])}, false, 'epoch', ${lit(groups)})`);
+  await page.eval(`window.sidebarButton = document.querySelector(${lit(sidebarRow(2))});
+    sidebarButton.closest('.group-sidebar-row').querySelector('.more').click();
+    window.sidebarMenu = document.querySelector(${lit(menu)});`);
+  await tick('Build updated');
+  assert.equal(await page.eval(`!!sidebarMenu && sidebarMenu === document.querySelector(${lit(menu)})`), true);
+  await page.eval("sidebarButton.closest('.group-sidebar-row').querySelector('.more').click()");
+  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' bdi')}).textContent === 'Build updated'`, 'sidebar redraw after menu closes');
+  // Let this fixture keep focus on the button under the host's text-field focus policy.
+  await page.eval(`window.sidebarButton = document.querySelector(${lit(sidebarRow(2))});
+    sidebarButton.setAttribute('data-typing-target', ''); sidebarButton.focus()`);
+  await tick('Build again');
+  assert.equal(await page.eval('sidebarButton === document.activeElement && sidebarButton.isConnected'), true);
+  await page.eval('sidebarButton.blur()');
+  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' bdi')}).textContent === 'Build again'`, 'sidebar redraw after focus leaves');
   await click(page, await centre(page, sidebarRow(2)));
   assert.deepEqual(await visible(), [2]);
   assert.equal(await page.eval("document.querySelector('.pane.focused .pane-group').textContent"), 'app');

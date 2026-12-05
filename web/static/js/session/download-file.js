@@ -10,12 +10,10 @@ export async function chooseDownload(name, api = globalThis, { stream = true, sh
     return memoryDownload(name, (blob, save) => {
       const ext = name.split('.').at(-1).toLowerCase();
       const files = [new api.File([blob], name, { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) })];
-      if (nav.canShare({ files })) {
-        return nav.share({ files }).catch((error) => {
-          if (error.name !== 'AbortError') save(blob, name);
-        });
-      }
-      return save(blob, name);
+      if (!nav.canShare({ files })) return;
+      return () => nav.share({ files }).catch((error) => {
+        if (error.name !== 'AbortError') save();
+      });
     });
   }
   if (typeof api.showSaveFilePicker === 'function' && nav?.userActivation?.isActive !== false) {
@@ -38,7 +36,7 @@ export async function chooseDownload(name, api = globalThis, { stream = true, sh
   return memoryDownload(name);
 }
 
-function memoryDownload(name, deliver = (blob, save) => save(blob, name)) {
+function memoryDownload(name, shareImage) {
   return {
     limit: DOWNLOAD_LIMIT,
     open(size, save = saveBlob) {
@@ -54,7 +52,8 @@ function memoryDownload(name, deliver = (blob, save) => save(blob, name)) {
         close: () => {
           const blob = new Blob(parts, { type: 'application/octet-stream' });
           parts.length = 0;
-          return () => deliver(blob, save);
+          const download = () => save(blob, name);
+          return { save: download, photos: shareImage?.(blob, download) };
         },
         abort: () => { parts.length = 0; },
       };

@@ -393,10 +393,13 @@ control hellos, a row may also include `shell`, the display name assigned to tha
 
 Each row has a `group` ID. An entire revision carries the ordered definitions
 `{id, name, kind, color?, directory?}`, including empty custom groups. Workspace names come
-from their Git roots. The controller receives workspace IDs and names. Only local pane status
+from their Git roots. Discovery runs on the registry worker outside the registry lock. It caches
+successful repository lookups and keeps negative lookups for 30 seconds. Failed probes can be retried.
+The controller receives workspace IDs and names. Only local pane status
 includes workspace root paths. Group definitions, notifications and plugin states stay off
 signaling. A row can include `notice{text, at}` and `status{state, plugin}`. The latter is present
-when a [terminal status rule](terminal-status-rules.md) has established a state.
+for the `working`, `waiting` and `done` states of a [terminal status rule](terminal-status-rules.md).
+A rule in `idle` omits `status`.
 The host identifies the program from the terminal's local processes. Process names and IDs
 stay on the host.
 
@@ -527,7 +530,8 @@ without displacing the current holder.
 An `open{new:true, group}` or local `bind{id:null, group}` asks the host to start a shell in that
 group. A workspace starts in its Git root. A custom group starts in its saved folder if set,
 otherwise it uses the last used directory. A shell created in a custom group has an explicit
-assignment for its lifetime. A local `focus` clears the notification and bell on its bound pane.
+assignment for its lifetime. Only workspace and custom groups accept a group-specific start.
+A local `focus` clears the notification and bell on its bound pane.
 
 The local terminal window uses the same messages and byte credit over a persistent TerminalPane link per
 pane. On Windows, its dedicated UI-pipe connection starts with the JSON request
@@ -604,7 +608,9 @@ Deskway adds its data directory's `bin` to the PATH of its interactive terminals
 `OSC 7799;send;<token>;<base64url of {"paths":[…]}> ST` limited to the 4096-byte OSC body budget.
 The host checks the 128-bit per-terminal token before resolving file metadata under the workspace user's account.
 The current controller receives `terminal-send-offer{id,files:[{path,name,size}]}` on `control`.
-A save or preview action opens the existing file transfer or content channel. Without a controller,
+A save or preview action opens the existing file transfer or content channel. Windows offers carry
+plain absolute drive or UNC paths. Once a compatible image is ready on a touch device, the download
+card offers Save to Photos alongside Save. Without a controller,
 the host drops the offer and shows a short notice in the bound local pane when available.
 
 The controller also recognizes live `OSC 52;c;<base64 UTF-8>` writes terminated by BEL or ST.

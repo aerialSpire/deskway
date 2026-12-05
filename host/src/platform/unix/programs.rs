@@ -21,7 +21,7 @@ use crate::i18n::t;
 use crate::platform::Pty;
 use crate::platform::shells::{BrowserPtys, Directories, DirectoryUse, unix_catalog};
 use wire::types::ShellChoice;
-use crate::platform::pty::{ProgramSample, PtyEvent, PtyEvents};
+use crate::platform::pty::{ProgramSource, PtyEvent, PtyEvents};
 use crate::workspace::procs::{Program, Started};
 
 const PROBE_OUTPUT: usize = 64 * 1024;
@@ -330,9 +330,9 @@ pub(crate) fn browser_shells(
                 #[cfg(desktop_host)]
                 { pty.unlocked = unlocked.clone(); }
                 let child = pty.child.clone();
-                pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf(), Box::new(move || {
-                    let slot = child.lock().unwrap();
-                    slot.as_ref().and_then(|child| cwd(child.id() as libc::pid_t))
+                pty.directory = Some(Arc::new(directories.opened(directory.to_path_buf(), Arc::new(move || {
+                    let pid = child.lock().unwrap().as_ref()?.id();
+                    cwd(pid as libc::pid_t)
                 }))));
                 pty.shell = Some(entry.choice.clone());
                 Ok(Box::new(pty) as Box<dyn Pty>)
@@ -563,12 +563,11 @@ impl Pty for BrowserPty {
 
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&std::path::Path> { self.launch_directory.as_deref() }
-    fn current_directory(&self) -> Option<PathBuf> { self.directory.as_ref()?.current_directory() }
-    fn programs(&self, sample: &mut ProgramSample) -> Option<Vec<String>> {
+    fn directory_use(&self) -> Option<Arc<DirectoryUse>> { self.directory.clone() }
+    fn program_source(&self) -> Option<ProgramSource> {
         let master = self.master.as_ref()?;
         let group = unsafe { libc::tcgetpgrp(master.as_raw_fd()) };
-        if group <= 0 { return None; }
-        sample.foreground(group)
+        (group > 0).then_some(ProgramSource::Foreground(group))
     }
     fn listen(&mut self, mut events: PtyEvents) -> io::Result<()> {
         if self.waiter.is_some() { return Err(io::ErrorKind::AlreadyExists.into()); }

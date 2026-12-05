@@ -291,10 +291,14 @@ export class TerminalInteraction {
     const path = terminalPath(selection);
     if (!path) return false;
     event.preventDefault();
-    this.showMenu(event, path, terminalPathActions.map(([action, key]) => h('button', {
+    const actions = terminalPathActions.map(([action, key]) => h('button', {
       type: 'button', class: 'menu-item', role: 'menuitem',
       onclick: () => { this.closeMenu(); this.view.usePath(action, path); },
-    }, t(key))));
+    }, t(key)));
+    actions.push(h('button', { type: 'button', class: 'menu-item', role: 'menuitem',
+      onclick: () => { this.closeMenu(); copyText(selection); },
+    }, t('common.copy')));
+    this.showMenu(event, path, actions);
     return true;
   }
 

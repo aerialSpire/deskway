@@ -213,11 +213,13 @@ impl Link {
                 Ok(())
             }),
             workspace_root: Arc::new(move |directory| {
-                if !can_probe() { return None; }
+                if !can_probe() { return Err(io::ErrorKind::PermissionDenied.into()); }
                 let directory = wide(&directory);
-                let root = workspaces.browser_request_as::<Option<Vec<u16>>>(Operation::TerminalWorkspace { directory }, Some(PUBLISH_REPLY_TIMEOUT), verified).ok()?;
-                if !can_probe() { return None; }
-                root.as_deref().map(path)
+                let root = workspaces.browser_request_as::<Result<Option<Vec<u16>>, PtyError>>(
+                    Operation::TerminalWorkspace { directory }, Some(PUBLISH_REPLY_TIMEOUT), verified,
+                ).map_err(|_| io::ErrorKind::BrokenPipe)??;
+                if !can_probe() { return Err(io::ErrorKind::PermissionDenied.into()); }
+                Ok(root.as_deref().map(path))
             }),
         }
     }
@@ -671,11 +673,10 @@ impl Worker {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
                 (ptys.check_directory)(path(&directory)).map_err(PtyError::from)
             })()),
-            Operation::TerminalWorkspace { directory } => value(
-                user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked))
-                    .and_then(|ptys| (ptys.workspace_root)(path(&directory)))
-                    .as_deref().map(wide)
-            ),
+            Operation::TerminalWorkspace { directory } => value((|| {
+                let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
+                (ptys.workspace_root)(path(&directory)).map(|root| root.as_deref().map(wide)).map_err(PtyError::from)
+            })()),
             Operation::OpenTerminalUrl { url } => {
                 let browser = user.and_then(|user| (self.browser.bind)(user, unlocked)).ok_or_else(invalid)?;
                 value((browser.open_url)(url, &allowed))

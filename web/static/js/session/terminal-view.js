@@ -26,6 +26,7 @@ const SHORT_REPLAY = 64 * 1024;
 const REPLAY_LIMIT_VERSION = 11;
 const OPEN_PHASE = {
   connecting: ['terminal.openConnect', 'terminal.openAwaitChannel'],
+  preparing: ['terminal.openPrepare', 'terminal.openAwaitPrepare'],
   opening: ['terminal.openRequest', 'terminal.openAwaitHost'],
   receiving: ['terminal.openReceive', 'terminal.openAwaitHistory'],
   drawing: ['terminal.openDraw', 'terminal.openAwaitRender'],
@@ -64,7 +65,9 @@ export class TerminalView {
     const { stream, s } = this;
     if ((s.currentView && s.currentView !== 'terminal') || s.stage.hidden
         || s.workspace?.choosingTerminal || s.workspace?.access?.reason || stream?.closing) return;
-    if (this.switching || !stream || stream.phase === 'ready') return 'connecting';
+    if (this.switching || !stream || stream.phase === 'ready') {
+      return stream?.channel.readyState === 'open' ? 'preparing' : 'connecting';
+    }
     if (stream.phase === 'opening') return 'opening';
     if (this.revealed || (stream.phase === 'done' && (!this.emulator || !this.opening))) return;
     return stream.phase === 'running' && stream.replayLeft ? 'receiving' : 'drawing';
@@ -169,7 +172,10 @@ export class TerminalView {
     this.stream = new TerminalChannel(terminal, (bytes, done) => this.writeOutput(bytes, done),
       (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip,
       () => this.showWaiting());
-    terminal.onopen = () => this.active();
+    terminal.onopen = () => {
+      this.showWaiting();
+      this.active();
+    };
     this.showWaiting();
     this.s.updateRemoteControls();
   }

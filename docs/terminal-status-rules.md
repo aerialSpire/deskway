@@ -29,8 +29,9 @@ In Codex, enable `tui.notifications` for terminal notifications. Notification de
 on the program and terminal focus. Deskway reads the signals that the CLI emits.
 
 The Claude Code preset uses title changes for work and completion, and OSC 9 text for permission
-and input requests. The Codex preset uses the title spinner for work and completion. In a Windows
-ConPTY capture, its approval prompt produced the same title as idle and emitted no OSC notice or bell.
+and input requests. The Codex preset shows Working while the title spinner is present and clears
+the plugin state when the spinner stops. In a Windows ConPTY capture, its approval prompt
+produced the same title as idle and emitted no OSC notice or bell.
 
 ## Version 1
 
@@ -58,13 +59,15 @@ This example describes a program that writes a title and sends a notice when it 
   process group. Sampling runs at most once per second while a terminal has output in the last
   ten seconds or has an active rule. The rule and its state clear when its last matching process leaves.
 - Each `when` condition can use `title` (OSC 0/2), `notice` (OSC 9/777), and `bell`
-  (`true` or `false`). All fields in a condition must match.
+  (`true` or `false`). All fields in a condition must match. Each notice is considered once by the
+  active rule. Its text stays visible until the alert is cleared.
 - `title` and `notice` each take one of `prefix_any`, `contains_any`, and `equals_any`. Matching is
   literal and case-sensitive. Use up to 32 strings per matcher and up to 64 characters per string.
 - A title matcher can also use `prefix_none`. It requires a title that starts with none of the
   listed strings. Optional `after` restricts a transition to the given previous state. A rule
   can use `after: "working"` to mark a stopped spinner as done while leaving the initial idle
   title without a state.
-- Use up to 32 `states` entries per file. The first matching transition sets the state, which
-  holds until a later match or until process detection ends. An empty `detect.process` disables
-  the rule. Files can be up to 256 KiB.
+- Use up to 32 `states` entries per file. The first matching transition sets `working`, `waiting`,
+  `done`, or `idle`. The state holds until a later match or until process detection ends. `idle`
+  clears the displayed plugin state and omits `status` from the terminal row. An empty
+  `detect.process` disables the rule. Files can be up to 256 KiB.
