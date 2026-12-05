@@ -1,6 +1,7 @@
 //! Interactive shell choices and the last directory, owned by the user workspace.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
@@ -11,7 +12,20 @@ use wire::types::ShellChoice;
 
 use super::Pty;
 
-pub(crate) type OpenPty = Arc<dyn Fn(Option<String>, Option<PathBuf>, u16, u16, bool, crate::terminal_send::Token) -> io::Result<Box<dyn Pty>> + Send + Sync>;
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct PtyRequest {
+    pub preferred: Option<String>,
+    // OsString preserves native Windows path units on the worker link.
+    pub start: Option<OsString>,
+    pub rows: u16,
+    pub cols: u16,
+    // The receiving worker sets this from its workspace authorization.
+    #[serde(skip)]
+    pub unlocked: bool,
+    pub token: crate::terminal_send::Token,
+}
+
+pub(crate) type OpenPty = Arc<dyn Fn(PtyRequest) -> io::Result<Box<dyn Pty>> + Send + Sync>;
 pub(crate) type CheckDirectory = Arc<dyn Fn(PathBuf) -> io::Result<()> + Send + Sync>;
 pub(crate) type ProbeWorkspace = Arc<dyn Fn(PathBuf) -> io::Result<Option<PathBuf>> + Send + Sync>;
 pub(crate) type ReadShells = Arc<dyn Fn(Option<String>) -> io::Result<ShellSnapshot> + Send + Sync>;
@@ -31,7 +45,7 @@ pub(crate) struct BrowserPtys {
 impl BrowserPtys {
     pub fn testing(open: impl Fn(u16, u16) -> io::Result<Box<dyn Pty>> + Send + Sync + 'static) -> Self {
         Self {
-            open: Arc::new(move |_, _, rows, cols, _, _| open(rows, cols)),
+            open: Arc::new(move |PtyRequest { rows, cols, .. }| open(rows, cols)),
             shells: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
             check_shell: Arc::new(|_| Err(io::ErrorKind::Unsupported.into())),
             check_directory: Arc::new(check_directory),

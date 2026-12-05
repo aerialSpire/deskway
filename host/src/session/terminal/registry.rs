@@ -16,7 +16,7 @@ use wire::types::{Reason, TerminalGroup, TerminalGroupEdit, TerminalPresentation
 
 use crate::i18n::{t, tf};
 use crate::platform::Pty;
-use crate::platform::shells::{BindPtys, BrowserPtys, ShellSnapshot};
+use crate::platform::shells::{BindPtys, BrowserPtys, PtyRequest, ShellSnapshot};
 use crate::settings::Settings;
 use wire::control::Control;
 use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
@@ -792,7 +792,7 @@ impl Lease {
                     .ok().flatten()
             });
             let token = wire::crypto::random();
-            let pty = (ptys.open)(preferred, start, rows, cols, self.unlocked(), token)?;
+            let pty = (ptys.open)(PtyRequest { preferred, start: start.map(PathBuf::into_os_string), rows, cols, unlocked: self.unlocked(), token })?;
             let shell = Shell::new(pty, self.shared.wake.clone(), self.shared.rules.clone(), token)?;
             Ok((shell, assignment))
         }).map(|attached| attached.map(|(key, shell, returned)| {
@@ -1519,7 +1519,7 @@ mod tests {
         let directories = Arc::new(Mutex::new(Vec::<Option<PathBuf>>::new()));
         let open = directories.clone();
         let mut ptys = BrowserPtys::testing(|_, _| unreachable!());
-        ptys.open = Arc::new(move |_, directory, _, _, _, _| { open.lock().unwrap().push(directory); Ok(fake_pty()) });
+        ptys.open = Arc::new(move |PtyRequest { start, .. }| { open.lock().unwrap().push(start.map(PathBuf::from)); Ok(fake_pty()) });
         let registry = Registry::guarded(Arc::new(move |_, _| Some(ptys.clone())), None, Arc::new(|| WorkspaceState::READY),
             WorkspaceState::READY, false, updates);
         let stale = registry.admit("stale".into(), "Old browser".into(), "old".into());
