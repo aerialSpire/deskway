@@ -285,7 +285,6 @@ export class Session {
   onHello(m) {
     if (!(m.version >= MIN_VERSION)) { this.connection.end('old'); return; }
     this.readmitting = false;
-    this.hostVersion = m.version;
     const first = !this.caps;
     this.caps = new Set(Array.isArray(m.caps) ? m.caps : []);
     if (first) this.replayGzip = !!this.helloSent?.caps?.includes(CAPS.REPLAY_GZIP) && this.hasCap(CAPS.REPLAY_GZIP);

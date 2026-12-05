@@ -23,7 +23,6 @@ import { noteCard, noteButton } from './progress.js';
 const encoder = new TextEncoder();
 const COPY_OUTPUT_LIMIT = 16 * 1024 * 1024;
 const SHORT_REPLAY = 64 * 1024;
-const REPLAY_LIMIT_VERSION = 11;
 const OPEN_PHASE = {
   connecting: ['terminal.openConnect', 'terminal.openAwaitChannel'],
   preparing: ['terminal.openPrepare', 'terminal.openAwaitPrepare'],
@@ -86,7 +85,7 @@ export class TerminalView {
       const detail = h('small', { hidden: true }, t(detailKey));
       const bar = phase === 'receiving' ? h('progress', { 'aria-label': t(key) }) : null;
       const stream = this.stream;
-      const skip = bar && this.s.hostVersion >= REPLAY_LIMIT_VERSION && Number.isSafeInteger(stream.id)
+      const skip = bar && Number.isSafeInteger(stream.id)
         ? noteButton({ onclick: () => {
           if (this.stream === stream && stream.attached && stream.replayLeft) this.select(stream.id, false, undefined, { replayLimit: SHORT_REPLAY });
         } }, t('terminal.skipHistory')) : null;
