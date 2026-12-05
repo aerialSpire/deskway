@@ -45,6 +45,7 @@ fn asset(path: &str) -> Option<Asset> {
         "/js/session/credit.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/credit.js")),
         "/js/session/terminal-channel.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-channel.js")),
         "/js/session/terminal-interaction.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-interaction.js")),
+        "/js/session/terminal-path.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-path.js")),
         "/js/i18n.js" => ("text/javascript", include_bytes!("../../../web/static/js/i18n.js")),
         "/js/env.js" => ("text/javascript", include_bytes!("../../../web/static/js/env.js")),
         "/js/language.js" => ("text/javascript", include_bytes!("../../../web/static/js/language.js")),
@@ -74,13 +75,37 @@ mod tests {
             "text/javascript; charset=utf-8");
     }
 
+    /// Every module the window imports, followed from terminal.js, is served: a missing one
+    /// stops the whole window script.
     #[test]
-    fn terminal_assets_serve_the_shared_link_provider_and_its_imports() {
-        for path in ["/js/session/terminal-interaction.js", "/js/dom.js", "/js/i18n.js", "/js/env.js", "/js/language.js"] {
-            let response = page_asset("", Some(asset), path);
-            assert_eq!(response.status(), 200, "{path}");
+    fn terminal_assets_serve_every_imported_module() {
+        let mut pending = vec!["/terminal.js".to_owned()];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(path) = pending.pop() {
+            if !seen.insert(path.clone()) { continue; }
+            let response = page_asset("", Some(asset), &path);
+            assert_eq!(response.status(), 200, "{path} is imported but not served");
             assert_eq!(response.headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
+            let source = std::str::from_utf8(response.body()).unwrap();
+            let directory = &path[..path.rfind('/').unwrap()];
+            for quote in ["'", "\""] {
+                for part in source.split(&format!(" from {quote}")).skip(1) {
+                    let target = &part[..part.find(quote).unwrap()];
+                    if !target.starts_with('.') { continue; }
+                    // Like a browser: `..` stops at the root.
+                    let mut segments: Vec<&str> = directory.split('/').filter(|segment| !segment.is_empty()).collect();
+                    for segment in target.split('/') {
+                        match segment {
+                            "." => {}
+                            ".." => { segments.pop(); }
+                            segment => segments.push(segment),
+                        }
+                    }
+                    pending.push(format!("/{}", segments.join("/")));
+                }
+            }
         }
+        assert!(seen.contains("/js/session/terminal-path.js"));
     }
 }
 
