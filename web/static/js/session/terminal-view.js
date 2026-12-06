@@ -670,12 +670,14 @@ export class TerminalView {
   size() {
     if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     const target = this.s.hasCap(CAPS.WORKSPACE) ? this.target : undefined;
-    // Keep the actual open options until it is answered so a timeout can retry them.
+    const { stream } = this;
     const take = this.take && this.s.takeover;
-    if (this.stream.size(this.emulator.rows, this.emulator.cols, target,
-      take, this.holderRev, this.group, this.historyAnchor === undefined ? DEFAULT_REPLAY : undefined) && this.stream.phase === 'opening') {
+    if (stream.phase === 'ready' && stream.channel.readyState === 'open') {
+      // Save the effective takeover for retries until onStatus clears the open options.
       this.take = take;
     }
+    stream.size(this.emulator.rows, this.emulator.cols, target,
+      take, this.holderRev, this.group, this.historyAnchor === undefined ? DEFAULT_REPLAY : undefined);
   }
 
   keyboardSink() {
