@@ -3071,13 +3071,19 @@ test('host terminal drags show and send positional group drops from both sources
             background: style.backgroundColor, outline: style.outlineStyle, outlineColor: style.outlineColor,
             cursor: getComputedStyle(document.querySelector(${lit(source)})).cursor,
             line: line.hidden ? null : box(line), insertion: line.matches('.group-insertion'),
-            lineColor: getComputedStyle(line).backgroundColor,
+            lineColor: getComputedStyle(line).backgroundColor, lineBorder: getComputedStyle(line).borderTopWidth,
+            targets: document.querySelectorAll('[data-group-drop]').length,
+            nestedHighlights: [...target.querySelectorAll('.group-sidebar-row, .group-sidebar-terminal')].some((el) => {
+              const css = getComputedStyle(el);
+              return css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.outlineStyle !== 'none';
+            }),
             note: note.hidden ? null : { text: note.textContent, box: box(note) } };
         })()`);
         assert.equal(geometry.kind, forbidden ? 'forbidden' : 'allowed', name);
         assert.equal(geometry.matches, true, name);
         assert.equal(geometry.cursor, forbidden ? 'not-allowed' : 'pointer', name);
         assert.equal(geometry.outline, 'solid', name);
+        assert.equal(geometry.targets, 1, name);
         assert.notEqual(geometry.background, 'rgba(0, 0, 0, 0)', name);
         if (forbidden) {
           assert.equal(geometry.note.text, HOST_TEXTS[lang]['terminal.groupWorkspaceDrop'], name);
@@ -3092,6 +3098,9 @@ test('host terminal drags show and send positional group drops from both sources
           assert.equal(geometry.insertion, true, name);
           assert.ok(Math.abs(geometry.line.top + geometry.line.height / 2 - edge) <= 1, name);
           assert.equal(geometry.line.height, 2, name);
+          assert.equal(geometry.lineBorder, '0px', name);
+          assert.equal(geometry.lineColor, geometry.outlineColor, name);
+          assert.equal(geometry.nestedHighlights, false, name);
           assert.equal(geometry.line.left, anchor.left, name);
           assert.equal(geometry.line.width, anchor.width, name);
         } else {
