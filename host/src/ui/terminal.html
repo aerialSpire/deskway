@@ -38,13 +38,16 @@ body {
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
 #pane-area { position: relative; }
-.terminal-workspace { display: flex; flex: 1; min-height: 0; }
+.terminal-workspace { display: flex; flex: 1; min-height: 0; --gap-size: 5px; }
 #group-sidebar {
-  display: flex; flex-direction: column; flex: 0 0 240px; min-width: 0;
+  position: relative; display: flex; flex-direction: column; flex: none; min-width: 0;
   background: var(--frame); border-inline-end: 1px solid var(--line-strong);
 }
 #group-sidebar[hidden] { display: none; }
 #group-sidebar.sidebar-compact { flex-basis: calc(var(--h-compact) + 2 * var(--s1)); }
+#group-sidebar:not(.sidebar-compact) { flex-basis: var(--group-sidebar-width); padding-inline-end: var(--gap-size); }
+.sidebar-compact #group-sidebar-divider { display: none; }
+#group-sidebar-divider { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--gap-size); }
 .group-sidebar-tools, .group-sidebar-header, .group-sidebar-row {
   display: flex; align-items: center; min-width: 0; padding-inline: var(--s2);
 }
@@ -112,7 +115,7 @@ body {
 #pane-area > .terminal-search { top: var(--s2); right: var(--s3); max-width: calc(100% - var(--s3)); }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
-.gap { flex: 0 0 5px; cursor: col-resize; touch-action: none; background: var(--dark-key-quiet); }
+.gap { flex: 0 0 var(--gap-size); cursor: col-resize; touch-action: none; background: var(--dark-key-quiet); }
 .down > .gap { cursor: row-resize; }
 .pane-label { min-height: var(--pane-heading-height); cursor: grab; touch-action: none; }
 .pane-label > .dropdown { margin-inline-start: auto; }
@@ -201,6 +204,7 @@ body {
     </div>
     <small id="group-warning" class="warn" role="status" hidden></small>
     <div id="group-sidebar-list" class="thin-scrollbar"></div>
+    <div id="group-sidebar-divider" class="gap" aria-hidden="true"></div>
   </aside>
   <main id="pane-area"><div id="panes"></div></main>
 </div>

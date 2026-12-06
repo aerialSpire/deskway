@@ -2,20 +2,68 @@ import { h, ICONS, svg } from './js/dom.js';
 import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
 import { showDialog } from './js/confirmation.js';
+import { dragDivider } from './terminal-layout.js';
 import { inlineRename } from './terminal-title.js';
 import { groupActions, groupCounts, groupMark, groupSections, groupToggle, terminalProgress, terminalProgressClass } from '../../../web/static/js/terminal-groups.js';
 
-const sidebarExpanded = (saved, wide) => typeof saved === 'boolean' ? saved : wide;
+const DEFAULT_WIDTH = 240;
+const MIN_WIDTH = 180;
+const MAX_WIDTH = 480;
 const iconClass = 'btn text icon inline';
 const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start' };
 
 export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, preferences, title, focusedId, visibleIds, lastShown, open, select, drag }) {
   let rows, groups, groupRequest, groupFailed = false, sidebarPending = false, editing;
-  const wideSidebar = matchMedia('(min-width: 900px)');
+  let minimumPaneWidth = 0, dragWidth, startX, startWidth;
+  const sidebar = $('group-sidebar');
+  const divider = $('group-sidebar-divider');
+  const toggle = $('group-toggle');
   const sidebarList = $('group-sidebar-list');
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
   const icon = (image, label) => h('button', { class: iconClass, type: 'button', 'aria-label': label, title: label }, svg(image));
+  const maximumWidth = () => Math.min(MAX_WIDTH, sidebar.parentElement.clientWidth - minimumPaneWidth);
+  // Use numbered chips when even the smallest expanded sidebar would crowd the pane area.
+  const canExpand = () => maximumWidth() >= MIN_WIDTH;
+  const isExpanded = () => canExpand() && (preferences()?.groupsExpanded ?? (innerWidth >= 900));
+  const clampWidth = (width) => Math.max(MIN_WIDTH, Math.min(maximumWidth(), width));
+
+  function updateWidth() {
+    toggle.disabled = !canExpand();
+    if (isExpanded()) {
+      const width = clampWidth(dragWidth ?? preferences()?.groupSidebarWidth ?? DEFAULT_WIDTH);
+      sidebar.style.setProperty('--group-sidebar-width', `${width}px`);
+    }
+  }
+
+  function saveWidth(width) {
+    const prefs = preferences();
+    if (prefs.groupSidebarWidth !== width) {
+      prefs.groupSidebarWidth = width;
+      save();
+    }
+    updateWidth();
+  }
+
+  dragDivider(divider, {
+    start(event) {
+      startX = event.clientX;
+      startWidth = sidebar.getBoundingClientRect().width;
+    },
+    move(event) {
+      if (!sidebar.hidden && isExpanded()) {
+        dragWidth = clampWidth(startWidth + event.clientX - startX);
+        updateWidth();
+      }
+      return dragWidth;
+    },
+    finish(width) {
+      dragWidth = undefined;
+      if (!sidebar.hidden && isExpanded() && width !== startWidth) saveWidth(width);
+      else updateWidth();
+    },
+  });
+  divider.ondblclick = () => saveWidth(null);
 
   function editDirectory(group, run) {
     closeDropdown();
@@ -133,7 +181,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
 
   function toggleSidebar() {
     const prefs = preferences();
-    prefs.groupsExpanded = !sidebarExpanded(prefs.groupsExpanded, wideSidebar.matches);
+    prefs.groupsExpanded = !isExpanded();
     renderSidebar(true);
     save();
   }
@@ -147,16 +195,15 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
 
   function renderSidebar(force = false, draft) {
     const prefs = preferences();
-    const sidebar = $('group-sidebar');
     sidebar.hidden = !rows || !groups || !prefs;
-    const expanded = sidebarExpanded(prefs?.groupsExpanded, wideSidebar.matches);
+    const expanded = isExpanded();
     if (force || !expanded || sidebar.hidden) editing?.cancel();
     if (sidebar.hidden) {
       sidebarPending = false;
       return;
     }
     sidebar.classList.toggle('sidebar-compact', !expanded);
-    const toggle = $('group-toggle');
+    updateWidth();
     toggle.replaceChildren(svg(ICONS.chevron));
     toggle.setAttribute('aria-expanded', String(expanded));
     $('group-create').disabled = !!groupRequest;
@@ -193,13 +240,18 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       ?.querySelector('.group-sidebar-name');
   }
 
-  $('group-toggle').onclick = toggleSidebar;
+  toggle.onclick = toggleSidebar;
   $('group-create').replaceChildren(svg(ICONS.plus));
   $('group-create').onclick = () => sidebarActions().create();
-  wideSidebar.addEventListener('change', () => renderSidebar());
+  window.addEventListener('resize', () => {
+    if (sidebar.hidden) return;
+    if (sidebar.classList.contains('sidebar-compact') === isExpanded()) renderSidebar();
+    else updateWidth();
+  });
 
   return {
     get dialogOpen() { return directoryDialog.open; },
+    setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
     setStatus(list, definitions) { rows = list; groups = definitions; },
     render: renderSidebar,
     heading(label, id) {

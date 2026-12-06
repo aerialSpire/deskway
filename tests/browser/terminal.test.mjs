@@ -2042,6 +2042,104 @@ test('the controller clears unseen output after the terminal is shown', { timeou
   assert.deepEqual(page.errors, []);
 });
 
+test('the host group sidebar resizes with aligned tabs and remembers its width', { timeout: 30000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  const sidebar = '#group-sidebar';
+  const divider = '#group-sidebar-divider';
+  const rows = [1, 2].map((id) => ({ id, attached: true, here: true, group: 'other', title: `Shell ${id}` }));
+  const minPaneWidth = 640;
+  const mount = async (width, saved = null) => {
+    await loadHost('terminal', 'en', width, 800);
+    await page.eval(`initShell(false, [], ${lit(saved)}, 0, null, ${minPaneWidth});
+      setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup])});`);
+  };
+  const geometry = `(() => {
+    const bar = document.querySelector('${sidebar}').getBoundingClientRect();
+    const tab = document.querySelector('#tabs .tab').getBoundingClientRect();
+    return { width: bar.width, edge: bar.right, tab: tab.left, pane: $('pane-area').getBoundingClientRect().width };
+  })()`;
+  const aligned = async (width) => {
+    await page.until(`(({ width, edge, tab }) => width === ${width} && edge === tab)(${geometry})`, `sidebar and tab aligned at ${width}px`);
+    const bounds = await page.eval(geometry);
+    assert.equal(bounds.width, width);
+    assert.equal(bounds.tab, bounds.edge);
+    assert.ok(bounds.pane >= minPaneWidth, JSON.stringify(bounds));
+  };
+  const pointer = (type, [x, y], clickCount = 1) => page.send('Input.dispatchMouseEvent', { type, x, y,
+    button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount });
+  const savedState = () => page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state");
+  const saves = () => page.eval("bridge.filter(({ cmd }) => cmd === 'save').length");
+
+  await mount(1280);
+  await aligned(240);
+  await page.eval(`window.sidebarFrames = [];
+    const divider = document.querySelector('${divider}');
+    divider.addEventListener('pointerdown', ({ pointerId }) => { window.sidebarPointer = pointerId; });
+    new ResizeObserver(() => {
+      if (divider.hasPointerCapture(window.sidebarPointer)) sidebarFrames.push(${geometry});
+    }).observe(document.querySelector('${sidebar}'));`);
+  assert.deepEqual(await page.eval(`(() => {
+    const handle = document.querySelector('${divider}');
+    return [handle.getBoundingClientRect().width, getComputedStyle(handle).cursor];
+  })()`), [5, 'col-resize']);
+  const [x, y] = await centre(page, divider);
+  await pointer('mousePressed', [x, y]);
+  const beforeDrag = await saves();
+  for (const [delta, width] of [[160, 400], [-150, 180], [400, 480]]) {
+    await pointer('mouseMoved', [x + delta, y]);
+    await page.until(`sidebarFrames.some((frame) => frame.width === ${width})`, `captured drag frame at ${width}px`);
+    const frame = await page.eval('sidebarFrames.at(-1)');
+    assert.equal(frame.width, width);
+    assert.equal(frame.tab, frame.edge);
+  }
+  assert.equal(await saves(), beforeDrag);
+  await pointer('mouseReleased', [x + 400, y]);
+  await aligned(480);
+  await page.until("bridge.findLast(({ cmd }) => cmd === 'save').state.prefs.groupSidebarWidth === 480", 'sidebar width saved on release');
+  const saved = await savedState();
+
+  await mount(900, { ...saved, prefs: { ...saved.prefs, groupsExpanded: true } });
+  await aligned(900 - minPaneWidth);
+  const beforeResize = await saves();
+  await page.metrics(800, 800);
+  await page.until(`getComputedStyle(document.querySelector('${divider}')).display === 'none'`, 'the divider is hidden when the pane needs the space');
+  await page.metrics(1280, 800);
+  await aligned(480);
+  assert.equal(await saves(), beforeResize);
+  await page.eval("$('group-toggle').click()");
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector('${divider}')).display`), 'none');
+  await page.eval("$('group-toggle').click()");
+  await aligned(480);
+
+  const seam = await centre(page, divider);
+  for (const clickCount of [1, 2]) {
+    await pointer('mousePressed', seam, clickCount);
+    await pointer('mouseReleased', seam, clickCount);
+  }
+  await aligned(240);
+  assert.equal((await savedState()).prefs.groupSidebarWidth, null);
+
+  const tree = { direction: 'right', ratio: .5, first: 1, second: 2 };
+  const layout = { tabs: [{ id: 1, focus: 1, tree }], selected: 1, waiting: [] };
+  await mount(1280, { ...saved, layout });
+  await aligned(480);
+  const split = '#panes > .split';
+  const [paneX, paneY] = await centre(page, split + ' > .gap');
+  const targetX = await page.eval(`(() => {
+    const { left, width } = document.querySelector('${split}').getBoundingClientRect();
+    return left + width * .65;
+  })()`);
+  await pointer('mousePressed', [paneX, paneY]);
+  await pointer('mouseMoved', [targetX, paneY]);
+  await page.until(`document.querySelector('${split} > .gap').getBoundingClientRect().left > ${paneX + 50}`, 'the pane divider moves during capture');
+  await pointer('mouseReleased', [targetX, paneY]);
+  await page.until("bridge.findLast(({ cmd }) => cmd === 'save')?.state.layout.tabs[0]?.tree.ratio > .64", 'the pane ratio is saved');
+  assert.ok((await savedState()).layout.tabs[0].tree.ratio < .66);
+  await page.eval("setTerminalStatus(null, false, 'epoch', null)");
+  assert.equal(await page.eval(`document.querySelector('${divider}').getBoundingClientRect().width`), 0);
+  assert.deepEqual(page.errors, []);
+});
+
 test('the host group sidebar opens tabs, drops rows onto panes and saves visibility', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   const rows = [

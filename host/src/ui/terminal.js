@@ -15,7 +15,7 @@ import { confirmation } from './confirmation.js';
 import { dialogKeys, showDialog } from './js/confirmation.js';
 import { windowButton, windowIcon } from './window-buttons.js';
 import { stepper } from './js/views/stepper.js';
-import { clampRatio, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
+import { clampRatio, dragDivider, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
 import { fitDirectory, inlineRename, paneTitle } from './terminal-title.js';
 import { terminalSidebar } from './terminal-sidebar.js';
@@ -603,18 +603,15 @@ function splitView(tree, tab, path = []) {
     second.style.flex = String(1 - ratio);
   }
   resize(tree.ratio);
-  let ratio;
-  seam.onpointerdown = (event) => seam.setPointerCapture(event.pointerId);
-  seam.onpointermove = (event) => {
-    if (!seam.hasPointerCapture(event.pointerId)) return;
-    const rect = root.getBoundingClientRect();
-    ratio = clampRatio(tree.direction === 'right' ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height);
-    resize(ratio);
-  };
-  seam.onlostpointercapture = () => {
-    if (ratio != null) change({ type: 'resize', id: tab.id, path, ratio });
-    ratio = undefined;
-  };
+  dragDivider(seam, {
+    move(event) {
+      const rect = root.getBoundingClientRect();
+      const ratio = clampRatio(tree.direction === 'right' ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height);
+      resize(ratio);
+      return ratio;
+    },
+    finish: (ratio) => change({ type: 'resize', id: tab.id, path, ratio }),
+  });
   return root;
 }
 
@@ -1036,7 +1033,13 @@ settings.onclose = () => {
   recording = undefined;
   $('shortcut-warning').hidden = true;
 };
-$('restore').onclick = () => { recording = undefined; $('shortcut-warning').hidden = true; prefs = defaults(mac); applyPreferences(); };
+$('restore').onclick = () => {
+  recording = undefined;
+  $('shortcut-warning').hidden = true;
+  prefs = defaults(mac);
+  sidebar.render();
+  applyPreferences();
+};
 // Moving the window takes the mouse until the button is up, so the page never sees a double
 // click there: a second press soon after the first maximizes or restores instead.
 const DOUBLE_PRESS_MS = 500;
@@ -1104,7 +1107,7 @@ window.setShellMaximized = (on) => {
 };
 window.setShellMaximizeHover = (on) => maximize.classList.toggle('is-hovered', on && !settings.open && !confirm.open);
 
-window.initShell = (isMac, installed, saved, inset, home) => {
+window.initShell = (isMac, installed, saved, inset, home, minWidth) => {
   fonts = installed;
   mac = isMac;
   homeDirectory = home;
@@ -1125,6 +1128,7 @@ window.initShell = (isMac, installed, saved, inset, home) => {
   $('brand').hidden = windowButtons.hidden = mac;
   restored = saved?.version === 1 ? saved : undefined;
   prefs = preferences(restored?.prefs, mac, fonts);
+  sidebar.setMinimumPaneWidth(minWidth);
   renderSettings();
   hitRegions();
 };
