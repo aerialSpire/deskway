@@ -2,7 +2,7 @@
 
 [English](../protocol.md) · [简体中文](../zh-Hans/protocol.md) · 繁體中文
 
-信令使用 WebSocket，影音及控制資料使用 WebRTC。伺服器要求信令協定版本為 8。凡是變更 AI 用戶端使用的伺服器 HTTP API 或信令，都必須提高協定版本。
+信令使用 WebSocket，影音及控制資料使用 WebRTC。伺服器要求信令協定版本為 13，各端須使用相同版本。凡是變更 AI 用戶端使用的伺服器 HTTP API 或信令，都必須提高協定版本。
 
 ## 建立連線
 
@@ -15,6 +15,10 @@ AI 用戶端使用 P-256 簽章證明身分。電腦會檢查對應授權和本�
 電腦在註冊資料或驗證碼驗證失敗時回傳 `auth`，同步金鑰期間回傳 `sync_pending`，關閉 AI 控制時回傳 `ai_off`。這些結果和其他結束原因都可用於信令的 `bye` 和控制通道的 `end`。
 
 在安裝版 Windows 主機上，無人登入時會使用 `no_user_session`，已登入的使用者面板未連線時則使用 `panel_unavailable`。切換 Windows 使用者時，桌面和 AI 工作階段都會以 `user_changed` 結束。`panel_unavailable` 僅用於 `bye` 和 `end`。舊版瀏覽器會顯示一般連線提示。
+
+## 終端機群組
+
+主機會儲存手動排列的終端機順序。移動終端機時，群組操作可指定選用的 `before`，表示插到哪個終端機之前。瀏覽器與本機視窗會讀取同一份順序。詳見[終端機協定](../protocol.md#terminal)。
 
 ## 更新與撤銷
 

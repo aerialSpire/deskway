@@ -101,7 +101,7 @@ sudo ufw allow 49160:49359/udp
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.1.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
+tag=v0.2.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
 arch=$(dpkg --print-architecture)   # amd64 or arm64
 base="https://github.com/aerialSpire/deskway/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
@@ -126,7 +126,7 @@ sha256sum --check --ignore-missing SHA256SUMS &&
 ```sh
 git clone https://github.com/aerialSpire/deskway.git deskway
 cd deskway
-git checkout v0.1.0   # the release you want to run; omit to build the latest main
+git checkout v0.2.0   # the release you want to run; omit to build the latest main
 go build -o bin/deskway-server ./cmd/deskway-server
 
 mkdir -p ~/deskway-server
@@ -252,7 +252,7 @@ deskway-server relay -join https://desk.example.net -token TOKEN
 
 節點在 `-data` 指定的目錄中（預設 `deskway-relay`）將身分資訊、金鑰及註冊時收到的按帳號上限儲存到私有檔案 `relay.json`。重新啟動時使用同一目錄和連接埠設定。首次執行後可省略 `-token`。若要修改對外公佈的位址或 TURN 連接埠，需要用新的權杖和資料目錄重新註冊，並移除舊項目。
 
-如需使用 systemd，節點使用主伺服器的單元範本。先以 `deskway` 使用者身分、帶 `-data /var/lib/deskway` 註冊一次，停止前台程序，再替換單元的 `ExecStart` 行。
+如需使用 systemd，節點使用主伺服器的單元範本。先以 `deskway` 使用者身分、帶 `-data /var/lib/deskway` 註冊一次，請停止前台程序，再替換單元的 `ExecStart` 行。
 
 ```ini
 ExecStart=/usr/local/bin/deskway-server relay -join https://desk.example.net -data /var/lib/deskway
@@ -269,7 +269,7 @@ ExecStart=/usr/local/bin/deskway-server relay -join https://desk.example.net -da
 使用主機網路。TURN 中繼需要 UDP 3478 和整個 49160–49359 連接埠範圍，也需要知道伺服器的實際公開網路位址。藉助 Docker 代理對映 200 個連接埠，速度慢且容易出問題。
 
 ```sh
-tag=0.1.0   # the release version, without the leading "v"
+tag=0.2.0   # the release version, without the leading "v"
 image=ghcr.io/aerialspire/deskway-server:$tag
 
 sudo install -d -m 700 -o 65532 -g 65532 /var/lib/deskway
@@ -382,7 +382,7 @@ desk.example.net {
 
 ### 切換至全新狀態目錄
 
-此版本採用新的狀態格式和信令協定。停止伺服器並保留備份，以新的狀態目錄啟動。重新產生帳號連結，逐台更新 Host 並在本機登入。輸入新密碼前，先清除舊網站資料，包括 Service Worker 和快取，再連上網路開啟新版網頁。
+若新版程式無法讀取舊版狀態格式，停止伺服器並保留備份，以新的狀態目錄啟動。重新產生帳號連結，逐台更新 Host 並在本機登入。輸入新密碼前，先清除舊網站資料，包括 Service Worker 和快取，再連上網路開啟新版網頁。
 
 先查看版本說明並[備份伺服器資料](#backup-and-restore)。目前安裝的二進位程式支援 `upgrade-check` 時，可以在服務執行期間執行此指令，讀取最近一次儲存的狀態並檢查協議相容情況。
 
@@ -390,7 +390,7 @@ desk.example.net {
 sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskway/state.json
 ```
 
-退出狀態 0 表示所有已註冊的電腦都回報目前或更新的協議版本。退出狀態 1 會列出 `previous`、`older` 和 `unknown` 的電腦。先讓版本未知的電腦上線，更新被檢查標出的電腦，然後再次執行檢查，再升級到下一個協議版本。標記為 `pending` 的電腦不影響檢查結果。退出狀態 2 表示檢查失敗。
+退出狀態 0 表示所有已註冊電腦都使用目前程式的協定版本。狀態 1 表示至少一台電腦標示為 `older`、`newer` 或 `unknown`。狀態 2 表示檢查失敗。先讓版本未知的電腦上線並回報版本。協定 13 要求伺服器、Host 和 AI 用戶端使用相同的協定版本。
 
 <a name="automated-upgrade"></a>
 

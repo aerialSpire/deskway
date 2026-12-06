@@ -140,7 +140,7 @@ Download the archive for your architecture and verify it before extracting it.
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.1.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
+tag=v0.2.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
 arch=$(dpkg --print-architecture)   # amd64 or arm64
 base="https://github.com/aerialSpire/deskway/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
@@ -165,7 +165,7 @@ release contains:
 ```sh
 git clone https://github.com/aerialSpire/deskway.git deskway
 cd deskway
-git checkout v0.1.0   # the release you want to run; omit to build the latest main
+git checkout v0.2.0   # the release you want to run; omit to build the latest main
 go build -o bin/deskway-server ./cmd/deskway-server
 
 mkdir -p ~/deskway-server
@@ -347,7 +347,7 @@ must see the server's real public address; mapping two hundred ports through Doc
 slow and fragile.
 
 ```sh
-tag=0.1.0   # the release version, without the leading "v"
+tag=0.2.0   # the release version, without the leading "v"
 image=ghcr.io/aerialspire/deskway-server:$tag
 
 sudo install -d -m 700 -o 65532 -g 65532 /var/lib/deskway
@@ -506,7 +506,7 @@ server bind port 443.
 
 ### Fresh-state cutover
 
-This release uses a new state format and signaling protocol. Stop the server, keep a backup, and start with a fresh state directory. Issue new account links, update each Host and sign in locally on each computer. Clear the old site data, including the service worker and cache, then open the new build online before entering the new password.
+If the new binary rejects the existing state format, stop the server, keep a backup and start with a fresh state directory. Issue new account links, update each Host and sign in locally on each computer. Clear the old site data, including the service worker and cache, then open the new build online before entering the new password.
 
 Read the release notes and [back up the server's data](#backup-and-restore) first. If the
 currently installed binary has `upgrade-check`, run it to check protocol readiness. It reads
@@ -516,11 +516,10 @@ the last saved state while the service is running.
 sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskway/state.json
 ```
 
-Exit status 0 means all enrolled computers report the current protocol or newer. Exit status 1
-flags `previous`, `older` and `unknown` computers. Bring computers with an unknown version
-online, update computers flagged by the check, and run it again before moving to the next
-protocol version. Computers marked `pending` do not affect readiness. Exit status 2 means the
-check failed.
+Exit status 0 means every enrolled computer reports this binary’s protocol version. Status 1
+means at least one computer is marked `older`, `newer` or `unknown`. Status 2 means the check failed.
+Bring computers whose version is unknown online to report their version. Protocol 13 requires
+matching server, Host and AI client versions.
 
 ### Automated upgrade
 

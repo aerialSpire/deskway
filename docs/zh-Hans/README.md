@@ -20,6 +20,7 @@
 - [账号](accounts.md)
 - [主机资源占用](host-resources.md)
 - [常见问题](faq.md)
+- [终端状态规则（英文）](../terminal-status-rules.md)
 
 <a name="reference"></a>
 
@@ -30,12 +31,12 @@
 
 <a name="development-english-only"></a>
 
-## 开发（英文）
+## 开发
 
 - [开发指南](../development.md)
 - [发布源码与许可证](../release-licenses.md)
-- [架构](../architecture.md)
-- [协议](../protocol.md)
+- [架构](architecture.md)
+- [协议](protocol.md)
 - [界面设计](../design.md)
-- [会话生命周期](../session-lifecycle.md)
+- [会话生命周期](session-lifecycle.md)
 - [翻译](../i18n.md)

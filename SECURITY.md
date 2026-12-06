@@ -15,7 +15,7 @@ Use GitHub's private vulnerability reporting. Open the repository's **Security**
 
 Please include:
 
-- the component (server, web client, Deskway Host on Windows or macOS, or the `deskway` CLI) and
+- the component (server, web client, Deskway Host on Windows, macOS or Linux, or the `deskway` CLI) and
   the version or commit;
 - what an attacker needs (network position, an account, an approved device, local access);
 - steps to reproduce, or a proof of concept;
