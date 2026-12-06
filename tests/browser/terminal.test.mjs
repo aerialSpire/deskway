@@ -2200,9 +2200,8 @@ test('the controller applies grouped revisions and offers group actions', { time
     assert.equal(headers[0].markBoxes, 1, lang);
     assert.equal(headers[1].markBoxes, 0, lang);
     assert.equal(headers[1].markDisplay, 'none', lang);
-    await page.until(`document.querySelector('${container}').style.getPropertyValue('--group-count-width')`, 'group count tracks measured');
     const summary = await page.eval(`[...document.querySelectorAll('${container} .terminal-group-count')]
-      .map((count) => [count.textContent, count.getAttribute('aria-label'), count.getBoundingClientRect().left])`);
+      .map((count) => [count.textContent, count.getAttribute('aria-label'), count.getBoundingClientRect().right])`);
     const label = (working) => WEB_TEXTS[lang]['terminal.groupCountLabel.one'].replace('{count}', '1').replace('{working}', working);
     assert.deepEqual(summary.map(([count, accessibleLabel]) => [count, accessibleLabel]), [['0/1', label(0)], ['1/1', label(1)]]);
     assert.equal(summary[0][2], summary[1][2], lang);
@@ -2255,6 +2254,24 @@ test('the controller applies grouped revisions and offers group actions', { time
     assert.deepEqual(typography.header, typography.row, lang);
     assert.deepEqual(typography.counts, typography.status, lang);
     assert.deepEqual(typography.digits, ['tabular-nums'], lang);
+    if (lang === 'en') {
+      const alert = `document.querySelector(${lit(group + ' .terminal-group-alerts')})`;
+      assert.equal(await page.eval(`${alert}.getClientRects().length`), 1);
+      await page.metrics(270, height, true);
+      await page.until(`${alert}.getClientRects().length === 0`, 'narrow controller panel hides alerts');
+      const narrow = await page.eval(`Array.from(document.querySelectorAll('${container} .terminal-group-header'), (header) => {
+        const name = header.querySelector('bdi');
+        const count = header.querySelector('.terminal-group-count');
+        return { nameWidth: name.getBoundingClientRect().width, countEnd: count.getBoundingClientRect().right,
+          title: count.title, description: count.getAttribute('aria-description') };
+      })`);
+      assert.ok(narrow.every(({ nameWidth }) => nameWidth > 0));
+      assert.equal(narrow[0].countEnd, narrow[1].countEnd);
+      assert.equal(narrow[0].title, '1 alert');
+      assert.equal(narrow[0].description, narrow[0].title);
+      await page.metrics(width, height, true);
+      await page.until(`${alert}.getClientRects().length === 1`, 'wider controller panel shows alerts');
+    }
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' .terminal-row-status')}).textContent.includes(${lit(WEB_TEXTS[lang]['terminal.groupStatus.waiting'])})`), true);
     const status = await page.eval(`(() => {
       const row = document.querySelector(${lit(group + ' .view-row')});
@@ -2824,18 +2841,18 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
       const style = getComputedStyle(name);
       return { nameWidth: name.getBoundingClientRect().width, fontSize: parseFloat(style.fontSize),
         ellipsizes: name.scrollWidth > name.clientWidth && style.textOverflow === 'ellipsis',
-        markWidth: mark.getBoundingClientRect().width, count: count.textContent, countX: count.getBoundingClientRect().left,
+        markWidth: mark.getBoundingClientRect().width, count: count.textContent, countEnd: count.getBoundingClientRect().right,
         tooltip: count.title, description: count.getAttribute('aria-description'),
-        alertVisible: !alert.hidden && getComputedStyle(alert).visibility === 'visible',
+        alertVisible: alert.getClientRects().length > 0,
         countColor: getComputedStyle(count).color, normalColor: getComputedStyle(alert).color };
     })`);
     assert.ok(groups.every((group) => group.nameWidth >= group.fontSize * 3 && group.markWidth > 0));
     assert.deepEqual(groups.map(({ count }) => count), ['0/1', '0/11']);
-    assert.equal(groups[0].countX, groups[1].countX);
+    assert.equal(groups[0].countEnd, groups[1].countEnd);
     assert.equal(groups[0].alertVisible, width !== 180);
-    assert.equal(groups[0].ellipsizes, width === 180);
+    if (width === 480) assert.ok(groups.every(({ ellipsizes }) => !ellipsizes));
     if (width === 180) {
-      assert.equal(groups[1].ellipsizes, true);
+      assert.ok(groups.every(({ ellipsizes }) => ellipsizes));
       assert.equal(groups[0].tooltip, '1 alert');
       assert.equal(groups[0].description, groups[0].tooltip);
       assert.notEqual(groups[0].countColor, groups[0].normalColor);

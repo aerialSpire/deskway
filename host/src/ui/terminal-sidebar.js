@@ -5,7 +5,7 @@ import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename, textWidthFor } from './terminal-title.js';
-import { groupActions, groupCounts, groupHeaderLayout, groupHeaderName, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupHeaderName, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -21,7 +21,6 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   const divider = $('group-sidebar-divider');
   const toggle = $('group-toggle');
   const sidebarList = $('group-sidebar-list');
-  const fitGroupHeaders = groupHeaderLayout(sidebarList);
   const ungroupedList = h('div', { class: 'group-sidebar-ungrouped' });
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
@@ -398,7 +397,6 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     }
     syncChildren(sidebarList, [ungroupedList, editing?.draft, ...Array.from(groupNodes.values(), ({ el }) => el)]);
     alignNumbers(nodes, expanded);
-    if (expanded) fitGroupHeaders();
     updateChipTip();
   }
 

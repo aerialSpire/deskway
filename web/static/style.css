@@ -271,7 +271,7 @@ html[data-own-launch] #own-launch {
 .computer-actions { margin-top: var(--s3); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
 .terminal-kept { margin-top: var(--s3); overflow-wrap: anywhere; }
 .terminal-kept > .notice + .notice { margin-top: var(--s2); }
-.view-panel { overflow-wrap: anywhere; }
+.view-panel { overflow-wrap: anywhere; container: terminal-group-headers / inline-size; }
 /* Every row the same distance from the one above it, whatever kind it is. */
 .view-panel > * + *, .session-section > * + * { margin-top: var(--s2); }
 /* Its screens: at most this high, so what is under them starts on the first screen. */
@@ -806,7 +806,7 @@ html[data-own-launch] #own-launch {
 .terminal-row-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-row-status > .terminal-progress { margin-inline-end: var(--s2); }
 .terminal-group-list { display: grid; gap: var(--s3); }
-.terminal-group-header > .list-name { position: relative; flex: 1; }
+.terminal-group-header > .list-name { position: relative; }
 .terminal-group-header .btn { flex: none; }
 .terminal-group-header .terminal-group-toggle {
   /* The shared 10-unit glyph spans x=2–8, or y=3.5–6.5 when turned. */

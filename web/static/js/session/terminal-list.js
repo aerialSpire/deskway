@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { groupActions, groupCounts, groupHeaderLayout, groupHeaderName, groupIconButton, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupHeaderName, groupIconButton, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -20,7 +20,6 @@ export class TerminalList {
     this.groupViews = keyedViews((id) => this.createTerminalSection(id));
     this.topList = h('div', { class: 'list' });
     this.groupList = h('div', { class: 'terminal-group-list' });
-    this.fitGroupHeaders = groupHeaderLayout(this.groupList);
   }
 
   get groupKey() { return `deskway.terminalGroupsExpanded.${this.s.device.id}`; }
@@ -74,11 +73,8 @@ export class TerminalList {
     syncChildren(this.topList, topLevel);
     const top = topLevel.length ? this.topList : null;
     const groups = this.groupViews(actions ? sections.map(({ group }) => group.id) : []);
-    if (actions) {
-      syncChildren(this.groupList, [top, ...sections.map((section) =>
-        this.terminalSection(groups.get(section.group.id), section, actions, members))]);
-      this.fitGroupHeaders();
-    }
+    if (actions) syncChildren(this.groupList, [top, ...sections.map((section) =>
+      this.terminalSection(groups.get(section.group.id), section, actions, members))]);
     return { empty, items: [
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
       actions ? this.groupList : top,
