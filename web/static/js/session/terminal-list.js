@@ -1,13 +1,13 @@
 // Controller terminal list, group menus and revisioned presentation.
 import { dialog, formDialog, shownError } from '../dialogs.js';
-import { h, ICONS, svg } from '../dom.js';
+import { h, iconButton, ICONS } from '../dom.js';
 import { agoText, t } from '../i18n.js';
 import { CAPS, Control, validate } from '../proto.js';
 import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, terminalIconButton, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalRowContent } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalRowContent } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -89,7 +89,7 @@ export class TerminalList {
   createTerminalRow(id, menuPrefix = 'terminal-row:') {
     const content = terminalRowContent(h, t);
     const open = h('button', { class: 'btn compact', type: 'button', onclick: () => view.row.run() });
-    const end = terminalIconButton(h, svg(ICONS.close), { 'aria-label': t('terminal.closeLabel', { id }),
+    const end = iconButton(ICONS.close, { size: 'compact', 'aria-label': t('terminal.closeLabel', { id }),
       onclick: () => this.confirmEndTerminal(id) });
     const menu = this.groupMenu(menuPrefix + id, (...args) => view.actions.row(view.row, view.group)(...args));
     const el = h('div', { class: 'list-row dense view-row' }, content.el, open);
@@ -116,7 +116,7 @@ export class TerminalList {
   }
 
   groupMenu(id, items) {
-    const button = terminalIconButton(h, svg(ICONS.more));
+    const button = iconButton(ICONS.more, { size: 'compact' });
     const menu = dropdown(id, button, items, { floating: 'top-layer', className: 'terminal-group-menu' });
     return { ...menu, setName(name) { setAttr(button, 'aria-label', t('terminal.groupMenu', { name })); } };
   }
@@ -128,14 +128,14 @@ export class TerminalList {
 
   createTerminalSection(id) {
     const body = h('div', { id: 'terminal-section-' + id, class: 'list-rows terminal-group-body' });
-    const control = groupToggle(h, svg(ICONS.chevron), { bodyId: body.id, toggle: () => {
+    const control = groupToggle(iconButton, ICONS.chevron, { bodyId: body.id, toggle: () => {
       if (!this.expandedGroups.delete(id)) this.expandedGroups.add(id);
       store.set(this.groupKey, JSON.stringify([...this.expandedGroups]));
       this.refreshPanel();
     } });
     const label = groupHeaderName(h);
     const counts = groupCounts(h, t);
-    const add = terminalIconButton(h, svg(ICONS.plus), { onclick: () => view.actions.open(id) });
+    const add = iconButton(ICONS.plus, { size: 'compact', onclick: () => view.actions.open(id) });
     const menu = this.groupMenu('terminal-group:' + id, (...args) => view.actions.section(view.group)(...args));
     const buttons = h('div', { class: 'terminal-actions' }, add, menu.el);
     const header = groupHeader(h, 'list-row dense terminal-group-header', control, label.el, counts.el, buttons);

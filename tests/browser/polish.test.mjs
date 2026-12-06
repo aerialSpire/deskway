@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lit, words } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
-import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 const devices = [
   { id: 'online', name: 'Online workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1', vitals: { rtt: 24 } },
@@ -12,28 +12,63 @@ const devices = [
     vitals: { rtt: 180 }, controller: { name: '跨地區協作工作站 '.repeat(16), connecting: false } },
 ];
 
-test('P1 computer update is an overlay inside the screen thumbnail', { timeout: 30000 }, async (t) => {
+test('P1 a needed update replaces card thumbnails and detail display tiles', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();
-  await page.eval(`fixture.showDevices(${lit(devices)})`);
-  const measured = await page.eval(`(() => {
-    const notes = [...document.querySelectorAll('.card .computer-update')];
-    const [note] = notes;
-    const thumb = note.parentElement.querySelector('.thumb-inner').getBoundingClientRect();
-    const badge = note.getBoundingClientRect();
-    return {
-      count: notes.length, text: note.textContent,
-      inScreen: badge.left >= thumb.left && badge.right <= thumb.right &&
-        badge.top >= thumb.top && badge.bottom <= thumb.bottom,
-      bottomInset: thumb.bottom - badge.bottom,
-      inStatus: !!note.closest('.computer-status'),
-      imageLoaded: note.parentElement.querySelector('img').naturalWidth > 0,
+  const [online, offline, update] = devices;
+  const headless = { ...online, id: 'headless', caps: [] };
+  const loading = { ...online, id: 'loading' };
+  const screens = [
+    { id: 'left', x: 0, y: 0, w: 1280, h: 800, primary: true },
+    { id: 'right', x: 1280, y: 0, w: 1280, h: 800 },
+  ];
+  await page.eval(`(async () => {
+    const { state } = await import('/js/state.js');
+    const { renderList } = await import('/js/views/list.js');
+    const { renderDetail } = await import('/js/views/detail.js');
+    fixture.showDevices(${lit([online, offline, headless, loading, update,
+      { ...update, id: 'update-offline', online: false }, { ...update, id: 'update-headless', caps: [] }])});
+    delete state.thumbs.loading;
+    renderList();
+    window.showDetail = (id, fields) => {
+      state.deviceId = id;
+      const device = state.devices.find(d => d.id === id);
+      Object.assign(device, fields);
+      state.screenThumbs[id + '|left'] = state.thumbs[id];
+      renderDetail();
     };
   })()`);
-  assert.deepEqual(measured, {
-    count: 1, text: words('update.computerTitle'), inScreen: true, bottomInset: 8,
-    inStatus: false, imageLoaded: true,
-  });
+  const updateText = words('update.computerTitle');
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.card .thumb-inner'), thumb =>
+    [thumb.textContent, thumb.querySelector('img')?.hidden ?? null])`), [
+    ['', false], [words('thumb.none'), null], [words('thumb.noDesktop'), null], [words('thumb.loading'), true],
+    [updateText, null], [updateText, null], [updateText, null],
+  ]);
+  const noOverlay = "!document.querySelector('.computer-update')";
+  const noTakeover = "!document.querySelector('.preview-hint, .preview.clickable, button.preview, .preview button')";
+  assert.equal(await page.eval(noOverlay), true);
+
+  await page.eval(`showDetail('update', ${lit({ displays: screens, version: PROTOCOL_VERSION })})`);
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.preview .display-tile img'), img => img.hidden)`), [false, true]);
+  assert.equal(await page.eval("document.querySelector('.display-wait').textContent"), words('thumb.loading'));
+  for (const fields of [{ version: update.version }, { online: false }, { online: true, caps: [] }]) {
+    await page.eval(`showDetail('update', ${lit(fields)})`);
+    assert.equal(await page.eval("document.querySelector('.preview .thumb-inner').textContent"), updateText);
+    assert.equal(await page.eval("!document.querySelector('.preview img')"), true);
+    assert.equal(await page.eval(noTakeover), true);
+    assert.equal(await page.eval(noOverlay), true);
+  }
+  await page.eval(`showDetail('update', ${lit({ version: PROTOCOL_VERSION })})`);
+  assert.equal(await page.eval("document.querySelector('.page > .notice').textContent"), words('session.noDesktop'));
+  assert.equal(await page.eval(noTakeover), true);
+  await page.eval(`showDetail('update', ${lit({ caps: [CAPS.DESK] })})`);
+  assert.equal(await page.eval("document.querySelectorAll('.preview .display-tile').length"), 2);
+  assert.equal(await page.eval("document.querySelector('.preview-hint').textContent"), words('detail.hint'));
+  await page.eval("showDetail('offline', {})");
+  assert.equal(await page.eval("document.querySelector('.preview.offline .thumb-inner').textContent"), words('detail.offline'));
+  assert.equal(await page.eval(noTakeover), true);
+  await page.eval("showDetail('loading', {})");
+  assert.equal(await page.eval("document.querySelector('.preview [data-placeholder]').textContent"), words('thumb.loading'));
 });
 
 test('P2 last-seen words occupy the online latency slot on an offline card', { timeout: 30000 }, async (t) => {
@@ -45,6 +80,9 @@ test('P2 last-seen words occupy the online latency slot on an offline card', { t
     const presence = card.querySelector('.presence');
     const lat = card.querySelector('.lat');
     const version = card.querySelector('.ver');
+    const menu = card.querySelector('.card-head .dropdown > button');
+    const { width, height } = menu.getBoundingClientRect();
+    const icon = menu.querySelector('svg').getBoundingClientRect();
     const top = (el) => el.getBoundingClientRect().top;
     const range = document.createRange();
     const separator = presence.textContent.indexOf(' ·');
@@ -55,6 +93,7 @@ test('P2 last-seen words occupy the online latency slot on an offline card', { t
       signalWidth: lat?.querySelector('.signal').getBoundingClientRect().width ?? 0,
       sameLine: top(presence) === top(version),
       afterSeparator: range.getBoundingClientRect().width,
+      menuSize: [width, height, icon.width, icon.height],
     };
   })`);
   assert.equal(cards[0].presence, words('status.online') + ' ·');
@@ -64,6 +103,7 @@ test('P2 last-seen words occupy the online latency slot on an offline card', { t
   assert.ok(cards[1].afterSeparator > 35);
   assert.equal(cards[1].signalWidth, 0);
   assert.equal(cards[1].signal, null);
+  for (const card of cards) assert.deepEqual(card.menuSize, [24, 20, 16, 4]);
   for (const card of cards.slice(0, 2)) {
     assert.equal(card.version, 'v0.2.1');
     assert.equal(card.sameLine, true);
@@ -229,7 +269,7 @@ const actionGeometry = `(() => {
   return [header, ...rows].map((row) => {
     const box = row.getBoundingClientRect();
     const actions = row.querySelector('.terminal-actions');
-    return [...actions.querySelectorAll('button.terminal-icon-button')].map((button) => {
+    return [...actions.querySelectorAll('button.icon-button-compact')].map((button) => {
       const rect = button.getBoundingClientRect();
       const svg = button.querySelector('svg').getBoundingClientRect();
       return { x: rect.x, right: box.right - rect.right, w: rect.width, h: rect.height,
@@ -302,7 +342,7 @@ test('P11 and P17 sidebar action columns and text start align in both host chrom
 test('P12 host sidebar icons have one color and actions use the pointer', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   await showHostGroup(page, loadHost);
-  const icons = '#group-sidebar .terminal-icon-button';
+  const icons = '#group-sidebar .icon-button-compact';
   const colors = () => page.eval(`Array.from(document.querySelectorAll(${lit(icons)}), (button) =>
     getComputedStyle(button).color)`);
   const before = await colors();
@@ -368,7 +408,7 @@ test('P14 controller rows, host rows and chip tooltips have the same three lines
     const lines = [...row.querySelector('.terminal-row-content').children];
     const box = row.getBoundingClientRect();
     const rects = lines.map((el) => el.getBoundingClientRect());
-    const actions = [...row.querySelectorAll('.terminal-actions .terminal-icon-button')].map((el) => el.getBoundingClientRect());
+    const actions = [...row.querySelectorAll('.terminal-actions .icon-button-compact')].map((el) => el.getBoundingClientRect());
     return {
       text: lines.map((el) => el.textContent),
       heights: rects.map((rect) => rect.height),
@@ -707,7 +747,7 @@ test('P30 host sidebar aligns actions through classic scrolling and keeps the fo
       const chevron = header.querySelector('.terminal-group-disclosure path').getBoundingClientRect();
       const name = header.querySelector('.group-sidebar-name > bdi').getBoundingClientRect();
       const x = (el) => [...el.querySelectorAll('.terminal-actions button')].map((button) => button.getBoundingClientRect().left);
-      const icons = [...scroll.querySelectorAll('.terminal-icon-button')].map((button) => {
+      const icons = [...scroll.querySelectorAll('.icon-button-compact')].map((button) => {
         const icon = button.querySelector('svg');
         return [button.offsetWidth, button.offsetHeight, icon.getBoundingClientRect().width,
           icon.getBoundingClientRect().height];

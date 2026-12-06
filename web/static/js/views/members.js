@@ -1,11 +1,11 @@
 // Members and their account links. A new link is shown once with a message to copy.
-import { $app, h, ICONS, loading, emptyState, listRow } from '../dom.js';
+import { $app, h, iconButton, ICONS, loading, emptyState, listRow } from '../dom.js';
 import { t, agoText, dateText } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { state, setView } from '../state.js';
 import { dialog, formDialog, gotIt, shownError } from '../dialogs.js';
 import { pageHead, updateNote } from './common.js';
-import { dropdown, menuSeparator, moreButton } from './menu.js';
+import { dropdown, menuSeparator } from './menu.js';
 import { accountMenu } from './account.js';
 
 let seq = 0;
@@ -50,7 +50,8 @@ function row(m) {
     t('members.computers', { n: m.computers }),
     linkStatus(m),
   ].filter(Boolean).join(' · ');
-  const menu = dropdown(`member:${m.id}`, moreButton(t('members.menu', { name: m.display })), (item) => [
+  const button = iconButton(ICONS.more, { 'aria-label': t('members.menu', { name: m.display }) });
+  const menu = dropdown(`member:${m.id}`, button, (item) => [
     item(t('members.newLink'), () => updateLink(m, 'POST')),
     m.link_kind && item(t('members.revokeLink'), () => updateLink(m, 'DELETE')),
     menuSeparator(),

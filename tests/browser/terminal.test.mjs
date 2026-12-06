@@ -2227,13 +2227,19 @@ test('the controller applies grouped revisions and offers group actions', { time
       const glyph = button.querySelector('path').getBoundingClientRect();
       const name = header.querySelector('bdi').getBoundingClientRect();
       const member = header.parentElement.querySelector('.terminal-row-number')?.getBoundingClientRect();
+      const actions = Array.from(header.querySelectorAll('.terminal-actions .icon-button-compact'), (action) => {
+        const box = action.getBoundingClientRect();
+        const icon = action.querySelector('svg').getBoundingClientRect();
+        return [box.width, box.height, icon.width, icon.height];
+      });
       return { size: [rect.width, rect.height], nameLeft: name.left, gap: name.left - rect.right,
         glyphLeft: glyph.left, rowLeft: member?.left,
         standardGap: parseFloat(getComputedStyle(header).columnGap),
-        centred: svg.top + svg.bottom === rect.top + rect.bottom };
+        centred: svg.top + svg.bottom === rect.top + rect.bottom, actions };
     })`);
     for (const header of disclosure) {
       assert.deepEqual(header.size, [18, 18], lang);
+      assert.deepEqual(header.actions, [[18, 18, 12, 12], [18, 18, 12, 12]], lang);
       assert.equal(header.gap, header.standardGap, lang);
       assert.equal(header.centred, true, lang);
     }
@@ -3160,6 +3166,132 @@ test('host terminal drags show and send positional group drops from both sources
   }
 });
 
+test('host pane drop zones use thirds, label the outcome and explain refused drops', { timeout: 120000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  const width = 1180, height = 760;
+  const rows = [1, 2, 3].map((id) => ({ id, here: true, attached: true, group: 'other', title: `Terminal ${id}` }));
+  const layout = { selected: 1, waiting: [], tabs: [
+    { id: 1, focus: 1, tree: { direction: 'right', ratio: .58, first: 1, second: 2 } },
+    { id: 3, focus: 3, tree: 3 },
+  ] };
+  const zones = [
+    { zone: 'left', key: 'Left', points: [[.08, .04], [.32, .96], [.17, .50]], direction: 'right', ids: [1, 2] },
+    { zone: 'right', key: 'Right', points: [[.92, .04], [.68, .96], [.83, .50]], direction: 'right', ids: [2, 1] },
+    { zone: 'up', key: 'Above', points: [[.35, .31], [.65, .05], [.50, .17]], direction: 'down', ids: [1, 2] },
+    { zone: 'down', key: 'Below', points: [[.35, .69], [.65, .95], [.50, .83]], direction: 'down', ids: [2, 1] },
+    { zone: 'center', key: 'Swap', points: [[.35, .35], [.65, .65], [.50, .50]], direction: 'right', ids: [2, 1] },
+  ];
+  const pane = (id) => `#panes [data-pane-id="${id}"]`;
+  const heading = pane(1) + ' .pane-label b';
+  const sidebar = '[data-group-terminal="1"]';
+  const pointer = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left',
+    buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  const begin = async (selector = heading) => pointer('mousePressed', await centre(page, selector));
+  const currentSplit = () => page.eval(`(() => {
+    const split = document.querySelector('#panes > .split');
+    return { direction: split.classList.contains('down') ? 'down' : 'right', ratio: Number(split.firstElementChild.style.flexGrow),
+      ids: [...split.querySelectorAll('[data-pane-id]')].map(el => Number(el.dataset.paneId)) };
+  })()`);
+  const clear = () => page.eval(`$('pane-drop-preview').hidden && !$('pane-drop-preview').hasAttribute('data-pane-zone') &&
+    $('group-drop-note').hidden && !document.body.classList.contains('pane-drop-forbidden')`);
+  const hover = async (id, [fx, fy]) => {
+    const at = await page.eval(`(() => {
+      const box = document.querySelector(${lit(pane(id))}).getBoundingClientRect();
+      return [box.left + box.width * ${fx}, box.top + box.height * ${fy}];
+    })()`);
+    await pointer('mouseMoved', at);
+    const info = await page.eval(`(() => {
+      const preview = $('pane-drop-preview');
+      const original = document.querySelector(${lit(pane(id))});
+      const note = $('group-drop-note');
+      const box = (element) => element.getBoundingClientRect().toJSON();
+      return { zone: preview.dataset.paneZone, label: preview.dataset.dropLabel ?? null,
+        guides: getComputedStyle(preview, '::before').backgroundImage.split('linear-gradient(').length - 1,
+        drawnLabel: getComputedStyle(preview, '::after').content, paneGuide: getComputedStyle(original, '::before').content,
+        overlay: box(preview), pane: box(original), hidden: preview.hidden, reused: window.dropOverlay === preview,
+        note: note.hidden ? null : { text: note.textContent, box: box(note) },
+        cursor: getComputedStyle(document.elementFromPoint(...${lit(at)})).cursor };
+    })()`);
+    return { at, info };
+  };
+
+  for (const mac of [false, true]) await t.test(mac ? 'macOS chrome' : 'Windows chrome', async () => {
+    const chrome = mac ? 'macos' : 'windows';
+    const lang = mac ? 'zh-Hant' : 'en';
+    const dict = HOST_TEXTS[lang];
+    const shot = (name, info) => saveDropShot(page, `d6-${chrome}-${name}`, width, height, info);
+    const mount = async () => {
+      await loadHost('terminal', lang, width, height, dropShots ? 2 : 1);
+      await page.eval(`initShell(${lit(mac)}, [], ${lit({ version: 1, epoch: 'epoch', layout })}, ${mac ? 72 : 0});
+        setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup])});
+        window.dropOverlay = $('pane-drop-preview');`);
+    };
+    const check = ({ info }, zone, key, reason) => {
+      const context = `${chrome} ${zone} ${key ?? reason}`;
+      const label = key ? dict['terminal.paneDrop' + key] : null;
+      assert.equal(info.zone, zone, context);
+      assert.equal(info.label, label, context);
+      assert.equal(info.drawnLabel, label ? JSON.stringify(label) : 'none', context);
+      assert.equal(info.hidden, false, context);
+      assert.equal(info.reused, true, context);
+      assert.equal(info.guides, 4, context);
+      assert.equal(info.paneGuide, 'none', context);
+      assert.deepEqual(info.overlay, info.pane, context);
+      assert.equal(info.cursor, reason ? 'not-allowed' : 'pointer', context);
+      assert.equal(info.note?.text ?? null, reason ? dict['terminal.paneDrop' + reason] : null, context);
+      if (info.note) {
+        const { left, top, right, bottom } = info.note.box;
+        assert.ok(left >= 0 && top >= 0 && right <= width && bottom <= height, context);
+      }
+    };
+
+    for (const { zone, key, points, direction, ids } of zones) {
+      await mount();
+      await begin();
+      let drop;
+      for (const point of points) {
+        drop = await hover(2, point);
+        check(drop, zone, key);
+      }
+      await shot(zone === 'center' ? 'swap' : key.toLowerCase(), drop.info);
+      await pointer('mouseReleased', drop.at);
+      assert.equal(await clear(), true);
+      assert.deepEqual(await currentSplit(), { direction, ids, ratio: zone === 'center' ? .58 : .5 });
+    }
+
+    await mount();
+    const original = await currentSplit();
+    await begin();
+    check(await hover(2, [.16, .50]), 'left', 'Left');
+    const self = await hover(1, [.50, .50]);
+    check(self, 'center', null, 'Same');
+    await shot('self', self.info);
+    await pointer('mouseReleased', self.at);
+    assert.equal(await clear(), true);
+    assert.deepEqual(await currentSplit(), original);
+
+    await begin();
+    await pointer('mouseMoved', await centre(page, '[data-tab-id="3"]'));
+    await page.until(`!!document.querySelector(${lit(pane(3))})`, 'other tab preview');
+    const across = await hover(3, [.50, .50]);
+    check(across, 'center', null, 'AcrossTabs');
+    await shot('across-tabs-refused', across.info);
+    await pointer('mouseReleased', across.at);
+    assert.equal(await clear(), true);
+    assert.deepEqual(await currentSplit(), original);
+
+    await begin(sidebar);
+    for (const { zone, key, points } of zones.slice(0, -1)) check(await hover(2, points.at(-1)), zone, key);
+    const rowCenter = await hover(2, [.50, .50]);
+    check(rowCenter, 'center', null, 'Sidebar');
+    await shot('sidebar-refused', rowCenter.info);
+    await pointer('mouseReleased', rowCenter.at);
+    assert.equal(await clear(), true);
+    assert.deepEqual(await currentSplit(), original);
+    assert.deepEqual(page.errors, []);
+  });
+});
+
 test('controller terminal lists preserve host member order through revisions', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   const width = 520, height = 844;
@@ -3756,6 +3888,60 @@ test('desktop restores the picture on one visual viewport event even if Compose 
     assert.ok(after.height > during.height);
     if (input.startsWith('.compose-box')) await assertTypingFocus(page, input);
   }
+});
+
+test('the shell picker opens upward in portrait and keeps automatic placement in landscape', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const button = '.terminal-create > .dropdown > button';
+  const menu = '.terminal-create .floating-menu';
+  const shells = [{ id: 'bash', name: 'Bash' }, { id: 'pwsh', name: 'PowerShell' }];
+  const bounds = () => page.eval(`(() => {
+    const picker = document.querySelector(${lit(menu)});
+    return {
+      anchor: document.querySelector(${lit(button)}).getBoundingClientRect().toJSON(),
+      menu: picker.getBoundingClientRect().toJSON(), scrollHeight: picker.scrollHeight, clientHeight: picker.clientHeight,
+      viewportTop: visualViewport.offsetTop, viewportBottom: visualViewport.offsetTop + visualViewport.height,
+      viewportLeft: visualViewport.offsetLeft, viewportRight: visualViewport.offsetLeft + visualViewport.width,
+      keyboardTop: document.querySelector('.keypad:not(.collapsed)')?.getBoundingClientRect().top ?? null,
+    };
+  })()`);
+  const open = async (width, height, choices, keyboard = false) => {
+    await page.metrics(width, height, true);
+    await load();
+    const snapshot = { t: 'shell-settings', shells: choices, current: choices[0], directory: 'C:\\Work' };
+    await page.eval(`fixture.shellsCap(true); ${keyboard ? 'fixture.openKeyboard();' : ''}
+      fixture.toggleShellPanel(); fixture.hostMessage(${lit(snapshot)});`);
+    await page.until(`!!document.querySelector(${lit(button)})`, 'shell picker');
+    await page.eval(`document.querySelector(${lit(button)}).click()`);
+    return bounds();
+  };
+
+  const portrait = await open(390, 844, shells, true);
+  assert.ok(portrait.keyboardTop > portrait.anchor.bottom);
+  assert.ok(portrait.viewportBottom - portrait.anchor.bottom > portrait.anchor.top - portrait.viewportTop);
+  assert.ok(portrait.menu.height > 0 && portrait.menu.bottom < portrait.anchor.top);
+
+  const landscape = await open(844, 390, shells);
+  assert.ok(landscape.viewportBottom - landscape.anchor.bottom > landscape.menu.height);
+  assert.ok(landscape.menu.top > landscape.anchor.bottom);
+
+  const manyShells = [...shells, ...Array.from({ length: 14 }, (_, i) => ({ id: `shell-${i}`, name: `Shell ${i + 1}` }))];
+  await open(390, 844, manyShells, true);
+  await page.eval(`Object.defineProperties(visualViewport, {
+      offsetTop: { value: 32, configurable: true }, offsetLeft: { value: 80, configurable: true },
+      width: { value: 168, configurable: true },
+    });
+    fixture.visualViewportHeight(540);`);
+  const clipped = await bounds();
+  assert.ok(clipped.menu.top >= clipped.viewportTop);
+  assert.ok(clipped.menu.left >= clipped.viewportLeft && clipped.menu.right <= clipped.viewportRight);
+  assert.ok(clipped.menu.bottom < Math.min(clipped.anchor.top, clipped.keyboardTop));
+  assert.ok(clipped.scrollHeight > clipped.clientHeight);
+  assert.equal(await page.eval(`(() => {
+    const picker = document.querySelector(${lit(menu)});
+    picker.scrollTop = picker.scrollHeight;
+    return picker.lastElementChild.getBoundingClientRect().bottom <= picker.getBoundingClientRect().bottom;
+  })()`), true);
 });
 
 test('a long toolbar panel scrolls to its last item above the portrait keypad', async (t) => {
@@ -5461,7 +5647,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await waitForTab(3);
     const centre3 = await centre(page, pane(3));
     await pointer('mouseMoved', centre3);
-    assert.equal(await preview(), false, 'the centre is unavailable across tabs');
+    assert.equal(await page.eval("!$('pane-drop-preview').hidden && !$('group-drop-note').hidden"), true,
+      'the centre shows guides and explains the unavailable swap across tabs');
     await key('Escape');
     await pointer('mouseReleased', centre3);
     assert.equal(await activeTab(), 1);

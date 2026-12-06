@@ -1,7 +1,7 @@
 // My devices: every device on the account, in two groups: the ones used to control (this phone,
 // a laptop) and the computers being controlled, each group one card. A device's actions are
 // under its ⋯. Each computer row opens its page.
-import { $app, h, svg, ICONS, loading, emptyState, listRow } from '../dom.js';
+import { $app, h, svg, iconButton, ICONS, loading, emptyState, listRow } from '../dom.js';
 import { t, agoText, currentLang } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { withdrawAI } from '../ai-grants.js';
@@ -9,7 +9,7 @@ import { state, navigate } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../dialogs.js';
 import { statusOf, pageHead, updateNote } from './common.js';
 import { addAiClientRow } from './ai-client.js';
-import { dropdown, moreButton } from './menu.js';
+import { dropdown } from './menu.js';
 import { accountMenu } from './account.js';
 import { aiDeviceTag } from '../mcp-approval.js';
 
@@ -54,7 +54,8 @@ export async function renderDevices() {
     const name = (r.device && r.device.name) || r.label;
     const ai = aiDeviceTag(r);
     const label = r.current ? t('devices.signOut') : t('common.remove');
-    const menu = dropdown(`browser:${r.id}`, moreButton(t('computer.menu', { name })),
+    const button = iconButton(ICONS.more, { 'aria-label': t('computer.menu', { name }) });
+    const menu = dropdown(`browser:${r.id}`, button,
       (item) => [
         item(t('common.rename'), () => nameDialog(t('devices.renameTitle'), t('devices.nameLabel'), name, async (n) => {
           const ok = (await api('PATCH', `/api/browsers/${r.id}`, { name: n })).ok;
