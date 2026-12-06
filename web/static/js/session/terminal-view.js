@@ -31,6 +31,20 @@ const OPEN_PHASE = {
   drawing: ['terminal.openDraw', 'terminal.openAwaitRender'],
 };
 
+// Keep cache names distinct across batches in the same second.
+function cacheFiles(prepared) {
+  const now = new Date();
+  const two = (n) => String(n).padStart(2, '0');
+  const prefix = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}`
+    + `-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
+  if (prefix !== imageNamePrefix) {
+    imageNamePrefix = prefix;
+    imageSequence = 0;
+  }
+  return prepared.map(({ blob, ext }) =>
+    new File([blob], `${prefix}-${++imageSequence}.${ext}`, { type: blob.type }));
+}
+
 export class TerminalView {
   constructor(s, target, { taken, ended } = {}) {
     this.s = s;
@@ -451,17 +465,7 @@ export class TerminalView {
     const { dir, absolute } = await manager.request('image_cache', {}, 'image_cache_dir');
     if (signal.aborted) return;
     if (!this.imagesReady || files.manager !== manager || this.stream !== stream) throw new Error();
-    // Keep cache names distinct across batches in the same second.
-    const now = new Date();
-    const two = (n) => String(n).padStart(2, '0');
-    const prefix = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}`
-      + `-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
-    if (prefix !== imageNamePrefix) {
-      imageNamePrefix = prefix;
-      imageSequence = 0;
-    }
-    const images = prepared.map(({ blob, ext }) =>
-      new File([blob], `${prefix}-${++imageSequence}.${ext}`, { type: blob.type }));
+    const images = cacheFiles(prepared);
     const separator = this.s.device.os === 'windows' ? '\\' : '/';
     const paths = images.map(({ name }) => {
       const path = absolute + separator + name;
