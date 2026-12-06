@@ -79,12 +79,13 @@ body {
 }
 .group-sidebar-header > :is(.terminal-group-count, .terminal-group-alerts, .terminal-actions) { margin-inline-start: var(--s1); }
 .group-sidebar-row { height: var(--h-compact); }
+.group-sidebar-row > button { cursor: pointer; }
 .group-sidebar-row[data-visible] { background: var(--hover); }
 :is(.group-sidebar-header[aria-current="true"], .group-sidebar-row:has([aria-current="true"])) { background: var(--accent-soft); }
 .group-sidebar-terminal {
   --btn-fs: var(--fs-body); --btn-text: var(--ink); --btn-pad: var(--s1); --w-text: 400;
   flex: 1; min-width: 0; height: 100%; justify-content: flex-start;
-  gap: var(--s1); cursor: grab; touch-action: pan-y;
+  gap: var(--s1); touch-action: pan-y;
 }
 .group-sidebar-number { color: var(--quiet); white-space: nowrap; }
 .group-sidebar-use { margin-inline-start: auto; font-size: var(--fs-small); white-space: nowrap; }
