@@ -339,30 +339,34 @@ export class TerminalChannel {
     return true;
   }
 
-  leave(onClose, force = false) {
+  leave(onClose) {
     const expectReceipt = this.phase === 'opening' || this.attached;
     const sent = this.send({ t: Msg.CLOSE });
     this.onLeft = onClose;
     this.channel.onclose = () => this.finishLeaving();
-    if (!force && sent && expectReceipt && this.releaseReceipt()) {
+    if (sent && expectReceipt && this.releaseReceipt()) {
       this.releasing = true;
       this.updateOpenDeadline();
       this.stopInput();
       return;
     }
-    this.finishLeaving(force);
+    this.finishLeaving();
   }
 
-  finishLeaving(force = false) {
+  abandon(onClosed) {
+    if (!this.releasing) this.send({ t: Msg.CLOSE });
+    this.dispose();
+    if (this.channel.readyState !== 'closed') this.channel.close();
+    onClosed();
+  }
+
+  finishLeaving() {
     const callback = this.onLeft;
     this.dispose();
-    if (!force) {
-      this.onLeft = callback;
-      this.channel.onclose = () => this.reportProgress();
-    }
+    this.onLeft = callback;
+    this.channel.onclose = () => this.reportProgress();
     if (this.channel.readyState !== 'closed') this.channel.close();
-    if (force) callback?.();
-    else this.reportProgress();
+    this.reportProgress();
   }
 
   dispose() {

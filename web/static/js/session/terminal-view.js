@@ -289,8 +289,7 @@ export class TerminalView {
       this.openFailure = retry ? false : phase;
       this.openRetried = true;
     } else this.chooseAfterTimeout();
-    if (this.stream.releasing) this.stream.finishLeaving(true);
-    else this.releaseCurrent(true);
+    this.abandonOpen();
   }
 
   chooseAfterTimeout() {
@@ -300,16 +299,24 @@ export class TerminalView {
     this.s.showView('terminal', 'choose');
   }
 
-  releaseCurrent(force = false) {
+  abandonOpen() {
+    const stream = this.stream;
+    if (!this.switching) this.beginSwitch();
+    stream.abandon(() => this.finishSwitch(stream));
+  }
+
+  releaseCurrent() {
     const stream = this.stream;
     if (!stream || this.switching) return;
     this.beginSwitch();
-    stream.leave(() => {
-      if (this.s.closed || this.stream !== stream) return;
-      this.stream = null;
-      this.switching = false;
-      if (this.s.currentView === 'terminal') this.resume();
-    }, force);
+    stream.leave(() => this.finishSwitch(stream));
+  }
+
+  finishSwitch(stream) {
+    if (this.s.closed || this.stream !== stream) return;
+    this.stream = null;
+    this.switching = false;
+    if (this.s.currentView === 'terminal') this.resume();
   }
 
   beginSwitch() {
