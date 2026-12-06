@@ -1,7 +1,6 @@
 // Browser and host menus share their items and dismissal.
 import { h, svg, ICONS } from '../dom.js';
 
-export const moreButton = (label) => h('button', { class: 'btn more', type: 'button', 'aria-label': label }, svg(ICONS.more));
 export const menuSeparator = () => h('div', { class: 'menu-sep' });
 
 let current = null;

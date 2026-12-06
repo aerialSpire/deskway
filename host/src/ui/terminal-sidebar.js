@@ -1,4 +1,4 @@
-import { h, ICONS, svg } from './js/dom.js';
+import { h, iconButton, ICONS } from './js/dom.js';
 import { agoText } from './js/i18n.js';
 import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
@@ -6,7 +6,7 @@ import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename, textWidthFor } from './terminal-title.js';
-import { groupActions, groupCounts, groupHeader, groupHeaderName, terminalIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgressMark, terminalRowContent, terminalRowDetails } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgressMark, terminalRowContent, terminalRowDetails } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -22,11 +22,13 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   const scrollBox = $('group-sidebar-scroll');
   const sidebarList = $('group-sidebar-list');
   const toolbar = sidebar.querySelector('.group-sidebar-tools');
-  const toggle = terminalIconButton(h, svg(ICONS.chevron), {
+  const toggle = iconButton(ICONS.chevron, {
+    size: 'compact',
     id: 'group-toggle', class: 'terminal-group-toggle', 'aria-controls': sidebarList.id,
     'data-i18n-attr': 'aria-label=terminal.groupSidebar', onclick: toggleSidebar,
   });
-  const create = terminalIconButton(h, svg(ICONS.plus), {
+  const create = iconButton(ICONS.plus, {
+    size: 'compact',
     id: 'group-create', 'data-i18n-attr': 'aria-label=terminal.groupCreate',
     onclick: () => sidebarActions().create(),
   });
@@ -209,7 +211,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   }
 
   function withMenu(surface, key, items, add = null) {
-    const button = terminalIconButton(h, svg(ICONS.more));
+    const button = iconButton(ICONS.more, { size: 'compact' });
     const anchored = dropdown(key, button, items, menuOptions);
     const point = dropdown(key, null, items, menuOptions);
     const actions = h('div', { class: 'terminal-actions' }, add, anchored.el);
@@ -303,7 +305,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   function createGroup(id) {
     const members = h('div');
     const body = h('div', { id: 'group-sidebar-section-' + id, class: 'group-sidebar-body' }, members);
-    const control = groupToggle(h, svg(ICONS.chevron), { bodyId: body.id, toggle: () => {
+    const control = groupToggle(iconButton, ICONS.chevron, { bodyId: body.id, toggle: () => {
       const prefs = preferences();
       prefs.expandedGroups = body.inert ? [...prefs.expandedGroups, id] : prefs.expandedGroups.filter((groupId) => groupId !== id);
       renderSidebar();
@@ -314,7 +316,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     const header = groupHeader(h, 'group-sidebar-header', control, label.el, counts.el);
     const el = h('section', { 'data-group': id }, header, body);
     const addLabel = t('terminal.groupNewTerminal');
-    const add = terminalIconButton(h, svg(ICONS.plus), { title: addLabel, 'aria-label': addLabel });
+    const add = iconButton(ICONS.plus, { size: 'compact', title: addLabel, 'aria-label': addLabel });
     add.onclick = () => sidebarActions().open(id);
     const menu = withMenu(header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args), add);
     const view = { el, header, body, members, label, control, counts, menu };

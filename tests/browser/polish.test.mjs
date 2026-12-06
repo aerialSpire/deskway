@@ -75,6 +75,9 @@ test('P2 last-seen words occupy the online latency slot on an offline card', { t
     const presence = card.querySelector('.presence');
     const lat = card.querySelector('.lat');
     const version = card.querySelector('.ver');
+    const menu = card.querySelector('.card-head .dropdown > button');
+    const { width, height } = menu.getBoundingClientRect();
+    const icon = menu.querySelector('svg').getBoundingClientRect();
     const top = (el) => el.getBoundingClientRect().top;
     const range = document.createRange();
     const separator = presence.textContent.indexOf(' ·');
@@ -85,6 +88,7 @@ test('P2 last-seen words occupy the online latency slot on an offline card', { t
       signalWidth: lat?.querySelector('.signal').getBoundingClientRect().width ?? 0,
       sameLine: top(presence) === top(version),
       afterSeparator: range.getBoundingClientRect().width,
+      menuSize: [width, height, icon.width, icon.height],
     };
   })`);
   assert.equal(cards[0].presence, words('status.online') + ' ·');
@@ -94,6 +98,7 @@ test('P2 last-seen words occupy the online latency slot on an offline card', { t
   assert.ok(cards[1].afterSeparator > 35);
   assert.equal(cards[1].signalWidth, 0);
   assert.equal(cards[1].signal, null);
+  for (const card of cards) assert.deepEqual(card.menuSize, [24, 20, 16, 4]);
   for (const card of cards.slice(0, 2)) {
     assert.equal(card.version, 'v0.2.1');
     assert.equal(card.sameLine, true);

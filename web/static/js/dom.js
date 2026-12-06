@@ -23,6 +23,11 @@ export const svg = (markup) => {
   return t.content.firstChild;
 };
 
+export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } = {}) {
+  const style = size === 'compact' ? 'btn text icon inline terminal-icon-button' : 'btn more';
+  return h('button', { class: extra ? `${style} ${extra}` : style, type: 'button', ...attrs }, svg(icon));
+}
+
 export const copyableCode = (text) => h('code', { class: 'copyable-code' }, text);
 
 export async function copyText(text) {

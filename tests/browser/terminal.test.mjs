@@ -2227,13 +2227,19 @@ test('the controller applies grouped revisions and offers group actions', { time
       const glyph = button.querySelector('path').getBoundingClientRect();
       const name = header.querySelector('bdi').getBoundingClientRect();
       const member = header.parentElement.querySelector('.terminal-row-number')?.getBoundingClientRect();
+      const actions = Array.from(header.querySelectorAll('.terminal-actions .terminal-icon-button'), (action) => {
+        const box = action.getBoundingClientRect();
+        const icon = action.querySelector('svg').getBoundingClientRect();
+        return [box.width, box.height, icon.width, icon.height];
+      });
       return { size: [rect.width, rect.height], nameLeft: name.left, gap: name.left - rect.right,
         glyphLeft: glyph.left, rowLeft: member?.left,
         standardGap: parseFloat(getComputedStyle(header).columnGap),
-        centred: svg.top + svg.bottom === rect.top + rect.bottom };
+        centred: svg.top + svg.bottom === rect.top + rect.bottom, actions };
     })`);
     for (const header of disclosure) {
       assert.deepEqual(header.size, [18, 18], lang);
+      assert.deepEqual(header.actions, [[18, 18, 12, 12], [18, 18, 12, 12]], lang);
       assert.equal(header.gap, header.standardGap, lang);
       assert.equal(header.centred, true, lang);
     }
