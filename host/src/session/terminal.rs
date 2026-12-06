@@ -296,6 +296,11 @@ impl Terminal {
         }
     }
 
+    fn refuse_open(&mut self) {
+        eprintln!("terminal open refused: {}", t("terminal.open_refused"));
+        self.finish(Some(Msg::Error { why: TerminalError::Open }));
+    }
+
     fn open(&mut self, rows: u16, cols: u16, target: Selection, replay_limit: Option<usize>) {
         #[cfg(desktop_host)]
         let pane_take = matches!(target, Selection::Pane { revision: Some(_), .. });
@@ -316,9 +321,9 @@ impl Terminal {
             // The holder may already have released the shell. Leave the pane waiting for
             // attach-ready, or for the automatic open it has already queued.
             Ok(None) if pane_take => {}
-            Ok(None) => self.finish(Some(Msg::Error { why: TerminalError::Open })),
+            Ok(None) => self.refuse_open(),
             Err(e) => {
-                eprintln!("{}: {e}", t("terminal.open_failed"));
+                eprintln!("terminal start failed: {e:#}");
                 self.error(TerminalError::Start);
             }
         }
@@ -383,7 +388,7 @@ impl Terminal {
                 Some(Ok(true)) => self.finish(Some(Msg::Closed {})),
                 Some(Ok(false)) => {} // The stream will drain the shell's output and send exit.
                 Some(Err(e)) => {
-                    eprintln!("{}: {e}", t("terminal.close_failed"));
+                    eprintln!("terminal close failed: {e:#}");
                     self.reply = Some(Msg::Error { why: TerminalError::Close });
                 }
                 None => self.error(TerminalError::Protocol),

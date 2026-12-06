@@ -129,6 +129,7 @@ enum Request {
     Copy { text: String },
     Paste { id: u64 },
     OpenUrl { url: String },
+    PaneError { why: wire::terminal::TerminalError, text: String },
     Drag,
     #[cfg(windows)]
     Resize { direction: ResizeDirection },
@@ -348,6 +349,9 @@ impl TerminalWindow {
                                 eprintln!("terminal link: {error:#}");
                             }
                         }
+                    }
+                    Request::PaneError { why, text } if self.ready => {
+                        eprintln!("terminal pane {why:?}: {text}");
                     }
                     Request::Drag => { let _ = self.window.drag_window(); }
                     #[cfg(windows)]

@@ -26,10 +26,10 @@ pub fn run(dev: bool) -> Result<()> {
     // Physical pixels, like the rest of the host: without this, on a scaled display (150%)
     // clicks, wheel and the reported pointer all land in the wrong place.
     crate::platform::platform_init();
-    if !dev {
+    let _log = if !dev {
         super::harden::agent();
-        super::log_to(&crate::service::machine_dir().join("service").join("agent.log"));
-    }
+        super::log_to(&crate::service::machine_dir().join("service").join("agent.log"))
+    } else { None };
     // The language of the notes written here comes from the network service (`Platform::language`).
     let path = key_path(dev)?;
     let mut delay = Duration::from_secs(1);

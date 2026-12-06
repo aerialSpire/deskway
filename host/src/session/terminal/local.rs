@@ -222,7 +222,7 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                             if lease.bind(id, notify.clone()) {
                                 bound = Some(id);
                             } else {
-                                terminal.finish(Some(Msg::Error { why: super::TerminalError::Open }));
+                                terminal.refuse_open();
                             }
                         } else {
                             terminal.open(rows, cols, group.map_or(Selection::New, Selection::Group), None);

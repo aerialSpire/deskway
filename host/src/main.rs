@@ -31,6 +31,8 @@ mod settings;
 mod kept;
 #[cfg(desktop_host)]
 mod local_server;
+#[cfg(desktop_host)]
+mod logging;
 mod signal;
 mod tools;
 #[cfg(desktop_host)]
@@ -529,12 +531,15 @@ fn main() -> Result<()> {
             if at_login && !net::installed() {
                 return Ok(());
             }
+            let _log = logging::panel_log();
             platform::platform_init();
             #[cfg(target_os = "macos")]
             if !dev && !platform::first_instance() {
                 return Ok(());
             }
-            ui::run(at_login, dev)
+            let result = ui::run(at_login, dev);
+            if let Err(error) = &result { eprintln!("panel: {error:#}"); }
+            result
         }
         #[cfg(target_os = "linux")]
         None => platform::run(),

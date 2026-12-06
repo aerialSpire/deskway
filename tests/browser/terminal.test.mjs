@@ -2087,6 +2087,8 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   await message(startFailed, { t: 'error', why: 'start' });
   await ended(startFailed);
   assert.equal(await text(), lang['terminal.start_failed']);
+  assert.deepEqual(await page.eval("bridge.findLast(m => m.cmd === 'pane-error')"),
+    { cmd: 'pane-error', why: 'start', text: lang['terminal.start_failed'] });
 
   await click(retry);
   const retried = await latestLink();

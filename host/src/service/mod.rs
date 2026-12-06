@@ -39,6 +39,7 @@ pub mod watch;
 pub mod worker;
 
 use crate::kept::Kept;
+use crate::logging::log_to;
 use net::{AGENT_SERVICE, NET_SERVICE};
 
 /// The machine-wide folder of the installed services. Taken from the system, never from
@@ -58,22 +59,6 @@ pub fn run_net_service() -> Result<()> {
     service_dispatcher::start(NET_SERVICE, ffi_net_main).context("not started by the service manager")
 }
 
-/// Sends this process's stderr to a log file, keeping it under 1 MB.
-pub fn log_to(path: &Path) {
-    use std::os::windows::io::AsRawHandle;
-    use windows::Win32::System::Console::{SetStdHandle, STD_ERROR_HANDLE};
-    if std::fs::metadata(path).is_ok_and(|m| m.len() > 1 << 20) {
-        let _ = std::fs::remove_file(path);
-    }
-    if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        unsafe {
-            let _ = SetStdHandle(STD_ERROR_HANDLE, HANDLE(f.as_raw_handle()));
-        }
-        // Stays open for the life of the process.
-        std::mem::forget(f);
-    }
-}
-
 fn status(state: ServiceState, accept: ServiceControlAccept) -> ServiceStatus {
     ServiceStatus {
         service_type: ServiceType::OWN_PROCESS,
@@ -87,7 +72,7 @@ fn status(state: ServiceState, accept: ServiceControlAccept) -> ServiceStatus {
 }
 
 fn net_main(_args: Vec<OsString>) {
-    log_to(&crate::service::machine_dir().join("net.log"));
+    let _log = log_to(&crate::service::machine_dir().join("net.log"));
     // Stopped is reported before the process ends: a process that just ends is a crash to the
     // service manager, which its recovery actions answer with a restart.
     let (done, rx) = channel::<()>();
@@ -124,7 +109,7 @@ fn net_main(_args: Vec<OsString>) {
 fn agent_main(_args: Vec<OsString>) {
     harden::privileged();
     let dir = crate::service::machine_dir().join("service");
-    log_to(&dir.join("service.log"));
+    let _log = log_to(&dir.join("service.log"));
     let (tx, rx) = channel::<bool>();
     let handler = move |c| match c {
         ServiceControl::Stop | ServiceControl::Shutdown => {

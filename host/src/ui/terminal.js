@@ -172,8 +172,8 @@ function message(key) {
   $('status').hidden = !key;
 }
 
-function paneNotice(pane, key, actions = []) {
-  const notice = h('div', { class: 'note warn terminal-pane-notice', role: 'status' }, t(key),
+function paneNotice(pane, text, actions = []) {
+  const notice = h('div', { class: 'note warn terminal-pane-notice', role: 'status' }, text,
     actions.length ? h('div', { class: 'terminal-pane-notice-actions' }, actions) : null);
   pane.screen.before(notice);
   fit(pane);
@@ -210,7 +210,9 @@ function paneError(pane, why) {
   const close = h('button', { class: 'btn compact', type: 'button' }, t('terminal.close_error_pane'));
   close.onclick = () => closePane(pane);
   const key = { open: 'terminal.open_refused', start: 'terminal.start_failed', close: 'terminal.close_failed' }[why];
-  pane.errorNotice = paneNotice(pane, key ?? 'terminal.open_failed', [pane.retryButton, close]);
+  const text = t(key ?? 'terminal.open_failed');
+  pane.errorNotice = paneNotice(pane, text, [pane.retryButton, close]);
+  send({ cmd: 'pane-error', why, text });
   closing.delete(pane.id);
   reconcile();
 }
@@ -457,7 +459,7 @@ window.terminalMessage = (id, binary, data) => {
     }
     if (event.t === PaneMsg.SEND_UNAVAILABLE) {
       pane.sendNotice?.remove();
-      const notice = pane.sendNotice = paneNotice(pane, 'terminal.send_unavailable');
+      const notice = pane.sendNotice = paneNotice(pane, t('terminal.send_unavailable'));
       setTimeout(() => { notice.remove(); fit(pane); }, 4000);
       return;
     }
