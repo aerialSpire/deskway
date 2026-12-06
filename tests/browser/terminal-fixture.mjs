@@ -17,6 +17,7 @@ import { Transfers } from '/js/session/transfer.js';
 import { Video } from '/js/session/video.js';
 import { currentSession, state } from '/js/state.js';
 import { socket } from '/js/net.js';
+import { renderList } from '/js/views/list.js';
 import { renderDetail } from '/js/views/detail.js';
 import { renderPreferences } from '/js/views/preferences.js';
 
@@ -135,6 +136,25 @@ function show(view, target, take, group) {
 s.showView = show;
 
 window.fixture = {
+  showDevices(devices) {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 480, height: 300 });
+    const context = canvas.getContext('2d');
+    const sky = context.createLinearGradient(0, 0, 480, 300);
+    sky.addColorStop(0, '#264470');
+    sky.addColorStop(1, '#81a3ba');
+    context.fillStyle = sky;
+    context.fillRect(0, 0, 480, 300);
+    context.fillStyle = '#f2f6fb';
+    context.fillRect(110, 65, 260, 170);
+    context.fillStyle = '#afbfd0';
+    for (let y = 95; y < 210; y += 23) context.fillRect(132, y, 150 - y / 3, 5);
+    const thumb = canvas.toDataURL();
+    Object.assign(state, {
+      me: { display: 'Fixture account', user: 'fixture-user' },
+      devices, devicesLoaded: true, thumbs: Object.fromEntries(devices.map(({ id }) => [id, thumb])),
+    });
+    renderList();
+  },
   terminalFiles() {
     const events = this.fileEvents = [];
     const dir = { path: ['fixture'], stamp: 'dir' };
