@@ -21,7 +21,7 @@ globalThis.getComputedStyle = () => ({ fontSize: '14px', getPropertyValue: () =>
 const { DataView } = await import('../../web/static/js/session/data-view.js');
 const { TerminalView } = await import('../../web/static/js/session/terminal-view.js');
 const { TerminalList } = await import('../../web/static/js/session/terminal-list.js');
-const { imageSize } = await import('../../web/static/js/session/image-send.js');
+const { imageSize } = await import('../../web/static/js/session/image-preparation.js');
 
 test('keyboard image sizing caps the longer edge and preserves aspect ratio', () => {
   assert.deepEqual(imageSize(800, 600), [800, 600]);

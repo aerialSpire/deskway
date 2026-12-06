@@ -164,9 +164,9 @@ export class Desktop {
   }
 
   async sendImages(images, { finish, signal }) {
-    for (const image of images) {
+    for (const { blob } of images) {
       if (signal.aborted) return;
-      const result = await this.s.clip.pasteImage(image, signal);
+      const result = await this.s.clip.pasteImage(blob, signal);
       if (result !== true) {
         finish(result === 'timeout' ? whyText('timeout') : t('kb.imagePasteFailed'), 'bad');
         return;

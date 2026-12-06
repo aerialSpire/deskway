@@ -1,48 +1,11 @@
 import { h, openFilePicker } from '../dom.js';
 import { t } from '../i18n.js';
 import { FileTransfers } from './file-transfers.js';
+import { MAX_EDGE, preparePng, resizeImage } from './image-preparation.js';
 
 const LIMIT = 20 * 1024 * 1024;
-const MAX_EDGE = 2000;
 const EXTENSION = /\.(png|jpe?g|gif|webp)$/i;
 const MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
-const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
-let namePrefix;
-let imageSequence = 0;
-
-export function imageSize(width, height, maxEdge = MAX_EDGE) {
-  const scale = Math.min(1, maxEdge / Math.max(width, height));
-  return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
-}
-
-async function resize(file, type, maxEdge = MAX_EDGE, convert = false) {
-  if (!convert && (type === 'image/gif' || file.type === 'image/gif')) return file;
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    try {
-      const { width, height } = bitmap;
-      if (Math.max(width, height) <= maxEdge) {
-        if (!convert) return file;
-        const header = new Uint8Array(await file.slice(0, PNG_SIGNATURE.length).arrayBuffer());
-        if (PNG_SIGNATURE.every((byte, i) => header[i] === byte)) return file;
-      }
-      const canvas = h('canvas');
-      [canvas.width, canvas.height] = imageSize(width, height, maxEdge);
-      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.9));
-      return blob?.type === type ? blob : convert ? null : file;
-    } finally {
-      bitmap.close();
-    }
-  } catch {
-    return convert ? null : file;
-  }
-}
-
-export async function asPng(file) {
-  const png = await resize(file, 'image/png', Infinity, true);
-  return !png || png === file ? png : new File([png], file.name.replace(/\.[^.]+$/, '') + '.png', { type: png.type });
-}
 
 export class ImageSend {
   constructor(s) {
@@ -129,22 +92,12 @@ export class ImageSend {
 
   async send(files, clipboard = false, preparation) {
     if (preparation && !this.batches.has(preparation)) return;
-    // Keep names distinct across batches in the same second.
-    const now = new Date();
-    const two = (n) => String(n).padStart(2, '0');
-    const prefix = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}`
-      + `-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
-    if (prefix !== namePrefix) {
-      namePrefix = prefix;
-      imageSequence = 0;
-    }
     const candidates = [];
     let other = false;
     for (const file of files) {
       const ext = (clipboard ? MIME[file.type] : EXTENSION.exec(file.name)?.[1])?.toLowerCase();
       if (!ext) other = true;
-      else candidates.push({ file, type: `image/${ext === 'jpg' ? 'jpeg' : ext}`,
-        name: `${prefix}-${++imageSequence}.${ext}` });
+      else candidates.push({ file, ext });
     }
     if (other) this.s.note(t('terminal.imageUseFiles'));
     if (!candidates.length || !this.ready) {
@@ -158,12 +111,13 @@ export class ImageSend {
     try {
       const images = [];
       let large = false;
-      for (const { file, type, name } of candidates) {
-        const image = await resize(file, target.imageFormat ?? type, MAX_EDGE, !!target.imageFormat);
+      for (const { file, ext } of candidates) {
+        const type = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+        const blob = target.imageFormat === 'image/png' ? await preparePng(file, MAX_EDGE) : await resizeImage(file, type);
         if (signal.aborted) return;
-        if (!image) throw new Error();
-        if (image.size > LIMIT) large = true;
-        else images.push(new File([image], name, { type: image.type }));
+        if (!blob) throw new Error();
+        if (blob.size > LIMIT) large = true;
+        else images.push({ blob, ext });
       }
       if (large) this.s.note(t('terminal.imageTooLarge'));
       if (!images.length) { finish(); return; }

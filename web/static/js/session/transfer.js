@@ -13,7 +13,7 @@ import { CAPS, DATA_CHUNK, FileMsg } from '../proto.js';
 import { readFileChunk } from './file-chunks.js';
 import { Progress, SHOW_AFTER, percent, whyText } from './progress.js';
 import { pasteKey } from './text-box.js';
-import { asPng } from './image-send.js';
+import { asPng } from './image-preparation.js';
 
 const XFER = { IMAGE_MAX: 20 << 20, FILE_MAX: 25 << 20, TOTAL_MAX: 50 << 20, FILES_MAX: 10, AHEAD: 1 << 20 };
 
