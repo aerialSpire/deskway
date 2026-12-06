@@ -154,8 +154,7 @@ export class DataView {
       'data-session-target': view, 'aria-controls': id,
       onclick: () => {
         if (this.panelView === view) return;
-        this.panelView = view;
-        if (view === 'terminal') this.openShellPanel();
+        this.openViewPanel(view);
         this.s.toolbar.refreshPanel('views');
       },
     }));
@@ -177,8 +176,8 @@ export class DataView {
     return this.panelRoot;
   }
 
-  pickerRow(name, run, { tags = [], detail, current, item } = {}) {
-    return h('button', { class: 'list-row dense view-row', type: 'button', 'data-session-item': item,
+  pickerRow(name, run, { tags = [], detail, current, item, disabled } = {}) {
+    return h('button', { class: 'list-row dense view-row', type: 'button', disabled, 'data-session-item': item,
       'aria-current': current ? 'true' : null, onclick: () => {
         this.s.toolbar.closePanel(this.s.stage);
         run();
@@ -207,14 +206,15 @@ export class DataView {
     const saved = files.savedFolder();
     const stream = this.terminal.stream;
     const directory = stream?.attached && !this.terminal.switching ? this.terminalDirectory(stream) : null;
+    const resolved = directory?.resolved;
     const rows = [
       saved && this.pickerRow(saved.length ? displayName(saved.at(-1)) : '/', () => this.openFiles(saved), {
         tags: [t('terminal.lastUsed')], detail: this.pickerPath(saved), item: 'saved-folder',
       }),
-      directory && this.pickerRow(t('terminal.currentDirectory', { id: stream.id }),
-        () => void this.terminalFiles.useTerminalPath('reveal', stream.id, '.'), {
-          detail: directory.path ? this.pickerPath(directory.path) : directory.pending
-            ? h('small', { class: 'list-sub' }, t('common.loading')) : null, item: 'terminal-directory',
+      (resolved || directory?.pending) && this.pickerRow(t('terminal.currentDirectory', { id: stream.id }),
+        () => void this.terminalFiles.useTerminalPath('reveal', stream.id, '.', resolved), {
+          detail: resolved ? this.pickerPath(resolved.dir.path) : h('small', { class: 'list-sub' }, t('common.loading')),
+          item: 'terminal-directory', disabled: !resolved,
         }),
       ...files.placeChoices().map(({ label, path }) => this.pickerRow(label, () => this.openFiles(path), { item: 'place' })),
     ].filter(Boolean);
@@ -240,8 +240,8 @@ export class DataView {
     const cached = this.panelDirectory;
     if (cached?.manager === manager && cached.stream === stream && cached.id === id) return cached;
     const directory = this.panelDirectory = { manager, stream, id, pending: true };
-    this.terminalFiles.resolveTerminalPath(id, '.').then(({ dir }) => {
-      directory.path = dir.path;
+    this.terminalFiles.resolveTerminalPath(id, '.').then((resolved) => {
+      directory.resolved = resolved;
     }, () => {}).finally(() => {
       directory.pending = false;
       if (this.panelDirectory === directory) this.s.toolbar.refreshPanel('views');

@@ -87,9 +87,9 @@ export class TerminalOffers {
     return this.view.files.manager.request('resolve-terminal-path', { id, text }, 'resolved-terminal-path');
   }
 
-  async useTerminalPath(action, id, text) {
+  async useTerminalPath(action, id, text, resolved) {
     try {
-      const item = await this.resolveTerminalPath(id, text);
+      const item = resolved ?? await this.resolveTerminalPath(id, text);
       if (this.view.s.closed || this.view.workspaceBlocked) return;
       if (action === 'download') {
         if (!item.row) throw shownError('terminal.regularFileRequired');

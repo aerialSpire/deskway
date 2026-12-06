@@ -925,10 +925,18 @@ test('the session panel browses sections and opens the selected item', { timeout
     assert.deepEqual(places.slice(0, 4), ['files.home', 'files.place.desktop', 'files.place.downloads', 'files.place.documents'].map((key) => tText(key)));
     assert.match(places[4], /C:.*250\.0 GB.*500\.0 GB/);
     assert.deepEqual(await texts('.session-section > button'), [tText('files.enterPath')]);
+    let displayedPath;
     if (attached) {
       await wait(row(item) + ' small[title]');
       assert.match((await texts(row(item)))[0], /Terminal 1’s current directory/);
       assert.equal(await attr(row(item) + ' small', 'title'), 'C:\\Users\\Fixture\\Projects\\deskway');
+      await page.eval("fixture.panelPaths.cwd = [...fixture.panelPaths.home, btoa('After reselection')]");
+      await click(tab('desktop'));
+      await click(tab('files'));
+      await wait(row(item) + ' small[title]');
+      assert.equal(await attr(row(item) + ' small', 'title'), 'C:\\Users\\Fixture\\After reselection');
+      displayedPath = await page.eval('fixture.panelPaths.cwd');
+      await page.eval("fixture.panelPaths.cwd = [...fixture.panelPaths.home, btoa('After resolution')]");
     }
     const pathKey = { 'saved-folder': 'saved', 'terminal-directory': 'cwd', place: 'download', 'path-dialog': 'typed' }[item];
     if (item === 'path-dialog') {
@@ -940,7 +948,7 @@ test('the session panel browses sections and opens the selected item', { timeout
     } else await click(row(item) + (item === 'place' ? ':nth-last-child(3)' : ''));
     await opened('files');
     await page.until('fixture.launchSession.workspace.files.listed', 'selected directory listed');
-    assert.deepEqual((await requests('list')).map(({ path }) => path), [await page.eval(`fixture.panelPaths[${lit(pathKey)}]`)]);
+    assert.deepEqual((await requests('list')).map(({ path }) => path), [displayedPath ?? await page.eval(`fixture.panelPaths[${lit(pathKey)}]`)]);
     if (attached) assert.deepEqual((await requests('resolve-terminal-path')).map(({ id, text }) => [id, text]), [[1, '.'], [1, '.']]);
     await click('.files-path .dropdown button');
     assert.deepEqual(await texts('.files-path .menu-item'), [...places, tText('files.enterPath')]);
