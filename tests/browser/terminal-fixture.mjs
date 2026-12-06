@@ -244,9 +244,9 @@ window.fixture = {
       return true;
     };
   },
-  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false } = {}) {
+  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false, unified = true } = {}) {
     const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess, displays,
-      caps: [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] };
+      caps: unified ? [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
     state.me = { display: "Fixture account", user: "fixture-user" };
     state.devices = [live];
     state.devicesLoaded = true;
@@ -311,7 +311,7 @@ window.fixture = {
     this.launchSession = currentSession();
     this.launchChannels = channels;
   },
-  preparePanel({ view = 'terminal', saved = true, twoDisplays = true, extra = 0 } = {}) {
+  preparePanel({ view = 'terminal', saved = true, twoDisplays = true, extra = 0, unified = true } = {}) {
     const drive = btoa('C:');
     const home = [drive, btoa('Users'), btoa('Fixture')];
     const paths = this.panelPaths = {
@@ -346,7 +346,7 @@ window.fixture = {
         case 'list': return { t: 'listing', dir: dir(message.path ?? home), rows: [], count: 0, roots: false };
       }
     };
-    this.launchFromDetail(terminals, undefined, view, { displays, fileReply });
+    this.launchFromDetail(terminals, undefined, view, { displays, fileReply, unified });
   },
   openPanelFileManager() {
     const channel = this.launchChannels.get('file-manager');

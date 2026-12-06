@@ -668,3 +668,32 @@ test('P28 a dot prefix requests hidden folders and preserves folder and prefix f
       [[false, true], [true, true]]);
   }
 });
+
+test('P29 terminal panel search is available only while the terminal is visible', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval('fixture.preparePanel({ unified: false })');
+  await page.until("fixture.launchChannels.has('file-manager')", 'fixture file channel');
+  await page.eval('fixture.openPanelFileManager()');
+  await page.until("!!document.querySelector('.view-panel .list .view-row button')", 'terminal picker');
+  const session = 'fixture.launchSession';
+  const terminal = session + '.workspace.terminal';
+  const search = `[...document.querySelectorAll('.terminal-tools button')].some(el => el.textContent === ${lit(words('terminal.search'))})`;
+  const open = `if (${session}.toolbar.panelKind === 'views') ${session}.toolbar.refreshPanel('views');
+    else ${session}.toolbar.togglePanel('views');`;
+  await page.eval("document.querySelector('.view-panel .list .view-row button').click()");
+  await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 1)", 'terminal opening');
+  await page.eval("fixture.launchTerminalMessage({ t: 'opened', id: 1, replay: 0 }); fixture.launchTerminalOutput('Searchable output')");
+  await page.until(terminal + '.revealed', 'terminal output revealed');
+  await page.eval(open);
+  await page.until(search, 'visible terminal has Search');
+
+  await page.eval(`${session}.showView('files'); ${open}`);
+  await pickTab(page, 'terminal');
+  assert.equal(await page.eval(`${terminal}.revealed && !${terminal}.terminalVisible`), true);
+  assert.equal(await page.eval(search), false);
+
+  await page.eval(`${session}.showView('terminal'); ${open}`);
+  await pickTab(page, 'terminal');
+  await page.until(search, 'Search returns with the visible terminal');
+});
