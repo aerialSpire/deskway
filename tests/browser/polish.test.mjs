@@ -155,7 +155,7 @@ test('P5 Enter path fills the available width with the New terminal button styli
   for (const key of ['height', 'background', 'border', 'size']) assert.equal(path[key], terminal[key]);
 });
 
-test('P6 path suggestions debounce, cancel stale requests, and complete folders on Windows and POSIX', { timeout: 30000 }, async (t) => {
+test('P6 path suggestions debounce, ignore stale results, and complete folders on Windows and POSIX', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   const type = (value) => page.eval(`(() => {
     const input = document.querySelector('[role=combobox]');
@@ -173,7 +173,7 @@ test('P6 path suggestions debounce, cancel stale requests, and complete folders 
     assert.equal(await page.eval('fixture.pathRequests.length'), 0);
     await page.until('!!fixture.stalePath', 'debounced resolve request');
     await type(path + (os === 'windows' ? 'bu' : 'Bu'));
-    assert.equal(await page.eval('fixture.pathManager.pending.size'), 0);
+    assert.equal(await page.eval('fixture.pathManager.pending.size'), 1);
     await page.eval('fixture.stalePath()');
     await page.until(`${expanded} === 'true'`, 'matching folders');
     const measured = await page.eval(`(() => {
@@ -528,16 +528,24 @@ test('P20 path suggestions use the form close lifecycle and stop after five page
   await open();
   await type('C:\\old/');
   await page.until('!!fixture.stalePath', 'parent lookup pending');
-  assert.equal(await page.eval(`(() => { ${cancel}; return fixture.pathManager.pending.size; })()`), 0);
+  assert.equal(await page.eval(`(() => { ${cancel}; return fixture.pathManager.pending.size; })()`), 1);
+  await page.eval('fixture.stalePath()');
+  assert.equal(await page.eval('fixture.pathManager.pending.size'), 0);
+  assert.equal(await page.eval('fixture.pathRequests.length'), 1);
 
   await open();
   await type('C:\\old/');
   await page.until('!!fixture.stalePath', 'parent lookup pending before replacement');
   assert.equal(await page.eval(`(() => {
     const previous = fixture.pathManager;
+    const requests = fixture.pathRequests;
+    const reply = fixture.stalePath;
     fixture.openPathSuggestions('windows');
+    reply();
+    window.previousPathRequests = requests;
     return previous.pending.size;
   })()`), 0);
+  assert.equal(await page.eval('previousPathRequests.length'), 1);
   assert.equal(await page.eval("document.querySelector('[role=combobox]').getAttribute('aria-expanded')"), 'false');
 });
 
@@ -595,4 +603,45 @@ test('P26 path autocomplete waits for IME composition and leaves confirmation ke
   assert.equal(await page.eval('fixture.pathRequests.length'), 4);
   assert.equal(await enter({}), false);
   assert.equal(await page.eval(open), false);
+});
+
+test('P27 a slow file manager receives one autocomplete request and only the latest query waits', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval("fixture.openPathSuggestions('linux', { hold: true, pages: [['Build'], ['Branch']] })");
+  const type = (value) => page.eval(`(() => {
+    const input = document.querySelector('[role=combobox]');
+    input.value = ${lit(value)};
+    input.dispatchEvent(new Event('input'));
+  })()`);
+  const reply = () => page.eval('fixture.pathReplies.shift()()');
+  const wait = () => page.eval('new Promise(resolve => setTimeout(resolve, 260))');
+  const counts = () => page.eval('[fixture.pathRequests.length, fixture.pathReplies.length, fixture.pathManager.pending.size]');
+  const open = "document.querySelector('[role=combobox]').getAttribute('aria-expanded') === 'true'";
+
+  await type('/projects/B');
+  await page.until('fixture.pathReplies.length === 1', 'first resolve request held');
+  await reply();
+  await page.until("fixture.pathRequests.at(-1)?.t === 'list'", 'first list request held');
+  for (const query of ['/projects/skipped-one/B', '/projects/skipped-two/B', '/projects/latest/Br']) {
+    await type(query);
+    await wait();
+    assert.deepEqual(await counts(), [2, 1, 1]);
+  }
+  await reply();
+  await page.until('fixture.pathRequests.length === 3', 'latest query starts after stale reply');
+  assert.equal(await page.eval('fixture.pathRequests[2].text'), '/projects/latest/');
+  assert.equal(await page.eval(open), false);
+  assert.deepEqual(await counts(), [3, 1, 1]);
+
+  await reply();
+  assert.deepEqual(await counts(), [4, 1, 1]);
+  await reply();
+  assert.deepEqual(await counts(), [5, 1, 1]);
+  await reply();
+  await page.until(open, 'only current query renders after its final page');
+  assert.deepEqual(await counts(), [5, 0, 0]);
+  assert.equal(await page.eval("document.querySelector('#file-path-suggestions [role=option]').textContent"), 'Branch');
+  assert.deepEqual(await page.eval('fixture.pathRequests.map(({ t, cursor }) => [t, cursor ?? null])'),
+    [['resolve_dir', null], ['list', null], ['resolve_dir', null], ['list', null], ['list', '1']]);
 });

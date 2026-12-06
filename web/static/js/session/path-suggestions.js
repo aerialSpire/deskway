@@ -7,9 +7,29 @@ const delay = 200;
 const limit = 8;
 const pageLimit = 5;
 const sort = { by: 'name', direction: 'asc' };
+const options = { waitForReply: true };
+const lookups = new WeakMap();
 
-async function matchingFolders(manager, { parent, prefix }, windows, signal, current) {
-  const options = { signal };
+async function queueLookup(manager, lookup) {
+  const pending = lookups.get(manager);
+  if (pending) {
+    pending.latest = lookup;
+    return;
+  }
+  const queue = { latest: lookup };
+  lookups.set(manager, queue);
+  try {
+    while (queue.latest) {
+      const next = queue.latest;
+      queue.latest = null;
+      await next();
+    }
+  } finally {
+    lookups.delete(manager);
+  }
+}
+
+async function matchingFolders(manager, { parent, prefix }, windows, current) {
   const { dir } = await manager.request('resolve_dir', { text: parent }, 'directory', options);
   const fold = (name) => windows ? name.toLowerCase() : name;
   const query = fold(prefix);
@@ -20,6 +40,7 @@ async function matchingFolders(manager, { parent, prefix }, windows, signal, cur
     const listing = await manager.request('list', {
       path: dir.path, cursor, sort, hidden: false, folders_only: true,
     }, 'listing', options);
+    if (!current()) return [];
     for (const { entry } of listing.rows) {
       if (entry.kind !== 'folder') continue;
       const { value } = decodeName(entry.name);
@@ -50,7 +71,6 @@ export function pathSuggestions(input, getManager, os) {
 
   function clear() {
     clearTimeout(timer);
-    request?.abort();
     request = null;
     folders = [];
     active = -1;
@@ -79,24 +99,26 @@ export function pathSuggestions(input, getManager, os) {
     clear();
     const path = pathPrefix(input.value, os);
     if (!path) return;
-    const controller = request = new AbortController();
-    timer = setTimeout(async () => {
+    request = path;
+    timer = setTimeout(() => {
       const manager = getManager();
       if (!manager?.ready) return;
-      const { signal } = controller;
-      const current = () => !signal.aborted && input.isConnected && getManager() === manager;
-      try {
-        const matches = await matchingFolders(manager, path, os === 'windows', signal, current);
-        if (!current() || !matches.length) return;
-        folders = matches;
-        list.replaceChildren(...folders.map(({ label }, index) => h('button', {
-          type: 'button', class: 'menu-item', role: 'option', id: list.id + '-' + index, tabindex: -1,
-          'aria-selected': 'false', onpointerdown: (event) => event.preventDefault(),
-          onclick: () => complete(index),
-        }, h('bdi', {}, label))));
-        list.hidden = false;
-        input.setAttribute('aria-expanded', 'true');
-      } catch { /* Keep the input usable for a path whose parent is unavailable. */ }
+      const current = () => request === path && input.isConnected && getManager() === manager && manager.ready;
+      queueLookup(manager, async () => {
+        if (!current()) return;
+        try {
+          const matches = await matchingFolders(manager, path, os === 'windows', current);
+          if (!current() || !matches.length) return;
+          folders = matches;
+          list.replaceChildren(...folders.map(({ label }, index) => h('button', {
+            type: 'button', class: 'menu-item', role: 'option', id: list.id + '-' + index, tabindex: -1,
+            'aria-selected': 'false', onpointerdown: (event) => event.preventDefault(),
+            onclick: () => complete(index),
+          }, h('bdi', {}, label))));
+          list.hidden = false;
+          input.setAttribute('aria-expanded', 'true');
+        } catch { /* Keep the input usable for a path whose parent is unavailable. */ }
+      });
     }, delay);
   }
 

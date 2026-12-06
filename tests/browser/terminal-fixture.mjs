@@ -157,7 +157,7 @@ window.fixture = {
     });
     renderList();
   },
-  connectPathSuggestions(os, { pages, names } = {}) {
+  connectPathSuggestions(os, { pages, names, hold = false } = {}) {
     const path = os === 'windows' ? 'C:\\' : '/projects/';
     const dir = { path: [btoa(path)], stamp: 'fixture' };
     const folders = names ?? ['Build', 'Bundles', 'Draft archive'];
@@ -169,7 +169,7 @@ window.fixture = {
         const directory = { t: 'directory', dir };
         if (message.t === 'resolve_dir') {
           if (message.text === path + 'old/') fixture.stalePath = () => reply(message.r, directory);
-          else queueMicrotask(() => reply(message.r, directory));
+          else respond(message.r, directory);
           return;
         }
         const page = Number(message.cursor ?? 0);
@@ -177,14 +177,20 @@ window.fixture = {
         const rows = [...names.map((name) => ({ name: btoa(String.fromCharCode(...encoder.encode(name))), kind: 'folder', size: 0 })),
           { name: btoa('Build.txt'), kind: 'file', size: 22 }].map((entry) => ({ entry, stamp: 'file' }));
         const cursor = pages && page + 1 < pages.length ? String(page + 1) : undefined;
-        queueMicrotask(() => reply(message.r, { t: 'listing', dir, rows, count: rows.length, roots: false, cursor }));
+        respond(message.r, { t: 'listing', dir, rows, count: rows.length, roots: false, cursor });
       },
       close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); },
     });
     const reply = (r, message) => channel.dispatchEvent(new MessageEvent('message', {
       data: JSON.stringify({ r, ...message }),
     }));
+    const respond = (id, message) => {
+      const send = () => reply(id, message);
+      if (hold) this.pathReplies.push(send);
+      else queueMicrotask(send);
+    };
     this.pathRequests = [];
+    this.pathReplies = [];
     this.stalePath = null;
     this.pathManager = new FileManager(channel, () => {});
     return this.pathManager;
