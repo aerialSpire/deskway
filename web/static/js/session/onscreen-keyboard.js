@@ -477,7 +477,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.placePad(pad, stripTop);
 
     this.placeKeypad(pad, area, stripTop);
-    if (!start) this.s.content.endIme?.();
+    if (!area) this.s.content.endIme?.(!!(this.composeStart || this.imeStart));
   }
 
   // Leave the larger space for content when the keyboard floats. A docked bar or system

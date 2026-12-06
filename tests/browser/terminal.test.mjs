@@ -2529,6 +2529,35 @@ test('terminal mode switches wait for the visual viewport and place the terminal
   assert.deepEqual(insets, [keypad, ime, keypad]);
 });
 
+test('desktop restores the picture on one visual viewport event even if Compose keeps focus', async (t) => {
+  const { page, load } = await launch(t);
+  const picture = ".desktop-surface";
+  const bounds = () => page.eval(`(() => {
+    const surface = document.querySelector(${lit(picture)});
+    const rect = surface.getBoundingClientRect();
+    return { clipped: surface.classList.contains('ime-stage'), height: rect.height, bottom: rect.bottom,
+      videoHeight: surface.querySelector('video').getBoundingClientRect().height };
+  })()`);
+  for (const [button, input] of [['.kb-ime', '.typer'], ['.kb-action', '.compose-box textarea']]) {
+    await load();
+    await page.eval(`fixture.showDesktop(); fixture.openKeyboard(); document.querySelector(${lit(button)}).click()`);
+    await assertTypingFocus(page, input);
+    const before = await bounds();
+    assert.equal(before.clipped, false);
+    await page.eval('fixture.visualViewportHeight(350)');
+    const during = await bounds();
+    assert.equal(during.clipped, true);
+    assert.ok(during.height < before.height);
+    assert.equal(during.videoHeight, before.height);
+    await page.eval('fixture.visualViewportHeight(null)');
+    const after = await bounds();
+    assert.equal(after.clipped, false);
+    assert.equal(after.videoHeight, after.height);
+    assert.ok(after.height > during.height);
+    if (input.startsWith('.compose-box')) await assertTypingFocus(page, input);
+  }
+});
+
 test('a long toolbar panel scrolls to its last item above the portrait keypad', async (t) => {
   const { page, load } = await launch(t);
   await page.metrics(390, 844, true);

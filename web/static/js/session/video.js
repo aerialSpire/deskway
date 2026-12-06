@@ -79,7 +79,10 @@ export class Video {
     this.paint();
   }
 
-  endIme() {
+  endIme(waitingForGeometry) {
+    // A focused textarea can outlive the system keyboard. Keep the saved view while
+    // waiting to place it for the first time, and restore it as soon as clipping ends.
+    if (waitingForGeometry && !this.imeActive) return;
     const saved = this.imeView;
     this.imeView = null;
     if (!this.imeActive) return;

@@ -177,7 +177,7 @@ export class Desktop {
 
   beginIme() { this.s.video.beginIme(); }
   placeIme(area, stripTop) { this.s.video.placeIme(area, stripTop); }
-  endIme() { this.s.video.endIme(); }
+  endIme(waitingForGeometry) { this.s.video.endIme(waitingForGeometry); }
   layout() {
     this.s.mousePad.layout();
     this.s.pointer.draw();
