@@ -209,7 +209,8 @@ function paneError(pane, why) {
   pane.retryButton.onclick = () => retryPane(pane);
   const close = h('button', { class: 'btn compact', type: 'button' }, t('terminal.close_error_pane'));
   close.onclick = () => closePane(pane);
-  pane.errorNotice = paneNotice(pane, why === 'close' ? 'terminal.close_failed' : 'terminal.open_failed', [pane.retryButton, close]);
+  const key = { open: 'terminal.open_refused', start: 'terminal.start_failed', close: 'terminal.close_failed' }[why];
+  pane.errorNotice = paneNotice(pane, key ?? 'terminal.open_failed', [pane.retryButton, close]);
   closing.delete(pane.id);
   reconcile();
 }
@@ -484,7 +485,7 @@ window.terminalEnded = (id) => {
   links.delete(id);
   if (pane.retryAfterEnd) { linkPane(pane); return; }
   if (pane.stream) pane.channel.onclose?.();
-  else paneError(pane, 'open');
+  else paneError(pane, 'io');
   if (pane.errorNotice) return;
   disconnect(pane);
   if (created.delete(pane.id)) reconcile();

@@ -2075,18 +2075,26 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   await connected(link);
   await message(link, { t: 'error', why: 'open' });
   await ended(link);
-  assert.equal(await text(), lang['terminal.open_failed']);
+  assert.equal(await text(), lang['terminal.open_refused']);
   assert.deepEqual(await strip(), [true, '']);
   assert.equal(await page.eval('document.querySelector(' + lit(retry) + ').textContent'), lang['local.retry']);
   assert.equal(await page.eval('document.querySelector(' + lit(close) + ').textContent'), lang['terminal.close_error_pane']);
 
   await click(retry);
+  const startFailed = await latestLink();
+  assert.notEqual(startFailed, link);
+  await connected(startFailed);
+  await message(startFailed, { t: 'error', why: 'start' });
+  await ended(startFailed);
+  assert.equal(await text(), lang['terminal.start_failed']);
+
+  await click(retry);
   const retried = await latestLink();
-  assert.notEqual(retried, link);
+  assert.notEqual(retried, startFailed);
   await connected(retried);
   assert.equal((await lastRequest(retried)).id, null);
   await message(retried, { t: 'bound', id: 2 });
-  assert.equal(await text(), lang['terminal.open_failed']);
+  assert.equal(await text(), lang['terminal.start_failed']);
   await message(retried, { t: 'opened', id: 2, replay: 0 });
   assert.equal(await page.eval('!!document.querySelector(' + lit(notice) + ')'), false);
   await page.eval('setTerminalStatus(' + lit([...rows, { id: 2, attached: true, here: true, group: 'other' }]) +

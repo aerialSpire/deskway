@@ -219,8 +219,11 @@ pub(crate) fn connect(lease: Lease) -> Connection {
                     (None, Some(PaneRequest::Bind { id, rows, cols, group })) if rows > 0 && cols > 0 && lease.accessible() => {
                         if let Some(id) = id {
                             if group.is_some() { break; }
-                            if !lease.bind(id, notify.clone()) { break; }
-                            bound = Some(id);
+                            if lease.bind(id, notify.clone()) {
+                                bound = Some(id);
+                            } else {
+                                terminal.finish(Some(Msg::Error { why: super::TerminalError::Open }));
+                            }
                         } else {
                             terminal.open(rows, cols, group.map_or(Selection::New, Selection::Group), None);
                             bound = terminal.attachment.as_ref().map(|key| key.terminal);

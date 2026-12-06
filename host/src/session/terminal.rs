@@ -319,7 +319,7 @@ impl Terminal {
             Ok(None) => self.finish(Some(Msg::Error { why: TerminalError::Open })),
             Err(e) => {
                 eprintln!("{}: {e}", t("terminal.open_failed"));
-                self.error(TerminalError::Open);
+                self.error(TerminalError::Start);
             }
         }
     }
@@ -509,6 +509,19 @@ impl Terminal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refused_and_failed_start_have_distinct_error_replies() {
+        let (updates, _) = crate::wake::Waker::default().channel();
+        let registry = registry::Registry::new(|_, _| Err(std::io::Error::other("test PTY start failure")), updates);
+        let desk = registry.admit("session".into(), "Browser".into(), "device".into());
+        for (target, expected) in [(Selection::Id { id: 99, take: false }, TerminalError::Open),
+            (Selection::New, TerminalError::Start)] {
+            let mut terminal = Terminal::new(desk.clone(), || {});
+            terminal.open(24, 80, target, None);
+            assert!(matches!(terminal.reply, Some(Msg::Error { why }) if why == expected));
+        }
+    }
 
     #[test]
     fn open_selections_require_the_peer_capability_only_for_explicit_fields() {

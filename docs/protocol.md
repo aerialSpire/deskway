@@ -511,8 +511,9 @@ usual, and waits for the control hello to confirm the capability.
 The browser sends `open{rows, cols, id?, new?, take?, holder_rev?, replay_limit?}` the first time the Terminal view is shown and can
 size the emulator. Without a selector, the host returns to the most recently detached shell
 or starts a login shell if none is kept. An `id` returns to that shell. `new: true` starts a
-login shell. The host sends `error{why: "open"}` if it cannot start a shell or if the
-shell requested by ID no longer exists or is attached elsewhere without `take: true`.
+login shell. The host sends `error{why: "open"}` when the requested terminal is unavailable,
+for example if it ended or is attached elsewhere without `take: true`. It sends
+`error{why: "start"}` when a system error prevents starting the shell or opening its PTY.
 Sending both `id` and `new`, `take` without `id`, or `holder_rev` without `take: true` yields `error{why: "protocol"}`. The host assigns IDs in increasing
 order for its lifetime and sends `opened` before any binary output. Each channel has one
 attachment. The controller uses the terminal channel state and the announced replay byte count

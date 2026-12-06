@@ -127,6 +127,8 @@
   "terminal.stop": "主機正在停止",
   "terminal.io": "終端機輸入輸出失敗",
   "terminal.open_failed": "無法開啟終端機",
+  "terminal.open_refused": "無法開啟終端機。終端機可能已結束，或正在其他裝置上使用。",
+  "terminal.start_failed": "無法啟動終端機",
   "terminal.close_failed": "無法結束終端機及其工作",
   "terminal.redraw_failed": "無法通知終端機程式目前尺寸",
   "lang.en": "English",
