@@ -3,6 +3,7 @@ import { dialog } from '../dialogs.js';
 import { h, ICONS, loading, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, validate, CHANNEL } from '../proto.js';
+import { keyedViews, setAttr, setText, syncChildren } from '../terminal-groups.js';
 import { dropdown } from '../views/menu.js';
 import { TerminalList } from './terminal-list.js';
 import { TerminalOffers } from './terminal-offers.js';
@@ -145,32 +146,35 @@ export class DataView {
       this.canBrowse && ['files', 'files.label'],
     ].filter(Boolean);
     const id = 'session-section-' + this.s.id;
-    const section = h('div', { class: 'session-section', id, role: views.length > 1 ? 'tabpanel' : null });
-    const select = (view) => {
-      this.panelView = view;
-      for (const tab of tabs) {
-        const selected = tab.getAttribute('data-session-target') === view;
-        tab.setAttribute('aria-selected', String(selected));
-        if (selected) section.setAttribute('aria-labelledby', tab.id);
-      }
-      const items = view === 'desktop' ? this.desktopSection()
-        : view === 'files' ? this.filesSection() : this.terminalSection();
-      section.replaceChildren(...items.filter(Boolean));
-    };
-    const tabs = views.length > 1 ? views.map(([view, label]) => h('button', {
+    this.panelRoot ??= h('section', { class: 'panel view-panel', 'aria-label': t('terminal.switchView') });
+    this.panelSwitcher ??= h('div', { class: 'view-segments', role: 'tablist', 'aria-label': t('terminal.switchView') });
+    this.panelSection ??= h('div', { class: 'session-section', id });
+    this.panelTabs ??= keyedViews((view) => h('button', {
       class: 'btn compact', type: 'button', role: 'tab', id: id + '-' + view,
       'data-session-target': view, 'aria-controls': id,
       onclick: () => {
         if (this.panelView === view) return;
+        this.panelView = view;
         if (view === 'terminal') this.openShellPanel();
-        select(view);
+        this.s.toolbar.refreshPanel('views');
       },
-    }, t(label))) : [];
-    const switcher = tabs.length ? h('div', {
-      class: 'view-segments', role: 'tablist', 'aria-label': t('terminal.switchView'),
-    }, tabs) : null;
-    select(views.some(([view]) => view === this.panelView) ? this.panelView : 'terminal');
-    return h('section', { class: 'panel view-panel', 'aria-label': t('terminal.switchView') }, switcher, section);
+    }));
+    if (!views.some(([view]) => view === this.panelView)) this.panelView = 'terminal';
+    const availableTabs = views.length > 1 ? views : [];
+    const tabs = this.panelTabs(availableTabs.map(([view]) => view));
+    syncChildren(this.panelSwitcher, availableTabs.map(([view, label]) => {
+      const tab = tabs.get(view);
+      setAttr(tab, 'aria-selected', view === this.panelView);
+      setText(tab, t(label));
+      return tab;
+    }));
+    setAttr(this.panelSection, 'role', tabs.size ? 'tabpanel' : null);
+    setAttr(this.panelSection, 'aria-labelledby', tabs.get(this.panelView)?.id);
+    const items = this.panelView === 'desktop' ? this.desktopSection()
+      : this.panelView === 'files' ? this.filesSection() : this.terminalSection();
+    syncChildren(this.panelSection, items);
+    syncChildren(this.panelRoot, [tabs.size && this.panelSwitcher, this.panelSection]);
+    return this.panelRoot;
   }
 
   pickerRow(name, run, { tags = [], detail, current, item } = {}) {
@@ -179,7 +183,8 @@ export class DataView {
         this.s.toolbar.closePanel(this.s.stage);
         run();
       },
-    }, h('span', { class: 'list-text text' }, name, tags.map((tag) => h('span', { class: 'tag' }, tag)), detail));
+    }, h('span', { class: 'list-text text' }, h('span', { class: 'list-name' }, h('span', { class: 'name' }, name),
+      tags.map((tag) => h('span', { class: 'tag' }, tag))), detail));
   }
 
   loadingChoices() {
@@ -192,7 +197,7 @@ export class DataView {
     return [h('div', { class: 'list' }, displays.map(({ id, name, primary, size, current }) =>
       this.pickerRow(name, () => this.s.showView('desktop', id), {
         tags: [primary && t('display.primary'), current && t('display.current')].filter(Boolean),
-        detail: h('small', { class: 'sub' }, size), current, item: 'display',
+        detail: h('small', { class: 'list-sub' }, size), current, item: 'display',
       })))];
   }
 
@@ -209,7 +214,7 @@ export class DataView {
       directory && this.pickerRow(t('terminal.currentDirectory', { id: stream.id }),
         () => void this.terminalFiles.useTerminalPath('reveal', stream.id, '.'), {
           detail: directory.path ? this.pickerPath(directory.path) : directory.pending
-            ? h('small', { class: 'sub' }, t('common.loading')) : null, item: 'terminal-directory',
+            ? h('small', { class: 'list-sub' }, t('common.loading')) : null, item: 'terminal-directory',
         }),
       ...files.placeChoices().map(({ label, path }) => this.pickerRow(label, () => this.openFiles(path), { item: 'place' })),
     ].filter(Boolean);
@@ -226,7 +231,7 @@ export class DataView {
     const chars = Array.from(full);
     const head = chars.slice(0, Math.max(0, chars.length - 12)).join('');
     const tail = chars.slice(-12).join('');
-    return h('small', { class: 'sub panel-path', title: full, dir: 'ltr' }, h('span', {}, head), h('span', {}, tail));
+    return h('small', { class: 'list-sub panel-path', title: full, dir: 'ltr' }, h('span', {}, head), h('span', {}, tail));
   }
 
   terminalDirectory(stream) {
@@ -253,7 +258,7 @@ export class DataView {
   terminalSection() {
     if (this.workspaceBlocked) return [this.access?.reason ? h('div', { class: 'list' },
       this.pickerRow(t('terminal.label'), () => this.s.showView('terminal'), {
-        detail: h('small', { class: 'sub' }, t('workspace.' + this.access.reason)), item: 'workspace-access',
+        detail: h('small', { class: 'list-sub' }, t('workspace.' + this.access.reason)), item: 'workspace-access',
       })) : this.loadingChoices()];
     const stream = this.terminal.stream;
     const choose = (target, take, group) => {

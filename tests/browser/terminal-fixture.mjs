@@ -48,7 +48,7 @@ const s = {
     panels, buttons: {}, builders: {}, openPanelHooks: {},
     fit() {}, show() {}, hide() {}, route() {},
     closePanel() { this.panelKind = null; panels.replaceChildren(); },
-    refreshPanel() { if (panels.firstElementChild) panels.replaceChildren(data.viewPanel()); },
+    refreshPanel: Toolbar.prototype.refreshPanel,
     panelExpanded() {}, placePanels() {}, setRemoteAvailable() {}, setTerminalSending() {},
     addPanel: Toolbar.prototype.addPanel,
     togglePanel: Toolbar.prototype.togglePanel,
@@ -113,8 +113,8 @@ stage.focus();
 if (!attach) receive({ t: 'opened', id: 1 });
 
 function openPanel() {
-  data.openViewPanel();
-  panels.replaceChildren(data.viewPanel());
+  if (s.toolbar.panelKind === 'views') s.toolbar.refreshPanel('views');
+  else s.toolbar.togglePanel('views');
 }
 s.toolbar.s = s;
 s.toolbar.addPanel('views', data.viewButton, () => data.viewPanel(), () => data.openViewPanel());

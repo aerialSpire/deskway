@@ -177,12 +177,14 @@ pub(super) struct TerminalWindow {
 }
 
 impl TerminalWindow {
+    const MIN_WIDTH: f64 = 640.0;
+
     pub fn new(target: &EventLoopWindowTarget<UiEvent>, ctx: &mut WebContext, proxy: EventLoopProxy<UiEvent>, generation: u64) -> Result<Self> {
         let builder = WindowBuilder::new()
             .with_title("Deskway Shell")
             .with_visible(false)
             .with_inner_size(LogicalSize::new(800.0, 500.0))
-            .with_min_inner_size(LogicalSize::new(640.0, 480.0));
+            .with_min_inner_size(LogicalSize::new(Self::MIN_WIDTH, 480.0));
         #[cfg(target_os = "macos")]
         let builder = native::panel_window(builder);
         #[cfg(windows)]
@@ -314,7 +316,7 @@ impl TerminalWindow {
                         #[cfg(windows)]
                         let inset = 0.0;
                         let home = std::env::home_dir().map(|path| path.to_string_lossy().into_owned());
-                        self.script(&format!("initShell({}, {}, {}, {inset}, {})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state), json!(home)));
+                        self.script(&format!("initShell({}, {}, {}, {inset}, {}, {})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state), json!(home), Self::MIN_WIDTH));
                         #[cfg(windows)]
                         self.window_changed();
                         self.update(status);

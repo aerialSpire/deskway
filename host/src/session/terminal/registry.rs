@@ -416,7 +416,8 @@ impl LocalTerminals {
         let rows = state.status().into_iter().map(|terminal| {
             let kept = &state.terminals[&terminal.id];
             let terminal = kept.present(terminal, None, &state.groups);
-            LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned() }
+            LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned(),
+                workspace_group: kept.workspace.as_ref().map(|workspace| workspace.id.clone()) }
         }).collect();
         Ok((self.0.epoch.clone(), rows, state.group_definitions(true)))
     }
@@ -429,6 +430,8 @@ pub struct LocalStatus {
     pub holder_rev: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_group: Option<String>,
 }
 
 #[derive(PartialEq)]
@@ -1586,9 +1589,16 @@ mod tests {
         let snapshot = lease.presentation().unwrap();
         assert_eq!(snapshot.terminals[0].group, id);
         assert_eq!(snapshot.groups[0].directory.as_deref().map(Path::new), Some(directory.as_path()));
+        let workspace = Workspace::new(directory.clone());
+        let workspace_id = workspace.id.clone();
+        registry.shared.state.lock().unwrap().terminals.get_mut(&first).unwrap().workspace = Some(workspace);
+        let local = registry.local_handle();
+        let (_, rows, _) = local.status(local.user().unwrap()).unwrap();
+        assert_eq!(rows[0].terminal.group, id);
+        assert_eq!(rows[0].workspace_group.as_deref(), Some(workspace_id.as_str()));
         let unassign = TerminalGroupOp::Unassign { terminal: first };
         assert!(lease.edit_group(unassign));
-        assert_eq!(lease.presentation().unwrap().terminals[0].group, "other");
+        assert_eq!(lease.presentation().unwrap().terminals[0].group, workspace_id);
         let delete = TerminalGroupOp::Delete { id: id.clone() };
         assert!(lease.edit_group(delete));
         assert!(lease.attach(Selection::Group(id), 24, 80, Arc::new(|| {}), false, None).unwrap().is_none());

@@ -1,11 +1,49 @@
 // Shared presentation and menu actions for the controller and local shell window.
 const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
 
-export function groupCounts(h, t, members, alerts) {
-  const count = (key, count) => t(`${key}.${count === 1 ? 'one' : 'other'}`, { count });
-  const counts = [h('span', { class: 'terminal-group-count' }, count('terminal.groupCount', members))];
-  if (alerts) counts.push(h('span', { class: 'warn terminal-group-alerts' }, '· ', count('terminal.groupAlerts', alerts)));
-  return counts;
+// Keep view records by key even when a row moves to a different group.
+export function keyedViews(create) {
+  let views = new Map();
+  return (keys) => {
+    views = new Map(keys.map((key) => [key, views.get(key) ?? create(key)]));
+    return views;
+  };
+}
+
+// Leave children already in the requested order attached.
+export function syncChildren(parent, children) {
+  const nodes = children.filter(Boolean);
+  const keep = new Set(nodes);
+  for (const child of Array.from(parent.children)) if (!keep.has(child)) child.remove();
+  let next = parent.firstElementChild;
+  for (const node of nodes) {
+    if (node !== next) parent.insertBefore(node, next);
+    next = node.nextElementSibling;
+  }
+}
+
+export function setText(el, value = '') {
+  if (el.textContent !== value) el.textContent = value;
+}
+
+export function setAttr(el, name, value) {
+  if (value == null) {
+    if (el.hasAttribute(name)) el.removeAttribute(name);
+  } else if (el.getAttribute(name) !== String(value)) el.setAttribute(name, value);
+}
+
+export function groupCounts(h, t) {
+  const countText = h('span', { class: 'list-sub terminal-group-count', role: 'img' });
+  const alertText = h('span', { class: 'list-sub terminal-group-alerts', hidden: true });
+  const plural = (key, count, values) => t(`${key}.${count === 1 ? 'one' : 'other'}`, { count, ...values });
+  return { countText, alertText, update(rows, alerts) {
+    const count = rows.length;
+    const working = rows.filter((row) => row.tone === 'working').length;
+    setText(countText, t('terminal.groupCount', { count, working }));
+    setAttr(countText, 'aria-label', plural('terminal.groupCountLabel', count, { working }));
+    setAttr(alertText, 'hidden', alerts ? null : '');
+    if (alerts) setText(alertText, '· ' + plural('terminal.groupAlerts', alerts));
+  } };
 }
 
 export function terminalProgress(row, t, lastShown = 0) {
@@ -19,8 +57,16 @@ export function terminalProgress(row, t, lastShown = 0) {
   };
 }
 
-export function terminalProgressClass(tone) {
-  return tone === 'working' ? 'spinner terminal-progress' : `dot terminal-progress ${tone}`.trimEnd();
+export function terminalProgressMark(h, tone, slot = h('span', { class: 'terminal-progress', 'aria-hidden': 'true' })) {
+  if (slot.dataset.tone !== tone) {
+    slot.dataset.tone = tone;
+    const working = tone === 'working';
+    const className = working ? 'terminal-progress-ring' : `dot ${tone}`.trimEnd();
+    const mark = slot.firstElementChild;
+    if (mark && mark.classList.contains('terminal-progress-ring') === working) mark.className = className;
+    else slot.replaceChildren(h('span', { class: className }));
+  }
+  return slot;
 }
 
 export function outputTimes(saved) {
@@ -46,17 +92,31 @@ export function groupSections(groups, rows) {
   return { ungrouped, sections };
 }
 
-export function groupToggle(h, chevron, { bodyId, name, expanded, size = 'compact', toggle }) {
-  return h('button', { class: `btn text icon ${size} terminal-group-toggle`, type: 'button',
-    'aria-controls': bodyId, 'aria-label': name, 'aria-expanded': String(expanded), onclick: (event) => {
-      const keyboard = event.currentTarget.matches(':focus-visible');
-      toggle();
-      if (keyboard) document.getElementById(bodyId)?.previousElementSibling.firstElementChild.focus({ preventScroll: true });
-    } }, chevron);
+export function groupIconButton(h, icon, { size = 'compact', extraClass = '', ...attrs } = {}) {
+  const className = `btn text icon ${size} terminal-group-icon ${extraClass}`.trimEnd();
+  return h('button', { class: className, type: 'button', ...attrs }, icon);
+}
+
+export function groupToggle(h, chevron, { bodyId, size, toggle }) {
+  return groupIconButton(h, chevron, { size, extraClass: 'terminal-group-toggle', 'aria-controls': bodyId, onclick: toggle });
 }
 
 export function groupMark(h, color) {
   return h('span', { class: 'dot terminal-group-mark', 'data-color': color, 'aria-hidden': 'true' });
+}
+
+export function groupHeaderName(h, extraClass = '') {
+  const text = h('bdi', { class: 'name' });
+  const mark = groupMark(h);
+  const el = h('span', { class: `list-name ${extraClass}`.trimEnd() }, text, mark);
+  return { el, text, update(group, { title = group.name, editing = false } = {}) {
+    setAttr(mark, 'hidden', group.kind === 'custom' ? null : '');
+    setAttr(mark, 'data-color', group.color);
+    if (!editing) {
+      setText(text, group.name);
+      setAttr(text, 'title', title);
+    }
+  } };
 }
 
 export function groupActions({ h, t, groups, edit, open, input, directory, confirm }) {
@@ -64,18 +124,19 @@ export function groupActions({ h, t, groups, edit, open, input, directory, confi
     (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
   const custom = groups.filter((group) => group.kind === 'custom');
   const backLabel = t('common.back');
+  const assign = (id, member) => edit({ kind: 'assign', id, ...member });
+  const unassign = (terminal) => edit({ kind: 'unassign', terminal });
   const move = (submenu, key, member, current) => submenu(t(key), (item) => [
     ...custom.filter(({ id }) => id !== current).map(({ id, name, color }) =>
-      item(name, () => edit({ kind: 'assign', id, ...member }), { leading: groupMark(h, color) })),
+      item(name, () => assign(id, member), { leading: groupMark(h, color) })),
     member.terminal === undefined ? null : item(t('terminal.groupCreateMenu'), () => create(member.terminal)),
   ], { backLabel });
   return {
-    create, open,
+    create, open, assign, unassign,
     row: (row, group) => (item, submenu, separator) => [
       move(submenu, 'terminal.groupMove', { terminal: row.id }, group?.id),
       group?.kind === 'custom' ? separator() : null,
-      group?.kind === 'custom' ? item(t('terminal.groupUnassign'),
-        () => edit({ kind: 'unassign', terminal: row.id })) : null,
+      group?.kind === 'custom' ? item(t('terminal.groupUnassign'), () => unassign(row.id)) : null,
     ],
     section: (group) => (item, submenu, separator) => {
       const commands = [item(t('terminal.groupNewTerminal'), () => open(group.id))];

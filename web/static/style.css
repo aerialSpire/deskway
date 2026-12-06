@@ -696,7 +696,7 @@ html[data-own-launch] #own-launch {
 /* The hint after the word comes from the page (data-hint), in its language */
 .mousepad.row .pad-scroll span::after { content: attr(data-hint); font-size: var(--fs-caption); opacity: .8; }
 :lang(en) .mousepad.row .pad-scroll span::after { margin-left: var(--s1); }
-.pad-grip { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); height: 22px; cursor: grab; touch-action: none; }
+.pad-grip { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); height: 22px; cursor: ns-resize; touch-action: none; }
 .pad-grip span { width: 18px; height: 2px; border-radius: var(--r-control); background: var(--dark-quiet); }
 .mousepad.row .pad-grip { flex-direction: row; width: 22px; height: auto; }
 .mousepad.row .pad-grip span { width: 2px; height: 18px; }
@@ -723,7 +723,7 @@ html[data-own-launch] #own-launch {
 .keypad.shift .kb-alt { font-size: 15px; color: var(--dark-ink); }
 .keypad.shift .kb-alt + .kb-main { font-size: 10px; color: var(--dark-quiet); }
 /* The bar above the keys: the whole bar moves the keyboard */
-.kb-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; cursor: grab; touch-action: none; }
+.kb-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; cursor: move; touch-action: none; }
 .keypad.collapsed .kb-bar { cursor: default; }
 .keypad.collapsed .typer, .keypad.collapsed .kb-bar > :is(.kb-grip, .kb-ime-wrap, .kb-preview) { display: none; }
 .kb-grip { flex: none; display: flex; align-items: center; gap: 3px; padding: 0 6px; }
@@ -792,21 +792,25 @@ html[data-own-launch] #own-launch {
 .session:not([data-view="desktop"]) .desktop-tool,
 .session:not([data-view="desktop"]) .mousepad,
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
-.view-panel .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
-.view-panel .tag { margin-inline-start: var(--s2); }
-.view-panel .sub > .terminal-progress { display: inline-block; margin-inline-end: var(--s2); vertical-align: 2px; }
-.view-panel .sub > .spinner.terminal-progress { vertical-align: middle; }
-.terminal-group-list > .list + .terminal-group-section { margin-block-start: var(--s3); }
-.terminal-group-section + .terminal-group-section {
-  border-top: 1px solid var(--line); margin-top: var(--s2); padding-top: var(--s2);
-}
-.terminal-group-header {
-  display: flex; align-items: center; gap: var(--s1); min-height: var(--h-compact);
-  color: var(--quiet); font-size: var(--fs-small);
-}
-.terminal-group-header > bdi { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.terminal-row-name { flex-wrap: wrap; row-gap: 0; }
+.terminal-row-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-row-status > .terminal-progress { margin-inline-end: var(--s2); }
+.terminal-group-list { display: grid; gap: var(--s3); }
+.terminal-group-header > .list-name { position: relative; flex: 1; }
 .terminal-group-header .btn { flex: none; }
-.terminal-group-body:not(:empty) { padding-block-start: var(--s1); }
+.terminal-group-header .terminal-group-toggle {
+  /* The shared 10-unit glyph spans x=2–8, or y=3.5–6.5 when turned. */
+  --chevron-width: calc(var(--s3) * .6);
+  --chevron-inset: calc(var(--s3) * .2);
+  position: relative; justify-content: flex-start; border-inline-width: 0;
+  margin-inline-end: calc(var(--chevron-width) - var(--btn-h, var(--h-compact)));
+}
+.terminal-group-header .terminal-group-toggle[aria-expanded="false"] { --chevron-inset: calc(var(--s3) * .35); }
+.terminal-group-header .terminal-group-toggle > svg { margin-inline-start: calc(-1 * var(--chevron-inset)); }
+/* Keep the compact hit area where the label overlaps the button's empty space. */
+.terminal-group-header .terminal-group-toggle::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.terminal-group-header > .dropdown > button { justify-content: flex-end; border-inline-width: 0; }
+.terminal-group-body:empty { display: none; }
 .view-panel .view-row > .dropdown { flex: none; }
 .view-segments, .terminal-tools, .terminal-create { display: flex; align-items: center; gap: var(--s2); }
 .view-segments { gap: var(--s1); padding: var(--s1); border-radius: var(--r-box); background: var(--hover); }

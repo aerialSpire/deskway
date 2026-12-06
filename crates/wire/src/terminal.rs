@@ -13,6 +13,7 @@ pub const REPLAY_MAX: usize = REPLAY_HISTORY + 1024;
 wire_values! {
     pub enum TerminalError {
         "open" => Open,
+        "start" => Start,
         "close" => Close,
         "io" => Io,
         "protocol" => Protocol,

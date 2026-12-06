@@ -28,6 +28,14 @@ export function fitDirectory(path, width, measure) {
   return '…' + suffix;
 }
 
+let textMeasure;
+export function textWidthFor(element) {
+  textMeasure ??= document.createElement('canvas').getContext('2d');
+  const { fontWeight, fontSize, fontFamily } = getComputedStyle(element);
+  textMeasure.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+  return (text) => textMeasure.measureText(text).width;
+}
+
 // Pane titles and group headers use the same editor and composition-safe keyboard handling.
 export function inlineRename(h, label, { value, maxLength, name, prefix, submit, done, saveOnBlur = true }) {
   const field = h('input', { type: 'text', class: 'input', maxlength: maxLength, 'aria-label': name, value });

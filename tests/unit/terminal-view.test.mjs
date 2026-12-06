@@ -11,9 +11,11 @@ globalThis.document = {
   getElementById: () => null,
   createElement(tag) {
     const el = new Element(tag);
+    el.dataset = {};
     if (tag === 'template') el.content = { firstChild: new Element('svg') };
     return el;
   },
+  createTextNode: (textContent) => ({ textContent }),
   addEventListener() {},
 };
 globalThis.matchMedia = () => ({ matches: false });

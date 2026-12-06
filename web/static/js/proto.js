@@ -274,7 +274,7 @@ export const CHANNELS = Object.freeze({
       closed: msg(H2B),
       detached: msg(H2B, { reason: 's:taken' }),
       exit: msg(H2B, { code: 'i' }),
-      error: msg(H2B, { why: 's:open|close|io|protocol' }),
+      error: msg(H2B, { why: 's:open|start|close|io|protocol' }),
     }),
   },
 });

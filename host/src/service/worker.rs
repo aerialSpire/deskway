@@ -67,11 +67,11 @@ pub fn run(kind: Kind) -> Result<()> {
     if key.len() != 32 {
         bail!("started without a key: only the Deskway service starts the worker");
     }
-    if let Some(dir) = dirs_home() {
+    let _log = dirs_home().and_then(|dir| {
         let _ = std::env::set_current_dir(&dir);
         let log = if kind == Kind::Admin { "worker-admin.log" } else { "worker.log" };
-        super::log_to(&dir.join("AppData").join("Local").join("Deskway").join(log));
-    }
+        super::log_to(&dir.join("AppData").join("Local").join("Deskway").join(log))
+    });
     if kind == Kind::User {
         crate::platform::workspace::sweep_user_files();
     }
