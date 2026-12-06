@@ -176,14 +176,15 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
 
     const list = group ? groupNodes.get(group.id).members : surface;
     const members = Array.from(list.children, (el) => ({
-      id: Number(el.firstElementChild.dataset.groupTerminal), box: el.getBoundingClientRect(),
+      el, id: Number(el.firstElementChild.dataset.groupTerminal), box: el.getBoundingClientRect(),
     })).filter(({ id }) => id !== terminal);
     if (!members.length) return { surface, membership };
 
     // Both halves of a row and any gap between rows refer to the same insertion boundaries.
     const next = members.find(({ box }) => y < (box.top + box.bottom) / 2);
-    const edge = next ? next.box.top : members.at(-1).box.bottom;
-    const { left, width } = list.getBoundingClientRect();
+    const anchor = next ?? members.at(-1);
+    const edge = next ? anchor.box.top : anchor.box.bottom;
+    const { left, width } = anchor.el.querySelector('.terminal-row-content').getBoundingClientRect();
     const viewport = scrollBox.getBoundingClientRect();
     const top = Math.max(toolbar.getBoundingClientRect().bottom, Math.min(edge - 1, viewport.bottom - 2));
     return { surface, membership: { ...membership, before: next?.id },

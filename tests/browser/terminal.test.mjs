@@ -3057,6 +3057,7 @@ test('host terminal drags show and send positional group drops from both sources
         const list = fromOwn ? rows.map((item) => item.id === 1 ? { ...item, group: own.id } : item) : rows;
         await status(list);
         const connections = await links();
+        const groupBounds = await rect(group(id));
         const bounds = await rect(selector);
         const at = [bounds.left + bounds.width / 2, Math.ceil(bounds.top + bounds.height * fraction)];
         await events('mousePressed', await centre(page, source));
@@ -3067,24 +3068,41 @@ test('host terminal drags show and send positional group drops from both sources
           const note = $('group-drop-note');
           const box = (el) => el.getBoundingClientRect().toJSON();
           const style = getComputedStyle(target);
+          const cap = getComputedStyle(line, '::before');
+          const color = document.createElement('span').style;
+          const token = (name) => {
+            color.color = style.getPropertyValue(name);
+            return color.color;
+          };
           return { kind: target.dataset.groupDrop, matches: target.matches(${lit(group(id))}), group: box(target),
-            background: style.backgroundColor, outline: style.outlineStyle, outlineColor: style.outlineColor,
+            background: style.backgroundColor, tint: token(${lit(forbidden ? '--warn-soft' : '--accent-soft')}),
+            outline: style.outlineStyle, shadow: style.boxShadow,
+            borders: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
             cursor: getComputedStyle(document.querySelector(${lit(source)})).cursor,
             line: line.hidden ? null : box(line), insertion: line.matches('.group-insertion'),
             lineColor: getComputedStyle(line).backgroundColor, lineBorder: getComputedStyle(line).borderTopWidth,
+            accent: token('--accent'),
+            cap: { content: cap.content, width: cap.width, height: cap.height, radius: cap.borderRadius,
+              left: cap.insetInlineStart, top: cap.insetBlockStart, translate: cap.translate, color: cap.backgroundColor },
             targets: document.querySelectorAll('[data-group-drop]').length,
-            nestedHighlights: [...target.querySelectorAll('.group-sidebar-row, .group-sidebar-terminal')].some((el) => {
-              const css = getComputedStyle(el);
-              return css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.outlineStyle !== 'none';
-            }),
+            nestedHighlights: [...target.querySelectorAll('.group-sidebar-header, .group-sidebar-row, .group-sidebar-terminal')]
+              .some((el) => {
+                const css = getComputedStyle(el);
+                return css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.outlineStyle !== 'none';
+              }),
             note: note.hidden ? null : { text: note.textContent, box: box(note) } };
         })()`);
         assert.equal(geometry.kind, forbidden ? 'forbidden' : 'allowed', name);
         assert.equal(geometry.matches, true, name);
         assert.equal(geometry.cursor, forbidden ? 'not-allowed' : 'pointer', name);
-        assert.equal(geometry.outline, 'solid', name);
         assert.equal(geometry.targets, 1, name);
+        assert.deepEqual(geometry.group, groupBounds, name);
+        assert.deepEqual(geometry.borders, ['0px', '0px', '0px', '0px'], name);
+        assert.equal(geometry.outline, 'none', name);
+        assert.equal(geometry.shadow, 'none', name);
+        assert.equal(geometry.background, geometry.tint, name);
         assert.notEqual(geometry.background, 'rgba(0, 0, 0, 0)', name);
+        assert.equal(geometry.nestedHighlights, false, name);
         if (forbidden) {
           assert.equal(geometry.note.text, HOST_TEXTS[lang]['terminal.groupWorkspaceDrop'], name);
           assert.ok(geometry.note.box.width > 120 && geometry.note.box.height > 14, name);
@@ -3094,15 +3112,18 @@ test('host terminal drags show and send positional group drops from both sources
         }
         if (before !== undefined || tail !== undefined) {
           const anchor = await rect(row(before ?? tail));
+          const text = await rect(button(before ?? tail) + ' .terminal-row-content');
           const edge = before !== undefined ? anchor.top : anchor.bottom;
           assert.equal(geometry.insertion, true, name);
           assert.ok(Math.abs(geometry.line.top + geometry.line.height / 2 - edge) <= 1, name);
           assert.equal(geometry.line.height, 2, name);
           assert.equal(geometry.lineBorder, '0px', name);
-          assert.equal(geometry.lineColor, geometry.outlineColor, name);
-          assert.equal(geometry.nestedHighlights, false, name);
-          assert.equal(geometry.line.left, anchor.left, name);
-          assert.equal(geometry.line.width, anchor.width, name);
+          assert.equal(geometry.lineColor, geometry.accent, name);
+          assert.equal(geometry.line.left, text.left, name);
+          assert.equal(geometry.line.right, text.right, name);
+          assert.ok(geometry.line.left > anchor.left && geometry.line.right < anchor.right, name);
+          assert.deepEqual(geometry.cap, { content: '""', width: '6px', height: '6px', radius: '50%',
+            left: '-3px', top: '1px', translate: '0px -50%', color: geometry.accent }, name);
         } else {
           assert.equal(geometry.line, null, name);
           if (id === destination.id) assert.ok(geometry.group.height > bounds.height + 100, name);
