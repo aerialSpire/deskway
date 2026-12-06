@@ -1,10 +1,13 @@
 // Shared presentation and menu actions for the controller and local shell window.
 const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
 
-export function groupCounts(h, t, members, alerts) {
-  const count = (key, count) => t(`${key}.${count === 1 ? 'one' : 'other'}`, { count });
-  const counts = [h('span', { class: 'terminal-group-count' }, count('terminal.groupCount', members))];
-  if (alerts) counts.push(h('span', { class: 'warn terminal-group-alerts' }, '· ', count('terminal.groupAlerts', alerts)));
+export function groupCounts(h, t, rows, alerts) {
+  const count = rows.length;
+  const working = rows.filter((row) => row.tone === 'working').length;
+  const plural = (key, count, values) => t(`${key}.${count === 1 ? 'one' : 'other'}`, { count, ...values });
+  const counts = [h('span', { class: 'terminal-group-count', role: 'img',
+    'aria-label': plural('terminal.groupCountLabel', count, { working }) }, t('terminal.groupCount', { count, working }))];
+  if (alerts) counts.push(h('span', { class: 'warn terminal-group-alerts' }, '· ', plural('terminal.groupAlerts', alerts)));
   return counts;
 }
 

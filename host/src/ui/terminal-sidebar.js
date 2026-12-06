@@ -171,7 +171,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       group.kind === 'custom' ? groupMark(h, group.color) : null,
       h('span', { class: 'group-sidebar-name', title: group.directory ?? name }, h('bdi', {}, name)));
     if (renaming) return header;
-    header.append(...groupCounts(h, t, rows.length, alerts));
+    header.append(...groupCounts(h, t, rows, alerts));
     const add = icon(ICONS.plus, t('terminal.groupNewTerminal'));
     add.onclick = () => actions.open(group.id);
     return withMenu(header, `sidebar-group:${group.id}`, name, actions.section(group), add);

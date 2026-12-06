@@ -132,7 +132,7 @@ export class TerminalList {
           this.refreshPanel();
         } }),
         group.kind === 'custom' ? groupMark(h, group.color) : null,
-        h('bdi', { title: name }, name), ...groupCounts(h, t, rows.length, alerts),
+        h('bdi', { title: name }, name), ...groupCounts(h, t, rows, alerts),
         canCreate ? h('button', { class: 'btn text icon compact', type: 'button',
           'aria-label': t('terminal.groupNewTerminal'), title: t('terminal.groupNewTerminal'),
           onclick: () => actions.open(group.id) }, svg(ICONS.plus)) : null, menu?.el),

@@ -1901,7 +1901,8 @@ test('the controller applies grouped revisions and offers group actions', { time
   const rows = [
     { id: 1, since: 1, attached: false, left: 2, name: 'Phone', group: custom.id, custom_name: 'Build',
       status: { state: 'waiting', plugin: 'Builder' }, notice: { text: 'Approval required', at: 2 } },
-    { id: 2, since: 1, attached: true, name: 'Laptop', here: true, group: workspace.id },
+    { id: 2, since: 1, attached: true, name: 'Laptop', here: true, group: workspace.id,
+      status: { state: 'working', plugin: 'Builder' } },
     { id: 3, since: 1, attached: false, left: 2, name: 'Phone', group: 'other' },
   ];
   const message = (frame) => page.eval(`fixture.hostMessage(${lit(frame)})`);
@@ -1920,6 +1921,12 @@ test('the controller applies grouped revisions and offers group actions', { time
     await message({ t: 'terminal-list', rev: 1, more: false, groups: [], terminals: rows });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(container + ' .terminal-group-header bdi')})]
       .map((label) => label.textContent)`), ['Release', 'app']);
+    const summary = await page.eval(`[...document.querySelectorAll('${container} .terminal-group-count')]
+      .map((count) => [count.textContent, count.getAttribute('aria-label')])`);
+    const label = (working) => WEB_TEXTS[lang]['terminal.groupCountLabel.one'].replace('{count}', '1').replace('{working}', working);
+    assert.deepEqual(summary, [['0/1', label(0)], ['1/1', label(1)]]);
+    assert.equal(await page.eval(`document.querySelector(${lit(group + ' .terminal-group-alerts')}).textContent`),
+      '· ' + WEB_TEXTS[lang]['terminal.groupAlerts.one'].replace('{count}', '1'));
     assert.equal(await expanded(), lang === 'en' ? 'false' : 'true');
     if (lang === 'en') {
       assert.equal(await page.eval(`!!document.querySelector(${lit(group + ' .view-row')})`), false);
@@ -2145,7 +2152,7 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
   const group = { id: 'ws:app', name: 'App', kind: 'workspace' };
   const rows = [
     { id: 1, attached: true, here: true, group: 'other', title: 'Shell' },
-    { id: 2, attached: true, here: true, group: group.id, title: 'Build' },
+    { id: 2, attached: true, here: true, group: group.id, title: 'Build', status: { state: 'working', plugin: 'Builder' } },
   ];
   const header = '.group-sidebar-header';
   const row = '[data-group="ws:app"] .group-sidebar-row';
@@ -2180,6 +2187,10 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
     await hover('#panes');
     await page.until("document.querySelector('#tabs .tab').getBoundingClientRect().left === $('group-sidebar').getBoundingClientRect().right", 'first tab aligned with the sidebar');
     const before = await page.eval(bounds);
+    assert.deepEqual(await page.eval(`(() => {
+      const count = document.querySelector('${header} .terminal-group-count');
+      return [count.textContent, count.getAttribute('aria-label')];
+    })()`), ['1/1', '1 terminal, 1 working']);
     assert.ok(before.box.length >= 7);
     for (const size of before.box) assert.deepEqual(size, [18, 18, 12, 12, 0, 0]);
     assert.equal(before.countGap, 4);
@@ -2221,7 +2232,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.equal(await page.eval("!!document.querySelector('#group-sidebar-list [data-group=other]')"), false);
   assert.equal(await expanded(), 'false');
   assert.equal(await page.eval(`!!document.querySelector(${lit(sidebarRow(2))})`), false);
-  assert.equal(await page.eval(`document.querySelector(${lit(header + ' .terminal-group-count')}).textContent`), '1 terminal');
+  assert.equal(await page.eval(`document.querySelector(${lit(header + ' .terminal-group-count')}).textContent`), '0/1');
   await toggleGroup();
   assert.equal(await expanded(), 'true');
   const progress = sidebarRow(2) + ' .terminal-progress';
