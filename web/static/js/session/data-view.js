@@ -6,7 +6,7 @@ import { CAPS, Control, validate, CHANNEL } from '../proto.js';
 import { dropdown } from '../views/menu.js';
 import { TerminalList } from './terminal-list.js';
 import { TerminalOffers } from './terminal-offers.js';
-import { displayName } from './file-listing.js';
+import { displayName, pathText } from './file-listing.js';
 import { FilesView } from './files-view.js';
 import { FileTransfers } from './file-transfers.js';
 import { TerminalView } from './terminal-view.js';
@@ -221,11 +221,7 @@ export class DataView {
   }
 
   pickerPath(path) {
-    const windows = this.s.device.os === 'windows';
-    const separator = windows ? '\\' : '/';
-    const parts = path.map(displayName);
-    const full = !parts.length ? '/' : windows
-      ? parts.join(separator) + (parts.length === 1 ? separator : '') : separator + parts.join(separator);
+    const full = pathText(path, this.s.device.os);
     const chars = Array.from(full);
     const head = chars.slice(0, Math.max(0, chars.length - 12)).join('');
     const tail = chars.slice(-12).join('');
