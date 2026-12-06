@@ -56,6 +56,9 @@
 .confirm .actions { margin-top: var(--s3); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 
 .thin-scrollbar, .host-menu { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+@supports not (scrollbar-width: thin) {
+  :is(.thin-scrollbar, .host-menu)::-webkit-scrollbar { width: var(--s2); height: var(--s2); }
+}
 
 /* ---- Host menu modifiers ---- */
 .host-menu[popover] {

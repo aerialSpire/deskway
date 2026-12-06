@@ -112,7 +112,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
         renderSidebar(true);
         if (group) {
           [...sidebarList.querySelectorAll('section')].find((section) => section.dataset.group === group.id)
-            ?.querySelector('.group-sidebar-header .more')?.focus({ preventScroll: true });
+            ?.querySelector('.group-sidebar-header .terminal-actions .dropdown > button')?.focus({ preventScroll: true });
         } else {
           $('group-create').focus({ preventScroll: true });
         }
@@ -130,12 +130,11 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     });
   }
 
-  function withMenu(surface, key, name, items) {
+  function withMenu(surface, key, name, items, add = null) {
     const button = icon(ICONS.more, t('terminal.groupMenu', { name }));
-    button.classList.add('more');
     const anchored = dropdown(key, button, items, menuOptions);
     const point = dropdown(key, null, items, menuOptions);
-    surface.append(anchored.el, point.el);
+    surface.append(h('div', { class: 'terminal-actions' }, add, anchored.el), point.el);
     surface.addEventListener('contextmenu', (event) => {
       if (event.target.closest('.menu, input')) return;
       event.preventDefault();
@@ -175,8 +174,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     header.append(...groupCounts(h, t, rows.length, alerts));
     const add = icon(ICONS.plus, t('terminal.groupNewTerminal'));
     add.onclick = () => actions.open(group.id);
-    header.append(h('div', { class: 'group-sidebar-add' }, add));
-    return withMenu(header, `sidebar-group:${group.id}`, name, actions.section(group));
+    return withMenu(header, `sidebar-group:${group.id}`, name, actions.section(group), add);
   }
 
   function toggleSidebar() {

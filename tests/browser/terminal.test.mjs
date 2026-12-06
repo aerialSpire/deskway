@@ -2140,6 +2140,62 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
   assert.deepEqual(page.errors, []);
 });
 
+test('host terminal row actions share their box, spacing and alignment', { timeout: 30000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  const group = { id: 'ws:app', name: 'App', kind: 'workspace' };
+  const rows = [
+    { id: 1, attached: true, here: true, group: 'other', title: 'Shell' },
+    { id: 2, attached: true, here: true, group: group.id, title: 'Build' },
+  ];
+  const header = '.group-sidebar-header';
+  const row = '[data-group="ws:app"] .group-sidebar-row';
+  const bounds = `(() => {
+    const buttons = [...document.querySelectorAll('.terminal-actions > button, .terminal-actions > .dropdown > button')];
+    const box = buttons.map((button) => {
+      const rect = button.getBoundingClientRect();
+      const svg = button.firstElementChild.getBoundingClientRect();
+      return [rect.width, rect.height, svg.width, svg.height,
+        2 * (svg.x - rect.x) + svg.width - rect.width, 2 * (svg.y - rect.y) + svg.height - rect.height];
+    });
+    const head = document.querySelector('${header}');
+    const member = document.querySelector('${row}');
+    const actions = '.terminal-actions';
+    const more = actions + ' .dropdown > button';
+    const count = head.querySelector('.terminal-group-count').getBoundingClientRect();
+    return { box, count: count.x,
+      countGap: head.querySelector(actions).getBoundingClientRect().left - count.right,
+      headerMore: head.querySelector(more).getBoundingClientRect().x,
+      rowMore: member.querySelector(more).getBoundingClientRect().x,
+      opacity: [head, member].map(el => getComputedStyle(el.querySelector(actions)).opacity) };
+  })()`;
+  const hover = async (selector) => {
+    const [x, y] = await centre(page, selector);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  };
+  for (const mac of [false, true]) await t.test(mac ? 'macOS chrome' : 'Windows chrome', async () => {
+    await loadHost('terminal', 'en', 1180, 720);
+    const prefs = { expandedGroups: [group.id] };
+    await page.eval(`initShell(${mac}, [], ${lit({ version: 1, prefs })}, ${mac ? 72 : 0}, null, 640);
+      setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group])});`);
+    await hover('#panes');
+    await page.until("document.querySelector('#tabs .tab').getBoundingClientRect().left === $('group-sidebar').getBoundingClientRect().right", 'first tab aligned with the sidebar');
+    const before = await page.eval(bounds);
+    assert.ok(before.box.length >= 7);
+    for (const size of before.box) assert.deepEqual(size, [18, 18, 12, 12, 0, 0]);
+    assert.equal(before.countGap, 4);
+    assert.equal(before.headerMore, before.rowMore);
+    assert.deepEqual(before.opacity, ['0', '0']);
+    for (const [target, opacity] of [[header, ['1', '0']], [row, ['0', '1']]]) {
+      await hover(target);
+      const hovered = await page.eval(bounds);
+      assert.equal(hovered.count, before.count);
+      assert.equal(hovered.headerMore, hovered.rowMore);
+      assert.deepEqual(hovered.opacity, opacity);
+    }
+    assert.deepEqual(page.errors, []);
+  });
+});
+
 test('the host group sidebar opens tabs, drops rows onto panes and saves visibility', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   const rows = [
@@ -2173,11 +2229,11 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   const menu = '#group-sidebar-list .group-sidebar-row [role=menu]:popover-open';
   const tick = (title) => page.eval(`setTerminalStatus(${lit([rows[0], { ...rows[1], title }])}, false, 'epoch', ${lit(groups)})`);
   await page.eval(`window.sidebarButton = document.querySelector(${lit(sidebarRow(2))});
-    sidebarButton.closest('.group-sidebar-row').querySelector('.more').click();
+    sidebarButton.closest('.group-sidebar-row').querySelector('.terminal-actions .dropdown > button').click();
     window.sidebarMenu = document.querySelector(${lit(menu)});`);
   await tick('Build updated');
   assert.equal(await page.eval(`!!sidebarMenu && sidebarMenu === document.querySelector(${lit(menu)})`), true);
-  await page.eval("sidebarButton.closest('.group-sidebar-row').querySelector('.more').click()");
+  await page.eval("sidebarButton.closest('.group-sidebar-row').querySelector('.terminal-actions .dropdown > button').click()");
   await page.until(`document.querySelector(${lit(sidebarRow(2) + ' bdi')}).textContent === 'Build updated'`, 'sidebar redraw after menu closes');
   // Let this fixture keep focus on the button under the host's text-field focus policy.
   await page.eval(`window.sidebarButton = document.querySelector(${lit(sidebarRow(2))});
@@ -2208,7 +2264,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   const customHeader = '[data-group="custom:nightly"] .group-sidebar-header';
   const customStatus = (name) => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([{ ...custom, name }, ...groups])})`);
   await customStatus(custom.name);
-  await page.eval(`document.querySelector(${lit(customHeader + ' .more')}).click()`);
+  await page.eval(`document.querySelector(${lit(customHeader + ' .terminal-actions .dropdown > button')}).click()`);
   await page.clickText(customHeader + ' [role=menuitem]', HOST_TEXTS.en['terminal.groupRenameMenu'], { exact: true });
   await page.eval(`document.querySelector(${lit(draft)}).value = 'Discarded draft'`);
   await toggleGroup();
@@ -3403,7 +3459,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
   await t.test('host terminal controls leave focus in the current typing place', async () => {
     await terminalConfirmation();
     const tab = '#tabs [aria-selected="true"]';
-    const tabClose = tab + ' > button';
+    const tabClose = tab + ' .terminal-actions > button';
     const emulator = '.pane.focused .xterm-helper-textarea';
     const active = (selector) => page.eval(`document.activeElement.matches(${lit(selector)})`);
     const ring = (selector) => page.eval(`document.querySelector(${lit(selector)}).matches(':focus-visible')`);
@@ -3476,7 +3532,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       () => mountPanel({ remote_confirmation: { account: 'Test account', server: 'https://deskway.example' } }), 'remote-answer'],
     ['quit', '#quit-yes', '#quit-no', () => mountPanel({ quit_confirmation: true }), 'quit-answer'],
     ['terminal', '#confirm-action', '#confirm-cancel',
-      () => page.eval(`document.querySelector('#panes .pane-label > button').click()`), null],
+      () => page.eval(`document.querySelector('#panes .pane-label .terminal-actions > button').click()`), null],
   ]) await t.test(`${name} confirmation handles yes, no, Enter, and Escape`, async () => {
     const terminal = name === 'terminal';
     const dialog = terminal ? '#confirm' : `#${name}-dialog`;
@@ -3645,7 +3701,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     }
     await assertUiText('#history-label');
     await key('Escape');
-    await mouseClick('.pane-label > button');
+    await mouseClick('.pane-label .terminal-actions > button');
     await assertUiText('#detail');
     await key('Escape');
     await press('ControlLeft', true);
@@ -3681,7 +3737,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await rightClick('#settings-title');
     assert.equal(await menuOpen(), false);
     await key('Escape');
-    await mouseClick('.pane-label > button');
+    await mouseClick('.pane-label .terminal-actions > button');
     await rightClick('#question');
     assert.equal(await menuOpen(), false);
     await key('Escape');
@@ -3818,7 +3874,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await page.eval("document.getElementById('confirm').open"), true);
     const contextQuestion = await question();
     await key('Enter');
-    await mouseClick('.pane.focused .pane-label > button');
+    await mouseClick('.pane.focused .pane-label .terminal-actions > button');
     assert.equal(await question(), contextQuestion);
     await key('Escape');
 
@@ -4203,9 +4259,9 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const [split, close] = tab.buttons.map(({ box }) => box);
     assert.deepEqual([label.left - tab.row.left, split.left - label.right, buttonGap(tab),
       tab.row.right - close.right], [12, 8, 2, 4]);
-    assert.deepEqual([split.width, split.height, close.width, close.height], [20, 20, 20, 20]);
+    assert.deepEqual([split.width, split.height, close.width, close.height], [18, 18, 18, 18]);
     near(centerY(label), centerY(tab.row), 'tab label centered in row');
-    near(tab.row.width, labelWidth + 2 * 20 + 12 + 8 + 2 + 4, 'tab fits its content');
+    near(tab.row.width, labelWidth + split.width + close.width + 12 + 8 + 2 + 4, 'tab fits its content');
 
     await page.eval(`document.getElementById(${lit('split')}).click()`);
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#split-menu .menu-item')})].map((item) =>
@@ -4221,7 +4277,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await say(second, { t: 'opened', id: 2 });
     const focused = () => page.eval(`document.querySelector('.pane.focused .pane-label b').textContent`);
     assert.equal(await focused(), 'Terminal 2');
-    await mouseClick('.pane:not(.focused) .pane-label > button');
+    await mouseClick('.pane:not(.focused) .pane-label .terminal-actions > button');
     assert.equal(await page.eval(`document.getElementById('confirm').open`), true);
     await key('Escape');
     assert.equal(await focused(), 'Terminal 2');

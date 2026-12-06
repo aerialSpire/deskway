@@ -669,7 +669,8 @@ function renderPaneHeading(pane, row) {
     pane.closeButton = h('button', { class: 'btn on-dark icon inline', type: 'button' },
       svg(ICONS.close));
     pane.closeButton.onclick = () => closePane(pane);
-    pane.label.append(pane.progress, pane.heading, pane.groupLabel, pane.titleLabel, pane.splitMenu.el, pane.closeButton);
+    pane.label.append(pane.progress, pane.heading, pane.groupLabel, pane.titleLabel,
+      h('div', { class: 'terminal-actions' }, pane.splitMenu.el, pane.closeButton));
   }
   pane.splitButton.setAttribute('aria-label', t('terminal.split_pane'));
   pane.closeButton.setAttribute('aria-label', t('terminal.close_pane'));
@@ -713,10 +714,10 @@ function render() {
       const close = h('button', { class: 'btn on-dark icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, svg(ICONS.close));
       close.onclick = () => closeTab(tab);
       const split = h('button', { class: 'btn on-dark icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
-    const menu = dropdown('split:' + tab.id, split, (item) => splitItems(item),
-      { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, className: 'host-menu' });
+      const menu = dropdown('split:' + tab.id, split, (item) => splitItems(item),
+        { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, className: 'host-menu' });
       menu.el.querySelector('.menu').id = 'split-menu';
-      el.append(menu.el, close);
+      el.append(h('div', { class: 'terminal-actions' }, menu.el, close));
     }
     return el;
   });

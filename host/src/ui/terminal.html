@@ -29,10 +29,15 @@ body {
 .tabs { --tab-page: var(--screen); --tab-page-ink: var(--dark-ink); }
 .tab { flex: none; min-width: calc(2 * var(--h-compact)); white-space: nowrap; cursor: pointer; }
 .tab[aria-selected="true"] { gap: 0; padding-inline-end: var(--s1); }
-:is(.tab, .pane-label) > .dropdown { display: flex; }
-.tab > .dropdown { margin-inline: var(--s2) var(--terminal-action-gap); }
-.tab .btn.icon.inline { --h-inline-icon: var(--s5); }
-.btn.icon.inline { height: var(--h-inline-icon); }
+.terminal-actions {
+  display: flex; flex: none; align-items: center; gap: var(--terminal-action-gap);
+  /* Include the row's bottom edge when centering the action buttons. */
+  position: relative; inset-block-start: .5px;
+}
+.terminal-actions > .dropdown { display: flex; }
+.btn.icon.inline { width: var(--h-inline-icon); height: var(--h-inline-icon); min-width: 0; min-height: 0; padding: 0; }
+.btn.icon.inline svg { width: var(--s3); height: var(--s3); }
+.tab > .terminal-actions { margin-inline-start: var(--s2); }
 .tab-title, .pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
@@ -72,7 +77,7 @@ body {
 .group-sidebar-name > bdi, .group-sidebar-terminal > bdi, .pane-group > bdi {
   display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.group-sidebar-header > :is(.terminal-group-count, .terminal-group-alerts) { margin-inline-start: var(--s1); }
+.group-sidebar-header > :is(.terminal-group-count, .terminal-group-alerts, .terminal-actions) { margin-inline-start: var(--s1); }
 .group-sidebar-row { height: var(--h-compact); }
 .group-sidebar-row[data-visible] { background: var(--hover); }
 :is(.group-sidebar-header[aria-current="true"], .group-sidebar-row:has([aria-current="true"])) { background: var(--accent-soft); }
@@ -84,12 +89,8 @@ body {
 .group-sidebar-number { color: var(--quiet); white-space: nowrap; }
 .group-sidebar-use { margin-inline-start: auto; font-size: var(--fs-small); white-space: nowrap; }
 :where(:root:not([data-touch])) .group-sidebar-terminal:enabled:hover { background: transparent; }
-.group-sidebar-header > .dropdown, .group-sidebar-add, .group-sidebar-row > .dropdown { display: flex; flex: none; }
-#group-sidebar .btn.icon.inline { min-width: var(--h-inline-icon); min-height: var(--h-inline-icon); padding: 0; }
-#group-sidebar .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
-#group-sidebar .btn.more::after { content: none; }
-:where(:root:not([data-touch])) :is(.group-sidebar-header, .group-sidebar-row):not(:hover, :focus-within, [aria-current="true"], :has([aria-current="true"], .more[aria-expanded="true"])) > :is(.group-sidebar-add, .dropdown) {
-  max-width: 0; overflow: clip; opacity: 0; pointer-events: none;
+:where(:root:not([data-touch])) :is(.group-sidebar-header, .group-sidebar-row):not(:hover, :focus-within, [aria-current="true"], :has([aria-current="true"], .terminal-actions [aria-expanded="true"])) > .terminal-actions {
+  opacity: 0; pointer-events: none;
 }
 .sidebar-compact #group-sidebar-title, .sidebar-compact #group-create { display: none; }
 .sidebar-compact .group-sidebar-tools { justify-content: center; padding: 0; }
@@ -118,10 +119,7 @@ body {
 .gap { flex: 0 0 var(--gap-size); cursor: col-resize; touch-action: none; background: var(--dark-key-quiet); }
 .down > .gap { cursor: row-resize; }
 .pane-label { min-height: var(--pane-heading-height); cursor: grab; touch-action: none; }
-.pane-label > .dropdown { margin-inline-start: auto; }
-/* Center the controls on the full heading, including its 1px bottom border. */
-.pane-label > :is(.dropdown, .btn.icon.inline) { flex: none; position: relative; inset-block-start: .5px; }
-.pane-label > .dropdown + .btn.icon.inline { margin-inline-start: calc(var(--terminal-action-gap) - var(--s2)); }
+.pane-label > .terminal-actions { margin-inline-start: auto; }
 .pane-label b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-title { flex: 1; min-width: 0; }
 .pane-title[data-directory] { text-overflow: clip; }
