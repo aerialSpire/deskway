@@ -337,7 +337,7 @@ button { cursor: var(--button-cursor, pointer); }
 }
 .list-row.dense { min-height: var(--h-control); padding: var(--s1) var(--s3); gap: var(--s2); }
 /* The line between rows comes after the row rule, which resets a row button's border. */
-.list > * + * { border-top: 1px solid var(--line); }
+.list > * + *, .list > .list-rows > * + * { border-top: 1px solid var(--line); }
 .list-icon {
   flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
   border-radius: var(--r-box); background: var(--accent-soft); color: var(--accent);

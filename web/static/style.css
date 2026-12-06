@@ -791,17 +791,12 @@ html[data-own-launch] #own-launch {
 .terminal-picker .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
 .terminal-picker .tag { margin-inline-start: var(--s2); }
 .terminal-picker .sub > .terminal-progress { margin-inline-end: var(--s2); }
-.terminal-group-list > .list + .terminal-group-section { margin-block-start: var(--s3); }
-.terminal-group-section + .terminal-group-section {
-  border-top: 1px solid var(--line); margin-top: var(--s2); padding-top: var(--s2);
-}
-.terminal-group-header {
-  display: flex; align-items: center; gap: var(--s1); min-height: var(--h-compact);
-  color: var(--quiet); font-size: var(--fs-small);
-}
+.terminal-group-list { display: grid; gap: var(--s3); }
+.terminal-group-header { color: var(--quiet); font-size: var(--fs-small); }
 .terminal-group-header > bdi { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .terminal-group-header .btn { flex: none; }
-.terminal-group-body:not(:empty) { padding-block-start: var(--s1); }
+.terminal-group-header .terminal-group-toggle { justify-content: flex-start; border-inline-width: 0; }
+.terminal-group-body:empty { display: none; }
 .terminal-picker .view-row > .dropdown { flex: none; }
 .view-segments, .terminal-tools, .terminal-create { display: flex; align-items: center; gap: var(--s2); }
 .view-segments { gap: var(--s1); padding: var(--s1); border-radius: var(--r-box); background: var(--hover); }

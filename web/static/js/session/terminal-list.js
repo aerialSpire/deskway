@@ -136,8 +136,7 @@ export class TerminalList {
   }
 
   createTerminalSection(id) {
-    const list = h('div', { class: 'list' });
-    const body = h('div', { id: 'terminal-section-' + id, class: 'terminal-group-body' });
+    const body = h('div', { id: 'terminal-section-' + id, class: 'list-rows terminal-group-body' });
     const control = groupToggle(h, svg(ICONS.chevron), { bodyId: body.id, toggle: () => {
       if (!this.expandedGroups.delete(id)) this.expandedGroups.add(id);
       store.set(this.groupKey, JSON.stringify([...this.expandedGroups]));
@@ -148,9 +147,9 @@ export class TerminalList {
     const counts = groupCounts(h, t);
     const add = h('button', { class: 'btn text icon compact', type: 'button', onclick: () => view.actions.open(id) }, svg(ICONS.plus));
     const menu = this.groupMenu('terminal-group:' + id, (...args) => view.actions.section(view.group)(...args));
-    const header = h('div', { class: 'terminal-group-header' }, control, mark, nameText, counts.countText, counts.alertText, add, menu.el);
-    const el = h('section', { class: 'terminal-group-section', 'data-group': id }, header, body);
-    const view = { el, list, body, control, mark, nameText, counts, add, menu, header };
+    const header = h('div', { class: 'list-row dense terminal-group-header' }, control, mark, nameText, counts.countText, counts.alertText, add, menu.el);
+    const el = h('section', { class: 'list terminal-group-section', 'data-group': id }, header, body);
+    const view = { el, body, control, mark, nameText, counts, add, menu };
     return view;
   }
 
@@ -173,8 +172,7 @@ export class TerminalList {
     setAttr(view.menu.el, 'hidden', canCreate ? null : '');
     view.menu.setName(name);
     setAttr(view.body, 'hidden', expanded ? null : '');
-    syncChildren(view.list, expanded ? members(visible, group) : []);
-    syncChildren(view.body, expanded && visible.length ? [view.list] : []);
+    syncChildren(view.body, expanded ? members(visible, group) : []);
     return view.el;
   }
 
