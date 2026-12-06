@@ -876,7 +876,7 @@ test('list switching shows progress immediately and the chooser marks the last t
     ] };
   await page.eval(`fixture.launchMessage(${lit(grouped)})`);
   const groupedRows = '.terminal-group-list';
-  const topLevel = groupedRows + ' > .list';
+  const topLevel = groupedRows + ' > .list:not(.terminal-group-section)';
   const toggle = groupedRows + ' .terminal-group-toggle';
   const assertTopLevel = async () => {
     assert.equal(await page.eval(`document.querySelector(${lit(topLevel + ' .tag')})?.textContent`), tText('terminal.lastUsed'));
@@ -889,6 +889,18 @@ test('list switching shows progress immediately and the chooser marks the last t
   assert.equal(await page.eval(`document.querySelector(${lit(toggle)}).getAttribute('aria-expanded')`), 'false');
   await page.eval(`document.querySelector(${lit(toggle)}).click()`);
   await assertTopLevel();
+  const labels = () => page.eval(`[...document.querySelectorAll('${groupedRows} .view-row > button:first-of-type')]
+    .map((button) => button.getAttribute('aria-label'))`);
+  const returnLabel = (id) => tText('terminal.return') + ' · ' + tText('terminal.numbered', { id });
+  assert.deepEqual(await labels(), [7, 8, 2].map(returnLabel), 'the ungrouped pin appears once');
+  await page.eval(`window.memberBeforePin = document.querySelector('${groupedRows} .terminal-group-body .view-row')`);
+  await page.eval(`fixture.launchMessage(${lit({ ...grouped, rev: 2,
+    terminals: grouped.terminals.map((terminal) => terminal.id === 7 ? { ...terminal, group: workspace.id } : terminal),
+  })})`);
+  assert.deepEqual(await labels(), [7, 8, 7, 2].map(returnLabel), 'the grouped pin is also a member');
+  assert.equal(await page.eval(`document.querySelector('${groupedRows} .terminal-group-body .view-row:last-child') === memberBeforePin`), true);
+  await page.eval(`document.querySelector(${lit(toggle)}).click()`);
+  assert.deepEqual(await labels(), [7, 8].map(returnLabel), 'folding the group leaves the shortcut');
 });
 
 test('a bounded replay loads earlier output and restores the top line', { timeout: 30000 }, async (t) => {

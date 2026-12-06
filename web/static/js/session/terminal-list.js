@@ -16,6 +16,7 @@ export class TerminalList {
     this.s = view.s;
     this.deviceStatus = deviceStatus;
     this.rowViews = keyedViews((id) => this.createTerminalRow(id));
+    this.shortcutViews = keyedViews((id) => this.createTerminalRow(id, 'terminal-shortcut:'));
     this.groupViews = keyedViews((id) => this.createTerminalSection(id));
     this.topList = h('div', { class: 'list' });
     this.groupList = h('div', { class: 'terminal-group-list' });
@@ -65,14 +66,15 @@ export class TerminalList {
     const pinned = rows.find((row) => row.lastUsed);
     const pinnedGroup = pinned && sections.find((section) => section.rows.includes(pinned))?.group;
     const nodes = this.rowViews(rows.map(({ id }) => id));
+    const shortcuts = this.shortcutViews(actions && pinnedGroup ? [pinned.id] : []);
     const members = (rows, group) => rows.map((row) => this.terminalRow(nodes.get(row.id), row, group, actions));
-    const topLevel = actions ? [...(pinned ? [this.terminalRow(nodes.get(pinned.id), pinned, pinnedGroup, actions)] : []),
+    const topLevel = actions ? [...(pinned ? [this.terminalRow((pinnedGroup ? shortcuts : nodes).get(pinned.id), pinned, pinnedGroup, actions)] : []),
       ...members(ungrouped.filter((row) => row !== pinned))] : members(rows);
     syncChildren(this.topList, topLevel);
     const top = topLevel.length ? this.topList : null;
     const groups = this.groupViews(actions ? sections.map(({ group }) => group.id) : []);
     if (actions) syncChildren(this.groupList, [top, ...sections.map((section) =>
-      this.terminalSection(groups.get(section.group.id), section, actions, pinned, members))]);
+      this.terminalSection(groups.get(section.group.id), section, actions, members))]);
     return { empty, items: [
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
       actions ? this.groupList : top,
@@ -82,7 +84,7 @@ export class TerminalList {
       this.view.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null] };
   }
 
-  createTerminalRow(id) {
+  createTerminalRow(id, menuPrefix = 'terminal-row:') {
     const headingText = document.createTextNode('');
     const shellTag = h('span', { class: 'tag' });
     const lastTag = h('span', { class: 'tag' }, t('terminal.lastUsed'));
@@ -94,7 +96,7 @@ export class TerminalList {
     const open = h('button', { class: 'btn compact', type: 'button', onclick: () => view.row.run() });
     const end = h('button', { class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
       onclick: () => this.confirmEndTerminal(id) }, svg(ICONS.close));
-    const menu = this.groupMenu('terminal-row:' + id, (...args) => view.actions.row(view.row, view.group)(...args));
+    const menu = this.groupMenu(menuPrefix + id, (...args) => view.actions.row(view.row, view.group)(...args));
     const el = h('div', { class: 'list-row dense view-row' }, text, open);
     const view = { el, text, headingText, shellTag, lastTag, mark, lineText, line, titleText, open, end, menu };
     holdToOpen(el, menu);
@@ -153,9 +155,8 @@ export class TerminalList {
     return view;
   }
 
-  terminalSection(view, { group, rows, alerts }, actions, pinned, members) {
+  terminalSection(view, { group, rows, alerts }, actions, members) {
     const { id, name } = group;
-    const visible = rows.filter((row) => row !== pinned);
     const expanded = this.expandedGroups.has(id);
     const canCreate = this.s.connected;
     Object.assign(view, { group, actions });
@@ -172,7 +173,7 @@ export class TerminalList {
     setAttr(view.menu.el, 'hidden', canCreate ? null : '');
     view.menu.setName(name);
     setAttr(view.body, 'hidden', expanded ? null : '');
-    syncChildren(view.body, expanded ? members(visible, group) : []);
+    syncChildren(view.body, expanded ? members(rows, group) : []);
     return view.el;
   }
 
