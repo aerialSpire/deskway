@@ -370,7 +370,10 @@ export const area = {
       await L.v(`(s.clearRecorded(), s.fromHost({ t: 'clipshare', on: false }), window.__clip.items = [['text/plain', 'Meeting moved to Thursday 3pm']], s.fromHost({ t: 'clipshare', on: true }))`);
       const acknowledge = async (gen) => {
         await L.until(`s.recorded().some((e) => e.t === 'cb')`, 'clipboard announcement');
-        await L.v(`s.fromHost({ t: 'cb', gen: ${gen}, owner: 'browser', formats: s.recorded().find((e) => e.t === 'cb').formats })`);
+        await L.v(`(() => {
+          const { id, formats } = s.recorded().find((e) => e.t === 'cb');
+          s.fromHost({ t: 'cb', gen: ${lit(gen)}, owner: 'browser', formats, id });
+        })()`);
         await L.until(`!!s.el.clipNote`, 'clipboard offer');
       };
       await acknowledge(1);

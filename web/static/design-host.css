@@ -55,7 +55,13 @@
 .confirm { margin: var(--s1) 0 var(--s2); }
 .confirm .actions { margin-top: var(--s3); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 
+:where(.host-panel, .host-setup, .host-terminal, .host-overlay) { --button-cursor: default; }
+:where(.host-panel, .host-setup, .host-terminal, .host-overlay) :where(a[href], summary, [role="button"], [role="tab"]) { cursor: default; }
+
 .thin-scrollbar, .host-menu { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+@supports not (scrollbar-width: thin) {
+  :is(.thin-scrollbar, .host-menu)::-webkit-scrollbar { width: var(--s2); height: var(--s2); }
+}
 
 /* ---- Host menu modifiers ---- */
 .host-menu[popover] {

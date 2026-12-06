@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -274,7 +274,7 @@ export const CHANNELS = Object.freeze({
       closed: msg(H2B),
       detached: msg(H2B, { reason: 's:taken' }),
       exit: msg(H2B, { code: 'i' }),
-      error: msg(H2B, { why: 's:open|close|io|protocol' }),
+      error: msg(H2B, { why: 's:open|start|close|io|protocol' }),
     }),
   },
 });

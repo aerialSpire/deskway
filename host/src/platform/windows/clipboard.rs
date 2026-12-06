@@ -16,6 +16,8 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
+use std::time::Instant;
 
 use windows::core::w;
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
@@ -26,7 +28,7 @@ use windows::Win32::System::Ole::{CF_DIB, CF_DIBV5, CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-use crate::clipboard::{self, Answer, Data, Format, Read, RenderWait, INLINE_MAX, RENDER_DEADLINE};
+use crate::clipboard::{self, Data, Format, Read, RenderWait, INLINE_MAX, RENDER_DEADLINE};
 use crate::platform::{Desk, PlatformEvent};
 use wire::types::{ClipboardError, FormatKind, Item};
 use crate::clipboard::image;
@@ -53,7 +55,7 @@ enum Raw {
 
 pub struct Clipboard {
     commands: Sender<Cmd>,
-    answers: Sender<Answer>,
+    wait: Arc<RenderWait>,
     /// For answers when the owner window cannot be reached.
     events: Sender<PlatformEvent>,
     /// The owner window (0 if it could not be made).
@@ -64,7 +66,7 @@ pub struct Clipboard {
 struct Owner {
     events: Sender<PlatformEvent>,
     commands: Receiver<Cmd>,
-    wait: RenderWait,
+    wait: Arc<RenderWait>,
     /// The clipboard's sequence number when it was last reported: a read finds it changed.
     reported: u32,
     /// Data already rendered for the announced generation, for its other formats.
@@ -368,8 +370,9 @@ fn on_render(format: u32) {
         OWNER.with(|o| {
             let o = o.borrow();
             let o = o.as_ref()?;
-            o.events.send(PlatformEvent::ClipboardRender { gen, format: kind }).ok()?;
-            o.wait.wait(gen, kind, RENDER_DEADLINE)
+            o.wait.wait(gen, kind, Instant::now() + RENDER_DEADLINE, |id| {
+                ON.load(Ordering::SeqCst) && o.events.send(PlatformEvent::ClipboardRender { gen, format: kind, id }).is_ok()
+            })
         })
     });
     let Some(data) = data else {
@@ -523,7 +526,8 @@ impl Clipboard {
     /// Starts the owner window's thread. Changes and render requests go to `events`.
     pub fn start(events: Sender<PlatformEvent>) -> Clipboard {
         let (commands, commands_rx) = channel();
-        let (answers, wait) = RenderWait::new();
+        let wait = Arc::new(RenderWait::default());
+        let owner_wait = wait.clone();
         let (made_tx, made) = channel();
         let for_answers = events.clone();
         let started = std::thread::Builder::new().name("clipboard".into()).spawn(move || unsafe {
@@ -539,7 +543,7 @@ impl Clipboard {
             if let Err(e) = AddClipboardFormatListener(hwnd) {
                 eprintln!("clipboard changes cannot be followed: {e}");
             }
-            OWNER.with(|o| *o.borrow_mut() = Some(Owner { events, commands: commands_rx, wait, reported: 0, cache: Vec::new(), refused: Vec::new() }));
+            OWNER.with(|o| *o.borrow_mut() = Some(Owner { events, commands: commands_rx, wait: owner_wait, reported: 0, cache: Vec::new(), refused: Vec::new() }));
             let _ = made_tx.send(hwnd.0 as isize);
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -550,7 +554,7 @@ impl Clipboard {
         if window == 0 {
             eprintln!("no clipboard window: the shared clipboard is unavailable");
         }
-        Clipboard { commands, answers, events: for_answers, window: AtomicIsize::new(window) }
+        Clipboard { commands, wait, events: for_answers, window: AtomicIsize::new(window) }
     }
 
     fn command(&self, cmd: Cmd) -> bool {
@@ -579,7 +583,7 @@ impl clipboard::Native for Clipboard {
         ON.store(on, Ordering::SeqCst);
         if !on {
             // A paste waiting for the browser gets nothing now.
-            let _ = self.answers.send(Answer { gen: ANNOUNCED.load(Ordering::SeqCst), data: None });
+            self.wait.cancel();
             self.command(Cmd::Withdraw);
         }
     }
@@ -590,8 +594,8 @@ impl clipboard::Native for Clipboard {
         }
     }
 
-    fn provide(&self, gen: u64, data: Option<Data>) {
-        let _ = self.answers.send(Answer { gen, data });
+    fn provide(&self, id: &str, gen: u64, format: FormatKind, data: Option<Data>) -> bool {
+        self.wait.provide(id, gen, format, data)
     }
 
     fn read(&self, kind: FormatKind, i: Option<u32>) -> Result<Read, ClipboardError> {
@@ -844,9 +848,9 @@ mod tests {
                 while let Ok(e) = events.recv_timeout(Duration::from_secs(10)) {
                     if let PlatformEvent::ClipboardAnnounced { gen, why } = e {
                         let _ = placed_tx.send((gen, why));
-                    } else if let PlatformEvent::ClipboardRender { gen, format } = e {
+                    } else if let PlatformEvent::ClipboardRender { gen, format, id } = e {
                         asked.push((gen, format));
-                        c.provide(gen, match gen {
+                        c.provide(&id, gen, format, match gen {
                             5 => Some(Data::Text("from the browser".into())),
                             6 => None,
                             _ => Some(Data::Image(png.clone())),

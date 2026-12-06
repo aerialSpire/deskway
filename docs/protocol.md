@@ -35,7 +35,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 11, in lockstep.** The server requires the current version on both signaling
+- **Protocol 12, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -221,7 +221,7 @@ The host's clipboard state `{gen, owner, formats}` is the source of truth. The h
 
 ```
 copy on the host:      host -> cb{gen:7, owner:"host", formats, text?}    (text inline if <= 48 KB)
-copy in the browser:   browser -> cb{formats, id}  host -> cb{gen:8, owner:"browser", formats}   (once placed)
+copy in the browser:   browser -> cb{formats, id}  host -> cb{gen:8, owner:"browser", formats, id}   (once placed)
                                              or -> cberr{gen:8, id, why}                   (not placed)
 paste on the host:     host -> cbreq{gen:8, format, id}
                        browser -> cbdata{gen:8, format, id, text|html}            (small)
@@ -234,8 +234,9 @@ Get it here (host owns): browser -> cbreq{gen:7, format:"image"|"files", id, i?}
 - The browser announces only the list of formats. The host puts placeholders on its OS clipboard
   (delayed rendering) and requests the data with `cbreq` when something on the host pastes. The
   host answers the announcement only after the platform reports that the placeholders are in
-  place (`ClipboardAnnounced`). If they cannot be placed, it answers with `cberr` carrying the
-  announcement's `id` (`denied` when sharing is off or a secure desktop is active, `io` when the
+  place (`ClipboardAnnounced`). The host echoes the announcement's `id`. The browser accepts the
+  acknowledgement only if that `id` matches its pending announcement. If the placeholders cannot
+  be placed, the host answers with `cberr` carrying the same `id` (`denied` when sharing is off or a secure desktop is active, `io` when the
   clipboard is busy), and the browser announces again at its next check. A paste waits at most
   30 s (`clipboard::RENDER_DEADLINE`). A format the browser did not provide stays empty for
   that generation (Windows asks again within the same paste).
@@ -511,8 +512,9 @@ usual, and waits for the control hello to confirm the capability.
 The browser sends `open{rows, cols, id?, new?, take?, holder_rev?, replay_limit?}` the first time the Terminal view is shown and can
 size the emulator. Without a selector, the host returns to the most recently detached shell
 or starts a login shell if none is kept. An `id` returns to that shell. `new: true` starts a
-login shell. The host sends `error{why: "open"}` if it cannot start a shell or if the
-shell requested by ID no longer exists or is attached elsewhere without `take: true`.
+login shell. The host sends `error{why: "open"}` when the requested terminal is unavailable,
+for example if it ended or is attached elsewhere without `take: true`. It sends
+`error{why: "start"}` when a system error prevents starting the shell or opening its PTY.
 Sending both `id` and `new`, `take` without `id`, or `holder_rev` without `take: true` yields `error{why: "protocol"}`. The host assigns IDs in increasing
 order for its lifetime and sends `opened` before any binary output. Each channel has one
 attachment. The controller uses the terminal channel state and the announced replay byte count

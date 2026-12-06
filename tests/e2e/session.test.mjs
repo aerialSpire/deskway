@@ -271,11 +271,12 @@ export const area = {
       h.skip('the host reports the pointer to the browser', 'the computer does not announce the cursor capability');
     }
     await a.shot('session-wide', 1440, 900);
-    h.check('a computer shows no floating keyboard by itself: its physical keys go straight through', await a.eval(`!document.querySelector('.keypad')`));
+    h.check('a computer starts with the collapsed keyboard bar', await a.eval(`!!document.querySelector('.keypad.collapsed')`));
     await a.clickText('.toolbar button', t('tb.keyboard'));
-    h.check('the "Keyboard" button opens the floating keyboard on a computer too', await a.eval(`!!document.querySelector('.keypad')`));
+    h.check('the "Keyboard" button expands the keyboard on a computer', await a.eval(`!!document.querySelector('.keypad:not(.collapsed)')`));
     await a.shot('session-keyboard-wide', 1440, 900);
     await a.clickText('.toolbar button', t('tb.keyboard'));
+    h.check('the "Keyboard" button collapses the keyboard again', await a.eval(`!!document.querySelector('.keypad.collapsed')`));
     await a.metrics(1440, 900);
 
     // ---- full screen ----

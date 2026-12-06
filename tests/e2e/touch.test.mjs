@@ -28,17 +28,17 @@ export const area = {
     await m.until(`!!s && s.info().connection === 'connected' && s.info().w > 0`, 'phone video');
     await m.until(`s.info().input === 'open'`, 'phone input channel');
     h.check('a touch screen with no mouse: no "Lock pointer" (Pointer Lock needs a mouse)', await m.v(`s.el.lockBtn.hidden`), await m.v(`JSON.stringify({ fine: matchMedia('(any-pointer: fine)').matches, hidden: s.el.lockBtn.hidden })`));
-    h.check('phone without a physical keyboard: the floating keyboard shows by itself, without popping up the phone keyboard', await m.v(`!!document.querySelector('.keypad') && !!s.el.modeBtn && document.activeElement !== s.el.typer`));
+    h.check('phone without a physical keyboard: the floating keyboard shows by itself, without popping up the phone keyboard', await m.v(`!!document.querySelector('.keypad:not(.collapsed)') && !!s.el.modeBtn && document.activeElement !== s.el.typer`));
     h.check('phone upright: the whole picture sits above the keyboard, none of it underneath', await m.v(`(() => {
-      const k = document.querySelector('.keypad').getBoundingClientRect(), v = s.videoRect(), st = s.el.stage.getBoundingClientRect();
+      const k = document.querySelector('.keypad').getBoundingClientRect(), v = s.videoRect(), st = document.querySelector('.desktop-surface').getBoundingClientRect();
       return st.bottom <= k.top + 0.5 && v.top + v.h <= k.top + 0.5 && v.h > 100;
     })()`), await m.v(`(() => { const k = document.querySelector('.keypad').getBoundingClientRect(), v = s.videoRect(); return 'video ' + Math.round(v.top) + '-' + Math.round(v.top + v.h) + ' keyboard ' + Math.round(k.top); })()`));
     h.check('closing the keyboard gives the room back to the picture', await m.v(`(() => {
-      const withKb = s.el.stage.getBoundingClientRect().height;
+      const withKb = document.querySelector('.desktop-surface').getBoundingClientRect().height;
       s.keyboard(false);
-      const without = s.el.stage.getBoundingClientRect().height;
+      const without = document.querySelector('.desktop-surface').getBoundingClientRect().height;
       s.keyboard(true, { auto: true });
-      return without > withKb + 100 && Math.abs(s.el.stage.getBoundingClientRect().height - withKb) < 1;
+      return without > withKb + 100 && Math.abs(document.querySelector('.desktop-surface').getBoundingClientRect().height - withKb) < 1;
     })()`));
     // From here on input is recorded in the page instead of being sent.
     await m.v(`s.record()`);
@@ -49,7 +49,7 @@ export const area = {
     await m.until(`!!document.querySelector('.mousepad')`, 'automatic mouse panel in portrait');
     h.check('mouse panel: in portrait it sits low and below the picture when there is room', await m.v(`(() => {
       const pad = document.querySelector('.mousepad');
-      const p = pad.getBoundingClientRect(), v = s.videoRect(), stage = s.el.stage.getBoundingClientRect();
+      const p = pad.getBoundingClientRect(), v = s.videoRect(), stage = document.querySelector('.desktop-surface').getBoundingClientRect();
       const inset = parseFloat(getComputedStyle(pad).bottom);
       const roomBelow = stage.bottom - (v.top + v.h);
       return pad.classList.contains('row') && Math.abs(stage.bottom - p.bottom - inset) < 1 &&
@@ -274,15 +274,15 @@ async function onscreenKeyboard(h, m, sent, clearSent) {
   // "Hide keyboard", and back from the toolbar.
   await tap(m, await centre(m, '.kb-hide'));
   await sleep(150);
-  h.check('"Hide keyboard" puts the keyboard away', await m.v(`!document.querySelector('.keypad') && s.el.kbdBtn.getAttribute('aria-pressed') === 'false'`) && await sent() === '[]', await sent());
+  h.check('"Hide keyboard" collapses the keyboard to its bar', await m.v(`!!document.querySelector('.keypad.collapsed') && s.el.kbdBtn.getAttribute('aria-pressed') === 'false'`) && await sent() === '[]', await sent());
   await m.v(`s.el.kbdBtn.click()`);
-  h.check('"Keyboard" in the toolbar brings it back', await m.eval(`!!document.querySelector('.keypad')`));
+  h.check('"Keyboard" in the toolbar expands the bar', await m.eval(`!!document.querySelector('.keypad:not(.collapsed)')`));
 
   // Moved up by its grip; remembered; the screen does not move and nothing is sent.
-  const stageBefore = await m.eval(`JSON.stringify(document.querySelector('.stage').getBoundingClientRect())`);
+  const stageBefore = await m.eval(`JSON.stringify(document.querySelector('.desktop-surface').getBoundingClientRect())`);
   await swipe(m, await centre(m, '.kb-grip'), [0, -40], 6);
   await sleep(150);
-  h.check('the keyboard is moved up by its bar, remembered, and the screen stays put', await m.eval(`!!localStorage.getItem('deskway.kb.portrait') && document.querySelector('.keypad').getBoundingClientRect().bottom < innerHeight - 150`) && stageBefore === await m.eval(`JSON.stringify(document.querySelector('.stage').getBoundingClientRect())`) && await sent() === '[]', await sent());
+  h.check('the keyboard is moved up by its bar, remembered, and the screen stays put', await m.eval(`!!localStorage.getItem('deskway.kb.portrait') && document.querySelector('.keypad').getBoundingClientRect().bottom < innerHeight - 150`) && stageBefore === await m.eval(`JSON.stringify(document.querySelector('.desktop-surface').getBoundingClientRect())`) && await sent() === '[]', await sent());
   await m.v(`(localStorage.removeItem('deskway.kb.portrait'), s.layout())`);
   await m.shot('phone-keyboard', 390, 844);
   await m.v(`s.keyboard(true)`);
@@ -345,7 +345,7 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   // Zoomed in, upright, the keyboard closing and opening: what was in the middle of the stage
   // stays in the middle, measured on the element as drawn (not the page's own sums).
   const middle = `(() => {
-    const st = s.el.stage.getBoundingClientRect(), el = s.el.video.getBoundingClientRect(), vid = s.el.video;
+    const st = document.querySelector('.desktop-surface').getBoundingClientRect(), el = s.el.video.getBoundingClientRect(), vid = s.el.video;
     const fit = Math.min(el.width / vid.videoWidth, el.height / vid.videoHeight);
     const left = el.left + (el.width - vid.videoWidth * fit) / 2, top = el.top + (el.height - vid.videoHeight * fit) / 2;
     return { u: (st.left + st.width / 2 - left) / (vid.videoWidth * fit), v: (st.top + st.height / 2 - top) / (vid.videoHeight * fit), h: Math.round(st.height) };
@@ -399,12 +399,12 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   await m.v(`s.fromHost({ t: 'desk', v: 'default' })`);
   h.check('the lock note goes away after unlocking', await m.v(`s.el.lockNote.hidden`));
   await m.metrics(390, 844, true);
-  await m.until(`!!document.querySelector('.keypad')`, 'automatic keyboard back in portrait');
+  await m.until(`!!document.querySelector('.keypad:not(.collapsed)')`, 'automatic keyboard expanded in portrait');
   await m.v(`s.focus()`);
   await m.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, text: 'a' });
   await m.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
   await sleep(100);
-  h.check('phone with a physical keyboard: keys go through and the floating keyboard steps aside', await m.eval(`!document.querySelector('.keypad') && localStorage.getItem('deskway.hwkbd') === '1'`) && (await sent()).includes('KeyA+'), await sent());
+  h.check('phone with a physical keyboard: keys go through and the keyboard collapses', await m.eval(`!!document.querySelector('.keypad.collapsed') && localStorage.getItem('deskway.hwkbd') === '1'`) && (await sent()).includes('KeyA+'), await sent());
   await m.v(`s.leave()`);
   await m.metrics(1440, 900);
 
@@ -417,7 +417,7 @@ async function gesturesAndMore(h, m, sent, clearSent) {
   await m.send('Runtime.evaluate', { expression: TAKE_OVER, userGesture: true });
   await m.until(`!!s && s.info().connection === 'connected'`, 'session with full screen');
   h.check('taking over goes full screen by default', await m.v(`!!document.fullscreenElement && s.info().full`));
-  h.check('a device that has a physical keyboard does not show the floating keyboard', await m.eval(`!document.querySelector('.keypad')`));
+  h.check('a device that has a physical keyboard starts with the collapsed bar', await m.eval(`!!document.querySelector('.keypad.collapsed')`));
   await m.v(`s.fullscreen()`);
   await m.until(`!document.fullscreenElement`, 'full screen off');
   h.check('full screen can be left by hand', await m.v(`!s.info().full && !!s.info().connection`));

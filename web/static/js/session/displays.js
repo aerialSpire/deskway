@@ -5,7 +5,7 @@
 //
 // Public surface: chosenDisplay(computerId), rememberDisplay(computerId, displayId),
 // orderedDisplays(list); class Displays: list, current, button, onDisplays(m), choose(id),
-// syncButton(), restore(), buildPanel().
+// syncButton(), restore(), choices(), buildPanel().
 import { h } from '../dom.js';
 import { store } from '../env.js';
 import { t } from '../i18n.js';
@@ -40,6 +40,7 @@ export class Displays {
     this.button.setAttribute('aria-label', t('display.switchLabel', { i: idx + 1, total: shown.length }));
     this.restore();
     this.s.toolbar.refreshPanel('displays');
+    this.s.toolbar.refreshPanel('views');
   }
 
   syncButton() {
@@ -58,6 +59,7 @@ export class Displays {
   choose(id) {
     if (!this.s.connected || !this.s.hasCap(CAPS.DESK)) return;
     rememberDisplay(this.s.device.id, id);
+    this.restored = true;
     if (id === this.current) return;
     this.s.send({ t: Control.DISPLAY, v: id });
     this.s.pointer.cursor = { x: 0.5, y: 0.5 };
@@ -65,13 +67,22 @@ export class Displays {
     this.s.video.zoomEnded();
   }
 
+  choices() {
+    const displays = orderedDisplays(this.current === null ? this.s.device.displays : this.list);
+    const current = this.current ?? (displays.find(({ id }) => id === (this.s.connection.display || chosenDisplay(this.s.device.id)))
+      ?? displays.find(({ primary }) => primary) ?? displays[0])?.id;
+    return displays.map(({ id, primary, w, h }, index) => ({
+      id, primary, name: t('display.name', { i: index + 1 }), size: w + '×' + h, current: id === current, index,
+    }));
+  }
+
   buildPanel() {
-    return h('div', { class: 'panel displays' }, orderedDisplays(this.list).map((d, i) => h('button', {
+    return h('div', { class: 'panel displays' }, this.choices().map(({ id, index, name, primary, size, current }) => h('button', {
       class: 'option display-btn', type: 'button',
-      'aria-pressed': d.id === this.current ? 'true' : 'false',
-      onclick: () => { this.choose(d.id); this.s.toolbar.togglePanel('displays'); },
+      'aria-pressed': String(current),
+      onclick: () => { this.choose(id); this.s.toolbar.togglePanel('displays'); },
     },
-    h('span', { class: 'display-name' }, t(d.primary ? 'display.nameMain' : 'display.name', { i: i + 1 })),
-    h('span', { class: 'display-size' }, `${d.w}×${d.h}`))));
+    h('span', { class: 'display-name' }, primary ? t('display.nameMain', { i: index + 1 }) : name),
+    h('span', { class: 'display-size' }, size))));
   }
 }

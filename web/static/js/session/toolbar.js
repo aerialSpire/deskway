@@ -32,9 +32,10 @@ export class Toolbar {
     this.routeArrow = svg(ICONS.chevron);
     this.routeArrow.setAttribute('hidden', '');
     this.routeButton = toolButton({
-      class: 'picker tool-status', disabled: true, 'aria-expanded': 'false',
+      class: 'picker', disabled: true, 'aria-expanded': 'false',
       'aria-controls': 'connection-details', onclick: () => this.togglePanel('connection'),
     }, this.routeDot, this.routeText, this.routeArrow);
+    this.inputStatus = h('span', { class: 'tag', role: 'status', 'data-terminal-sending': true, hidden: true }, t('terminal.sending'));
     this.panels = h('div', { class: 'panels' });
     this.fullBtn = toolButton({ 'aria-pressed': 'false', onclick: () => this.toggleFullscreen() }, t('tb.full'));
     this.nameText = h('span', { class: 'tool-name-text', title: s.device.name }, s.device.name);
@@ -43,7 +44,7 @@ export class Toolbar {
     const group = h('div', { class: 'tool-group' }, ...navigation, ...this.remoteButtons, this.fullBtn);
     this.main = h('div', { class: 'tool-main' },
       h('div', { class: 'tool-name' }, this.nameText),
-      this.routeButton,
+      h('div', { class: 'tool-status' }, this.routeButton, this.inputStatus),
       picture.length ? h('div', { class: 'tool-picture' }, ...picture) : null,
       group,
       h('span', { class: 'tool-sep', 'aria-hidden': 'true' }),
@@ -165,7 +166,9 @@ export class Toolbar {
 
   // Draws an open panel again, with what changed.
   refreshPanel(kind) {
-    if (this.panelKind === kind) this.panels.replaceChildren(this.builders[kind]());
+    if (this.panelKind !== kind) return;
+    const panel = this.builders[kind]();
+    if (panel !== this.panels.firstElementChild) this.panels.replaceChildren(panel);
   }
 
   // Panels and notices share the toolbar's bottom at its shown position.
@@ -205,8 +208,18 @@ export class Toolbar {
 
   hide() {
     clearTimeout(this.timer);
-    if (this.s.content.filesVisible) return;
+    if (this.s.content.filesVisible || !this.inputStatus.hidden) return;
     this.el.classList.remove('shown');
+  }
+
+  setTerminalSending(sending) {
+    if (this.inputStatus.hidden === !sending) return;
+    this.inputStatus.hidden = !sending;
+    if (sending) this.show();
+    else if (this.visible) {
+      this.fit();
+      this.hideSoon(800);
+    }
   }
 
   route(kind, hasDetails = false) {
@@ -258,7 +271,7 @@ export class Toolbar {
     this.fullBtn.textContent = this.isFull ? t('tb.exitFull') : t('tb.full');
     this.fullBtn.setAttribute('aria-pressed', this.isFull ? 'true' : 'false');
     if (this.panelKind === 'connection') this.closePanel();
-    this.el.classList.remove('shown');
+    if (this.inputStatus.hidden) this.el.classList.remove('shown');
     if (this.visible) this.fit();
     if (!this.isFull && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
     this.s.stage.focus();

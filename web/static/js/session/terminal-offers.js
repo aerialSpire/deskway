@@ -87,17 +87,16 @@ export class TerminalOffers {
     return this.view.files.manager.request('resolve-terminal-path', { id, text }, 'resolved-terminal-path');
   }
 
-  async useTerminalPath(action, id, text) {
+  async useTerminalPath(action, id, text, resolved) {
     try {
-      const item = await this.resolveTerminalPath(id, text);
+      const item = resolved ?? await this.resolveTerminalPath(id, text);
       if (this.view.s.closed || this.view.workspaceBlocked) return;
       if (action === 'download') {
         if (!item.row) throw shownError('terminal.regularFileRequired');
         this.view.files.download(item.row.entry, item.dir.path, item.row.stamp);
       } else {
         if (action === 'preview' && !item.row?.preview) throw shownError('files.previewUnavailable');
-        this.view.s.showView('files');
-        await this.view.files.open(item.dir.path, { reveal: action === 'reveal' ? item.row : undefined });
+        await this.view.openFiles(item.dir.path, { reveal: action === 'reveal' ? item.row : undefined });
         if (action === 'preview' && this.view.filesVisible) this.view.files.previewResolved(item);
       }
     } catch (error) {

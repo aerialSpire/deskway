@@ -397,12 +397,12 @@ impl<H: Host> Transfers<H> {
         }
         if let Some((gen, kind)) = p.clip {
             // The paste was waiting: no note, pasting it was the person's own doing.
-            match Data::from_bytes(kind, p.buf) {
-                Some(d) => self.clipboard.provide(gen, Some(d)),
-                None => {
-                    self.clipboard.provide(gen, None);
-                    return self.refuse(p.id, TransferError::Io);
-                }
+            let Some(data) = Data::from_bytes(kind, p.buf) else {
+                self.clipboard.provide(&p.id, gen, kind, None);
+                return self.refuse(p.id, TransferError::Io);
+            };
+            if !self.clipboard.provide(&p.id, gen, kind, Some(data)) {
+                return self.refuse(p.id, TransferError::Gone);
             }
             return self.send(File::Done { id: p.id, names: Vec::new() });
         }
@@ -430,8 +430,8 @@ impl<H: Host> Transfers<H> {
 
     fn abort(&mut self) {
         if let Some(p) = self.put.take() {
-            if let Some((gen, _)) = p.clip {
-                self.clipboard.provide(gen, None);
+            if let Some((gen, kind)) = p.clip {
+                self.clipboard.provide(&p.id, gen, kind, None);
             }
             p.remove(&mut self.host);
         }

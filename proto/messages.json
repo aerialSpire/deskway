@@ -1097,7 +1097,7 @@
             "owner": { "type": "string", "enum": ["host", "browser"], "optional": true, "meaning": "host->browser only: whose clipboard this is" },
             "formats": { "type": "array", "items": "Format", "optional": false, "meaning": "available formats" },
             "text": { "type": "string", "optional": true, "meaning": "host->browser only: the text itself when at most 48 KB" },
-            "id": { "type": "string", "optional": true, "meaning": "browser->host only: the announcement's id; if the host cannot take the clipboard it answers cberr with this id" }
+            "id": { "type": "string", "optional": true, "meaning": "Required on a browser announcement and echoed by the host in its browser-owner acknowledgement or cberr. Host copies omit it." }
           }
         },
         {
@@ -1567,7 +1567,7 @@
         {"type": "closed", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The shell and jobs were closed by terminate or end-terminal on the attached browser session.", "fields": {}},
         {"type": "detached", "status": "current", "since": 5, "directions": ["host->browser"], "meaning": "The terminal was taken over. Only the attachment ends.", "fields": {"reason": {"type": "string", "enum": ["taken"], "optional": false}}},
         {"type": "exit", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "The shell ended. All output precedes this message.", "fields": {"code": {"type": "integer", "optional": false, "meaning": "process exit code, or negative signal number"}}},
-        {"type": "error", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "A terminal operation failed or the attachment was taken over by the computer.", "fields": {"why": {"type": "string", "enum": ["open", "close", "io", "protocol"], "optional": false, "meaning": "open: could not start the shell, or the terminal requested by ID no longer exists or is attached elsewhere; close: could not end the shell and its jobs, attachment stays open; io: PTY I/O failed, or the computer took the terminal on a host without desk; protocol: invalid terminal message"}}}
+        {"type": "error", "status": "current", "since": 4, "directions": ["host->browser"], "meaning": "A terminal operation failed or the attachment was taken over by the computer.", "fields": {"why": {"type": "string", "enum": ["open", "start", "close", "io", "protocol"], "optional": false, "meaning": "open: the requested terminal was unavailable, for example it ended or was attached elsewhere; start: a system error prevented starting the shell or opening its PTY; close: could not end the shell and its jobs, attachment stays open; io: PTY I/O failed, or the computer took the terminal on a host without desk; protocol: invalid terminal message"}}}
       ]
     },
     "terminal-pane": {
@@ -1615,10 +1615,11 @@
           }
         },
         {
-          "type": "ClipboardProvide", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "Answers a ClipboardRender with inline text or HTML; neither: answer the OS with nothing. Pictures and data over 48 KB arrive on the file channel (FileMessage, FileData) with gen instead.",
+          "type": "ClipboardProvide", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "Answers a ClipboardRender with inline text or HTML; neither: answer the OS with nothing. Pictures and data over 48 KB arrive on the file channel (FileMessage, FileData) with the same gen and id.",
           "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
             "gen": { "type": "integer", "optional": false, "meaning": "generation" },
             "format": { "type": "string", "enum": ["text", "html", "image", "files"], "optional": false, "meaning": "format kind" },
+            "id": { "type": "string", "optional": false, "meaning": "native render request id" },
             "text": { "type": "string", "optional": true, "meaning": "text" },
             "html": { "type": "string", "optional": true, "meaning": "HTML" }
           }
@@ -1662,7 +1663,8 @@
           "type": "ClipboardRender", "enum": "PlatformEvent", "status": "current", "since": 2, "directions": ["agent->service"], "meaning": "The OS asks for the data behind a placeholder (a paste on the host).",
           "fields": {
             "gen": { "type": "integer", "optional": false, "meaning": "generation" },
-            "format": { "type": "string", "enum": ["text", "html", "image", "files"], "optional": false, "meaning": "format kind" }
+            "format": { "type": "string", "enum": ["text", "html", "image", "files"], "optional": false, "meaning": "format kind" },
+            "id": { "type": "string", "optional": false, "meaning": "native render request id" }
           }
         },
         {

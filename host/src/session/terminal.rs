@@ -296,6 +296,11 @@ impl Terminal {
         }
     }
 
+    fn refuse_open(&mut self) {
+        eprintln!("terminal open refused: terminal ended or is held by another device");
+        self.finish(Some(Msg::Error { why: TerminalError::Open }));
+    }
+
     fn open(&mut self, rows: u16, cols: u16, target: Selection, replay_limit: Option<usize>) {
         #[cfg(desktop_host)]
         let pane_take = matches!(target, Selection::Pane { revision: Some(_), .. });
@@ -316,10 +321,10 @@ impl Terminal {
             // The holder may already have released the shell. Leave the pane waiting for
             // attach-ready, or for the automatic open it has already queued.
             Ok(None) if pane_take => {}
-            Ok(None) => self.finish(Some(Msg::Error { why: TerminalError::Open })),
+            Ok(None) => self.refuse_open(),
             Err(e) => {
-                eprintln!("{}: {e}", t("terminal.open_failed"));
-                self.error(TerminalError::Open);
+                eprintln!("terminal start failed: {e:#}");
+                self.error(TerminalError::Start);
             }
         }
     }
@@ -383,7 +388,7 @@ impl Terminal {
                 Some(Ok(true)) => self.finish(Some(Msg::Closed {})),
                 Some(Ok(false)) => {} // The stream will drain the shell's output and send exit.
                 Some(Err(e)) => {
-                    eprintln!("{}: {e}", t("terminal.close_failed"));
+                    eprintln!("terminal close failed: {e:#}");
                     self.reply = Some(Msg::Error { why: TerminalError::Close });
                 }
                 None => self.error(TerminalError::Protocol),
@@ -509,6 +514,19 @@ impl Terminal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refused_and_failed_start_have_distinct_error_replies() {
+        let (updates, _) = crate::wake::Waker::default().channel();
+        let registry = registry::Registry::new(|_, _| Err(std::io::Error::other("test PTY start failure")), updates);
+        let desk = registry.admit("session".into(), "Browser".into(), "device".into());
+        for (target, expected) in [(Selection::Id { id: 99, take: false }, TerminalError::Open),
+            (Selection::New, TerminalError::Start)] {
+            let mut terminal = Terminal::new(desk.clone(), || {});
+            terminal.open(24, 80, target, None);
+            assert!(matches!(terminal.reply, Some(Msg::Error { why }) if why == expected));
+        }
+    }
 
     #[test]
     fn open_selections_require_the_peer_capability_only_for_explicit_fields() {

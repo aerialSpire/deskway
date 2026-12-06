@@ -1,7 +1,7 @@
 import { buzz } from '../env.js';
 
 // A press that opens a menu does not also activate the row or card. Presses on the ⋯ or in the menu are theirs.
-export function holdToOpen(el, menu, onEnd) {
+export function holdToOpen(el, menu) {
   let timer = null;
   let start = null;
   let held = false;
@@ -9,12 +9,10 @@ export function holdToOpen(el, menu, onEnd) {
     if (timer === null) return;
     clearTimeout(timer);
     timer = null;
-    // Let pointerup deliver its click before a deferred redraw can replace the row.
-    if (onEnd) setTimeout(onEnd, 0);
   };
   // `hold`: opened by a press still down, whose click is to be dropped.
   const open = (hold) => { cancel(); held = hold; buzz(15); menu.open(); };
-  const mine = (e) => !menu.el.contains(e.target);
+  const mine = (e) => menu.el.isConnected && !menu.el.contains(e.target);
   el.addEventListener('pointerdown', (e) => {
     held = false;
     if (e.button !== 0 || !mine(e)) return;
@@ -35,5 +33,4 @@ export function holdToOpen(el, menu, onEnd) {
     e.preventDefault();
     if (!held) open(!!timer);
   });
-  return { get pending() { return timer !== null; } };
 }

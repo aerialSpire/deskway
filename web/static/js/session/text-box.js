@@ -9,6 +9,7 @@
 // Public surface: bindTextBox(box, s, { endWord }), resetBox(box), typeKey(s, code, extra, event),
 // typeText(s, text).
 import { buzz } from '../env.js';
+import { t } from '../i18n.js';
 import { Control } from '../proto.js';
 import { charMessage } from './input-messages.js';
 
@@ -44,11 +45,43 @@ export function pasteKey(s) {
   }
 }
 
+const encoder = new TextEncoder();
+
+function sendText(s, text) {
+  const { sink } = s.keyboard;
+  const send = (v) => sink.send({ t: Control.TEXT, v });
+  const limit = sink.maxMessageSize;
+  const size = (v) => encoder.encode(JSON.stringify({ t: Control.TEXT, v })).length;
+  try {
+    if (!limit || size(text) <= limit) return send(text);
+    const budget = limit - size('');
+    let chunk = '', bytes = 0;
+    // Keep each code point and CRLF pair together when splitting the draft.
+    for (const [part] of text.matchAll(/\r\n|[\s\S]/gu)) {
+      const length = encoder.encode(JSON.stringify(part)).length - 2;
+      if (length > budget) return false;
+      if (bytes + length > budget) {
+        if (!send(chunk)) return false;
+        chunk = '';
+        bytes = 0;
+      }
+      chunk += part;
+      bytes += length;
+    }
+    if (chunk && send(chunk)) return true;
+  } catch (error) {
+    if (!(error instanceof DOMException || error instanceof TypeError)) throw error;
+  }
+  s.note(t('kb.textSendFailed'));
+  return false;
+}
+
 // Text, typed there as text. Line breaks become Enter. A single character with modifiers on is
 // a combination (Ctrl+C): the computer finds its key with its own layout.
-export function typeText(s, text) {
+export function typeText(s, text, { literal = false } = {}) {
   const mods = s.osk.mods;
   const { sink } = s.keyboard;
+  if (literal) return !!text && sendText(s, text);
   if (mods.size && [...text].length === 1 && sink.acceptsModifiedText) {
     sink.send(charMessage(text, [...mods.keys()]));
     s.osk.usedMods();
@@ -58,7 +91,7 @@ export function typeText(s, text) {
   const parts = text.replace(/\r\n?/g, '\n').split('\n');
   parts.forEach((p, i) => {
     if (i > 0) typeKey(s, 'Enter');
-    if (p) sink.send({ t: Control.TEXT, v: p });
+    if (p) sendText(s, p);
   });
 }
 

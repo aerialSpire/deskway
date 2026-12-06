@@ -315,7 +315,7 @@ impl crate::video::Encoder for Encoder {
     fn open(catalog: &mut Catalog, index: usize, w: u32, h: u32, fps: u32, bitrate: u32, level: u8) -> anyhow::Result<Self> {
         let info = &catalog.encoders[index];
         let e = Encoder::new(info, w, h, fps, bitrate, fps * 3600, level).map_err(|err| anyhow::anyhow!("{}: {err}", info.name))?;
-        eprintln!("encoder: {} {w}x{h} level {level}", info.name);
+        eprintln!("encoder: {:?} {w}x{h} level {level}", info.name);
         Ok(e)
     }
 

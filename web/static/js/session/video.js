@@ -64,6 +64,7 @@ export class Video {
   }
 
   placeIme(view, stripTop) {
+    if (!this.imeView) this.beginIme();
     const { width, height } = this.imeView;
     const area = pictureArea(view, stripTop, height);
     const stage = (this.s.desktopStage ?? this.s.stage);
@@ -78,7 +79,10 @@ export class Video {
     this.paint();
   }
 
-  endIme() {
+  endIme(waitingForGeometry) {
+    // A focused textarea can outlive the system keyboard. Keep the saved view while
+    // waiting to place it for the first time, and restore it as soon as clipping ends.
+    if (waitingForGeometry && !this.imeActive) return;
     const saved = this.imeView;
     this.imeView = null;
     if (!this.imeActive) return;
@@ -241,7 +245,7 @@ export class Video {
       s.showNotice(null);
       this.note.textContent = t('session.noDisplay');
       this.note.hidden = false;
-      s.pointer.draw();
+      s.updateRemoteControls();
       s.firstContent();
       return;
     }
@@ -263,7 +267,7 @@ export class Video {
     this.recovery = null;
     this.captureState = null;
     this.note.hidden = true;
-    this.s.pointer.draw();
+    this.s.updateRemoteControls();
   }
 
   // The session ended: no more watching the stage, and no picture held.
