@@ -40,7 +40,7 @@ export class Displays {
     this.button.setAttribute('aria-label', t('display.switchLabel', { i: idx + 1, total: shown.length }));
     this.restore();
     this.s.toolbar.refreshPanel('displays');
-    this.s.workspace?.refreshPicker('desktop');
+    this.s.toolbar.refreshPanel('views');
   }
 
   syncButton() {

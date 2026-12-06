@@ -126,7 +126,7 @@ export class DataView {
     if (this.s.toolbar.panelKind !== 'views') this.s.toolbar.togglePanel('views');
     else if (this.panelView !== 'terminal') {
       this.openViewPanel();
-      this.refreshPicker('terminal');
+      this.s.toolbar.refreshPanel('views');
     }
     this.s.toolbar.show();
   }
@@ -135,11 +135,6 @@ export class DataView {
     this.panelView = this.currentView;
     this.panelDirectory = null;
     if (this.panelView === 'terminal') this.openShellPanel();
-  }
-
-  refreshPicker(view) {
-    const { toolbar } = this.s;
-    if (this.panelView === view) toolbar.refreshPanel('views');
   }
 
   viewPanel() {
@@ -247,7 +242,7 @@ export class DataView {
       directory.path = dir.path;
     }, () => {}).finally(() => {
       directory.pending = false;
-      if (this.panelDirectory === directory) this.refreshPicker('files');
+      if (this.panelDirectory === directory) this.s.toolbar.refreshPanel('views');
     });
     return directory;
   }

@@ -128,7 +128,7 @@ export class FilesView {
     this.update();
     this.transfers.next();
     this.s.updateRemoteControls();
-    this.s.workspace?.refreshPicker('files');
+    this.s.toolbar.refreshPanel('views');
   }
 
   installManagerControls() {
@@ -190,7 +190,7 @@ export class FilesView {
     manager.request('places', {}, 'places').then(({ items }) => {
       if (this.manager !== manager || !manager.ready) return;
       this.places = items;
-      this.s.workspace?.refreshPicker('files');
+      this.s.toolbar.refreshPanel('views');
     }).catch(() => {});
   }
 
