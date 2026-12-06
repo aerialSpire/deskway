@@ -19,7 +19,7 @@ import { clampRatio, dragDivider, emptyLayout, leaves, paneTab, reduceLayout } f
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
 import { fitDirectory, inlineRename, paneTitle } from './terminal-title.js';
 import { terminalSidebar } from './terminal-sidebar.js';
-import { outputTimes, recordShownOutput, terminalProgress, terminalProgressClass } from '../../../web/static/js/terminal-groups.js';
+import { outputTimes, recordShownOutput, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const encoder = new TextEncoder();
 const panes = new Map();
@@ -664,7 +664,7 @@ function renamePane(pane) {
 function renderPaneHeading(pane, row) {
   if (!pane.titleLabel) {
     pane.heading = h('b');
-    pane.progress = h('span', { 'aria-hidden': 'true' });
+    pane.progress = terminalProgressMark(h, '');
     pane.groupLabel = h('span', { class: 'pane-group', hidden: true });
     pane.titleLabel = h('span', { class: 'pane-title' });
     pane.headingSize = new ResizeObserver(() => renderPaneTitle(pane));
@@ -683,7 +683,7 @@ function renderPaneHeading(pane, row) {
   pane.closeButton.hidden = !!busy(row);
   pane.heading.textContent = [t('terminal.window_tab', { id: pane.id }), pane.shell ?? row?.shell].filter(Boolean).join(' · ');
   const { tone } = terminalProgress(row ?? {}, t, lastShown[pane.id]);
-  pane.progress.className = terminalProgressClass(tone);
+  terminalProgressMark(h, tone, pane.progress);
   sidebar.heading(pane.groupLabel, row?.group);
   pane.splitMenu.refresh();
   renderPaneTitle(pane);

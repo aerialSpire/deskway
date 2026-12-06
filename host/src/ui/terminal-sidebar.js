@@ -5,7 +5,7 @@ import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename } from './terminal-title.js';
-import { groupActions, groupCounts, groupMark, groupSections, groupToggle, terminalProgress, terminalProgressClass } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupMark, groupSections, groupToggle, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -172,7 +172,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     return surface;
   }
 
-  function terminalContent(row, group) {
+  function terminalContent(row, group, widestNumber) {
     const number = t('terminal.window_tab', row);
     const groupName = group?.name ?? t('terminal.groupUngrouped');
     const held = row.inUse ? t('terminal.groupInUse') : null;
@@ -183,9 +183,10 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       number,
       description: [number, row.label, groupName, status, held].filter(Boolean).join(' · '),
       render(view) {
-        const mark = h('span', { class: terminalProgressClass(row.tone), 'aria-hidden': 'true' });
+        const mark = terminalProgressMark(h, row.tone);
         if (view === 'chip') return [mark, h('span', { class: 'tab-title' }, String(row.id))];
-        const heading = [h('span', { class: 'group-sidebar-number' }, number), row.label ? h('bdi', {}, row.label) : null,
+        const heading = [h('span', { class: 'group-sidebar-number', 'data-align': view === 'row' ? widestNumber : null }, h('span', {}, number)),
+          row.label ? h('bdi', {}, row.label) : null,
           held ? h('span', { class: 'warn group-sidebar-use' }, held) : null];
         if (view === 'row') return [mark, ...heading];
         return [h('div', { class: 'group-chip-tip-line' }, heading), h('bdi', {}, groupName),
@@ -226,8 +227,8 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   window.visualViewport?.addEventListener('resize', positionChipTip);
   window.visualViewport?.addEventListener('scroll', positionChipTip);
 
-  function terminalRow(row, group, actions, expanded, selected, visible) {
-    const content = terminalContent(row, group);
+  function terminalRow(row, group, { actions, expanded, selected, visible, widestNumber }) {
+    const content = terminalContent(row, group, widestNumber);
     const button = h('button', { class: expanded ? 'btn text compact group-sidebar-terminal' : 'btn text compact group-sidebar-chip',
       type: 'button', title: expanded ? content.description : null, 'aria-label': expanded ? null : content.number,
       'data-keyboard-focus': !expanded,
@@ -319,9 +320,11 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const actions = sidebarActions();
     const selected = focusedId();
     const visible = new Set(visibleIds());
-    const looseRows = ungrouped.map((row) => terminalRow(row, undefined, actions, expanded, selected, visible));
+    const widestNumber = expanded && presented.length ? t('terminal.window_tab', { id: presented.reduce((max, { id }) => Math.max(max, id), 0) }) : null;
+    const view = { actions, expanded, selected, visible, widestNumber };
+    const looseRows = ungrouped.map((row) => terminalRow(row, undefined, view));
     const content = sections.map(({ group, rows, alerts }) => {
-      const members = rows.map((row) => terminalRow(row, group, actions, expanded, selected, visible));
+      const members = rows.map((row) => terminalRow(row, group, view));
       const body = expanded && h('div', { id: `group-sidebar-section-${group.id}`, class: 'group-sidebar-body',
         inert: !prefs.expandedGroups.includes(group.id) }, h('div', {}, members));
       return h('section', { 'data-group': group.id, 'data-color': group.color,

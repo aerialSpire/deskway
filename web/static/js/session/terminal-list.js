@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { groupActions, groupCounts, groupMark, groupSections, groupToggle, outputTimes, recordShownOutput, terminalProgressClass } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupMark, groupSections, groupToggle, outputTimes, recordShownOutput, terminalProgressMark } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -85,7 +85,7 @@ export class TerminalList {
         shell && this.s.hasCap(CAPS.SHELLS) ? h('span', { class: 'tag' }, shell) : null,
         lastUsed ? h('span', { class: 'tag' }, t('terminal.lastUsed')) : null,
         h('small', { class: 'sub', title: [line, notice].filter(Boolean).join(' · ') },
-          h('span', { class: terminalProgressClass(tone), 'aria-hidden': 'true' }), line),
+          terminalProgressMark(h, tone), line),
         title ? h('small', { class: 'sub' }, title) : null),
       h('button', { class: 'btn compact', type: 'button', 'aria-label': label + ' · ' + heading, disabled, onclick: run }, label),
       menu?.el,

@@ -2030,7 +2030,7 @@ test('the controller clears unseen output after the terminal is shown', { timeou
   await page.eval(`fixture.launchFromDetail(${lit(rows)})`);
   await page.until("fixture.launchSession.caps?.has('workspace')", 'workspace hello');
   await page.eval(`fixture.launchMessage(${lit(listing)})`);
-  await page.until(`document.querySelector(${lit(progress)})?.classList.contains('accent')`, 'unseen output indicator');
+  await page.until(`document.querySelector(${lit(progress)})?.dataset.tone === 'accent'`, 'unseen output indicator');
   await page.eval(`document.querySelector(${lit(button)}).click()`);
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 7)", 'terminal 7 opening');
   await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 7, replay: 0 })})`);
@@ -2044,8 +2044,55 @@ test('the controller clears unseen output after the terminal is shown', { timeou
   await page.eval("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))");
   assert.equal(await lastShown(), output + 1);
   await page.eval("document.querySelector('[data-session-view]').click()");
-  assert.equal(await page.eval(`document.querySelector(${lit(progress)})?.className`), 'dot terminal-progress');
+  assert.equal(await page.eval(`document.querySelector(${lit(progress)})?.dataset.tone`), '');
   assert.match(await page.eval(`document.querySelector(${lit(picker + ' .view-row')})?.textContent`), /output/i);
+  assert.deepEqual(page.errors, []);
+});
+
+test('terminal status slots keep host row labels and controller status text aligned', { timeout: 30000 }, async (t) => {
+  const { page, loadHost, load } = await launch(t);
+  const group = { id: 'custom:build', name: 'Build', kind: 'custom', color: 'teal' };
+  const groups = [otherGroup, group];
+  const rows = [
+    { id: 2, status: { plugin: 'Build', state: 'working' } },
+    { id: 7, status: { plugin: 'Build', state: 'done' } },
+    { id: 8, notice: { text: 'Check input', at: 8 } },
+    { id: 10, last_output: 10 },
+    { id: 11 },
+  ].map((row) => ({ ...row, attached: false, since: 1, left: 2, name: 'Desktop', group: group.id, title: 'Shell' }));
+  await loadHost('terminal', 'en', 1180, 720);
+  const prefs = { expandedGroups: [group.id] };
+  await page.eval(`initShell(false, [], ${lit({ version: 1, prefs })}, 0, null, 640);
+    setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)});`);
+  const host = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-terminal'), (row) => {
+    const number = row.querySelector('.group-sidebar-number');
+    const title = row.querySelector('bdi');
+    const slot = row.querySelector('.terminal-progress');
+    return { tone: slot.dataset.tone, number: number.getBoundingClientRect().left, title: title.getBoundingClientRect().left,
+      width: slot.getBoundingClientRect().width, digits: getComputedStyle(number).fontVariantNumeric };
+  })`);
+  assert.deepEqual(host.map(({ tone }) => tone), ['working', 'ok', 'warn', 'accent', '']);
+  for (const key of ['number', 'title', 'width']) assert.equal(new Set(host.map((row) => row[key])).size, 1, key);
+  assert.ok(host.every(({ digits }) => digits === 'tabular-nums'));
+  await page.eval("$('group-toggle').click()");
+  assert.deepEqual(await page.eval("[...new Set([...document.querySelectorAll('.group-sidebar-chip .terminal-progress')].map(el => el.getBoundingClientRect().width))]"), [host[0].width]);
+
+  await load({ attach: true });
+  const loose = { id: 99, attached: false, since: 1, left: 3, name: 'Desktop', group: 'other' };
+  await page.eval(`fixture.openPanel(); fixture.hostMessage(${lit({ t: 'terminal-list', rev: 1, more: false, groups, terminals: [...rows, loose] })})`);
+  const section = `.terminal-group-section[data-group="${group.id}"]`;
+  await page.until(`!!document.querySelector('${section} .terminal-group-toggle')`, 'controller group header');
+  await page.eval(`document.querySelector('${section} .terminal-group-toggle').click()`);
+  const controller = await page.eval(`Array.from(document.querySelectorAll('${section} .list-text > .sub > .terminal-progress'), (slot) => {
+    const label = slot.nextSibling;
+    const text = document.createRange();
+    text.setStart(label, 0);
+    text.setEnd(label, 1);
+    return { tone: slot.dataset.tone, text: text.getBoundingClientRect().left, width: slot.getBoundingClientRect().width };
+  })`);
+  assert.deepEqual(new Set(controller.map(({ tone }) => tone)), new Set(host.map(({ tone }) => tone)));
+  assert.equal(new Set(controller.map(({ text }) => text)).size, 1);
+  assert.ok(controller.every(({ width }) => width === host[0].width));
   assert.deepEqual(page.errors, []);
 });
 
@@ -2393,7 +2440,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await toggleGroup();
   assert.equal(await expanded(), 'true');
   const progress = sidebarRow(2) + ' .terminal-progress';
-  assert.equal(await page.eval(`document.querySelector(${lit(progress)}).classList.contains('accent')`), true);
+  assert.equal(await page.eval(`document.querySelector(${lit(progress)}).dataset.tone`), 'accent');
   const menu = '#group-sidebar-list .group-sidebar-row [role=menu]:popover-open';
   const tick = (title) => page.eval(`setTerminalStatus(${lit([rows[0], { ...rows[1], title }])}, false, 'epoch', ${lit(groups)})`);
   await page.eval(`window.sidebarButton = document.querySelector(${lit(sidebarRow(2))});
@@ -2449,20 +2496,20 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await click(page, await centre(page, sidebarRow(2)));
   assert.deepEqual(await visible(), [2]);
   assert.equal(await page.eval("document.querySelector('.pane.focused .pane-group').textContent"), 'app');
-  const seen = () => page.eval(`document.querySelector(${lit(progress)}).className`);
-  assert.equal(await seen(), 'dot terminal-progress accent');
+  const seen = () => page.eval(`document.querySelector(${lit(progress)}).dataset.tone`);
+  assert.equal(await seen(), 'accent');
   await page.eval(`terminalConnected(${lit(secondLink)})`);
   for (const frame of [{ t: 'bound', id: 2 }, { t: 'attach-ready', id: 2 }, { t: 'opened', id: 2, replay: 5 }]) {
     await page.eval(`terminalMessage(${lit(secondLink)}, false, ${lit(lit(frame))})`);
   }
-  assert.equal(await seen(), 'dot terminal-progress accent');
+  assert.equal(await seen(), 'accent');
   const saves = () => page.eval("bridge.filter(({ cmd }) => cmd === 'save').length");
   const beforeReplay = await saves();
   await page.eval(`terminalMessage(${lit(secondLink)}, true, btoa('Build'))`);
-  await page.until(`document.querySelector(${lit(progress)})?.className === 'dot terminal-progress'`, 'unseen output clears after replay');
-  assert.equal(await page.eval("document.querySelector('.pane.focused .pane-label .terminal-progress').className"), 'dot terminal-progress');
+  await page.until(`document.querySelector(${lit(progress)})?.dataset.tone === ''`, 'unseen output clears after replay');
+  assert.equal(await page.eval("document.querySelector('.pane.focused .pane-label .terminal-progress').dataset.tone"), '');
   await page.eval(`setTerminalStatus(${lit([rows[0], { ...rows[1], last_output: 6 }])}, false, 'epoch', ${lit(groups)})`);
-  assert.equal(await seen(), 'dot terminal-progress');
+  assert.equal(await seen(), '');
   assert.equal(await saves(), beforeReplay);
   await toggleGroup();
   assert.equal(await expanded(), 'false');

@@ -22,8 +22,12 @@ export function terminalProgress(row, t, lastShown = 0) {
   };
 }
 
-export function terminalProgressClass(tone) {
-  return tone === 'working' ? 'spinner terminal-progress' : `dot terminal-progress ${tone}`.trimEnd();
+export function terminalProgressMark(h, tone, slot = h('span', { class: 'terminal-progress', 'aria-hidden': 'true' })) {
+  if (slot.dataset.tone !== tone) {
+    slot.dataset.tone = tone;
+    slot.replaceChildren(h('span', { class: tone === 'working' ? 'spinner' : `dot ${tone}`.trimEnd() }));
+  }
+  return slot;
 }
 
 export function outputTimes(saved) {
