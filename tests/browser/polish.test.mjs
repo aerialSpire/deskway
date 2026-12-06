@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lit, words } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
-import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
+import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 const devices = [
   { id: 'online', name: 'Online workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1', vitals: { rtt: 24 } },
@@ -12,28 +12,58 @@ const devices = [
     vitals: { rtt: 180 }, controller: { name: '跨地區協作工作站 '.repeat(16), connecting: false } },
 ];
 
-test('P1 computer update is an overlay inside the screen thumbnail', { timeout: 30000 }, async (t) => {
+test('P1 a needed update replaces card thumbnails and detail display tiles', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();
-  await page.eval(`fixture.showDevices(${lit(devices)})`);
-  const measured = await page.eval(`(() => {
-    const notes = [...document.querySelectorAll('.card .computer-update')];
-    const [note] = notes;
-    const thumb = note.parentElement.querySelector('.thumb-inner').getBoundingClientRect();
-    const badge = note.getBoundingClientRect();
-    return {
-      count: notes.length, text: note.textContent,
-      inScreen: badge.left >= thumb.left && badge.right <= thumb.right &&
-        badge.top >= thumb.top && badge.bottom <= thumb.bottom,
-      bottomInset: thumb.bottom - badge.bottom,
-      inStatus: !!note.closest('.computer-status'),
-      imageLoaded: note.parentElement.querySelector('img').naturalWidth > 0,
+  const [online, offline, update] = devices;
+  const headless = { ...online, id: 'headless', caps: [] };
+  const loading = { ...online, id: 'loading' };
+  const screens = [
+    { id: 'left', x: 0, y: 0, w: 1280, h: 800, primary: true },
+    { id: 'right', x: 1280, y: 0, w: 1280, h: 800 },
+  ];
+  await page.eval(`(async () => {
+    const { state } = await import('/js/state.js');
+    const { renderList } = await import('/js/views/list.js');
+    const { renderDetail } = await import('/js/views/detail.js');
+    fixture.showDevices(${lit([online, offline, headless, loading, update,
+      { ...update, id: 'update-offline', online: false }, { ...update, id: 'update-headless', caps: [] }])});
+    delete state.thumbs.loading;
+    renderList();
+    window.showDetail = (id, fields) => {
+      state.deviceId = id;
+      const device = state.devices.find(d => d.id === id);
+      Object.assign(device, fields);
+      state.screenThumbs[id + '|left'] = state.thumbs[id];
+      renderDetail();
     };
   })()`);
-  assert.deepEqual(measured, {
-    count: 1, text: words('update.computerTitle'), inScreen: true, bottomInset: 8,
-    inStatus: false, imageLoaded: true,
-  });
+  const updateText = words('update.computerTitle');
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.card .thumb-inner'), thumb =>
+    [thumb.textContent, thumb.querySelector('img')?.hidden ?? null])`), [
+    ['', false], [words('thumb.none'), null], [words('thumb.noDesktop'), null], [words('thumb.loading'), true],
+    [updateText, null], [updateText, null], [updateText, null],
+  ]);
+  const noOverlay = "!document.querySelector('.computer-update')";
+  assert.equal(await page.eval(noOverlay), true);
+
+  await page.eval(`showDetail('update', ${lit({ displays: screens, version: PROTOCOL_VERSION })})`);
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.preview .display-tile img'), img => img.hidden)`), [false, true]);
+  assert.equal(await page.eval("document.querySelector('.display-wait').textContent"), words('thumb.loading'));
+  for (const fields of [{ version: update.version }, { online: false }, { online: true, caps: [] }]) {
+    await page.eval(`showDetail('update', ${lit(fields)})`);
+    assert.equal(await page.eval("document.querySelector('.preview .thumb-inner').textContent"), updateText);
+    assert.equal(await page.eval("!document.querySelector('.preview img')"), true);
+    assert.equal(await page.eval(noOverlay), true);
+  }
+  await page.eval(`showDetail('update', ${lit({ version: PROTOCOL_VERSION })})`);
+  assert.equal(await page.eval("document.querySelector('.page > .notice').textContent"), words('session.noDesktop'));
+  await page.eval(`showDetail('update', ${lit({ caps: [CAPS.DESK] })})`);
+  assert.equal(await page.eval("document.querySelectorAll('.preview .display-tile').length"), 2);
+  await page.eval("showDetail('offline', {})");
+  assert.equal(await page.eval("document.querySelector('.preview.offline .thumb-inner').textContent"), words('detail.offline'));
+  await page.eval("showDetail('loading', {})");
+  assert.equal(await page.eval("document.querySelector('.preview [data-placeholder]').textContent"), words('thumb.loading'));
 });
 
 test('P2 last-seen words occupy the online latency slot on an offline card', { timeout: 30000 }, async (t) => {

@@ -257,15 +257,6 @@ html[data-own-launch] #own-launch {
 .card-body .computer-status .ver {
   float: none; flex: 1 1 0; min-inline-size: 1em; margin-inline-start: var(--s1); text-align: end;
 }
-.computer-update { color: var(--quiet); overflow-wrap: anywhere; }
-.card .thumb, .preview { position: relative; }
-:is(.card .thumb, .preview) > .computer-update {
-  position: absolute; inset-inline-start: var(--s4); inset-block-end: var(--s2);
-  max-inline-size: calc(100% - 2 * var(--s4)); padding: var(--s1) var(--s2);
-  border-radius: var(--r-control); background: var(--surface); color: var(--ink);
-  font-size: var(--fs-caption); pointer-events: none;
-}
-
 /* Loading (design.css .loading): shown until the first real answer, so nothing claims "none"
    or "failed" early. */
 .page-loading { min-height: 60vh; justify-content: center; }

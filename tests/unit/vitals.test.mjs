@@ -18,7 +18,7 @@ globalThis.fetch = async (path) => ({
   ok: true, json: () => JSON.parse(readFileSync(new URL(`../../web/static/${path}`, import.meta.url), 'utf8')),
 });
 const { setLanguage } = await import('../../web/static/js/i18n.js');
-const { computerUpdateNote, statusLine } = await import('../../web/static/js/views/common.js');
+const { statusLine, thumbFor } = await import('../../web/static/js/views/common.js');
 const { vitalsBars } = await import('../../web/static/js/views/vitals.js');
 await setLanguage('en');
 
@@ -53,9 +53,9 @@ test('offline status keeps the version and version 5 requires an update', () => 
   assert.deepEqual(statusLine(offline).children[0].children.map((node) => node.textContent), ['', 'Offline', 'v0.1.3']);
   const legacy = { online: true, version: 5 };
   assert.equal(statusLine(legacy).textContent, 'Online');
-  const update = computerUpdateNote(legacy);
-  assert.equal(update.className, 'computer-update');
-  assert.equal(update.textContent, 'This computer needs an update');
+  const thumb = thumbFor(legacy);
+  assert.equal(thumb.className, 'thumb-inner');
+  assert.deepEqual(thumb.children, ['This computer needs an update']);
   assert.equal(statusLine(device).children[0].children.some((node) => node.className === 'lat'), false);
 });
 

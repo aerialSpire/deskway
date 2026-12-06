@@ -3,7 +3,7 @@
 import { $app, h, loading } from '../dom.js';
 import { currentLang, t } from '../i18n.js';
 import { state, device, setView } from '../state.js';
-import { statusLine, staleNote, thumbFor, computerUpdateNote, pageHead, updateNote, hereTag, noDesktop } from './common.js';
+import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, updateNote, hereTag, noDesktop } from './common.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { press } from './takeover.js';
@@ -25,11 +25,6 @@ export function renderDetail() {
   if (!d) { setView('list'); return; }
   const cached = previewFor(d, previews.get($app.firstElementChild));
   const preview = cached.node;
-  const update = computerUpdateNote(d);
-  const inPreview = preview.classList.contains('preview');
-  const oldUpdate = preview.querySelector('.computer-update');
-  if (oldUpdate) oldUpdate.replaceWith(...(update ? [update] : []));
-  else if (inPreview && update) preview.append(update);
   const { notice, available, disabled } = workspaceActions(d, t);
   const showActions = available && d.caps?.includes(CAPS.WORKSPACE);
   const open = (view) => () => {
@@ -38,7 +33,6 @@ export function renderDetail() {
   };
   const above = [
     ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d).el, sub: statusLine(d) }),
-    inPreview ? null : update,
     updateNote(),
     state.socketDown ? staleNote('detail.stale') : null,
   ].filter(Boolean);
@@ -68,31 +62,31 @@ export function renderDetail() {
 }
 
 function previewFor(d, previous) {
-  const noDesk = Boolean(noDesktop(d));
-  const displays = orderedDisplays(d.displays);
-  const chosen = chosenDisplay(d.id);
-  const key = JSON.stringify([d.id, Boolean(d.online), noDesk, chosen,
-    displays.map(({ id, x, y, w, h, primary }) => [id, x, y, w, h, !!primary])]);
+  const placeholder = thumbPlaceholder(d);
+  const clickable = d.online && !noDesktop(d);
   const lang = currentLang();
+  const displays = placeholder ? [] : orderedDisplays(d.displays);
+  const chosen = placeholder ? null : chosenDisplay(d.id);
+  const key = JSON.stringify(placeholder ? [d.id, placeholder, clickable, lang] : [d.id, chosen,
+    displays.map(({ id, x, y, w, h, primary }) => [id, x, y, w, h, !!primary])]);
   const reuse = previous?.key === key;
-  const node = reuse ? previous.node : drawPreview(d, noDesk, displays, chosen);
-  if (!reuse || previous.lang !== lang || previous.name !== d.name) labelPreview(node, d, noDesk, displays);
+  const node = reuse ? previous.node : drawPreview(d, placeholder, clickable, displays, chosen);
+  if (clickable && (!reuse || previous.lang !== lang || previous.name !== d.name)) labelPreview(node, d, displays);
   return { key, node, lang, name: d.name };
 }
 
-function drawPreview(d, noDesk, displays, chosen) {
-  if (noDesk) return h('p', { class: 'notice' });
-  if (!d.online) return h('div', { class: 'preview offline' }, h('div', { class: 'thumb-inner' }));
+function drawPreview(d, placeholder, clickable, displays, chosen) {
+  if (placeholder === 'thumb.noDesktop') return h('p', { class: 'notice' }, t('session.noDesktop'));
+  if (placeholder === 'thumb.none') return h('div', { class: 'preview offline' }, thumbFor(d, 'detail.offline'));
+  if (!clickable) return h('div', { class: 'preview' }, thumbFor(d, placeholder));
   const hint = h('div', { class: 'preview-hint' });
   if (displays.length < 2) {
-    return h('button', { class: 'preview clickable', onclick: () => press(device() || d) }, hint, thumbFor(d));
+    return h('button', { class: 'preview clickable', onclick: () => press(device() || d) }, hint, thumbFor(d, placeholder));
   }
   return h('section', { class: 'preview' }, hint, displayLayout(d, displays, chosen));
 }
 
-function labelPreview(preview, d, noDesk, displays) {
-  if (noDesk) { preview.textContent = t('session.noDesktop'); return; }
-  if (!d.online) { preview.firstElementChild.textContent = t('detail.offline'); return; }
+function labelPreview(preview, d, displays) {
   preview.firstElementChild.textContent = t('detail.hint');
   for (const wait of preview.querySelectorAll('[data-placeholder], .display-wait')) wait.textContent = t('thumb.loading');
   if (displays.length < 2) {
