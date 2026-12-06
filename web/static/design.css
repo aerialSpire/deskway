@@ -583,7 +583,8 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .dropdown { position: relative; }
 .menu {
   position: absolute; z-index: 20; top: calc(100% + var(--s1)); right: 0;
-  width: max-content; min-width: min(var(--menu-anchor-width, 0px), 100vw); max-width: min(320px, calc(100vw - var(--s8)));
+  width: max-content; min-width: min(var(--menu-anchor-width, 0px), var(--menu-viewport-width, 100vw));
+  max-width: min(320px, calc(100vw - var(--s8)), var(--menu-viewport-width, 100vw));
   overflow-wrap: anywhere;
   padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
 }

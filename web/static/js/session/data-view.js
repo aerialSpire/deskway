@@ -334,7 +334,7 @@ export class DataView {
       disabled: this.shellReading || this.shellPending !== undefined }, current.name, svg(ICONS.chevron));
     const menu = dropdown('terminal-shell:' + this.s.id, button,
       (item) => shells.map(({ id, name }) => item(name, () => this.setShell(id), { checked: id === current.id })),
-      { floating: true, minAnchorWidth: true });
+      { floating: true, minAnchorWidth: true, preferAbove: () => this.s.osk.orientation() === 'portrait' });
     return menu.el;
   }
 

@@ -1,5 +1,5 @@
 // Browser and host menus share their items and dismissal.
-import { h, svg, ICONS } from '../dom.js';
+import { h, svg, ICONS, visibleArea } from '../dom.js';
 
 export const menuSeparator = () => h('div', { class: 'menu-sep' });
 
@@ -15,8 +15,12 @@ document.defaultView?.addEventListener('keydown', (event) => {
 
 // A key identifies the same menu across redraws. Floating menus can escape a scroll container,
 // or use the top layer to appear inside a modal dialog. With no button, open({ x, y }) places the menu at that point.
-export function dropdown(key, button, items, { floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, className = '' } = {}) {
+// A floating menu can choose upward placement each time it is positioned.
+export function dropdown(key, button, items, {
+  floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, preferAbove, className = '',
+} = {}) {
   const topLayer = !button || floating === 'top-layer';
+  const viewport = floating ? window.visualViewport : null;
   const classes = ['menu', !button && 'point-menu', floating === true && 'floating-menu', compact && 'compact', className];
   const menu = h('div', { class: classes.filter(Boolean).join(' '),
     role: 'menu', hidden: true, popover: topLayer ? 'manual' : null });
@@ -142,16 +146,20 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     }
     const gap = parseFloat(getComputedStyle(menu).getPropertyValue('--s1'));
     const vertical = verticalAnchor?.getBoundingClientRect() ?? anchor;
-    const top = vertical.bottom + gap;
-    const bottom = vertical.top - gap;
-    const below = innerHeight - top - gap;
-    const above = bottom - gap;
-    const aboveButton = below < menu.scrollHeight && above > below;
+    const { x, y, w, h: height } = visibleArea();
+    const viewportBottom = y + height;
+    const top = Math.max(y + gap, vertical.bottom + gap);
+    const bottom = Math.min(viewportBottom - gap, vertical.top - gap);
+    const below = viewportBottom - top - gap;
+    const above = bottom - y - gap;
+    menu.style.setProperty('--menu-viewport-width', `${w}px`);
+    const aboveButton = preferAbove?.() || (below < menu.scrollHeight && above > below);
     menu.style.maxHeight = `${Math.max(0, aboveButton ? above : below)}px`;
     const width = menu.getBoundingClientRect().width;
-    const left = align === 'start' || (!topLayer && anchor.right < width) ? anchor.left : anchor.right - width;
-    menu.style.left = `${Math.max(0, Math.min(left, innerWidth - width))}px`;
-    menu.style.top = `${aboveButton ? bottom - menu.offsetHeight : top}px`;
+    const left = align === 'start' || (!topLayer && anchor.right - x < width) ? anchor.left : anchor.right - width;
+    const menuHeight = menu.offsetHeight;
+    menu.style.left = `${Math.max(x, Math.min(left, x + w - width))}px`;
+    menu.style.top = `${Math.max(y, Math.min(aboveButton ? bottom - menuHeight : top, viewportBottom - menuHeight))}px`;
   }
 
   function place(event) {
@@ -170,6 +178,8 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     document.removeEventListener('pointerdown', outside, true);
     window.removeEventListener('resize', place);
     window.removeEventListener('scroll', place, true);
+    viewport?.removeEventListener('resize', place);
+    viewport?.removeEventListener('scroll', place);
     resize?.disconnect();
     redraw.disconnect();
     current = null;
@@ -201,6 +211,8 @@ export function dropdown(key, button, items, { floating = false, align = 'end', 
     document.addEventListener('pointerdown', outside, true);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
+    viewport?.addEventListener('resize', place);
+    viewport?.addEventListener('scroll', place);
     if (button) {
       resize = new ResizeObserver(() => place());
       resize.observe(button);

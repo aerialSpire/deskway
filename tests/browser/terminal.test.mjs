@@ -3764,6 +3764,60 @@ test('desktop restores the picture on one visual viewport event even if Compose 
   }
 });
 
+test('the shell picker opens upward in portrait and keeps automatic placement in landscape', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const button = '.terminal-create > .dropdown > button';
+  const menu = '.terminal-create .floating-menu';
+  const shells = [{ id: 'bash', name: 'Bash' }, { id: 'pwsh', name: 'PowerShell' }];
+  const bounds = () => page.eval(`(() => {
+    const picker = document.querySelector(${lit(menu)});
+    return {
+      anchor: document.querySelector(${lit(button)}).getBoundingClientRect().toJSON(),
+      menu: picker.getBoundingClientRect().toJSON(), scrollHeight: picker.scrollHeight, clientHeight: picker.clientHeight,
+      viewportTop: visualViewport.offsetTop, viewportBottom: visualViewport.offsetTop + visualViewport.height,
+      viewportLeft: visualViewport.offsetLeft, viewportRight: visualViewport.offsetLeft + visualViewport.width,
+      keyboardTop: document.querySelector('.keypad:not(.collapsed)')?.getBoundingClientRect().top ?? null,
+    };
+  })()`);
+  const open = async (width, height, choices, keyboard = false) => {
+    await page.metrics(width, height, true);
+    await load();
+    const snapshot = { t: 'shell-settings', shells: choices, current: choices[0], directory: 'C:\\Work' };
+    await page.eval(`fixture.shellsCap(true); ${keyboard ? 'fixture.openKeyboard();' : ''}
+      fixture.toggleShellPanel(); fixture.hostMessage(${lit(snapshot)});`);
+    await page.until(`!!document.querySelector(${lit(button)})`, 'shell picker');
+    await page.eval(`document.querySelector(${lit(button)}).click()`);
+    return bounds();
+  };
+
+  const portrait = await open(390, 844, shells, true);
+  assert.ok(portrait.keyboardTop > portrait.anchor.bottom);
+  assert.ok(portrait.viewportBottom - portrait.anchor.bottom > portrait.anchor.top - portrait.viewportTop);
+  assert.ok(portrait.menu.height > 0 && portrait.menu.bottom < portrait.anchor.top);
+
+  const landscape = await open(844, 390, shells);
+  assert.ok(landscape.viewportBottom - landscape.anchor.bottom > landscape.menu.height);
+  assert.ok(landscape.menu.top > landscape.anchor.bottom);
+
+  const manyShells = [...shells, ...Array.from({ length: 14 }, (_, i) => ({ id: `shell-${i}`, name: `Shell ${i + 1}` }))];
+  await open(390, 844, manyShells, true);
+  await page.eval(`Object.defineProperties(visualViewport, {
+      offsetTop: { value: 32, configurable: true }, offsetLeft: { value: 80, configurable: true },
+      width: { value: 168, configurable: true },
+    });
+    fixture.visualViewportHeight(540);`);
+  const clipped = await bounds();
+  assert.ok(clipped.menu.top >= clipped.viewportTop);
+  assert.ok(clipped.menu.left >= clipped.viewportLeft && clipped.menu.right <= clipped.viewportRight);
+  assert.ok(clipped.menu.bottom < Math.min(clipped.anchor.top, clipped.keyboardTop));
+  assert.ok(clipped.scrollHeight > clipped.clientHeight);
+  assert.equal(await page.eval(`(() => {
+    const picker = document.querySelector(${lit(menu)});
+    picker.scrollTop = picker.scrollHeight;
+    return picker.lastElementChild.getBoundingClientRect().bottom <= picker.getBoundingClientRect().bottom;
+  })()`), true);
+});
+
 test('a long toolbar panel scrolls to its last item above the portrait keypad', async (t) => {
   const { page, load } = await launch(t);
   await page.metrics(390, 844, true);

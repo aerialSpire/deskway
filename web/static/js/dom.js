@@ -28,6 +28,14 @@ export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } 
   return h('button', { class: extra ? `${style} ${extra}` : style, type: 'button', ...attrs }, svg(icon));
 }
 
+// The part of the layout viewport the browser currently shows.
+export function visibleArea() {
+  const vv = window.visualViewport;
+  return vv
+    ? { x: vv.offsetLeft, y: vv.offsetTop, w: vv.width, h: vv.height, scale: vv.scale }
+    : { x: 0, y: 0, w: innerWidth, h: innerHeight, scale: 1 };
+}
+
 export const copyableCode = (text) => h('code', { class: 'copyable-code' }, text);
 
 export async function copyText(text) {
