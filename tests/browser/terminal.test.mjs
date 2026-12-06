@@ -852,7 +852,11 @@ test('the session panel browses sections and opens the selected item', { timeout
     assert.equal(await count(row('display') + '[aria-current=true]'), 1);
     await click(row('display') + ':last-child');
     await opened('desktop');
-    assert.equal(await page.eval("fixture.launchFrames.find(({ message }) => message.t === 'display')?.message.v"), 'secondary');
+    const messages = await page.eval('fixture.launchFrames.map(({ message }) => message)');
+    const selected = messages.findIndex(({ t }) => t === 'display');
+    const video = messages.findIndex(({ t, show }) => t === 'desktop-video' && show);
+    assert.equal(messages[selected]?.v, 'secondary');
+    assert.ok(video > selected);
     await page.eval(`fixture.launchMessage({ t: 'displays', list: fixture.panelDisplays, cur: 'secondary' })`);
     await click('.toolbar button[aria-label^="Switch display"]');
     assert.deepEqual(await texts('.display-btn .display-size'), ['1920×1080', '2560×1440']);
@@ -861,6 +865,11 @@ test('the session panel browses sections and opens the selected item', { timeout
     await click('.toolbar button[aria-label^="Switch display"]');
     await click('[data-session-view]');
     assert.deepEqual(await texts(row('display') + '[aria-current=true] small'), ['2560×1440']);
+    await click(row('display') + ':first-child');
+    await opened('desktop');
+    assert.deepEqual(await page.eval(`fixture.launchFrames.filter(({ message }) => message.t === 'display')
+      .map(({ message }) => message.v)`), ['secondary', 'primary']);
+    await click('[data-session-view]');
     await page.eval("fixture.launchSession.caps.delete('workspace'); fixture.launchSession.workspace.updateControls()");
     assert.equal(await count(tab('files')), 0);
   });

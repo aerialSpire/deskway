@@ -318,35 +318,37 @@ export class Session {
         this.workspace.terminal.select(target, take, undefined, { group });
       }
     }
-    if (view === this.currentView) {
+    const changed = view !== this.currentView;
+    if (changed) {
+      this.releaseAll();
+      if (this.currentView === 'desktop') {
+        this.desktop.recover();
+        if (document.pointerLockElement) document.exitPointerLock?.();
+        if (document.pictureInPictureElement) document.exitPictureInPicture?.().catch(() => {});
+      }
+      this.osk.setAvailable(false);
+      this.osk.resetActions();
+      this.currentView = view;
+      this.content = view === 'desktop' ? this.desktop : this.workspace;
+      this.keyboard.sink = this.content.keyboardSink();
+      this.keyboard.needSync();
+      this.root.dataset.view = view;
+      this.stage.classList.toggle('terminal-stage', view === 'terminal');
+      this.stage.setAttribute('aria-label', t(view === 'terminal' ? 'terminal.title' : 'session.screen'));
+      if (this.desktopStage) this.desktopStage.hidden = view !== 'desktop';
+      this.workspace.show(view);
+    }
+    if (view === 'desktop' && target !== undefined) this.displays.choose(target);
+    if (!changed) {
       if (view === 'terminal' && target !== undefined) {
         if (this.workspace.choosingTerminal) this.workspace.openChooser();
         else if (!this.workspace.workspaceBlocked) this.workspace.terminal.resume();
       }
-      if (view === 'desktop' && target !== undefined) this.displays.choose(target);
       return;
     }
-    this.releaseAll();
-    if (this.currentView === 'desktop') {
-      this.desktop.recover();
-      if (document.pointerLockElement) document.exitPointerLock?.();
-      if (document.pictureInPictureElement) document.exitPictureInPicture?.().catch(() => {});
-    }
-    this.osk.setAvailable(false);
-    this.osk.resetActions();
-    this.currentView = view;
-    this.content = view === 'desktop' ? this.desktop : this.workspace;
-    this.keyboard.sink = this.content.keyboardSink();
-    this.keyboard.needSync();
-    this.root.dataset.view = view;
-    this.stage.classList.toggle('terminal-stage', view === 'terminal');
-    this.stage.setAttribute('aria-label', t(view === 'terminal' ? 'terminal.title' : 'session.screen'));
-    if (this.desktopStage) this.desktopStage.hidden = view !== 'desktop';
-    this.workspace.show(view);
     if (view === 'desktop') {
       this.osk.button.hidden = !this.hasCap(CAPS.INPUT);
       this.setWaiting(t(this.desktop.waiting));
-      if (target !== undefined) this.displays.choose(target);
       this.desktop.active();
       this.stage.focus({ preventScroll: true });
     }
