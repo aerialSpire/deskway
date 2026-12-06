@@ -2675,6 +2675,40 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   await assertTypingFocus(page, compose + ' textarea');
 });
 
+test('a superseded picked image releases its announcement and ignores its late acknowledgement', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`fixture.showDesktop(); fixture.prepareDesktopImages();
+    window.clipChecks = 0;
+    fixture.clipboard.check = () => { clipChecks++; };
+    window.picked = [];
+    window.pickImage = () => {
+      const controller = new AbortController();
+      picked.push({ controller, sent: fixture.clipboard.pasteImage(new Blob(['image']), controller.signal, true) });
+    };
+    pickImage();`);
+  const announcements = () => page.eval("fixture.control.filter(({ t }) => t === 'cb')");
+  await page.until("fixture.control.some(({ t }) => t === 'cb')", 'first clipboard announcement');
+  const [first] = await announcements();
+  const host = (m) => page.eval(`fixture.clipboard.onHostMessage(${lit(m)})`);
+  await host({ t: 'cb', gen: 1, owner: 'host', formats: [] });
+  assert.equal(await page.eval('picked[0].sent'), false);
+  assert.equal(await page.eval('clipChecks'), 1);
+  await page.eval('pickImage()');
+  await page.until("fixture.control.filter(({ t }) => t === 'cb').length === 2", 'replacement clipboard announcement');
+  const [, second] = await announcements();
+  await host({ ...first, gen: 2, owner: 'browser' });
+  assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
+  await host({ ...second, gen: 3, owner: 'browser' });
+  await host({ t: 'cbreq', id: 'render', format: 'image', gen: 3 });
+  assert.equal(await page.eval('fixture.clipboardFiles[0]?.id'), 'render');
+  await page.eval('picked[1].controller.abort()');
+  assert.equal(await page.eval('picked[1].sent'), false);
+  assert.equal(await page.eval('fixture.clipboard.serving'), null);
+  assert.ok(await page.eval("fixture.control.some(({ t, id, why }) => t === 'cberr' && id === 'render' && why === 'cancelled')"));
+  assert.ok(await page.eval("fixture.clipboardFiles.some(({ t, id }) => t === 'cancel' && id === 'render')"));
+});
+
 test('keyboard compose and images send through the active view', { timeout: 60000 }, async (t) => {
   const { page, load } = await launch(t);
   const draft = 'one\ntwo';

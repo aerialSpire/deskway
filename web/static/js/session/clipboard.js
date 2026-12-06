@@ -140,8 +140,9 @@ export class Clipboard {
 
   // Nothing of either side is kept: sharing went off, or the connection went.
   forget() {
-    this.pickedImage?.finish(false);
+    this.endPickedImage(this.pickedImage, false, false);
     this.announcing = null;
+    this.requireAnnouncementId = false;
     this.lastSig = null;
     this.local = null;
     this.offer = null;
@@ -246,20 +247,33 @@ export class Clipboard {
   pasteImage(blob, signal, waitForData) {
     if (signal.aborted || !this.canPasteImage() || this.announcing || this.serving || this.pickedImage) return false;
     return new Promise((resolve) => {
-      const abort = () => finish(false);
-      const finish = (ok) => {
-        if (this.pickedImage !== picked) return;
-        this.pickedImage = null;
+      const abort = () => this.endPickedImage(picked, false);
+      const picked = this.pickedImage = { resolve, waitForData };
+      const timer = setTimeout(abort, 20000);
+      picked.cleanup = () => {
         clearTimeout(timer);
         signal.removeEventListener('abort', abort);
-        resolve(ok);
       };
-      const picked = this.pickedImage = { finish, waitForData };
-      const timer = setTimeout(abort, 20000);
       signal.addEventListener('abort', abort, { once: true });
       const local = { formats: [{ kind: 'image', size: blob.size }], blobs: { image: blob }, picked };
-      this.announce(local).then((sent) => { if (!sent) finish(false); }, () => finish(false));
+      this.announce(local).then((sent) => { if (!sent) abort(); }, abort);
     });
+  }
+
+  endPickedImage(picked, ok, resume = true) {
+    if (!picked || this.pickedImage !== picked) return;
+    this.pickedImage = null;
+    picked.cleanup();
+    if (this.announcing?.local.picked === picked) {
+      this.announcing = null;
+      // An older host omits the id. After abandoning a request, its unlabelled reply
+      // cannot safely acknowledge a replacement.
+      this.requireAnnouncementId = true;
+    }
+    if (this.serving?.picked === picked) this.cancelServing();
+    if (!ok && this.local?.picked === picked) this.local = null;
+    picked.resolve(ok);
+    if (resume) this.check();
   }
 
   async announce(local, paste = null) {
@@ -341,6 +355,7 @@ export class Clipboard {
   // The computer's clipboard state: the latest generation wins.
   onAnnounce(m) {
     if (!this.share || !Number.isInteger(m.gen) || m.gen < this.gen) return;
+    const newer = m.gen > this.gen;
     this.gen = m.gen;
     this.owner = m.owner;
     this.formats = m.formats || [];
@@ -349,7 +364,8 @@ export class Clipboard {
     // A newer announcement makes earlier requests of this page pointless.
     for (const r of [...this.fetching.values()]) if (r.gen < m.gen) this.cancelFetch(r);
     if (m.owner === 'host') {
-      this.pickedImage?.finish(false);
+      const superseded = newer && this.pickedImage;
+      if (superseded) this.endPickedImage(superseded, false, false);
       this.local = null;
       if (!this.announcing?.paste || this.announcing.paste !== this.offer) this.dismissOffer();
       const has = (k) => this.formats.find((f) => f.kind === k);
@@ -366,9 +382,10 @@ export class Clipboard {
         this.pendingText = { gen: m.gen, text: m.text };
         this.writePending();
       }
+      if (superseded) this.check();
     } else if (m.owner === 'browser') {
       this.news = 0;
-      if (this.announcing) {
+      if (this.announcing && (m.id === this.announcing.id || m.id == null && !this.requireAnnouncementId)) {
         const { paste, local } = this.announcing;
         this.announcing = null;
         this.refusedSaid = false;
@@ -378,14 +395,17 @@ export class Clipboard {
           const { picked } = local;
           if (this.pickedImage === picked && this.canPasteImage()) {
             pasteKey(this.s);
-            if (!picked.waitForData) picked.finish(true);
-          } else picked.finish(false);
+            if (!picked.waitForData) this.endPickedImage(picked, true);
+          } else this.endPickedImage(picked, false);
         } else if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) pasteKey(this.s);
         else if (local.offer && this.s.hasCap(CAPS.INPUT)) {
           this.offer = local.offer;
           this.ui.drawNote();
         }
         if (!local.picked) this.check();
+      } else if (m.id == null && this.requireAnnouncementId && !this.announcing?.local.picked) {
+        // An ambiguous legacy reply cannot install data. Free the slot for later checks.
+        this.announcing = null;
       }
     }
     this.ui.update();
@@ -427,7 +447,7 @@ export class Clipboard {
       this.endServing();
       this.s.transfer.cancelClip(id);
     }
-    const job = { id: m.id, gen: m.gen, format: m.format, offer: this.offer, started: performance.now(), done: 0, total: 0 };
+    const job = { id: m.id, gen: m.gen, format: m.format, offer: this.offer, picked: local.picked, started: performance.now(), done: 0, total: 0 };
     this.serving = job;
     this.ui.noteSoon();
     if (m.format !== 'image' && blob.size <= CLIPBOARD_INLINE) {
@@ -447,7 +467,7 @@ export class Clipboard {
         if (this.serving !== job) return;
         if (!ok) fail('io');
         this.endServing();
-        local.picked?.finish(ok);
+        this.endPickedImage(picked, ok);
       },
     });
   }
@@ -457,9 +477,9 @@ export class Clipboard {
     const job = this.serving;
     if (!job) return;
     this.s.send({ t: Control.CLIPBOARD_ERROR, gen: job.gen, id: job.id, why: 'cancelled' });
-    this.s.transfer.cancelClip(job.id);
     this.endServing();
-    this.local?.picked?.finish(false);
+    this.s.transfer.cancelClip(job.id);
+    this.endPickedImage(job.picked, false);
   }
 
   endServing() {
@@ -489,8 +509,9 @@ export class Clipboard {
   onError(m) {
     if (this.announcing && m.id === this.announcing.id) {
       // Say why once until a copy is accepted, and look for a newer copy.
-      this.announcing.local.picked?.finish(false);
+      const { picked } = this.announcing.local;
       this.announcing = null;
+      this.endPickedImage(picked, false, false);
       if (!this.refusedSaid) {
         this.refusedSaid = true;
         this.s.note(t(m.why === 'denied' ? 'clip.notTaken' : 'clip.notPlaced'), 8000);

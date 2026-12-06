@@ -96,8 +96,8 @@ impl Sync {
         out
     }
 
-    /// Something was copied in the browser: its formats (no content), and the id it wants a
-    /// refusal to carry. Files cannot come this way (browsers cannot read them from their
+    /// Something was copied in the browser: its formats (no content), and the id to echo in
+    /// the reply. Files cannot come this way (browsers cannot read them from their
     /// clipboard); they come as transfers. The browser is answered in `announced`.
     pub fn browser_announced(&mut self, formats: Vec<Format>, id: Option<String>) -> Vec<Out> {
         if !self.share {
@@ -121,7 +121,7 @@ impl Sync {
         }
         let Some(id) = self.announcing.take() else { return Vec::new() };
         match why {
-            None => vec![Out::Browser(Control::Clipboard { gen: Some(gen), owner: Some(Owner::Browser), formats: self.formats.iter().cloned().map(Into::into).collect(), text: None, id: None })],
+            None => vec![Out::Browser(Control::Clipboard { gen: Some(gen), owner: Some(Owner::Browser), formats: self.formats.iter().cloned().map(Into::into).collect(), text: None, id: (!id.is_empty()).then_some(id) })],
             Some(why) => {
                 // Nothing of the browser's is on the clipboard: no one owns this generation.
                 self.owner = None;
@@ -273,7 +273,7 @@ mod tests {
         assert!(browser(&out).is_empty(), "the browser hears of it once the placeholders are in place");
         assert_eq!(platform(&s.render(1, FormatKind::Text)), vec![nothing(1, FormatKind::Text)], "nothing placed yet");
         let out = browser(&s.announced(1, None));
-        assert!(matches!(&out[0], Control::Clipboard { gen: Some(1), owner: Some(Owner::Browser), text: None, id: None, .. }), "{out:?}");
+        assert!(matches!(&out[0], Control::Clipboard { gen: Some(1), owner: Some(Owner::Browser), text: None, id: Some(id), .. } if id == "c1"), "{out:?}");
         assert!(s.announced(1, None).is_empty(), "answered once");
         // Something on this computer pastes: the browser is asked for that generation.
         let out = browser(&s.render(1, FormatKind::Text));
