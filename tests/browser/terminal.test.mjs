@@ -2049,6 +2049,52 @@ test('the controller clears unseen output after the terminal is shown', { timeou
   assert.deepEqual(page.errors, []);
 });
 
+test('host numbered chips show the expanded row details on hover and keyboard focus', { timeout: 30000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  const group = { id: 'custom:build', name: 'Build group', kind: 'custom', color: 'teal' };
+  const row = { id: 8, attached: true, here: false, group: group.id, title: 'Compiler', status: { plugin: 'Build', state: 'working' } };
+  const chip = '[data-group-terminal="8"]';
+  const prefs = { expandedGroups: [group.id] };
+  const setStatus = (row) => page.eval(`setTerminalStatus(${lit([row])}, false, 'epoch', ${lit([otherGroup, group])})`);
+  await loadHost('terminal', 'en', 1180, 720);
+  await page.eval(`initShell(false, [], ${lit({ version: 1, prefs })}, 0, null, 640)`);
+  await setStatus(row);
+  const fullRow = await page.eval(`document.querySelector('${chip}').title`);
+  await page.eval("$('group-toggle').click()");
+  const parts = ['Terminal 8', 'Compiler', 'In use', 'Build group', 'Build · Working'];
+  const details = () => page.eval("[...$('group-chip-tip').querySelectorAll('.group-chip-tip-line:first-child > :not(.terminal-progress), bdi, .group-chip-tip-line:last-child > :not(.terminal-progress)')].map(el => el.textContent)");
+  const inspectTip = async () => {
+    assert.deepEqual(await details(), parts);
+    for (const part of parts) assert.ok(fullRow.includes(part), part);
+    assert.deepEqual(await page.eval(`(() => {
+      const chip = document.querySelector('${chip}');
+      const tip = $('group-chip-tip');
+      const bounds = tip.getBoundingClientRect();
+      return [chip.hasAttribute('title'), chip.getAttribute('aria-describedby'), tip.hidden,
+        getComputedStyle(tip).pointerEvents, bounds.left >= chip.getBoundingClientRect().right && bounds.right <= innerWidth && bounds.bottom <= innerHeight];
+    })()`), [false, 'group-chip-tip', false, 'none', true]);
+  };
+  const move = ([x, y]) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await move(await centre(page, chip));
+  await inspectTip();
+  await setStatus({ ...row, notice: { text: 'Check input', at: 8 }, status: null });
+  await page.until("!$('group-chip-tip').hidden && $('group-chip-tip').textContent.includes('Check input')", 'shown tooltip follows status');
+  await move(await centre(page, '#panes'));
+  assert.equal(await page.eval("$('group-chip-tip').hidden"), true);
+
+  await setStatus(row);
+  await page.eval('document.activeElement.blur()');
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await page.eval(`document.activeElement.matches('${chip}:focus-visible')`), true);
+  await inspectTip();
+  await setStatus({ ...row, status: undefined, last_output: 100 });
+  assert.equal(await page.eval(`document.activeElement.matches('${chip}') && $('group-chip-tip').textContent.includes('Unseen output')`), true);
+  await page.eval('document.activeElement.blur()');
+  await page.until("$('group-chip-tip').hidden", 'tooltip closes when the chip loses focus');
+  assert.deepEqual(page.errors, []);
+});
+
 test('the host group sidebar resizes with aligned tabs and remembers its width', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   const sidebar = '#group-sidebar';

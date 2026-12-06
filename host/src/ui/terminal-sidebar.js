@@ -1,6 +1,7 @@
 import { h, ICONS, svg } from './js/dom.js';
 import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
+import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename } from './terminal-title.js';
@@ -21,6 +22,10 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   const sidebarList = $('group-sidebar-list');
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
+  const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-chip-tip', role: 'tooltip', hidden: true });
+  document.body.append(chipTip);
+  const chips = new Map();
+  let hoveredChip, tipView;
   const icon = (image, label) => h('button', { class: iconClass, type: 'button', 'aria-label': label, title: label }, svg(image));
   const maximumWidth = () => Math.min(MAX_WIDTH, sidebar.parentElement.clientWidth - minimumPaneWidth);
   // Use numbered chips when even the smallest expanded sidebar would crowd the pane area.
@@ -167,20 +172,72 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     return surface;
   }
 
-  function terminalRow(row, group, actions, expanded, selected, visible) {
+  function terminalContent(row, group) {
     const number = t('terminal.window_tab', row);
-    const tooltip = [expanded ? null : group?.name, number, row.label, row.detail, row.notice?.text,
-      row.inUse && t('terminal.groupInUse')].filter(Boolean).join(' · ');
-    const dot = h('span', { class: terminalProgressClass(row.tone), 'aria-hidden': 'true' });
+    const groupName = group?.name ?? t('terminal.groupUngrouped');
+    const held = row.inUse ? t('terminal.groupInUse') : null;
+    const status = [row.detail, row.notice?.text,
+      row.alert && !row.notice && row.status?.state !== 'waiting' && t('terminal.groupStatus.attention'),
+      row.tone === 'accent' && t('terminal.groupStatus.unseen')].filter(Boolean).join(' · ') || t('terminal.groupStatus.idle');
+    return {
+      number,
+      description: [number, row.label, groupName, status, held].filter(Boolean).join(' · '),
+      render(view) {
+        const mark = h('span', { class: terminalProgressClass(row.tone), 'aria-hidden': 'true' });
+        if (view === 'chip') return [mark, h('span', { class: 'tab-title' }, String(row.id))];
+        const heading = [h('span', { class: 'group-sidebar-number' }, number), row.label ? h('bdi', {}, row.label) : null,
+          held ? h('span', { class: 'warn group-sidebar-use' }, held) : null];
+        if (view === 'row') return [mark, ...heading];
+        return [h('div', { class: 'group-chip-tip-line' }, heading), h('bdi', {}, groupName),
+          h('div', { class: 'group-chip-tip-line' }, mark, h('span', {}, status))];
+      },
+    };
+  }
+
+  function positionChipTip() {
+    if (tipView) placeTip(tipView.button, chipTip, window.visualViewport, 'right');
+  }
+
+  function updateChipTip() {
+    const view = chips.get(hoveredChip) ?? chips.get(document.activeElement?.dataset.groupTerminal);
+    if (view === tipView) return;
+    tipView?.button.removeAttribute('aria-describedby');
+    tipView = view;
+    chipTip.hidden = !view;
+    if (view) {
+      chipTip.replaceChildren(...view.content.render('tip'));
+      view.button.setAttribute('aria-describedby', chipTip.id);
+      positionChipTip();
+    }
+  }
+
+  function followChipPointer(event) {
+    if (event.pointerType !== 'mouse') return;
+    hoveredChip = event.target.closest('.group-sidebar-chip')?.dataset.groupTerminal;
+    updateChipTip();
+  }
+
+  sidebarList.addEventListener('pointerover', followChipPointer);
+  sidebarList.addEventListener('pointermove', followChipPointer);
+  sidebarList.addEventListener('pointerleave', () => { hoveredChip = undefined; updateChipTip(); });
+  sidebarList.addEventListener('focusin', updateChipTip);
+  sidebarList.addEventListener('focusout', () => queueMicrotask(updateChipTip));
+  sidebarList.addEventListener('scroll', positionChipTip);
+  window.visualViewport?.addEventListener('resize', positionChipTip);
+  window.visualViewport?.addEventListener('scroll', positionChipTip);
+
+  function terminalRow(row, group, actions, expanded, selected, visible) {
+    const content = terminalContent(row, group);
     const button = h('button', { class: expanded ? 'btn text compact group-sidebar-terminal' : 'btn text compact group-sidebar-chip',
-      type: 'button', title: tooltip, 'aria-label': expanded ? null : tooltip,
+      type: 'button', title: expanded ? content.description : null, 'aria-label': expanded ? null : content.number,
+      'data-keyboard-focus': !expanded,
       'aria-current': selected === row.id ? 'true' : null, 'data-group-terminal': row.id,
       onclick: () => select(row), onpointerdown: (event) => drag(event, row.id) },
-    dot, expanded ? h('span', { class: 'group-sidebar-number' }, number) : h('span', { class: 'tab-title' }, String(row.id)),
-    expanded && row.label ? h('bdi', {}, row.label) : null,
-    expanded && row.inUse ? h('span', { class: 'warn group-sidebar-use' }, t('terminal.groupInUse')) : null);
+    content.render(expanded ? 'row' : 'chip'));
     const surface = h('div', { class: 'group-sidebar-row', 'data-visible': visible.has(row.id) ? '' : null }, button);
-    return expanded ? withMenu(surface, `sidebar-row:${row.id}`, number, actions.row(row, group)) : surface;
+    if (expanded) return withMenu(surface, `sidebar-row:${row.id}`, content.number, actions.row(row, group));
+    chips.set(String(row.id), { button, content });
+    return surface;
   }
 
   function updateGroupCurrent(header, rows, expanded) {
@@ -234,6 +291,9 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     if (force || !expanded || sidebar.hidden) editing?.cancel();
     if (sidebar.hidden) {
       sidebarPending = false;
+      chips.clear();
+      hoveredChip = undefined;
+      updateChipTip();
       return;
     }
     sidebar.classList.toggle('sidebar-compact', !expanded);
@@ -253,6 +313,9 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       return;
     }
     sidebarPending = false;
+    const focusedChip = document.activeElement?.matches('.group-sidebar-chip') ? document.activeElement.dataset.groupTerminal : undefined;
+    chips.clear();
+    if (expanded) hoveredChip = undefined;
     const actions = sidebarActions();
     const selected = focusedId();
     const visible = new Set(visibleIds());
@@ -269,6 +332,8 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       groupMark(h, draft.color), h('span', { class: 'group-sidebar-name' })) : null;
     sidebarList.replaceChildren(h('div', { class: 'group-sidebar-ungrouped' }, looseRows),
       ...(newHeader ? [newHeader] : []), ...content);
+    chips.get(focusedChip)?.button.focus({ preventScroll: true });
+    updateChipTip();
     return newHeader?.lastElementChild ?? content.find((section) => section.dataset.group === draft?.id)
       ?.querySelector('.group-sidebar-name');
   }
@@ -279,7 +344,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   window.addEventListener('resize', () => {
     if (sidebar.hidden) return;
     if (sidebar.classList.contains('sidebar-compact') === isExpanded()) renderSidebar();
-    else updateWidth();
+    else { updateWidth(); positionChipTip(); }
   });
 
   return {

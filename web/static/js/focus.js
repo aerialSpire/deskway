@@ -1,6 +1,6 @@
 const textFields = 'textarea, input:is(:not([type]), [type="text"], [type="search"], [type="password"], [type="email"], [type="tel"], [type="url"], [type="number"], [type="date"])';
 const typingPlaces = `${textFields}, [data-typing-target]`;
-const focusPlaces = `${typingPlaces}, .password-toggle`;
+const focusPlaces = `${typingPlaces}, [data-keyboard-focus], .password-toggle`;
 const ownTab = '[data-typing-target], .xterm-helper-textarea';
 const controls = 'button, input, select, a[href], summary, label, [tabindex], [role="button"], [role="tab"]';
 

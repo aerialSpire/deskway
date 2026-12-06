@@ -4,7 +4,7 @@ import { h } from '../dom.js';
 let current = null;
 let nextId = 0;
 
-function place(text, tip, viewport) {
+export function placeTip(text, tip, viewport, side = 'below') {
   const x = viewport?.offsetLeft ?? 0;
   const y = viewport?.offsetTop ?? 0;
   const width = viewport?.width ?? document.documentElement.clientWidth;
@@ -16,8 +16,10 @@ function place(text, tip, viewport) {
   const right = x + width;
   const bottom = y + height;
   const lastTop = bottom - size.height;
-  const top = anchor.bottom <= lastTop ? anchor.bottom : anchor.top - size.height;
-  tip.style.left = `${Math.max(x, Math.min(anchor.left, right - size.width))}px`;
+  const beside = side === 'right';
+  const left = beside ? (anchor.right + size.width <= right ? anchor.right : anchor.left - size.width) : anchor.left;
+  const top = beside ? anchor.top : (anchor.bottom <= lastTop ? anchor.bottom : anchor.top - size.height);
+  tip.style.left = `${Math.max(x, Math.min(left, right - size.width))}px`;
   tip.style.top = `${Math.max(y, Math.min(top, lastTop))}px`;
   tip.style.visibility = anchor.bottom <= y || anchor.top >= bottom || anchor.right <= x || anchor.left >= right
     ? 'hidden' : '';
@@ -31,7 +33,7 @@ export function tipText(key, value, className) {
     const id = `text-tip-${++nextId}`;
     const tip = h('span', { class: 'tip-surface text-tip', id, role: 'tooltip', hidden: true }, value);
     const viewport = window.visualViewport;
-    const position = () => place(text, tip, viewport);
+    const position = () => placeTip(text, tip, viewport);
     const contains = (target) => text.contains(target) || tip.contains(target);
     const isOpen = () => current?.text === text;
     const close = () => {

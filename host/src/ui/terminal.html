@@ -112,6 +112,13 @@ body {
   --btn-pad: 0; width: 100%; max-width: var(--h-compact); height: var(--h-compact);
   gap: var(--s1); touch-action: pan-y;
 }
+.group-chip-tip:not([hidden]) {
+  position: fixed; z-index: 2; display: grid; gap: var(--s1); padding: var(--s2);
+  max-width: min(var(--tip-viewport-width, 100vw), 36ch); max-height: var(--tip-viewport-height, 100vh);
+  overflow: hidden; overflow-wrap: anywhere; pointer-events: none;
+}
+.group-chip-tip-line { display: flex; align-items: center; gap: var(--s1); }
+.group-chip-tip-line:first-child { flex-wrap: wrap; }
 .pane-group { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; max-width: 28%; color: var(--dark-quiet); }
 .pane-group > .dot:not([data-color]) { background: currentColor; }
 .pane-group[hidden] { display: none; }
