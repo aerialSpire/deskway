@@ -171,7 +171,6 @@ export class DataView {
           this.terminal.openSearch();
         },
       }, t('terminal.search'))),
-      this.s.osk.compose.button('btn compact', () => this.s.toolbar.closePanel()),
       this.terminal.fontStepper(),
       stream?.attached ? h('button', { class: 'btn compact', type: 'button', onclick: () => {
         this.s.toolbar.closePanel();

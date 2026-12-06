@@ -242,7 +242,9 @@ export class OnscreenKeyboard extends PortraitPanel {
     // button only matters where a tap brings the system keyboard up.
     this.imeKey.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') tip.hidden = false; });
     this.imeKey.addEventListener('pointerleave', () => { tip.hidden = true; });
-    this.composeKey = this.compose.button('btn on-dark compact kb-action');
+    this.composeKey = h('button', {
+      class: 'btn on-dark compact kb-action', type: 'button', onclick: () => this.compose.open(),
+    }, t('terminal.compose'));
     this.imageKey = this.images.button();
     const bar = this.bar = h('div', { class: 'kb-bar' }, grip, h('div', { class: 'kb-ime-wrap' }, this.imeKey, tip),
       this.preview, this.composeKey, this.imageKey, this.toggleKey);

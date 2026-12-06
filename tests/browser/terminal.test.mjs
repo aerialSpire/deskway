@@ -2704,9 +2704,6 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   assert.equal(await page.eval(`${textarea}.value`), '');
   await key('Escape');
   await assertTypingFocus(page, stageTyping);
-  await page.eval('fixture.openPanel()');
-  await clickAt('.terminal-tools > button');
-  await assertTypingFocus(page, compose + ' textarea');
 });
 
 test('desktop keyboard actions follow clipboard, file channel, and capture readiness without resizing', async (t) => {
@@ -2906,8 +2903,7 @@ test('terminal image batches paste only after every upload, with compose taking 
   const absolute = (name) => `"C:\\Profile Name\\Cache\\images\\${name}"`;
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
 
-  await page.eval('fixture.openPanel()');
-  await click(page, await centre(page, '.terminal-tools > button'));
+  await click(page, await centre(page, '.kb-bar .kb-action'));
   await event('paste', [png]);
   await page.until('fixture.imageBatches.length === 2', 'clipboard image queued');
   assert.deepEqual(await page.eval('fixture.imageBatches[1].names'), ['20260102-030405-3.png']);

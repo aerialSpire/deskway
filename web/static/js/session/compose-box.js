@@ -28,13 +28,6 @@ export class ComposeBox {
 
   get opened() { return !this.el.hidden; }
 
-  button(className, beforeOpen = () => {}) {
-    return h('button', { class: className, type: 'button', onclick: () => {
-      beforeOpen();
-      this.open();
-    } }, t('terminal.compose'));
-  }
-
   get context() { return this.s.content?.keyboardInput?.composeContext; }
 
   sync() {

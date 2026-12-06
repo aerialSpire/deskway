@@ -35,7 +35,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
     stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {},
-    osk: { compose: { button: () => new Element('button') } },
+    osk: {},
     toolbar: { refreshPanel() {} },
     ready(id = this.noticeId) { if (id === this.noticeId) this.waiting = null; },
     firstContent() {},
