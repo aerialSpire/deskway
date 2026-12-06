@@ -48,7 +48,7 @@ const s = {
     panels, buttons: {}, builders: {}, openPanelHooks: {},
     fit() {}, show() {}, hide() {}, route() {},
     closePanel() { this.panelKind = null; panels.replaceChildren(); },
-    refreshPanel() { if (panels.firstElementChild) panels.replaceChildren(data.terminalPanel()); },
+    refreshPanel() { if (panels.firstElementChild) panels.replaceChildren(data.viewPanel()); },
     panelExpanded() {}, placePanels() {}, setRemoteAvailable() {},
     addPanel: Toolbar.prototype.addPanel,
     togglePanel: Toolbar.prototype.togglePanel,
@@ -110,10 +110,10 @@ if (!attach) receive({ t: 'opened', id: 1 });
 
 function openPanel() {
   data.openViewPanel();
-  panels.replaceChildren(data.terminalPanel());
+  panels.replaceChildren(data.viewPanel());
 }
 s.toolbar.s = s;
-s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openViewPanel());
+s.toolbar.addPanel('views', data.viewButton, () => data.viewPanel(), () => data.openViewPanel());
 
 function show(view, target, take, group) {
   if (view === s.currentView && target !== undefined) return Session.prototype.showView.call(s, view, target, take, group);
@@ -408,7 +408,7 @@ window.fixture = {
   },
   openPanel,
   control,
-  toggleShellPanel: () => s.toolbar.togglePanel('terminals'),
+  toggleShellPanel: () => s.toolbar.togglePanel('views'),
   shellsCap(on) { if (on) s.caps.add(CAPS.SHELLS); else s.caps.delete(CAPS.SHELLS); },
   hostMessage(message) { Session.prototype.onHostMessage.call(s, JSON.stringify(message)); },
   get endReason() { return s.endReason ?? null; },

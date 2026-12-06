@@ -261,9 +261,9 @@ html[data-own-launch] #own-launch {
 .computer-actions { margin-top: var(--s3); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
 .terminal-kept { margin-top: var(--s3); overflow-wrap: anywhere; }
 .terminal-kept > .notice + .notice { margin-top: var(--s2); }
-.terminal-picker { overflow-wrap: anywhere; }
+.view-panel { overflow-wrap: anywhere; }
 /* Every row the same distance from the one above it, whatever kind it is. */
-.terminal-picker > * + *, .session-section > * + * { margin-top: var(--s2); }
+.view-panel > * + *, .session-section > * + * { margin-top: var(--s2); }
 /* Its screens: at most this high, so what is under them starts on the first screen. */
 :root { --preview-h: 45vh; }
 .preview {
@@ -789,10 +789,10 @@ html[data-own-launch] #own-launch {
 .session:not([data-view="desktop"]) .desktop-tool,
 .session:not([data-view="desktop"]) .mousepad,
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
-.terminal-picker .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
-.terminal-picker .tag { margin-inline-start: var(--s2); }
-.terminal-picker .sub > .terminal-progress { display: inline-block; margin-inline-end: var(--s2); vertical-align: 2px; }
-.terminal-picker .sub > .spinner.terminal-progress { vertical-align: middle; }
+.view-panel .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
+.view-panel .tag { margin-inline-start: var(--s2); }
+.view-panel .sub > .terminal-progress { display: inline-block; margin-inline-end: var(--s2); vertical-align: 2px; }
+.view-panel .sub > .spinner.terminal-progress { vertical-align: middle; }
 .terminal-group-list > .list + .terminal-group-section { margin-block-start: var(--s3); }
 .terminal-group-section + .terminal-group-section {
   border-top: 1px solid var(--line); margin-top: var(--s2); padding-top: var(--s2);
@@ -804,11 +804,11 @@ html[data-own-launch] #own-launch {
 .terminal-group-header > bdi { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .terminal-group-header .btn { flex: none; }
 .terminal-group-body:not(:empty) { padding-block-start: var(--s1); }
-.terminal-picker .view-row > .dropdown { flex: none; }
+.view-panel .view-row > .dropdown { flex: none; }
 .view-segments, .terminal-tools, .terminal-create { display: flex; align-items: center; gap: var(--s2); }
 .view-segments { gap: var(--s1); padding: var(--s1); border-radius: var(--r-box); background: var(--hover); }
 .view-segments > .btn { flex: 1; min-width: 0; }
-.terminal-picker .panel-path { display: flex; white-space: nowrap; }
+.view-panel .panel-path { display: flex; white-space: nowrap; }
 .panel-path > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .panel-path > :last-child { flex: none; }
 .terminal-create > .btn { flex: 1; }

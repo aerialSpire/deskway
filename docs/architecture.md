@@ -912,7 +912,7 @@ js/here.js           which computer this browser runs on (mDNS names over a peer
 js/ai-grants.js      signing AI grants and withdrawals for a computer
 js/mcp-approval.js   the remote MCP approval request, pure
 js/relay-check.js    probing a relay from this browser
-js/terminal-ui.js    the terminal panel's rows and actions
+js/terminal-ui.js    the Terminal section's rows and actions
 js/views/            login, setup (one-time account links), list, detail,
                      devices, preferences, menu, account (with installing), members (**Members**), relays
                      (**Relays**), AI client setup (ai-client.js, with remote progress polling in ai-remote.js),
@@ -927,7 +927,7 @@ js/session/          connection.js (the session's lifecycle: peer connection, ne
                      layout, Compose paste and optional Enter, image cache uploads and path
                      insertion), terminal-keys.js (keyboard input for the PTY),
                      terminal-channel.js (byte stream and credit), terminal-interaction.js (links
-                     and selection), data-view.js (switch between Terminal and Files),
+                     and selection), data-view.js (the Desktop, Terminal, and Files panel),
                      files-view.js (listing, selection and folder operations over file-manager.js),
                      file-actions.js (move, copy, delete, zip and their jobs), file-editor.js and
                      file-preview.js (text editing and previews over file-content.js),

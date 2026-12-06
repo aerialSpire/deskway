@@ -41,7 +41,7 @@ export class DataView {
     this.viewText = h('span');
     this.viewButton = toolButton({
       class: 'picker', 'data-session-view': '', 'aria-expanded': 'false',
-      onclick: () => s.toolbar.togglePanel('terminals'),
+      onclick: () => s.toolbar.togglePanel('views'),
     }, this.viewText, svg(ICONS.chevron));
     this.navigation = [this.viewButton];
   }
@@ -67,7 +67,7 @@ export class DataView {
 
   bind() {
     this.terminal.bind();
-    this.s.toolbar.addPanel('terminals', this.viewButton, () => this.terminalPanel(), () => this.openViewPanel());
+    this.s.toolbar.addPanel('views', this.viewButton, () => this.viewPanel(), () => this.openViewPanel());
     this.show(this.currentView);
   }
 
@@ -123,7 +123,7 @@ export class DataView {
 
   openChooser() {
     this.terminal.stopWaiting();
-    if (this.s.toolbar.panelKind !== 'terminals') this.s.toolbar.togglePanel('terminals');
+    if (this.s.toolbar.panelKind !== 'views') this.s.toolbar.togglePanel('views');
     else if (this.panelView !== 'terminal') {
       this.openViewPanel();
       this.refreshPicker('terminal');
@@ -139,10 +139,10 @@ export class DataView {
 
   refreshPicker(view) {
     const { toolbar } = this.s;
-    if (this.panelView === view) toolbar.refreshPanel('terminals');
+    if (this.panelView === view) toolbar.refreshPanel('views');
   }
 
-  terminalPanel() {
+  viewPanel() {
     const views = [
       this.canShowDesktop && ['desktop', 'terminal.desktop'],
       ['terminal', 'terminal.label'],
@@ -174,7 +174,7 @@ export class DataView {
       class: 'view-segments', role: 'tablist', 'aria-label': t('terminal.switchView'),
     }, tabs) : null;
     select(views.some(([view]) => view === this.panelView) ? this.panelView : 'terminal');
-    return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') }, switcher, section);
+    return h('section', { class: 'panel view-panel', 'aria-label': t('terminal.switchView') }, switcher, section);
   }
 
   pickerRow(name, run, { tags = [], detail, current, item } = {}) {
@@ -347,7 +347,7 @@ export class DataView {
     if (this.s.closed) return;
     this.terminalList.takenId = id;
     const { toolbar } = this.s;
-    if (toolbar.panelKind !== 'terminals') toolbar.togglePanel('terminals');
+    if (toolbar.panelKind !== 'views') toolbar.togglePanel('views');
     toolbar.show();
     if (!this.filesVisible) this.s.firstContent();
   }
@@ -405,7 +405,7 @@ export class DataView {
   }
 
   readOpenedShellPanel() {
-    if (this.shellReadOnOpen && this.s.toolbar?.panelKind === 'terminals') this.readShellSettings();
+    if (this.shellReadOnOpen && this.s.toolbar?.panelKind === 'views') this.readShellSettings();
   }
 
   active() {
@@ -441,7 +441,7 @@ export class DataView {
 
   resetWorkspace() {
     this.clearShellSettings();
-    this.shellReadOnOpen = this.s.toolbar?.panelKind === 'terminals' && this.panelView === 'terminal';
+    this.shellReadOnOpen = this.s.toolbar?.panelKind === 'views' && this.panelView === 'terminal';
     this.transfers.recover({ managerReplaced: true });
     this.terminalList.reset();
     this.terminalOffers?.clear();

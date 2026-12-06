@@ -705,9 +705,9 @@ test('terminal exit follows the final output held in copy mode', { timeout: 3000
     fixture.receive('Final line one\\r\\n');
     fixture.receive('Final line two');
     fixture.exit();
-    return !document.querySelector('.terminal-picker');
+    return !document.querySelector('.view-panel');
   })()`), true, 'the chooser waits for the held writes');
-  await page.until("!!document.querySelector('.terminal-picker')", 'chooser after shell exit');
+  await page.until("!!document.querySelector('.view-panel')", 'chooser after shell exit');
   assert.equal(await page.eval("document.querySelector('.terminal-status').hidden"), true);
   assert.equal(await page.eval('fixture.endReason'), null);
   assert.deepEqual(await page.eval(`(() => {
@@ -791,21 +791,21 @@ test('the computer Terminal action waits for a choice only when terminals exist'
   const { page, load } = await launch(t);
   await load();
   await page.eval(`fixture.launchFromDetail(${lit([{ id: 7, attached: false }])})`);
-  await page.until("!!document.querySelector('.terminal-picker .view-row button')", 'chooser is open');
+  await page.until("!!document.querySelector('.view-panel .view-row button')", 'chooser is open');
   assert.deepEqual(await page.eval("fixture.launchFrames.filter(({ channel }) => channel === 'terminal')"), []);
-  await page.eval("document.querySelector('.terminal-picker .view-row button').click()");
+  await page.eval("document.querySelector('.view-panel .view-row button').click()");
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 7)", 'chosen terminal opened');
 
   await load();
   await page.eval(`fixture.launchFromDetail(${lit([])})`);
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'terminal opened directly');
-  assert.equal(await page.eval("!!document.querySelector('.terminal-picker')"), false);
+  assert.equal(await page.eval("!!document.querySelector('.view-panel')"), false);
 });
 
 
 test('the session panel browses sections and opens the selected item', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
-  const picker = '.terminal-picker';
+  const picker = '.view-panel';
   const tab = (view) => '[data-session-target=' + view + ']';
   const row = (item) => '[data-session-item=' + item + ']';
   const click = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
@@ -933,7 +933,7 @@ test('the session panel browses sections and opens the selected item', { timeout
 test('list switching shows progress immediately and the chooser marks the last terminal used', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();
-  const row = '.terminal-picker .view-row';
+  const row = '.view-panel .view-row';
   const button = '[data-session-view]';
   const open = (id) => `fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === ${lit(id)})`;
   const receive = (message) => page.eval(`fixture.launchTerminalMessage(${lit(message)})`);
@@ -1005,7 +1005,7 @@ test('a bounded replay loads earlier output and restores the top line', { timeou
 
   await page.eval(`fixture.launchFromDetail(${lit([{ id: 7 }])})`);
   await page.until("fixture.launchSession.caps?.has('workspace')", 'the control hello');
-  await page.eval("document.querySelector('.terminal-picker .view-row button').click()");
+  await page.eval("document.querySelector('.view-panel .view-row button').click()");
   await page.until(`${lastOpen}?.id === 7`, 'terminal 7 opening');
   assert.equal(await page.eval(`${lastOpen}.replay_limit`), 80 * 1024);
   await replay(tail, true);
@@ -1700,7 +1700,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await settleLayout();
     const before = await layout();
     await tapSearch();
-    await page.until(`document.activeElement.matches('${search} input') && !${exists('.terminal-picker')}`, 'search opened from panel');
+    await page.until(`document.activeElement.matches('${search} input') && !${exists('.view-panel')}`, 'search opened from panel');
     await settleLayout();
     assert.deepEqual(await layout(), before);
     await mouseClick(`${search} button:last-of-type`);
@@ -1780,7 +1780,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   });
 
   await run('the terminal picker stepper applies and stores text size at either limit', async () => {
-    const stepper = '.terminal-picker .stepper';
+    const stepper = '.view-panel .stepper';
     assert.equal(await page.eval('fixture.term.options.fontSize'), defaultFont);
     await page.eval('fixture.openPanel()');
     const increase = `${stepper} button:last-of-type`;
@@ -1820,7 +1820,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       assert.ok(scrolled > 0, 'terminal rows scroll the picker');
       await mouseClick('.terminal-create [aria-haspopup=menu]');
     };
-    const chooseGitBash = () => mouseClick('.terminal-picker [role=menuitemradio]:nth-child(2)');
+    const chooseGitBash = () => mouseClick('.view-panel [role=menuitemradio]:nth-child(2)');
 
     await toggle();
     assert.deepEqual(await control(), []);
@@ -1839,12 +1839,12 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.terminal-create')}).children]
       .map((item) => item.textContent)`), ['New terminal', 'New group…', 'Command Prompt']);
     await openMenu();
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.terminal-picker [role=menuitemradio]')})]
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-panel [role=menuitemradio]')})]
       .map((item) => [item.textContent, item.getAttribute('aria-checked')])`), [['Command Prompt', 'true'], ['Git Bash', 'false']]);
     await chooseGitBash();
     assert.equal(await page.eval(`document.querySelector(${lit('.terminal-create [aria-haspopup=menu]')}).disabled`), true);
     await message({ t: 'set-shell-result', seq: 1, ok: false });
-    assert.equal(await page.eval(`document.querySelector(${lit('.terminal-picker [role=status]')}).textContent`),
+    assert.equal(await page.eval(`document.querySelector(${lit('.view-panel [role=status]')}).textContent`),
       'Could not change the shell for new terminals.');
     await openMenu();
     await chooseGitBash();
@@ -1856,9 +1856,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       { id: 1, since: 1, name: 'Phone', attached: true, shell: 'Git Bash', title: 'Program title', custom_name: 'Build' },
       { id: 2, since: 2, name: 'Tablet', attached: true, title: 'Program title' },
     ]));
-    assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.terminal-picker .tag')}).parentElement.childNodes]
+    assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.view-panel .tag')}).parentElement.childNodes]
       .map((node) => node.textContent)`), ['Terminal 1', 'Git Bash', tText('terminal.lastUsed'), 'Phone is using it', 'Build']);
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.terminal-picker small.sub + small.sub')})]
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-panel small.sub + small.sub')})]
       .map((node) => node.textContent)`), ['Build', 'Program title']);
     await toggle();
     await toggle();
@@ -1922,9 +1922,9 @@ test('the terminal picker confirms and closes only terminals offered by the host
   await page.eval(`fixture.receive(${lit({ t: 'closed' })})`);
   await list(3, rows.filter(({ id }) => id > 2));
   assert.equal(await page.eval("document.querySelector('[data-session-target=terminal]').getAttribute('aria-selected')"), 'true');
-  assert.equal(await page.eval("document.querySelectorAll('.terminal-picker .view-row').length"), 4);
-  assert.equal(await page.eval("!!document.querySelector('.terminal-picker button[aria-label=\"Close Terminal 1\"]')"), false);
-  assert.equal(await page.eval(`[...document.querySelectorAll('.terminal-picker button')].some((el) => el.textContent === ${q('tb.disconnect')})`), false);
+  assert.equal(await page.eval("document.querySelectorAll('.view-panel .view-row').length"), 4);
+  assert.equal(await page.eval("!!document.querySelector('.view-panel button[aria-label=\"Close Terminal 1\"]')"), false);
+  assert.equal(await page.eval(`[...document.querySelectorAll('.view-panel button')].some((el) => el.textContent === ${q('tb.disconnect')})`), false);
   assert.equal(await page.eval('fixture.endReason'), null);
   assert.deepEqual(page.errors, []);
 });
@@ -1936,7 +1936,7 @@ test('closing the last terminal keeps the unified session in the empty chooser',
   const host = (frame) => page.eval(`fixture.launchMessage(${lit(frame)})`);
   const terminal = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
   const sentOpen = (condition) => `fixture.launchFrames.some(({ message }) => message.t === 'open' && ${condition})`;
-  const actions = '.terminal-picker .terminal-create > button';
+  const actions = '.view-panel .terminal-create > button';
   const empty = async () => {
     assert.equal(await page.eval("fixture.launchSession.currentView"), 'terminal');
     assert.equal(await page.eval("fixture.launchSession.connection.ended"), false);
@@ -1947,13 +1947,13 @@ test('closing the last terminal keeps the unified session in the empty chooser',
 
   await load();
   await page.eval(`fixture.launchFromDetail(${lit(rows)})`);
-  await page.until("!!document.querySelector('.terminal-picker .view-row button')", 'initial chooser');
-  await press('.terminal-picker .view-row button');
+  await page.until("!!document.querySelector('.view-panel .view-row button')", 'initial chooser');
+  await press('.view-panel .view-row button');
   await page.until(sentOpen('message.id === 1'), 'terminal 1 opening');
   await terminal({ t: 'opened', id: 1 });
   await host(terminalList(1, rows));
   await press('[data-session-view]');
-  await press('.terminal-picker .view-row button.icon');
+  await press('.view-panel .view-row button.icon');
   await press('[role=dialog] button.danger');
   assert.equal(await page.eval("fixture.launchFrames.some(({ message }) => message.t === 'end-terminal' && message.id === 1)"), true);
   await host({ t: 'end-terminal-result', id: 1, ok: true });
@@ -1984,7 +1984,7 @@ test('closing the terminal through the disconnect dialog still leaves the sessio
     assert.equal(await page.eval('fixture.endReason'), null);
     await page.eval(`fixture.receive(${lit(reply)})`);
     assert.equal(await page.eval('fixture.endReason'), 'left');
-    assert.equal(await page.eval("!!document.querySelector('.terminal-picker')"), false);
+    assert.equal(await page.eval("!!document.querySelector('.view-panel')"), false);
   }
   assert.deepEqual(page.errors, []);
 });
@@ -2113,7 +2113,7 @@ test('the controller clears unseen output after the terminal is shown', { timeou
   const output = Math.floor(Date.now() / 1000) - 300;
   const rows = [{ id: 7, group: 'other', attached: false, since: 1, left: 2, name: 'Phone', last_output: output }];
   const listing = { t: 'terminal-list', rev: 1, more: false, groups: [otherGroup], terminals: rows };
-  const picker = '.terminal-picker';
+  const picker = '.view-panel';
   const progress = picker + ' .terminal-progress';
   const button = picker + ' .view-row > button';
   await page.eval(`fixture.launchFromDetail(${lit(rows)})`);

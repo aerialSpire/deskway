@@ -205,8 +205,8 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
     viewText: { textContent: 'terminal.label' }, viewButton: new Element('button'),
   });
   s.toolbar = {
-    panelKind: 'terminals', fit() {},
-    refreshPanel(kind) { if (this.panelKind === kind) panel = data.terminalPanel(); },
+    panelKind: 'views', fit() {},
+    refreshPanel(kind) { if (this.panelKind === kind) panel = data.viewPanel(); },
   };
   s.updateRemoteControls = () => data.updateControls();
 

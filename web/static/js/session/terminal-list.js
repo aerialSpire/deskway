@@ -113,7 +113,7 @@ export class TerminalList {
     const { toolbar } = this.s;
     this.panelPending = !!this.groups && this.s.connected && !this.view.workspaceBlocked
       && (this.rowHolds?.some((hold) => hold.pending) || !!toolbar.panels.querySelector('.terminal-group-list [role="menu"]:not([hidden])'));
-    if (!this.panelPending) toolbar.refreshPanel('terminals');
+    if (!this.panelPending) toolbar.refreshPanel('views');
   }
 
   terminalSection({ group, rows, alerts }, actions, pinned) {
