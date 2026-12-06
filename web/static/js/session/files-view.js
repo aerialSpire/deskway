@@ -208,12 +208,13 @@ export class FilesView {
 
   pathDialog(open = (path) => this.open(path)) {
     const input = h('input', { class: 'input', required: true });
-    const manager = this.manager;
-    const suggestions = pathSuggestions(input, manager, this.s.device.os);
+    const suggestions = pathSuggestions(input, () => this.manager, this.s.device.os);
     const field = h('div', { class: 'path-field' },
       h('label', { class: 'field-label' }, t('files.path'), input), suggestions.list);
     formDialog(t('files.enterPath'), null, [field], t('files.open'), async () => {
       suggestions.clear();
+      const manager = this.manager;
+      if (!manager?.ready) throw shownError('files.disconnected');
       const { dir } = await manager.request('resolve_dir', { text: input.value }, 'directory');
       await open(dir.path);
     }, { onClose: suggestions.clear });

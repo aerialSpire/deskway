@@ -7,7 +7,7 @@ const limit = 8;
 const pageLimit = 5;
 const sort = { by: 'name', direction: 'asc' };
 
-async function matchingFolders(manager, { parent, prefix }, windows, signal) {
+async function matchingFolders(manager, { parent, prefix }, windows, signal, current) {
   const options = { signal };
   const { dir } = await manager.request('resolve_dir', { text: parent }, 'directory', options);
   const fold = (name) => windows ? name.toLowerCase() : name;
@@ -15,6 +15,7 @@ async function matchingFolders(manager, { parent, prefix }, windows, signal) {
   const folders = [];
   let cursor;
   for (let page = 0; page < pageLimit; page++) {
+    if (!current()) return [];
     const listing = await manager.request('list', {
       path: dir.path, cursor, sort, hidden: false, folders_only: true,
     }, 'listing', options);
@@ -31,7 +32,7 @@ async function matchingFolders(manager, { parent, prefix }, windows, signal) {
   return folders;
 }
 
-export function pathSuggestions(input, manager, os) {
+export function pathSuggestions(input, getManager, os) {
   const list = h('div', { class: 'menu path-suggestions', role: 'listbox', id: 'file-path-suggestions',
     'aria-label': t('files.pathSuggestions'), hidden: true });
   input.setAttribute('role', 'combobox');
@@ -78,10 +79,13 @@ export function pathSuggestions(input, manager, os) {
     if (!path) return;
     const controller = request = new AbortController();
     timer = setTimeout(async () => {
+      const manager = getManager();
+      if (!manager?.ready) return;
       const { signal } = controller;
+      const current = () => !signal.aborted && input.isConnected && getManager() === manager;
       try {
-        const matches = await matchingFolders(manager, path, os === 'windows', signal);
-        if (signal.aborted || !input.isConnected || !matches.length) return;
+        const matches = await matchingFolders(manager, path, os === 'windows', signal, current);
+        if (!current() || !matches.length) return;
         folders = matches;
         list.replaceChildren(...folders.map(({ label }, index) => h('button', {
           type: 'button', class: 'menu-item', role: 'option', id: list.id + '-' + index, tabindex: -1,

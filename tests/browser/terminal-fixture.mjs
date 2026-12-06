@@ -157,10 +157,10 @@ window.fixture = {
     });
     renderList();
   },
-  openPathSuggestions(os, { pages } = {}) {
+  connectPathSuggestions(os, { pages, names } = {}) {
     const path = os === 'windows' ? 'C:\\' : '/projects/';
     const dir = { path: [btoa(path)], stamp: 'fixture' };
-    const folders = ['Build', 'Bundles', 'Draft archive'];
+    const folders = names ?? ['Build', 'Bundles', 'Draft archive'];
     const channel = Object.assign(new EventTarget(), {
       readyState: 'open',
       send(text) {
@@ -187,8 +187,17 @@ window.fixture = {
     this.pathRequests = [];
     this.stalePath = null;
     this.pathManager = new FileManager(channel, () => {});
-    FilesView.prototype.pathDialog.call({ manager: this.pathManager, s: { device: { os } } },
-      (keys) => { this.openedPath = keys; });
+    return this.pathManager;
+  },
+  openPathSuggestions(os, options) {
+    const manager = this.connectPathSuggestions(os, options);
+    this.pathView = { manager, s: { device: { os } } };
+    this.openedPath = null;
+    FilesView.prototype.pathDialog.call(this.pathView, (keys) => { this.openedPath = keys; });
+  },
+  reconnectPathSuggestions(options) {
+    this.pathManager.channel.close();
+    this.pathView.manager = this.connectPathSuggestions(this.pathView.s.device.os, options);
   },
   terminalFiles() {
     const events = this.fileEvents = [];

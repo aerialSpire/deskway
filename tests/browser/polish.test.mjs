@@ -540,3 +540,26 @@ test('P20 path suggestions use the form close lifecycle and stop after five page
   })()`), 0);
   assert.equal(await page.eval("document.querySelector('[role=combobox]').getAttribute('aria-expanded')"), 'false');
 });
+
+test('P25 an open path dialog uses the replacement file manager', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval("fixture.openPathSuggestions('posix')");
+  const type = (value) => page.eval(`(() => {
+    const input = document.querySelector('[role=combobox]');
+    input.value = ${lit(value)};
+    input.dispatchEvent(new Event('input'));
+  })()`);
+  await type('/projects/old/B');
+  await page.until('!!fixture.stalePath', 'old manager has a lookup in flight');
+  await page.eval("window.oldPathReply = fixture.stalePath; fixture.reconnectPathSuggestions({ names: ['Branch'] }); oldPathReply();");
+  await type('/projects/B');
+  await page.until("document.querySelector('#file-path-suggestions [role=option]')?.textContent === 'Branch'",
+    'suggestions on the new file manager');
+  await page.eval("document.querySelector('#file-path-suggestions [role=option]').click()");
+  await page.eval("document.querySelector('[role=combobox]').form.requestSubmit()");
+  await page.until('!!fixture.openedPath', 'path submitted on the new file manager');
+  assert.deepEqual(await page.eval('fixture.pathRequests.map(({ t, text }) => [t, text ?? null])'), [
+    ['resolve_dir', '/projects/'], ['list', null], ['resolve_dir', '/projects/Branch'],
+  ]);
+});
