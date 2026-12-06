@@ -1,5 +1,7 @@
 # Architecture
 
+English · [简体中文](zh-Hans/architecture.md) · [繁體中文](zh-Hant/architecture.md)
+
 This document describes how Deskway is built and the rules that every change follows. For what
 the product does, see [the overview](overview.md); for running it, see
 [self-hosting](self-hosting.md).
@@ -890,7 +892,7 @@ js/main.js           startup: pages, signaling messages, page events; loads js/t
                      under the test flag
 js/env.js            storage (local and per tab), device facts (pointer, touch, platform, an
                      installed app)
-js/dom.js            element helpers, icons, the spinner
+js/dom.js            element helpers, icons, iconButton(), visibleArea() and the spinner
 js/dialogs.js        dialogs, one at a time, and the form in a dialog
 js/i18n.js           language and catalogs; times, ages, sizes and file names as text
 js/net.js            api (a 401 signs out), signaling socket (reconnects itself)
@@ -912,7 +914,8 @@ js/here.js           which computer this browser runs on (mDNS names over a peer
 js/ai-grants.js      signing AI grants and withdrawals for a computer
 js/mcp-approval.js   the remote MCP approval request, pure
 js/relay-check.js    probing a relay from this browser
-js/terminal-ui.js    the Terminal section's rows and actions
+js/terminal-ui.js    shared terminal labels and row details
+js/terminal-groups.js  shared group headings, terminal rows, progress marks and drop positions
 js/views/            login, setup (one-time account links), list, detail,
                      devices, preferences, menu, account (with installing), members (**Members**), relays
                      (**Relays**), AI client setup (ai-client.js, with remote progress polling in ai-remote.js),
@@ -927,7 +930,9 @@ js/session/          connection.js (the session's lifecycle: peer connection, ne
                      layout, Compose paste and optional Enter, image cache uploads and path
                      insertion), terminal-keys.js (keyboard input for the PTY),
                      terminal-channel.js (byte stream and credit), terminal-interaction.js (links
-                     and selection), data-view.js (the Desktop, Terminal, and Files panel),
+                     and selection), terminal-offers.js (terminal file and clipboard requests),
+                     data-view.js (the Desktop, Terminal and Files panel), terminal-list.js (the
+                     Terminal section), audio.js (desktop sound playback),
                      files-view.js (listing, selection and folder operations over file-manager.js),
                      file-actions.js (move, copy, delete, zip and their jobs), file-editor.js and
                      file-preview.js (text editing and previews over file-content.js),
@@ -936,7 +941,8 @@ js/session/          connection.js (the session's lifecycle: peer connection, ne
                      channel and queue), transfer-list.js (list and collision dialog),
                      connection-stats.js and connection-details.js (the path, its numbers and
                      the two actions: use the relay, measure again),
-                     folder-picker.js (choosing a folder on the computer), file-chunks.js
+                     folder-picker.js (choosing a folder on the computer), path-suggestions.js (folder
+                     suggestions through the file manager), file-chunks.js
                      (reading a local file a frame at a time), virtual-file.js (verified
                      downloads served to the page through the service worker),
                      input-messages.js (input messages and their decisions, pure),
@@ -982,8 +988,7 @@ vendor/              upstream xterm.js modules and stylesheet for Terminal, and 
   can proceed in parallel, because the ports are parameters. Opt-in areas run only when named:
   `clipboard-host` (which uses the real clipboard), `relay` (which uses a fresh account and a
   relay-only host), `first-use` (which runs its own fresh server and Windows hosts), and
-  `previous-protocol` (which opens a session on a previous-version host using a fresh account
-  on the current server), and `windows-workspace` (which starts an isolated Windows
+  and `windows-workspace` (which starts an isolated Windows
   foreground host and exercises Terminal, Files, lock and takeover over the UI pipe). Run `scan-open` against fresh
   public-mode and local-mode test servers to check their dialogs. The local server needs a
   private IPv4 address.

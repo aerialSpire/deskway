@@ -5,7 +5,9 @@ OSC 9 text notifications and OSC 777 `notify;title;body`. Bells and notification
 controller attaches or the local terminal pane receives focus.
 
 A status rule adds a `working`, `waiting`, or `done` state when a terminal program emits enough
-information to identify its progress. Rule files contain JSON and cannot execute commands.
+information to identify its progress. Rule files contain JSON and cannot execute commands. The session panel and Deskway Shell
+show a working ring, a completion mark or an attention mark from these states. See
+[Terminal groups](overview.md#terminal-groups) for the group and row indicators.
 
 ## Rule files
 

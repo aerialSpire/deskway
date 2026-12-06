@@ -46,7 +46,7 @@ resets PATH, as Debian's does, drops them.
   Intel), or Linux (x64 or ARM64). On Linux, release binaries require glibc 2.35 or later, OpenSSL
   3.0, and CA certificates. Debian 12 and Ubuntu 22.04 or later provide these. Run `deskway` as
   your own user.
-- Linux server releases include the programs for the supported platforms. An administrator can
+- Linux server releases include the AI client programs for Windows x64, macOS and Linux. A native Windows ARM64 program can be built separately. An administrator can
   supply their own files as described in [Self-hosting, step 5](self-hosting.md#5-ai-client-programs).
 - The computers to be controlled run a current version of Deskway Host. A computer with an older
   version shows "This computer's Deskway is too old for AI control".

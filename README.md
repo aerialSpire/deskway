@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway is open-source, self-hosted remote control with built-in MCP. Remote desktop, direct terminal access and files on Windows, macOS and Linux, from any browser or from AI clients such as Claude Code, Codex and ChatGPT.
+Deskway is open-source, self-hosted remote control with built-in MCP. A supported browser can open a remote desktop on Windows or macOS, and use terminal and file access on Windows, macOS and Linux. AI clients such as Claude Code, Codex and ChatGPT connect through MCP.
 
 <p align="center"><img src="docs/images/overview-en.png" width="860" alt="Deskway: computers with live status, one under AI control, and the same list on a phone"></p>
 
@@ -67,7 +67,7 @@ Works with Claude Code, Codex, ChatGPT and other MCP clients.
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
-   For access on the local network, choose **Run local service** in Deskway Host on Windows or macOS. [Local mode](docs/self-hosting.md#local-mode)
+   For access on the local network, choose **Run a local service here** in Deskway Host on Windows or macOS. [Local mode](docs/self-hosting.md#local-mode)
 
 2. **Install Deskway Host** on each computer to be used. Download the package from [Releases](https://github.com/aerialSpire/deskway/releases) and sign in on the computer. [Windows](docs/install-host-windows.md) · [macOS](docs/install-host-macos.md) · [Linux](docs/install-host-linux.md)
 

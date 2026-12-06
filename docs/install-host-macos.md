@@ -28,7 +28,34 @@ choose **Open Anyway**. This is needed once for each version.
 
 To build it yourself instead, see [Building from source](#building-from-source).
 
-## 2. Grant permissions
+<a name="3-sign-in-this-mac"></a>
+
+## 2. Sign in this Mac
+
+1. Under **Sign in this computer**, enter the **Server address**, the **Account** and the
+   **Password**, then click **Sign in**.
+2. Check the account and server shown in the confirmation. Choose **Allow** only for your own
+   account, or **Not now** to sign in with remote access off. To enable access later, choose
+   **Allow remote connections** in the panel.
+
+For a [local server](self-hosting.md#local-mode), choose it under **Found on this network**
+to fill **Server address**. A single result is selected automatically. You can also paste the
+whole `https://name.local:port#ca=<64 hex digits>` address using the fingerprint from the
+hub's startup log. The Host uses the verified root for its own connections. To open that hub
+in a browser on this Mac, follow the hub's [certificate guide](self-hosting.md#local-mode).
+
+To serve your own network, choose **Run a local service here** on the sign-in screen. If you are
+already signed in, open **Advanced** and choose **Run a local service here…**.
+Confirm with **Run local service**, then choose **Complete setup**. Approve the prompt to trust
+this hub's root for SSL in your login keychain and set the admin password
+in the browser. Choose **Enter hub password** to sign this computer in. Local service keeps **Open at login** and **Keep this computer awake** on.
+To remove the server's files and sign out of the hub, check **Also delete the local service data**
+in the stop dialog, then choose **Stop and delete**.
+The files are in `~/Library/Application Support/Deskway/local-server/`.
+
+<a name="2-grant-permissions"></a>
+
+## 3. Grant permissions
 
 Click the monochrome Deskway Host icon in the menu bar to open its panel. While a required
 permission is missing, the status shows **macOS permissions needed**.
@@ -49,31 +76,7 @@ Host. Choose **Quit & Reopen** when macOS offers it, or click **Restart Deskway*
 bring the Host back.
 
 The ad-hoc signature identifies one specific build, so macOS may ask for these permissions again
-after an update.
-
-## 3. Sign in this Mac
-
-1. Under **Sign in this computer**, enter the **Server address**, the **Account** and the
-   **Password**, then click **Sign in**.
-2. Check the account and server shown in the confirmation. Choose **Allow** only for your own
-   account, or **Not now** to sign in with remote access off. To enable access later, choose
-   **Allow remote connections** in the panel.
-3. The panel shows **Online**. The Mac appears in the browser's list of computers.
-
-For a [local server](self-hosting.md#local-mode), choose it under **Found on this network**
-to fill **Server address**. A single result is selected automatically. You can also paste the
-whole `https://name.local:port#ca=<64 hex digits>` address using the fingerprint from the
-hub's startup log. The Host uses the verified root for its own connections. To open that hub
-in a browser on this Mac, follow the hub's [certificate guide](self-hosting.md#local-mode).
-
-To serve your own network, choose **Run a local service here** on the sign-in screen. If you are
-already signed in, open **Advanced** and choose **Run a local service here…**.
-Confirm with **Run local service**, then choose **Complete setup**. Approve the prompt to trust
-this hub's root for SSL in your login keychain and set the admin password
-in the browser. Choose **Enter hub password** to sign this computer in. Local service keeps **Open at login** and **Keep this computer awake** on.
-To remove the server's files and sign out of the hub, check **Also delete the local service data**
-in the stop dialog, then choose **Stop and delete**.
-The files are in `~/Library/Application Support/Deskway/local-server/`.
+after an update. When the panel shows **Online**, the Mac appears in the browser’s computer list.
 
 ## Connect from a browser
 
@@ -112,8 +115,9 @@ cannot change this macOS behavior.
 - Clipboard sharing is off until you turn it on in the session toolbar. Once it is on, text, HTML
   and pictures copied on one side can be pasted on the other. Files copied on the Mac can be
   fetched with **Get it here**.
-- **Send files or images** works both ways. Files sent to the Mac go to **Downloads → Deskway**
-  and are also put on the clipboard. macOS may ask for access to Downloads the first time.
+- **Send files or images** sends to the Mac. Files go to `Downloads/Deskway` and the clipboard.
+  macOS may ask for access to Downloads the first time. See [Remote control](overview.md#remote-control)
+  for clipboard sharing and retrieving files from the Mac.
 - The Mac can be controlled without a monitor attached when macOS provides a display to capture.
 - During a session, the Deskway Host menu and panel appear in the video. The notice with the
   disconnect button and the border remain visible on the Mac itself. Hover over the notice or
@@ -134,27 +138,43 @@ them.
 
 ## Terminal and Files
 
-New terminals start a login shell in your home folder with `$SHELL -l`, using
-`/bin/zsh -l` when `SHELL` is unset.
 **Files** starts in your home folder and lets you browse, upload and download
 with your macOS account’s rights. Terminal and Files work without Screen Recording or
 Accessibility. If macOS blocks access to a folder, Files shows the denial at that folder.
 The host panel has an optional **Open Full Disk Access settings** button. The shell runs with
 Deskway Host’s privacy permissions, which can differ from the Terminal app’s permissions.
 
-**Terminal** opens the terminal chooser when there are running terminals and starts a shell
-directly when there are none. The same chooser is available from the toolbar.
+Open **Terminal** on the computer’s page to choose a running shell or start one.
+During a session, open the [session panel](overview.md#session-panel) to choose a terminal or
+switch views. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
 While the screen is locked, enter the signed-in local macOS account’s password in Terminal
 or Files to use them in the current browser session. The screen stays locked. Kept terminals
 continue to run, and interrupted transfers can resume on the same page. Switching users
 ends workspace access. Logging out ends the host and its terminals.
 A computer set to view only offers desktop viewing.
 
-Open **Terminal** from the host panel to use Deskway Shell, from the local computer
-or cannot reach the server. Use **+** to open a tab and the split shortcuts in **Settings** to
+### Deskway Shell
+
+In the Host panel, choose **Open** in the **Terminal** row to use Deskway Shell. Use **+** to open a tab and the split shortcuts in **Settings** to
 create panes. Drag a divider to resize panes. Settings also lists installed monospace fonts
 and lets you adjust text size, change shortcuts, and restore defaults.
 
+When more than one shell is available, **New terminals use** in **Settings** changes the shell for new tabs and panes.
+
+The **Groups** sidebar lists terminals by group. Drag its seam to change its width, or
+double-click the seam to reset it. Select a group header to fold or expand its rows. The header
+shows the working count and total. An expanded row shows the terminal number, name and tags on the
+first line, status on the second and title on the third. See [Terminal groups](overview.md#terminal-groups)
+for membership and ordering.
+
+Drag a pane heading or a sidebar row onto a pane to split it. The left and right thirds span
+the pane’s height. In the middle column, the top and bottom thirds split above and below.
+The preview shows **Place on the left**, **Place on the right**, **Place above** or **Place below**.
+Drop a pane heading in the centre of another pane in the same tab to **Swap positions**.
+Refused drops explain why, including when a sidebar row is dropped in the centre or a swap
+is attempted across tabs.
+
+Opening or closing errors appear in the affected pane, with **Retry** and **Close this pane**.
 A pane in use on another device offers **Take over**. When the other device releases the shell,
 the pane reattaches with recent output. If the connection drops, the other device has up to
 60 seconds to return. Closing the window or turning remote access off leaves the shells running.

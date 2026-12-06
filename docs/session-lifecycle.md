@@ -1,5 +1,7 @@
 # Session lifecycle
 
+English · [简体中文](zh-Hans/session-lifecycle.md) · [繁體中文](zh-Hant/session-lifecycle.md)
+
 A session is one controller (a browser page, or an AI client's `deskway`) connected to one
 computer. This document is the complete design of the session lifecycle. Every side implements
 it, and every case below has a test (see "Cases").
@@ -109,7 +111,8 @@ When the computer has a holder, the page asks one of these questions (`views/tak
 **Terminal**, **Return** and **Files** offers start without force, as do picture offers when the cached
 holder is this device. The host's current holder decides whether the page asks about taking
 over, including if another tab of this browser is connected. Both actions open the same
-kind of session. The toolbar switches views on the one connection. An ICE restart preserves
+kind of session on a unified host. The session panel changes sections when a tab is selected
+and switches views on the same connection when an item is chosen. An ICE restart preserves
 the file view and terminal attachment.
 
 Opening Files starts no shell. Entering Terminal with a current attachment returns to it directly.
@@ -118,7 +121,7 @@ when the list is empty. The chooser pins the last terminal used in this session 
 sections and labels it **Last used**. Groups start collapsed, and the browser remembers which
 groups were expanded for each computer. While the terminal
 channel is open and the browser is still preparing the terminal, the opening card shows
-**Preparing terminal**. In a legacy data-only session, Files can keep the terminal attached.
+**Preparing terminal**. A data-only session can keep the terminal attached in Files.
 In a unified session, switching away releases the attachment. Taking over
 the desk seat detaches the prior browser and leaves its shell running. The toolbar opens the ordinary
 Disconnect dialog when the session has no terminal.
@@ -160,24 +163,28 @@ headings use an orange dot for attention, a spinning ring for work, a green dot 
 dot for unseen output, and a grey dot otherwise. Each surface remembers which output it showed.
 The terminal list shows the holder and keeps notification text in the tooltip. Right-click a terminal row or
 hold it on a touch screen to open the same menu as **⋯**. An empty
-chooser offers **New terminal** and **Disconnect**. In Files, the button returns to the Terminal
-view. The panel marks the current shell when it opens and shows who is using or last left each shell.
+chooser offers **New terminal** and **Disconnect**. The Files tab lists the last used folder,
+the current terminal’s directory when available, common locations and **Enter path…**.
+The panel marks the current shell and shows who is using or last left each shell.
 When status marks a departure at the computer, the panel describes it in the browser's language.
 **Return** attaches to a shell and shows its recent output before live output. The Terminal view
 shows one opening card while the channel connects, the host answers, history arrives and the
-emulator draws. A stage that lasts more than five seconds identifies what is still pending. The
-controller requests up to 80 KiB of recent output on open. When more history is available and the
-terminal buffer is below the configured scrollback limit, scroll to the top and choose **Load
-earlier output** in the top-right notes to retrieve the retained history and keep the current line
+emulator draws. Each opening phase has a separate deadline. An existing terminal open that times
+out is retried once with a fresh channel. A second timeout offers **Retry** or **Choose another terminal**.
+A new-terminal timeout opens the chooser so a blind retry cannot start another shell. The controller requests up to 80 KiB of recent output on open. When more history is available and the
+terminal buffer is below the configured scrollback limit, scroll to the top and choose
+**Load earlier output** in the top-right notes to retrieve the retained history and keep the current line
 at the top of the viewport.
 An established connection that recovers in place continues its existing stream. Reconnecting
 after an end restores the selected terminal when it is still running and reopens the last view.
 
 Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
-contain several panes. The sidebar lists ungrouped terminals above the group sections and switches
-to numbered chips in a narrow window. Its groups start folded and remember their expansion
-independently from the controller. A folded group highlights its heading when it contains the
-focused pane's terminal. Custom group names are edited in the sidebar.
+contain several panes. The resizable groups sidebar lists ungrouped terminals above the group sections
+and shows numbered chips when collapsed. Its groups start folded and remember their expansion
+independently from the controller. The host stores terminal order and applies it to both surfaces.
+A pane heading or sidebar row can move a shell into a group at an insertion point or split an
+existing pane. The left and right thirds split horizontally. In the middle column, the top and
+bottom thirds split vertically. The centre swaps panes within a tab.
 The pane menu lists the other tabs as merge destinations. The merge command is disabled
 when the window has only one tab.
 A pane taken by another device shows its name and a **Take over** action.
@@ -189,8 +196,8 @@ without changing the selected pane.
 
 A unified browser keeps its desk seat and peer connection across Desktop, Terminal and Files.
 Leaving Terminal releases its attachment and remembers the selection. Leaving Desktop pauses
-capture. Workspace transfers continue during view changes. Older combinations of browser, server
-and host keep their existing session modes.
+capture and sound. Workspace transfers continue during view changes. Data-only hosts expose
+Terminal and Files on one connection.
 
 A shell ends on exit or confirmed closure. When the current shell ends in Terminal, the browser
 keeps the session connected and opens the terminal chooser. If no terminals remain, the chooser

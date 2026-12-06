@@ -81,13 +81,12 @@ the computer's page.
 ## Terminal and Files
 
 When the Linux computer is online, choose **Terminal** or **Files** below the
-desktop notice on its page. The session toolbar switches between Terminal and Files. Files opens the host user's home
-directory without starting a shell. Use the path above the entries to go to an ancestor or the
+desktop notice on its page. **Files** can open the host user’s home directory without starting a shell. Use the path above the entries to go to an ancestor or the
 root. Scroll for more entries and use **Refresh** to see changes. The folder menu creates
-folders. Each entry's menu can rename or delete it. A folder must be empty to be deleted.
+folders. Each entry’s menu can rename or delete it.
 Opening a symbolic link to a folder shows the resolved path and operates on that folder's
 entries. Deleting a symbolic link removes the link itself. Files uses the host user's permissions
-and includes dotfiles. The host writes each operation's device, path and outcome to its
+and can show hidden entries. The host writes each operation's device, path and outcome to its
 output, which systemd sends to the journal.
 
 Use **Upload** in the Files bar or drop files into the folder. To download a regular file,
@@ -112,7 +111,7 @@ Files keeps up to 64 MiB per download in memory. After verification, select **Sa
 transfer row to hand the file to the browser. Dismissing the row or leaving the session
 releases the download from memory.
 
-Files searches for a substring of the filename after converting both the name and your query to lowercase.
+See [Files](overview.md#files) for search, folder suggestions and other file operations.
 
 The host stages uploads beside the destination, using reserved names
 `.deskway-upload-<32 lowercase hex digits>.partial`. Files lists live partials and refuses to
@@ -121,17 +120,12 @@ longer resume. Partials left by a host that stopped unexpectedly are swept after
 startup in the host user's home and when any folder is listed.
 The journal records the device, direction, path, file size, outcome and any replacement once per transfer.
 
-Choose **Terminal** to return to the last detached shell or start one.
-A browser this computer trusts can use the host user's login shell, starting in that user's
-home directory. Type with a physical keyboard or choose **Keyboard** for Deskway's on-screen
-keyboard. Select **Input method** on that keyboard to use your device's input method.
-Paste into the terminal with your browser's Paste command or from the input-method box.
-When a shell or terminal application enables bracketed paste, it receives a multiline paste
-as one paste. On a Mac controller, Option can type characters from the local keyboard layout.
-**Disconnect** leaves the terminal and its programs running. In the Terminal view, press
-**Terminal** in the toolbar to return to a shell or choose **New terminal**. The shell you
-leave keeps running. If another device or tab holds the computer, Deskway asks before taking
-over. On return, replay restores private modes
+Choose **Terminal** on the computer’s page to open an existing shell or start one. The
+[session panel](overview.md#session-panel) lists terminals and files. See [Terminal](overview.md#terminal)
+for shell selection, the starting folder and terminal controls.
+
+**Disconnect** leaves the terminal and its programs running. If another device or tab holds the
+computer, Deskway asks before taking over. On return, replay restores private modes
 such as bracketed paste and the alternate screen. Colours, cursor position for
 non-full-screen programs, scroll regions and character sets can be lost when older output
 is discarded. Full-screen programs redraw when notified of the terminal size, and shells

@@ -101,7 +101,7 @@ sudo ufw allow 49160:49359/udp
 ```sh
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
 
-tag=v0.1.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
+tag=v0.2.0   # the release to run; see https://github.com/aerialSpire/deskway/releases
 arch=$(dpkg --print-architecture)   # amd64 or arm64
 base="https://github.com/aerialSpire/deskway/releases/download/$tag"
 curl -fLO "$base/deskway-server-linux-$arch.tar.gz"
@@ -126,7 +126,7 @@ sha256sum --check --ignore-missing SHA256SUMS &&
 ```sh
 git clone https://github.com/aerialSpire/deskway.git deskway
 cd deskway
-git checkout v0.1.0   # the release you want to run; omit to build the latest main
+git checkout v0.2.0   # the release you want to run; omit to build the latest main
 go build -o bin/deskway-server ./cmd/deskway-server
 
 mkdir -p ~/deskway-server
@@ -269,7 +269,7 @@ ExecStart=/usr/local/bin/deskway-server relay -join https://desk.example.net -da
 使用主机网络。TURN 中继需要 UDP 3478 和整个 49160–49359 端口范围，也需要知道服务器的实际公网地址。借助 Docker 代理映射 200 个端口，速度慢且容易出问题。
 
 ```sh
-tag=0.1.0   # the release version, without the leading "v"
+tag=0.2.0   # the release version, without the leading "v"
 image=ghcr.io/aerialspire/deskway-server:$tag
 
 sudo install -d -m 700 -o 65532 -g 65532 /var/lib/deskway
@@ -390,7 +390,7 @@ desk.example.net {
 sudo -u deskway /usr/local/bin/deskway-server upgrade-check -data /var/lib/deskway/state.json
 ```
 
-退出状态 0 表示所有已注册的电脑都报告当前或更新的协议版本。退出状态 1 会列出 `previous`、`older` 和 `unknown` 的电脑。先让版本未知的电脑上线，更新被检查标出的电脑，然后再次运行检查，再升级到下一个协议版本。标记为 `pending` 的电脑不影响检查结果。退出状态 2 表示检查失败。
+退出状态 0 表示所有已注册电脑都使用当前程序的协议版本。状态 1 表示至少一台电脑标为 `older`、`newer` 或 `unknown`。状态 2 表示检查失败。先让版本未知的电脑上线并上报版本。协议 13 要求服务器、Host 和 AI 客户端采用相同的协议版本。
 
 <a name="automated-upgrade"></a>
 

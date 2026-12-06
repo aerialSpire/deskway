@@ -2,7 +2,7 @@
 
 [English](../protocol.md) · 简体中文 · [繁體中文](../zh-Hant/protocol.md)
 
-信令使用 WebSocket，媒体与控制数据使用 WebRTC。服务端要求信令协议版本为 8。凡是改动 AI 客户端使用的服务端 HTTP API 或信令，都必须提升协议版本。
+信令使用 WebSocket，媒体与控制数据使用 WebRTC。当前信令协议为版本 13，服务端要求各端使用同一版本。凡是改动 AI 客户端使用的服务端 HTTP API 或信令，都必须提升协议版本。
 
 ## 建立连接
 
@@ -14,7 +14,11 @@ AI 客户端以 P-256 签名证明其身份。电脑检查对应的授权和本�
 
 电脑在注册信息或认证码校验失败时返回 `auth`，同步密钥期间返回 `sync_pending`，关闭 AI 控制时返回 `ai_off`。这些结果与其他结束原因一同用于信令的 `bye` 和控制通道的 `end`。
 
-在安装版 Windows 主机上，没有用户登录时使用 `no_user_session`，已登录用户的面板未连接时使用 `panel_unavailable`。切换 Windows 用户时，桌面和 AI 会话都以 `user_changed` 结束。`panel_unavailable` 仅用于 `bye` 和 `end`。旧版浏览器会显示通用的连接提示。
+在安装版 Windows 主机上，没有用户登录时使用 `no_user_session`，已登录用户的面板未连接时使用 `panel_unavailable`。切换 Windows 用户时，桌面和 AI 会话都以 `user_changed` 结束。`panel_unavailable` 仅用于 `bye` 和 `end`。
+
+## 终端分组
+
+主机保存终端的手动顺序。移动终端时，可在分组操作中指定可选的 `before`，表示插到哪个终端之前。浏览器和本机窗口读取同一份顺序。详见[终端协议](../protocol.md#terminal)。
 
 ## 更新与撤销
 

@@ -8,7 +8,7 @@
 
 ## Deskway 收费吗？
 
-不收费。Deskway 以 AGPL-3.0 开源，可免费使用。如果使用公网服务器，只需承担服务器本身的费用。
+Deskway 以 AGPL-3.0 开源，可免费使用。
 
 <a name="can-claude-code-or-codex-control-a-computer-other-than-the-one-it-runs-on"></a>
 
@@ -26,7 +26,7 @@
 
 ## AI 能在电脑上做什么？
 
-在 Windows 和 macOS 上，AI 可以查看屏幕、操作鼠标和键盘、运行命令、读写文件，以及打开或退出应用。在 Linux 上可以运行命令和读写文件。
+在 Windows 和 macOS 上，AI 可以查看屏幕、操作鼠标和键盘、运行命令、读写文件，以及打开或退出应用。Linux 主机支持命令、文件和端口隧道。
 
 <a name="how-is-the-ai-kept-under-control"></a>
 
@@ -38,13 +38,13 @@ AI 控制默认关闭，需按电脑逐台开启。每个 AI 客户端都要在�
 
 ## 需要域名或公网服务器吗？
 
-局域网内不需要：在 Windows 或 macOS 的 Deskway Host 中选择「运行本地服务」即可。如需从任何地方访问，在域名指向的 Debian 或 Ubuntu 服务器上用一条命令完成安装。[私有化部署](self-hosting.md#quick-install)
+在局域网内，可在 Windows 或 macOS 的 Deskway Host 选择「在这台电脑上运行本地服务」。如需公网访问，参见[私有化部署](self-hosting.md#quick-install)。
 
 <a name="can-i-connect-when-nobody-is-at-the-computer"></a>
 
 ## 电脑前没有人时能连接吗？
 
-可以。Windows 上 Deskway Host 以系统服务运行，锁屏和登录界面也能连接。macOS 上登录时自动启动，登录后的锁屏界面可以连接。Linux 上作为 systemd 服务运行。
+已注册的电脑在线且允许远程访问时，可以无人值守连接。Windows 用户的面板保持连接时，锁屏后仍可访问桌面。macOS 启用登录时启动后，可在登录后的锁屏界面连接。Linux 的 systemd 服务提供终端和文件访问。
 
 <a name="do-i-need-to-install-an-app-to-connect"></a>
 
@@ -56,7 +56,7 @@ AI 控制默认关闭，需按电脑逐台开启。每个 AI 客户端都要在�
 
 ## 数据会经过哪里？
 
-画面与输入端到端加密。网络允许时在浏览器和电脑之间直连，否则经自建中继转发，中继仅转发加密数据。AI 控制期间，截图与命令输出会发送给当前使用的 AI 服务。
+画面、桌面声音和输入均端到端加密。网络允许时在浏览器和电脑之间直连，否则经自建中继转发，中继仅转发加密数据。AI 控制期间，截图与命令输出会发送给当前使用的 AI 服务。
 
 <a name="how-does-deskway-differ-from-rustdesk"></a>
 

@@ -12,7 +12,7 @@ Read [Architecture](architecture.md) before changing code. See the [contribution
 | `cli/` | `deskway`, the command-line program that connects AI clients over MCP (Rust) |
 | `crates/` | Wire types and the WebRTC peer, shared by the Rust Host and `deskway` |
 | `proto/` | Protocol definition, tool list and test vectors that every side is tested against |
-| `tests/` | Browser component, unit, contract and end-to-end tests |
+| `tests/` | Documentation links, browser component, unit, contract and end-to-end tests |
 | `deploy/systemd` | systemd unit templates for the server and Linux host |
 | `scripts/` | Build scripts for the macOS app and the AI client programs, and a local trial script |
 
@@ -59,14 +59,14 @@ To try the whole system on one Windows computer, run [`scripts/try-local.ps1`](.
 ## Releases
 
 Releases are published by the **Release** workflow. It is started by hand from
-**Actions → Release → Run workflow** with a tag such as `v0.1.3` or `v0.1.3-rc1`. The tag sets
+**Actions → Release → Run workflow** with a tag such as `v0.2.0` or `v0.2.0-rc1`. The tag sets
 the release version. The workflow stamps the Rust workspace and lockfile with the tag minus
 the leading `v`. Rust source builds use the base version in `[workspace.package]` in `Cargo.toml`.
 `scripts/set-version.sh vX.Y.Z` stamps a checkout the same way. Use a separate checkout for it.
 For a test build, enable **Mark the GitHub Release as a prerelease**.
 
 The Mac bundle and the Windows version resource take only numbers, so they use
-`MAJOR.MINOR.PATCH`. A prerelease such as `0.1.3-rc1` appears there as `0.1.3`. The Windows
+`MAJOR.MINOR.PATCH`. A prerelease such as `0.2.0-rc1` appears there as `0.2.0`. The Windows
 file and product version strings keep the full version.
 
 Each release contains the following files.
@@ -85,7 +85,7 @@ Each release contains the following files.
 | `SHA256SUMS` | SHA-256 checksums of the files above |
 
 The same server is published as a container image, `ghcr.io/aerialspire/deskway-server`, for
-`linux/amd64` and `linux/arm64`, tagged with the version (for example `0.1.0`) and, for
+`linux/amd64` and `linux/arm64`, tagged with the version (for example `0.2.0`) and, for
 releases that are not prereleases, `latest`.
 
 The AI client files have the exact names the server expects, so a self-hosted server can use
