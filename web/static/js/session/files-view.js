@@ -212,12 +212,11 @@ export class FilesView {
     const suggestions = pathSuggestions(input, manager, this.s.device.os);
     const field = h('div', { class: 'path-field' },
       h('label', { class: 'field-label' }, t('files.path'), input), suggestions.list);
-    const overlay = formDialog(t('files.enterPath'), null, [field], t('files.open'), async () => {
+    formDialog(t('files.enterPath'), null, [field], t('files.open'), async () => {
       suggestions.clear();
       const { dir } = await manager.request('resolve_dir', { text: input.value }, 'directory');
       await open(dir.path);
-    });
-    suggestions.observe(overlay);
+    }, { onClose: suggestions.clear });
   }
 
   space(volume) {

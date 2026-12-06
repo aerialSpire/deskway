@@ -481,3 +481,48 @@ test('P19 untitled terminals occupy two lines and keep their row on title update
     assert.deepEqual(await measure(), full);
   }
 });
+
+test('P20 path suggestions use the form close lifecycle and stop after five pages', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const pages = [['Drafts'], ['Logs'], ['Packages'], ['Review'], ['Build'], ['Bundles']];
+  const open = () => page.eval(`fixture.openPathSuggestions('windows', ${lit({ pages })})`);
+  const type = (value, after = '') => page.eval(`(() => {
+    const input = document.querySelector('[role=combobox]');
+    input.value = ${lit(value)};
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    ${after}
+  })()`);
+  const cancel = "document.querySelector('.dialog-actions button[type=button]').click()";
+  await load();
+  await open();
+  await type('C:\\B');
+  await page.until("document.querySelector('[role=combobox]').getAttribute('aria-expanded') === 'true'", 'suggestions after paging');
+  const result = await page.eval(`(() => {
+    const menu = document.querySelector('.path-suggestions');
+    return { options: [...menu.children].map(el => [el.textContent, el.getBoundingClientRect().height]),
+      cursors: fixture.pathRequests.filter(request => request.t === 'list').map(request => request.cursor ?? null) };
+  })()`);
+  assert.deepEqual(result.options, [['Build', 40]]);
+  assert.deepEqual(result.cursors, [null, '1', '2', '3', '4']);
+
+  await page.eval(cancel);
+  await open();
+  await type('C:\\B', cancel);
+  await page.eval('new Promise(resolve => setTimeout(resolve, 260))');
+  assert.deepEqual(await page.eval('fixture.pathRequests'), []);
+
+  await open();
+  await type('C:\\old/');
+  await page.until('!!fixture.stalePath', 'parent lookup pending');
+  assert.equal(await page.eval(`(() => { ${cancel}; return fixture.pathManager.pending.size; })()`), 0);
+
+  await open();
+  await type('C:\\old/');
+  await page.until('!!fixture.stalePath', 'parent lookup pending before replacement');
+  assert.equal(await page.eval(`(() => {
+    const previous = fixture.pathManager;
+    fixture.openPathSuggestions('windows');
+    return previous.pending.size;
+  })()`), 0);
+  assert.equal(await page.eval("document.querySelector('[role=combobox]').getAttribute('aria-expanded')"), 'false');
+});

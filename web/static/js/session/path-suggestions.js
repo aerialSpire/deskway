@@ -4,6 +4,7 @@ import { decodeName, displayName, pathPrefix } from './file-listing.js';
 
 const delay = 200;
 const limit = 8;
+const pageLimit = 5;
 const sort = { by: 'name', direction: 'asc' };
 
 async function matchingFolders(manager, { parent, prefix }, windows, signal) {
@@ -13,7 +14,7 @@ async function matchingFolders(manager, { parent, prefix }, windows, signal) {
   const query = fold(prefix);
   const folders = [];
   let cursor;
-  do {
+  for (let page = 0; page < pageLimit; page++) {
     const listing = await manager.request('list', {
       path: dir.path, cursor, sort, hidden: false, folders_only: true,
     }, 'listing', options);
@@ -25,7 +26,8 @@ async function matchingFolders(manager, { parent, prefix }, windows, signal) {
       if (folders.length === limit) return folders;
     }
     cursor = listing.cursor;
-  } while (cursor);
+    if (!cursor) break;
+  }
   return folders;
 }
 
@@ -105,15 +107,5 @@ export function pathSuggestions(input, manager, os) {
     event.preventDefault();
   });
 
-  return {
-    list, clear,
-    observe(overlay) {
-      const observer = new MutationObserver(() => {
-        if (overlay.isConnected) return;
-        observer.disconnect();
-        clear();
-      });
-      observer.observe(overlay.parentElement, { childList: true });
-    },
-  };
+  return { list, clear };
 }

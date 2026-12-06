@@ -157,7 +157,7 @@ window.fixture = {
     });
     renderList();
   },
-  openPathSuggestions(os) {
+  openPathSuggestions(os, { pages } = {}) {
     const path = os === 'windows' ? 'C:\\' : '/projects/';
     const dir = { path: [btoa(path)], stamp: 'fixture' };
     const folders = ['Build', 'Bundles', 'Draft archive'];
@@ -172,9 +172,12 @@ window.fixture = {
           else queueMicrotask(() => reply(message.r, directory));
           return;
         }
-        const rows = [...folders.map((name) => ({ name: btoa(name), kind: 'folder', size: 0 })),
+        const page = Number(message.cursor ?? 0);
+        const names = pages?.[page] ?? folders;
+        const rows = [...names.map((name) => ({ name: btoa(name), kind: 'folder', size: 0 })),
           { name: btoa('Build.txt'), kind: 'file', size: 22 }].map((entry) => ({ entry, stamp: 'file' }));
-        queueMicrotask(() => reply(message.r, { t: 'listing', dir, rows, count: rows.length, roots: false }));
+        const cursor = pages && page + 1 < pages.length ? String(page + 1) : undefined;
+        queueMicrotask(() => reply(message.r, { t: 'listing', dir, rows, count: rows.length, roots: false, cursor }));
       },
       close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); },
     });
@@ -182,6 +185,7 @@ window.fixture = {
       data: JSON.stringify({ r, ...message }),
     }));
     this.pathRequests = [];
+    this.stalePath = null;
     this.pathManager = new FileManager(channel, () => {});
     FilesView.prototype.pathDialog.call({ manager: this.pathManager, s: { device: { os } } },
       (keys) => { this.openedPath = keys; });
