@@ -6,7 +6,7 @@ discussion.
 
 ## Reporting abuse
 
-Deskway servers are self-hosted. The project cannot see or block connections through someone else’s server. If you were scammed through Deskway, contact your bank and local police.
+We don't run any Deskway servers and can't see or block connections. If you were scammed through Deskway, contact your bank and local police. If you find a build that impersonates Deskway or has been tampered with, email ABUSE_EMAIL_PLACEHOLDER.
 
 ## Reporting a vulnerability
 
