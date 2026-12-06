@@ -33,8 +33,10 @@ body {
   --terminal-action-gap: calc(var(--s1) / 2);
   position: relative; inset-block-start: .5px;
 }
-.btn.icon.inline { width: var(--h-inline-icon); height: var(--h-inline-icon); min-width: 0; min-height: 0; padding: 0; }
-.btn.icon.inline svg { width: var(--s3); height: var(--s3); }
+:is(.pane-label, .tab) .btn.icon.inline {
+  width: var(--h-inline-icon); height: var(--h-inline-icon); min-width: 0; min-height: 0; padding: 0;
+}
+:is(.pane-label, .tab) .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
 .tab > .terminal-actions { margin-inline-start: var(--s2); }
 .tab-title, .pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
@@ -54,10 +56,12 @@ body {
 }
 .sidebar-compact #group-sidebar-divider { display: none; }
 #group-sidebar-divider { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--gap-size); }
+#group-sidebar-scroll { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden auto; }
 .group-sidebar-tools, .group-sidebar-header, .group-sidebar-row {
   display: flex; align-items: center; min-width: 0; padding-inline: var(--s2);
 }
 .group-sidebar-tools {
+  position: sticky; inset-block-start: 0; z-index: 1; background: var(--frame);
   flex: none; height: calc(var(--pane-heading-height) + 1px); gap: var(--s1); border-bottom: 1px solid var(--line-strong);
 }
 .terminal-workspace:has(#panes > .split) .group-sidebar-tools {
@@ -69,7 +73,7 @@ body {
 }
 #group-toggle svg { transform: rotate(90deg); }
 #group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
-#group-sidebar-list { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden auto; padding-block: var(--s1); }
+#group-sidebar-list { display: flex; flex: 1 0 auto; flex-direction: column; padding-block: var(--s1); }
 :where(#group-sidebar-list) > * { flex: none; }
 #group-sidebar-list > :is(.group-sidebar-ungrouped:not(:empty), section) + section { border-top: 1px solid var(--line); margin-top: var(--s1); padding-top: var(--s1); }
 .group-sidebar-ungrouped:empty { order: 1; flex: 1; min-height: var(--h-compact); }
@@ -78,12 +82,12 @@ body {
 .group-sidebar-header {
   height: var(--h-compact); line-height: var(--lh-tight); gap: var(--s1);
 }
-.group-sidebar-header .terminal-group-toggle > svg { transition: transform .15s ease; }
+.group-sidebar-header .terminal-group-disclosure path { transition: transform .15s ease; }
 .group-sidebar-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .15s ease; }
 .group-sidebar-body[inert] { grid-template-rows: 0fr; }
 .group-sidebar-body > div { min-height: 0; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
-  .group-sidebar-body, .group-sidebar-header .terminal-group-toggle > svg { transition: none; }
+  .group-sidebar-body, .group-sidebar-header .terminal-group-disclosure path { transition: none; }
 }
 .pane-group > bdi {
   display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -220,11 +224,13 @@ body {
 <p id="status" class="note warn" role="status" hidden></p>
 <div class="terminal-workspace">
   <aside id="group-sidebar" aria-labelledby="group-sidebar-title" hidden>
-    <div class="group-sidebar-tools">
-      <span id="group-sidebar-title" class="list-sub" data-i18n="terminal.groupSidebar"></span>
+    <div id="group-sidebar-scroll" class="thin-scrollbar">
+      <div class="group-sidebar-tools">
+        <span id="group-sidebar-title" class="list-sub" data-i18n="terminal.groupSidebar"></span>
+      </div>
+      <small id="group-warning" class="list-sub" role="status" hidden></small>
+      <div id="group-sidebar-list"></div>
     </div>
-    <small id="group-warning" class="list-sub" role="status" hidden></small>
-    <div id="group-sidebar-list" class="thin-scrollbar"></div>
     <div id="group-sidebar-divider" class="gap" aria-hidden="true"></div>
   </aside>
   <main id="pane-area"><div id="panes"></div></main>

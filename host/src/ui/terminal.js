@@ -687,7 +687,7 @@ function endPaneDrag(event) {
 }
 
 window.addEventListener('pointermove', trackPaneDrag);
-$('group-sidebar-list').addEventListener('scroll', () => {
+$('group-sidebar-scroll').addEventListener('scroll', () => {
   if (paneDrag?.point) updatePaneDrop(paneDrag);
 });
 window.addEventListener('pointerup', (event) => {

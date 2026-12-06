@@ -697,3 +697,51 @@ test('P29 terminal panel search is available only while the terminal is visible'
   await pickTab(page, 'terminal');
   await page.until(search, 'Search returns with the visible terminal');
 });
+
+test('P30 host sidebar aligns actions through classic scrolling and keeps the folded chevron bounds', async (t) => {
+  const { page, loadHost } = await launch(t);
+  const rows = Array.from({ length: 24 }, (_, i) => ({ ...terminals[i % 2], id: i + 1 }));
+  for (const mac of [false, true]) {
+    await showHostGroup(page, loadHost, { mac });
+    await page.eval(`setTerminalStatus(${lit(rows)}, false, 'fixture', ${lit([group])});
+      Object.assign($('group-sidebar-scroll').style, { scrollbarWidth: 'auto', scrollbarGutter: 'stable' });`);
+    const measure = () => page.eval(`(() => {
+      const scroll = $('group-sidebar-scroll');
+      const toolbar = scroll.querySelector('.group-sidebar-tools');
+      const header = scroll.querySelector('.group-sidebar-header');
+      const row = scroll.querySelector('.group-sidebar-row');
+      const chevron = header.querySelector('.terminal-group-disclosure path').getBoundingClientRect();
+      const name = header.querySelector('.group-sidebar-name > bdi').getBoundingClientRect();
+      const x = (el) => [...el.querySelectorAll('.terminal-actions button')].map((button) => button.getBoundingClientRect().left);
+      const icons = [...scroll.querySelectorAll('.terminal-icon-button')].map((button) => {
+        const icon = button.querySelector('svg');
+        return [button.offsetWidth, button.offsetHeight, icon.getBoundingClientRect().width,
+          icon.getBoundingClientRect().height];
+      });
+      return { toolbar: x(toolbar), header: x(header), row: x(row), top: toolbar.getBoundingClientRect().top,
+        headerTop: header.getBoundingClientRect().top, scroll: scroll.scrollTop, gutter: scroll.offsetWidth - scroll.clientWidth,
+        excess: scroll.scrollHeight - scroll.clientHeight, chevron: [chevron.left, chevron.right], gap: name.left - chevron.right,
+        icons: [...new Set(icons.map(JSON.stringify))] };
+    })()`);
+    await page.until("$('group-sidebar-scroll').scrollHeight > $('group-sidebar-scroll').clientHeight", 'sidebar overflows');
+    const initial = await measure();
+    assert.ok(initial.gutter > 0 && initial.excess > 54, JSON.stringify(initial));
+    await page.eval("$('group-sidebar-scroll').scrollTop = 54");
+    const scrolled = await measure();
+    assert.equal(scrolled.scroll, 54);
+    assert.equal(scrolled.top, initial.top);
+    assert.equal(initial.headerTop - scrolled.headerTop, 54);
+    for (const sample of [initial, scrolled]) {
+      assert.deepEqual(sample.toolbar, sample.header);
+      assert.deepEqual(sample.row, sample.header.slice(-1));
+      assert.deepEqual(sample.icons, ['[18,18,12,12]']);
+    }
+
+    await page.eval("$('group-sidebar-scroll').scrollTop = 0; document.querySelector('.terminal-group-disclosure').click()");
+    await page.until("document.querySelector('.group-sidebar-body').getBoundingClientRect().height === 0", 'group folded');
+    const folded = await measure();
+    assert.deepEqual(folded.toolbar, folded.header);
+    folded.chevron.forEach((x, i) => assert.ok(Math.abs(x - initial.chevron[i]) <= .5, JSON.stringify(folded)));
+    assert.ok(Math.abs(folded.gap - initial.gap) <= .5, JSON.stringify({ initial, folded }));
+  }
+});

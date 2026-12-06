@@ -3185,7 +3185,7 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
           const section = document.querySelector(selector);
           const button = section.querySelector('.terminal-group-toggle');
           const body = document.getElementById(button.getAttribute('aria-controls'));
-          window.fold = { selector, section, button, body, row: body.querySelector('[data-group-terminal]'), chevron: button.querySelector('svg') };
+          window.fold = { selector, section, button, body, row: body.querySelector('[data-group-terminal]'), chevron: button.querySelector('svg > path') };
         })();`);
       const state = `(() => {
         const { selector, section, button, body, row } = fold;

@@ -480,14 +480,12 @@ button { cursor: pointer; }
 .btn.terminal-icon-button[aria-expanded="true"] { color: var(--quiet); }
 .btn.terminal-icon-button > svg { width: var(--s3); height: var(--s3); }
 .btn.terminal-icon-button > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
-.terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 /* The chevron path spans x=2–8 of 10 units. Align that glyph's slot to the end of the button. */
 :root { --terminal-disclosure-start: calc(var(--h-inline-icon) - var(--s3) * .6); }
 .terminal-group-disclosure > svg { transform: translateX(calc(var(--terminal-disclosure-start) / 2)); }
-/* The rotated path spans x=3.5–6.5. Keep its start at the same edge of the slot. */
-.terminal-group-disclosure[aria-expanded="false"] > svg {
-  transform: translateX(calc(var(--terminal-disclosure-start) / 2 - var(--s3) * .15)) rotate(-90deg);
-}
+.terminal-group-disclosure > svg > path { transform-box: view-box; transform-origin: center; }
+/* Rotation halves the path's horizontal span. Restore it around the same center. */
+.terminal-group-disclosure[aria-expanded="false"] > svg > path { transform: scaleX(2) rotate(-90deg); }
 .terminal-group-name { flex: 1 1 auto; min-inline-size: 3em; }
 .terminal-group-name:has(> .terminal-group-mark:not([hidden])) { min-inline-size: calc(3em + var(--s2) + 6px); }
 .terminal-group-stats {

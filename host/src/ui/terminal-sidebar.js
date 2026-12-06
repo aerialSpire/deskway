@@ -19,7 +19,9 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
   const divider = $('group-sidebar-divider');
+  const scrollBox = $('group-sidebar-scroll');
   const sidebarList = $('group-sidebar-list');
+  const toolbar = sidebar.querySelector('.group-sidebar-tools');
   const toggle = terminalIconButton(h, svg(ICONS.chevron), {
     id: 'group-toggle', class: 'terminal-group-toggle', 'aria-controls': sidebarList.id,
     'data-i18n-attr': 'aria-label=terminal.groupSidebar', onclick: toggleSidebar,
@@ -28,7 +30,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     id: 'group-create', 'data-i18n-attr': 'aria-label=terminal.groupCreate',
     onclick: () => sidebarActions().create(),
   });
-  sidebar.querySelector('.group-sidebar-tools').append(h('div', { class: 'terminal-actions' }, create, toggle));
+  toolbar.append(h('div', { class: 'terminal-actions' }, create, toggle));
   const ungroupedList = h('div', { class: 'group-sidebar-ungrouped' });
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
@@ -182,8 +184,8 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     const next = members.find(({ box }) => y < (box.top + box.bottom) / 2);
     const edge = next ? next.box.top : members.at(-1).box.bottom;
     const { left, width } = list.getBoundingClientRect();
-    const viewport = sidebarList.getBoundingClientRect();
-    const top = Math.max(viewport.top, Math.min(edge - 1, viewport.bottom - 2));
+    const viewport = scrollBox.getBoundingClientRect();
+    const top = Math.max(toolbar.getBoundingClientRect().bottom, Math.min(edge - 1, viewport.bottom - 2));
     return { surface, membership: { ...membership, before: next?.id },
       rect: new DOMRect(left, top, width, 2), insertion: true };
   }
@@ -257,7 +259,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   sidebarList.addEventListener('pointerleave', () => { hoveredChip = undefined; updateChipTip(); });
   sidebarList.addEventListener('focusin', updateChipTip);
   sidebarList.addEventListener('focusout', () => queueMicrotask(updateChipTip));
-  sidebarList.addEventListener('scroll', positionChipTip);
+  scrollBox.addEventListener('scroll', positionChipTip);
   window.visualViewport?.addEventListener('resize', positionChipTip);
   window.visualViewport?.addEventListener('scroll', positionChipTip);
 
