@@ -343,7 +343,6 @@
   "terminal.detachedHere": "Left at this computer {ago}",
   "terminal.here": "In use at this computer",
   "terminal.bell": "Bell",
-  "terminal.lastUsed": "Last used",
   "terminal.outputAgo": "Output {ago}",
   "time.now": "just now",
   "terminal.groupInUse": "In use",

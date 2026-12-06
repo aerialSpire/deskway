@@ -107,7 +107,7 @@ export function terminalRowContent(h, t) {
     setText(number, row.heading);
     setText(name, row.name);
     setText(shell, row.shell);
-    setText(last, t('terminal.lastUsed'));
+    if (row.lastUsed) setText(last, t('terminal.lastUsed'));
     setText(statusText, fullStatus);
     setText(title, row.title);
     terminalProgressMark(h, row.tone, mark);

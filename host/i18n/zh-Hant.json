@@ -343,7 +343,6 @@
   "terminal.detachedHere": "於{ago}在這台電腦上離開",
   "terminal.here": "正在這台電腦上使用",
   "terminal.bell": "鈴聲",
-  "terminal.lastUsed": "剛才使用",
   "terminal.outputAgo": "{ago}有輸出",
   "time.now": "剛剛",
   "terminal.groupInUse": "使用中",

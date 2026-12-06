@@ -239,7 +239,7 @@ const actionGeometry = `(() => {
   });
 })()`;
 
-test('P7 terminal icons share columns, sizes, and color', { timeout: 30000 }, async (t) => {
+test('P7 and P8 terminal actions share geometry and color', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await showTerminalGroup(page, load);
   const [header, current, other] = await page.eval(actionGeometry);
@@ -254,12 +254,6 @@ test('P7 terminal icons share columns, sizes, and color', { timeout: 30000 }, as
     assert.deepEqual([button.w, button.h, ...button.glyph], [18, 18, 12, 12]);
     assert.equal(button.color, header[0].color);
   }
-});
-
-test('P8 close and more share the same right inset and vertical centering', { timeout: 30000 }, async (t) => {
-  const { page, load } = await launch(t);
-  await showTerminalGroup(page, load);
-  const [header, current, other] = await page.eval(actionGeometry);
   assert.equal(await page.eval("document.querySelector('.terminal-group-body button[aria-label^=Close]').parentElement.lastElementChild.matches('button')"), true);
   for (const button of [header.at(-1), current.at(-1), other.at(-1)]) {
     assert.deepEqual([button.w, button.h, button.right], [18, 18, 12]);
