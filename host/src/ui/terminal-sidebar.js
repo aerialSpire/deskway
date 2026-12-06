@@ -170,7 +170,8 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     const group = groups.find(({ id }) => id === surface.dataset.group);
     const header = surface.querySelector('.group-sidebar-header');
     if (group?.kind === 'workspace' && group.id !== row.workspace_group) {
-      return { surface, forbidden: true, noteAnchor: element.closest('.group-sidebar-row') ?? header };
+      return { surface, forbidden: true, noteKey: 'terminal.groupWorkspaceDrop',
+        noteAnchor: element.closest('.group-sidebar-row') ?? header };
     }
 
     const membership = { terminal, group: group?.id ?? 'other' };
@@ -193,7 +194,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
       rect: new DOMRect(left, top, width, 2), insertion: true };
   }
 
-  function showDrop({ surface, forbidden, noteAnchor } = {}) {
+  function showDrop({ surface, forbidden, noteAnchor, noteKey } = {}) {
     if (dropSurface !== surface) {
       dropSurface?.removeAttribute('data-group-drop');
       dropSurface = surface;
@@ -201,7 +202,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     if (surface) setAttr(surface, 'data-group-drop', forbidden ? 'forbidden' : 'allowed');
     dropNote.hidden = !noteAnchor;
     if (noteAnchor) {
-      setText(dropNote, t('terminal.groupWorkspaceDrop'));
+      setText(dropNote, t(noteKey));
       placeTip(noteAnchor, dropNote, window.visualViewport, 'right');
     }
   }
