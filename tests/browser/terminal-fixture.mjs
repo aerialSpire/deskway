@@ -149,7 +149,28 @@ window.fixture = {
     terminal.emulator.select(0, 0, text.length);
     terminal.screen.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
   },
-  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply } = {}) {
+  controlOpenDeadlines() {
+    const timers = new Map();
+    const set = window.setTimeout.bind(window);
+    const clear = window.clearTimeout.bind(window);
+    let next = 0;
+    window.setTimeout = (fn, delay, ...args) => {
+      if (delay !== 15_000) return set(fn, delay, ...args);
+      const id = --next;
+      timers.set(id, () => fn(...args));
+      return id;
+    };
+    window.clearTimeout = (id) => id < 0 ? timers.delete(id) : clear(id);
+    this.expireOpenDeadline = () => {
+      const [entry] = timers;
+      if (!entry) return false;
+      const [id, expire] = entry;
+      timers.delete(id);
+      expire();
+      return true;
+    };
+  },
+  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false } = {}) {
     const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess, displays,
       caps: [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] };
     state.me = { display: "Fixture account", user: "fixture-user" };
@@ -180,7 +201,7 @@ window.fixture = {
     const pc = { createDataChannel(label) {
       const ch = new FixtureChannel();
       ch.label = label;
-      if (label === 'file-manager' && fileReply) ch.readyState = 'connecting';
+      if (label === 'file-manager' && fileReply || label === 'terminal' && terminalConnecting) ch.readyState = 'connecting';
       channels.set(label, ch);
       return ch;
     } };

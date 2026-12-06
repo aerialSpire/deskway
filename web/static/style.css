@@ -667,6 +667,8 @@ html[data-own-launch] #own-launch {
   position: absolute; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, -50%);
   width: max-content; max-width: calc(100% - var(--s4)); pointer-events: none;
 }
+.terminal-opening-body .terminal-create { flex-wrap: wrap; }
+.terminal-opening-body .terminal-create > .btn { flex: none; white-space: nowrap; pointer-events: auto; }
 .terminal-opening-body { min-width: 0; display: grid; gap: var(--s1); }
 .terminal-opening-body > small { color: var(--dark-quiet); }
 .terminal-opening-body > progress { width: 100%; accent-color: var(--dark-ink); }

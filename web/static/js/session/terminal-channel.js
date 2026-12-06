@@ -3,19 +3,23 @@
 import { TerminalMsg as Msg, TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUTPUT_WINDOW, TERMINAL_REPLAY_MAX, validate } from '../proto.js';
 import { Credit } from './credit.js';
 
+const OPEN_TIMEOUT = 15_000;
+
 export function supportsReplayGzip() {
   try { new DecompressionStream('gzip'); return true; }
   catch { return false; }
 }
 
 export class TerminalChannel {
-  constructor(channel, write, status, releaseReceipt = () => false, replayGzip = () => false, openingProgress) {
+  constructor(channel, write, status, releaseReceipt = () => false, replayGzip = () => false,
+    { openingProgress, onOpenTimeout } = {}) {
     this.channel = channel;
     this.write = write;
     this.status = status;
     this.releaseReceipt = releaseReceipt;
     this.replayGzip = replayGzip;
     this.openingProgress = openingProgress;
+    this.onOpenTimeout = onOpenTimeout;
     this.phase = 'ready';
     this.outputCredit = new Credit(TERMINAL_OUTPUT_WINDOW);
     this.replayLeft = 0;
@@ -27,6 +31,28 @@ export class TerminalChannel {
 
   get attached() { return this.phase === 'running'; }
   get running() { return this.attached && !this.replayPending && !this.closing && !this.releasing; }
+
+  watchOpen(watch) {
+    this.watchingOpen = watch;
+    this.updateOpenDeadline();
+  }
+
+  updateOpenDeadline() {
+    if (!this.onOpenTimeout) return;
+    let phase;
+    if (this.watchingOpen && !this.disposed) {
+      if (this.releasing) phase = 'releasing';
+      else if (this.phase === 'opening') phase = 'opening';
+      else if (this.phase === 'ready' && this.channel.readyState === 'connecting') phase = 'connecting';
+    }
+    if (phase === this.openDeadlinePhase) return;
+    clearTimeout(this.openTimer);
+    this.openDeadlinePhase = phase;
+    if (phase) this.openTimer = setTimeout(() => {
+      this.openDeadlinePhase = undefined;
+      this.onOpenTimeout(phase);
+    }, OPEN_TIMEOUT);
+  }
 
   send(m) {
     if (this.channel.readyState !== 'open') return false;
@@ -52,6 +78,7 @@ export class TerminalChannel {
     if (this.phase !== 'ready' || !this.send(message)) return false;
     this.lastSize = message.rows + ':' + message.cols;
     this.phase = 'opening';
+    this.updateOpenDeadline();
     this.openingProgress?.();
     return true;
   }
@@ -74,7 +101,7 @@ export class TerminalChannel {
   }
 
   receive(data) {
-    if (this.phase === 'done') return;
+    if (this.disposed || this.phase === 'done') return;
     if (data instanceof ArrayBuffer) {
       const n = data.byteLength;
       if (!this.attached || n > TERMINAL_FRAME
@@ -111,6 +138,7 @@ export class TerminalChannel {
         catch { this.protocolError(); return; }
       }
       this.phase = 'running';
+      this.updateOpenDeadline();
       this.id = m.id;
       this.replayTotal = replay;
       this.replayLeft = replay;
@@ -209,6 +237,7 @@ export class TerminalChannel {
   finish(result) {
     if (this.phase === 'done') return;
     this.phase = 'done';
+    this.updateOpenDeadline();
     this.closing = false;
     this.queuedInput.length = 0;
     this.result = result;
@@ -238,30 +267,35 @@ export class TerminalChannel {
     return true;
   }
 
-  leave(onClose) {
+  leave(onClose, force = false) {
     const expectReceipt = this.phase === 'opening' || this.attached;
     const sent = this.send({ t: Msg.CLOSE });
     this.onLeft = onClose;
     this.channel.onclose = () => this.finishLeaving();
-    if (sent && expectReceipt && this.releaseReceipt()) {
+    if (!force && sent && expectReceipt && this.releaseReceipt()) {
       this.releasing = true;
+      this.updateOpenDeadline();
       this.queuedInput.length = 0;
       return;
     }
-    this.finishLeaving();
+    this.finishLeaving(force);
   }
 
-  finishLeaving() {
+  finishLeaving(force = false) {
     const callback = this.onLeft;
     this.dispose();
-    this.onLeft = callback;
-    this.channel.onclose = () => this.reportProgress();
+    if (!force) {
+      this.onLeft = callback;
+      this.channel.onclose = () => this.reportProgress();
+    }
     if (this.channel.readyState !== 'closed') this.channel.close();
-    this.reportProgress();
+    if (force) callback?.();
+    else this.reportProgress();
   }
 
   dispose() {
     this.disposed = true;
+    this.updateOpenDeadline();
     this.closeGzip();
     this.onLeft = null;
     this.queuedInput.length = 0;

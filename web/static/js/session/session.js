@@ -379,11 +379,11 @@ export class Session {
   // ---- what the stage says about the connection ----
 
   // A neutral progress message on the stage, cleared when the view is ready.
-  setWaiting(content, centerIn) {
+  setWaiting(content, centerIn, { busy = true } = {}) {
     this.waiting = this.noticeId = Symbol();
     this.placeNotice(centerIn);
     this.notice.hidden = false;
-    this.notice.replaceChildren(spinner(), content);
+    this.notice.replaceChildren(...(busy ? [spinner(), content] : [content]));
     return this.noticeId;
   }
 

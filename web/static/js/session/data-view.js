@@ -73,6 +73,7 @@ export class DataView {
 
   show(view) {
     if (this.currentView === 'terminal' && view !== 'terminal') {
+      this.terminal.pauseOpening();
       if (this.s.mode === 'unified') this.terminal.suspend();
       else this.terminal.closeTerminalTools();
     }
@@ -410,6 +411,7 @@ export class DataView {
   }
 
   recover() {
+    this.terminal.pauseOpening();
     this.transfers.recover();
   }
 

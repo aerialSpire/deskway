@@ -954,6 +954,122 @@ test('the session panel browses sections and opens the selected item', { timeout
   assert.deepEqual(page.errors, []);
 });
 
+test('terminal opening deadlines recover an existing terminal and leave timed-out new terminals in the chooser', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const terminal = 'fixture.launchSession.workspace.terminal';
+  const chooser = '.view-panel';
+  const notice = '.terminal-opening';
+  const click = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
+  const openings = () => page.eval("fixture.launchFrames.filter(({ message }) => message.t === 'open').map(({ message }) => message)");
+  const expiry = () => page.eval('fixture.expireOpenDeadline()');
+  const waitFor = (condition, description) => page.until(condition, description);
+  const title = () => page.eval(`document.querySelector(${lit(notice + ' .terminal-opening-body > span')})?.textContent`);
+  const message = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
+  const attach = async (id) => {
+    await message({ t: 'opened', id });
+    await waitFor(terminal + '.controlsReady', 'terminal rendered');
+  };
+  const start = async ({ connecting = false, rows = [{ id: 7 }] } = {}) => {
+    await load();
+    await page.eval(`fixture.controlOpenDeadlines(); fixture.launchFromDetail(${lit(rows)}, undefined, 'terminal',
+      ${lit({ terminalConnecting: connecting })})`);
+    if (rows.length) {
+      const item = chooser + ' .view-row button';
+      await waitFor(`!!document.querySelector(${lit(item)})`, 'terminal chooser');
+      await click(item);
+    }
+    await waitFor("fixture.launchChannels.has('terminal')", 'terminal channel');
+    if (!connecting) await waitFor("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'open sent');
+  };
+
+  await t.test('unanswered open retries once and ignores a late frame from the closed channel', async () => {
+    await start();
+    await page.eval(`window.abandonedChannel = fixture.launchChannels.get('terminal'); window.lateOpen = abandonedChannel.onmessage;`);
+    assert.equal(await expiry(), true);
+    assert.equal(await title(), tText('terminal.openRetrying'));
+    assert.equal(await page.eval('abandonedChannel.readyState'), 'closed');
+    assert.deepEqual((await openings()).map(({ id, take }) => [id, take]), [[7, undefined], [7, undefined]]);
+    await page.eval(`lateOpen({ data: ${lit(lit({ t: 'opened', id: 99 }))} })`);
+    assert.equal(await page.eval(terminal + '.stream.phase'), 'opening');
+    await attach(7);
+    assert.equal(await expiry(), false);
+  });
+
+  await t.test('a connecting channel is replaced and two timeouts offer Retry and the chooser', async () => {
+    await start({ connecting: true });
+    assert.deepEqual(await openings(), []);
+    await page.eval("window.abandonedChannel = fixture.launchChannels.get('terminal')");
+    assert.equal(await expiry(), true);
+    assert.equal(await page.eval('abandonedChannel.readyState'), 'closed');
+    assert.equal(await title(), tText('terminal.openRetrying'));
+    assert.equal(await expiry(), true);
+    assert.equal(await title(), tText('terminal.openFailed', { id: 7 }));
+    assert.equal(await page.eval(`!!document.querySelector(${lit(notice + ' .spinner')})`), false);
+    const actions = notice + ' button';
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(actions)})].map(button => button.textContent)`),
+      [tText('common.retry'), tText('terminal.chooseAnother')]);
+    await click(actions + ':first-child');
+    assert.equal(await expiry(), true);
+    assert.equal(await expiry(), true);
+    await click(actions + ':last-child');
+    assert.equal(await expiry(), false);
+    assert.deepEqual(await openings(), []);
+    assert.equal(await page.eval(`!!document.querySelector(${lit(chooser + ' .view-row')})`), true);
+  });
+
+  await t.test('release and open deadlines preserve the original takeover revision', async () => {
+    for (const releaseTimedOut of [true, false]) {
+      await start();
+      await attach(7);
+      await page.eval(terminal + '.select(8, true, 41)');
+      if (!releaseTimedOut) await message({ t: 'released' });
+      assert.equal(await expiry(), true);
+      const expected = [[7, undefined, undefined], [8, true, 41]];
+      if (!releaseTimedOut) expected.push([8, true, 41]);
+      assert.deepEqual((await openings()).map(({ id, take, holder_rev }) => [id, take, holder_rev]), expected);
+      await attach(8);
+      assert.equal(await expiry(), false);
+    }
+  });
+
+  await t.test('new and group-new requests time out into the existing chooser', async () => {
+    for (const group of [undefined, 'ws:build']) {
+      await start({ rows: group ? [{ id: 7 }] : [] });
+      if (group) {
+        await attach(7);
+        await page.eval(`fixture.launchSession.showView('terminal', null, false, ${lit(group)})`);
+        await message({ t: 'released' });
+      } else {
+        await page.eval("fixture.launchSession.showView('terminal', null)");
+        await message({ t: 'released' });
+      }
+      await waitFor("fixture.launchFrames.some(({ message }) => message.new === true)", 'new open sent');
+      assert.equal(await expiry(), true);
+      assert.equal(await expiry(), false);
+      assert.deepEqual((await openings()).filter(({ new: fresh }) => fresh).map(({ group }) => group), [group]);
+      assert.equal(await page.eval('fixture.launchSession.workspace.choosingTerminal'), true);
+      assert.equal(await page.eval(`!!document.querySelector(${lit(chooser)})`), true);
+    }
+  });
+
+  await t.test('session recovery and leaving the view cancel an open deadline', async () => {
+    await start();
+    await page.eval(`fixture.launchSession.connection.state = 'recovering';
+      fixture.launchSession.onState(${lit({ state: 'recovering', cause: 'network' })});`);
+    assert.equal(await expiry(), false);
+    assert.equal((await openings()).length, 1);
+    await start();
+    await page.eval(terminal + '.transportLost()');
+    assert.equal(await expiry(), false);
+    assert.equal((await openings()).length, 1);
+    await start();
+    await page.eval("fixture.launchSession.showView('desktop')");
+    assert.equal(await expiry(), false);
+    assert.equal((await openings()).length, 1);
+  });
+  assert.deepEqual(page.errors, []);
+});
+
 test('list switching shows progress immediately and the chooser marks the last terminal used', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
   await load();

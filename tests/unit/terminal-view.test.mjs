@@ -36,6 +36,7 @@ function setup(view = 'files', { queueWrites = false } = {}) {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
     stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {},
     osk: {},
+    get currentView() { return data.currentView; },
     toolbar: { refreshPanel() {} },
     ready(id = this.noticeId) { if (id === this.noticeId) this.waiting = null; },
     firstContent() {},
@@ -138,9 +139,10 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   assert.equal(data.hasTerminal, false);
 });
 
-test('fresh admission uses a pending selection before the previous channel finishes closing', () => {
+test('fresh admission uses a pending selection before the previous channel finishes closing', (t) => {
   for (const [target, selection] of [[9, { id: 9 }], [null, { new: true }]]) {
     const { terminal, connect } = setup('terminal');
+    t.after(() => terminal.stream?.dispose());
     const first = connect();
     first.receive({ t: 'opened', id: 7 });
     terminal.select(target);

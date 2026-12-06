@@ -24,6 +24,8 @@ let imageSequence = 0;
 const COPY_OUTPUT_LIMIT = 16 * 1024 * 1024;
 const DEFAULT_REPLAY = 80 * 1024;
 const OPEN_PHASE = {
+  retrying: ['terminal.openRetrying'],
+  failed: ['terminal.openFailed'],
   connecting: ['terminal.openConnect', 'terminal.openAwaitChannel'],
   preparing: ['terminal.openPrepare', 'terminal.openAwaitPrepare'],
   opening: ['terminal.openRequest', 'terminal.openAwaitHost'],
@@ -96,6 +98,8 @@ export class TerminalView {
     const { stream, s } = this;
     if ((s.currentView && s.currentView !== 'terminal') || s.stage.hidden
         || s.workspace?.choosingTerminal || s.workspace?.access?.reason || stream?.closing) return;
+    if (this.openFailure) return 'failed';
+    if (this.openRetried && (this.switching || !stream || stream.phase === 'ready' || stream.phase === 'opening')) return 'retrying';
     if (this.switching || !stream || stream.phase === 'ready') {
       return stream?.channel.readyState === 'open' ? 'preparing' : 'connecting';
     }
@@ -113,11 +117,18 @@ export class TerminalView {
     if (card?.phase !== phase || card.notice !== this.s.noticeId) {
       clearTimeout(card?.timer);
       const label = h('span');
-      const detail = h('small', { hidden: true }, t(detailKey));
+      const detail = detailKey ? h('small', { hidden: true }, t(detailKey)) : null;
       const bar = phase === 'receiving' ? h('progress', { 'aria-label': t(key) }) : null;
-      const content = h('div', { class: 'terminal-opening-body' }, label, bar, detail);
-      const notice = this.s.setWaiting(content, parent);
-      const timer = setTimeout(() => { if (this.s.noticeId === notice) detail.hidden = false; }, 5000);
+      const actions = phase === 'failed' ? h('div', { class: 'terminal-create' },
+        noteButton({ class: 'primary', onclick: () => {
+          console.warn(`Retrying terminal ${this.target} after timeout during ${this.openFailure}`);
+          this.openFailure = this.openRetried = false;
+          this.resume();
+        } }, t('common.retry')),
+        noteButton({ onclick: () => this.chooseAfterTimeout() }, t('terminal.chooseAnother'))) : null;
+      const content = h('div', { class: 'terminal-opening-body' }, label, bar, detail, actions);
+      const notice = this.s.setWaiting(content, parent, { busy: phase !== 'failed' });
+      const timer = detail && setTimeout(() => { if (this.s.noticeId === notice) detail.hidden = false; }, 5000);
       card = this.opening = { phase, notice, timer, label, bar, parent };
     } else if (card.parent !== parent) {
       this.s.placeNotice(parent);
@@ -125,7 +136,7 @@ export class TerminalView {
     }
     const { replayTotal, replayLeft } = this.stream ?? {};
     const id = this.target;
-    let text = t(key);
+    let text = t(key, { id });
     if (phase === 'opening' && id != null) text = t('terminal.openNumbered', { id });
     if (card.bar) {
       const received = replayTotal - replayLeft;
@@ -197,9 +208,12 @@ export class TerminalView {
     this.refusedReturn = undefined;
     this.afterTerminate = undefined;
     this.switching = false;
-    this.stream = new TerminalChannel(terminal, (bytes, done) => this.writeOutput(bytes, done),
-      (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip,
-      () => this.showWaiting());
+    const stream = this.stream = new TerminalChannel(terminal, (bytes, done) => this.writeOutput(bytes, done),
+      (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip, {
+        openingProgress: () => this.showWaiting(),
+        onOpenTimeout: (phase) => { if (this.stream === stream) this.onOpenTimeout(phase); },
+      });
+    this.watchOpening();
     terminal.onopen = () => {
       this.showWaiting();
       this.active();
@@ -209,37 +223,19 @@ export class TerminalView {
   }
 
   select(target, take = false, holderRev, { group, historyAnchor } = {}) {
-    if (!this.stream || this.stream.phase === 'ready') {
-      this.target = target;
-      this.take = take;
-      this.holderRev = holderRev;
-      this.group = group;
-      this.historyAnchor = historyAnchor;
-      return;
-    }
-    if (target != null && target === this.stream.id && this.stream.attached && !this.switching && historyAnchor === undefined) return;
-    this.closeTerminalTools();
-    if (this.s.mode === 'unified') {
-      this.target = target;
-      this.take = take;
-      this.holderRev = holderRev;
-      this.group = group;
-      this.historyAnchor = historyAnchor;
-      this.releaseCurrent();
-      return;
-    }
-    if (!this.canSwitch) return;
     const stream = this.stream;
+    if (stream && stream.phase !== 'ready') {
+      if (target != null && target === stream.id && stream.attached && !this.switching && historyAnchor === undefined) return;
+      if (this.s.mode !== 'unified' && !this.canSwitch) return;
+      this.closeTerminalTools();
+    }
+    this.openFailure = this.openRetried = false;
     this.target = target;
+    this.take = take;
     this.holderRev = holderRev;
     this.group = group;
     this.historyAnchor = historyAnchor;
-    this.beginSwitch();
-    stream.leave(() => {
-      if (this.s.closed || this.stream !== stream) return;
-      this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CHANNEL.TERMINAL) }, take);
-      this.active();
-    });
+    if (stream && stream.phase !== 'ready') this.releaseCurrent();
   }
 
   loadEarlier() {
@@ -257,8 +253,8 @@ export class TerminalView {
 
   resume() {
     this.showWaiting();
-    if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
-    if (this.s.mode === 'unified' && !this.stream && this.s.connected && this.s.hasCap(CAPS.WORKSPACE)) {
+    if (this.openFailure || this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
+    if (!this.stream && this.s.connected && this.s.hasCap(CAPS.WORKSPACE)) {
       this.useChannels({ terminal: this.s.connection.pc.createDataChannel(CHANNEL.TERMINAL) }, this.take);
     }
     this.active();
@@ -276,7 +272,34 @@ export class TerminalView {
     this.releaseCurrent();
   }
 
-  releaseCurrent() {
+  watchOpening() {
+    const visible = this.s.currentView === 'terminal' && this.terminalVisible;
+    this.stream?.watchOpen(visible && this.s.connected && !this.s.workspace?.choosingTerminal && !this.s.workspace?.workspaceBlocked);
+  }
+
+  pauseOpening() { this.stream?.watchOpen(false); }
+
+  onOpenTimeout(phase) {
+    if (this.s.closed || !this.s.connected || !this.terminalVisible || this.s.currentView !== 'terminal') return;
+    const id = this.target;
+    const retry = Number.isSafeInteger(id) && !this.openRetried;
+    console.warn(`Terminal open timed out during ${phase} (target ${id === null ? 'new' : id ?? 'default'})${retry ? ', retrying' : ''}`);
+    if (Number.isSafeInteger(id)) {
+      this.openFailure = retry ? false : phase;
+      this.openRetried = true;
+    } else this.chooseAfterTimeout();
+    if (this.stream.releasing) this.stream.finishLeaving(true);
+    else this.releaseCurrent(true);
+  }
+
+  chooseAfterTimeout() {
+    this.openFailure = this.openRetried = false;
+    this.target = this.holderRev = this.group = this.historyAnchor = undefined;
+    this.take = false;
+    this.s.showView('terminal', 'choose');
+  }
+
+  releaseCurrent(force = false) {
     const stream = this.stream;
     if (!stream || this.switching) return;
     this.beginSwitch();
@@ -285,7 +308,7 @@ export class TerminalView {
       this.stream = null;
       this.switching = false;
       if (this.s.currentView === 'terminal') this.resume();
-    });
+    }, force);
   }
 
   beginSwitch() {
@@ -298,12 +321,14 @@ export class TerminalView {
   }
 
   transportLost() {
+    this.openFailure = this.openRetried = false;
     this.closeTerminalTools();
     this.pendingUrl = undefined;
     this.interaction?.cancel();
     if (!this.stream) return;
     this.target = this.selection;
-    if (this.holderRev !== undefined) this.take = false;
+    if (this.holderRev !== undefined || this.stream.phase === 'opening') this.take = false;
+    if (this.stream.phase === 'opening') this.group = undefined;
     this.holderRev = undefined;
     this.stream.dispose();
     this.stream = null;
@@ -527,6 +552,7 @@ export class TerminalView {
   }
 
   active() {
+    this.watchOpening();
     if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     if (this.s.mode === 'unified' && this.s.currentView !== 'terminal') return;
     if (this.switching || !this.s.connected || !this.s.hasCap(CAPS.WORKSPACE) || this.stream?.channel.readyState !== 'open') return;
@@ -634,11 +660,11 @@ export class TerminalView {
   size() {
     if (this.s.workspace?.choosingTerminal || this.s.workspace?.workspaceBlocked) return;
     const target = this.s.hasCap(CAPS.WORKSPACE) ? this.target : undefined;
+    // Keep the actual open options until it is answered so a timeout can retry them.
+    const take = this.take && this.s.takeover;
     if (this.stream.size(this.emulator.rows, this.emulator.cols, target,
-      this.take && this.s.takeover, this.holderRev, this.group, this.historyAnchor === undefined ? DEFAULT_REPLAY : undefined)) {
-      this.take = false;
-      this.holderRev = undefined;
-      this.group = undefined;
+      take, this.holderRev, this.group, this.historyAnchor === undefined ? DEFAULT_REPLAY : undefined) && this.stream.phase === 'opening') {
+      this.take = take;
     }
   }
 
@@ -698,6 +724,11 @@ export class TerminalView {
   }
 
   onStatus(m) {
+    if (m.t === Msg.OPENED || this.stream.phase === 'done') {
+      this.openFailure = this.openRetried = false;
+      this.take = false;
+      this.holderRev = this.group = undefined;
+    }
     if ([Msg.EXIT, Msg.DETACHED, Msg.CLOSED].includes(m.t)) {
       // Held writes have already returned credit, so the end status can arrive before xterm parses them.
       this.closeSelection();
