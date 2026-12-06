@@ -4006,6 +4006,25 @@ test('terminal image batches paste only after every upload, with compose taking 
   await page.eval(`fixture.finishImage('cancelled')`);
   assert.equal(await page.eval(`document.querySelector('.transfer-list .x-detail').textContent`), tText('files.transfer.cancelled'));
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
+
+  await load();
+  await page.eval('fixture.showDesktop(); fixture.prepareDesktopImages()');
+  await click(page, await centre(page, '.kb-bar .kb-action'));
+  await page.eval(`(async () => {
+    const canvas = document.createElement('canvas');
+    const png = await new Promise((resolve) => canvas.toBlob(resolve));
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([png], 'compose.png', { type: 'image/png' }));
+    document.querySelector('.compose-box textarea').dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+  })()`);
+  await page.until("fixture.control.some(({ t }) => t === 'cb')", 'desktop Compose clipboard image announced');
+  const announcement = await page.eval("fixture.control.find(({ t }) => t === 'cb')");
+  assert.deepEqual(announcement.formats.map(({ kind }) => kind), ['image']);
+  await page.eval(`fixture.desktopMessage(${lit({ ...announcement, gen: 1, owner: 'browser' })})`);
+  await page.eval(`fixture.desktopMessage(${lit({ t: 'cbreq', gen: 1, id: 'compose-drop', format: 'image' })})`);
+  assert.equal(await page.eval("fixture.clipboardFiles.find(({ t }) => t === 'put')?.id"), 'compose-drop');
+  assert.equal(await draft(), '');
+  assert.deepEqual(page.errors, []);
 });
 
 test('the four native pickers suppress only their own clipboard return', { timeout: 30000 }, async (t) => {

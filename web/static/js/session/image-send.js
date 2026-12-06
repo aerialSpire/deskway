@@ -30,8 +30,8 @@ export class ImageSend {
     const { stage } = this.s;
     const isFileDrop = (e) => {
       const surface = this.target?.imageDropSurface;
-      return surface && this.landscape && e.dataTransfer?.types.includes('Files')
-        && (surface.contains(e.target) || compose.contains(e.target));
+      return this.landscape && e.dataTransfer?.types.includes('Files')
+        && (compose.contains(e.target) || surface?.contains(e.target));
     };
     stage.addEventListener('dragover', (e) => {
       if (!isFileDrop(e)) return;
