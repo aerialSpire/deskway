@@ -24,7 +24,7 @@ export const svg = (markup) => {
 };
 
 export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } = {}) {
-  const style = size === 'compact' ? 'btn text icon inline terminal-icon-button' : 'btn more';
+  const style = size === 'compact' ? 'btn text icon inline icon-button-compact' : 'btn more';
   return h('button', { class: extra ? `${style} ${extra}` : style, type: 'button', ...attrs }, svg(icon));
 }
 

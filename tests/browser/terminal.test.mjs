@@ -2227,7 +2227,7 @@ test('the controller applies grouped revisions and offers group actions', { time
       const glyph = button.querySelector('path').getBoundingClientRect();
       const name = header.querySelector('bdi').getBoundingClientRect();
       const member = header.parentElement.querySelector('.terminal-row-number')?.getBoundingClientRect();
-      const actions = Array.from(header.querySelectorAll('.terminal-actions .terminal-icon-button'), (action) => {
+      const actions = Array.from(header.querySelectorAll('.terminal-actions .icon-button-compact'), (action) => {
         const box = action.getBoundingClientRect();
         const icon = action.querySelector('svg').getBoundingClientRect();
         return [box.width, box.height, icon.width, icon.height];

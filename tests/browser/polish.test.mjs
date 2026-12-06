@@ -269,7 +269,7 @@ const actionGeometry = `(() => {
   return [header, ...rows].map((row) => {
     const box = row.getBoundingClientRect();
     const actions = row.querySelector('.terminal-actions');
-    return [...actions.querySelectorAll('button.terminal-icon-button')].map((button) => {
+    return [...actions.querySelectorAll('button.icon-button-compact')].map((button) => {
       const rect = button.getBoundingClientRect();
       const svg = button.querySelector('svg').getBoundingClientRect();
       return { x: rect.x, right: box.right - rect.right, w: rect.width, h: rect.height,
@@ -342,7 +342,7 @@ test('P11 and P17 sidebar action columns and text start align in both host chrom
 test('P12 host sidebar icons have one color and actions use the pointer', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   await showHostGroup(page, loadHost);
-  const icons = '#group-sidebar .terminal-icon-button';
+  const icons = '#group-sidebar .icon-button-compact';
   const colors = () => page.eval(`Array.from(document.querySelectorAll(${lit(icons)}), (button) =>
     getComputedStyle(button).color)`);
   const before = await colors();
@@ -408,7 +408,7 @@ test('P14 controller rows, host rows and chip tooltips have the same three lines
     const lines = [...row.querySelector('.terminal-row-content').children];
     const box = row.getBoundingClientRect();
     const rects = lines.map((el) => el.getBoundingClientRect());
-    const actions = [...row.querySelectorAll('.terminal-actions .terminal-icon-button')].map((el) => el.getBoundingClientRect());
+    const actions = [...row.querySelectorAll('.terminal-actions .icon-button-compact')].map((el) => el.getBoundingClientRect());
     return {
       text: lines.map((el) => el.textContent),
       heights: rects.map((rect) => rect.height),
@@ -747,7 +747,7 @@ test('P30 host sidebar aligns actions through classic scrolling and keeps the fo
       const chevron = header.querySelector('.terminal-group-disclosure path').getBoundingClientRect();
       const name = header.querySelector('.group-sidebar-name > bdi').getBoundingClientRect();
       const x = (el) => [...el.querySelectorAll('.terminal-actions button')].map((button) => button.getBoundingClientRect().left);
-      const icons = [...scroll.querySelectorAll('.terminal-icon-button')].map((button) => {
+      const icons = [...scroll.querySelectorAll('.icon-button-compact')].map((button) => {
         const icon = button.querySelector('svg');
         return [button.offsetWidth, button.offsetHeight, icon.getBoundingClientRect().width,
           icon.getBoundingClientRect().height];

@@ -477,9 +477,9 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .terminal-progress-ring { animation: none; } }
 .terminal-actions { display: flex; flex: none; align-items: center; gap: var(--terminal-action-gap, var(--s1)); }
 .terminal-actions > .dropdown { display: flex; }
-.btn.terminal-icon-button[aria-expanded="true"] { color: var(--quiet); }
-.btn.terminal-icon-button > svg { width: var(--s3); height: var(--s3); }
-.btn.terminal-icon-button > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
+.btn.icon-button-compact[aria-expanded="true"] { color: var(--quiet); }
+.btn.icon-button-compact > svg { width: var(--s3); height: var(--s3); }
+.btn.icon-button-compact > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
 /* The chevron path spans x=2–8 of 10 units. Align that glyph's slot to the end of the button. */
 :root { --terminal-disclosure-start: calc(var(--h-inline-icon) - var(--s3) * .6); }
 .terminal-group-disclosure > svg { transform: translateX(calc(var(--terminal-disclosure-start) / 2)); }
