@@ -6,7 +6,7 @@ import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 const devices = [
   { id: 'online', name: 'Online workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1', vitals: { rtt: 24 } },
-  { id: 'offline', name: 'Offline workstation', online: false, version: PROTOCOL_VERSION, app: '0.2.1', vitals: { rtt: 24 } },
+  { id: 'offline', name: 'Offline workstation', online: false, version: PROTOCOL_VERSION, app: '0.2.1', last_seen: Math.floor(Date.now() / 1000) - 185, vitals: { rtt: 24 } },
   { id: 'update', name: 'Update available', online: true, version: PROTOCOL_VERSION - 1, app: '0.1.3', vitals: { rtt: 96 } },
 ];
 
@@ -32,4 +32,38 @@ test('P1 computer update is an overlay inside the screen thumbnail', { timeout: 
     count: 1, text: words('update.computerTitle'), inScreen: true, bottomInset: 8,
     inStatus: false, imageLoaded: true,
   });
+});
+
+test('P2 last-seen words occupy the online latency slot on an offline card', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await page.metrics(1280, 720);
+  await load();
+  await page.eval(`fixture.showDevices(${lit(devices)})`);
+  const cards = await page.eval(`Array.from(document.querySelectorAll('.card'), (card) => {
+    const presence = card.querySelector('.presence');
+    const lat = card.querySelector('.lat');
+    const version = card.querySelector('.ver');
+    const top = (el) => el.getBoundingClientRect().top;
+    const range = document.createRange();
+    const separator = presence.textContent.indexOf(' ·');
+    range.setStart(presence.firstChild, separator + 2);
+    range.setEnd(presence.firstChild, presence.textContent.length);
+    return {
+      presence: presence.textContent, version: version.textContent, signal: lat?.textContent ?? null,
+      signalWidth: lat?.querySelector('.signal').getBoundingClientRect().width ?? 0,
+      sameLine: top(presence) === top(version),
+      afterSeparator: range.getBoundingClientRect().width,
+    };
+  })`);
+  assert.equal(cards[0].presence, words('status.online') + ' ·');
+  assert.equal(cards[0].signal, words('vitals.ms', { rtt: 24 }));
+  assert.equal(cards[0].signalWidth, 11);
+  assert.equal(cards[1].presence, words('status.offlineSince', { ago: words('time.minutes.other', { n: 3 }) }));
+  assert.ok(cards[1].afterSeparator > 35);
+  assert.equal(cards[1].signalWidth, 0);
+  assert.equal(cards[1].signal, null);
+  for (const card of cards.slice(0, 2)) {
+    assert.equal(card.version, 'v0.2.1');
+    assert.equal(card.sameLine, true);
+  }
 });
