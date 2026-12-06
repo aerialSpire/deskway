@@ -8,6 +8,8 @@ const devices = [
   { id: 'online', name: 'Online workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1', vitals: { rtt: 24 } },
   { id: 'offline', name: 'Offline workstation', online: false, version: PROTOCOL_VERSION, app: '0.2.1', last_seen: Math.floor(Date.now() / 1000) - 185, vitals: { rtt: 24 } },
   { id: 'update', name: 'Update available', online: true, version: PROTOCOL_VERSION - 1, app: '0.1.3', vitals: { rtt: 96 } },
+  { id: 'held', name: 'Shared workstation', online: true, version: PROTOCOL_VERSION, app: '0.2.1',
+    vitals: { rtt: 180 }, controller: { name: '跨地區協作工作站 '.repeat(16), connecting: false } },
 ];
 
 test('P1 computer update is an overlay inside the screen thumbnail', { timeout: 30000 }, async (t) => {
@@ -65,5 +67,32 @@ test('P2 last-seen words occupy the online latency slot on an offline card', { t
   for (const card of cards.slice(0, 2)) {
     assert.equal(card.version, 'v0.2.1');
     assert.equal(card.sameLine, true);
+  }
+});
+
+test('P3 card status is one clipped line across widths and languages', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  for (const lang of ['en', 'zh-Hans', 'zh-Hant']) {
+    await load({ lang });
+    await page.eval(`fixture.showDevices(${lit(devices)})`);
+    for (const width of [320, 390, 480, 600, 768, 900, 1024, 1280]) {
+      await page.metrics(width, 844);
+      const rows = await page.eval(`Array.from(document.querySelectorAll('.card'), (card) => {
+        const row = card.querySelector('.status');
+        const frame = card.getBoundingClientRect();
+        const rect = row.getBoundingClientRect();
+        const measured = Array.from(row.querySelectorAll('.presence, .ver'), (el) => ({
+          height: el.getBoundingClientRect().height, clipped: el.scrollWidth > el.clientWidth,
+          ellipsis: getComputedStyle(el).textOverflow === 'ellipsis',
+        }));
+        return { measured, height: rect.height, line: parseFloat(getComputedStyle(row).lineHeight),
+          fits: rect.left >= frame.left && rect.right <= frame.right && row.scrollWidth === row.clientWidth };
+      })`);
+      for (const { measured, height, line, fits } of rows) {
+        assert.ok(fits && height <= line + 1, `${lang} ${width}: ${JSON.stringify(rows)}`);
+        assert.ok(measured.every((part) => part.ellipsis && part.height <= line + 1));
+      }
+      assert.ok(rows.at(-1).measured.every((part) => part.clipped), `long holder at ${lang} ${width}`);
+    }
   }
 });
