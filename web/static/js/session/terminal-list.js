@@ -68,8 +68,10 @@ export class TerminalList {
     const nodes = this.rowViews(rows.map(({ id }) => id));
     const shortcuts = this.shortcutViews(actions && pinnedGroup ? [pinned.id] : []);
     const members = (rows, group) => rows.map((row) => this.terminalRow(nodes.get(row.id), row, group, actions));
-    const topLevel = actions ? [...(pinned ? [this.terminalRow((pinnedGroup ? shortcuts : nodes).get(pinned.id), pinned, pinnedGroup, actions)] : []),
-      ...members(ungrouped.filter((row) => row !== pinned))] : members(rows);
+    const topLevel = actions ? members(ungrouped) : members(pinned ? [pinned, ...rows.filter((row) => row !== pinned)] : rows);
+    if (pinnedGroup) {
+      topLevel.unshift(this.terminalRow(shortcuts.get(pinned.id), pinned, pinnedGroup, actions));
+    }
     syncChildren(this.topList, topLevel);
     const top = topLevel.length ? this.topList : null;
     const groups = this.groupViews(actions ? sections.map(({ group }) => group.id) : []);

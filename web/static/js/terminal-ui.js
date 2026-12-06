@@ -13,8 +13,6 @@ export function terminalActions(device, t, ago, open, current, takeover, lastUse
       run: take ? () => open(id, true) : () => open(id),
     };
   });
-  const last = rows.findIndex((row) => row.lastUsed);
-  if (last > 0) rows.unshift(...rows.splice(last, 1));
   return { rows, newTerminal: { label: t('terminal.new'), run: () => open(null) } };
 }
 

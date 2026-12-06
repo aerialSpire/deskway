@@ -35,7 +35,7 @@ A type name has the same meaning everywhere. When the same name appears on two c
 
 ## Versions and capabilities
 
-- **Protocol 12, in lockstep.** The server requires the current version on both signaling
+- **Protocol 13, in lockstep.** The server requires the current version on both signaling
   sockets, the host requires it during session negotiation, and the web client comes from the
   server. No peer carries code for another protocol version: no fallback, no compatibility
   field, no migration. A change an older peer cannot follow raises the protocol version, and
@@ -413,7 +413,7 @@ stay on the host.
 | `create` | `name`, `color`, optional `directory` and `terminal` |
 | `update` | `id`, optional `name`, `color` and `directory` |
 | `delete` | `id` |
-| `assign` | `id` and exactly one of `terminal` or `workspace` |
+| `assign` | `id` and exactly one of `terminal` or `workspace`, with optional `before` for a terminal |
 | `unassign` | `terminal` |
 
 An empty `directory` clears the custom start directory. The host responds with
@@ -421,6 +421,19 @@ An empty `directory` clears the custom start directory. The host responds with
 When **New group…** is chosen from a terminal's **Move to group** submenu, the
 client sends the terminal ID with `create` so the host creates the group and assigns the terminal
 in the same operation.
+
+For a terminal assignment, `id` is a custom group, the terminal's own automatic workspace group,
+or `other` for the ungrouped list. Assigning within the same group reorders the terminal. The
+optional `before` names a different live terminal in the destination. Omitting it appends to that
+group. An invalid anchor or another workspace is refused. `unassign` returns the terminal to its
+automatic classification. A whole-workspace assignment applies to a custom group and takes no
+position.
+
+The host saves group order with its group settings and publishes the same member order in the
+authenticated terminal list and local pane status. Newly opened terminals follow saved members.
+Positions refer to live PTYs and are removed when those terminals end. The lightweight signaling
+status keeps its departure order for returning to a recent terminal.
+
 The Shell window's pane layout is local. Merging a pane into another tab preserves its
 terminal attachment and group assignment.
 
