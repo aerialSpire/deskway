@@ -792,9 +792,19 @@ html[data-own-launch] #own-launch {
 .terminal-row-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .terminal-row-status > .terminal-progress { margin-inline-end: var(--s2); }
 .terminal-group-list { display: grid; gap: var(--s3); }
-.terminal-group-header > .list-name { flex: 1; }
+.terminal-group-header > .list-name { position: relative; flex: 1; }
 .terminal-group-header .btn { flex: none; }
-.terminal-group-header .terminal-group-toggle { justify-content: flex-start; border-inline-width: 0; }
+.terminal-group-header .terminal-group-toggle {
+  /* The shared 10-unit glyph spans x=2–8, or y=3.5–6.5 when turned. */
+  --chevron-width: calc(var(--s3) * .6);
+  --chevron-inset: calc(var(--s3) * .2);
+  position: relative; justify-content: flex-start; border-inline-width: 0;
+  margin-inline-end: calc(var(--chevron-width) - var(--btn-h, var(--h-compact)));
+}
+.terminal-group-header .terminal-group-toggle[aria-expanded="false"] { --chevron-inset: calc(var(--s3) * .35); }
+.terminal-group-header .terminal-group-toggle > svg { margin-inline-start: calc(-1 * var(--chevron-inset)); }
+/* Keep the compact hit area where the label overlaps the button's empty space. */
+.terminal-group-header .terminal-group-toggle::after { content: ""; position: absolute; inset: 0; z-index: 1; }
 .terminal-group-header > .dropdown > button { justify-content: flex-end; border-inline-width: 0; }
 .terminal-group-body:empty { display: none; }
 .terminal-picker .view-row > .dropdown { flex: none; }

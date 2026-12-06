@@ -1959,6 +1959,28 @@ test('the controller applies grouped revisions and offers group actions', { time
       await press(toggle);
       assert.deepEqual(await stored(), [custom.id]);
     }
+    const disclosure = await page.eval(`(() => {
+      const rowName = document.querySelector(${lit(group + ' .view-row .list-name .name')});
+      const text = document.createRange();
+      text.selectNodeContents(rowName);
+      const headers = Array.from(document.querySelectorAll('${container} .terminal-group-header'), (header) => {
+        const button = header.querySelector('.terminal-group-toggle');
+        const rect = button.getBoundingClientRect();
+        const glyph = button.querySelector('path').getBoundingClientRect();
+        const name = header.querySelector('bdi').getBoundingClientRect();
+        return { glyphLeft: glyph.left, nameLeft: name.left, gap: name.left - glyph.right,
+          standardGap: parseFloat(getComputedStyle(header).columnGap),
+          hit: document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button') === button };
+      });
+      return { rowLeft: text.getBoundingClientRect().left, headers };
+    })()`);
+    for (const header of disclosure.headers) {
+      assert.ok(Math.abs(header.glyphLeft - disclosure.rowLeft) < 1 / 64, JSON.stringify(disclosure));
+      assert.equal(header.hit, true, lang);
+    }
+    assert.equal(disclosure.headers[0].nameLeft, disclosure.headers[1].nameLeft, lang);
+    const [opened] = disclosure.headers;
+    assert.ok(Math.abs(opened.gap - opened.standardGap) < 1 / 64, JSON.stringify(disclosure));
     const typography = await page.eval(`(() => {
       const section = document.querySelector(${lit(group)});
       const style = (selector, fields) => {
