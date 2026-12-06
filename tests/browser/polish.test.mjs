@@ -45,6 +45,7 @@ test('P1 a needed update replaces card thumbnails and detail display tiles', { t
     [updateText, null], [updateText, null], [updateText, null],
   ]);
   const noOverlay = "!document.querySelector('.computer-update')";
+  const noTakeover = "!document.querySelector('.preview-hint, .preview.clickable, button.preview, .preview button')";
   assert.equal(await page.eval(noOverlay), true);
 
   await page.eval(`showDetail('update', ${lit({ displays: screens, version: PROTOCOL_VERSION })})`);
@@ -54,14 +55,18 @@ test('P1 a needed update replaces card thumbnails and detail display tiles', { t
     await page.eval(`showDetail('update', ${lit(fields)})`);
     assert.equal(await page.eval("document.querySelector('.preview .thumb-inner').textContent"), updateText);
     assert.equal(await page.eval("!document.querySelector('.preview img')"), true);
+    assert.equal(await page.eval(noTakeover), true);
     assert.equal(await page.eval(noOverlay), true);
   }
   await page.eval(`showDetail('update', ${lit({ version: PROTOCOL_VERSION })})`);
   assert.equal(await page.eval("document.querySelector('.page > .notice').textContent"), words('session.noDesktop'));
+  assert.equal(await page.eval(noTakeover), true);
   await page.eval(`showDetail('update', ${lit({ caps: [CAPS.DESK] })})`);
   assert.equal(await page.eval("document.querySelectorAll('.preview .display-tile').length"), 2);
+  assert.equal(await page.eval("document.querySelector('.preview-hint').textContent"), words('detail.hint'));
   await page.eval("showDetail('offline', {})");
   assert.equal(await page.eval("document.querySelector('.preview.offline .thumb-inner').textContent"), words('detail.offline'));
+  assert.equal(await page.eval(noTakeover), true);
   await page.eval("showDetail('loading', {})");
   assert.equal(await page.eval("document.querySelector('.preview [data-placeholder]').textContent"), words('thumb.loading'));
 });

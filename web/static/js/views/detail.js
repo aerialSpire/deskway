@@ -3,7 +3,7 @@
 import { $app, h, loading } from '../dom.js';
 import { currentLang, t } from '../i18n.js';
 import { state, device, setView } from '../state.js';
-import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, updateNote, hereTag, noDesktop } from './common.js';
+import { statusLine, staleNote, thumbFor, thumbPlaceholder, pageHead, updateNote, hereTag } from './common.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { press } from './takeover.js';
@@ -63,12 +63,12 @@ export function renderDetail() {
 
 function previewFor(d, previous) {
   const placeholder = thumbPlaceholder(d);
-  const clickable = d.online && !noDesktop(d);
+  const clickable = placeholder === null;
   const lang = currentLang();
-  const displays = placeholder ? [] : orderedDisplays(d.displays);
-  const chosen = placeholder ? null : chosenDisplay(d.id);
-  const key = JSON.stringify(placeholder ? [d.id, placeholder, clickable, lang] : [d.id, chosen,
-    displays.map(({ id, x, y, w, h, primary }) => [id, x, y, w, h, !!primary])]);
+  const displays = clickable ? orderedDisplays(d.displays) : [];
+  const chosen = clickable ? chosenDisplay(d.id) : null;
+  const key = JSON.stringify(clickable ? [d.id, chosen,
+    displays.map(({ id, x, y, w, h, primary }) => [id, x, y, w, h, !!primary])] : [d.id, placeholder, lang]);
   const reuse = previous?.key === key;
   const node = reuse ? previous.node : drawPreview(d, placeholder, clickable, displays, chosen);
   if (clickable && (!reuse || previous.lang !== lang || previous.name !== d.name)) labelPreview(node, d, displays);

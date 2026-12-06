@@ -154,14 +154,17 @@ export const area = {
     h.check('the card replaces the picture with the old protocol notice', true);
     await b.eval(`document.querySelector('.card-open').click()`);
 
-    // A3: a computer older than this page understands: the update notice, no session.
-    await b.until(SCREENS, 'picture');
-    // Apply the simulated report and press before a live report can replace it.
-    await b.v(`(${versionAs(MIN_VERSION - 1)}, ${TAKE_OVER})`);
-    await b.until(`!!document.querySelector('.dialog')`, 'update notice');
-    h.check('A3 a computer too old: the update notice, no session', await b.eval(`${dialogTitle} === ${q('update.computerTitle')}`) && await b.v(`!s`), await b.eval(dialogTitle));
-    await b.clickText('.dialog button', t('common.gotIt'));
+    // A3: apply the simulated report and check the placeholder before a live report can replace it.
+    const blocked = await b.v(`(() => {
+      ${versionAs(MIN_VERSION - 1)};
+      const preview = document.querySelector('.preview');
+      preview?.click();
+      return preview?.querySelector('.thumb-inner')?.textContent === ${q('update.computerTitle')} &&
+        !document.querySelector('${SCREEN_SELECTOR}, .preview img, .preview-hint, .dialog') && !d.session();
+    })()`);
+    h.check('A3 the update placeholder leaves the session closed when pressed', blocked);
     await b.v(versionAs(MIN_VERSION));
+    await b.until(SCREENS, 'compatible preview');
 
     // A2: the page knows its socket is down: pressing says so at once and starts nothing.
     await b.v(`d.dropSignaling()`);
