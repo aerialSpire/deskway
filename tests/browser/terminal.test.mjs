@@ -2049,6 +2049,72 @@ test('the controller clears unseen output after the terminal is shown', { timeou
   assert.deepEqual(page.errors, []);
 });
 
+test('host pane errors stay in the pane and support retry and close', { timeout: 30000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  const rows = [{ id: 1, attached: true, here: true, group: 'other', title: 'Existing shell' }];
+  const groups = [otherGroup];
+  const latestLink = () => page.eval("bridge.findLast(({ cmd }) => cmd === 'connect').id");
+  const connected = (id) => page.eval('terminalConnected(' + id + ')');
+  const message = (id, frame) => page.eval('terminalMessage(' + id + ', false, ' + lit(lit(frame)) + ')');
+  const ended = (id) => page.eval('terminalEnded(' + id + ')');
+  const lastRequest = (id) => page.eval("JSON.parse(bridge.findLast(m => m.cmd === 'send' && m.id === " + id + ').data)');
+  const click = (selector) => page.eval('document.querySelector(' + lit(selector) + ').click()');
+  const notice = '.pane .terminal-pane-notice';
+  const retry = notice + ' button:first-child';
+  const close = notice + ' button:last-child';
+  const text = () => page.eval('document.querySelector(' + lit(notice) + ')?.firstChild.textContent');
+  const strip = () => page.eval("[$('status').hidden, $('status').textContent]");
+  const lang = HOST_TEXTS.en;
+
+  await loadHost('terminal', 'en', 1180, 720);
+  await page.eval("initShell(false, [], null, 0, null, 640); setTerminalStatus(null, true, 'epoch', " + lit(groups) + ')');
+  assert.deepEqual(await strip(), [false, lang['terminal.window_locked']]);
+  await page.eval('setTerminalStatus(' + lit(rows) + ", false, 'epoch', " + lit(groups) + ')');
+  await click('#add');
+  let link = await latestLink();
+  await connected(link);
+  await message(link, { t: 'error', why: 'open' });
+  await ended(link);
+  assert.equal(await text(), lang['terminal.open_failed']);
+  assert.deepEqual(await strip(), [true, '']);
+  assert.equal(await page.eval('document.querySelector(' + lit(retry) + ').textContent'), lang['local.retry']);
+  assert.equal(await page.eval('document.querySelector(' + lit(close) + ').textContent'), lang['terminal.close_error_pane']);
+
+  await click(retry);
+  const retried = await latestLink();
+  assert.notEqual(retried, link);
+  await connected(retried);
+  assert.equal((await lastRequest(retried)).id, null);
+  await message(retried, { t: 'bound', id: 2 });
+  assert.equal(await text(), lang['terminal.open_failed']);
+  await message(retried, { t: 'opened', id: 2, replay: 0 });
+  assert.equal(await page.eval('!!document.querySelector(' + lit(notice) + ')'), false);
+  await page.eval('setTerminalStatus(' + lit([...rows, { id: 2, attached: true, here: true, group: 'other' }]) +
+    ", false, 'epoch', " + lit(groups) + ')');
+
+  const failClose = async (id) => {
+    await click('[data-pane-id="2"] .pane-label .terminal-actions > button');
+    await click('#confirm-action');
+    assert.equal((await lastRequest(id)).t, 'terminate');
+    await message(id, { t: 'error', why: 'close' });
+    assert.equal(await text(), lang['terminal.close_failed']);
+    assert.deepEqual(await strip(), [true, '']);
+  };
+  await failClose(retried);
+  await click(retry);
+  assert.equal((await lastRequest(retried)).t, 'close');
+  link = retried;
+  await message(link, { t: 'attach-ready' });
+  assert.equal((await lastRequest(link)).id, 2);
+  await message(link, { t: 'opened', id: 2, replay: 0 });
+  assert.equal(await page.eval('!!document.querySelector(' + lit(notice) + ')'), false);
+  await failClose(link);
+  await click(close);
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('#panes .pane')].map(p => p.dataset.paneId)"), ['1']);
+  assert.deepEqual(await strip(), [true, '']);
+  assert.deepEqual(page.errors, []);
+});
+
 test('the working status ring shares the dot slot and has a continuous, reducible loop', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
@@ -4769,7 +4835,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const link = await openLink();
     await connected(link);
     await page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify({ t: 'opened', id: 1, replay: 32, encoding: 'gzip' }))})`);
-    assert.equal(await page.eval(`document.getElementById(${lit('status')}).textContent`), 'Could not open the terminal');
+    assert.equal(await page.eval("document.querySelector('.terminal-pane-notice')?.firstChild.textContent"), 'Could not open the terminal');
+    assert.deepEqual(await page.eval("[$('status').hidden, $('status').textContent]"), [true, '']);
     assert.ok(await page.eval(`bridge.some((m) => m.cmd === ${lit('disconnect')} && m.id === ${lit(link)})`));
   });
 

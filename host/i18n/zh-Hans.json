@@ -126,6 +126,7 @@
   "terminal.stop": "主机正在停止",
   "terminal.io": "终端输入输出失败",
   "terminal.open_failed": "无法打开终端",
+  "terminal.close_error_pane": "关闭此分屏",
   "terminal.close_failed": "无法结束终端及其作业",
   "terminal.redraw_failed": "无法通知终端程序当前尺寸",
   "lang.en": "English",

@@ -187,10 +187,11 @@ body {
 [data-direction="east"], [data-direction="west"] { cursor: ew-resize; }
 [data-direction="north-east"], [data-direction="south-west"] { cursor: nesw-resize; }
 [data-direction="north-west"], [data-direction="south-east"] { cursor: nwse-resize; }
-.terminal-send-unavailable {
-  flex: none; margin: 0; padding: var(--s2) var(--s3); background: var(--frame);
+.terminal-pane-notice {
+  position: relative; z-index: 11; flex: none; margin: 0; padding: var(--s2) var(--s3); background: var(--frame);
   border-bottom: 1px solid var(--line-strong); overflow-wrap: anywhere;
 }
+.terminal-pane-notice-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-block-start: var(--s2); }
 </style>
 </head>
 <body class="host-terminal">

@@ -127,6 +127,15 @@ export function reduceLayout(layout, event) {
       const tree = replaceLeaves(tab.tree, (leaf) => leaf === id ? target : leaf === target ? id : leaf);
       return { ...layout, selected: tab.id, tabs: tabs.map((item) => item === tab ? { ...tab, tree, focus: id } : item) };
     }
+    case 'replace-pane': {
+      const { id, replacement } = event;
+      const tab = paneTab(layout, id);
+      if (!tab) return layout;
+      const tree = replaceLeaves(tab.tree, (leaf) => leaf === id ? replacement : leaf);
+      const next = tabs.flatMap((item) => item !== tab ? [item] : tree === null ? []
+        : [withTree({ ...tab, focus: tab.focus === id ? replacement : tab.focus }, tree)]);
+      return { ...layout, tabs: next, selected: tree === null && selected === tab.id ? next[0]?.id ?? null : selected };
+    }
     case 'select':
       return { ...layout, selected: event.id };
     case 'focus':
