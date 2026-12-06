@@ -9,7 +9,7 @@
 //! (`procs::ADMIN_FIRST`).
 
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -36,6 +36,13 @@ impl Kind {
             Kind::User => "worker.key",
             Kind::Admin => "worker-admin.key",
         })
+    }
+
+    fn log_path(self, profile: Option<&Path>) -> Option<PathBuf> {
+        match self {
+            Kind::User => profile.map(|dir| dir.join("AppData").join("Local").join("Deskway").join("worker.log")),
+            Kind::Admin => Some(crate::service::machine_dir().join("service").join("worker-admin.log")),
+        }
     }
 
     pub fn pipe(self) -> &'static str {
@@ -67,11 +74,11 @@ pub fn run(kind: Kind) -> Result<()> {
     if key.len() != 32 {
         bail!("started without a key: only the Deskway service starts the worker");
     }
-    let _log = dirs_home().and_then(|dir| {
-        let _ = std::env::set_current_dir(&dir);
-        let log = if kind == Kind::Admin { "worker-admin.log" } else { "worker.log" };
-        super::log_to(&dir.join("AppData").join("Local").join("Deskway").join(log))
-    });
+    let profile = dirs_home();
+    if let Some(dir) = &profile {
+        let _ = std::env::set_current_dir(dir);
+    }
+    let _log = kind.log_path(profile.as_deref()).and_then(|path| super::log_to(&path));
     if kind == Kind::User {
         crate::platform::workspace::sweep_user_files();
     }
@@ -96,7 +103,22 @@ pub fn run(kind: Kind) -> Result<()> {
     }
 }
 
-/// The person's own folder, where programs start and the log goes.
+/// The person's own folder, where programs start and the ordinary worker writes its log.
 fn dirs_home() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE").map(PathBuf::from).filter(|p| p.is_dir())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worker_logs_follow_the_worker_privilege() {
+        let profile = Path::new(r"C:\Users\Fixture");
+        let admin = crate::service::machine_dir().join(r"service\worker-admin.log");
+        assert_eq!(Kind::Admin.log_path(Some(profile)).as_deref(), Some(admin.as_path()));
+        assert_eq!(Kind::Admin.log_path(None), Some(admin));
+        assert_eq!(Kind::User.log_path(Some(profile)), Some(profile.join(r"AppData\Local\Deskway\worker.log")));
+        assert_eq!(Kind::User.log_path(None), None);
+    }
 }
