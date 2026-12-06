@@ -466,20 +466,10 @@ button { cursor: pointer; }
 }
 .terminal-row-heading { gap: var(--s1); white-space: nowrap; }
 .terminal-row-heading > .terminal-row-number, .terminal-row-heading > .tag { flex: none; }
-.terminal-row-label, .terminal-row-state, .terminal-row-holder, .terminal-row-title {
+.terminal-row-label, .terminal-row-status-text, .terminal-row-title {
   min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .terminal-row-status { display: flex; align-items: center; gap: var(--s1); }
-.terminal-row-status[data-fit] { container: terminal-row-status / inline-size; }
-.terminal-row-state { min-inline-size: 4ch; }
-.terminal-row-holder { min-inline-size: 6ch; max-inline-size: 65%; }
-/* Reserve the status mark and one gap per segment. The holder's budget includes its separator. */
-@container terminal-row-status (inline-size < calc(10ch + 16px)) {
-  .terminal-row-holder { display: none; }
-}
-@container terminal-row-status (inline-size < calc(4ch + 12px)) {
-  .terminal-row-state { display: none; }
-}
 .terminal-progress-ring {
   width: 100%; height: 100%; border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 50%;
   border-top-color: var(--accent); border-right-color: var(--accent); animation: spin .8s linear infinite;

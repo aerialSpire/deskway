@@ -2033,10 +2033,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       const row = document.querySelector(${lit('.view-panel .list-text')});
       return {
         heading: [...row.querySelectorAll('.terminal-row-heading > :not([aria-hidden])')].map((node) => node.textContent),
-        state: row.querySelector('.terminal-row-state').textContent,
-        holder: row.querySelector('.terminal-row-holder').textContent,
+        status: row.querySelector('.terminal-row-status-text').textContent,
       };
-    })()`), { heading: ['Terminal 1', 'Build', 'Git Bash', tText('terminal.lastUsed')], state: 'Idle', holder: '· Phone is using it' });
+    })()`), { heading: ['Terminal 1', 'Build', 'Git Bash', tText('terminal.lastUsed')], status: 'Idle · Phone is using it' });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-panel .terminal-row-title')})]
       .map((node) => node.textContent)`), ['Program title', 'Program title']);
     await toggle();
@@ -2282,7 +2281,7 @@ test('the controller applies grouped revisions and offers group actions', { time
     const status = await page.eval(`(() => {
       const row = document.querySelector(${lit(group + ' .view-row')});
       const line = row.querySelector('.terminal-row-status');
-      const state = line.querySelector('.terminal-row-state');
+      const state = line.querySelector('.terminal-row-status-text');
       const style = getComputedStyle(state);
       const text = document.createRange();
       text.selectNodeContents(state);
@@ -2292,7 +2291,7 @@ test('the controller applies grouped revisions and offers group actions', { time
     })()`);
     assert.deepEqual(status.layout, ['nowrap', 'hidden', 'ellipsis', 1, true], lang);
     assert.ok(status.state.includes(rows[0].notice.text));
-    assert.ok(status.title.startsWith(status.state));
+    assert.equal(status.title, status.state);
     await press(group + ' .terminal-group-header .dropdown > button');
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' [role=menuitem]')}).textContent`), WEB_TEXTS[lang]['terminal.groupNewTerminal']);
     assert.equal(await page.eval(`document.querySelector(${lit(container)})?.firstElementChild

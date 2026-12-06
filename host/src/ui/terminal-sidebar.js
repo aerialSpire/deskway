@@ -35,7 +35,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   let groupNodes;
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
-  const tipContent = terminalRowContent(h, t, { tooltip: true });
+  const tipContent = terminalRowContent(h, t);
   const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-sidebar-tip', role: 'tooltip', hidden: true },
     tipContent.el);
   const dropNote = h('div', { id: 'group-drop-note', class: 'tip-surface group-sidebar-tip', role: 'status', hidden: true });

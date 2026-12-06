@@ -403,9 +403,9 @@ test('P14 controller rows, host rows and chip tooltips have the same three lines
   assert.ok(tip.separate && tip.inBounds);
 });
 
-test('P18 narrow terminal status drops the holder, then the state, before a bare ellipsis', { timeout: 30000 }, async (t) => {
+test('P21 terminal status truncates a single text run from the end', { timeout: 30000 }, async (t) => {
   const { page, load, loadHost } = await launch(t);
-  const sample = { ...terminals[1], status: { plugin: 'Build runner with a long name', state: 'working' } };
+  const sample = { ...terminals[1], status: { plugin: 'Build', state: 'working' } };
   for (const host of [false, true]) {
     const selector = host ? '[data-group-terminal="2"]' : '.terminal-group-body .view-row:last-child';
     if (host) {
@@ -415,28 +415,42 @@ test('P18 narrow terminal status drops the holder, then the state, before a bare
       await showTerminalGroup(page, load);
       await page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: 2, more: false, groups: [group], terminals: [terminals[0], sample] })})`);
     }
-    for (const [width, visible] of [[230, [true, true]], [63, [true, false]], [26, [false, false]]]) {
-      const actual = await page.eval(`(() => {
-        const row = document.querySelector(${lit(selector)});
-        const status = row.querySelector('.terminal-row-status');
-        status.style.inlineSize = ${lit(width + 'px')};
-        const ctx = document.createElement('canvas').getContext('2d');
-        const parts = [...status.querySelectorAll('.terminal-row-state, .terminal-row-holder')].map((el, i) => {
-          const style = getComputedStyle(el);
-          ctx.font = style.fontSize + ' ' + style.fontFamily;
-          const pixels = el.getBoundingClientRect().width;
-          const prefix = el.textContent.slice(0, i ? 5 : 3);
-          return { visible: pixels > 0, enough: pixels >= ctx.measureText(prefix + '…').width };
-        });
-        return { parts, title: row.title, width: status.getBoundingClientRect().width,
-          mark: status.querySelector('.terminal-progress').getBoundingClientRect().width };
-      })()`);
-      assert.deepEqual(actual.parts.map(({ visible }) => visible), visible, JSON.stringify(actual));
-      assert.ok(actual.parts.every((part) => !part.visible || part.enough), JSON.stringify(actual));
-      assert.equal(actual.width, width);
-      assert.equal(actual.mark, 8);
-      assert.match(actual.title, /Build runner with a long name · Working · Alex’s laptop is using it/);
-    }
+    const actual = await page.eval(`(() => {
+      const row = document.querySelector(${lit(selector)});
+      const status = row.querySelector('.terminal-row-status');
+      const mark = status.firstElementChild;
+      const run = mark.nextElementSibling;
+      const style = getComputedStyle(run);
+      const node = run.firstChild;
+      const range = document.createRange();
+      const width = (start, end) => {
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        return range.getBoundingClientRect().width;
+      };
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.font = style.fontSize + ' ' + style.fontFamily;
+      const ellipsis = ctx.measureText('…').width;
+      const spaces = Array.from(node.data.matchAll(/ /g), ({ index }) => width(index, index + 1));
+      const gap = mark.getBoundingClientRect().width + parseFloat(getComputedStyle(status).columnGap);
+      const cuts = ['Build · Working', 'Buil'].map((prefix) => {
+        const fit = width(0, prefix.length) + ellipsis;
+        const next = width(0, prefix.length + 1) + ellipsis;
+        status.style.inlineSize = (gap + (fit + next) / 2) + 'px';
+        const box = run.getBoundingClientRect();
+        return { fits: box.width >= fit && box.width < next, overflows: run.scrollWidth > run.clientWidth };
+      });
+      return { children: status.children.length, nodes: run.childNodes.length, text: node.data,
+        title: row.title, ellipsis: style.textOverflow, wrap: style.whiteSpace,
+        space: ctx.measureText(' ').width, spaces, cuts };
+    })()`);
+    assert.equal(actual.children, 2);
+    assert.equal(actual.nodes, 1);
+    assert.equal(actual.text, 'Build · Working · Alex’s laptop is using it');
+    assert.equal(actual.title, actual.text);
+    assert.deepEqual([actual.ellipsis, actual.wrap], ['ellipsis', 'nowrap']);
+    assert.ok(actual.spaces.every((space) => space <= actual.space + .05), JSON.stringify(actual));
+    assert.deepEqual(actual.cuts, [{ fits: true, overflows: true }, { fits: true, overflows: true }]);
   }
 });
 

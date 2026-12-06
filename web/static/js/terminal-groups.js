@@ -89,7 +89,7 @@ export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } =
     name: custom_name, title, shell, lastOutput, bell: bellText, notice: notice?.text };
 }
 
-export function terminalRowContent(h, t, { tooltip = false } = {}) {
+export function terminalRowContent(h, t) {
   const number = h('span', { class: 'name terminal-row-number' });
   const separator = h('span', { class: 'list-sub', 'aria-hidden': 'true' }, '·');
   const name = h('bdi', { class: 'terminal-row-label' });
@@ -97,21 +97,19 @@ export function terminalRowContent(h, t, { tooltip = false } = {}) {
   const last = h('span', { class: 'tag' });
   const heading = h('span', { class: 'list-name terminal-row-heading' }, number);
   const mark = terminalProgressMark(h, '');
-  const state = h('span', { class: 'terminal-row-state' });
-  const holder = h('bdi', { class: 'terminal-row-holder' });
-  const status = h('small', { class: 'list-sub terminal-row-status', 'data-fit': !tooltip }, mark, state, holder);
+  const statusText = h('bdi', { class: 'terminal-row-status-text' });
+  const status = h('small', { class: 'list-sub terminal-row-status' }, mark, statusText);
   const title = h('small', { class: 'list-sub terminal-row-title' });
   const el = h('span', { class: 'list-text text terminal-row-content' }, heading, status);
   return { el, update(row, { showShell = true, titleTarget = el } = {}) {
-    setAttr(titleTarget, 'title', [row.state, row.holder].filter(Boolean).join(' · '));
+    const fullStatus = [row.state, row.holder].filter(Boolean).join(' · ');
+    setAttr(titleTarget, 'title', fullStatus);
     setText(number, row.heading);
     setText(name, row.name);
     setText(shell, row.shell);
     setText(last, t('terminal.lastUsed'));
-    setText(state, row.state);
-    setText(holder, row.holder ? '· ' + row.holder : '');
+    setText(statusText, fullStatus);
     setText(title, row.title);
-    setAttr(holder, 'hidden', row.holder ? null : '');
     terminalProgressMark(h, row.tone, mark);
     syncChildren(heading, [number, row.name && separator, row.name && name,
       showShell && row.shell && shell, row.lastUsed && last]);
