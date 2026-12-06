@@ -3005,7 +3005,7 @@ test('host terminal drags can change group membership from both sources', { time
       const cursor = () => page.eval(`getComputedStyle(document.querySelector('${sidebarRow}')).cursor`);
       for (const [target, operation] of targets) {
         const before = await links();
-        assert.equal(await cursor(), 'default');
+        assert.equal(await cursor(), 'pointer');
         const at = await centre(page, target);
         await events('mousePressed', await centre(page, source));
         await events('mouseMoved', at);
@@ -3028,7 +3028,7 @@ test('host terminal drags can change group membership from both sources', { time
           })()`), true);
         }
         await events('mouseReleased', at);
-        assert.equal(await cursor(), 'default');
+        assert.equal(await cursor(), 'pointer');
         assert.equal(await page.eval("$('pane-drop-preview').hidden"), true);
         const after = await links();
         if (!operation) {

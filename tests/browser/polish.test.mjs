@@ -292,3 +292,38 @@ test('P11 host sidebar title and toolbar align with the groups', { timeout: 3000
     assert.deepEqual(geometry.row, geometry.header.slice(-1));
   }
 });
+
+test('P12 host sidebar icons have one color and actions use the pointer', { timeout: 30000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  await showHostGroup(page, loadHost);
+  const icons = '#group-sidebar .terminal-icon-button';
+  const colors = () => page.eval(`Array.from(document.querySelectorAll(${lit(icons)}), (button) =>
+    getComputedStyle(button).color)`);
+  const before = await colors();
+  assert.ok(before.length >= 7);
+  assert.equal(new Set(before).size, 1);
+  const moveTo = async (selector) => {
+    const point = await page.eval(`(() => {
+      const r = document.querySelector(${lit(selector)}).getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+  };
+  const background = () => page.eval("getComputedStyle(document.querySelector('#group-create')).backgroundColor");
+  await moveTo('#pane-area');
+  const rest = await background();
+  await moveTo('#group-create');
+  assert.notEqual(await background(), rest);
+  assert.deepEqual(await colors(), before);
+  const cursors = await page.eval(`(() => {
+    const cursor = (el) => getComputedStyle(el).cursor;
+    return { sidebar: [...document.querySelectorAll('#group-sidebar button:not(:disabled)')]
+        .filter((el) => el.getClientRects().length).map(cursor),
+      panes: [...document.querySelectorAll('.pane-label button:not(:disabled)')]
+        .filter((el) => el.getClientRects().length).map(cursor),
+      seam: cursor(document.querySelector('#group-sidebar-divider')) };
+  })()`);
+  assert.ok(cursors.sidebar.length > 7);
+  assert.ok([...cursors.sidebar, ...cursors.panes].every((cursor) => cursor === 'pointer'));
+  assert.equal(cursors.seam, 'ew-resize');
+});

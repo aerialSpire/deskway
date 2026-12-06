@@ -64,7 +64,9 @@ test('host and web author styles use native cursor types', () => {
     const host = file.startsWith('host/') || file === 'web/static/design-host.css';
     for (const { selector, prop, value } of rules(css)) {
       if (prop !== 'cursor' && !(prop.startsWith('--') && prop.endsWith('-cursor'))) continue;
-      const invalid = value.match(/[\w-]+/g)?.find((part) => cursors.has(part) || (host && part === 'pointer'));
+      const terminalActions = file === 'host/src/ui/terminal.html' &&
+        selector === '#group-sidebar, .pane-label' && prop === '--button-cursor';
+      const invalid = value.match(/[\w-]+/g)?.find((part) => cursors.has(part) || (host && part === 'pointer' && !terminalActions));
       if (invalid) bad.push(`${file}: ${selector} { ${prop}: ${value} }`);
     }
   }

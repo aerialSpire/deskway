@@ -467,6 +467,7 @@ button { cursor: var(--button-cursor, pointer); }
 @media (prefers-reduced-motion: reduce) { .terminal-progress-ring { animation: none; } }
 .terminal-actions { display: flex; flex: none; align-items: center; gap: var(--terminal-action-gap, var(--s1)); }
 .terminal-actions > .dropdown { display: flex; }
+.btn.terminal-icon-button[aria-expanded="true"] { color: var(--quiet); }
 .btn.terminal-icon-button > svg { width: var(--s3); height: var(--s3); }
 .btn.terminal-icon-button > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
 .terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
