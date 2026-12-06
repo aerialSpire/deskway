@@ -24,7 +24,7 @@ import { bindTextBox } from './text-box.js';
 import { noteCard, closeButton } from './progress.js';
 
 // The input method here takes this key: what it makes arrives in the text box.
-const imeTakes = (e) => e.isComposing || (e.keyCode === 229 && !e.ctrlKey && !e.altKey && !e.metaKey);
+export const imeTakes = (e) => e.isComposing || (e.keyCode === 229 && !e.ctrlKey && !e.altKey && !e.metaKey);
 
 export class Keyboard {
   constructor(s, sink) {

@@ -563,3 +563,36 @@ test('P25 an open path dialog uses the replacement file manager', async (t) => {
     ['resolve_dir', '/projects/'], ['list', null], ['resolve_dir', '/projects/Branch'],
   ]);
 });
+
+test('P26 path autocomplete waits for IME composition and leaves confirmation keys alone', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await page.eval(`fixture.openPathSuggestions('linux', { names: ['工程', '工件'] });
+    window.pathInput = document.querySelector('[role=combobox]');
+    pathInput.value = '/projects/';
+    pathInput.dispatchEvent(new InputEvent('input'));`);
+  const open = "pathInput.getAttribute('aria-expanded') === 'true'";
+  await page.until(open, 'initial suggestions');
+  const enter = (fields) => page.eval(`pathInput.dispatchEvent(new KeyboardEvent('keydown',
+    { key: 'Enter', cancelable: true, bubbles: true, ...${lit(fields)} }))`);
+  assert.equal(await enter({ keyCode: 229, isComposing: false }), true);
+  assert.equal(await page.eval('pathInput.value'), '/projects/');
+  assert.equal(await page.eval(open), true);
+
+  await page.eval(`pathInput.dispatchEvent(new CompositionEvent('compositionstart'));
+    pathInput.value = '/projects/工';
+    pathInput.dispatchEvent(new InputEvent('input', { isComposing: true }));`);
+  assert.equal(await page.eval(open), false);
+  assert.equal(await enter({ isComposing: true }), true);
+  await page.eval('new Promise(resolve => setTimeout(resolve, 260))');
+  assert.equal(await page.eval('fixture.pathRequests.length'), 2);
+
+  await page.eval(`pathInput.value = '/projects/工程';
+    pathInput.dispatchEvent(new CompositionEvent('compositionend'));
+    pathInput.dispatchEvent(new InputEvent('input'));`);
+  await page.until(open, 'committed text suggests a matching folder');
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('#file-path-suggestions [role=option]')].map(el => el.textContent)"), ['工程']);
+  assert.equal(await page.eval('fixture.pathRequests.length'), 4);
+  assert.equal(await enter({}), false);
+  assert.equal(await page.eval(open), false);
+});

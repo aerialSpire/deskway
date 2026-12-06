@@ -1,6 +1,7 @@
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { decodeName, displayName, pathPrefix } from './file-listing.js';
+import { imeTakes } from './keyboard.js';
 
 const delay = 200;
 const limit = 8;
@@ -41,6 +42,7 @@ export function pathSuggestions(input, getManager, os) {
   input.setAttribute('aria-controls', list.id);
   input.setAttribute('aria-expanded', 'false');
 
+  let composing = false;
   let timer;
   let request;
   let folders = [];
@@ -73,7 +75,7 @@ export function pathSuggestions(input, getManager, os) {
     input.focus({ preventScroll: true });
   }
 
-  input.addEventListener('input', () => {
+  function suggest() {
     clear();
     const path = pathPrefix(input.value, os);
     if (!path) return;
@@ -96,10 +98,22 @@ export function pathSuggestions(input, getManager, os) {
         input.setAttribute('aria-expanded', 'true');
       } catch { /* Keep the input usable for a path whose parent is unavailable. */ }
     }, delay);
+  }
+
+  input.addEventListener('compositionstart', () => {
+    composing = true;
+    clear();
+  });
+  input.addEventListener('compositionend', () => {
+    composing = false;
+    suggest();
+  });
+  input.addEventListener('input', (event) => {
+    if (!composing && !event.isComposing) suggest();
   });
 
   input.addEventListener('keydown', (event) => {
-    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (composing || imeTakes(event) || event.altKey || event.ctrlKey || event.metaKey) return;
     const { key } = event;
     if (key === 'Escape' && request) clear();
     else if (folders.length && (key === 'ArrowDown' || key === 'ArrowUp')) {

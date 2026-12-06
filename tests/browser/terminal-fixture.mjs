@@ -174,7 +174,7 @@ window.fixture = {
         }
         const page = Number(message.cursor ?? 0);
         const names = pages?.[page] ?? folders;
-        const rows = [...names.map((name) => ({ name: btoa(name), kind: 'folder', size: 0 })),
+        const rows = [...names.map((name) => ({ name: btoa(String.fromCharCode(...encoder.encode(name))), kind: 'folder', size: 0 })),
           { name: btoa('Build.txt'), kind: 'file', size: 22 }].map((entry) => ({ entry, stamp: 'file' }));
         const cursor = pages && page + 1 < pages.length ? String(page + 1) : undefined;
         queueMicrotask(() => reply(message.r, { t: 'listing', dir, rows, count: rows.length, roots: false, cursor }));
