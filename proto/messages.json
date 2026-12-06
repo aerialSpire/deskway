@@ -1097,7 +1097,7 @@
             "owner": { "type": "string", "enum": ["host", "browser"], "optional": true, "meaning": "host->browser only: whose clipboard this is" },
             "formats": { "type": "array", "items": "Format", "optional": false, "meaning": "available formats" },
             "text": { "type": "string", "optional": true, "meaning": "host->browser only: the text itself when at most 48 KB" },
-            "id": { "type": "string", "optional": true, "meaning": "The browser's announcement id, echoed by the host in its acknowledgement or cberr" }
+            "id": { "type": "string", "optional": true, "meaning": "Required on a browser announcement and echoed by the host in its browser-owner acknowledgement or cberr. Host copies omit it." }
           }
         },
         {

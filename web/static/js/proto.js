@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.

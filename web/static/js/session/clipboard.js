@@ -142,7 +142,6 @@ export class Clipboard {
   forget() {
     this.endPickedImage(this.pickedImage, false, false);
     this.announcing = null;
-    this.requireAnnouncementId = false;
     this.lastSig = null;
     this.local = null;
     this.offer = null;
@@ -267,12 +266,7 @@ export class Clipboard {
     if (!picked || this.pickedImage !== picked) return;
     this.pickedImage = null;
     picked.cleanup();
-    if (this.announcing?.local.picked === picked) {
-      this.announcing = null;
-      // An older host omits the id. After abandoning a request, its unlabelled reply
-      // cannot safely acknowledge a replacement.
-      this.requireAnnouncementId = true;
-    }
+    if (this.announcing?.local.picked === picked) this.announcing = null;
     if (this.serving?.picked === picked) this.cancelServing();
     if (result !== true && this.local?.picked === picked) this.local = null;
     picked.resolve(result);
@@ -358,6 +352,7 @@ export class Clipboard {
   // The computer's clipboard state: the latest generation wins.
   onAnnounce(m) {
     if (!this.share || !Number.isInteger(m.gen) || m.gen < this.gen) return;
+    if (m.owner === 'browser' && !(this.announcing && m.id === this.announcing.id)) return;
     const newer = m.gen > this.gen;
     this.gen = m.gen;
     this.owner = m.owner;
@@ -388,28 +383,23 @@ export class Clipboard {
       if (superseded) this.check();
     } else if (m.owner === 'browser') {
       this.news = 0;
-      if (this.announcing && (m.id === this.announcing.id || m.id == null && !this.requireAnnouncementId)) {
-        const { paste, local } = this.announcing;
-        this.announcing = null;
-        this.refusedSaid = false;
-        local.gen = m.gen;
-        this.local = local;
-        if (local.picked) {
-          const { picked } = local;
-          if (this.pickedImage === picked && this.canPasteImage()) {
-            picked.armTimeout();
-            pasteKey(this.s);
-          } else this.endPickedImage(picked, false);
-        } else if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) pasteKey(this.s);
-        else if (local.offer && this.s.hasCap(CAPS.INPUT)) {
-          this.offer = local.offer;
-          this.ui.drawNote();
-        }
-        if (!local.picked) this.check();
-      } else if (m.id == null && this.requireAnnouncementId && !this.announcing?.local.picked) {
-        // An ambiguous legacy reply cannot install data. Free the slot for later checks.
-        this.announcing = null;
+      const { paste, local } = this.announcing;
+      this.announcing = null;
+      this.refusedSaid = false;
+      local.gen = m.gen;
+      this.local = local;
+      if (local.picked) {
+        const { picked } = local;
+        if (this.pickedImage === picked && this.canPasteImage()) {
+          picked.armTimeout();
+          pasteKey(this.s);
+        } else this.endPickedImage(picked, false);
+      } else if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) pasteKey(this.s);
+      else if (local.offer && this.s.hasCap(CAPS.INPUT)) {
+        this.offer = local.offer;
+        this.ui.drawNote();
       }
+      if (!local.picked) this.check();
     }
     this.ui.update();
   }

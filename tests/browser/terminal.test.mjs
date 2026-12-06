@@ -2749,6 +2749,9 @@ test('a superseded picked image releases its announcement and ignores its late a
   await page.until("fixture.control.some(({ t }) => t === 'cb')", 'first clipboard announcement');
   const [first] = await announcements();
   const host = (m) => page.eval(`fixture.clipboard.onHostMessage(${lit(m)})`);
+  await host({ t: 'cb', gen: 1, owner: 'browser', formats: first.formats });
+  assert.equal(await page.eval('fixture.clipboard.gen'), 0);
+  assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
   await host({ t: 'cb', gen: 1, owner: 'host', formats: [] });
   assert.equal(await page.eval('picked[0].sent'), false);
   assert.ok(await page.eval('clipChecks > 0'));
@@ -2756,6 +2759,7 @@ test('a superseded picked image releases its announcement and ignores its late a
   await page.until("fixture.control.filter(({ t }) => t === 'cb').length === 2", 'replacement clipboard announcement');
   const [, second] = await announcements();
   await host({ ...first, gen: 2, owner: 'browser' });
+  assert.equal(await page.eval('fixture.clipboard.gen'), 1);
   assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
   await host({ ...second, gen: 3, owner: 'browser' });
   await host({ t: 'cbreq', id: 'render', format: 'image', gen: 3 });

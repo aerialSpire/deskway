@@ -3,7 +3,7 @@
 // simulated computer on the file channel, and this device's clipboard stubbed (it is never
 // touched). The protocol
 // against the real host and its real clipboard is the opt-in area `clipboard-host`.
-import { sleep, clipboardStub, fakeFileChannel, imageFile, q, returnToPage } from './harness.mjs';
+import { sleep, clipboardStub, fakeFileChannel, imageFile, lit, q, returnToPage } from './harness.mjs';
 import { PROTOCOL_VERSION } from '../../web/static/js/proto.js';
 
 export const area = {
@@ -16,8 +16,12 @@ export const area = {
     await clipboardStub(a);
     await fakeFileChannel(a);
     await a.v(`(s.fromHost({ t: 'clipshare', on: false }), s.record())`);
-    const sent = (t) => a.v(`s.recorded().filter((e) => e.t === '${t}')`);
-    const host = (m) => a.v(`s.fromHost(${JSON.stringify(m)})`);
+    const sent = (t) => a.v(`s.recorded().filter((e) => e.t === ${lit(t)})`);
+    const host = (m) => a.v(`s.fromHost(${lit(m)})`);
+    const acknowledge = async (gen) => {
+      const { id, formats } = (await sent('cb')).at(-1);
+      await host({ t: 'cb', gen, owner: 'browser', formats, id });
+    };
     const lastId = async (t) => (await sent(t)).at(-1)?.id;
 
     // The toolbar: one word and a dot for the state, also on a narrow screen.
@@ -63,7 +67,7 @@ export const area = {
     h.check('changed HTML is announced even when its size and plain text match the last copy', JSON.stringify((await sent('cb'))[2].formats) === JSON.stringify((await sent('cb'))[1].formats));
 
     // A paste on the computer asks for one format of the browser's latest generation.
-    await host({ t: 'cb', gen: 3, owner: 'browser', formats: [{ kind: 'text', size: 5 }, { kind: 'html', size: 12 }] });
+    await acknowledge(3);
     await a.until(`s.el.clipNote?.querySelector('.x-name').textContent === ${q('clip.preview', { text: 'h••••o' })}`, 'masked preview after the acknowledgement');
     await a.v(`s.el.stage.click()`);
     h.check('clicking the remote picture leaves the clipboard offer visible', await a.v(`!!s.el.clipNote`));
@@ -90,7 +94,7 @@ export const area = {
     await a.eval(`delete document.hasFocus`);
     await a.until(`s.recorded().filter((e) => e.t === 'cb').length === 4`, 'image announce', 3000);
     const picture = (await sent('cb')).at(-1).formats[0];
-    await host({ t: 'cb', gen: 4, owner: 'browser', formats: [picture] });
+    await acknowledge(4);
     await a.until(`s.el.clipNote?.querySelector('.x-thumb')?.naturalWidth > 0`, 'image thumbnail');
     h.check('the image offer shows a 28 px thumbnail and the dimensions', await a.v(`s.el.clipNote.querySelector('.x-thumb').clientWidth === 28 && s.el.clipNote.querySelector('.x-name').textContent === ${q('clip.image', { size: '32×32' })}`));
     await host({ t: 'cbreq', gen: 4, format: 'image', id: 'p2' });
@@ -215,8 +219,7 @@ export const area = {
     await a.v(`(s.clearRecorded(), window.__clip.items = [['text/plain', 'same copy']])`);
     await host({ t: 'clipshare', on: true });
     await a.until(`s.recorded().some((e) => e.t === 'cb')`, 'announce a fresh copy');
-    const formats = (await sent('cb'))[0].formats;
-    await host({ t: 'cb', gen: 9, owner: 'browser', formats });
+    await acknowledge(9);
     await a.until(`!!s.el.clipNote`, 'offer for the fresh copy');
     await a.v(`s.el.clipNote.querySelector('button[aria-label]').click()`);
     await a.v(`s.checkClipboard()`);
@@ -229,23 +232,22 @@ export const area = {
     await host({ t: 'hello', version: PROTOCOL_VERSION, caps: caps.filter((cap) => cap !== 'input') });
     await a.v(`(s.clearRecorded(), window.__clip.items = [['text/plain', 'view-only copy']], s.checkClipboard())`);
     await a.until(`s.recorded().some((e) => e.t === 'cb')`, 'view-only clipboard announcement');
-    await host({ t: 'cb', gen: 10, owner: 'browser', formats: (await sent('cb'))[0].formats });
+    await acknowledge(10);
     h.check('view-only sessions announce clipboard formats without showing an offer', await a.v(`!s.el.clipNote`));
     await host({ t: 'hello', version: PROTOCOL_VERSION, caps });
 
     // Disable the polling fallback so only the checks driven here can announce a copy.
     await a.v(`(document.hasFocus = () => false, window.__clip.items = [['text/plain', 'pending copy']], s.checkClipboard())`);
     await a.until(`s.recorded().filter((e) => e.t === 'cb').length === 2`, 'copy pending acknowledgement');
-    const pending = (await sent('cb'))[1];
     await a.v(`(window.__clip.items = [['text/plain', 'copy made meanwhile']], s.checkClipboard())`);
     h.check('a new copy waits while an announcement is in flight', (await sent('cb')).length === 2);
     await host({ t: 'cbreq', gen: 10, format: 'text', id: 'paste-while-pending' });
     await a.until(`s.recorded().some((e) => e.id === 'paste-while-pending' && (e.t === 'cbdata' || e.t === 'cberr'))`, 'paste while a copy is pending');
     h.check('the acknowledged snapshot can still answer while a newer copy is pending', (await sent('cbdata')).at(-1)?.text === 'view-only copy');
-    await host({ t: 'cb', gen: 11, owner: 'browser', formats: pending.formats });
+    await acknowledge(11);
     await a.until(`s.recorded().filter((e) => e.t === 'cb').length === 3`, 'announce the copy made while waiting');
     h.check('the acknowledgement triggers an announcement of the intervening copy', (await sent('cb'))[2].formats[0].size === 'copy made meanwhile'.length);
-    await host({ t: 'cb', gen: 12, owner: 'browser', formats: (await sent('cb'))[2].formats });
+    await acknowledge(12);
     await a.until(`!!s.el.clipNote`, 'offer for the intervening copy');
     await host({ t: 'cb', gen: 13, owner: 'host', formats: [] });
     h.check('a host copy dismisses an ordinary offer', await a.v(`!s.el.clipNote`));
@@ -270,7 +272,7 @@ export const area = {
     })()`);
     await a.until(`s.recorded().filter((e) => e.t === 'cb').length === 4`, 'queued check announces the copy');
     h.check('checks requested during a read coalesce into one follow-up read', await a.v(`window.__clip.reads`) === beforeQueued + 1);
-    await host({ t: 'cb', gen: 14, owner: 'browser', formats: (await sent('cb'))[3].formats });
+    await acknowledge(14);
     await a.v(`(delete document.hasFocus, s.el.clipNote.querySelector('button[aria-label]').click())`);
 
     // A browser that requires a user gesture offers its clipboard on a real return.
@@ -302,11 +304,10 @@ export const area = {
     h.check('a refused Paste reads once and sends neither an announcement nor keys', await a.v(`window.__clip.reads`) === reads + 1 && (await sent('cb')).length === 0 && (await sent('k')).length === 0);
     await a.v(`(window.__clip.deny = false, window.__clip.items = [['text/plain', 'tap copy']], s.el.clipNote.querySelector('.btn.primary').click())`);
     await a.until(`s.recorded().some((e) => e.t === 'cb')`, 'gesture read announced');
-    const tapped = (await sent('cb'))[0];
     h.check('Try again reads once and waits for the computer before pasting', await a.v(`window.__clip.reads`) === reads + 2 && (await sent('k')).length === 0);
     await host({ t: 'cb', gen: 15, owner: 'host', formats: [{ kind: 'text', size: 9 }], text: 'host copy' });
     h.check('a host copy leaves the gesture offer waiting for its own acknowledgement', await a.v(generic) && (await sent('k')).length === 0);
-    await host({ t: 'cb', gen: 16, owner: 'browser', formats: tapped.formats });
+    await acknowledge(16);
     h.check('the gesture copy’s acknowledgement triggers one paste shortcut', JSON.stringify((await sent('k')).map(({ c, d }) => [c, d])) === JSON.stringify([[mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]));
     await host({ t: 'cbreq', gen: 16, format: 'text', id: 'gesture-paste' });
     await a.until(`!s.el.clipNote && s.recorded().some((e) => e.t === 'cbdata' && e.id === 'gesture-paste')`, 'gesture paste finished');
