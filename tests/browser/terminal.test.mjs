@@ -1938,10 +1938,12 @@ test('the controller applies grouped revisions and offers group actions', { time
     const headers = await page.eval(`Array.from(document.querySelectorAll('${container} .terminal-group-header'), (header) => {
       const name = header.querySelector('bdi');
       const mark = header.querySelector('.terminal-group-mark');
-      return { left: name.getBoundingClientRect().left, markBoxes: mark.getClientRects().length,
+      return { left: name.getBoundingClientRect().left, markAfterName: name.nextElementSibling === mark,
+        markBoxes: mark.getClientRects().length,
         markDisplay: getComputedStyle(mark).display };
     })`);
     assert.equal(headers[0].left, headers[1].left, lang);
+    assert.ok(headers.every(({ markAfterName }) => markAfterName), lang);
     assert.equal(headers[0].markBoxes, 1, lang);
     assert.equal(headers[1].markBoxes, 0, lang);
     assert.equal(headers[1].markDisplay, 'none', lang);
@@ -2508,6 +2510,7 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
 test('host terminal row actions share their box, spacing and alignment', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   const group = { id: 'ws:app', name: 'App', kind: 'workspace' };
+  const custom = { id: 'custom:build', name: 'Build', kind: 'custom', color: 'teal' };
   const rows = [
     { id: 1, attached: true, here: true, group: 'other', title: 'Shell' },
     { id: 2, attached: true, here: true, group: group.id, title: 'Build', status: { state: 'working', plugin: 'Builder' } },
@@ -2541,10 +2544,18 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
     await loadHost('terminal', 'en', 1180, 720);
     const prefs = { expandedGroups: [group.id] };
     await page.eval(`initShell(${mac}, [], ${lit({ version: 1, prefs })}, ${mac ? 72 : 0}, null, 640);
-      setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group])});`);
+      setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group, custom])});`);
     await hover('#panes');
     await page.until("document.querySelector('#tabs .tab').getBoundingClientRect().left === $('group-sidebar').getBoundingClientRect().right", 'first tab aligned with the sidebar');
     const before = await page.eval(bounds);
+    const names = await page.eval(`Array.from(document.querySelectorAll('${header} .group-sidebar-name'), (label) => {
+      const name = label.firstElementChild;
+      const mark = name.nextElementSibling;
+      return [name.getBoundingClientRect().left, mark.getClientRects().length];
+    })`);
+    assert.equal(names.length, 2);
+    assert.deepEqual(names.map(([, boxes]) => boxes), [0, 1]);
+    assert.equal(names[0][0], names[1][0]);
     assert.deepEqual(await page.eval(`(() => {
       const count = document.querySelector('${header} .terminal-group-count');
       return [count.textContent, count.getAttribute('aria-label')];

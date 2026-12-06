@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { groupActions, groupCounts, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupHeaderName, groupIconButton, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -145,16 +145,14 @@ export class TerminalList {
       store.set(this.groupKey, JSON.stringify([...this.expandedGroups]));
       this.refreshPanel();
     } });
-    const mark = groupMark(h);
-    const nameText = h('bdi', { class: 'name' });
-    const name = h('span', { class: 'list-name' }, nameText, mark);
+    const label = groupHeaderName(h);
     const counts = groupCounts(h, t);
     const add = groupIconButton(h, svg(ICONS.plus), { onclick: () => view.actions.open(id) });
     const menu = this.groupMenu('terminal-group:' + id, (...args) => view.actions.section(view.group)(...args),
       groupIconButton(h, svg(ICONS.more)));
-    const header = h('div', { class: 'list-row dense terminal-group-header' }, control, name, counts.countText, counts.alertText, add, menu.el);
+    const header = h('div', { class: 'list-row dense terminal-group-header' }, control, label.el, counts.countText, counts.alertText, add, menu.el);
     const el = h('section', { class: 'list terminal-group-section', 'data-group': id }, header, body);
-    const view = { el, body, control, mark, nameText, counts, add, menu };
+    const view = { el, body, control, label, counts, add, menu };
     return view;
   }
 
@@ -165,10 +163,7 @@ export class TerminalList {
     Object.assign(view, { group, actions });
     setAttr(view.control, 'aria-label', name);
     setAttr(view.control, 'aria-expanded', expanded);
-    setAttr(view.mark, 'hidden', group.kind === 'custom' ? null : '');
-    setAttr(view.mark, 'data-color', group.color);
-    setAttr(view.nameText, 'title', name);
-    setText(view.nameText, name);
+    view.label.update(group);
     view.counts.update(rows, alerts);
     setAttr(view.add, 'aria-label', t('terminal.groupNewTerminal'));
     setAttr(view.add, 'title', t('terminal.groupNewTerminal'));

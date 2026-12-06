@@ -105,6 +105,20 @@ export function groupMark(h, color) {
   return h('span', { class: 'dot terminal-group-mark', 'data-color': color, 'aria-hidden': 'true' });
 }
 
+export function groupHeaderName(h, extraClass = '') {
+  const text = h('bdi', { class: 'name' });
+  const mark = groupMark(h);
+  const el = h('span', { class: `list-name ${extraClass}`.trimEnd() }, text, mark);
+  return { el, text, update(group, { title = group.name, editing = false } = {}) {
+    setAttr(mark, 'hidden', group.kind === 'custom' ? null : '');
+    setAttr(mark, 'data-color', group.color);
+    if (!editing) {
+      setText(text, group.name);
+      setAttr(text, 'title', title);
+    }
+  } };
+}
+
 export function groupActions({ h, t, groups, edit, open, input, directory, confirm }) {
   const create = (terminal) => input(undefined, groupColors[0],
     (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));

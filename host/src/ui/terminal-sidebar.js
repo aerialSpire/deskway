@@ -5,7 +5,7 @@ import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename, textWidthFor } from './terminal-title.js';
-import { groupActions, groupCounts, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupHeaderName, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -117,10 +117,11 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   }
 
   function editName(group, color, run) {
-    const draft = group ? null : h('div', { class: 'group-sidebar-header' },
-      groupMark(h, color), h('span', { class: 'group-sidebar-name list-name' }));
-    const label = group ? groupNodes.get(group.id)?.label : draft.lastElementChild;
-    if (!label) return;
+    const name = group ? groupNodes.get(group.id)?.label : groupHeaderName(h, 'group-sidebar-name');
+    if (!name) return;
+    if (!group) name.update({ kind: 'custom', name: '', color });
+    const draft = group ? null : h('div', { class: 'group-sidebar-header' }, name.el);
+    const label = name.text;
     editing?.cancel();
     const editor = inlineRename(h, label, {
       value: group?.name ?? '', maxLength: 40, name: t(group ? 'terminal.groupRename' : 'terminal.groupCreate'),
@@ -296,38 +297,30 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       renderSidebar();
       save();
     } });
-    const name = h('bdi');
-    const label = h('span', { class: 'group-sidebar-name list-name' }, name);
-    const mark = groupMark(h);
+    const label = groupHeaderName(h, 'group-sidebar-name');
     const counts = groupCounts(h, t);
-    const header = h('div', { class: 'group-sidebar-header' }, control, mark, label, counts.countText, counts.alertText);
+    const header = h('div', { class: 'group-sidebar-header' }, control, label.el, counts.countText, counts.alertText);
     const el = h('section', { 'data-group': id }, header, body);
     const addLabel = t('terminal.groupNewTerminal');
     const add = groupIconButton(h, svg(ICONS.plus), { size: 'inline', title: addLabel, 'aria-label': addLabel });
     add.onclick = () => sidebarActions().open(id);
     const menu = withMenu(header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args), add);
-    const view = { el, header, body, members, label, name, mark, control, counts, menu };
+    const view = { el, header, body, members, label, control, counts, menu };
     return view;
   }
 
   function updateGroup(view, { group, rows, alerts }, expanded, open) {
     view.group = group;
     const custom = group.kind === 'custom';
-    const renaming = editing?.label === view.label;
+    const renaming = editing?.label === view.label.text;
     setAttr(view.el, 'class', custom ? 'terminal-group-mark' : null);
     setAttr(view.el, 'data-color', group.color);
     setAttr(view.header, 'hidden', expanded ? null : '');
     setAttr(view.header, 'aria-current', !open && rows.some(({ id }) => id === focusedId()) ? 'true' : null);
-    setAttr(view.mark, 'hidden', custom ? null : '');
-    setAttr(view.mark, 'data-color', group.color);
     setAttr(view.control, 'aria-label', group.name);
     setAttr(view.control, 'aria-expanded', open);
     setAttr(view.body, 'inert', expanded && !open ? '' : null);
-    if (!renaming) {
-      if (view.name.parentNode !== view.label) view.label.replaceChildren(view.name);
-      setText(view.name, group.name);
-      setAttr(view.label, 'title', group.directory ?? group.name);
-    }
+    view.label.update(group, { title: group.directory ?? group.name, editing: renaming });
     view.counts.update(rows, alerts);
     setAttr(view.counts.countText, 'hidden', renaming ? '' : null);
     if (renaming) setAttr(view.counts.alertText, 'hidden', '');
