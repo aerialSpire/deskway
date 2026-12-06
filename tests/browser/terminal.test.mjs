@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
 import { centre, clipboardStub, HOST_TEXTS, LANGS, lit, q, t as tText, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
@@ -1150,8 +1152,8 @@ test('list switching shows progress immediately and the chooser marks the last t
   await page.eval(`fixture.launchMessage(${lit({ ...grouped, rev: 2,
     terminals: grouped.terminals.map((terminal) => terminal.id === 7 ? { ...terminal, group: workspace.id } : terminal),
   })})`);
-  assert.deepEqual(await labels(), [7, 8, 7, 2].map(returnLabel), 'the grouped pin is also a member');
-  assert.equal(await page.eval(`document.querySelector('${groupedRows} .terminal-group-body .view-row:last-child') === memberBeforePin`), true);
+  assert.deepEqual(await labels(), [7, 8, 2, 7].map(returnLabel), 'the shortcut leaves the host member order intact');
+  assert.equal(await page.eval(`document.querySelector('${groupedRows} .terminal-group-body .view-row:first-child') === memberBeforePin`), true);
   await page.eval(`document.querySelector(${lit(toggle)}).click()`);
   assert.deepEqual(await labels(), [7, 8].map(returnLabel), 'folding the group leaves the shortcut');
 });
@@ -2977,83 +2979,183 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
   });
 });
 
-test('host terminal drags can change group membership from both sources', { timeout: 45000 }, async (t) => {
+const dropShots = process.env.DESKWAY_POLISH_DROP_SHOTS;
+
+async function saveDropShot(page, name, width, height, measurements) {
+  if (!dropShots) return;
+  await page.eval('document.fonts.ready.then(() => new Promise(requestAnimationFrame))');
+  const { result } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  const image = Buffer.from(result.data, 'base64');
+  assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [width * 2, height * 2]);
+  await writeFile(join(dropShots, name + '.png'), image);
+  console.log('Drop shot', JSON.stringify({ name, width, height, measurements }));
+}
+
+test('host terminal drags show and send positional group drops from both sources', { timeout: 120000 }, async (t) => {
   const { page, loadHost } = await launch(t);
-  const current = { id: 'custom:current', name: 'Build', kind: 'custom', color: 'teal' };
-  const destination = { id: 'custom:destination', name: 'Review', kind: 'custom', color: 'blue' };
+  const width = 1200, height = 860;
+  const current = { id: 'custom:current', name: 'Build', kind: 'custom', color: 'blue' };
+  const destination = { id: 'custom:destination', name: 'Review', kind: 'custom', color: 'teal' };
   const own = { id: 'ws:own', name: 'App', kind: 'workspace' };
   const foreign = { id: 'ws:other', name: 'Tools', kind: 'workspace' };
   const groups = [current, destination, own, foreign, otherGroup];
   const rows = [
-    { id: 1, attached: true, here: true, group: current.id, workspace_group: own.id, title: 'Build' },
-    { id: 2, attached: true, here: true, group: 'other', title: 'Shell' },
-  ];
-  const header = (group) => `[data-group="${group.id}"] .group-sidebar-header`;
-  const sidebarRow = '[data-group-terminal="1"]';
-  const unassign = { kind: 'unassign', terminal: 1 };
+    { id: 1, attached: true, here: true, group: current.id, workspace_group: own.id, custom_name: 'Compile', title: 'Compile the app' },
+    { id: 3, group: current.id, custom_name: 'Logs', title: 'Build logs' },
+    { id: 4, group: current.id, custom_name: 'Verify', title: 'Verify artifacts' },
+    { id: 9, group: destination.id, custom_name: 'Changes', title: 'Inspect changes' },
+    { id: 7, group: destination.id, custom_name: 'Tests', title: 'Check test results' },
+    { id: 5, group: destination.id, custom_name: 'Notes', title: 'Review notes' },
+    { id: 8, group: 'other', custom_name: 'Scratch', title: 'Open a scratch shell' },
+    { id: 21, group: own.id, workspace_group: own.id, custom_name: 'Dev', title: 'App workspace' },
+    { id: 22, group: foreign.id, workspace_group: foreign.id, custom_name: 'Tools', title: 'Tools workspace' },
+  ].map((row) => ({ name: 'Local', since: 1, attached: false, ...row }));
+  const button = (id) => `[data-group-terminal="${id}"]`;
+  const row = (id) => `.group-sidebar-row:has(${button(id)})`;
+  const group = (id) => id === 'other' ? '.group-sidebar-ungrouped' : `section[data-group="${id}"]`;
+  const header = (id) => group(id) + ' .group-sidebar-header';
+  const atRow = (id, fraction = 0.2) => ({ selector: row(id), fraction });
   const targets = [
-    [header(destination), { kind: 'assign', terminal: 1, id: destination.id }],
-    ['.group-sidebar-ungrouped', unassign],
-    [header(own), unassign],
-    [header(foreign), null],
+    { name: 'header', selector: header(destination.id), id: destination.id },
+    { name: 'row', ...atRow(7), id: destination.id, before: 7 },
+    { name: 'between', ...atRow(5, 0), id: destination.id, before: 5 },
+    { name: 'first', ...atRow(9, 0.12), id: destination.id, before: 9 },
+    { name: 'last', ...atRow(5, 0.9), id: destination.id, tail: 5 },
+    { name: 'same-group', ...atRow(4), id: current.id, before: 4 },
+    { name: 'ungrouped-first', ...atRow(8), id: 'other', before: 8 },
+    { name: 'ungrouped-last', ...atRow(8, 0.9), id: 'other', tail: 8 },
+    { name: 'own-workspace-header', selector: header(own.id), id: own.id },
+    { name: 'own-workspace-reorder', ...atRow(21), id: own.id, before: 21, fromOwn: true },
+    { name: 'workspace-forbidden', selector: header(foreign.id), id: foreign.id, forbidden: true },
+    { name: 'workspace-row-forbidden', ...atRow(22), id: foreign.id, forbidden: true },
   ];
   const events = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left',
     buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   const links = () => page.eval("bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)");
-  for (const mac of [false, true]) for (const source of [sidebarRow, '#panes .pane-label b']) {
-    const chrome = mac ? 'macOS' : 'Windows';
-    await t.test(`${chrome} ${source === sidebarRow ? 'sidebar row' : 'pane heading'}`, async () => {
-      await loadHost('terminal', 'en', 1200, 760);
-      const prefs = { expandedGroups: [current.id] };
-      await page.eval(`initShell(${mac}, [], ${lit({ version: 1, prefs })}, ${mac ? 72 : 0}, null, 640);
-        setTerminalStatus(${lit(mac ? rows.slice(0, 1) : rows)}, false, 'epoch', ${lit(groups)});`);
-      const cursors = () => page.eval(`[${lit(sidebarRow)}, ${lit('#panes .pane-label')}, ${lit('#tabs [role=tab]')},
+  const rect = (selector) => page.eval(`document.querySelector(${lit(selector)}).getBoundingClientRect().toJSON()`);
+  const status = (list) => page.eval(`setTerminalStatus(${lit(list)}, false, 'epoch', ${lit(groups)})`);
+
+  for (const mac of [false, true]) for (const surface of ['sidebar', 'pane']) {
+    const chrome = mac ? 'macos' : 'windows';
+    const lang = mac ? 'zh-Hant' : surface === 'pane' ? 'zh-Hans' : 'en';
+    const source = surface === 'sidebar' ? button(1) : '#panes .pane-label b';
+    await t.test(`${chrome} ${surface}`, async () => {
+      await loadHost('terminal', lang, width, height, dropShots ? 2 : 1);
+      const prefs = { expandedGroups: [current.id, destination.id, own.id, foreign.id] };
+      await page.eval(`initShell(${lit(mac)}, [], ${lit({ version: 1, prefs })}, ${lit(mac ? 72 : 0)}, null, 640)`);
+      await status(rows);
+      const cursors = () => page.eval(`[${lit(button(1))}, ${lit('#panes .pane-label')}, ${lit('#tabs [role=tab]')},
         ${lit('#gear')}, ${lit('.group-sidebar-row')}, ${lit('#group-sidebar-divider')}]
         .map(selector => getComputedStyle(document.querySelector(selector)).cursor)`);
       assert.deepEqual(await cursors(), ['pointer', 'pointer', 'pointer', 'pointer', 'pointer', 'ew-resize']);
-      const cursor = () => page.eval(`getComputedStyle(document.querySelector(${lit(source)})).cursor`);
-      for (const [target, operation] of targets) {
-        const before = await links();
-        assert.equal(await cursor(), 'pointer');
-        const at = await centre(page, target);
+
+      for (const target of targets) {
+        const { name, selector, fraction = 0.5, id, before, tail, forbidden = false, fromOwn } = target;
+        const list = fromOwn ? rows.map((item) => item.id === 1 ? { ...item, group: own.id } : item) : rows;
+        await status(list);
+        const connections = await links();
+        const bounds = await rect(selector);
+        const at = [bounds.left + bounds.width / 2, Math.ceil(bounds.top + bounds.height * fraction)];
         await events('mousePressed', await centre(page, source));
         await events('mouseMoved', at);
-        assert.equal(await cursor(), operation ? 'pointer' : 'not-allowed');
-        assert.equal(await page.eval("$('pane-drop-preview').hidden"), operation === null);
-        if (source === sidebarRow && target === header(destination)) {
-          const tick = (mac ? rows.slice(0, 1) : rows).map((row) => ({ ...row, title: 'Updated' }));
+        const geometry = await page.eval(`(() => {
+          const target = document.querySelector('[data-group-drop]');
+          const line = $('pane-drop-preview');
+          const note = $('group-drop-note');
+          const box = (el) => el.getBoundingClientRect().toJSON();
+          const style = getComputedStyle(target);
+          return { kind: target.dataset.groupDrop, matches: target.matches(${lit(group(id))}), group: box(target),
+            background: style.backgroundColor, outline: style.outlineStyle, outlineColor: style.outlineColor,
+            cursor: getComputedStyle(document.querySelector(${lit(source)})).cursor,
+            line: line.hidden ? null : box(line), insertion: line.matches('.group-insertion'),
+            lineColor: getComputedStyle(line).backgroundColor,
+            note: note.hidden ? null : { text: note.textContent, box: box(note) } };
+        })()`);
+        assert.equal(geometry.kind, forbidden ? 'forbidden' : 'allowed', name);
+        assert.equal(geometry.matches, true, name);
+        assert.equal(geometry.cursor, forbidden ? 'not-allowed' : 'pointer', name);
+        assert.equal(geometry.outline, 'solid', name);
+        assert.notEqual(geometry.background, 'rgba(0, 0, 0, 0)', name);
+        if (forbidden) {
+          assert.equal(geometry.note.text, HOST_TEXTS[lang]['terminal.groupWorkspaceDrop'], name);
+          assert.ok(geometry.note.box.width > 120 && geometry.note.box.height > 14, name);
+          assert.ok(geometry.note.box.left >= geometry.group.right, name);
+        } else {
+          assert.equal(geometry.note, null, name);
+        }
+        if (before !== undefined || tail !== undefined) {
+          const anchor = await rect(row(before ?? tail));
+          const edge = before !== undefined ? anchor.top : anchor.bottom;
+          assert.equal(geometry.insertion, true, name);
+          assert.ok(Math.abs(geometry.line.top + geometry.line.height / 2 - edge) <= 1, name);
+          assert.equal(geometry.line.height, 2, name);
+          assert.equal(geometry.line.left, anchor.left, name);
+          assert.equal(geometry.line.width, anchor.width, name);
+        } else {
+          assert.equal(geometry.line, null, name);
+          if (id === destination.id) assert.ok(geometry.group.height > bounds.height + 100, name);
+        }
+        if (surface === 'sidebar' && name === 'header') {
+          const tick = rows.map((item) => ({ ...item, title: item.id === 1 ? 'Updated' : item.title }));
           assert.equal(await page.eval(`(() => {
-            const source = document.querySelector('${sidebarRow}');
+            const source = document.querySelector(${lit(button(1))});
             setTerminalStatus(${lit(tick)}, false, 'epoch', ${lit(groups)});
-            return document.querySelector('${sidebarRow}') === source && !$('pane-drop-preview').hidden
-              && source.textContent.includes('Updated');
+            return document.querySelector(${lit(button(1))}) === source &&
+              document.querySelector(${lit(group(id))}).dataset.groupDrop === 'allowed' &&
+              source.textContent.includes('Updated');
           })()`), true);
         }
-        if (operation) {
-          assert.equal(await page.eval(`(() => {
-            const target = document.querySelector(${lit(target)}).getBoundingClientRect();
-            const preview = $('pane-drop-preview').getBoundingClientRect();
-            return ['left', 'top', 'width', 'height'].every(key => target[key] === preview[key]);
-          })()`), true);
-        }
+        await saveDropShot(page, `p16-${chrome}-${surface}-${name}`, width, height, geometry);
         await events('mouseReleased', at);
-        assert.equal(await cursor(), 'pointer');
-        assert.equal(await page.eval("$('pane-drop-preview').hidden"), true);
+        assert.equal(await page.eval("!document.querySelector('[data-group-drop]') && $('pane-drop-preview').hidden && $('group-drop-note').hidden"), true);
+        assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(source)})).cursor`), 'pointer');
         const after = await links();
-        if (!operation) {
-          assert.deepEqual(after, before);
+        if (forbidden) {
+          assert.deepEqual(after, connections, name);
           continue;
         }
-        assert.equal(after.length, before.length + 1);
+        assert.equal(after.length, connections.length + 1, name);
         const link = after.at(-1);
-        await page.eval(`terminalConnected(${link})`);
-        assert.deepEqual(await page.eval(`JSON.parse(bridge.findLast(({ cmd, id }) => cmd === 'send' && id === ${link}).data)`),
-          { t: 'terminal-group', seq: link, op: operation });
-        await page.eval(`terminalMessage(${link}, false, ${lit(lit({ t: 'terminal-group-result', seq: link, ok: true }))})`);
+        await page.eval(`terminalConnected(${lit(link)})`);
+        const op = { kind: 'assign', terminal: 1, id, ...(before === undefined ? {} : { before }) };
+        assert.deepEqual(await page.eval(`JSON.parse(bridge.findLast(({ cmd, id }) => cmd === 'send' && id === ${lit(link)}).data)`),
+          { t: 'terminal-group', seq: link, op }, name);
+        await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: 'terminal-group-result', seq: link, ok: true }))})`);
       }
       assert.deepEqual(page.errors, []);
     });
   }
+});
+
+test('controller terminal lists preserve host member order through revisions', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const width = 520, height = 844;
+  await page.metrics(width, height, false, dropShots ? 2 : 1);
+  await load();
+  const group = { id: 'custom:ordered', name: 'Review', kind: 'custom', color: 'teal' };
+  const groups = [group, otherGroup];
+  const entries = (ids, id) => ids.map((terminal) => ({ id: terminal, group: id, title: 'Shell ' + terminal,
+    since: 1, name: 'Controller', attached: true }));
+  const publish = (rev, terminals) => page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev, more: false, groups, terminals })})`);
+  const named = '.terminal-group-body .terminal-row-number';
+  const ungrouped = '.terminal-group-list > .list:not(.terminal-group-section) .terminal-row-number';
+  const numbers = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector)}), (el) => Number(el.textContent.split(' ').at(-1)))`);
+  await page.eval('fixture.openPanel()');
+  await publish(1, [...entries([3, 1, 2], group.id), ...entries([8, 5], 'other')]);
+  await page.until("!!document.querySelector('.terminal-group-toggle')", 'group header');
+  await page.eval("document.querySelector('.terminal-group-toggle[aria-expanded=false]')?.click()");
+  assert.deepEqual(await numbers(named), [3, 1, 2]);
+  await page.eval("window.orderedRow = document.querySelector('.terminal-group-body .view-row')");
+  await publish(2, [...entries([2, 3], group.id), ...entries([8, 1, 5], 'other')]);
+  assert.deepEqual(await numbers(named), [2, 3]);
+  assert.deepEqual(await numbers(ungrouped), [8, 1, 5]);
+  assert.equal(await page.eval("orderedRow === document.querySelector('.terminal-group-body .view-row:last-child')"), true);
+  const position = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector)}), (el) => el.getBoundingClientRect().top)`);
+  const measure = { named: await numbers(named), ungrouped: await numbers(ungrouped),
+    namedY: await position(named), ungroupedY: await position(ungrouped) };
+  assert.ok(measure.namedY[0] < measure.namedY[1]);
+  assert.ok(measure.ungroupedY[0] < measure.ungroupedY[1] && measure.ungroupedY[1] < measure.ungroupedY[2]);
+  await saveDropShot(page, 'p16-controller-order', width, height, measure);
 });
 
 test('the host sidebar folds groups in place and respects reduced motion', { timeout: 30000 }, async (t) => {
