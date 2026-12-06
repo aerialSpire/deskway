@@ -131,7 +131,7 @@ export class Clipboard {
       this.check();
     }
     this.ui.update();
-    this.s.updateRemoteControls?.();
+    this.s.updateRemoteControls();
   }
 
   toggleShare() {
