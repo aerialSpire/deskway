@@ -147,12 +147,12 @@ export class TerminalList {
     } });
     const mark = groupMark(h);
     const nameText = h('bdi', { class: 'name' });
-    const name = h('span', { class: 'list-name' }, nameText);
+    const name = h('span', { class: 'list-name' }, nameText, mark);
     const counts = groupCounts(h, t);
     const add = groupIconButton(h, svg(ICONS.plus), { onclick: () => view.actions.open(id) });
     const menu = this.groupMenu('terminal-group:' + id, (...args) => view.actions.section(view.group)(...args),
       groupIconButton(h, svg(ICONS.more)));
-    const header = h('div', { class: 'list-row dense terminal-group-header' }, control, mark, name, counts.countText, counts.alertText, add, menu.el);
+    const header = h('div', { class: 'list-row dense terminal-group-header' }, control, name, counts.countText, counts.alertText, add, menu.el);
     const el = h('section', { class: 'list terminal-group-section', 'data-group': id }, header, body);
     const view = { el, body, control, mark, nameText, counts, add, menu };
     return view;

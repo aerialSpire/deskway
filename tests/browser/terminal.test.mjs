@@ -1935,6 +1935,16 @@ test('the controller applies grouped revisions and offers group actions', { time
     await message({ t: 'terminal-list', rev: 1, more: false, groups: [], terminals: rows });
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(container + ' .terminal-group-header bdi')})]
       .map((label) => label.textContent)`), ['Release', 'app']);
+    const headers = await page.eval(`Array.from(document.querySelectorAll('${container} .terminal-group-header'), (header) => {
+      const name = header.querySelector('bdi');
+      const mark = header.querySelector('.terminal-group-mark');
+      return { left: name.getBoundingClientRect().left, markBoxes: mark.getClientRects().length,
+        markDisplay: getComputedStyle(mark).display };
+    })`);
+    assert.equal(headers[0].left, headers[1].left, lang);
+    assert.equal(headers[0].markBoxes, 1, lang);
+    assert.equal(headers[1].markBoxes, 0, lang);
+    assert.equal(headers[1].markDisplay, 'none', lang);
     const summary = await page.eval(`[...document.querySelectorAll('${container} .terminal-group-count')]
       .map((count) => [count.textContent, count.getAttribute('aria-label')])`);
     const label = (working) => WEB_TEXTS[lang]['terminal.groupCountLabel.one'].replace('{count}', '1').replace('{working}', working);
