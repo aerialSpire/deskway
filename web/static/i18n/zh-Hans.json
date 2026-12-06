@@ -601,7 +601,7 @@
   "terminal.pasteOnly": "只贴入",
   "terminal.sendCompose": "发送",
   "terminal.images": "图片",
-  "terminal.imageUseFiles": "其他文件请到「文件」页面上传。",
+  "kb.imageFormats": "请选择 PNG、JPEG、GIF 或 WebP 图片。",
   "terminal.imageTooLarge": "每张图片不能超过 20 MB。",
   "terminal.imagePreparing": "正在准备图片…",
   "terminal.imageUploadFailed": "图片未能全部上传。",

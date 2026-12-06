@@ -2894,7 +2894,7 @@ test('terminal image batches paste only after every upload, with compose taking 
   assert.equal(await page.eval('fixture.imageBatches.length'), 0);
   await event('drop', [png, ['capture.jpeg', 'image/jpeg'], ['other.txt', 'text/plain']]);
   await page.until('fixture.imageBatches.length === 1', 'image transfer queued');
-  assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('terminal.imageUseFiles')})`), true);
+  assert.equal(await page.eval(`document.querySelector('.stack').textContent.includes(${q('kb.imageFormats')})`), true);
   const names = await page.eval('fixture.imageBatches[0].names');
   assert.deepEqual(names, ['20260102-030405-1.png', '20260102-030405-2.jpeg']);
   assert.deepEqual(await page.eval('fixture.imageBatches[0].items.map(({ path, stamp }) => [path, stamp])'),

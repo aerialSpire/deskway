@@ -601,7 +601,7 @@
   "terminal.pasteOnly": "Paste only",
   "terminal.sendCompose": "Send",
   "terminal.images": "Images",
-  "terminal.imageUseFiles": "Use Files to upload other file types.",
+  "kb.imageFormats": "Choose PNG, JPEG, GIF, or WebP images.",
   "terminal.imageTooLarge": "Each image must be 20 MB or smaller.",
   "terminal.imagePreparing": "Preparing images…",
   "terminal.imageUploadFailed": "Could not upload all the images.",

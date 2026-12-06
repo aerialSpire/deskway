@@ -601,7 +601,7 @@
   "terminal.pasteOnly": "只貼上",
   "terminal.sendCompose": "傳送",
   "terminal.images": "圖片",
-  "terminal.imageUseFiles": "其他類型的檔案請到「檔案」頁面上傳。",
+  "kb.imageFormats": "請選擇 PNG、JPEG、GIF 或 WebP 圖片。",
   "terminal.imageTooLarge": "每張圖片最多 20 MB。",
   "terminal.imagePreparing": "正在準備圖片…",
   "terminal.imageUploadFailed": "部分圖片未能上傳。",

@@ -99,7 +99,7 @@ export class ImageSend {
       if (!ext) other = true;
       else candidates.push({ file, ext });
     }
-    if (other) this.s.note(t('terminal.imageUseFiles'));
+    if (other) this.s.note(t('kb.imageFormats'));
     if (!candidates.length || !this.ready) {
       if (candidates.length) this.s.note(t('files.disconnected'));
       preparation?.finish();
