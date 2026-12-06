@@ -275,21 +275,33 @@ async function showHostGroup(page, loadHost, { mac = false, width = 1180, sideba
   await page.until("document.querySelector('.group-sidebar-row')?.getBoundingClientRect().height > 0", 'expanded host sidebar');
 }
 
-test('P11 host sidebar title and toolbar align with the groups', { timeout: 30000 }, async (t) => {
+test('P11 and P17 sidebar action columns and text start align in both host chrome variants', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   for (const mac of [false, true]) {
-    await showHostGroup(page, loadHost, { mac, width: 850, sidebarWidth: 180 });
-    const geometry = await page.eval(`(() => {
-      const x = (el) => el.getBoundingClientRect().x;
-      const buttons = (selector) => [...document.querySelector(selector).querySelectorAll('.terminal-actions button')].map(x);
-      const title = document.createRange();
-      title.selectNodeContents(document.querySelector('#group-sidebar-title'));
-      return { title: x(title), group: x(document.querySelector('.group-sidebar-name > bdi')),
-        tools: buttons('.group-sidebar-tools'), header: buttons('.group-sidebar-header'), row: buttons('.group-sidebar-row') };
-    })()`);
-    assert.equal(geometry.title, geometry.group);
-    assert.deepEqual(geometry.tools, geometry.header);
-    assert.deepEqual(geometry.row, geometry.header.slice(-1));
+    for (const [width, sidebarWidth] of [[1180, 240], [850, 180]]) {
+      await showHostGroup(page, loadHost, { mac, width, sidebarWidth });
+      const geometry = await page.eval(`(() => {
+        const x = (el) => el.getBoundingClientRect().left;
+        const textX = (selector) => {
+          const range = document.createRange();
+          range.selectNodeContents(document.querySelector(selector));
+          return x(range);
+        };
+        const buttons = (selector) => [...document.querySelector(selector).querySelectorAll('.terminal-actions button')].map(x);
+        const header = document.querySelector('.group-sidebar-header');
+        const chevron = header.querySelector('.terminal-group-toggle path').getBoundingClientRect();
+        const gap = textX('.group-sidebar-name > bdi') - chevron.right;
+        return { title: textX('#group-sidebar-title'), chevron: chevron.left,
+          text: textX('.group-sidebar-row .terminal-row-number'), gap,
+          standardGap: parseFloat(getComputedStyle(header).columnGap),
+          tools: buttons('.group-sidebar-tools'), header: buttons('.group-sidebar-header'), row: buttons('.group-sidebar-row') };
+      })()`);
+      assert.ok(Math.abs(geometry.title - geometry.chevron) <= 0.5, JSON.stringify(geometry));
+      assert.ok(Math.abs(geometry.title - geometry.text) <= 0.5, JSON.stringify(geometry));
+      assert.ok(Math.abs(geometry.gap - geometry.standardGap) <= 0.5, JSON.stringify(geometry));
+      assert.deepEqual(geometry.tools, geometry.header);
+      assert.deepEqual(geometry.row, geometry.header.slice(-1));
+    }
   }
 });
 

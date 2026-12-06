@@ -2224,12 +2224,14 @@ test('the controller applies grouped revisions and offers group actions', { time
     const disclosure = await page.eval(`Array.from(document.querySelectorAll(${lit(container + ' .terminal-group-header')}), (header) => {
       const button = header.querySelector('.terminal-group-toggle');
       const rect = button.getBoundingClientRect();
-      const glyph = button.querySelector('svg').getBoundingClientRect();
+      const svg = button.querySelector('svg').getBoundingClientRect();
+      const glyph = button.querySelector('path').getBoundingClientRect();
       const name = header.querySelector('bdi').getBoundingClientRect();
+      const member = header.parentElement.querySelector('.terminal-row-number')?.getBoundingClientRect();
       return { size: [rect.width, rect.height], nameLeft: name.left, gap: name.left - rect.right,
+        glyphLeft: glyph.left, rowLeft: member?.left,
         standardGap: parseFloat(getComputedStyle(header).columnGap),
-        centred: glyph.left + glyph.right === rect.left + rect.right &&
-          glyph.top + glyph.bottom === rect.top + rect.bottom };
+        centred: svg.top + svg.bottom === rect.top + rect.bottom };
     })`);
     for (const header of disclosure) {
       assert.deepEqual(header.size, [18, 18], lang);
@@ -2237,6 +2239,8 @@ test('the controller applies grouped revisions and offers group actions', { time
       assert.equal(header.centred, true, lang);
     }
     assert.equal(disclosure[0].nameLeft, disclosure[1].nameLeft, lang);
+    assert.ok(Math.abs(disclosure[0].glyphLeft - disclosure[0].rowLeft) <= 0.5, lang);
+    assert.ok(Math.abs(disclosure[0].glyphLeft - disclosure[1].glyphLeft) <= 0.5, lang);
     const typography = await page.eval(`(() => {
       const section = document.querySelector(${lit(group)});
       const style = (selector, fields) => {

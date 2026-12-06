@@ -821,6 +821,7 @@ html[data-own-launch] #own-launch {
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
 .terminal-group-list { display: grid; gap: var(--s3); }
 .terminal-group-header { cursor: pointer; }
+.terminal-group-list .view-row { padding-inline-start: calc(var(--s3) + var(--terminal-disclosure-start)); }
 .terminal-group-body:empty { display: none; }
 .view-segments, .terminal-tools, .terminal-create { display: flex; align-items: center; gap: var(--s2); }
 .view-segments { gap: var(--s1); padding: var(--s1); border-radius: var(--r-box); background: var(--hover); }

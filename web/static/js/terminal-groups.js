@@ -146,7 +146,7 @@ export function terminalIconButton(h, icon, { class: extra = '', ...attrs } = {}
 
 export function groupToggle(h, chevron, { bodyId, toggle }) {
   return terminalIconButton(h, chevron, {
-    class: 'terminal-group-toggle', 'aria-controls': bodyId, 'data-keyboard-focus': true, onclick: toggle,
+    class: 'terminal-group-toggle terminal-group-disclosure', 'aria-controls': bodyId, 'data-keyboard-focus': true, onclick: toggle,
     onkeydown: (event) => {
       if (event.isComposing || !['Enter', ' '].includes(event.key)) return;
       event.preventDefault();
