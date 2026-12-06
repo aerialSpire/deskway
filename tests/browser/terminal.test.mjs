@@ -2886,7 +2886,8 @@ test('terminal image batches paste only after every upload, with compose taking 
     };`);
   assert.deepEqual(await page.eval(`[...document.querySelectorAll('.kb-bar .kb-action')].map((button) => button.textContent)`), ['Compose', 'Images']);
   const output = () => page.eval('fixture.sent.join("")');
-  const event = (type, files, text) => page.eval(`fixture.imageEvent(${lit(type)}, ${lit(files)}, ${lit(text ?? '')})`);
+  const event = (type, files, text = '', selector = null) =>
+    page.eval(`fixture.imageEvent(${lit(type)}, ${lit(files)}, ${lit(text)}, ${lit(selector)})`);
   const png = ['screen.PNG', 'image/png'];
   await event('paste', [png], 'clipboard text');
   assert.equal(await output(), 'clipboard text');
@@ -2914,10 +2915,17 @@ test('terminal image batches paste only after every upload, with compose taking 
     absolute(await page.eval('fixture.imageBatches[1].names[0]')));
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));
 
+  const draft = () => page.eval("document.querySelector('.compose-box textarea').value");
+  const beforeDrop = await draft();
+  await event('drop', [png], '', '.compose-box textarea');
+  await page.until('fixture.imageBatches.length === 3', 'compose drop queued');
+  await page.eval('fixture.finishImage()');
+  assert.equal(await draft(), beforeDrop + absolute('20260102-030405-4.png'));
+
   await page.eval('window.imageTime += 1000');
   await event('drop', [png]);
-  await page.until('fixture.imageBatches.length === 3', 'another transfer queued');
-  assert.deepEqual(await page.eval('fixture.imageBatches[2].names'), ['20260102-030406-1.png']);
+  await page.until('fixture.imageBatches.length === 4', 'another transfer queued');
+  assert.deepEqual(await page.eval('fixture.imageBatches[3].names'), ['20260102-030406-1.png']);
   await page.eval(`fixture.finishImage('cancelled')`);
   assert.equal(await page.eval(`document.querySelector('.transfer-list .x-detail').textContent`), tText('files.transfer.cancelled'));
   assert.equal(await output(), 'clipboard text' + names.map(absolute).join(' '));

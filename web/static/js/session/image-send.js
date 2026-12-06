@@ -63,14 +63,19 @@ export class ImageSend {
     this.batches = new Set();
   }
 
-  bindDrop(surface) {
-    const isFileDrop = (e) => this.landscape && e.dataTransfer?.types.includes('Files');
-    surface.addEventListener('dragover', (e) => {
+  bindDrop(compose) {
+    const { stage } = this.s;
+    const isFileDrop = (e) => {
+      const surface = this.target?.imageDropSurface;
+      return surface && this.landscape && e.dataTransfer?.types.includes('Files')
+        && (surface.contains(e.target) || compose.contains(e.target));
+    };
+    stage.addEventListener('dragover', (e) => {
       if (!isFileDrop(e)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = this.ready ? 'copy' : 'none';
     });
-    surface.addEventListener('drop', (e) => {
+    stage.addEventListener('drop', (e) => {
       if (!isFileDrop(e)) return;
       e.preventDefault();
       this.send([...e.dataTransfer.files]);

@@ -57,6 +57,7 @@ export class TerminalView {
     if (this.stream?.attached && this.terminalVisible && !this.switching && !this.s.blocked) return this.stream.id ?? 'terminal';
   }
   get imagesSupported() { return this.keeps; }
+  get imageDropSurface() { return this.el; }
   get imagesReady() {
     const workspace = this.s.workspace;
     return this.imagesSupported && this.terminalVisible && this.controlsReady && !this.s.blocked
@@ -126,7 +127,6 @@ export class TerminalView {
   }
 
   bind() {
-    this.s.osk.images.bindDrop(this.el);
     this.screen.addEventListener('pointerdown', () => this.s.stage.focus({ preventScroll: true }));
     this.s.root.addEventListener('keydown', (e) => this.localKey(e), true);
     this.s.root.addEventListener('keyup', (e) => {

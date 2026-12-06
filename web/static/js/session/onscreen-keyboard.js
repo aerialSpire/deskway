@@ -51,6 +51,7 @@ export class OnscreenKeyboard extends PortraitPanel {
     this.compose = new ComposeBox(s);
     this.images = new ImageSend(s);
     s.stage.append(this.compose.el, this.images.picker);
+    this.images.bindDrop(this.compose.el);
     this.button = toolButton({ 'aria-pressed': 'false', onclick: () => this.toggle() }, t('tb.keyboard'));
     s.stage.addEventListener('click', (e) => {
       if (!s.blocked && !e.target.closest('button, input, .compose-box') && this.ime && !this.imeStart && !this.pendingIme

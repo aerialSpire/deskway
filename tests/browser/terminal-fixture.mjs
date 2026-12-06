@@ -276,14 +276,15 @@ window.fixture = {
     this.visibilityState = state;
     document.dispatchEvent(new Event('visibilitychange'));
   },
-  imageEvent(type, names, text) {
+  imageEvent(type, names, text, selector) {
     const transfer = new DataTransfer();
     for (const [name, mime] of names) transfer.items.add(new File(['image'], name, { type: mime }));
     if (text) transfer.setData('text/plain', text);
     const event = type === 'paste'
       ? new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
       : new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true });
-    (type === 'paste' ? document.activeElement : terminal.screen).dispatchEvent(event);
+    const target = selector ? document.querySelector(selector) : type === 'paste' ? document.activeElement : terminal.screen;
+    target.dispatchEvent(event);
   },
   showDesktop() {
     if (s.desktop) { show('desktop'); return; }
