@@ -101,7 +101,7 @@ export function terminalRowContent(h, t, { tooltip = false } = {}) {
   const holder = h('bdi', { class: 'terminal-row-holder' });
   const status = h('small', { class: 'list-sub terminal-row-status', 'data-fit': !tooltip }, mark, state, holder);
   const title = h('small', { class: 'list-sub terminal-row-title' });
-  const el = h('span', { class: 'list-text text terminal-row-content' }, heading, status, title);
+  const el = h('span', { class: 'list-text text terminal-row-content' }, heading, status);
   return { el, update(row, { showShell = true, titleTarget = el } = {}) {
     setAttr(titleTarget, 'title', [row.state, row.holder].filter(Boolean).join(' · '));
     setText(number, row.heading);
@@ -115,6 +115,7 @@ export function terminalRowContent(h, t, { tooltip = false } = {}) {
     terminalProgressMark(h, row.tone, mark);
     syncChildren(heading, [number, row.name && separator, row.name && name,
       showShell && row.shell && shell, row.lastUsed && last]);
+    syncChildren(el, [heading, status, row.title && title]);
   } };
 }
 

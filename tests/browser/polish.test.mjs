@@ -439,3 +439,45 @@ test('P18 narrow terminal status drops the holder, then the state, before a bare
     }
   }
 });
+
+test('P19 untitled terminals occupy two lines and keep their row on title updates', { timeout: 30000 }, async (t) => {
+  const { page, load, loadHost } = await launch(t);
+  for (const host of [false, true]) {
+    if (host) await showHostGroup(page, loadHost);
+    else await showTerminalGroup(page, load);
+    const selector = host ? '[data-group-terminal="2"]' : '.terminal-group-body .view-row:last-child';
+    const element = `document.querySelector(${lit(selector)})`;
+    const measure = () => page.eval(`(() => {
+      const row = ${element};
+      const content = row.querySelector('.terminal-row-content');
+      const lines = [...content.children].map(el => el.getBoundingClientRect().height);
+      return { height: content.getBoundingClientRect().height, lines,
+        rowHeight: row.getBoundingClientRect().height, same: row === window.measuredRow };
+    })()`);
+    await page.eval(`window.measuredRow = ${element}`);
+    let revision = 1;
+    const publish = (title) => {
+      const list = [terminals[0], { ...terminals[1], title }];
+      return host
+        ? page.eval(`setTerminalStatus(${lit(list)}, false, 'fixture', ${lit([group])})`)
+        : page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: ++revision, more: false, groups: [group], terminals: list })})`);
+    };
+    const full = await measure();
+    assert.equal(full.lines.length, 3);
+    await publish(undefined);
+    const short = await measure();
+    assert.deepEqual(short.lines, full.lines.slice(0, 2));
+    assert.ok(Math.abs(full.height - short.height - full.lines[2]) <= 0.5);
+    assert.ok(Math.abs(full.rowHeight - short.rowHeight - full.lines[2]) <= 1);
+    assert.equal(short.same, true);
+    if (host) {
+      await page.eval(`document.querySelector('#group-toggle').click(); ${element}.focus()`);
+      await page.until("!document.querySelector('#group-chip-tip').hidden", 'untitled chip tooltip');
+      assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('#group-chip-tip .terminal-row-content > *'),
+        el => el.getBoundingClientRect().height)`), short.lines);
+      await page.eval("document.querySelector('#group-toggle').click()");
+    }
+    await publish(terminals[1].title);
+    assert.deepEqual(await measure(), full);
+  }
+});

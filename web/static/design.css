@@ -480,7 +480,6 @@ button { cursor: pointer; }
 @container terminal-row-status (inline-size < calc(4ch + 12px)) {
   .terminal-row-state { display: none; }
 }
-.terminal-row-title { min-block-size: 1lh; }
 .terminal-progress-ring {
   width: 100%; height: 100%; border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 50%;
   border-top-color: var(--accent); border-right-color: var(--accent); animation: spin .8s linear infinite;
