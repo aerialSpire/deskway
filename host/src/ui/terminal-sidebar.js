@@ -183,17 +183,29 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     return expanded ? withMenu(surface, `sidebar-row:${row.id}`, number, actions.row(row, group)) : surface;
   }
 
-  function groupHeader(group, rows, alerts, actions, bodyId, expanded, current, renaming) {
+  function updateGroupCurrent(header, rows, expanded) {
+    const selected = focusedId();
+    if (!expanded && rows.some(({ id }) => id === selected)) header.setAttribute('aria-current', 'true');
+    else header.removeAttribute('aria-current');
+  }
+
+  function groupHeader(group, rows, alerts, actions, body, renaming) {
     const { id, name } = group;
-    const header = h('div', { class: 'group-sidebar-header', 'aria-current': current ? 'true' : null },
-      groupToggle(h, svg(ICONS.chevron), { bodyId, name, expanded, size: 'inline', toggle: () => {
+    const control = groupToggle(h, svg(ICONS.chevron), {
+      bodyId: body.id, name, expanded: !body.inert, size: 'inline', toggle: () => {
+        const expanded = body.inert;
+        body.inert = !expanded;
+        control.setAttribute('aria-expanded', String(expanded));
+        updateGroupCurrent(header, rows, expanded);
         const prefs = preferences();
-        prefs.expandedGroups = expanded ? prefs.expandedGroups.filter((groupId) => groupId !== id) : [...prefs.expandedGroups, id];
-        renderSidebar(true);
+        prefs.expandedGroups = expanded ? [...prefs.expandedGroups, id] : prefs.expandedGroups.filter((groupId) => groupId !== id);
         save();
-      } }),
+      },
+    });
+    const header = h('div', { class: 'group-sidebar-header' }, control,
       group.kind === 'custom' ? groupMark(h, group.color) : null,
       h('span', { class: 'group-sidebar-name', title: group.directory ?? name }, h('bdi', {}, name)));
+    updateGroupCurrent(header, rows, !body.inert);
     if (renaming) return header;
     header.append(...groupCounts(h, t, rows, alerts));
     const add = icon(ICONS.plus, t('terminal.groupNewTerminal'));
@@ -246,14 +258,12 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const visible = new Set(visibleIds());
     const looseRows = ungrouped.map((row) => terminalRow(row, undefined, actions, expanded, selected, visible));
     const content = sections.map(({ group, rows, alerts }) => {
-      const bodyId = `group-sidebar-section-${group.id}`;
-      const open = !expanded || prefs.expandedGroups.includes(group.id);
-      const current = !open && rows.some((row) => row.id === selected);
-      const members = open ? rows.map((row) => terminalRow(row, group, actions, expanded, selected, visible)) : [];
+      const members = rows.map((row) => terminalRow(row, group, actions, expanded, selected, visible));
+      const body = expanded && h('div', { id: `group-sidebar-section-${group.id}`, class: 'group-sidebar-body',
+        inert: !prefs.expandedGroups.includes(group.id) }, h('div', {}, members));
       return h('section', { 'data-group': group.id, 'data-color': group.color,
         class: group.kind === 'custom' ? 'terminal-group-mark' : null },
-      expanded ? groupHeader(group, rows, alerts, actions, bodyId, open, current, draft?.id === group.id) : null,
-      expanded ? h('div', { id: bodyId, hidden: !open }, members) : members);
+      expanded ? [groupHeader(group, rows, alerts, actions, body, draft?.id === group.id), body] : members);
     });
     const newHeader = draft && draft.id === undefined ? h('div', { class: 'group-sidebar-header' },
       groupMark(h, draft.color), h('span', { class: 'group-sidebar-name' })) : null;

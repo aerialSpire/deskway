@@ -76,6 +76,13 @@ body {
   height: var(--h-compact); color: var(--quiet); font-size: var(--fs-small);
 }
 .group-sidebar-header > .dot { margin-inline-end: var(--s1); }
+.group-sidebar-header .terminal-group-toggle > svg { transition: transform .15s ease; }
+.group-sidebar-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .15s ease; }
+.group-sidebar-body[inert] { grid-template-rows: 0fr; }
+.group-sidebar-body > div { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .group-sidebar-body, .group-sidebar-header .terminal-group-toggle > svg { transition: none; }
+}
 .group-sidebar-name { flex: 1; min-width: 0; font-weight: 600; }
 .group-sidebar-name > bdi, .group-sidebar-terminal > bdi, .pane-group > bdi {
   display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
