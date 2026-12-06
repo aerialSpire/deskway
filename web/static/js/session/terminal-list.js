@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { groupActions, groupCounts, groupHeaderName, groupSections, terminalIconButton, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, terminalIconButton, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -153,7 +153,7 @@ export class TerminalList {
     const add = terminalIconButton(h, svg(ICONS.plus), { onclick: () => view.actions.open(id) });
     const menu = this.groupMenu('terminal-group:' + id, (...args) => view.actions.section(view.group)(...args));
     const buttons = h('div', { class: 'terminal-actions' }, add, menu.el);
-    const header = h('div', { class: 'list-row dense terminal-group-header' }, control, label.el, counts.el, buttons);
+    const header = groupHeader(h, 'list-row dense terminal-group-header', control, label.el, counts.el, buttons);
     const el = h('section', { class: 'list terminal-group-section', 'data-group': id }, header, body);
     const view = { el, body, control, label, counts, add, menu, buttons };
     return view;

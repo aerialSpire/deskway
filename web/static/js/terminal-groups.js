@@ -101,7 +101,21 @@ export function terminalIconButton(h, icon, { class: extra = '', ...attrs } = {}
 }
 
 export function groupToggle(h, chevron, { bodyId, toggle }) {
-  return terminalIconButton(h, chevron, { class: 'terminal-group-toggle', 'aria-controls': bodyId, onclick: toggle });
+  return terminalIconButton(h, chevron, {
+    class: 'terminal-group-toggle', 'aria-controls': bodyId, 'data-keyboard-focus': true, onclick: toggle,
+    onkeydown: (event) => {
+      if (event.isComposing || !['Enter', ' '].includes(event.key)) return;
+      event.preventDefault();
+      if (!event.repeat) toggle();
+    },
+  });
+}
+
+export function groupHeader(h, className, control, ...content) {
+  return h('div', { class: className, onclick: (event) => {
+    if (event.target.closest('button, input, a, select, textarea, [role="menu"], [contenteditable]')) return;
+    control.click();
+  } }, control, content);
 }
 
 export function groupMark(h, color) {

@@ -327,3 +327,28 @@ test('P12 host sidebar icons have one color and actions use the pointer', { time
   assert.ok([...cursors.sidebar, ...cursors.panes].every((cursor) => cursor === 'pointer'));
   assert.equal(cursors.seam, 'ew-resize');
 });
+
+test('P13 the group heading folds in both surfaces and action clicks stay separate', { timeout: 30000 }, async (t) => {
+  const { page, load, loadHost } = await launch(t);
+  for (const host of [false, true]) {
+    if (host) await showHostGroup(page, loadHost);
+    else await showTerminalGroup(page, load);
+    const header = host ? '.group-sidebar-header' : '.terminal-group-header';
+    const press = (selector) => page.eval(`document.querySelector(${lit(header + ' ' + selector)}).click()`);
+    const toggle = `document.querySelector(${lit(header + ' .terminal-group-toggle')})`;
+    const body = `document.getElementById(${toggle}.getAttribute('aria-controls'))`;
+    await page.until(`${body}.getBoundingClientRect().height > 0`, 'group open');
+    const count = await page.eval(`${toggle}.parentElement.querySelector('.terminal-group-count').getBoundingClientRect().width`);
+    assert.ok(count > 0);
+    await press('.terminal-group-count');
+    await page.until(`${body}.getBoundingClientRect().height === 0`, 'group folds from count click');
+    await page.eval(`${toggle}.focus()`);
+    assert.equal(await page.eval(`document.activeElement === ${toggle}`), true);
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await page.until(`${body}.getBoundingClientRect().height > 0`, 'group unfolds from Enter');
+    await press('.terminal-actions .dropdown > button');
+    assert.equal(await page.eval(`${toggle}.getAttribute('aria-expanded')`), 'true');
+    assert.ok(await page.eval("document.querySelector('[role=menu]:popover-open').getBoundingClientRect().height > 0"));
+  }
+});
