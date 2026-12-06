@@ -81,13 +81,52 @@ fn append_line(file: &mut File, line: &[u8]) -> io::Result<()> {
 }
 
 fn log_line(now: SystemTime, line: &[u8]) -> Vec<u8> {
-    let timestamp = now.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let mut record = format!("[{}.{:03}] ", timestamp.as_secs(), timestamp.subsec_millis()).into_bytes();
+    let timestamp = utc_timestamp(now);
+    let mut record = format!("[{timestamp}] ").into_bytes();
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     let line = line.strip_suffix(b"\r").unwrap_or(line);
     record.extend_from_slice(&line[..line.len().min(LOG_LIMIT - record.len() - 1)]);
     record.push(b'\n');
     record
+}
+
+fn utc_timestamp(now: SystemTime) -> String {
+    const SECONDS_PER_DAY: i128 = 86_400;
+    const DAYS_PER_GREGORIAN_CYCLE: i128 = 146_097;
+    const DAYS_TO_2000: i128 = 10_957;
+
+    let nanos = match now.duration_since(UNIX_EPOCH) {
+        Ok(elapsed) => elapsed.as_nanos() as i128,
+        Err(before) => -(before.duration().as_nanos() as i128),
+    };
+    let millis = nanos.div_euclid(1_000_000);
+    let seconds = millis.div_euclid(1_000);
+    let time = seconds.rem_euclid(SECONDS_PER_DAY);
+
+    // Start each 400-year Gregorian cycle on January 1 of a year divisible by 400.
+    let days = seconds.div_euclid(SECONDS_PER_DAY) - DAYS_TO_2000;
+    let mut year = 2000 + 400 * days.div_euclid(DAYS_PER_GREGORIAN_CYCLE);
+    let mut day = days.rem_euclid(DAYS_PER_GREGORIAN_CYCLE);
+    let leap = loop {
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let year_length = if leap { 366 } else { 365 };
+        if day < year_length { break leap; }
+        day -= year_length;
+        year += 1;
+    };
+    let february = if leap { 29 } else { 28 };
+    let mut month = 1;
+    for length in [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] {
+        if day < length { break; }
+        day -= length;
+        month += 1;
+    }
+    let day = day + 1;
+    let hour = time / 3_600;
+    let minute = time / 60 % 60;
+    let second = time % 60;
+    let millis = millis.rem_euclid(1_000);
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
 }
 
 #[cfg(windows)]
@@ -137,9 +176,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_log_line_records_unix_time_to_milliseconds_and_one_line_break() {
-        let now = UNIX_EPOCH + Duration::from_millis(17_042);
-        assert_eq!(log_line(now, b"terminal open refused\r\n"), b"[17.042] terminal open refused\n");
+    fn a_log_line_records_utc_time_to_milliseconds_and_one_line_break() {
+        let now = UNIX_EPOCH + Duration::from_millis(1_796_551_872_345);
+        assert_eq!(log_line(now, b"terminal open refused\r\n"),
+            b"[2026-12-06T10:11:12.345Z] terminal open refused\n");
+        assert_eq!(utc_timestamp(UNIX_EPOCH - Duration::from_micros(1)), "1969-12-31T23:59:59.999Z");
+        assert_eq!(utc_timestamp(UNIX_EPOCH + Duration::from_secs(1_709_164_800)), "2024-02-29T00:00:00.000Z");
+        assert_eq!(utc_timestamp(UNIX_EPOCH + Duration::from_secs(4_107_542_400)), "2100-03-01T00:00:00.000Z");
         let long = log_line(now, &vec![b'x'; LOG_LIMIT]);
         assert_eq!(long.len(), LOG_LIMIT);
         assert_eq!(long.last(), Some(&b'\n'));
