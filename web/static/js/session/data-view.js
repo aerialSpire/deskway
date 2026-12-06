@@ -126,15 +126,15 @@ export class DataView {
   openChooser() {
     this.terminal.stopWaiting();
     if (this.s.toolbar.panelKind !== 'views') this.s.toolbar.togglePanel('views');
-    else if (this.panelView !== 'terminal') {
-      this.openViewPanel();
+    if (this.panelView !== 'terminal') {
+      this.openViewPanel('terminal');
       this.s.toolbar.refreshPanel('views');
     }
     this.s.toolbar.show();
   }
 
-  openViewPanel() {
-    this.panelView = this.currentView;
+  openViewPanel(view = this.currentView) {
+    this.panelView = view;
     this.panelDirectory = null;
     if (this.panelView === 'terminal') this.openShellPanel();
   }
@@ -343,9 +343,7 @@ export class DataView {
   terminalTaken(id) {
     if (this.s.closed) return;
     this.terminalList.takenId = id;
-    const { toolbar } = this.s;
-    if (toolbar.panelKind !== 'views') toolbar.togglePanel('views');
-    toolbar.show();
+    this.openChooser();
     if (!this.filesVisible) this.s.firstContent();
   }
 

@@ -892,6 +892,15 @@ test('the session panel browses sections and opens the selected item', { timeout
     await page.until(`fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 1)`, 'chosen terminal');
   });
 
+  for (const view of ['desktop', 'files']) await t.test('takeover selects Terminal from ' + view, async () => {
+    await ready('terminal');
+    await browse('terminal', view);
+    await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'detached', reason: 'taken' })})`);
+    assert.equal(await attr(tab('terminal'), 'aria-selected'), 'true');
+    assert.deepEqual(await texts(picker + ' .notice[role=status]'), [tText('terminal.takenHere', { id: 1 })]);
+    assert.equal(await count(picker), 1);
+  });
+
   for (const item of ['saved-folder', 'terminal-directory', 'place', 'path-dialog']) await t.test('Files: ' + item, async () => {
     const attached = item === 'terminal-directory';
     const saved = item !== 'path-dialog';
