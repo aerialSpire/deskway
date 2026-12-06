@@ -645,3 +645,26 @@ test('P27 a slow file manager receives one autocomplete request and only the lat
   assert.deepEqual(await page.eval('fixture.pathRequests.map(({ t, cursor }) => [t, cursor ?? null])'),
     [['resolve_dir', null], ['list', null], ['resolve_dir', null], ['list', null], ['list', '1']]);
 });
+
+test('P28 a dot prefix requests hidden folders and preserves folder and prefix filtering', async (t) => {
+  const { page, load } = await launch(t);
+  const names = ['Build', '.Build', '.Bundles', '.Archive'];
+  for (const [os, root, dotPrefix] of [['windows', 'C:\\', '.bu'], ['linux', '/projects/', '.Bu']]) {
+    await load();
+    await page.eval(`fixture.openPathSuggestions(${lit(os)}, { names: ${lit(names)} })`);
+    const type = (value) => page.eval(`(() => {
+      const input = document.querySelector('[role=combobox]');
+      input.value = ${lit(root + value)};
+      input.dispatchEvent(new Event('input'));
+    })()`);
+    const matches = "[...document.querySelectorAll('#file-path-suggestions [role=option]')].map(el => el.textContent)";
+    await type('Bu');
+    await page.until(`(${matches}).length === 1`, 'regular prefix finds only Build');
+    assert.deepEqual(await page.eval(matches), ['Build']);
+    await type(dotPrefix);
+    await page.until(`(${matches}).length === 2`, 'dot prefix finds matching hidden folders');
+    assert.deepEqual(await page.eval(matches), ['.Build', '.Bundles']);
+    assert.deepEqual(await page.eval("fixture.pathRequests.filter(m => m.t === 'list').map(m => [m.hidden, m.folders_only])"),
+      [[false, true], [true, true]]);
+  }
+});

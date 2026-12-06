@@ -38,7 +38,7 @@ async function matchingFolders(manager, { parent, prefix }, windows, current) {
   for (let page = 0; page < pageLimit; page++) {
     if (!current()) return [];
     const listing = await manager.request('list', {
-      path: dir.path, cursor, sort, hidden: false, folders_only: true,
+      path: dir.path, cursor, sort, hidden: prefix.startsWith('.'), folders_only: true,
     }, 'listing', options);
     if (!current()) return [];
     for (const { entry } of listing.rows) {

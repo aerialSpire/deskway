@@ -173,7 +173,7 @@ window.fixture = {
           return;
         }
         const page = Number(message.cursor ?? 0);
-        const names = pages?.[page] ?? folders;
+        const names = (pages?.[page] ?? folders).filter((name) => message.hidden || !name.startsWith('.'));
         const rows = [...names.map((name) => ({ name: btoa(String.fromCharCode(...encoder.encode(name))), kind: 'folder', size: 0 })),
           { name: btoa('Build.txt'), kind: 'file', size: 22 }].map((entry) => ({ entry, stamp: 'file' }));
         const cursor = pages && page + 1 < pages.length ? String(page + 1) : undefined;
