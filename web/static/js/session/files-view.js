@@ -393,7 +393,8 @@ export class FilesView {
       const hidden = store.get(HIDDEN_KEY);
       if (hidden !== null) this.hidden = hidden === '1';
       if (this.sortButton) this.sortButton.textContent = this.sortLabel();
-      if (this.started && this.ready && !this.queue) this.open(this.savedFolder() ?? this.path, { restore: true });
+      // A pending folder request takes precedence over the saved location on entry.
+      if (this.started && this.ready && !this.pendingFolderOpen) this.open(this.savedFolder() ?? this.path, { restore: true });
     }
     this.update();
   }
@@ -421,7 +422,11 @@ export class FilesView {
 
   open(path, options) {
     this.cancelSearch();
-    return this.enqueue(() => this.loadFolder(path, options));
+    const request = this.enqueue(() => this.loadFolder(path, options));
+    this.pendingFolderOpen = request;
+    return request.finally(() => {
+      if (this.pendingFolderOpen === request) this.pendingFolderOpen = null;
+    });
   }
 
   async loadFolder(path, { keepContent = false, restore = false, reveal } = {}) {

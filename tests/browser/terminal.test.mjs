@@ -926,6 +926,21 @@ test('the session panel browses sections and opens the selected item', { timeout
     if (attached) assert.deepEqual((await requests('resolve-terminal-path')).map(({ id, text }) => [id, text]), [[1, '.'], [1, '.']]);
     await click('.files-path .dropdown button');
     assert.deepEqual(await texts('.files-path .menu-item'), [...places, tText('files.enterPath')]);
+    if (item === 'place') {
+      await click('.files-path .dropdown button');
+      await browse('files', 'desktop');
+      await click(row('display'));
+      await opened('desktop');
+      await browse('desktop', 'files');
+      assert.equal(await attr(row('saved-folder') + ' small', 'title'), 'C:\\Users\\Fixture\\Downloads');
+      await click(row('place'));
+      await opened('files');
+      const files = 'fixture.launchSession.workspace.files';
+      await page.until(files + '.listed && !' + files + '.queue', 'folder requested on reentry');
+      const { download, home } = await page.eval('fixture.panelPaths');
+      assert.deepEqual((await requests('list')).map(({ path }) => path), [download, home]);
+      assert.deepEqual(await page.eval(files + '.path'), home);
+    }
   });
   assert.deepEqual(page.errors, []);
 });
