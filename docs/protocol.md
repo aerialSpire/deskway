@@ -1,5 +1,7 @@
 # Protocol
 
+English · [简体中文](zh-Hans/protocol.md) · [繁體中文](zh-Hant/protocol.md)
+
 This page is the readable companion to `proto/messages.json`, which defines every message, field
 and type, `proto/version.json`, which defines the current protocol version, and `proto/vectors.json`,
 which defines every signed or MACed string. The Go
@@ -24,7 +26,7 @@ which defines every signed or MACed string. The Go
 | `tunnel:<port>` | AI client and host | data channel: reliable, ordered; the bytes of one TCP connection to a loopback port (AI sessions) | none |
 | `ipc` | Windows network service and agent | named pipe; length-prefixed bincode frames of `platform::Call` (service to agent) and `PlatformEvent` (agent to service), after an HMAC handshake; video frames and clipboard bytes are raw frames | `t` |
 
-Both picture modes use the H.264 video track.
+Both picture modes use the H.264 video track. A desktop connection can also negotiate a receive-only Opus sound track in the browser.
 
 The server relays signaling between a browser and a host. It sets identity itself (`user` and
 `from` come from the login, never from the browser) and never reads `auth`: the host and the

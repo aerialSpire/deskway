@@ -104,7 +104,7 @@ strip's document with a transfer flag.
 | Notice | `.notice` is one line of state on a page: a `.dot`, the text and an optional `.btn.compact`. | Browser | `style.css` |
 | Note card | `.note-card` is every note over the remote picture, one under another at the top right: `noteCard()` makes a standing note (connecting, locked, a key hint, the terminal's state), `Progress` one that comes and goes (a transfer, the clipboard), filling it with its progress. Tones `.ok`, `.bad`, `.warn`; buttons from `noteButton()` and `closeButton()` (`session/progress.js`). | Browser | `style.css` |
 | Empty | `emptyState()` in `dom.js` draws a dashed box where the list would start, with an optional title. | All | `design.css` |
-| Menu | `dropdown()` in `menu.js` shares the menu and its dismissal behavior. Menus fit their contents and follow their triggers. Browser menu items are in the tab order. Host menus opt into Arrow, Home and End navigation and focus the item reached by keyboard. Escape closes the menu and restores focus. A terminal link's menu uses the same `.menu` and `.menu-item` at the pressed point. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
+| Menu | `dropdown()` in `menu.js` shares the menu and its dismissal behavior. Menus fit their contents and follow their triggers. Browser menu items are in the tab order. Host menus opt into Arrow, Home and End navigation and focus the item reached by keyboard. Escape closes the menu and restores focus. A terminal link or path menu uses the same `.menu` and `.menu-item` at the pressed point. | Browser, panel, setup, terminal | `design.css`, `design-host.css`, `style.css` |
 | Session toolbar | `toolButton()` (`session/tool-button.js`) makes every button of the bar, a `.btn.text.compact.tool`; the bar gives them their height (32, or 44 where fingers point). In a landscape window everything is one row; when it does not fit the words go to `--fs-caption` (`.small`), and when even that does not fit the bar stacks as in a portrait window (`.stacked`): name, connection, picture and Disconnect first, the buttons stretched in rows beneath. Disconnect is the bar's one primary button. | Browser | `style.css` |
 | Status | `.status` with a `.dot` (`.ok`, `.warn`, `.accent` while someone controls the computer, or neither for off). On computers, the installed host version uses the right edge of the same line. The latency indicator fills four bars below 30 ms, three below 80 ms, two below 150 ms, and one in warning colour from 150 ms. | Browser, panel | `design.css` |
 | Usage gauge | `.gauge` puts the label and percentage above a thin bar. It uses accent below 80%, warning from 80%, and danger from 95%. | Browser | `style.css` |
@@ -182,7 +182,9 @@ The host panel puts **Terminal** last among its activity rows. Deskway Shell use
 macOS. The Windows title bar supports dragging and double-clicking to maximize or restore. Its
 maximize button uses the native Windows hit region for Snap Layouts. A tab contains one shell or a split
 layout. The focused pane is outlined, and terminal numbers in use elsewhere use the warning
-color. The overflow menu shows each tab and its focused pane's directory. A pane taken by
+color. The overflow menu shows each tab and its focused pane’s directory. The **Groups** sidebar shares
+terminal rows, group headings and progress marks with the browser. Pane drops use left and right
+columns and the thirds of the centre column, and the preview labels the split or swap. A pane taken by
 another device offers **Take over** in that pane. Settings lets the user choose a monospace
 font, adjust text size, and record the six supported shortcuts. Terminal text defaults to 12 px in
 Deskway Shell and the browser client. Each uses its saved size when available.
@@ -190,6 +192,17 @@ Deskway Shell and the browser client. Each uses its saved size when available.
 The globe on every browser top bar opens the language menu. Its accessible name includes the
 current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.
 They show the current language beside the globe when space allows.
+
+The session panel’s **Desktop**, **Terminal** and **Files** tabs stay above the scrolling section.
+The shared on-screen keyboard provides **Compose** and **Images** in its bar. The shell picker
+uses upward placement in portrait. The shared dropdown clamps it to the visible area.
+
+**This computer needs an update** is a preview placeholder on the computer card and detail page.
+The same placeholder selects among update, offline, no desktop and loading states. The status line
+shows time since last seen when that value is available for an offline computer.
+
+Page and compact icon buttons use `iconButton()` in `dom.js`. The browser terminal list and
+the host sidebar use the compact form for add, menu and close actions.
 
 ## Words
 
