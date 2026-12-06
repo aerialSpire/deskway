@@ -137,6 +137,7 @@ function show(view, target, take, group) {
 s.showView = show;
 
 window.fixture = {
+  enableShellTags() { caps.add(CAPS.SHELLS); },
   showDevices(devices) {
     const canvas = Object.assign(document.createElement('canvas'), { width: 480, height: 300 });
     const context = canvas.getContext('2d');

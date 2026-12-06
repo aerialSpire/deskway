@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, terminalIconButton, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, terminalIconButton, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalRowContent } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -85,39 +85,23 @@ export class TerminalList {
   }
 
   createTerminalRow(id, menuPrefix = 'terminal-row:') {
-    const headingText = h('span', { class: 'name' });
-    const name = h('span', { class: 'list-name terminal-row-name' }, headingText);
-    const shellTag = h('span', { class: 'tag' });
-    const lastTag = h('span', { class: 'tag' }, t('terminal.lastUsed'));
-    const mark = terminalProgressMark(h, '');
-    const lineText = document.createTextNode('');
-    const line = h('small', { class: 'list-sub terminal-row-status' }, mark, lineText);
-    const titleText = h('small', { class: 'list-sub' });
-    const text = h('span', { class: 'list-text text' }, name);
+    const content = terminalRowContent(h, t);
     const open = h('button', { class: 'btn compact', type: 'button', onclick: () => view.row.run() });
     const end = terminalIconButton(h, svg(ICONS.close), { 'aria-label': t('terminal.closeLabel', { id }),
       onclick: () => this.confirmEndTerminal(id) });
     const menu = this.groupMenu(menuPrefix + id, (...args) => view.actions.row(view.row, view.group)(...args));
-    const el = h('div', { class: 'list-row dense view-row' }, text, open);
+    const el = h('div', { class: 'list-row dense view-row' }, content.el, open);
     const buttons = h('div', { class: 'terminal-actions' });
-    const view = { el, text, name, headingText, shellTag, lastTag, mark, lineText, line, titleText, open, end, menu, buttons };
+    const view = { el, content, open, end, menu, buttons };
     holdToOpen(el, menu);
     return view;
   }
 
   terminalRow(view, row, group, actions) {
-    const { id, closable, heading, status, tone, label, disabled, title, lastOutput, bell, shell, detail, notice, lastUsed } = row;
-    const line = [detail ?? bell ?? lastOutput, status].filter(Boolean).join(' · ');
+    const { id, closable, heading, label, disabled, state, holder } = row;
     Object.assign(view, { row, group, actions });
-    setText(view.headingText, heading);
-    setText(view.shellTag, shell);
-    setText(view.lastTag, t('terminal.lastUsed'));
-    setText(view.lineText, line);
-    setAttr(view.el, 'title', [line, notice].filter(Boolean).join(' · '));
-    terminalProgressMark(h, tone, view.mark);
-    setText(view.titleText, title);
-    syncChildren(view.name, [view.headingText, shell && this.s.hasCap(CAPS.SHELLS) && view.shellTag, lastUsed && view.lastTag]);
-    syncChildren(view.text, [view.name, view.line, title && view.titleText]);
+    view.content.update(row, this.s.hasCap(CAPS.SHELLS));
+    setAttr(view.el, 'title', [state, holder].filter(Boolean).join(' · '));
     setText(view.open, label);
     setAttr(view.open, 'aria-label', label + ' · ' + heading);
     setAttr(view.open, 'disabled', disabled ? '' : null);
@@ -126,7 +110,7 @@ export class TerminalList {
     view.menu.setName(heading);
     syncChildren(view.buttons, [actions && this.s.connected && view.menu.el,
       this.s.connected && this.rows && closable && view.end]);
-    syncChildren(view.el, [view.text, view.open, view.buttons.childElementCount && view.buttons]);
+    syncChildren(view.el, [view.content.el, view.open, view.buttons.childElementCount && view.buttons]);
     return view.el;
   }
 

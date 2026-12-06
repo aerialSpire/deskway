@@ -2029,10 +2029,14 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     ]));
     assert.deepEqual(await page.eval(`(() => {
       const row = document.querySelector(${lit('.view-panel .list-text')});
-      return [...row.querySelector('.list-name').children, ...row.querySelectorAll(':scope > .list-sub')].map((node) => node.textContent);
-    })()`), ['Terminal 1', 'Git Bash', tText('terminal.lastUsed'), 'Phone is using it', 'Build']);
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-panel small.list-sub + small.list-sub')})]
-      .map((node) => node.textContent)`), ['Build', 'Program title']);
+      return {
+        heading: [...row.querySelectorAll('.terminal-row-heading > :not([aria-hidden])')].map((node) => node.textContent),
+        state: row.querySelector('.terminal-row-state').textContent,
+        holder: row.querySelector('.terminal-row-holder').textContent,
+      };
+    })()`), { heading: ['Terminal 1', 'Build', 'Git Bash', tText('terminal.lastUsed')], state: 'Idle', holder: '· Phone is using it' });
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-panel .terminal-row-title')})]
+      .map((node) => node.textContent)`), ['Program title', 'Program title']);
     await toggle();
     await toggle();
     await message({ t: 'shell-settings', shells: [] });
@@ -2272,15 +2276,17 @@ test('the controller applies grouped revisions and offers group actions', { time
     const status = await page.eval(`(() => {
       const row = document.querySelector(${lit(group + ' .view-row')});
       const line = row.querySelector('.terminal-row-status');
-      const style = getComputedStyle(line);
+      const state = line.querySelector('.terminal-row-state');
+      const style = getComputedStyle(state);
       const text = document.createRange();
-      text.selectNodeContents(line.lastChild);
+      text.selectNodeContents(state);
       return { layout: [style.whiteSpace, style.overflowX, style.textOverflow,
-        new Set(Array.from(text.getClientRects(), (rect) => rect.top)).size, line.scrollWidth > line.clientWidth],
-        title: row.title, fullText: line.textContent };
+        new Set(Array.from(text.getClientRects(), (rect) => rect.top)).size, state.scrollWidth > state.clientWidth],
+        title: row.title, state: state.textContent };
     })()`);
     assert.deepEqual(status.layout, ['nowrap', 'hidden', 'ellipsis', 1, true], lang);
-    assert.equal(status.title, status.fullText + ' · ' + rows[0].notice.text, lang);
+    assert.ok(status.state.includes(rows[0].notice.text));
+    assert.ok(status.title.startsWith(status.state));
     await press(group + ' .terminal-group-header .dropdown > button');
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' [role=menuitem]')}).textContent`), WEB_TEXTS[lang]['terminal.groupNewTerminal']);
     assert.equal(await page.eval(`document.querySelector(${lit(container)})?.firstElementChild
@@ -2650,20 +2656,19 @@ test('terminal status slots keep host row labels and controller status text alig
   await page.eval(`initShell(false, [], ${lit({ version: 1, prefs })}, 0, null, 640);
     setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)});`);
   const host = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-terminal'), (row) => {
-    const number = row.querySelector('.group-sidebar-number');
-    const title = row.querySelector('bdi');
+    const number = row.querySelector('.terminal-row-number');
+    const title = row.querySelector('.terminal-row-title');
     const slot = row.querySelector('.terminal-progress');
     const text = document.createRange();
-    text.selectNodeContents(number.firstElementChild);
+    text.selectNodeContents(number);
     const { left, right } = text.getBoundingClientRect();
     return { tone: slot.dataset.tone, number: left, end: right, slotEnd: number.getBoundingClientRect().right,
       title: title.getBoundingClientRect().left,
       width: slot.getBoundingClientRect().width, digits: getComputedStyle(number).fontVariantNumeric };
   })`);
   assert.deepEqual(host.map(({ tone }) => tone), ['working', 'ok', 'warn', 'accent', '']);
-  for (const key of ['number', 'title', 'width', 'slotEnd']) assert.equal(new Set(host.map((row) => row[key])).size, 1, key);
+  for (const key of ['number', 'title', 'width']) assert.equal(new Set(host.map((row) => row[key])).size, 1, key);
   assert.ok(host[1].end < host[4].end);
-  assert.ok(host[1].end < host[1].slotEnd);
   assert.ok(host.every(({ digits }) => digits === 'normal'));
   await page.eval("$('group-toggle').click()");
   assert.deepEqual(await page.eval("[...new Set([...document.querySelectorAll('.group-sidebar-chip .terminal-progress')].map(el => el.getBoundingClientRect().width))]"), [host[0].width]);
@@ -2678,14 +2683,14 @@ test('terminal status slots keep host row labels and controller status text alig
     const [x, y] = await centre(page, `[data-group-terminal="${id}"]`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     tooltipStarts.push(await page.eval(`(() => {
-      const number = document.querySelector('#group-chip-tip .group-sidebar-number > span');
+      const number = document.querySelector('#group-chip-tip .terminal-row-number');
       const text = document.createRange();
       text.selectNodeContents(number);
       return [number.textContent, text.getBoundingClientRect().left,
-        number.closest('.group-chip-tip-line').querySelector('bdi').getBoundingClientRect().left];
+        number.closest('.terminal-row-content').querySelector('.terminal-row-title').getBoundingClientRect().left];
     })()`));
   }
-  assert.deepEqual(tooltipStarts.map(([number]) => number), [7, 12].map((id) => HOST_TEXTS['zh-Hans']['terminal.window_tab'].replace('{id}', id)));
+  assert.deepEqual(tooltipStarts.map(([number]) => number), [7, 12].map((id) => WEB_TEXTS['zh-Hans']['terminal.numbered'].replace('{id}', id)));
   assert.deepEqual(tooltipStarts[0].slice(1), tooltipStarts[1].slice(1), 'tooltip number and title starts');
 
   await load({ attach: true });
@@ -2695,11 +2700,8 @@ test('terminal status slots keep host row labels and controller status text alig
   await page.until(`!!document.querySelector('${section} .terminal-group-toggle')`, 'controller group header');
   await page.eval(`document.querySelector('${section} .terminal-group-toggle').click()`);
   const controller = await page.eval(`Array.from(document.querySelectorAll('${section} .terminal-row-status > .terminal-progress'), (slot) => {
-    const label = slot.nextSibling;
-    const text = document.createRange();
-    text.setStart(label, 0);
-    text.setEnd(label, 1);
-    return { tone: slot.dataset.tone, text: text.getBoundingClientRect().left, width: slot.getBoundingClientRect().width };
+    const label = slot.nextElementSibling;
+    return { tone: slot.dataset.tone, text: label.getBoundingClientRect().left, width: slot.getBoundingClientRect().width };
   })`);
   assert.deepEqual(new Set(controller.map(({ tone }) => tone)), new Set(host.map(({ tone }) => tone)));
   assert.equal(new Set(controller.map(({ text }) => text)).size, 1);
@@ -2710,20 +2712,23 @@ test('terminal status slots keep host row labels and controller status text alig
 test('host numbered chips show the expanded row details on hover and keyboard focus', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   const group = { id: 'custom:build', name: 'Build group', kind: 'custom', color: 'teal' };
-  const row = { id: 8, attached: true, here: false, group: group.id, title: 'Compiler', status: { plugin: 'Build', state: 'working' } };
+  const row = { id: 8, attached: true, here: false, name: 'Alex', custom_name: 'Build console',
+    group: group.id, title: 'Compiler', status: { plugin: 'Build', state: 'working' } };
   const chip = '[data-group-terminal="8"]';
   const prefs = { expandedGroups: [group.id] };
   const setStatus = (row) => page.eval(`setTerminalStatus(${lit([row])}, false, 'epoch', ${lit([otherGroup, group])})`);
   await loadHost('terminal', 'en', 1180, 720);
   await page.eval(`initShell(false, [], ${lit({ version: 1, prefs })}, 0, null, 640)`);
   await setStatus(row);
-  const fullRow = await page.eval(`document.querySelector('${chip}').title`);
+  const lines = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector + ' .terminal-row-content > *')}),
+    (line) => [line.textContent, line.getBoundingClientRect().height])`);
+  const fullRow = await lines(chip);
   await page.eval("$('group-toggle').click()");
-  const parts = ['Terminal 8', 'Compiler', 'In use', 'Build group', 'Build · Working'];
-  const details = () => page.eval("[...$('group-chip-tip').querySelectorAll('.group-chip-tip-line:first-child > :not(.terminal-progress), bdi, .group-chip-tip-line:last-child > :not(.terminal-progress)')].map(el => el.textContent)");
   const inspectTip = async () => {
-    assert.deepEqual(await details(), parts);
-    for (const part of parts) assert.ok(fullRow.includes(part), part);
+    const tip = await lines('#group-chip-tip');
+    assert.equal(tip.length, 3);
+    assert.deepEqual(tip, fullRow);
+    assert.ok(tip.every(([, height]) => height > 0));
     assert.deepEqual(await page.eval(`(() => {
       const chip = document.querySelector('${chip}');
       const tip = $('group-chip-tip');
@@ -3130,14 +3135,14 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await tick('Build updated');
   assert.equal(await page.eval(`!!sidebarMenu && sidebarMenu === document.querySelector(${lit(menu)})`), true);
   await page.eval("sidebarButton.closest('.group-sidebar-row').querySelector('.terminal-actions .dropdown > button').click()");
-  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' bdi')}).textContent === 'Build updated'`, 'sidebar redraw after menu closes');
+  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' .terminal-row-title')}).textContent === 'Build updated'`, 'sidebar redraw after menu closes');
   // Let this fixture keep focus on the button under the host's text-field focus policy.
   await page.eval(`window.sidebarButton = document.querySelector(${lit(sidebarRow(2))});
     sidebarButton.setAttribute('data-typing-target', ''); sidebarButton.focus()`);
   await tick('Build again');
   assert.equal(await page.eval('sidebarButton === document.activeElement && sidebarButton.isConnected'), true);
   await page.eval('sidebarButton.blur()');
-  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' bdi')}).textContent === 'Build again'`, 'sidebar redraw after focus leaves');
+  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' .terminal-row-title')}).textContent === 'Build again'`, 'sidebar redraw after focus leaves');
   const pointMenu = '#group-sidebar-list .point-menu:popover-open';
   await page.eval(`document.querySelector(${lit(sidebarRow(2))}).dispatchEvent(
     new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }));`);

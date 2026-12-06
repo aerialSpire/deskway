@@ -352,3 +352,41 @@ test('P13 the group heading folds in both surfaces and action clicks stay separa
     assert.ok(await page.eval("document.querySelector('[role=menu]:popover-open').getBoundingClientRect().height > 0"));
   }
 });
+
+test('P14 controller rows, host rows and chip tooltips have the same three lines', { timeout: 30000 }, async (t) => {
+  const { page, load, loadHost } = await launch(t);
+  await showTerminalGroup(page, load);
+  await page.eval('fixture.enableShellTags(); fixture.openPanel()');
+  const measure = (selector) => page.eval(`(() => {
+    const row = document.querySelector(${lit(selector)});
+    const lines = [...row.querySelector('.terminal-row-content').children];
+    const box = row.getBoundingClientRect();
+    const rects = lines.map((el) => el.getBoundingClientRect());
+    const actions = [...row.querySelectorAll('.terminal-actions .terminal-icon-button')].map((el) => el.getBoundingClientRect());
+    return {
+      text: lines.map((el) => el.textContent),
+      heights: rects.map((rect) => rect.height),
+      separate: rects[0].bottom <= rects[1].top && rects[1].bottom <= rects[2].top,
+      inBounds: rects.every((rect) => rect.left >= box.left && rect.right <= box.right),
+      centers: actions.map((rect) => (rect.top + rect.bottom - box.top - box.bottom) / 2),
+    };
+  })()`);
+  const controller = await measure('.terminal-group-body .view-row:last-child');
+  await showHostGroup(page, loadHost);
+  const host = await measure('.group-sidebar-body .group-sidebar-row:last-child');
+  assert.deepEqual(host.text, controller.text);
+  assert.match(host.text[0], /Terminal 2.*Review console.*bash/);
+  assert.match(host.text[1], /Alex’s laptop is using it/);
+  assert.equal(host.text[2], 'Review queued changes');
+  assert.equal(host.centers.length, 1);
+  assert.ok(Math.abs(host.centers[0]) <= 0.5);
+  for (const result of [controller, host]) {
+    assert.ok(result.separate && result.inBounds && result.heights.every((height) => height >= 14));
+  }
+  await page.eval(`document.querySelector('#group-toggle').click();
+    document.querySelector(${lit('[data-group-terminal="2"]')}).focus()`);
+  await page.until("!document.querySelector('#group-chip-tip').hidden", 'three-line chip tooltip');
+  const tip = await measure('#group-chip-tip');
+  assert.deepEqual(tip.text, host.text);
+  assert.ok(tip.separate && tip.inBounds);
+});

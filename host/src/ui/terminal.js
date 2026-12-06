@@ -528,9 +528,8 @@ function selectGroupTerminal(row) {
 }
 
 const sidebar = terminalSidebar({
-  $, t, send, nextLink: () => ++serial, hitRegions, ask, save,
+  $, t, lang, send, nextLink: () => ++serial, hitRegions, ask, save,
   preferences: () => prefs,
-  title: (row) => formatPaneTitle(row, prefs.titleMode, homeDirectory, !mac).text,
   focusedId: () => focused()?.id,
   visibleIds: () => selected() ? leaves(selected().tree) : [],
   lastShown: (id) => lastShown[id],

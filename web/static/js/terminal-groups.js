@@ -73,6 +73,50 @@ export function terminalProgressMark(h, tone, slot = h('span', { class: 'termina
   return slot;
 }
 
+export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } = {}) {
+  const { id, name, attached, here, left, custom_name, title, last_output, bell, shell, notice } = row;
+  const key = useHere ? 'terminal.here' : attached ? 'terminal.attached'
+    : here ? 'terminal.detachedHere' : 'terminal.detached';
+  const status = t(key, useHere ? undefined : attached ? { name } : { name, ago: ago(left) });
+  const progress = terminalProgress(row, t, lastShown);
+  const lastOutput = last_output ? t('terminal.outputAgo', { ago: ago(last_output) }) : undefined;
+  const bellText = bell ? t('terminal.bell') : undefined;
+  const state = [notice?.text, progress.detail ?? bellText ?? lastOutput,
+    progress.tone === 'accent' && t('terminal.groupStatus.unseen')].filter(Boolean).join(' · ') ||
+    t('terminal.groupStatus.idle');
+  const holder = attached ? (here ? t('terminal.here') : name ? status : t('terminal.groupInUse')) : left ? status : '';
+  return { ...progress, heading: t('terminal.numbered', { id }), status, state, holder,
+    name: custom_name, title, shell, lastOutput, bell: bellText, notice: notice?.text };
+}
+
+export function terminalRowContent(h, t) {
+  const number = h('span', { class: 'name terminal-row-number' });
+  const separator = h('span', { class: 'list-sub', 'aria-hidden': 'true' }, '·');
+  const name = h('bdi', { class: 'terminal-row-label' });
+  const shell = h('span', { class: 'tag' });
+  const last = h('span', { class: 'tag' });
+  const heading = h('span', { class: 'list-name terminal-row-heading' }, number);
+  const mark = terminalProgressMark(h, '');
+  const state = h('span', { class: 'terminal-row-state' });
+  const holder = h('bdi', { class: 'terminal-row-holder' });
+  const status = h('small', { class: 'list-sub terminal-row-status' }, mark, state, holder);
+  const title = h('small', { class: 'list-sub terminal-row-title' });
+  const el = h('span', { class: 'list-text text terminal-row-content' }, heading, status, title);
+  return { el, update(row, showShell = true) {
+    setText(number, row.heading);
+    setText(name, row.name);
+    setText(shell, row.shell);
+    setText(last, t('terminal.lastUsed'));
+    setText(state, row.state);
+    setText(holder, row.holder ? '· ' + row.holder : '');
+    setText(title, row.title);
+    setAttr(holder, 'hidden', row.holder ? null : '');
+    terminalProgressMark(h, row.tone, mark);
+    syncChildren(heading, [number, row.name && separator, row.name && name,
+      showShell && row.shell && shell, row.lastUsed && last]);
+  } };
+}
+
 export function outputTimes(saved) {
   return Object.fromEntries(Object.entries(saved ?? {}).filter(([id, time]) => /^\d+$/.test(id) && Number.isFinite(time)));
 }

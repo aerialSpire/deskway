@@ -1,11 +1,12 @@
 import { h, ICONS, svg } from './js/dom.js';
+import { agoText } from './js/i18n.js';
 import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
 import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename, textWidthFor } from './terminal-title.js';
-import { groupActions, groupCounts, groupHeader, groupHeaderName, terminalIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, terminalIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgressMark, terminalRowContent, terminalRowDetails } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -13,7 +14,7 @@ const MAX_WIDTH = 480;
 const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start' };
 const numberSlot = (number) => h('span', { class: 'group-sidebar-number' }, number);
 
-export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, preferences, title, focusedId, visibleIds, lastShown, open, select, drag }) {
+export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, save, preferences, focusedId, visibleIds, lastShown, open, select, drag }) {
   let rows, groups, groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
@@ -34,16 +35,9 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   let groupNodes;
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
-  const tipNumber = h('span');
-  const tipNumberBox = numberSlot(tipNumber);
-  const tipTitle = h('bdi');
-  const tipHeld = h('span', { class: 'group-sidebar-use' });
-  const tipGroup = h('bdi');
-  const tipMark = terminalProgressMark(h, '');
-  const tipStatus = h('span');
+  const tipContent = terminalRowContent(h, t);
   const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-chip-tip', role: 'tooltip', hidden: true },
-    h('div', { class: 'group-chip-tip-line' }, tipNumberBox, tipTitle, tipHeld), tipGroup,
-    h('div', { class: 'group-chip-tip-line' }, tipMark, tipStatus));
+    tipContent.el);
   document.body.append(chipTip);
   const chips = new Map();
   let hoveredChip, tipView;
@@ -223,14 +217,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       view?.button.setAttribute('aria-describedby', chipTip.id);
     }
     if (!view) return;
-    const { row, content } = view;
-    setText(tipNumber, content.number);
-    setText(tipTitle, row.label);
-    setText(tipHeld, content.held);
-    setAttr(tipHeld, 'hidden', content.held ? null : '');
-    setText(tipGroup, content.groupName);
-    terminalProgressMark(h, row.tone, tipMark);
-    setText(tipStatus, content.status);
+    tipContent.update(view.row);
     positionChipTip();
   }
 
@@ -253,45 +240,35 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const mark = terminalProgressMark(h, '');
     const number = h('span');
     const numberBox = numberSlot(number);
-    const titleText = h('bdi');
-    const held = h('span', { class: 'list-sub group-sidebar-use' });
+    number.className = 'tab-title';
+    const content = terminalRowContent(h, t);
     const button = h('button', { type: 'button', 'data-group-terminal': id,
-      onclick: () => select(view.row), onpointerdown: (event) => drag(event, id) }, mark);
+      onclick: () => select(view.row.wire), onpointerdown: (event) => drag(event, id) });
     const el = h('div', { class: 'group-sidebar-row' }, button);
     const menu = withMenu(el, 'sidebar-row:' + id, (...args) => sidebarActions().row(view.row, view.group)(...args));
-    const view = { el, button, mark, number, numberBox, titleText, held, menu };
+    const view = { el, button, mark, number, numberBox, content, menu };
     return view;
   }
 
   function updateRow(view, row, group, { expanded, selected, visible }) {
-    const number = t('terminal.window_tab', row);
-    const groupName = group?.name ?? t('terminal.groupUngrouped');
-    const held = row.inUse ? t('terminal.groupInUse') : '';
-    const status = [row.detail, row.notice?.text,
-      row.alert && !row.notice && row.status?.state !== 'waiting' && t('terminal.groupStatus.attention'),
-      row.tone === 'accent' && t('terminal.groupStatus.unseen')].filter(Boolean).join(' · ') || t('terminal.groupStatus.idle');
     view.row = row;
     view.group = group;
-    view.content = { number, groupName, held, status };
     setAttr(view.el, 'data-visible', visible.has(row.id) ? '' : null);
     setAttr(view.button, 'class', 'btn text compact ' + (expanded ? 'group-sidebar-terminal' : 'group-sidebar-chip'));
     setAttr(view.button, 'aria-current', selected === row.id ? 'true' : null);
     setAttr(view.button, 'data-keyboard-focus', expanded ? null : '');
-    setAttr(view.button, 'aria-label', expanded ? null : number);
-    setAttr(view.button, 'title', expanded ? [number, row.label, groupName, status, held].filter(Boolean).join(' · ') : null);
-    terminalProgressMark(h, row.tone, view.mark);
+    setAttr(view.button, 'aria-label', expanded ? null : row.heading);
     view.menu.setVisible(expanded);
-    setText(view.number, expanded ? number : String(row.id));
-    view.number.classList.toggle('tab-title', !expanded);
     if (expanded) {
-      setText(view.titleText, row.label);
-      setText(view.held, held);
-      view.menu.setName(number);
+      view.content.update(row);
+      view.menu.setName(row.heading);
+      syncChildren(view.button, [view.content.el]);
     } else {
+      terminalProgressMark(h, row.tone, view.mark);
+      setText(view.number, String(row.id));
       chips.set(String(row.id), view);
+      syncChildren(view.button, [view.mark, view.numberBox]);
     }
-    syncChildren(view.button, [view.mark, view.numberBox,
-      expanded && row.label && view.titleText, expanded && held && view.held]);
   }
 
   function createGroup(id) {
@@ -353,12 +330,11 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     return widest;
   }
 
-  function alignNumbers(views, expanded) {
+  function alignChipNumbers(views) {
     const members = [...views.values()];
     if (!members.length) return;
     const widest = widestNumber(members[0].number, members.map(({ number }) => number.textContent));
     for (const { numberBox } of members) setAttr(numberBox, 'data-align', widest);
-    if (!expanded) setAttr(tipNumberBox, 'data-align', widestNumber(tipNumber, members.map(({ content }) => content.number)));
   }
 
   function renderSidebar() {
@@ -381,8 +357,9 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     create.title = t('terminal.groupCreate');
     $('group-warning').hidden = !groupFailed || !expanded;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
+    const ago = (time) => agoText(time, { seen: false, language: lang(), now: t('time.now') });
     const presented = rows.map((row) => ({
-      ...row, ...terminalProgress(row, t, lastShown(row.id)), label: title(row), inUse: row.attached && !row.here,
+      id: row.id, group: row.group, ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), wire: row,
     }));
     const { ungrouped, sections } = groupSections(groups, presented);
     const nodes = rowViews(presented.map(({ id }) => id));
@@ -402,7 +379,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       showRows(view.members, section.rows, section.group);
     }
     syncChildren(sidebarList, [ungroupedList, editing?.draft, ...Array.from(groupNodes.values(), ({ el }) => el)]);
-    alignNumbers(nodes, expanded);
+    if (!expanded) alignChipNumbers(nodes);
     updateChipTip();
   }
 

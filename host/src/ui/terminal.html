@@ -85,21 +85,19 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .group-sidebar-body, .group-sidebar-header .terminal-group-toggle > svg { transition: none; }
 }
-.group-sidebar-terminal > bdi, .pane-group > bdi {
+.pane-group > bdi {
   display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.group-sidebar-row { height: var(--h-compact); }
+.group-sidebar-row { min-height: var(--h-compact); }
 .group-sidebar-row[data-visible] { background: var(--hover); }
 :is(.group-sidebar-header[aria-current="true"], .group-sidebar-row:has([aria-current="true"])) { background: var(--accent-soft); }
 .group-sidebar-terminal {
-  --btn-fs: var(--fs-body); --btn-text: var(--ink); --btn-pad: var(--s1); --w-text: 400;
-  flex: 1; min-width: 0; height: 100%; justify-content: flex-start;
-  gap: var(--s1); touch-action: pan-y;
+  --btn-fs: var(--fs-body); --btn-text: var(--ink); --btn-pad: 0; --w-text: 400;
+  flex: 1; min-width: 0; padding-block: var(--s1); touch-action: pan-y;
 }
 .group-sidebar-number { display: inline-grid; grid-template-columns: minmax(0, max-content); color: var(--quiet); text-align: start; }
 .group-sidebar-number[data-align]::before { content: attr(data-align); visibility: hidden; }
 .group-sidebar-number > span, .group-sidebar-number::before { grid-area: 1 / 1; }
-.group-sidebar-use { margin-inline-start: auto; white-space: nowrap; }
 :where(:root:not([data-touch])) .group-sidebar-terminal:enabled:hover { background: transparent; }
 .sidebar-compact #group-sidebar-title, .sidebar-compact #group-create { display: none; }
 .sidebar-compact .group-sidebar-tools { justify-content: center; padding: 0; }
@@ -117,8 +115,6 @@ body {
   max-width: min(var(--tip-viewport-width, 100vw), 36ch); max-height: var(--tip-viewport-height, 100vh);
   overflow: hidden; overflow-wrap: anywhere; pointer-events: none;
 }
-.group-chip-tip-line { display: flex; align-items: center; gap: var(--s1); }
-.group-chip-tip-line:first-child { flex-wrap: wrap; }
 .pane-group { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; max-width: 28%; color: var(--dark-quiet); }
 .pane-group > .dot:not([data-color]) { background: currentColor; }
 .pane-group[hidden] { display: none; }

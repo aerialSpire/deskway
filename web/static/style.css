@@ -819,9 +819,6 @@ html[data-own-launch] #own-launch {
 .session:not([data-view="desktop"]) .desktop-tool,
 .session:not([data-view="desktop"]) .mousepad,
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
-.terminal-row-name { flex-wrap: wrap; row-gap: 0; }
-.terminal-row-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.terminal-row-status > .terminal-progress { margin-inline-end: var(--s2); }
 .terminal-group-list { display: grid; gap: var(--s3); }
 .terminal-group-header { cursor: pointer; }
 .terminal-group-body:empty { display: none; }
