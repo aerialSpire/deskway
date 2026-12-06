@@ -6,7 +6,7 @@ discussion.
 
 ## Reporting abuse
 
-We don't run any Deskway servers and can't see or block connections. If you were scammed through Deskway, contact your bank and local police. If you find a build that impersonates Deskway or has been tampered with, email ABUSE_EMAIL_PLACEHOLDER.
+We don't run any Deskway servers and can't see or block connections. If you were scammed through Deskway, contact your bank and local police. If you find a build that impersonates Deskway or has been tampered with, report it through GitHub's private vulnerability reporting as described below.
 
 ## Reporting a vulnerability
 
