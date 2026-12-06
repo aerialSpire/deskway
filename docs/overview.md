@@ -23,8 +23,20 @@ being verified, so it can try them as soon as that answer is applied.
 
 ### Remote control
 
-- Windows and macOS desktops open in the browser. On touchscreens, the session offers pointer modes and a touchpad. **Sharp** and **Smooth** switch picture modes. Only one browser device holds remote control at a time. Another signed-in device can take over.
-- Windows desktop access depends on the state of the local Windows session. macOS desktop viewing requires Screen Recording. See the [Windows](install-host-windows.md) and [macOS](install-host-macos.md) guides.
+- Windows and macOS desktops open in the browser. On touchscreens, the session offers pointer
+  modes and a touchpad. Only one browser device holds remote control at a time. Another signed-in
+  device can take over.
+- Signed-in browsers can connect unattended when the host is online and its settings allow remote
+  access. Deskway Host runs in the Windows notification area or the macOS menu bar.
+- On Windows, someone must sign in locally first. With that user’s Deskway Host panel connected,
+  desktop access works at the lock screen and at UAC prompts. If the panel disconnects, remote
+  sessions end. macOS desktop viewing requires Screen Recording. A Mac without a monitor can
+  still be controlled if macOS provides a display to capture. See the [Windows](install-host-windows.md)
+  and [macOS](install-host-macos.md) guides.
+- In **Preferences**, under **Picture**, **Sharper** keeps text crisp and **Smoother** runs at up
+  to 24 fps. The desktop toolbar switches between the same modes as **Sharp** and **Smooth**.
+- The web app can be installed on a desktop or home screen in supported browsers. Its icon is a
+  blue tile with a white D. The Deskway Host app icon is a white tile with a three-colour D.
 - To hear the computer in the browser, enable **Send sound when controlled** in Deskway Host on Windows or macOS and use **Sound** in the desktop toolbar. The same button mutes playback. Choose **Play** if the browser pauses the sound. The control requires a negotiated audio track. Sound stops when leaving the desktop view. Linux hosts provide terminal and file access without desktop sound.
 - Open **Connection details** from **Direct** or **Relay** in the toolbar. **Path** shows the route, and **Sending** reports whether the picture is waiting for the network. On a direct connection with a relay available, **Use the relay** reconnects through the relay for this session. **Choose the path automatically** restores automatic selection. **Measure bandwidth again** restarts the host’s bandwidth estimate where available while viewing the desktop.
 - **Clipboard** offers **Share the clipboard with this computer**. With sharing enabled, text and HTML can pass between devices. Pictures, files and text that needs a browser gesture can be fetched with **Get it here**. When the clipboard card offers **Paste**, select it to paste the local clipboard at the remote cursor. **Send files or images** puts a single picture on the remote clipboard. Other files also go to `Downloads/Deskway`.
@@ -35,7 +47,8 @@ being verified, so it can try them as soon as that answer is applied.
 
 In a session, use the button that names the current view or terminal to open the panel. **Desktop**, **Terminal** and **Files** show their sections. Choosing an item switches the view. The available tabs depend on the computer and session.
 
-- **Desktop** lists the available displays. Choosing one shows that display. Desktop capture pauses in the other views.
+- With several displays, the computer page shows a preview of each. During the session, select
+  a display in **Desktop** to switch to it. Desktop capture pauses in the other views.
 - **Terminal** lists running shells. Choose one or select **New terminal**. Leaving a shell keeps it running. On Windows and macOS, the same shells are available in Deskway Shell on the computer.
 - **Files** lists the **Last used** folder and the current terminal’s directory when available, followed by common locations and **Enter path…**. See [Files](#files) for folder suggestions.
 
@@ -87,7 +100,9 @@ In Deskway Shell, drag a terminal onto a group or between its rows to place it. 
 
 ### Accounts and devices
 
-- Computer cards show the Host version, resource usage and latency when available. An incompatible older Host shows **This computer needs an update** in the preview. An offline computer shows **Offline** with the time since it was last seen, when known.
+- **My computers** shows the installed Host version, CPU, memory and system disk usage, and
+  latency to the server when available. A computer’s page also shows its CPU model and each disk’s
+  capacity. An incompatible older Host shows **This computer needs an update** in the preview. An offline computer shows **Offline** with the time since it was last seen, when known.
 - A server can be shared by several people. The admin creates their accounts in **Members**, and
   each person sees and controls only their own computers.
 - Sign in with your account password in each browser and on each computer you add.
