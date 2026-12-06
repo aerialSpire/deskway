@@ -20,6 +20,7 @@
 - [帳號](accounts.md)
 - [主機資源用量](host-resources.md)
 - [常見問題](faq.md)
+- [終端機狀態規則（英文）](../terminal-status-rules.md)
 
 <a name="reference"></a>
 
@@ -30,12 +31,12 @@
 
 <a name="development-english-only"></a>
 
-## 開發（英文）
+## 開發
 
 - [開發指南](../development.md)
 - [發行原始碼與授權條款](../release-licenses.md)
-- [架構](../architecture.md)
-- [協定](../protocol.md)
+- [架構](architecture.md)
+- [協定](protocol.md)
 - [介面設計](../design.md)
-- [工作階段生命週期](../session-lifecycle.md)
+- [工作階段生命週期](session-lifecycle.md)
 - [翻譯](../i18n.md)

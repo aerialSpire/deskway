@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。遠端桌面、終端機直連、檔案管理，Windows、macOS、Linux 全平台支援，瀏覽器即可使用，也可由 Claude Code、Codex、ChatGPT 等 AI 用戶端透過 MCP 操作。
+Deskway 是開源、可自行架設的遠端控制工具，內建 MCP。支援的瀏覽器可開啟 Windows 與 macOS 桌面，也可存取 Windows、macOS 與 Linux 的終端機及檔案。Claude Code、Codex 和 ChatGPT 等 AI 用戶端透過 MCP 連線。
 
 <p align="center"><img src="docs/images/overview-zh-hant.png" width="860" alt="Deskway 的電腦清單：各台電腦的即時狀態，其中一台正由 AI 控制，手機上同步顯示"></p>
 
@@ -67,7 +67,7 @@ AI 完成安裝後回傳截圖，隨後可在手機上開啟遠端桌面接手�
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
-   若只在區域網路內使用，可在 Windows 或 macOS 的 Deskway Host 選擇「執行本機服務」。[本機模式](docs/zh-Hant/self-hosting.md#local-mode)
+   若只在區域網路內使用，可在 Windows 或 macOS 的 Deskway Host 選擇**在這台電腦上執行本機服務**。[本機模式](docs/zh-Hant/self-hosting.md#local-mode)
 
 2. **安裝 Deskway Host。** 從 [Releases](https://github.com/aerialSpire/deskway/releases) 下載，安裝到每台要使用的電腦。在電腦上輸入帳號密碼登入。[Windows](docs/zh-Hant/install-host-windows.md) · [macOS](docs/zh-Hant/install-host-macos.md) · [Linux](docs/zh-Hant/install-host-linux.md)
 

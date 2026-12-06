@@ -6,7 +6,7 @@ discussion.
 
 ## Reporting abuse
 
-We don't run any Deskway servers and can't see or block connections. If you were scammed through Deskway, contact your bank and local police. If you find a build that impersonates Deskway or has been tampered with, email ABUSE_EMAIL_PLACEHOLDER.
+Deskway servers are self-hosted. The project cannot see or block connections through someone else’s server. If you were scammed through Deskway, contact your bank and local police.
 
 ## Reporting a vulnerability
 
@@ -15,7 +15,7 @@ Use GitHub's private vulnerability reporting. Open the repository's **Security**
 
 Please include:
 
-- the component (server, web client, Deskway Host on Windows or macOS, or the `deskway` CLI) and
+- the component (server, web client, Deskway Host on Windows, macOS or Linux, or the `deskway` CLI) and
   the version or commit;
 - what an attacker needs (network position, an account, an approved device, local access);
 - steps to reproduce, or a proof of concept;

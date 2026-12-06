@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows | macOS | Linux">
 </p>
 
-Deskway 是开源、可私有化部署的远程控制工具，内置 MCP。远程桌面、终端直连、文件管理，Windows、macOS、Linux 全平台覆盖，浏览器即用，也可由 Claude Code、Codex、ChatGPT 等 AI 客户端通过 MCP 操作。
+Deskway 是开源、可私有化部署的远程控制工具，内置 MCP。受支持的浏览器可打开 Windows 和 macOS 桌面，并访问 Windows、macOS 和 Linux 的终端和文件。Claude Code、Codex 和 ChatGPT 等 AI 客户端通过 MCP 连接。
 
 <p align="center"><img src="docs/images/overview-zh-hans.png" width="860" alt="Deskway 的电脑列表：各台电脑的实时状态，其中一台正由 AI 控制，手机上同步显示"></p>
 
@@ -67,7 +67,7 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
-   如需在局域网内使用，在 Windows 或 macOS 的 Deskway Host 中选择「运行本地服务」。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
+   如需在局域网内使用，在 Windows 或 macOS 的 Deskway Host 中选择**在这台电脑上运行本地服务**。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
 
 2. **安装 Deskway Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。在电脑上输入账号密码登录。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
 

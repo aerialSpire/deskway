@@ -90,25 +90,43 @@ Sign in on the Deskway website with the account password and open the computer f
 ## Terminal and Files
 
 After signing in to Windows, open the computer’s page and choose **Terminal** or **Files**.
-Terminal and AI commands use the first `pwsh.exe` on `PATH`, then
+Ordinary AI commands use the first `pwsh.exe` on `PATH`, then
 `%ProgramFiles%\PowerShell\7\pwsh.exe`, then Windows PowerShell from the Windows system folder.
 Files starts in your profile folder. The root lists drives, and you can browse, upload, replace
 and download files with your Windows account’s rights.
 
-**Terminal** opens the terminal chooser when there are running terminals and starts a shell
-directly when there are none. The same chooser is available from the toolbar.
+Open **Terminal** on the computer’s page to choose a running shell or start one.
+During a session, open the [session panel](overview.md#session-panel) to choose a terminal or
+switch views. See [Terminal](overview.md#terminal) for shell selection and the starting folder.
 While Windows is locked, open Terminal or Files and enter the signed-in Windows account’s
 password. The screen stays locked and access applies to the current browser session. Use
-the Desktop view to sign in, dismiss a secure prompt, or unlock Windows itself.
+the desktop to dismiss a secure prompt or unlock Windows itself.
 Kept terminals continue to run while the screen is locked. Signing out or changing Windows
 users ends their terminals. Interrupted uploads can resume on the same browser page.
 A computer set to view only offers desktop viewing.
 
-Open **Terminal** from the host panel to use Deskway Shell, from the local computer
-or cannot reach the server. Use **+** to open a tab and the split shortcuts in **Settings** to
+### Deskway Shell
+
+In the Host panel, choose **Open** in the **Terminal** row to use Deskway Shell. Use **+** to open a tab and the split shortcuts in **Settings** to
 create panes. Drag a divider to resize panes. Settings also lists installed monospace fonts
 and lets you adjust text size, change shortcuts, and restore defaults.
 
+When more than one shell is available, **New terminals use** in **Settings** changes the shell for new tabs and panes.
+
+The **Groups** sidebar lists terminals by group. Drag its seam to change its width, or
+double-click the seam to reset it. Select a group header to fold or expand its rows. The header
+shows the working count and total. An expanded row shows the terminal number, name and tags on the
+first line, status on the second and title on the third. See [Terminal groups](overview.md#terminal-groups)
+for membership and ordering.
+
+Drag a pane heading or a sidebar row onto a pane to split it. The left and right thirds span
+the pane’s height. In the middle column, the top and bottom thirds split above and below.
+The preview shows **Place on the left**, **Place on the right**, **Place above** or **Place below**.
+Drop a pane heading in the centre of another pane in the same tab to **Swap positions**.
+Refused drops explain why, including when a sidebar row is dropped in the centre or a swap
+is attempted across tabs.
+
+Opening or closing errors appear in the affected pane, with **Retry** and **Close this pane**.
 A pane in use on another device offers **Take over**. When the other device releases the shell,
 the pane reattaches with recent output. If the connection drops, the other device has up to
 60 seconds to return. Closing the window or turning remote access off leaves the shells running.
