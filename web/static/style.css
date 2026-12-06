@@ -446,6 +446,11 @@ html[data-own-launch] #own-launch {
   display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3);
 }
 .files-foot { justify-content: space-between; color: var(--quiet); font-size: var(--fs-caption); border-top: 1px solid var(--line); }
+.path-field .path-suggestions {
+  position: static; width: 100%; min-width: 0; max-height: min(12rem, 30dvh); margin-top: var(--s1); overflow: auto;
+}
+.path-suggestions .menu-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path-suggestions [aria-selected="true"] { background: var(--hover); }
 .files-search .input, .preview-top .name { flex: 1; min-width: 0; }
 .files-surface:has(.preview-pane:not([hidden])) { position: relative; }
 .preview-pane {

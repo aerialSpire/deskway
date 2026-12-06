@@ -553,6 +553,7 @@
   "files.transfer.notRegular": "Only regular files can be transferred or replaced.",
   "files.transfer.size": "The uploaded size didn’t match the file size.",
   "files.label": "Files",
+  "files.pathSuggestions": "Folder suggestions",
   "files.path": "Folder path",
   "files.actions": "Folder actions",
   "files.entryActions": "Actions for {name}",

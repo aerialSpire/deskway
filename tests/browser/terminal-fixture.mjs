@@ -4,6 +4,7 @@ import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
 import { Clipboard } from '/js/session/clipboard.js';
 import { DataView } from '/js/session/data-view.js';
 import { Desktop } from '/js/session/desktop.js';
+import { FileManager } from '/js/session/file-manager.js';
 import { FileTransfers } from '/js/session/file-transfers.js';
 import { FilesView } from '/js/session/files-view.js';
 import { Keyboard } from '/js/session/keyboard.js';
@@ -154,6 +155,35 @@ window.fixture = {
       devices, devicesLoaded: true, thumbs: Object.fromEntries(devices.map(({ id }) => [id, thumb])),
     });
     renderList();
+  },
+  openPathSuggestions(os) {
+    const path = os === 'windows' ? 'C:\\' : '/projects/';
+    const dir = { path: [btoa(path)], stamp: 'fixture' };
+    const folders = ['Build', 'Bundles', 'Draft archive'];
+    const channel = Object.assign(new EventTarget(), {
+      readyState: 'open',
+      send(text) {
+        const message = JSON.parse(text);
+        fixture.pathRequests.push(message);
+        const directory = { t: 'directory', dir };
+        if (message.t === 'resolve_dir') {
+          if (message.text === path + 'old/') fixture.stalePath = () => reply(message.r, directory);
+          else queueMicrotask(() => reply(message.r, directory));
+          return;
+        }
+        const rows = [...folders.map((name) => ({ name: btoa(name), kind: 'folder', size: 0 })),
+          { name: btoa('Build.txt'), kind: 'file', size: 22 }].map((entry) => ({ entry, stamp: 'file' }));
+        queueMicrotask(() => reply(message.r, { t: 'listing', dir, rows, count: rows.length, roots: false }));
+      },
+      close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); },
+    });
+    const reply = (r, message) => channel.dispatchEvent(new MessageEvent('message', {
+      data: JSON.stringify({ r, ...message }),
+    }));
+    this.pathRequests = [];
+    this.pathManager = new FileManager(channel, () => {});
+    FilesView.prototype.pathDialog.call({ manager: this.pathManager, s: { device: { os } } },
+      (keys) => { this.openedPath = keys; });
   },
   terminalFiles() {
     const events = this.fileEvents = [];

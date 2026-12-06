@@ -141,7 +141,7 @@ export function formDialog(title, intro, fields, submitLabel, submit) {
   h('div', { class: 'dialog-actions' },
     h('button', { class: 'btn compact', type: 'button', onclick: () => { closeDialogs(); afterClose(); } }, t('common.cancel')),
     go));
-  openDialog(form);
+  return openDialog(form);
 }
 
 // An error whose message is meant for the person, as opposed to one from the browser.

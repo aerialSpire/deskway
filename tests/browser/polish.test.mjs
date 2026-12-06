@@ -98,7 +98,9 @@ test('P3 card status is one clipped line across widths and languages', { timeout
 });
 
 async function openViewPanel(page, extra = 0) {
-  await page.eval(`fixture.preparePanel(${lit({ extra })}); fixture.openPanelFileManager()`);
+  await page.eval(`fixture.preparePanel(${lit({ extra })})`);
+  await page.until("fixture.launchChannels.has('file-manager')", 'fixture file channel');
+  await page.eval('fixture.openPanelFileManager()');
   await page.until("!!document.querySelector('.view-panel .view-segments')", 'view panel');
 }
 
@@ -151,4 +153,56 @@ test('P5 Enter path fills the available width with the New terminal button styli
   const path = await measure(words('files.enterPath'));
   assert.equal(path.width, path.available);
   for (const key of ['height', 'background', 'border', 'size']) assert.equal(path[key], terminal[key]);
+});
+
+test('P6 path suggestions debounce, cancel stale requests, and complete folders on Windows and POSIX', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const type = (value) => page.eval(`(() => {
+    const input = document.querySelector('[role=combobox]');
+    input.value = ${lit(value)};
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  const key = (value) => page.eval(`document.querySelector('[role=combobox]').dispatchEvent(
+    new KeyboardEvent('keydown', { key: ${lit(value)}, bubbles: true, cancelable: true }))`);
+  const input = () => page.eval("document.querySelector('[role=combobox]').value");
+  const expanded = "document.querySelector('[role=combobox]').getAttribute('aria-expanded')";
+  for (const [os, path] of [['windows', 'C:\\'], ['linux', '/projects/']]) {
+    await load();
+    await page.eval(`fixture.openPathSuggestions(${lit(os)})`);
+    await type(path + 'old/');
+    assert.equal(await page.eval('fixture.pathRequests.length'), 0);
+    await page.until('!!fixture.stalePath', 'debounced resolve request');
+    await type(path + (os === 'windows' ? 'bu' : 'Bu'));
+    assert.equal(await page.eval('fixture.pathManager.pending.size'), 0);
+    await page.eval('fixture.stalePath()');
+    await page.until(`${expanded} === 'true'`, 'matching folders');
+    const measured = await page.eval(`(() => {
+      const list = document.querySelector('[role=listbox]');
+      const input = document.querySelector('[role=combobox]').getBoundingClientRect();
+      const menu = list.getBoundingClientRect();
+      return { names: [...list.children].map((el) => el.textContent),
+        heights: [...list.children].map((el) => el.getBoundingClientRect().height),
+        delta: menu.top - input.bottom, fits: menu.left === input.left && menu.right === input.right,
+        foldersOnly: fixture.pathRequests.filter(({t}) => t === 'list').map((m) => m.folders_only) };
+    })()`);
+    assert.deepEqual(measured.names, ['Build', 'Bundles']);
+    assert.deepEqual(measured.foldersOnly, [true]);
+    assert.ok(measured.fits && measured.delta >= 0 && measured.delta <= 8);
+    assert.ok(measured.heights.every((height) => height >= 28));
+    assert.equal(await key('ArrowDown'), false);
+    assert.equal(await key('ArrowDown'), false);
+    assert.equal(await page.eval("document.querySelector('[aria-selected=true]').textContent"), 'Bundles');
+    assert.equal(await key('Enter'), false);
+    assert.equal(await input(), path + 'Bundles');
+    await type(os === 'windows' ? 'C:' : path);
+    await page.until(`${expanded} === 'true'`, 'root or parent suggestions');
+    assert.equal(await key('ArrowUp'), false);
+    assert.equal(await key('Tab'), false);
+    assert.equal(await input(), path + 'Draft archive');
+    await type(path);
+    await page.until(`${expanded} === 'true'`, 'suggestions reopen');
+    assert.equal(await key('Escape'), false);
+    assert.equal(await page.eval(expanded), 'false');
+    assert.equal(await input(), path);
+  }
 });

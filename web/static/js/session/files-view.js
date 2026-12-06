@@ -7,6 +7,7 @@ import { CAPS, CHANNEL } from '../proto.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { crumbs, decodeName, displayName, entryActions, permissions, safeText } from './file-listing.js';
 import { FileManager } from './file-manager.js';
+import { pathSuggestions } from './path-suggestions.js';
 import { FileContent } from './file-content.js';
 import { FilePreview } from './file-preview.js';
 import { FileActions } from './file-actions.js';
@@ -207,11 +208,16 @@ export class FilesView {
 
   pathDialog(open = (path) => this.open(path)) {
     const input = h('input', { class: 'input', required: true });
-    formDialog(t('files.enterPath'), null, [h('label', { class: 'field-label' }, t('files.path'), input)],
-      t('files.open'), async () => {
-        const { dir } = await this.manager.request('resolve_dir', { text: input.value }, 'directory');
-        await open(dir.path);
-      });
+    const manager = this.manager;
+    const suggestions = pathSuggestions(input, manager, this.s.device.os);
+    const field = h('div', { class: 'path-field' },
+      h('label', { class: 'field-label' }, t('files.path'), input), suggestions.list);
+    const overlay = formDialog(t('files.enterPath'), null, [field], t('files.open'), async () => {
+      suggestions.clear();
+      const { dir } = await manager.request('resolve_dir', { text: input.value }, 'directory');
+      await open(dir.path);
+    });
+    suggestions.observe(overlay);
   }
 
   space(volume) {

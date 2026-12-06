@@ -553,6 +553,7 @@
   "files.transfer.notRegular": "只能傳輸或取代一般檔案。",
   "files.transfer.size": "上傳的資料大小與檔案大小不符。",
   "files.label": "檔案",
+  "files.pathSuggestions": "建議的資料夾",
   "files.path": "資料夾路徑",
   "files.actions": "資料夾操作",
   "files.entryActions": "{name} 的操作",
