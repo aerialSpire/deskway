@@ -2200,10 +2200,12 @@ test('the controller applies grouped revisions and offers group actions', { time
     assert.equal(headers[0].markBoxes, 1, lang);
     assert.equal(headers[1].markBoxes, 0, lang);
     assert.equal(headers[1].markDisplay, 'none', lang);
+    await page.until(`document.querySelector('${container}').style.getPropertyValue('--group-count-width')`, 'group count tracks measured');
     const summary = await page.eval(`[...document.querySelectorAll('${container} .terminal-group-count')]
-      .map((count) => [count.textContent, count.getAttribute('aria-label')])`);
+      .map((count) => [count.textContent, count.getAttribute('aria-label'), count.getBoundingClientRect().left])`);
     const label = (working) => WEB_TEXTS[lang]['terminal.groupCountLabel.one'].replace('{count}', '1').replace('{working}', working);
-    assert.deepEqual(summary, [['0/1', label(0)], ['1/1', label(1)]]);
+    assert.deepEqual(summary.map(([count, accessibleLabel]) => [count, accessibleLabel]), [['0/1', label(0)], ['1/1', label(1)]]);
+    assert.equal(summary[0][2], summary[1][2], lang);
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' .terminal-group-alerts')}).textContent`),
       '· ' + WEB_TEXTS[lang]['terminal.groupAlerts.one'].replace('{count}', '1'));
     assert.equal(await expanded(), lang === 'en' ? 'false' : 'true');
@@ -2767,6 +2769,9 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
   const rows = [release, jobs].map((group, index) => ({
     id: index + 1, attached: true, here: true, group: group.id, title: `Shell ${index + 1}`, bell: index === 0,
   }));
+  rows.push(...Array.from({ length: 10 }, (_, index) => ({
+    id: index + 3, attached: false, group: jobs.id, title: `Job ${index + 1}`,
+  })));
   const minPaneWidth = 640;
   const mount = async (width, saved = null) => {
     await loadHost('terminal', 'en', width, 800);
@@ -2819,12 +2824,14 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
       const style = getComputedStyle(name);
       return { nameWidth: name.getBoundingClientRect().width, fontSize: parseFloat(style.fontSize),
         ellipsizes: name.scrollWidth > name.clientWidth && style.textOverflow === 'ellipsis',
-        markWidth: mark.getBoundingClientRect().width, count: count.textContent,
+        markWidth: mark.getBoundingClientRect().width, count: count.textContent, countX: count.getBoundingClientRect().left,
         tooltip: count.title, description: count.getAttribute('aria-description'),
         alertVisible: !alert.hidden && getComputedStyle(alert).visibility === 'visible',
         countColor: getComputedStyle(count).color, normalColor: getComputedStyle(alert).color };
     })`);
-    assert.ok(groups.every((group) => group.nameWidth >= group.fontSize * 3 && group.markWidth > 0 && group.count === '0/1'));
+    assert.ok(groups.every((group) => group.nameWidth >= group.fontSize * 3 && group.markWidth > 0));
+    assert.deepEqual(groups.map(({ count }) => count), ['0/1', '0/11']);
+    assert.equal(groups[0].countX, groups[1].countX);
     assert.equal(groups[0].alertVisible, width !== 180);
     assert.equal(groups[0].ellipsizes, width === 180);
     if (width === 180) {

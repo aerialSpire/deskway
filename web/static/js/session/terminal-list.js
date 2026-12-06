@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { groupActions, groupCounts, groupHeaderName, groupIconButton, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupHeaderLayout, groupHeaderName, groupIconButton, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -20,6 +20,7 @@ export class TerminalList {
     this.groupViews = keyedViews((id) => this.createTerminalSection(id));
     this.topList = h('div', { class: 'list' });
     this.groupList = h('div', { class: 'terminal-group-list' });
+    this.fitGroupHeaders = groupHeaderLayout(this.groupList);
   }
 
   get groupKey() { return `deskway.terminalGroupsExpanded.${this.s.device.id}`; }
@@ -73,8 +74,11 @@ export class TerminalList {
     syncChildren(this.topList, topLevel);
     const top = topLevel.length ? this.topList : null;
     const groups = this.groupViews(actions ? sections.map(({ group }) => group.id) : []);
-    if (actions) syncChildren(this.groupList, [top, ...sections.map((section) =>
-      this.terminalSection(groups.get(section.group.id), section, actions, members))]);
+    if (actions) {
+      syncChildren(this.groupList, [top, ...sections.map((section) =>
+        this.terminalSection(groups.get(section.group.id), section, actions, members))]);
+      this.fitGroupHeaders();
+    }
     return { empty, items: [
       this.takenId === undefined ? null : h('div', { class: 'notice', role: 'status' }, terminalTakenNotice(t, this.takenId)),
       actions ? this.groupList : top,
@@ -150,7 +154,7 @@ export class TerminalList {
     const add = groupIconButton(h, svg(ICONS.plus), { onclick: () => view.actions.open(id) });
     const menu = this.groupMenu('terminal-group:' + id, (...args) => view.actions.section(view.group)(...args),
       groupIconButton(h, svg(ICONS.more)));
-    const header = h('div', { class: 'list-row dense terminal-group-header' }, control, label.el, counts.countText, counts.alertText, add, menu.el);
+    const header = h('div', { class: 'list-row dense terminal-group-header' }, control, label.el, counts.el, add, menu.el);
     const el = h('section', { class: 'list terminal-group-section', 'data-group': id }, header, body);
     const view = { el, body, control, label, counts, add, menu };
     return view;

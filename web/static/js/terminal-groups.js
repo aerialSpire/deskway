@@ -35,8 +35,9 @@ export function setAttr(el, name, value) {
 export function groupCounts(h, t) {
   const countText = h('span', { class: 'list-sub terminal-group-count', role: 'img' });
   const alertText = h('span', { class: 'list-sub terminal-group-alerts', hidden: true });
+  const el = h('span', { class: 'terminal-group-stats' }, countText, alertText);
   const plural = (key, count, values) => t(`${key}.${count === 1 ? 'one' : 'other'}`, { count, ...values });
-  return { countText, alertText, update(rows, alerts) {
+  return { el, update(rows, alerts) {
     const count = rows.length;
     const working = rows.filter((row) => row.tone === 'working').length;
     setText(countText, t('terminal.groupCount', { count, working }));
@@ -46,6 +47,48 @@ export function groupCounts(h, t) {
     setAttr(countText, 'title', alertLabel);
     setText(alertText, alertLabel ? '· ' + alertLabel : '');
   } };
+}
+
+// All headers in a list share the widest count and alert tracks.
+export function groupHeaderLayout(list) {
+  const text = document.createRange();
+  const textWidth = (el) => {
+    text.selectNodeContents(el);
+    return text.getBoundingClientRect().width;
+  };
+  const setWidth = (name, width) => {
+    const value = `${width}px`;
+    if (list.style.getPropertyValue(name) !== value) list.style.setProperty(name, value);
+  };
+  const fit = () => {
+    if (!list.getClientRects().length) return;
+    const headers = [];
+    let countWidth = 0;
+    let alertWidth = 0;
+    for (const stats of list.querySelectorAll('.terminal-group-stats')) {
+      if (!stats.getClientRects().length) continue;
+      const [count, alert] = stats.children;
+      const label = stats.previousElementSibling;
+      const [name, mark] = label.children;
+      const markWidth = mark.getBoundingClientRect().width;
+      const gap = markWidth ? parseFloat(getComputedStyle(label).columnGap) : 0;
+      const labelWidth = textWidth(name) + markWidth + gap;
+      const available = label.getBoundingClientRect().width + stats.getBoundingClientRect().width;
+      countWidth = Math.max(countWidth, textWidth(count));
+      if (!alert.hidden) {
+        alertWidth = Math.max(alertWidth, textWidth(alert) + parseFloat(getComputedStyle(alert).marginInlineStart));
+      }
+      headers.push({ count, labelWidth, available });
+    }
+    const hideAlerts = alertWidth > 0 && headers.some(({ labelWidth, available }) =>
+      labelWidth + countWidth + alertWidth > available);
+    setWidth('--group-count-width', countWidth);
+    setWidth('--group-alert-width', hideAlerts ? 0 : alertWidth);
+    setAttr(list, 'data-hide-alerts', hideAlerts ? '' : null);
+    for (const { count } of headers) setAttr(count, 'aria-description', hideAlerts && count.title ? count.title : null);
+  };
+  new ResizeObserver(fit).observe(list);
+  return fit;
 }
 
 export function terminalProgress(row, t, lastShown = 0) {

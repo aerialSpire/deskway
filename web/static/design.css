@@ -468,7 +468,14 @@ button { cursor: var(--button-cursor, pointer); }
 .btn.terminal-group-icon > svg { width: var(--s3); height: var(--s3); }
 .btn.terminal-group-icon > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
 .terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.terminal-group-count, .terminal-group-alerts { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.terminal-group-stats {
+  display: grid; flex: none; align-items: center;
+  grid-template-columns: var(--group-count-width, max-content) var(--group-alert-width, max-content);
+}
+.terminal-group-count, .terminal-group-alerts { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.terminal-group-alerts { margin-inline-start: var(--s1); }
+[data-hide-alerts] .terminal-group-alerts { position: absolute; visibility: hidden; }
+[data-hide-alerts] .terminal-group-count[title] { color: var(--warn); }
 .group-sidebar-number { flex: none; white-space: nowrap; }
 .dot.terminal-group-mark { background: var(--group-color, var(--faint)); }
 .terminal-group-mark[data-color="blue"] { --group-color: var(--accent); }

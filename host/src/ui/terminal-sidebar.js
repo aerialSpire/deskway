@@ -5,7 +5,7 @@ import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename, textWidthFor } from './terminal-title.js';
-import { groupActions, groupCounts, groupHeaderName, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupHeaderLayout, groupHeaderName, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -21,6 +21,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   const divider = $('group-sidebar-divider');
   const toggle = $('group-toggle');
   const sidebarList = $('group-sidebar-list');
+  const fitGroupHeaders = groupHeaderLayout(sidebarList);
   const ungroupedList = h('div', { class: 'group-sidebar-ungrouped' });
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
@@ -299,7 +300,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     } });
     const label = groupHeaderName(h, 'group-sidebar-name');
     const counts = groupCounts(h, t);
-    const header = h('div', { class: 'group-sidebar-header' }, control, label.el, counts.countText, counts.alertText);
+    const header = h('div', { class: 'group-sidebar-header' }, control, label.el, counts.el);
     const el = h('section', { 'data-group': id }, header, body);
     const addLabel = t('terminal.groupNewTerminal');
     const add = groupIconButton(h, svg(ICONS.plus), { size: 'inline', title: addLabel, 'aria-label': addLabel });
@@ -322,31 +323,9 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     setAttr(view.body, 'inert', expanded && !open ? '' : null);
     view.label.update(group, { title: group.directory ?? group.name, editing: renaming });
     view.counts.update(rows, alerts);
-    setAttr(view.counts.countText, 'hidden', renaming ? '' : null);
-    if (renaming) setAttr(view.counts.alertText, 'hidden', '');
+    setAttr(view.counts.el, 'hidden', renaming ? '' : null);
     view.menu.setVisible(expanded && !renaming);
     view.menu.setName(group.name);
-  }
-
-  function fitGroupAlerts() {
-    if (sidebar.hidden || !isExpanded()) return;
-    const text = document.createRange();
-    const fits = [...groupNodes.values()].map(({ header, label, counts: { alertText, countText } }) => {
-      if (alertText.hidden) return { header, countText, hide: false };
-      text.selectNodeContents(label.text);
-      const mark = label.text.nextElementSibling.getBoundingClientRect().width;
-      const gap = mark ? parseFloat(getComputedStyle(label.el).columnGap) : 0;
-      const nameWidth = text.getBoundingClientRect().width + mark + gap;
-      let room = label.el.getBoundingClientRect().width;
-      if (header.hasAttribute('data-hide-alerts')) {
-        room -= alertText.getBoundingClientRect().width + parseFloat(getComputedStyle(alertText).marginInlineStart);
-      }
-      return { header, countText, hide: nameWidth > room };
-    });
-    for (const { header, countText, hide } of fits) {
-      setAttr(header, 'data-hide-alerts', hide ? '' : null);
-      setAttr(countText, 'aria-description', hide ? countText.title : null);
-    }
   }
 
   function toggleSidebar() {
@@ -419,7 +398,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     }
     syncChildren(sidebarList, [ungroupedList, editing?.draft, ...Array.from(groupNodes.values(), ({ el }) => el)]);
     alignNumbers(nodes, expanded);
-    fitGroupAlerts();
+    if (expanded) fitGroupHeaders();
     updateChipTip();
   }
 
@@ -427,7 +406,6 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   toggle.onclick = toggleSidebar;
   $('group-create').replaceChildren(svg(ICONS.plus));
   $('group-create').onclick = () => sidebarActions().create();
-  new ResizeObserver(fitGroupAlerts).observe(sidebarList);
   document.fonts.addEventListener('loadingdone', () => {
     if (!sidebar.hidden) renderSidebar();
   });
