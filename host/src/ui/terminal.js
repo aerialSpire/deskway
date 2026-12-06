@@ -497,11 +497,12 @@ window.terminalEnded = (id) => {
   pane.channel.readyState = 'closed';
   links.delete(id);
   if (pane.retryAfterEnd) { linkPane(pane); return; }
-  if (pane.stream) pane.channel.onclose?.();
+  if (pane.stream) pane.stream.channelClosed(() => {
+    if (pane.errorNotice) return;
+    disconnect(pane);
+    if (created.delete(pane.id)) reconcile();
+  });
   else paneError(pane, 'io');
-  if (pane.errorNotice) return;
-  disconnect(pane);
-  if (created.delete(pane.id)) reconcile();
 };
 
 function open(direction, pane = focused(), group) {

@@ -32,7 +32,7 @@ export class TerminalChannel {
     this.inputAcknowledged = 0;
     this.inputMarks = [];
     channel.onmessage = ({ data }) => this.receive(data);
-    channel.onclose = () => this.finish({ t: Msg.ERROR, why: 'io' });
+    channel.onclose = () => this.channelClosed();
   }
 
   get slowInput() { return this.inputShownAt !== undefined; }
@@ -304,6 +304,12 @@ export class TerminalChannel {
     if (this.result) this.result = error;
     this.finish(error);
     if (this.channel.readyState !== 'closed') this.channel.close();
+  }
+
+  channelClosed(onClose) {
+    if (onClose) this.onLeft = onClose;
+    if (this.phase === 'done') this.reportProgress();
+    else this.finish({ t: Msg.ERROR, why: 'io' });
   }
 
   finish(result) {

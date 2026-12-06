@@ -2428,6 +2428,42 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   assert.deepEqual(page.errors, []);
 });
 
+test('a host pane waits for its last write before handling a dropped link', { timeout: 30000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  const groups = [otherGroup];
+  const reply = (id, frame) => page.eval(`terminalMessage(${lit(id)}, false, ${lit(lit(frame))})`);
+  const link = () => page.eval("bridge.findLast(({ cmd }) => cmd === 'connect').id");
+  const connect = (id) => page.eval(`terminalConnected(${lit(id)})`);
+  const click = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
+  const notice = '#panes .terminal-pane-notice';
+  await loadHost('terminal', 'en', 1180, 720);
+  await page.eval(`initShell(false, [], null, 0, null, 640); setTerminalStatus([], false, 'epoch', ${lit(groups)})`);
+  await click('#add');
+  const id = await link();
+  await connect(id);
+  await reply(id, { t: 'bound', id: 7 });
+  await reply(id, { t: 'opened', id: 7 });
+  await page.eval(`(async () => {
+    const { Terminal } = await import('./vendor/xterm.mjs');
+    const write = Terminal.prototype.write;
+    Terminal.prototype.write = function (bytes, done) {
+      Terminal.prototype.write = write;
+      window.finishPaneWrite = () => write.call(this, bytes, done);
+    };
+    terminalMessage(${lit(id)}, true, ${lit(Buffer.from('last output').toString('base64'))});
+  })()`);
+  await page.eval(`terminalEnded(${lit(id)})`);
+  assert.equal(await page.eval(`!!document.querySelector(${lit(notice)})`), false);
+  await page.eval('finishPaneWrite()');
+  await page.until(`!!document.querySelector(${lit(notice)})`, 'pane failure after the last write');
+  assert.equal(await page.eval(`document.querySelector(${lit(notice)}).firstChild.textContent`), HOST_TEXTS.en['terminal.open_failed']);
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(notice + ' button')})].map(button => button.textContent)`),
+    [HOST_TEXTS.en['local.retry'], HOST_TEXTS.en['terminal.close_error_pane']]);
+  await click(notice + ' button:first-child');
+  assert.notEqual(await link(), id);
+  assert.deepEqual(page.errors, []);
+});
+
 test('terminal status ticks keep keyed rows, group headers, and animations', { timeout: 30000 }, async (t) => {
   const { page, load, loadHost } = await launch(t);
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
