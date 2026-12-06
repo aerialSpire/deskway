@@ -3785,7 +3785,7 @@ test('desktop keyboard actions follow clipboard, file channel, and capture readi
   assert.deepEqual(await state(), [true, true, true]);
 });
 
-test('a superseded picked image releases its announcement and ignores its late acknowledgement', async (t) => {
+test('a picked image survives an in-flight host copy until its own generation is acknowledged', async (t) => {
   const { page, load } = await launch(t);
   await load();
   await page.eval(`fixture.showDesktop(); fixture.prepareDesktopImages();
@@ -3805,16 +3805,22 @@ test('a superseded picked image releases its announcement and ignores its late a
   assert.equal(await page.eval('fixture.clipboard.gen'), 0);
   assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
   await host({ t: 'cb', gen: 1, owner: 'host', formats: [] });
+  assert.equal(await page.eval('fixture.clipboard.announcing?.id'), first.id);
+  assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
+  await host({ ...first, gen: 2, owner: 'browser' });
+  assert.equal(await page.eval('fixture.clipboard.local?.gen'), 2);
+  assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), true);
+  await host({ t: 'cb', gen: 3, owner: 'host', formats: [] });
   assert.equal(await page.eval('picked[0].sent'), false);
   assert.ok(await page.eval('clipChecks > 0'));
   await page.eval('pickImage()');
   await page.until("fixture.control.filter(({ t }) => t === 'cb').length === 2", 'replacement clipboard announcement');
   const [, second] = await announcements();
-  await host({ ...first, gen: 2, owner: 'browser' });
-  assert.equal(await page.eval('fixture.clipboard.gen'), 1);
-  assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
-  await host({ ...second, gen: 3, owner: 'browser' });
-  await host({ t: 'cbreq', id: 'render', format: 'image', gen: 3 });
+  await host({ ...first, gen: 4, owner: 'browser' });
+  assert.equal(await page.eval('fixture.clipboard.gen'), 3);
+  assert.equal(await page.eval('fixture.clipboard.announcing?.id'), second.id);
+  await host({ ...second, gen: 4, owner: 'browser' });
+  await host({ t: 'cbreq', id: 'render', format: 'image', gen: 4 });
   assert.equal(await page.eval('fixture.clipboardFiles[0]?.id'), 'render');
   await page.eval('picked[1].controller.abort()');
   assert.equal(await page.eval('picked[1].sent'), false);

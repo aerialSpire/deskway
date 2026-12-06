@@ -353,7 +353,6 @@ export class Clipboard {
   onAnnounce(m) {
     if (!this.share || !Number.isInteger(m.gen) || m.gen < this.gen) return;
     if (m.owner === 'browser' && !(this.announcing && m.id === this.announcing.id)) return;
-    const newer = m.gen > this.gen;
     this.gen = m.gen;
     this.owner = m.owner;
     this.formats = m.formats || [];
@@ -362,8 +361,10 @@ export class Clipboard {
     // A newer announcement makes earlier requests of this page pointless.
     for (const r of [...this.fetching.values()]) if (r.gen < m.gen) this.cancelFetch(r);
     if (m.owner === 'host') {
-      const superseded = newer && this.pickedImage;
-      if (superseded) this.endPickedImage(superseded, false, false);
+      const picked = this.pickedImage;
+      // Until the matching acknowledgement, a host copy may precede the picked image.
+      const superseded = picked && this.local?.picked === picked && this.local.gen < m.gen;
+      if (superseded) this.endPickedImage(picked, false, false);
       this.local = null;
       if (!this.announcing?.paste || this.announcing.paste !== this.offer) this.dismissOffer();
       const has = (k) => this.formats.find((f) => f.kind === k);
