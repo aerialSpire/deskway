@@ -176,7 +176,7 @@ const copy = `${overlay} button:first-of-type`;
 const done = `${overlay} button:last-of-type`;
 const search = '.terminal-search';
 const searchRow = `document.querySelector('.terminal-tools')`;
-const searchButton = `${searchRow}.querySelector('button')`;
+const searchButton = `${searchRow}.querySelector(':scope > button')`;
 const onscreenKey = (code) => `.keypad .kb-row [data-code="${code}"]`;
 const webglCanvas = "document.querySelector('.terminal-emulator .xterm-screen > canvas:last-of-type')";
 const domRows = "document.querySelector('.terminal-emulator .xterm-rows')";
@@ -878,7 +878,7 @@ test('the session panel browses sections and opens the selected item', { timeout
     await ready('desktop', { twoDisplays: false });
     await browse('desktop', 'terminal');
     assert.equal(await count('.terminal-tools .stepper'), 1);
-    assert.deepEqual(await texts('.terminal-tools > span:not(.stepper) > button'), [tText('terminal.search')]);
+    assert.deepEqual(await texts('.terminal-tools > button'), []);
     assert.equal((await texts('.terminal-tools button')).includes(tText('terminal.compose')), false);
     assert.deepEqual(await texts('.terminal-create > button'), [tText('terminal.new')]);
     assert.equal(await count('.session-section .view-row'), 2);
@@ -1367,7 +1367,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.ok(await page.eval(`!(${visible}) && !${notice}.hidden && ${keyboard}.inert`));
     assert.equal(await page.eval(`${notice}.querySelector('progress').value`), first.length);
     if (rotate) await page.until(`!${notice}.querySelector('small').hidden`, 'history wait explanation', 7000);
-    assert.ok(await page.eval(`${searchButton}.disabled`));
+    assert.equal(await page.eval(`!!(${searchButton})`), false);
     await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')},
       { code: ${lit('KeyF')}, ctrlKey: true, shiftKey: true, bubbles: true }))`);
     assert.equal(await page.eval(exists(search)), false);
@@ -1894,10 +1894,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await page.until(`!${exists(search)}`, 'entering alternate screen closes search');
 
     await page.eval('fixture.openPanel()');
-    await page.until(`(${searchRow})?.querySelector('button')?.disabled`, 'alternate screen disables search');
-    assert.equal(await page.eval(`${searchButton}.getAttribute('aria-description')`), 'Search is unavailable while a full-screen program is running.');
+    await page.until(`(${searchRow})?.getBoundingClientRect().height > 0 && !(${searchButton})`, 'alternate screen hides search and keeps terminal tools');
+    assert.equal(await page.eval(`${searchRow}.querySelector('.stepper').getBoundingClientRect().height > 0`), true);
     await write(leaveAlt);
-    await page.until(`${searchButton} && !${searchButton}.disabled`, 'normal screen enables search');
+    await page.until(`(${searchButton})?.getBoundingClientRect().height > 0 && !${searchButton}.disabled`, 'normal screen shows search');
+
   });
 
   await t.test('Ctrl+Shift+F and Cmd+F open search and plain Ctrl+F goes to the computer', async () => {

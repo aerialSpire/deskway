@@ -389,9 +389,6 @@ export class TerminalView {
 
   get revealed() { return !!this.emulator && this.revealPhase === 'visible'; }
   get canSearch() { return this.revealed && this.emulator.buffer.active.type === 'normal' && !this.switching; }
-  get searchUnavailable() {
-    return this.emulator?.buffer.active.type === 'alternate' ? t('terminal.searchFullscreen') : undefined;
-  }
   get searchFocused() { return this.search?.input === document.activeElement; }
 
   openSearch() {

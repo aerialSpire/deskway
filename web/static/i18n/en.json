@@ -597,7 +597,6 @@
   "terminal.shellSetFailed": "Could not change the shell for new terminals.",
   "terminal.scrollback": "Terminal scrollback lines",
   "terminal.search": "Search",
-  "terminal.searchFullscreen": "Search is unavailable while a full-screen program is running.",
   "terminal.compose": "Compose",
   "terminal.composePlaceholder": "Write a message",
   "terminal.closeCompose": "Close compose box",

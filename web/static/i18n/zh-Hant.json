@@ -597,7 +597,6 @@
   "terminal.shellSetFailed": "無法變更新終端機使用的 Shell。",
   "terminal.scrollback": "終端機歷史行數",
   "terminal.search": "搜尋",
-  "terminal.searchFullscreen": "全螢幕程式執行中，無法搜尋",
   "terminal.compose": "輸入框",
   "terminal.composePlaceholder": "在這裡編輯要傳送的文字",
   "terminal.closeCompose": "關閉輸入框",
