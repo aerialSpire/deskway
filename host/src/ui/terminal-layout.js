@@ -22,6 +22,23 @@ function prune(tree, live) {
 
 export const clampRatio = (ratio) => Number.isFinite(ratio) ? Math.max(.15, Math.min(.85, ratio)) : .5;
 
+export function dragDivider(seam, { start, move, finish }) {
+  let value;
+  seam.onpointerdown = (event) => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    seam.setPointerCapture(event.pointerId);
+    start?.(event);
+  };
+  seam.onpointermove = (event) => {
+    if (seam.hasPointerCapture(event.pointerId)) value = move(event);
+  };
+  seam.onlostpointercapture = () => {
+    const final = value;
+    value = undefined;
+    if (final !== undefined) finish(final);
+  };
+}
+
 function replaceLeaves(tree, replace) {
   if (typeof tree === 'number') return replace(tree);
   const first = replaceLeaves(tree.first, replace);
@@ -109,6 +126,15 @@ export function reduceLayout(layout, event) {
       if (!tab || target === id || !leaves(tab.tree).includes(target)) return layout;
       const tree = replaceLeaves(tab.tree, (leaf) => leaf === id ? target : leaf === target ? id : leaf);
       return { ...layout, selected: tab.id, tabs: tabs.map((item) => item === tab ? { ...tab, tree, focus: id } : item) };
+    }
+    case 'replace-pane': {
+      const { id, replacement } = event;
+      const tab = paneTab(layout, id);
+      if (!tab) return layout;
+      const tree = replaceLeaves(tab.tree, (leaf) => leaf === id ? replacement : leaf);
+      const next = tabs.flatMap((item) => item !== tab ? [item] : tree === null ? []
+        : [withTree({ ...tab, focus: tab.focus === id ? replacement : tab.focus }, tree)]);
+      return { ...layout, tabs: next, selected: tree === null && selected === tab.id ? next[0]?.id ?? null : selected };
     }
     case 'select':
       return { ...layout, selected: event.id };

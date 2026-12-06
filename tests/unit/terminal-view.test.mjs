@@ -11,9 +11,11 @@ globalThis.document = {
   getElementById: () => null,
   createElement(tag) {
     const el = new Element(tag);
+    el.dataset = {};
     if (tag === 'template') el.content = { firstChild: new Element('svg') };
     return el;
   },
+  createTextNode: (textContent) => ({ textContent }),
   addEventListener() {},
 };
 globalThis.matchMedia = () => ({ matches: false });
@@ -21,9 +23,9 @@ globalThis.getComputedStyle = () => ({ fontSize: '14px', getPropertyValue: () =>
 const { DataView } = await import('../../web/static/js/session/data-view.js');
 const { TerminalView } = await import('../../web/static/js/session/terminal-view.js');
 const { TerminalList } = await import('../../web/static/js/session/terminal-list.js');
-const { imageSize } = await import('../../web/static/js/session/terminal-images.js');
+const { imageSize } = await import('../../web/static/js/session/image-preparation.js');
 
-test('terminal image sizing caps the longer edge and preserves aspect ratio', () => {
+test('keyboard image sizing caps the longer edge and preserves aspect ratio', () => {
   assert.deepEqual(imageSize(800, 600), [800, 600]);
   assert.deepEqual(imageSize(2000, 2000), [2000, 2000]);
   assert.deepEqual(imageSize(4032, 3024), [2000, 1500]);
@@ -34,7 +36,9 @@ test('terminal image sizing caps the longer edge and preserves aspect ratio', ()
 function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
-    stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {}, osk: {},
+    stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {},
+    osk: {},
+    get currentView() { return data.currentView; },
     toolbar: { refreshPanel() {} },
     ready(id = this.noticeId) { if (id === this.noticeId) this.waiting = null; },
     firstContent() {},
@@ -72,7 +76,6 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   class Fitter { fit() {} }
   const terminal = Object.assign(Object.create(TerminalView.prototype), {
     s, status: new Element('div'), earlierOutput: new Element('div'), el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
-    compose: { restore() {}, close() {}, button: () => new Element('button') }, images: { cancel() {} },
     font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter, enableUnicode11 }, emulator: new Emulator({ rows: 31, cols: 93 }),
   });
   Object.assign(terminal.screen, { clientWidth: 1, clientHeight: 1 });
@@ -138,9 +141,10 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   assert.equal(data.hasTerminal, false);
 });
 
-test('fresh admission uses a pending selection before the previous channel finishes closing', () => {
+test('fresh admission uses a pending selection before the previous channel finishes closing', (t) => {
   for (const [target, selection] of [[9, { id: 9 }], [null, { new: true }]]) {
     const { terminal, connect } = setup('terminal');
+    t.after(() => terminal.stream?.dispose());
     const first = connect();
     first.receive({ t: 'opened', id: 7 });
     terminal.select(target);
@@ -205,15 +209,16 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
     viewText: { textContent: 'terminal.label' }, viewButton: new Element('button'),
   });
   s.toolbar = {
-    panelKind: 'terminals', fit() {},
-    refreshPanel(kind) { if (this.panelKind === kind) panel = data.terminalPanel(); },
+    panelKind: 'views', fit() {},
+    refreshPanel(kind) { if (this.panelKind === kind) panel = data.viewPanel(); },
   };
   s.updateRemoteControls = () => data.updateControls();
 
   const first = connect();
   devices = { terminals: [{ id: 7, attached: true }, { id: 9, attached: false }] };
   data.refreshTerminalList();
-  const firstAction = () => panel.childNodes.find((node) => node.className === 'list')
+  const firstAction = () => panel.childNodes.find((node) => node.className === 'session-section')
+    .childNodes.find((node) => node.className === 'list')
     .childNodes.find((row) => row.className === 'list-row dense view-row').childNodes[1];
   assert.equal(firstAction().getAttribute('disabled'), null);
   assert.equal(data.viewText.textContent, 'terminal.label');

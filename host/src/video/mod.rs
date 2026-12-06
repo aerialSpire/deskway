@@ -554,7 +554,7 @@ impl<C: Capturer, E: Encoder<Frame = C::Frame>> Pipeline<C, E> {
                     d.audio(self.audio.clone());
                 }
                 let info = d.display();
-                eprintln!("capture: {} {}x{} at {},{}", info.id, info.w, info.h, info.x, info.y);
+                eprintln!("capture: {:?} {}x{} at {},{}", info.id, info.w, info.h, info.x, info.y);
                 self.displays_changed(C::displays());
                 self.enc = None;
                 self.dirty = true;

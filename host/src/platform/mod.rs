@@ -214,7 +214,7 @@ platform! {
     /// The browser owns the clipboard: placeholders for its formats (delayed rendering).
     fn clipboard_announce(gen: u64, formats: Vec<ClipFormat>) => ClipboardAnnounce, keep clipboard_owner;
     /// Answers a `ClipboardRender`; neither text nor html: the paste gets nothing.
-    fn clipboard_provide(gen: u64, format: FormatKind, text: Option<String>, html: Option<String>) => ClipboardProvide;
+    fn clipboard_provide(gen: u64, format: FormatKind, id: String, text: Option<String>, html: Option<String>) => ClipboardProvide;
     /// Reads one format of this computer's clipboard for the browser (`i`: which file).
     fn clipboard_read(gen: u64, format: FormatKind, id: String, i: Option<u32>) => ClipboardRead;
 
@@ -380,7 +380,7 @@ pub enum PlatformEvent {
     /// The answer to `clipboard_announce`: the placeholders are in place (`why` None), or not.
     ClipboardAnnounced { gen: u64, why: Option<ClipboardError> },
     /// Something on this computer pastes from one of the browser's placeholders.
-    ClipboardRender { gen: u64, format: FormatKind },
+    ClipboardRender { gen: u64, format: FormatKind, id: String },
     /// Answers `clipboard_read`: inline, or `size` bytes that follow as `meta`, `FileData`, `fin`.
     ClipboardData { gen: u64, format: FormatKind, id: String, name: Option<String>, text: Option<String>, html: Option<String>, size: Option<u64> },
     /// A `clipboard_read` cannot be answered.
@@ -492,12 +492,12 @@ mod tests {
             serde_json::to_value(Call::ViewConstraints { session: "s1".into(), w: 1, h: 1, max_w: 1, max_h: 1, fps: 1, level: 1 }).unwrap(),
             serde_json::to_value(Call::ClipboardShare { session: "s1".into(), on: true }).unwrap(),
             serde_json::to_value(Call::ClipboardAnnounce { session: "s1".into(), gen: 1, formats: vec![f.clone()] }).unwrap(),
-            serde_json::to_value(Call::ClipboardProvide { session: "s1".into(), gen: 1, format: FormatKind::Text, text: None, html: None }).unwrap(),
+            serde_json::to_value(Call::ClipboardProvide { session: "s1".into(), gen: 1, format: FormatKind::Text, id: "p1".into(), text: None, html: None }).unwrap(),
             serde_json::to_value(Call::ClipboardRead { session: "s1".into(), gen: 1, format: FormatKind::Text, id: "r".into(), i: None }).unwrap(),
             serde_json::to_value(PlatformEvent::EncodedSize { w: 1, h: 1, max_bitrate: 1 }).unwrap(),
             serde_json::to_value(PlatformEvent::ClipboardChanged { formats: vec![f], text: None }).unwrap(),
             serde_json::to_value(PlatformEvent::ClipboardAnnounced { gen: 1, why: None }).unwrap(),
-            serde_json::to_value(PlatformEvent::ClipboardRender { gen: 1, format: FormatKind::Html }).unwrap(),
+            serde_json::to_value(PlatformEvent::ClipboardRender { gen: 1, format: FormatKind::Html, id: "p1".into() }).unwrap(),
             serde_json::to_value(PlatformEvent::ClipboardData { gen: 1, format: FormatKind::Text, id: "r".into(), name: None, text: None, html: None, size: None }).unwrap(),
             serde_json::to_value(PlatformEvent::ClipboardFailed { gen: 1, id: "r".into(), why: ClipboardError::Gone }).unwrap(),
         ]

@@ -22,6 +22,13 @@ export function displayName(key) {
   return escaped ?? safeText(value);
 }
 
+export function pathText(path, os) {
+  if (!path.length) return '/';
+  const parts = path.map(displayName);
+  if (os !== 'windows') return '/' + parts.join('/');
+  return parts.join('\\') + (parts.length === 1 ? '\\' : '');
+}
+
 export function crumbs(path) {
   return [{ label: '/', path: [] }, ...path.map((key, i) => ({ label: displayName(key), path: path.slice(0, i + 1) }))];
 }

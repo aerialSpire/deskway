@@ -248,6 +248,16 @@ html[data-own-launch] #own-launch {
 .computer-status .status > .dot { display: inline-block; margin-right: var(--s2); vertical-align: 2px; }
 .computer-status .status > :is(.presence, .lat) { margin-right: var(--s1); }
 .computer-status .ver { float: right; }
+/* A card keeps its state on one row: the version only takes the room left over and ends in an
+   ellipsis (the computer's page shows it whole); the state itself still wraps rather than being cut. */
+.card-body .computer-status .status { display: flex; align-items: baseline; gap: 0; }
+.card-body .computer-status .status > :is(.dot, .lat) { flex: none; }
+.card-body .computer-status .status > .dot { position: relative; bottom: 2px; }
+.card-body .computer-status .status > .presence { min-width: 0; }
+.card-body .computer-status .ver {
+  float: none; flex: 1 1 0; padding-left: var(--s1); text-align: right;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .computer-update { color: var(--quiet); overflow-wrap: anywhere; }
 
 /* Loading (design.css .loading): shown until the first real answer, so nothing claims "none"
@@ -261,9 +271,9 @@ html[data-own-launch] #own-launch {
 .computer-actions { margin-top: var(--s3); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
 .terminal-kept { margin-top: var(--s3); overflow-wrap: anywhere; }
 .terminal-kept > .notice + .notice { margin-top: var(--s2); }
-.terminal-picker { overflow-wrap: anywhere; }
+.view-panel { overflow-wrap: anywhere; container: terminal-group-headers / inline-size; }
 /* Every row the same distance from the one above it, whatever kind it is. */
-.terminal-picker > * + * { margin-top: var(--s2); }
+.view-panel > * + *, .session-section > * + * { margin-top: var(--s2); }
 /* Its screens: at most this high, so what is under them starts on the first screen. */
 :root { --preview-h: 45vh; }
 .preview {
@@ -561,6 +571,7 @@ html[data-own-launch] #own-launch {
 /* All in one row, never wrapped: the computer's name gives way first. */
 .tool-main { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
 .tool-group, .tool-picture { display: contents; }
+.tool-status { display: flex; align-items: center; gap: var(--s1); white-space: nowrap; }
 /* The row does not fit (toolbar.js fit): the buttons' words in the small size. */
 .toolbar.small .tool-group { --btn-pad: var(--s2); --btn-fs: var(--fs-mini); }
 /* Who else controls the computer, along the bar's bottom. */
@@ -667,6 +678,8 @@ html[data-own-launch] #own-launch {
   position: absolute; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, -50%);
   width: max-content; max-width: calc(100% - var(--s4)); pointer-events: none;
 }
+.terminal-opening-body .terminal-create { flex-wrap: wrap; }
+.terminal-opening-body .terminal-create > .btn { flex: none; white-space: nowrap; pointer-events: auto; }
 .terminal-opening-body { min-width: 0; display: grid; gap: var(--s1); }
 .terminal-opening-body > small { color: var(--dark-quiet); }
 .terminal-opening-body > progress { width: 100%; accent-color: var(--dark-ink); }
@@ -693,7 +706,7 @@ html[data-own-launch] #own-launch {
 /* The hint after the word comes from the page (data-hint), in its language */
 .mousepad.row .pad-scroll span::after { content: attr(data-hint); font-size: var(--fs-caption); opacity: .8; }
 :lang(en) .mousepad.row .pad-scroll span::after { margin-left: var(--s1); }
-.pad-grip { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); height: 22px; cursor: grab; touch-action: none; }
+.pad-grip { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); height: 22px; cursor: ns-resize; touch-action: none; }
 .pad-grip span { width: 18px; height: 2px; border-radius: var(--r-control); background: var(--dark-quiet); }
 .mousepad.row .pad-grip { flex-direction: row; width: 22px; height: auto; }
 .mousepad.row .pad-grip span { width: 2px; height: 18px; }
@@ -701,7 +714,8 @@ html[data-own-launch] #own-launch {
 
 /* The on-screen keyboard: a whole computer keyboard across the bottom. A documented exception
    (docs/design.md): it keeps a keyboard's own proportions. */
-.keypad { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); background: var(--dark-solid); box-shadow: 0 -2px 10px rgba(0, 0, 0, .25); touch-action: none; }
+.keypad { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 10px rgba(0, 0, 0, .25); touch-action: none; }
+.keypad, .compose-box { background: rgb(var(--dark-base)); }
 .kb-row { display: flex; gap: 4px; }
 /* The compact keyboard stays above the system input method. */
 .keypad:is(.ime, .collapsed) .kb-row { display: none; }
@@ -719,7 +733,7 @@ html[data-own-launch] #own-launch {
 .keypad.shift .kb-alt { font-size: 15px; color: var(--dark-ink); }
 .keypad.shift .kb-alt + .kb-main { font-size: 10px; color: var(--dark-quiet); }
 /* The bar above the keys: the whole bar moves the keyboard */
-.kb-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; cursor: grab; touch-action: none; }
+.kb-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; cursor: move; touch-action: none; }
 .keypad.collapsed .kb-bar { cursor: default; }
 .keypad.collapsed .typer, .keypad.collapsed .kb-bar > :is(.kb-grip, .kb-ime-wrap, .kb-preview) { display: none; }
 .kb-grip { flex: none; display: flex; align-items: center; gap: 3px; padding: 0 6px; }
@@ -788,31 +802,39 @@ html[data-own-launch] #own-launch {
 .session:not([data-view="desktop"]) .desktop-tool,
 .session:not([data-view="desktop"]) .mousepad,
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
-.terminal-picker .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
-.terminal-picker .tag { margin-inline-start: var(--s2); }
-.terminal-picker .sub > .terminal-progress { display: inline-block; margin-inline-end: var(--s2); vertical-align: 2px; }
-.terminal-picker .sub > .spinner.terminal-progress { vertical-align: middle; }
-.terminal-group-list > .list + .terminal-group-section { margin-block-start: var(--s3); }
-.terminal-group-section + .terminal-group-section {
-  border-top: 1px solid var(--line); margin-top: var(--s2); padding-top: var(--s2);
-}
-.terminal-group-header {
-  display: flex; align-items: center; gap: var(--s1); min-height: var(--h-compact);
-  color: var(--quiet); font-size: var(--fs-small);
-}
-.terminal-group-header > bdi { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.terminal-row-name { flex-wrap: wrap; row-gap: 0; }
+.terminal-row-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-row-status > .terminal-progress { margin-inline-end: var(--s2); }
+.terminal-group-list { display: grid; gap: var(--s3); }
+.terminal-group-header > .list-name { position: relative; }
 .terminal-group-header .btn { flex: none; }
-.terminal-group-body:not(:empty) { padding-block-start: var(--s1); }
-.terminal-picker .view-row > .dropdown { flex: none; }
+.terminal-group-header .terminal-group-toggle {
+  /* The shared 10-unit glyph spans x=2–8, or y=3.5–6.5 when turned. */
+  --chevron-width: calc(var(--s3) * .6);
+  --chevron-inset: calc(var(--s3) * .2);
+  position: relative; justify-content: flex-start; border-inline-width: 0;
+  margin-inline-end: calc(var(--chevron-width) - var(--btn-h, var(--h-compact)));
+}
+.terminal-group-header .terminal-group-toggle[aria-expanded="false"] { --chevron-inset: calc(var(--s3) * .35); }
+.terminal-group-header .terminal-group-toggle > svg { margin-inline-start: calc(-1 * var(--chevron-inset)); }
+/* Keep the compact hit area where the label overlaps the button's empty space. */
+.terminal-group-header .terminal-group-toggle::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.terminal-group-header > .dropdown > button { justify-content: flex-end; border-inline-width: 0; }
+.terminal-group-body:empty { display: none; }
+.view-panel .view-row > .dropdown { flex: none; }
 .view-segments, .terminal-tools, .terminal-create { display: flex; align-items: center; gap: var(--s2); }
 .view-segments { gap: var(--s1); padding: var(--s1); border-radius: var(--r-box); background: var(--hover); }
-.view-segments > .btn { flex: 1; }
+.view-segments > .btn { flex: 1; min-width: 0; }
+.view-panel .panel-path { display: flex; white-space: nowrap; }
+.panel-path > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.panel-path > :last-child { flex: none; }
 .terminal-create > .btn { flex: 1; }
 .terminal-tools { flex-wrap: wrap; }
 .terminal-tools .stepper { margin-inline-start: auto; }
-.terminal-compose { flex: none; display: grid; gap: var(--s2); padding: var(--s2); border-radius: var(--r-box); background: var(--dark-solid); }
-.terminal-compose textarea { width: 100%; min-height: 0; max-height: 22dvh; resize: vertical; font-size: var(--fs-subtitle); }
-.terminal-compose-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
+.compose-box { position: absolute; display: grid; gap: var(--s2); margin: var(--s2); padding: var(--s2); border-radius: var(--r-box); }
+.compose-box[hidden] { display: none; }
+.compose-box textarea { width: 100%; min-height: 0; max-height: 22dvh; resize: vertical; font-size: var(--fs-subtitle); }
+.compose-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
 
 /* Keep xterm's canvas and decoration layers below the terminal tools. */
 .terminal-emulator { flex: 1; min-height: 0; touch-action: none; isolation: isolate; }

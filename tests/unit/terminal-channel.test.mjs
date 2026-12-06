@@ -317,6 +317,31 @@ test('input waits for PTY credit and preserves order across a paste and a key', 
   assert.deepEqual(Buffer.concat(sent), Buffer.concat([paste, key]));
 });
 
+test('a paste receipt follows its queued bytes until acknowledged or closed', async () => {
+  const { terminal, channel, sent, receive } = setup();
+  receive({ t: 'opened' });
+  terminal.input(new Uint8Array(TERMINAL_INPUT_WINDOW));
+  const paste = Uint8Array.of(11, 12, 13);
+  const key = Uint8Array.of(14);
+  let result;
+  const receipt = terminal.inputReceipt(() => terminal.input(paste)).then((ok) => { result = ok; return ok; });
+  terminal.input(key);
+  assert.equal(sent.at(-1).length, TERMINAL_FRAME);
+
+  receive({ t: 'ack', bytes: TERMINAL_INPUT_WINDOW });
+  assert.deepEqual(sent.slice(-2), [paste, key]);
+  receive({ t: 'ack', bytes: paste.length - 1 });
+  await Promise.resolve();
+  assert.equal(result, undefined);
+  receive({ t: 'ack', bytes: 1 });
+  assert.equal(await receipt, true);
+
+  terminal.input(new Uint8Array(TERMINAL_INPUT_WINDOW));
+  const abandoned = terminal.inputReceipt(() => terminal.input(paste));
+  channel.close();
+  assert.equal(await abandoned, false);
+});
+
 test('credit returns after processing and exit follows the last output', () => {
   const { terminal, sent, output, status, receive } = setup();
   receive({ t: 'opened' });

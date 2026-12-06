@@ -462,7 +462,7 @@ impl ScreenCapture {
                 SCStreamOutputType::Audio,
                 Some(&audio_queue),
             ) {
-                eprintln!("add screen stream audio: {}", e.localizedDescription());
+                eprintln!("add screen stream audio: {:?}", e.localizedDescription().to_string());
             }
             let capture = Self {
                 stream,
@@ -622,7 +622,7 @@ impl Capturer for ScreenCapture {
                 let config = Self::configuration(self.size, state.cursor_enabled, on);
                 let done = RcBlock::new(move |error: *mut NSError| {
                     if let Some(error) = unsafe { error.as_ref() } {
-                        eprintln!("update screen stream audio: {}", error.localizedDescription());
+                        eprintln!("update screen stream audio: {:?}", error.localizedDescription().to_string());
                     }
                 });
                 unsafe { self.stream.updateConfiguration_completionHandler(&config, Some(&done)) };
@@ -738,8 +738,8 @@ pub(super) fn request_screen_access() {
     let completion = RcBlock::new(|_: *mut SCShareableContent, error: *mut NSError| {
         if let Some(error) = unsafe { error.as_ref() } {
             eprintln!(
-                "ScreenCaptureKit authorization: {}",
-                error.localizedDescription()
+                "ScreenCaptureKit authorization: {:?}",
+                error.localizedDescription().to_string()
             );
         }
     });

@@ -15,11 +15,11 @@ import { confirmation } from './confirmation.js';
 import { dialogKeys, showDialog } from './js/confirmation.js';
 import { windowButton, windowIcon } from './window-buttons.js';
 import { stepper } from './js/views/stepper.js';
-import { clampRatio, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
+import { clampRatio, dragDivider, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
-import { fitDirectory, inlineRename, paneTitle } from './terminal-title.js';
+import { fitDirectory, inlineRename, paneTitle as formatPaneTitle, textWidthFor } from './terminal-title.js';
 import { terminalSidebar } from './terminal-sidebar.js';
-import { outputTimes, recordShownOutput, terminalProgress, terminalProgressClass } from '../../../web/static/js/terminal-groups.js';
+import { outputTimes, recordShownOutput, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const encoder = new TextEncoder();
 const panes = new Map();
@@ -55,6 +55,7 @@ windowButtons.append(minimize, maximize, windowButton('window-close', 'close', '
 document.querySelector('.dialog-head').append(windowButton('settings-close', 'close', 'common.close', () => settings.close()));
 let serial = 0, rows, epoch, restored, layout = emptyLayout(), pending, first = true;
 let lastShown = {}, shownOutputDirty = false;
+const dismissed = new Set();
 let fonts = [], mac = false, homeDirectory, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellFailed = false;
@@ -70,9 +71,23 @@ const search = new TerminalSearch(searchLabels(), () => focused()?.term?.focus()
 const status = (id) => rows?.find((row) => row.id === id);
 const busy = (row) => row?.attached && !row.here;
 const actionName = (action) => t(`terminal.${action}`);
+const isProvisional = (id) => id < 0;
+const boundTerminalId = (id) => id && !isProvisional(id) ? id : null;
+
+function paneTitle(id, { shell, compact = false } = {}) {
+  const title = isProvisional(id) ? t('terminal.window_new')
+    : compact ? String(id) : t('terminal.window_tab', { id });
+  return shell ? `${title} · ${shell}` : title;
+}
+
+function withoutProvisionalPanes(layout) {
+  return layout.tabs.flatMap(({ tree }) => leaves(tree)).filter(isProvisional)
+    .reduce((result, id) => reduceLayout(result, { type: 'replace-pane', id, replacement: null }), layout);
+}
 
 function save() {
-  send({ cmd: 'save', state: { version: 1, prefs, epoch, layout, lastShown } });
+  const savedLayout = withoutProvisionalPanes(layout);
+  send({ cmd: 'save', state: { version: 1, prefs, epoch, layout: savedLayout, lastShown } });
   shownOutputDirty = false;
 }
 
@@ -123,6 +138,13 @@ function take(pane) {
 }
 
 function closePane(pane) {
+  if (pane?.errorNotice) {
+    if (status(pane.id) || created.delete(pane.id)) dismissed.add(pane.id);
+    layout = reduceLayout(layout, { type: 'replace-pane', id: pane.id, replacement: null });
+    reconcile();
+    save();
+    return;
+  }
   if (!pane?.stream?.attached || busy(status(pane.id))) return;
   const stream = pane.stream;
   ask(t('terminal.window_close_title', pane), t('terminal.window_close_detail'), t('common.close'),
@@ -144,6 +166,7 @@ function closeTab(tab) {
     for (const [id, stream] of held) {
       if (panes.get(id)?.stream === stream && stream.terminate()) closing.add(id);
     }
+    for (const id of ids) if (panes.get(id)?.errorNotice && !closing.has(id) && status(id)) dismissed.add(id);
     layout = reduceLayout(layout, { type: 'dismiss', id: tab.id, busy: occupied.map(({ id }) => id) });
     reconcile();
     save();
@@ -159,6 +182,50 @@ function fit(pane) {
 function message(key) {
   $('status').textContent = key ? t(key) : '';
   $('status').hidden = !key;
+}
+
+function paneNotice(pane, text, actions = []) {
+  const notice = h('div', { class: 'note warn terminal-pane-notice', role: 'status' }, text,
+    actions.length ? h('div', { class: 'terminal-pane-notice-actions' }, actions) : null);
+  pane.screen.before(notice);
+  fit(pane);
+  return notice;
+}
+
+function retryPane(pane) {
+  const provisional = isProvisional(pane.id);
+  if (pane.retryButton.disabled || (provisional && pending)) return;
+  pane.retryButton.disabled = true;
+  if (provisional) pending = pane;
+  if (pane.attachReady) {
+    openBoundPane(pane);
+  } else if (pane.channel.readyState !== 'closed') {
+    pane.retryAfterEnd = true;
+    if (pane.stream?.attached) pane.stream.send({ t: TerminalMsg.CLOSE });
+  } else {
+    links.delete(pane.serial);
+    linkPane(pane);
+  }
+}
+
+function paneError(pane, why) {
+  if (pending === pane) pending = undefined;
+  pane.retryAfterEnd = false;
+  if (pane.id === null) {
+    // A failed start has a pane before the host has assigned a terminal ID.
+    pane.id = -pane.serial;
+    panes.set(pane.id, pane);
+    layout = reduceLayout(layout, { ...pane.target, type: 'open', id: pane.id });
+  }
+  pane.errorNotice?.remove();
+  pane.retryButton = h('button', { class: 'btn compact', type: 'button' }, t('local.retry'));
+  pane.retryButton.onclick = () => retryPane(pane);
+  const close = h('button', { class: 'btn compact', type: 'button' }, t('terminal.close_error_pane'));
+  close.onclick = () => closePane(pane);
+  const key = { open: 'terminal.open_refused', start: 'terminal.start_failed', close: 'terminal.close_failed' }[why];
+  pane.errorNotice = paneNotice(pane, t(key ?? 'terminal.open_failed'), [pane.retryButton, close]);
+  closing.delete(pane.id);
+  reconcile();
 }
 
 function localTerminalLinks(screen, term) {
@@ -217,6 +284,10 @@ function mount(pane) {
   Object.assign(pane, { term, fit: fitter, terminalLinks: localTerminalLinks(pane.screen, term) });
   pane.stream = new TerminalChannel(pane.channel, (data, done) => term.write(data, done), (event) => {
     if (pane.term !== term) return;
+    if ([TerminalMsg.OPENED, TerminalMsg.CLOSED, TerminalMsg.EXIT, TerminalMsg.DETACHED].includes(event.t)) {
+      pane.errorNotice?.remove();
+      pane.errorNotice = undefined;
+    }
     if (event.t === TerminalMsg.OPENED) {
       fit(pane);
       const row = status(pane.id);
@@ -226,19 +297,24 @@ function mount(pane) {
       }
       if (focused() === pane && !pane.nameField && !search.term && !document.querySelector('dialog[open]')) term.focus();
     } else if (event.t === TerminalMsg.ERROR) {
-      message(event.why === 'close' ? 'terminal.close_failed' : 'terminal.open_failed');
-      if (closing.delete(pane.id)) reconcile();
+      paneError(pane, event.why);
     }
   });
   term.onSelectionChange(() => { if (menuPane === pane) contextMenu.refresh(); });
-  term.onData((value) => pane.stream.input(encoder.encode(value)));
-  term.onBinary((value) => pane.stream.input(Uint8Array.from(value, (char) => char.charCodeAt(0))));
+  term.onData((value) => pane.stream?.input(encoder.encode(value)));
+  term.onBinary((value) => pane.stream?.input(Uint8Array.from(value, (char) => char.charCodeAt(0))));
   fit(pane);
 }
 
-function connect(id, target) {
+function linkPane(pane) {
   const link = ++serial;
-  const channel = {
+  pane.stream?.dispose();
+  pane.stream = undefined;
+  pane.bound = false;
+  pane.attachReady = false;
+  pane.retryAfterEnd = false;
+  pane.serial = link;
+  pane.channel = {
     readyState: 'connecting',
     send(data) {
       const binary = typeof data !== 'string';
@@ -250,6 +326,11 @@ function connect(id, target) {
       send({ cmd: 'disconnect', id: link });
     },
   };
+  links.set(link, pane);
+  send({ cmd: 'connect', id: link });
+}
+
+function connect(id, target) {
   const label = h('div', { class: 'pane-label' });
   const who = h('p');
   const button = h('button', { class: 'btn primary', type: 'button' });
@@ -259,7 +340,7 @@ function connect(id, target) {
   const screen = h('div', { class: 'emulator' });
   // The screen turns inert while taken, so the overlay is its sibling, not its child.
   const el = h('section', { class: 'pane' }, label, h('div', { class: 'pane-body' }, screen, overlay));
-  const pane = { id, target, channel, el, label, screen, overlay, who, button, serial: link };
+  const pane = { id, target, el, label, screen, overlay, who, button };
   screen.addEventListener('focusin', () => {
     if (pane.stream?.attached) pane.channel.send(JSON.stringify({ t: PaneMsg.FOCUS }));
   });
@@ -278,12 +359,12 @@ function connect(id, target) {
     contextMenu.open({ x: event.clientX, y: event.clientY });
   });
   if (id !== null) panes.set(id, pane);
-  links.set(link, pane);
-  send({ cmd: 'connect', id: link });
+  linkPane(pane);
   return pane;
 }
 
 function disconnect(pane) {
+  if (pending === pane) pending = undefined;
   if (paneDrag?.pane === pane) endPaneDrag();
   if (menuPane === pane) {
     contextMenu.close();
@@ -299,6 +380,11 @@ function disconnect(pane) {
   pane.el.remove();
   links.delete(pane.serial);
   panes.delete(pane.id);
+}
+
+function disconnectPanes() {
+  for (const pane of new Set([...links.values(), ...panes.values()])) disconnect(pane);
+  pending = undefined;
 }
 
 function queryShell(request) {
@@ -340,10 +426,19 @@ window.terminalConnected = async (id) => {
   pane.shippedFont = shippedFont;
   pane.channel.readyState = 'open';
   mount(pane);
-  const bind = { t: PaneMsg.BIND, id: pane.id, rows: pane.term.rows, cols: pane.term.cols, group: pane.target?.group };
-  if (pane.id === null) pane.stream.start(bind);
+  const terminalId = boundTerminalId(pane.id);
+  const bind = { t: PaneMsg.BIND, id: terminalId, rows: pane.term.rows, cols: pane.term.cols,
+    ...(terminalId === null && { group: pane.target?.group }) };
+  if (terminalId === null) pane.stream.start(bind);
   else pane.channel.send(JSON.stringify(bind));
 };
+
+function openBoundPane(pane) {
+  pane.attachReady = false;
+  pane.retryAfterEnd = false;
+  mount(pane);
+  pane.stream.size(pane.term.rows, pane.term.cols, pane.id);
+}
 
 window.terminalMessage = (id, binary, data) => {
   if (sidebar.message(id, binary, data)) return;
@@ -358,14 +453,18 @@ window.terminalMessage = (id, binary, data) => {
     if (event.t === PaneMsg.BOUND) {
       pane.bound = true;
       pane.shell = event.shell;
-      if (pane.id === null) {
+      if (boundTerminalId(pane.id) === null) {
+        const previous = pane.id;
+        panes.delete(previous);
         pane.id = event.id;
         panes.set(pane.id, pane);
         if (!status(pane.id)) created.add(pane.id);
         pending = undefined;
-        change({ ...pane.target, type: 'open', id: pane.id });
+        change(previous === null ? { ...pane.target, type: 'open', id: pane.id }
+          : { type: 'replace-pane', id: previous, replacement: pane.id });
         reconcile();
       } else {
+        if (pane.errorNotice && busy(status(pane.id))) pane.retryButton.disabled = false;
         render();
       }
       if (pane.takeOnBind) { pane.takeOnBind = false; take(pane); }
@@ -373,16 +472,13 @@ window.terminalMessage = (id, binary, data) => {
     }
     if (event.t === PaneMsg.SEND_UNAVAILABLE) {
       pane.sendNotice?.remove();
-      const notice = pane.sendNotice = h('div', { class: 'note warn terminal-send-unavailable', role: 'status' },
-        t('terminal.send_unavailable'));
-      pane.screen.before(notice);
-      fit(pane);
+      const notice = pane.sendNotice = paneNotice(pane, t('terminal.send_unavailable'));
       setTimeout(() => { notice.remove(); fit(pane); }, 4000);
       return;
     }
     if (event.t === PaneMsg.ATTACH_READY) {
-      mount(pane);
-      pane.stream.size(pane.term.rows, pane.term.cols, pane.id);
+      pane.attachReady = true;
+      if (!pane.errorNotice || pane.retryButton.disabled) openBoundPane(pane);
       return;
     }
   }
@@ -401,10 +497,14 @@ window.terminalEnded = (id) => {
   const pane = links.get(id);
   if (!pane) return;
   pane.channel.readyState = 'closed';
-  pane.channel.onclose?.();
-  disconnect(pane);
-  if (pending === pane) pending = undefined;
-  if (created.delete(pane.id)) reconcile();
+  links.delete(id);
+  if (pane.retryAfterEnd) { linkPane(pane); return; }
+  if (pane.stream) pane.stream.channelClosed(() => {
+    if (pane.errorNotice) return;
+    disconnect(pane);
+    if (created.delete(pane.id)) reconcile();
+  });
+  else paneError(pane, 'io');
 };
 
 function open(direction, pane = focused(), group) {
@@ -414,6 +514,7 @@ function open(direction, pane = focused(), group) {
 }
 
 function selectGroupTerminal(row) {
+  dismissed.delete(row.id);
   closeDropdown();
   search.close();
   const tab = paneTab(layout, row.id);
@@ -429,7 +530,7 @@ function selectGroupTerminal(row) {
 const sidebar = terminalSidebar({
   $, t, send, nextLink: () => ++serial, hitRegions, ask, save,
   preferences: () => prefs,
-  title: (row) => paneTitle(row, prefs.titleMode, homeDirectory, !mac).text,
+  title: (row) => formatPaneTitle(row, prefs.titleMode, homeDirectory, !mac).text,
   focusedId: () => focused()?.id,
   visibleIds: () => selected() ? leaves(selected().tree) : [],
   lastShown: (id) => lastShown[id],
@@ -440,9 +541,11 @@ const sidebar = terminalSidebar({
 
 function tabLabel(tab) {
   const ids = leaves(tab.tree);
+  if (ids.length === 1 && isProvisional(ids[0])) return h('span', { class: 'tab-title' }, paneTitle(ids[0]));
   const [before, after] = t('terminal.window_tab', { id: '\u0001' }).split('\u0001');
   const content = h('span', { class: 'tab-title' }, before);
-  ids.forEach((id, i) => content.append(i ? ' · ' : '', h('span', { class: busy(status(id)) ? 'warn' : '' }, String(id))));
+  ids.forEach((id, i) => content.append(i ? ' · ' : '', h('span', { class: busy(status(id)) ? 'warn' : '' },
+    paneTitle(id, { compact: true }))));
   content.append(after);
   return content;
 }
@@ -485,9 +588,11 @@ function capturePaneDrag(event, pane, sidebar) {
   hitRegions();
 }
 
-function paneDropTarget(event) {
+function terminalDropTarget(event) {
   const { clientX, clientY } = event;
   const el = document.elementFromPoint(clientX, clientY);
+  const groupTarget = sidebar.dropTarget(el, paneDrag.pane.id);
+  if (groupTarget) return groupTarget;
   const tab = el?.closest('[data-tab-id]');
   if (tab) return { tab: Number(tab.dataset.tabId) };
   const add = $('add').getBoundingClientRect();
@@ -528,7 +633,8 @@ function trackPaneDrag(event) {
     drag.pane.el.classList.add('dragged');
     document.body.classList.add('pane-dragging');
   }
-  const { action, rect, tab } = paneDropTarget(event);
+  const { action, rect, tab, forbidden } = terminalDropTarget(event);
+  document.body.classList.toggle('pane-drop-forbidden', !!forbidden);
   if (tab !== drag.hover) {
     clearTimeout(drag.timer);
     drag.hover = tab;
@@ -542,7 +648,7 @@ function trackPaneDrag(event) {
   }
   dropPreview.hidden = !rect;
   if (rect) {
-    dropPreview.classList.toggle('tab-insertion', action.type === 'move-to-new-tab');
+    dropPreview.classList.toggle('tab-insertion', action?.type === 'move-to-new-tab');
     for (const key of ['left', 'top', 'width', 'height']) dropPreview.style[key] = rect[key] + 'px';
   }
 }
@@ -550,22 +656,25 @@ function trackPaneDrag(event) {
 function endPaneDrag(event) {
   const drag = paneDrag;
   if (!drag) return;
-  const action = event && drag.active ? paneDropTarget(event).action : null;
+  const { action, membership } = event && drag.active ? terminalDropTarget(event) : {};
   paneDrag = undefined;
   clearTimeout(drag.timer);
   if (paneArea.hasPointerCapture(drag.pointer)) paneArea.releasePointerCapture(drag.pointer);
   dropPreview.hidden = true;
   drag.pane.el.classList.remove('dragged');
-  document.body.classList.remove('pane-dragging');
+  document.body.classList.remove('pane-dragging', 'pane-drop-forbidden');
   hitRegions();
   if (action) {
     const { id } = drag.pane;
     if (drag.sidebar && !paneTab(layout, id)) layout = reduceLayout(layout, { type: 'open', id });
     movePane({ ...action, id });
   }
-  else if (drag.tab !== layout.selected) {
-    render();
-    focused()?.term?.focus();
+  else {
+    if (drag.tab !== layout.selected) {
+      render();
+      focused()?.term?.focus();
+    }
+    if (membership) sidebar.dropGroup(membership);
   }
 }
 
@@ -603,33 +712,26 @@ function splitView(tree, tab, path = []) {
     second.style.flex = String(1 - ratio);
   }
   resize(tree.ratio);
-  let ratio;
-  seam.onpointerdown = (event) => seam.setPointerCapture(event.pointerId);
-  seam.onpointermove = (event) => {
-    if (!seam.hasPointerCapture(event.pointerId)) return;
-    const rect = root.getBoundingClientRect();
-    ratio = clampRatio(tree.direction === 'right' ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height);
-    resize(ratio);
-  };
-  seam.onlostpointercapture = () => {
-    if (ratio != null) change({ type: 'resize', id: tab.id, path, ratio });
-    ratio = undefined;
-  };
+  dragDivider(seam, {
+    move(event) {
+      const rect = root.getBoundingClientRect();
+      const ratio = clampRatio(tree.direction === 'right' ? (event.clientX - rect.left) / rect.width : (event.clientY - rect.top) / rect.height);
+      resize(ratio);
+      return ratio;
+    },
+    finish: (ratio) => change({ type: 'resize', id: tab.id, path, ratio }),
+  });
   return root;
 }
 
-const titleMeasure = document.createElement('canvas').getContext('2d');
-const displayedTitle = (pane) => paneTitle(status(pane.id), prefs.titleMode, homeDirectory, !mac);
+const displayedTitle = (pane) => formatPaneTitle(status(pane.id), prefs.titleMode, homeDirectory, !mac);
 
 function renderPaneTitle(pane) {
   const label = pane.titleLabel;
   if (!label || pane.nameField) return;
   const { text, path } = displayedTitle(pane);
-  if (path) {
-    const style = getComputedStyle(label);
-    titleMeasure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  }
-  const shown = path ? fitDirectory(text, label.clientWidth, (value) => titleMeasure.measureText('· ' + value).width) : text;
+  const measure = path && textWidthFor(label);
+  const shown = path ? fitDirectory(text, label.clientWidth, (value) => measure('· ' + value)) : text;
   label.textContent = shown ? '· ' + shown : '';
   label.toggleAttribute('data-directory', !!path);
   if (path) label.title = path;
@@ -661,7 +763,7 @@ function renamePane(pane) {
 function renderPaneHeading(pane, row) {
   if (!pane.titleLabel) {
     pane.heading = h('b');
-    pane.progress = h('span', { 'aria-hidden': 'true' });
+    pane.progress = terminalProgressMark(h, '');
     pane.groupLabel = h('span', { class: 'pane-group', hidden: true });
     pane.titleLabel = h('span', { class: 'pane-title' });
     pane.headingSize = new ResizeObserver(() => renderPaneTitle(pane));
@@ -672,14 +774,15 @@ function renderPaneHeading(pane, row) {
     pane.closeButton = h('button', { class: 'btn on-dark icon inline', type: 'button' },
       svg(ICONS.close));
     pane.closeButton.onclick = () => closePane(pane);
-    pane.label.append(pane.progress, pane.heading, pane.groupLabel, pane.titleLabel, pane.splitMenu.el, pane.closeButton);
+    pane.label.append(pane.progress, pane.heading, pane.groupLabel, pane.titleLabel,
+      h('div', { class: 'terminal-actions' }, pane.splitMenu.el, pane.closeButton));
   }
   pane.splitButton.setAttribute('aria-label', t('terminal.split_pane'));
   pane.closeButton.setAttribute('aria-label', t('terminal.close_pane'));
   pane.closeButton.hidden = !!busy(row);
-  pane.heading.textContent = [t('terminal.window_tab', { id: pane.id }), pane.shell ?? row?.shell].filter(Boolean).join(' · ');
+  pane.heading.textContent = paneTitle(pane.id, { shell: pane.shell ?? row?.shell });
   const { tone } = terminalProgress(row ?? {}, t, lastShown[pane.id]);
-  pane.progress.className = terminalProgressClass(tone);
+  terminalProgressMark(h, tone, pane.progress);
   sidebar.heading(pane.groupLabel, row?.group);
   pane.splitMenu.refresh();
   renderPaneTitle(pane);
@@ -716,10 +819,10 @@ function render() {
       const close = h('button', { class: 'btn on-dark icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, svg(ICONS.close));
       close.onclick = () => closeTab(tab);
       const split = h('button', { class: 'btn on-dark icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
-    const menu = dropdown('split:' + tab.id, split, (item) => splitItems(item),
-      { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, className: 'host-menu' });
+      const menu = dropdown('split:' + tab.id, split, (item) => splitItems(item),
+        { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, className: 'host-menu' });
       menu.el.querySelector('.menu').id = 'split-menu';
-      el.append(menu.el, close);
+      el.append(h('div', { class: 'terminal-actions' }, menu.el, close));
     }
     return el;
   });
@@ -786,8 +889,10 @@ function overflow() {
 
 function reconcile() {
   if (!rows) return;
-  const newRows = Array.from(created, (id) => ({ id, here: true, attached: true }));
-  const live = [...rows, ...newRows].filter(({ id }) => !closing.has(id));
+  const retained = layout.tabs.flatMap(({ tree }) => leaves(tree)).filter((id) => panes.get(id)?.errorNotice);
+  const unlisted = [...new Set([...created, ...retained])].filter((id) => !status(id));
+  const live = [...rows, ...unlisted.map((id) => ({ id, here: true, attached: true }))]
+    .filter(({ id }) => !closing.has(id) && !dismissed.has(id));
   const next = reduceLayout(layout, { type: 'reconcile', rows: live });
   const changed = JSON.stringify(next) !== JSON.stringify(layout);
   layout = next;
@@ -808,8 +913,7 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
   if (!list) {
     endPaneDrag();
     if (!settings.open) closeDropdown();
-    for (const pane of links.values()) disconnect(pane);
-    pending = undefined;
+    disconnectPanes();
     $('panes').replaceChildren();
     $('tabs').replaceChildren();
     $('tab-picker').hidden = true;
@@ -820,10 +924,10 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
   if (!previous) message();
   if (epoch !== incarnation) {
     endPaneDrag();
-    for (const pane of links.values()) disconnect(pane);
-    pending = undefined;
+    disconnectPanes();
     closing.clear();
     created.clear();
+    dismissed.clear();
     epoch = incarnation;
     const saved = restored?.epoch === epoch ? restored : undefined;
     lastShown = outputTimes(saved?.lastShown);
@@ -838,6 +942,7 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
   }
   for (const id of closing) if (!live.has(id)) closing.delete(id);
   for (const id of created) if (live.has(id)) created.delete(id);
+  for (const id of dismissed) if (!live.has(id)) dismissed.delete(id);
   if (pending) return;
   reconcile();
   if (first && !layout.tabs.length) open();
@@ -1036,7 +1141,13 @@ settings.onclose = () => {
   recording = undefined;
   $('shortcut-warning').hidden = true;
 };
-$('restore').onclick = () => { recording = undefined; $('shortcut-warning').hidden = true; prefs = defaults(mac); applyPreferences(); };
+$('restore').onclick = () => {
+  recording = undefined;
+  $('shortcut-warning').hidden = true;
+  prefs = defaults(mac);
+  sidebar.render();
+  applyPreferences();
+};
 // Moving the window takes the mouse until the button is up, so the page never sees a double
 // click there: a second press soon after the first maximizes or restores instead.
 const DOUBLE_PRESS_MS = 500;
@@ -1104,7 +1215,7 @@ window.setShellMaximized = (on) => {
 };
 window.setShellMaximizeHover = (on) => maximize.classList.toggle('is-hovered', on && !settings.open && !confirm.open);
 
-window.initShell = (isMac, installed, saved, inset, home) => {
+window.initShell = (isMac, installed, saved, inset, home, minWidth) => {
   fonts = installed;
   mac = isMac;
   homeDirectory = home;
@@ -1125,6 +1236,7 @@ window.initShell = (isMac, installed, saved, inset, home) => {
   $('brand').hidden = windowButtons.hidden = mac;
   restored = saved?.version === 1 ? saved : undefined;
   prefs = preferences(restored?.prefs, mac, fonts);
+  sidebar.setMinimumPaneWidth(minWidth);
   renderSettings();
   hitRegions();
 };

@@ -202,7 +202,7 @@ impl Desk {
                 Out::Browser(c) => send_message(cx.rtc, cx.control(), &c),
                 Out::Platform(Act::Share(on)) => self.platform.clipboard_share(&self.id, on),
                 Out::Platform(Act::Announce { gen, formats }) => self.platform.clipboard_announce(&self.id, gen, formats),
-                Out::Platform(Act::Provide { gen, format, text, html }) => self.platform.clipboard_provide(&self.id, gen, format, text, html),
+                Out::Platform(Act::Provide { gen, format, id, text, html }) => self.platform.clipboard_provide(&self.id, gen, format, id, text, html),
                 Out::Platform(Act::Read { gen, format, id, i }) => self.platform.clipboard_read(&self.id, gen, format, id, i),
             }
         }
@@ -554,9 +554,9 @@ impl Role for Desk {
                 let outs = self.clip.announced(gen, why);
                 self.clipboard_do(cx, outs);
             }
-            PlatformEvent::ClipboardRender { gen, format } => {
+            PlatformEvent::ClipboardRender { gen, format, id } => {
                 // A browser that cannot hear now (recovering) cannot answer: the paste gets nothing.
-                let outs = if cx.active() { self.clip.render(gen, format) } else { self.clip.decline(gen, format) };
+                let outs = if cx.active() { self.clip.render(gen, format, id) } else { self.clip.decline(gen, format, id) };
                 self.clipboard_do(cx, outs);
             }
             PlatformEvent::ClipboardData { gen, format, id, text, html, size, .. } => {

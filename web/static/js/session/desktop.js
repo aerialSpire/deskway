@@ -11,7 +11,8 @@ import { Transfers } from './transfer.js';
 import { Clipboard } from './clipboard.js';
 import { Displays } from './displays.js';
 import { Pip } from './pip.js';
-import { noteCard } from './progress.js';
+import { noteCard, whyText } from './progress.js';
+import { typeText } from './text-box.js';
 
 const BLOCKABLE = new Set([Control.MOVE, Control.MOVE_BY, Control.BUTTON, Control.KEY, Control.CHAR, Control.WHEEL, Control.TEXT]);
 const INPUT = new Set([...BLOCKABLE, Control.SYNC]);
@@ -64,6 +65,7 @@ export class Desktop {
     const s = this.s;
     return {
       send: (m) => s.send(m),
+      get maxMessageSize() { return s.connection?.pc?.sctp?.maxMessageSize; },
       get acceptsModifiedText() { return s.hasCap(CAPS.INPUT); },
       compositionKey: (ch) => ch.toLowerCase(),
     };
@@ -82,7 +84,8 @@ export class Desktop {
     file.binaryType = 'arraybuffer';
     file.bufferedAmountLowThreshold = 256 * 1024;
     file.onmessage = (e) => s.transfer.onMessage(e.data);
-    file.onopen = () => s.transfer.pump();
+    file.onopen = () => { s.transfer.pump(); s.updateRemoteControls(); };
+    file.onclose = () => s.updateRemoteControls();
     s.transfer.attach(file);
     move.onmessage = (e) => s.onHostMessage(e.data);
   }
@@ -150,13 +153,33 @@ export class Desktop {
     s.pointer.draw();
   }
 
-  beginIme() { this.s.video.beginIme(); }
-  placeIme(area, stripTop) { this.s.video.placeIme(area, stripTop); }
-  endIme() { this.s.video.endIme(); }
-  placeKeypad(pad) {
-    this.s.root.style.paddingBottom = pad && this.s.osk.orientation() === 'portrait' ? `${pad.offsetHeight + 8}px` : '';
+  get keyboardInput() { return this; }
+  get keyboardSurface() { return this.s.hasCap(CAPS.INPUT) ? this.s.desktopStage : null; }
+  get composeContext() { if (this.s.connected && !this.blocked) return 'desktop'; }
+  get composeActions() {
+    return [{ label: 'kb.composeInsert', primary: true, send: (text) => this.sendText(text) }];
+  }
+  get imagesSupported() { return this.s.hasCap(CAPS.DESK) && this.s.hasCap(CAPS.INPUT); }
+  get imagesReady() { return !this.blocked && this.s.clip?.canPasteImage(); }
+  get imageFormat() { return 'image/png'; }
+
+  sendText(text) { return this.composeContext !== undefined && typeText(this.s, text, { literal: true }); }
+
+  async sendImages(images, { finish, signal }) {
+    for (const { blob } of images) {
+      if (signal.aborted) return;
+      const result = await this.s.clip.pasteImage(blob, signal);
+      if (result !== true) {
+        finish(result === 'timeout' ? whyText('timeout') : t('kb.imagePasteFailed'), 'bad');
+        return;
+      }
+    }
+    finish(t('terminal.imageSent'), 'ok');
   }
 
+  beginIme() { this.s.video.beginIme(); }
+  placeIme(area, stripTop) { this.s.video.placeIme(area, stripTop); }
+  endIme(waitingForGeometry) { this.s.video.endIme(waitingForGeometry); }
   layout() {
     this.s.mousePad.layout();
     this.s.pointer.draw();

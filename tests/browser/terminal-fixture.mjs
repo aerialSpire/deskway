@@ -13,6 +13,7 @@ import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
 import { TerminalList } from '/js/session/terminal-list.js';
 import { TerminalView } from '/js/session/terminal-view.js';
+import { Transfers } from '/js/session/transfer.js';
 import { Video } from '/js/session/video.js';
 import { currentSession, state } from '/js/state.js';
 import { socket } from '/js/net.js';
@@ -47,8 +48,8 @@ const s = {
     panels, buttons: {}, builders: {}, openPanelHooks: {},
     fit() {}, show() {}, hide() {}, route() {},
     closePanel() { this.panelKind = null; panels.replaceChildren(); },
-    refreshPanel() { if (panels.firstElementChild) openPanel(); },
-    panelExpanded() {}, placePanels() {}, setRemoteAvailable() {},
+    refreshPanel: Toolbar.prototype.refreshPanel,
+    panelExpanded() {}, placePanels() {}, setRemoteAvailable() {}, setTerminalSending() {},
     addPanel: Toolbar.prototype.addPanel,
     togglePanel: Toolbar.prototype.togglePanel,
   },
@@ -71,7 +72,11 @@ const terminal = new TerminalView(s, undefined, { ended: (id) => data.terminalEn
 const channel = {
   readyState: attach ? 'connecting' : 'open',
   send(data) {
-    if (typeof data !== 'string') { sent.push(decoder.decode(data)); return; }
+    if (typeof data !== 'string') {
+      sent.push(decoder.decode(data));
+      queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ t: 'ack', bytes: data.byteLength }) }));
+      return;
+    }
     const frame = JSON.parse(data);
     frames.push(frame);
     if (frame.t === 'open' || frame.t === 'resize') sizes.push([frame.rows, frame.cols]);
@@ -107,13 +112,19 @@ terminal.fit();
 stage.focus();
 if (!attach) receive({ t: 'opened', id: 1 });
 
-function openPanel() { panels.replaceChildren(data.terminalPanel()); }
+function openPanel() {
+  if (s.toolbar.panelKind === 'views') s.toolbar.refreshPanel('views');
+  else s.toolbar.togglePanel('views');
+}
 s.toolbar.s = s;
-s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openShellPanel());
+s.toolbar.addPanel('views', data.viewButton, () => data.viewPanel(), () => data.openViewPanel());
 
 function show(view, target, take, group) {
   if (view === s.currentView && target !== undefined) return Session.prototype.showView.call(s, view, target, take, group);
-  if (view !== s.currentView) s.osk.setAvailable(false);
+  if (view !== s.currentView) {
+    s.osk.setAvailable(false);
+    s.osk.resetActions();
+  }
   s.currentView = root.dataset.view = view;
   s.content = view === 'desktop' ? s.desktop : data;
   s.keyboard.sink = s.content.keyboardSink();
@@ -142,8 +153,29 @@ window.fixture = {
     terminal.emulator.select(0, 0, text.length);
     terminal.screen.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
   },
-  launchFromDetail(terminals, workspaceAccess, view = 'terminal') {
-    const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess,
+  controlOpenDeadlines() {
+    const timers = new Map();
+    const set = window.setTimeout.bind(window);
+    const clear = window.clearTimeout.bind(window);
+    let next = 0;
+    window.setTimeout = (fn, delay, ...args) => {
+      if (delay !== 15_000) return set(fn, delay, ...args);
+      const id = --next;
+      timers.set(id, () => fn(...args));
+      return id;
+    };
+    window.clearTimeout = (id) => id < 0 ? timers.delete(id) : clear(id);
+    this.expireOpenDeadline = () => {
+      const [entry] = timers;
+      if (!entry) return false;
+      const [id, expire] = entry;
+      timers.delete(id);
+      expire();
+      return true;
+    };
+  },
+  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false } = {}) {
+    const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess, displays,
       caps: [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] };
     state.me = { display: "Fixture account", user: "fixture-user" };
     state.devices = [live];
@@ -152,10 +184,23 @@ window.fixture = {
     localStorage.setItem('deskway.autofull', '0');
     socket.ws = { readyState: WebSocket.OPEN, send() {} };
     const outgoing = [];
+    const terminalInput = [];
     const channels = new Map();
     class FixtureChannel extends EventTarget {
       readyState = 'open';
-      send(text) { outgoing.push({ channel: this.label, message: JSON.parse(text) }); }
+      send(data) {
+        if (typeof data !== 'string') {
+          terminalInput.push([...data]);
+          return;
+        }
+        const message = JSON.parse(data);
+        outgoing.push({ channel: this.label, message });
+        if (this.label !== 'file-manager' || !fileReply) return;
+        const reply = fileReply(message);
+        if (reply) queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {
+          data: JSON.stringify({ r: message.r, ...reply }),
+        })));
+      }
       close() {
         this.readyState = 'closed';
         this.onclose?.();
@@ -165,6 +210,7 @@ window.fixture = {
     const pc = { createDataChannel(label) {
       const ch = new FixtureChannel();
       ch.label = label;
+      if (label === 'file-manager' && fileReply || label === 'terminal' && terminalConnecting) ch.readyState = 'connecting';
       channels.set(label, ch);
       return ch;
     } };
@@ -186,13 +232,52 @@ window.fixture = {
     };
     try {
       renderDetail();
-      document.querySelector(view === 'desktop' ? '.preview.clickable' : '.computer-actions button').click();
+      document.querySelector(view === 'desktop' ? '.preview.clickable, .display-tile' : '.computer-actions button').click();
     } finally {
       Session.prototype.connect = original;
     }
     this.launchFrames = outgoing;
+    this.launchInput = terminalInput;
     this.launchSession = currentSession();
     this.launchChannels = channels;
+  },
+  preparePanel({ view = 'terminal', saved = true, twoDisplays = true } = {}) {
+    const drive = btoa('C:');
+    const home = [drive, btoa('Users'), btoa('Fixture')];
+    const paths = this.panelPaths = {
+      home, cwd: [...home, btoa('Projects'), btoa('deskway')],
+      saved: [...home, btoa('A long folder for saved project documents'),
+        btoa('An even longer folder for annual archives'), btoa('Reports 2026')],
+      download: [...home, btoa('Downloads')], typed: [...home, btoa('Typed')],
+    };
+    if (saved) localStorage.setItem('deskway.files.dir.' + device.id, JSON.stringify(paths.saved));
+    else localStorage.removeItem('deskway.files.dir.' + device.id);
+    const primary = { id: 'primary', x: 0, y: 0, w: 1920, h: 1080, primary: true };
+    const secondary = { id: 'secondary', x: 1920, y: 0, w: 2560, h: 1440, primary: false };
+    const displays = this.panelDisplays = twoDisplays ? [secondary, primary] : [primary];
+    const terminals = [{ id: 1, name: 'PowerShell', attached: false }, { id: 2, name: 'Build', attached: false }];
+    const dir = (path) => ({ path, stamp: 'fixture' });
+    const fileReply = (message) => {
+      switch (message.t) {
+        case 'places': return { t: 'places', items: [
+          { kind: 'home', path: home },
+          { kind: 'desktop', path: [...home, btoa('Desktop')] },
+          { kind: 'downloads', path: paths.download },
+          { kind: 'documents', path: [...home, btoa('Documents')] },
+          { kind: 'drive', path: [drive], volume: { label: 'C:', free: 268435456000, total: 536870912000 } },
+        ] };
+        case 'resolve-terminal-path': return { t: 'resolved-terminal-path', kind: 'folder', size: 0,
+          path: 'C:\\Users\\Fixture\\Projects\\deskway', dir: dir(paths.cwd) };
+        case 'resolve_dir': return { t: 'directory', dir: dir(paths.typed) };
+        case 'list': return { t: 'listing', dir: dir(message.path ?? home), rows: [], count: 0, roots: false };
+      }
+    };
+    this.launchFromDetail(terminals, undefined, view, { displays, fileReply });
+  },
+  openPanelFileManager() {
+    const channel = this.launchChannels.get('file-manager');
+    channel.readyState = 'open';
+    channel.dispatchEvent(new Event('open'));
   },
   launchMessage(message) {
     this.launchSession.onHostMessage(JSON.stringify(message));
@@ -244,20 +329,23 @@ window.fixture = {
       if (type !== 'image_cache') throw new Error('Unexpected image request: ' + type);
       return { dir: { path: ['fixture-cache'], stamp: 'cache' }, absolute: 'C:\\Profile Name\\Cache\\images' };
     } };
-    const transfers = data.transfers = new FileTransfers(stack, () => true, () => {}, () => {});
-    transfers.attach(Object.assign(new EventTarget(), { readyState: 'open', send() {} }));
+    const transfers = data.transfers = new FileTransfers(stack, () => true, () => s.updateRemoteControls(), () => {});
+    const channel = Object.assign(new EventTarget(), { readyState: 'connecting', send() {} });
+    transfers.attach(channel);
     transfers.uploadTree = (items, batch) => {
       batches.push({ names: items.map((item) => item.file.name), items });
       FileTransfers.prototype.uploadTree.call(transfers, items, batch);
     };
+    channel.readyState = 'open';
+    channel.dispatchEvent(new Event('open'));
   },
   imageTransfer: () => data.transfers,
   finishImage(problem) { data.transfers.end(data.transfers.current, problem); },
-  prepareClipboard() {
+  prepareClipboard(share = true) {
     for (const cap of [CAPS.DESK, CAPS.INPUT]) caps.add(cap);
     const clipboard = new Clipboard(s);
     clipboard.tapOnly = true;
-    clipboard.share = true;
+    clipboard.share = share;
     Object.defineProperties(document, {
       hidden: { get: () => document.visibilityState === 'hidden' },
       visibilityState: { get: () => this.visibilityState ?? 'visible' },
@@ -269,16 +357,18 @@ window.fixture = {
     this.visibilityState = state;
     document.dispatchEvent(new Event('visibilitychange'));
   },
-  imageEvent(type, names, text) {
+  imageEvent(type, names, text, selector) {
     const transfer = new DataTransfer();
     for (const [name, mime] of names) transfer.items.add(new File(['image'], name, { type: mime }));
     if (text) transfer.setData('text/plain', text);
     const event = type === 'paste'
       ? new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
       : new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true });
-    (type === 'paste' ? document.activeElement : terminal.screen).dispatchEvent(event);
+    const target = selector ? document.querySelector(selector) : type === 'paste' ? document.activeElement : terminal.screen;
+    target.dispatchEvent(event);
   },
   showDesktop() {
+    if (s.desktop) { show('desktop'); return; }
     s.desktopStage = document.createElement('div');
     s.desktopStage.className = 'desktop-surface';
     s.video = new Video(s);
@@ -287,11 +377,42 @@ window.fixture = {
     s.desktop = Object.assign(Object.create(Desktop.prototype), { s });
     s.mousePad = new MousePad(s);
     s.pointer = { draw() {}, click() {} };
+    s.touch = { reset() {} };
+    s.video.el.requestVideoFrameCallback = (callback) => { this.presentDesktopFrame = callback; };
     s.caps.add(CAPS.DESK);
     s.caps.add(CAPS.INPUT);
     show('desktop');
     s.layout();
   },
+  limitDesktopControl(maxMessageSize) {
+    s.connection.pc.sctp = { maxMessageSize };
+    const send = s.send.bind(s);
+    s.send = (message) => {
+      if (new TextEncoder().encode(JSON.stringify(message)).length > maxMessageSize) throw new TypeError('Message exceeds channel limit');
+      return send(message);
+    };
+  },
+  prepareDesktopImages() {
+    s.clip = this.prepareClipboard(false);
+    s.transfer = new Transfers(s);
+    this.clipboardFiles = [];
+    this.clipboardBytes = 0;
+    this.desktopChannel = { readyState: 'connecting', bufferedAmount: 0, send: (data) => {
+      if (typeof data === 'string') this.clipboardFiles.push(JSON.parse(data));
+      else this.clipboardBytes += data.byteLength;
+    } };
+    s.desktop.useChannels({ move: {}, file: this.desktopChannel });
+    this.desktopMessage({ t: Control.CLIP_SHARE, on: true });
+    this.desktopFileOpen(true);
+  },
+  desktopFileOpen(open) {
+    const channel = this.desktopChannel;
+    channel.readyState = open ? 'open' : 'closed';
+    if (open) channel.onopen();
+    else channel.onclose();
+  },
+  desktopMessage(message) { s.desktop.message(message); },
+  desktopFileMessage(message) { this.desktopChannel.onmessage({ data: JSON.stringify(message) }); },
   toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
   showDisconnect() {
     device.name = 'Fixture';
@@ -326,7 +447,7 @@ window.fixture = {
   },
   openPanel,
   control,
-  toggleShellPanel: () => s.toolbar.togglePanel('terminals'),
+  toggleShellPanel: () => s.toolbar.togglePanel('views'),
   shellsCap(on) { if (on) s.caps.add(CAPS.SHELLS); else s.caps.delete(CAPS.SHELLS); },
   hostMessage(message) { Session.prototype.onHostMessage.call(s, JSON.stringify(message)); },
   get endReason() { return s.endReason ?? null; },

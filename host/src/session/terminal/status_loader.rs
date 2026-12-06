@@ -36,7 +36,7 @@ pub(super) fn load(config: Option<&Path>) -> Rules {
             });
         match result {
             Ok(rule) => rules.insert(rule),
-            Err(error) => eprintln!("terminal status rule {}: {error}", file.display()),
+            Err(error) => eprintln!("terminal status rule {file:?}: {error}"),
         }
     }
     rules

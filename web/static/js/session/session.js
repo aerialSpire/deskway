@@ -318,29 +318,34 @@ export class Session {
         this.workspace.terminal.select(target, take, undefined, { group });
       }
     }
-    if (view === this.currentView) {
+    const changed = view !== this.currentView;
+    if (changed) {
+      this.releaseAll();
+      if (this.currentView === 'desktop') {
+        this.desktop.recover();
+        if (document.pointerLockElement) document.exitPointerLock?.();
+        if (document.pictureInPictureElement) document.exitPictureInPicture?.().catch(() => {});
+      }
+      this.osk.setAvailable(false);
+      this.osk.resetActions();
+      this.currentView = view;
+      this.content = view === 'desktop' ? this.desktop : this.workspace;
+      this.keyboard.sink = this.content.keyboardSink();
+      this.keyboard.needSync();
+      this.root.dataset.view = view;
+      this.stage.classList.toggle('terminal-stage', view === 'terminal');
+      this.stage.setAttribute('aria-label', t(view === 'terminal' ? 'terminal.title' : 'session.screen'));
+      if (this.desktopStage) this.desktopStage.hidden = view !== 'desktop';
+      this.workspace.show(view);
+    }
+    if (view === 'desktop' && target !== undefined) this.displays.choose(target);
+    if (!changed) {
       if (view === 'terminal' && target !== undefined) {
         if (this.workspace.choosingTerminal) this.workspace.openChooser();
         else if (!this.workspace.workspaceBlocked) this.workspace.terminal.resume();
       }
       return;
     }
-    this.releaseAll();
-    if (this.currentView === 'desktop') {
-      this.desktop.recover();
-      if (document.pointerLockElement) document.exitPointerLock?.();
-      if (document.pictureInPictureElement) document.exitPictureInPicture?.().catch(() => {});
-    }
-    this.osk.setAvailable(false);
-    this.currentView = view;
-    this.content = view === 'desktop' ? this.desktop : this.workspace;
-    this.keyboard.sink = this.content.keyboardSink();
-    this.keyboard.needSync();
-    this.root.dataset.view = view;
-    this.stage.classList.toggle('terminal-stage', view === 'terminal');
-    this.stage.setAttribute('aria-label', t(view === 'terminal' ? 'terminal.title' : 'session.screen'));
-    if (this.desktopStage) this.desktopStage.hidden = view !== 'desktop';
-    this.workspace.show(view);
     if (view === 'desktop') {
       this.osk.button.hidden = !this.hasCap(CAPS.INPUT);
       this.setWaiting(t(this.desktop.waiting));
@@ -366,17 +371,22 @@ export class Session {
     this.osk.setAvailable(available && (this.content.keyboardAvailable ?? desktopInput));
     this.mousePad?.setAvailable(available && desktopInput);
     this.osk.keypad?.toggleAttribute('inert', !ready);
+    this.osk.refreshActions();
+    const sending = ready && this.currentView === 'terminal' && !!this.workspace.terminal.stream?.slowInput;
+    this.toolbar.setTerminalSending(sending);
+    this.osk.compose.setSending(sending);
     this.content.updateControls?.(ready);
+    this.layout();
   }
 
   // ---- what the stage says about the connection ----
 
   // A neutral progress message on the stage, cleared when the view is ready.
-  setWaiting(content, centerIn) {
+  setWaiting(content, centerIn, { busy = true } = {}) {
     this.waiting = this.noticeId = Symbol();
     this.placeNotice(centerIn);
     this.notice.hidden = false;
-    this.notice.replaceChildren(spinner(), content);
+    this.notice.replaceChildren(...(busy ? [spinner(), content] : [content]));
     return this.noticeId;
   }
 
@@ -446,6 +456,7 @@ export class Session {
     if (this.closed) return;
     this.releaseAll();
     this.osk.setAvailable(false);
+    this.osk.resetActions();
     this.mousePad?.setAvailable(false);
     if (end.established && ['failed', 'gone'].includes(end.reason)
         && (this.workspace?.transfers.unfinished || this.workspace?.hasTerminal) && !this.readmitting) {

@@ -14,12 +14,12 @@ use std::time::Duration;
 use wire::types::{self as types, ClipboardError, FormatKind};
 
 pub mod image;
-#[cfg(any(windows, test))]
 mod render;
 mod sync;
 
 #[cfg(windows)]
-pub use render::{Answer, RenderWait};
+pub use render::RenderWait;
+pub use render::PendingRender;
 pub use sync::{Act, Out, Sync};
 
 /// Text and HTML up to this size travel inline in control messages; larger data goes on the
@@ -120,8 +120,8 @@ pub trait Native: Send + std::marker::Sync {
     fn share(&self, on: bool);
     /// The browser owns the clipboard: placeholders for `formats`, rendered on demand.
     fn announce(&self, gen: u64, formats: Vec<Format>);
-    /// The answer to a render request of `gen` (None: the paste gets nothing).
-    fn provide(&self, gen: u64, data: Option<Data>);
+    /// Answers the native render request if it is still waiting (None: the paste gets nothing).
+    fn provide(&self, id: &str, gen: u64, format: FormatKind, data: Option<Data>) -> bool;
     /// One format of the clipboard as it is now; `i` picks one of several files. `Gone` when
     /// it changed since it was last reported.
     fn read(&self, kind: FormatKind, i: Option<u32>) -> Result<Read, ClipboardError>;

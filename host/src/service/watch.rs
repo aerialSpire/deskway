@@ -47,7 +47,7 @@ pub fn watch_file(dir: &Path, name: &str, mut changed: impl FnMut() -> bool + Se
                 )
             };
             if let Err(e) = r {
-                eprintln!("settings watch on {} stopped: {e}", path.display());
+                eprintln!("settings watch on {path:?} stopped: {e}");
                 return;
             }
             let bytes = unsafe { std::slice::from_raw_parts(buf.as_ptr().cast::<u8>(), got as usize) };

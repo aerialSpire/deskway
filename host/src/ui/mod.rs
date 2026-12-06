@@ -92,6 +92,7 @@ fn component_asset(path: &str) -> Option<Asset> {
         "/js/password-field.js" => include_str!("../../../web/static/js/password-field.js"),
         "/js/views/menu.js" => include_str!("../../../web/static/js/views/menu.js"),
         "/js/views/stepper.js" => include_str!("../../../web/static/js/views/stepper.js"),
+        "/js/views/tip.js" => include_str!("../../../web/static/js/views/tip.js"),
         "/window-buttons.js" => include_str!("window-buttons.js"),
         "/confirmation.js" => include_str!("confirmation.js"),
         _ => return None,
@@ -1227,7 +1228,7 @@ mod tests {
             assert_eq!(document.body().as_ref(), page.as_bytes());
         }
         for path in ["/lang.js", "/page-context.js", "/js/app-feel.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
-            "/js/password-field.js", "/js/views/menu.js", "/js/views/stepper.js"] {
+            "/js/password-field.js", "/js/views/menu.js", "/js/views/stepper.js", "/js/views/tip.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }
         assert_eq!(page_asset(panel, None, "/missing.js").status(), 404);

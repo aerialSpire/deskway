@@ -622,6 +622,7 @@ fn serve_terminal(pipe: Pipe, identity: Option<ipc::WorkspaceIdentity>) {
             return relay_terminal(pipe, terminal::connect(lease), move || local.accessible(user));
         }
     }
+    eprintln!("terminal open refused: workspace unavailable");
     let reply = wire::terminal::Terminal::Error { why: wire::terminal::TerminalError::Open };
     let _ = pipe.send_json(&reply);
 }

@@ -181,7 +181,7 @@ fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
 
 fn move_untrusted(path: &Path) -> Result<()> {
     let aside = path.with_extension(format!("untrusted-{}", std::process::id()));
-    eprintln!("moving untrusted {} to {}", path.display(), aside.display());
+    eprintln!("moving untrusted {path:?} to {aside:?}");
     std::fs::rename(path, aside).with_context(|| format!("move aside {}", path.display()))
 }
 
@@ -1374,7 +1374,7 @@ fn remove_program(keep: Option<u32>) {
             return;
         }
         if let Err(error) = delete_at_restart(path) {
-            eprintln!("cannot delete {} at restart: {error}", path.display());
+            eprintln!("cannot delete {path:?} at restart: {error}");
         }
     });
 }

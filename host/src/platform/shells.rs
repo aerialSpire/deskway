@@ -109,7 +109,7 @@ impl Catalog {
         let directory = directories.start_directory(&home);
         match open(entry, &directory) {
             Err(error) if directory != home && allowed() => {
-                eprintln!("launch interactive shell in {}: {error}", directory.display());
+                eprintln!("launch interactive shell in {directory:?}: {error}");
                 open(entry, &home)
             }
             result => result,

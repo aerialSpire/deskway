@@ -416,7 +416,8 @@ impl LocalTerminals {
         let rows = state.status().into_iter().map(|terminal| {
             let kept = &state.terminals[&terminal.id];
             let terminal = kept.present(terminal, None, &state.groups);
-            LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned() }
+            LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned(),
+                workspace_group: kept.workspace.as_ref().map(|workspace| workspace.id.clone()) }
         }).collect();
         Ok((self.0.epoch.clone(), rows, state.group_definitions(true)))
     }
@@ -429,6 +430,8 @@ pub struct LocalStatus {
     pub holder_rev: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workspace_group: Option<String>,
 }
 
 #[derive(PartialEq)]
@@ -449,6 +452,10 @@ impl Attacher {
             Self::Device { name, .. } => name.into(),
             Self::Here => t("device.this_computer").into(),
         }
+    }
+
+    fn name_for_log(&self) -> String {
+        self.name().escape_debug().to_string()
     }
 
     fn cred(&self) -> Option<String> {
@@ -1135,7 +1142,7 @@ impl State {
         }
         kept.shell.pty.set_attached(true);
         let event = if target.is_some() { "terminal.returned" } else { "terminal.opened" };
-        eprintln!("{}", tf(event, &[("name", identity.name().into())]));
+        eprintln!("{}", tf(event, &[("name", identity.name_for_log())]));
         Ok(Some((key, &mut kept.shell, target.is_some())))
     }
 
@@ -1218,7 +1225,7 @@ impl State {
         #[cfg(desktop_host)]
         kept.shell.pty.set_workspace_unlock(false);
         kept.shell.pty.set_attached(false);
-        eprintln!("{}", tf("terminal.left", &[("name", kept.last.name().into()), ("reason", why.reason().as_str().into())]));
+        eprintln!("{}", tf("terminal.left", &[("name", kept.last.name_for_log()), ("reason", why.reason().as_str().into())]));
         kept.place = Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until, reserved_session });
         kept.holder_rev += 1;
         if reserved_until.is_none() {
@@ -1586,9 +1593,16 @@ mod tests {
         let snapshot = lease.presentation().unwrap();
         assert_eq!(snapshot.terminals[0].group, id);
         assert_eq!(snapshot.groups[0].directory.as_deref().map(Path::new), Some(directory.as_path()));
+        let workspace = Workspace::new(directory.clone());
+        let workspace_id = workspace.id.clone();
+        registry.shared.state.lock().unwrap().terminals.get_mut(&first).unwrap().workspace = Some(workspace);
+        let local = registry.local_handle();
+        let (_, rows, _) = local.status(local.user().unwrap()).unwrap();
+        assert_eq!(rows[0].terminal.group, id);
+        assert_eq!(rows[0].workspace_group.as_deref(), Some(workspace_id.as_str()));
         let unassign = TerminalGroupOp::Unassign { terminal: first };
         assert!(lease.edit_group(unassign));
-        assert_eq!(lease.presentation().unwrap().terminals[0].group, "other");
+        assert_eq!(lease.presentation().unwrap().terminals[0].group, workspace_id);
         let delete = TerminalGroupOp::Delete { id: id.clone() };
         assert!(lease.edit_group(delete));
         assert!(lease.attach(Selection::Group(id), 24, 80, Arc::new(|| {}), false, None).unwrap().is_none());
@@ -1612,6 +1626,16 @@ mod tests {
     }
 
     struct FakePty(Arc<Mutex<Process>>, Option<wire::types::ShellChoice>);
+
+    #[test]
+    fn terminal_peer_names_keep_diagnostics_to_one_record() {
+        let peer = Attacher::Device { name: "Tablet\nRoom\r\u{1b}".into(), cred: None };
+        let name = peer.name_for_log();
+        assert_eq!(name, r"Tablet\nRoom\r\u{1b}");
+        let line = tf("terminal.left", &[("name", name), ("reason", "taken".into())]);
+        assert_eq!(line.lines().count(), 1);
+        assert!(!line.chars().any(char::is_control));
+    }
 
     #[test]
     fn terminal_names_strip_controls_trim_and_limit_unicode_characters() {

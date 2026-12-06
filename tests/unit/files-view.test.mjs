@@ -19,7 +19,7 @@ function filesView() {
     selection: {},
     generation: 0,
     editor: { close() {} },
-    s: { firstContent() {}, connected: true },
+    s: { firstContent() {}, updateRemoteControls() {}, connected: true },
     el: { hidden: false },
     list: {},
     upload: {},
