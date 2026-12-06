@@ -2076,6 +2076,9 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   const notice = '.pane .terminal-pane-notice';
   const retry = notice + ' button:first-child';
   const close = notice + ' button:last-child';
+  const activeTab = '#tabs .tab[aria-selected="true"]';
+  const heading = () => page.eval("document.querySelector('#panes .pane-label > b').textContent");
+  const savedTrees = () => page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state.layout.tabs.map(({ tree }) => tree)");
   const text = () => page.eval('document.querySelector(' + lit(notice) + ')?.firstChild.textContent');
   const strip = () => page.eval("[$('status').hidden, $('status').textContent]");
   const lang = HOST_TEXTS.en;
@@ -2101,6 +2104,10 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   await message(startFailed, { t: 'error', why: 'start' });
   await ended(startFailed);
   assert.equal(await text(), lang['terminal.start_failed']);
+  assert.equal(await heading(), lang['terminal.window_new']);
+  assert.equal(await page.eval(`document.querySelector(${lit(activeTab + ' .tab-title')}).textContent`), lang['terminal.window_new']);
+  await click(activeTab);
+  assert.deepEqual(await savedTrees(), [1]);
 
   await click(retry);
   const retried = await latestLink();
@@ -2109,6 +2116,8 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   assert.equal((await lastRequest(retried)).id, null);
   await message(retried, { t: 'bound', id: 2 });
   assert.equal(await text(), lang['terminal.start_failed']);
+  assert.equal(await heading(), lang['terminal.window_tab'].replace('{id}', '2'));
+  assert.deepEqual(await savedTrees(), [1, 2]);
   await message(retried, { t: 'opened', id: 2, replay: 0 });
   assert.equal(await page.eval('!!document.querySelector(' + lit(notice) + ')'), false);
   await page.eval('setTerminalStatus(' + lit([...rows, { id: 2, attached: true, here: true, group: 'other' }]) +

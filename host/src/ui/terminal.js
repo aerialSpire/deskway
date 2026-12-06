@@ -17,7 +17,7 @@ import { windowButton, windowIcon } from './window-buttons.js';
 import { stepper } from './js/views/stepper.js';
 import { clampRatio, dragDivider, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
-import { fitDirectory, inlineRename, paneTitle, textWidthFor } from './terminal-title.js';
+import { fitDirectory, inlineRename, paneTitle as formatPaneTitle, textWidthFor } from './terminal-title.js';
 import { terminalSidebar } from './terminal-sidebar.js';
 import { outputTimes, recordShownOutput, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
@@ -71,10 +71,22 @@ const search = new TerminalSearch(searchLabels(), () => focused()?.term?.focus()
 const status = (id) => rows?.find((row) => row.id === id);
 const busy = (row) => row?.attached && !row.here;
 const actionName = (action) => t(`terminal.${action}`);
+const isProvisional = (id) => id < 0;
+const boundTerminalId = (id) => id && !isProvisional(id) ? id : null;
+
+function paneTitle(id, { shell, compact = false } = {}) {
+  const title = isProvisional(id) ? t('terminal.window_new')
+    : compact ? String(id) : t('terminal.window_tab', { id });
+  return shell ? `${title} · ${shell}` : title;
+}
+
+function withoutProvisionalPanes(layout) {
+  return layout.tabs.flatMap(({ tree }) => leaves(tree)).filter(isProvisional)
+    .reduce((result, id) => reduceLayout(result, { type: 'replace-pane', id, replacement: null }), layout);
+}
 
 function save() {
-  const savedLayout = layout.tabs.flatMap(({ tree }) => leaves(tree)).filter((id) => id < 0)
-    .reduce((result, id) => reduceLayout(result, { type: 'replace-pane', id, replacement: null }), layout);
+  const savedLayout = withoutProvisionalPanes(layout);
   send({ cmd: 'save', state: { version: 1, prefs, epoch, layout: savedLayout, lastShown } });
   shownOutputDirty = false;
 }
@@ -181,9 +193,10 @@ function paneNotice(pane, text, actions = []) {
 }
 
 function retryPane(pane) {
-  if (pane.retryButton.disabled || (pane.id < 0 && pending)) return;
+  const provisional = isProvisional(pane.id);
+  if (pane.retryButton.disabled || (provisional && pending)) return;
   pane.retryButton.disabled = true;
-  if (pane.id < 0) pending = pane;
+  if (provisional) pending = pane;
   if (pane.attachReady) {
     openBoundPane(pane);
   } else if (pane.channel.readyState !== 'closed') {
@@ -413,7 +426,7 @@ window.terminalConnected = async (id) => {
   pane.shippedFont = shippedFont;
   pane.channel.readyState = 'open';
   mount(pane);
-  const bind = { t: PaneMsg.BIND, id: pane.id > 0 ? pane.id : null, rows: pane.term.rows, cols: pane.term.cols, group: pane.target?.group };
+  const bind = { t: PaneMsg.BIND, id: boundTerminalId(pane.id), rows: pane.term.rows, cols: pane.term.cols, group: pane.target?.group };
   if (bind.id === null) pane.stream.start(bind);
   else pane.channel.send(JSON.stringify(bind));
 };
@@ -438,7 +451,7 @@ window.terminalMessage = (id, binary, data) => {
     if (event.t === PaneMsg.BOUND) {
       pane.bound = true;
       pane.shell = event.shell;
-      if (!(pane.id > 0)) {
+      if (boundTerminalId(pane.id) === null) {
         const previous = pane.id;
         panes.delete(previous);
         pane.id = event.id;
@@ -514,7 +527,7 @@ function selectGroupTerminal(row) {
 const sidebar = terminalSidebar({
   $, t, send, nextLink: () => ++serial, hitRegions, ask, save,
   preferences: () => prefs,
-  title: (row) => paneTitle(row, prefs.titleMode, homeDirectory, !mac).text,
+  title: (row) => formatPaneTitle(row, prefs.titleMode, homeDirectory, !mac).text,
   focusedId: () => focused()?.id,
   visibleIds: () => selected() ? leaves(selected().tree) : [],
   lastShown: (id) => lastShown[id],
@@ -525,11 +538,11 @@ const sidebar = terminalSidebar({
 
 function tabLabel(tab) {
   const ids = leaves(tab.tree);
-  if (ids.length === 1 && ids[0] < 0) return h('span', { class: 'tab-title' }, t('terminal.window_new'));
+  if (ids.length === 1 && isProvisional(ids[0])) return h('span', { class: 'tab-title' }, paneTitle(ids[0]));
   const [before, after] = t('terminal.window_tab', { id: '\u0001' }).split('\u0001');
   const content = h('span', { class: 'tab-title' }, before);
   ids.forEach((id, i) => content.append(i ? ' · ' : '', h('span', { class: busy(status(id)) ? 'warn' : '' },
-    id < 0 ? t('terminal.window_new') : String(id))));
+    paneTitle(id, { compact: true }))));
   content.append(after);
   return content;
 }
@@ -708,7 +721,7 @@ function splitView(tree, tab, path = []) {
   return root;
 }
 
-const displayedTitle = (pane) => paneTitle(status(pane.id), prefs.titleMode, homeDirectory, !mac);
+const displayedTitle = (pane) => formatPaneTitle(status(pane.id), prefs.titleMode, homeDirectory, !mac);
 
 function renderPaneTitle(pane) {
   const label = pane.titleLabel;
@@ -764,8 +777,7 @@ function renderPaneHeading(pane, row) {
   pane.splitButton.setAttribute('aria-label', t('terminal.split_pane'));
   pane.closeButton.setAttribute('aria-label', t('terminal.close_pane'));
   pane.closeButton.hidden = !!busy(row);
-  pane.heading.textContent = [pane.id < 0 ? t('terminal.window_new') : t('terminal.window_tab', { id: pane.id }),
-    pane.shell ?? row?.shell].filter(Boolean).join(' · ');
+  pane.heading.textContent = paneTitle(pane.id, { shell: pane.shell ?? row?.shell });
   const { tone } = terminalProgress(row ?? {}, t, lastShown[pane.id]);
   terminalProgressMark(h, tone, pane.progress);
   sidebar.heading(pane.groupLabel, row?.group);
@@ -875,8 +887,8 @@ function overflow() {
 function reconcile() {
   if (!rows) return;
   const retained = layout.tabs.flatMap(({ tree }) => leaves(tree)).filter((id) => panes.get(id)?.errorNotice);
-  const provisional = [...new Set([...created, ...retained])].filter((id) => !status(id));
-  const live = [...rows, ...provisional.map((id) => ({ id, here: true, attached: true }))]
+  const unlisted = [...new Set([...created, ...retained])].filter((id) => !status(id));
+  const live = [...rows, ...unlisted.map((id) => ({ id, here: true, attached: true }))]
     .filter(({ id }) => !closing.has(id) && !dismissed.has(id));
   const next = reduceLayout(layout, { type: 'reconcile', rows: live });
   const changed = JSON.stringify(next) !== JSON.stringify(layout);
