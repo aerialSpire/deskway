@@ -2783,6 +2783,13 @@ test('keyboard compose and images send through the active view', { timeout: 6000
   for (const [view, os] of [['terminal', 'windows'], ['desktop', 'windows'], ['desktop', 'macos']]) {
     await t.test(`${view} on ${os}`, async () => {
       const desktop = view === 'desktop';
+      const submit = (send) => page.eval(`{
+        const input = document.querySelector(${lit(compose + ' textarea')});
+        input.value = ${lit(draft)};
+        input.dispatchEvent(new Event('input'));
+        document.querySelector(${lit(compose + (send ? ' .primary' : ' .compose-actions button:first-child'))}).click();
+      }`);
+      const sentInput = () => page.eval("fixture.control.filter(({ t }) => t === 'x' || t === 'k')");
       const openView = async () => {
         await load({ os });
         if (desktop) {
@@ -2792,15 +2799,16 @@ test('keyboard compose and images send through the active view', { timeout: 6000
       await page.metrics(390, 844, true);
       await openView();
       assert.equal(await page.eval(`document.querySelector(${lit(compose)}).hidden`), true);
-      await page.eval(`document.querySelector('.kb-action').click();
-        const input = document.querySelector(${lit(compose + ' textarea')});
-        input.value = ${lit(draft)};
-        input.dispatchEvent(new Event('input'));
-        document.querySelector(${lit(compose + ' .primary')}).click();`);
+      await page.eval("document.querySelector('.kb-action').click()");
+      if (desktop) {
+        await submit(false);
+        assert.deepEqual(await sentInput(), [{ t: 'x', v: draft }]);
+      }
+      await submit(true);
       assert.equal(await page.eval(`document.querySelector(${lit(compose + ' textarea')}).value`), '');
       if (desktop) {
-        assert.deepEqual(await page.eval("fixture.control.filter(({ t }) => t === 'x' || t === 'k')"),
-          [{ t: 'x', v: draft }]);
+        assert.deepEqual(await sentInput(), [{ t: 'x', v: draft }, { t: 'x', v: draft },
+          { t: 'k', c: 'Enter', d: true }, { t: 'k', c: 'Enter', d: false }]);
       } else {
         await page.until(`fixture.sent.join('') === ${lit('one\rtwo\r')}`, 'terminal paste and Enter');
       }

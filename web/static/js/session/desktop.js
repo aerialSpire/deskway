@@ -159,8 +159,13 @@ export class Desktop {
   get imagesReady() { return !this.blocked && this.s.clip?.canPasteImage(); }
   get imageFormat() { return 'image/png'; }
 
-  sendText(text) {
-    return this.composeContext !== undefined && typeText(this.s, text, { literal: true });
+  sendText(text, enter = true) {
+    if (this.composeContext === undefined || !typeText(this.s, text, { literal: true })) return false;
+    if (enter) {
+      this.s.keyboard.press('Enter', true);
+      this.s.keyboard.press('Enter', false);
+    }
+    return true;
   }
 
   async sendImages(images, { finish, signal }) {
