@@ -2285,9 +2285,9 @@ test('terminal status slots keep host row labels and controller status text alig
     { id: 7, status: { plugin: 'Build', state: 'done' } },
     { id: 8, notice: { text: 'Check input', at: 8 } },
     { id: 10, last_output: 10 },
-    { id: 11 },
+    { id: 12 },
   ].map((row) => ({ ...row, attached: false, since: 1, left: 2, name: 'Desktop', group: group.id, title: 'Shell' }));
-  await loadHost('terminal', 'en', 1180, 720);
+  await loadHost('terminal', 'zh-Hans', 1180, 720);
   const prefs = { expandedGroups: [group.id] };
   await page.eval(`initShell(false, [], ${lit({ version: 1, prefs })}, 0, null, 640);
     setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)});`);
@@ -2295,14 +2295,40 @@ test('terminal status slots keep host row labels and controller status text alig
     const number = row.querySelector('.group-sidebar-number');
     const title = row.querySelector('bdi');
     const slot = row.querySelector('.terminal-progress');
-    return { tone: slot.dataset.tone, number: number.getBoundingClientRect().left, title: title.getBoundingClientRect().left,
+    const text = document.createRange();
+    text.selectNodeContents(number.firstElementChild);
+    const { left, right } = text.getBoundingClientRect();
+    return { tone: slot.dataset.tone, number: left, end: right, slotEnd: number.getBoundingClientRect().right,
+      title: title.getBoundingClientRect().left,
       width: slot.getBoundingClientRect().width, digits: getComputedStyle(number).fontVariantNumeric };
   })`);
   assert.deepEqual(host.map(({ tone }) => tone), ['working', 'ok', 'warn', 'accent', '']);
-  for (const key of ['number', 'title', 'width']) assert.equal(new Set(host.map((row) => row[key])).size, 1, key);
+  for (const key of ['number', 'title', 'width', 'slotEnd']) assert.equal(new Set(host.map((row) => row[key])).size, 1, key);
+  assert.ok(host[1].end < host[4].end);
+  assert.ok(host[1].end < host[1].slotEnd);
   assert.ok(host.every(({ digits }) => digits === 'normal'));
   await page.eval("$('group-toggle').click()");
   assert.deepEqual(await page.eval("[...new Set([...document.querySelectorAll('.group-sidebar-chip .terminal-progress')].map(el => el.getBoundingClientRect().width))]"), [host[0].width]);
+  const chipStarts = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip .tab-title'), (number) => {
+    const text = document.createRange();
+    text.selectNodeContents(number);
+    return text.getBoundingClientRect().left;
+  })`);
+  assert.deepEqual(chipStarts, Array(rows.length).fill(chipStarts[0]));
+  const tooltipStarts = [];
+  for (const id of [7, 12]) {
+    const [x, y] = await centre(page, `[data-group-terminal="${id}"]`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    tooltipStarts.push(await page.eval(`(() => {
+      const number = document.querySelector('#group-chip-tip .group-sidebar-number > span');
+      const text = document.createRange();
+      text.selectNodeContents(number);
+      return [number.textContent, text.getBoundingClientRect().left,
+        number.closest('.group-chip-tip-line').querySelector('bdi').getBoundingClientRect().left];
+    })()`));
+  }
+  assert.deepEqual(tooltipStarts.map(([number]) => number), [7, 12].map((id) => HOST_TEXTS['zh-Hans']['terminal.window_tab'].replace('{id}', id)));
+  assert.deepEqual(tooltipStarts[0].slice(1), tooltipStarts[1].slice(1), 'tooltip number and title starts');
 
   await load({ attach: true });
   const loose = { id: 99, attached: false, since: 1, left: 3, name: 'Desktop', group: 'other' };

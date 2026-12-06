@@ -12,6 +12,7 @@ const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
 const iconClass = 'btn text icon inline';
 const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start' };
+const numberSlot = (number) => h('span', { class: 'group-sidebar-number' }, number);
 
 export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, preferences, title, focusedId, visibleIds, lastShown, open, select, drag }) {
   let rows, groups, groupRequest, groupFailed = false, editing;
@@ -26,14 +27,15 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   let groupNodes;
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
-  const tipNumber = h('span', { class: 'group-sidebar-number' });
+  const tipNumber = h('span');
+  const tipNumberBox = numberSlot(tipNumber);
   const tipTitle = h('bdi');
   const tipHeld = h('span', { class: 'group-sidebar-use' });
   const tipGroup = h('bdi');
   const tipMark = terminalProgressMark(h, '');
   const tipStatus = h('span');
   const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-chip-tip', role: 'tooltip', hidden: true },
-    h('div', { class: 'group-chip-tip-line' }, tipNumber, tipTitle, tipHeld), tipGroup,
+    h('div', { class: 'group-chip-tip-line' }, tipNumberBox, tipTitle, tipHeld), tipGroup,
     h('div', { class: 'group-chip-tip-line' }, tipMark, tipStatus));
   document.body.append(chipTip);
   const chips = new Map();
@@ -243,15 +245,14 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   function createRow(id) {
     const mark = terminalProgressMark(h, '');
     const number = h('span');
-    const numberBox = h('span', { class: 'group-sidebar-number' }, number);
+    const numberBox = numberSlot(number);
     const titleText = h('bdi');
     const held = h('span', { class: 'list-sub group-sidebar-use' });
-    const chipNumber = h('span', { class: 'tab-title' }, String(id));
     const button = h('button', { type: 'button', 'data-group-terminal': id,
       onclick: () => select(view.row), onpointerdown: (event) => drag(event, id) }, mark);
     const el = h('div', { class: 'group-sidebar-row' }, button);
     const menu = withMenu(el, 'sidebar-row:' + id, (...args) => sidebarActions().row(view.row, view.group)(...args));
-    const view = { el, button, mark, number, numberBox, titleText, held, chipNumber, menu };
+    const view = { el, button, mark, number, numberBox, titleText, held, menu };
     return view;
   }
 
@@ -273,16 +274,17 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     setAttr(view.button, 'title', expanded ? [number, row.label, groupName, status, held].filter(Boolean).join(' · ') : null);
     terminalProgressMark(h, row.tone, view.mark);
     view.menu.setVisible(expanded);
+    setText(view.number, expanded ? number : String(row.id));
+    view.number.classList.toggle('tab-title', !expanded);
     if (expanded) {
-      setText(view.number, number);
       setText(view.titleText, row.label);
       setText(view.held, held);
-      syncChildren(view.button, [view.mark, view.numberBox, row.label && view.titleText, held && view.held]);
       view.menu.setName(number);
     } else {
-      syncChildren(view.button, [view.mark, view.chipNumber]);
       chips.set(String(row.id), view);
     }
+    syncChildren(view.button, [view.mark, view.numberBox,
+      expanded && row.label && view.titleText, expanded && held && view.held]);
   }
 
   function createGroup(id) {
@@ -340,20 +342,25 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     save();
   }
 
-  function alignNumbers(views) {
-    const first = views.values().next().value;
-    if (!first) return;
-    const widthFor = textWidthFor(first.number);
+  function widestNumber(sample, labels) {
+    const widthFor = textWidthFor(sample);
     let widest = '', width = 0;
-    for (const { number } of views.values()) {
-      const text = number.textContent;
+    for (const text of labels) {
       const nextWidth = widthFor(text);
       if (nextWidth > width) {
         widest = text;
         width = nextWidth;
       }
     }
-    for (const { numberBox } of views.values()) setAttr(numberBox, 'data-align', widest);
+    return widest;
+  }
+
+  function alignNumbers(views, expanded) {
+    const members = [...views.values()];
+    if (!members.length) return;
+    const widest = widestNumber(members[0].number, members.map(({ number }) => number.textContent));
+    for (const { numberBox } of members) setAttr(numberBox, 'data-align', widest);
+    if (!expanded) setAttr(tipNumberBox, 'data-align', widestNumber(tipNumber, members.map(({ content }) => content.number)));
   }
 
   function renderSidebar() {
@@ -397,7 +404,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       showRows(view.members, section.rows, section.group);
     }
     syncChildren(sidebarList, [ungroupedList, editing?.draft, ...Array.from(groupNodes.values(), ({ el }) => el)]);
-    if (expanded) alignNumbers(nodes);
+    alignNumbers(nodes, expanded);
     updateChipTip();
   }
 
@@ -406,7 +413,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   $('group-create').replaceChildren(svg(ICONS.plus));
   $('group-create').onclick = () => sidebarActions().create();
   document.fonts.addEventListener('loadingdone', () => {
-    if (!sidebar.hidden && isExpanded()) renderSidebar();
+    if (!sidebar.hidden) renderSidebar();
   });
   window.addEventListener('resize', () => {
     if (sidebar.hidden) return;
