@@ -297,7 +297,7 @@ impl Terminal {
     }
 
     fn refuse_open(&mut self) {
-        eprintln!("terminal open refused: {}", t("terminal.open_refused"));
+        eprintln!("terminal open refused: terminal ended or is held by another device");
         self.finish(Some(Msg::Error { why: TerminalError::Open }));
     }
 
