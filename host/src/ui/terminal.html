@@ -49,7 +49,7 @@ body {
   background: var(--frame); border-inline-end: 1px solid var(--line-strong);
 }
 #group-sidebar[hidden] { display: none; }
-#group-sidebar.sidebar-compact { flex-basis: calc(var(--h-compact) + 2 * var(--s1)); }
+#group-sidebar.sidebar-compact { flex-basis: max-content; min-inline-size: calc(var(--h-compact) + 2 * var(--s1)); }
 #group-sidebar:not(.sidebar-compact) { flex-basis: var(--group-sidebar-width); padding-inline-end: var(--gap-size); }
 .sidebar-compact #group-sidebar-divider { display: none; }
 #group-sidebar-divider { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--gap-size); }
@@ -113,10 +113,9 @@ body {
 .sidebar-compact #group-sidebar-list section[data-color] { border-inline-start-color: var(--group-color); }
 .sidebar-compact .group-sidebar-row { justify-content: center; padding: 0; }
 .group-sidebar-chip {
-  --btn-pad: 0; width: 100%; max-width: var(--h-compact); height: var(--h-compact);
+  --btn-pad: 0; width: 100%; height: var(--h-compact);
   gap: var(--s1); touch-action: pan-y;
 }
-.group-sidebar-chip .group-sidebar-number { max-inline-size: calc(100% - var(--s2) - var(--s1)); }
 .group-chip-tip:not([hidden]) {
   position: fixed; z-index: 2; display: grid; gap: var(--s1); padding: var(--s2);
   max-width: min(var(--tip-viewport-width, 100vw), 36ch); max-height: var(--tip-viewport-height, 100vh);

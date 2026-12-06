@@ -2735,6 +2735,26 @@ test('host numbered chips show the expanded row details on hover and keyboard fo
   assert.equal(await page.eval(`document.activeElement.matches('${chip}') && $('group-chip-tip').textContent.includes('Unseen output')`), true);
   await page.eval('document.activeElement.blur()');
   await page.until("$('group-chip-tip').hidden", 'tooltip closes when the chip loses focus');
+  const compactWidth = () => page.eval("$('group-sidebar').getBoundingClientRect().width");
+  const singleDigitWidth = await compactWidth();
+  const mixedIds = [7, 42, 128].map((id) => ({ ...row, id }));
+  const showIds = (rows) => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group])})`);
+  await showIds(mixedIds);
+  const mixedWidth = await compactWidth();
+  assert.ok(mixedWidth > singleDigitWidth, `${mixedWidth} > ${singleDigitWidth}`);
+  const numbers = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip .tab-title'), (number) => {
+    const chip = number.closest('button').getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(number);
+    const { left, right } = text.getBoundingClientRect();
+    return { id: number.textContent, left, fits: left >= chip.left && right <= chip.right && number.scrollWidth === number.clientWidth };
+  })`);
+  assert.deepEqual(numbers.map(({ id, fits }) => [id, fits]), [['7', true], ['42', true], ['128', true]]);
+  assert.equal(new Set(numbers.map(({ left }) => left)).size, 1);
+  await showIds(mixedIds.slice(0, 2));
+  assert.ok(await compactWidth() < mixedWidth);
+  await showIds(mixedIds.slice(0, 1));
+  assert.equal(await compactWidth(), singleDigitWidth);
   assert.deepEqual(page.errors, []);
 });
 
