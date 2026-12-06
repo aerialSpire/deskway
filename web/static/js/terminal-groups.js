@@ -92,9 +92,13 @@ export function groupSections(groups, rows) {
   return { ungrouped, sections };
 }
 
-export function groupToggle(h, chevron, { bodyId, size = 'compact', toggle }) {
-  return h('button', { class: `btn text icon ${size} terminal-group-toggle`, type: 'button',
-    'aria-controls': bodyId, onclick: toggle }, chevron);
+export function groupIconButton(h, icon, { size = 'compact', extraClass = '', ...attrs } = {}) {
+  const className = `btn text icon ${size} terminal-group-icon ${extraClass}`.trimEnd();
+  return h('button', { class: className, type: 'button', ...attrs }, icon);
+}
+
+export function groupToggle(h, chevron, { bodyId, size, toggle }) {
+  return groupIconButton(h, chevron, { size, extraClass: 'terminal-group-toggle', 'aria-controls': bodyId, onclick: toggle });
 }
 
 export function groupMark(h, color) {

@@ -463,6 +463,8 @@ button { cursor: var(--button-cursor, pointer); }
   border-top-color: var(--accent); border-right-color: var(--accent); animation: spin .8s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) { .terminal-progress-ring { animation: none; } }
+.btn.terminal-group-icon > svg { width: var(--s3); height: var(--s3); }
+.btn.terminal-group-icon > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
 .terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .terminal-group-count, .terminal-group-alerts, .group-sidebar-number { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .terminal-group-count { color: var(--faint); }

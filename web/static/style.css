@@ -796,6 +796,7 @@ html[data-own-launch] #own-launch {
 .terminal-group-header > bdi { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .terminal-group-header .btn { flex: none; }
 .terminal-group-header .terminal-group-toggle { justify-content: flex-start; border-inline-width: 0; }
+.terminal-group-header > .dropdown > button { justify-content: flex-end; border-inline-width: 0; }
 .terminal-group-body:empty { display: none; }
 .terminal-picker .view-row > .dropdown { flex: none; }
 .view-segments, .terminal-tools, .terminal-create { display: flex; align-items: center; gap: var(--s2); }

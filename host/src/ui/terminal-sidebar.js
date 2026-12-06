@@ -5,7 +5,7 @@ import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename } from './terminal-title.js';
-import { groupActions, groupCounts, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -178,7 +178,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   }
 
   function withMenu(surface, key, items, add = null) {
-    const button = icon(ICONS.more, '');
+    const button = add ? groupIconButton(h, svg(ICONS.more), { size: 'inline' }) : icon(ICONS.more, '');
     const anchored = dropdown(key, button, items, menuOptions);
     const point = dropdown(key, null, items, menuOptions);
     const actions = h('div', { class: 'terminal-actions' }, add, anchored.el);
@@ -301,7 +301,8 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const counts = groupCounts(h, t);
     const header = h('div', { class: 'group-sidebar-header' }, control, mark, label, counts.countText, counts.alertText);
     const el = h('section', { 'data-group': id }, header, body);
-    const add = icon(ICONS.plus, t('terminal.groupNewTerminal'));
+    const addLabel = t('terminal.groupNewTerminal');
+    const add = groupIconButton(h, svg(ICONS.plus), { size: 'inline', title: addLabel, 'aria-label': addLabel });
     add.onclick = () => sidebarActions().open(id);
     const menu = withMenu(header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args), add);
     const view = { el, header, body, members, label, name, mark, control, counts, menu };

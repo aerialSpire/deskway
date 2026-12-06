@@ -7,7 +7,7 @@ import { terminalActions, terminalTakenNotice } from '../terminal-ui.js';
 import { dropdown, moreButton } from '../views/menu.js';
 import { holdToOpen } from '../views/hold-menu.js';
 import { store } from '../env.js';
-import { groupActions, groupCounts, groupMark, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
+import { groupActions, groupCounts, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, outputTimes, recordShownOutput, setAttr, setText, syncChildren, terminalProgressMark } from '../terminal-groups.js';
 import { folderPicker } from './folder-picker.js';
 
 export class TerminalList {
@@ -124,8 +124,7 @@ export class TerminalList {
     return view.el;
   }
 
-  groupMenu(id, items) {
-    const button = moreButton('');
+  groupMenu(id, items, button = moreButton('')) {
     const menu = dropdown(id, button, items, { floating: 'top-layer', className: 'terminal-group-menu' });
     return { ...menu, setName(name) { setAttr(button, 'aria-label', t('terminal.groupMenu', { name })); } };
   }
@@ -145,8 +144,9 @@ export class TerminalList {
     const mark = groupMark(h);
     const nameText = h('bdi');
     const counts = groupCounts(h, t);
-    const add = h('button', { class: 'btn text icon compact', type: 'button', onclick: () => view.actions.open(id) }, svg(ICONS.plus));
-    const menu = this.groupMenu('terminal-group:' + id, (...args) => view.actions.section(view.group)(...args));
+    const add = groupIconButton(h, svg(ICONS.plus), { onclick: () => view.actions.open(id) });
+    const menu = this.groupMenu('terminal-group:' + id, (...args) => view.actions.section(view.group)(...args),
+      groupIconButton(h, svg(ICONS.more)));
     const header = h('div', { class: 'list-row dense terminal-group-header' }, control, mark, nameText, counts.countText, counts.alertText, add, menu.el);
     const el = h('section', { class: 'list terminal-group-section', 'data-group': id }, header, body);
     const view = { el, body, control, mark, nameText, counts, add, menu };

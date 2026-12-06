@@ -1953,7 +1953,7 @@ test('the controller applies grouped revisions and offers group actions', { time
     assert.equal(typography.color, typography.expectedColor, lang);
     assert.ok(parseFloat(typography.size) <= parseFloat(typography.rowSize), lang);
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' .sub')}).textContent.includes(${lit(WEB_TEXTS[lang]['terminal.groupStatus.waiting'])})`), true);
-    await press(group + ' .terminal-group-header .more');
+    await press(group + ' .terminal-group-header .dropdown > button');
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' [role=menuitem]')}).textContent`), WEB_TEXTS[lang]['terminal.groupNewTerminal']);
     assert.equal(await page.eval(`document.querySelector(${lit(container)})?.firstElementChild
       .querySelector('.list-text')?.textContent.startsWith(${lit(WEB_TEXTS[lang]['terminal.numbered'].replace('{id}', '3'))})`), true);
