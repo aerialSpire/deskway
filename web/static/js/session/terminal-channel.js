@@ -30,8 +30,7 @@ export class TerminalChannel {
     this.inputCredit = new Credit(TERMINAL_INPUT_WINDOW);
     this.inputQueued = 0;
     this.inputAcknowledged = 0;
-    this.sentInput = [];
-    this.inputReceipts = [];
+    this.inputMarks = [];
     channel.onmessage = ({ data }) => this.receive(data);
     channel.onclose = () => this.finish({ t: Msg.ERROR, why: 'io' });
   }
@@ -106,7 +105,16 @@ export class TerminalChannel {
     if (!this.running || end === start) return false;
     // Input credit is returned in byte order, including any input queued before this action.
     if (end <= this.inputAcknowledged) return Promise.resolve(true);
-    return new Promise((resolve) => this.inputReceipts.push({ end, resolve }));
+    return new Promise((resolve) => {
+      const last = this.inputMarks.at(-1);
+      if (last?.end !== end) {
+        // Credit may still be holding these bytes. Their mark gets a timestamp when sent.
+        this.inputMarks.push({ end, at: undefined, resolve });
+        return;
+      }
+      const previous = last.resolve;
+      last.resolve = previous ? (ok) => { previous(ok); resolve(ok); } : resolve;
+    });
   }
 
   flushInput() {
@@ -116,40 +124,48 @@ export class TerminalChannel {
       try { this.channel.send(bytes.subarray(0, n)); }
       catch { this.finish({ t: Msg.ERROR, why: 'io' }); return; }
       this.inputCredit.take(n);
-      if (this.onInputPending) this.sentInput.push({ end: this.inputAcknowledged + this.inputCredit.outstanding, at: performance.now() });
+      this.markInputSent(this.inputAcknowledged + this.inputCredit.outstanding);
       if (n === bytes.length) this.queuedInput.shift();
       else this.queuedInput[0] = bytes.subarray(n);
     }
     this.updateInputStatus();
   }
 
+  markInputSent(end) {
+    const at = performance.now();
+    const index = this.inputMarks.findLastIndex((mark) => mark.end < end) + 1;
+    const mark = this.inputMarks[index];
+    if (mark?.end === end) mark.at = at;
+    else this.inputMarks.splice(index, 0, { end, at });
+  }
+
   acknowledgeInput(bytes) {
     this.inputAcknowledged += bytes;
-    while (this.sentInput[0]?.end <= this.inputAcknowledged) this.sentInput.shift();
-    while (this.inputReceipts[0]?.end <= this.inputAcknowledged) this.inputReceipts.shift().resolve(true);
+    while (this.inputMarks[0]?.end <= this.inputAcknowledged) this.inputMarks.shift().resolve?.(true);
     this.flushInput();
   }
 
   updateInputStatus() {
     if (!this.onInputPending) return;
     clearTimeout(this.inputStatusTimer);
-    const oldest = this.sentInput[0];
-    if (!!oldest === this.slowInput) return;
+    const oldest = this.inputMarks[0]?.at;
+    const pending = oldest !== undefined;
+    if (pending === this.slowInput) return;
     const now = performance.now();
-    const until = oldest ? oldest.at + SLOW_INPUT_AFTER : this.inputShownAt + SHOW_SLOW_INPUT_FOR;
+    const until = pending ? oldest + SLOW_INPUT_AFTER : this.inputShownAt + SHOW_SLOW_INPUT_FOR;
     if (until > now) {
       this.inputStatusTimer = setTimeout(() => this.updateInputStatus(), Math.ceil(until - now));
       return;
     }
-    this.inputShownAt = oldest ? now : undefined;
+    this.inputShownAt = pending ? now : undefined;
     this.onInputPending();
   }
 
   stopInput() {
     clearTimeout(this.inputStatusTimer);
-    this.queuedInput.length = this.sentInput.length = 0;
+    this.queuedInput.length = 0;
     this.inputQueued = this.inputAcknowledged + this.inputCredit.outstanding;
-    for (const { resolve } of this.inputReceipts.splice(0)) resolve(false);
+    for (const { resolve } of this.inputMarks.splice(0)) resolve?.(false);
     if (this.slowInput) {
       this.inputShownAt = undefined;
       this.onInputPending();
