@@ -16,6 +16,7 @@ pub(super) const OTHER: &str = "other";
 pub(crate) struct GroupSettings {
     custom: Vec<Custom>,
     workspaces: BTreeMap<String, String>,
+    order: BTreeMap<String, Vec<u64>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +34,7 @@ pub(super) enum Assignment {
     Inherit,
     Except(String),
     Custom(String),
+    Ungrouped,
 }
 
 #[derive(Clone)]
@@ -75,6 +77,7 @@ impl GroupSettings {
     }
 
     pub(super) fn group<'a>(&'a self, assignment: &'a Assignment, workspace: Option<&'a Workspace>) -> &'a str {
+        if *assignment == Assignment::Ungrouped { return OTHER; }
         if let Assignment::Custom(id) = assignment {
             if self.custom(id).is_some() { return id; }
         }
@@ -121,16 +124,30 @@ impl GroupSettings {
         let index = self.custom.iter().position(|group| group.id == id)?;
         self.custom.remove(index);
         self.workspaces.retain(|_, group| *group != id);
+        self.order.remove(&id);
         Some(Change::Delete(id))
     }
 
-    pub(super) fn assign(&mut self, id: String, terminal: Option<u64>, workspace: Option<&Workspace>) -> Option<Change> {
+    pub(super) fn assign_workspace(&mut self, id: String, workspace: &Workspace) -> Option<Change> {
         self.custom(&id)?;
-        if let Some(terminal) = terminal { return Some(Change::Terminal(terminal, Assignment::Custom(id))); }
-        let workspace = workspace?;
         if self.workspaces.len() >= MAX_RULES && !self.workspaces.contains_key(&workspace.id) { return None; }
         self.workspaces.insert(workspace.id.clone(), id);
         Some(Change::Saved)
+    }
+
+    pub(super) fn assign_terminal(&self, id: String, terminal: u64, current: &Assignment, workspace: Option<&Workspace>) -> Option<Change> {
+        let assignment = if self.group(current, workspace) == id {
+            current.clone()
+        } else if self.custom(&id).is_some() {
+            Assignment::Custom(id)
+        } else if id == OTHER {
+            Assignment::Ungrouped
+        } else if workspace.is_some_and(|workspace| workspace.id == id) {
+            return Some(self.unassign(terminal, workspace));
+        } else {
+            return None;
+        };
+        Some(Change::Terminal(terminal, assignment))
     }
 
     pub(super) fn unassign(&self, terminal: u64, workspace: Option<&Workspace>) -> Change {
@@ -141,6 +158,58 @@ impl GroupSettings {
             _ => Assignment::Inherit,
         };
         Change::Terminal(terminal, assignment)
+    }
+
+    /// Saved positions precede new members, whose IDs increase as the host starts terminals.
+    pub(super) fn ordered<'a>(&self, members: impl Iterator<Item = (u64, &'a str)>) -> Vec<u64> {
+        self.ordered_groups(members).into_values().flatten().collect()
+    }
+
+    fn ordered_groups<'a>(&self, members: impl Iterator<Item = (u64, &'a str)>) -> BTreeMap<&'a str, Vec<u64>> {
+        let mut groups = BTreeMap::<_, BTreeSet<_>>::new();
+        for (id, group) in members {
+            groups.entry(group).or_default().insert(id);
+        }
+        groups.into_iter().map(|(group, mut members)| {
+            let mut ordered: Vec<_> = self.order.get(group).into_iter().flatten().copied()
+                .filter(|id| members.remove(id)).collect();
+            ordered.extend(members);
+            (group, ordered)
+        }).collect()
+    }
+
+    pub(super) fn append_moved(&mut self, previous: &[(u64, String)], members: &BTreeMap<u64, String>) {
+        let mut destinations = BTreeMap::<_, Vec<_>>::new();
+        for (id, old_group) in previous {
+            if let Some(group) = members.get(id).filter(|&group| group != old_group) {
+                destinations.entry(group).or_default().push(*id);
+            }
+        }
+        for (group, incoming) in destinations {
+            let staying = previous.iter().filter_map(|(id, old_group)| {
+                (old_group == group && members.get(id) == Some(group)).then_some(*id)
+            });
+            self.order.insert(group.clone(), staying.chain(incoming).collect());
+        }
+    }
+
+    pub(super) fn position(&mut self, group: String, terminal: u64, before: Option<u64>, mut members: Vec<u64>) -> bool {
+        members.retain(|&id| id != terminal);
+        let index = match before {
+            Some(before) => {
+                let Some(index) = members.iter().position(|&id| id == before) else { return false };
+                index
+            }
+            None => members.len(),
+        };
+        members.insert(index, terminal);
+        self.order.insert(group, members);
+        true
+    }
+
+    pub(super) fn reconcile_order(&mut self, members: &BTreeMap<u64, String>) {
+        self.order = self.ordered_groups(members.iter().map(|(&id, group)| (id, group.as_str())))
+            .into_iter().map(|(group, ids)| (group.to_owned(), ids)).collect();
     }
 
     pub(super) fn definitions<'a>(&self, workspaces: impl Iterator<Item = &'a Workspace>, local: bool) -> Vec<TerminalGroup> {
@@ -204,10 +273,10 @@ mod tests {
         for (id, name) in [("first", "  Zeta  "), ("second", "Alpha")] {
             assert!(matches!(settings.create(name, GroupColor::Blue, None, None, || id.into()), Some(Change::Saved)));
         }
-        assert!(matches!(settings.assign("first".into(), None, Some(&a)), Some(Change::Saved)));
+        assert!(matches!(settings.assign_workspace("first".into(), &a), Some(Change::Saved)));
         assert!(matches!(settings.unassign(1, Some(&b)), Change::Terminal(1, Assignment::Inherit)));
         assert!(matches!(settings.unassign(1, None), Change::Terminal(1, Assignment::Inherit)));
-        assert!(matches!(settings.assign("second".into(), None, Some(&b)), Some(Change::Saved)));
+        assert!(matches!(settings.assign_workspace("second".into(), &b), Some(Change::Saved)));
         let encoded = serde_json::to_value(&settings).unwrap();
         assert_eq!(encoded["workspaces"], serde_json::json!({ (&a.id): "first", (&b.id): "second" }));
         let decoded: GroupSettings = serde_json::from_value(encoded).unwrap();
@@ -231,6 +300,36 @@ mod tests {
     }
 
     #[test]
+    fn incoming_members_follow_the_destination_order() {
+        let mut settings = GroupSettings::default();
+        let previous = vec![(3, "build".into()), (2, "build".into()), (1, "workspace".into())];
+        let members = (1..=3).map(|id| (id, "build".to_owned())).collect();
+        settings.append_moved(&previous, &members);
+        assert_eq!(settings.ordered((1..=3).map(|id| (id, "build"))), [3, 2, 1]);
+    }
+
+    #[test]
+    fn manual_order_survives_serialization_and_forgets_ended_terminals() {
+        let mut settings: GroupSettings = serde_json::from_str(r#"{"custom":[],"workspaces":{}}"#).unwrap();
+        let members = [(1, OTHER), (2, OTHER), (3, OTHER), (4, "custom:build")];
+        assert!(settings.position(OTHER.into(), 3, Some(1), vec![1, 2, 3]));
+        assert!(settings.position("custom:build".into(), 4, None, vec![4]));
+        let encoded = serde_json::to_string(&settings).unwrap();
+        let mut restored: GroupSettings = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(restored.ordered(members.into_iter()), [4, 3, 1, 2]);
+        assert!(!restored.position(OTHER.into(), 2, Some(4), vec![3, 1, 2]));
+        assert_eq!(restored, settings);
+
+        assert!(restored.position("custom:build".into(), 1, Some(4), vec![4]));
+        restored.order.get_mut(OTHER).unwrap().push(2);
+        let live = [(1, "custom:build"), (2, OTHER), (4, "custom:build"), (5, OTHER), (6, "custom:build")];
+        restored.reconcile_order(&live.into_iter().map(|(id, group)| (id, group.to_owned())).collect());
+        assert_eq!(restored.ordered(live.into_iter()), [1, 4, 6, 2, 5]);
+        assert_eq!(restored.order[OTHER], [2, 5]);
+        assert_eq!(restored.order["custom:build"], [1, 4, 6]);
+    }
+
+    #[test]
     fn names_and_persistent_counts_are_bounded() {
         let mut settings = GroupSettings::default();
         for name in ["  ".to_owned(), "🐈".repeat(41), "line\nbreak".into()] {
@@ -241,7 +340,7 @@ mod tests {
         }
         for i in 0..=MAX_RULES {
             let workspace = Workspace::new(path(&format!("/workspace/{i}")));
-            assert_eq!(settings.assign("0".into(), None, Some(&workspace)).is_some(), i < MAX_RULES);
+            assert_eq!(settings.assign_workspace("0".into(), &workspace).is_some(), i < MAX_RULES);
         }
     }
 }

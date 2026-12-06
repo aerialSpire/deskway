@@ -29,6 +29,14 @@ export function pathText(path, os) {
   return parts.join('\\') + (parts.length === 1 ? '\\' : '');
 }
 
+// Only the host resolves a typed path. Split off the unfinished folder name for its listing.
+export function pathPrefix(text, os) {
+  const windows = os === 'windows';
+  if (windows && /^[A-Za-z]:$/.test(text)) text += '\\';
+  const end = Math.max(text.lastIndexOf('/'), windows ? text.lastIndexOf('\\') : -1) + 1;
+  return end ? { parent: text.slice(0, end), prefix: text.slice(end) } : null;
+}
+
 export function crumbs(path) {
   return [{ label: '/', path: [] }, ...path.map((key, i) => ({ label: displayName(key), path: path.slice(0, i + 1) }))];
 }

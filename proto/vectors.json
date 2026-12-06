@@ -27,6 +27,7 @@
       {"t": "terminal-group", "seq": 4, "op": {"kind": "update", "id": "custom:example", "directory": ""}},
       {"t": "terminal-group", "seq": 5, "op": {"kind": "delete", "id": "custom:example"}},
       {"t": "terminal-group", "seq": 6, "op": {"kind": "unassign", "terminal": 2}},
+      {"t": "terminal-group", "seq": 7, "op": {"kind": "assign", "id": "custom:example", "terminal": 3, "before": 2}},
       { "t": "terminal-group-result", "seq": 2, "ok": true },
       {
         "t": "terminal-list", "rev": 1, "more": false,

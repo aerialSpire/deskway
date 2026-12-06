@@ -528,9 +528,8 @@ function selectGroupTerminal(row) {
 }
 
 const sidebar = terminalSidebar({
-  $, t, send, nextLink: () => ++serial, hitRegions, ask, save,
+  $, t, lang, send, nextLink: () => ++serial, hitRegions, ask, save,
   preferences: () => prefs,
-  title: (row) => formatPaneTitle(row, prefs.titleMode, homeDirectory, !mac).text,
   focusedId: () => focused()?.id,
   visibleIds: () => selected() ? leaves(selected().tree) : [],
   lastShown: (id) => lastShown[id],
@@ -591,7 +590,7 @@ function capturePaneDrag(event, pane, sidebar) {
 function terminalDropTarget(event) {
   const { clientX, clientY } = event;
   const el = document.elementFromPoint(clientX, clientY);
-  const groupTarget = sidebar.dropTarget(el, paneDrag.pane.id);
+  const groupTarget = sidebar.dropTarget(el, paneDrag.pane.id, clientY);
   if (groupTarget) return groupTarget;
   const tab = el?.closest('[data-tab-id]');
   if (tab) return { tab: Number(tab.dataset.tabId) };
@@ -633,7 +632,14 @@ function trackPaneDrag(event) {
     drag.pane.el.classList.add('dragged');
     document.body.classList.add('pane-dragging');
   }
-  const { action, rect, tab, forbidden } = terminalDropTarget(event);
+  drag.point = { clientX: event.clientX, clientY: event.clientY };
+  updatePaneDrop(drag);
+}
+
+function updatePaneDrop(drag) {
+  const target = terminalDropTarget(drag.point);
+  const { action, rect, tab, forbidden, insertion } = target;
+  sidebar.showDrop(target);
   document.body.classList.toggle('pane-drop-forbidden', !!forbidden);
   if (tab !== drag.hover) {
     clearTimeout(drag.timer);
@@ -649,6 +655,7 @@ function trackPaneDrag(event) {
   dropPreview.hidden = !rect;
   if (rect) {
     dropPreview.classList.toggle('tab-insertion', action?.type === 'move-to-new-tab');
+    dropPreview.classList.toggle('group-insertion', !!insertion);
     for (const key of ['left', 'top', 'width', 'height']) dropPreview.style[key] = rect[key] + 'px';
   }
 }
@@ -661,6 +668,7 @@ function endPaneDrag(event) {
   clearTimeout(drag.timer);
   if (paneArea.hasPointerCapture(drag.pointer)) paneArea.releasePointerCapture(drag.pointer);
   dropPreview.hidden = true;
+  sidebar.showDrop();
   drag.pane.el.classList.remove('dragged');
   document.body.classList.remove('pane-dragging', 'pane-drop-forbidden');
   hitRegions();
@@ -679,6 +687,9 @@ function endPaneDrag(event) {
 }
 
 window.addEventListener('pointermove', trackPaneDrag);
+$('group-sidebar-scroll').addEventListener('scroll', () => {
+  if (paneDrag?.point) updatePaneDrop(paneDrag);
+});
 window.addEventListener('pointerup', (event) => {
   if (paneDrag?.pointer === event.pointerId) endPaneDrag(event);
 });

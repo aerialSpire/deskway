@@ -227,7 +227,11 @@ pub struct TerminalProgress {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum GroupMember {
-    Terminal { terminal: u64 },
+    Terminal {
+        terminal: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        before: Option<u64>,
+    },
     Workspace { workspace: String },
 }
 

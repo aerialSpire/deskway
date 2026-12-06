@@ -3,7 +3,7 @@ import { $app, h, loading, emptyState } from '../dom.js';
 import { holdToOpen } from './hold-menu.js';
 import { t } from '../i18n.js';
 import { state, navigate } from '../state.js';
-import { statusOf, statusLine, staleNote, thumbFor, pageHead, updateNote, hereTag } from './common.js';
+import { statusOf, statusLine, staleNote, thumbFor, computerUpdateNote, pageHead, updateNote, hereTag } from './common.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { vitalsBars } from './vitals.js';
@@ -26,7 +26,7 @@ export function renderList() {
 function card(d) {
   const menu = computerMenu(d);
   const el = h('div', { class: 'card' },
-    h('div', { class: `thumb ${d.online ? '' : 'offline'}` }, thumbFor(d)),
+    h('div', { class: `thumb ${d.online ? '' : 'offline'}` }, thumbFor(d), computerUpdateNote(d)),
     h('div', { class: 'card-body' },
       h('div', { class: 'card-head' },
         h('div', { class: 'card-name' },

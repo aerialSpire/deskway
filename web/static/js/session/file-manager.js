@@ -18,11 +18,13 @@ export class FileManager {
 
   get ready() { return this.channel.readyState === 'open'; }
 
-  request(t, fields = {}, expects = 'ok') {
+  request(t, fields = {}, expects = 'ok', { waitForReply = false } = {}) {
     if (!this.ready) return Promise.reject(shownError('files.disconnected'));
     const r = ++this.last;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.settle(r, null, 'io'), DEADLINE);
+      // Autocomplete serializes wire requests. A local timeout would release its slot
+      // while the host still has the request, so wait for the reply or channel close.
+      const timer = waitForReply ? undefined : setTimeout(() => this.settle(r, null, 'io'), DEADLINE);
       this.pending.set(r, { resolve, reject, expects, timer });
       const frame = JSON.stringify({ t, r, ...fields });
       if (new TextEncoder().encode(frame).byteLength > FILE_MANAGER_MAX_BYTES) {

@@ -4,6 +4,7 @@ import { CAPS, Control, PROTOCOL_VERSION } from '/js/proto.js';
 import { Clipboard } from '/js/session/clipboard.js';
 import { DataView } from '/js/session/data-view.js';
 import { Desktop } from '/js/session/desktop.js';
+import { FileManager } from '/js/session/file-manager.js';
 import { FileTransfers } from '/js/session/file-transfers.js';
 import { FilesView } from '/js/session/files-view.js';
 import { Keyboard } from '/js/session/keyboard.js';
@@ -17,6 +18,7 @@ import { Transfers } from '/js/session/transfer.js';
 import { Video } from '/js/session/video.js';
 import { currentSession, state } from '/js/state.js';
 import { socket } from '/js/net.js';
+import { renderList } from '/js/views/list.js';
 import { renderDetail } from '/js/views/detail.js';
 import { renderPreferences } from '/js/views/preferences.js';
 
@@ -135,6 +137,74 @@ function show(view, target, take, group) {
 s.showView = show;
 
 window.fixture = {
+  enableShellTags() { caps.add(CAPS.SHELLS); },
+  showDevices(devices) {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 480, height: 300 });
+    const context = canvas.getContext('2d');
+    const sky = context.createLinearGradient(0, 0, 480, 300);
+    sky.addColorStop(0, '#264470');
+    sky.addColorStop(1, '#81a3ba');
+    context.fillStyle = sky;
+    context.fillRect(0, 0, 480, 300);
+    context.fillStyle = '#f2f6fb';
+    context.fillRect(110, 65, 260, 170);
+    context.fillStyle = '#afbfd0';
+    for (let y = 95; y < 210; y += 23) context.fillRect(132, y, 150 - y / 3, 5);
+    const thumb = canvas.toDataURL();
+    Object.assign(state, {
+      me: { display: 'Fixture account', user: 'fixture-user' },
+      devices, devicesLoaded: true, thumbs: Object.fromEntries(devices.map(({ id }) => [id, thumb])),
+    });
+    renderList();
+  },
+  connectPathSuggestions(os, { pages, names, hold = false } = {}) {
+    const path = os === 'windows' ? 'C:\\' : '/projects/';
+    const dir = { path: [btoa(path)], stamp: 'fixture' };
+    const folders = names ?? ['Build', 'Bundles', 'Draft archive'];
+    const channel = Object.assign(new EventTarget(), {
+      readyState: 'open',
+      send(text) {
+        const message = JSON.parse(text);
+        fixture.pathRequests.push(message);
+        const directory = { t: 'directory', dir };
+        if (message.t === 'resolve_dir') {
+          if (message.text === path + 'old/') fixture.stalePath = () => reply(message.r, directory);
+          else respond(message.r, directory);
+          return;
+        }
+        const page = Number(message.cursor ?? 0);
+        const names = (pages?.[page] ?? folders).filter((name) => message.hidden || !name.startsWith('.'));
+        const rows = [...names.map((name) => ({ name: btoa(String.fromCharCode(...encoder.encode(name))), kind: 'folder', size: 0 })),
+          { name: btoa('Build.txt'), kind: 'file', size: 22 }].map((entry) => ({ entry, stamp: 'file' }));
+        const cursor = pages && page + 1 < pages.length ? String(page + 1) : undefined;
+        respond(message.r, { t: 'listing', dir, rows, count: rows.length, roots: false, cursor });
+      },
+      close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); },
+    });
+    const reply = (r, message) => channel.dispatchEvent(new MessageEvent('message', {
+      data: JSON.stringify({ r, ...message }),
+    }));
+    const respond = (id, message) => {
+      const send = () => reply(id, message);
+      if (hold) this.pathReplies.push(send);
+      else queueMicrotask(send);
+    };
+    this.pathRequests = [];
+    this.pathReplies = [];
+    this.stalePath = null;
+    this.pathManager = new FileManager(channel, () => {});
+    return this.pathManager;
+  },
+  openPathSuggestions(os, options) {
+    const manager = this.connectPathSuggestions(os, options);
+    this.pathView = { manager, s: { device: { os } } };
+    this.openedPath = null;
+    FilesView.prototype.pathDialog.call(this.pathView, (keys) => { this.openedPath = keys; });
+  },
+  reconnectPathSuggestions(options) {
+    this.pathManager.channel.close();
+    this.pathView.manager = this.connectPathSuggestions(this.pathView.s.device.os, options);
+  },
   terminalFiles() {
     const events = this.fileEvents = [];
     const dir = { path: ['fixture'], stamp: 'dir' };
@@ -174,9 +244,9 @@ window.fixture = {
       return true;
     };
   },
-  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false } = {}) {
+  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply, terminalConnecting = false, unified = true } = {}) {
     const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess, displays,
-      caps: [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] };
+      caps: unified ? [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] : [CAPS.WORKSPACE] };
     state.me = { display: "Fixture account", user: "fixture-user" };
     state.devices = [live];
     state.devicesLoaded = true;
@@ -241,7 +311,7 @@ window.fixture = {
     this.launchSession = currentSession();
     this.launchChannels = channels;
   },
-  preparePanel({ view = 'terminal', saved = true, twoDisplays = true } = {}) {
+  preparePanel({ view = 'terminal', saved = true, twoDisplays = true, extra = 0, unified = true } = {}) {
     const drive = btoa('C:');
     const home = [drive, btoa('Users'), btoa('Fixture')];
     const paths = this.panelPaths = {
@@ -255,7 +325,9 @@ window.fixture = {
     const primary = { id: 'primary', x: 0, y: 0, w: 1920, h: 1080, primary: true };
     const secondary = { id: 'secondary', x: 1920, y: 0, w: 2560, h: 1440, primary: false };
     const displays = this.panelDisplays = twoDisplays ? [secondary, primary] : [primary];
+    for (let i = 0; i < extra; i++) displays.push({ ...secondary, id: 'screen-' + i, x: 4480 + i * 2560 });
     const terminals = [{ id: 1, name: 'PowerShell', attached: false }, { id: 2, name: 'Build', attached: false }];
+    for (let i = 0; i < extra; i++) terminals.push({ id: i + 3, name: 'Project shell ' + (i + 3), attached: false });
     const dir = (path) => ({ path, stamp: 'fixture' });
     const fileReply = (message) => {
       switch (message.t) {
@@ -265,6 +337,8 @@ window.fixture = {
           { kind: 'downloads', path: paths.download },
           { kind: 'documents', path: [...home, btoa('Documents')] },
           { kind: 'drive', path: [drive], volume: { label: 'C:', free: 268435456000, total: 536870912000 } },
+          ...Array.from({ length: extra }, (_, i) => ({ kind: 'drive', path: [btoa(String.fromCharCode(68 + i) + ':')],
+            volume: { label: 'Workspace ' + (i + 1), free: 268435456000, total: 536870912000 } })),
         ] };
         case 'resolve-terminal-path': return { t: 'resolved-terminal-path', kind: 'folder', size: 0,
           path: 'C:\\Users\\Fixture\\Projects\\deskway', dir: dir(paths.cwd) };
@@ -272,7 +346,7 @@ window.fixture = {
         case 'list': return { t: 'listing', dir: dir(message.path ?? home), rows: [], count: 0, roots: false };
       }
     };
-    this.launchFromDetail(terminals, undefined, view, { displays, fileReply });
+    this.launchFromDetail(terminals, undefined, view, { displays, fileReply, unified });
   },
   openPanelFileManager() {
     const channel = this.launchChannels.get('file-manager');

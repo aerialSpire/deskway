@@ -91,6 +91,8 @@ impl Registry {
                 wire::crypto::hex(&epoch)
             },
         });
+        // Terminal IDs belong to this registry. After a restart there are no kept PTYs.
+        shared.refresh_group_order(&mut shared.state.lock().unwrap());
         let runner = shared.clone();
         let worker = thread::Builder::new().name("terminal".into()).spawn(move || runner.drain(ready))
             .expect("spawn terminal thread");
@@ -294,7 +296,8 @@ impl Shared {
 
     fn apply_workspaces(&self, revision: u64, results: Vec<(TerminalSample, Result<Option<Workspace>, io::ErrorKind>)>) {
         let mut state = self.state.lock().unwrap();
-        if state.workspace_revision != revision || state.stopping { return; }
+        if state.workspace_revision != revision || state.stopping || results.is_empty() { return; }
+        let previous = state.ordered_group_members();
         let mut changed = false;
         for (terminal, result) in results {
             let Some(kept) = terminal.current(&mut state) else { continue };
@@ -312,9 +315,29 @@ impl Shared {
             }
         }
         if changed {
+            let mut groups = state.groups.clone();
+            let members = state.group_members(&groups, None);
+            groups.append_moved(&previous, &members);
+            self.save_groups(&state.groups, &mut groups, &members);
+            state.groups = groups;
             state.presentation_pending = true;
             let _ = self.wake.try_send(());
         }
+    }
+
+    fn save_groups(&self, previous: &GroupSettings, groups: &mut GroupSettings, members: &BTreeMap<u64, String>) -> bool {
+        groups.reconcile_order(members);
+        previous == groups || self.settings.as_ref().is_none_or(|settings| {
+            settings.set_terminal_groups(groups.clone())
+                .inspect_err(|error| eprintln!("save terminal groups: {error:#}"))
+                .is_ok()
+        })
+    }
+
+    fn refresh_group_order(&self, state: &mut State) {
+        let mut groups = state.groups.clone();
+        self.save_groups(&state.groups, &mut groups, &state.group_members(&state.groups, None));
+        state.groups = groups;
     }
 
     fn changed(&self) {
@@ -337,13 +360,22 @@ impl Shared {
     // Detached output drains independently of signaling. An attached terminal's session
     // applies browser credit before consuming output.
     fn drain(&self, ready: Receiver<()>) {
+        let mut cohort = (0, 0);
         loop {
             let (more, deadline) = {
                 let mut state = self.state.lock().unwrap();
-                if state.stopping { break; }
+                if state.stopping {
+                    self.refresh_group_order(&mut state);
+                    break;
+                }
                 let count = state.terminals.len();
                 let now = Instant::now();
                 let (more, deadline, changed) = state.drain_left(now);
+                let live = (state.last_id, state.terminals.len());
+                if live != cohort {
+                    self.refresh_group_order(&mut state);
+                    cohort = live;
+                }
                 state.presentation_pending |= more;
                 let presentation = state.presentation_pending.then(|| {
                     state.presentation_at.map_or(now, |last| last + Duration::from_secs(1))
@@ -413,9 +445,8 @@ impl LocalTerminals {
     pub fn status(&self, user: u64) -> Result<(String, Vec<LocalStatus>, Vec<TerminalGroup>), Reason> {
         let state = self.0.state.lock().unwrap();
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
-        let rows = state.status().into_iter().map(|terminal| {
-            let kept = &state.terminals[&terminal.id];
-            let terminal = kept.present(terminal, None, &state.groups);
+        let rows = state.ordered_terminals().map(|(id, kept)| {
+            let terminal = kept.present(kept.status(id), None, &state.groups);
             LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned(),
                 workspace_group: kept.workspace.as_ref().map(|workspace| workspace.id.clone()) }
         }).collect();
@@ -662,9 +693,8 @@ impl Lease {
         let state = self.shared.state.lock().unwrap();
         if state.seat.as_deref() != Some(self.id()) || !self.admitted(&state) { return None; }
         let now = Instant::now();
-        let terminals = state.status().into_iter().map(|row| {
-            let kept = &state.terminals[&row.id];
-            kept.present(row, Some(kept.closable_by(self.id(), now)), &state.groups)
+        let terminals = state.ordered_terminals().map(|(id, kept)| {
+            kept.present(kept.status(id), Some(kept.closable_by(self.id(), now)), &state.groups)
         }).collect();
         Some(PresentationList { terminals, groups: state.group_definitions(false) })
     }
@@ -707,32 +737,39 @@ impl Lease {
         let Ok(mut state) = self.lock_shell_workspace(revision) else { return false };
         let mut groups = state.groups.clone();
         let live = |id| state.terminals.contains_key(&id);
+        let before = match &op {
+            TerminalGroupOp::Assign { member: GroupMember::Terminal { before, .. }, .. } => *before,
+            _ => None,
+        };
         let change = match op {
             TerminalGroupOp::Create { name, color, directory, terminal } if terminal.is_none_or(live) => {
                 groups.create(&name, color, directory, terminal, || format!("custom:{}", wire::crypto::hex(&wire::crypto::random::<16>())))
             }
             TerminalGroupOp::Update { id, name, color, directory } => groups.update(&id, name, color, directory),
             TerminalGroupOp::Delete { id } => groups.delete(id),
-            TerminalGroupOp::Assign { id, member: GroupMember::Terminal { terminal } } if live(terminal) => {
-                groups.assign(id, Some(terminal), None)
+            TerminalGroupOp::Assign { id, member: GroupMember::Terminal { terminal, .. } } => {
+                state.terminals.get(&terminal).and_then(|kept|
+                    groups.assign_terminal(id, terminal, &kept.assignment, kept.workspace.as_ref()))
             }
             TerminalGroupOp::Assign { id, member: GroupMember::Workspace { workspace } } => {
-                groups.assign(id, None, state.group_workspace(&workspace))
+                state.group_workspace(&workspace).and_then(|workspace| groups.assign_workspace(id, workspace))
             }
             TerminalGroupOp::Unassign { terminal } => state.terminals.get(&terminal)
                 .map(|kept| groups.unassign(terminal, kept.workspace.as_ref())),
             _ => None,
         };
         let Some(change) = change else { return false };
-        if groups != state.groups {
-            if let Some(settings) = &self.shared.settings {
-                if let Err(error) = settings.set_terminal_groups(groups.clone()) {
-                    eprintln!("save terminal groups: {error:#}");
-                    return false;
-                }
-            }
-            state.groups = groups;
+        let members = state.group_members(&groups, Some(&change));
+        groups.append_moved(&state.ordered_group_members(), &members);
+        if let Change::Terminal(id, _) = &change {
+            let target = &members[id];
+            let ordered = groups.ordered(members.iter().filter_map(|(&id, group)| {
+                (group == target).then_some((id, group.as_str()))
+            }));
+            if !groups.position(target.clone(), *id, before, ordered) { return false; }
         }
+        if !self.shared.save_groups(&state.groups, &mut groups, &members) { return false; }
+        state.groups = groups;
         match change {
             Change::Saved => {}
             Change::Delete(id) => {
@@ -1046,15 +1083,33 @@ impl State {
         self.groups.definitions(self.terminals.values().filter_map(|kept| kept.workspace.as_ref()), local)
     }
 
-    // The newest departure comes first.
+    fn ordered_terminals(&self) -> impl Iterator<Item = (u64, &Kept)> {
+        self.groups.ordered(self.terminals.iter().map(|(&id, kept)| {
+            (id, self.groups.group(&kept.assignment, kept.workspace.as_ref()))
+        })).into_iter().map(|id| (id, &self.terminals[&id]))
+    }
+
+    fn ordered_group_members(&self) -> Vec<(u64, String)> {
+        self.ordered_terminals().map(|(id, kept)| {
+            (id, self.groups.group(&kept.assignment, kept.workspace.as_ref()).to_owned())
+        }).collect()
+    }
+
+    fn group_members(&self, groups: &GroupSettings, change: Option<&Change>) -> BTreeMap<u64, String> {
+        self.terminals.iter().map(|(&id, kept)| {
+            let assignment = match change {
+                Some(Change::Terminal(terminal, assignment)) if *terminal == id => assignment,
+                _ => &kept.assignment,
+            };
+            (id, groups.group(assignment, kept.workspace.as_ref()).to_owned())
+        }).collect()
+    }
+
+    // The newest departure comes first on the lightweight signaling status list.
     fn status(&self) -> Vec<TerminalStatus> {
         let mut terminals: Vec<_> = self.terminals.iter().collect();
         terminals.sort_by_key(|(&id, kept)| Reverse(kept.available().map(|left| (left.at, id))));
-        terminals.into_iter().map(|(&id, kept)| TerminalStatus {
-            id, since: kept.since, attached: kept.available().is_none(),
-            name: kept.last.name().into(), cred: kept.last.cred(), left: kept.available().map(|left| left.wall),
-            here: matches!(kept.last, Attacher::Here).then_some(true),
-        }).collect()
+        terminals.into_iter().map(|(&id, kept)| kept.status(id)).collect()
     }
 
     fn attach(
@@ -1303,6 +1358,14 @@ impl State {
 }
 
 impl Kept {
+    fn status(&self, id: u64) -> TerminalStatus {
+        TerminalStatus {
+            id, since: self.since, attached: self.available().is_none(),
+            name: self.last.name().into(), cred: self.last.cred(), left: self.available().map(|left| left.wall),
+            here: matches!(self.last, Attacher::Here).then_some(true),
+        }
+    }
+
     fn cwd_changed(&self) -> bool { self.shell.cwd() != self.group_cwd.as_ref() }
 
     fn closable_by(&self, session: &str, now: Instant) -> bool {
@@ -1612,6 +1675,104 @@ mod tests {
         let read_only = Registry::test_guarded(Arc::new(|_, _, _| unreachable!()), Arc::new(|| WorkspaceState::READY),
             WorkspaceState::READY, true, updates);
         assert!(!read_only.admit("viewer".into(), "Browser".into(), "viewer".into()).edit_group(create(&directory)));
+    }
+
+    #[test]
+    fn positional_group_edits_publish_the_same_order_locally_and_to_the_controller() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let lease = registry.admit("live".into(), "Browser".into(), "new".into());
+        let local = registry.local_handle();
+        let user = local.user().unwrap();
+        let start = |selection| lease.attach(selection, 24, 80, Arc::new(|| {}), false, None)
+            .unwrap().unwrap().key.terminal;
+        let assign = |id: &str, terminal, before| lease.edit_group(TerminalGroupOp::Assign {
+            id: id.into(), member: GroupMember::Terminal { terminal, before },
+        });
+        let expect = |group: &str, ids: &[u64]| {
+            assert_eq!(lease.presentation().unwrap().terminals.into_iter()
+                .filter_map(|row| (row.group == group).then_some(row.status.id)).collect::<Vec<_>>(), ids);
+            assert_eq!(local.status(user).unwrap().1.into_iter().filter_map(|row|
+                (row.terminal.group == group).then_some(row.terminal.status.id)).collect::<Vec<_>>(), ids);
+        };
+        let first = start(Selection::New);
+        let second = start(Selection::New);
+        assert!(lease.edit_group(TerminalGroupOp::Create {
+            name: "Build".into(), color: wire::types::GroupColor::Blue, directory: None, terminal: Some(second),
+        }));
+        let group = lease.presentation().unwrap().groups[0].id.clone();
+        assert!(assign(&group, first, Some(second)));
+        let third = start(Selection::Group(group.clone()));
+        expect(&group, &[first, second, third]);
+        assert!(assign(&group, third, Some(first)));
+        assert!(!assign(&group, first, Some(first)));
+        assert!(!assign(&group, first, Some(100)));
+        expect(&group, &[third, first, second]);
+
+        let workspace = Workspace::new(std::env::current_dir().unwrap());
+        let workspace_id = workspace.id.clone();
+        registry.shared.state.lock().unwrap().terminals.get_mut(&first).unwrap().workspace = Some(workspace);
+        assert!(assign(&workspace_id, first, None));
+        assert!(!assign(&workspace_id, second, None));
+        assert!(!assign(super::super::groups::OTHER, second, Some(first)));
+        assert!(assign(super::super::groups::OTHER, first, None));
+        assert!(assign(super::super::groups::OTHER, second, Some(first)));
+        expect(super::super::groups::OTHER, &[second, first]);
+        expect(&group, &[third]);
+        assert!(lease.terminate_by_id(third).unwrap().unwrap());
+        expect(&group, &[]);
+        let fourth = start(Selection::Group(group.clone()));
+        expect(&group, &[fourth]);
+    }
+
+    #[test]
+    fn group_order_tracks_terminals_cd_between_workspaces() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let lease = registry.admit("live".into(), "Browser".into(), "new".into());
+        let start = || lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None)
+            .unwrap().unwrap().key.terminal;
+        let (first, second) = (start(), start());
+        let root = std::env::current_dir().unwrap();
+        let (a, b) = (Workspace::new(root.join("A")), Workspace::new(root.join("B")));
+        let cd = |id, workspace: &Workspace| {
+            let (revision, sample) = {
+                let state = registry.shared.state.lock().unwrap();
+                (state.workspace_revision, TerminalSample::new(id, &state.terminals[&id]))
+            };
+            registry.shared.apply_workspaces(revision, vec![(sample, Ok(Some(workspace.clone())))]);
+        };
+        let expect = |group: &str, ids: &[u64]| {
+            let state = registry.shared.state.lock().unwrap();
+            let saved = serde_json::to_value(&state.groups).unwrap();
+            assert_eq!(saved["order"], serde_json::json!({ (group): ids }));
+            assert_eq!(state.ordered_terminals().map(|(id, _)| id).collect::<Vec<_>>(), ids);
+        };
+        cd(second, &a);
+        cd(first, &a);
+        expect(&a.id, &[second, first]);
+
+        for destination in [&b, &a, &b] {
+            cd(second, destination);
+            cd(first, destination);
+            expect(&destination.id, &[second, first]);
+            assert!(lease.edit_group(TerminalGroupOp::Assign {
+                id: destination.id.clone(),
+                member: GroupMember::Terminal { terminal: first, before: Some(second) },
+            }));
+            expect(&destination.id, &[first, second]);
+        }
+
+        assert!(lease.edit_group(TerminalGroupOp::Create {
+            name: "Build".into(), color: wire::types::GroupColor::Blue, directory: None, terminal: None,
+        }));
+        let build = lease.presentation().unwrap().groups[0].id.clone();
+        let third = lease.attach(Selection::Group(build.clone()), 24, 80, Arc::new(|| {}), false, None)
+            .unwrap().unwrap().key.terminal;
+        assert!(lease.edit_group(TerminalGroupOp::Assign {
+            id: build.clone(), member: GroupMember::Workspace { workspace: b.id.clone() },
+        }));
+        expect(&build, &[third, first, second]);
     }
 
     #[derive(Default)]

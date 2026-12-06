@@ -219,7 +219,7 @@ export class DataView {
       ...files.placeChoices().map(({ label, path }) => this.pickerRow(label, () => this.openFiles(path), { item: 'place' })),
     ].filter(Boolean);
     return [rows.length ? h('div', { class: 'list' }, rows) : null, h('button', {
-      class: 'btn compact', type: 'button', onclick: () => {
+      class: 'btn compact block', type: 'button', onclick: () => {
         this.s.toolbar.closePanel(this.viewButton);
         files.pathDialog((path) => this.openFiles(path));
       },
@@ -278,15 +278,13 @@ export class DataView {
     const { empty, items } = this.terminalList.terminalChoices({
       stream, choose, shellMenu: this.shellMenu(),
     });
-    const reason = this.terminal.searchUnavailable;
     const tools = !empty ? h('div', { class: 'terminal-tools' },
-      h('span', { title: reason }, h('button', {
-        class: 'btn compact', type: 'button', disabled: !this.terminal.canSearch,
-        title: reason, 'aria-description': reason, onclick: () => {
+      this.terminal.canSearch ? h('button', {
+        class: 'btn compact', type: 'button', onclick: () => {
           this.s.toolbar.closePanel();
           this.terminal.openSearch();
         },
-      }, t('terminal.search'))),
+      }, t('terminal.search')) : null,
       this.terminal.fontStepper()) : null;
     return [tools, ...items];
   }

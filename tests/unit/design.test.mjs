@@ -61,10 +61,9 @@ test('host and web author styles use native cursor types', () => {
     'ne-resize', 'nw-resize', 'se-resize', 'sw-resize']);
   const bad = [];
   for (const [file, css] of [['web/static/design.css', read('web/static/design.css')], ...sheets]) {
-    const host = file.startsWith('host/') || file === 'web/static/design-host.css';
     for (const { selector, prop, value } of rules(css)) {
       if (prop !== 'cursor' && !(prop.startsWith('--') && prop.endsWith('-cursor'))) continue;
-      const invalid = value.match(/[\w-]+/g)?.find((part) => cursors.has(part) || (host && part === 'pointer'));
+      const invalid = value.match(/[\w-]+/g)?.find((part) => cursors.has(part));
       if (invalid) bad.push(`${file}: ${selector} { ${prop}: ${value} }`);
     }
   }

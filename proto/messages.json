@@ -300,7 +300,7 @@
           {"id": {"type": "string", "optional": false}}
         ],
         "assign": [
-          {"id": {"type": "string", "optional": false}, "terminal": {"type": "integer", "optional": false}},
+          {"id": {"type": "string", "optional": false}, "terminal": {"type": "integer", "optional": false}, "before": {"type": "integer", "optional": true, "since": 13, "meaning": "Insert before this terminal in the destination group. Omit to append."}},
           {"id": {"type": "string", "optional": false}, "workspace": {"type": "string", "optional": false}}
         ],
         "unassign": [

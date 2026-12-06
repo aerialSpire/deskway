@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -73,7 +73,7 @@ export const TYPES = Object.freeze({
     create: [{ name: 's', color: 's:blue|teal|green|amber|rose|violet', directory: 's?', terminal: 'i?' }],
     update: [{ id: 's', name: 's?', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' }],
     delete: [{ id: 's' }],
-    assign: [{ id: 's', terminal: 'i' }, { id: 's', workspace: 's' }],
+    assign: [{ id: 's', terminal: 'i', before: 'i?' }, { id: 's', workspace: 's' }],
     unassign: [{ terminal: 'i' }],
   } },
   TerminalGroup: { id: 's', name: 's', kind: 's:custom|workspace|other', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' },

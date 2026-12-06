@@ -150,8 +150,8 @@ export const area = {
     const versionAs = (version) => `d.serverSays({ type: 'devices', devices: d.devices().map((x) => ({ ...x, controller: undefined, version: ${version} })) })`;
     await b.v(`d.show('list')`);
     await b.v(versionAs(MIN_VERSION - 1));
-    await b.until(`document.querySelector('.card .status + .computer-update')?.textContent === ${q('update.computerTitle')}`, 'the old protocol notice below the status');
-    h.check('the card shows the old protocol notice below the status', true);
+    await b.until(`document.querySelector('.card .thumb > .computer-update')?.textContent === ${q('update.computerTitle')}`, 'the old protocol notice over the thumbnail');
+    h.check('the card shows the old protocol notice over the thumbnail', true);
     await b.eval(`document.querySelector('.card-open').click()`);
 
     // A3: a computer older than this page understands: the update notice, no session.
