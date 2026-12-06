@@ -9,7 +9,7 @@
 html, body { height: 100%; }
 body {
   display: flex; flex-direction: column; background: var(--surface);
-  --resize-strip: var(--s1); --terminal-action-gap: calc(var(--s1) / 2);
+  --resize-strip: var(--s1);
   --pane-heading-height: calc(max(var(--h-inline-icon), var(--fs-small) * var(--lh-body)) + 2 * var(--s1) + 1px);
 }
 .hbar {
@@ -29,12 +29,10 @@ body {
 .tabs { --tab-page: var(--screen); --tab-page-ink: var(--dark-ink); }
 .tab { flex: none; min-width: calc(2 * var(--h-compact)); white-space: nowrap; }
 .tab[aria-selected="true"] { gap: 0; padding-inline-end: var(--s1); }
-.terminal-actions {
-  display: flex; flex: none; align-items: center; gap: var(--terminal-action-gap);
-  /* Include the row's bottom edge when centering the action buttons. */
+:is(.tab, .pane-label) > .terminal-actions {
+  --terminal-action-gap: calc(var(--s1) / 2);
   position: relative; inset-block-start: .5px;
 }
-.terminal-actions > .dropdown { display: flex; }
 .btn.icon.inline { width: var(--h-inline-icon); height: var(--h-inline-icon); min-width: 0; min-height: 0; padding: 0; }
 .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
 .tab > .terminal-actions { margin-inline-start: var(--s2); }
@@ -75,7 +73,7 @@ body {
 .sidebar-compact .group-sidebar-ungrouped:empty { display: none; }
 #group-warning { margin-inline: var(--s2); }
 .group-sidebar-header {
-  height: var(--h-compact); line-height: var(--lh-tight);
+  height: var(--h-compact); line-height: var(--lh-tight); gap: var(--s1);
 }
 .group-sidebar-header .terminal-group-toggle > svg { transition: transform .15s ease; }
 .group-sidebar-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .15s ease; }
@@ -87,8 +85,6 @@ body {
 .group-sidebar-terminal > bdi, .pane-group > bdi {
   display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.group-sidebar-header > .terminal-group-stats { padding-inline-start: var(--s1); }
-.group-sidebar-header > .terminal-actions { margin-inline-start: var(--s1); }
 .group-sidebar-row { height: var(--h-compact); }
 .group-sidebar-row[data-visible] { background: var(--hover); }
 :is(.group-sidebar-header[aria-current="true"], .group-sidebar-row:has([aria-current="true"])) { background: var(--accent-soft); }

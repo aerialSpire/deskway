@@ -5,12 +5,11 @@ import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename, textWidthFor } from './terminal-title.js';
-import { groupActions, groupCounts, groupHeaderName, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupHeaderName, terminalIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
-const iconClass = 'btn text icon inline';
 const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start' };
 const numberSlot = (number) => h('span', { class: 'group-sidebar-number' }, number);
 
@@ -40,7 +39,6 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   document.body.append(chipTip);
   const chips = new Map();
   let hoveredChip, tipView;
-  const icon = (image, label) => h('button', { class: iconClass, type: 'button', 'aria-label': label, title: label }, svg(image));
   const maximumWidth = () => Math.min(MAX_WIDTH, sidebar.parentElement.clientWidth - minimumPaneWidth);
   // Use numbered chips when even the smallest expanded sidebar would crowd the pane area.
   const canExpand = () => maximumWidth() >= MIN_WIDTH;
@@ -181,7 +179,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   }
 
   function withMenu(surface, key, items, add = null) {
-    const button = add ? groupIconButton(h, svg(ICONS.more), { size: 'inline' }) : icon(ICONS.more, '');
+    const button = terminalIconButton(h, svg(ICONS.more));
     const anchored = dropdown(key, button, items, menuOptions);
     const point = dropdown(key, null, items, menuOptions);
     const actions = h('div', { class: 'terminal-actions' }, add, anchored.el);
@@ -291,7 +289,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   function createGroup(id) {
     const members = h('div');
     const body = h('div', { id: 'group-sidebar-section-' + id, class: 'group-sidebar-body' }, members);
-    const control = groupToggle(h, svg(ICONS.chevron), { bodyId: body.id, size: 'inline', toggle: () => {
+    const control = groupToggle(h, svg(ICONS.chevron), { bodyId: body.id, toggle: () => {
       const prefs = preferences();
       prefs.expandedGroups = body.inert ? [...prefs.expandedGroups, id] : prefs.expandedGroups.filter((groupId) => groupId !== id);
       renderSidebar();
@@ -302,7 +300,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const header = h('div', { class: 'group-sidebar-header' }, control, label.el, counts.el);
     const el = h('section', { 'data-group': id }, header, body);
     const addLabel = t('terminal.groupNewTerminal');
-    const add = groupIconButton(h, svg(ICONS.plus), { size: 'inline', title: addLabel, 'aria-label': addLabel });
+    const add = terminalIconButton(h, svg(ICONS.plus), { title: addLabel, 'aria-label': addLabel });
     add.onclick = () => sidebarActions().open(id);
     const menu = withMenu(header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args), add);
     const view = { el, header, body, members, label, control, counts, menu };

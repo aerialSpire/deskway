@@ -465,8 +465,10 @@ button { cursor: var(--button-cursor, pointer); }
   border-top-color: var(--accent); border-right-color: var(--accent); animation: spin .8s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) { .terminal-progress-ring { animation: none; } }
-.btn.terminal-group-icon > svg { width: var(--s3); height: var(--s3); }
-.btn.terminal-group-icon > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
+.terminal-actions { display: flex; flex: none; align-items: center; gap: var(--terminal-action-gap, var(--s1)); }
+.terminal-actions > .dropdown { display: flex; }
+.btn.terminal-icon-button > svg { width: var(--s3); height: var(--s3); }
+.btn.terminal-icon-button > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
 .terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .terminal-group-name { flex: 1 1 auto; min-inline-size: 3em; }
 .terminal-group-name:has(> .terminal-group-mark:not([hidden])) { min-inline-size: calc(3em + var(--s2) + 6px); }

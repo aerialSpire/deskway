@@ -2060,9 +2060,9 @@ test('the terminal picker confirms and closes only terminals offered by the host
   const list = (rev, terminals) => message(terminalList(rev, terminals));
 
   await page.eval('fixture.openPanel()');
-  assert.equal(await page.eval(`document.querySelectorAll(${lit('.view-row button.icon')}).length`), 0);
+  assert.equal(await page.eval(`document.querySelectorAll(${lit('.view-row button[aria-label^="Close Terminal "]')}).length`), 0);
   await list(1, rows);
-  assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-row button.icon')})]
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-row button[aria-label^="Close Terminal "]')})]
     .map((button) => [button.getAttribute('aria-label'), button === button.parentElement.lastElementChild])`),
   [['Close Terminal 1', true], ['Close Terminal 2', true], ['Close Terminal 6', true]]);
 
@@ -2125,7 +2125,7 @@ test('closing the last terminal keeps the unified session in the empty chooser',
   await terminal({ t: 'opened', id: 1 });
   await host(terminalList(1, rows));
   await press('[data-session-view]');
-  await press('.view-panel .view-row button.icon');
+  await press('.view-panel .view-row button[aria-label="Close Terminal 1"]');
   await press('[role=dialog] button.danger');
   assert.equal(await page.eval("fixture.launchFrames.some(({ message }) => message.t === 'end-terminal' && message.id === 1)"), true);
   await host({ t: 'end-terminal-result', id: 1, ok: true });
@@ -2214,28 +2214,22 @@ test('the controller applies grouped revisions and offers group actions', { time
       await press(toggle);
       assert.deepEqual(await stored(), [custom.id]);
     }
-    const disclosure = await page.eval(`(() => {
-      const rowName = document.querySelector(${lit(group + ' .view-row .list-name .name')});
-      const text = document.createRange();
-      text.selectNodeContents(rowName);
-      const headers = Array.from(document.querySelectorAll('${container} .terminal-group-header'), (header) => {
-        const button = header.querySelector('.terminal-group-toggle');
-        const rect = button.getBoundingClientRect();
-        const glyph = button.querySelector('path').getBoundingClientRect();
-        const name = header.querySelector('bdi').getBoundingClientRect();
-        return { glyphLeft: glyph.left, nameLeft: name.left, gap: name.left - glyph.right,
-          standardGap: parseFloat(getComputedStyle(header).columnGap),
-          hit: document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button') === button };
-      });
-      return { rowLeft: text.getBoundingClientRect().left, headers };
-    })()`);
-    for (const header of disclosure.headers) {
-      assert.ok(Math.abs(header.glyphLeft - disclosure.rowLeft) < 1 / 64, JSON.stringify(disclosure));
-      assert.equal(header.hit, true, lang);
+    const disclosure = await page.eval(`Array.from(document.querySelectorAll(${lit(container + ' .terminal-group-header')}), (header) => {
+      const button = header.querySelector('.terminal-group-toggle');
+      const rect = button.getBoundingClientRect();
+      const glyph = button.querySelector('svg').getBoundingClientRect();
+      const name = header.querySelector('bdi').getBoundingClientRect();
+      return { size: [rect.width, rect.height], nameLeft: name.left, gap: name.left - rect.right,
+        standardGap: parseFloat(getComputedStyle(header).columnGap),
+        centred: glyph.left + glyph.right === rect.left + rect.right &&
+          glyph.top + glyph.bottom === rect.top + rect.bottom };
+    })`);
+    for (const header of disclosure) {
+      assert.deepEqual(header.size, [18, 18], lang);
+      assert.equal(header.gap, header.standardGap, lang);
+      assert.equal(header.centred, true, lang);
     }
-    assert.equal(disclosure.headers[0].nameLeft, disclosure.headers[1].nameLeft, lang);
-    const [opened] = disclosure.headers;
-    assert.ok(Math.abs(opened.gap - opened.standardGap) < 1 / 64, JSON.stringify(disclosure));
+    assert.equal(disclosure[0].nameLeft, disclosure[1].nameLeft, lang);
     const typography = await page.eval(`(() => {
       const section = document.querySelector(${lit(group)});
       const style = (selector, fields) => {

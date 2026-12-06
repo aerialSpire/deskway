@@ -206,3 +206,52 @@ test('P6 path suggestions debounce, cancel stale requests, and complete folders 
     assert.equal(await input(), path);
   }
 });
+
+const group = { id: 'ws:fixture', kind: 'workspace', name: 'Workbench' };
+const terminals = [
+  { id: 1, name: 'Local workstation', custom_name: 'Build console', title: 'Building Deskway',
+    since: 1, attached: true, here: true, closable: true, shell: 'zsh', group: group.id,
+    status: { plugin: 'Builder', state: 'working' } },
+  { id: 2, name: 'Alex’s laptop', custom_name: 'Review console', title: 'Review queued changes',
+    since: 2, attached: true, here: false, closable: false, shell: 'bash', group: group.id },
+];
+
+async function showTerminalGroup(page, load) {
+  await load();
+  await page.eval(`fixture.openPanel(); fixture.hostMessage(${lit({ t: 'terminal-list', rev: 1, more: false, groups: [group], terminals })})`);
+  await page.until("!!document.querySelector('.terminal-group-header .terminal-group-toggle')", 'terminal group actions');
+  await page.eval("document.querySelector('.terminal-group-toggle[aria-expanded=false]')?.click()");
+}
+
+const actionGeometry = `(() => {
+  const header = document.querySelector('.terminal-group-header');
+  const rows = [...document.querySelectorAll('.terminal-group-body .view-row')];
+  return [header, ...rows].map((row) => {
+    const box = row.getBoundingClientRect();
+    const actions = row.querySelector('.terminal-actions');
+    return [...actions.querySelectorAll('button.terminal-icon-button')].map((button) => {
+      const rect = button.getBoundingClientRect();
+      const svg = button.querySelector('svg').getBoundingClientRect();
+      return { x: rect.x, right: box.right - rect.right, w: rect.width, h: rect.height,
+        y: (rect.top + rect.bottom - box.top - box.bottom) / 2,
+        glyph: [svg.width, svg.height], color: getComputedStyle(button).color };
+    });
+  });
+})()`;
+
+test('P7 terminal icons share columns, sizes, and color', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await showTerminalGroup(page, load);
+  const [header, current, other] = await page.eval(actionGeometry);
+  assert.equal(header.length, 2);
+  assert.equal(current.length, 2);
+  assert.equal(other.length, 1);
+  assert.equal(header[0].x, current[0].x);
+  assert.equal(header[1].x, current[1].x);
+  assert.equal(header[1].x, other[0].x);
+  assert.equal(header[1].x - header[0].x - header[0].w, 4);
+  for (const button of [...header, ...current, ...other]) {
+    assert.deepEqual([button.w, button.h, ...button.glyph], [18, 18, 12, 12]);
+    assert.equal(button.color, header[0].color);
+  }
+});
