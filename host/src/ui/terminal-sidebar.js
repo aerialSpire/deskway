@@ -130,6 +130,30 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     });
   }
 
+  function dropTarget(element, terminal) {
+    if (sidebar.hidden || !isExpanded() || !sidebarList.contains(element)) return;
+    const header = element.closest('.group-sidebar-header');
+    const ungrouped = element.closest('.group-sidebar-ungrouped');
+    const group = header && groups.find(({ id }) => id === header.parentElement.dataset.group);
+    if (!group && !ungrouped) return;
+    const row = rows.find(({ id }) => id === terminal);
+    if (!row) return;
+    if (group?.kind === 'workspace' && group.id !== row.workspace_group) return { forbidden: true };
+    if (groupRequest) return;
+    if (group?.kind === 'custom' && group.id !== row.group) {
+      return { membership: { terminal, group: group.id }, rect: header.getBoundingClientRect() };
+    }
+    if ((ungrouped || group?.kind === 'workspace') && groups.some(({ id, kind }) => id === row.group && kind === 'custom')) {
+      return { membership: { terminal }, rect: (ungrouped ?? header).getBoundingClientRect() };
+    }
+  }
+
+  function dropGroup({ group, terminal }) {
+    const actions = sidebarActions();
+    if (group) actions.assign(group, { terminal });
+    else actions.unassign(terminal);
+  }
+
   function withMenu(surface, key, name, items, add = null) {
     const button = icon(ICONS.more, t('terminal.groupMenu', { name }));
     const anchored = dropdown(key, button, items, menuOptions);
@@ -233,7 +257,8 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     });
     const newHeader = draft && draft.id === undefined ? h('div', { class: 'group-sidebar-header' },
       groupMark(h, draft.color), h('span', { class: 'group-sidebar-name' })) : null;
-    sidebarList.replaceChildren(...looseRows, ...(newHeader ? [newHeader] : []), ...content);
+    sidebarList.replaceChildren(h('div', { class: 'group-sidebar-ungrouped' }, looseRows),
+      ...(newHeader ? [newHeader] : []), ...content);
     return newHeader?.lastElementChild ?? content.find((section) => section.dataset.group === draft?.id)
       ?.querySelector('.group-sidebar-name');
   }
@@ -252,6 +277,8 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
     setStatus(list, definitions) { rows = list; groups = definitions; },
     render: renderSidebar,
+    dropTarget,
+    dropGroup,
     heading(label, id) {
       const group = groups?.find((group) => group.id === id && group.kind !== 'other');
       label.hidden = !group;

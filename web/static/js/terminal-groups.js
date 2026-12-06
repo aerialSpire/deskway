@@ -67,18 +67,19 @@ export function groupActions({ h, t, groups, edit, open, input, directory, confi
     (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
   const custom = groups.filter((group) => group.kind === 'custom');
   const backLabel = t('common.back');
+  const assign = (id, member) => edit({ kind: 'assign', id, ...member });
+  const unassign = (terminal) => edit({ kind: 'unassign', terminal });
   const move = (submenu, key, member, current) => submenu(t(key), (item) => [
     ...custom.filter(({ id }) => id !== current).map(({ id, name, color }) =>
-      item(name, () => edit({ kind: 'assign', id, ...member }), { leading: groupMark(h, color) })),
+      item(name, () => assign(id, member), { leading: groupMark(h, color) })),
     member.terminal === undefined ? null : item(t('terminal.groupCreateMenu'), () => create(member.terminal)),
   ], { backLabel });
   return {
-    create, open,
+    create, open, assign, unassign,
     row: (row, group) => (item, submenu, separator) => [
       move(submenu, 'terminal.groupMove', { terminal: row.id }, group?.id),
       group?.kind === 'custom' ? separator() : null,
-      group?.kind === 'custom' ? item(t('terminal.groupUnassign'),
-        () => edit({ kind: 'unassign', terminal: row.id })) : null,
+      group?.kind === 'custom' ? item(t('terminal.groupUnassign'), () => unassign(row.id)) : null,
     ],
     section: (group) => (item, submenu, separator) => {
       const commands = [item(t('terminal.groupNewTerminal'), () => open(group.id))];

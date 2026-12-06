@@ -485,9 +485,11 @@ function capturePaneDrag(event, pane, sidebar) {
   hitRegions();
 }
 
-function paneDropTarget(event) {
+function terminalDropTarget(event) {
   const { clientX, clientY } = event;
   const el = document.elementFromPoint(clientX, clientY);
+  const groupTarget = sidebar.dropTarget(el, paneDrag.pane.id);
+  if (groupTarget) return groupTarget;
   const tab = el?.closest('[data-tab-id]');
   if (tab) return { tab: Number(tab.dataset.tabId) };
   const add = $('add').getBoundingClientRect();
@@ -528,7 +530,8 @@ function trackPaneDrag(event) {
     drag.pane.el.classList.add('dragged');
     document.body.classList.add('pane-dragging');
   }
-  const { action, rect, tab } = paneDropTarget(event);
+  const { action, rect, tab, forbidden } = terminalDropTarget(event);
+  document.body.classList.toggle('pane-drop-forbidden', !!forbidden);
   if (tab !== drag.hover) {
     clearTimeout(drag.timer);
     drag.hover = tab;
@@ -542,7 +545,7 @@ function trackPaneDrag(event) {
   }
   dropPreview.hidden = !rect;
   if (rect) {
-    dropPreview.classList.toggle('tab-insertion', action.type === 'move-to-new-tab');
+    dropPreview.classList.toggle('tab-insertion', action?.type === 'move-to-new-tab');
     for (const key of ['left', 'top', 'width', 'height']) dropPreview.style[key] = rect[key] + 'px';
   }
 }
@@ -550,22 +553,25 @@ function trackPaneDrag(event) {
 function endPaneDrag(event) {
   const drag = paneDrag;
   if (!drag) return;
-  const action = event && drag.active ? paneDropTarget(event).action : null;
+  const { action, membership } = event && drag.active ? terminalDropTarget(event) : {};
   paneDrag = undefined;
   clearTimeout(drag.timer);
   if (paneArea.hasPointerCapture(drag.pointer)) paneArea.releasePointerCapture(drag.pointer);
   dropPreview.hidden = true;
   drag.pane.el.classList.remove('dragged');
-  document.body.classList.remove('pane-dragging');
+  document.body.classList.remove('pane-dragging', 'pane-drop-forbidden');
   hitRegions();
   if (action) {
     const { id } = drag.pane;
     if (drag.sidebar && !paneTab(layout, id)) layout = reduceLayout(layout, { type: 'open', id });
     movePane({ ...action, id });
   }
-  else if (drag.tab !== layout.selected) {
-    render();
-    focused()?.term?.focus();
+  else {
+    if (drag.tab !== layout.selected) {
+      render();
+      focused()?.term?.focus();
+    }
+    if (membership) sidebar.dropGroup(membership);
   }
 }
 

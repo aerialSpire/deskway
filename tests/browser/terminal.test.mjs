@@ -2207,6 +2207,72 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
   });
 });
 
+test('host terminal drags can change group membership from both sources', { timeout: 45000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  const current = { id: 'custom:current', name: 'Build', kind: 'custom', color: 'teal' };
+  const destination = { id: 'custom:destination', name: 'Review', kind: 'custom', color: 'blue' };
+  const own = { id: 'ws:own', name: 'App', kind: 'workspace' };
+  const foreign = { id: 'ws:other', name: 'Tools', kind: 'workspace' };
+  const groups = [current, destination, own, foreign, otherGroup];
+  const rows = [
+    { id: 1, attached: true, here: true, group: current.id, workspace_group: own.id, title: 'Build' },
+    { id: 2, attached: true, here: true, group: 'other', title: 'Shell' },
+  ];
+  const header = (group) => `[data-group="${group.id}"] .group-sidebar-header`;
+  const sidebarRow = '[data-group-terminal="1"]';
+  const unassign = { kind: 'unassign', terminal: 1 };
+  const targets = [
+    [header(destination), { kind: 'assign', terminal: 1, id: destination.id }],
+    ['.group-sidebar-ungrouped', unassign],
+    [header(own), unassign],
+    [header(foreign), null],
+  ];
+  const events = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left',
+    buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  const links = () => page.eval("bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)");
+  for (const mac of [false, true]) for (const source of [sidebarRow, '#panes .pane-label b']) {
+    const chrome = mac ? 'macOS' : 'Windows';
+    await t.test(`${chrome} ${source === sidebarRow ? 'sidebar row' : 'pane heading'}`, async () => {
+      await loadHost('terminal', 'en', 1200, 760);
+      const prefs = { expandedGroups: [current.id] };
+      await page.eval(`initShell(${mac}, [], ${lit({ version: 1, prefs })}, ${mac ? 72 : 0}, null, 640);
+        setTerminalStatus(${lit(mac ? rows.slice(0, 1) : rows)}, false, 'epoch', ${lit(groups)});`);
+      const cursor = () => page.eval(`getComputedStyle(document.querySelector('${sidebarRow}')).cursor`);
+      for (const [target, operation] of targets) {
+        const before = await links();
+        assert.equal(await cursor(), 'pointer');
+        const at = await centre(page, target);
+        await events('mousePressed', await centre(page, source));
+        await events('mouseMoved', at);
+        assert.equal(await cursor(), operation ? 'grabbing' : 'not-allowed');
+        assert.equal(await page.eval("$('pane-drop-preview').hidden"), operation === null);
+        if (operation) {
+          assert.equal(await page.eval(`(() => {
+            const target = document.querySelector(${lit(target)}).getBoundingClientRect();
+            const preview = $('pane-drop-preview').getBoundingClientRect();
+            return ['left', 'top', 'width', 'height'].every(key => target[key] === preview[key]);
+          })()`), true);
+        }
+        await events('mouseReleased', at);
+        assert.equal(await cursor(), 'pointer');
+        assert.equal(await page.eval("$('pane-drop-preview').hidden"), true);
+        const after = await links();
+        if (!operation) {
+          assert.deepEqual(after, before);
+          continue;
+        }
+        assert.equal(after.length, before.length + 1);
+        const link = after.at(-1);
+        await page.eval(`terminalConnected(${link})`);
+        assert.deepEqual(await page.eval(`JSON.parse(bridge.findLast(({ cmd, id }) => cmd === 'send' && id === ${link}).data)`),
+          { t: 'terminal-group', seq: link, op: operation });
+        await page.eval(`terminalMessage(${link}, false, ${lit(lit({ t: 'terminal-group-result', seq: link, ok: true }))})`);
+      }
+      assert.deepEqual(page.errors, []);
+    });
+  }
+});
+
 test('the host group sidebar opens tabs, drops rows onto panes and saves visibility', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   const rows = [
