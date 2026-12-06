@@ -2430,17 +2430,23 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
 
 test('a host pane waits for its last write before handling a dropped link', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
-  const groups = [otherGroup];
+  const group = { id: 'custom:docs', name: 'Docs', kind: 'custom', color: 'teal' };
+  const groups = [group, otherGroup];
   const reply = (id, frame) => page.eval(`terminalMessage(${lit(id)}, false, ${lit(lit(frame))})`);
+  const bind = (id) => page.eval(`JSON.parse(bridge.findLast(({ cmd, id }) => cmd === 'send' && id === ${lit(id)}).data)`);
   const link = () => page.eval("bridge.findLast(({ cmd }) => cmd === 'connect').id");
   const connect = (id) => page.eval(`terminalConnected(${lit(id)})`);
   const click = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
   const notice = '#panes .terminal-pane-notice';
   await loadHost('terminal', 'en', 1180, 720);
-  await page.eval(`initShell(false, [], null, 0, null, 640); setTerminalStatus([], false, 'epoch', ${lit(groups)})`);
-  await click('#add');
+  const rows = [{ id: 1, attached: true, here: true, group: 'other' }];
+  await page.eval(`initShell(false, [], null, 0, null, 640); setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)})`);
+  const add = '[data-group="' + group.id + '"] button[aria-label="' + HOST_TEXTS.en['terminal.groupNewTerminal'] + '"]';
+  await click(add);
   const id = await link();
   await connect(id);
+  assert.equal((await bind(id)).id, null);
+  assert.equal((await bind(id)).group, group.id);
   await reply(id, { t: 'bound', id: 7 });
   await reply(id, { t: 'opened', id: 7 });
   await page.eval(`(async () => {
@@ -2460,7 +2466,16 @@ test('a host pane waits for its last write before handling a dropped link', { ti
   assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(notice + ' button')})].map(button => button.textContent)`),
     [HOST_TEXTS.en['local.retry'], HOST_TEXTS.en['terminal.close_error_pane']]);
   await click(notice + ' button:first-child');
-  assert.notEqual(await link(), id);
+  const retried = await link();
+  assert.notEqual(retried, id);
+  await connect(retried);
+  const request = await bind(retried);
+  assert.equal(request.id, 7);
+  assert.equal(Object.hasOwn(request, 'group'), false);
+  await reply(retried, { t: 'bound', id: 7 });
+  await reply(retried, { t: 'attach-ready' });
+  await reply(retried, { t: 'opened', id: 7 });
+  assert.equal(await page.eval(`!!document.querySelector(${lit(notice)})`), false);
   assert.deepEqual(page.errors, []);
 });
 

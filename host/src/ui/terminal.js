@@ -426,8 +426,10 @@ window.terminalConnected = async (id) => {
   pane.shippedFont = shippedFont;
   pane.channel.readyState = 'open';
   mount(pane);
-  const bind = { t: PaneMsg.BIND, id: boundTerminalId(pane.id), rows: pane.term.rows, cols: pane.term.cols, group: pane.target?.group };
-  if (bind.id === null) pane.stream.start(bind);
+  const terminalId = boundTerminalId(pane.id);
+  const bind = { t: PaneMsg.BIND, id: terminalId, rows: pane.term.rows, cols: pane.term.cols,
+    ...(terminalId === null && { group: pane.target?.group }) };
+  if (terminalId === null) pane.stream.start(bind);
   else pane.channel.send(JSON.stringify(bind));
 };
 
