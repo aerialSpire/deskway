@@ -266,3 +266,29 @@ test('P8 close and more share the same right inset and vertical centering', { ti
     assert.ok(Math.abs(button.y) <= 0.5);
   }
 });
+
+async function showHostGroup(page, loadHost, { mac = false, width = 1180, sidebarWidth } = {}) {
+  await loadHost('terminal', 'en', width, 670);
+  const saved = { version: 1, prefs: { expandedGroups: [group.id], groupsExpanded: true, groupSidebarWidth: sidebarWidth } };
+  await page.eval(`initShell(${lit(mac)}, [], ${lit(saved)}, ${lit(mac ? 72 : 0)}, null, 640);
+    setTerminalStatus(${lit(terminals)}, false, 'fixture', ${lit([group])});`);
+  await page.until("document.querySelector('.group-sidebar-row')?.getBoundingClientRect().height > 0", 'expanded host sidebar');
+}
+
+test('P11 host sidebar title and toolbar align with the groups', { timeout: 30000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  for (const mac of [false, true]) {
+    await showHostGroup(page, loadHost, { mac, width: 850, sidebarWidth: 180 });
+    const geometry = await page.eval(`(() => {
+      const x = (el) => el.getBoundingClientRect().x;
+      const buttons = (selector) => [...document.querySelector(selector).querySelectorAll('.terminal-actions button')].map(x);
+      const title = document.createRange();
+      title.selectNodeContents(document.querySelector('#group-sidebar-title'));
+      return { title: x(title), group: x(document.querySelector('.group-sidebar-name > bdi')),
+        tools: buttons('.group-sidebar-tools'), header: buttons('.group-sidebar-header'), row: buttons('.group-sidebar-row') };
+    })()`);
+    assert.equal(geometry.title, geometry.group);
+    assert.deepEqual(geometry.tools, geometry.header);
+    assert.deepEqual(geometry.row, geometry.header.slice(-1));
+  }
+});

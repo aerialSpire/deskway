@@ -63,7 +63,10 @@ body {
 .terminal-workspace:has(#panes > .split) .group-sidebar-tools {
   height: calc(var(--pane-heading-height) + var(--s1) + 1px); padding-block-start: var(--s1);
 }
-.group-sidebar-tools > span { flex: 1; }
+.group-sidebar-tools > span {
+  flex: 1; min-width: 0; padding-inline-start: calc(var(--h-inline-icon) + var(--s1));
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 #group-toggle svg { transform: rotate(90deg); }
 #group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 #group-sidebar-list { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden auto; padding-block: var(--s1); }
@@ -213,8 +216,6 @@ body {
   <aside id="group-sidebar" aria-labelledby="group-sidebar-title" hidden>
     <div class="group-sidebar-tools">
       <span id="group-sidebar-title" class="list-sub" data-i18n="terminal.groupSidebar"></span>
-      <button id="group-create" class="btn text icon inline" type="button" data-i18n-attr="aria-label=terminal.groupCreate"></button>
-      <button id="group-toggle" class="btn text icon inline terminal-group-toggle" type="button" aria-controls="group-sidebar-list" data-i18n-attr="aria-label=terminal.groupSidebar"></button>
     </div>
     <small id="group-warning" class="list-sub" role="status" hidden></small>
     <div id="group-sidebar-list" class="thin-scrollbar"></div>

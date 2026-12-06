@@ -18,8 +18,16 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
   const divider = $('group-sidebar-divider');
-  const toggle = $('group-toggle');
   const sidebarList = $('group-sidebar-list');
+  const toggle = terminalIconButton(h, svg(ICONS.chevron), {
+    id: 'group-toggle', class: 'terminal-group-toggle', 'aria-controls': sidebarList.id,
+    'data-i18n-attr': 'aria-label=terminal.groupSidebar', onclick: toggleSidebar,
+  });
+  const create = terminalIconButton(h, svg(ICONS.plus), {
+    id: 'group-create', 'data-i18n-attr': 'aria-label=terminal.groupCreate',
+    onclick: () => sidebarActions().create(),
+  });
+  sidebar.querySelector('.group-sidebar-tools').append(h('div', { class: 'terminal-actions' }, create, toggle));
   const ungroupedList = h('div', { class: 'group-sidebar-ungrouped' });
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
@@ -369,8 +377,8 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     sidebar.classList.toggle('sidebar-compact', !expanded);
     updateWidth();
     setAttr(toggle, 'aria-expanded', expanded);
-    $('group-create').disabled = !!groupRequest;
-    $('group-create').title = t('terminal.groupCreate');
+    create.disabled = !!groupRequest;
+    create.title = t('terminal.groupCreate');
     $('group-warning').hidden = !groupFailed || !expanded;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
     const presented = rows.map((row) => ({
@@ -398,10 +406,6 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     updateChipTip();
   }
 
-  toggle.replaceChildren(svg(ICONS.chevron));
-  toggle.onclick = toggleSidebar;
-  $('group-create').replaceChildren(svg(ICONS.plus));
-  $('group-create').onclick = () => sidebarActions().create();
   document.fonts.addEventListener('loadingdone', () => {
     if (!sidebar.hidden) renderSidebar();
   });
