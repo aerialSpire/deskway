@@ -46,7 +46,7 @@ pub fn from_desc(desc: &DXGI_OUTPUT_DESC, ids: &HashMap<String, String>) -> Opti
     }
     let r = desc.DesktopCoordinates;
     let Some(id) = ids.get(&wide(&desc.DeviceName)) else {
-        eprintln!("display {} has no display path; left out", wide(&desc.DeviceName));
+        eprintln!("display {:?} has no display path; left out", wide(&desc.DeviceName));
         return None;
     };
     Some(DisplayInfo { id: id.clone(), x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top, primary: r.left == 0 && r.top == 0 })

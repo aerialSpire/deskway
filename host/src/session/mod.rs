@@ -438,7 +438,7 @@ impl<R: Role> Session<R> {
                 false
             }
             Event::ChannelOpen(id, label) => {
-                self.peer.log(format_args!("channel {label} open ({})", self.id));
+                self.peer.log(format_args!("channel {label:?} open ({})", self.id));
                 if self.role.channel_open(cx!(self, rtc), id, &label) {
                     self.peer.control = Some(id);
                     for g in &self.greeting {

@@ -454,6 +454,10 @@ impl Attacher {
         }
     }
 
+    fn name_for_log(&self) -> String {
+        self.name().escape_debug().to_string()
+    }
+
     fn cred(&self) -> Option<String> {
         match self {
             Self::Device { cred, .. } => cred.clone(),
@@ -1138,7 +1142,7 @@ impl State {
         }
         kept.shell.pty.set_attached(true);
         let event = if target.is_some() { "terminal.returned" } else { "terminal.opened" };
-        eprintln!("{}", tf(event, &[("name", identity.name().into())]));
+        eprintln!("{}", tf(event, &[("name", identity.name_for_log())]));
         Ok(Some((key, &mut kept.shell, target.is_some())))
     }
 
@@ -1221,7 +1225,7 @@ impl State {
         #[cfg(desktop_host)]
         kept.shell.pty.set_workspace_unlock(false);
         kept.shell.pty.set_attached(false);
-        eprintln!("{}", tf("terminal.left", &[("name", kept.last.name().into()), ("reason", why.reason().as_str().into())]));
+        eprintln!("{}", tf("terminal.left", &[("name", kept.last.name_for_log()), ("reason", why.reason().as_str().into())]));
         kept.place = Place::Left(Left { at: now, wall: unix_seconds(wall), reserved_until, reserved_session });
         kept.holder_rev += 1;
         if reserved_until.is_none() {
@@ -1622,6 +1626,16 @@ mod tests {
     }
 
     struct FakePty(Arc<Mutex<Process>>, Option<wire::types::ShellChoice>);
+
+    #[test]
+    fn terminal_peer_names_keep_diagnostics_to_one_record() {
+        let peer = Attacher::Device { name: "Tablet\nRoom\r\u{1b}".into(), cred: None };
+        let name = peer.name_for_log();
+        assert_eq!(name, r"Tablet\nRoom\r\u{1b}");
+        let line = tf("terminal.left", &[("name", name), ("reason", "taken".into())]);
+        assert_eq!(line.lines().count(), 1);
+        assert!(!line.chars().any(char::is_control));
+    }
 
     #[test]
     fn terminal_names_strip_controls_trim_and_limit_unicode_characters() {
