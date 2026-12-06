@@ -92,7 +92,7 @@ impl Registry {
             },
         });
         // Terminal IDs belong to this registry. After a restart there are no kept PTYs.
-        shared.prune_group_order(&mut shared.state.lock().unwrap());
+        shared.refresh_group_order(&mut shared.state.lock().unwrap());
         let runner = shared.clone();
         let worker = thread::Builder::new().name("terminal".into()).spawn(move || runner.drain(ready))
             .expect("spawn terminal thread");
@@ -316,29 +316,28 @@ impl Shared {
         }
         if changed {
             let mut groups = state.groups.clone();
-            groups.append_moved(&previous, &state.group_members(&groups, None));
-            if groups != state.groups {
-                self.save_groups(&groups);
-                state.groups = groups;
-            }
+            let members = state.group_members(&groups, None);
+            groups.append_moved(&previous, &members);
+            self.save_groups(&state.groups, &mut groups, &members);
+            state.groups = groups;
             state.presentation_pending = true;
             let _ = self.wake.try_send(());
         }
     }
 
-    fn save_groups(&self, groups: &GroupSettings) -> bool {
-        self.settings.as_ref().is_none_or(|settings| {
+    fn save_groups(&self, previous: &GroupSettings, groups: &mut GroupSettings, members: &BTreeMap<u64, String>) -> bool {
+        groups.reconcile_order(members);
+        previous == groups || self.settings.as_ref().is_none_or(|settings| {
             settings.set_terminal_groups(groups.clone())
                 .inspect_err(|error| eprintln!("save terminal groups: {error:#}"))
                 .is_ok()
         })
     }
 
-    fn prune_group_order(&self, state: &mut State) {
-        let terminals = &state.terminals;
-        if state.groups.retain_order(|id| terminals.contains_key(&id)) {
-            self.save_groups(&state.groups);
-        }
+    fn refresh_group_order(&self, state: &mut State) {
+        let mut groups = state.groups.clone();
+        self.save_groups(&state.groups, &mut groups, &state.group_members(&state.groups, None));
+        state.groups = groups;
     }
 
     fn changed(&self) {
@@ -366,7 +365,7 @@ impl Shared {
             let (more, deadline) = {
                 let mut state = self.state.lock().unwrap();
                 if state.stopping {
-                    self.prune_group_order(&mut state);
+                    self.refresh_group_order(&mut state);
                     break;
                 }
                 let count = state.terminals.len();
@@ -374,7 +373,7 @@ impl Shared {
                 let (more, deadline, changed) = state.drain_left(now);
                 let live = (state.last_id, state.terminals.len());
                 if live != cohort {
-                    self.prune_group_order(&mut state);
+                    self.refresh_group_order(&mut state);
                     cohort = live;
                 }
                 state.presentation_pending |= more;
@@ -769,11 +768,8 @@ impl Lease {
             }));
             if !groups.position(target.clone(), *id, before, ordered) { return false; }
         }
-        groups.retain_order(live);
-        if groups != state.groups {
-            if !self.shared.save_groups(&groups) { return false; }
-            state.groups = groups;
-        }
+        if !self.shared.save_groups(&state.groups, &mut groups, &members) { return false; }
+        state.groups = groups;
         match change {
             Change::Saved => {}
             Change::Delete(id) => {
@@ -1727,6 +1723,56 @@ mod tests {
         expect(&group, &[]);
         let fourth = start(Selection::Group(group.clone()));
         expect(&group, &[fourth]);
+    }
+
+    #[test]
+    fn group_order_tracks_terminals_cd_between_workspaces() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let lease = registry.admit("live".into(), "Browser".into(), "new".into());
+        let start = || lease.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None)
+            .unwrap().unwrap().key.terminal;
+        let (first, second) = (start(), start());
+        let root = std::env::current_dir().unwrap();
+        let (a, b) = (Workspace::new(root.join("A")), Workspace::new(root.join("B")));
+        let cd = |id, workspace: &Workspace| {
+            let (revision, sample) = {
+                let state = registry.shared.state.lock().unwrap();
+                (state.workspace_revision, TerminalSample::new(id, &state.terminals[&id]))
+            };
+            registry.shared.apply_workspaces(revision, vec![(sample, Ok(Some(workspace.clone())))]);
+        };
+        let expect = |group: &str, ids: &[u64]| {
+            let state = registry.shared.state.lock().unwrap();
+            let saved = serde_json::to_value(&state.groups).unwrap();
+            assert_eq!(saved["order"], serde_json::json!({ (group): ids }));
+            assert_eq!(state.ordered_terminals().map(|(id, _)| id).collect::<Vec<_>>(), ids);
+        };
+        cd(second, &a);
+        cd(first, &a);
+        expect(&a.id, &[second, first]);
+
+        for destination in [&b, &a, &b] {
+            cd(second, destination);
+            cd(first, destination);
+            expect(&destination.id, &[second, first]);
+            assert!(lease.edit_group(TerminalGroupOp::Assign {
+                id: destination.id.clone(),
+                member: GroupMember::Terminal { terminal: first, before: Some(second) },
+            }));
+            expect(&destination.id, &[first, second]);
+        }
+
+        assert!(lease.edit_group(TerminalGroupOp::Create {
+            name: "Build".into(), color: wire::types::GroupColor::Blue, directory: None, terminal: None,
+        }));
+        let build = lease.presentation().unwrap().groups[0].id.clone();
+        let third = lease.attach(Selection::Group(build.clone()), 24, 80, Arc::new(|| {}), false, None)
+            .unwrap().unwrap().key.terminal;
+        assert!(lease.edit_group(TerminalGroupOp::Assign {
+            id: build.clone(), member: GroupMember::Workspace { workspace: b.id.clone() },
+        }));
+        expect(&build, &[third, first, second]);
     }
 
     #[derive(Default)]

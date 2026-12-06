@@ -162,16 +162,20 @@ impl GroupSettings {
 
     /// Saved positions precede new members, whose IDs increase as the host starts terminals.
     pub(super) fn ordered<'a>(&self, members: impl Iterator<Item = (u64, &'a str)>) -> Vec<u64> {
+        self.ordered_groups(members).into_values().flatten().collect()
+    }
+
+    fn ordered_groups<'a>(&self, members: impl Iterator<Item = (u64, &'a str)>) -> BTreeMap<&'a str, Vec<u64>> {
         let mut groups = BTreeMap::<_, BTreeSet<_>>::new();
         for (id, group) in members {
             groups.entry(group).or_default().insert(id);
         }
-        let mut ordered = Vec::new();
-        for (group, mut members) in groups {
-            ordered.extend(self.order.get(group).into_iter().flatten().copied().filter(|id| members.remove(id)));
+        groups.into_iter().map(|(group, mut members)| {
+            let mut ordered: Vec<_> = self.order.get(group).into_iter().flatten().copied()
+                .filter(|id| members.remove(id)).collect();
             ordered.extend(members);
-        }
-        ordered
+            (group, ordered)
+        }).collect()
     }
 
     pub(super) fn append_moved(&mut self, previous: &[(u64, String)], members: &BTreeMap<u64, String>) {
@@ -199,20 +203,13 @@ impl GroupSettings {
             None => members.len(),
         };
         members.insert(index, terminal);
-        self.retain_order(|id| id != terminal);
         self.order.insert(group, members);
         true
     }
 
-    pub(super) fn retain_order(&mut self, keep: impl Fn(u64) -> bool) -> bool {
-        let mut changed = false;
-        self.order.retain(|_, ids| {
-            let count = ids.len();
-            ids.retain(|&id| keep(id));
-            changed |= ids.len() != count;
-            !ids.is_empty()
-        });
-        changed
+    pub(super) fn reconcile_order(&mut self, members: &BTreeMap<u64, String>) {
+        self.order = self.ordered_groups(members.iter().map(|(&id, group)| (id, group.as_str())))
+            .into_iter().map(|(group, ids)| (group.to_owned(), ids)).collect();
     }
 
     pub(super) fn definitions<'a>(&self, workspaces: impl Iterator<Item = &'a Workspace>, local: bool) -> Vec<TerminalGroup> {
@@ -324,11 +321,12 @@ mod tests {
         assert_eq!(restored, settings);
 
         assert!(restored.position("custom:build".into(), 1, Some(4), vec![4]));
-        assert!(!restored.order[OTHER].contains(&1));
-        assert!(restored.retain_order(|id| id != 3));
+        restored.order.get_mut(OTHER).unwrap().push(2);
         let live = [(1, "custom:build"), (2, OTHER), (4, "custom:build"), (5, OTHER), (6, "custom:build")];
+        restored.reconcile_order(&live.into_iter().map(|(id, group)| (id, group.to_owned())).collect());
         assert_eq!(restored.ordered(live.into_iter()), [1, 4, 6, 2, 5]);
-        assert_eq!(restored.order[OTHER], [2]);
+        assert_eq!(restored.order[OTHER], [2, 5]);
+        assert_eq!(restored.order["custom:build"], [1, 4, 6]);
     }
 
     #[test]
