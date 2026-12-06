@@ -313,6 +313,7 @@
   "setup.retry": "重试",
   "panel.settings": "设置",
   "panel.advanced": "高级",
+  "terminal.groupWorkspaceDrop": "工作区分组按目录自动归类，不能手动拖入",
   "terminal.groupSidebar": "分组",
   "terminal.groupCount": "{working}/{count}",
   "terminal.groupCountLabel.one": "{count} 个终端，{working} 个正在工作",

@@ -313,6 +313,7 @@
   "setup.retry": "Try again",
   "panel.settings": "Settings",
   "panel.advanced": "Advanced",
+  "terminal.groupWorkspaceDrop": "Workspace groups follow working directories and cannot accept manual drops.",
   "terminal.groupSidebar": "Groups",
   "terminal.groupCount": "{working}/{count}",
   "terminal.groupCountLabel.one": "{count} terminal, {working} working",

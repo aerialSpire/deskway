@@ -313,6 +313,7 @@
   "setup.retry": "重試",
   "panel.settings": "設定",
   "panel.advanced": "進階",
+  "terminal.groupWorkspaceDrop": "工作區群組會依目錄自動分類，無法手動拖入",
   "terminal.groupSidebar": "群組",
   "terminal.groupCount": "{working}/{count}",
   "terminal.groupCountLabel.one": "{count} 個終端，{working} 個正在執行",

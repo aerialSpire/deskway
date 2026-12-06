@@ -36,9 +36,11 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
   const tipContent = terminalRowContent(h, t);
-  const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-chip-tip', role: 'tooltip', hidden: true },
+  const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-sidebar-tip', role: 'tooltip', hidden: true },
     tipContent.el);
-  document.body.append(chipTip);
+  const dropNote = h('div', { id: 'group-drop-note', class: 'tip-surface group-sidebar-tip', role: 'status', hidden: true });
+  document.body.append(chipTip, dropNote);
+  let dropSurface;
   const chips = new Map();
   let hoveredChip, tipView;
   const maximumWidth = () => Math.min(MAX_WIDTH, sidebar.parentElement.clientWidth - minimumPaneWidth);
@@ -156,28 +158,51 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     });
   }
 
-  function dropTarget(element, terminal) {
-    if (sidebar.hidden || !isExpanded() || !sidebarList.contains(element)) return;
-    const header = element.closest('.group-sidebar-header');
-    const ungrouped = element.closest('.group-sidebar-ungrouped');
-    const group = header && groups.find(({ id }) => id === header.parentElement.dataset.group);
-    if (!group && !ungrouped) return;
+  function dropTarget(element, terminal, y) {
+    if (sidebar.hidden || !isExpanded() || groupRequest || !sidebarList.contains(element)) return;
+    const surface = element.closest('section[data-group], .group-sidebar-ungrouped');
     const row = rows.find(({ id }) => id === terminal);
-    if (!row) return;
-    if (group?.kind === 'workspace' && group.id !== row.workspace_group) return { forbidden: true };
-    if (groupRequest) return;
-    if (group?.kind === 'custom' && group.id !== row.group) {
-      return { membership: { terminal, group: group.id }, rect: header.getBoundingClientRect() };
+    if (!surface || !row) return;
+    const group = groups.find(({ id }) => id === surface.dataset.group);
+    const header = surface.querySelector('.group-sidebar-header');
+    if (group?.kind === 'workspace' && group.id !== row.workspace_group) {
+      return { surface, forbidden: true, noteAnchor: element.closest('.group-sidebar-row') ?? header };
     }
-    if ((ungrouped || group?.kind === 'workspace') && groups.some(({ id, kind }) => id === row.group && kind === 'custom')) {
-      return { membership: { terminal }, rect: (ungrouped ?? header).getBoundingClientRect() };
+
+    const membership = { terminal, group: group?.id ?? 'other' };
+    if (header?.contains(element)) return { surface, membership };
+
+    const list = group ? groupNodes.get(group.id).members : surface;
+    const members = Array.from(list.children, (el) => ({
+      id: Number(el.firstElementChild.dataset.groupTerminal), box: el.getBoundingClientRect(),
+    })).filter(({ id }) => id !== terminal);
+    if (!members.length) return { surface, membership };
+
+    // Both halves of a row and any gap between rows refer to the same insertion boundaries.
+    const next = members.find(({ box }) => y < (box.top + box.bottom) / 2);
+    const edge = next ? next.box.top : members.at(-1).box.bottom;
+    const { left, width } = list.getBoundingClientRect();
+    const viewport = sidebarList.getBoundingClientRect();
+    const top = Math.max(viewport.top, Math.min(edge - 1, viewport.bottom - 2));
+    return { surface, membership: { ...membership, before: next?.id },
+      rect: new DOMRect(left, top, width, 2), insertion: true };
+  }
+
+  function showDrop({ surface, forbidden, noteAnchor } = {}) {
+    if (dropSurface !== surface) {
+      dropSurface?.removeAttribute('data-group-drop');
+      dropSurface = surface;
+    }
+    if (surface) setAttr(surface, 'data-group-drop', forbidden ? 'forbidden' : 'allowed');
+    dropNote.hidden = !noteAnchor;
+    if (noteAnchor) {
+      setText(dropNote, t('terminal.groupWorkspaceDrop'));
+      placeTip(noteAnchor, dropNote, window.visualViewport, 'right');
     }
   }
 
-  function dropGroup({ group, terminal }) {
-    const actions = sidebarActions();
-    if (group) actions.assign(group, { terminal });
-    else actions.unassign(terminal);
+  function dropGroup({ group, terminal, before }) {
+    sidebarActions().assign(group, { terminal, before });
   }
 
   function withMenu(surface, key, items, add = null) {
@@ -398,6 +423,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     setStatus(list, definitions) { rows = list; groups = definitions; },
     render: renderSidebar,
     dropTarget,
+    showDrop,
     dropGroup,
     heading(label, id) {
       const group = groups?.find((group) => group.id === id && group.kind !== 'other');

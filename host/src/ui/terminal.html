@@ -110,7 +110,7 @@ body {
   --btn-pad: 0; width: 100%; height: var(--h-compact);
   gap: var(--s1); touch-action: pan-y;
 }
-.group-chip-tip:not([hidden]) {
+.group-sidebar-tip:not([hidden]) {
   position: fixed; z-index: 2; display: grid; gap: var(--s1); padding: var(--s2);
   max-width: min(var(--tip-viewport-width, 100vw), 36ch); max-height: var(--tip-viewport-height, 100vh);
   overflow: hidden; overflow-wrap: anywhere; pointer-events: none;
@@ -157,7 +157,10 @@ body {
   border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent);
   border-radius: var(--r-inline-icon);
 }
-#pane-drop-preview.tab-insertion { background: var(--accent); }
+#pane-drop-preview:is(.tab-insertion, .group-insertion) { background: var(--accent); }
+#pane-drop-preview.group-insertion { border: 0; border-radius: 0; }
+[data-group-drop] { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--accent-soft); }
+[data-group-drop="forbidden"] { outline-color: var(--warn); background: var(--warn-soft); }
 .emulator { flex: 1; min-height: 0; padding: var(--s1) var(--s2); isolation: isolate; }
 #status { padding: var(--s3); }
 #detail { white-space: pre-line; }
