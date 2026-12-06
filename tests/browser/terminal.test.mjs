@@ -2742,12 +2742,16 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
   const { page, loadHost } = await launch(t);
   const sidebar = '#group-sidebar';
   const divider = '#group-sidebar-divider';
-  const rows = [1, 2].map((id) => ({ id, attached: true, here: true, group: 'other', title: `Shell ${id}` }));
+  const release = { id: 'custom:release', name: 'Release verification checklist', kind: 'custom', color: 'teal' };
+  const jobs = { id: 'custom:jobs', name: 'Scheduled automation jobs', kind: 'custom', color: 'violet' };
+  const rows = [release, jobs].map((group, index) => ({
+    id: index + 1, attached: true, here: true, group: group.id, title: `Shell ${index + 1}`, bell: index === 0,
+  }));
   const minPaneWidth = 640;
   const mount = async (width, saved = null) => {
     await loadHost('terminal', 'en', width, 800);
     await page.eval(`initShell(false, [], ${lit(saved)}, 0, null, ${minPaneWidth});
-      setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup])});`);
+      setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([release, jobs, otherGroup])});`);
   };
   const geometry = `(() => {
     const bar = document.querySelector('${sidebar}').getBoundingClientRect();
@@ -2787,6 +2791,28 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
     const frame = await page.eval('sidebarFrames.at(-1)');
     assert.equal(frame.width, width);
     assert.equal(frame.tab, frame.edge);
+    const groups = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-header'), (header) => {
+      const name = header.querySelector('.list-name > .name');
+      const mark = header.querySelector('.terminal-group-mark');
+      const count = header.querySelector('.terminal-group-count');
+      const alert = header.querySelector('.terminal-group-alerts');
+      const style = getComputedStyle(name);
+      return { nameWidth: name.getBoundingClientRect().width, fontSize: parseFloat(style.fontSize),
+        ellipsizes: name.scrollWidth > name.clientWidth && style.textOverflow === 'ellipsis',
+        markWidth: mark.getBoundingClientRect().width, count: count.textContent,
+        tooltip: count.title, description: count.getAttribute('aria-description'),
+        alertVisible: !alert.hidden && getComputedStyle(alert).visibility === 'visible',
+        countColor: getComputedStyle(count).color, normalColor: getComputedStyle(alert).color };
+    })`);
+    assert.ok(groups.every((group) => group.nameWidth >= group.fontSize * 3 && group.markWidth > 0 && group.count === '0/1'));
+    assert.equal(groups[0].alertVisible, width !== 180);
+    assert.equal(groups[0].ellipsizes, width === 180);
+    if (width === 180) {
+      assert.equal(groups[1].ellipsizes, true);
+      assert.equal(groups[0].tooltip, '1 alert');
+      assert.equal(groups[0].description, groups[0].tooltip);
+      assert.notEqual(groups[0].countColor, groups[0].normalColor);
+    }
   }
   assert.equal(await saves(), beforeDrag);
   await pointer('mouseReleased', [x + 400, y]);

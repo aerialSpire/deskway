@@ -42,7 +42,9 @@ export function groupCounts(h, t) {
     setText(countText, t('terminal.groupCount', { count, working }));
     setAttr(countText, 'aria-label', plural('terminal.groupCountLabel', count, { working }));
     setAttr(alertText, 'hidden', alerts ? null : '');
-    if (alerts) setText(alertText, '· ' + plural('terminal.groupAlerts', alerts));
+    const alertLabel = alerts ? plural('terminal.groupAlerts', alerts) : null;
+    setAttr(countText, 'title', alertLabel);
+    setText(alertText, alertLabel ? '· ' + alertLabel : '');
   } };
 }
 

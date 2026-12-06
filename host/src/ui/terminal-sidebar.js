@@ -328,6 +328,27 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     view.menu.setName(group.name);
   }
 
+  function fitGroupAlerts() {
+    if (sidebar.hidden || !isExpanded()) return;
+    const text = document.createRange();
+    const fits = [...groupNodes.values()].map(({ header, label, counts: { alertText, countText } }) => {
+      if (alertText.hidden) return { header, countText, hide: false };
+      text.selectNodeContents(label.text);
+      const mark = label.text.nextElementSibling.getBoundingClientRect().width;
+      const gap = mark ? parseFloat(getComputedStyle(label.el).columnGap) : 0;
+      const nameWidth = text.getBoundingClientRect().width + mark + gap;
+      let room = label.el.getBoundingClientRect().width;
+      if (header.hasAttribute('data-hide-alerts')) {
+        room -= alertText.getBoundingClientRect().width + parseFloat(getComputedStyle(alertText).marginInlineStart);
+      }
+      return { header, countText, hide: nameWidth > room };
+    });
+    for (const { header, countText, hide } of fits) {
+      setAttr(header, 'data-hide-alerts', hide ? '' : null);
+      setAttr(countText, 'aria-description', hide ? countText.title : null);
+    }
+  }
+
   function toggleSidebar() {
     const prefs = preferences();
     prefs.groupsExpanded = !isExpanded();
@@ -398,6 +419,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     }
     syncChildren(sidebarList, [ungroupedList, editing?.draft, ...Array.from(groupNodes.values(), ({ el }) => el)]);
     alignNumbers(nodes, expanded);
+    fitGroupAlerts();
     updateChipTip();
   }
 
@@ -405,6 +427,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   toggle.onclick = toggleSidebar;
   $('group-create').replaceChildren(svg(ICONS.plus));
   $('group-create').onclick = () => sidebarActions().create();
+  new ResizeObserver(fitGroupAlerts).observe(sidebarList);
   document.fonts.addEventListener('loadingdone', () => {
     if (!sidebar.hidden) renderSidebar();
   });
