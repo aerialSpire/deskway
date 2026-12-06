@@ -922,8 +922,10 @@ js/session/          connection.js (the session's lifecycle: peer connection, ne
                      state, deadlines, attaching again, the end; the relay for this session on
                      request, since ICE prefers a direct path whatever its quality, dropped
                      when a lost path recovers), session.js (the session's
-                     parts put together), desktop.js (picture and controls), terminal-view.js
-                     (emulator and layout), terminal-keys.js (keyboard input for the PTY),
+                     parts put together), desktop.js (picture, controls, Compose typing and
+                     optional Enter, clipboard image paste), terminal-view.js (emulator,
+                     layout, Compose paste and optional Enter, image cache uploads and path
+                     insertion), terminal-keys.js (keyboard input for the PTY),
                      terminal-channel.js (byte stream and credit), terminal-interaction.js (links
                      and selection), data-view.js (switch between Terminal and Files),
                      files-view.js (listing, selection and folder operations over file-manager.js),
@@ -941,9 +943,11 @@ js/session/          connection.js (the session's lifecycle: peer connection, ne
                      ime-viewport.js (the on-screen keyboard's room), clipboard-preview.js
                      (masking previews of sensitive text),
                      sha256.js (incremental content hashing), download-file.js (browser save destinations),
-                     video, pointer, touch, mouse-pad, keyboard, onscreen-keyboard,
-                     keyboard-layout.js (the on-screen US layout), text-box (every input
-                     method's text), clipboard
+                     video, pointer, touch, mouse-pad, keyboard, onscreen-keyboard (the shared
+                     keyboard and its active input target), keyboard-layout.js (the on-screen
+                     US layout), text-box.js (live typing and IME), compose-box.js (shared
+                     draft and actions), image-send.js (shared picker and progress),
+                     image-preparation.js (bitmap resizing and PNG conversion), clipboard
                      (state) and clipboard-ui, transfer, progress
                      (the progress card), floating (dragging and remembered places), toolbar,
                      displays (also their order and the remembered choice for the detail page),

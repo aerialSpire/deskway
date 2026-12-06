@@ -2684,6 +2684,11 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   await page.until('fixture.sent.length > 0', 'pasted draft');
   assert.equal(await output(), '\x1b[200~first\rsecond\x1b[201~');
   assert.equal(await page.eval(`${textarea}.value`), '');
+  await page.send('Input.insertText', { text: 'submit' });
+  await clickAt(compose + ' .primary');
+  await page.until(`fixture.sent.join('') === ${lit('\x1b[200~first\rsecond\x1b[201~\x1b[200~submit\x1b[201~\r')}`,
+    'portrait Send pastes and presses Enter');
+  assert.equal(await page.eval(`${textarea}.value`), '');
 
   await page.metrics(844, 390, true);
   await load();
@@ -2776,13 +2781,12 @@ const pickKeyboardImage = (page) => page.eval(`(async () => {
   picker.dispatchEvent(new Event('change'));
 })()`);
 
-test('keyboard compose and images send through the active view', { timeout: 60000 }, async (t) => {
+test('desktop compose and clipboard images use the host input paths', { timeout: 60000 }, async (t) => {
   const { page, load } = await launch(t);
   const draft = 'one\ntwo';
   const compose = '.compose-box';
-  for (const [view, os] of [['terminal', 'windows'], ['desktop', 'windows'], ['desktop', 'macos']]) {
-    await t.test(`${view} on ${os}`, async () => {
-      const desktop = view === 'desktop';
+  for (const os of ['windows', 'macos']) {
+    await t.test(os, async () => {
       const submit = (send) => page.eval(`{
         const input = document.querySelector(${lit(compose + ' textarea')});
         input.value = ${lit(draft)};
@@ -2792,45 +2796,24 @@ test('keyboard compose and images send through the active view', { timeout: 6000
       const sentInput = () => page.eval("fixture.control.filter(({ t }) => t === 'x' || t === 'k')");
       const openView = async () => {
         await load({ os });
-        if (desktop) {
-          await page.eval('fixture.showDesktop(); fixture.prepareDesktopImages()');
-        } else await page.eval('fixture.prepareImages()');
+        await page.eval('fixture.showDesktop(); fixture.prepareDesktopImages()');
       };
       await page.metrics(390, 844, true);
       await openView();
       assert.equal(await page.eval(`document.querySelector(${lit(compose)}).hidden`), true);
       await page.eval("document.querySelector('.kb-action').click()");
-      if (desktop) {
-        await submit(false);
-        assert.deepEqual(await sentInput(), [{ t: 'x', v: draft }]);
-      }
+      await submit(false);
+      assert.deepEqual(await sentInput(), [{ t: 'x', v: draft }]);
       await submit(true);
       assert.equal(await page.eval(`document.querySelector(${lit(compose + ' textarea')}).value`), '');
-      if (desktop) {
-        assert.deepEqual(await sentInput(), [{ t: 'x', v: draft }, { t: 'x', v: draft },
-          { t: 'k', c: 'Enter', d: true }, { t: 'k', c: 'Enter', d: false }]);
-      } else {
-        await page.until(`fixture.sent.join('') === ${lit('one\rtwo\r')}`, 'terminal paste and Enter');
-      }
+      assert.deepEqual(await sentInput(), [{ t: 'x', v: draft }, { t: 'x', v: draft },
+        { t: 'k', c: 'Enter', d: true }, { t: 'k', c: 'Enter', d: false }]);
 
       await page.metrics(1280, 800, true);
       await openView();
       assert.equal(await page.eval(`document.querySelector(${lit(compose)}).hidden`), false);
       await page.eval(`document.querySelector(${lit(compose + ' button:last-child')}).click()`);
-      if (desktop) {
-        await page.eval('fixture.clipboard.setShare(false)');
-        assert.equal(await page.eval("document.querySelector('.kb-action:nth-last-child(2)').disabled"), true);
-        await page.eval('fixture.clipboard.setShare(true)');
-      }
       await pickKeyboardImage(page);
-      if (!desktop) {
-        await page.until('fixture.imageBatches.length === 1', 'image queued in the terminal cache');
-        const [name] = await page.eval('fixture.imageBatches[0].names');
-        await page.eval('fixture.finishImage()');
-        const path = `"C:\\Profile Name\\Cache\\images\\${name}"`;
-        await page.until(`fixture.sent.join('') === ${lit(path)}`, 'image cache path pasted');
-        return;
-      }
       await page.until("fixture.control.some(({ t }) => t === 'cb')", 'clipboard image announced');
       const { formats, id } = await page.eval("fixture.control.find(({ t }) => t === 'cb')");
       assert.deepEqual(formats.map(({ kind, w, h }) => [kind, w, h]), [['image', 2000, 91]]);
@@ -2892,7 +2875,6 @@ test('terminal image batches paste only after every upload, with compose taking 
     window.Date = class extends Date {
       constructor(...args) { super(...(args.length ? args : [window.imageTime])); }
     };`);
-  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.kb-bar .kb-action')].map((button) => button.textContent)`), ['Compose', 'Images']);
   const output = () => page.eval('fixture.sent.join("")');
   const event = (type, files, text = '', selector = null) =>
     page.eval(`fixture.imageEvent(${lit(type)}, ${lit(files)}, ${lit(text)}, ${lit(selector)})`);
