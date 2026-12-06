@@ -112,7 +112,7 @@ export class TerminalList {
     setText(view.shellTag, shell);
     setText(view.lastTag, t('terminal.lastUsed'));
     setText(view.lineText, line);
-    setAttr(view.line, 'title', [line, notice].filter(Boolean).join(' · '));
+    setAttr(view.el, 'title', [line, notice].filter(Boolean).join(' · '));
     terminalProgressMark(h, tone, view.mark);
     setText(view.titleText, title);
     syncChildren(view.name, [view.headingText, shell && this.s.hasCap(CAPS.SHELLS) && view.shellTag, lastUsed && view.lastTag]);

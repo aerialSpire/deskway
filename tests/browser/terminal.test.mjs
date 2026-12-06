@@ -1913,7 +1913,7 @@ test('the controller applies grouped revisions and offers group actions', { time
   const workspace = { id: 'ws:app', name: 'app', kind: 'workspace' };
   const groups = [custom, workspace, otherGroup];
   const rows = [
-    { id: 1, since: 1, attached: false, left: 2, name: 'Phone', group: custom.id, custom_name: 'Build',
+    { id: 1, since: 1, attached: false, left: 2, name: 'Release workstation for nightly verification in the workspace', group: custom.id, custom_name: 'Build',
       status: { state: 'waiting', plugin: 'Builder' }, notice: { text: 'Approval required', at: 2 } },
     { id: 2, since: 1, attached: true, name: 'Laptop', here: true, group: workspace.id,
       status: { state: 'working', plugin: 'Builder' } },
@@ -1977,6 +1977,18 @@ test('the controller applies grouped revisions and offers group actions', { time
     assert.deepEqual(typography.counts, typography.status, lang);
     assert.deepEqual(typography.digits, ['tabular-nums'], lang);
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' .terminal-row-status')}).textContent.includes(${lit(WEB_TEXTS[lang]['terminal.groupStatus.waiting'])})`), true);
+    const status = await page.eval(`(() => {
+      const row = document.querySelector(${lit(group + ' .view-row')});
+      const line = row.querySelector('.terminal-row-status');
+      const style = getComputedStyle(line);
+      const text = document.createRange();
+      text.selectNodeContents(line.lastChild);
+      return { layout: [style.whiteSpace, style.overflowX, style.textOverflow,
+        new Set(Array.from(text.getClientRects(), (rect) => rect.top)).size, line.scrollWidth > line.clientWidth],
+        title: row.title, fullText: line.textContent };
+    })()`);
+    assert.deepEqual(status.layout, ['nowrap', 'hidden', 'ellipsis', 1, true], lang);
+    assert.equal(status.title, status.fullText + ' · ' + rows[0].notice.text, lang);
     await press(group + ' .terminal-group-header .dropdown > button');
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' [role=menuitem]')}).textContent`), WEB_TEXTS[lang]['terminal.groupNewTerminal']);
     assert.equal(await page.eval(`document.querySelector(${lit(container)})?.firstElementChild
