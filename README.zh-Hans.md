@@ -67,7 +67,7 @@ AI 完成安装后回传截图，随后可在手机上打开远程桌面接手�
    installer=$(curl -fsSL https://github.com/aerialSpire/deskway/releases/latest/download/install-server.sh) && printf '%s\n' "$installer" | sudo sh -s -- --domain desk.example.net
    ```
 
-   如需在局域网内使用，在 Windows 或 macOS 的 Deskway Host 中选择**在这台电脑上运行本地服务**。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
+   如需在局域网内使用，在 Windows 或 macOS 的 Deskway Host 中选择「在这台电脑上运行本地服务」。[本地模式](docs/zh-Hans/self-hosting.md#local-mode)
 
 2. **安装 Deskway Host。** 从 [Releases](https://github.com/aerialSpire/deskway/releases) 下载，在每台要使用的电脑上安装。在电脑上输入账号密码登录。[Windows](docs/zh-Hans/install-host-windows.md) · [macOS](docs/zh-Hans/install-host-macos.md) · [Linux](docs/zh-Hans/install-host-linux.md)
 

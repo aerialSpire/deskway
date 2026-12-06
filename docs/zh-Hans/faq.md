@@ -38,7 +38,7 @@ AI 控制默认关闭，需按电脑逐台开启。每个 AI 客户端都要在�
 
 ## 需要域名或公网服务器吗？
 
-在局域网内，可在 Windows 或 macOS 的 Deskway Host 选择 **在这台电脑上运行本地服务**。如需公网访问，参见[私有化部署](self-hosting.md#quick-install)。
+在局域网内，可在 Windows 或 macOS 的 Deskway Host 选择「在这台电脑上运行本地服务」。如需公网访问，参见[私有化部署](self-hosting.md#quick-install)。
 
 <a name="can-i-connect-when-nobody-is-at-the-computer"></a>
 

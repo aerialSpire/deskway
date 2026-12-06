@@ -38,7 +38,7 @@ AI 控制預設關閉，需逐台電腦開啟。每個 AI 用戶端都要在已�
 
 ## 需要網域或公開網路伺服器嗎？
 
-區域網路內可在 Windows 或 macOS 的 Deskway Host 選取 **在這台電腦上執行本機服務**。如需開放外網連線，請參閱[自行架設](self-hosting.md#quick-install)。
+區域網路內可在 Windows 或 macOS 的 Deskway Host 選取「在這台電腦上執行本機服務」。如需開放外網連線，請參閱[自行架設](self-hosting.md#quick-install)。
 
 <a name="can-i-connect-when-nobody-is-at-the-computer"></a>
 
