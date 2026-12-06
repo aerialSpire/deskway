@@ -132,3 +132,23 @@ test('P4 only the selected view section scrolls', { timeout: 30000 }, async (t) 
     }
   }
 });
+
+test('P5 Enter path fills the available width with the New terminal button styling', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await openViewPanel(page);
+  const measure = (label) => page.eval(`(() => {
+    const section = document.querySelector('.session-section');
+    const button = [...section.querySelectorAll('button')].find((el) => el.textContent === ${lit(label)});
+    const style = getComputedStyle(button);
+    const rect = button.getBoundingClientRect();
+    return { width: rect.width, height: rect.height, available: section.clientWidth,
+      background: style.backgroundColor, border: style.borderColor, size: style.fontSize };
+  })()`);
+  const terminal = await measure(words('terminal.new'));
+  await pickTab(page, 'files');
+  await page.until(`Array.from(document.querySelectorAll('.session-section button')).some((el) => el.textContent === ${lit(words('files.enterPath'))})`, 'Enter path action');
+  const path = await measure(words('files.enterPath'));
+  assert.equal(path.width, path.available);
+  for (const key of ['height', 'background', 'border', 'size']) assert.equal(path[key], terminal[key]);
+});

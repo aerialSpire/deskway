@@ -219,7 +219,7 @@ export class DataView {
       ...files.placeChoices().map(({ label, path }) => this.pickerRow(label, () => this.openFiles(path), { item: 'place' })),
     ].filter(Boolean);
     return [rows.length ? h('div', { class: 'list' }, rows) : null, h('button', {
-      class: 'btn compact', type: 'button', onclick: () => {
+      class: 'btn compact block', type: 'button', onclick: () => {
         this.s.toolbar.closePanel(this.viewButton);
         files.pathDialog((path) => this.openFiles(path));
       },
