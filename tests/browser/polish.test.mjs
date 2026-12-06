@@ -402,3 +402,40 @@ test('P14 controller rows, host rows and chip tooltips have the same three lines
   assert.deepEqual(tip.text, host.text);
   assert.ok(tip.separate && tip.inBounds);
 });
+
+test('P18 narrow terminal status drops the holder, then the state, before a bare ellipsis', { timeout: 30000 }, async (t) => {
+  const { page, load, loadHost } = await launch(t);
+  const sample = { ...terminals[1], status: { plugin: 'Build runner with a long name', state: 'working' } };
+  for (const host of [false, true]) {
+    const selector = host ? '[data-group-terminal="2"]' : '.terminal-group-body .view-row:last-child';
+    if (host) {
+      await showHostGroup(page, loadHost);
+      await page.eval(`setTerminalStatus(${lit([terminals[0], sample])}, false, 'fixture', ${lit([group])})`);
+    } else {
+      await showTerminalGroup(page, load);
+      await page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: 2, more: false, groups: [group], terminals: [terminals[0], sample] })})`);
+    }
+    for (const [width, visible] of [[230, [true, true]], [63, [true, false]], [26, [false, false]]]) {
+      const actual = await page.eval(`(() => {
+        const row = document.querySelector(${lit(selector)});
+        const status = row.querySelector('.terminal-row-status');
+        status.style.inlineSize = ${lit(width + 'px')};
+        const ctx = document.createElement('canvas').getContext('2d');
+        const parts = [...status.querySelectorAll('.terminal-row-state, .terminal-row-holder')].map((el, i) => {
+          const style = getComputedStyle(el);
+          ctx.font = style.fontSize + ' ' + style.fontFamily;
+          const pixels = el.getBoundingClientRect().width;
+          const prefix = el.textContent.slice(0, i ? 5 : 3);
+          return { visible: pixels > 0, enough: pixels >= ctx.measureText(prefix + '…').width };
+        });
+        return { parts, title: row.title, width: status.getBoundingClientRect().width,
+          mark: status.querySelector('.terminal-progress').getBoundingClientRect().width };
+      })()`);
+      assert.deepEqual(actual.parts.map(({ visible }) => visible), visible, JSON.stringify(actual));
+      assert.ok(actual.parts.every((part) => !part.visible || part.enough), JSON.stringify(actual));
+      assert.equal(actual.width, width);
+      assert.equal(actual.mark, 8);
+      assert.match(actual.title, /Build runner with a long name · Working · Alex’s laptop is using it/);
+    }
+  }
+});

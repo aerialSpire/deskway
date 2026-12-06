@@ -89,7 +89,7 @@ export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } =
     name: custom_name, title, shell, lastOutput, bell: bellText, notice: notice?.text };
 }
 
-export function terminalRowContent(h, t) {
+export function terminalRowContent(h, t, { tooltip = false } = {}) {
   const number = h('span', { class: 'name terminal-row-number' });
   const separator = h('span', { class: 'list-sub', 'aria-hidden': 'true' }, '·');
   const name = h('bdi', { class: 'terminal-row-label' });
@@ -99,10 +99,11 @@ export function terminalRowContent(h, t) {
   const mark = terminalProgressMark(h, '');
   const state = h('span', { class: 'terminal-row-state' });
   const holder = h('bdi', { class: 'terminal-row-holder' });
-  const status = h('small', { class: 'list-sub terminal-row-status' }, mark, state, holder);
+  const status = h('small', { class: 'list-sub terminal-row-status', 'data-fit': !tooltip }, mark, state, holder);
   const title = h('small', { class: 'list-sub terminal-row-title' });
   const el = h('span', { class: 'list-text text terminal-row-content' }, heading, status, title);
-  return { el, update(row, showShell = true) {
+  return { el, update(row, { showShell = true, titleTarget = el } = {}) {
+    setAttr(titleTarget, 'title', [row.state, row.holder].filter(Boolean).join(' · '));
     setText(number, row.heading);
     setText(name, row.name);
     setText(shell, row.shell);

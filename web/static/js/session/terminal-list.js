@@ -100,10 +100,9 @@ export class TerminalList {
   }
 
   terminalRow(view, row, group, actions) {
-    const { id, closable, heading, label, disabled, state, holder } = row;
+    const { id, closable, heading, label, disabled } = row;
     Object.assign(view, { row, group, actions });
-    view.content.update(row, this.s.hasCap(CAPS.SHELLS));
-    setAttr(view.el, 'title', [state, holder].filter(Boolean).join(' · '));
+    view.content.update(row, { showShell: this.s.hasCap(CAPS.SHELLS), titleTarget: view.el });
     setText(view.open, label);
     setAttr(view.open, 'aria-label', label + ' · ' + heading);
     setAttr(view.open, 'disabled', disabled ? '' : null);

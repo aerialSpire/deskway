@@ -35,7 +35,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   let groupNodes;
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
-  const tipContent = terminalRowContent(h, t);
+  const tipContent = terminalRowContent(h, t, { tooltip: true });
   const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-sidebar-tip', role: 'tooltip', hidden: true },
     tipContent.el);
   const dropNote = h('div', { id: 'group-drop-note', class: 'tip-surface group-sidebar-tip', role: 'status', hidden: true });
@@ -285,10 +285,11 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     setAttr(view.button, 'aria-label', expanded ? null : row.heading);
     view.menu.setVisible(expanded);
     if (expanded) {
-      view.content.update(row);
+      view.content.update(row, { titleTarget: view.button });
       view.menu.setName(row.heading);
       syncChildren(view.button, [view.content.el]);
     } else {
+      setAttr(view.button, 'title', null);
       terminalProgressMark(h, row.tone, view.mark);
       setText(view.number, String(row.id));
       chips.set(String(row.id), view);
