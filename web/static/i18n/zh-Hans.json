@@ -1,6 +1,6 @@
 {
   "terminal.pathReveal": "在文件中显示",
-  "terminal.cwdInFiles": "在文件中打开当前目录",
+  "terminal.currentDirectory": "终端 {id} 的当前目录",
   "terminal.sendOfferOne": "终端 {id} 发来 1 个文件",
   "terminal.sendOffer": "终端 {id} 发来 {n} 个文件",
   "terminal.clipboardOffer": "终端 {id} 请求写入剪贴板",
@@ -165,6 +165,8 @@
   "display.tileLabelMain": "接管屏幕 {i}，{size}，主屏",
   "display.name": "屏幕 {i}",
   "display.nameMain": "屏幕 {i} · 主屏",
+  "display.primary": "主屏幕",
+  "display.current": "当前屏幕",
   "display.switchLabel": "切换屏幕，当前第 {i} 块，共 {total} 块",
   "computer.removeFromAccount": "从账号中移除",
   "computer.removeTitle": "把「{name}」从账号中移除？",

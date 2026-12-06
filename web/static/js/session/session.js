@@ -323,6 +323,7 @@ export class Session {
         if (this.workspace.choosingTerminal) this.workspace.openChooser();
         else if (!this.workspace.workspaceBlocked) this.workspace.terminal.resume();
       }
+      if (view === 'desktop' && target !== undefined) this.displays.choose(target);
       return;
     }
     this.releaseAll();
@@ -345,6 +346,7 @@ export class Session {
     if (view === 'desktop') {
       this.osk.button.hidden = !this.hasCap(CAPS.INPUT);
       this.setWaiting(t(this.desktop.waiting));
+      if (target !== undefined) this.displays.choose(target);
       this.desktop.active();
       this.stage.focus({ preventScroll: true });
     }

@@ -1,11 +1,12 @@
 // Terminal and Files share one authenticated connection and one toolbar.
 import { dialog } from '../dialogs.js';
-import { h, ICONS, svg } from '../dom.js';
+import { h, ICONS, loading, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, validate, CHANNEL } from '../proto.js';
 import { dropdown } from '../views/menu.js';
 import { TerminalList } from './terminal-list.js';
 import { TerminalOffers } from './terminal-offers.js';
+import { displayName } from './file-listing.js';
 import { FilesView } from './files-view.js';
 import { FileTransfers } from './file-transfers.js';
 import { TerminalView } from './terminal-view.js';
@@ -66,7 +67,7 @@ export class DataView {
 
   bind() {
     this.terminal.bind();
-    this.s.toolbar.addPanel('terminals', this.viewButton, () => this.terminalPanel(), () => this.openShellPanel());
+    this.s.toolbar.addPanel('terminals', this.viewButton, () => this.terminalPanel(), () => this.openViewPanel());
     this.show(this.currentView);
   }
 
@@ -123,10 +124,145 @@ export class DataView {
   openChooser() {
     this.terminal.stopWaiting();
     if (this.s.toolbar.panelKind !== 'terminals') this.s.toolbar.togglePanel('terminals');
+    else if (this.panelView !== 'terminal') {
+      this.openViewPanel();
+      this.refreshPicker('terminal');
+    }
     this.s.toolbar.show();
   }
 
+  openViewPanel() {
+    this.panelView = this.currentView;
+    this.panelDirectory = null;
+    if (this.panelView === 'terminal') this.openShellPanel();
+  }
+
+  refreshPicker(view) {
+    const { toolbar } = this.s;
+    if (this.panelView === view) toolbar.refreshPanel('terminals');
+  }
+
   terminalPanel() {
+    const views = [
+      this.canShowDesktop && ['desktop', 'terminal.desktop'],
+      ['terminal', 'terminal.label'],
+      this.canBrowse && ['files', 'files.label'],
+    ].filter(Boolean);
+    const id = 'session-section-' + this.s.id;
+    const section = h('div', { class: 'session-section', id, role: views.length > 1 ? 'tabpanel' : null });
+    const select = (view) => {
+      this.panelView = view;
+      for (const tab of tabs) {
+        const selected = tab.getAttribute('data-session-target') === view;
+        tab.setAttribute('aria-selected', String(selected));
+        if (selected) section.setAttribute('aria-labelledby', tab.id);
+      }
+      const items = view === 'desktop' ? this.desktopSection()
+        : view === 'files' ? this.filesSection() : this.terminalSection();
+      section.replaceChildren(...items.filter(Boolean));
+    };
+    const tabs = views.length > 1 ? views.map(([view, label]) => h('button', {
+      class: 'btn compact', type: 'button', role: 'tab', id: id + '-' + view,
+      'data-session-target': view, 'aria-controls': id,
+      onclick: () => {
+        if (this.panelView === view) return;
+        if (view === 'terminal') this.openShellPanel();
+        select(view);
+      },
+    }, t(label))) : [];
+    const switcher = tabs.length ? h('div', {
+      class: 'view-segments', role: 'tablist', 'aria-label': t('terminal.switchView'),
+    }, tabs) : null;
+    select(views.some(([view]) => view === this.panelView) ? this.panelView : 'terminal');
+    return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') }, switcher, section);
+  }
+
+  pickerRow(name, run, { tags = [], detail, current, item } = {}) {
+    return h('button', { class: 'list-row dense view-row', type: 'button', 'data-session-item': item,
+      'aria-current': current ? 'true' : null, onclick: () => {
+        this.s.toolbar.closePanel(this.s.stage);
+        run();
+      },
+    }, h('span', { class: 'list-text text' }, name, tags.map((tag) => h('span', { class: 'tag' }, tag)), detail));
+  }
+
+  loadingChoices() {
+    return h('div', { class: 'list' }, loading(t('common.loading'), 'list-row dense view-row'));
+  }
+
+  desktopSection() {
+    const displays = this.s.displays.choices();
+    if (!displays.length) return [this.loadingChoices()];
+    return [h('div', { class: 'list' }, displays.map(({ id, name, primary, size, current }) =>
+      this.pickerRow(name, () => this.s.showView('desktop', id), {
+        tags: [primary && t('display.primary'), current && t('display.current')].filter(Boolean),
+        detail: h('small', { class: 'sub' }, size), current, item: 'display',
+      })))];
+  }
+
+  filesSection() {
+    const { files } = this;
+    if (!files.ready) return [this.loadingChoices()];
+    const saved = files.savedFolder();
+    const stream = this.terminal.stream;
+    const directory = stream?.attached && !this.terminal.switching ? this.terminalDirectory(stream) : null;
+    const rows = [
+      saved && this.pickerRow(saved.length ? displayName(saved.at(-1)) : '/', () => this.openFiles(saved), {
+        tags: [t('terminal.lastUsed')], detail: this.pickerPath(saved), item: 'saved-folder',
+      }),
+      directory && this.pickerRow(t('terminal.currentDirectory', { id: stream.id }),
+        () => void this.terminalFiles.useTerminalPath('reveal', stream.id, '.'), {
+          detail: directory.path ? this.pickerPath(directory.path) : directory.pending
+            ? h('small', { class: 'sub' }, t('common.loading')) : null, item: 'terminal-directory',
+        }),
+      ...files.placeChoices().map(({ label, path }) => this.pickerRow(label, () => this.openFiles(path), { item: 'place' })),
+    ].filter(Boolean);
+    return [rows.length ? h('div', { class: 'list' }, rows) : null, h('button', {
+      class: 'btn compact', type: 'button', onclick: () => {
+        this.s.toolbar.closePanel(this.viewButton);
+        files.pathDialog((path) => this.openFiles(path));
+      },
+    }, t('files.enterPath'))];
+  }
+
+  pickerPath(path) {
+    const windows = this.s.device.os === 'windows';
+    const separator = windows ? '\\' : '/';
+    const parts = path.map(displayName);
+    const full = !parts.length ? '/' : windows
+      ? parts.join(separator) + (parts.length === 1 ? separator : '') : separator + parts.join(separator);
+    const chars = Array.from(full);
+    const head = chars.slice(0, Math.max(0, chars.length - 12)).join('');
+    const tail = chars.slice(-12).join('');
+    return h('small', { class: 'sub panel-path', title: full, dir: 'ltr' }, h('span', {}, head), h('span', {}, tail));
+  }
+
+  terminalDirectory(stream) {
+    const { manager } = this.files;
+    const id = stream.id;
+    const cached = this.panelDirectory;
+    if (cached?.manager === manager && cached.stream === stream && cached.id === id) return cached;
+    const directory = this.panelDirectory = { manager, stream, id, pending: true };
+    this.terminalFiles.resolveTerminalPath(id, '.').then(({ dir }) => {
+      directory.path = dir.path;
+    }, () => {}).finally(() => {
+      directory.pending = false;
+      if (this.panelDirectory === directory) this.refreshPicker('files');
+    });
+    return directory;
+  }
+
+  openFiles(path, options) {
+    const opened = this.files.open(path, options);
+    this.s.showView('files');
+    return opened;
+  }
+
+  terminalSection() {
+    if (this.workspaceBlocked) return [this.access?.reason ? h('div', { class: 'list' },
+      this.pickerRow(t('terminal.label'), () => this.s.showView('terminal'), {
+        detail: h('small', { class: 'sub' }, t('workspace.' + this.access.reason)), item: 'workspace-access',
+      })) : this.loadingChoices()];
     const stream = this.terminal.stream;
     const choose = (target, take, group) => {
       const open = () => {
@@ -142,28 +278,11 @@ export class DataView {
         ]);
       } else open();
     };
-    const views = [
-      this.canShowDesktop && ['desktop', 'terminal.desktop'],
-      ['terminal', 'terminal.label'],
-      this.canBrowse && ['files', 'files.label'],
-    ].filter(Boolean);
-    const switcher = views.length > 1 ? h('div', { class: 'view-segments', role: 'group', 'aria-label': t('terminal.switchView') },
-      views.map(([view, label]) => h('button', {
-        class: 'btn compact', type: 'button', 'data-session-target': view, 'aria-pressed': String(this.currentView === view),
-        onclick: () => {
-          this.s.toolbar.closePanel(this.viewButton);
-          if (this.currentView === view) return;
-          const target = view === 'terminal' && (!stream?.attached || this.terminal.switching)
-            ? this.terminalList.terminalDevice()?.terminals?.length ? 'choose' : null
-            : undefined;
-          this.s.showView(view, target);
-        },
-      }, t(label)))) : null;
     const { empty, items } = this.terminalList.terminalChoices({
-      stream, choose, shellMenu: this.workspaceBlocked ? null : this.shellMenu(),
+      stream, choose, shellMenu: this.shellMenu(),
     });
     const reason = this.terminal.searchUnavailable;
-    const tools = !empty && !this.workspaceBlocked && this.currentView === 'terminal' ? h('div', { class: 'terminal-tools' },
+    const tools = !empty ? h('div', { class: 'terminal-tools' },
       h('span', { title: reason }, h('button', {
         class: 'btn compact', type: 'button', disabled: !this.terminal.canSearch,
         title: reason, 'aria-description': reason, onclick: () => {
@@ -171,13 +290,8 @@ export class DataView {
           this.terminal.openSearch();
         },
       }, t('terminal.search'))),
-      this.terminal.fontStepper(),
-      stream?.attached ? h('button', { class: 'btn compact', type: 'button', onclick: () => {
-        this.s.toolbar.closePanel();
-        void this.terminalFiles.useTerminalPath('reveal', stream.id, '.');
-      } }, t('terminal.cwdInFiles')) : null) : null;
-    return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
-      switcher, tools, ...items);
+      this.terminal.fontStepper()) : null;
+    return [tools, ...items];
   }
 
   openShellPanel() {
@@ -327,7 +441,7 @@ export class DataView {
 
   resetWorkspace() {
     this.clearShellSettings();
-    this.shellReadOnOpen = this.s.toolbar?.panelKind === 'terminals';
+    this.shellReadOnOpen = this.s.toolbar?.panelKind === 'terminals' && this.panelView === 'terminal';
     this.transfers.recover({ managerReplaced: true });
     this.terminalList.reset();
     this.terminalOffers?.clear();

@@ -128,9 +128,11 @@ export class FilesView {
     this.update();
     this.transfers.next();
     this.s.updateRemoteControls();
+    this.s.workspace?.refreshPicker('files');
   }
 
   installManagerControls() {
+    this.loadPlaces();
     if (this.preview) return;
     this.preview = new FilePreview(this);
     this.footer = h('footer', { class: 'files-foot', hidden: true });
@@ -154,12 +156,9 @@ export class FilesView {
         }, { checked: this.sort.by === by && this.sort.direction === direction }))),
     { minAnchorWidth: true });
     this.placesMenu = dropdown('files:places', button(t('files.places'), () => {}), (item) => [
-      ...(this.places || []).map(({ path, kind, volume }) => item(kind === 'drive'
-        ? this.space(volume) || displayName(path[0])
-        : t(kind === 'home' ? 'files.home' : `files.place.${kind}`), () => this.open(path))),
+      ...this.placeChoices().map(({ label, path }) => item(label, () => this.open(path))),
       item(t('files.enterPath'), () => this.pathDialog()),
     ], { floating: true });
-    this.manager.request('places', {}, 'places').then(({ items }) => { this.places = items; }).catch(() => {});
     this.folderPicker = h('input', { type: 'file', multiple: true, webkitdirectory: '', hidden: true, onchange: () => {
       const dir = this.folderUploadDir;
       const files = Array.from(this.folderPicker.files);
@@ -183,16 +182,35 @@ export class FilesView {
     this.el.append(this.footer, this.preview.el);
   }
 
+  loadPlaces() {
+    const manager = this.manager;
+    if (this.placesManager === manager) return;
+    this.placesManager = manager;
+    this.places = [];
+    manager.request('places', {}, 'places').then(({ items }) => {
+      if (this.manager !== manager || !manager.ready) return;
+      this.places = items;
+      this.s.workspace?.refreshPicker('files');
+    }).catch(() => {});
+  }
+
+  placeChoices() {
+    return (this.places || []).map(({ path, kind, volume }) => ({
+      path, label: kind === 'drive' ? this.space(volume) || displayName(path[0])
+        : t(kind === 'home' ? 'files.home' : `files.place.${kind}`),
+    }));
+  }
+
   sortLabel({ by, direction } = this.sort) {
     return `${t(`files.sort.${by}`)} ${direction === 'asc' ? '↑' : '↓'}`;
   }
 
-  pathDialog() {
+  pathDialog(open = (path) => this.open(path)) {
     const input = h('input', { class: 'input', required: true });
     formDialog(t('files.enterPath'), null, [h('label', { class: 'field-label' }, t('files.path'), input)],
       t('files.open'), async () => {
         const { dir } = await this.manager.request('resolve_dir', { text: input.value }, 'directory');
-        await this.open(dir.path);
+        await open(dir.path);
       });
   }
 
@@ -375,7 +393,7 @@ export class FilesView {
       const hidden = store.get(HIDDEN_KEY);
       if (hidden !== null) this.hidden = hidden === '1';
       if (this.sortButton) this.sortButton.textContent = this.sortLabel();
-      if (this.started && this.ready) this.open(this.savedFolder() ?? this.path, { restore: true });
+      if (this.started && this.ready && !this.queue) this.open(this.savedFolder() ?? this.path, { restore: true });
     }
     this.update();
   }

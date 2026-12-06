@@ -1,6 +1,6 @@
 {
   "terminal.pathReveal": "在檔案中顯示",
-  "terminal.cwdInFiles": "在檔案中開啟目前目錄",
+  "terminal.currentDirectory": "終端 {id} 的目前目錄",
   "terminal.sendOfferOne": "終端機 {id} 傳來 1 個檔案",
   "terminal.sendOffer": "終端機 {id} 傳來 {n} 個檔案",
   "terminal.clipboardOffer": "終端機 {id} 要求寫入剪貼簿",
@@ -165,6 +165,8 @@
   "display.tileLabelMain": "接管螢幕 {i}，{size}，主螢幕",
   "display.name": "螢幕 {i}",
   "display.nameMain": "螢幕 {i} · 主螢幕",
+  "display.primary": "主螢幕",
+  "display.current": "目前的螢幕",
   "display.switchLabel": "切換螢幕，目前第 {i} 個，共 {total} 個",
   "computer.removeFromAccount": "從帳號中移除",
   "computer.removeTitle": "把「{name}」從帳號中移除？",

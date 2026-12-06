@@ -96,8 +96,7 @@ export class TerminalOffers {
         this.view.files.download(item.row.entry, item.dir.path, item.row.stamp);
       } else {
         if (action === 'preview' && !item.row?.preview) throw shownError('files.previewUnavailable');
-        this.view.s.showView('files');
-        await this.view.files.open(item.dir.path, { reveal: action === 'reveal' ? item.row : undefined });
+        await this.view.openFiles(item.dir.path, { reveal: action === 'reveal' ? item.row : undefined });
         if (action === 'preview' && this.view.filesVisible) this.view.files.previewResolved(item);
       }
     } catch (error) {

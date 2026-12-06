@@ -69,11 +69,6 @@ test('terminal file path actions and file offer cards use the Files view', { tim
   await page.eval("document.querySelector('.terminal-url-menu button:nth-of-type(3)').click()");
   await page.until("fixture.fileEvents.some(([type, , name]) => type === 'open' && name === 'sample.png')", 'reveal file');
 
-  await page.eval('fixture.show("terminal"); fixture.openPanel()');
-  await page.eval("Array.from(document.querySelectorAll('.terminal-tools button')).find((button) => " +
-    "button.textContent === 'Open current directory in Files').click()");
-  await page.until("fixture.fileEvents.some(([type, , , path]) => type === 'resolve' && path === '.')", 'reveal cwd');
-
   const windowsPath = 'C:\\fixture\\sample.png';
   const offer = { t: 'terminal-send-offer', id: 1, paths: [windowsPath] };
   const offeredName = await page.eval('fixture.fileEvents.length = 0; fixture.hostMessage(' + lit(offer) + '); ' +
@@ -808,30 +803,131 @@ test('the computer Terminal action waits for a choice only when terminals exist'
 });
 
 
-test('the view switch opens the chooser when terminals already exist', { timeout: 30000 }, async (t) => {
+test('the session panel browses sections and opens the selected item', { timeout: 30000 }, async (t) => {
   const { page, load } = await launch(t);
-  const row = '.terminal-picker .view-row';
-  const openFrames = "fixture.launchFrames.filter(({ message }) => message.t === 'open').map(({ message }) => message)";
-  const switchToTerminal = `document.querySelector('[data-session-view]').click();
-    document.querySelector('[data-session-target="terminal"]').click();`;
-  for (const terminals of [
-    [{ id: 2, attached: true, here: true }, { id: 7, attached: true, here: true }],
-    [],
-  ]) {
+  const picker = '.terminal-picker';
+  const tab = (view) => '[data-session-target=' + view + ']';
+  const row = (item) => '[data-session-item=' + item + ']';
+  const click = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
+  const attr = (selector, name) => page.eval(`document.querySelector(${lit(selector)})?.getAttribute(${lit(name)})`);
+  const texts = (selector) => page.eval(`[...document.querySelectorAll(${lit(selector)})].map(el => el.textContent.trim())`);
+  const count = (selector) => page.eval(`document.querySelectorAll(${lit(selector)}).length`);
+  const wait = (selector) => page.until(`!!document.querySelector(${lit(selector)})`, selector);
+  const current = 'fixture.launchSession.currentView';
+  const ready = async (view, options) => {
     await load();
-    await page.eval(`fixture.launchFromDetail(${lit(terminals)}, undefined, 'desktop')`);
-    await page.until("fixture.launchSession.caps?.has('workspace')", 'unified desktop hello');
-    await page.eval(switchToTerminal);
-    if (terminals.length) {
-      assert.equal(await page.eval(`document.querySelectorAll(${lit(row)}).length`), 2);
-      assert.deepEqual(await page.eval(openFrames), []);
-      assert.equal(await page.eval("fixture.launchChannels.has('terminal')"), false);
-    } else {
-      await page.until(openFrames + '.length === 1', 'new terminal opened directly');
-      assert.equal(await page.eval(openFrames + '[0].new'), true);
-      assert.equal(await page.eval("!!document.querySelector('.terminal-picker')"), false);
+    await page.eval(`fixture.preparePanel(${lit({ view, ...options })})`);
+    await page.until(`fixture.launchChannels.has('file-manager')`, 'workspace available');
+    if (view === 'terminal') {
+      await wait(picker + ' .list .view-row button');
+      await click(picker + ' .list .view-row button');
+      await page.until(`fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 1)`, 'terminal opening');
+      await page.eval(`fixture.launchTerminalMessage(${lit({ t: 'opened', id: 1, replay: 0 })})`);
+      await page.until('fixture.launchSession.workspace.terminal.controlsReady', 'terminal attached');
     }
-  }
+  };
+  const browse = async (from, view) => {
+    await click('[data-session-view]');
+    assert.equal(await attr(tab(from), 'aria-selected'), 'true');
+    await click(tab(view));
+    assert.equal(await attr(tab(view), 'aria-selected'), 'true');
+    assert.equal(await page.eval(current), from);
+    assert.equal(await count(picker), 1);
+  };
+  const opened = async (view) => {
+    await page.until(current + ' === ' + lit(view), view);
+    assert.equal(await count(picker), 0);
+    await click('[data-session-view]');
+    assert.equal(await attr(tab(view), 'aria-selected'), 'true');
+    await click('[data-session-view]');
+  };
+  const requests = (type) => page.eval(`fixture.launchFrames.filter(({ channel, message }) =>
+    channel === 'file-manager' && message.t === ${lit(type)}).map(({ message }) => message)`);
+
+  await t.test('Desktop shares display ordering, labels and current state with the screen picker', async () => {
+    await ready('terminal');
+    await browse('terminal', 'desktop');
+    assert.deepEqual(await texts(row('display') + ' small'), ['1920×1080', '2560×1440']);
+    assert.deepEqual(await texts(row('display') + ' .tag'), [tText('display.primary'), tText('display.current')]);
+    assert.equal(await count(row('display') + '[aria-current=true]'), 1);
+    await click(row('display') + ':last-child');
+    await opened('desktop');
+    assert.equal(await page.eval("fixture.launchFrames.find(({ message }) => message.t === 'display')?.message.v"), 'secondary');
+    await page.eval(`fixture.launchMessage({ t: 'displays', list: fixture.panelDisplays, cur: 'secondary' })`);
+    await click('.toolbar button[aria-label^="Switch display"]');
+    assert.deepEqual(await texts('.display-btn .display-size'), ['1920×1080', '2560×1440']);
+    assert.deepEqual(await texts('.display-btn .display-name'), [tText('display.nameMain', { i: 1 }), tText('display.name', { i: 2 })]);
+    assert.deepEqual(await texts('.display-btn[aria-pressed=true] .display-size'), ['2560×1440']);
+    await click('.toolbar button[aria-label^="Switch display"]');
+    await click('[data-session-view]');
+    assert.deepEqual(await texts(row('display') + '[aria-current=true] small'), ['2560×1440']);
+    await page.eval("fixture.launchSession.caps.delete('workspace'); fixture.launchSession.workspace.updateControls()");
+    assert.equal(await count(tab('files')), 0);
+  });
+
+  await t.test('Terminal keeps its tools and list, and a single display still gets a row', async () => {
+    await ready('desktop', { twoDisplays: false });
+    await browse('desktop', 'terminal');
+    assert.equal(await count('.terminal-tools .stepper'), 1);
+    assert.deepEqual(await texts('.terminal-tools > span:not(.stepper) > button'), [tText('terminal.search')]);
+    assert.equal((await texts('.terminal-tools button')).includes(tText('terminal.compose')), false);
+    assert.deepEqual(await texts('.terminal-create > button'), [tText('terminal.new')]);
+    assert.equal(await count('.session-section .view-row'), 2);
+    assert.equal(await page.eval("fixture.launchChannels.has('terminal')"), false);
+    await click(tab('desktop'));
+    assert.equal(await attr(tab('desktop'), 'aria-selected'), 'true');
+    assert.equal(await count(row('display')), 1);
+    await click(tab('terminal'));
+    await click('.session-section .view-row button');
+    await opened('terminal');
+    await page.until(`fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 1)`, 'chosen terminal');
+  });
+
+  for (const item of ['saved-folder', 'terminal-directory', 'place', 'path-dialog']) await t.test('Files: ' + item, async () => {
+    const attached = item === 'terminal-directory';
+    const saved = item !== 'path-dialog';
+    const from = attached ? 'terminal' : 'desktop';
+    await ready(from, { saved });
+    await browse(from, 'files');
+    assert.deepEqual(await texts('.session-section [role=status]'), [tText('common.loading')]);
+    assert.equal(await count('.session-section button'), 0);
+    assert.deepEqual(await requests('places'), []);
+    await page.eval('fixture.openPanelFileManager()');
+    await wait(row('place'));
+    assert.equal(await page.eval(current), from);
+    assert.deepEqual(await requests('list'), []);
+    assert.equal((await requests('places')).length, 1);
+    assert.equal(await count(row('saved-folder')), Number(saved));
+    assert.equal(await count(row('terminal-directory')), Number(attached));
+    if (saved) {
+      assert.deepEqual(await texts(row('saved-folder') + ' .tag'), [tText('terminal.lastUsed')]);
+      assert.match(await attr(row('saved-folder') + ' small', 'title'), /^C:\\Users\\Fixture\\.*\\Reports 2026$/);
+    }
+    const places = await texts(row('place'));
+    assert.deepEqual(places.slice(0, 4), ['files.home', 'files.place.desktop', 'files.place.downloads', 'files.place.documents'].map((key) => tText(key)));
+    assert.match(places[4], /C:.*250\.0 GB.*500\.0 GB/);
+    assert.deepEqual(await texts('.session-section > button'), [tText('files.enterPath')]);
+    if (attached) {
+      await wait(row(item) + ' small[title]');
+      assert.match((await texts(row(item)))[0], /Terminal 1’s current directory/);
+      assert.equal(await attr(row(item) + ' small', 'title'), 'C:\\Users\\Fixture\\Projects\\deskway');
+    }
+    const pathKey = { 'saved-folder': 'saved', 'terminal-directory': 'cwd', place: 'download', 'path-dialog': 'typed' }[item];
+    if (item === 'path-dialog') {
+      await click('.session-section > button');
+      assert.equal(await page.eval(current), from);
+      assert.equal(await count(picker), 0);
+      await page.eval(`document.querySelector('.dialog input').value = ${lit('C:\\Typed')}`);
+      await click('.dialog button[type=submit]');
+    } else await click(row(item) + (item === 'place' ? ':nth-last-child(3)' : ''));
+    await opened('files');
+    await page.until('fixture.launchSession.workspace.files.listed', 'selected directory listed');
+    assert.deepEqual((await requests('list')).map(({ path }) => path), [await page.eval(`fixture.panelPaths[${lit(pathKey)}]`)]);
+    if (attached) assert.deepEqual((await requests('resolve-terminal-path')).map(({ id, text }) => [id, text]), [[1, '.'], [1, '.']]);
+    await click('.files-path .dropdown button');
+    assert.deepEqual(await texts('.files-path .menu-item'), [...places, tText('files.enterPath')]);
+  });
+  assert.deepEqual(page.errors, []);
 });
 
 test('list switching shows progress immediately and the chooser marks the last terminal used', { timeout: 30000 }, async (t) => {
@@ -952,9 +1048,10 @@ test('desktop-first workspace access changes on the same connection', { timeout:
   await load();
   const status = (reason, account) => page.eval(`fixture.launchMessage(${lit({ t: 'workspace-access', reason, account })})`);
   const result = (value, fields = {}) => page.eval(`fixture.launchMessage(${lit({ t: 'workspace-unlock-result', result: value, ...fields })})`);
-  const switchTo = (view) => page.eval(`(() => {
+  const selectTerminal = (item) => page.eval(`(() => {
     document.querySelector('[data-session-view]').click();
-    document.querySelector('[data-session-target=' + ${lit(view)} + ']').click();
+    document.querySelector('[data-session-target=terminal]').click();
+    document.querySelector(${lit(item)}).click();
   })()`);
   const card = '.workspace-access:not([hidden])';
   const read = (selector = card) => page.eval(`document.querySelector(${lit(selector)})?.textContent`);
@@ -973,12 +1070,12 @@ test('desktop-first workspace access changes on the same connection', { timeout:
 
   await page.eval(`fixture.launchFromDetail(${lit([])}, 'locked', 'desktop')`);
   await page.until("fixture.launchSession.caps?.has('workspace')", 'unified desktop hello');
-  await switchTo('terminal');
+  await selectTerminal('[data-session-item=workspace-access]');
   assert.match(await read(), /Computer locked.*Local User/);
   assert.equal(await page.eval("fixture.launchChannels.has('terminal')"), false);
    await page.eval(`document.querySelector(${lit(card + ' .workspace-access-body > button')}).click()`);
   assert.equal(await page.eval("fixture.launchSession.currentView"), 'desktop');
-  await switchTo('files');
+  await selectTerminal('[data-session-item=workspace-access]');
   assert.match(await read(), /Computer locked/);
   await status('no_user_session');
   assert.match(await read(), /Nobody is signed in/);
@@ -1017,7 +1114,7 @@ test('desktop-first workspace access changes on the same connection', { timeout:
   await status(undefined);
   assert.equal(await read(), undefined);
   assert.equal(await page.eval("fixture.launchChannels.has('file-manager')"), true);
-  await switchTo('terminal');
+  await selectTerminal('.terminal-create > button');
   await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open')", 'terminal opens after password');
   assert.deepEqual(page.errors, []);
 });
@@ -1595,7 +1692,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
   await run('search overlays the emulator without resizing it and navigates history above the keyboard', async () => {
     await write('needle old\r\n' + scrollRows(90) + 'needle new');
     await page.eval('fixture.openPanel()');
-    assert.equal(await page.eval(`${searchRow}.previousElementSibling.className`), 'view-segments');
+    assert.equal(await page.eval(`${searchRow}.parentElement.previousElementSibling.className`), 'view-segments');
     assert.equal(await page.eval(`${searchRow}.nextElementSibling.matches('.list, .terminal-group-list')`), true);
     assert.match(await page.eval(`${searchRow}.querySelector('.stepper').textContent`), /^A−\d+A\+$/);
     const layout = () => page.eval('({ rows: fixture.term.rows, cols: fixture.term.cols, sizes: fixture.sizes.length })');
@@ -1824,7 +1921,7 @@ test('the terminal picker confirms and closes only terminals offered by the host
   await message({ t: 'end-terminal-result', id: 1, ok: true });
   await page.eval(`fixture.receive(${lit({ t: 'closed' })})`);
   await list(3, rows.filter(({ id }) => id > 2));
-  assert.equal(await page.eval("document.querySelector('[data-session-target=terminal]').getAttribute('aria-pressed')"), 'true');
+  assert.equal(await page.eval("document.querySelector('[data-session-target=terminal]').getAttribute('aria-selected')"), 'true');
   assert.equal(await page.eval("document.querySelectorAll('.terminal-picker .view-row').length"), 4);
   assert.equal(await page.eval("!!document.querySelector('.terminal-picker button[aria-label=\"Close Terminal 1\"]')"), false);
   assert.equal(await page.eval(`[...document.querySelectorAll('.terminal-picker button')].some((el) => el.textContent === ${q('tb.disconnect')})`), false);
@@ -1843,7 +1940,7 @@ test('closing the last terminal keeps the unified session in the empty chooser',
   const empty = async () => {
     assert.equal(await page.eval("fixture.launchSession.currentView"), 'terminal');
     assert.equal(await page.eval("fixture.launchSession.connection.ended"), false);
-    assert.equal(await page.eval("document.querySelector('.terminal-picker > .sub')?.textContent"), tText('terminal.empty'));
+    assert.equal(await page.eval("document.querySelector('.session-section > .sub')?.textContent"), tText('terminal.empty'));
     assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll(${lit(actions)}), (button) => button.textContent)`),
       [tText('terminal.new'), tText('tb.disconnect')]);
   };

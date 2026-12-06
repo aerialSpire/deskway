@@ -263,7 +263,7 @@ html[data-own-launch] #own-launch {
 .terminal-kept > .notice + .notice { margin-top: var(--s2); }
 .terminal-picker { overflow-wrap: anywhere; }
 /* Every row the same distance from the one above it, whatever kind it is. */
-.terminal-picker > * + * { margin-top: var(--s2); }
+.terminal-picker > * + *, .session-section > * + * { margin-top: var(--s2); }
 /* Its screens: at most this high, so what is under them starts on the first screen. */
 :root { --preview-h: 45vh; }
 .preview {
@@ -807,7 +807,10 @@ html[data-own-launch] #own-launch {
 .terminal-picker .view-row > .dropdown { flex: none; }
 .view-segments, .terminal-tools, .terminal-create { display: flex; align-items: center; gap: var(--s2); }
 .view-segments { gap: var(--s1); padding: var(--s1); border-radius: var(--r-box); background: var(--hover); }
-.view-segments > .btn { flex: 1; }
+.view-segments > .btn { flex: 1; min-width: 0; }
+.terminal-picker .panel-path { display: flex; white-space: nowrap; }
+.panel-path > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.panel-path > :last-child { flex: none; }
 .terminal-create > .btn { flex: 1; }
 .terminal-tools { flex-wrap: wrap; }
 .terminal-tools .stepper { margin-inline-start: auto; }

@@ -1,6 +1,6 @@
 {
   "terminal.pathReveal": "Show in Files",
-  "terminal.cwdInFiles": "Open current directory in Files",
+  "terminal.currentDirectory": "Terminal {id}’s current directory",
   "terminal.sendOfferOne": "Terminal {id} sent a file",
   "terminal.sendOffer": "Terminal {id} sent {n} files",
   "terminal.clipboardOffer": "Terminal {id} requests to write to the clipboard",
@@ -165,6 +165,8 @@
   "display.tileLabelMain": "Take control of display {i}, {size}, the main display",
   "display.name": "Display {i}",
   "display.nameMain": "Display {i} · Main",
+  "display.primary": "Primary display",
+  "display.current": "Current",
   "display.switchLabel": "Switch display; showing {i} of {total}",
   "computer.removeFromAccount": "Remove from account",
   "computer.removeTitle": "Remove “{name}” from the account?",

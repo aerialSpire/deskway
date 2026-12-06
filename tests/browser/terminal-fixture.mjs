@@ -48,7 +48,7 @@ const s = {
     panels, buttons: {}, builders: {}, openPanelHooks: {},
     fit() {}, show() {}, hide() {}, route() {},
     closePanel() { this.panelKind = null; panels.replaceChildren(); },
-    refreshPanel() { if (panels.firstElementChild) openPanel(); },
+    refreshPanel() { if (panels.firstElementChild) panels.replaceChildren(data.terminalPanel()); },
     panelExpanded() {}, placePanels() {}, setRemoteAvailable() {},
     addPanel: Toolbar.prototype.addPanel,
     togglePanel: Toolbar.prototype.togglePanel,
@@ -108,9 +108,12 @@ terminal.fit();
 stage.focus();
 if (!attach) receive({ t: 'opened', id: 1 });
 
-function openPanel() { panels.replaceChildren(data.terminalPanel()); }
+function openPanel() {
+  data.openViewPanel();
+  panels.replaceChildren(data.terminalPanel());
+}
 s.toolbar.s = s;
-s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openShellPanel());
+s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openViewPanel());
 
 function show(view, target, take, group) {
   if (view === s.currentView && target !== undefined) return Session.prototype.showView.call(s, view, target, take, group);
@@ -146,8 +149,8 @@ window.fixture = {
     terminal.emulator.select(0, 0, text.length);
     terminal.screen.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
   },
-  launchFromDetail(terminals, workspaceAccess, view = 'terminal') {
-    const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess,
+  launchFromDetail(terminals, workspaceAccess, view = 'terminal', { displays, fileReply } = {}) {
+    const live = { ...device, name: 'Fixture', online: true, terminals, workspace_access: workspaceAccess, displays,
       caps: [CAPS.DESK, CAPS.INPUT, CAPS.WORKSPACE] };
     state.me = { display: "Fixture account", user: "fixture-user" };
     state.devices = [live];
@@ -159,7 +162,15 @@ window.fixture = {
     const channels = new Map();
     class FixtureChannel extends EventTarget {
       readyState = 'open';
-      send(text) { outgoing.push({ channel: this.label, message: JSON.parse(text) }); }
+      send(text) {
+        const message = JSON.parse(text);
+        outgoing.push({ channel: this.label, message });
+        if (this.label !== 'file-manager' || !fileReply) return;
+        const reply = fileReply(message);
+        if (reply) queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {
+          data: JSON.stringify({ r: message.r, ...reply }),
+        })));
+      }
       close() {
         this.readyState = 'closed';
         this.onclose?.();
@@ -169,6 +180,7 @@ window.fixture = {
     const pc = { createDataChannel(label) {
       const ch = new FixtureChannel();
       ch.label = label;
+      if (label === 'file-manager' && fileReply) ch.readyState = 'connecting';
       channels.set(label, ch);
       return ch;
     } };
@@ -190,13 +202,51 @@ window.fixture = {
     };
     try {
       renderDetail();
-      document.querySelector(view === 'desktop' ? '.preview.clickable' : '.computer-actions button').click();
+      document.querySelector(view === 'desktop' ? '.preview.clickable, .display-tile' : '.computer-actions button').click();
     } finally {
       Session.prototype.connect = original;
     }
     this.launchFrames = outgoing;
     this.launchSession = currentSession();
     this.launchChannels = channels;
+  },
+  preparePanel({ view = 'terminal', saved = true, twoDisplays = true } = {}) {
+    const drive = btoa('C:');
+    const home = [drive, btoa('Users'), btoa('Fixture')];
+    const paths = this.panelPaths = {
+      home, cwd: [...home, btoa('Projects'), btoa('deskway')],
+      saved: [...home, btoa('A long folder for saved project documents'),
+        btoa('An even longer folder for annual archives'), btoa('Reports 2026')],
+      download: [...home, btoa('Downloads')], typed: [...home, btoa('Typed')],
+    };
+    if (saved) localStorage.setItem('deskway.files.dir.' + device.id, JSON.stringify(paths.saved));
+    else localStorage.removeItem('deskway.files.dir.' + device.id);
+    const primary = { id: 'primary', x: 0, y: 0, w: 1920, h: 1080, primary: true };
+    const secondary = { id: 'secondary', x: 1920, y: 0, w: 2560, h: 1440, primary: false };
+    const displays = this.panelDisplays = twoDisplays ? [secondary, primary] : [primary];
+    const terminals = [{ id: 1, name: 'PowerShell', attached: false }, { id: 2, name: 'Build', attached: false }];
+    const dir = (path) => ({ path, stamp: 'fixture' });
+    const fileReply = (message) => {
+      switch (message.t) {
+        case 'places': return { t: 'places', items: [
+          { kind: 'home', path: home },
+          { kind: 'desktop', path: [...home, btoa('Desktop')] },
+          { kind: 'downloads', path: paths.download },
+          { kind: 'documents', path: [...home, btoa('Documents')] },
+          { kind: 'drive', path: [drive], volume: { label: 'C:', free: 268435456000, total: 536870912000 } },
+        ] };
+        case 'resolve-terminal-path': return { t: 'resolved-terminal-path', kind: 'folder', size: 0,
+          path: 'C:\\Users\\Fixture\\Projects\\deskway', dir: dir(paths.cwd) };
+        case 'resolve_dir': return { t: 'directory', dir: dir(paths.typed) };
+        case 'list': return { t: 'listing', dir: dir(message.path ?? home), rows: [], count: 0, roots: false };
+      }
+    };
+    this.launchFromDetail(terminals, undefined, view, { displays, fileReply });
+  },
+  openPanelFileManager() {
+    const channel = this.launchChannels.get('file-manager');
+    channel.readyState = 'open';
+    channel.dispatchEvent(new Event('open'));
   },
   launchMessage(message) {
     this.launchSession.onHostMessage(JSON.stringify(message));

@@ -61,12 +61,19 @@ async function takeFromPicker(page, id) {
   await clickLabel(page, '.dialog button', t('terminal.takeOver'));
 }
 
-async function switchView(page, view, { chooser = false } = {}) {
+async function browseView(page, view) {
   await openViewPicker(page);
   const label = { desktop: 'terminal.desktop', terminal: 'terminal.label', files: 'files.label' }[view];
   await clickLabel(page, '.view-segments [data-session-target=' + lit(view) + ']', t(label));
+}
+
+async function switchView(page, view) {
+  await browseView(page, view);
+  const row = view === 'desktop' ? '[data-session-item=display]' : '[data-session-item=place]';
+  await page.until('!!document.querySelector(' + lit(row) + ')', view + ' choices');
+  await page.eval('document.querySelector(' + lit(row) + ').click()');
   await page.until('document.querySelector(".session")?.dataset.view === ' + lit(view)
-    + ' && !!document.querySelector(".terminal-picker") === ' + lit(chooser), view);
+    + ' && !document.querySelector(".terminal-picker")', view);
 }
 
 async function enterWorkspace(page, label) {
@@ -228,7 +235,7 @@ export const area = {
       await switchView(page, 'desktop');
       await waitFor(async () => await page.v(frameCount) > pausedFrames, 'resumed desktop frames');
       h.check('Desktop, Terminal, and Files keep one peer', await page.v('window.deskwayTestPeers.length') === peers);
-      await switchView(page, 'terminal', { chooser: true });
+      await browseView(page, 'terminal');
       await page.until('[...document.querySelectorAll(".terminal-picker .view-row:first-child .tag")]'
         + '.some(tag => tag.textContent === ' + q('terminal.lastUsed') + ')', 'the last used terminal');
       await clickLabel(page, '.terminal-picker .view-row button', t('terminal.return'));
