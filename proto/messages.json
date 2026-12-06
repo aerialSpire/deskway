@@ -1615,10 +1615,11 @@
           }
         },
         {
-          "type": "ClipboardProvide", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "Answers a ClipboardRender with inline text or HTML; neither: answer the OS with nothing. Pictures and data over 48 KB arrive on the file channel (FileMessage, FileData) with gen instead.",
+          "type": "ClipboardProvide", "enum": "PlatformCall", "status": "current", "since": 2, "directions": ["service->agent"], "meaning": "Answers a ClipboardRender with inline text or HTML; neither: answer the OS with nothing. Pictures and data over 48 KB arrive on the file channel (FileMessage, FileData) with the same gen and id.",
           "fields": { "session": { "type": "string", "optional": false, "meaning": "the session acting; carried out only while it holds the computer (the one that started video last)" },
             "gen": { "type": "integer", "optional": false, "meaning": "generation" },
             "format": { "type": "string", "enum": ["text", "html", "image", "files"], "optional": false, "meaning": "format kind" },
+            "id": { "type": "string", "optional": false, "meaning": "native render request id" },
             "text": { "type": "string", "optional": true, "meaning": "text" },
             "html": { "type": "string", "optional": true, "meaning": "HTML" }
           }
@@ -1662,7 +1663,8 @@
           "type": "ClipboardRender", "enum": "PlatformEvent", "status": "current", "since": 2, "directions": ["agent->service"], "meaning": "The OS asks for the data behind a placeholder (a paste on the host).",
           "fields": {
             "gen": { "type": "integer", "optional": false, "meaning": "generation" },
-            "format": { "type": "string", "enum": ["text", "html", "image", "files"], "optional": false, "meaning": "format kind" }
+            "format": { "type": "string", "enum": ["text", "html", "image", "files"], "optional": false, "meaning": "format kind" },
+            "id": { "type": "string", "optional": false, "meaning": "native render request id" }
           }
         },
         {

@@ -20,7 +20,7 @@ use objc2_core_foundation::{
 };
 use objc2_foundation::{NSArray, NSData, NSDate, NSDefaultRunLoopMode, NSPoint, NSString};
 
-use crate::clipboard::{Data, RENDER_DEADLINE};
+use crate::clipboard::{Data, PendingRender, RENDER_DEADLINE};
 use crate::platform::PlatformEvent;
 use wire::types::FormatKind;
 
@@ -43,10 +43,8 @@ struct State {
 }
 
 struct Pending {
-    kind: FormatKind,
-    deadline: Instant,
+    render: PendingRender,
     wake: Wake,
-    answer: Option<Option<Data>>,
 }
 
 impl Promise {
@@ -97,17 +95,18 @@ impl Promise {
         }
     }
 
-    pub(super) fn answer(&self, data: Option<Data>) {
+    pub(super) fn answer(&self, id: &str, gen: u64, format: FormatKind, data: Option<Data>) -> bool {
         let mut state = self.state.lock().unwrap();
-        if let Some(pending) = &mut state.pending {
-            if pending.answer.is_none()
-                && Instant::now() < pending.deadline
-                && data.as_ref().is_none_or(|data| data.kind() == pending.kind)
-            {
-                pending.answer = Some(data);
+        if !state.active {
+            return false;
+        }
+        state.pending.as_mut().is_some_and(|pending| {
+            let accepted = pending.render.provide(id, gen, format, data);
+            if accepted {
                 pending.wake.signal();
             }
-        }
+            accepted
+        })
     }
 
     fn fetch(&self, kind: FormatKind, deadline: Instant) -> Option<Arc<Data>> {
@@ -124,22 +123,20 @@ impl Promise {
             return data.clone();
         }
         let wake = Wake::new()?;
-        state.pending = Some(Pending {
-            kind,
-            deadline,
-            wake: wake.clone(),
-            answer: None,
-        });
+        let render = PendingRender::new(self.gen, kind, deadline);
+        let id = render.id.clone();
+        state.pending = Some(Pending { render, wake: wake.clone() });
         if self
             .events
             .send(PlatformEvent::ClipboardRender {
                 gen: self.gen,
                 format: kind,
+                id,
             })
             .is_ok()
         {
             while state.active
-                && state.pending.as_ref().is_some_and(|p| p.answer.is_none())
+                && state.pending.as_ref().is_some_and(|p| p.render.answer.is_none())
                 && Instant::now() < deadline
             {
                 drop(state);
@@ -151,7 +148,7 @@ impl Promise {
         if !state.active {
             return None;
         }
-        let data = pending.answer.flatten().map(Arc::new);
+        let data = pending.render.answer.flatten().map(Arc::new);
         state.rendered.push((kind, data.clone()));
         data
     }
@@ -316,15 +313,11 @@ mod tests {
         );
         let browser = promise.clone();
         let reply = std::thread::spawn(move || {
-            assert_eq!(
-                requests.recv().unwrap(),
-                PlatformEvent::ClipboardRender {
-                    gen: 11,
-                    format: FormatKind::Text
-                }
-            );
-            browser.answer(Some(Data::Html("<b>wrong</b>".into())));
-            browser.answer(Some(Data::Text("paste".into())));
+            let PlatformEvent::ClipboardRender { gen: 11, format: FormatKind::Text, id } = requests.recv().unwrap() else {
+                panic!("expected a request for text");
+            };
+            assert!(!browser.answer(&id, 11, FormatKind::Text, Some(Data::Html("<b>wrong</b>".into()))));
+            assert!(browser.answer(&id, 11, FormatKind::Text, Some(Data::Text("paste".into()))));
             requests
         });
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -345,12 +338,11 @@ mod tests {
         ));
         let browser = promise.clone();
         let reply = std::thread::spawn(move || {
-            assert!(matches!(
-                requests.recv().unwrap(),
-                PlatformEvent::ClipboardRender { .. }
-            ));
+            let PlatformEvent::ClipboardRender { gen, format, id } = requests.recv().unwrap() else {
+                panic!("expected a render request");
+            };
             browser.cancel();
-            browser.answer(Some(Data::Text("late".into())));
+            assert!(!browser.answer(&id, gen, format, Some(Data::Text("late".into()))));
         });
         let deadline = Instant::now() + Duration::from_secs(3);
         assert_eq!(promise.fetch(FormatKind::Text, deadline), None);
@@ -370,11 +362,10 @@ mod tests {
         ));
         let browser = promise.clone();
         let reply = std::thread::spawn(move || {
-            assert!(matches!(
-                requests.recv().unwrap(),
-                PlatformEvent::ClipboardRender { .. }
-            ));
-            browser.answer(None);
+            let PlatformEvent::ClipboardRender { gen, format, id } = requests.recv().unwrap() else {
+                panic!("expected a render request");
+            };
+            assert!(browser.answer(&id, gen, format, None));
             requests
         });
         let deadline = Instant::now() + Duration::from_secs(3);

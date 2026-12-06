@@ -226,7 +226,9 @@ impl Forward for Local {
 
             Call::ClipboardShare { on, .. } => self.clipboard.share(on),
             Call::ClipboardAnnounce { gen, formats, .. } => self.clipboard.announce(gen, formats),
-            Call::ClipboardProvide { gen, text, html, .. } => self.clipboard.provide(gen, text.map(Data::Text).or(html.map(Data::Html))),
+            Call::ClipboardProvide { gen, format, id, text, html, .. } => {
+                self.clipboard.provide(&id, gen, format, text.map(Data::Text).or(html.map(Data::Html)));
+            }
             Call::ClipboardRead { gen, format, id, i, .. } => self.clipboard_read(gen, format, id, i),
 
             Call::FileMessage { text, .. } => {

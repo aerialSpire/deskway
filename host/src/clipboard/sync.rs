@@ -21,7 +21,7 @@ pub enum Act {
     /// Placeholders for the browser's formats.
     Announce { gen: u64, formats: Vec<Format> },
     /// The answer to a paste waiting on this computer; neither text nor html: nothing.
-    Provide { gen: u64, format: FormatKind, text: Option<String>, html: Option<String> },
+    Provide { gen: u64, format: FormatKind, id: String, text: Option<String>, html: Option<String> },
     /// Read one format for the browser.
     Read { gen: u64, format: FormatKind, id: String, i: Option<u32> },
 }
@@ -48,7 +48,6 @@ pub struct Sync {
     /// The browser's announcement of the current generation, until the platform confirms it.
     announcing: Option<String>,
     waiting: Option<Waiting>,
-    next_id: u64,
 }
 
 /// Request ids are also file-channel transfer ids, which are at most 64 characters.
@@ -58,7 +57,7 @@ fn valid_id(id: &str) -> bool {
 
 impl Sync {
     pub fn new(share: bool) -> Sync {
-        Sync { share, gen: 0, owner: None, formats: Vec::new(), announcing: None, waiting: None, next_id: 0 }
+        Sync { share, gen: 0, owner: None, formats: Vec::new(), announcing: None, waiting: None }
     }
 
     /// A session starts: the browser hears the setting, the platform starts watching if on.
@@ -133,21 +132,19 @@ impl Sync {
 
     /// A paste the browser cannot be asked for now (the session is recovering): it gets
     /// nothing at once, rather than waiting for the deadline.
-    pub fn decline(&mut self, gen: u64, format: FormatKind) -> Vec<Out> {
-        vec![Out::Platform(Act::Provide { gen, format, text: None, html: None })]
+    pub fn decline(&mut self, gen: u64, format: FormatKind, id: String) -> Vec<Out> {
+        vec![Out::Platform(Act::Provide { gen, format, id, text: None, html: None })]
     }
 
     /// Something on this computer pastes from a placeholder: ask the browser, or answer
     /// nothing at once if the placeholder is not the browser's latest.
-    pub fn render(&mut self, gen: u64, format: FormatKind) -> Vec<Out> {
+    pub fn render(&mut self, gen: u64, format: FormatKind, id: String) -> Vec<Out> {
         let placed = self.announcing.is_none();
         let current = self.share && placed && self.owner == Some(Owner::Browser) && gen == self.gen && self.formats.iter().any(|f| f.kind == format);
         if !current {
-            return vec![Out::Platform(Act::Provide { gen, format, text: None, html: None })];
+            return self.decline(gen, format, id);
         }
         let mut out = self.give_up();
-        self.next_id += 1;
-        let id = format!("p{}", self.next_id);
         self.waiting = Some(Waiting { id: id.clone(), gen, format });
         out.push(Out::Browser(Control::ClipboardRequest { gen, format, id, i: None }));
         out
@@ -167,7 +164,7 @@ impl Sync {
             FormatKind::Html => (None, html),
             _ => (None, None),
         };
-        vec![Out::Platform(Act::Provide { gen, format, text, html })]
+        vec![Out::Platform(Act::Provide { gen, format, id: id.into(), text, html })]
     }
 
     /// The browser cannot answer, or gave up: the waiting paste gets nothing. For one of the
@@ -221,7 +218,7 @@ impl Sync {
     /// Ends the wait of a paste, answering it with nothing.
     fn give_up(&mut self) -> Vec<Out> {
         match self.waiting.take() {
-            Some(w) => vec![Out::Platform(Act::Provide { gen: w.gen, format: w.format, text: None, html: None })],
+            Some(w) => vec![Out::Platform(Act::Provide { gen: w.gen, format: w.format, id: w.id, text: None, html: None })],
             None => Vec::new(),
         }
     }
@@ -250,8 +247,8 @@ mod tests {
         out
     }
 
-    fn nothing(gen: u64, format: FormatKind) -> Act {
-        Act::Provide { gen, format, text: None, html: None }
+    fn nothing(gen: u64, format: FormatKind, id: &str) -> Act {
+        Act::Provide { gen, format, id: id.into(), text: None, html: None }
     }
 
     #[test]
@@ -260,7 +257,7 @@ mod tests {
         assert_eq!(s.start(), vec![Out::Browser(Control::ClipShare { on: false }), Out::Platform(Act::Share(false))]);
         assert!(s.host_changed(text(), Some("secret".into())).is_empty(), "a copy here is not announced");
         assert_eq!(s.browser_announced(text(), None), vec![Out::Browser(Control::ClipShare { on: false })], "the browser is told it is off");
-        assert_eq!(platform(&s.render(1, FormatKind::Text)), vec![nothing(1, FormatKind::Text)]);
+        assert_eq!(platform(&s.render(1, FormatKind::Text, "p1".into())), vec![nothing(1, FormatKind::Text, "p1")]);
         let refused = browser(&s.browser_request(0, FormatKind::Text, "r1".into(), None));
         assert_eq!(refused, vec![Control::ClipboardFailed { gen: 0, id: "r1".into(), why: ClipboardError::Denied }]);
     }
@@ -271,19 +268,20 @@ mod tests {
         let out = s.browser_announced(text(), Some("c1".into()));
         assert_eq!(platform(&out), vec![Act::Announce { gen: 1, formats: text() }]);
         assert!(browser(&out).is_empty(), "the browser hears of it once the placeholders are in place");
-        assert_eq!(platform(&s.render(1, FormatKind::Text)), vec![nothing(1, FormatKind::Text)], "nothing placed yet");
+        assert_eq!(platform(&s.render(1, FormatKind::Text, "before".into())), vec![nothing(1, FormatKind::Text, "before")], "nothing placed yet");
         let out = browser(&s.announced(1, None));
         assert!(matches!(&out[0], Control::Clipboard { gen: Some(1), owner: Some(Owner::Browser), text: None, id: Some(id), .. } if id == "c1"), "{out:?}");
         assert!(s.announced(1, None).is_empty(), "answered once");
         // Something on this computer pastes: the browser is asked for that generation.
-        let out = browser(&s.render(1, FormatKind::Text));
+        let out = browser(&s.render(1, FormatKind::Text, "p1".into()));
         let Control::ClipboardRequest { gen: 1, format: FormatKind::Text, id, i: None } = &out[0] else { panic!("{out:?}") };
         let id = id.clone();
+        assert_eq!(id, "p1");
         // The answer with the wrong id or generation is not taken.
         assert!(s.browser_data(1, FormatKind::Text, "other", Some("x".into()), None, None).is_empty());
         assert!(s.browser_data(0, FormatKind::Text, &id, Some("x".into()), None, None).is_empty());
         let out = s.browser_data(1, FormatKind::Text, &id, Some("hello".into()), None, None);
-        assert_eq!(platform(&out), vec![Act::Provide { gen: 1, format: FormatKind::Text, text: Some("hello".into()), html: None }]);
+        assert_eq!(platform(&out), vec![Act::Provide { gen: 1, format: FormatKind::Text, id: id.clone(), text: Some("hello".into()), html: None }]);
         // Answered once only.
         assert!(s.browser_data(1, FormatKind::Text, &id, Some("again".into()), None, None).is_empty());
     }
@@ -293,8 +291,8 @@ mod tests {
         let mut s = Sync::new(true);
         here(&mut s, text());
         here(&mut s, text());
-        assert_eq!(s.render(1, FormatKind::Text), vec![Out::Platform(nothing(1, FormatKind::Text))]);
-        assert_eq!(platform(&s.render(2, FormatKind::Image)), vec![nothing(2, FormatKind::Image)], "a format not announced");
+        assert_eq!(s.render(1, FormatKind::Text, "p1".into()), vec![Out::Platform(nothing(1, FormatKind::Text, "p1"))]);
+        assert_eq!(platform(&s.render(2, FormatKind::Image, "p2".into())), vec![nothing(2, FormatKind::Image, "p2")], "a format not announced");
     }
 
     #[test]
@@ -302,22 +300,22 @@ mod tests {
         // Cancelled in the browser.
         let mut s = Sync::new(true);
         here(&mut s, text());
-        let id = match &browser(&s.render(1, FormatKind::Text))[0] {
+        let id = match &browser(&s.render(1, FormatKind::Text, "p1".into()))[0] {
             Control::ClipboardRequest { id, .. } => id.clone(),
             other => panic!("{other:?}"),
         };
         assert!(s.browser_failed(1, "nope").is_empty());
-        assert_eq!(platform(&s.browser_failed(1, &id)), vec![nothing(1, FormatKind::Text)]);
+        assert_eq!(platform(&s.browser_failed(1, &id)), vec![nothing(1, FormatKind::Text, &id)]);
         assert!(s.browser_failed(1, &id).is_empty(), "once");
         // A newer copy on either side.
-        s.render(1, FormatKind::Text);
+        s.render(1, FormatKind::Text, "p2".into());
         let out = s.host_changed(text(), Some("t".into()));
-        assert_eq!(platform(&out), vec![nothing(1, FormatKind::Text)]);
+        assert_eq!(platform(&out), vec![nothing(1, FormatKind::Text, "p2")]);
         assert!(matches!(&browser(&out)[0], Control::Clipboard { gen: Some(2), owner: Some(Owner::Host), text: Some(_), .. }));
         // Sharing off, and the session ending.
         here(&mut s, text());
-        s.render(3, FormatKind::Text);
-        assert_eq!(platform(&s.set_share(false)), vec![nothing(3, FormatKind::Text), Act::Share(false)]);
+        s.render(3, FormatKind::Text, "p3".into());
+        assert_eq!(platform(&s.set_share(false)), vec![nothing(3, FormatKind::Text, "p3"), Act::Share(false)]);
         // (The session ending switches the platform off, which answers a waiting paste there.)
     }
 
@@ -325,14 +323,14 @@ mod tests {
     fn large_answers_follow_on_the_file_channel() {
         let mut s = Sync::new(true);
         here(&mut s, vec![Format { w: Some(4), h: Some(4), size: Some(900_000), ..Format::of(FormatKind::Image) }]);
-        let id = match &browser(&s.render(1, FormatKind::Image))[0] {
+        let id = match &browser(&s.render(1, FormatKind::Image, "p1".into()))[0] {
             Control::ClipboardRequest { id, .. } => id.clone(),
             other => panic!("{other:?}"),
         };
         assert!(s.browser_data(1, FormatKind::Image, &id, None, None, Some(900_000)).is_empty(), "the transfer answers it");
         // Cancelled while the bytes are under way: still answered with nothing.
-        assert_eq!(platform(&s.browser_failed(1, &id)), vec![nothing(1, FormatKind::Image)]);
-        s.render(1, FormatKind::Image);
+        assert_eq!(platform(&s.browser_failed(1, &id)), vec![nothing(1, FormatKind::Image, &id)]);
+        s.render(1, FormatKind::Image, "p2".into());
         s.transfer_ended("p2");
         assert!(s.set_share(false).iter().all(|o| !matches!(o, Out::Platform(Act::Provide { .. }))), "the transfer answered it");
     }
@@ -363,8 +361,8 @@ mod tests {
         let out = browser(&s.announced(2, Some(ClipboardError::Io)));
         assert_eq!(out, vec![Control::ClipboardFailed { gen: 2, id: "c2".into(), why: ClipboardError::Io }]);
         // Nobody owns that generation: a paste from it, or from the older one, gets nothing.
-        assert_eq!(platform(&s.render(2, FormatKind::Text)), vec![nothing(2, FormatKind::Text)]);
-        assert_eq!(platform(&s.render(1, FormatKind::Text)), vec![nothing(1, FormatKind::Text)]);
+        assert_eq!(platform(&s.render(2, FormatKind::Text, "p2".into())), vec![nothing(2, FormatKind::Text, "p2")]);
+        assert_eq!(platform(&s.render(1, FormatKind::Text, "p1".into())), vec![nothing(1, FormatKind::Text, "p1")]);
         // A late answer for a generation already replaced changes nothing.
         s.browser_announced(text(), Some("c3".into()));
         s.browser_announced(text(), Some("c4".into()));

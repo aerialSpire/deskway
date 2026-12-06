@@ -396,11 +396,9 @@ impl clipboard::Native for Clipboard {
         });
     }
 
-    fn provide(&self, gen: u64, data: Option<Data>) {
+    fn provide(&self, id: &str, gen: u64, format: FormatKind, data: Option<Data>) -> bool {
         let promise = self.inner.shared.lock().unwrap().promise.clone();
-        if let Some(promise) = promise.filter(|p| p.gen == gen) {
-            promise.answer(data);
-        }
+        promise.is_some_and(|p| p.answer(id, gen, format, data))
     }
 
     fn read(&self, kind: FormatKind, i: Option<u32>) -> Result<Read, ClipboardError> {

@@ -3931,7 +3931,7 @@ test('desktop compose and clipboard images use the host input paths', { timeout:
   }
 });
 
-test('desktop image reports a failed final transfer and a paste that never requests data', async (t) => {
+test('desktop image reports an expired host render and a paste that never requests data', async (t) => {
   const { page, load } = await launch(t);
   for (const [requested, message] of [[true, 'kb.imagePasteFailed'], [false, 'xfer.why.timeout']]) {
     await load();
@@ -3951,7 +3951,7 @@ test('desktop image reports a failed final transfer and a paste that never reque
     assert.equal(await page.eval("!!document.querySelector('.transfer-list .note-card.ok')"), false);
     if (requested) {
       await page.eval(`fixture.clipboard.onHostMessage(${lit({ t: 'cbreq', gen: 1, format: 'image', id: 'failed-image' })});
-        fixture.desktopFileMessage(${lit({ t: 'err', why: 'io', id: 'failed-image' })});`);
+        fixture.desktopFileMessage(${lit({ t: 'err', why: 'gone', id: 'failed-image' })});`);
     } else {
       await page.eval('pickedDeadline()');
     }
