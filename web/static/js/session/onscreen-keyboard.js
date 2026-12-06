@@ -85,7 +85,8 @@ export class OnscreenKeyboard extends PortraitPanel {
       this.preview.hidden = true;
       this.imeTip.hidden = true;
     }
-    if (visible && !this.keypad) {
+    const mounting = visible && !this.keypad;
+    if (mounting) {
       this.keypad = this.pad ??= this.build();
       this.keypad.toggleAttribute('inert', !this.s.remoteControlsReady());
       this.s.root.append(this.keypad);
@@ -105,6 +106,7 @@ export class OnscreenKeyboard extends PortraitPanel {
       else this.bar.removeAttribute('aria-label');
     }
     this.button.setAttribute('aria-pressed', String(expanded));
+    if (mounting) this.refreshActions();
     // The screen and the mouse panel make room for the keyboard.
     this.s.layout();
     return true;
@@ -183,7 +185,8 @@ export class OnscreenKeyboard extends PortraitPanel {
     if (!target || this.s.content.keyboardInput === target) this.compose.close();
   }
 
-  syncButtons() {
+  refreshActions() {
+    this.compose.sync();
     if (!this.keypad) return;
     this.composeKey.disabled = this.compose.context === undefined;
     this.imageKey.hidden = !this.images.supported;
@@ -435,8 +438,6 @@ export class OnscreenKeyboard extends PortraitPanel {
   layout() {
     // A visibility change has already laid out the session with the new bar or keypad.
     if (this.followWindow()) return;
-    this.compose.sync();
-    this.syncButtons();
     const pad = this.keypad;
     const view = visibleArea();
     const search = this.s.content.searchFocused;

@@ -248,21 +248,23 @@ window.fixture = {
       if (type !== 'image_cache') throw new Error('Unexpected image request: ' + type);
       return { dir: { path: ['fixture-cache'], stamp: 'cache' }, absolute: 'C:\\Profile Name\\Cache\\images' };
     } };
-    const transfers = data.transfers = new FileTransfers(stack, () => true, () => {}, () => {});
-    transfers.attach(Object.assign(new EventTarget(), { readyState: 'open', send() {} }));
+    const transfers = data.transfers = new FileTransfers(stack, () => true, () => s.updateRemoteControls(), () => {});
+    const channel = Object.assign(new EventTarget(), { readyState: 'connecting', send() {} });
+    transfers.attach(channel);
     transfers.uploadTree = (items, batch) => {
       batches.push({ names: items.map((item) => item.file.name), items });
       FileTransfers.prototype.uploadTree.call(transfers, items, batch);
     };
-    s.osk.syncButtons();
+    channel.readyState = 'open';
+    channel.dispatchEvent(new Event('open'));
   },
   imageTransfer: () => data.transfers,
   finishImage(problem) { data.transfers.end(data.transfers.current, problem); },
-  prepareClipboard() {
+  prepareClipboard(share = true) {
     for (const cap of [CAPS.DESK, CAPS.INPUT]) caps.add(cap);
     const clipboard = new Clipboard(s);
     clipboard.tapOnly = true;
-    clipboard.share = true;
+    clipboard.share = share;
     Object.defineProperties(document, {
       hidden: { get: () => document.visibilityState === 'hidden' },
       visibilityState: { get: () => this.visibilityState ?? 'visible' },
@@ -293,23 +295,34 @@ window.fixture = {
     s.desktop = Object.assign(Object.create(Desktop.prototype), { s });
     s.mousePad = new MousePad(s);
     s.pointer = { draw() {}, click() {} };
+    s.touch = { reset() {} };
+    s.video.el.requestVideoFrameCallback = (callback) => { this.presentDesktopFrame = callback; };
     s.caps.add(CAPS.DESK);
     s.caps.add(CAPS.INPUT);
     show('desktop');
     s.layout();
   },
   prepareDesktopImages() {
-    s.clip = this.prepareClipboard();
+    s.clip = this.prepareClipboard(false);
     s.transfer = new Transfers(s);
     this.clipboardFiles = [];
     this.clipboardBytes = 0;
-    s.transfer.attach({ readyState: 'open', bufferedAmount: 0, send: (data) => {
+    this.desktopChannel = { readyState: 'connecting', bufferedAmount: 0, send: (data) => {
       if (typeof data === 'string') this.clipboardFiles.push(JSON.parse(data));
       else this.clipboardBytes += data.byteLength;
-    } });
-    s.osk.syncButtons();
+    } };
+    s.desktop.useChannels({ move: {}, file: this.desktopChannel });
+    this.desktopMessage({ t: Control.CLIP_SHARE, on: true });
+    this.desktopFileOpen(true);
   },
-  desktopFileMessage(message) { s.transfer.onMessage(JSON.stringify(message)); },
+  desktopFileOpen(open) {
+    const channel = this.desktopChannel;
+    channel.readyState = open ? 'open' : 'closed';
+    if (open) channel.onopen();
+    else channel.onclose();
+  },
+  desktopMessage(message) { s.desktop.message(message); },
+  desktopFileMessage(message) { this.desktopChannel.onmessage({ data: JSON.stringify(message) }); },
   toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
   showDisconnect() {
     device.name = 'Fixture';

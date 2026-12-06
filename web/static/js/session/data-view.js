@@ -27,7 +27,7 @@ export class DataView {
     });
     const transferView = [s.stack, () => s.connected && !this.workspaceBlocked, () => {
       this.files.update();
-      s.osk.syncButtons();
+      s.updateRemoteControls();
     },
       (path) => this.files.uploaded(path), () => this.openTransfers(), () => {
         const manager = this.files.manager;

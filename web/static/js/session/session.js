@@ -367,6 +367,7 @@ export class Session {
     this.osk.setAvailable(available && (this.content.keyboardAvailable ?? desktopInput));
     this.mousePad?.setAvailable(available && desktopInput);
     this.osk.keypad?.toggleAttribute('inert', !ready);
+    this.osk.refreshActions();
     this.content.updateControls?.(ready);
     this.layout();
   }

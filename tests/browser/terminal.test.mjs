@@ -2704,6 +2704,30 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   await assertTypingFocus(page, compose + ' textarea');
 });
 
+test('desktop keyboard actions follow clipboard, file channel, and capture readiness without resizing', async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  const state = () => page.eval(`[...document.querySelectorAll('.kb-action')].map((button) => !button.disabled)
+    .concat(!document.querySelector('.compose-box').hidden)`);
+  const host = (m) => page.eval(`fixture.desktopMessage(${lit(m)})`);
+  await page.eval("fixture.showDesktop(); fixture.prepareDesktopImages(); document.querySelector('.kb-action').click()");
+  assert.deepEqual(await state(), [true, true, true]);
+  await host({ t: 'clipshare', on: false });
+  assert.deepEqual(await state(), [true, false, true]);
+  await host({ t: 'clipshare', on: true });
+  assert.deepEqual(await state(), [true, true, true]);
+  await page.eval('fixture.desktopFileOpen(false)');
+  assert.deepEqual(await state(), [true, false, true]);
+  await page.eval('fixture.desktopFileOpen(true)');
+  assert.deepEqual(await state(), [true, true, true]);
+  await host({ t: 'capture', v: 'no-display' });
+  assert.deepEqual(await state(), [false, false, false]);
+  await host({ t: 'capture', v: 'ready' });
+  assert.deepEqual(await state(), [false, false, false]);
+  await page.eval('fixture.presentDesktopFrame()');
+  assert.deepEqual(await state(), [true, true, true]);
+});
+
 test('a superseded picked image releases its announcement and ignores its late acknowledgement', async (t) => {
   const { page, load } = await launch(t);
   await load();

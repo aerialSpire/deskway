@@ -83,8 +83,8 @@ export class Desktop {
     file.binaryType = 'arraybuffer';
     file.bufferedAmountLowThreshold = 256 * 1024;
     file.onmessage = (e) => s.transfer.onMessage(e.data);
-    file.onopen = () => { s.transfer.pump(); s.osk.syncButtons(); };
-    file.onclose = () => s.osk.syncButtons();
+    file.onopen = () => { s.transfer.pump(); s.updateRemoteControls(); };
+    file.onclose = () => s.updateRemoteControls();
     s.transfer.attach(file);
     move.onmessage = (e) => s.onHostMessage(e.data);
   }

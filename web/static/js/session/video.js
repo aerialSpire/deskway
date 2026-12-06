@@ -245,7 +245,7 @@ export class Video {
       s.showNotice(null);
       this.note.textContent = t('session.noDisplay');
       this.note.hidden = false;
-      s.pointer.draw();
+      s.updateRemoteControls();
       s.firstContent();
       return;
     }
@@ -267,7 +267,7 @@ export class Video {
     this.recovery = null;
     this.captureState = null;
     this.note.hidden = true;
-    this.s.pointer.draw();
+    this.s.updateRemoteControls();
   }
 
   // The session ended: no more watching the stage, and no picture held.
