@@ -17,6 +17,13 @@ export const dialogOpen = () => $dialogs.childElementCount > 0;
 let typingBeforeDialog;
 let dialogSurface;
 let dialogObserver;
+let dialogCleanup;
+
+function replaceDialogCleanup(next) {
+  const previous = dialogCleanup;
+  dialogCleanup = next;
+  previous?.();
+}
 
 function keepDialogFocus() {
   const active = document.activeElement;
@@ -32,6 +39,7 @@ function restoreTypingFocus() {
   document.removeEventListener('focusin', keepDialogFocus);
   const previous = typingBeforeDialog;
   typingBeforeDialog = null;
+  replaceDialogCleanup();
   previous?.focus({ preventScroll: true });
 }
 
@@ -40,7 +48,7 @@ export function closeDialogs() {
   restoreTypingFocus();
 }
 
-function openDialog(surface) {
+function openDialog(surface, onClose) {
   if (!dialogSurface) {
     const active = document.activeElement;
     typingBeforeDialog = isTypingPlace(active) ? active : null;
@@ -55,6 +63,7 @@ function openDialog(surface) {
   const overlay = h('div', { class: 'overlay' }, surface);
   $dialogs.replaceChildren(overlay);
   dialogSurface = surface;
+  replaceDialogCleanup(onClose);
   surface.addEventListener('focusout', () => queueMicrotask(keepDialogFocus));
   document.addEventListener('focusin', keepDialogFocus);
   const field = [...surface.querySelectorAll('input, textarea')]
@@ -109,8 +118,8 @@ export async function scanOpenDialog(me) {
 
 // A small form in a dialog: fields, an error line, and a submit that may fail and stay open.
 // `submit` returns { title, text } to show when done, a function that opens the dialog that
-// follows, or nothing to just close.
-export function formDialog(title, intro, fields, submitLabel, submit) {
+// follows, or nothing to just close. onClose runs on dismissal, success, and replacement.
+export function formDialog(title, intro, fields, submitLabel, submit, { onClose } = {}) {
   const error = h('div', { class: 'error', role: 'alert' });
   const go = h('button', { class: 'btn primary compact', type: 'submit' }, submitLabel);
   const form = h('form', {
@@ -141,7 +150,7 @@ export function formDialog(title, intro, fields, submitLabel, submit) {
   h('div', { class: 'dialog-actions' },
     h('button', { class: 'btn compact', type: 'button', onclick: () => { closeDialogs(); afterClose(); } }, t('common.cancel')),
     go));
-  openDialog(form);
+  return openDialog(form, onClose);
 }
 
 // An error whose message is meant for the person, as opposed to one from the browser.

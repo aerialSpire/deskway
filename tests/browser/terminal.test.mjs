@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
 import { centre, clipboardStub, HOST_TEXTS, LANGS, lit, q, t as tText, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
@@ -176,7 +178,7 @@ const copy = `${overlay} button:first-of-type`;
 const done = `${overlay} button:last-of-type`;
 const search = '.terminal-search';
 const searchRow = `document.querySelector('.terminal-tools')`;
-const searchButton = `${searchRow}.querySelector('button')`;
+const searchButton = `${searchRow}.querySelector(':scope > button')`;
 const onscreenKey = (code) => `.keypad .kb-row [data-code="${code}"]`;
 const webglCanvas = "document.querySelector('.terminal-emulator .xterm-screen > canvas:last-of-type')";
 const domRows = "document.querySelector('.terminal-emulator .xterm-rows')";
@@ -878,7 +880,7 @@ test('the session panel browses sections and opens the selected item', { timeout
     await ready('desktop', { twoDisplays: false });
     await browse('desktop', 'terminal');
     assert.equal(await count('.terminal-tools .stepper'), 1);
-    assert.deepEqual(await texts('.terminal-tools > span:not(.stepper) > button'), [tText('terminal.search')]);
+    assert.deepEqual(await texts('.terminal-tools > button'), []);
     assert.equal((await texts('.terminal-tools button')).includes(tText('terminal.compose')), false);
     assert.deepEqual(await texts('.terminal-create > button'), [tText('terminal.new')]);
     assert.equal(await count('.session-section .view-row'), 2);
@@ -1150,8 +1152,8 @@ test('list switching shows progress immediately and the chooser marks the last t
   await page.eval(`fixture.launchMessage(${lit({ ...grouped, rev: 2,
     terminals: grouped.terminals.map((terminal) => terminal.id === 7 ? { ...terminal, group: workspace.id } : terminal),
   })})`);
-  assert.deepEqual(await labels(), [7, 8, 7, 2].map(returnLabel), 'the grouped pin is also a member');
-  assert.equal(await page.eval(`document.querySelector('${groupedRows} .terminal-group-body .view-row:last-child') === memberBeforePin`), true);
+  assert.deepEqual(await labels(), [7, 8, 2, 7].map(returnLabel), 'the shortcut leaves the host member order intact');
+  assert.equal(await page.eval(`document.querySelector('${groupedRows} .terminal-group-body .view-row:first-child') === memberBeforePin`), true);
   await page.eval(`document.querySelector(${lit(toggle)}).click()`);
   assert.deepEqual(await labels(), [7, 8].map(returnLabel), 'folding the group leaves the shortcut');
 });
@@ -1367,7 +1369,7 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     assert.ok(await page.eval(`!(${visible}) && !${notice}.hidden && ${keyboard}.inert`));
     assert.equal(await page.eval(`${notice}.querySelector('progress').value`), first.length);
     if (rotate) await page.until(`!${notice}.querySelector('small').hidden`, 'history wait explanation', 7000);
-    assert.ok(await page.eval(`${searchButton}.disabled`));
+    assert.equal(await page.eval(`!!(${searchButton})`), false);
     await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(${lit('keydown')},
       { code: ${lit('KeyF')}, ctrlKey: true, shiftKey: true, bubbles: true }))`);
     assert.equal(await page.eval(exists(search)), false);
@@ -1894,10 +1896,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     await page.until(`!${exists(search)}`, 'entering alternate screen closes search');
 
     await page.eval('fixture.openPanel()');
-    await page.until(`(${searchRow})?.querySelector('button')?.disabled`, 'alternate screen disables search');
-    assert.equal(await page.eval(`${searchButton}.getAttribute('aria-description')`), 'Search is unavailable while a full-screen program is running.');
+    await page.until(`(${searchRow})?.getBoundingClientRect().height > 0 && !(${searchButton})`, 'alternate screen hides search and keeps terminal tools');
+    assert.equal(await page.eval(`${searchRow}.querySelector('.stepper').getBoundingClientRect().height > 0`), true);
     await write(leaveAlt);
-    await page.until(`${searchButton} && !${searchButton}.disabled`, 'normal screen enables search');
+    await page.until(`(${searchButton})?.getBoundingClientRect().height > 0 && !${searchButton}.disabled`, 'normal screen shows search');
+
   });
 
   await t.test('Ctrl+Shift+F and Cmd+F open search and plain Ctrl+F goes to the computer', async () => {
@@ -1983,8 +1986,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       const scrolled = await page.eval(`(() => {
         const panels = document.querySelector(${lit('.panels')});
         panels.style.setProperty(${lit('--toolbar-h')}, ${lit('40px')});
-        panels.scrollTop = panels.scrollHeight;
-        return panels.scrollTop;
+        const section = panels.querySelector('.session-section');
+        section.scrollTop = section.scrollHeight;
+        return section.scrollTop;
       })()`);
       assert.ok(scrolled > 0, 'terminal rows scroll the picker');
       await mouseClick('.terminal-create [aria-haspopup=menu]');
@@ -2027,10 +2031,13 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
     ]));
     assert.deepEqual(await page.eval(`(() => {
       const row = document.querySelector(${lit('.view-panel .list-text')});
-      return [...row.querySelector('.list-name').children, ...row.querySelectorAll(':scope > .list-sub')].map((node) => node.textContent);
-    })()`), ['Terminal 1', 'Git Bash', tText('terminal.lastUsed'), 'Phone is using it', 'Build']);
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-panel small.list-sub + small.list-sub')})]
-      .map((node) => node.textContent)`), ['Build', 'Program title']);
+      return {
+        heading: [...row.querySelectorAll('.terminal-row-heading > :not([aria-hidden])')].map((node) => node.textContent),
+        status: row.querySelector('.terminal-row-status-text').textContent,
+      };
+    })()`), { heading: ['Terminal 1', 'Build', 'Git Bash', tText('terminal.lastUsed')], status: 'Idle · Phone is using it' });
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-panel .terminal-row-title')})]
+      .map((node) => node.textContent)`), ['Program title', 'Program title']);
     await toggle();
     await toggle();
     await message({ t: 'shell-settings', shells: [] });
@@ -2059,9 +2066,9 @@ test('the terminal picker confirms and closes only terminals offered by the host
   const list = (rev, terminals) => message(terminalList(rev, terminals));
 
   await page.eval('fixture.openPanel()');
-  assert.equal(await page.eval(`document.querySelectorAll(${lit('.view-row button.icon')}).length`), 0);
+  assert.equal(await page.eval(`document.querySelectorAll(${lit('.view-row button[aria-label^="Close Terminal "]')}).length`), 0);
   await list(1, rows);
-  assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-row button.icon')})]
+  assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.view-row button[aria-label^="Close Terminal "]')})]
     .map((button) => [button.getAttribute('aria-label'), button === button.parentElement.lastElementChild])`),
   [['Close Terminal 1', true], ['Close Terminal 2', true], ['Close Terminal 6', true]]);
 
@@ -2124,7 +2131,7 @@ test('closing the last terminal keeps the unified session in the empty chooser',
   await terminal({ t: 'opened', id: 1 });
   await host(terminalList(1, rows));
   await press('[data-session-view]');
-  await press('.view-panel .view-row button.icon');
+  await press('.view-panel .view-row button[aria-label="Close Terminal 1"]');
   await press('[role=dialog] button.danger');
   assert.equal(await page.eval("fixture.launchFrames.some(({ message }) => message.t === 'end-terminal' && message.id === 1)"), true);
   await host({ t: 'end-terminal-result', id: 1, ok: true });
@@ -2213,28 +2220,26 @@ test('the controller applies grouped revisions and offers group actions', { time
       await press(toggle);
       assert.deepEqual(await stored(), [custom.id]);
     }
-    const disclosure = await page.eval(`(() => {
-      const rowName = document.querySelector(${lit(group + ' .view-row .list-name .name')});
-      const text = document.createRange();
-      text.selectNodeContents(rowName);
-      const headers = Array.from(document.querySelectorAll('${container} .terminal-group-header'), (header) => {
-        const button = header.querySelector('.terminal-group-toggle');
-        const rect = button.getBoundingClientRect();
-        const glyph = button.querySelector('path').getBoundingClientRect();
-        const name = header.querySelector('bdi').getBoundingClientRect();
-        return { glyphLeft: glyph.left, nameLeft: name.left, gap: name.left - glyph.right,
-          standardGap: parseFloat(getComputedStyle(header).columnGap),
-          hit: document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button') === button };
-      });
-      return { rowLeft: text.getBoundingClientRect().left, headers };
-    })()`);
-    for (const header of disclosure.headers) {
-      assert.ok(Math.abs(header.glyphLeft - disclosure.rowLeft) < 1 / 64, JSON.stringify(disclosure));
-      assert.equal(header.hit, true, lang);
+    const disclosure = await page.eval(`Array.from(document.querySelectorAll(${lit(container + ' .terminal-group-header')}), (header) => {
+      const button = header.querySelector('.terminal-group-toggle');
+      const rect = button.getBoundingClientRect();
+      const svg = button.querySelector('svg').getBoundingClientRect();
+      const glyph = button.querySelector('path').getBoundingClientRect();
+      const name = header.querySelector('bdi').getBoundingClientRect();
+      const member = header.parentElement.querySelector('.terminal-row-number')?.getBoundingClientRect();
+      return { size: [rect.width, rect.height], nameLeft: name.left, gap: name.left - rect.right,
+        glyphLeft: glyph.left, rowLeft: member?.left,
+        standardGap: parseFloat(getComputedStyle(header).columnGap),
+        centred: svg.top + svg.bottom === rect.top + rect.bottom };
+    })`);
+    for (const header of disclosure) {
+      assert.deepEqual(header.size, [18, 18], lang);
+      assert.equal(header.gap, header.standardGap, lang);
+      assert.equal(header.centred, true, lang);
     }
-    assert.equal(disclosure.headers[0].nameLeft, disclosure.headers[1].nameLeft, lang);
-    const [opened] = disclosure.headers;
-    assert.ok(Math.abs(opened.gap - opened.standardGap) < 1 / 64, JSON.stringify(disclosure));
+    assert.equal(disclosure[0].nameLeft, disclosure[1].nameLeft, lang);
+    assert.ok(Math.abs(disclosure[0].glyphLeft - disclosure[0].rowLeft) <= 0.5, lang);
+    assert.ok(Math.abs(disclosure[0].glyphLeft - disclosure[1].glyphLeft) <= 0.5, lang);
     const typography = await page.eval(`(() => {
       const section = document.querySelector(${lit(group)});
       const style = (selector, fields) => {
@@ -2276,15 +2281,17 @@ test('the controller applies grouped revisions and offers group actions', { time
     const status = await page.eval(`(() => {
       const row = document.querySelector(${lit(group + ' .view-row')});
       const line = row.querySelector('.terminal-row-status');
-      const style = getComputedStyle(line);
+      const state = line.querySelector('.terminal-row-status-text');
+      const style = getComputedStyle(state);
       const text = document.createRange();
-      text.selectNodeContents(line.lastChild);
+      text.selectNodeContents(state);
       return { layout: [style.whiteSpace, style.overflowX, style.textOverflow,
-        new Set(Array.from(text.getClientRects(), (rect) => rect.top)).size, line.scrollWidth > line.clientWidth],
-        title: row.title, fullText: line.textContent };
+        new Set(Array.from(text.getClientRects(), (rect) => rect.top)).size, state.scrollWidth > state.clientWidth],
+        title: row.title, state: state.textContent };
     })()`);
     assert.deepEqual(status.layout, ['nowrap', 'hidden', 'ellipsis', 1, true], lang);
-    assert.equal(status.title, status.fullText + ' · ' + rows[0].notice.text, lang);
+    assert.ok(status.state.includes(rows[0].notice.text));
+    assert.equal(status.title, status.state);
     await press(group + ' .terminal-group-header .dropdown > button');
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' [role=menuitem]')}).textContent`), WEB_TEXTS[lang]['terminal.groupNewTerminal']);
     assert.equal(await page.eval(`document.querySelector(${lit(container)})?.firstElementChild
@@ -2654,20 +2661,19 @@ test('terminal status slots keep host row labels and controller status text alig
   await page.eval(`initShell(false, [], ${lit({ version: 1, prefs })}, 0, null, 640);
     setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)});`);
   const host = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-terminal'), (row) => {
-    const number = row.querySelector('.group-sidebar-number');
-    const title = row.querySelector('bdi');
+    const number = row.querySelector('.terminal-row-number');
+    const title = row.querySelector('.terminal-row-title');
     const slot = row.querySelector('.terminal-progress');
     const text = document.createRange();
-    text.selectNodeContents(number.firstElementChild);
+    text.selectNodeContents(number);
     const { left, right } = text.getBoundingClientRect();
     return { tone: slot.dataset.tone, number: left, end: right, slotEnd: number.getBoundingClientRect().right,
       title: title.getBoundingClientRect().left,
       width: slot.getBoundingClientRect().width, digits: getComputedStyle(number).fontVariantNumeric };
   })`);
   assert.deepEqual(host.map(({ tone }) => tone), ['working', 'ok', 'warn', 'accent', '']);
-  for (const key of ['number', 'title', 'width', 'slotEnd']) assert.equal(new Set(host.map((row) => row[key])).size, 1, key);
+  for (const key of ['number', 'title', 'width']) assert.equal(new Set(host.map((row) => row[key])).size, 1, key);
   assert.ok(host[1].end < host[4].end);
-  assert.ok(host[1].end < host[1].slotEnd);
   assert.ok(host.every(({ digits }) => digits === 'normal'));
   await page.eval("$('group-toggle').click()");
   assert.deepEqual(await page.eval("[...new Set([...document.querySelectorAll('.group-sidebar-chip .terminal-progress')].map(el => el.getBoundingClientRect().width))]"), [host[0].width]);
@@ -2682,14 +2688,14 @@ test('terminal status slots keep host row labels and controller status text alig
     const [x, y] = await centre(page, `[data-group-terminal="${id}"]`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     tooltipStarts.push(await page.eval(`(() => {
-      const number = document.querySelector('#group-chip-tip .group-sidebar-number > span');
+      const number = document.querySelector('#group-chip-tip .terminal-row-number');
       const text = document.createRange();
       text.selectNodeContents(number);
       return [number.textContent, text.getBoundingClientRect().left,
-        number.closest('.group-chip-tip-line').querySelector('bdi').getBoundingClientRect().left];
+        number.closest('.terminal-row-content').querySelector('.terminal-row-title').getBoundingClientRect().left];
     })()`));
   }
-  assert.deepEqual(tooltipStarts.map(([number]) => number), [7, 12].map((id) => HOST_TEXTS['zh-Hans']['terminal.window_tab'].replace('{id}', id)));
+  assert.deepEqual(tooltipStarts.map(([number]) => number), [7, 12].map((id) => WEB_TEXTS['zh-Hans']['terminal.numbered'].replace('{id}', id)));
   assert.deepEqual(tooltipStarts[0].slice(1), tooltipStarts[1].slice(1), 'tooltip number and title starts');
 
   await load({ attach: true });
@@ -2699,11 +2705,8 @@ test('terminal status slots keep host row labels and controller status text alig
   await page.until(`!!document.querySelector('${section} .terminal-group-toggle')`, 'controller group header');
   await page.eval(`document.querySelector('${section} .terminal-group-toggle').click()`);
   const controller = await page.eval(`Array.from(document.querySelectorAll('${section} .terminal-row-status > .terminal-progress'), (slot) => {
-    const label = slot.nextSibling;
-    const text = document.createRange();
-    text.setStart(label, 0);
-    text.setEnd(label, 1);
-    return { tone: slot.dataset.tone, text: text.getBoundingClientRect().left, width: slot.getBoundingClientRect().width };
+    const label = slot.nextElementSibling;
+    return { tone: slot.dataset.tone, text: label.getBoundingClientRect().left, width: slot.getBoundingClientRect().width };
   })`);
   assert.deepEqual(new Set(controller.map(({ tone }) => tone)), new Set(host.map(({ tone }) => tone)));
   assert.equal(new Set(controller.map(({ text }) => text)).size, 1);
@@ -2714,20 +2717,23 @@ test('terminal status slots keep host row labels and controller status text alig
 test('host numbered chips show the expanded row details on hover and keyboard focus', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   const group = { id: 'custom:build', name: 'Build group', kind: 'custom', color: 'teal' };
-  const row = { id: 8, attached: true, here: false, group: group.id, title: 'Compiler', status: { plugin: 'Build', state: 'working' } };
+  const row = { id: 8, attached: true, here: false, name: 'Alex', custom_name: 'Build console',
+    group: group.id, title: 'Compiler', status: { plugin: 'Build', state: 'working' } };
   const chip = '[data-group-terminal="8"]';
   const prefs = { expandedGroups: [group.id] };
   const setStatus = (row) => page.eval(`setTerminalStatus(${lit([row])}, false, 'epoch', ${lit([otherGroup, group])})`);
   await loadHost('terminal', 'en', 1180, 720);
   await page.eval(`initShell(false, [], ${lit({ version: 1, prefs })}, 0, null, 640)`);
   await setStatus(row);
-  const fullRow = await page.eval(`document.querySelector('${chip}').title`);
+  const lines = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector + ' .terminal-row-content > *')}),
+    (line) => [line.textContent, line.getBoundingClientRect().height])`);
+  const fullRow = await lines(chip);
   await page.eval("$('group-toggle').click()");
-  const parts = ['Terminal 8', 'Compiler', 'In use', 'Build group', 'Build · Working'];
-  const details = () => page.eval("[...$('group-chip-tip').querySelectorAll('.group-chip-tip-line:first-child > :not(.terminal-progress), bdi, .group-chip-tip-line:last-child > :not(.terminal-progress)')].map(el => el.textContent)");
   const inspectTip = async () => {
-    assert.deepEqual(await details(), parts);
-    for (const part of parts) assert.ok(fullRow.includes(part), part);
+    const tip = await lines('#group-chip-tip');
+    assert.equal(tip.length, 3);
+    assert.deepEqual(tip, fullRow);
+    assert.ok(tip.every(([, height]) => height > 0));
     assert.deepEqual(await page.eval(`(() => {
       const chip = document.querySelector('${chip}');
       const tip = $('group-chip-tip');
@@ -2963,91 +2969,226 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
     for (const size of before.box) assert.deepEqual(size, [18, 18, 12, 12, 0, 0]);
     assert.equal(before.countGap, 4);
     assert.equal(before.headerMore, before.rowMore);
-    assert.deepEqual(before.opacity, ['0', '0']);
-    for (const [target, opacity] of [[header, ['1', '0']], [row, ['0', '1']]]) {
+    assert.ok(before.headerMore > 0);
+    assert.deepEqual(before.opacity, ['1', '1']);
+    for (const target of [header, row]) {
       await hover(target);
       const hovered = await page.eval(bounds);
       assert.equal(hovered.count, before.count);
       assert.equal(hovered.headerMore, hovered.rowMore);
-      assert.deepEqual(hovered.opacity, opacity);
+      assert.deepEqual(hovered.opacity, before.opacity);
     }
     assert.deepEqual(page.errors, []);
   });
 });
 
-test('host terminal drags can change group membership from both sources', { timeout: 45000 }, async (t) => {
+const dropShots = process.env.DESKWAY_POLISH_DROP_SHOTS;
+
+async function saveDropShot(page, name, width, height, measurements) {
+  if (!dropShots) return;
+  await page.eval('document.fonts.ready.then(() => new Promise(requestAnimationFrame))');
+  const { result } = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  const image = Buffer.from(result.data, 'base64');
+  assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [width * 2, height * 2]);
+  await writeFile(join(dropShots, name + '.png'), image);
+  console.log('Drop shot', JSON.stringify({ name, width, height, measurements }));
+}
+
+test('host terminal drags show and send positional group drops from both sources', { timeout: 120000 }, async (t) => {
   const { page, loadHost } = await launch(t);
-  const current = { id: 'custom:current', name: 'Build', kind: 'custom', color: 'teal' };
-  const destination = { id: 'custom:destination', name: 'Review', kind: 'custom', color: 'blue' };
+  const width = 1200, height = 860;
+  const current = { id: 'custom:current', name: 'Build', kind: 'custom', color: 'blue' };
+  const destination = { id: 'custom:destination', name: 'Review', kind: 'custom', color: 'teal' };
   const own = { id: 'ws:own', name: 'App', kind: 'workspace' };
   const foreign = { id: 'ws:other', name: 'Tools', kind: 'workspace' };
   const groups = [current, destination, own, foreign, otherGroup];
   const rows = [
-    { id: 1, attached: true, here: true, group: current.id, workspace_group: own.id, title: 'Build' },
-    { id: 2, attached: true, here: true, group: 'other', title: 'Shell' },
-  ];
-  const header = (group) => `[data-group="${group.id}"] .group-sidebar-header`;
-  const sidebarRow = '[data-group-terminal="1"]';
-  const unassign = { kind: 'unassign', terminal: 1 };
+    { id: 1, attached: true, here: true, group: current.id, workspace_group: own.id, custom_name: 'Compile', title: 'Compile the app' },
+    { id: 3, group: current.id, custom_name: 'Logs', title: 'Build logs' },
+    { id: 4, group: current.id, custom_name: 'Verify', title: 'Verify artifacts' },
+    { id: 9, group: destination.id, custom_name: 'Changes', title: 'Inspect changes' },
+    { id: 7, group: destination.id, custom_name: 'Tests', title: 'Check test results' },
+    { id: 5, group: destination.id, custom_name: 'Notes', title: 'Review notes' },
+    { id: 8, group: 'other', custom_name: 'Scratch', title: 'Open a scratch shell' },
+    { id: 21, group: own.id, workspace_group: own.id, custom_name: 'Dev', title: 'App workspace' },
+    { id: 22, group: foreign.id, workspace_group: foreign.id, custom_name: 'Tools', title: 'Tools workspace' },
+  ].map((row) => ({ name: 'Local', since: 1, attached: false, ...row }));
+  const button = (id) => `[data-group-terminal="${id}"]`;
+  const row = (id) => `.group-sidebar-row:has(${button(id)})`;
+  const group = (id) => id === 'other' ? '.group-sidebar-ungrouped' : `section[data-group="${id}"]`;
+  const header = (id) => group(id) + ' .group-sidebar-header';
+  const atRow = (id, fraction = 0.2) => ({ selector: row(id), fraction });
   const targets = [
-    [header(destination), { kind: 'assign', terminal: 1, id: destination.id }],
-    ['.group-sidebar-ungrouped', unassign],
-    [header(own), unassign],
-    [header(foreign), null],
+    { name: 'header', selector: header(destination.id), id: destination.id },
+    { name: 'row', ...atRow(7), id: destination.id, before: 7 },
+    { name: 'between', ...atRow(5, 0), id: destination.id, before: 5 },
+    { name: 'first', ...atRow(9, 0.12), id: destination.id, before: 9 },
+    { name: 'last', ...atRow(5, 0.9), id: destination.id, tail: 5 },
+    { name: 'same-group', ...atRow(4), id: current.id, before: 4 },
+    { name: 'ungrouped-first', ...atRow(8), id: 'other', before: 8 },
+    { name: 'ungrouped-last', ...atRow(8, 0.9), id: 'other', tail: 8 },
+    { name: 'own-workspace-header', selector: header(own.id), id: own.id },
+    { name: 'own-workspace-reorder', ...atRow(21), id: own.id, before: 21, fromOwn: true },
+    { name: 'workspace-forbidden', selector: header(foreign.id), id: foreign.id, forbidden: true },
+    { name: 'workspace-row-forbidden', ...atRow(22), id: foreign.id, forbidden: true },
   ];
   const events = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left',
     buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
   const links = () => page.eval("bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)");
-  for (const mac of [false, true]) for (const source of [sidebarRow, '#panes .pane-label b']) {
-    const chrome = mac ? 'macOS' : 'Windows';
-    await t.test(`${chrome} ${source === sidebarRow ? 'sidebar row' : 'pane heading'}`, async () => {
-      await loadHost('terminal', 'en', 1200, 760);
-      const prefs = { expandedGroups: [current.id] };
-      await page.eval(`initShell(${mac}, [], ${lit({ version: 1, prefs })}, ${mac ? 72 : 0}, null, 640);
-        setTerminalStatus(${lit(mac ? rows.slice(0, 1) : rows)}, false, 'epoch', ${lit(groups)});`);
-      const cursor = () => page.eval(`getComputedStyle(document.querySelector('${sidebarRow}')).cursor`);
-      for (const [target, operation] of targets) {
-        const before = await links();
-        assert.equal(await cursor(), 'default');
-        const at = await centre(page, target);
+  const rect = (selector) => page.eval(`document.querySelector(${lit(selector)}).getBoundingClientRect().toJSON()`);
+  const status = (list) => page.eval(`setTerminalStatus(${lit(list)}, false, 'epoch', ${lit(groups)})`);
+
+  for (const mac of [false, true]) for (const surface of ['sidebar', 'pane']) {
+    const chrome = mac ? 'macos' : 'windows';
+    const lang = mac ? 'zh-Hant' : surface === 'pane' ? 'zh-Hans' : 'en';
+    const source = surface === 'sidebar' ? button(1) : '#panes .pane-label b';
+    await t.test(`${chrome} ${surface}`, async () => {
+      await loadHost('terminal', lang, width, height, dropShots ? 2 : 1);
+      const prefs = { expandedGroups: [current.id, destination.id, own.id, foreign.id] };
+      await page.eval(`initShell(${lit(mac)}, [], ${lit({ version: 1, prefs })}, ${lit(mac ? 72 : 0)}, null, 640)`);
+      await status(rows);
+      const cursors = () => page.eval(`[${lit(button(1))}, ${lit('#panes .pane-label')}, ${lit('#tabs [role=tab]')},
+        ${lit('#gear')}, ${lit('.group-sidebar-row')}, ${lit('#group-sidebar-divider')}]
+        .map(selector => getComputedStyle(document.querySelector(selector)).cursor)`);
+      assert.deepEqual(await cursors(), ['pointer', 'pointer', 'pointer', 'pointer', 'pointer', 'ew-resize']);
+
+      for (const target of targets) {
+        const { name, selector, fraction = 0.5, id, before, tail, forbidden = false, fromOwn } = target;
+        const list = fromOwn ? rows.map((item) => item.id === 1 ? { ...item, group: own.id } : item) : rows;
+        await status(list);
+        const connections = await links();
+        const groupBounds = await rect(group(id));
+        const bounds = await rect(selector);
+        const at = [bounds.left + bounds.width / 2, Math.ceil(bounds.top + bounds.height * fraction)];
         await events('mousePressed', await centre(page, source));
         await events('mouseMoved', at);
-        assert.equal(await cursor(), operation ? 'default' : 'not-allowed');
-        assert.equal(await page.eval("$('pane-drop-preview').hidden"), operation === null);
-        if (source === sidebarRow && target === header(destination)) {
-          const tick = (mac ? rows.slice(0, 1) : rows).map((row) => ({ ...row, title: 'Updated' }));
+        const geometry = await page.eval(`(() => {
+          const target = document.querySelector('[data-group-drop]');
+          const line = $('pane-drop-preview');
+          const note = $('group-drop-note');
+          const box = (el) => el.getBoundingClientRect().toJSON();
+          const style = getComputedStyle(target);
+          const cap = getComputedStyle(line, '::before');
+          const color = document.createElement('span').style;
+          const token = (name) => {
+            color.color = style.getPropertyValue(name);
+            return color.color;
+          };
+          return { kind: target.dataset.groupDrop, matches: target.matches(${lit(group(id))}), group: box(target),
+            background: style.backgroundColor, tint: token(${lit(forbidden ? '--warn-soft' : '--accent-soft')}),
+            outline: style.outlineStyle, shadow: style.boxShadow,
+            borders: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
+            cursor: getComputedStyle(document.querySelector(${lit(source)})).cursor,
+            line: line.hidden ? null : box(line), insertion: line.matches('.group-insertion'),
+            lineColor: getComputedStyle(line).backgroundColor, lineBorder: getComputedStyle(line).borderTopWidth,
+            accent: token('--accent'),
+            cap: { content: cap.content, width: cap.width, height: cap.height, radius: cap.borderRadius,
+              left: cap.insetInlineStart, top: cap.insetBlockStart, translate: cap.translate, color: cap.backgroundColor },
+            targets: document.querySelectorAll('[data-group-drop]').length,
+            nestedHighlights: [...target.querySelectorAll('.group-sidebar-header, .group-sidebar-row, .group-sidebar-terminal')]
+              .some((el) => {
+                const css = getComputedStyle(el);
+                return css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.outlineStyle !== 'none';
+              }),
+            note: note.hidden ? null : { text: note.textContent, box: box(note) } };
+        })()`);
+        assert.equal(geometry.kind, forbidden ? 'forbidden' : 'allowed', name);
+        assert.equal(geometry.matches, true, name);
+        assert.equal(geometry.cursor, forbidden ? 'not-allowed' : 'pointer', name);
+        assert.equal(geometry.targets, 1, name);
+        assert.deepEqual(geometry.group, groupBounds, name);
+        assert.deepEqual(geometry.borders, ['0px', '0px', '0px', '0px'], name);
+        assert.equal(geometry.outline, 'none', name);
+        assert.equal(geometry.shadow, 'none', name);
+        assert.equal(geometry.background, geometry.tint, name);
+        assert.notEqual(geometry.background, 'rgba(0, 0, 0, 0)', name);
+        assert.equal(geometry.nestedHighlights, false, name);
+        if (forbidden) {
+          assert.equal(geometry.note.text, HOST_TEXTS[lang]['terminal.groupWorkspaceDrop'], name);
+          assert.ok(geometry.note.box.width > 120 && geometry.note.box.height > 14, name);
+          assert.ok(geometry.note.box.left >= geometry.group.right, name);
+        } else {
+          assert.equal(geometry.note, null, name);
+        }
+        if (before !== undefined || tail !== undefined) {
+          const anchor = await rect(row(before ?? tail));
+          const text = await rect(button(before ?? tail) + ' .terminal-row-content');
+          const edge = before !== undefined ? anchor.top : anchor.bottom;
+          assert.equal(geometry.insertion, true, name);
+          assert.ok(Math.abs(geometry.line.top + geometry.line.height / 2 - edge) <= 1, name);
+          assert.equal(geometry.line.height, 2, name);
+          assert.equal(geometry.lineBorder, '0px', name);
+          assert.equal(geometry.lineColor, geometry.accent, name);
+          assert.equal(geometry.line.left, text.left, name);
+          assert.equal(geometry.line.right, text.right, name);
+          assert.ok(geometry.line.left > anchor.left && geometry.line.right < anchor.right, name);
+          assert.deepEqual(geometry.cap, { content: '""', width: '6px', height: '6px', radius: '50%',
+            left: '-3px', top: '1px', translate: '0px -50%', color: geometry.accent }, name);
+        } else {
+          assert.equal(geometry.line, null, name);
+          if (id === destination.id) assert.ok(geometry.group.height > bounds.height + 100, name);
+        }
+        if (surface === 'sidebar' && name === 'header') {
+          const tick = rows.map((item) => ({ ...item, title: item.id === 1 ? 'Updated' : item.title }));
           assert.equal(await page.eval(`(() => {
-            const source = document.querySelector('${sidebarRow}');
+            const source = document.querySelector(${lit(button(1))});
             setTerminalStatus(${lit(tick)}, false, 'epoch', ${lit(groups)});
-            return document.querySelector('${sidebarRow}') === source && !$('pane-drop-preview').hidden
-              && source.textContent.includes('Updated');
+            return document.querySelector(${lit(button(1))}) === source &&
+              document.querySelector(${lit(group(id))}).dataset.groupDrop === 'allowed' &&
+              source.textContent.includes('Updated');
           })()`), true);
         }
-        if (operation) {
-          assert.equal(await page.eval(`(() => {
-            const target = document.querySelector(${lit(target)}).getBoundingClientRect();
-            const preview = $('pane-drop-preview').getBoundingClientRect();
-            return ['left', 'top', 'width', 'height'].every(key => target[key] === preview[key]);
-          })()`), true);
-        }
+        await saveDropShot(page, `p16-${chrome}-${surface}-${name}`, width, height, geometry);
         await events('mouseReleased', at);
-        assert.equal(await cursor(), 'default');
-        assert.equal(await page.eval("$('pane-drop-preview').hidden"), true);
+        assert.equal(await page.eval("!document.querySelector('[data-group-drop]') && $('pane-drop-preview').hidden && $('group-drop-note').hidden"), true);
+        assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(source)})).cursor`), 'pointer');
         const after = await links();
-        if (!operation) {
-          assert.deepEqual(after, before);
+        if (forbidden) {
+          assert.deepEqual(after, connections, name);
           continue;
         }
-        assert.equal(after.length, before.length + 1);
+        assert.equal(after.length, connections.length + 1, name);
         const link = after.at(-1);
-        await page.eval(`terminalConnected(${link})`);
-        assert.deepEqual(await page.eval(`JSON.parse(bridge.findLast(({ cmd, id }) => cmd === 'send' && id === ${link}).data)`),
-          { t: 'terminal-group', seq: link, op: operation });
-        await page.eval(`terminalMessage(${link}, false, ${lit(lit({ t: 'terminal-group-result', seq: link, ok: true }))})`);
+        await page.eval(`terminalConnected(${lit(link)})`);
+        const op = { kind: 'assign', terminal: 1, id, ...(before === undefined ? {} : { before }) };
+        assert.deepEqual(await page.eval(`JSON.parse(bridge.findLast(({ cmd, id }) => cmd === 'send' && id === ${lit(link)}).data)`),
+          { t: 'terminal-group', seq: link, op }, name);
+        await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: 'terminal-group-result', seq: link, ok: true }))})`);
       }
       assert.deepEqual(page.errors, []);
     });
   }
+});
+
+test('controller terminal lists preserve host member order through revisions', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const width = 520, height = 844;
+  await page.metrics(width, height, false, dropShots ? 2 : 1);
+  await load();
+  const group = { id: 'custom:ordered', name: 'Review', kind: 'custom', color: 'teal' };
+  const groups = [group, otherGroup];
+  const entries = (ids, id) => ids.map((terminal) => ({ id: terminal, group: id, title: 'Shell ' + terminal,
+    since: 1, name: 'Controller', attached: true }));
+  const publish = (rev, terminals) => page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev, more: false, groups, terminals })})`);
+  const named = '.terminal-group-body .terminal-row-number';
+  const ungrouped = '.terminal-group-list > .list:not(.terminal-group-section) .terminal-row-number';
+  const numbers = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector)}), (el) => Number(el.textContent.split(' ').at(-1)))`);
+  await page.eval('fixture.openPanel()');
+  await publish(1, [...entries([3, 1, 2], group.id), ...entries([8, 5], 'other')]);
+  await page.until("!!document.querySelector('.terminal-group-toggle')", 'group header');
+  await page.eval("document.querySelector('.terminal-group-toggle[aria-expanded=false]')?.click()");
+  assert.deepEqual(await numbers(named), [3, 1, 2]);
+  await page.eval("window.orderedRow = document.querySelector('.terminal-group-body .view-row')");
+  await publish(2, [...entries([2, 3], group.id), ...entries([8, 1, 5], 'other')]);
+  assert.deepEqual(await numbers(named), [2, 3]);
+  assert.deepEqual(await numbers(ungrouped), [8, 1, 5]);
+  assert.equal(await page.eval("orderedRow === document.querySelector('.terminal-group-body .view-row:last-child')"), true);
+  const position = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector)}), (el) => el.getBoundingClientRect().top)`);
+  const measure = { named: await numbers(named), ungrouped: await numbers(ungrouped),
+    namedY: await position(named), ungroupedY: await position(ungrouped) };
+  assert.ok(measure.namedY[0] < measure.namedY[1]);
+  assert.ok(measure.ungroupedY[0] < measure.ungroupedY[1] && measure.ungroupedY[1] < measure.ungroupedY[2]);
+  await saveDropShot(page, 'p16-controller-order', width, height, measure);
 });
 
 test('the host sidebar folds groups in place and respects reduced motion', { timeout: 30000 }, async (t) => {
@@ -3065,7 +3206,7 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
           const section = document.querySelector(selector);
           const button = section.querySelector('.terminal-group-toggle');
           const body = document.getElementById(button.getAttribute('aria-controls'));
-          window.fold = { selector, section, button, body, row: body.querySelector('[data-group-terminal]'), chevron: button.querySelector('svg') };
+          window.fold = { selector, section, button, body, row: body.querySelector('[data-group-terminal]'), chevron: button.querySelector('svg > path') };
         })();`);
       const state = `(() => {
         const { selector, section, button, body, row } = fold;
@@ -3133,14 +3274,14 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await tick('Build updated');
   assert.equal(await page.eval(`!!sidebarMenu && sidebarMenu === document.querySelector(${lit(menu)})`), true);
   await page.eval("sidebarButton.closest('.group-sidebar-row').querySelector('.terminal-actions .dropdown > button').click()");
-  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' bdi')}).textContent === 'Build updated'`, 'sidebar redraw after menu closes');
+  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' .terminal-row-title')}).textContent === 'Build updated'`, 'sidebar redraw after menu closes');
   // Let this fixture keep focus on the button under the host's text-field focus policy.
   await page.eval(`window.sidebarButton = document.querySelector(${lit(sidebarRow(2))});
     sidebarButton.setAttribute('data-typing-target', ''); sidebarButton.focus()`);
   await tick('Build again');
   assert.equal(await page.eval('sidebarButton === document.activeElement && sidebarButton.isConnected'), true);
   await page.eval('sidebarButton.blur()');
-  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' bdi')}).textContent === 'Build again'`, 'sidebar redraw after focus leaves');
+  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' .terminal-row-title')}).textContent === 'Build again'`, 'sidebar redraw after focus leaves');
   const pointMenu = '#group-sidebar-list .point-menu:popover-open';
   await page.eval(`document.querySelector(${lit(sidebarRow(2))}).dispatchEvent(
     new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }));`);
@@ -3626,13 +3767,13 @@ test('a long toolbar panel scrolls to its last item above the portrait keypad', 
     fixture.openPanel();
     const panels = document.querySelector('.panels');
     panels.style.setProperty('--toolbar-h', '48px');
-    const panel = panels.firstElementChild;
+    const section = panels.querySelector('.session-section');
     const filler = document.createElement('div');
     filler.style.height = '1000px';
     const last = document.createElement('button');
     last.textContent = 'Last item';
-    panel.append(filler, last);
-    panels.scrollTop = panels.scrollHeight;
+    section.append(filler, last);
+    section.scrollTop = section.scrollHeight;
     const pad = document.querySelector('.keypad');
     return {
       keyboardTop: pad.getBoundingClientRect().top,
@@ -3641,7 +3782,7 @@ test('a long toolbar panel scrolls to its last item above the portrait keypad', 
       lastBottom: last.getBoundingClientRect().bottom,
       maxHeight: parseFloat(getComputedStyle(panels).maxHeight),
       height: panels.clientHeight,
-      scroll: panels.scrollTop,
+      scroll: section.scrollTop,
     };
   })()`);
   assert.equal(layout.publishedTop, layout.keyboardTop);
@@ -5792,7 +5933,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
           strip.dispatchEvent(new PointerEvent(${lit('pointerdown')}, { button: 0, isPrimary: true }));
           return [strip.dataset.direction, getComputedStyle(strip).cursor];
         })`), directions.map((dir, i) => [dir, ['ns', 'ew', 'ns', 'ew', 'nesw', 'nwse', 'nwse', 'nesw'][i] + '-resize']));
-        assert.deepEqual(await page.eval(`['add', 'gear'].map(id => getComputedStyle($(id)).cursor)`), ['default', 'default']);
+        assert.deepEqual(await page.eval(`['add', 'gear'].map(id => getComputedStyle($(id)).cursor)`), ['pointer', 'pointer']);
         assert.deepEqual(await page.eval(`bridge.filter((m) => m.cmd === ${lit('resize')}).map((m) => m.direction)`), directions);
         const maximize = () => page.eval(`(() => {
           const button = document.getElementById(${lit('maximize')});

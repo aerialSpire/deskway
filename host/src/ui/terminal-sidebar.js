@@ -1,46 +1,50 @@
 import { h, ICONS, svg } from './js/dom.js';
+import { agoText } from './js/i18n.js';
 import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
 import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename, textWidthFor } from './terminal-title.js';
-import { groupActions, groupCounts, groupHeaderName, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupHeader, groupHeaderName, terminalIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgressMark, terminalRowContent, terminalRowDetails } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
-const iconClass = 'btn text icon inline';
 const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start' };
 const numberSlot = (number) => h('span', { class: 'group-sidebar-number' }, number);
 
-export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, preferences, title, focusedId, visibleIds, lastShown, open, select, drag }) {
+export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, save, preferences, focusedId, visibleIds, lastShown, open, select, drag }) {
   let rows, groups, groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
   const divider = $('group-sidebar-divider');
-  const toggle = $('group-toggle');
+  const scrollBox = $('group-sidebar-scroll');
   const sidebarList = $('group-sidebar-list');
+  const toolbar = sidebar.querySelector('.group-sidebar-tools');
+  const toggle = terminalIconButton(h, svg(ICONS.chevron), {
+    id: 'group-toggle', class: 'terminal-group-toggle', 'aria-controls': sidebarList.id,
+    'data-i18n-attr': 'aria-label=terminal.groupSidebar', onclick: toggleSidebar,
+  });
+  const create = terminalIconButton(h, svg(ICONS.plus), {
+    id: 'group-create', 'data-i18n-attr': 'aria-label=terminal.groupCreate',
+    onclick: () => sidebarActions().create(),
+  });
+  toolbar.append(h('div', { class: 'terminal-actions' }, create, toggle));
   const ungroupedList = h('div', { class: 'group-sidebar-ungrouped' });
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
   let groupNodes;
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
-  const tipNumber = h('span');
-  const tipNumberBox = numberSlot(tipNumber);
-  const tipTitle = h('bdi');
-  const tipHeld = h('span', { class: 'group-sidebar-use' });
-  const tipGroup = h('bdi');
-  const tipMark = terminalProgressMark(h, '');
-  const tipStatus = h('span');
-  const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-chip-tip', role: 'tooltip', hidden: true },
-    h('div', { class: 'group-chip-tip-line' }, tipNumberBox, tipTitle, tipHeld), tipGroup,
-    h('div', { class: 'group-chip-tip-line' }, tipMark, tipStatus));
-  document.body.append(chipTip);
+  const tipContent = terminalRowContent(h, t);
+  const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-sidebar-tip', role: 'tooltip', hidden: true },
+    tipContent.el);
+  const dropNote = h('div', { id: 'group-drop-note', class: 'tip-surface group-sidebar-tip', role: 'status', hidden: true });
+  document.body.append(chipTip, dropNote);
+  let dropSurface;
   const chips = new Map();
   let hoveredChip, tipView;
-  const icon = (image, label) => h('button', { class: iconClass, type: 'button', 'aria-label': label, title: label }, svg(image));
   const maximumWidth = () => Math.min(MAX_WIDTH, sidebar.parentElement.clientWidth - minimumPaneWidth);
   // Use numbered chips when even the smallest expanded sidebar would crowd the pane area.
   const canExpand = () => maximumWidth() >= MIN_WIDTH;
@@ -156,32 +160,56 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     });
   }
 
-  function dropTarget(element, terminal) {
-    if (sidebar.hidden || !isExpanded() || !sidebarList.contains(element)) return;
-    const header = element.closest('.group-sidebar-header');
-    const ungrouped = element.closest('.group-sidebar-ungrouped');
-    const group = header && groups.find(({ id }) => id === header.parentElement.dataset.group);
-    if (!group && !ungrouped) return;
+  function dropTarget(element, terminal, y) {
+    if (sidebar.hidden || !isExpanded() || groupRequest || !sidebarList.contains(element)) return;
+    const surface = element.closest('section[data-group], .group-sidebar-ungrouped');
     const row = rows.find(({ id }) => id === terminal);
-    if (!row) return;
-    if (group?.kind === 'workspace' && group.id !== row.workspace_group) return { forbidden: true };
-    if (groupRequest) return;
-    if (group?.kind === 'custom' && group.id !== row.group) {
-      return { membership: { terminal, group: group.id }, rect: header.getBoundingClientRect() };
+    if (!surface || !row) return;
+    const group = groups.find(({ id }) => id === surface.dataset.group);
+    const header = surface.querySelector('.group-sidebar-header');
+    if (group?.kind === 'workspace' && group.id !== row.workspace_group) {
+      return { surface, forbidden: true, noteAnchor: element.closest('.group-sidebar-row') ?? header };
     }
-    if ((ungrouped || group?.kind === 'workspace') && groups.some(({ id, kind }) => id === row.group && kind === 'custom')) {
-      return { membership: { terminal }, rect: (ungrouped ?? header).getBoundingClientRect() };
+
+    const membership = { terminal, group: group?.id ?? 'other' };
+    if (header?.contains(element)) return { surface, membership };
+
+    const list = group ? groupNodes.get(group.id).members : surface;
+    const members = Array.from(list.children, (el) => ({
+      el, id: Number(el.firstElementChild.dataset.groupTerminal), box: el.getBoundingClientRect(),
+    })).filter(({ id }) => id !== terminal);
+    if (!members.length) return { surface, membership };
+
+    // Both halves of a row and any gap between rows refer to the same insertion boundaries.
+    const next = members.find(({ box }) => y < (box.top + box.bottom) / 2);
+    const anchor = next ?? members.at(-1);
+    const edge = next ? anchor.box.top : anchor.box.bottom;
+    const { left, width } = anchor.el.querySelector('.terminal-row-content').getBoundingClientRect();
+    const viewport = scrollBox.getBoundingClientRect();
+    const top = Math.max(toolbar.getBoundingClientRect().bottom, Math.min(edge - 1, viewport.bottom - 2));
+    return { surface, membership: { ...membership, before: next?.id },
+      rect: new DOMRect(left, top, width, 2), insertion: true };
+  }
+
+  function showDrop({ surface, forbidden, noteAnchor } = {}) {
+    if (dropSurface !== surface) {
+      dropSurface?.removeAttribute('data-group-drop');
+      dropSurface = surface;
+    }
+    if (surface) setAttr(surface, 'data-group-drop', forbidden ? 'forbidden' : 'allowed');
+    dropNote.hidden = !noteAnchor;
+    if (noteAnchor) {
+      setText(dropNote, t('terminal.groupWorkspaceDrop'));
+      placeTip(noteAnchor, dropNote, window.visualViewport, 'right');
     }
   }
 
-  function dropGroup({ group, terminal }) {
-    const actions = sidebarActions();
-    if (group) actions.assign(group, { terminal });
-    else actions.unassign(terminal);
+  function dropGroup({ group, terminal, before }) {
+    sidebarActions().assign(group, { terminal, before });
   }
 
   function withMenu(surface, key, items, add = null) {
-    const button = add ? groupIconButton(h, svg(ICONS.more), { size: 'inline' }) : icon(ICONS.more, '');
+    const button = terminalIconButton(h, svg(ICONS.more));
     const anchored = dropdown(key, button, items, menuOptions);
     const point = dropdown(key, null, items, menuOptions);
     const actions = h('div', { class: 'terminal-actions' }, add, anchored.el);
@@ -217,14 +245,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       view?.button.setAttribute('aria-describedby', chipTip.id);
     }
     if (!view) return;
-    const { row, content } = view;
-    setText(tipNumber, content.number);
-    setText(tipTitle, row.label);
-    setText(tipHeld, content.held);
-    setAttr(tipHeld, 'hidden', content.held ? null : '');
-    setText(tipGroup, content.groupName);
-    terminalProgressMark(h, row.tone, tipMark);
-    setText(tipStatus, content.status);
+    tipContent.update(view.row);
     positionChipTip();
   }
 
@@ -239,7 +260,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   sidebarList.addEventListener('pointerleave', () => { hoveredChip = undefined; updateChipTip(); });
   sidebarList.addEventListener('focusin', updateChipTip);
   sidebarList.addEventListener('focusout', () => queueMicrotask(updateChipTip));
-  sidebarList.addEventListener('scroll', positionChipTip);
+  scrollBox.addEventListener('scroll', positionChipTip);
   window.visualViewport?.addEventListener('resize', positionChipTip);
   window.visualViewport?.addEventListener('scroll', positionChipTip);
 
@@ -247,51 +268,42 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const mark = terminalProgressMark(h, '');
     const number = h('span');
     const numberBox = numberSlot(number);
-    const titleText = h('bdi');
-    const held = h('span', { class: 'list-sub group-sidebar-use' });
+    number.className = 'tab-title';
+    const content = terminalRowContent(h, t);
     const button = h('button', { type: 'button', 'data-group-terminal': id,
-      onclick: () => select(view.row), onpointerdown: (event) => drag(event, id) }, mark);
+      onclick: () => select(view.row.wire), onpointerdown: (event) => drag(event, id) });
     const el = h('div', { class: 'group-sidebar-row' }, button);
     const menu = withMenu(el, 'sidebar-row:' + id, (...args) => sidebarActions().row(view.row, view.group)(...args));
-    const view = { el, button, mark, number, numberBox, titleText, held, menu };
+    const view = { el, button, mark, number, numberBox, content, menu };
     return view;
   }
 
   function updateRow(view, row, group, { expanded, selected, visible }) {
-    const number = t('terminal.window_tab', row);
-    const groupName = group?.name ?? t('terminal.groupUngrouped');
-    const held = row.inUse ? t('terminal.groupInUse') : '';
-    const status = [row.detail, row.notice?.text,
-      row.alert && !row.notice && row.status?.state !== 'waiting' && t('terminal.groupStatus.attention'),
-      row.tone === 'accent' && t('terminal.groupStatus.unseen')].filter(Boolean).join(' · ') || t('terminal.groupStatus.idle');
     view.row = row;
     view.group = group;
-    view.content = { number, groupName, held, status };
     setAttr(view.el, 'data-visible', visible.has(row.id) ? '' : null);
     setAttr(view.button, 'class', 'btn text compact ' + (expanded ? 'group-sidebar-terminal' : 'group-sidebar-chip'));
     setAttr(view.button, 'aria-current', selected === row.id ? 'true' : null);
     setAttr(view.button, 'data-keyboard-focus', expanded ? null : '');
-    setAttr(view.button, 'aria-label', expanded ? null : number);
-    setAttr(view.button, 'title', expanded ? [number, row.label, groupName, status, held].filter(Boolean).join(' · ') : null);
-    terminalProgressMark(h, row.tone, view.mark);
+    setAttr(view.button, 'aria-label', expanded ? null : row.heading);
     view.menu.setVisible(expanded);
-    setText(view.number, expanded ? number : String(row.id));
-    view.number.classList.toggle('tab-title', !expanded);
     if (expanded) {
-      setText(view.titleText, row.label);
-      setText(view.held, held);
-      view.menu.setName(number);
+      view.content.update(row, { titleTarget: view.button });
+      view.menu.setName(row.heading);
+      syncChildren(view.button, [view.content.el]);
     } else {
+      setAttr(view.button, 'title', null);
+      terminalProgressMark(h, row.tone, view.mark);
+      setText(view.number, String(row.id));
       chips.set(String(row.id), view);
+      syncChildren(view.button, [view.mark, view.numberBox]);
     }
-    syncChildren(view.button, [view.mark, view.numberBox,
-      expanded && row.label && view.titleText, expanded && held && view.held]);
   }
 
   function createGroup(id) {
     const members = h('div');
     const body = h('div', { id: 'group-sidebar-section-' + id, class: 'group-sidebar-body' }, members);
-    const control = groupToggle(h, svg(ICONS.chevron), { bodyId: body.id, size: 'inline', toggle: () => {
+    const control = groupToggle(h, svg(ICONS.chevron), { bodyId: body.id, toggle: () => {
       const prefs = preferences();
       prefs.expandedGroups = body.inert ? [...prefs.expandedGroups, id] : prefs.expandedGroups.filter((groupId) => groupId !== id);
       renderSidebar();
@@ -299,10 +311,10 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     } });
     const label = groupHeaderName(h, 'group-sidebar-name');
     const counts = groupCounts(h, t);
-    const header = h('div', { class: 'group-sidebar-header' }, control, label.el, counts.el);
+    const header = groupHeader(h, 'group-sidebar-header', control, label.el, counts.el);
     const el = h('section', { 'data-group': id }, header, body);
     const addLabel = t('terminal.groupNewTerminal');
-    const add = groupIconButton(h, svg(ICONS.plus), { size: 'inline', title: addLabel, 'aria-label': addLabel });
+    const add = terminalIconButton(h, svg(ICONS.plus), { title: addLabel, 'aria-label': addLabel });
     add.onclick = () => sidebarActions().open(id);
     const menu = withMenu(header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args), add);
     const view = { el, header, body, members, label, control, counts, menu };
@@ -347,12 +359,11 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     return widest;
   }
 
-  function alignNumbers(views, expanded) {
+  function alignChipNumbers(views) {
     const members = [...views.values()];
     if (!members.length) return;
     const widest = widestNumber(members[0].number, members.map(({ number }) => number.textContent));
     for (const { numberBox } of members) setAttr(numberBox, 'data-align', widest);
-    if (!expanded) setAttr(tipNumberBox, 'data-align', widestNumber(tipNumber, members.map(({ content }) => content.number)));
   }
 
   function renderSidebar() {
@@ -371,12 +382,13 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     sidebar.classList.toggle('sidebar-compact', !expanded);
     updateWidth();
     setAttr(toggle, 'aria-expanded', expanded);
-    $('group-create').disabled = !!groupRequest;
-    $('group-create').title = t('terminal.groupCreate');
+    create.disabled = !!groupRequest;
+    create.title = t('terminal.groupCreate');
     $('group-warning').hidden = !groupFailed || !expanded;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
+    const ago = (time) => agoText(time, { seen: false, language: lang(), now: t('time.now') });
     const presented = rows.map((row) => ({
-      ...row, ...terminalProgress(row, t, lastShown(row.id)), label: title(row), inUse: row.attached && !row.here,
+      id: row.id, group: row.group, ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), wire: row,
     }));
     const { ungrouped, sections } = groupSections(groups, presented);
     const nodes = rowViews(presented.map(({ id }) => id));
@@ -396,14 +408,10 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       showRows(view.members, section.rows, section.group);
     }
     syncChildren(sidebarList, [ungroupedList, editing?.draft, ...Array.from(groupNodes.values(), ({ el }) => el)]);
-    alignNumbers(nodes, expanded);
+    if (!expanded) alignChipNumbers(nodes);
     updateChipTip();
   }
 
-  toggle.replaceChildren(svg(ICONS.chevron));
-  toggle.onclick = toggleSidebar;
-  $('group-create').replaceChildren(svg(ICONS.plus));
-  $('group-create').onclick = () => sidebarActions().create();
   document.fonts.addEventListener('loadingdone', () => {
     if (!sidebar.hidden) renderSidebar();
   });
@@ -419,6 +427,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     setStatus(list, definitions) { rows = list; groups = definitions; },
     render: renderSidebar,
     dropTarget,
+    showDrop,
     dropGroup,
     heading(label, id) {
       const group = groups?.find((group) => group.id === id && group.kind !== 'other');

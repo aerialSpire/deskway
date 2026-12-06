@@ -59,6 +59,9 @@ fn terminal_group_vectors_round_trip() {
     let mut invalid = assign.clone();
     invalid["op"]["terminal"] = json!(2);
     assert!(serde_json::from_value::<Control>(invalid).is_err());
+    let mut invalid = assign.clone();
+    invalid["op"]["before"] = json!(2);
+    assert!(serde_json::from_value::<Control>(invalid).is_err());
     for value in groups["terminal"].as_array().unwrap() {
         let message: Terminal = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(serde_json::to_value(message).unwrap(), *value);

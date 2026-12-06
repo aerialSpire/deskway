@@ -46,17 +46,20 @@ export const aiUsing = (d) => (d && d.ai && d.ai.name ? t('status.aiUsing', { na
 // name; still connecting or in control.
 const holderText = (c) => t(c.connecting ? 'status.connecting' : 'status.controlledBy', { name: c.name });
 
+export const computerUpdateNote = (d) => {
+  const update = computerUpdate(d);
+  return update ? h('span', { class: 'computer-update' }, update) : null;
+};
+
 export const statusLine = (d) => {
   const { text, dot } = presenceOf(d);
-  const update = computerUpdate(d);
   const roundTrip = latency(d);
   return h('div', { class: 'computer-status' },
     h('div', { class: 'status' },
       h('span', { class: `dot ${dot}`, 'aria-hidden': 'true' }),
       h('span', { class: 'presence' }, roundTrip ? `${text} ·` : text),
       roundTrip,
-      d.app ? h('span', { class: 'ver' }, `v${d.app}`) : null),
-    update ? h('div', { class: 'computer-update' }, update) : null);
+      d.app ? h('span', { class: 'ver' }, `v${d.app}`) : null));
 };
 
 // The top bar of every page: Deskway, Scan to open, Language, and the page's own menu.

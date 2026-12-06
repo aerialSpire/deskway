@@ -3,7 +3,7 @@
 import { $app, h, loading } from '../dom.js';
 import { currentLang, t } from '../i18n.js';
 import { state, device, setView } from '../state.js';
-import { statusLine, staleNote, thumbFor, pageHead, updateNote, hereTag, noDesktop } from './common.js';
+import { statusLine, staleNote, thumbFor, computerUpdateNote, pageHead, updateNote, hereTag, noDesktop } from './common.js';
 import { accountMenu } from './account.js';
 import { computerMenu } from './computer.js';
 import { press } from './takeover.js';
@@ -25,6 +25,11 @@ export function renderDetail() {
   if (!d) { setView('list'); return; }
   const cached = previewFor(d, previews.get($app.firstElementChild));
   const preview = cached.node;
+  const update = computerUpdateNote(d);
+  const inPreview = preview.classList.contains('preview');
+  const oldUpdate = preview.querySelector('.computer-update');
+  if (oldUpdate) oldUpdate.replaceWith(...(update ? [update] : []));
+  else if (inPreview && update) preview.append(update);
   const { notice, available, disabled } = workspaceActions(d, t);
   const showActions = available && d.caps?.includes(CAPS.WORKSPACE);
   const open = (view) => () => {
@@ -33,6 +38,7 @@ export function renderDetail() {
   };
   const above = [
     ...pageHead(accountMenu(), d.name, { back: true, beside: hereTag(d), end: computerMenu(d).el, sub: statusLine(d) }),
+    inPreview ? null : update,
     updateNote(),
     state.socketDown ? staleNote('detail.stale') : null,
   ].filter(Boolean);
