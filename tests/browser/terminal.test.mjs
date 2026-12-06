@@ -1983,8 +1983,9 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       const scrolled = await page.eval(`(() => {
         const panels = document.querySelector(${lit('.panels')});
         panels.style.setProperty(${lit('--toolbar-h')}, ${lit('40px')});
-        panels.scrollTop = panels.scrollHeight;
-        return panels.scrollTop;
+        const section = panels.querySelector('.session-section');
+        section.scrollTop = section.scrollHeight;
+        return section.scrollTop;
       })()`);
       assert.ok(scrolled > 0, 'terminal rows scroll the picker');
       await mouseClick('.terminal-create [aria-haspopup=menu]');
@@ -3626,13 +3627,13 @@ test('a long toolbar panel scrolls to its last item above the portrait keypad', 
     fixture.openPanel();
     const panels = document.querySelector('.panels');
     panels.style.setProperty('--toolbar-h', '48px');
-    const panel = panels.firstElementChild;
+    const section = panels.querySelector('.session-section');
     const filler = document.createElement('div');
     filler.style.height = '1000px';
     const last = document.createElement('button');
     last.textContent = 'Last item';
-    panel.append(filler, last);
-    panels.scrollTop = panels.scrollHeight;
+    section.append(filler, last);
+    section.scrollTop = section.scrollHeight;
     const pad = document.querySelector('.keypad');
     return {
       keyboardTop: pad.getBoundingClientRect().top,
@@ -3641,7 +3642,7 @@ test('a long toolbar panel scrolls to its last item above the portrait keypad', 
       lastBottom: last.getBoundingClientRect().bottom,
       maxHeight: parseFloat(getComputedStyle(panels).maxHeight),
       height: panels.clientHeight,
-      scroll: panels.scrollTop,
+      scroll: section.scrollTop,
     };
   })()`);
   assert.equal(layout.publishedTop, layout.keyboardTop);

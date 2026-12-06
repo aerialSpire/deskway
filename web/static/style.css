@@ -277,7 +277,12 @@ html[data-own-launch] #own-launch {
 .computer-actions { margin-top: var(--s3); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
 .terminal-kept { margin-top: var(--s3); overflow-wrap: anywhere; }
 .terminal-kept > .notice + .notice { margin-top: var(--s2); }
-.view-panel { overflow-wrap: anywhere; container: terminal-group-headers / inline-size; }
+.panel.view-panel {
+  display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0;
+  overflow-wrap: anywhere; container: terminal-group-headers / inline-size;
+}
+.view-panel > .view-segments { flex: none; }
+.view-panel > .session-section { overflow: auto; }
 /* Every row the same distance from the one above it, whatever kind it is. */
 .view-panel > * + *, .session-section > * + * { margin-top: var(--s2); }
 /* Its screens: at most this high, so what is under them starts on the first screen. */
@@ -619,6 +624,7 @@ html[data-own-launch] #own-launch {
   width: min(440px, calc(100vw - var(--s4))); max-height: max(0px, calc(var(--keyboard-top, 100%) - var(--panels-top) - var(--s2))); overflow-y: auto;
 }
 .panels:empty { display: none; }
+.panels:has(> .view-panel) { display: flex; flex-direction: column; overflow: hidden; }
 .panel { flex: none; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop); }
 /* Receives the phone keyboard's typing; it has to be focusable, so it is see-through, not hidden. */
 .typer { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; font-size: var(--fs-subtitle); }

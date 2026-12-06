@@ -96,3 +96,39 @@ test('P3 card status is one clipped line across widths and languages', { timeout
     }
   }
 });
+
+async function openViewPanel(page, extra = 0) {
+  await page.eval(`fixture.preparePanel(${lit({ extra })}); fixture.openPanelFileManager()`);
+  await page.until("!!document.querySelector('.view-panel .view-segments')", 'view panel');
+}
+
+const pickTab = (page, tab) => page.eval(`Array.from(document.querySelectorAll('[data-session-target]'))
+  .find((button) => button.dataset.sessionTarget === ${lit(tab)}).click()`);
+
+test('P4 only the selected view section scrolls', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  await load();
+  await openViewPanel(page, 18);
+  for (const [width, height] of [[390, 844], [844, 390]]) {
+    await page.metrics(width, height);
+    for (const tab of ['desktop', 'terminal', 'files']) {
+      await pickTab(page, tab);
+      await page.until("document.querySelector('.session-section').scrollHeight > document.querySelector('.session-section').clientHeight", `long ${tab} section`);
+      const result = await page.eval(`(() => {
+        const tabs = document.querySelector('.view-segments');
+        const section = document.querySelector('.session-section');
+        const panel = document.querySelector('.panels');
+        section.scrollTop = 0;
+        const start = tabs.getBoundingClientRect().top;
+        section.scrollTop = 90;
+        return { delta: tabs.getBoundingClientRect().top - start, section: section.scrollTop,
+          outer: panel.scrollTop, maxHeight: parseFloat(getComputedStyle(panel).maxHeight),
+          height: panel.getBoundingClientRect().height };
+      })()`);
+      assert.equal(result.delta, 0);
+      assert.equal(result.outer, 0);
+      assert.ok(result.section >= 80);
+      assert.ok(result.height <= result.maxHeight + 1);
+    }
+  }
+});

@@ -261,7 +261,7 @@ window.fixture = {
     this.launchSession = currentSession();
     this.launchChannels = channels;
   },
-  preparePanel({ view = 'terminal', saved = true, twoDisplays = true } = {}) {
+  preparePanel({ view = 'terminal', saved = true, twoDisplays = true, extra = 0 } = {}) {
     const drive = btoa('C:');
     const home = [drive, btoa('Users'), btoa('Fixture')];
     const paths = this.panelPaths = {
@@ -275,7 +275,9 @@ window.fixture = {
     const primary = { id: 'primary', x: 0, y: 0, w: 1920, h: 1080, primary: true };
     const secondary = { id: 'secondary', x: 1920, y: 0, w: 2560, h: 1440, primary: false };
     const displays = this.panelDisplays = twoDisplays ? [secondary, primary] : [primary];
+    for (let i = 0; i < extra; i++) displays.push({ ...secondary, id: 'screen-' + i, x: 4480 + i * 2560 });
     const terminals = [{ id: 1, name: 'PowerShell', attached: false }, { id: 2, name: 'Build', attached: false }];
+    for (let i = 0; i < extra; i++) terminals.push({ id: i + 3, name: 'Project shell ' + (i + 3), attached: false });
     const dir = (path) => ({ path, stamp: 'fixture' });
     const fileReply = (message) => {
       switch (message.t) {
@@ -285,6 +287,8 @@ window.fixture = {
           { kind: 'downloads', path: paths.download },
           { kind: 'documents', path: [...home, btoa('Documents')] },
           { kind: 'drive', path: [drive], volume: { label: 'C:', free: 268435456000, total: 536870912000 } },
+          ...Array.from({ length: extra }, (_, i) => ({ kind: 'drive', path: [btoa(String.fromCharCode(68 + i) + ':')],
+            volume: { label: 'Workspace ' + (i + 1), free: 268435456000, total: 536870912000 } })),
         ] };
         case 'resolve-terminal-path': return { t: 'resolved-terminal-path', kind: 'folder', size: 0,
           path: 'C:\\Users\\Fixture\\Projects\\deskway', dir: dir(paths.cwd) };
