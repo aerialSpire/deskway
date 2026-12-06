@@ -210,9 +210,7 @@ function paneError(pane, why) {
   const close = h('button', { class: 'btn compact', type: 'button' }, t('terminal.close_error_pane'));
   close.onclick = () => closePane(pane);
   const key = { open: 'terminal.open_refused', start: 'terminal.start_failed', close: 'terminal.close_failed' }[why];
-  const text = t(key ?? 'terminal.open_failed');
-  pane.errorNotice = paneNotice(pane, text, [pane.retryButton, close]);
-  send({ cmd: 'pane-error', why, text });
+  pane.errorNotice = paneNotice(pane, t(key ?? 'terminal.open_failed'), [pane.retryButton, close]);
   closing.delete(pane.id);
   reconcile();
 }
