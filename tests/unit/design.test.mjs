@@ -56,6 +56,21 @@ const COLOUR = /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i;
 const LENGTH = /(?<![\w-])-?\d*\.?\d+(px|rem|em)\b/g;
 const SPACING_OK = (v) => [...v.matchAll(LENGTH)].every((m) => m[0] === '1px' || m[0] === '0px');
 
+test('host and web author styles use native cursor types', () => {
+  const cursors = new Set(['grab', 'grabbing', 'col-resize', 'row-resize', 'n-resize', 's-resize', 'e-resize', 'w-resize',
+    'ne-resize', 'nw-resize', 'se-resize', 'sw-resize']);
+  const bad = [];
+  for (const [file, css] of [['web/static/design.css', read('web/static/design.css')], ...sheets]) {
+    const host = file.startsWith('host/') || file === 'web/static/design-host.css';
+    for (const { selector, prop, value } of rules(css)) {
+      if (prop !== 'cursor' && !(prop.startsWith('--') && prop.endsWith('-cursor'))) continue;
+      const invalid = value.match(/[\w-]+/g)?.find((part) => cursors.has(part) || (host && part === 'pointer'));
+      if (invalid) bad.push(`${file}: ${selector} { ${prop}: ${value} }`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
 const CHECKS = [
   ['colour', () => true, (v) => !COLOUR.test(v), 'colours are tokens (var(--…))'],
   ['font-size', (p) => p === 'font-size', (v) => /^(var\(--fs-[\w-]+\)|inherit)$/.test(v), 'font sizes are --fs-*'],

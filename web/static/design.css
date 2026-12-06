@@ -244,7 +244,7 @@ body {
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { font-weight: 300; }
 button, input, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: var(--button-cursor, pointer); }
 /* Focus never draws the browser's outline. A field shows where typing goes; every other control
    shows focus only after the keyboard moved it (js/focus.js marks html[data-keys]), as native apps do. */
 :focus, :focus-visible { outline: none; }

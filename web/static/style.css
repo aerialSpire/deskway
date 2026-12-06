@@ -693,7 +693,7 @@ html[data-own-launch] #own-launch {
 /* The hint after the word comes from the page (data-hint), in its language */
 .mousepad.row .pad-scroll span::after { content: attr(data-hint); font-size: var(--fs-caption); opacity: .8; }
 :lang(en) .mousepad.row .pad-scroll span::after { margin-left: var(--s1); }
-.pad-grip { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); height: 22px; cursor: grab; touch-action: none; }
+.pad-grip { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); height: 22px; cursor: ns-resize; touch-action: none; }
 .pad-grip span { width: 18px; height: 2px; border-radius: var(--r-control); background: var(--dark-quiet); }
 .mousepad.row .pad-grip { flex-direction: row; width: 22px; height: auto; }
 .mousepad.row .pad-grip span { width: 2px; height: 18px; }
@@ -719,7 +719,7 @@ html[data-own-launch] #own-launch {
 .keypad.shift .kb-alt { font-size: 15px; color: var(--dark-ink); }
 .keypad.shift .kb-alt + .kb-main { font-size: 10px; color: var(--dark-quiet); }
 /* The bar above the keys: the whole bar moves the keyboard */
-.kb-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; cursor: grab; touch-action: none; }
+.kb-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; cursor: move; touch-action: none; }
 .keypad.collapsed .kb-bar { cursor: default; }
 .keypad.collapsed .typer, .keypad.collapsed .kb-bar > :is(.kb-grip, .kb-ime-wrap, .kb-preview) { display: none; }
 .kb-grip { flex: none; display: flex; align-items: center; gap: 3px; padding: 0 6px; }

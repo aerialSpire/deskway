@@ -2181,7 +2181,7 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
   assert.deepEqual(await page.eval(`(() => {
     const handle = document.querySelector('${divider}');
     return [handle.getBoundingClientRect().width, getComputedStyle(handle).cursor];
-  })()`), [5, 'col-resize']);
+  })()`), [5, 'ew-resize']);
   const [x, y] = await centre(page, divider);
   await pointer('mousePressed', [x, y]);
   const beforeDrag = await saves();
@@ -2333,11 +2333,11 @@ test('host terminal drags can change group membership from both sources', { time
       const cursor = () => page.eval(`getComputedStyle(document.querySelector('${sidebarRow}')).cursor`);
       for (const [target, operation] of targets) {
         const before = await links();
-        assert.equal(await cursor(), 'pointer');
+        assert.equal(await cursor(), 'default');
         const at = await centre(page, target);
         await events('mousePressed', await centre(page, source));
         await events('mouseMoved', at);
-        assert.equal(await cursor(), operation ? 'grabbing' : 'not-allowed');
+        assert.equal(await cursor(), operation ? 'default' : 'not-allowed');
         assert.equal(await page.eval("$('pane-drop-preview').hidden"), operation === null);
         if (operation) {
           assert.equal(await page.eval(`(() => {
@@ -2347,7 +2347,7 @@ test('host terminal drags can change group membership from both sources', { time
           })()`), true);
         }
         await events('mouseReleased', at);
-        assert.equal(await cursor(), 'pointer');
+        assert.equal(await cursor(), 'default');
         assert.equal(await page.eval("$('pane-drop-preview').hidden"), true);
         const after = await links();
         if (!operation) {
@@ -4741,7 +4741,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
         assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('#resize-strips > div')})].map((strip) => {
           strip.dispatchEvent(new PointerEvent(${lit('pointerdown')}, { button: 0, isPrimary: true }));
           return [strip.dataset.direction, getComputedStyle(strip).cursor];
-        })`), directions.map((dir) => [dir, dir.split('-').map((part) => part[0]).join('') + '-resize']));
+        })`), directions.map((dir, i) => [dir, ['ns', 'ew', 'ns', 'ew', 'nesw', 'nwse', 'nwse', 'nesw'][i] + '-resize']));
+        assert.deepEqual(await page.eval(`['add', 'gear'].map(id => getComputedStyle($(id)).cursor)`), ['default', 'default']);
         assert.deepEqual(await page.eval(`bridge.filter((m) => m.cmd === ${lit('resize')}).map((m) => m.direction)`), directions);
         const maximize = () => page.eval(`(() => {
           const button = document.getElementById(${lit('maximize')});
