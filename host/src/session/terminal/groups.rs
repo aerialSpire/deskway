@@ -174,6 +174,21 @@ impl GroupSettings {
         ordered
     }
 
+    pub(super) fn append_moved(&mut self, previous: &[(u64, String)], members: &BTreeMap<u64, String>) {
+        let mut destinations = BTreeMap::<_, Vec<_>>::new();
+        for (id, old_group) in previous {
+            if let Some(group) = members.get(id).filter(|&group| group != old_group) {
+                destinations.entry(group).or_default().push(*id);
+            }
+        }
+        for (group, incoming) in destinations {
+            let staying = previous.iter().filter_map(|(id, old_group)| {
+                (old_group == group && members.get(id) == Some(group)).then_some(*id)
+            });
+            self.order.insert(group.clone(), staying.chain(incoming).collect());
+        }
+    }
+
     pub(super) fn position(&mut self, group: String, terminal: u64, before: Option<u64>, mut members: Vec<u64>) -> bool {
         members.retain(|&id| id != terminal);
         let index = match before {
@@ -285,6 +300,15 @@ mod tests {
         assert_eq!(decoded.group(&assignment, Some(&a)), "first");
         assert!(matches!(settings.delete("first".into()), Some(Change::Delete(_))));
         assert_eq!(settings.group(&Assignment::Inherit, Some(&a)), a.id);
+    }
+
+    #[test]
+    fn incoming_members_follow_the_destination_order() {
+        let mut settings = GroupSettings::default();
+        let previous = vec![(3, "build".into()), (2, "build".into()), (1, "workspace".into())];
+        let members = (1..=3).map(|id| (id, "build".to_owned())).collect();
+        settings.append_moved(&previous, &members);
+        assert_eq!(settings.ordered((1..=3).map(|id| (id, "build"))), [3, 2, 1]);
     }
 
     #[test]

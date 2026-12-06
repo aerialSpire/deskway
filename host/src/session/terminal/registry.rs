@@ -296,7 +296,8 @@ impl Shared {
 
     fn apply_workspaces(&self, revision: u64, results: Vec<(TerminalSample, Result<Option<Workspace>, io::ErrorKind>)>) {
         let mut state = self.state.lock().unwrap();
-        if state.workspace_revision != revision || state.stopping { return; }
+        if state.workspace_revision != revision || state.stopping || results.is_empty() { return; }
+        let previous = state.ordered_group_members();
         let mut changed = false;
         for (terminal, result) in results {
             let Some(kept) = terminal.current(&mut state) else { continue };
@@ -314,6 +315,12 @@ impl Shared {
             }
         }
         if changed {
+            let mut groups = state.groups.clone();
+            groups.append_moved(&previous, &state.group_members(&groups, None));
+            if groups != state.groups {
+                self.save_groups(&groups);
+                state.groups = groups;
+            }
             state.presentation_pending = true;
             let _ = self.wake.try_send(());
         }
@@ -753,13 +760,14 @@ impl Lease {
             _ => None,
         };
         let Some(change) = change else { return false };
-        if let Change::Terminal(id, assignment) = &change {
-            let kept = &state.terminals[id];
-            let target = groups.group(assignment, kept.workspace.as_ref()).to_owned();
-            let members = state.ordered_terminals().filter_map(|(id, kept)| {
-                (groups.group(&kept.assignment, kept.workspace.as_ref()) == target).then_some(id)
-            }).collect();
-            if !groups.position(target, *id, before, members) { return false; }
+        let members = state.group_members(&groups, Some(&change));
+        groups.append_moved(&state.ordered_group_members(), &members);
+        if let Change::Terminal(id, _) = &change {
+            let target = &members[id];
+            let ordered = groups.ordered(members.iter().filter_map(|(&id, group)| {
+                (group == target).then_some((id, group.as_str()))
+            }));
+            if !groups.position(target.clone(), *id, before, ordered) { return false; }
         }
         groups.retain_order(live);
         if groups != state.groups {
@@ -1083,6 +1091,22 @@ impl State {
         self.groups.ordered(self.terminals.iter().map(|(&id, kept)| {
             (id, self.groups.group(&kept.assignment, kept.workspace.as_ref()))
         })).into_iter().map(|id| (id, &self.terminals[&id]))
+    }
+
+    fn ordered_group_members(&self) -> Vec<(u64, String)> {
+        self.ordered_terminals().map(|(id, kept)| {
+            (id, self.groups.group(&kept.assignment, kept.workspace.as_ref()).to_owned())
+        }).collect()
+    }
+
+    fn group_members(&self, groups: &GroupSettings, change: Option<&Change>) -> BTreeMap<u64, String> {
+        self.terminals.iter().map(|(&id, kept)| {
+            let assignment = match change {
+                Some(Change::Terminal(terminal, assignment)) if *terminal == id => assignment,
+                _ => &kept.assignment,
+            };
+            (id, groups.group(assignment, kept.workspace.as_ref()).to_owned())
+        }).collect()
     }
 
     // The newest departure comes first on the lightweight signaling status list.
