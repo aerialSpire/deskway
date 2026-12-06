@@ -3846,6 +3846,40 @@ test('a picked image survives an in-flight host copy until its own generation is
   assert.ok(await page.eval("fixture.clipboardFiles.some(({ t, id }) => t === 'cancel' && id === 'render')"));
 });
 
+test('a cancelled or failed picked image restores the displaced clipboard announcement', async (t) => {
+  const { page, load } = await launch(t);
+  const host = (message) => page.eval(`fixture.desktopMessage(${lit(message)})`);
+  const announcement = () => page.eval("fixture.control.findLast(({ t }) => t === 'cb')");
+  for (const reason of ['cancelled', 'gone']) {
+    await load();
+    await page.eval(`fixture.showDesktop(); fixture.prepareDesktopImages();
+      fixture.clipboard.tapOnly = false;
+      navigator.clipboard.read = async () => [new ClipboardItem({ 'text/plain': new Blob(['original text'], { type: 'text/plain' }) })];
+      fixture.clipboard.check();`);
+    await page.until("fixture.control.some(({ t }) => t === 'cb')", 'original clipboard announcement');
+    const original = await announcement();
+    assert.equal(original.formats[0].kind, 'text');
+    await host({ ...original, gen: 1, owner: 'browser' });
+    await page.eval(`window.abortPick = new AbortController();
+      window.pickResult = fixture.clipboard.pasteImage(new Blob(['image']), abortPick.signal);
+      null;`);
+    await page.until("fixture.control.filter(({ t }) => t === 'cb').length === 2", 'picked image announcement');
+    await host({ ...await announcement(), gen: 2, owner: 'browser' });
+    await host({ t: 'cbreq', gen: 2, id: 'image-render', format: 'image' });
+    if (reason === 'cancelled') await page.eval('abortPick.abort()');
+    else await page.eval(`fixture.desktopFileMessage(${lit({ t: 'err', id: 'image-render', why: reason })})`);
+    assert.equal(await page.eval('pickResult'), false);
+    await page.until("fixture.control.filter(({ t }) => t === 'cb').length === 3", 'original clipboard announced again');
+    const restored = await announcement();
+    assert.notEqual(restored.id, original.id);
+    assert.deepEqual(restored.formats, original.formats);
+    await host({ ...restored, gen: 3, owner: 'browser' });
+    await host({ t: 'cbreq', gen: 3, id: 'text-render', format: 'text' });
+    await page.until("fixture.control.some(({ t, id, text }) => t === 'cbdata' && id === 'text-render' && text === 'original text')",
+      'restored clipboard answers a paste');
+  }
+});
+
 const pickKeyboardImage = (page) => page.eval(`(async () => {
   const picker = document.querySelector('.stage input[type=file][accept^=".png"]');
   picker.click = () => {};

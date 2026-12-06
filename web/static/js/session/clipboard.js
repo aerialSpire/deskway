@@ -268,7 +268,10 @@ export class Clipboard {
     picked.cleanup();
     if (this.announcing?.local.picked === picked) this.announcing = null;
     if (this.serving?.picked === picked) this.cancelServing();
-    if (result !== true && this.local?.picked === picked) this.local = null;
+    if (result !== true) {
+      if (this.local?.picked === picked) this.local = null;
+      if (picked.displacedSig !== undefined && this.lastSig === picked.displacedSig) this.lastSig = null;
+    }
     picked.resolve(result);
     if (resume) this.check();
   }
@@ -296,7 +299,8 @@ export class Clipboard {
     const id = randomId();
     if (!this.s.send({ t: Control.CLIPBOARD, formats: local.formats, id })) return;
     if (!paste) this.dismissOffer();
-    if (!picked) this.lastSig = local.sig;
+    if (picked) picked.displacedSig = this.local?.sig;
+    else this.lastSig = local.sig;
     this.announcing = { id, paste, local };
     return true;
   }
