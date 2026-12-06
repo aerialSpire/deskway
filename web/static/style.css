@@ -788,12 +788,10 @@ html[data-own-launch] #own-launch {
 .session:not([data-view="desktop"]) .desktop-tool,
 .session:not([data-view="desktop"]) .mousepad,
 .session:not([data-view="desktop"]) .tool-picture { display: none; }
-.terminal-picker .sub { display: block; margin-top: var(--s1); color: var(--quiet); overflow-wrap: anywhere; }
-.terminal-picker .tag { margin-inline-start: var(--s2); }
-.terminal-picker .sub > .terminal-progress { margin-inline-end: var(--s2); }
+.terminal-row-name { flex-wrap: wrap; row-gap: 0; }
+.terminal-row-status > .terminal-progress { margin-inline-end: var(--s2); }
 .terminal-group-list { display: grid; gap: var(--s3); }
-.terminal-group-header { color: var(--quiet); font-size: var(--fs-small); }
-.terminal-group-header > bdi { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.terminal-group-header > .list-name { flex: 1; }
 .terminal-group-header .btn { flex: none; }
 .terminal-group-header .terminal-group-toggle { justify-content: flex-start; border-inline-width: 0; }
 .terminal-group-header > .dropdown > button { justify-content: flex-end; border-inline-width: 0; }

@@ -58,7 +58,6 @@ body {
 }
 .group-sidebar-tools {
   flex: none; height: calc(var(--pane-heading-height) + 1px); gap: var(--s1); border-bottom: 1px solid var(--line-strong);
-  color: var(--quiet); font-size: var(--fs-small);
 }
 .terminal-workspace:has(#panes > .split) .group-sidebar-tools {
   height: calc(var(--pane-heading-height) + var(--s1) + 1px); padding-block-start: var(--s1);
@@ -73,7 +72,7 @@ body {
 .sidebar-compact .group-sidebar-ungrouped:empty { display: none; }
 #group-warning { margin-inline: var(--s2); }
 .group-sidebar-header {
-  height: var(--h-compact); color: var(--quiet); font-size: var(--fs-small);
+  height: var(--h-compact); line-height: var(--lh-tight);
 }
 .group-sidebar-header > .dot { margin-inline-end: var(--s1); }
 .group-sidebar-header .terminal-group-toggle > svg { transition: transform .15s ease; }
@@ -83,7 +82,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .group-sidebar-body, .group-sidebar-header .terminal-group-toggle > svg { transition: none; }
 }
-.group-sidebar-name { flex: 1; min-width: 0; font-weight: 600; }
+.group-sidebar-name { flex: 1; }
 .group-sidebar-name > bdi, .group-sidebar-terminal > bdi, .pane-group > bdi {
   display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -99,7 +98,7 @@ body {
 .group-sidebar-number { display: inline-grid; color: var(--quiet); }
 .group-sidebar-number[data-align]::before { content: attr(data-align); visibility: hidden; }
 .group-sidebar-number > span, .group-sidebar-number::before { grid-area: 1 / 1; }
-.group-sidebar-use { margin-inline-start: auto; font-size: var(--fs-small); white-space: nowrap; }
+.group-sidebar-use { margin-inline-start: auto; white-space: nowrap; }
 :where(:root:not([data-touch])) .group-sidebar-terminal:enabled:hover { background: transparent; }
 :where(:root:not([data-touch])) :is(.group-sidebar-header, .group-sidebar-row):not(:hover, :focus-within, [aria-current="true"], :has([aria-current="true"], .terminal-actions [aria-expanded="true"])) > .terminal-actions {
   opacity: 0; pointer-events: none;
@@ -215,11 +214,11 @@ body {
 <div class="terminal-workspace">
   <aside id="group-sidebar" aria-labelledby="group-sidebar-title" hidden>
     <div class="group-sidebar-tools">
-      <span id="group-sidebar-title" data-i18n="terminal.groupSidebar"></span>
+      <span id="group-sidebar-title" class="list-sub" data-i18n="terminal.groupSidebar"></span>
       <button id="group-create" class="btn text icon inline" type="button" data-i18n-attr="aria-label=terminal.groupCreate"></button>
       <button id="group-toggle" class="btn text icon inline terminal-group-toggle" type="button" aria-controls="group-sidebar-list" data-i18n-attr="aria-label=terminal.groupSidebar"></button>
     </div>
-    <small id="group-warning" class="warn" role="status" hidden></small>
+    <small id="group-warning" class="list-sub" role="status" hidden></small>
     <div id="group-sidebar-list" class="thin-scrollbar"></div>
     <div id="group-sidebar-divider" class="gap" aria-hidden="true"></div>
   </aside>

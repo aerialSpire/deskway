@@ -57,7 +57,7 @@ export class TerminalList {
     if (this.view.workspaceBlocked) return { empty, items: [] };
     const newButton = h('button', { class: 'btn compact', type: 'button', onclick: newTerminal.run }, newTerminal.label);
     if (empty) return { empty, items: [
-      h('div', { class: 'sub' }, t('terminal.empty')),
+      h('div', { class: 'list-sub' }, t('terminal.empty')),
       h('div', { class: 'terminal-create' }, newButton,
         h('button', { class: 'btn compact', type: 'button', onclick: () => this.s.leave() }, t('tb.disconnect'))),
     ] };
@@ -81,24 +81,25 @@ export class TerminalList {
       this.s.hasCap(CAPS.WORKSPACE)
         ? h('div', { class: 'terminal-create' }, newButton, actions && this.s.connected ? h('button', { class: 'btn compact', type: 'button',
           onclick: () => actions.create() }, t('terminal.groupCreateMenu')) : null, shellMenu) : null,
-      this.view.shellFailed ? h('small', { class: 'sub', role: 'status' }, t('terminal.shellSetFailed')) : null] };
+      this.view.shellFailed ? h('small', { class: 'list-sub', role: 'status' }, t('terminal.shellSetFailed')) : null] };
   }
 
   createTerminalRow(id, menuPrefix = 'terminal-row:') {
-    const headingText = document.createTextNode('');
+    const headingText = h('span', { class: 'name' });
+    const name = h('span', { class: 'list-name terminal-row-name' }, headingText);
     const shellTag = h('span', { class: 'tag' });
     const lastTag = h('span', { class: 'tag' }, t('terminal.lastUsed'));
     const mark = terminalProgressMark(h, '');
     const lineText = document.createTextNode('');
-    const line = h('small', { class: 'sub' }, mark, lineText);
-    const titleText = h('small', { class: 'sub' });
-    const text = h('span', { class: 'list-text text' }, headingText);
+    const line = h('small', { class: 'list-sub terminal-row-status' }, mark, lineText);
+    const titleText = h('small', { class: 'list-sub' });
+    const text = h('span', { class: 'list-text text' }, name);
     const open = h('button', { class: 'btn compact', type: 'button', onclick: () => view.row.run() });
     const end = h('button', { class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.closeLabel', { id }),
       onclick: () => this.confirmEndTerminal(id) }, svg(ICONS.close));
     const menu = this.groupMenu(menuPrefix + id, (...args) => view.actions.row(view.row, view.group)(...args));
     const el = h('div', { class: 'list-row dense view-row' }, text, open);
-    const view = { el, text, headingText, shellTag, lastTag, mark, lineText, line, titleText, open, end, menu };
+    const view = { el, text, name, headingText, shellTag, lastTag, mark, lineText, line, titleText, open, end, menu };
     holdToOpen(el, menu);
     return view;
   }
@@ -114,7 +115,8 @@ export class TerminalList {
     setAttr(view.line, 'title', [line, notice].filter(Boolean).join(' · '));
     terminalProgressMark(h, tone, view.mark);
     setText(view.titleText, title);
-    syncChildren(view.text, [shell && this.s.hasCap(CAPS.SHELLS) && view.shellTag, lastUsed && view.lastTag, view.line, title && view.titleText]);
+    syncChildren(view.name, [view.headingText, shell && this.s.hasCap(CAPS.SHELLS) && view.shellTag, lastUsed && view.lastTag]);
+    syncChildren(view.text, [view.name, view.line, title && view.titleText]);
     setText(view.open, label);
     setAttr(view.open, 'aria-label', label + ' · ' + heading);
     setAttr(view.open, 'disabled', disabled ? '' : null);
@@ -144,12 +146,13 @@ export class TerminalList {
       this.refreshPanel();
     } });
     const mark = groupMark(h);
-    const nameText = h('bdi');
+    const nameText = h('bdi', { class: 'name' });
+    const name = h('span', { class: 'list-name' }, nameText);
     const counts = groupCounts(h, t);
     const add = groupIconButton(h, svg(ICONS.plus), { onclick: () => view.actions.open(id) });
     const menu = this.groupMenu('terminal-group:' + id, (...args) => view.actions.section(view.group)(...args),
       groupIconButton(h, svg(ICONS.more)));
-    const header = h('div', { class: 'list-row dense terminal-group-header' }, control, mark, nameText, counts.countText, counts.alertText, add, menu.el);
+    const header = h('div', { class: 'list-row dense terminal-group-header' }, control, mark, name, counts.countText, counts.alertText, add, menu.el);
     const el = h('section', { class: 'list terminal-group-section', 'data-group': id }, header, body);
     const view = { el, body, control, mark, nameText, counts, add, menu };
     return view;

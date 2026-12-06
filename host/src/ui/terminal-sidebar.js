@@ -4,7 +4,7 @@ import { closeDropdown, dropdown } from './js/views/menu.js';
 import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
-import { inlineRename } from './terminal-title.js';
+import { inlineRename, textWidthFor } from './terminal-title.js';
 import { groupActions, groupCounts, groupIconButton, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
@@ -28,7 +28,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   const directoryField = $('group-directory-field');
   const tipNumber = h('span', { class: 'group-sidebar-number' });
   const tipTitle = h('bdi');
-  const tipHeld = h('span', { class: 'warn group-sidebar-use' });
+  const tipHeld = h('span', { class: 'group-sidebar-use' });
   const tipGroup = h('bdi');
   const tipMark = terminalProgressMark(h, '');
   const tipStatus = h('span');
@@ -116,7 +116,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
 
   function editName(group, color, run) {
     const draft = group ? null : h('div', { class: 'group-sidebar-header' },
-      groupMark(h, color), h('span', { class: 'group-sidebar-name' }));
+      groupMark(h, color), h('span', { class: 'group-sidebar-name list-name' }));
     const label = group ? groupNodes.get(group.id)?.label : draft.lastElementChild;
     if (!label) return;
     editing?.cancel();
@@ -245,7 +245,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     const number = h('span');
     const numberBox = h('span', { class: 'group-sidebar-number' }, number);
     const titleText = h('bdi');
-    const held = h('span', { class: 'warn group-sidebar-use' });
+    const held = h('span', { class: 'list-sub group-sidebar-use' });
     const chipNumber = h('span', { class: 'tab-title' }, String(id));
     const button = h('button', { type: 'button', 'data-group-terminal': id,
       onclick: () => select(view.row), onpointerdown: (event) => drag(event, id) }, mark);
@@ -255,7 +255,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     return view;
   }
 
-  function updateRow(view, row, group, { expanded, selected, visible, widestNumber }) {
+  function updateRow(view, row, group, { expanded, selected, visible }) {
     const number = t('terminal.window_tab', row);
     const groupName = group?.name ?? t('terminal.groupUngrouped');
     const held = row.inUse ? t('terminal.groupInUse') : '';
@@ -275,7 +275,6 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     view.menu.setVisible(expanded);
     if (expanded) {
       setText(view.number, number);
-      setAttr(view.numberBox, 'data-align', widestNumber);
       setText(view.titleText, row.label);
       setText(view.held, held);
       syncChildren(view.button, [view.mark, view.numberBox, row.label && view.titleText, held && view.held]);
@@ -296,7 +295,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       save();
     } });
     const name = h('bdi');
-    const label = h('span', { class: 'group-sidebar-name' }, name);
+    const label = h('span', { class: 'group-sidebar-name list-name' }, name);
     const mark = groupMark(h);
     const counts = groupCounts(h, t);
     const header = h('div', { class: 'group-sidebar-header' }, control, mark, label, counts.countText, counts.alertText);
@@ -341,6 +340,22 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     save();
   }
 
+  function alignNumbers(views) {
+    const first = views.values().next().value;
+    if (!first) return;
+    const widthFor = textWidthFor(first.number);
+    let widest = '', width = 0;
+    for (const { number } of views.values()) {
+      const text = number.textContent;
+      const nextWidth = widthFor(text);
+      if (nextWidth > width) {
+        widest = text;
+        width = nextWidth;
+      }
+    }
+    for (const { numberBox } of views.values()) setAttr(numberBox, 'data-align', widest);
+  }
+
   function renderSidebar() {
     const prefs = preferences();
     const wasVisible = !sidebar.hidden;
@@ -369,8 +384,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     groupNodes = groupViews(sections.map(({ group }) => group.id));
     const selected = focusedId();
     const visible = new Set(visibleIds());
-    const widestNumber = expanded && presented.length ? t('terminal.window_tab', { id: presented.reduce((max, { id }) => Math.max(max, id), 0) }) : null;
-    const state = { expanded, selected, visible, widestNumber };
+    const state = { expanded, selected, visible };
     const showRows = (parent, members, group) => syncChildren(parent, members.map((row) => {
       const view = nodes.get(row.id);
       updateRow(view, row, group, state);
@@ -383,6 +397,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       showRows(view.members, section.rows, section.group);
     }
     syncChildren(sidebarList, [ungroupedList, editing?.draft, ...Array.from(groupNodes.values(), ({ el }) => el)]);
+    if (expanded) alignNumbers(nodes);
     updateChipTip();
   }
 
@@ -390,6 +405,9 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   toggle.onclick = toggleSidebar;
   $('group-create').replaceChildren(svg(ICONS.plus));
   $('group-create').onclick = () => sidebarActions().create();
+  document.fonts.addEventListener('loadingdone', () => {
+    if (!sidebar.hidden && isExpanded()) renderSidebar();
+  });
   window.addEventListener('resize', () => {
     if (sidebar.hidden) return;
     if (sidebar.classList.contains('sidebar-compact') === isExpanded()) renderSidebar();

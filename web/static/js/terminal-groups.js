@@ -33,8 +33,8 @@ export function setAttr(el, name, value) {
 }
 
 export function groupCounts(h, t) {
-  const countText = h('span', { class: 'terminal-group-count', role: 'img' });
-  const alertText = h('span', { class: 'warn terminal-group-alerts', hidden: true });
+  const countText = h('span', { class: 'list-sub terminal-group-count', role: 'img' });
+  const alertText = h('span', { class: 'list-sub terminal-group-alerts', hidden: true });
   const plural = (key, count, values) => t(`${key}.${count === 1 ? 'one' : 'other'}`, { count, ...values });
   return { countText, alertText, update(rows, alerts) {
     const count = rows.length;

@@ -1772,9 +1772,11 @@ test('terminal components in headless Chrome', { timeout: 90000 }, async (t) => 
       { id: 1, since: 1, name: 'Phone', attached: true, shell: 'Git Bash', title: 'Program title', custom_name: 'Build' },
       { id: 2, since: 2, name: 'Tablet', attached: true, title: 'Program title' },
     ]));
-    assert.deepEqual(await page.eval(`[...document.querySelector(${lit('.terminal-picker .tag')}).parentElement.childNodes]
-      .map((node) => node.textContent)`), ['Terminal 1', 'Git Bash', tText('terminal.lastUsed'), 'Phone is using it', 'Build']);
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.terminal-picker small.sub + small.sub')})]
+    assert.deepEqual(await page.eval(`(() => {
+      const row = document.querySelector('.terminal-picker .list-text');
+      return [...row.querySelector('.list-name').children, ...row.querySelectorAll(':scope > .list-sub')].map((node) => node.textContent);
+    })()`), ['Terminal 1', 'Git Bash', tText('terminal.lastUsed'), 'Phone is using it', 'Build']);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit('.terminal-picker small.list-sub + small.list-sub')})]
       .map((node) => node.textContent)`), ['Build', 'Program title']);
     await toggle();
     await toggle();
@@ -1856,7 +1858,7 @@ test('closing the last terminal keeps the unified session in the empty chooser',
   const empty = async () => {
     assert.equal(await page.eval("fixture.launchSession.currentView"), 'terminal');
     assert.equal(await page.eval("fixture.launchSession.connection.ended"), false);
-    assert.equal(await page.eval("document.querySelector('.terminal-picker > .sub')?.textContent"), tText('terminal.empty'));
+    assert.equal(await page.eval("document.querySelector('.terminal-picker > .list-sub')?.textContent"), tText('terminal.empty'));
     assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll(${lit(actions)}), (button) => button.textContent)`),
       [tText('terminal.new'), tText('tb.disconnect')]);
   };
@@ -1946,25 +1948,25 @@ test('the controller applies grouped revisions and offers group actions', { time
       assert.deepEqual(await stored(), [custom.id]);
     }
     const typography = await page.eval(`(() => {
-      const name = document.querySelector(${lit(group + ' .terminal-group-header > bdi')});
-      const rowTitle = document.querySelector(${lit(group + ' .view-row .list-text')});
-      const quiet = document.createElement('span');
-      quiet.style.color = 'var(--quiet)';
-      name.after(quiet);
-      const style = getComputedStyle(name);
-      const result = {
-        size: style.fontSize, weight: style.fontWeight, color: style.color,
-        expectedSize: style.getPropertyValue('--fs-small').trim(),
-        expectedColor: getComputedStyle(quiet).color, rowSize: getComputedStyle(rowTitle).fontSize,
+      const section = document.querySelector(${lit(group)});
+      const style = (selector, fields) => {
+        const css = getComputedStyle(section.querySelector(selector));
+        return fields.map((field) => css[field]);
       };
-      quiet.remove();
-      return result;
+      const titleFields = ['fontSize', 'fontWeight', 'lineHeight', 'color'];
+      const subFields = ['fontSize', 'lineHeight', 'color'];
+      return {
+        header: style('.terminal-group-header bdi', titleFields),
+        row: style('.view-row .list-name .name', titleFields),
+        counts: style('.terminal-group-count', subFields),
+        status: style('.terminal-row-status', subFields),
+        digits: style('.terminal-group-count', ['fontVariantNumeric']),
+      };
     })()`);
-    assert.equal(typography.size, typography.expectedSize, lang);
-    assert.equal(typography.weight, '600', lang);
-    assert.equal(typography.color, typography.expectedColor, lang);
-    assert.ok(parseFloat(typography.size) <= parseFloat(typography.rowSize), lang);
-    assert.equal(await page.eval(`document.querySelector(${lit(group + ' .sub')}).textContent.includes(${lit(WEB_TEXTS[lang]['terminal.groupStatus.waiting'])})`), true);
+    assert.deepEqual(typography.header, typography.row, lang);
+    assert.deepEqual(typography.counts, typography.status, lang);
+    assert.deepEqual(typography.digits, ['tabular-nums'], lang);
+    assert.equal(await page.eval(`document.querySelector(${lit(group + ' .terminal-row-status')}).textContent.includes(${lit(WEB_TEXTS[lang]['terminal.groupStatus.waiting'])})`), true);
     await press(group + ' .terminal-group-header .dropdown > button');
     assert.equal(await page.eval(`document.querySelector(${lit(group + ' [role=menuitem]')}).textContent`), WEB_TEXTS[lang]['terminal.groupNewTerminal']);
     assert.equal(await page.eval(`document.querySelector(${lit(container)})?.firstElementChild
@@ -2281,7 +2283,7 @@ test('terminal status slots keep host row labels and controller status text alig
   })`);
   assert.deepEqual(host.map(({ tone }) => tone), ['working', 'ok', 'warn', 'accent', '']);
   for (const key of ['number', 'title', 'width']) assert.equal(new Set(host.map((row) => row[key])).size, 1, key);
-  assert.ok(host.every(({ digits }) => digits === 'tabular-nums'));
+  assert.ok(host.every(({ digits }) => digits === 'normal'));
   await page.eval("$('group-toggle').click()");
   assert.deepEqual(await page.eval("[...new Set([...document.querySelectorAll('.group-sidebar-chip .terminal-progress')].map(el => el.getBoundingClientRect().width))]"), [host[0].width]);
 
@@ -2291,7 +2293,7 @@ test('terminal status slots keep host row labels and controller status text alig
   const section = `.terminal-group-section[data-group="${group.id}"]`;
   await page.until(`!!document.querySelector('${section} .terminal-group-toggle')`, 'controller group header');
   await page.eval(`document.querySelector('${section} .terminal-group-toggle').click()`);
-  const controller = await page.eval(`Array.from(document.querySelectorAll('${section} .list-text > .sub > .terminal-progress'), (slot) => {
+  const controller = await page.eval(`Array.from(document.querySelectorAll('${section} .terminal-row-status > .terminal-progress'), (slot) => {
     const label = slot.nextSibling;
     const text = document.createRange();
     text.setStart(label, 0);

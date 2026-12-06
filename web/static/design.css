@@ -458,6 +458,7 @@ button { cursor: var(--button-cursor, pointer); }
 .dot.warn { background: var(--warn); }
 .dot.accent { background: var(--accent); }
 .terminal-progress { display: inline-grid; place-items: center; flex: none; width: var(--s2); height: var(--s2); vertical-align: middle; }
+.terminal-progress > .dot { margin: 0; }
 .terminal-progress-ring {
   width: 100%; height: 100%; border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 50%;
   border-top-color: var(--accent); border-right-color: var(--accent); animation: spin .8s linear infinite;
@@ -466,8 +467,8 @@ button { cursor: var(--button-cursor, pointer); }
 .btn.terminal-group-icon > svg { width: var(--s3); height: var(--s3); }
 .btn.terminal-group-icon > svg > path { vector-effect: non-scaling-stroke; stroke-width: 1.2; }
 .terminal-group-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.terminal-group-count, .terminal-group-alerts, .group-sidebar-number { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.terminal-group-count { color: var(--faint); }
+.terminal-group-count, .terminal-group-alerts { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.group-sidebar-number { flex: none; white-space: nowrap; }
 .dot.terminal-group-mark { background: var(--group-color, var(--faint)); }
 .terminal-group-mark[data-color="blue"] { --group-color: var(--accent); }
 .terminal-group-mark[data-color="teal"] { --group-color: color-mix(in srgb, var(--accent) 35%, var(--ok)); }

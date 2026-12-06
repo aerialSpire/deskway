@@ -17,7 +17,7 @@ import { windowButton, windowIcon } from './window-buttons.js';
 import { stepper } from './js/views/stepper.js';
 import { clampRatio, dragDivider, emptyLayout, leaves, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
-import { fitDirectory, inlineRename, paneTitle } from './terminal-title.js';
+import { fitDirectory, inlineRename, paneTitle, textWidthFor } from './terminal-title.js';
 import { terminalSidebar } from './terminal-sidebar.js';
 import { outputTimes, recordShownOutput, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
@@ -710,18 +710,14 @@ function splitView(tree, tab, path = []) {
   return root;
 }
 
-const titleMeasure = document.createElement('canvas').getContext('2d');
 const displayedTitle = (pane) => paneTitle(status(pane.id), prefs.titleMode, homeDirectory, !mac);
 
 function renderPaneTitle(pane) {
   const label = pane.titleLabel;
   if (!label || pane.nameField) return;
   const { text, path } = displayedTitle(pane);
-  if (path) {
-    const style = getComputedStyle(label);
-    titleMeasure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  }
-  const shown = path ? fitDirectory(text, label.clientWidth, (value) => titleMeasure.measureText('· ' + value).width) : text;
+  const measure = path && textWidthFor(label);
+  const shown = path ? fitDirectory(text, label.clientWidth, (value) => measure('· ' + value)) : text;
   label.textContent = shown ? '· ' + shown : '';
   label.toggleAttribute('data-directory', !!path);
   if (path) label.title = path;
