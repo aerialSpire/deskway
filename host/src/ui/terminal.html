@@ -76,7 +76,7 @@ body {
 .sidebar-compact .group-sidebar-ungrouped:empty { display: none; }
 #group-warning { margin-inline: var(--s2); }
 .group-sidebar-header {
-  height: var(--h-compact); line-height: var(--lh-tight); gap: var(--s1); cursor: var(--button-cursor);
+  height: var(--h-compact); line-height: var(--lh-tight); gap: var(--s1);
 }
 .group-sidebar-header .terminal-group-toggle > svg { transition: transform .15s ease; }
 .group-sidebar-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .15s ease; }
@@ -132,8 +132,8 @@ body {
 .split.down, .pane { flex-direction: column; }
 .gap { flex: 0 0 var(--gap-size); cursor: ew-resize; touch-action: none; background: var(--dark-key-quiet); }
 .down > .gap { cursor: ns-resize; }
-#group-sidebar, .pane-label { --button-cursor: pointer; }
-.pane-label { min-height: var(--pane-heading-height); cursor: default; touch-action: none; }
+:is(.pane-label, .group-sidebar-header, .group-sidebar-row) { cursor: pointer; }
+.pane-label { min-height: var(--pane-heading-height); touch-action: none; }
 .pane-label > .terminal-actions { margin-inline-start: auto; }
 .pane-label b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-title { flex: 1; min-width: 0; }
@@ -142,9 +142,10 @@ body {
 .group-sidebar-name > .name.editing { flex: 1; }
 :is(.pane-title, .group-sidebar-name) .input { flex: 1; min-width: 0; height: var(--s5); padding-inline: var(--s1); cursor: text; touch-action: auto; }
 .xterm.xterm-cursor-pointer, .xterm .xterm-cursor-pointer, .xterm .xterm-scrollable-element > .scrollbar > .scra { cursor: default; }
-.pane-dragging { --pane-drag-cursor: default; }
-.pane-dragging.pane-drop-forbidden { --pane-drag-cursor: not-allowed; }
-.pane-dragging, .pane-dragging :is(.pane-label, .btn, .gap, .xterm) { cursor: var(--pane-drag-cursor); }
+.pane-drop-forbidden { --pane-drag-cursor: not-allowed; }
+.pane-dragging, .pane-dragging :is(.pane-label, .group-sidebar-header, .group-sidebar-row, [role="tab"], button, .xterm) {
+  cursor: var(--pane-drag-cursor, pointer);
+}
 .pane-dragging .pane:not(.dragged)::before, .pane-dragging .pane:not(.dragged)::after {
   content: ''; position: absolute; z-index: 2; pointer-events: none;
   border: 0 dashed color-mix(in srgb, var(--accent) 45%, transparent);

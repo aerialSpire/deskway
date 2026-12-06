@@ -3007,14 +3007,18 @@ test('host terminal drags can change group membership from both sources', { time
       const prefs = { expandedGroups: [current.id] };
       await page.eval(`initShell(${mac}, [], ${lit({ version: 1, prefs })}, ${mac ? 72 : 0}, null, 640);
         setTerminalStatus(${lit(mac ? rows.slice(0, 1) : rows)}, false, 'epoch', ${lit(groups)});`);
-      const cursor = () => page.eval(`getComputedStyle(document.querySelector('${sidebarRow}')).cursor`);
+      const cursors = () => page.eval(`[${lit(sidebarRow)}, ${lit('#panes .pane-label')}, ${lit('#tabs [role=tab]')},
+        ${lit('#gear')}, ${lit('.group-sidebar-row')}, ${lit('#group-sidebar-divider')}]
+        .map(selector => getComputedStyle(document.querySelector(selector)).cursor)`);
+      assert.deepEqual(await cursors(), ['pointer', 'pointer', 'pointer', 'pointer', 'pointer', 'ew-resize']);
+      const cursor = () => page.eval(`getComputedStyle(document.querySelector(${lit(source)})).cursor`);
       for (const [target, operation] of targets) {
         const before = await links();
         assert.equal(await cursor(), 'pointer');
         const at = await centre(page, target);
         await events('mousePressed', await centre(page, source));
         await events('mouseMoved', at);
-        assert.equal(await cursor(), operation ? 'default' : 'not-allowed');
+        assert.equal(await cursor(), operation ? 'pointer' : 'not-allowed');
         assert.equal(await page.eval("$('pane-drop-preview').hidden"), operation === null);
         if (source === sidebarRow && target === header(destination)) {
           const tick = (mac ? rows.slice(0, 1) : rows).map((row) => ({ ...row, title: 'Updated' }));
@@ -5794,7 +5798,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
           strip.dispatchEvent(new PointerEvent(${lit('pointerdown')}, { button: 0, isPrimary: true }));
           return [strip.dataset.direction, getComputedStyle(strip).cursor];
         })`), directions.map((dir, i) => [dir, ['ns', 'ew', 'ns', 'ew', 'nesw', 'nwse', 'nwse', 'nesw'][i] + '-resize']));
-        assert.deepEqual(await page.eval(`['add', 'gear'].map(id => getComputedStyle($(id)).cursor)`), ['default', 'default']);
+        assert.deepEqual(await page.eval(`['add', 'gear'].map(id => getComputedStyle($(id)).cursor)`), ['pointer', 'pointer']);
         assert.deepEqual(await page.eval(`bridge.filter((m) => m.cmd === ${lit('resize')}).map((m) => m.direction)`), directions);
         const maximize = () => page.eval(`(() => {
           const button = document.getElementById(${lit('maximize')});
