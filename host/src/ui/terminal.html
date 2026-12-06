@@ -98,9 +98,6 @@ body {
 .group-sidebar-number > span, .group-sidebar-number::before { grid-area: 1 / 1; }
 .group-sidebar-use { margin-inline-start: auto; white-space: nowrap; }
 :where(:root:not([data-touch])) .group-sidebar-terminal:enabled:hover { background: transparent; }
-:where(:root:not([data-touch])) :is(.group-sidebar-header, .group-sidebar-row):not(:hover, :focus-within, [aria-current="true"], :has([aria-current="true"], .terminal-actions [aria-expanded="true"])) > .terminal-actions {
-  opacity: 0; pointer-events: none;
-}
 .sidebar-compact #group-sidebar-title, .sidebar-compact #group-create { display: none; }
 .sidebar-compact .group-sidebar-tools { justify-content: center; padding: 0; }
 .sidebar-compact #group-sidebar-list > :is(section, .group-sidebar-ungrouped) {

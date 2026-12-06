@@ -2959,13 +2959,14 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
     for (const size of before.box) assert.deepEqual(size, [18, 18, 12, 12, 0, 0]);
     assert.equal(before.countGap, 4);
     assert.equal(before.headerMore, before.rowMore);
-    assert.deepEqual(before.opacity, ['0', '0']);
-    for (const [target, opacity] of [[header, ['1', '0']], [row, ['0', '1']]]) {
+    assert.ok(before.headerMore > 0);
+    assert.deepEqual(before.opacity, ['1', '1']);
+    for (const target of [header, row]) {
       await hover(target);
       const hovered = await page.eval(bounds);
       assert.equal(hovered.count, before.count);
       assert.equal(hovered.headerMore, hovered.rowMore);
-      assert.deepEqual(hovered.opacity, opacity);
+      assert.deepEqual(hovered.opacity, before.opacity);
     }
     assert.deepEqual(page.errors, []);
   });
