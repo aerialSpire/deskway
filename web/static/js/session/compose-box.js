@@ -16,17 +16,12 @@ export class ComposeBox {
     this.input.addEventListener('input', () => this.save());
     this.input.addEventListener('focus', () => this.s.osk.composeFocus(true));
     this.input.addEventListener('blur', () => this.s.osk.composeFocus(false));
-    const action = (label, run, primary = false) => h('button', {
-      class: primary ? 'btn on-dark primary compact' : 'btn on-dark compact', type: 'button', onclick: run,
-    }, t(label));
-    const close = h('button', { class: 'btn on-dark text compact', type: 'button',
+    this.closeButton = h('button', { class: 'btn on-dark text compact', type: 'button',
       'aria-label': t('terminal.closeCompose'), title: t('terminal.closeCompose'), onclick: () => this.close(true),
     }, '×');
-    this.pasteButton = action('terminal.pasteOnly', () => this.send(false));
-    this.sendButton = action('terminal.sendCompose', () => this.send(true), true);
-    this.el = h('div', { class: 'compose-box', hidden: true }, this.input,
-      h('div', { class: 'compose-actions' }, this.pasteButton, this.sendButton, close));
-    this.updateButtons();
+    this.actionButtons = [];
+    this.actionRow = h('div', { class: 'compose-actions' }, this.closeButton);
+    this.el = h('div', { class: 'compose-box', hidden: true }, this.input, this.actionRow);
     this.el.addEventListener('keydown', (e) => this.keyDown(e));
     this.el.addEventListener('keyup', (e) => e.stopPropagation());
   }
@@ -60,6 +55,13 @@ export class ComposeBox {
   }
 
   show() {
+    const { composeActions } = this.s.content.keyboardInput;
+    this.primaryAction = composeActions.find((action) => action.primary);
+    this.actionButtons = composeActions.map((action) => h('button', {
+      class: action.primary ? 'btn on-dark primary compact' : 'btn on-dark compact',
+      type: 'button', onclick: () => this.send(action),
+    }, t(action.label)));
+    this.actionRow.replaceChildren(...this.actionButtons, this.closeButton);
     this.input.value = this.drafts.get(this.id) ?? '';
     this.updateButtons();
     this.el.hidden = false;
@@ -84,8 +86,7 @@ export class ComposeBox {
   }
 
   updateButtons() {
-    this.pasteButton.disabled = !this.input.value;
-    this.sendButton.disabled = !this.input.value;
+    for (const button of this.actionButtons) button.disabled = !this.input.value;
   }
 
   insert(text) {
@@ -93,8 +94,8 @@ export class ComposeBox {
     this.save();
   }
 
-  send(enter) {
-    if (this.s.content?.keyboardInput?.sendText(this.input.value, enter)) {
+  send(action) {
+    if (action.send(this.input.value)) {
       this.input.value = '';
       this.save();
       this.input.focus({ preventScroll: true });
@@ -109,7 +110,7 @@ export class ComposeBox {
       this.close(true);
     } else if (e.target === this.input && e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (!e.repeat) this.send(true);
+      if (!e.repeat) this.send(this.primaryAction);
     }
   }
 }

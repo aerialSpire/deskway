@@ -2785,13 +2785,14 @@ test('desktop compose and clipboard images use the host input paths', { timeout:
   const { page, load } = await launch(t);
   const draft = 'one\ntwo';
   const compose = '.compose-box';
+  const { press } = keyboardOf(page);
   for (const os of ['windows', 'macos']) {
     await t.test(os, async () => {
-      const submit = (send) => page.eval(`{
+      const fill = () => page.eval(`{
         const input = document.querySelector(${lit(compose + ' textarea')});
+        input.focus();
         input.value = ${lit(draft)};
         input.dispatchEvent(new Event('input'));
-        document.querySelector(${lit(compose + (send ? ' .primary' : ' .compose-actions button:first-child'))}).click();
       }`);
       const sentInput = () => page.eval("fixture.control.filter(({ t }) => t === 'x' || t === 'k')");
       const openView = async () => {
@@ -2802,16 +2803,22 @@ test('desktop compose and clipboard images use the host input paths', { timeout:
       await openView();
       assert.equal(await page.eval(`document.querySelector(${lit(compose)}).hidden`), true);
       await page.eval("document.querySelector('.kb-action').click()");
-      await submit(false);
+      assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(compose + ' .compose-actions button:not(:last-child)')})]
+        .map((button) => [button.textContent, button.classList.contains('primary')])`), [[tText('kb.composeInsert'), true]]);
+      await fill();
+      await page.eval(`document.querySelector(${lit(compose + ' .primary')}).click()`);
       assert.deepEqual(await sentInput(), [{ t: 'x', v: draft }]);
-      await submit(true);
       assert.equal(await page.eval(`document.querySelector(${lit(compose + ' textarea')}).value`), '');
-      assert.deepEqual(await sentInput(), [{ t: 'x', v: draft }, { t: 'x', v: draft },
-        { t: 'k', c: 'Enter', d: true }, { t: 'k', c: 'Enter', d: false }]);
 
       await page.metrics(1280, 800, true);
       await openView();
       assert.equal(await page.eval(`document.querySelector(${lit(compose)}).hidden`), false);
+      await fill();
+      const enter = { key: 'Enter', windowsVirtualKeyCode: 13 };
+      await press('Enter', true, enter);
+      await press('Enter', false, enter);
+      assert.equal(await page.eval(`document.querySelector(${lit(compose + ' textarea')}).value`), '');
+      assert.deepEqual(await sentInput(), [{ t: 'x', v: draft }]);
       await page.eval(`document.querySelector(${lit(compose + ' button:last-child')}).click()`);
       await pickKeyboardImage(page);
       await page.until("fixture.control.some(({ t }) => t === 'cb')", 'clipboard image announced');

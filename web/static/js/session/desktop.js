@@ -155,18 +155,14 @@ export class Desktop {
   get keyboardInput() { return this; }
   get keyboardSurface() { return this.s.hasCap(CAPS.INPUT) ? this.s.desktopStage : null; }
   get composeContext() { if (this.s.connected && !this.blocked) return 'desktop'; }
+  get composeActions() {
+    return [{ label: 'kb.composeInsert', primary: true, send: (text) => this.sendText(text) }];
+  }
   get imagesSupported() { return this.s.hasCap(CAPS.DESK) && this.s.hasCap(CAPS.INPUT); }
   get imagesReady() { return !this.blocked && this.s.clip?.canPasteImage(); }
   get imageFormat() { return 'image/png'; }
 
-  sendText(text, enter = true) {
-    if (this.composeContext === undefined || !typeText(this.s, text, { literal: true })) return false;
-    if (enter) {
-      this.s.keyboard.press('Enter', true);
-      this.s.keyboard.press('Enter', false);
-    }
-    return true;
-  }
+  sendText(text) { return this.composeContext !== undefined && typeText(this.s, text, { literal: true }); }
 
   async sendImages(images, { finish, signal }) {
     for (const { blob } of images) {

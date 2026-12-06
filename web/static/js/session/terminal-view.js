@@ -58,6 +58,12 @@ export class TerminalView {
   get composeContext() {
     if (this.stream?.attached && this.terminalVisible && !this.switching && !this.s.blocked) return this.stream.id ?? 'terminal';
   }
+  get composeActions() {
+    return [
+      { label: 'terminal.pasteOnly', send: (text) => this.sendText(text, false) },
+      { label: 'terminal.sendCompose', primary: true, send: (text) => this.sendText(text) },
+    ];
+  }
   get imagesSupported() { return this.keeps; }
   get imageDropSurface() { return this.el; }
   get imagesReady() {

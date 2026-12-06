@@ -922,8 +922,8 @@ js/session/          connection.js (the session's lifecycle: peer connection, ne
                      state, deadlines, attaching again, the end; the relay for this session on
                      request, since ICE prefers a direct path whatever its quality, dropped
                      when a lost path recovers), session.js (the session's
-                     parts put together), desktop.js (picture, controls, Compose typing and
-                     optional Enter, clipboard image paste), terminal-view.js (emulator,
+                     parts put together), desktop.js (picture, controls, Compose Insert and
+                     clipboard image paste), terminal-view.js (emulator,
                      layout, Compose paste and optional Enter, image cache uploads and path
                      insertion), terminal-keys.js (keyboard input for the PTY),
                      terminal-channel.js (byte stream and credit), terminal-interaction.js (links
@@ -946,7 +946,7 @@ js/session/          connection.js (the session's lifecycle: peer connection, ne
                      video, pointer, touch, mouse-pad, keyboard, onscreen-keyboard (the shared
                      keyboard and its active input target), keyboard-layout.js (the on-screen
                      US layout), text-box.js (live typing and IME), compose-box.js (shared
-                     draft and actions), image-send.js (shared picker and progress),
+                     draft and rendering of view-declared actions), image-send.js (shared picker and progress),
                      image-preparation.js (bitmap resizing and PNG conversion), clipboard
                      (state) and clipboard-ui, transfer, progress
                      (the progress card), floating (dragging and remembered places), toolbar,
