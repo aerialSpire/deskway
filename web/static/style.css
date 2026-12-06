@@ -248,6 +248,16 @@ html[data-own-launch] #own-launch {
 .computer-status .status > .dot { display: inline-block; margin-right: var(--s2); vertical-align: 2px; }
 .computer-status .status > :is(.presence, .lat) { margin-right: var(--s1); }
 .computer-status .ver { float: right; }
+/* A card keeps its state on one row: the version only takes the room left over and ends in an
+   ellipsis (the computer's page shows it whole); the state itself still wraps rather than being cut. */
+.card-body .computer-status .status { display: flex; align-items: baseline; gap: 0; }
+.card-body .computer-status .status > :is(.dot, .lat) { flex: none; }
+.card-body .computer-status .status > .dot { position: relative; bottom: 2px; }
+.card-body .computer-status .status > .presence { min-width: 0; }
+.card-body .computer-status .ver {
+  float: none; flex: 1 1 0; padding-left: var(--s1); text-align: right;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .computer-update { color: var(--quiet); overflow-wrap: anywhere; }
 
 /* Loading (design.css .loading): shown until the first real answer, so nothing claims "none"
