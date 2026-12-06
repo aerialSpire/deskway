@@ -1,10 +1,10 @@
 // A paged directory in the data-only session.
-import { h, emptyState, openFilePicker } from '../dom.js';
+import { h, iconButton, ICONS, emptyState, openFilePicker } from '../dom.js';
 import { formDialog, shownError } from '../dialogs.js';
 import { store } from '../env.js';
 import { dateTimeText, fmtSize, numberText, t } from '../i18n.js';
 import { CAPS, CHANNEL } from '../proto.js';
-import { dropdown, moreButton } from '../views/menu.js';
+import { dropdown } from '../views/menu.js';
 import { crumbs, decodeName, displayName, entryActions, permissions, safeText } from './file-listing.js';
 import { FileManager } from './file-manager.js';
 import { pathSuggestions } from './path-suggestions.js';
@@ -57,7 +57,8 @@ export class FilesView {
       openFilePicker(this.picker);
     });
     this.refresh = button(t('files.refresh'), () => this.open(this.path));
-    this.menu = dropdown('files:bar', moreButton(t('files.actions')), (item) => [
+    const actions = iconButton(ICONS.more, { 'aria-label': t('files.actions') });
+    this.menu = dropdown('files:bar', actions, (item) => [
       item(t('files.home'), () => this.open()),
       this.listed && !this.roots && item(t('files.mkdir'), () => this.enqueue(() => this.nameDialog(this.path))),
       this.manager?.ready && item(t('files.showHidden'), () => {
@@ -517,7 +518,8 @@ export class FilesView {
     const preview = managed?.preview && this.contentPC;
     if (managed && dir) managed.ref = { dir, entry: entry.name, stamp: managed.stamp };
     const open = () => this.open([...path, entry.name]);
-    const menu = dropdown(Symbol(), moreButton(t('files.entryActions', { name })), (item) => {
+    const button = iconButton(ICONS.more, { 'aria-label': t('files.entryActions', { name }) });
+    const menu = dropdown(Symbol(), button, (item) => {
       this.entryMenu = menu;
       const ref = managed?.ref;
       const valid = entry.kind === 'file' || entry.kind === 'folder';

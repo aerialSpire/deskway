@@ -19,7 +19,7 @@ import { clampRatio, dragDivider, emptyLayout, leaves, paneTab, reduceLayout } f
 import { actions, chord, chordLabel, defaults, preferences, shellSelection } from './terminal-settings.js';
 import { fitDirectory, inlineRename, paneTitle as formatPaneTitle, textWidthFor } from './terminal-title.js';
 import { terminalSidebar } from './terminal-sidebar.js';
-import { outputTimes, recordShownOutput, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
+import { outputTimes, recordShownOutput, setAttr, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const encoder = new TextEncoder();
 const panes = new Map();
@@ -568,6 +568,10 @@ const paneArea = $('pane-area');
 const dropPreview = $('pane-drop-preview');
 const PANE_DRAG_THRESHOLD = 4;
 const TAB_HOVER_MS = 300;
+const PANE_DROP_LABELS = {
+  left: 'terminal.paneDropLeft', right: 'terminal.paneDropRight',
+  up: 'terminal.paneDropAbove', down: 'terminal.paneDropBelow', center: 'terminal.paneDropSwap',
+};
 
 function startPaneDrag(event, pane) {
   if (paneDrag || !event.isPrimary || event.button !== 0 || event.target.closest('.dropdown, button, input')) return;
@@ -576,7 +580,7 @@ function startPaneDrag(event, pane) {
 
 function startSidebarDrag(event, id) {
   if (paneDrag || !event.isPrimary || event.button !== 0) return;
-  capturePaneDrag(event, { id, el: event.currentTarget }, true);
+  capturePaneDrag(event, { id }, true);
 }
 
 function capturePaneDrag(event, pane, sidebar) {
@@ -600,24 +604,28 @@ function terminalDropTarget(event) {
     return { action: { type: 'move-to-new-tab' }, rect: new DOMRect(add.left - 3, add.top, 2, add.height) };
   }
   const pane = el?.closest('.pane');
-  const target = Number(pane?.dataset.paneId);
-  if (!pane || target === paneDrag.pane.id) return {};
+  if (!pane) return {};
+  const target = Number(pane.dataset.paneId);
   const rect = pane.getBoundingClientRect();
   const x = (clientX - rect.left) / rect.width;
   const y = (clientY - rect.top) / rect.height;
-  const nearest = Math.min(x, 1 - x, y, 1 - y);
+  let side;
+  if (x < 1 / 3) side = 'left';
+  else if (x >= 2 / 3) side = 'right';
+  else if (y < 1 / 3) side = 'up';
+  else if (y >= 2 / 3) side = 'down';
+  const zone = side ?? 'center';
   const acrossTabs = paneDrag.sidebar ? paneTab(layout, paneDrag.pane.id)?.id !== paneDrag.tab : paneDrag.tab !== paneDrag.origin;
-  if (nearest >= .25) return acrossTabs || paneDrag.sidebar ? {} : { action: { type: 'swap-panes', target }, rect };
+  let noteKey;
+  if (target === paneDrag.pane.id) noteKey = 'terminal.paneDropSame';
+  else if (!side && paneDrag.sidebar) noteKey = 'terminal.paneDropSidebar';
+  else if (!side && acrossTabs) noteKey = 'terminal.paneDropAcrossTabs';
+  if (noteKey) return { rect, zone, forbidden: true, noteKey,
+    noteAnchor: { getBoundingClientRect: () => new DOMRect(clientX, clientY, 8) } };
 
-  const side = nearest === x ? 'left' : nearest === 1 - x ? 'right' : nearest === y ? 'up' : 'down';
-  const horizontal = side === 'left' || side === 'right';
-  const width = horizontal ? rect.width / 2 : rect.width;
-  const height = horizontal ? rect.height : rect.height / 2;
-  return {
-    action: { type: acrossTabs ? 'move-to-tab' : 'move-pane', tab: paneDrag.tab, target, side },
-    rect: new DOMRect(side === 'right' ? rect.right - width : rect.left,
-      side === 'down' ? rect.bottom - height : rect.top, width, height),
-  };
+  const action = side ? { type: acrossTabs ? 'move-to-tab' : 'move-pane', tab: paneDrag.tab, target, side }
+    : { type: 'swap-panes', target };
+  return { rect, zone, action, labelKey: PANE_DROP_LABELS[zone] };
 }
 
 function trackPaneDrag(event) {
@@ -629,7 +637,6 @@ function trackPaneDrag(event) {
     drag.active = true;
     closeDropdown();
     search.close();
-    drag.pane.el.classList.add('dragged');
     document.body.classList.add('pane-dragging');
   }
   drag.point = { clientX: event.clientX, clientY: event.clientY };
@@ -638,7 +645,7 @@ function trackPaneDrag(event) {
 
 function updatePaneDrop(drag) {
   const target = terminalDropTarget(drag.point);
-  const { action, rect, tab, forbidden, insertion } = target;
+  const { action, rect, tab, forbidden, insertion, zone, labelKey } = target;
   sidebar.showDrop(target);
   document.body.classList.toggle('pane-drop-forbidden', !!forbidden);
   if (tab !== drag.hover) {
@@ -652,6 +659,8 @@ function updatePaneDrop(drag) {
       }, TAB_HOVER_MS);
     }
   }
+  setAttr(dropPreview, 'data-pane-zone', zone);
+  setAttr(dropPreview, 'data-drop-label', labelKey ? t(labelKey) : null);
   dropPreview.hidden = !rect;
   if (rect) {
     dropPreview.classList.toggle('tab-insertion', action?.type === 'move-to-new-tab');
@@ -668,8 +677,9 @@ function endPaneDrag(event) {
   clearTimeout(drag.timer);
   if (paneArea.hasPointerCapture(drag.pointer)) paneArea.releasePointerCapture(drag.pointer);
   dropPreview.hidden = true;
+  setAttr(dropPreview, 'data-pane-zone', null);
+  setAttr(dropPreview, 'data-drop-label', null);
   sidebar.showDrop();
-  drag.pane.el.classList.remove('dragged');
   document.body.classList.remove('pane-dragging', 'pane-drop-forbidden');
   hitRegions();
   if (action) {

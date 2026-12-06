@@ -140,13 +140,9 @@ export function groupSections(groups, rows) {
   return { ungrouped, sections };
 }
 
-export function terminalIconButton(h, icon, { class: extra = '', ...attrs } = {}) {
-  return h('button', { class: `btn text icon inline terminal-icon-button ${extra}`.trimEnd(), type: 'button', ...attrs }, icon);
-}
-
-export function groupToggle(h, chevron, { bodyId, toggle }) {
-  return terminalIconButton(h, chevron, {
-    class: 'terminal-group-toggle terminal-group-disclosure', 'aria-controls': bodyId, 'data-keyboard-focus': true, onclick: toggle,
+export function groupToggle(iconButton, chevron, { bodyId, toggle }) {
+  return iconButton(chevron, {
+    size: 'compact', class: 'terminal-group-toggle terminal-group-disclosure', 'aria-controls': bodyId, 'data-keyboard-focus': true, onclick: toggle,
     onkeydown: (event) => {
       if (event.isComposing || !['Enter', ' '].includes(event.key)) return;
       event.preventDefault();

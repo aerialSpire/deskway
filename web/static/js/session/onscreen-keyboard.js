@@ -11,7 +11,7 @@
 // 2 locked), usedMods(), typer, ime, toggle(open), setIme(on), noteHardwareKeyboard(),
 // release(), layout(), setLayout(m) (the computer's key labels; until then, the labels of a US
 // keyboard).
-import { h, ICONS, keepEvents } from '../dom.js';
+import { h, ICONS, keepEvents, visibleArea } from '../dom.js';
 import { store, buzz, HAS_MOUSE, HAS_TOUCH, orientation as viewportOrientation } from '../env.js';
 import { t } from '../i18n.js';
 import { Control } from '../proto.js';
@@ -538,11 +538,3 @@ export class OnscreenKeyboard extends PortraitPanel {
 
 const screenAxis = () => window.screen.orientation?.type.split('-')[0];
 const inputViewport = () => ({ ...visibleArea(), orientation: viewportOrientation(), axis: screenAxis() });
-
-// The part of the layout viewport the browser currently shows.
-function visibleArea() {
-  const vv = window.visualViewport;
-  return vv
-    ? { x: vv.offsetLeft, y: vv.offsetTop, w: vv.width, h: vv.height, scale: vv.scale }
-    : { x: 0, y: 0, w: innerWidth, h: innerHeight, scale: 1 };
-}

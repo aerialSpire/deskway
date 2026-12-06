@@ -1,11 +1,11 @@
-import { $app, h, ICONS, loading, copyableCode, copyText, emptyState, listRow } from '../dom.js';
+import { $app, h, iconButton, ICONS, loading, copyableCode, copyText, emptyState, listRow } from '../dom.js';
 import { t } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { probeRelay } from '../relay-check.js';
 import { state, setView } from '../state.js';
 import { dialog, gotIt, nameDialog } from '../dialogs.js';
 import { pageHead, updateNote, statusOf } from './common.js';
-import { dropdown, menuSeparator, moreButton } from './menu.js';
+import { dropdown, menuSeparator } from './menu.js';
 import { accountMenu } from './account.js';
 
 let seq = 0;
@@ -94,7 +94,8 @@ async function checkRelays(section, results, current) {
 }
 
 function row(relay) {
-  const menu = dropdown(`relay:${relay.id}`, moreButton(t('relays.manage', { name: relay.name })), (item) => [
+  const button = iconButton(ICONS.more, { 'aria-label': t('relays.manage', { name: relay.name }) });
+  const menu = dropdown(`relay:${relay.id}`, button, (item) => [
     item(t('common.rename'), () => rename(relay)),
     menuSeparator(),
     item(t('common.remove'), () => remove(relay), { danger: true }),

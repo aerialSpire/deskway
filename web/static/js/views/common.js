@@ -9,12 +9,11 @@ import { CAPS, PROTOCOL_VERSION } from '../proto.js';
 import { state, backTo, render } from '../state.js';
 import { latency } from './vitals.js';
 
-const computerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION ? t('update.computerTitle') : '';
+const needsComputerUpdate = (d) => d.version && d.version < PROTOCOL_VERSION;
 
 export const statusOf = (d) => {
   const { text, dot } = presenceOf(d);
-  const update = computerUpdate(d);
-  return { text: update ? `${text} · ${update}` : text, dot };
+  return { text: needsComputerUpdate(d) ? `${text} · ${t('update.computerTitle')}` : text, dot };
 };
 
 const presenceOf = (d) => {
@@ -45,11 +44,6 @@ export const aiUsing = (d) => (d && d.ai && d.ai.name ? t('status.aiUsing', { na
 // Who holds a computer, from the device list's `controller`: a device of the account, by its
 // name; still connecting or in control.
 const holderText = (c) => t(c.connecting ? 'status.connecting' : 'status.controlledBy', { name: c.name });
-
-export const computerUpdateNote = (d) => {
-  const update = computerUpdate(d);
-  return update ? h('span', { class: 'computer-update' }, update) : null;
-};
 
 export const statusLine = (d) => {
   const { text, dot } = presenceOf(d);
@@ -149,13 +143,20 @@ export const settingRow = (label, sub, control) => h('div', { class: 'setting-ro
   h('div', {}, h('div', {}, label), sub === null || sub === undefined ? null : h('div', { class: 'sub' }, sub)),
   control);
 
-export function thumbFor(d) {
-  const src = state.thumbs[d.id];
+export function thumbPlaceholder(d) {
+  if (needsComputerUpdate(d)) return 'update.computerTitle';
+  if (!d.online) return 'thumb.none';
+  if (noDesktop(d)) return 'thumb.noDesktop';
+  return null;
+}
+
+export function thumbFor(d, placeholder = thumbPlaceholder(d)) {
   const inner = h('div', { class: 'thumb-inner' });
-  if (!d.online || noDesktop(d)) {
-    inner.append(t(d.online ? 'thumb.noDesktop' : 'thumb.none'));
+  if (placeholder) {
+    inner.append(t(placeholder));
     return inner;
   }
+  const src = state.thumbs[d.id];
   const img = h('img', { alt: '', 'data-thumb': d.id, hidden: !src });
   if (src) img.src = src;
   inner.append(img);

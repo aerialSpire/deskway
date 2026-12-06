@@ -156,17 +156,30 @@ body {
 .pane-dragging, .pane-dragging :is(.pane-label, .group-sidebar-header, .group-sidebar-row, [role="tab"], button, .xterm) {
   cursor: var(--pane-drag-cursor, pointer);
 }
-.pane-dragging .pane:not(.dragged)::before, .pane-dragging .pane:not(.dragged)::after {
-  content: ''; position: absolute; z-index: 2; pointer-events: none;
-  border: 0 dashed color-mix(in srgb, var(--accent) 45%, transparent);
-}
-.pane-dragging .pane:not(.dragged)::before { inset: 25% 0; border-block-width: 1px; }
-.pane-dragging .pane:not(.dragged)::after { inset: 0 25%; border-inline-width: 1px; }
-#pane-drop-preview {
-  position: fixed; z-index: 2; pointer-events: none;
+.pane-dragging #resize-strips > div { pointer-events: none; }
+#pane-drop-preview { position: fixed; z-index: 2; pointer-events: none; }
+#pane-drop-preview:not([data-pane-zone]), #pane-drop-preview[data-drop-label]::after {
   border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent);
   border-radius: var(--r-inline-icon);
 }
+#pane-drop-preview[data-pane-zone]::before {
+  --pane-drop-guide: color-mix(in srgb, var(--accent) 55%, transparent);
+  content: ''; position: absolute; inset: 0;
+  background:
+    linear-gradient(var(--pane-drop-guide) 0 0) 33.333% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--pane-drop-guide) 0 0) 66.667% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--pane-drop-guide) 0 0) 50% 33.333% / 33.333% 1px no-repeat,
+    linear-gradient(var(--pane-drop-guide) 0 0) 50% 66.667% / 33.333% 1px no-repeat;
+}
+#pane-drop-preview[data-drop-label]::after {
+  content: attr(data-drop-label); position: absolute; inset: 0; display: grid; place-items: center;
+  padding: var(--s1); color: var(--dark-ink); font-size: var(--fs-small); font-weight: var(--w-text);
+  text-align: center; overflow-wrap: anywhere;
+}
+#pane-drop-preview[data-pane-zone="left"]::after { right: 50%; }
+#pane-drop-preview[data-pane-zone="right"]::after { left: 50%; }
+#pane-drop-preview[data-pane-zone="up"]::after { bottom: 50%; }
+#pane-drop-preview[data-pane-zone="down"]::after { top: 50%; }
 #pane-drop-preview:is(.tab-insertion, .group-insertion) { background: var(--accent); }
 #pane-drop-preview.group-insertion { border: 0; border-radius: 0; }
 #pane-drop-preview.group-insertion::before {
