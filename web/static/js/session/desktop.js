@@ -65,6 +65,7 @@ export class Desktop {
     const s = this.s;
     return {
       send: (m) => s.send(m),
+      get maxMessageSize() { return s.connection?.pc?.sctp?.maxMessageSize; },
       get acceptsModifiedText() { return s.hasCap(CAPS.INPUT); },
       compositionKey: (ch) => ch.toLowerCase(),
     };

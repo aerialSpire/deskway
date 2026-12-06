@@ -604,6 +604,7 @@
   "terminal.sendCompose": "发送",
   "terminal.sending": "发送中",
   "kb.composeInsert": "贴入",
+  "kb.textSendFailed": "未能发送全部文字。",
   "terminal.images": "图片",
   "kb.imageFormats": "请选择 PNG、JPEG、GIF 或 WebP 图片。",
   "terminal.imageTooLarge": "每张图片不能超过 20 MB。",

@@ -384,6 +384,14 @@ window.fixture = {
     show('desktop');
     s.layout();
   },
+  limitDesktopControl(maxMessageSize) {
+    s.connection.pc.sctp = { maxMessageSize };
+    const send = s.send.bind(s);
+    s.send = (message) => {
+      if (new TextEncoder().encode(JSON.stringify(message)).length > maxMessageSize) throw new TypeError('Message exceeds channel limit');
+      return send(message);
+    };
+  },
   prepareDesktopImages() {
     s.clip = this.prepareClipboard(false);
     s.transfer = new Transfers(s);

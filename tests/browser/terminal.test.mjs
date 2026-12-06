@@ -3850,10 +3850,10 @@ test('desktop compose and clipboard images use the host input paths', { timeout:
   const { press } = keyboardOf(page);
   for (const os of ['windows', 'macos']) {
     await t.test(os, async () => {
-      const fill = () => page.eval(`{
+      const fill = (text = draft) => page.eval(`{
         const input = document.querySelector(${lit(compose + ' textarea')});
         input.focus();
-        input.value = ${lit(draft)};
+        input.value = ${lit(text)};
         input.dispatchEvent(new Event('input'));
       }`);
       const sentInput = () => page.eval("fixture.control.filter(({ t }) => t === 'x' || t === 'k')");
@@ -3881,6 +3881,16 @@ test('desktop compose and clipboard images use the host input paths', { timeout:
       await press('Enter', false, enter);
       assert.equal(await page.eval(`document.querySelector(${lit(compose + ' textarea')}).value`), '');
       assert.deepEqual(await sentInput(), [{ t: 'x', v: draft }]);
+      const limit = 64 * 1024;
+      const long = '文🙂"\\\n'.repeat(limit / 4);
+      await page.eval(`fixture.limitDesktopControl(${lit(limit)})`);
+      await fill(long);
+      await page.eval(`document.querySelector(${lit(compose + ' .primary')}).click()`);
+      const chunks = (await sentInput()).slice(1);
+      assert.ok(chunks.length > 1);
+      assert.ok(chunks.every((message) => message.t === 'x' && Buffer.byteLength(JSON.stringify(message)) <= limit));
+      assert.equal(chunks.map(({ v }) => v).join(''), long);
+      assert.equal(await page.eval(`document.querySelector(${lit(compose + ' textarea')}).value`), '');
       await page.eval(`document.querySelector(${lit(compose + ' button:last-child')}).click()`);
       await pickKeyboardImage(page);
       await page.until("fixture.control.some(({ t }) => t === 'cb')", 'clipboard image announced');

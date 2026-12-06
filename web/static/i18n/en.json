@@ -604,6 +604,7 @@
   "terminal.sendCompose": "Send",
   "terminal.sending": "Sending…",
   "kb.composeInsert": "Insert",
+  "kb.textSendFailed": "Could not send the full text.",
   "terminal.images": "Images",
   "kb.imageFormats": "Choose PNG, JPEG, GIF, or WebP images.",
   "terminal.imageTooLarge": "Each image must be 20 MB or smaller.",
