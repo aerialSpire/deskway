@@ -131,6 +131,7 @@ export class Clipboard {
       this.check();
     }
     this.ui.update();
+    this.s.osk?.syncButtons?.();
   }
 
   toggleShare() {
@@ -139,6 +140,7 @@ export class Clipboard {
 
   // Nothing of either side is kept: sharing went off, or the connection went.
   forget() {
+    this.pickedImage?.finish(false);
     this.announcing = null;
     this.lastSig = null;
     this.local = null;
@@ -189,7 +191,7 @@ export class Clipboard {
 
   // Announces this device's clipboard if it changed. Formats only, never the content.
   async check(returned = false) {
-    if (!this.canShare()) return;
+    if (!this.canShare() || this.pickedImage) return;
     // A visibility return can arrive while the focus check is already reading.
     if (returned) this.offerOnCheck = true;
     if (this.checking) {
@@ -235,11 +237,37 @@ export class Clipboard {
     return this.share && this.s.connected && this.s.hasCap(CAPS.DESK);
   }
 
+  canPasteImage() {
+    return this.canShare() && this.s.hasCap(CAPS.INPUT) && !this.s.blocked && this.s.transfer?.open();
+  }
+
+  // Publish the picked PNG in the same way as an image copied on this device. When multiple
+  // images are selected, wait for the app to read each one before replacing its clipboard.
+  pasteImage(blob, signal, waitForData) {
+    if (signal.aborted || !this.canPasteImage() || this.announcing || this.serving || this.pickedImage) return false;
+    return new Promise((resolve) => {
+      const abort = () => finish(false);
+      const finish = (ok) => {
+        if (this.pickedImage !== picked) return;
+        this.pickedImage = null;
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+        resolve(ok);
+      };
+      const picked = this.pickedImage = { finish, waitForData };
+      const timer = setTimeout(abort, 20000);
+      signal.addEventListener('abort', abort, { once: true });
+      const local = { formats: [{ kind: 'image', size: blob.size }], blobs: { image: blob }, picked };
+      this.announce(local).then((sent) => { if (!sent) finish(false); }, () => finish(false));
+    });
+  }
+
   async announce(local, paste = null) {
     if (this.announcing) return;
+    const { picked } = local;
     const image = local.formats.find((f) => f.kind === 'image');
-    const preview = !paste && this.s.hasCap(CAPS.INPUT) && local.formats.length;
-    if (image && local.sig !== this.lastSig) {
+    const preview = !paste && !picked && this.s.hasCap(CAPS.INPUT) && local.formats.length;
+    if (image && (picked || local.sig !== this.lastSig)) {
       try {
         const bmp = await createImageBitmap(local.blobs.image);
         try {
@@ -251,13 +279,15 @@ export class Clipboard {
       Object.assign(image, this.local.formats.find((f) => f.kind === 'image'));
     }
     if (preview) local.offer = { image, text: image ? undefined : maskPreview(await previewText(local.blobs)), thumbnail: local.thumbnail };
-    if (!this.canShare()) return;
-    if (paste ? this.offer !== paste || !this.s.hasCap(CAPS.INPUT) : local.sig === this.lastSig) return;
+    if (!this.canShare() || this.announcing) return;
+    if (picked ? this.pickedImage !== picked || !this.canPasteImage() : this.pickedImage) return;
+    if (paste ? this.offer !== paste || !this.s.hasCap(CAPS.INPUT) : !picked && local.sig === this.lastSig) return;
     const id = randomId();
     if (!this.s.send({ t: Control.CLIPBOARD, formats: local.formats, id })) return;
     if (!paste) this.dismissOffer();
-    this.lastSig = local.sig;
+    if (!picked) this.lastSig = local.sig;
     this.announcing = { id, paste, local };
+    return true;
   }
 
   offerOnFront() {
@@ -319,6 +349,7 @@ export class Clipboard {
     // A newer announcement makes earlier requests of this page pointless.
     for (const r of [...this.fetching.values()]) if (r.gen < m.gen) this.cancelFetch(r);
     if (m.owner === 'host') {
+      this.pickedImage?.finish(false);
       this.local = null;
       if (!this.announcing?.paste || this.announcing.paste !== this.offer) this.dismissOffer();
       const has = (k) => this.formats.find((f) => f.kind === k);
@@ -343,12 +374,18 @@ export class Clipboard {
         this.refusedSaid = false;
         local.gen = m.gen;
         this.local = local;
-        if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) pasteKey(this.s);
+        if (local.picked) {
+          const { picked } = local;
+          if (this.pickedImage === picked && this.canPasteImage()) {
+            pasteKey(this.s);
+            if (!picked.waitForData) picked.finish(true);
+          } else picked.finish(false);
+        } else if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) pasteKey(this.s);
         else if (local.offer && this.s.hasCap(CAPS.INPUT)) {
           this.offer = local.offer;
           this.ui.drawNote();
         }
-        this.check();
+        if (!local.picked) this.check();
       }
     }
     this.ui.update();
@@ -410,6 +447,7 @@ export class Clipboard {
         if (this.serving !== job) return;
         if (!ok) fail('io');
         this.endServing();
+        local.picked?.finish(ok);
       },
     });
   }
@@ -421,6 +459,7 @@ export class Clipboard {
     this.s.send({ t: Control.CLIPBOARD_ERROR, gen: job.gen, id: job.id, why: 'cancelled' });
     this.s.transfer.cancelClip(job.id);
     this.endServing();
+    this.local?.picked?.finish(false);
   }
 
   endServing() {
@@ -450,6 +489,7 @@ export class Clipboard {
   onError(m) {
     if (this.announcing && m.id === this.announcing.id) {
       // Say why once until a copy is accepted, and look for a newer copy.
+      this.announcing.local.picked?.finish(false);
       this.announcing = null;
       if (!this.refusedSaid) {
         this.refusedSaid = true;

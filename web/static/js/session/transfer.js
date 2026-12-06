@@ -13,28 +13,9 @@ import { CAPS, DATA_CHUNK, FileMsg } from '../proto.js';
 import { readFileChunk } from './file-chunks.js';
 import { Progress, SHOW_AFTER, percent, whyText } from './progress.js';
 import { pasteKey } from './text-box.js';
+import { asPng } from './image-send.js';
 
 const XFER = { IMAGE_MAX: 20 << 20, FILE_MAX: 25 << 20, TOTAL_MAX: 50 << 20, FILES_MAX: 10, AHEAD: 1 << 20 };
-const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
-
-async function asPng(file) {
-  let bitmap;
-  try {
-    bitmap = await createImageBitmap(file);
-    const header = new Uint8Array(await file.slice(0, PNG_SIGNATURE.length).arrayBuffer());
-    if (PNG_SIGNATURE.every((byte, i) => header[i] === byte)) return file;
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    canvas.getContext('2d').drawImage(bitmap, 0, 0);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    return blob && new File([blob], `${file.name.replace(/\.[^.]+$/, '')}.png`, { type: blob.type });
-  } catch {
-    return null;
-  } finally {
-    bitmap?.close();
-  }
-}
 
 export class Transfers {
   constructor(s) {

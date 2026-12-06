@@ -13,6 +13,7 @@ import { Session } from '/js/session/session.js';
 import { Toolbar } from '/js/session/toolbar.js';
 import { TerminalList } from '/js/session/terminal-list.js';
 import { TerminalView } from '/js/session/terminal-view.js';
+import { Transfers } from '/js/session/transfer.js';
 import { Video } from '/js/session/video.js';
 import { currentSession, state } from '/js/state.js';
 import { socket } from '/js/net.js';
@@ -113,7 +114,10 @@ s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () 
 
 function show(view, target, take, group) {
   if (view === s.currentView && target !== undefined) return Session.prototype.showView.call(s, view, target, take, group);
-  if (view !== s.currentView) s.osk.setAvailable(false);
+  if (view !== s.currentView) {
+    s.osk.setAvailable(false);
+    s.osk.resetActions();
+  }
   s.currentView = root.dataset.view = view;
   s.content = view === 'desktop' ? s.desktop : data;
   s.keyboard.sink = s.content.keyboardSink();
@@ -250,6 +254,7 @@ window.fixture = {
       batches.push({ names: items.map((item) => item.file.name), items });
       FileTransfers.prototype.uploadTree.call(transfers, items, batch);
     };
+    s.osk.syncButtons();
   },
   imageTransfer: () => data.transfers,
   finishImage(problem) { data.transfers.end(data.transfers.current, problem); },
@@ -279,6 +284,7 @@ window.fixture = {
     (type === 'paste' ? document.activeElement : terminal.screen).dispatchEvent(event);
   },
   showDesktop() {
+    if (s.desktop) { show('desktop'); return; }
     s.desktopStage = document.createElement('div');
     s.desktopStage.className = 'desktop-surface';
     s.video = new Video(s);
@@ -291,6 +297,13 @@ window.fixture = {
     s.caps.add(CAPS.INPUT);
     show('desktop');
     s.layout();
+  },
+  prepareDesktopImages() {
+    s.clip = this.prepareClipboard();
+    s.transfer = new Transfers(s);
+    this.clipboardFiles = [];
+    s.transfer.attach({ readyState: 'open', send: (data) => this.clipboardFiles.push(JSON.parse(data)) });
+    s.osk.syncButtons();
   },
   toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
   showDisconnect() {

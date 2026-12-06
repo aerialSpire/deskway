@@ -701,7 +701,8 @@ html[data-own-launch] #own-launch {
 
 /* The on-screen keyboard: a whole computer keyboard across the bottom. A documented exception
    (docs/design.md): it keeps a keyboard's own proportions. */
-.keypad { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); background: var(--dark-solid); box-shadow: 0 -2px 10px rgba(0, 0, 0, .25); touch-action: none; }
+.keypad { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 10px rgba(0, 0, 0, .25); touch-action: none; }
+.keypad, .compose-box { background: rgb(var(--dark-base)); }
 .kb-row { display: flex; gap: 4px; }
 /* The compact keyboard stays above the system input method. */
 .keypad:is(.ime, .collapsed) .kb-row { display: none; }
@@ -810,9 +811,10 @@ html[data-own-launch] #own-launch {
 .terminal-create > .btn { flex: 1; }
 .terminal-tools { flex-wrap: wrap; }
 .terminal-tools .stepper { margin-inline-start: auto; }
-.terminal-compose { flex: none; display: grid; gap: var(--s2); padding: var(--s2); border-radius: var(--r-box); background: var(--dark-solid); }
-.terminal-compose textarea { width: 100%; min-height: 0; max-height: 22dvh; resize: vertical; font-size: var(--fs-subtitle); }
-.terminal-compose-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
+.compose-box { position: absolute; display: grid; gap: var(--s2); margin: var(--s2); padding: var(--s2); border-radius: var(--r-box); }
+.compose-box[hidden] { display: none; }
+.compose-box textarea { width: 100%; min-height: 0; max-height: 22dvh; resize: vertical; font-size: var(--fs-subtitle); }
+.compose-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
 
 /* Keep xterm's canvas and decoration layers below the terminal tools. */
 .terminal-emulator { flex: 1; min-height: 0; touch-action: none; isolation: isolate; }

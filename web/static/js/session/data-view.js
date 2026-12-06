@@ -25,7 +25,10 @@ export class DataView {
       taken: (id) => this.terminalTaken(id),
       ended: (id) => this.terminalEnded(id),
     });
-    const transferView = [s.stack, () => s.connected && !this.workspaceBlocked, () => this.files.update(),
+    const transferView = [s.stack, () => s.connected && !this.workspaceBlocked, () => {
+      this.files.update();
+      s.osk.syncButtons();
+    },
       (path) => this.files.uploaded(path), () => this.openTransfers(), () => {
         const manager = this.files.manager;
         if (!s.hasCap(CAPS.WORKSPACE) || manager?.channel.readyState === 'closed') return null;
@@ -46,6 +49,8 @@ export class DataView {
   get workspaceBlocked() { return this.access === null || !!this.access?.reason; }
   get filesVisible() { return this.currentView === 'files'; }
   get searchFocused() { return this.terminal.searchFocused; }
+  get keyboardInput() { return this.filesVisible ? null : this.terminal; }
+  get keyboardSurface() { return this.keyboardInput?.el; }
   get canBrowse() { return this.s.caps ? this.s.hasCap(CAPS.WORKSPACE) : this.s.device.caps?.includes(CAPS.WORKSPACE); }
   get canShowDesktop() {
     return this.s.mode === 'unified' && (this.s.caps ? this.s.hasCap(CAPS.DESK) : this.s.device.caps?.includes(CAPS.DESK));
@@ -105,7 +110,6 @@ export class DataView {
       if (this.s.caps) this.s.ready();
     } else {
       this.terminal.resume();
-      if (this.terminal.stream?.attached && !this.terminal.switching) this.terminal.compose.restore(this.terminal.stream.id);
       if (this.terminal.revealed && !this.terminal.switching) this.s.ready();
       this.s.stage.focus({ preventScroll: true });
     }
@@ -167,7 +171,7 @@ export class DataView {
           this.terminal.openSearch();
         },
       }, t('terminal.search'))),
-      this.terminal.compose.button('btn compact', () => this.s.toolbar.closePanel()),
+      this.s.osk.compose.button('btn compact', () => this.s.toolbar.closePanel()),
       this.terminal.fontStepper(),
       stream?.attached ? h('button', { class: 'btn compact', type: 'button', onclick: () => {
         this.s.toolbar.closePanel();
@@ -331,8 +335,6 @@ export class DataView {
     this.terminal.transportLost();
     this.files.detach();
   }
-  placeIme(...args) { this.terminal.placeIme(...args); }
-  placeKeypad(...args) { this.terminal.placeKeypad(...args); }
   terminate() { this.terminal.terminate({ then: () => this.s.leave() }); }
 
   destroy() {

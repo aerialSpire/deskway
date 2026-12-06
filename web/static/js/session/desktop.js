@@ -12,6 +12,7 @@ import { Clipboard } from './clipboard.js';
 import { Displays } from './displays.js';
 import { Pip } from './pip.js';
 import { noteCard } from './progress.js';
+import { typeText } from './text-box.js';
 
 const BLOCKABLE = new Set([Control.MOVE, Control.MOVE_BY, Control.BUTTON, Control.KEY, Control.CHAR, Control.WHEEL, Control.TEXT]);
 const INPUT = new Set([...BLOCKABLE, Control.SYNC]);
@@ -82,7 +83,8 @@ export class Desktop {
     file.binaryType = 'arraybuffer';
     file.bufferedAmountLowThreshold = 256 * 1024;
     file.onmessage = (e) => s.transfer.onMessage(e.data);
-    file.onopen = () => s.transfer.pump();
+    file.onopen = () => { s.transfer.pump(); s.osk.syncButtons(); };
+    file.onclose = () => s.osk.syncButtons();
     s.transfer.attach(file);
     move.onmessage = (e) => s.onHostMessage(e.data);
   }
@@ -150,13 +152,32 @@ export class Desktop {
     s.pointer.draw();
   }
 
+  get keyboardInput() { return this; }
+  get keyboardSurface() { return this.s.hasCap(CAPS.INPUT) ? this.s.desktopStage : null; }
+  get composeContext() { if (this.s.connected && !this.blocked) return 'desktop'; }
+  get imagesSupported() { return this.s.hasCap(CAPS.DESK) && this.s.hasCap(CAPS.INPUT); }
+  get imagesReady() { return !this.blocked && this.s.clip?.canPasteImage(); }
+  get imageFormat() { return 'image/png'; }
+
+  sendText(text) {
+    return this.composeContext !== undefined && typeText(this.s, text, { literal: true });
+  }
+
+  async sendImages(images, { finish, signal }) {
+    for (const [index, image] of images.entries()) {
+      if (signal.aborted) return;
+      const ok = await this.s.clip.pasteImage(image, signal, index < images.length - 1);
+      if (!ok) {
+        finish(t('kb.imagePasteFailed'), 'bad');
+        return;
+      }
+    }
+    finish(t('terminal.imageSent'), 'ok');
+  }
+
   beginIme() { this.s.video.beginIme(); }
   placeIme(area, stripTop) { this.s.video.placeIme(area, stripTop); }
   endIme() { this.s.video.endIme(); }
-  placeKeypad(pad) {
-    this.s.root.style.paddingBottom = pad && this.s.osk.orientation() === 'portrait' ? `${pad.offsetHeight + 8}px` : '';
-  }
-
   layout() {
     this.s.mousePad.layout();
     this.s.pointer.draw();

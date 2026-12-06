@@ -64,6 +64,7 @@ export class Video {
   }
 
   placeIme(view, stripTop) {
+    if (!this.imeView) this.beginIme();
     const { width, height } = this.imeView;
     const area = pictureArea(view, stripTop, height);
     const stage = (this.s.desktopStage ?? this.s.stage);

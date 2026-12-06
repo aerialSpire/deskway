@@ -332,6 +332,7 @@ export class Session {
       if (document.pictureInPictureElement) document.exitPictureInPicture?.().catch(() => {});
     }
     this.osk.setAvailable(false);
+    this.osk.resetActions();
     this.currentView = view;
     this.content = view === 'desktop' ? this.desktop : this.workspace;
     this.keyboard.sink = this.content.keyboardSink();
@@ -367,6 +368,7 @@ export class Session {
     this.mousePad?.setAvailable(available && desktopInput);
     this.osk.keypad?.toggleAttribute('inert', !ready);
     this.content.updateControls?.(ready);
+    this.layout();
   }
 
   // ---- what the stage says about the connection ----
@@ -446,6 +448,7 @@ export class Session {
     if (this.closed) return;
     this.releaseAll();
     this.osk.setAvailable(false);
+    this.osk.resetActions();
     this.mousePad?.setAvailable(false);
     if (end.established && ['failed', 'gone'].includes(end.reason)
         && (this.workspace?.transfers.unfinished || this.workspace?.hasTerminal) && !this.readmitting) {

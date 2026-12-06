@@ -134,7 +134,8 @@
   --danger-line: rgba(154, 59, 46, .35);
   /* Colour: over the remote picture */
   --dark: rgba(28, 32, 36, .88);
-  --dark-solid: rgba(28, 32, 36, .94);
+  --dark-base: 28, 32, 36;
+  --dark-solid: rgba(var(--dark-base), .94);
   --dark-ink: #FFFFFF;
   --dark-quiet: rgba(255, 255, 255, .70);
   --dark-key: rgba(255, 255, 255, .14);

@@ -46,9 +46,10 @@ export function pasteKey(s) {
 
 // Text, typed there as text. Line breaks become Enter. A single character with modifiers on is
 // a combination (Ctrl+C): the computer finds its key with its own layout.
-export function typeText(s, text) {
+export function typeText(s, text, { literal = false } = {}) {
   const mods = s.osk.mods;
   const { sink } = s.keyboard;
+  if (literal) return !!text && sink.send({ t: Control.TEXT, v: text });
   if (mods.size && [...text].length === 1 && sink.acceptsModifiedText) {
     sink.send(charMessage(text, [...mods.keys()]));
     s.osk.usedMods();

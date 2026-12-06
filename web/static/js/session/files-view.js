@@ -127,6 +127,7 @@ export class FilesView {
     } else if (this.started) this.open(this.path, { restore: true });
     this.update();
     this.transfers.next();
+    this.s.osk?.syncButtons?.();
   }
 
   installManagerControls() {

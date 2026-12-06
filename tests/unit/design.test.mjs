@@ -106,7 +106,7 @@ const BOXES = new Map(Object.entries({
   'g-track': 'a gauge', 'g-fill': 'a gauge', 'files-surface': 'the files view', 'preview-pane': 'a file preview',
   'toolbar-tab': 'the session toolbar', 'tool-ai': 'the session toolbar', 'tool-badge': 'the session toolbar',
   'view-segments': 'the session view switch', 'mousepad': 'the mouse panel', 'pad-scroll': 'the mouse panel',
-  'pad-grip': 'a grip', 'terminal-compose': 'the terminal compose box', 'terminal-scroll-mark': 'the terminal scroll mark',
+  'pad-grip': 'a grip', 'compose-box': 'the compose box', 'terminal-scroll-mark': 'the terminal scroll mark',
   'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane',
   '#pane-drop-preview': 'where a dragged Deskway Shell pane will land',
 }));

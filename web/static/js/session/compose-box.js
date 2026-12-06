@@ -4,10 +4,9 @@ import { t } from '../i18n.js';
 
 const drafts = new Map();
 
-export class TerminalCompose {
-  constructor(view) {
-    this.view = view;
-    this.s = view.s;
+export class ComposeBox {
+  constructor(s) {
+    this.s = s;
     this.key = `deskway.compose.${this.s.device.id}`;
     if (!drafts.has(this.key)) drafts.set(this.key, new Map());
     this.drafts = drafts.get(this.key);
@@ -25,8 +24,8 @@ export class TerminalCompose {
     }, '×');
     this.pasteButton = action('terminal.pasteOnly', () => this.send(false));
     this.sendButton = action('terminal.sendCompose', () => this.send(true), true);
-    this.el = h('div', { class: 'terminal-compose', hidden: true }, this.input,
-      h('div', { class: 'terminal-compose-actions' }, this.pasteButton, this.sendButton, close));
+    this.el = h('div', { class: 'compose-box', hidden: true }, this.input,
+      h('div', { class: 'compose-actions' }, this.pasteButton, this.sendButton, close));
     this.updateButtons();
     this.el.addEventListener('keydown', (e) => this.keyDown(e));
     this.el.addEventListener('keyup', (e) => e.stopPropagation());
@@ -41,15 +40,20 @@ export class TerminalCompose {
     } }, t('terminal.compose'));
   }
 
-  restore(id) {
-    if (this.opened && this.id === id) return;
+  get context() { return this.s.content?.keyboardInput?.composeContext; }
+
+  sync() {
+    const id = this.context;
+    if (id === this.id) return;
     this.id = id;
-    if (store.get(this.key) === '1') this.show();
+    if (id !== undefined && store.get(this.key) === '1') this.show();
+    else this.close();
   }
 
   open() {
-    if (!this.view.stream?.attached || !this.view.terminalVisible) return;
-    this.id = this.view.stream.id;
+    const id = this.context;
+    if (id === undefined) return;
+    this.id = id;
     store.set(this.key, '1');
     if (!this.opened) this.show();
     this.input.focus({ preventScroll: true });
@@ -59,14 +63,16 @@ export class TerminalCompose {
     this.input.value = this.drafts.get(this.id) ?? '';
     this.updateButtons();
     this.el.hidden = false;
-    this.s.layout();
+    this.resize ??= new ResizeObserver(() => { if (this.opened) this.s.layout(); });
+    this.resize.observe(this.el);
   }
 
   close(explicit = false) {
     if (!this.opened) return;
     if (explicit) store.set(this.key, '0');
-    this.input.blur();
+    this.resize.disconnect();
     this.el.hidden = true;
+    this.input.blur();
     if (explicit) this.s.stage.focus({ preventScroll: true });
     this.s.layout();
   }
@@ -88,7 +94,7 @@ export class TerminalCompose {
   }
 
   send(enter) {
-    if (this.view.paste(this.input.value, enter)) {
+    if (this.s.content?.keyboardInput?.sendText(this.input.value, enter)) {
       this.input.value = '';
       this.save();
       this.input.focus({ preventScroll: true });
