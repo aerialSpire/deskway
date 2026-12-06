@@ -25,7 +25,11 @@ export function terminalProgress(row, t, lastShown = 0) {
 export function terminalProgressMark(h, tone, slot = h('span', { class: 'terminal-progress', 'aria-hidden': 'true' })) {
   if (slot.dataset.tone !== tone) {
     slot.dataset.tone = tone;
-    slot.replaceChildren(h('span', { class: tone === 'working' ? 'spinner' : `dot ${tone}`.trimEnd() }));
+    const working = tone === 'working';
+    const mark = h('span', { class: working ? 'terminal-progress-ring' : `dot ${tone}`.trimEnd() });
+    // Rows remount on status updates. Share the document clock so the arc keeps its phase.
+    if (working) mark.style.animationDelay = `${-performance.now()}ms`;
+    slot.replaceChildren(mark);
   }
   return slot;
 }

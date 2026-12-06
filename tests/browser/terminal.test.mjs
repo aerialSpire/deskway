@@ -2049,6 +2049,50 @@ test('the controller clears unseen output after the terminal is shown', { timeou
   assert.deepEqual(page.errors, []);
 });
 
+test('the working status ring shares the dot slot and has a continuous, reducible loop', { timeout: 30000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  const rows = [
+    { id: 1, attached: true, here: true, group: 'other', status: { plugin: 'Build', state: 'done' } },
+    { id: 2, attached: true, here: true, group: 'other', status: { plugin: 'Build', state: 'working' } },
+  ];
+  await loadHost('terminal', 'en', 1180, 720);
+  await page.eval(`initShell(false, [], null, 0, null, 640);
+    setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup])});`);
+  const result = await page.eval(`(async () => {
+    const slots = [...document.querySelectorAll('.group-sidebar-terminal .terminal-progress')];
+    const [dot, ring] = slots.map(slot => slot.firstElementChild);
+    const center = (el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return [left + width / 2, top + height / 2];
+    };
+    const animation = ring.getAnimations()[0];
+    animation.pause();
+    await animation.ready;
+    const { delay, duration } = animation.effect.getTiming();
+    const transforms = [];
+    for (let i = 0; i <= 4; i++) {
+      animation.currentTime = -delay + duration * i / 4;
+      transforms.push(getComputedStyle(ring).transform);
+    }
+    const style = getComputedStyle(ring);
+    return { sizes: [dot.offsetWidth, ring.offsetWidth, ...slots.map(slot => slot.offsetWidth)],
+      offsets: [dot, ring].flatMap((mark, i) => center(mark).map((value, axis) => value - center(slots[i])[axis])),
+      timing: [style.animationTimingFunction, style.animationIterationCount],
+      track: style.borderTopColor !== style.borderBottomColor, transforms };
+  })()`);
+  assert.deepEqual(result.sizes, [6, 8, 8, 8]);
+  assert.ok(result.offsets.every((offset) => Math.abs(offset) < 1 / 64), JSON.stringify(result.offsets));
+  assert.deepEqual(result.timing, ['linear', 'infinite']);
+  assert.equal(result.track, true);
+  assert.equal(new Set(result.transforms.slice(0, -1)).size, 4);
+  assert.equal(result.transforms[0], result.transforms.at(-1));
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await page.until("!document.querySelector('.terminal-progress-ring').getAnimations().length", 'reduced motion shows a static ring');
+  assert.equal(await page.eval("document.querySelector('.terminal-progress-ring').offsetWidth"), 8);
+  assert.deepEqual(page.errors, []);
+});
+
 test('terminal status slots keep host row labels and controller status text aligned', { timeout: 30000 }, async (t) => {
   const { page, loadHost, load } = await launch(t);
   const group = { id: 'custom:build', name: 'Build', kind: 'custom', color: 'teal' };
