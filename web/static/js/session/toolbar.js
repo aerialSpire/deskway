@@ -165,7 +165,9 @@ export class Toolbar {
 
   // Draws an open panel again, with what changed.
   refreshPanel(kind) {
-    if (this.panelKind === kind) this.panels.replaceChildren(this.builders[kind]());
+    if (this.panelKind !== kind) return;
+    const panel = this.builders[kind]();
+    if (panel !== this.panels.firstElementChild) this.panels.replaceChildren(panel);
   }
 
   // Panels and notices share the toolbar's bottom at its shown position.

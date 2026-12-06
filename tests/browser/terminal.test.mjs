@@ -1970,12 +1970,12 @@ test('the controller applies grouped revisions and offers group actions', { time
     await message({ t: 'terminal-list', rev, more: false, groups, terminals: [{ ...rows[0], custom_name: title }, rows[1]] });
     assert.equal(await page.eval(`document.querySelector(${lit(menu)}) === menuBeforeTick`), true, 'menu stays open');
     assert.equal(await page.eval('document.activeElement === focusBeforeTick'), true, 'focus stays put');
-    assert.equal(await page.eval(`document.querySelector(${lit(group + ' .view-row')}).textContent.includes(${lit(title)})`), false);
+    assert.equal(await page.eval(`document.querySelector(${lit(group + ' .view-row')}).textContent.includes(${lit(title)})`), true);
   };
   const updatedTitle = (title) => `document.querySelector(${lit(group + ' .view-row')})?.textContent.includes(${lit(title)})`;
   await tick(group + ' .terminal-group-header', 2, 'Build started');
   await page.clickText(group + ' [role=menuitem]', localization['terminal.groupRenameMenu'], { exact: true });
-  await page.until(updatedTitle('Build started'), 'the group menu closes and the status tick renders');
+  assert.equal(await page.eval(updatedTitle('Build started')), true);
   const input = '[role=dialog] input';
   await page.eval(`document.querySelector(${lit(input)}).value = ${lit(' Nightly ')};`);
   await press('[role=dialog] button[type=submit]');
@@ -2003,7 +2003,7 @@ test('the controller applies grouped revisions and offers group actions', { time
   await tick(row, 4, 'Build finished');
   await page.clickText(group + ' .view-row [role=menuitem]', localization['terminal.groupUnassign'], { exact: true });
   assert.deepEqual(await page.eval('fixture.control.at(-1)'), { t: 'terminal-group', seq: 2, op: { kind: 'unassign', terminal: 1 } });
-  await page.until(updatedTitle('Build finished'), 'the row menu closes and the status tick renders');
+  assert.equal(await page.eval(updatedTitle('Build finished')), true);
   await press(toggle);
   assert.equal(await page.eval(`!!document.querySelector(${lit(group + ' .view-row')})`), false);
   assert.deepEqual(await stored(), []);
@@ -2123,6 +2123,82 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   assert.deepEqual(await page.eval("[...document.querySelectorAll('#panes .pane')].map(p => p.dataset.paneId)"), ['1']);
   assert.deepEqual(await strip(), [true, '']);
   assert.deepEqual(page.errors, []);
+});
+
+test('terminal status ticks keep keyed rows, group headers, and animations', { timeout: 30000 }, async (t) => {
+  const { page, load, loadHost } = await launch(t);
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  const group = { id: 'custom:keyed', name: 'Build', kind: 'custom', color: 'teal' };
+  const groups = [group, otherGroup];
+  const defaults = { attached: false, since: 1, left: 2, name: 'Desktop', group: group.id };
+  const rows = [
+    { ...defaults, id: 1, title: 'Compiler', status: { plugin: 'Build', state: 'working' } },
+    { ...defaults, id: 2, title: 'Logs', status: { plugin: 'Build', state: 'done' } },
+  ];
+  const update = [
+    { ...rows[0], title: 'Compiling' },
+    { ...rows[1], notice: { text: 'Review logs', at: 5 } },
+  ];
+  const section = '[data-group="custom:keyed"]';
+  for (const host of [true, false]) await t.test(host ? 'host' : 'controller', async () => {
+    let rev = 0;
+    const sendRows = (terminals) => host
+      ? page.eval(`setTerminalStatus(${lit(terminals)}, false, 'epoch', ${lit(groups)})`)
+      : page.eval(`fixture.hostMessage(${lit({ t: 'terminal-list', rev: ++rev, more: false, groups, terminals })})`);
+    if (host) {
+      await loadHost('terminal', 'en', 1180, 720);
+      await page.eval(`initShell(false, [], ${lit({ version: 1, prefs: { expandedGroups: [group.id] } })}, 0, null, 640)`);
+    } else {
+      await load({ attach: true });
+      await page.eval('fixture.openPanel()');
+    }
+    await sendRows(rows);
+    if (!host) await page.eval(`document.querySelector('${section} .terminal-group-toggle').click()`);
+    const row = section + ' ' + (host ? '.group-sidebar-row' : '.view-row');
+    const header = section + ' ' + (host ? '.group-sidebar-header' : '.terminal-group-header');
+    const openMenu = header + ' .dropdown > button';
+    await page.eval(`document.querySelector('${openMenu}').click()`);
+    await page.eval(`(() => {
+      const members = [...document.querySelectorAll('${row}')];
+      const ring = members[0].querySelector('.terminal-progress-ring');
+      const dot = members[1].querySelector('.terminal-progress .dot');
+      const menu = document.querySelector('${header} .menu:popover-open');
+      menu.firstElementChild.focus();
+      window.keyed = { members, ring, dot, menu, active: document.activeElement,
+        header: document.querySelector('${header}'), animation: ring.getAnimations()[0] };
+    })()`);
+    await page.until('keyed.animation.currentTime > 0', 'the working ring is running');
+    await page.eval('keyed.time = keyed.animation.currentTime');
+    await sendRows(update);
+    await page.until('keyed.animation.currentTime > keyed.time', 'the same animation clock advances');
+    assert.deepEqual(await page.eval(`(() => {
+      const [first, second] = document.querySelectorAll('${row}');
+      return [first === keyed.members[0], second === keyed.members[1],
+        first.querySelector('.terminal-progress-ring') === keyed.ring,
+        keyed.ring.getAnimations()[0] === keyed.animation, second.querySelector('.terminal-progress .dot.warn') === keyed.dot,
+        document.querySelector('${header}') === keyed.header,
+        document.querySelector('${header} .menu:popover-open') === keyed.menu, document.activeElement === keyed.active];
+    })()`), Array(8).fill(true));
+    if (host) {
+      await page.clickText(header + ' [role=menuitem]', HOST_TEXTS.en['terminal.groupRenameMenu'], { exact: true });
+      await page.eval(`window.renameField = document.querySelector('${header} input');
+        renameField.value = 'Draft name';`);
+      await sendRows(rows);
+      assert.deepEqual(await page.eval(`[document.querySelector('${header} input') === renameField,
+        document.activeElement === renameField, renameField.value]`), [true, true, 'Draft name']);
+      await page.eval("renameField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    } else {
+      await page.eval(`document.querySelector('${openMenu}').click()`);
+    }
+    await sendRows([...rows].reverse());
+    assert.equal(await page.eval(`[...document.querySelectorAll('${row}')].every((node, i) => node === keyed.members[1 - i])`), true);
+    await sendRows([rows[0], { ...rows[1], id: 3, status: { state: 'working', plugin: 'Build' } }]);
+    assert.deepEqual(await page.eval(`(() => {
+      const [first, second] = document.querySelectorAll('${row}');
+      return [first === keyed.members[0], second !== keyed.members[1], keyed.members[1].isConnected];
+    })()`), [true, true, false]);
+    assert.deepEqual(page.errors, []);
+  });
 });
 
 test('the working status ring shares the dot slot and has a continuous, reducible loop', { timeout: 30000 }, async (t) => {
@@ -2459,6 +2535,15 @@ test('host terminal drags can change group membership from both sources', { time
         await events('mouseMoved', at);
         assert.equal(await cursor(), operation ? 'default' : 'not-allowed');
         assert.equal(await page.eval("$('pane-drop-preview').hidden"), operation === null);
+        if (source === sidebarRow && target === header(destination)) {
+          const tick = (mac ? rows.slice(0, 1) : rows).map((row) => ({ ...row, title: 'Updated' }));
+          assert.equal(await page.eval(`(() => {
+            const source = document.querySelector('${sidebarRow}');
+            setTerminalStatus(${lit(tick)}, false, 'epoch', ${lit(groups)});
+            return document.querySelector('${sidebarRow}') === source && !$('pane-drop-preview').hidden
+              && source.textContent.includes('Updated');
+          })()`), true);
+        }
         if (operation) {
           assert.equal(await page.eval(`(() => {
             const target = document.querySelector(${lit(target)}).getBoundingClientRect();

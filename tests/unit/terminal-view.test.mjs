@@ -15,6 +15,7 @@ globalThis.document = {
     if (tag === 'template') el.content = { firstChild: new Element('svg') };
     return el;
   },
+  createTextNode: (textContent) => ({ textContent }),
   addEventListener() {},
 };
 globalThis.matchMedia = () => ({ matches: false });

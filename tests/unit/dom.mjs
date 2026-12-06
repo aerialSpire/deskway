@@ -10,6 +10,20 @@ export class Element extends EventTarget {
   }
 
   get firstElementChild() { return this.childNodes.find((node) => node instanceof Element); }
+  get children() { return this.childNodes.filter((node) => node instanceof Element); }
+  get nextElementSibling() {
+    const children = this.parentElement?.children;
+    return children?.[children.indexOf(this) + 1] ?? null;
+  }
+  get textContent() { return this.childNodes.map((node) => node.textContent ?? node).join(''); }
+  set textContent(value) { this.replaceChildren(...(value ? [String(value)] : [])); }
+  insertBefore(node, before) {
+    if (before === node) return;
+    node.remove();
+    node.parentElement = this;
+    const index = before ? this.childNodes.indexOf(before) : this.childNodes.length;
+    this.childNodes.splice(index, 0, node);
+  }
   append(...nodes) {
     for (const node of nodes) {
       if (node instanceof Element) {
@@ -32,6 +46,8 @@ export class Element extends EventTarget {
   }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
+  hasAttribute(name) { return this.attributes.has(name); }
+  removeAttribute(name) { this.attributes.delete(name); }
   setSelectionRange() {}
   focus() {}
   blur() {}

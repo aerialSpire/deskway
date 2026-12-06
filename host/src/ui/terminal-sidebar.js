@@ -5,7 +5,7 @@ import { placeTip } from './js/views/tip.js';
 import { showDialog } from './js/confirmation.js';
 import { dragDivider } from './terminal-layout.js';
 import { inlineRename } from './terminal-title.js';
-import { groupActions, groupCounts, groupMark, groupSections, groupToggle, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
+import { groupActions, groupCounts, groupMark, groupSections, groupToggle, keyedViews, setAttr, setText, syncChildren, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
 
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
@@ -14,15 +14,27 @@ const iconClass = 'btn text icon inline';
 const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start' };
 
 export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, preferences, title, focusedId, visibleIds, lastShown, open, select, drag }) {
-  let rows, groups, groupRequest, groupFailed = false, sidebarPending = false, editing;
+  let rows, groups, groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
   const divider = $('group-sidebar-divider');
   const toggle = $('group-toggle');
   const sidebarList = $('group-sidebar-list');
+  const ungroupedList = h('div', { class: 'group-sidebar-ungrouped' });
+  const rowViews = keyedViews(createRow);
+  const groupViews = keyedViews(createGroup);
+  let groupNodes;
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
-  const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-chip-tip', role: 'tooltip', hidden: true });
+  const tipNumber = h('span', { class: 'group-sidebar-number' });
+  const tipTitle = h('bdi');
+  const tipHeld = h('span', { class: 'warn group-sidebar-use' });
+  const tipGroup = h('bdi');
+  const tipMark = terminalProgressMark(h, '');
+  const tipStatus = h('span');
+  const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-chip-tip', role: 'tooltip', hidden: true },
+    h('div', { class: 'group-chip-tip-line' }, tipNumber, tipTitle, tipHeld), tipGroup,
+    h('div', { class: 'group-chip-tip-line' }, tipMark, tipStatus));
   document.body.append(chipTip);
   const chips = new Map();
   let hoveredChip, tipView;
@@ -103,8 +115,12 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   }
 
   function editName(group, color, run) {
-    const label = renderSidebar(true, { id: group?.id, color });
-    editing = inlineRename(h, label, {
+    const draft = group ? null : h('div', { class: 'group-sidebar-header' },
+      groupMark(h, color), h('span', { class: 'group-sidebar-name' }));
+    const label = group ? groupNodes.get(group.id)?.label : draft.lastElementChild;
+    if (!label) return;
+    editing?.cancel();
+    const editor = inlineRename(h, label, {
       value: group?.name ?? '', maxLength: 40, name: t(group ? 'terminal.groupRename' : 'terminal.groupCreate'),
       saveOnBlur: false,
       submit(value) {
@@ -114,7 +130,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
       done(interactive) {
         editing = undefined;
         if (!interactive) return;
-        renderSidebar(true);
+        renderSidebar();
         if (group) {
           [...sidebarList.querySelectorAll('section')].find((section) => section.dataset.group === group.id)
             ?.querySelector('.group-sidebar-header .terminal-actions .dropdown > button')?.focus({ preventScroll: true });
@@ -123,6 +139,8 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
         }
       },
     });
+    editing = { ...editor, label, draft, id: group?.id };
+    renderSidebar();
     label.scrollIntoView({ block: 'nearest' });
     editing.field.focus({ preventScroll: true });
     editing.field.select();
@@ -159,38 +177,26 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
     else actions.unassign(terminal);
   }
 
-  function withMenu(surface, key, name, items, add = null) {
-    const button = icon(ICONS.more, t('terminal.groupMenu', { name }));
+  function withMenu(surface, key, items, add = null) {
+    const button = icon(ICONS.more, '');
     const anchored = dropdown(key, button, items, menuOptions);
     const point = dropdown(key, null, items, menuOptions);
-    surface.append(h('div', { class: 'terminal-actions' }, add, anchored.el), point.el);
+    const actions = h('div', { class: 'terminal-actions' }, add, anchored.el);
+    surface.append(actions, point.el);
     surface.addEventListener('contextmenu', (event) => {
-      if (event.target.closest('.menu, input')) return;
+      if (actions.hidden || event.target.closest('.menu, input')) return;
       event.preventDefault();
       point.open({ x: event.clientX, y: event.clientY });
     });
-    return surface;
-  }
-
-  function terminalContent(row, group, widestNumber) {
-    const number = t('terminal.window_tab', row);
-    const groupName = group?.name ?? t('terminal.groupUngrouped');
-    const held = row.inUse ? t('terminal.groupInUse') : null;
-    const status = [row.detail, row.notice?.text,
-      row.alert && !row.notice && row.status?.state !== 'waiting' && t('terminal.groupStatus.attention'),
-      row.tone === 'accent' && t('terminal.groupStatus.unseen')].filter(Boolean).join(' · ') || t('terminal.groupStatus.idle');
     return {
-      number,
-      description: [number, row.label, groupName, status, held].filter(Boolean).join(' · '),
-      render(view) {
-        const mark = terminalProgressMark(h, row.tone);
-        if (view === 'chip') return [mark, h('span', { class: 'tab-title' }, String(row.id))];
-        const heading = [h('span', { class: 'group-sidebar-number', 'data-align': view === 'row' ? widestNumber : null }, h('span', {}, number)),
-          row.label ? h('bdi', {}, row.label) : null,
-          held ? h('span', { class: 'warn group-sidebar-use' }, held) : null];
-        if (view === 'row') return [mark, ...heading];
-        return [h('div', { class: 'group-chip-tip-line' }, heading), h('bdi', {}, groupName),
-          h('div', { class: 'group-chip-tip-line' }, mark, h('span', {}, status))];
+      setName(name) {
+        const label = t('terminal.groupMenu', { name });
+        setAttr(button, 'aria-label', label);
+        setAttr(button, 'title', label);
+      },
+      setVisible(visible) {
+        if (!visible) { anchored.close(); point.close(); }
+        setAttr(actions, 'hidden', visible ? null : '');
       },
     };
   }
@@ -201,15 +207,22 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
 
   function updateChipTip() {
     const view = chips.get(hoveredChip) ?? chips.get(document.activeElement?.dataset.groupTerminal);
-    if (view === tipView) return;
-    tipView?.button.removeAttribute('aria-describedby');
-    tipView = view;
-    chipTip.hidden = !view;
-    if (view) {
-      chipTip.replaceChildren(...view.content.render('tip'));
-      view.button.setAttribute('aria-describedby', chipTip.id);
-      positionChipTip();
+    if (view !== tipView) {
+      tipView?.button.removeAttribute('aria-describedby');
+      tipView = view;
+      chipTip.hidden = !view;
+      view?.button.setAttribute('aria-describedby', chipTip.id);
     }
+    if (!view) return;
+    const { row, content } = view;
+    setText(tipNumber, content.number);
+    setText(tipTitle, row.label);
+    setText(tipHeld, content.held);
+    setAttr(tipHeld, 'hidden', content.held ? null : '');
+    setText(tipGroup, content.groupName);
+    terminalProgressMark(h, row.tone, tipMark);
+    setText(tipStatus, content.status);
+    positionChipTip();
   }
 
   function followChipPointer(event) {
@@ -227,120 +240,152 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, ask, save, p
   window.visualViewport?.addEventListener('resize', positionChipTip);
   window.visualViewport?.addEventListener('scroll', positionChipTip);
 
-  function terminalRow(row, group, { actions, expanded, selected, visible, widestNumber }) {
-    const content = terminalContent(row, group, widestNumber);
-    const button = h('button', { class: expanded ? 'btn text compact group-sidebar-terminal' : 'btn text compact group-sidebar-chip',
-      type: 'button', title: expanded ? content.description : null, 'aria-label': expanded ? null : content.number,
-      'data-keyboard-focus': !expanded,
-      'aria-current': selected === row.id ? 'true' : null, 'data-group-terminal': row.id,
-      onclick: () => select(row), onpointerdown: (event) => drag(event, row.id) },
-    content.render(expanded ? 'row' : 'chip'));
-    const surface = h('div', { class: 'group-sidebar-row', 'data-visible': visible.has(row.id) ? '' : null }, button);
-    if (expanded) return withMenu(surface, `sidebar-row:${row.id}`, content.number, actions.row(row, group));
-    chips.set(String(row.id), { button, content });
-    return surface;
+  function createRow(id) {
+    const mark = terminalProgressMark(h, '');
+    const number = h('span');
+    const numberBox = h('span', { class: 'group-sidebar-number' }, number);
+    const titleText = h('bdi');
+    const held = h('span', { class: 'warn group-sidebar-use' });
+    const chipNumber = h('span', { class: 'tab-title' }, String(id));
+    const button = h('button', { type: 'button', 'data-group-terminal': id,
+      onclick: () => select(view.row), onpointerdown: (event) => drag(event, id) }, mark);
+    const el = h('div', { class: 'group-sidebar-row' }, button);
+    const menu = withMenu(el, 'sidebar-row:' + id, (...args) => sidebarActions().row(view.row, view.group)(...args));
+    const view = { el, button, mark, number, numberBox, titleText, held, chipNumber, menu };
+    return view;
   }
 
-  function updateGroupCurrent(header, rows, expanded) {
-    const selected = focusedId();
-    if (!expanded && rows.some(({ id }) => id === selected)) header.setAttribute('aria-current', 'true');
-    else header.removeAttribute('aria-current');
+  function updateRow(view, row, group, { expanded, selected, visible, widestNumber }) {
+    const number = t('terminal.window_tab', row);
+    const groupName = group?.name ?? t('terminal.groupUngrouped');
+    const held = row.inUse ? t('terminal.groupInUse') : '';
+    const status = [row.detail, row.notice?.text,
+      row.alert && !row.notice && row.status?.state !== 'waiting' && t('terminal.groupStatus.attention'),
+      row.tone === 'accent' && t('terminal.groupStatus.unseen')].filter(Boolean).join(' · ') || t('terminal.groupStatus.idle');
+    view.row = row;
+    view.group = group;
+    view.content = { number, groupName, held, status };
+    setAttr(view.el, 'data-visible', visible.has(row.id) ? '' : null);
+    setAttr(view.button, 'class', 'btn text compact ' + (expanded ? 'group-sidebar-terminal' : 'group-sidebar-chip'));
+    setAttr(view.button, 'aria-current', selected === row.id ? 'true' : null);
+    setAttr(view.button, 'data-keyboard-focus', expanded ? null : '');
+    setAttr(view.button, 'aria-label', expanded ? null : number);
+    setAttr(view.button, 'title', expanded ? [number, row.label, groupName, status, held].filter(Boolean).join(' · ') : null);
+    terminalProgressMark(h, row.tone, view.mark);
+    view.menu.setVisible(expanded);
+    if (expanded) {
+      setText(view.number, number);
+      setAttr(view.numberBox, 'data-align', widestNumber);
+      setText(view.titleText, row.label);
+      setText(view.held, held);
+      syncChildren(view.button, [view.mark, view.numberBox, row.label && view.titleText, held && view.held]);
+      view.menu.setName(number);
+    } else {
+      syncChildren(view.button, [view.mark, view.chipNumber]);
+      chips.set(String(row.id), view);
+    }
   }
 
-  function groupHeader(group, rows, alerts, actions, body, renaming) {
-    const { id, name } = group;
-    const control = groupToggle(h, svg(ICONS.chevron), {
-      bodyId: body.id, name, expanded: !body.inert, size: 'inline', toggle: () => {
-        const expanded = body.inert;
-        body.inert = !expanded;
-        control.setAttribute('aria-expanded', String(expanded));
-        updateGroupCurrent(header, rows, expanded);
-        const prefs = preferences();
-        prefs.expandedGroups = expanded ? [...prefs.expandedGroups, id] : prefs.expandedGroups.filter((groupId) => groupId !== id);
-        save();
-      },
-    });
-    const header = h('div', { class: 'group-sidebar-header' }, control,
-      group.kind === 'custom' ? groupMark(h, group.color) : null,
-      h('span', { class: 'group-sidebar-name', title: group.directory ?? name }, h('bdi', {}, name)));
-    updateGroupCurrent(header, rows, !body.inert);
-    if (renaming) return header;
-    header.append(...groupCounts(h, t, rows, alerts));
+  function createGroup(id) {
+    const members = h('div');
+    const body = h('div', { id: 'group-sidebar-section-' + id, class: 'group-sidebar-body' }, members);
+    const control = groupToggle(h, svg(ICONS.chevron), { bodyId: body.id, size: 'inline', toggle: () => {
+      const prefs = preferences();
+      prefs.expandedGroups = body.inert ? [...prefs.expandedGroups, id] : prefs.expandedGroups.filter((groupId) => groupId !== id);
+      renderSidebar();
+      save();
+    } });
+    const name = h('bdi');
+    const label = h('span', { class: 'group-sidebar-name' }, name);
+    const mark = groupMark(h);
+    const counts = groupCounts(h, t);
+    const header = h('div', { class: 'group-sidebar-header' }, control, mark, label, counts.countText, counts.alertText);
+    const el = h('section', { 'data-group': id }, header, body);
     const add = icon(ICONS.plus, t('terminal.groupNewTerminal'));
-    add.onclick = () => actions.open(group.id);
-    return withMenu(header, `sidebar-group:${group.id}`, name, actions.section(group), add);
+    add.onclick = () => sidebarActions().open(id);
+    const menu = withMenu(header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args), add);
+    const view = { el, header, body, members, label, name, mark, control, counts, menu };
+    return view;
+  }
+
+  function updateGroup(view, { group, rows, alerts }, expanded, open) {
+    view.group = group;
+    const custom = group.kind === 'custom';
+    const renaming = editing?.label === view.label;
+    setAttr(view.el, 'class', custom ? 'terminal-group-mark' : null);
+    setAttr(view.el, 'data-color', group.color);
+    setAttr(view.header, 'hidden', expanded ? null : '');
+    setAttr(view.header, 'aria-current', !open && rows.some(({ id }) => id === focusedId()) ? 'true' : null);
+    setAttr(view.mark, 'hidden', custom ? null : '');
+    setAttr(view.mark, 'data-color', group.color);
+    setAttr(view.control, 'aria-label', group.name);
+    setAttr(view.control, 'aria-expanded', open);
+    setAttr(view.body, 'inert', expanded && !open ? '' : null);
+    if (!renaming) {
+      if (view.name.parentNode !== view.label) view.label.replaceChildren(view.name);
+      setText(view.name, group.name);
+      setAttr(view.label, 'title', group.directory ?? group.name);
+    }
+    view.counts.update(rows, alerts);
+    setAttr(view.counts.countText, 'hidden', renaming ? '' : null);
+    if (renaming) setAttr(view.counts.alertText, 'hidden', '');
+    view.menu.setVisible(expanded && !renaming);
+    view.menu.setName(group.name);
   }
 
   function toggleSidebar() {
     const prefs = preferences();
     prefs.groupsExpanded = !isExpanded();
-    renderSidebar(true);
+    renderSidebar();
     save();
   }
 
-  function flushSidebar() {
-    queueMicrotask(() => { if (sidebarPending) renderSidebar(); });
-  }
-
-  sidebarList.addEventListener('focusout', flushSidebar);
-  sidebarList.addEventListener('toggle', flushSidebar, true);
-
-  function renderSidebar(force = false, draft) {
+  function renderSidebar() {
     const prefs = preferences();
+    const wasVisible = !sidebar.hidden;
     sidebar.hidden = !rows || !groups || !prefs;
     const expanded = isExpanded();
-    if (force || !expanded || sidebar.hidden) editing?.cancel();
+    if (!expanded || sidebar.hidden || (editing?.id && !groups.some(({ id }) => id === editing.id))) editing?.cancel();
+    chips.clear();
+    if (expanded || sidebar.hidden) hoveredChip = undefined;
     if (sidebar.hidden) {
-      sidebarPending = false;
-      chips.clear();
-      hoveredChip = undefined;
+      if (wasVisible) closeDropdown();
       updateChipTip();
       return;
     }
     sidebar.classList.toggle('sidebar-compact', !expanded);
     updateWidth();
-    toggle.replaceChildren(svg(ICONS.chevron));
-    toggle.setAttribute('aria-expanded', String(expanded));
+    setAttr(toggle, 'aria-expanded', expanded);
     $('group-create').disabled = !!groupRequest;
     $('group-create').title = t('terminal.groupCreate');
     $('group-warning').hidden = !groupFailed || !expanded;
-    $('group-warning').textContent = groupFailed ? t('terminal.groupFailed') : '';
+    setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
     const presented = rows.map((row) => ({
       ...row, ...terminalProgress(row, t, lastShown(row.id)), label: title(row), inUse: row.attached && !row.here,
     }));
     const { ungrouped, sections } = groupSections(groups, presented);
-    if (!force && expanded && (editing || sidebarList.querySelector('[role="menu"]:not([hidden]), .group-sidebar-row :focus, .group-sidebar-header .terminal-group-toggle:focus-visible'))) {
-      sidebarPending = true;
-      return;
-    }
-    sidebarPending = false;
-    const focusedChip = document.activeElement?.matches('.group-sidebar-chip') ? document.activeElement.dataset.groupTerminal : undefined;
-    chips.clear();
-    if (expanded) hoveredChip = undefined;
-    const actions = sidebarActions();
+    const nodes = rowViews(presented.map(({ id }) => id));
+    groupNodes = groupViews(sections.map(({ group }) => group.id));
     const selected = focusedId();
     const visible = new Set(visibleIds());
     const widestNumber = expanded && presented.length ? t('terminal.window_tab', { id: presented.reduce((max, { id }) => Math.max(max, id), 0) }) : null;
-    const view = { actions, expanded, selected, visible, widestNumber };
-    const looseRows = ungrouped.map((row) => terminalRow(row, undefined, view));
-    const content = sections.map(({ group, rows, alerts }) => {
-      const members = rows.map((row) => terminalRow(row, group, view));
-      const body = expanded && h('div', { id: `group-sidebar-section-${group.id}`, class: 'group-sidebar-body',
-        inert: !prefs.expandedGroups.includes(group.id) }, h('div', {}, members));
-      return h('section', { 'data-group': group.id, 'data-color': group.color,
-        class: group.kind === 'custom' ? 'terminal-group-mark' : null },
-      expanded ? [groupHeader(group, rows, alerts, actions, body, draft?.id === group.id), body] : members);
-    });
-    const newHeader = draft && draft.id === undefined ? h('div', { class: 'group-sidebar-header' },
-      groupMark(h, draft.color), h('span', { class: 'group-sidebar-name' })) : null;
-    sidebarList.replaceChildren(h('div', { class: 'group-sidebar-ungrouped' }, looseRows),
-      ...(newHeader ? [newHeader] : []), ...content);
-    chips.get(focusedChip)?.button.focus({ preventScroll: true });
+    const state = { expanded, selected, visible, widestNumber };
+    const showRows = (parent, members, group) => syncChildren(parent, members.map((row) => {
+      const view = nodes.get(row.id);
+      updateRow(view, row, group, state);
+      return view.el;
+    }));
+    showRows(ungroupedList, ungrouped);
+    for (const section of sections) {
+      const view = groupNodes.get(section.group.id);
+      updateGroup(view, section, expanded, prefs.expandedGroups.includes(section.group.id));
+      showRows(view.members, section.rows, section.group);
+    }
+    syncChildren(sidebarList, [ungroupedList, editing?.draft, ...Array.from(groupNodes.values(), ({ el }) => el)]);
     updateChipTip();
-    return newHeader?.lastElementChild ?? content.find((section) => section.dataset.group === draft?.id)
-      ?.querySelector('.group-sidebar-name');
   }
 
+  toggle.replaceChildren(svg(ICONS.chevron));
   toggle.onclick = toggleSidebar;
   $('group-create').replaceChildren(svg(ICONS.plus));
   $('group-create').onclick = () => sidebarActions().create();

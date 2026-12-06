@@ -47,7 +47,7 @@ const s = {
     panels, buttons: {}, builders: {}, openPanelHooks: {},
     fit() {}, show() {}, hide() {}, route() {},
     closePanel() { this.panelKind = null; panels.replaceChildren(); },
-    refreshPanel() { if (panels.firstElementChild) openPanel(); },
+    refreshPanel: Toolbar.prototype.refreshPanel,
     panelExpanded() {}, placePanels() {}, setRemoteAvailable() {},
     addPanel: Toolbar.prototype.addPanel,
     togglePanel: Toolbar.prototype.togglePanel,
@@ -107,7 +107,10 @@ terminal.fit();
 stage.focus();
 if (!attach) receive({ t: 'opened', id: 1 });
 
-function openPanel() { panels.replaceChildren(data.terminalPanel()); }
+function openPanel() {
+  s.toolbar.panelKind = 'terminals';
+  s.toolbar.refreshPanel('terminals');
+}
 s.toolbar.s = s;
 s.toolbar.addPanel('terminals', data.viewButton, () => data.terminalPanel(), () => data.openShellPanel());
 

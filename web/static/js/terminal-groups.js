@@ -1,14 +1,49 @@
 // Shared presentation and menu actions for the controller and local shell window.
 const groupColors = Object.freeze(['blue', 'teal', 'green', 'amber', 'rose', 'violet']);
 
-export function groupCounts(h, t, rows, alerts) {
-  const count = rows.length;
-  const working = rows.filter((row) => row.tone === 'working').length;
+// Keep view records by key even when a row moves to a different group.
+export function keyedViews(create) {
+  let views = new Map();
+  return (keys) => {
+    views = new Map(keys.map((key) => [key, views.get(key) ?? create(key)]));
+    return views;
+  };
+}
+
+// Leave children already in the requested order attached.
+export function syncChildren(parent, children) {
+  const nodes = children.filter(Boolean);
+  const keep = new Set(nodes);
+  for (const child of Array.from(parent.children)) if (!keep.has(child)) child.remove();
+  let next = parent.firstElementChild;
+  for (const node of nodes) {
+    if (node !== next) parent.insertBefore(node, next);
+    next = node.nextElementSibling;
+  }
+}
+
+export function setText(el, value = '') {
+  if (el.textContent !== value) el.textContent = value;
+}
+
+export function setAttr(el, name, value) {
+  if (value == null) {
+    if (el.hasAttribute(name)) el.removeAttribute(name);
+  } else if (el.getAttribute(name) !== String(value)) el.setAttribute(name, value);
+}
+
+export function groupCounts(h, t) {
+  const countText = h('span', { class: 'terminal-group-count', role: 'img' });
+  const alertText = h('span', { class: 'warn terminal-group-alerts', hidden: true });
   const plural = (key, count, values) => t(`${key}.${count === 1 ? 'one' : 'other'}`, { count, ...values });
-  const counts = [h('span', { class: 'terminal-group-count', role: 'img',
-    'aria-label': plural('terminal.groupCountLabel', count, { working }) }, t('terminal.groupCount', { count, working }))];
-  if (alerts) counts.push(h('span', { class: 'warn terminal-group-alerts' }, '· ', plural('terminal.groupAlerts', alerts)));
-  return counts;
+  return { countText, alertText, update(rows, alerts) {
+    const count = rows.length;
+    const working = rows.filter((row) => row.tone === 'working').length;
+    setText(countText, t('terminal.groupCount', { count, working }));
+    setAttr(countText, 'aria-label', plural('terminal.groupCountLabel', count, { working }));
+    setAttr(alertText, 'hidden', alerts ? null : '');
+    if (alerts) setText(alertText, '· ' + plural('terminal.groupAlerts', alerts));
+  } };
 }
 
 export function terminalProgress(row, t, lastShown = 0) {
@@ -26,10 +61,10 @@ export function terminalProgressMark(h, tone, slot = h('span', { class: 'termina
   if (slot.dataset.tone !== tone) {
     slot.dataset.tone = tone;
     const working = tone === 'working';
-    const mark = h('span', { class: working ? 'terminal-progress-ring' : `dot ${tone}`.trimEnd() });
-    // Rows remount on status updates. Share the document clock so the arc keeps its phase.
-    if (working) mark.style.animationDelay = `${-performance.now()}ms`;
-    slot.replaceChildren(mark);
+    const className = working ? 'terminal-progress-ring' : `dot ${tone}`.trimEnd();
+    const mark = slot.firstElementChild;
+    if (mark && mark.classList.contains('terminal-progress-ring') === working) mark.className = className;
+    else slot.replaceChildren(h('span', { class: className }));
   }
   return slot;
 }
@@ -57,13 +92,9 @@ export function groupSections(groups, rows) {
   return { ungrouped, sections };
 }
 
-export function groupToggle(h, chevron, { bodyId, name, expanded, size = 'compact', toggle }) {
+export function groupToggle(h, chevron, { bodyId, size = 'compact', toggle }) {
   return h('button', { class: `btn text icon ${size} terminal-group-toggle`, type: 'button',
-    'aria-controls': bodyId, 'aria-label': name, 'aria-expanded': String(expanded), onclick: (event) => {
-      const keyboard = event.currentTarget.matches(':focus-visible');
-      toggle();
-      if (keyboard) document.getElementById(bodyId)?.previousElementSibling.firstElementChild.focus({ preventScroll: true });
-    } }, chevron);
+    'aria-controls': bodyId, onclick: toggle }, chevron);
 }
 
 export function groupMark(h, color) {

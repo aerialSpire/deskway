@@ -1,5 +1,6 @@
 // Terminal and Files share one authenticated connection and one toolbar.
 import { dialog } from '../dialogs.js';
+import { syncChildren } from '../terminal-groups.js';
 import { h, ICONS, svg } from '../dom.js';
 import { t } from '../i18n.js';
 import { CAPS, Control, validate, CHANNEL } from '../proto.js';
@@ -173,8 +174,9 @@ export class DataView {
         this.s.toolbar.closePanel();
         void this.terminalFiles.useTerminalPath('reveal', stream.id, '.');
       } }, t('terminal.cwdInFiles')) : null) : null;
-    return h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') },
-      switcher, tools, ...items);
+    this.terminalPicker ??= h('section', { class: 'panel terminal-picker', 'aria-label': t('terminal.switchView') });
+    syncChildren(this.terminalPicker, [switcher, tools, ...items]);
+    return this.terminalPicker;
   }
 
   openShellPanel() {
