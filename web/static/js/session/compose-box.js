@@ -10,6 +10,7 @@ export class ComposeBox {
     this.key = `deskway.compose.${this.s.device.id}`;
     if (!drafts.has(this.key)) drafts.set(this.key, new Map());
     this.drafts = drafts.get(this.key);
+    this.pending = new Map();
     this.input = h('textarea', {
       class: 'input on-dark', rows: '3', 'aria-label': t('terminal.compose'), placeholder: t('terminal.composePlaceholder'),
     });
@@ -49,6 +50,7 @@ export class ComposeBox {
 
   show() {
     const { composeActions } = this.s.content.keyboardInput;
+    this.actions = composeActions;
     this.primaryAction = composeActions.find((action) => action.primary);
     this.actionButtons = composeActions.map((action) => h('button', {
       class: action.primary ? 'btn on-dark primary compact' : 'btn on-dark compact',
@@ -78,8 +80,20 @@ export class ComposeBox {
     this.updateButtons();
   }
 
+  setSending(sending) {
+    if (sending === this.sending) return;
+    this.sending = sending;
+    this.updateButtons();
+  }
+
   updateButtons() {
-    for (const button of this.actionButtons) button.disabled = !this.input.value;
+    const pending = this.pending.get(this.id);
+    for (const [index, button] of this.actionButtons.entries()) {
+      const action = this.actions[index];
+      button.disabled = !!pending || !this.input.value;
+      const label = t(this.sending && pending === action.label ? 'terminal.sending' : action.label);
+      if (button.textContent !== label) button.textContent = label;
+    }
   }
 
   insert(text) {
@@ -88,11 +102,30 @@ export class ComposeBox {
   }
 
   send(action) {
-    if (action.send(this.input.value)) {
-      this.input.value = '';
-      this.save();
+    const id = this.id;
+    const text = this.input.value;
+    if (!text || this.pending.has(id)) return;
+    const receipt = action.send(text);
+    if (!receipt) return;
+    if (receipt === true) {
+      this.clearSentDraft(id, text);
       this.input.focus({ preventScroll: true });
+      return;
     }
+    this.pending.set(id, action.label);
+    this.updateButtons();
+    receipt.then((ok) => {
+      this.pending.delete(id);
+      if (ok) this.clearSentDraft(id, text);
+      else if (this.id === id) this.updateButtons();
+    });
+  }
+
+  clearSentDraft(id, text) {
+    if (this.drafts.get(id) === text) this.drafts.delete(id);
+    if (this.id !== id) return;
+    if (this.input.value === text) this.input.value = '';
+    this.updateButtons();
   }
 
   keyDown(e) {

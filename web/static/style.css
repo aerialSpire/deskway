@@ -561,6 +561,7 @@ html[data-own-launch] #own-launch {
 /* All in one row, never wrapped: the computer's name gives way first. */
 .tool-main { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
 .tool-group, .tool-picture { display: contents; }
+.tool-status { display: flex; align-items: center; gap: var(--s1); white-space: nowrap; }
 /* The row does not fit (toolbar.js fit): the buttons' words in the small size. */
 .toolbar.small .tool-group { --btn-pad: var(--s2); --btn-fs: var(--fs-mini); }
 /* Who else controls the computer, along the bar's bottom. */

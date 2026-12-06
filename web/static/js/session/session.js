@@ -372,6 +372,9 @@ export class Session {
     this.mousePad?.setAvailable(available && desktopInput);
     this.osk.keypad?.toggleAttribute('inert', !ready);
     this.osk.refreshActions();
+    const sending = ready && this.currentView === 'terminal' && !!this.workspace.terminal.stream?.slowInput;
+    this.toolbar.setTerminalSending(sending);
+    this.osk.compose.setSending(sending);
     this.content.updateControls?.(ready);
     this.layout();
   }

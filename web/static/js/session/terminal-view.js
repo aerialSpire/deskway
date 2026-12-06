@@ -76,8 +76,8 @@ export class TerminalView {
   }
   get composeActions() {
     return [
-      { label: 'terminal.pasteOnly', send: (text) => this.sendText(text, false) },
-      { label: 'terminal.sendCompose', primary: true, send: (text) => this.sendText(text) },
+      { label: 'terminal.pasteOnly', send: (text) => this.sendCompose(text, false) },
+      { label: 'terminal.sendCompose', primary: true, send: (text) => this.sendCompose(text) },
     ];
   }
   get imagesSupported() { return this.keeps; }
@@ -211,6 +211,7 @@ export class TerminalView {
     const stream = this.stream = new TerminalChannel(terminal, (bytes, done) => this.writeOutput(bytes, done),
       (m) => this.onStatus(m), () => (this.s.caps?.has(CAPS.WORKSPACE) ?? false), () => this.s.replayGzip, {
         openingProgress: () => this.showWaiting(),
+        onInputPending: () => this.s.updateRemoteControls(),
         onOpenTimeout: (phase) => { if (this.stream === stream) this.onOpenTimeout(phase); },
       });
     this.watchOpening();
@@ -481,7 +482,9 @@ export class TerminalView {
     this.s.osk.resetActions?.(this);
   }
 
-  sendText(text, enter = true) { return this.paste(text, enter); }
+  sendCompose(text, enter = true) {
+    return this.stream?.inputReceipt(() => this.paste(text, enter));
+  }
 
   async sendImages(prepared, { cancel, finish, task, signal }) {
     const { stream } = this;

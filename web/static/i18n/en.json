@@ -602,6 +602,7 @@
   "terminal.closeCompose": "Close compose box",
   "terminal.pasteOnly": "Paste only",
   "terminal.sendCompose": "Send",
+  "terminal.sending": "Sending…",
   "kb.composeInsert": "Insert",
   "terminal.images": "Images",
   "kb.imageFormats": "Choose PNG, JPEG, GIF, or WebP images.",

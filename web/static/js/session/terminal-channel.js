@@ -4,6 +4,8 @@ import { TerminalMsg as Msg, TERMINAL_FRAME, TERMINAL_INPUT_WINDOW, TERMINAL_OUT
 import { Credit } from './credit.js';
 
 const OPEN_TIMEOUT = 15_000;
+const SLOW_INPUT_AFTER = 500;
+const SHOW_SLOW_INPUT_FOR = 300;
 
 export function supportsReplayGzip() {
   try { new DecompressionStream('gzip'); return true; }
@@ -12,7 +14,7 @@ export function supportsReplayGzip() {
 
 export class TerminalChannel {
   constructor(channel, write, status, releaseReceipt = () => false, replayGzip = () => false,
-    { openingProgress, onOpenTimeout } = {}) {
+    { openingProgress, onOpenTimeout, onInputPending } = {}) {
     this.channel = channel;
     this.write = write;
     this.status = status;
@@ -20,16 +22,22 @@ export class TerminalChannel {
     this.replayGzip = replayGzip;
     this.openingProgress = openingProgress;
     this.onOpenTimeout = onOpenTimeout;
+    this.onInputPending = onInputPending;
     this.phase = 'ready';
     this.outputCredit = new Credit(TERMINAL_OUTPUT_WINDOW);
     this.replayLeft = 0;
     this.queuedInput = [];
     this.inputCredit = new Credit(TERMINAL_INPUT_WINDOW);
+    this.inputQueued = 0;
+    this.inputAcknowledged = 0;
+    this.sentInput = [];
+    this.inputReceipts = [];
     channel.onmessage = ({ data }) => this.receive(data);
     channel.onclose = () => this.finish({ t: Msg.ERROR, why: 'io' });
   }
 
-  get attached() { return this.phase === 'running'; }
+  get slowInput() { return this.inputShownAt !== undefined; }
+  get attached() { return !this.disposed && this.phase === 'running'; }
   get running() { return this.attached && !this.replayPending && !this.closing && !this.releasing; }
 
   watchOpen(watch) {
@@ -85,18 +93,66 @@ export class TerminalChannel {
 
   input(bytes) {
     if (!this.running || !bytes.length || this.channel.readyState !== 'open') return;
+    this.inputQueued += bytes.length;
     this.queuedInput.push(bytes);
     this.flushInput();
+  }
+
+  inputReceipt(send) {
+    if (!this.running) return false;
+    const start = this.inputQueued;
+    send();
+    const end = this.inputQueued;
+    if (!this.running || end === start) return false;
+    // Input credit is returned in byte order, including any input queued before this action.
+    if (end <= this.inputAcknowledged) return Promise.resolve(true);
+    return new Promise((resolve) => this.inputReceipts.push({ end, resolve }));
   }
 
   flushInput() {
     while (this.running && this.queuedInput.length && this.inputCredit.available && this.channel.readyState === 'open') {
       const bytes = this.queuedInput[0];
       const n = Math.min(bytes.length, TERMINAL_FRAME, this.inputCredit.available);
-      this.channel.send(bytes.subarray(0, n));
+      try { this.channel.send(bytes.subarray(0, n)); }
+      catch { this.finish({ t: Msg.ERROR, why: 'io' }); return; }
       this.inputCredit.take(n);
+      if (this.onInputPending) this.sentInput.push({ end: this.inputAcknowledged + this.inputCredit.outstanding, at: performance.now() });
       if (n === bytes.length) this.queuedInput.shift();
       else this.queuedInput[0] = bytes.subarray(n);
+    }
+    this.updateInputStatus();
+  }
+
+  acknowledgeInput(bytes) {
+    this.inputAcknowledged += bytes;
+    while (this.sentInput[0]?.end <= this.inputAcknowledged) this.sentInput.shift();
+    while (this.inputReceipts[0]?.end <= this.inputAcknowledged) this.inputReceipts.shift().resolve(true);
+    this.flushInput();
+  }
+
+  updateInputStatus() {
+    if (!this.onInputPending) return;
+    clearTimeout(this.inputStatusTimer);
+    const oldest = this.sentInput[0];
+    if (!!oldest === this.slowInput) return;
+    const now = performance.now();
+    const until = oldest ? oldest.at + SLOW_INPUT_AFTER : this.inputShownAt + SHOW_SLOW_INPUT_FOR;
+    if (until > now) {
+      this.inputStatusTimer = setTimeout(() => this.updateInputStatus(), Math.ceil(until - now));
+      return;
+    }
+    this.inputShownAt = oldest ? now : undefined;
+    this.onInputPending();
+  }
+
+  stopInput() {
+    clearTimeout(this.inputStatusTimer);
+    this.queuedInput.length = this.sentInput.length = 0;
+    this.inputQueued = this.inputAcknowledged + this.inputCredit.outstanding;
+    for (const { resolve } of this.inputReceipts.splice(0)) resolve(false);
+    if (this.slowInput) {
+      this.inputShownAt = undefined;
+      this.onInputPending();
     }
   }
 
@@ -148,7 +204,7 @@ export class TerminalChannel {
       this.openingProgress?.();
       this.reportOpened();
     } else if (m.t === Msg.ACK && this.attached && this.inputCredit.acknowledge(m.bytes)) {
-      this.flushInput();
+      this.acknowledgeInput(m.bytes);
     } else if (m.t === Msg.ERROR && m.why === 'close') {
       if (!this.closing) { this.protocolError(); return; }
       this.closing = false;
@@ -239,7 +295,7 @@ export class TerminalChannel {
     this.phase = 'done';
     this.updateOpenDeadline();
     this.closing = false;
-    this.queuedInput.length = 0;
+    this.stopInput();
     this.result = result;
     this.closeGzip();
     this.reportProgress();
@@ -263,7 +319,7 @@ export class TerminalChannel {
   terminate() {
     if (!this.attached || this.closing || !this.send({ t: Msg.TERMINATE })) return false;
     this.closing = true;
-    this.queuedInput.length = 0;
+    this.stopInput();
     return true;
   }
 
@@ -275,7 +331,7 @@ export class TerminalChannel {
     if (!force && sent && expectReceipt && this.releaseReceipt()) {
       this.releasing = true;
       this.updateOpenDeadline();
-      this.queuedInput.length = 0;
+      this.stopInput();
       return;
     }
     this.finishLeaving(force);
@@ -298,7 +354,7 @@ export class TerminalChannel {
     this.updateOpenDeadline();
     this.closeGzip();
     this.onLeft = null;
-    this.queuedInput.length = 0;
+    this.stopInput();
     this.channel.onmessage = null;
     this.channel.onopen = null;
     this.channel.onclose = null;

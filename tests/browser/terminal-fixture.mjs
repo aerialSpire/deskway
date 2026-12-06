@@ -49,7 +49,7 @@ const s = {
     fit() {}, show() {}, hide() {}, route() {},
     closePanel() { this.panelKind = null; panels.replaceChildren(); },
     refreshPanel() { if (panels.firstElementChild) panels.replaceChildren(data.viewPanel()); },
-    panelExpanded() {}, placePanels() {}, setRemoteAvailable() {},
+    panelExpanded() {}, placePanels() {}, setRemoteAvailable() {}, setTerminalSending() {},
     addPanel: Toolbar.prototype.addPanel,
     togglePanel: Toolbar.prototype.togglePanel,
   },
@@ -72,7 +72,11 @@ const terminal = new TerminalView(s, undefined, { ended: (id) => data.terminalEn
 const channel = {
   readyState: attach ? 'connecting' : 'open',
   send(data) {
-    if (typeof data !== 'string') { sent.push(decoder.decode(data)); return; }
+    if (typeof data !== 'string') {
+      sent.push(decoder.decode(data));
+      queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ t: 'ack', bytes: data.byteLength }) }));
+      return;
+    }
     const frame = JSON.parse(data);
     frames.push(frame);
     if (frame.t === 'open' || frame.t === 'resize') sizes.push([frame.rows, frame.cols]);
@@ -180,11 +184,16 @@ window.fixture = {
     localStorage.setItem('deskway.autofull', '0');
     socket.ws = { readyState: WebSocket.OPEN, send() {} };
     const outgoing = [];
+    const terminalInput = [];
     const channels = new Map();
     class FixtureChannel extends EventTarget {
       readyState = 'open';
-      send(text) {
-        const message = JSON.parse(text);
+      send(data) {
+        if (typeof data !== 'string') {
+          terminalInput.push([...data]);
+          return;
+        }
+        const message = JSON.parse(data);
         outgoing.push({ channel: this.label, message });
         if (this.label !== 'file-manager' || !fileReply) return;
         const reply = fileReply(message);
@@ -228,6 +237,7 @@ window.fixture = {
       Session.prototype.connect = original;
     }
     this.launchFrames = outgoing;
+    this.launchInput = terminalInput;
     this.launchSession = currentSession();
     this.launchChannels = channels;
   },

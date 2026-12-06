@@ -2943,6 +2943,89 @@ test('compose keeps its draft and uses terminal paste in both orientations', { t
   await assertTypingFocus(page, stageTyping);
 });
 
+test('terminal input reports slow acknowledgements and Compose keeps an unconfirmed draft', { timeout: 30000 }, async (t) => {
+  const { page, load } = await launch(t);
+  const terminal = 'fixture.launchSession.workspace.terminal';
+  const status = '[data-terminal-sending]';
+  const compose = '.compose-box';
+  const draft = `document.querySelector(${lit(compose + ' textarea')})`;
+  const send = compose + ' .primary';
+  const click = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
+  const message = (frame) => page.eval(`fixture.launchTerminalMessage(${lit(frame)})`);
+  const ack = (bytes) => message({ t: 'ack', bytes });
+  const visible = `!!document.querySelector(${lit(status + ':not([hidden])')})`;
+  const input = (text) => page.eval(`${terminal}.emulator.input(${lit(text)})`);
+  const opened = async () => {
+    await message({ t: 'opened', id: 7 });
+    await page.until(terminal + '.controlsReady', 'terminal attached');
+  };
+  const start = async () => {
+    await load();
+    await page.eval(`fixture.launchFromDetail(${lit([{ id: 7 }])})`);
+    const choose = '.view-panel .view-row button';
+    await page.until(`!!document.querySelector(${lit(choose)})`, 'chooser');
+    await click(choose);
+    await page.until("fixture.launchFrames.some(({ message }) => message.t === 'open' && message.id === 7)", 'opening terminal');
+    await opened();
+  };
+
+  await t.test('fast ACKs stay quiet and slow ACKs show until the final byte and minimum display', async () => {
+    await start();
+    await page.eval(`const badge = document.querySelector(${lit(status)}); window.sendingChanges = [];
+      new MutationObserver(() => sendingChanges.push(!badge.hidden)).observe(badge, { attributes: true, attributeFilter: ['hidden'] });
+      ${terminal}.emulator.input(${lit('fast')}); fixture.launchTerminalMessage(${lit({ t: 'ack', bytes: 4 })})`);
+    await new Promise((resolve) => setTimeout(resolve, 550));
+    assert.deepEqual(await page.eval('sendingChanges'), []);
+
+    await page.eval(`window.slowInputAt = performance.now(); ${terminal}.emulator.input(${lit('slow')})`);
+    assert.equal(await page.eval(visible), false);
+    await page.until(visible, 'slow input status');
+    assert.equal(await page.eval(`document.querySelector(${lit(status)}).textContent`), tText('terminal.sending'));
+    const appeared = await page.eval(terminal + '.stream.inputShownAt');
+    assert.ok(appeared - await page.eval('slowInputAt') >= 500);
+    await ack(2);
+    assert.equal(await page.eval(visible), true);
+    await ack(2);
+    assert.equal(await page.eval(visible), true);
+    await page.until(`!(${visible})`, 'acknowledgements caught up');
+    assert.ok(await page.eval('performance.now()') - appeared >= 300);
+    assert.deepEqual(await page.eval('sendingChanges'), [true, false]);
+
+    await input('view change');
+    await page.until(visible, 'terminal status before switching views');
+    await page.eval("fixture.launchSession.showView('desktop')");
+    assert.equal(await page.eval(visible), false);
+  });
+
+  await t.test('Compose waits for its own paste ACK and preserves the draft across a channel failure', async () => {
+    await start();
+    await page.eval('fixture.launchSession.osk.toggle(true)');
+    await click('.kb-bar .kb-action');
+    await page.send('Input.insertText', { text: 'echo draft' });
+    await input('prior');
+    await click(send);
+    assert.deepEqual(await page.eval('fixture.launchInput.flat()'), [...Buffer.from('priorecho draft\r')]);
+    await ack(5);
+    assert.equal(await page.eval(draft + '.value'), 'echo draft');
+    assert.equal(await page.eval(`document.querySelector(${lit(send)}).disabled`), true);
+    await page.until(`document.querySelector(${lit(send)}).textContent === ${q('terminal.sending')}`, 'Compose sending label');
+    await ack(2);
+    assert.equal(await page.eval(draft + '.value'), 'echo draft');
+    await page.eval("fixture.launchChannels.get('terminal').close()");
+    assert.equal(await page.eval(visible), false);
+    await page.eval("fixture.launchSession.showView('terminal', 7)");
+    await page.until("fixture.launchFrames.filter(({ message }) => message.t === 'open' && message.id === 7).length === 2", 'reopened terminal');
+    await opened();
+    assert.equal(await page.eval(draft + '.value'), 'echo draft');
+    await click(send);
+    await ack(10);
+    assert.equal(await page.eval(draft + '.value'), 'echo draft');
+    await ack(1);
+    await page.until(draft + ".value === ''", 'Compose cleared after the full paste and Enter');
+  });
+  assert.deepEqual(page.errors, []);
+});
+
 test('desktop keyboard actions follow clipboard, file channel, and capture readiness without resizing', async (t) => {
   const { page, load } = await launch(t);
   await load();
