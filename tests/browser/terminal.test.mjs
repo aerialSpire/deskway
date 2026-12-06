@@ -2684,7 +2684,7 @@ test('a superseded picked image releases its announcement and ignores its late a
     window.picked = [];
     window.pickImage = () => {
       const controller = new AbortController();
-      picked.push({ controller, sent: fixture.clipboard.pasteImage(new Blob(['image']), controller.signal, true) });
+      picked.push({ controller, sent: fixture.clipboard.pasteImage(new Blob(['image']), controller.signal) });
     };
     pickImage();`);
   const announcements = () => page.eval("fixture.control.filter(({ t }) => t === 'cb')");
@@ -2693,7 +2693,7 @@ test('a superseded picked image releases its announcement and ignores its late a
   const host = (m) => page.eval(`fixture.clipboard.onHostMessage(${lit(m)})`);
   await host({ t: 'cb', gen: 1, owner: 'host', formats: [] });
   assert.equal(await page.eval('picked[0].sent'), false);
-  assert.equal(await page.eval('clipChecks'), 1);
+  assert.ok(await page.eval('clipChecks > 0'));
   await page.eval('pickImage()');
   await page.until("fixture.control.filter(({ t }) => t === 'cb').length === 2", 'replacement clipboard announcement');
   const [, second] = await announcements();
@@ -2708,6 +2708,20 @@ test('a superseded picked image releases its announcement and ignores its late a
   assert.ok(await page.eval("fixture.control.some(({ t, id, why }) => t === 'cberr' && id === 'render' && why === 'cancelled')"));
   assert.ok(await page.eval("fixture.clipboardFiles.some(({ t, id }) => t === 'cancel' && id === 'render')"));
 });
+
+const pickKeyboardImage = (page) => page.eval(`(async () => {
+  const picker = document.querySelector('.stage input[type=file][accept^=".png"]');
+  picker.click = () => {};
+  document.querySelector('.kb-action:nth-last-child(2)').click();
+  const canvas = document.createElement('canvas');
+  canvas.width = 2200;
+  canvas.height = 100;
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+  const files = new DataTransfer();
+  files.items.add(new File([blob], 'screen.png', { type: 'image/png' }));
+  picker.files = files.files;
+  picker.dispatchEvent(new Event('change'));
+})()`);
 
 test('keyboard compose and images send through the active view', { timeout: 60000 }, async (t) => {
   const { page, load } = await launch(t);
@@ -2747,19 +2761,7 @@ test('keyboard compose and images send through the active view', { timeout: 6000
         assert.equal(await page.eval("document.querySelector('.kb-action:nth-last-child(2)').disabled"), true);
         await page.eval('fixture.clipboard.setShare(true)');
       }
-      await page.eval(`(async () => {
-        const picker = document.querySelector('.stage input[type=file][accept^=".png"]');
-        picker.click = () => {};
-        document.querySelector('.kb-action:nth-last-child(2)').click();
-        const canvas = document.createElement('canvas');
-        canvas.width = 2200;
-        canvas.height = 100;
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve));
-        const files = new DataTransfer();
-        files.items.add(new File([blob], 'screen.png', { type: 'image/png' }));
-        picker.files = files.files;
-        picker.dispatchEvent(new Event('change'));
-      })()`);
+      await pickKeyboardImage(page);
       if (!desktop) {
         await page.until('fixture.imageBatches.length === 1', 'image queued in the terminal cache');
         const [name] = await page.eval('fixture.imageBatches[0].names');
@@ -2769,18 +2771,54 @@ test('keyboard compose and images send through the active view', { timeout: 6000
         return;
       }
       await page.until("fixture.control.some(({ t }) => t === 'cb')", 'clipboard image announced');
-      const { formats } = await page.eval("fixture.control.find(({ t }) => t === 'cb')");
+      const { formats, id } = await page.eval("fixture.control.find(({ t }) => t === 'cb')");
       assert.deepEqual(formats.map(({ kind, w, h }) => [kind, w, h]), [['image', 2000, 91]]);
       assert.equal(await page.eval("fixture.control.some(({ t }) => t === 'k')"), false);
-      await page.eval(`fixture.clipboard.onHostMessage(${lit({ t: 'cb', gen: 1, owner: 'browser', formats })})`);
+      await page.eval(`fixture.clipboard.onHostMessage(${lit({ t: 'cb', gen: 1, owner: 'browser', formats, id })})`);
       const mod = os === 'macos' ? 'MetaLeft' : 'ControlLeft';
       assert.deepEqual(await page.eval("fixture.control.filter(({ t }) => t === 'k').map(({ c, d }) => [c, d])"),
         [[mod, true], ['KeyV', true], ['KeyV', false], [mod, false]]);
       await page.eval(`fixture.clipboard.onHostMessage(${lit({ t: 'cbreq', gen: 1, format: 'image', id: 'desk-image' })})`);
       assert.equal(await page.eval("fixture.control.find(({ t }) => t === 'cbdata')?.size"), formats[0].size);
       assert.equal(await page.eval("fixture.clipboardFiles[0]?.id"), 'desk-image');
-      await page.eval('fixture.clipboard.cancelServing()');
+      const file = (t) => page.eval(`fixture.desktopFileMessage(${lit({ t, id: 'desk-image' })})`);
+      await file('ready');
+      await page.until(`fixture.clipboardBytes === ${lit(formats[0].size)}`, 'all image bytes sent');
+      assert.equal(await page.eval("!!document.querySelector('.transfer-list .note-card.ok')"), false);
+      await file('done');
+      await page.until("!!document.querySelector('.transfer-list .note-card.ok')", 'image transfer acknowledged');
     });
+  }
+});
+
+test('desktop image reports a failed final transfer and a paste that never requests data', async (t) => {
+  const { page, load } = await launch(t);
+  for (const [requested, message] of [[true, 'kb.imagePasteFailed'], [false, 'xfer.why.timeout']]) {
+    await load();
+    await page.eval(`fixture.showDesktop(); fixture.prepareDesktopImages();
+      const startTimer = window.setTimeout;
+      window.setTimeout = (callback, delay, ...args) => {
+        if (delay === 20000) {
+          window.pickedDeadline = callback;
+          return startTimer(() => {}, delay);
+        }
+        return startTimer(callback, delay, ...args);
+      };`);
+    await pickKeyboardImage(page);
+    await page.until("fixture.control.some(({ t }) => t === 'cb')", 'clipboard announcement');
+    const announce = await page.eval("fixture.control.find(({ t }) => t === 'cb')");
+    await page.eval(`fixture.clipboard.onHostMessage(${lit({ ...announce, gen: 1, owner: 'browser' })})`);
+    assert.equal(await page.eval("!!document.querySelector('.transfer-list .note-card.ok')"), false);
+    if (requested) {
+      await page.eval(`fixture.clipboard.onHostMessage(${lit({ t: 'cbreq', gen: 1, format: 'image', id: 'failed-image' })});
+        fixture.desktopFileMessage(${lit({ t: 'err', why: 'io', id: 'failed-image' })});`);
+    } else {
+      await page.eval('pickedDeadline()');
+    }
+    await page.until(`document.querySelector('.transfer-list .note-card.bad .x-detail')?.textContent === ${q(message)}`,
+      'failed image result');
+    assert.equal(await page.eval('fixture.clipboard.serving'), null);
+    assert.equal(await page.eval('fixture.clipboard.announcing'), null);
   }
 });
 

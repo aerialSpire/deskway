@@ -242,16 +242,19 @@ export class Clipboard {
     return this.canShare() && this.s.hasCap(CAPS.INPUT) && !this.s.blocked && this.s.transfer?.open();
   }
 
-  // Publish the picked PNG in the same way as an image copied on this device. When multiple
-  // images are selected, wait for the app to read each one before replacing its clipboard.
-  pasteImage(blob, signal, waitForData) {
+  // Publish the PNG and wait for the host app to read it.
+  pasteImage(blob, signal) {
     if (signal.aborted || !this.canPasteImage() || this.announcing || this.serving || this.pickedImage) return false;
     return new Promise((resolve) => {
       const abort = () => this.endPickedImage(picked, false);
-      const picked = this.pickedImage = { resolve, waitForData };
-      const timer = setTimeout(abort, 20000);
+      const picked = this.pickedImage = { resolve };
+      picked.armTimeout = () => {
+        clearTimeout(picked.timer);
+        picked.timer = setTimeout(() => this.endPickedImage(picked, 'timeout'), 20000);
+      };
+      picked.armTimeout();
       picked.cleanup = () => {
-        clearTimeout(timer);
+        clearTimeout(picked.timer);
         signal.removeEventListener('abort', abort);
       };
       signal.addEventListener('abort', abort, { once: true });
@@ -260,7 +263,7 @@ export class Clipboard {
     });
   }
 
-  endPickedImage(picked, ok, resume = true) {
+  endPickedImage(picked, result, resume = true) {
     if (!picked || this.pickedImage !== picked) return;
     this.pickedImage = null;
     picked.cleanup();
@@ -271,8 +274,8 @@ export class Clipboard {
       this.requireAnnouncementId = true;
     }
     if (this.serving?.picked === picked) this.cancelServing();
-    if (!ok && this.local?.picked === picked) this.local = null;
-    picked.resolve(ok);
+    if (result !== true && this.local?.picked === picked) this.local = null;
+    picked.resolve(result);
     if (resume) this.check();
   }
 
@@ -394,8 +397,8 @@ export class Clipboard {
         if (local.picked) {
           const { picked } = local;
           if (this.pickedImage === picked && this.canPasteImage()) {
+            picked.armTimeout();
             pasteKey(this.s);
-            if (!picked.waitForData) this.endPickedImage(picked, true);
           } else this.endPickedImage(picked, false);
         } else if (paste && this.offer === paste && this.canShare() && this.s.hasCap(CAPS.INPUT)) pasteKey(this.s);
         else if (local.offer && this.s.hasCap(CAPS.INPUT)) {
@@ -462,12 +465,17 @@ export class Clipboard {
     this.s.send({ t: Control.CLIPBOARD_DATA, gen: m.gen, format: m.format, id: m.id, size: blob.size });
     this.s.transfer.sendClip({
       id: m.id, gen: m.gen, kind: m.format, blob,
-      onProgress: (done) => { job.done = done; this.ui.drawNote(); },
+      onProgress: (done) => {
+        if (this.serving !== job) return;
+        job.picked?.armTimeout();
+        job.done = done;
+        this.ui.drawNote();
+      },
       onEnd: (ok) => {
         if (this.serving !== job) return;
         if (!ok) fail('io');
         this.endServing();
-        this.endPickedImage(picked, ok);
+        this.endPickedImage(job.picked, ok);
       },
     });
   }

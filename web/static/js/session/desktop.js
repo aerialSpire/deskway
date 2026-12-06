@@ -11,7 +11,7 @@ import { Transfers } from './transfer.js';
 import { Clipboard } from './clipboard.js';
 import { Displays } from './displays.js';
 import { Pip } from './pip.js';
-import { noteCard } from './progress.js';
+import { noteCard, whyText } from './progress.js';
 import { typeText } from './text-box.js';
 
 const BLOCKABLE = new Set([Control.MOVE, Control.MOVE_BY, Control.BUTTON, Control.KEY, Control.CHAR, Control.WHEEL, Control.TEXT]);
@@ -164,11 +164,11 @@ export class Desktop {
   }
 
   async sendImages(images, { finish, signal }) {
-    for (const [index, image] of images.entries()) {
+    for (const image of images) {
       if (signal.aborted) return;
-      const ok = await this.s.clip.pasteImage(image, signal, index < images.length - 1);
-      if (!ok) {
-        finish(t('kb.imagePasteFailed'), 'bad');
+      const result = await this.s.clip.pasteImage(image, signal);
+      if (result !== true) {
+        finish(result === 'timeout' ? whyText('timeout') : t('kb.imagePasteFailed'), 'bad');
         return;
       }
     }

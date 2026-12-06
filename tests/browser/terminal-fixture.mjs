@@ -302,9 +302,14 @@ window.fixture = {
     s.clip = this.prepareClipboard();
     s.transfer = new Transfers(s);
     this.clipboardFiles = [];
-    s.transfer.attach({ readyState: 'open', send: (data) => this.clipboardFiles.push(JSON.parse(data)) });
+    this.clipboardBytes = 0;
+    s.transfer.attach({ readyState: 'open', bufferedAmount: 0, send: (data) => {
+      if (typeof data === 'string') this.clipboardFiles.push(JSON.parse(data));
+      else this.clipboardBytes += data.byteLength;
+    } });
     s.osk.syncButtons();
   },
+  desktopFileMessage(message) { s.transfer.onMessage(JSON.stringify(message)); },
   toggleInputPanel(name) { (name === 'keyboard' ? s.osk : s.mousePad).button.click(); },
   showDisconnect() {
     device.name = 'Fixture';
