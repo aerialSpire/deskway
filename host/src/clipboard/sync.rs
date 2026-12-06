@@ -50,7 +50,7 @@ pub struct Sync {
     waiting: Option<Waiting>,
 }
 
-/// Request ids are also file-channel transfer ids, which are at most 64 characters.
+/// Clipboard ids use the same 64-byte limit as file-channel transfer ids.
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64
 }
@@ -99,6 +99,9 @@ impl Sync {
     /// the reply. Files cannot come this way (browsers cannot read them from their
     /// clipboard); they come as transfers. The browser is answered in `announced`.
     pub fn browser_announced(&mut self, formats: Vec<Format>, id: Option<String>) -> Vec<Out> {
+        let Some(id) = id.filter(|id| valid_id(id)) else {
+            return vec![Out::Browser(Control::ClipboardFailed { gen: self.gen, id: String::new(), why: ClipboardError::Unsupported })];
+        };
         if !self.share {
             return vec![Out::Browser(Control::ClipShare { on: false })];
         }
@@ -107,7 +110,7 @@ impl Sync {
         self.gen += 1;
         self.owner = Some(Owner::Browser);
         self.formats = formats.clone();
-        self.announcing = Some(id.unwrap_or_default());
+        self.announcing = Some(id);
         out.push(Out::Platform(Act::Announce { gen: self.gen, formats }));
         out
     }
@@ -120,7 +123,7 @@ impl Sync {
         }
         let Some(id) = self.announcing.take() else { return Vec::new() };
         match why {
-            None => vec![Out::Browser(Control::Clipboard { gen: Some(gen), owner: Some(Owner::Browser), formats: self.formats.iter().cloned().map(Into::into).collect(), text: None, id: (!id.is_empty()).then_some(id) })],
+            None => vec![Out::Browser(Control::Clipboard { gen: Some(gen), owner: Some(Owner::Browser), formats: self.formats.iter().cloned().map(Into::into).collect(), text: None, id: Some(id) })],
             Some(why) => {
                 // Nothing of the browser's is on the clipboard: no one owns this generation.
                 self.owner = None;
@@ -256,7 +259,7 @@ mod tests {
         let mut s = Sync::new(false);
         assert_eq!(s.start(), vec![Out::Browser(Control::ClipShare { on: false }), Out::Platform(Act::Share(false))]);
         assert!(s.host_changed(text(), Some("secret".into())).is_empty(), "a copy here is not announced");
-        assert_eq!(s.browser_announced(text(), None), vec![Out::Browser(Control::ClipShare { on: false })], "the browser is told it is off");
+        assert_eq!(s.browser_announced(text(), Some("c1".into())), vec![Out::Browser(Control::ClipShare { on: false })], "the browser is told it is off");
         assert_eq!(platform(&s.render(1, FormatKind::Text, "p1".into())), vec![nothing(1, FormatKind::Text, "p1")]);
         let refused = browser(&s.browser_request(0, FormatKind::Text, "r1".into(), None));
         assert_eq!(refused, vec![Control::ClipboardFailed { gen: 0, id: "r1".into(), why: ClipboardError::Denied }]);
@@ -375,11 +378,29 @@ mod tests {
     }
 
     #[test]
+    fn browser_announcements_require_a_valid_id_before_changing_state() {
+        let mut s = Sync::new(true);
+        s.host_changed(text(), Some("hello".into()));
+        for id in [None, Some(String::new()), Some("x".repeat(65))] {
+            let out = s.browser_announced(vec![Format::of(FormatKind::Image)], id);
+            assert_eq!(out, vec![Out::Browser(Control::ClipboardFailed { gen: 1, id: String::new(), why: ClipboardError::Unsupported })]);
+            assert_eq!(s.gen, 1);
+            assert_eq!(s.owner, Some(Owner::Host));
+            assert_eq!(s.formats, text());
+            assert!(s.announcing.is_none());
+        }
+        let id = "x".repeat(64);
+        assert_eq!(s.browser_announced(text(), Some(id.clone())), vec![Out::Platform(Act::Announce { gen: 2, formats: text() })]);
+        let out = s.announced(2, None);
+        assert!(matches!(&out[..], [Out::Browser(Control::Clipboard { gen: Some(2), owner: Some(Owner::Browser), id: Some(echo), .. })] if echo == &id));
+    }
+
+    #[test]
     fn the_browser_offers_only_what_it_can_read() {
         let mut s = Sync::new(true);
-        let out = s.browser_announced(vec![Format::of(FormatKind::Files), Format::of(FormatKind::Html)], None);
+        let out = s.browser_announced(vec![Format::of(FormatKind::Files), Format::of(FormatKind::Html)], Some("c1".into()));
         assert_eq!(platform(&out), vec![Act::Announce { gen: 1, formats: vec![Format::of(FormatKind::Html)] }]);
         // An empty list is a copy of something nothing here takes: the clipboard empties.
-        assert_eq!(platform(&s.browser_announced(Vec::new(), None)), vec![Act::Announce { gen: 2, formats: Vec::new() }]);
+        assert_eq!(platform(&s.browser_announced(Vec::new(), Some("c2".into()))), vec![Act::Announce { gen: 2, formats: Vec::new() }]);
     }
 }
