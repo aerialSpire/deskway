@@ -2401,7 +2401,7 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   const latestLink = () => page.eval("bridge.findLast(({ cmd }) => cmd === 'connect').id");
   const connected = (id) => page.eval('terminalConnected(' + id + ')');
   const message = (id, frame) => page.eval('terminalMessage(' + id + ', false, ' + lit(lit(frame)) + ')');
-  const ended = (id) => page.eval('terminalEnded(' + id + ')');
+  const ended = (id, why = null) => page.eval(`terminalEnded(${lit(id)}, ${lit(why)})`);
   const lastRequest = (id) => page.eval("JSON.parse(bridge.findLast(m => m.cmd === 'send' && m.id === " + id + ').data)');
   const click = (selector) => page.eval('document.querySelector(' + lit(selector) + ').click()');
   const notice = '.pane .terminal-pane-notice';
@@ -2420,6 +2420,10 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
   await page.eval('setTerminalStatus(' + lit(rows) + ", false, 'epoch', " + lit(groups) + ')');
   await click('#add');
   let link = await latestLink();
+  await ended(link, 'busy');
+  assert.equal(await text(), lang['terminal.pipe_busy']);
+  await click(retry);
+  link = await latestLink();
   await connected(link);
   await message(link, { t: 'error', why: 'open' });
   await ended(link);
@@ -3040,7 +3044,7 @@ test('host terminal drags show and send positional group drops from both sources
   ];
   const events = (type, [x, y]) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left',
     buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
-  const links = () => page.eval("bridge.filter(({ cmd }) => cmd === 'connect').map(({ id }) => id)");
+  const controlRequests = () => page.eval("bridge.filter(({ cmd }) => cmd === 'control')");
   const rect = (selector) => page.eval(`document.querySelector(${lit(selector)}).getBoundingClientRect().toJSON()`);
   const status = (list) => page.eval(`setTerminalStatus(${lit(list)}, false, 'epoch', ${lit(groups)})`);
 
@@ -3062,7 +3066,7 @@ test('host terminal drags show and send positional group drops from both sources
         const { name, selector, fraction = 0.5, id, before, tail, forbidden = false, fromOwn } = target;
         const list = fromOwn ? rows.map((item) => item.id === 1 ? { ...item, group: own.id } : item) : rows;
         await status(list);
-        const connections = await links();
+        const beforeDrop = await controlRequests();
         const groupBounds = await rect(group(id));
         const bounds = await rect(selector);
         const at = [bounds.left + bounds.width / 2, Math.ceil(bounds.top + bounds.height * fraction)];
@@ -3148,18 +3152,16 @@ test('host terminal drags show and send positional group drops from both sources
         await events('mouseReleased', at);
         assert.equal(await page.eval("!document.querySelector('[data-group-drop]') && $('pane-drop-preview').hidden && $('group-drop-note').hidden"), true);
         assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(source)})).cursor`), 'pointer');
-        const after = await links();
+        const after = await controlRequests();
         if (forbidden) {
-          assert.deepEqual(after, connections, name);
+          assert.deepEqual(after, beforeDrop, name);
           continue;
         }
-        assert.equal(after.length, connections.length + 1, name);
-        const link = after.at(-1);
-        await page.eval(`terminalConnected(${lit(link)})`);
+        assert.equal(after.length, beforeDrop.length + 1, name);
+        const { id: requestId, request } = after.at(-1);
         const op = { kind: 'assign', terminal: 1, id, ...(before === undefined ? {} : { before }) };
-        assert.deepEqual(await page.eval(`JSON.parse(bridge.findLast(({ cmd, id }) => cmd === 'send' && id === ${lit(link)}).data)`),
-          { t: 'terminal-group', seq: link, op }, name);
-        await page.eval(`terminalMessage(${lit(link)}, false, ${lit(lit({ t: 'terminal-group-result', seq: link, ok: true }))})`);
+        assert.deepEqual(request, { t: 'terminal-group', seq: requestId, op }, name);
+        await page.eval(`terminalControlReply(${lit(requestId)}, ${lit(lit({ t: 'terminal-group-result', seq: requestId, ok: true }))})`);
       }
       assert.deepEqual(page.errors, []);
     });
@@ -3426,12 +3428,9 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
     field.value = ' Nightly ';
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   })()`);
-  const groupLink = await page.eval("bridge.findLast((message) => message.cmd === 'connect').id");
-  await page.eval(`terminalConnected(${lit(groupLink)})`);
-  assert.deepEqual(await page.eval(`JSON.parse(bridge.findLast((message) => message.cmd === 'send' &&
-    message.id === ${lit(groupLink)}).data)`),
-  { t: 'terminal-group', seq: groupLink, op: { kind: 'create', name: 'Nightly', color: 'blue', terminal: 2 } });
-  await page.eval(`terminalMessage(${lit(groupLink)}, false, ${lit(lit({ t: 'terminal-group-result', seq: groupLink, ok: true }))})`);
+  const { id: groupRequestId, request } = await page.eval("bridge.findLast((message) => message.cmd === 'control')");
+  assert.deepEqual(request, { t: 'terminal-group', seq: groupRequestId, op: { kind: 'create', name: 'Nightly', color: 'blue', terminal: 2 } });
+  await page.eval(`terminalControlReply(${lit(groupRequestId)}, ${lit(lit({ t: 'terminal-group-result', seq: groupRequestId, ok: true }))})`);
   const custom = { id: 'custom:nightly', name: 'Nightly', kind: 'custom', color: 'blue' };
   const customHeader = '[data-group="custom:nightly"] .group-sidebar-header';
   const customStatus = (name) => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([{ ...custom, name }, ...groups])})`);
@@ -3447,7 +3446,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.equal(await page.eval(`!!document.querySelector(${lit(draft)})`), false);
   await customStatus('Updated Nightly');
   await page.until(`document.querySelector(${lit(customHeader + ' bdi')})?.textContent === 'Updated Nightly'`, 'sidebar redraw after cancelling rename');
-  assert.equal(await page.eval("bridge.findLast((message) => message.cmd === 'connect').id"), groupLink);
+  assert.equal(await page.eval("bridge.findLast((message) => message.cmd === 'control').id"), groupRequestId);
   await toggleGroup();
   await page.until(`!document.querySelector(${lit(sidebarRow(2))}).closest('.group-sidebar-body').getAnimations().length`, 'group unfolded before row click');
   await click(page, await centre(page, sidebarRow(2)));
@@ -4741,9 +4740,11 @@ test('host window components', { timeout: 90000 }, async (t) => {
   const frames = () => page.eval(`bridge.filter((m) => m.cmd === ${lit('send')}).map((m) => JSON.parse(m.data))`);
   const saved = () => page.eval(`bridge.findLast((m) => m.cmd === 'save')?.state.prefs`);
   const openLink = () => page.eval(`bridge.findLast((m) => m.cmd === ${lit('connect')}).id`);
+  const controlRequests = () => page.eval("bridge.filter(({ cmd }) => cmd === 'control')");
+  const controlId = async () => (await controlRequests()).at(-1).id;
   const shells = [{ id: 'cmd', name: 'Command Prompt' }, { id: 'pwsh', name: 'PowerShell 7' }];
   const snapshot = (current) => ({ t: 'shell-settings', shells, current });
-  const reply = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))}); terminalEnded(${lit(link)})`);
+  const reply = (id, message) => page.eval(`terminalControlReply(${lit(id)}, ${lit(JSON.stringify(message))})`);
   const connected = (link) => page.eval(`terminalConnected(${lit(link)})`);
   const choose = (name, value) => page.clickText(menu(name) + ' [role=menuitemradio]', value, { exact: true });
 
@@ -5950,8 +5951,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await evalClick('gear');
     if (name === 'shell') {
       assert.equal(await page.eval(`document.querySelector(${lit(button(name))}).disabled`), true);
-      const read = await openLink();
-      await connected(read);
+      const read = await controlId();
       await reply(read, snapshot(shells[0]));
       assert.equal(await page.eval(`document.querySelector(${lit(button(name))}).disabled`), false);
     }
@@ -5984,20 +5984,17 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await mouseClick(`${items}:nth-child(${choices.indexOf(next) + 1})`);
     assert.deepEqual(await shown(name), [false, true]);
     if (name === 'shell') {
-      const set = await openLink();
-      await connected(set);
-      assert.deepEqual((await frames()).slice(-1), [{ t: 'set-shell', seq: set, id: 'pwsh' }]);
+      const set = await controlId();
+      assert.deepEqual((await controlRequests()).at(-1).request, { t: 'set-shell', seq: set, id: 'pwsh' });
       assert.equal(await page.eval(`document.querySelector(${lit(button(name))}).disabled`), true);
       await reply(set, { t: 'set-shell-result', seq: set, ok: false });
       assert.equal(await page.eval("document.querySelector('#shell-warning').hidden"), false);
       assert.equal(await shownValue(name), current);
       await mouseClick(button(name));
       assert.equal(await choose(name, next), true);
-      const retry = await openLink();
-      await connected(retry);
+      const retry = await controlId();
       await reply(retry, { t: 'set-shell-result', seq: retry, ok: true });
-      const read = await openLink();
-      await connected(read);
+      const read = await controlId();
       await reply(read, snapshot(shells[1]));
       assert.equal(await page.eval("document.querySelector('#shell-warning').hidden"), true);
     } else {
@@ -6057,43 +6054,47 @@ test('host window components', { timeout: 90000 }, async (t) => {
     }
   });
 
-  await t.test('one reply per link, closing during a change, and Restore defaults', async () => {
+  await t.test('closing settings ignores an old shell lookup and keeps changes in progress', async () => {
     await loadSettings('en', 640, 480);
     const close = () => page.eval(`new Promise((resolve) => {
       document.getElementById(${lit('settings')}).addEventListener(${lit('close')}, () => resolve(true), { once: true });
       document.getElementById(${lit('settings-close')}).click();
     })`);
-    const disconnects = () => page.eval(`bridge.filter((m) => m.cmd === ${lit('disconnect')}).map((m) => m.id)`);
-
     await evalClick('gear');
-    const cancelled = await openLink();
-    await connected(cancelled);
+    const cancelled = await controlId();
     await close();
-    assert.deepEqual(await disconnects(), [cancelled]);
 
     await evalClick('gear');
-    const read = await openLink();
-    await connected(read);
+    const read = await controlId();
+    await reply(cancelled, snapshot(shells[1]));
+    assert.equal(await shownValue('shell'), '');
     await reply(read, snapshot(shells[0]));
     await mouseClick(button('shell'));
     assert.equal(await choose('shell', 'PowerShell 7'), true);
-    const set = await openLink();
-    await connected(set);
+    const set = await controlId();
     await close();
-    assert.deepEqual(await disconnects(), [cancelled]);
     await reply(set, { t: 'set-shell-result', seq: set, ok: true });
-    assert.equal(await openLink(), set);
+    assert.equal(await controlId(), set);
 
     await evalClick('gear');
-    const next = await openLink();
-    await connected(next);
+    const next = await controlId();
     await reply(next, snapshot(shells[1]));
     await page.eval(`document.querySelector('#settings .stepper button:last-of-type').click()`);
     assert.equal((await saved()).size, 13);
     await evalClick('restore');
     assert.equal((await saved()).size, 12);
     assert.equal(await shownValue('shell'), 'PowerShell 7');
-    assert.deepEqual(await frames(), [{ t: 'shells' }, { t: 'shells' }, { t: 'set-shell', seq: set, id: 'pwsh' }, { t: 'shells' }]);
+    assert.deepEqual((await controlRequests()).map(({ request }) => request),
+      [{ t: 'shells' }, { t: 'shells' }, { t: 'set-shell', seq: set, id: 'pwsh' }, { t: 'shells' }]);
+  });
+
+  await t.test('a failed shell lookup displays a message beside the disabled picker', async () => {
+    await loadSettings('en', 640, 480);
+    await evalClick('gear');
+    await reply(await controlId(), null);
+    assert.equal(await page.eval(`document.querySelector(${lit(button('shell'))}).disabled`), true);
+    assert.equal(await page.eval("document.querySelector('#shell-warning:not([hidden])')?.textContent"),
+      HOST_TEXTS.en['terminal.shell_load_failed']);
   });
 
   await t.test('the local terminal pane rejects a gzip replay by default', async () => {

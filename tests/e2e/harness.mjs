@@ -633,19 +633,35 @@ export class Harness {
   // the person sitting at the computer uses the panel.
   panelPipe(home = this.opts.hostHome) {
     const statuses = [];
-    const pipe = this.uiPipe(home, 'LocalAccess', (binary, body) => {
+    const replies = new Map();
+    let serial = 0;
+    const pipe = this.hostPipe(home, 'ui', 'LocalAccess', (binary, body) => {
       // Messages to a panel are {"Status": {...}} or "Exit" (service::net::ToPanel).
       if (!binary) {
         const m = JSON.parse(body.toString('utf8'));
         if (m?.Status) statuses.push(m.Status);
+        if (m?.TerminalControl) {
+          const { id, reply } = m.TerminalControl;
+          replies.set(id, JSON.parse(reply));
+        }
       }
     });
-    return { statuses, send: (obj) => pipe.send(JSON.stringify(obj)), get error() { return pipe.error; }, close: pipe.close };
+    const send = (obj) => pipe.send(JSON.stringify(obj));
+    return {
+      statuses, send, get error() { return pipe.error; }, close: pipe.close,
+      async terminalControl(request) {
+        const id = ++serial;
+        send({ TerminalControl: { generation: 1, id, request } });
+        const reply = await waitFor(() => replies.get(id), `panel reply to ${request.t}`);
+        replies.delete(id);
+        return reply;
+      },
+    };
   }
 
   terminalPipe(home) {
     const channel = { readyState: 'connecting' };
-    const pipe = this.uiPipe(home, 'TerminalPane', (binary, body) => {
+    const pipe = this.hostPipe(home, 'terminal', 'TerminalPane', (binary, body) => {
       const data = binary ? new Uint8Array(body).buffer : body.toString('utf8');
       channel.onmessage?.({ data });
     }, () => {
@@ -660,9 +676,9 @@ export class Harness {
     return channel;
   }
 
-  uiPipe(home, first, receive, connected, closed) {
+  hostPipe(home, name, first, receive, connected, closed) {
     const hash = createHash('sha256').update(home).digest('hex').slice(0, 8);
-    const sock = pipeConnect(`\\\\.\\pipe\\deskway-ui-dev-${hash}`);
+    const sock = pipeConnect(`\\\\.\\pipe\\deskway-${name}-dev-${hash}`);
     let error = null;
     let buf = Buffer.alloc(0);
     sock.on('error', (err) => { error = err; });

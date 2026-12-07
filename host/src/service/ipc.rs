@@ -15,6 +15,8 @@
 //! would serve as well but brings several no_std crates for nothing here. The panel pipe carries
 //! small status messages as JSON, which tools and the e2e tests read as they are.
 
+use std::time::{Duration, Instant};
+
 use anyhow::{bail, ensure, Context, Result};
 use bincode::Options;
 use hmac::{Hmac, Mac};
@@ -32,6 +34,7 @@ use windows::Win32::System::IO::*;
 
 pub const AGENT_PIPE: &str = r"\\.\pipe\deskway-agent";
 pub const UI_PIPE: &str = r"\\.\pipe\deskway-ui";
+pub const TERMINAL_PIPE: &str = r"\\.\pipe\deskway-terminal";
 pub const WORKER_PIPE: &str = r"\\.\pipe\deskway-worker";
 pub const WORKER_ADMIN_PIPE: &str = r"\\.\pipe\deskway-worker-admin";
 
@@ -47,8 +50,7 @@ pub fn pipe_name(base: &str, dev: bool) -> String {
 }
 /// Messages hold one encoded video frame at most; anything larger is a broken peer.
 const MAX_FRAME: usize = 16 << 20;
-const BUFFER: u32 = 1 << 20;
-const SHARED_INSTANCES: u32 = 8;
+pub(super) const BUFFER: u32 = 1 << 20;
 
 const TAG_JSON: u8 = 0;
 const TAG_BINARY: u8 = 1;
@@ -237,17 +239,7 @@ impl Pipe {
 
     /// Creates the only instance of a pipe. Fails if any other process already holds the name.
     pub fn create(name: &str, sddl: &str) -> Result<Pipe> {
-        Self::create_inner(name, sddl, true, 1)
-    }
-
-    /// Creates the first instance of a pipe that serves several clients.
-    pub fn create_shared(name: &str, sddl: &str) -> Result<Pipe> {
-        Self::create_inner(name, sddl, true, SHARED_INSTANCES)
-    }
-
-    /// Another instance of a pipe this process already holds open.
-    pub fn create_more(name: &str, sddl: &str) -> Result<Pipe> {
-        Self::create_inner(name, sddl, false, SHARED_INSTANCES)
+        Self::create_instance(name, sddl, true, 1, BUFFER)
     }
 
     /// The process that created the pipe this client is connected to.
@@ -257,7 +249,7 @@ impl Pipe {
         Ok(pid)
     }
 
-    fn create_inner(name: &str, sddl: &str, first: bool, instances: u32) -> Result<Pipe> {
+    pub(super) fn create_instance(name: &str, sddl: &str, first: bool, instances: u32, buffer: u32) -> Result<Pipe> {
         unsafe {
             let mut sd = PSECURITY_DESCRIPTOR::default();
             ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(sddl), SDDL_REVISION_1, &mut sd, None).context("pipe security descriptor")?;
@@ -267,15 +259,14 @@ impl Pipe {
                 PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { FILE_FLAGS_AND_ATTRIBUTES(0) },
                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                 instances,
-                BUFFER,
-                BUFFER,
+                buffer,
+                buffer,
                 0,
                 Some(&sa),
             );
+            let error = h.is_invalid().then(windows::core::Error::from_thread);
             let _ = LocalFree(Some(HLOCAL(sd.0)));
-            if h.is_invalid() {
-                bail!("cannot create {name} (another process may hold it): {}", windows::core::Error::from_thread());
-            }
+            if let Some(error) = error { bail!("create {name}: {error}"); }
             Ok(Pipe::from(h))
         }
     }
@@ -337,6 +328,22 @@ impl Pipe {
                 None,
             )?;
             Ok(Pipe::from(h))
+        }
+    }
+
+    /// A shared server may still be creating its next listening instance.
+    pub(super) fn connect_wait(name: &str, timeout: Duration) -> Result<Pipe> {
+        let until = Instant::now() + timeout;
+        loop {
+            let error = match Self::connect(name) {
+                Err(error) if pipe_busy(&error) => error,
+                result => return result,
+            };
+            let remaining = until.saturating_duration_since(Instant::now()).as_millis() as u32;
+            if remaining == 0 { return Err(error); }
+            if let Err(wait) = unsafe { WaitNamedPipeW(&HSTRING::from(name), remaining) }.ok() {
+                return if wait.code() == ERROR_SEM_TIMEOUT.to_hresult() { Err(error) } else { Err(wait.into()) };
+            }
         }
     }
 
@@ -504,6 +511,10 @@ impl Pipe {
     }
 }
 
+pub(crate) fn pipe_busy(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<windows::core::Error>().is_some_and(|error| error.code() == ERROR_PIPE_BUSY.to_hresult())
+}
+
 #[cfg(test)]
 #[test]
 fn raw_frames_preserve_tags_and_bytes_and_check_size_before_reading_the_body() {
@@ -519,6 +530,25 @@ fn raw_frames_preserve_tags_and_bytes_and_check_size_before_reading_the_body() {
     assert!(client.send_frame(true, b"oversized", 4).is_err());
     client.write_all(vec![5, 0, 0, 0, TAG_BINARY]).unwrap();
     assert!(server.recv_frame(4).unwrap_err().to_string().contains("frame too large"));
+}
+
+#[cfg(test)]
+#[test]
+fn a_busy_pipe_can_time_out_and_then_accept_another_client() {
+    let name = format!(r"\\.\pipe\deskway-busy-test-{}", std::process::id());
+    let sddl = format!("D:P(A;;GA;;;{})", own_sid().unwrap());
+    let server = Pipe::create_instance(&name, &sddl, true, 2, BUFFER).unwrap();
+    let client = Pipe::connect(&name).unwrap();
+    server.accept().unwrap();
+    let result = Pipe::connect_wait(&name, Duration::from_millis(30));
+    assert!(matches!(result, Err(error) if pipe_busy(&error)));
+
+    let listening = Pipe::create_instance(&name, &sddl, false, 2, BUFFER).unwrap();
+    let next = Pipe::connect_wait(&name, Duration::from_millis(250)).unwrap();
+    listening.accept().unwrap();
+    assert_eq!(next.server_pid().unwrap(), std::process::id());
+    drop((client, server));
+    assert!(Pipe::create_instance(&name, &sddl, false, 2, BUFFER).is_ok());
 }
 
 /// The one encoding of every message. Lengths inside a message are bounded too, so a broken

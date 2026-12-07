@@ -234,6 +234,10 @@ impl Backend for Service {
         UiClient::terminal(self.dev)
     }
 
+    fn terminal_control(&self, generation: u64, id: u64, request: wire::terminal::PaneControl) -> bool {
+        self.send(PanelRequest::TerminalControl { generation, id, request })
+    }
+
     fn allow_remote_access(&mut self) {
         if !self.busy {
             self.error.clear();
@@ -266,6 +270,8 @@ impl Backend for Service {
                             ToPanel::LocalAccess(allowed) => (UiEvent::Backend(BackendEvent::LocalAccess(allowed)), false),
                             ToPanel::LocalReply(action, result) => (UiEvent::Backend(BackendEvent::LocalReply(action, result)), false),
                             ToPanel::DevLeft(result) => (UiEvent::Backend(BackendEvent::DevLeft(result)), false),
+                            ToPanel::TerminalControl { generation, id, reply } =>
+                                (UiEvent::Terminal(generation, super::terminal::Event::ControlReply(id, reply)), false),
                         };
                         if proxy.send_event(event).is_err() || exit {
                             return;

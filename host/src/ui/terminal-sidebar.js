@@ -109,11 +109,11 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
 
   function editGroup(change) {
     if (!rows || groupRequest) return;
-    const link = nextLink();
-    groupRequest = { link, request: { t: Control.TERMINAL_GROUP, seq: link, op: change } };
+    const id = nextLink();
+    groupRequest = id;
     groupFailed = false;
     renderSidebar();
-    send({ cmd: 'connect', id: link });
+    send({ cmd: 'control', id, request: { t: Control.TERMINAL_GROUP, seq: id, op: change } });
   }
 
   function finishGroupRequest(failed) {
@@ -427,7 +427,11 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   return {
     get dialogOpen() { return directoryDialog.open; },
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
-    setStatus(list, definitions) { rows = list; groups = definitions; },
+    setStatus(list, definitions) {
+      rows = list;
+      groups = definitions;
+      if (!list) groupRequest = undefined;
+    },
     render: renderSidebar,
     dropTarget,
     showDrop,
@@ -440,21 +444,10 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
         label.title = group.directory ?? group.name;
       }
     },
-    connected(id) {
-      if (id !== groupRequest?.link) return false;
-      send({ cmd: 'send', id, binary: false, data: JSON.stringify(groupRequest.request) });
-      return true;
-    },
-    message(id, binary, data) {
-      if (id !== groupRequest?.link || binary) return false;
-      const reply = JSON.parse(data);
-      if (reply.t === Control.TERMINAL_GROUP_RESULT && reply.seq === groupRequest.request.seq) finishGroupRequest(!reply.ok);
-      return true;
-    },
-    ended(id) {
-      if (id !== groupRequest?.link) return false;
-      finishGroupRequest(true);
-      return true;
+    controlReply(id, reply) {
+      if (id !== groupRequest) return;
+      const saved = reply?.t === Control.TERMINAL_GROUP_RESULT && reply.seq === id && reply.ok;
+      finishGroupRequest(!saved);
     },
   };
 }

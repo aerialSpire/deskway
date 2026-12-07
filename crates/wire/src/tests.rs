@@ -17,7 +17,7 @@ use super::control::{CaptureState, Control, Owner};
 use super::file::File;
 use super::moves::Move;
 use super::signal::Signal;
-use super::terminal::Terminal;
+use super::terminal::{PaneControl, Terminal};
 use super::types::*;
 
 #[test]
@@ -53,7 +53,8 @@ fn terminal_group_vectors_round_trip() {
         assert_eq!(serde_json::to_value(message).unwrap(), *value);
     }
     for value in groups["control"].as_array().unwrap().iter().filter(|value| value["t"] == "terminal-group") {
-        assert!(serde_json::from_value::<crate::terminal::PaneRequest>(value.clone()).is_ok());
+        let request: PaneControl = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(request).unwrap(), *value);
     }
     let assign = &groups["control"][1];
     let mut invalid = assign.clone();

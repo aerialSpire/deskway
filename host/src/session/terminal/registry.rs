@@ -529,12 +529,12 @@ impl Shared {
 
 pub struct ShellReply {
     revision: Option<u64>,
-    bytes: Vec<u8>,
+    pub(super) json: String,
 }
 
 impl ShellReply {
     fn new(revision: Option<u64>, reply: Control) -> Self {
-        Self { revision, bytes: serde_json::to_vec(&reply).expect("shell reply serializes") }
+        Self { revision, json: serde_json::to_string(&reply).expect("shell reply serializes") }
     }
 
     pub(in crate::session) fn failed(seq: Option<u32>) -> Self {
@@ -792,16 +792,16 @@ impl Lease {
             return ShellReply::failed(None);
         };
         let reply = ShellReply::new(Some(revision), Control::ShellSettings { shells, current: Some(current), directory });
-        if reply.bytes.len() > wire::DATA_CHUNK { ShellReply::failed(None) } else { reply }
+        if reply.json.len() > wire::DATA_CHUNK { ShellReply::failed(None) } else { reply }
     }
 
-    pub(in crate::session) fn publish_shell_reply<T>(&self, reply: &ShellReply, send: impl FnOnce(&[u8]) -> T) -> T {
-        let Some(revision) = reply.revision else { return send(&reply.bytes); };
+    pub(in crate::session) fn publish_shell_reply<T>(&self, reply: &ShellReply, send: impl FnOnce(&str) -> T) -> T {
+        let Some(revision) = reply.revision else { return send(&reply.json); };
         let state = self.shared.state.lock().unwrap();
         if state.workspace_revision == revision && self.settings_allowed(&state) {
-            send(&reply.bytes)
+            send(&reply.json)
         } else {
-            send(&ShellReply::failed(None).bytes)
+            send(&ShellReply::failed(None).json)
         }
     }
 
