@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { keyboardOf, lit, q, issueAdminLink, redeemSetup, sleep, t, waitFor, clickLabel, startProgram, freshServer } from './harness.mjs';
 import { TerminalChannel } from '../../web/static/js/session/terminal-channel.js';
-import { PaneMsg } from '../../web/static/js/proto.js';
+import { Control, PaneMsg, TerminalMsg } from '../../web/static/js/proto.js';
 
 const command = promisify(execFile);
 const user = 'workspace-trial';
@@ -148,6 +148,48 @@ async function pauseUpload(page, name) {
   })()`);
 }
 
+async function checkTerminalCapacity(h, panel, home) {
+  const getShells = () => panel.terminalControl({ t: Control.SHELLS });
+  const setShell = (id, seq) => panel.terminalControl({ t: Control.SET_SHELL, id, seq });
+  const initial = await getShells();
+  if (!initial.current || !(await setShell('cmd', 1)).ok) throw new Error('Command Prompt must be available for the capacity check');
+  const streams = [];
+  let output = '';
+  const decoder = new TextDecoder();
+  try {
+    for (let i = 0; i < 65; i++) {
+      const channel = h.terminalPipe(home);
+      let outcome;
+      const stream = new TerminalChannel(channel, (bytes, consumed) => {
+        if (i === 64) output += decoder.decode(bytes, { stream: true });
+        consumed();
+      }, (message) => { outcome = message; });
+      streams.push(stream);
+      const receive = channel.onmessage;
+      channel.onmessage = (event) => {
+        if (typeof event.data === 'string' && JSON.parse(event.data).t === PaneMsg.BOUND) return;
+        receive(event);
+      };
+      channel.onopen = () => stream.start({ t: PaneMsg.BIND, id: null, rows: 24, cols: 80 });
+      const result = await waitFor(() => outcome, `terminal ${i + 1} to start`);
+      if (result.t !== TerminalMsg.OPENED) throw new Error(`terminal ${i + 1} failed to start: ${JSON.stringify(result)}`);
+    }
+    streams.at(-1).input(new TextEncoder().encode('for /L %i in (1,1,4096) do @echo deskway-%OS%\r'));
+    const active = await getShells();
+    const restored = await setShell(initial.current.id, 2);
+    const updated = await getShells();
+    await waitFor(() => output.includes('deskway-Windows_NT'), 'output from terminal 65');
+    const verified = streams.every(({ running }) => running) && active.current?.id === 'cmd'
+      && restored.ok && updated.current?.id === initial.current.id;
+    streams.forEach((stream) => stream.terminate());
+    await waitFor(() => streams.every(({ channel }) => channel.readyState === 'closed')
+      && panel.statuses.at(-1)?.terminals?.length === 0, 'the capacity test terminals and pipes to close');
+    h.check('65 open terminals can coexist with changing the default shell and release their pipes when closed', verified);
+  } finally {
+    streams.forEach(({ channel }) => channel.close());
+  }
+}
+
 export const area = {
   name: 'windows-workspace',
   needs: [],
@@ -195,6 +237,7 @@ export const area = {
       agent = startProgram(hostExe, ['agent', '--dev'], env);
       await page.until(`(${device})?.online`, 'the host online');
       panel = h.panelPipe(home);
+      await checkTerminalCapacity(h, panel, home);
 
       const relayComputer = 'Windows relay destination';
       const relayHome = join(dir, 'relay-host');

@@ -58,7 +58,7 @@ let lastShown = {}, shownOutputDirty = false;
 const dismissed = new Set();
 let fonts = [], mac = false, homeDirectory, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
-let shellRequest, shellSnapshot, shellFailed = false;
+let shellRequest, shellSnapshot, shellWarning;
 let tabMenu, menuPane, paneDrag;
 // Each tab's element, kept from one render to the next so that becoming current moves (CSS
 // transitions) instead of jumping; the tab shown last, to fade its panes in when another is chosen.
@@ -222,7 +222,7 @@ function paneError(pane, why) {
   pane.retryButton.onclick = () => retryPane(pane);
   const close = h('button', { class: 'btn compact', type: 'button' }, t('terminal.close_error_pane'));
   close.onclick = () => closePane(pane);
-  const key = { open: 'terminal.open_refused', start: 'terminal.start_failed', close: 'terminal.close_failed' }[why];
+  const key = { open: 'terminal.open_refused', start: 'terminal.start_failed', close: 'terminal.close_failed', busy: 'terminal.pipe_busy' }[why];
   pane.errorNotice = paneNotice(pane, t(key ?? 'terminal.open_failed'), [pane.retryButton, close]);
   closing.delete(pane.id);
   reconcile();
@@ -388,37 +388,40 @@ function disconnectPanes() {
 }
 
 function queryShell(request) {
-  shellRequest = { link: ++serial, request };
+  const id = ++serial;
+  shellRequest = { id, request };
   renderShellSelection();
-  send({ cmd: 'connect', id: shellRequest.link });
+  send({ cmd: 'control', id, request });
 }
 
 function renderShellSelection() {
   const { choices, current, disabled } = shellSelection(shellSnapshot, !!shellRequest);
   shellPicker(choices.map(({ id, name }) => [id, name]), current, disabled);
-  $('shell-warning').hidden = !shellFailed;
-  $('shell-warning').textContent = shellFailed ? t('terminal.shell_set_failed') : '';
+  $('shell-warning').hidden = !shellWarning;
+  $('shell-warning').textContent = shellWarning ? t(shellWarning) : '';
 }
 
 function shellReply(event) {
-  if (validate('control', event)) return;
   const { request } = shellRequest;
-  if (request.t === Control.SHELLS && event.t === Control.SHELL_SETTINGS) {
-    shellSnapshot = event;
-  } else if (request.t === Control.SET_SHELL && event.t === Control.SET_SHELL_RESULT && request.seq === event.seq) {
-    shellFailed = !event.ok;
-    if (settings.open && event.ok) { queryShell({ t: Control.SHELLS }); return; }
-  } else return;
   shellRequest = undefined;
+  if (request.t === Control.SHELLS) {
+    shellSnapshot = event?.t === Control.SHELL_SETTINGS && !validate('control', event) ? event : undefined;
+    shellWarning = shellSnapshot?.current ? undefined : 'terminal.shell_load_failed';
+  } else {
+    const saved = event?.t === Control.SET_SHELL_RESULT && event.seq === request.seq && event.ok === true;
+    shellWarning = saved ? undefined : 'terminal.shell_set_failed';
+    if (saved && settings.open) return queryShell({ t: Control.SHELLS });
+  }
   renderShellSelection();
 }
 
+window.terminalControlReply = (id, data) => {
+  const reply = data === null ? null : JSON.parse(data);
+  if (id === shellRequest?.id) shellReply(reply);
+  else sidebar.controlReply(id, reply);
+};
+
 window.terminalConnected = async (id) => {
-  if (sidebar.connected(id)) return;
-  if (id === shellRequest?.link) {
-    send({ cmd: 'send', id, binary: false, data: JSON.stringify(shellRequest.request) });
-    return;
-  }
   const pane = links.get(id);
   if (!pane) return;
   const shippedFont = await loadTerminalFont();
@@ -441,11 +444,6 @@ function openBoundPane(pane) {
 }
 
 window.terminalMessage = (id, binary, data) => {
-  if (sidebar.message(id, binary, data)) return;
-  if (id === shellRequest?.link) {
-    if (!binary) shellReply(JSON.parse(data));
-    return;
-  }
   const pane = links.get(id);
   if (!pane) return;
   if (!binary) {
@@ -485,15 +483,7 @@ window.terminalMessage = (id, binary, data) => {
   pane.channel.onmessage?.({ data: binary ? Uint8Array.from(atob(data), (char) => char.charCodeAt(0)).buffer : data });
 };
 
-window.terminalEnded = (id) => {
-  if (sidebar.ended(id)) return;
-  if (id === shellRequest?.link) {
-    shellFailed = shellRequest.request.t === Control.SET_SHELL;
-    if (!shellFailed) shellSnapshot = undefined;
-    shellRequest = undefined;
-    renderShellSelection();
-    return;
-  }
+window.terminalEnded = (id, why) => {
   const pane = links.get(id);
   if (!pane) return;
   pane.channel.readyState = 'closed';
@@ -504,7 +494,7 @@ window.terminalEnded = (id) => {
     disconnect(pane);
     if (created.delete(pane.id)) reconcile();
   });
-  else paneError(pane, 'io');
+  else paneError(pane, why);
 };
 
 function open(direction, pane = focused(), group) {
@@ -934,6 +924,9 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
   if (!list) {
     endPaneDrag();
     if (!settings.open) closeDropdown();
+    for (const id of [shellRequest?.id, sidebar.pendingControlId]) {
+      if (id !== undefined) window.terminalControlReply(id, null);
+    }
     disconnectPanes();
     $('panes').replaceChildren();
     $('tabs').replaceChildren();
@@ -942,7 +935,10 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
     sidebar.render();
     return;
   }
-  if (!previous) message();
+  if (!previous) {
+    message();
+    if (settings.open && !shellRequest) queryShell({ t: Control.SHELLS });
+  }
   if (epoch !== incarnation) {
     endPaneDrag();
     disconnectPanes();
@@ -990,7 +986,7 @@ function settingsPicker(label, choose) {
 
 const shellPicker = settingsPicker('shell-label', (id) => {
   if (shellRequest || id === shellSnapshot?.current?.id) return;
-  shellFailed = false;
+  shellWarning = undefined;
   queryShell({ t: Control.SET_SHELL, seq: (serial + 1) >>> 0, id });
 });
 const historyPicker = settingsPicker('history-label', (lines) => { prefs.scrollback = lines; applyPreferences(); });
@@ -1138,7 +1134,7 @@ $('add').onclick = () => open();
 $('gear').onclick = () => {
   closeDropdown();
   if (!shellRequest) shellSnapshot = undefined;
-  shellFailed = false;
+  shellWarning = undefined;
   renderSettings();
   showDialog(settings);
   hitRegions();
@@ -1155,10 +1151,7 @@ settings.onpointerdown = (event) => {
 settings.onclose = () => {
   closeDropdown();
   hitRegions();
-  if (shellRequest?.request.t === Control.SHELLS) {
-    send({ cmd: 'disconnect', id: shellRequest.link });
-    shellRequest = undefined;
-  }
+  if (shellRequest?.request.t === Control.SHELLS) shellRequest = undefined;
   recording = undefined;
   $('shortcut-warning').hidden = true;
 };

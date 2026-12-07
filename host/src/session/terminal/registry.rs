@@ -436,12 +436,6 @@ impl LocalTerminals {
         })
     }
 
-    /// The Windows panel's pipe checks a local pane's access with this.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn accessible(&self, user: u64) -> bool {
-        self.0.refusal(&self.0.state.lock().unwrap(), user).is_none()
-    }
-
     pub fn status(&self, user: u64) -> Result<(String, Vec<LocalStatus>, Vec<TerminalGroup>), Reason> {
         let state = self.0.state.lock().unwrap();
         if let Some(reason) = self.0.refusal(&state, user) { return Err(reason); }
@@ -529,12 +523,12 @@ impl Shared {
 
 pub struct ShellReply {
     revision: Option<u64>,
-    bytes: Vec<u8>,
+    json: String,
 }
 
 impl ShellReply {
     fn new(revision: Option<u64>, reply: Control) -> Self {
-        Self { revision, bytes: serde_json::to_vec(&reply).expect("shell reply serializes") }
+        Self { revision, json: serde_json::to_string(&reply).expect("shell reply serializes") }
     }
 
     pub(in crate::session) fn failed(seq: Option<u32>) -> Self {
@@ -543,6 +537,11 @@ impl ShellReply {
             None => Control::ShellSettings { shells: Vec::new(), current: None, directory: None },
         };
         Self::new(None, reply)
+    }
+
+    #[cfg(desktop_host)]
+    pub(super) fn into_json(self) -> String {
+        self.json
     }
 }
 
@@ -709,6 +708,12 @@ impl Lease {
         self.user().is_some_and(|user| self.shared.live_refusal(user, self.unlocked()).is_none())
     }
 
+    /// The Windows pipe checks the host's reported workspace as well as its live state before forwarding output.
+    #[cfg(windows)]
+    pub(crate) fn pane_output_allowed(&self) -> bool {
+        self.user().is_some_and(|user| self.shared.refusal(&self.shared.state.lock().unwrap(), user).is_none())
+    }
+
     fn settings_allowed(&self, state: &State) -> bool {
         self.admitted(state) && match &self.holder {
             Holder::Desk(id) => state.seat.as_ref() == Some(id),
@@ -792,16 +797,16 @@ impl Lease {
             return ShellReply::failed(None);
         };
         let reply = ShellReply::new(Some(revision), Control::ShellSettings { shells, current: Some(current), directory });
-        if reply.bytes.len() > wire::DATA_CHUNK { ShellReply::failed(None) } else { reply }
+        if reply.json.len() > wire::DATA_CHUNK { ShellReply::failed(None) } else { reply }
     }
 
-    pub(in crate::session) fn publish_shell_reply<T>(&self, reply: &ShellReply, send: impl FnOnce(&[u8]) -> T) -> T {
-        let Some(revision) = reply.revision else { return send(&reply.bytes); };
+    pub(in crate::session) fn publish_shell_reply<T>(&self, reply: &ShellReply, send: impl FnOnce(&str) -> T) -> T {
+        let Some(revision) = reply.revision else { return send(&reply.json); };
         let state = self.shared.state.lock().unwrap();
         if state.workspace_revision == revision && self.settings_allowed(&state) {
-            send(&reply.bytes)
+            send(&reply.json)
         } else {
-            send(&ShellReply::failed(None).bytes)
+            send(&ShellReply::failed(None).json)
         }
     }
 
@@ -2148,7 +2153,7 @@ mod tests {
         assert!(first.unlock(15));
         assert!(first.holds_seat());
         assert!(first.attach(Selection::New, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
-        assert!(!registry.local_handle().accessible(15));
+        assert!(registry.local_handle().lease(15).is_none());
 
         let next = admit("next");
         assert!(!first.holds_seat());
@@ -2165,6 +2170,26 @@ mod tests {
         registry.workspace_changed(changed);
         assert!(!next.holds_seat());
         assert!(!next.unlock(16));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pane_output_requires_both_the_reported_and_live_workspace() {
+        let (updates, _) = crate::wake::Waker::default().channel();
+        let live = Arc::new(Mutex::new(WorkspaceState::READY));
+        let access = live.clone();
+        let registry = Registry::test_guarded(
+            Arc::new(|_, _, _| Ok(fake_pty())), Arc::new(move || *access.lock().unwrap()),
+            WorkspaceState::READY, false, updates,
+        );
+        let lease = registry.local_handle().lease(WorkspaceState::READY.user.unwrap()).unwrap();
+        assert!(lease.pane_output_allowed());
+        registry.workspace_changed(WorkspaceState::NO_USER);
+        assert!(!lease.pane_output_allowed());
+        registry.workspace_changed(WorkspaceState::READY);
+        assert!(lease.pane_output_allowed());
+        *live.lock().unwrap() = WorkspaceState::NO_USER;
+        assert!(!lease.pane_output_allowed());
     }
 
     #[test]

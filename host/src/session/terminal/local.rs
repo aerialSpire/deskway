@@ -6,9 +6,10 @@ use std::io::{self, ErrorKind};
 use std::time::Instant;
 use std::sync::{mpsc::{self, SyncSender}, Arc, Condvar, Mutex};
 
+use wire::control::Control;
 use wire::terminal::{PaneEvent, PaneRequest, Terminal as Msg};
 
-use super::{registry::{Lease, LocalTerminals, Selection}, Port, PumpError, Terminal};
+use super::{registry::{Lease, LocalTerminals, Selection, ShellReply}, Port, PumpError, Terminal};
 
 #[derive(Clone, Default)]
 pub(crate) struct LocalSlot(Arc<Mutex<Option<LocalTerminals>>>);
@@ -170,10 +171,32 @@ pub(crate) fn connection_pair() -> (Connection, Connection) {
     Connection::pair(None)
 }
 
-pub(crate) fn connect(lease: Lease) -> Connection {
+pub(crate) fn control(lease: Option<Lease>, request: Control, reply: impl FnOnce(String) + Send + 'static) -> io::Result<()> {
+    std::thread::Builder::new().name("terminal-control".into()).spawn(move || {
+        reply(control_reply(lease, request));
+    }).inspect_err(|error| eprintln!("start terminal control: {error}"))?;
+    Ok(())
+}
+
+fn control_reply(lease: Option<Lease>, request: Control) -> String {
+    let change = match request {
+        Control::Shells {} => None,
+        Control::SetShell { seq, id } => Some((seq, id)),
+        Control::TerminalGroup { seq, op } => {
+            let ok = lease.is_some_and(|lease| lease.edit_group(op));
+            return serde_json::to_string(&Control::TerminalGroupResult { seq, ok }).expect("group result serializes");
+        }
+        _ => return ShellReply::failed(None).into_json(),
+    };
+    let Some(lease) = lease else { return ShellReply::failed(change.map(|(seq, _)| seq)).into_json(); };
+    let reply = lease.shell_reply(change);
+    lease.publish_shell_reply(&reply, str::to_owned)
+}
+
+pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
     let (wake, ready) = mpsc::sync_channel(1);
     let (mut driver, client) = Connection::pair(Some(wake.clone()));
-    std::thread::spawn(move || {
+    std::thread::Builder::new().spawn(move || {
         let notify = Arc::new(move || { let _ = wake.try_send(()); });
         let mut terminal = Terminal::new(lease.clone(), {
             let notify = notify.clone();
@@ -201,21 +224,6 @@ pub(crate) fn connect(lease: Lease) -> Connection {
             if let Some(frame) = frame {
                 let pane = (!frame.binary).then(|| serde_json::from_slice::<PaneRequest>(&frame.bytes).ok()).flatten();
                 match (bound, pane) {
-                    (None, Some(pane @ (PaneRequest::Shells | PaneRequest::SetShell { .. }))) => {
-                        let change = match pane {
-                            PaneRequest::SetShell { seq, id } => Some((seq, id)),
-                            _ => None,
-                        };
-                        let reply = lease.shell_reply(change);
-                        let _ = lease.publish_shell_reply(&reply, |bytes| driver.write(false, bytes));
-                        break;
-                    }
-                    (None, Some(PaneRequest::TerminalGroup { seq, op })) => {
-                        let reply = wire::control::Control::TerminalGroupResult { seq, ok: lease.edit_group(op) };
-                        let bytes = serde_json::to_vec(&reply).expect("group result serializes");
-                        let _ = driver.write(false, &bytes);
-                        break;
-                    }
                     (None, Some(PaneRequest::Bind { id, rows, cols, group })) if rows > 0 && cols > 0 && lease.accessible() => {
                         if let Some(id) = id {
                             if group.is_some() { break; }
@@ -297,8 +305,8 @@ pub(crate) fn connect(lease: Lease) -> Connection {
         }
         if let Some(id) = bound { lease.unbind(id); }
         terminal.transport_closed(Instant::now());
-    });
-    client
+    })?;
+    Ok(client)
 }
 
 #[cfg(test)]
@@ -311,6 +319,22 @@ mod tests {
     use wire::types::Reason;
 
     #[test]
+    fn local_control_rejects_other_messages_and_reports_denied_shell_changes() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let lease = registry.local_handle().lease(crate::platform::WorkspaceState::READY.user.unwrap()).unwrap();
+        for (lease, request, expected) in [
+            (Some(lease), Control::Audio { on: true }, Control::ShellSettings { shells: Vec::new(), current: None, directory: None }),
+            (None, Control::SetShell { seq: 3, id: "cmd".into() }, Control::SetShellResult { seq: 3, ok: false }),
+        ] {
+            let (send, reply) = mpsc::channel();
+            control(lease, request, move |json| send.send(json).unwrap()).unwrap();
+            let json = reply.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(serde_json::from_str::<Control>(&json).unwrap(), expected);
+        }
+    }
+
+    #[test]
     fn a_stale_take_keeps_the_announced_automatic_open() {
         let (updates, _) = Waker::default().channel();
         let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
@@ -320,7 +344,7 @@ mod tests {
         let local = registry.local_handle();
         let user = local.user().unwrap();
         let holder_rev = local.status(user).unwrap().1[0].holder_rev;
-        let pane = connect(local.lease(user).unwrap());
+        let pane = connect(local.lease(user).unwrap()).unwrap();
         let send = |message: serde_json::Value| {
             pane.send(Frame { binary: false, bytes: serde_json::to_vec(&message).unwrap() }).unwrap();
         };

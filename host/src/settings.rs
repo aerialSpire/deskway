@@ -53,6 +53,8 @@ pub enum PanelRequest {
     LocalOwner,
     #[cfg(windows)]
     DevLeave,
+    #[cfg(windows)]
+    TerminalControl { generation: u64, id: u64, request: wire::control::Control },
 }
 
 /// The settings as last applied. Only what differs from them is applied, once.
@@ -153,7 +155,8 @@ impl Settings {
             #[cfg(desktop_host)]
             PanelRequest::Local(_) => unreachable!("local service requests belong to the local service"),
             #[cfg(windows)]
-            PanelRequest::SyncLocalRoot | PanelRequest::LocalAccess | PanelRequest::LocalOwner | PanelRequest::DevLeave => unreachable!("this request belongs to the service"),
+            PanelRequest::SyncLocalRoot | PanelRequest::LocalAccess | PanelRequest::LocalOwner | PanelRequest::DevLeave
+                | PanelRequest::TerminalControl { .. } => unreachable!("this request belongs to the service"),
         };
         let _ = self.control.send(control);
         Ok(())

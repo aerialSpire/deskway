@@ -52,9 +52,6 @@ fn terminal_group_vectors_round_trip() {
         let message: Control = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(serde_json::to_value(message).unwrap(), *value);
     }
-    for value in groups["control"].as_array().unwrap().iter().filter(|value| value["t"] == "terminal-group") {
-        assert!(serde_json::from_value::<crate::terminal::PaneRequest>(value.clone()).is_ok());
-    }
     let assign = &groups["control"][1];
     let mut invalid = assign.clone();
     invalid["op"]["terminal"] = json!(2);
