@@ -115,6 +115,7 @@ pub enum Event {
     MaximizeHover(bool),
     // Acknowledgement bounds the queued UI work even when the window is busy.
     Output(u64, Frame, mpsc::SyncSender<()>),
+    ControlReply(u64, Option<String>),
     End(u64),
 }
 
@@ -138,6 +139,7 @@ enum Request {
     Minimize,
     Close,
     Connect { id: u64 },
+    Control { id: u64, request: wire::control::Control },
     Disconnect { id: u64 },
     Send { id: u64, binary: bool, data: String },
 }
@@ -272,24 +274,39 @@ impl TerminalWindow {
         match backend.terminal() {
             Ok(connection) => {
                 let connection = Arc::new(connection);
-                self.streams.insert(id, connection.clone());
+                let reader = connection.clone();
                 let proxy = self.proxy.clone();
                 let generation = self.generation;
-                std::thread::spawn(move || {
-                    while let Some(frame) = connection.receive() {
+                let thread = std::thread::Builder::new().spawn(move || {
+                    while let Some(frame) = reader.receive() {
                         let (ack, consumed) = mpsc::sync_channel(1);
                         if proxy.send_event(UiEvent::Terminal(generation, Event::Output(id, frame, ack))).is_err()
                             || consumed.recv().is_err() {
-                            connection.cancel();
+                            reader.cancel();
                             return;
                         }
                     }
                     let _ = proxy.send_event(UiEvent::Terminal(generation, Event::End(id)));
                 });
-                self.script(&format!("terminalConnected({id})"));
+                match thread {
+                    Ok(_) => {
+                        self.streams.insert(id, connection);
+                        self.script(&format!("terminalConnected({id})"));
+                    }
+                    Err(error) => {
+                        connection.cancel();
+                        eprintln!("start terminal window reader: {error}");
+                        self.script(&format!("terminalEnded({id})"));
+                    }
+                }
             }
             Err(e) => {
                 eprintln!("{}: {e:#}", i18n::t("terminal.open_failed"));
+                #[cfg(windows)]
+                if crate::service::ipc::pipe_busy(&e) {
+                    self.script(&format!("terminalEnded({id}, 'busy')"));
+                    return;
+                }
                 self.script(&format!("terminalEnded({id})"));
             }
         }
@@ -325,6 +342,11 @@ impl TerminalWindow {
                         self.connect(id, backend);
                     }
                     Request::Connect { id } => self.script(&format!("terminalEnded({id})")),
+                    Request::Control { id, request } if self.ready => {
+                        if !status.is_some_and(|s| s.terminals.is_some()) || !backend.terminal_control(self.generation, id, request) {
+                            self.script(&format!("terminalControlReply({id}, null)"));
+                        }
+                    }
                     Request::Disconnect { id } => self.disconnect(id),
                     Request::Save { state } if self.ready && text.len() <= CONFIG_LIMIT && state["version"] == 1 => {
                         let result = crate::config::dir().and_then(|dir| {
@@ -383,6 +405,9 @@ impl TerminalWindow {
                     self.script(&format!("terminalMessage({id}, {}, {})", frame.binary, json!(data)));
                 }
                 let _ = ack.send(());
+            }
+            Event::ControlReply(id, reply) if self.ready => {
+                self.script(&format!("terminalControlReply({id}, {})", json!(reply)));
             }
             Event::End(id) if self.streams.contains_key(&id) => {
                 self.disconnect(id);

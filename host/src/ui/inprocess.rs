@@ -248,15 +248,25 @@ impl InProcess {
     fn root_cleanup_pending(&self) -> bool {
         crate::config::dir().is_ok_and(|dir| dir.join(platform::INSTALLED_ROOT).exists())
     }
+
+    fn terminal_lease(&self) -> Option<crate::session::terminal::registry::Lease> {
+        self.signal.lock().unwrap().as_ref()
+            .and_then(|host| host.local_terminals.get())
+            .and_then(|local| local.lease(local.user()?))
+    }
 }
 
 impl Backend for InProcess {
     fn terminal(&self) -> Result<Connection> {
-        let lease = self.signal.lock().unwrap().as_ref()
-            .and_then(|host| host.local_terminals.get())
-            .and_then(|local| local.lease(local.user()?))
-            .context(t("terminal.window_unavailable"))?;
-        Ok(terminal::connect(lease))
+        let lease = self.terminal_lease().context(t("terminal.window_unavailable"))?;
+        Ok(terminal::connect(lease)?)
+    }
+
+    fn terminal_control(&self, generation: u64, id: u64, request: wire::control::Control) -> bool {
+        let proxy = self.proxy.clone();
+        terminal::control(self.terminal_lease(), request, move |reply| {
+            let _ = proxy.send_event(UiEvent::Terminal(generation, super::terminal::Event::ControlReply(id, Some(reply))));
+        }).is_ok()
     }
 
     fn start(&mut self) -> bool {

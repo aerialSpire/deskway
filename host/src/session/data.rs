@@ -335,7 +335,7 @@ impl Data {
     fn pump_shell_replies(&mut self, id: ChannelId, port: &mut impl Port) -> anyhow::Result<bool> {
         let mut send = |reply: &ShellReply| -> anyhow::Result<bool> {
             Ok(port.buffered() <= wire::DATA_CHUNK
-                && self.lease.publish_shell_reply(reply, |bytes| port.write(false, bytes))?)
+                && self.lease.publish_shell_reply(reply, |json| port.write(false, json.as_bytes()))?)
         };
         let sent = (|| {
             let mut progress = false;

@@ -127,6 +127,7 @@ Refused drops explain why, including when a sidebar row is dropped in the centre
 is attempted across tabs.
 
 Opening or closing errors appear in the affected pane, with **Retry** and **Close this pane**.
+If a terminal connection is busy, wait a moment and select **Retry**. You can still change the default shell in **Settings**.
 A pane in use on another device offers **Take over**. When the other device releases the shell,
 the pane reattaches with recent output. If the connection drops, the other device has up to
 60 seconds to return. Closing the window or turning remote access off leaves the shells running.

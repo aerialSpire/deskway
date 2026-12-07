@@ -13,18 +13,18 @@
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use windows_service::service::UserEventCode;
 
-use super::ipc::{self, Pipe, AGENT_PIPE, UI_PIPE};
+use super::ipc::{self, Pipe, PipeShape, AGENT_PIPE, TERMINAL_PIPE, TERMINAL_SHAPE, UI_PIPE, UI_SHAPE};
 use crate::config::Config;
 use crate::local_server;
 use crate::platform::{Platform, PlatformEvent, Remote};
 use crate::session::terminal::local::{self as terminal, Connection, Frame, LocalSlot};
-use crate::session::terminal::registry::LocalTerminals;
+use crate::session::terminal::registry::{Lease, LocalTerminals};
 use crate::settings::{PanelRequest, Settings};
 use crate::signal::{self, Control, Status};
 use crate::wake::Wake;
@@ -58,6 +58,7 @@ pub enum ToPanel {
     LocalAccess(bool),
     LocalReply(local_server::Request, Result<local_server::Reply, String>),
     DevLeft(Result<(), String>),
+    TerminalControl { generation: u64, id: u64, reply: Option<String> },
 }
 
 /// Runs the network service until the process is stopped.
@@ -366,6 +367,11 @@ impl Panels {
         Some((terminals.local.get()?, (terminals.user)(identity)?))
     }
 
+    fn lease(&self, identity: &ipc::WorkspaceIdentity) -> Option<Lease> {
+        let (local, user) = self.workspace(identity)?;
+        local.lease(user)
+    }
+
     fn send_to(&self, panel: &Panel, m: &ToPanel) -> Result<()> {
         if let ToPanel::Status(status) = m {
             let mut status = status.clone();
@@ -576,23 +582,27 @@ fn dev_clear_sign_in(dir: &std::path::Path) -> Result<()> {
 }
 
 #[derive(Serialize, Deserialize)]
-enum StreamRequest {
-    TerminalPane,
+enum TerminalHandshake {
+    Open,
+}
+
+#[derive(Serialize, Deserialize)]
+enum PanelHandshake {
     PanelPresent(ipc::WorkspaceIdentity),
 }
 
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum UiRequest {
-    Stream(StreamRequest),
+    Presence(PanelHandshake),
     Panel(PanelRequest),
 }
 
 fn relay_terminal(pipe: Pipe, connection: Connection, allowed: impl Fn() -> bool) {
-    std::thread::scope(|scope| {
+    let result = std::thread::scope(|scope| {
         let pipe = &pipe;
         let connection = &connection;
-        scope.spawn(move || loop {
+        std::thread::Builder::new().spawn_scoped(scope, move || loop {
             match pipe.recv_frame(wire::terminal::FRAME) {
                 Ok((binary, bytes)) => {
                     if connection.send_wait(Frame { binary, bytes }).is_err() { break; }
@@ -603,7 +613,7 @@ fn relay_terminal(pipe: Pipe, connection: Connection, allowed: impl Fn() -> bool
                     break;
                 }
             }
-        });
+        })?;
         while let Some(Frame { binary, bytes }) = connection.receive() {
             if binary && !allowed() { continue; }
             if pipe.send_frame(binary, &bytes, wire::terminal::FRAME).is_err() {
@@ -612,132 +622,150 @@ fn relay_terminal(pipe: Pipe, connection: Connection, allowed: impl Fn() -> bool
             }
         }
         pipe.cancel();
+        Ok::<(), std::io::Error>(())
     });
+    if let Err(error) = result { eprintln!("start terminal pipe reader: {error}"); }
 }
 
-fn serve_terminal(pipe: Pipe, identity: Option<ipc::WorkspaceIdentity>) {
-    let workspace = identity.as_ref().and_then(|identity| PANELS.workspace(identity));
-    if let Some((local, user)) = workspace {
-        if let Some(lease) = local.lease(user) {
-            return relay_terminal(pipe, terminal::connect(lease), move || local.accessible(user));
-        }
-    }
-    eprintln!("terminal open refused: workspace unavailable");
-    let reply = wire::terminal::Terminal::Error { why: wire::terminal::TerminalError::Open };
-    let _ = pipe.send_json(&reply);
-}
-
-fn serve_ui(dev: bool, settings: Arc<Mutex<Option<Arc<Settings>>>>, local: Weak<local_server::Handle>, agent: Arc<Remote>) -> Result<()> {
-    let ui_name = ipc::pipe_name(UI_PIPE, dev);
-    // SYSTEM and this service have full access. Signed-in (interactive) users may read and
-    // write, but 0x12019B leaves out FILE_CREATE_PIPE_INSTANCE: they cannot add servers of their own.
-    let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;{})(A;;0x12019b;;;IU)", ipc::own_sid()?);
-    std::thread::Builder::new().name("ui-pipe".into()).spawn(move || {
-        // The first instance claims the name; one listening instance always holds it after that.
-        let mut next = loop {
-            match Pipe::create_shared(&ui_name, &sddl) {
-                Ok(p) => break p,
-                Err(e) => {
-                    eprintln!("ui pipe: {e:#}");
-                    std::thread::sleep(Duration::from_secs(5));
-                }
+fn serve_terminal(pipe: Pipe) {
+    let deadline = Some(Instant::now() + Duration::from_secs(5));
+    if !matches!(pipe.read_json(64, deadline), Ok(TerminalHandshake::Open)) { return; }
+    let lease = pipe.client_identity().ok().and_then(|identity| PANELS.lease(&identity));
+    use wire::terminal::TerminalError;
+    let why = if let Some(lease) = lease {
+        match terminal::connect(lease.clone()) {
+            Ok(connection) => return relay_terminal(pipe, connection, || lease.pane_output_allowed()),
+            Err(error) => {
+                eprintln!("start terminal driver: {error}");
+                TerminalError::Start
             }
-        };
+        }
+    } else {
+        eprintln!("terminal open refused: workspace unavailable");
+        TerminalError::Open
+    };
+    let _ = pipe.send_json(&wire::terminal::Terminal::Error { why });
+}
+
+fn serve_clients(
+    name: String, sddl: String, shape: PipeShape,
+    serve: impl Fn(Pipe) + Send + Sync + 'static,
+) -> Result<()> {
+    let serve = Arc::new(serve);
+    std::thread::Builder::new().name(name.clone()).spawn(move || {
+        let mut first = true;
         loop {
-            if next.accept().is_err() {
+            let pipe = match Pipe::create_instance(&name, &sddl, first, shape) {
+                Ok(pipe) => pipe,
+                Err(error) => {
+                    eprintln!("listen on {name}: {error:#}");
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
+                }
+            };
+            if let Err(error) = pipe.accept() {
+                eprintln!("accept on {name}: {error:#}");
                 std::thread::sleep(Duration::from_millis(200));
                 continue;
             }
-            let pipe = next;
-            let settings = settings.clone();
-            let local = local.clone();
-            let agent = agent.clone();
-            std::thread::spawn(move || {
-                let Ok(first) = pipe.recv_json::<UiRequest>() else { return };
-                let first = match first {
-                    UiRequest::Stream(StreamRequest::TerminalPane) => {
-                        let identity = pipe.client_identity().ok();
-                        return serve_terminal(pipe, identity);
-                    }
-                    UiRequest::Stream(StreamRequest::PanelPresent(console)) => {
-                        if !dev && pipe.client_sid().is_ok_and(|sid| sid == "S-1-5-18") {
-                            let _ = pipe.send_json(&PANELS.contains(&console));
-                        }
-                        return;
-                    }
-                    UiRequest::Panel(request) => request,
-                };
-                let pipe = Arc::new(pipe);
-                let identity = pipe.client_identity().ok();
-                if PANELS.join(Panel { pipe: pipe.clone(), identity }).is_err() {
-                    return;
-                }
-                let admin_link_allowed = || -> Result<bool> {
-                    let owner = if dev {
-                        Some(ipc::own_sid()?)
-                    } else {
-                        Config::local_service(&super::machine_dir())?.and_then(|s| s.owner)
-                    };
-                    pipe.allows_admin_link(owner.as_deref())
-                };
-                for r in std::iter::once(first).chain(std::iter::from_fn(|| pipe.recv_json::<PanelRequest>().ok())) {
-                    if r == PanelRequest::LocalOwner {
-                        let owner = local_server::localized(pipe.client_sid(), "local.owner_failed")
-                            .map_err(|e| e.to_string());
-                        PANELS.reply(&pipe, ToPanel::LocalOwner(owner));
-                        continue;
-                    }
-                    if r == PanelRequest::LocalAccess {
-                        PANELS.reply(&pipe, ToPanel::LocalAccess(admin_link_allowed().unwrap_or(false)));
-                        continue;
-                    }
-                    if let PanelRequest::Local(request) = r {
-                        use local_server::Request::*;
-                        if matches!(request, Start | StopAndDelete) && !dev {
-                            PANELS.reply(&pipe, ToPanel::LocalReply(request, Err(crate::i18n::t("err.need_admin"))));
-                        } else if request == Setup && !admin_link_allowed().unwrap_or(false) {
-                            PANELS.reply(&pipe, ToPanel::LocalReply(request, Err(crate::i18n::t("local.link_restricted"))));
-                        } else if let Some(local) = local.upgrade() {
-                            let reply = pipe.clone();
-                            local.request(request, None, move |r| {
-                                PANELS.reply(&reply, ToPanel::LocalReply(request, r));
-                            });
-                        }
-                        continue;
-                    }
-                    if r == PanelRequest::SyncLocalRoot {
-                        agent.sync_server_root();
-                        continue;
-                    }
-                    if r == PanelRequest::DevLeave {
-                        if dev {
-                            let result = crate::config::dir()
-                                .and_then(|dir| Config::sign_out().and_then(|()| dev_clear_sign_in(&dir)))
-                                .map_err(|e| format!("{e:#}"));
-                            let _ = pipe.send_json(&ToPanel::DevLeft(result));
-                        }
-                        continue;
-                    }
-                    // Not signed in yet: there is nothing to change.
-                    let Some(settings) = settings.lock().unwrap().clone() else { continue };
-                    if let Err(e) = settings.handle(r) {
-                        eprintln!("{e:#}");
-                    }
-                }
-                PANELS.leave(&pipe);
-            });
-            next = loop {
-                match Pipe::create_more(&ui_name, &sddl) {
-                    Ok(p) => break p,
-                    Err(e) => {
-                        eprintln!("ui pipe: {e:#}");
-                        std::thread::sleep(Duration::from_secs(1));
-                    }
-                }
-            };
+            first = false;
+            let serve = serve.clone();
+            if let Err(error) = std::thread::Builder::new().spawn(move || serve(pipe)) {
+                eprintln!("start client handler on {name}: {error}");
+            }
         }
     })?;
     Ok(())
+}
+
+fn serve_ui(dev: bool, settings: Arc<Mutex<Option<Arc<Settings>>>>, local: Weak<local_server::Handle>, agent: Arc<Remote>) -> Result<()> {
+    // SYSTEM and this service have full access. Signed-in (interactive) users may read and
+    // write, but 0x12019B leaves out FILE_CREATE_PIPE_INSTANCE: they cannot add servers of their own.
+    let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;{})(A;;0x12019b;;;IU)", ipc::own_sid()?);
+    serve_clients(ipc::pipe_name(UI_PIPE, dev), sddl.clone(), UI_SHAPE,
+        move |pipe| serve_panel(pipe, dev, &settings, &local, &agent))?;
+    serve_clients(ipc::pipe_name(TERMINAL_PIPE, dev), sddl, TERMINAL_SHAPE, serve_terminal)
+}
+
+fn serve_panel(pipe: Pipe, dev: bool, settings: &Mutex<Option<Arc<Settings>>>, local: &Weak<local_server::Handle>, agent: &Remote) {
+    let Ok(first) = pipe.recv_json::<UiRequest>() else { return };
+    let first = match first {
+        UiRequest::Presence(PanelHandshake::PanelPresent(console)) => {
+            if !dev && pipe.client_sid().is_ok_and(|sid| sid == "S-1-5-18") {
+                let _ = pipe.send_json(&PANELS.contains(&console));
+            }
+            return;
+        }
+        UiRequest::Panel(request) => request,
+    };
+    let pipe = Arc::new(pipe);
+    let identity = pipe.client_identity().ok();
+    if PANELS.join(Panel { pipe: pipe.clone(), identity: identity.clone() }).is_err() {
+        return;
+    }
+    let admin_link_allowed = || -> Result<bool> {
+        let owner = if dev {
+            Some(ipc::own_sid()?)
+        } else {
+            Config::local_service(&super::machine_dir())?.and_then(|s| s.owner)
+        };
+        pipe.allows_admin_link(owner.as_deref())
+    };
+    for r in std::iter::once(first).chain(std::iter::from_fn(|| pipe.recv_json::<PanelRequest>().ok())) {
+        if r == PanelRequest::LocalOwner {
+            let owner = local_server::localized(pipe.client_sid(), "local.owner_failed")
+                .map_err(|e| e.to_string());
+            PANELS.reply(&pipe, ToPanel::LocalOwner(owner));
+            continue;
+        }
+        if r == PanelRequest::LocalAccess {
+            PANELS.reply(&pipe, ToPanel::LocalAccess(admin_link_allowed().unwrap_or(false)));
+            continue;
+        }
+        if let PanelRequest::Local(request) = r {
+            use local_server::Request::*;
+            if matches!(request, Start | StopAndDelete) && !dev {
+                PANELS.reply(&pipe, ToPanel::LocalReply(request, Err(crate::i18n::t("err.need_admin"))));
+            } else if request == Setup && !admin_link_allowed().unwrap_or(false) {
+                PANELS.reply(&pipe, ToPanel::LocalReply(request, Err(crate::i18n::t("local.link_restricted"))));
+            } else if let Some(local) = local.upgrade() {
+                let reply = pipe.clone();
+                local.request(request, None, move |r| {
+                    PANELS.reply(&reply, ToPanel::LocalReply(request, r));
+                });
+            }
+            continue;
+        }
+        if r == PanelRequest::SyncLocalRoot {
+            agent.sync_server_root();
+            continue;
+        }
+        if r == PanelRequest::DevLeave {
+            if dev {
+                let result = crate::config::dir()
+                    .and_then(|dir| Config::sign_out().and_then(|()| dev_clear_sign_in(&dir)))
+                    .map_err(|e| format!("{e:#}"));
+                let _ = pipe.send_json(&ToPanel::DevLeft(result));
+            }
+            continue;
+        }
+        if let PanelRequest::TerminalControl { generation, id, request } = r {
+            let lease = identity.as_ref().and_then(|identity| PANELS.lease(identity));
+            let client = pipe.clone();
+            if terminal::control(lease, request, move |reply| {
+                PANELS.reply(&client, ToPanel::TerminalControl { generation, id, reply: Some(reply) });
+            }).is_err() {
+                PANELS.reply(&pipe, ToPanel::TerminalControl { generation, id, reply: None });
+            }
+            continue;
+        }
+        // Not signed in yet: there is nothing to change.
+        let Some(settings) = settings.lock().unwrap().clone() else { continue };
+        if let Err(e) = settings.handle(r) {
+            eprintln!("{e:#}");
+        }
+    }
+    PANELS.leave(&pipe);
 }
 
 /// Whether the system service is installed, in which case the panel is only a remote for it.
@@ -750,8 +778,8 @@ pub fn installed() -> bool {
 }
 
 pub(super) fn panel_present(console: ipc::WorkspaceIdentity) -> Result<bool> {
-    let pipe = UiClient::open_pipe(false)?;
-    pipe.send_json(&StreamRequest::PanelPresent(console))?;
+    let pipe = UiClient::open_pipe(UI_PIPE, false)?;
+    pipe.send_json(&PanelHandshake::PanelPresent(console))?;
     // The longest valid response is `false`.
     pipe.read_json(5, Some(std::time::Instant::now() + Duration::from_secs(1)))
 }
@@ -765,7 +793,7 @@ impl UiClient {
     /// Connects, and checks the pipe really belongs to the running network service: a program
     /// that grabbed the name first could otherwise show a false status.
     pub fn connect(dev: bool) -> Result<(UiClient, Receiver<ToPanel>)> {
-        let pipe = Arc::new(Self::open_pipe(dev)?);
+        let pipe = Arc::new(Self::open_pipe(UI_PIPE, dev)?);
         let (tx, rx) = channel();
         let p = pipe.clone();
         std::thread::spawn(move || {
@@ -779,8 +807,9 @@ impl UiClient {
         Ok((UiClient { pipe }, rx))
     }
 
-    fn open_pipe(dev: bool) -> Result<Pipe> {
-        let pipe = Pipe::connect(&ipc::pipe_name(UI_PIPE, dev)).with_context(|| crate::i18n::t("status.service_down"))?;
+    fn open_pipe(base: &str, dev: bool) -> Result<Pipe> {
+        let name = ipc::pipe_name(base, dev);
+        let pipe = Pipe::connect_wait(&name, Duration::from_millis(250)).with_context(|| format!("connect to {name}"))?;
         if !dev {
             let expected = service_pid(NET_SERVICE)?;
             anyhow::ensure!(pipe.server_pid()? == expected, crate::i18n::t("err.pipe_taken"));
@@ -789,10 +818,10 @@ impl UiClient {
     }
 
     pub fn terminal(dev: bool) -> Result<Connection> {
-        let pipe = Self::open_pipe(dev)?;
-        pipe.send_json(&StreamRequest::TerminalPane)?;
+        let pipe = Self::open_pipe(TERMINAL_PIPE, dev)?;
+        pipe.send_json(&TerminalHandshake::Open)?;
         let (client, relay) = terminal::connection_pair();
-        std::thread::spawn(move || relay_terminal(pipe, relay, || true));
+        std::thread::Builder::new().spawn(move || relay_terminal(pipe, relay, || true))?;
         Ok(client)
     }
 
