@@ -262,12 +262,10 @@ impl Backend for InProcess {
         Ok(terminal::connect(lease)?)
     }
 
-    fn terminal_control(&self, generation: u64, id: u64, request: wire::terminal::PaneControl) -> bool {
-        let lease = self.terminal_lease();
+    fn terminal_control(&self, generation: u64, id: u64, request: wire::control::Control) -> bool {
         let proxy = self.proxy.clone();
-        std::thread::Builder::new().spawn(move || {
-            let reply = terminal::control(lease, request);
-            let _ = proxy.send_event(UiEvent::Terminal(generation, super::terminal::Event::ControlReply(id, reply)));
+        terminal::control(self.terminal_lease(), request, move |reply| {
+            let _ = proxy.send_event(UiEvent::Terminal(generation, super::terminal::Event::ControlReply(id, Some(reply))));
         }).is_ok()
     }
 

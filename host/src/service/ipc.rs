@@ -38,6 +38,17 @@ pub const TERMINAL_PIPE: &str = r"\\.\pipe\deskway-terminal";
 pub const WORKER_PIPE: &str = r"\\.\pipe\deskway-worker";
 pub const WORKER_ADMIN_PIPE: &str = r"\\.\pipe\deskway-worker-admin";
 
+const BUFFER: u32 = 1 << 20;
+
+#[derive(Clone, Copy)]
+pub(super) struct PipeShape {
+    instances: u32,
+    buffer: u32,
+}
+
+pub(super) const UI_SHAPE: PipeShape = PipeShape { instances: 8, buffer: BUFFER };
+pub(super) const TERMINAL_SHAPE: PipeShape = PipeShape { instances: PIPE_UNLIMITED_INSTANCES, buffer: 64 * 1024 };
+
 /// Dev mode (tests, running as the signed-in user) uses names of its own, so it never meets
 /// an installed service's pipes. Derived from the config folder, which both dev processes share.
 pub fn pipe_name(base: &str, dev: bool) -> String {
@@ -50,7 +61,6 @@ pub fn pipe_name(base: &str, dev: bool) -> String {
 }
 /// Messages hold one encoded video frame at most; anything larger is a broken peer.
 const MAX_FRAME: usize = 16 << 20;
-pub(super) const BUFFER: u32 = 1 << 20;
 
 const TAG_JSON: u8 = 0;
 const TAG_BINARY: u8 = 1;
@@ -239,7 +249,7 @@ impl Pipe {
 
     /// Creates the only instance of a pipe. Fails if any other process already holds the name.
     pub fn create(name: &str, sddl: &str) -> Result<Pipe> {
-        Self::create_instance(name, sddl, true, 1, BUFFER)
+        Self::create_instance(name, sddl, true, PipeShape { instances: 1, buffer: BUFFER })
     }
 
     /// The process that created the pipe this client is connected to.
@@ -249,7 +259,7 @@ impl Pipe {
         Ok(pid)
     }
 
-    pub(super) fn create_instance(name: &str, sddl: &str, first: bool, instances: u32, buffer: u32) -> Result<Pipe> {
+    pub(super) fn create_instance(name: &str, sddl: &str, first: bool, shape: PipeShape) -> Result<Pipe> {
         unsafe {
             let mut sd = PSECURITY_DESCRIPTOR::default();
             ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(sddl), SDDL_REVISION_1, &mut sd, None).context("pipe security descriptor")?;
@@ -258,9 +268,9 @@ impl Pipe {
                 &HSTRING::from(name),
                 PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { FILE_FLAGS_AND_ATTRIBUTES(0) },
                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                instances,
-                buffer,
-                buffer,
+                shape.instances,
+                shape.buffer,
+                shape.buffer,
                 0,
                 Some(&sa),
             );
@@ -537,18 +547,19 @@ fn raw_frames_preserve_tags_and_bytes_and_check_size_before_reading_the_body() {
 fn a_busy_pipe_can_time_out_and_then_accept_another_client() {
     let name = format!(r"\\.\pipe\deskway-busy-test-{}", std::process::id());
     let sddl = format!("D:P(A;;GA;;;{})", own_sid().unwrap());
-    let server = Pipe::create_instance(&name, &sddl, true, 2, BUFFER).unwrap();
+    let shape = PipeShape { instances: 2, buffer: BUFFER };
+    let server = Pipe::create_instance(&name, &sddl, true, shape).unwrap();
     let client = Pipe::connect(&name).unwrap();
     server.accept().unwrap();
     let result = Pipe::connect_wait(&name, Duration::from_millis(30));
     assert!(matches!(result, Err(error) if pipe_busy(&error)));
 
-    let listening = Pipe::create_instance(&name, &sddl, false, 2, BUFFER).unwrap();
+    let listening = Pipe::create_instance(&name, &sddl, false, shape).unwrap();
     let next = Pipe::connect_wait(&name, Duration::from_millis(250)).unwrap();
     listening.accept().unwrap();
     assert_eq!(next.server_pid().unwrap(), std::process::id());
     drop((client, server));
-    assert!(Pipe::create_instance(&name, &sddl, false, 2, BUFFER).is_ok());
+    assert!(Pipe::create_instance(&name, &sddl, false, shape).is_ok());
 }
 
 /// The one encoding of every message. Lengths inside a message are bounded too, so a broken

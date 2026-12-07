@@ -642,7 +642,7 @@ export class Harness {
         if (m?.Status) statuses.push(m.Status);
         if (m?.TerminalControl) {
           const { id, reply } = m.TerminalControl;
-          replies.set(id, JSON.parse(reply));
+          replies.set(id, reply === null ? null : JSON.parse(reply));
         }
       }
     });
@@ -652,7 +652,8 @@ export class Harness {
       async terminalControl(request) {
         const id = ++serial;
         send({ TerminalControl: { generation: 1, id, request } });
-        const reply = await waitFor(() => replies.get(id), `panel reply to ${request.t}`);
+        await waitFor(() => replies.has(id), `panel reply to ${request.t}`);
+        const reply = replies.get(id);
         replies.delete(id);
         return reply;
       },
@@ -661,7 +662,7 @@ export class Harness {
 
   terminalPipe(home) {
     const channel = { readyState: 'connecting' };
-    const pipe = this.hostPipe(home, 'terminal', 'TerminalPane', (binary, body) => {
+    const pipe = this.hostPipe(home, 'terminal', 'Open', (binary, body) => {
       const data = binary ? new Uint8Array(body).buffer : body.toString('utf8');
       channel.onmessage?.({ data });
     }, () => {

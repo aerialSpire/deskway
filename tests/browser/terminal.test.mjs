@@ -6097,6 +6097,25 @@ test('host window components', { timeout: 90000 }, async (t) => {
       HOST_TEXTS.en['terminal.shell_load_failed']);
   });
 
+  await t.test('losing the terminal connection fails pending shell and group requests', async () => {
+    await loadSettings('en', 1024, 600);
+    const workspace = `setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup])})`;
+    await page.eval(`${workspace}; $('group-create').click();
+      const input = document.querySelector('.group-sidebar-name input');
+      input.value = 'Nightly';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      $('gear').click();`);
+    const requests = await controlRequests();
+    assert.deepEqual(requests.map(({ request }) => request.t), ['terminal-group', 'shells']);
+    await page.eval(`setTerminalStatus(null, false, 'epoch')`);
+    assert.equal(await page.eval("$('shell-warning').textContent"), HOST_TEXTS.en['terminal.shell_load_failed']);
+    await page.eval(workspace);
+    await reply(requests[0].id, { t: 'terminal-group-result', seq: requests[0].id, ok: true });
+    assert.deepEqual(await page.eval("[$('group-create').disabled, $('group-warning').hidden, $('group-warning').textContent]"),
+      [false, false, HOST_TEXTS.en['terminal.groupFailed']]);
+    assert.deepEqual((await controlRequests()).map(({ request }) => request.t), ['terminal-group', 'shells', 'shells']);
+  });
+
   await t.test('the local terminal pane rejects a gzip replay by default', async () => {
     await loadSettings('en', 640, 480);
     await page.eval(`setTerminalStatus([], false, 1)`);

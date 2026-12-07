@@ -54,7 +54,7 @@ pub enum PanelRequest {
     #[cfg(windows)]
     DevLeave,
     #[cfg(windows)]
-    TerminalControl { generation: u64, id: u64, request: wire::terminal::PaneControl },
+    TerminalControl { generation: u64, id: u64, request: wire::control::Control },
 }
 
 /// The settings as last applied. Only what differs from them is applied, once.

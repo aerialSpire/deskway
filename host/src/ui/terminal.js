@@ -924,7 +924,9 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
   if (!list) {
     endPaneDrag();
     if (!settings.open) closeDropdown();
-    if (shellRequest) shellReply(null);
+    for (const id of [shellRequest?.id, sidebar.pendingControlId]) {
+      if (id !== undefined) window.terminalControlReply(id, null);
+    }
     disconnectPanes();
     $('panes').replaceChildren();
     $('tabs').replaceChildren();

@@ -234,7 +234,7 @@ impl Backend for Service {
         UiClient::terminal(self.dev)
     }
 
-    fn terminal_control(&self, generation: u64, id: u64, request: wire::terminal::PaneControl) -> bool {
+    fn terminal_control(&self, generation: u64, id: u64, request: wire::control::Control) -> bool {
         self.send(PanelRequest::TerminalControl { generation, id, request })
     }
 

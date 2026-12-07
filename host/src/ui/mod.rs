@@ -248,7 +248,7 @@ trait Backend {
     fn extras(&self) -> Value;
     fn local(&self) -> &local::Panel;
     fn terminal(&self) -> Result<crate::session::terminal::local::Connection>;
-    fn terminal_control(&self, generation: u64, id: u64, request: wire::terminal::PaneControl) -> bool;
+    fn terminal_control(&self, generation: u64, id: u64, request: wire::control::Control) -> bool;
     /// Enables remote access after confirmation at the computer.
     fn allow_remote_access(&mut self);
     /// A request for the host. True if the panel should be drawn again now.

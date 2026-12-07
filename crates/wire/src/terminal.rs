@@ -82,15 +82,6 @@ pub enum PaneRequest {
     Focus,
 }
 
-/// Terminal actions that do not need an attached pane.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "t", rename_all = "kebab-case")]
-pub enum PaneControl {
-    Shells,
-    SetShell { seq: u32, id: String },
-    TerminalGroup { seq: u32, op: crate::types::TerminalGroupOp },
-}
-
 #[derive(Debug, serde::Serialize)]
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum PaneEvent {

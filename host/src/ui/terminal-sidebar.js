@@ -426,12 +426,9 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
 
   return {
     get dialogOpen() { return directoryDialog.open; },
+    get pendingControlId() { return groupRequest; },
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
-    setStatus(list, definitions) {
-      rows = list;
-      groups = definitions;
-      if (!list) groupRequest = undefined;
-    },
+    setStatus(list, definitions) { rows = list; groups = definitions; },
     render: renderSidebar,
     dropTarget,
     showDrop,

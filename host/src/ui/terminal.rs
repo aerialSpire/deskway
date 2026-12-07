@@ -115,7 +115,7 @@ pub enum Event {
     MaximizeHover(bool),
     // Acknowledgement bounds the queued UI work even when the window is busy.
     Output(u64, Frame, mpsc::SyncSender<()>),
-    ControlReply(u64, String),
+    ControlReply(u64, Option<String>),
     End(u64),
 }
 
@@ -139,7 +139,7 @@ enum Request {
     Minimize,
     Close,
     Connect { id: u64 },
-    Control { id: u64, request: wire::terminal::PaneControl },
+    Control { id: u64, request: wire::control::Control },
     Disconnect { id: u64 },
     Send { id: u64, binary: bool, data: String },
 }

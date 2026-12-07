@@ -17,15 +17,14 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use windows::Win32::System::Pipes::PIPE_UNLIMITED_INSTANCES;
 use windows_service::service::UserEventCode;
 
-use super::ipc::{self, Pipe, AGENT_PIPE, TERMINAL_PIPE, UI_PIPE};
+use super::ipc::{self, Pipe, PipeShape, AGENT_PIPE, TERMINAL_PIPE, TERMINAL_SHAPE, UI_PIPE, UI_SHAPE};
 use crate::config::Config;
 use crate::local_server;
 use crate::platform::{Platform, PlatformEvent, Remote};
 use crate::session::terminal::local::{self as terminal, Connection, Frame, LocalSlot};
-use crate::session::terminal::registry::LocalTerminals;
+use crate::session::terminal::registry::{Lease, LocalTerminals};
 use crate::settings::{PanelRequest, Settings};
 use crate::signal::{self, Control, Status};
 use crate::wake::Wake;
@@ -59,7 +58,7 @@ pub enum ToPanel {
     LocalAccess(bool),
     LocalReply(local_server::Request, Result<local_server::Reply, String>),
     DevLeft(Result<(), String>),
-    TerminalControl { generation: u64, id: u64, reply: String },
+    TerminalControl { generation: u64, id: u64, reply: Option<String> },
 }
 
 /// Runs the network service until the process is stopped.
@@ -368,6 +367,11 @@ impl Panels {
         Some((terminals.local.get()?, (terminals.user)(identity)?))
     }
 
+    fn lease(&self, identity: &ipc::WorkspaceIdentity) -> Option<Lease> {
+        let (local, user) = self.workspace(identity)?;
+        local.lease(user)
+    }
+
     fn send_to(&self, panel: &Panel, m: &ToPanel) -> Result<()> {
         if let ToPanel::Status(status) = m {
             let mut status = status.clone();
@@ -578,15 +582,19 @@ fn dev_clear_sign_in(dir: &std::path::Path) -> Result<()> {
 }
 
 #[derive(Serialize, Deserialize)]
-enum StreamRequest {
-    TerminalPane,
+enum TerminalHandshake {
+    Open,
+}
+
+#[derive(Serialize, Deserialize)]
+enum PanelHandshake {
     PanelPresent(ipc::WorkspaceIdentity),
 }
 
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum UiRequest {
-    Stream(StreamRequest),
+    Presence(PanelHandshake),
     Panel(PanelRequest),
 }
 
@@ -621,16 +629,12 @@ fn relay_terminal(pipe: Pipe, connection: Connection, allowed: impl Fn() -> bool
 
 fn serve_terminal(pipe: Pipe) {
     let deadline = Some(Instant::now() + Duration::from_secs(5));
-    if !matches!(pipe.read_json(64, deadline), Ok(StreamRequest::TerminalPane)) { return; }
-    let identity = pipe.client_identity().ok();
-    let workspace = identity.as_ref().and_then(|identity| PANELS.workspace(identity)).and_then(|(local, user)| {
-        let lease = local.lease(user)?;
-        Some((local, user, lease))
-    });
+    if !matches!(pipe.read_json(64, deadline), Ok(TerminalHandshake::Open)) { return; }
+    let lease = pipe.client_identity().ok().and_then(|identity| PANELS.lease(&identity));
     use wire::terminal::TerminalError;
-    let why = if let Some((local, user, lease)) = workspace {
-        match terminal::connect(lease) {
-            Ok(connection) => return relay_terminal(pipe, connection, move || local.accessible(user)),
+    let why = if let Some(lease) = lease {
+        match terminal::connect(lease.clone()) {
+            Ok(connection) => return relay_terminal(pipe, connection, || lease.pane_output_allowed()),
             Err(error) => {
                 eprintln!("start terminal driver: {error}");
                 TerminalError::Start
@@ -644,14 +648,14 @@ fn serve_terminal(pipe: Pipe) {
 }
 
 fn serve_clients(
-    name: String, sddl: String, instances: u32, buffer: u32,
+    name: String, sddl: String, shape: PipeShape,
     serve: impl Fn(Pipe) + Send + Sync + 'static,
 ) -> Result<()> {
     let serve = Arc::new(serve);
     std::thread::Builder::new().name(name.clone()).spawn(move || {
         let mut first = true;
         loop {
-            let pipe = match Pipe::create_instance(&name, &sddl, first, instances, buffer) {
+            let pipe = match Pipe::create_instance(&name, &sddl, first, shape) {
                 Ok(pipe) => pipe,
                 Err(error) => {
                     eprintln!("listen on {name}: {error:#}");
@@ -674,23 +678,19 @@ fn serve_clients(
     Ok(())
 }
 
-const PANEL_INSTANCES: u32 = 8;
-const TERMINAL_BUFFER: u32 = 64 * 1024;
-
 fn serve_ui(dev: bool, settings: Arc<Mutex<Option<Arc<Settings>>>>, local: Weak<local_server::Handle>, agent: Arc<Remote>) -> Result<()> {
     // SYSTEM and this service have full access. Signed-in (interactive) users may read and
     // write, but 0x12019B leaves out FILE_CREATE_PIPE_INSTANCE: they cannot add servers of their own.
     let sddl = format!("D:P(A;;GA;;;SY)(A;;GA;;;{})(A;;0x12019b;;;IU)", ipc::own_sid()?);
-    serve_clients(ipc::pipe_name(UI_PIPE, dev), sddl.clone(), PANEL_INSTANCES, ipc::BUFFER,
+    serve_clients(ipc::pipe_name(UI_PIPE, dev), sddl.clone(), UI_SHAPE,
         move |pipe| serve_panel(pipe, dev, &settings, &local, &agent))?;
-    serve_clients(ipc::pipe_name(TERMINAL_PIPE, dev), sddl, PIPE_UNLIMITED_INSTANCES, TERMINAL_BUFFER, serve_terminal)
+    serve_clients(ipc::pipe_name(TERMINAL_PIPE, dev), sddl, TERMINAL_SHAPE, serve_terminal)
 }
 
 fn serve_panel(pipe: Pipe, dev: bool, settings: &Mutex<Option<Arc<Settings>>>, local: &Weak<local_server::Handle>, agent: &Remote) {
     let Ok(first) = pipe.recv_json::<UiRequest>() else { return };
     let first = match first {
-        UiRequest::Stream(StreamRequest::TerminalPane) => return,
-        UiRequest::Stream(StreamRequest::PanelPresent(console)) => {
+        UiRequest::Presence(PanelHandshake::PanelPresent(console)) => {
             if !dev && pipe.client_sid().is_ok_and(|sid| sid == "S-1-5-18") {
                 let _ = pipe.send_json(&PANELS.contains(&console));
             }
@@ -750,10 +750,13 @@ fn serve_panel(pipe: Pipe, dev: bool, settings: &Mutex<Option<Arc<Settings>>>, l
             continue;
         }
         if let PanelRequest::TerminalControl { generation, id, request } = r {
-            let lease = identity.as_ref().and_then(|identity| PANELS.workspace(identity))
-                .and_then(|(local, user)| local.lease(user));
-            let reply = terminal::control(lease, request);
-            PANELS.reply(&pipe, ToPanel::TerminalControl { generation, id, reply });
+            let lease = identity.as_ref().and_then(|identity| PANELS.lease(identity));
+            let client = pipe.clone();
+            if terminal::control(lease, request, move |reply| {
+                PANELS.reply(&client, ToPanel::TerminalControl { generation, id, reply: Some(reply) });
+            }).is_err() {
+                PANELS.reply(&pipe, ToPanel::TerminalControl { generation, id, reply: None });
+            }
             continue;
         }
         // Not signed in yet: there is nothing to change.
@@ -776,7 +779,7 @@ pub fn installed() -> bool {
 
 pub(super) fn panel_present(console: ipc::WorkspaceIdentity) -> Result<bool> {
     let pipe = UiClient::open_pipe(UI_PIPE, false)?;
-    pipe.send_json(&StreamRequest::PanelPresent(console))?;
+    pipe.send_json(&PanelHandshake::PanelPresent(console))?;
     // The longest valid response is `false`.
     pipe.read_json(5, Some(std::time::Instant::now() + Duration::from_secs(1)))
 }
@@ -816,7 +819,7 @@ impl UiClient {
 
     pub fn terminal(dev: bool) -> Result<Connection> {
         let pipe = Self::open_pipe(TERMINAL_PIPE, dev)?;
-        pipe.send_json(&StreamRequest::TerminalPane)?;
+        pipe.send_json(&TerminalHandshake::Open)?;
         let (client, relay) = terminal::connection_pair();
         std::thread::Builder::new().spawn(move || relay_terminal(pipe, relay, || true))?;
         Ok(client)
