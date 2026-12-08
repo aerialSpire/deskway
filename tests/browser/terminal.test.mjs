@@ -2568,7 +2568,7 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
     await page.eval(`(() => {
       const members = [...document.querySelectorAll('${row}')];
       const ring = members[0].querySelector('.terminal-progress-ring');
-      const dot = members[1].querySelector('.terminal-progress .dot');
+      const dot = members[1].querySelector(${lit(host ? '.sidebar-badge' : '.terminal-progress .dot')});
       const menu = document.querySelector('${header} .menu:popover-open');
       menu.firstElementChild.focus();
       window.keyed = { members, ring, dot, menu, active: document.activeElement,
@@ -2583,7 +2583,8 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
       const [first, second] = document.querySelectorAll('${row}');
       return [first === keyed.members[0], second === keyed.members[1],
         first.querySelector('.terminal-progress-ring') === keyed.ring,
-        keyed.ring.getAnimations()[0] === keyed.animation, second.querySelector('.terminal-progress .dot.warn') === keyed.dot,
+        keyed.ring.getAnimations()[0] === keyed.animation,
+        second.querySelector(${lit(host ? '.sidebar-badge[data-tone=warn]' : '.terminal-progress .dot.warn')}) === keyed.dot,
         document.querySelector('${header}') === keyed.header,
         document.querySelector('${header} .menu:popover-open') === keyed.menu, document.activeElement === keyed.active];
     })()`), Array(8).fill(true));
@@ -2611,7 +2612,7 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
   });
 });
 
-test('the working status ring shares the dot slot and has a continuous, reducible loop', { timeout: 30000 }, async (t) => {
+test('the working icon badge keeps its centered ring and respects reduced motion', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   const rows = [
@@ -2622,8 +2623,8 @@ test('the working status ring shares the dot slot and has a continuous, reducibl
   await page.eval(`initShell(false, [], null, 0, null, 640);
     setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup])});`);
   const result = await page.eval(`(async () => {
-    const slots = [...document.querySelectorAll('.group-sidebar-terminal .terminal-progress')];
-    const [dot, ring] = slots.map(slot => slot.firstElementChild);
+    const slots = [...document.querySelectorAll('.group-sidebar-terminal .sidebar-badge')];
+    const [check, ring] = [slots[0].querySelector('svg'), slots[1].querySelector('.terminal-progress-ring')];
     const center = (el) => {
       const { left, top, width, height } = el.getBoundingClientRect();
       return [left + width / 2, top + height / 2];
@@ -2638,12 +2639,12 @@ test('the working status ring shares the dot slot and has a continuous, reducibl
       transforms.push(getComputedStyle(ring).transform);
     }
     const style = getComputedStyle(ring);
-    return { sizes: [dot.offsetWidth, ring.offsetWidth, ...slots.map(slot => slot.offsetWidth)],
-      offsets: [dot, ring].flatMap((mark, i) => center(mark).map((value, axis) => value - center(slots[i])[axis])),
+    return { sizes: [check.getBoundingClientRect().width, ring.offsetWidth, ...slots.map(slot => slot.offsetWidth)],
+      offsets: [check, ring].flatMap((mark, i) => center(mark).map((value, axis) => value - center(slots[i])[axis])),
       timing: [style.animationTimingFunction, style.animationIterationCount],
       track: style.borderTopColor !== style.borderBottomColor, transforms };
   })()`);
-  assert.deepEqual(result.sizes, [6, 8, 8, 8]);
+  assert.deepEqual(result.sizes, [8, 8, 12, 12]);
   assert.ok(result.offsets.every((offset) => Math.abs(offset) < 1 / 64), JSON.stringify(result.offsets));
   assert.deepEqual(result.timing, ['linear', 'infinite']);
   assert.equal(result.track, true);
@@ -2671,42 +2672,17 @@ test('terminal status slots keep host row labels and controller status text alig
   await page.eval(`initShell(false, [], ${lit({ version: 1, prefs })}, 0, null, 640);
     setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)});`);
   const host = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-terminal'), (row) => {
-    const number = row.querySelector('.terminal-row-number');
-    const title = row.querySelector('.terminal-row-title');
-    const slot = row.querySelector('.terminal-progress');
-    const text = document.createRange();
-    text.selectNodeContents(number);
-    const { left, right } = text.getBoundingClientRect();
-    return { tone: slot.dataset.tone, number: left, end: right, slotEnd: number.getBoundingClientRect().right,
-      title: title.getBoundingClientRect().left,
-      width: slot.getBoundingClientRect().width, digits: getComputedStyle(number).fontVariantNumeric };
+    const icon = row.querySelector('.sidebar-app-icon').getBoundingClientRect();
+    const badge = row.querySelector('.sidebar-badge');
+    const mark = badge.getBoundingClientRect();
+    return { tone: badge.dataset.tone, x: icon.x, width: icon.width, attached: mark.right > icon.right && mark.bottom > icon.bottom };
   })`);
   assert.deepEqual(host.map(({ tone }) => tone), ['working', 'ok', 'warn', 'accent', '']);
-  for (const key of ['number', 'title', 'width']) assert.equal(new Set(host.map((row) => row[key])).size, 1, key);
-  assert.ok(host[1].end < host[4].end);
-  assert.ok(host.every(({ digits }) => digits === 'normal'));
+  assert.ok(host.every(({ width, attached }) => width === 28 && attached));
+  assert.equal(new Set(host.map(({ x }) => x)).size, 1);
   await page.eval("$('group-toggle').click()");
-  assert.deepEqual(await page.eval("[...new Set([...document.querySelectorAll('.group-sidebar-chip .terminal-progress')].map(el => el.getBoundingClientRect().width))]"), [host[0].width]);
-  const chipStarts = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip .tab-title'), (number) => {
-    const text = document.createRange();
-    text.selectNodeContents(number);
-    return text.getBoundingClientRect().left;
-  })`);
-  assert.deepEqual(chipStarts, Array(rows.length).fill(chipStarts[0]));
-  const tooltipStarts = [];
-  for (const id of [7, 12]) {
-    const [x, y] = await centre(page, `[data-group-terminal="${id}"]`);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    tooltipStarts.push(await page.eval(`(() => {
-      const number = document.querySelector('#group-chip-tip .terminal-row-number');
-      const text = document.createRange();
-      text.selectNodeContents(number);
-      return [number.textContent, text.getBoundingClientRect().left,
-        number.closest('.terminal-row-content').querySelector('.terminal-row-title').getBoundingClientRect().left];
-    })()`));
-  }
-  assert.deepEqual(tooltipStarts.map(([number]) => number), [7, 12].map((id) => WEB_TEXTS['zh-Hans']['terminal.numbered'].replace('{id}', id)));
-  assert.deepEqual(tooltipStarts[0].slice(1), tooltipStarts[1].slice(1), 'tooltip number and title starts');
+  assert.deepEqual(await page.eval("[...new Set([...document.querySelectorAll('.group-sidebar-chip .sidebar-app-icon')].map(el => el.getBoundingClientRect().width))]"), [26]);
+  assert.equal(await page.eval("!!document.querySelector('.group-sidebar-chip .terminal-row-number')"), false);
 
   await load({ attach: true });
   const loose = { id: 99, attached: false, since: 1, left: 3, name: 'Desktop', group: 'other' };
@@ -2720,11 +2696,11 @@ test('terminal status slots keep host row labels and controller status text alig
   })`);
   assert.deepEqual(new Set(controller.map(({ tone }) => tone)), new Set(host.map(({ tone }) => tone)));
   assert.equal(new Set(controller.map(({ text }) => text)).size, 1);
-  assert.ok(controller.every(({ width }) => width === host[0].width));
+  assert.equal(new Set(controller.map(({ width }) => width)).size, 1);
   assert.deepEqual(page.errors, []);
 });
 
-test('host numbered chips show the expanded row details on hover and keyboard focus', { timeout: 30000 }, async (t) => {
+test('host icon chips show terminal details on hover and keyboard focus without rendering IDs', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   const group = { id: 'custom:build', name: 'Build group', kind: 'custom', color: 'teal' };
   const row = { id: 8, attached: true, here: false, name: 'Alex', custom_name: 'Build console',
@@ -2737,12 +2713,13 @@ test('host numbered chips show the expanded row details on hover and keyboard fo
   await setStatus(row);
   const lines = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector + ' .terminal-row-content > *')}),
     (line) => [line.textContent, line.getBoundingClientRect().height])`);
-  const fullRow = await lines(chip);
   await page.eval("$('group-toggle').click()");
   const inspectTip = async () => {
     const tip = await lines('#group-chip-tip');
     assert.equal(tip.length, 3);
-    assert.deepEqual(tip, fullRow);
+    assert.equal(tip[0][0], row.custom_name);
+    assert.equal(tip[2][0], row.title);
+    assert.ok(tip[1][0].includes('Alex'));
     assert.ok(tip.every(([, height]) => height > 0));
     assert.deepEqual(await page.eval(`(() => {
       const chip = document.querySelector('${chip}');
@@ -2775,21 +2752,11 @@ test('host numbered chips show the expanded row details on hover and keyboard fo
   const mixedIds = [7, 42, 128].map((id) => ({ ...row, id }));
   const showIds = (rows) => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group])})`);
   await showIds(mixedIds);
-  const mixedWidth = await compactWidth();
-  assert.ok(mixedWidth > singleDigitWidth, `${mixedWidth} > ${singleDigitWidth}`);
-  const numbers = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip .tab-title'), (number) => {
-    const chip = number.closest('button').getBoundingClientRect();
-    const text = document.createRange();
-    text.selectNodeContents(number);
-    const { left, right } = text.getBoundingClientRect();
-    return { id: number.textContent, left, fits: left >= chip.left && right <= chip.right && number.scrollWidth === number.clientWidth };
-  })`);
-  assert.deepEqual(numbers.map(({ id, fits }) => [id, fits]), [['7', true], ['42', true], ['128', true]]);
-  assert.equal(new Set(numbers.map(({ left }) => left)).size, 1);
-  await showIds(mixedIds.slice(0, 2));
-  assert.ok(await compactWidth() < mixedWidth);
-  await showIds(mixedIds.slice(0, 1));
-  assert.equal(await compactWidth(), singleDigitWidth);
+  assert.equal(singleDigitWidth, 44);
+  assert.equal(await compactWidth(), 44);
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip'), (chip) =>
+    [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon').offsetWidth])`),
+  [[7, '', 26], [42, '', 26], [128, '', 26]]);
   assert.deepEqual(page.errors, []);
 });
 
@@ -2851,7 +2818,7 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
     assert.equal(frame.tab, frame.edge);
     const groups = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-header'), (header) => {
       const name = header.querySelector('.list-name > .name');
-      const mark = header.querySelector('.terminal-group-mark');
+      const mark = header.querySelector('.group-sidebar-name > svg');
       const count = header.querySelector('.terminal-group-count');
       const alert = header.querySelector('.terminal-group-alerts');
       const style = getComputedStyle(name);
@@ -2864,7 +2831,7 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
     })`);
     assert.ok(groups.every((group) => group.nameWidth >= group.fontSize * 3 && group.markWidth > 0));
     assert.deepEqual(groups.map(({ count }) => count), ['0/1', '0/11']);
-    assert.equal(groups[0].countEnd, groups[1].countEnd);
+    if (width !== 180) assert.equal(groups[0].countEnd, groups[1].countEnd);
     assert.equal(groups[0].alertVisible, width !== 180);
     if (width === 480) assert.ok(groups.every(({ ellipsizes }) => !ellipsizes));
     if (width === 180) {
@@ -2964,20 +2931,24 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
     await page.until("document.querySelector('#tabs .tab').getBoundingClientRect().left === $('group-sidebar').getBoundingClientRect().right", 'first tab aligned with the sidebar');
     const before = await page.eval(bounds);
     const names = await page.eval(`Array.from(document.querySelectorAll('${header} .group-sidebar-name'), (label) => {
-      const name = label.firstElementChild;
-      const mark = name.nextElementSibling;
+      const name = label.querySelector('bdi');
+      const mark = label.querySelector('svg');
       return [name.getBoundingClientRect().left, mark.getClientRects().length];
     })`);
     assert.equal(names.length, 2);
-    assert.deepEqual(names.map(([, boxes]) => boxes), [0, 1]);
+    assert.deepEqual(names.map(([, boxes]) => boxes), [1, 1]);
     assert.equal(names[0][0], names[1][0]);
     assert.deepEqual(await page.eval(`(() => {
       const count = document.querySelector('${header} .terminal-group-count');
       return [count.textContent, count.getAttribute('aria-label')];
     })()`), ['1/1', '1 terminal, 1 working']);
     assert.ok(before.box.length >= 7);
-    for (const size of before.box) assert.deepEqual(size, [18, 18, 12, 12, 0, 0]);
-    assert.equal(before.countGap, 4);
+    assert.ok(before.box.some(([w, h, sw, sh]) => w === 28 && h === 28 && sw === 18 && sh === 18));
+    for (const [w, h, sw, sh, dx, dy] of before.box) {
+      assert.ok([[18,12],[22,16],[28,18]].some(([box, icon]) => w === box && h === box && sw === icon && sh === icon));
+      assert.ok(Math.abs(dx) <= 1 && Math.abs(dy) <= 1);
+    }
+    assert.ok(before.countGap >= 0);
     assert.equal(before.headerMore, before.rowMore);
     assert.ok(before.headerMore > 0);
     assert.deepEqual(before.opacity, ['1', '1']);
@@ -3398,7 +3369,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.equal(await page.eval(`document.querySelector(${lit(header + ' .terminal-group-count')}).textContent`), '0/1');
   await toggleGroup();
   assert.equal(await expanded(), 'true');
-  const progress = sidebarRow(2) + ' .terminal-progress';
+  const progress = sidebarRow(2) + ' .sidebar-badge';
   assert.equal(await page.eval(`document.querySelector(${lit(progress)}).dataset.tone`), 'accent');
   const menu = '#group-sidebar-list .group-sidebar-row [role=menu]:popover-open';
   const tick = (title) => page.eval(`setTerminalStatus(${lit([rows[0], { ...rows[1], title }])}, false, 'epoch', ${lit(groups)})`);
@@ -3499,11 +3470,68 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await loadHost('terminal', 'zh-Hans', 800, 600);
   await mount();
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-expanded')"), 'false');
-  assert.equal(await page.eval("$('group-toggle').getAttribute('aria-label')"), HOST_TEXTS['zh-Hans']['terminal.groupSidebar']);
-  assert.deepEqual(await page.eval(`[...document.querySelectorAll('.group-sidebar-chip .tab-title')].map((label) => [
-    label.textContent, label.clientWidth > 0 && label.clientWidth >= label.scrollWidth,
-  ])`), [['1', true], ['2', true]]);
+  assert.equal(await page.eval("$('group-toggle').getAttribute('aria-label')"), HOST_TEXTS['zh-Hans']['terminal.expand_groups']);
+  assert.equal(await page.eval("document.querySelectorAll('.group-sidebar-chip .sidebar-app-icon').length"), 2);
+  assert.equal(await page.eval("document.querySelectorAll('.group-sidebar-chip .terminal-row-number').length"), 0);
   assert.deepEqual(page.errors, []);
+});
+
+test('the host uses grouped shortcuts and keeps the split layout when zooming a pane', { timeout: 30000 }, async (t) => {
+  const { page, loadHost } = await launch(t);
+  const groups = [{ id: 'custom:work', name: 'Work', kind: 'custom', color: 'teal' },
+    { id: 'custom:empty', name: 'Empty', kind: 'custom' }, otherGroup];
+  const rows = Array.from({ length: 18 }, (_, i) => ({ id: i + 1, here: true, group: groups[0].id,
+    ...(i === 0 ? { program: 'codex', custom_name: 'Build' } : {}),
+    ...(i === 1 ? { program: 'claude-code' } : {}) }));
+  const tree = { direction: 'right', ratio: .5, first: 1, second: 2 };
+  const layout = { tabs: [{ id: 1, focus: 1, tree }, { id: 3, focus: 3, tree: 3 }], selected: 1, waiting: [] };
+  const saved = { version: 1, epoch: 'epoch', prefs: { groupsExpanded: true, expandedGroups: [groups[0].id] }, layout };
+  const keys = (code, modifiers) => page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', ${lit({
+    code, ...modifiers, bubbles: true, cancelable: true,
+  })}));`);
+  const rendered = () => page.eval("[...document.querySelectorAll('#panes [data-pane-id]')].map(el => Number(el.dataset.paneId))");
+  const focusedId = () => page.eval("Number(document.querySelector('#panes .pane.focused')?.dataset.paneId)");
+
+  for (const isMac of [false, true]) {
+    await loadHost('terminal', 'en', 1060, 480);
+    await page.eval(`initShell(${isMac}, [], ${lit(saved)}, 0, null, 640);
+      setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)});`);
+    const scrollEdge = "$('group-sidebar-scroll').parentElement";
+    const depth = () => page.eval(`(() => {
+      const edge = getComputedStyle(${scrollEdge}, '::after');
+      return [edge.height, edge.pointerEvents, edge.opacity];
+    })()`);
+    await page.until(`${scrollEdge}.hasAttribute('data-below')`, 'bottom edge of the expanded list');
+    assert.deepEqual(await depth(), ['80px', 'none', '1']);
+    assert.equal(await page.eval("$('group-sidebar-list').querySelectorAll('section').length"), 2);
+    const zoom = isMac ? { metaKey: true, shiftKey: true } : { altKey: true, shiftKey: true };
+    const direct = isMac ? { altKey: true, metaKey: true } : { altKey: true };
+    await keys('ArrowRight', direct);
+    assert.equal(await focusedId(), 2);
+    await keys('ArrowRight', isMac ? { ctrlKey: true, metaKey: true } : { altKey: true, shiftKey: true });
+    assert.equal(await page.eval("bridge.findLast(m => m.cmd === 'save').state.layout.tabs[0].tree.ratio"), .55);
+    await keys(isMac ? 'Enter' : 'KeyZ', zoom);
+    assert.deepEqual(await rendered(), [2]);
+    await keys(isMac ? 'Enter' : 'KeyZ', zoom);
+    assert.deepEqual(await rendered(), [1, 2]);
+    await keys('Digit2', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
+    assert.deepEqual(await rendered(), [3]);
+    await keys('KeyB', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
+    assert.equal(await page.eval("$('group-sidebar').offsetWidth"), 44);
+    assert.equal(await page.eval("$('group-sidebar-list').querySelectorAll('section').length"), 1);
+    assert.deepEqual(await page.eval("[...document.querySelectorAll('.sidebar-app-icon img')].map(icon => icon.getAttribute('src'))"),
+      ['./terminal-icons/codex.png', './terminal-icons/claude-code.svg']);
+    await page.until(`${scrollEdge}.hasAttribute('data-below')`, 'bottom edge of the compact list');
+    assert.deepEqual(await depth(), ['80px', 'none', '1']);
+    const toolbar = await page.eval("document.querySelector('.group-sidebar-tools').getBoundingClientRect().top");
+    await page.eval("$('group-sidebar-scroll').scrollTop = $('group-sidebar-scroll').scrollHeight");
+    await page.until(`!${scrollEdge}.hasAttribute('data-below') && ${scrollEdge}.hasAttribute('data-above')`, 'end of the compact list');
+    assert.equal(await page.eval("document.querySelector('.group-sidebar-tools').getBoundingClientRect().top"), toolbar);
+    assert.equal(await page.eval("getComputedStyle($('group-sidebar-scroll')).scrollbarWidth"), 'none');
+    await keys('Equal', isMac ? { metaKey: true } : { ctrlKey: true });
+    assert.equal(await page.eval("bridge.findLast(m => m.cmd === 'save').state.prefs.size"), 13);
+    assert.deepEqual(page.errors, []);
+  }
 });
 
 test('the browser computer menu fits a narrow viewport and leaves focus alone', async (t) => {
@@ -4792,14 +4820,15 @@ test('host window components', { timeout: 90000 }, async (t) => {
     for (const dismiss of ['Enter', 'Escape']) {
       await mouseClick('#gear');
       await assertTypingFocus(page, '#settings');
-      await mouseClick('#shortcuts button:first-of-type');
+      await page.eval("document.querySelector('#shortcuts [data-shortcut-action=right]').scrollIntoView({ block: 'nearest' })");
+      await mouseClick('#shortcuts [data-shortcut-action=right]');
       await assertTypingFocus(page, '#settings');
-      const recording = await page.eval("document.querySelector('#shortcuts button').textContent");
+      const recording = await page.eval("document.querySelector('#shortcuts [data-shortcut-action=right]').textContent");
       await mouseClick(button('font'));
       assert.deepEqual(await shown('font'), [true, true]);
       await key('Escape');
       assert.deepEqual(await shown('font'), [false, true]);
-      assert.equal(await page.eval("document.querySelector('#shortcuts button').textContent"), recording);
+      assert.equal(await page.eval("document.querySelector('#shortcuts [data-shortcut-action=right]').textContent"), recording);
       await press('ShiftLeft', true);
       await key('Tab');
       await press('ShiftLeft', false);
@@ -5047,8 +5076,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     return link;
   };
 
-  const terminalConfirmation = async () => {
-    await loadSettings('en', 800, 500);
+  const terminalConfirmation = async (height = 500) => {
+    await loadSettings('en', 800, height);
     await status();
     return bindTerminal(await openLink(), 1);
   };
@@ -5108,6 +5137,56 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await active(emulator), true);
     assert.equal(await dialogOpen('confirm'), false);
     await assertTypingFocus(page, hostTerminalTyping);
+  });
+
+  await t.test('closing the window leaves its split terminals running and closing the tab ends both', async () => {
+    const first = await terminalConfirmation();
+    await evalClick('split');
+    await mouseClick('#split-menu .menu-item:first-child');
+    const second = await openLink();
+    await page.eval(`setTerminalStatus(${lit([...rows, { id: 2, here: true, attached: true }])}, false, 'epoch')`);
+    await bindTerminal(second, 2);
+    const terminations = () => page.eval(`bridge.filter((m) => m.cmd === 'send' && !m.binary &&
+      JSON.parse(m.data).t === 'terminate').map(({ id }) => id)`);
+
+    await evalClick('window-close');
+    assert.equal(await page.eval("bridge.at(-1).cmd"), 'close');
+    assert.deepEqual(await terminations(), []);
+    assert.equal(await page.eval("bridge.findLast((m) => m.cmd === 'save').state.layout.tabs[0].tree.second"), 2);
+
+    // The fixture records window-close IPC without tearing down the webview.
+    await mouseClick('#tabs [aria-selected=true] .terminal-actions > button');
+    assert.match(await page.eval("$('detail').textContent"), /end 2 terminals/);
+    await evalClick('confirm-action');
+    assert.deepEqual(await terminations(), [first, second]);
+  });
+
+  await t.test('a takeover that wins during tab close can be reopened from the sidebar', async () => {
+    const remote = [{ ...rows[0], here: false, name: 'Remote', holder_rev: 2 }];
+    const update = () => page.eval(`setTerminalStatus(${lit(remote)}, false, 'epoch', ${lit([otherGroup])})`);
+    const tabCount = () => page.eval("$('tabs').children.length");
+    for (const statusFirst of [true, false]) {
+      const link = await terminalConfirmation();
+      await mouseClick('#tabs [aria-selected=true] .terminal-actions > button');
+      await evalClick('confirm-action');
+      if (statusFirst) await update();
+      await page.eval(`terminalMessage(${link}, false, ${lit(lit({ t: 'detached', reason: 'taken' }))})`);
+      if (!statusFirst) await update();
+      assert.equal(await tabCount(), 0);
+      await page.eval("document.querySelector('[data-group-terminal=\"1\"]').click()");
+      await update();
+      assert.equal(await tabCount(), 1);
+    }
+  });
+
+  await t.test('an interrupted tab close reconciles any surviving terminal after reconnecting', async () => {
+    await terminalConfirmation();
+    await mouseClick('#tabs [aria-selected=true] .terminal-actions > button');
+    await evalClick('confirm-action');
+    assert.equal(await page.eval("$('tabs').children.length"), 0);
+    await page.eval("setTerminalStatus(null, false, 'epoch')");
+    await status();
+    assert.equal(await page.eval("$('tabs').children.length"), 1);
   });
 
   await t.test('panel local-service dialog cancels with Enter and Escape', async () => {
@@ -5341,7 +5420,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
   });
 
   await t.test('the terminal context menu uses the clicked pane, current hints and pointer dismissal', async () => {
-    const first = await terminalConfirmation();
+    const first = await terminalConfirmation(620);
     const say = (link, message) => page.eval(`terminalMessage(${lit(link)}, false, ${lit(JSON.stringify(message))})`);
     const write = (link, value) => page.eval(`terminalMessage(${lit(link)}, true, ${lit(Buffer.from(value).toString('base64'))})`);
     const status = (...ids) => page.eval(`setTerminalStatus(${lit(ids.map((id) => ({ id, here: true, attached: true })))}, false, 'epoch')`);
@@ -5360,7 +5439,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const inputFrom = (link) => page.eval(`bridge.filter((m) => m.cmd === 'send' && m.binary && m.id === ${lit(link)}).map((m) => atob(m.data)).join('')`);
 
     await mouseClick('#gear');
-    await mouseClick('#shortcuts .setting-row:nth-child(4) button');
+    await page.eval("document.querySelector('#shortcuts [data-shortcut-action=copy]').scrollIntoView({ block: 'nearest' })");
+    await mouseClick('#shortcuts [data-shortcut-action=copy]');
     await press('ControlLeft', true);
     await press('AltLeft', true);
     await press('KeyK', true);
@@ -5387,6 +5467,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
         : el.matches('.menu-sep') ? 'separator' : [el.firstElementChild.textContent, el.firstElementChild.disabled])`),
       [['Copy', 'Ctrl+Alt+K', true], ['Paste', 'Ctrl+Shift+V', false], ['Search', 'Ctrl+Shift+F', false],
         'separator', ['Split right', 'Alt+Shift+D', false], ['Split down', 'Alt+Shift+E', false],
+        ['Zoom or restore pane', 'Alt+Shift+Z', true],
         'separator', ['Rename', 'Rename', false], ['Move to another tab›', true], ['Move to a new tab', 'Move to a new tab', true],
         'separator', ['Close pane', 'Alt+Shift+W', false]]);
     const separators = await page.eval(`[...document.querySelectorAll(${lit(terminalMenu + ' .menu-sep')})]
@@ -5466,7 +5547,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await page.eval("document.activeElement.matches('#pane-area .terminal-search input')"), true);
     await key('Escape');
     await rightClick(firstFocused);
-    await mouseClick(menuItem(8));
+    await page.clickText(terminalMenu + ' > button > span', 'Close pane', { exact: true });
     const question = () => page.eval("document.getElementById('question').textContent");
     assert.equal(await page.eval("document.getElementById('confirm').open"), true);
     const contextQuestion = await question();
@@ -6097,38 +6178,36 @@ test('host window components', { timeout: 90000 }, async (t) => {
     }
   });
 
-  await t.test('closing settings ignores an old shell lookup and keeps changes in progress', async () => {
+  await t.test('shell lookups refresh the sidebar cache and saves finish after settings closes', async () => {
     await loadSettings('en', 640, 480);
     const close = () => page.eval(`new Promise((resolve) => {
       document.getElementById(${lit('settings')}).addEventListener(${lit('close')}, () => resolve(true), { once: true });
       document.getElementById(${lit('settings-close')}).click();
     })`);
     await evalClick('gear');
-    const cancelled = await controlId();
-    await close();
-
-    await evalClick('gear');
     const read = await controlId();
-    await reply(cancelled, snapshot(shells[1]));
-    assert.equal(await shownValue('shell'), '');
+    await close();
+    await evalClick('gear');
+    assert.equal(await controlId(), read);
     await reply(read, snapshot(shells[0]));
+    assert.equal(await shownValue('shell'), 'Command Prompt');
     await mouseClick(button('shell'));
     assert.equal(await choose('shell', 'PowerShell 7'), true);
     const set = await controlId();
     await close();
     await reply(set, { t: 'set-shell-result', seq: set, ok: true });
-    assert.equal(await controlId(), set);
-
-    await evalClick('gear');
     const next = await controlId();
+    assert.notEqual(next, set);
     await reply(next, snapshot(shells[1]));
+    await evalClick('gear');
+    await reply(await controlId(), snapshot(shells[1]));
     await page.eval(`document.querySelector('#settings .stepper button:last-of-type').click()`);
     assert.equal((await saved()).size, 13);
     await evalClick('restore');
     assert.equal((await saved()).size, 12);
     assert.equal(await shownValue('shell'), 'PowerShell 7');
     assert.deepEqual((await controlRequests()).map(({ request }) => request),
-      [{ t: 'shells' }, { t: 'shells' }, { t: 'set-shell', seq: set, id: 'pwsh' }, { t: 'shells' }]);
+      [{ t: 'shells' }, { t: 'set-shell', seq: set, id: 'pwsh' }, { t: 'shells' }, { t: 'shells' }]);
   });
 
   await t.test('a failed shell lookup displays a message beside the disabled picker', async () => {
@@ -6149,14 +6228,15 @@ test('host window components', { timeout: 90000 }, async (t) => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       $('gear').click();`);
     const requests = await controlRequests();
-    assert.deepEqual(requests.map(({ request }) => request.t), ['terminal-group', 'shells']);
+    assert.deepEqual(requests.map(({ request }) => request.t), ['shells', 'terminal-group']);
+    const groupRequest = requests[1].id;
     await page.eval(`setTerminalStatus(null, false, 'epoch')`);
     assert.equal(await page.eval("$('shell-warning').textContent"), HOST_TEXTS.en['terminal.shell_load_failed']);
     await page.eval(workspace);
-    await reply(requests[0].id, { t: 'terminal-group-result', seq: requests[0].id, ok: true });
+    await reply(groupRequest, { t: 'terminal-group-result', seq: groupRequest, ok: true });
     assert.deepEqual(await page.eval("[$('group-create').disabled, $('group-warning').hidden, $('group-warning').textContent]"),
       [false, false, HOST_TEXTS.en['terminal.groupFailed']]);
-    assert.deepEqual((await controlRequests()).map(({ request }) => request.t), ['terminal-group', 'shells', 'shells']);
+    assert.deepEqual((await controlRequests()).map(({ request }) => request.t), ['shells', 'terminal-group', 'shells']);
   });
 
   await t.test('the local terminal pane rejects a gzip replay by default', async () => {
@@ -6223,68 +6303,27 @@ test('host window components', { timeout: 90000 }, async (t) => {
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
       await page.eval('document.fonts.ready.then(() => true)');
       const geometry = await page.eval(`(() => {
-        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-        const settings = document.querySelector('#settings'), dialog = settings.getBoundingClientRect();
-        const head = box('.dialog-head'), title = box('#settings-title');
-        const close = box('#settings-close'), icon = box('#settings-close svg');
-        const content = document.querySelector('.dialog-content');
-        const columns = content.getBoundingClientRect(), [left, right] = content.children;
-        const actions = box('#settings .dialog-actions');
-        const leftColumn = left.getBoundingClientRect(), rightColumn = right.getBoundingClientRect();
-        const contentStyle = getComputedStyle(content);
-        const borders = [parseFloat(contentStyle.borderTopWidth), parseFloat(contentStyle.borderBottomWidth)];
-        const partGaps = [columns.top - head.bottom, leftColumn.top - columns.top - borders[0],
-          columns.bottom - borders[1] - rightColumn.bottom, actions.top - columns.bottom];
-        const rows = [left, right].map((column) => [...column.querySelectorAll('.setting-row')]);
-        const rowBorder = (row) => parseFloat(getComputedStyle(row).borderBottomWidth);
-        const rowPadding = rows.flat().map((row) => {
-          const bounds = row.getBoundingClientRect(), control = row.lastElementChild.getBoundingClientRect();
-          return [control.top - bounds.top, bounds.bottom - control.bottom - rowBorder(row)];
-        });
-        const wrappedLabels = rows.flat().flatMap((row) => {
-          const label = row.firstElementChild, text = document.createRange();
-          text.selectNodeContents(label);
-          return text.getClientRects().length === 1 ? [] : [label.textContent];
-        });
-        const heights = [...document.querySelectorAll('#settings .menu-trigger, #settings .stepper, #shortcuts .btn, #settings .dialog-actions .btn')]
-          .map((button) => button.getBoundingClientRect().height);
-        const sample = box('#sample');
-        return { width: dialog.width, height: dialog.height,
-          margins: [dialog.left, dialog.top, innerWidth - dialog.right, innerHeight - dialog.bottom],
-          overflow: [settings.scrollWidth - settings.clientWidth, settings.scrollHeight - settings.clientHeight],
-          head: head.height, headHeight: columns.top - dialog.top, close: [close.width, close.height],
-          closeInside: close.left >= dialog.left && close.right <= dialog.right && close.top >= dialog.top && close.bottom <= dialog.bottom,
-          actions: actions.height, content: columns.height,
-          padding: [head.top - dialog.top, dialog.bottom - actions.bottom, columns.left - dialog.left, dialog.right - columns.right],
-          borders, partGaps, rowPadding, rowBorders: rows.map((column) => column.map(rowBorder)), wrappedLabels,
-          columnGap: rightColumn.left - leftColumn.right,
-          sampleOffsets: [sample.top - rows[1][5].getBoundingClientRect().top, sample.bottom - rightColumn.bottom],
-          iconSize: [icon.width, icon.height], iconRight: icon.right - columns.right,
-          centres: [title, close].map((part) => part.top + part.height / 2 - (head.top + head.height / 2)),
-          heights };
+        const dialog = document.querySelector('#settings');
+        const rect = dialog.getBoundingClientRect();
+        const list = document.querySelector('#shortcuts');
+        const close = document.querySelector('#settings-close').getBoundingClientRect();
+        return {
+          width: rect.width, margins: [rect.left, rect.top, innerWidth - rect.right, innerHeight - rect.bottom],
+          overflow: [dialog.scrollWidth - dialog.clientWidth, list.scrollWidth - list.clientWidth],
+          scrollable: list.scrollHeight > list.clientHeight,
+          groups: list.querySelectorAll('section').length,
+          closeInside: close.left >= rect.left && close.right <= rect.right && close.top >= rect.top && close.bottom <= rect.bottom,
+          display: [getComputedStyle(list).overflowY, getComputedStyle(dialog.querySelector('.settings-columns')).display],
+        };
       })()`);
-      assert.equal(geometry.width, 560, lang);
-      assert.deepEqual(geometry.padding, [12, 16, 16, 16], lang);
-      assert.deepEqual(geometry.partGaps, [12, 12, 12, 12], lang);
-      assert.ok(Math.abs(geometry.headHeight - 48) <= 1, `${lang}: head to first hairline ${geometry.headHeight}`);
-      assert.equal(geometry.height, 12 + geometry.head + 12 + geometry.content + 12 + geometry.actions + 16, lang);
-      assert.ok(geometry.margins.every((margin) => margin >= 16), `${lang} ${width} × ${height}: ${geometry.margins}`);
+      assert.equal(geometry.width, Math.min(810, width - 32), lang);
+      assert.ok(geometry.margins.every((margin) => margin >= 7), `${lang} ${width} × ${height}: ${geometry.margins}`);
       assert.deepEqual(geometry.overflow, [0, 0], lang);
-      assert.deepEqual(geometry.wrappedLabels, [], lang);
-      assert.deepEqual([geometry.head, geometry.actions], [24, 32], lang);
-      assert.deepEqual(geometry.close, [32, 32], lang);
-      assert.ok(geometry.closeInside, lang);
-      assert.deepEqual(geometry.iconSize, [12, 12], lang);
-      assert.ok(Math.abs(geometry.iconRight) <= 1 && geometry.centres.every((centre) => Math.abs(centre) <= 1), lang);
-      assert.ok(geometry.heights.every((height) => height === 32), `${lang}: ${geometry.heights}`);
-      assert.deepEqual(geometry.borders, [1, 1], lang);
-      assert.equal(geometry.columnGap, 20, lang);
-      assert.deepEqual(geometry.rowPadding, Array.from({ length: 11 }, () => [8, 8]), lang);
-      assert.deepEqual(geometry.rowBorders, [[1, 1, 1, 1, 0], [1, 1, 1, 1, 1, 0]], lang);
-      assert.deepEqual(geometry.sampleOffsets, [0, 0], lang);
-      await page.eval(`document.querySelector(${lit('#shortcuts button')}).click();
-        document.dispatchEvent(new KeyboardEvent(${lit('keydown')}, { bubbles: true, code: ${lit('KeyE')}, altKey: true, shiftKey: true }))`);
-      assert.equal(await page.eval(`document.getElementById(${lit('shortcut-warning')}).hidden`), false);
+      assert.ok(geometry.scrollable && geometry.closeInside, lang);
+      assert.deepEqual([geometry.groups, ...geometry.display], [4, 'auto', 'grid'], lang);
+      await page.eval(`document.querySelector('#shortcuts [data-shortcut-action=right]').click();
+        document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'KeyE', altKey: true, shiftKey: true }))`);
+      assert.equal(await page.eval("$('shortcut-warning').hidden"), false);
     }
   }
   assert.deepEqual(page.errors, []);

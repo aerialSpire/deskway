@@ -35,6 +35,7 @@ mod indicator;
 mod local;
 mod privacy;
 mod terminal;
+pub(crate) mod terminal_geometry;
 #[cfg(target_os = "macos")]
 mod inprocess;
 #[cfg(windows)]
@@ -794,7 +795,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         if panel.close_at.is_some_and(|deadline| Instant::now() >= deadline) {
             panel.release();
         }
-        let next = panel.close_at.into_iter().chain(tray_wake).chain(privacy.wake).min();
+        if let Some(terminal) = &mut terminal { terminal.save_placement_if_due(Instant::now()); }
+        let next = panel.close_at.into_iter().chain(tray_wake).chain(privacy.wake)
+            .chain(terminal.as_ref().and_then(TerminalWindow::placement_deadline)).min();
         *flow = next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         let panel_ipc = matches!(&event, Event::UserEvent(UiEvent::PanelIpc(..)));
         let refresh_privacy = matches!(&event, Event::UserEvent(UiEvent::ScreenChanged))
@@ -828,11 +831,10 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
         };
         match event {
-            #[cfg(windows)]
             Event::WindowEvent { event: WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, window_id, .. }
                 if terminal.as_ref().is_some_and(|terminal| terminal.window.id() == window_id) =>
             {
-                if let Some(terminal) = &terminal { terminal.window_changed(); }
+                if let Some(terminal) = &mut terminal { terminal.window_changed(); }
             }
             Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, window_id, .. }
                 if indicator.as_ref().is_some_and(|i| i.window.id() == window_id) =>
@@ -873,6 +875,7 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                 if let Some(window) = panel.window().filter(|window| window.is_visible()) {
                     native::fit_panel(window);
                 }
+                if let Some(terminal) = &mut terminal { terminal.screens_changed(); }
             }
             #[cfg(windows)]
             Event::UserEvent(UiEvent::Refresh) => panel.render(&app),
@@ -1088,7 +1091,8 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
         if *flow != ControlFlow::Exit {
             privacy.sync(privacy::supported() && status.is_some_and(|s| s.privacy_active), refresh_privacy, target, panel.window(), indicator.as_ref().map(|i| &i.window));
             panel.sync_discovery(&proxy);
-            let next = panel.close_at.into_iter().chain(tray_wake).chain(privacy.wake).min();
+            let next = panel.close_at.into_iter().chain(tray_wake).chain(privacy.wake)
+                .chain(terminal.as_ref().and_then(TerminalWindow::placement_deadline)).min();
             *flow = next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
         }
     })

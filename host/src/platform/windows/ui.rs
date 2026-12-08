@@ -708,6 +708,39 @@ pub fn place_indicator(window: &Window, w: f64, h: f64, display: Option<&Display
     window.set_visible(true);
 }
 
+pub(crate) fn terminal_screens(window: &Window) -> Vec<crate::ui::terminal_geometry::Screen> {
+    use tao::platform::windows::MonitorHandleExtWindows;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+    let ids = super::displays::stable_ids();
+    window.available_monitors().filter_map(|monitor| {
+        let key = monitor.name()?;
+        let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !unsafe { GetMonitorInfoW(HMONITOR(monitor.hmonitor() as _), &mut info) }.as_bool() { return None; }
+        let r = info.rcWork;
+        let id = ids.get(&key).cloned().unwrap_or_else(|| key.clone());
+        Some(crate::ui::terminal_geometry::Screen { key, id,
+            work_area: [r.left, r.top, r.right - r.left, r.bottom - r.top].map(f64::from) })
+    }).collect()
+}
+
+pub(crate) fn terminal_frame(window: &Window) -> Option<(String, crate::ui::terminal_geometry::Frame)> {
+    let key = window.current_monitor()?.name()?;
+    let pos = window.outer_position().ok()?;
+    let size = window.outer_size();
+    Some((key, [pos.x.into(), pos.y.into(), size.width.into(), size.height.into()]))
+}
+
+pub(crate) fn set_terminal_frame(window: &Window, [x, y, w, h]: crate::ui::terminal_geometry::Frame) -> bool {
+    let hwnd = HWND(window.hwnd() as _);
+    let place = || unsafe {
+        SetWindowPos(hwnd, None, x as i32, y as i32, w as i32, h as i32, SWP_NOACTIVATE | SWP_NOZORDER).is_ok()
+    };
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    if !place() { return false; }
+    // Moving to a different-DPI screen lets Tao resize to preserve logical size. The saved frame is in pixels.
+    dpi == unsafe { GetDpiForWindow(hwnd) } || place()
+}
+
 /// Shows a folder in Explorer.
 pub fn open_folder(path: &str) {
     let _ = std::process::Command::new("explorer.exe").arg(path).spawn();

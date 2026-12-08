@@ -182,12 +182,16 @@ The host panel puts **Terminal** last among its activity rows. Deskway Shell use
 macOS. The Windows title bar supports dragging and double-clicking to maximize or restore. Its
 maximize button uses the native Windows hit region for Snap Layouts. A tab contains one shell or a split
 layout. The focused pane is outlined, and terminal numbers in use elsewhere use the warning
-color. The overflow menu shows each tab and its focused pane’s directory. The **Groups** sidebar shares
-terminal rows, group headings and progress marks with the browser. Pane drops use left and right
-columns and the thirds of the centre column, and the preview labels the split or swap. A pane taken by
-another device offers **Take over** in that pane. Settings lets the user choose a monospace
-font, adjust text size, and record the six supported shortcuts. Terminal text defaults to 12 px in
-Deskway Shell and the browser client. Each uses its saved size when available.
+color. The overflow menu shows each tab and its focused pane’s directory. A group organizes shells
+independently of the tabs that display them. The **Groups** sidebar reuses shared terminal row content
+and group controls. In its compact form, it shows application icons with status badges. In both forms,
+edge shading indicates more rows in the scroll direction. Pane drops use left and right columns and
+the thirds of the centre column, and the preview labels the split or swap. A pane taken by another
+device offers **Take over** in that pane. Settings lets the user choose a monospace font, adjust text
+size, and record keyboard shortcuts for tabs, panes, appearance and editing. Terminal text defaults
+to 12 px in Deskway Shell and the browser client. Each uses its saved size when available.
+Closing a Shell window leaves its terminals running. Reopening it restores its layout and uses the
+saved window placement when the original display can still fit it.
 
 The globe on every browser top bar opens the language menu. Its accessible name includes the
 current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.

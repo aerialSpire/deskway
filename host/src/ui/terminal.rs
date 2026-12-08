@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{mpsc, Arc, OnceLock};
+use std::time::Instant;
 
 use anyhow::Result;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -17,6 +18,7 @@ use crate::session::terminal::local::{Connection, Frame};
 use crate::signal::Status;
 
 use super::{designed, native, page_builder, Asset, Backend, UiEvent};
+use super::terminal_geometry::Placement;
 
 static PAGE: OnceLock<String> = OnceLock::new();
 const CONFIG_LIMIT: usize = 128 * 1024;
@@ -30,6 +32,8 @@ fn asset(path: &str) -> Option<Asset> {
         "/web/static/js/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-groups.js")),
         "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
         "/terminal-title.js" => ("text/javascript", include_bytes!("terminal-title.js")),
+        "/terminal-icons/claude-code.svg" => ("image/svg+xml", include_bytes!("terminal-icons/claude-code.svg")),
+        "/terminal-icons/codex.png" => ("image/png", include_bytes!("terminal-icons/codex.png")),
         "/vendor/xterm.css" => ("text/css", include_bytes!("../../../web/static/vendor/xterm.css")),
         "/vendor/xterm.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/xterm.mjs")),
         "/vendor/addon-search.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-search.mjs")),
@@ -171,6 +175,7 @@ pub(super) struct TerminalWindow {
     #[cfg(windows)]
     chrome: native::ShellChrome,
     view: WebView,
+    placement: Placement,
     pub window: Window,
     pub generation: u64,
     proxy: EventLoopProxy<UiEvent>,
@@ -197,6 +202,8 @@ impl TerminalWindow {
             builder.with_window_icon(icon(32)).with_taskbar_icon(icon(64))
         };
         let window = builder.build(target)?;
+        #[cfg(target_os = "macos")]
+        native::terminal_background(&window);
         #[cfg(windows)]
         let chrome = {
             let proxy = proxy.clone();
@@ -212,10 +219,11 @@ impl TerminalWindow {
                 }
             });
         let view = builder.build(&window)?;
+        let placement = Placement::restore(&window);
         Ok(Self {
             #[cfg(windows)]
             chrome,
-            view, window, generation, proxy, ready: false, streams: BTreeMap::new(),
+            view, placement, window, generation, proxy, ready: false, streams: BTreeMap::new(),
         })
     }
 
@@ -246,10 +254,25 @@ impl TerminalWindow {
         }
     }
 
-    #[cfg(windows)]
-    pub fn window_changed(&self) {
+    pub fn window_changed(&mut self) {
+        self.placement.sample(&self.window);
+        self.sync_window_chrome();
+    }
+
+    fn sync_window_chrome(&self) {
+        #[cfg(windows)]
         if self.ready {
             self.script(&format!("setShellMaximized({})", self.window.is_maximized()));
+        }
+    }
+
+    pub fn screens_changed(&mut self) { self.placement.screens_changed(&self.window); }
+
+    pub fn placement_deadline(&self) -> Option<Instant> { self.placement.deadline() }
+
+    pub fn save_placement_if_due(&mut self, now: Instant) {
+        if self.placement.deadline().is_some_and(|deadline| deadline <= now) {
+            self.placement.flush();
         }
     }
 
@@ -334,8 +357,7 @@ impl TerminalWindow {
                         let inset = 0.0;
                         let home = std::env::home_dir().map(|path| path.to_string_lossy().into_owned());
                         self.script(&format!("initShell({}, {}, {}, {inset}, {}, {})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state), json!(home), Self::MIN_WIDTH));
-                        #[cfg(windows)]
-                        self.window_changed();
+                        self.sync_window_chrome();
                         self.update(status);
                     }
                     Request::Connect { id } if self.ready && status.is_some_and(|s| s.terminals.is_some()) => {
@@ -377,8 +399,8 @@ impl TerminalWindow {
                         let _ = self.window.drag_resize_window(direction.into());
                     }
                     Request::ToggleMaximize => {
+                        self.placement.sample(&self.window);
                         self.window.set_maximized(!self.window.is_maximized());
-                        #[cfg(windows)]
                         self.window_changed();
                     }
                     Request::Minimize => self.window.set_minimized(true),
@@ -420,6 +442,8 @@ impl TerminalWindow {
 
 impl Drop for TerminalWindow {
     fn drop(&mut self) {
+        self.placement.sample(&self.window);
+        self.placement.flush();
         self.disconnect_all();
     }
 }

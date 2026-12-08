@@ -120,6 +120,12 @@
   --press: rgba(22, 26, 30, .12);
   --scrim: rgba(22, 26, 30, .20);
   --switch-off: #C9CDD2;
+  /* Scroll depth behind the clipped contents of the Shell's sidebar. */
+  --depth-rim: #526174;
+  --depth-edge: #758496;
+  --depth-near: #96A4B4;
+  --depth-middle: #B7C2CE;
+  --depth-far: #D4DDE5;
   /* Colour: meaning */
   --accent: #2563EB;
   --accent-soft: rgba(37, 99, 235, .10);
@@ -599,6 +605,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .menu-item:disabled { color: var(--quiet); opacity: .55; cursor: default; }
 .menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
 .menu-item.danger { color: var(--danger); }
+:where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
 .menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .menu-item[aria-checked="true"] { font-weight: 400; }

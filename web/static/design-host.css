@@ -5,37 +5,35 @@
 .window-buttons { flex: none; display: flex; align-items: center; gap: var(--s1); }
 .window-buttons .btn.icon.is-hovered { background: var(--hover); }
 
-/* ---- Window tabs (Deskway Shell), drawn like a browser's: on the strip's frame colour the current
-   tab rises in the colour of what it shows (--tab-page, the surface unless set), rounded at the top,
-   outlined and lit from above, over the strip's bottom line, and runs on into its page through
-   curved feet; the others lie flat in the quiet colour, a hairline between two of them, and fill
-   under the pointer. Becoming current fades; a new tab rises in. The strip that holds them leaves
-   --r-box on each side for the feet. ---- */
+/* ---- Deskway Shell tabs. The current tab meets its pane through curved feet.
+   Inactive tabs have their own outlines and share the current tab's text baseline. ---- */
 .tab {
-  /* It reaches down to the strip's bottom line; its contents are centred in it. */
-  position: relative; display: inline-flex; align-items: center; gap: var(--s2); align-self: flex-end;
-  height: calc(var(--h-compact) + var(--s1)); padding: 0 var(--s3); border-radius: var(--r-box) var(--r-box) 0 0; color: var(--quiet); font-size: var(--fs-small);
+  position: relative; display: inline-flex; align-items: center; align-self: flex-end; flex: none;
+  min-width: calc(2 * var(--h-compact)); padding: 0 var(--s3); white-space: nowrap; font-size: var(--fs-small);
   transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
 .tab.entering { animation: tab-in .18s ease-out; }
 @keyframes tab-in { from { opacity: 0; transform: translateY(var(--s1)); } }
-.tab[aria-selected="true"] { z-index: 1; background: var(--tab-page, var(--surface)); color: var(--tab-page-ink, var(--ink)); box-shadow: var(--shadow-tab); clip-path: inset(-6px -6px 0 -6px); }
-.tab:not([aria-selected="true"]) + .tab:not([aria-selected="true"])::before {
-  content: ""; position: absolute; left: calc(-1 * var(--s1) / 2 - 1px); top: var(--s2); bottom: calc(var(--s2) + var(--s1)); width: 1px; background: var(--line-strong);
+.tab[aria-selected="true"] {
+  z-index: 1; height: calc(var(--h-compact) + var(--s1)); padding-inline-end: var(--s1);
+  border-radius: var(--r-box) var(--r-box) 0 0; color: var(--tab-page-ink); background: var(--tab-page);
+  box-shadow: var(--shadow-tab); clip-path: inset(-6px -6px 0 -6px);
 }
-/* The current tab's feet curve out into its page, as a browser's do. */
+.tab[aria-selected="false"] {
+  height: var(--h-compact); margin-block-end: calc(var(--s1) / 2); color: var(--ink);
+  border-radius: var(--r-control); background: color-mix(in srgb, var(--surface) 46%, var(--frame));
+  border: 1px solid var(--line);
+}
 .tab[aria-selected="true"]::before, .tab[aria-selected="true"]::after {
   content: ""; position: absolute; bottom: 0; width: var(--r-box); height: var(--r-box); pointer-events: none; animation: tab-foot .15s ease;
-  --foot: transparent calc(var(--r-box) - .5px), var(--tab-page, var(--surface)) var(--r-box);
+  --foot: transparent calc(var(--r-box) - .5px), var(--tab-page) var(--r-box);
 }
 .tab[aria-selected="true"]::before { left: calc(-1 * var(--r-box)); background: radial-gradient(circle at 0 0, var(--foot)); }
 .tab[aria-selected="true"]::after { right: calc(-1 * var(--r-box)); background: radial-gradient(circle at 100% 0, var(--foot)); }
 @keyframes tab-foot { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tab, .tab::before, .tab::after { transition: none; animation: none; } }
-:where(:root:not([data-touch])) .tab:not([aria-selected="true"]):hover { background: var(--hover); }
-/* A lit tab drops the hairlines on its two sides, as the current one does. */
-:where(:root:not([data-touch])) .tab:not([aria-selected="true"]):hover::before,
-:where(:root:not([data-touch])) .tab:not([aria-selected="true"]):hover + .tab:not([aria-selected="true"])::before { display: none; }
+:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover { background: var(--surface); border-color: var(--line-strong); }
+:where(:root:not([data-touch])) .tab[aria-selected="true"]:hover { background: color-mix(in srgb, var(--tab-page) 93%, var(--surface)); }
 
 /* ---- Host settings, notes and dialogs ---- */
 .sec { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
@@ -118,7 +116,8 @@
 .host-setup .mark { flex: none; width: var(--s4); height: var(--s4); display: flex; align-items: center; justify-content: center; }
 .host-setup .mark.ok { color: var(--ok); }
 /* ---- Terminal pane chrome ---- */
-.host-terminal :is(.dialog, .menu) { box-shadow: var(--shadow-terminal-pop); }
+.host-terminal { --shadow-terminal-surface: var(--shadow-terminal-pop); }
+.host-terminal :is(.dialog, .menu) { box-shadow: var(--shadow-terminal-surface); }
 .host-terminal .pane-label { display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3); font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key); }
 .host-terminal .pane { position: relative; background: var(--screen); color: var(--dark-ink); border: 1px solid transparent; border-radius: var(--r-control); overflow: hidden; }
 .host-terminal .pane.focused { border-color: var(--accent); }

@@ -442,6 +442,7 @@ impl LocalTerminals {
         let rows = state.ordered_terminals().map(|(id, kept)| {
             let terminal = kept.present(kept.status(id), None, &state.groups);
             LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned(),
+                program: kept.shell.status.program().map(str::to_owned),
                 workspace_group: kept.workspace.as_ref().map(|workspace| workspace.id.clone()) }
         }).collect();
         Ok((self.0.epoch.clone(), rows, state.group_definitions(true)))
@@ -455,6 +456,8 @@ pub struct LocalStatus {
     pub holder_rev: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workspace_group: Option<String>,
 }
@@ -1578,8 +1581,10 @@ mod tests {
         assert!(shell.samples_programs(now + Duration::from_secs(9)));
         assert!(!shell.samples_programs(now + Duration::from_secs(10)));
         assert!(shell.status.update_programs(&["builder.exe".into()], &shell.presentation));
+        assert_eq!(shell.status.program(), Some("builder"));
         assert!(shell.samples_programs(now + Duration::from_secs(60)));
         assert!(shell.status.update_programs(&[], &shell.presentation));
+        assert_eq!(shell.status.program(), None);
         assert!(!shell.samples_programs(now + Duration::from_secs(60)));
     }
 

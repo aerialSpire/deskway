@@ -101,17 +101,19 @@ export function terminalRowContent(h, t) {
   const status = h('small', { class: 'list-sub terminal-row-status' }, mark, statusText);
   const title = h('small', { class: 'list-sub terminal-row-title' });
   const el = h('span', { class: 'list-text text terminal-row-content' }, heading, status);
-  return { el, update(row, { showShell = true, titleTarget = el } = {}) {
+  return { el, update(row, { showShell = true, showMark = true, nameFirst = false, statusLabel, titleTarget = el } = {}) {
     const fullStatus = [row.state, row.holder].filter(Boolean).join(' · ');
     setAttr(titleTarget, 'title', fullStatus);
-    setText(number, row.heading);
+    setText(number, nameFirst && row.name ? row.number : row.heading);
     setText(name, row.name);
     setText(shell, row.shell);
     if (row.lastUsed) setText(last, t('terminal.lastUsed'));
-    setText(statusText, fullStatus);
+    setText(statusText, statusLabel ?? fullStatus);
     setText(title, row.title);
-    terminalProgressMark(h, row.tone, mark);
-    syncChildren(heading, [number, row.name && separator, row.name && name,
+    if (showMark) terminalProgressMark(h, row.tone, mark);
+    syncChildren(status, [showMark && mark, statusText]);
+    syncChildren(heading, [nameFirst ? row.name && name : number,
+      nameFirst ? number : row.name && separator, !nameFirst && row.name && name,
       showShell && row.shell && shell, row.lastUsed && last]);
     syncChildren(el, [heading, status, row.title && title]);
   } };

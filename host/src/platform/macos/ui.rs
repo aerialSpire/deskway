@@ -331,6 +331,36 @@ fn screen_id(screen: &NSScreen) -> Option<u32> {
         .downcast::<NSNumber>().ok().map(|number| number.unsignedIntValue())
 }
 
+pub(crate) fn terminal_screens(_window: &Window) -> Vec<crate::ui::terminal_geometry::Screen> {
+    let Some(mtm) = MainThreadMarker::new() else { return Vec::new() };
+    NSScreen::screens(mtm).iter().filter_map(|screen| {
+        let display = screen_id(&screen)?;
+        let id = super::displays::uuid(display)?;
+        let area = screen.visibleFrame();
+        Some(crate::ui::terminal_geometry::Screen { key: display.to_string(), id,
+            work_area: [area.origin.x, area.origin.y, area.size.width, area.size.height] })
+    }).collect()
+}
+
+pub(crate) fn terminal_frame(window: &Window) -> Option<(String, crate::ui::terminal_geometry::Frame)> {
+    let window = native(window);
+    let screen = window.screen()?;
+    let key = screen_id(&screen)?.to_string();
+    let frame = window.frame();
+    Some((key, [frame.origin.x, frame.origin.y, frame.size.width, frame.size.height]))
+}
+
+pub(crate) fn set_terminal_frame(window: &Window, [x, y, w, h]: crate::ui::terminal_geometry::Frame) -> bool {
+    native(window).setFrame_display(NSRect::new(NSPoint::new(x, y), NSSize::new(w, h)), false);
+    true
+}
+
+pub(crate) fn terminal_background(window: &Window) {
+    // Match the Shell's frame beneath WebKit at the native rounded window edge.
+    let frame = NSColor::colorWithSRGBRed_green_blue_alpha(231.0/255.0, 233.0/255.0, 236.0/255.0, 1.0);
+    native(window).setBackgroundColor(Some(&frame));
+}
+
 /// Sizes the indicator and puts it against the top of the display's visible area, `top_offset`
 /// below it, centred; then shows it.
 pub fn place_indicator(window: &Window, w: f64, h: f64, display: Option<&DisplayInfo>, top_offset: f64) {
