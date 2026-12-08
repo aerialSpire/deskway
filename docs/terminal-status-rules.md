@@ -57,10 +57,12 @@ This example describes a program that writes a title and sends a notice when it 
 - `id` uses 1–64 lowercase ASCII letters, digits, or hyphens. `name` is the display name, up to
   64 characters.
 - `detect.process` takes up to 32 process names, each up to 64 characters. A name matches the
-  executable's file stem without regard to case. On Windows, the host checks descendants of the
-  shell using one process snapshot per tick. On macOS and Linux, it checks the PTY's foreground
-  process group. Sampling runs at most once per second while a terminal has output in the last
-  ten seconds or has an active rule. The rule and its state clear when its last matching process leaves.
+  executable's file stem without regard to case. On Windows, the host checks the terminal job's
+  live processes, excluding the shell itself, and resolves names with one process snapshot per tick.
+  Membership survives the exit of an intermediate launcher. On macOS and Linux, the host checks
+  the PTY's foreground process group. Sampling runs at most once per second while a terminal has
+  output in the last ten seconds or has an active rule. The rule and its state clear when its last
+  matching process leaves.
 - Each `when` condition can use `title` (OSC 0/2), `notice` (OSC 9/777), and `bell`
   (`true` or `false`). All fields in a condition must match. Each notice is considered once by the
   active rule. Its text stays visible until the alert is cleared.

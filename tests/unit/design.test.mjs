@@ -123,9 +123,18 @@ const BOXES = new Map(Object.entries({
   'pad-grip': 'a grip', 'compose-box': 'the compose box', 'terminal-scroll-mark': 'the terminal scroll mark',
   'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane',
   '#pane-drop-preview': 'where a dragged Deskway Shell pane will land',
+  '#pane-area': 'the recessed Deskway Shell tab view',
   'tab': 'an unselected Deskway Shell tab',
   '#group-sidebar-list': 'the colored rails that distinguish collapsed terminal groups',
+  'group-sidebar-card': 'a Deskway Shell group card',
+  'group-sidebar-create': 'the fixed Deskway Shell group creation card',
+  'group-sidebar-draft-popup': 'the compact sidebar group name editor',
+  'group-sidebar-chip': 'a terminal in the collapsed sidebar',
+  'group-sidebar-terminal': 'the extended press feedback in an expanded group row',
+  'terminal-preview': 'the Shell terminal hover card', 'terminal-summary-card': 'a terminal inside a Shell hover card',
+  'terminal-summary': 'the terminal summary’s detail label in the sidebar and previews',
   'sidebar-badge': 'the state glyph on a Shell sidebar application icon',
+  'tab-icon-tile': 'the application icon in the Shell tab strip and overflow menu',
 }));
 const parts = (selector) => selector.split(/,(?![^()]*\))/).map((part) => part.trim());
 // The classes of the element a selector styles: its last compound, without pseudo-classes.

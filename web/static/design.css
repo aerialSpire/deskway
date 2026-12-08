@@ -109,6 +109,18 @@
   --surface: #FFFFFF;
   --frame: #E7E9EC;
   --screen: #1E2226;
+  --shell-black: #131619;
+  --shell-gutter: var(--shell-black);
+  --terminal-heading-fill: color-mix(in srgb, var(--screen) 95%, var(--dark-ink));
+  --shell-group-surface: #F4F5F7;
+  --shell-item-surface: #DDE2E8;
+  --shell-preview-surface: var(--surface);
+  --shell-summary-quiet: #424B56;
+  --shell-spectrum-rose: #F47697;
+  --shell-spectrum-amber: #FFC578;
+  --shell-spectrum-mint: #75DCAC;
+  --shell-spectrum-sky: #6DC5FF;
+  --shell-spectrum-violet: #BB9AF8;
   /* Colour: text */
   --ink: #272B30;
   --quiet: #5C636B;
@@ -228,6 +240,44 @@
 }
 
 .xterm { font-variant-ligatures: none; }
+
+/* The host windows theme their controls independently of the terminal screen. */
+:root[data-host-theme="dark"] {
+  color-scheme: dark;
+  --ground: #292D33;
+  --surface: #2B3037;
+  --frame: var(--shell-black);
+  --shell-gutter: #36383A;
+  --ink: #F1F3F6;
+  --quiet: #B9C1CB;
+  --faint: #8994A1;
+  --line: rgba(241, 243, 246, .09);
+  --line-strong: rgba(241, 243, 246, .17);
+  --hover: rgba(241, 243, 246, .11);
+  --press: rgba(241, 243, 246, .19);
+  --scrim: rgba(8, 10, 14, .46);
+  --switch-off: #596370;
+  --depth-rim: #05070A;
+  --depth-edge: #080B0F;
+  --depth-near: #0C1015;
+  --depth-middle: #101318;
+  --depth-far: #121518;
+  --accent: #8BADFF;
+  --accent-soft: rgba(139, 173, 255, .15);
+  --accent-line: rgba(139, 173, 255, .55);
+  --on-accent: #162238;
+  --ok: #71CEA3;
+  --ok-soft: rgba(113, 206, 163, .15);
+  --warn: #F3C37A;
+  --warn-soft: #423522;
+  --danger: #FFA99C;
+  --danger-soft: #442C2A;
+  --danger-line: rgba(255, 169, 156, .50);
+  --shell-group-surface: var(--shell-gutter);
+  --shell-item-surface: var(--terminal-heading-fill);
+  --shell-preview-surface: var(--shell-gutter);
+  --shell-summary-quiet: #CBD3DE;
+}
 
 /* ---- Base ---- */
 * { box-sizing: border-box; }
@@ -532,7 +582,8 @@ button { cursor: pointer; }
 /* ---- Tags ---- */
 .tag {
   display: inline-flex; align-items: center; min-height: 20px; padding: 0 var(--s2); border-radius: var(--r-control);
-  background: var(--hover); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-tight); white-space: nowrap;
+  background: var(--hover); color: var(--quiet);
+  font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-tight); white-space: nowrap;
 }
 .tag.accent { background: var(--accent-soft); color: var(--accent); }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
@@ -603,6 +654,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
 :where(:root:not([data-touch])) .menu-item:enabled:hover { background: var(--hover); }
 .menu-item:enabled:active { background: var(--press); }
 .menu-item:disabled { color: var(--quiet); opacity: .55; cursor: default; }
+.menu-item[aria-current="true"] { background: var(--accent-soft); }
 .menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
 .menu-item.danger { color: var(--danger); }
 :where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }

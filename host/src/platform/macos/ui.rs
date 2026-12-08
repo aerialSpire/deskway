@@ -338,7 +338,7 @@ pub(crate) fn terminal_screens(_window: &Window) -> Vec<crate::ui::terminal_geom
         let id = super::displays::uuid(display)?;
         let area = screen.visibleFrame();
         Some(crate::ui::terminal_geometry::Screen { key: display.to_string(), id,
-            work_area: [area.origin.x, area.origin.y, area.size.width, area.size.height] })
+            restorable_bounds: [area.origin.x, area.origin.y, area.size.width, area.size.height] })
     }).collect()
 }
 
@@ -355,9 +355,10 @@ pub(crate) fn set_terminal_frame(window: &Window, [x, y, w, h]: crate::ui::termi
     true
 }
 
-pub(crate) fn terminal_background(window: &Window) {
+pub(crate) fn terminal_background(window: &Window, dark: bool) {
     // Match the Shell's frame beneath WebKit at the native rounded window edge.
-    let frame = NSColor::colorWithSRGBRed_green_blue_alpha(231.0/255.0, 233.0/255.0, 236.0/255.0, 1.0);
+    let (red, green, blue) = if dark { (19.0, 22.0, 25.0) } else { (231.0, 233.0, 236.0) };
+    let frame = NSColor::colorWithSRGBRed_green_blue_alpha(red / 255.0, green / 255.0, blue / 255.0, 1.0);
     native(window).setBackgroundColor(Some(&frame));
 }
 

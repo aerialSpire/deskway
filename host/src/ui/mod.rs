@@ -31,6 +31,7 @@ use crate::platform::ui as native;
 use crate::settings::PanelRequest;
 use crate::signal::{latency_bars, Status};
 
+mod appearance;
 mod indicator;
 mod local;
 mod privacy;
@@ -48,6 +49,7 @@ use inprocess::{BackendEvent, InProcess as HostBackend};
 #[cfg(windows)]
 use service::{BackendEvent, Service as HostBackend};
 
+use appearance::Appearance;
 use indicator::Indicator;
 use terminal::TerminalWindow;
 
@@ -85,6 +87,7 @@ type Assets = fn(&str) -> Option<Asset>;
 fn component_asset(path: &str) -> Option<Asset> {
     let script = match path {
         "/lang.js" => include_str!("lang.js"),
+        "/appearance.js" => include_str!("appearance.js"),
         "/page-context.js" => include_str!("page-context.js"),
         "/js/app-feel.js" => include_str!("../../../web/static/js/app-feel.js"),
         "/js/focus.js" => include_str!("../../../web/static/js/focus.js"),
@@ -160,6 +163,7 @@ pub enum UiEvent {
 pub enum PageMessage {
     Ready,
     Lang { lang: String },
+    CycleAppearance,
     OverlayReady,
     OverlaySize { w: f64, h: f64 },
     TransferReady,
@@ -378,11 +382,26 @@ struct App {
     status: Option<Status>,
     /// The language the windows show now.
     shown: i18n::Lang,
+    appearance: Appearance,
     /// The remote access confirmation currently shown in the panel.
     remote: Option<RemoteConfirmation>,
 }
 
 impl App {
+    fn set_appearance(&mut self, mode: Appearance, panel: &Panel, terminal: Option<&TerminalWindow>, announce: bool) {
+        let result = if mode == self.appearance { Ok(()) }
+            else { crate::config::dir().and_then(|dir| mode.save(&dir)) };
+        if let Err(error) = &result {
+            eprintln!("cannot save window appearance: {error:#}");
+        } else {
+            self.appearance = mode;
+        }
+        panel.show_appearance(self.appearance, announce, result.is_ok());
+        if let Some(terminal) = terminal {
+            terminal.show_appearance(self.appearance, announce || result.is_ok());
+        }
+    }
+
     /// This computer offers terminals now (the panel's button and the tray entry follow it).
     fn offers_terminals(&self) -> bool {
         self.status.as_ref().is_some_and(|s| s.terminals.is_some())
@@ -543,6 +562,12 @@ impl Panel {
     fn relabel(&self) {
         if let Some(page) = &self.page {
             let _ = page.view.evaluate_script(&format!("setLang({})", i18n::page_data()));
+        }
+    }
+
+    fn show_appearance(&self, mode: Appearance, announce: bool, saved: bool) {
+        if let Some(page) = self.page.as_ref().filter(|page| page.ready) {
+            let _ = page.view.evaluate_script(&format!("setHostAppearance({}, {announce}, {saved})", json!(mode)));
         }
     }
 
@@ -735,7 +760,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
     #[cfg(windows)]
     let mut panel = Panel::default();
 
-    let mut app = App { backend: HostBackend::new(proxy.clone(), at_login, dev), status: None, shown: i18n::current(), remote: None };
+    let appearance = crate::config::dir().map(|dir| Appearance::restore(&dir)).unwrap_or_default();
+    let mut app = App { backend: HostBackend::new(proxy.clone(), at_login, dev), status: None,
+        shown: i18n::current(), appearance, remote: None };
     let menu = Menu::new();
     let mut tray_items = Vec::new();
     for row in TRAY_ROWS {
@@ -866,7 +893,9 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
             }
             Event::UserEvent(UiEvent::Terminal(generation, event)) => {
                 if let Some(window) = terminal.as_mut().filter(|window| window.generation == generation) {
-                    window.event(event, app.status.as_ref(), &app.backend);
+                    if let Some(mode) = window.event(event, app.status.as_ref(), &app.backend, app.appearance) {
+                        app.set_appearance(mode, &panel, Some(window), false);
+                    }
                 }
             }
             // Permissions may have changed in System Settings meanwhile.
@@ -973,7 +1002,11 @@ pub fn run(at_login: bool, dev: bool) -> Result<()> {
                         }
                         // The language may have changed while the page was loading.
                         panel.relabel();
+                        panel.show_appearance(app.appearance, false, true);
                         panel.render(&app);
+                    }
+                    PageMessage::CycleAppearance if panel_ipc => {
+                        app.set_appearance(app.appearance.next(), &panel, terminal.as_ref(), true);
                     }
                     PageMessage::OverlayReady => {
                         if let Some(i) = &mut indicator {
@@ -1232,7 +1265,7 @@ mod tests {
             assert_eq!(document.headers()["Content-Type"], "text/html; charset=utf-8");
             assert_eq!(document.body().as_ref(), page.as_bytes());
         }
-        for path in ["/lang.js", "/page-context.js", "/js/app-feel.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
+        for path in ["/appearance.js", "/lang.js", "/page-context.js", "/js/app-feel.js", "/js/dom.js", "/js/focus.js", "/js/confirmation.js", "/confirmation.js", "/window-buttons.js",
             "/js/password-field.js", "/js/views/menu.js", "/js/views/stepper.js", "/js/views/tip.js"] {
             assert_eq!(page_asset(panel, None, path).headers()["Content-Type"], "text/javascript; charset=utf-8", "{path}");
         }

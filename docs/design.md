@@ -180,12 +180,21 @@ An active or failed service shows its status and actions at the top of the conte
 
 The host panel puts **Terminal** last among its activity rows. Deskway Shell uses the panel’s inset window buttons on Windows and native traffic lights on
 macOS. The Windows title bar supports dragging and double-clicking to maximize or restore. Its
-maximize button uses the native Windows hit region for Snap Layouts. A tab contains one shell or a split
-layout. The focused pane is outlined, and terminal numbers in use elsewhere use the warning
-color. The overflow menu shows each tab and its focused pane’s directory. A group organizes shells
-independently of the tabs that display them. The **Groups** sidebar reuses shared terminal row content
-and group controls. In its compact form, it shows application icons with status badges. In both forms,
-edge shading indicates more rows in the scroll direction. Pane drops use left and right columns and
+maximize button uses a native hit region so Windows 11 can open Snap Layouts. Tab width follows its content
+and stays steady when selected. Each tab has a close action and contains one shell or a
+split layout. The tab strip and its overflow menu share the title and stacked program icons, with a
+status badge on the front icon. In each terminal card the title bar shows its program and status,
+and a glow at the bottom identifies the focused card. Terminal numbers in use elsewhere use the
+warning color.
+A group organizes shells independently of the tabs that display them. The sidebar can show workspace
+groups or gather terminals by activity. The collapsed sidebar uses application icons with status badges
+and a rail for each group. The add-group button stays above the scrolling list and shares the terminal
+item fill. Display mode and collapse controls sit at the bottom. Edge shading indicates
+more content in the scroll direction on the tab strip and in either sidebar state.
+The Host panel and Shell share one appearance setting, which defaults to **Follow system**. The panel
+control next to the language button cycles through system, light, and dark. Open Shell windows and
+their settings update immediately. Both palettes use the same dark terminal canvas.
+Pane drops use left and right columns and
 the thirds of the centre column, and the preview labels the split or swap. A pane taken by another
 device offers **Take over** in that pane. Settings lets the user choose a monospace font, adjust text
 size, and record keyboard shortcuts for tabs, panes, appearance and editing. Terminal text defaults

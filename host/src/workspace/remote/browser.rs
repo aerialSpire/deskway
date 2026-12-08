@@ -19,7 +19,7 @@ use wire::terminal::FRAME;
 use wire::types::ShellChoice;
 
 use super::{Link, Remote, Reply, RequestOp};
-use crate::platform::pty::{PtyEvent, PtyEvents, OUTPUT_FRAMES};
+use crate::platform::pty::{ProgramSource, PtyEvent, PtyEvents, OUTPUT_FRAMES};
 use crate::service::ipc::Pipe;
 use crate::platform::{Pty, WorkspaceState};
 use crate::platform::shells::{BrowserPtys, PtyRequest, ShellSnapshot};
@@ -27,6 +27,7 @@ use crate::platform::workspace::{WorkspaceActivity, WorkspaceUse};
 use crate::workspace::{Answer, Browser, BrowserUser, Code, Conflict, ContentWork, ContentResult, Download, StampedFile, StampedRequest, Upload, WorkError};
 
 const PUBLISH_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
+const PTY_PROCESS_REPLY_TIMEOUT: Duration = Duration::from_millis(350);
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "browser", rename_all = "snake_case")]
@@ -66,6 +67,7 @@ pub(super) enum Step {
     Resize(u16, u16),
     Redraw(u16, u16),
     Terminate,
+    PtyProcessIds,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -184,7 +186,7 @@ impl Link {
                     .map_err(|_| io::ErrorKind::BrokenPipe)??;
                 let pty = ResourceLink {
                     link: self.clone(), id: opened.id, shell: opened.shell,
-                    user, unlocked, launch_directory: opened.launch_directory.as_deref().map(path), shell_pid: opened.shell_pid,
+                    user, unlocked, launch_directory: opened.launch_directory.as_deref().map(path),
                 };
                 if !can_open() { return Err(io::ErrorKind::PermissionDenied.into()); }
                 Ok(Box::new(pty))
@@ -226,7 +228,7 @@ impl Link {
     fn browser_user(self: Arc<Self>, user: u64, unlocked: bool, allowed: peer::net::SendGuard) -> Option<BrowserUser> {
         let verified = unlocked.then_some(user);
         let id = self.browser_request_as::<Result<u64, Error>>(Operation::OpenLease, None, verified).ok()?.ok()?;
-        let lease = Arc::new(ResourceLink { link: self.clone(), id, user, unlocked, launch_directory: None, shell: None, shell_pid: None });
+        let lease = Arc::new(ResourceLink { link: self.clone(), id, user, unlocked, launch_directory: None, shell: None });
         let open_url = self.clone();
         let (manage, read, content) = (self.clone(), self.clone(), self.clone());
         let close_manager = self.clone();
@@ -277,7 +279,7 @@ impl Link {
             transfers: Arc::new(move |request, seated| {
                 let (name, resource, size): (Vec<u16>, u64, Option<u64>) =
                     stamped.files(Operation::Stamped { lease: id, request }, seated, verified)?;
-                let resource = ResourceLink { link: stamped.clone(), id: resource, user, unlocked, launch_directory: None, shell: None, shell_pid: None };
+                let resource = ResourceLink { link: stamped.clone(), id: resource, user, unlocked, launch_directory: None, shell: None };
                 let file = match size {
                     Some(size) => StampedFile::Download(Box::new(Source { resource, size })),
                     None => StampedFile::Upload(Box::new(resource)),
@@ -319,8 +321,6 @@ struct PtyOpened {
     id: u64,
     launch_directory: Option<Vec<u16>>,
     shell: Option<ShellChoice>,
-    #[serde(default)]
-    shell_pid: Option<u32>,
 }
 
 struct ResourceLink {
@@ -330,7 +330,6 @@ struct ResourceLink {
     unlocked: bool,
     launch_directory: Option<PathBuf>,
     shell: Option<ShellChoice>,
-    shell_pid: Option<u32>,
 }
 
 impl ResourceLink {
@@ -339,7 +338,15 @@ impl ResourceLink {
     }
 
     fn pty<T: DeserializeOwned>(&self, step: Step) -> io::Result<T> {
-        let result: Result<T, PtyError> = self.link.browser_request_as(Operation::Step { resource: self.id, step }, None, self.unlocked.then_some(self.user))
+        self.link.pty_step(self.id, step, None, self.unlocked.then_some(self.user))
+    }
+}
+
+impl Link {
+    fn pty_step<T: DeserializeOwned>(
+        &self, resource: u64, step: Step, timeout: Option<Duration>, verified: Option<u64>,
+    ) -> io::Result<T> {
+        let result: Result<T, PtyError> = self.browser_request_as(Operation::Step { resource, step }, timeout, verified)
             .map_err(|_| io::ErrorKind::BrokenPipe)?;
         result.map_err(io::Error::from)
     }
@@ -418,7 +425,14 @@ impl Pty for ResourceLink {
 
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&Path> { self.launch_directory.as_deref() }
-    fn shell_pid(&self) -> Option<u32> { self.shell_pid }
+    fn program_source(&self) -> Option<ProgramSource> {
+        let link = self.link.clone();
+        let resource = self.id;
+        let verified = self.unlocked.then_some(self.user);
+        Some(ProgramSource::Windows(Box::new(move || {
+            link.pty_step(resource, Step::PtyProcessIds, Some(PTY_PROCESS_REPLY_TIMEOUT), verified)
+        })))
+    }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         self.link.terminals.lock().unwrap().insert(self.id, events);
         self.link.browser_request::<Result<(), PtyError>>(Operation::ListenPty { resource: self.id }, None)
@@ -597,7 +611,10 @@ impl Worker {
             let resource = self.resources.lock().unwrap().get(&resource)
                 .map(|open| open.resource.clone()).ok_or_else(invalid)?;
             let mut resource = resource.lock().unwrap();
-            if let Resource::Pty(pty) = &mut *resource { pty.set_workspace_unlock(unlocked); }
+            // Sampling can run alongside input and must not change the PTY's write authorization.
+            if let Resource::Pty(pty) = &mut *resource {
+                if !matches!(step, Step::PtyProcessIds) { pty.set_workspace_unlock(unlocked); }
+            }
             return resource.step(step, &allowed);
         }
         if let Operation::Close { resource } = op {
@@ -654,8 +671,7 @@ impl Worker {
                 if !allowed() { return Err(PtyError::Denied); }
                 let launch_directory = pty.launch_directory().map(wide);
                 let shell = pty.shell_choice().cloned();
-                let shell_pid = pty.shell_pid();
-                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, launch_directory, shell, shell_pid }).map_err(|_| PtyError::Io)
+                self.insert(Resource::Pty(pty)).map(|id| PtyOpened { id, launch_directory, shell }).map_err(|_| PtyError::Io)
             })()),
             Operation::ShellSettings { preferred } => value((|| {
                 let ptys = user.filter(|_| allowed()).and_then(|user| (self.browser.ptys)(user, unlocked)).ok_or(PtyError::Denied)?;
@@ -699,6 +715,7 @@ impl Resource {
                     return match step {
                         Step::Resize(..) | Step::Redraw(..) => value(Ok::<(), PtyError>(())),
                         Step::Terminate => value(Err::<bool, _>(PtyError::Denied)),
+                        Step::PtyProcessIds => value(Err::<Vec<u32>, _>(PtyError::Denied)),
                         Step::PtyWrite(_) => value(Err::<usize, _>(PtyError::Wait)),
                         _ => Err(invalid()),
                     };
@@ -707,6 +724,10 @@ impl Resource {
                     Step::Resize(rows, cols) => value(pty.resize(rows, cols).map_err(PtyError::from)),
                     Step::Redraw(rows, cols) => value(pty.redraw(rows, cols).map_err(PtyError::from)),
                     Step::Terminate => value(pty.terminate().map_err(PtyError::from)),
+                    Step::PtyProcessIds => {
+                        let result = pty.program_source().unwrap_or(ProgramSource::Empty).process_ids();
+                        value(result.map_err(PtyError::from))
+                    }
                     Step::PtyWrite(text) => {
                         let bytes = STANDARD.decode(text).map_err(|_| invalid())?;
                         if bytes.len() > FRAME { return Err(invalid()); }
@@ -796,6 +817,8 @@ mod tests {
         assert!(worker.resources.lock().unwrap().is_empty());
         let user = (browser.bind)(0, false).unwrap();
         let mut pty = ((browser.ptys)(0, false).unwrap().open)(PtyRequest { preferred: None, start: None, rows: 24, cols: 80, unlocked: false, token: [0; 16] }).unwrap();
+        let pty_processes = |pty: &dyn Pty| pty.program_source().unwrap().process_ids();
+        assert_eq!(pty_processes(&*pty).unwrap(), [42]);
         let (listener, events) = crate::platform::pty::test_events();
         pty.listen(listener).unwrap();
         assert_eq!(pty.write(b"pty bytes").unwrap(), 9);
@@ -839,6 +862,7 @@ mod tests {
         pty.consumed();
         assert!((browser.state)().locked, "the lock notice comes before the kept output");
         assert!(!send(), "a queued network packet loses permission when the lock arrives");
+        assert_eq!(pty_processes(&*pty).unwrap_err().kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(output.write(&chunks[1], &|| true), Err(Error::Cancelled));
         assert_eq!(pty.write(b"unavailable").unwrap_err().kind(), io::ErrorKind::WouldBlock);
         assert!((browser.bind)(0, false).is_none());
@@ -848,6 +872,7 @@ mod tests {
         assert!(access());
         assert!(matches!((verified.manage)(manager::Request::Places { r: 2 }, &|| true), manager::Reply::Places { .. }));
         pty.set_workspace_unlock(true);
+        assert_eq!(pty_processes(&*pty).unwrap(), [42]);
         assert_eq!(pty.write(b"verified").unwrap(), 8);
         assert!(matches!(events.recv_timeout(Duration::from_secs(5)).unwrap(), PtyEvent::Bytes(bytes, _) if bytes == b"verified"));
         pty.consumed();
@@ -975,6 +1000,10 @@ mod tests {
     }
 
     impl Pty for EchoPty {
+        fn program_source(&self) -> Option<ProgramSource> {
+            Some(ProgramSource::Windows(Box::new(|| Ok(vec![42]))))
+        }
+
         fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
             *self.0.lock().unwrap() = Some(events);
             Ok(())

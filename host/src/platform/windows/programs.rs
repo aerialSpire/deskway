@@ -12,8 +12,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-use windows::core::{PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, STILL_ACTIVE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows::core::{HRESULT, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, ERROR_MORE_DATA, HANDLE, INVALID_HANDLE_VALUE, STILL_ACTIVE, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows::Win32::System::Console::{ClosePseudoConsole, CreatePseudoConsole, ResizePseudoConsole, COORD, HPCON};
 use windows::Win32::System::JobObjects::*;
 use windows::Win32::System::Pipes::CreatePipe;
@@ -22,7 +22,7 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::platform::Pty;
-use crate::platform::pty::{PtyEvents, PtyInput};
+use crate::platform::pty::{ProgramSource, PtyEvents, PtyInput};
 use crate::platform::shells::{BrowserPtys, PtyRequest, Catalog, Directories, DirectoryUse, ShellEntry};
 use crate::session::terminal::osc::{Scanner, Signal, reported_directory};
 use wire::types::ShellChoice;
@@ -335,6 +335,30 @@ impl Job {
             Ok(job)
         }
     }
+
+    fn process_ids(&self) -> io::Result<Vec<u32>> {
+        // The two DWORD counts precede an aligned, variable-length array of ULONG_PTRs.
+        let start = std::mem::offset_of!(JOBOBJECT_BASIC_PROCESS_ID_LIST, ProcessIdList) / size_of::<usize>();
+        let mut list = vec![0usize; start + 16];
+        loop {
+            let bytes = u32::try_from(size_of_val(list.as_slice())).map_err(io::Error::other)?;
+            let result = unsafe {
+                QueryInformationJobObject(Some(self.0), JobObjectBasicProcessIdList, list.as_mut_ptr().cast(), bytes, None)
+            };
+            let header = unsafe { &*list.as_ptr().cast::<JOBOBJECT_BASIC_PROCESS_ID_LIST>() };
+            match result {
+                Ok(()) if header.NumberOfProcessIdsInList >= header.NumberOfAssignedProcesses => {
+                    let end = start + header.NumberOfProcessIdsInList as usize;
+                    return list.get(start..end).ok_or_else(|| io::ErrorKind::InvalidData.into())
+                        .map(|ids| ids.iter().map(|&id| id as u32).collect());
+                }
+                Ok(()) => {}
+                Err(error) if error.code() == HRESULT::from_win32(ERROR_MORE_DATA.0) => {}
+                Err(error) => return Err(error.into()),
+            }
+            list.resize((start + header.NumberOfAssignedProcesses as usize).max(list.len() * 2), 0);
+        }
+    }
 }
 
 impl Drop for Job {
@@ -520,7 +544,14 @@ impl Pty for BrowserPty {
 
     fn shell_choice(&self) -> Option<&ShellChoice> { self.shell.as_ref() }
     fn launch_directory(&self) -> Option<&Path> { Some(&self.launch_directory) }
-    fn shell_pid(&self) -> Option<u32> { Some(self.terminal.pid()) }
+    fn program_source(&self) -> Option<ProgramSource> {
+        let job = self.job.clone();
+        let shell = self.terminal.pid();
+        Some(ProgramSource::Windows(Box::new(move || {
+            // Membership persists when Git Bash's launcher exits before the next sample.
+            job.process_ids().map(|mut ids| { ids.retain(|&pid| pid != shell); ids })
+        })))
+    }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()> {
         let output = self.output.take().ok_or(io::ErrorKind::AlreadyExists)?;
         let mut writer = self.writer.take().expect("new terminal has input");
@@ -633,6 +664,30 @@ fn wait_for_conpty_output(events: &mpsc::Receiver<crate::platform::pty::PtyEvent
 #[cfg(test)]
 fn plain_shell() -> OsString {
     powershell_line("-NoLogo -NoProfile -NoExit -Command Remove-Module PSReadLine -ErrorAction SilentlyContinue")
+}
+
+#[cfg(test)]
+#[test]
+fn browser_conpty_samples_only_its_job_after_a_launcher_exits() {
+    use crate::platform::pty::{test_events, ProgramSample};
+
+    let dir = std::env::temp_dir();
+    let line = plain_shell();
+    let mut pty = browser_pty(&line, &dir, 24, 100, Arc::new(|| true), None).unwrap();
+    let other = browser_pty(&line, &dir, 24, 100, Arc::new(|| true), None).unwrap();
+    let (listener, events) = test_events();
+    pty.listen(listener).unwrap();
+    let mut output = Vec::new();
+    wait_for_conpty_output(&events, &mut output, "PS ");
+    pty.write_all(b"cmd.exe /d /c 'start /b ping.exe -t 127.0.0.1'; Write-Output ('launcher-' + 'exited')\r").unwrap();
+    wait_for_conpty_output(&events, &mut output, "launcher-exited");
+
+    let mut sample = ProgramSample::default();
+    let programs = pty.program_source().unwrap().programs(&mut sample).unwrap();
+    assert!(programs.iter().any(|name| name.eq_ignore_ascii_case("ping.exe")), "{programs:?}");
+    assert!(!programs.iter().any(|name| name.eq_ignore_ascii_case("cmd.exe")), "{programs:?}");
+    assert!(other.program_source().unwrap().programs(&mut sample).unwrap().is_empty());
+    assert!(pty.terminate().unwrap());
 }
 
 #[cfg(test)]

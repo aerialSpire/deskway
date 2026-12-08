@@ -19,16 +19,24 @@ use crate::signal::Status;
 
 use super::{designed, native, page_builder, Asset, Backend, UiEvent};
 use super::terminal_geometry::Placement;
+use super::appearance::Appearance;
 
 static PAGE: OnceLock<String> = OnceLock::new();
 const CONFIG_LIMIT: usize = 128 * 1024;
 const IPC_LIMIT: usize = 16 * 1024 * 1024;
+
+pub(super) fn saved_layout(dir: &std::path::Path) -> Option<serde_json::Value> {
+    std::fs::read(dir.join("terminal-window.json")).ok()
+        .filter(|bytes| bytes.len() <= CONFIG_LIMIT)
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+}
 
 fn asset(path: &str) -> Option<Asset> {
     Some(match path {
         "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
         "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
         "/terminal-sidebar.js" => ("text/javascript", include_bytes!("terminal-sidebar.js")),
+        "/terminal-tab-preview.js" => ("text/javascript", include_bytes!("terminal-tab-preview.js")),
         "/web/static/js/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-groups.js")),
         "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
         "/terminal-title.js" => ("text/javascript", include_bytes!("terminal-title.js")),
@@ -131,6 +139,9 @@ enum Request {
         bar_height: f64,
     },
     Save { state: serde_json::Value },
+    Appearance { mode: Appearance },
+    #[cfg(target_os = "macos")]
+    FrameTheme { dark: bool },
     Copy { text: String },
     Paste { id: u64 },
     OpenUrl { url: String },
@@ -138,7 +149,7 @@ enum Request {
     #[cfg(windows)]
     Resize { direction: ResizeDirection },
     #[cfg(windows)]
-    Regions { maximize: [f64; 4], drag: [[f64; 4]; 2] },
+    Regions { maximize: [f64; 4], drag: [[f64; 4]; 2], viewport: f64 },
     ToggleMaximize,
     Minimize,
     Close,
@@ -199,18 +210,11 @@ impl TerminalWindow {
             use tao::platform::windows::WindowBuilderExtWindows;
             use tao::window::Icon;
             let icon = |size| Icon::from_rgba(crate::icon::terminal_rgba(size), size, size).ok();
-            builder.with_window_icon(icon(32)).with_taskbar_icon(icon(64))
+            builder.with_decorations(false).with_window_icon(icon(32)).with_taskbar_icon(icon(64))
         };
         let window = builder.build(target)?;
         #[cfg(target_os = "macos")]
-        native::terminal_background(&window);
-        #[cfg(windows)]
-        let chrome = {
-            let proxy = proxy.clone();
-            native::ShellChrome::new(&window, move |hovered| {
-                let _ = proxy.send_event(UiEvent::Terminal(generation, Event::MaximizeHover(hovered)));
-            })?
-        };
+        native::terminal_background(&window, window.theme() == tao::window::Theme::Dark);
         let ipc = proxy.clone();
         let builder = page_builder(ctx, "deskway-terminal", designed(&PAGE, include_str!("terminal.html")), Some(asset))
             .with_ipc_handler(move |message| {
@@ -219,6 +223,13 @@ impl TerminalWindow {
                 }
             });
         let view = builder.build(&window)?;
+        #[cfg(windows)]
+        let chrome = {
+            let proxy = proxy.clone();
+            native::ShellChrome::new(&window, move |hovered| {
+                let _ = proxy.send_event(UiEvent::Terminal(generation, Event::MaximizeHover(hovered)));
+            })?
+        };
         let placement = Placement::restore(&window);
         Ok(Self {
             #[cfg(windows)]
@@ -254,6 +265,12 @@ impl TerminalWindow {
         }
     }
 
+    pub(super) fn show_appearance(&self, mode: Appearance, saved: bool) {
+        if self.ready {
+            self.script(&format!("setHostAppearance({}, {saved})", json!(mode)));
+        }
+    }
+
     pub fn window_changed(&mut self) {
         self.placement.sample(&self.window);
         self.sync_window_chrome();
@@ -262,6 +279,7 @@ impl TerminalWindow {
     fn sync_window_chrome(&self) {
         #[cfg(windows)]
         if self.ready {
+            self.chrome.refresh();
             self.script(&format!("setShellMaximized({})", self.window.is_maximized()));
         }
     }
@@ -335,19 +353,16 @@ impl TerminalWindow {
         }
     }
 
-    pub fn event(&mut self, event: Event, status: Option<&Status>, backend: &impl Backend) {
+    pub(super) fn event(&mut self, event: Event, status: Option<&Status>, backend: &impl Backend, appearance: Appearance) -> Option<Appearance> {
         match event {
             Event::Ipc(text) => {
-                let Ok(message) = serde_json::from_str(&text) else { return };
+                let Ok(message) = serde_json::from_str(&text) else { return None };
                 match message {
                     Request::Ready { #[cfg(target_os = "macos")] bar_height } => {
                         self.disconnect_all();
                         self.ready = true;
                         self.relabel();
-                        let state = crate::config::dir().ok()
-                            .and_then(|dir| std::fs::read(dir.join("terminal-window.json")).ok())
-                            .filter(|bytes| bytes.len() <= CONFIG_LIMIT)
-                            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+                        let state = crate::config::dir().ok().and_then(|dir| saved_layout(&dir));
                         #[cfg(target_os = "macos")]
                         let inset = {
                             native::center_traffic_lights(&self.window, &self.view, bar_height / 2.0);
@@ -356,7 +371,8 @@ impl TerminalWindow {
                         #[cfg(windows)]
                         let inset = 0.0;
                         let home = std::env::home_dir().map(|path| path.to_string_lossy().into_owned());
-                        self.script(&format!("initShell({}, {}, {}, {inset}, {}, {})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state), json!(home), Self::MIN_WIDTH));
+                        self.script(&format!("initShell({}, {}, {}, {inset}, {}, {}, {})", cfg!(target_os = "macos"),
+                            json!(native::terminal_fonts()), json!(state), json!(home), Self::MIN_WIDTH, json!(appearance)));
                         self.sync_window_chrome();
                         self.update(status);
                     }
@@ -370,14 +386,20 @@ impl TerminalWindow {
                         }
                     }
                     Request::Disconnect { id } => self.disconnect(id),
-                    Request::Save { state } if self.ready && text.len() <= CONFIG_LIMIT && state["version"] == 1 => {
+                    Request::Save { mut state } if self.ready && text.len() <= CONFIG_LIMIT && state["version"] == 1 => {
                         let result = crate::config::dir().and_then(|dir| {
+                            appearance.preserve_legacy(&dir, &mut state);
                             crate::config::write_private(&dir.join("terminal-window.json"), &serde_json::to_vec(&state)?)
                         });
                         if let Err(error) = result { eprintln!("terminal preferences: {error:#}"); }
                     }
+                    Request::Appearance { mode } if self.ready => return Some(mode),
+                    #[cfg(target_os = "macos")]
+                    Request::FrameTheme { dark } if self.ready => native::terminal_background(&self.window, dark),
                     #[cfg(windows)]
-                    Request::Regions { maximize, drag } => self.chrome.set_regions(native::ShellHitRegions { maximize, drag }),
+                    Request::Regions { maximize, drag, viewport } if self.ready => {
+                        self.chrome.set_regions(native::ShellHitRegions { maximize, drag, viewport });
+                    }
                     Request::Copy { text } if self.ready && !text.is_empty() => {
                         crate::platform::set_clipboard_text(&text);
                     }
@@ -437,6 +459,7 @@ impl TerminalWindow {
             }
             _ => {}
         }
+        None
     }
 }
 

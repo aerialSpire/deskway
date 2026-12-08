@@ -14,12 +14,14 @@ import { closeDropdown, dropdown, menuSeparator } from './js/views/menu.js';
 import { confirmation } from './confirmation.js';
 import { dialogKeys, showDialog } from './js/confirmation.js';
 import { windowButton, windowIcon } from './window-buttons.js';
+import { appearanceOptions, hostAppearance } from './appearance.js';
 import { stepper } from './js/views/stepper.js';
 import { clampRatio, dragDivider, emptyLayout, leaves, paneDivider, paneInDirection, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection, shortcutFor, shortcutGroups } from './terminal-settings.js';
 import { fitDirectory, inlineRename, paneTitle as formatPaneTitle, textWidthFor } from './terminal-title.js';
-import { terminalSidebar } from './terminal-sidebar.js';
-import { outputTimes, recordShownOutput, setAttr, terminalProgress, terminalProgressMark } from '../../../web/static/js/terminal-groups.js';
+import { terminalAppIcon, terminalSidebar } from './terminal-sidebar.js';
+import { terminalTabPreview } from './terminal-tab-preview.js';
+import { outputTimes, recordShownOutput, setAttr, terminalProgress } from '../../../web/static/js/terminal-groups.js';
 
 const encoder = new TextEncoder();
 const panes = new Map();
@@ -56,7 +58,7 @@ const dismissed = new Set();
 let fonts = [], mac = false, homeDirectory, prefs, recording, visibleTree;
 const shippedName = 'Maple Mono';
 let shellRequest, shellSnapshot, shellWarning;
-let tabMenu, menuPane, paneDrag;
+let menuPane, paneDrag;
 // Each tab's element, kept from one render to the next so that becoming current moves (CSS
 // transitions) instead of jumping; the tab shown last, to fade its panes in when another is chosen.
 const tabElements = new Map();
@@ -130,6 +132,11 @@ function ask(title, detail, label, run, danger = false) {
   hitRegions();
 }
 
+function confirmTerminalClose(title, detail, label, run, danger) {
+  if (prefs.confirmTerminalClose) ask(title, detail, label, run, danger);
+  else run();
+}
+
 function take(pane) {
   const row = status(pane.id);
   if (!busy(row)) return;
@@ -153,7 +160,7 @@ function closePane(pane) {
   if (!pane?.stream?.attached || busy(status(pane.id))) return;
   const stream = pane.stream;
   const revision = status(pane.id)?.holder_rev;
-  ask(t('terminal.window_close_title', pane), t('terminal.window_close_detail'), t('terminal.end_terminal'),
+  confirmTerminalClose(t('terminal.window_close_title', pane), t('terminal.window_close_detail'), t('terminal.end_terminal'),
     () => { if (pane.stream === stream && !busy(status(pane.id)) && status(pane.id)?.holder_rev === revision) stream.terminate(); }, true);
 }
 
@@ -165,11 +172,12 @@ function canCloseTab(tab) {
 }
 
 function updateCloseTab() {
-  const tab = selected();
-  const button = tab && tabElements.get(tab.id)?.querySelector('.terminal-actions > button');
-  if (button) {
-    button.disabled = !canCloseTab(tab);
-    button.title = actionTitle('close_tab');
+  for (const tab of layout.tabs) {
+    const close = tabElements.get(tab.id)?.close;
+    if (close) {
+      close.disabled = !canCloseTab(tab);
+      close.title = actionTitle('close_tab');
+    }
   }
 }
 
@@ -185,7 +193,7 @@ function closeTab(tab) {
     ...occupied.map((row) => t('terminal.window_stays', { id: row.id, device: row.name })),
   ].filter(Boolean).join('\n');
   const revision = ids.map((id) => status(id)?.holder_rev);
-  ask(t('terminal.close_tab'), detail, t('terminal.close_tab'), () => {
+  confirmTerminalClose(t('terminal.close_tab'), detail, t('terminal.close_tab'), () => {
     if (layout.tabs.find(({ id }) => id === tab.id)?.tree !== tab.tree
         || ids.some((id, i) => status(id)?.holder_rev !== revision[i])) return;
     for (const [id, stream] of held) {
@@ -573,7 +581,7 @@ function selectGroupTerminal(row) {
 }
 
 const sidebar = terminalSidebar({
-  $, t, lang, send, nextLink: () => ++serial, hitRegions, ask, save,
+  $, t, lang, send, nextLink: () => ++serial, hitRegions, holdPaneWidth, ask, save,
   preferences: () => prefs,
   defaultShell: () => shellSnapshot?.current?.name,
   focusedId: () => focused()?.id,
@@ -584,8 +592,7 @@ const sidebar = terminalSidebar({
   drag: startSidebarDrag,
 });
 
-function tabLabel(tab) {
-  const ids = leaves(tab.tree);
+function tabLabel(ids) {
   if (ids.length === 1 && isProvisional(ids[0])) return h('span', { class: 'tab-title' }, paneTitle(ids[0]));
   const [before, after] = t('terminal.window_tab', { id: '\u0001' }).split('\u0001');
   const content = h('span', { class: 'tab-title' }, before);
@@ -598,8 +605,55 @@ function tabLabel(tab) {
 function select(id) {
   closeDropdown();
   search.close();
-  change({ type: 'select', id });
+  if (layout.selected !== id) change({ type: 'select', id });
   focused()?.term?.focus();
+}
+
+function tabDisplay(tab) {
+  const ids = leaves(tab.tree);
+  const icons = h('span', { class: 'tab-icons', 'aria-hidden': 'true' }, ...ids.slice(0, 3).map((id) => {
+    const terminal = status(id) ?? {};
+    const icon = terminalAppIcon();
+    icon.el.classList.add('tab-icon-tile');
+    icon.update(terminal.program, terminalProgress(terminal, t, lastShown[id]).tone);
+    return icon.el;
+  }));
+  return h('span', { class: 'tab-display' }, icons, tabLabel(ids));
+}
+
+function tabPickerItem(item, tab) {
+  const entry = item(tabDisplay(tab), () => select(tab.id));
+  entry.dataset.previewTab = tab.id;
+  setAttr(entry, 'aria-current', tab.id === layout.selected ? 'true' : null);
+  return entry;
+}
+
+const tabList = h('button', { class: 'btn icon compact', type: 'button' }, svg(ICONS.chevron));
+const tabPreview = terminalTabPreview(t, (id) => {
+  const tab = layout.tabs.find((entry) => entry.id === id);
+  if (!tab) return;
+  const ids = leaves(tab.tree);
+  return { title: tabLabel(ids).textContent,
+    rows: sidebar.summaries(ids.map((id) => status(id) ?? { id, shell: panes.get(id)?.shell })) };
+});
+const tabMenu = dropdown('tab-list', tabList, (item) => layout.tabs.map((tab) => tabPickerItem(item, tab)),
+  { floating: 'top-layer', verticalAnchor: titleBar, className: 'host-menu', compact: true });
+tabMenu.el.id = 'tab-picker';
+tabMenu.el.hidden = true;
+tabMenu.el.querySelector('[role="menu"]').addEventListener('beforetoggle', (event) => {
+  if (event.newState === 'closed') tabPreview.dismiss();
+});
+$('tab-picker').replaceWith(tabMenu.el);
+
+function createTab(id, display) {
+  const close = h('button', { class: 'btn icon inline tab-close', type: 'button' }, svg(ICONS.close));
+  close.onclick = () => {
+    if (layout.selected !== id) select(id);
+    closeTab(layout.tabs.find((tab) => tab.id === id));
+  };
+  const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id }, display, close);
+  el.onclick = (event) => { if (!event.target.closest('button')) select(id); };
+  return { el, display, close };
 }
 
 function selectPane(pane) {
@@ -614,6 +668,13 @@ function selectPane(pane) {
 }
 
 const paneArea = $('pane-area');
+function holdPaneWidth(held) {
+  if (held === paneArea.hasAttribute('data-sidebar-motion')) return;
+  if (held) paneArea.style.setProperty('--held-panes-width', `${$('panes').getBoundingClientRect().width}px`);
+  else paneArea.style.removeProperty('--held-panes-width');
+  paneArea.toggleAttribute('data-sidebar-motion', held);
+}
+
 const dropPreview = $('pane-drop-preview');
 const PANE_DRAG_THRESHOLD = 4;
 const TAB_HOVER_MS = 300;
@@ -833,7 +894,7 @@ function renamePane(pane) {
 function renderPaneHeading(pane, row) {
   if (!pane.titleLabel) {
     pane.heading = h('b');
-    pane.progress = terminalProgressMark(h, '');
+    pane.icon = terminalAppIcon();
     pane.groupLabel = h('span', { class: 'pane-group', hidden: true });
     pane.titleLabel = h('span', { class: 'pane-title' });
     pane.headingSize = new ResizeObserver(() => renderPaneTitle(pane));
@@ -844,7 +905,7 @@ function renderPaneHeading(pane, row) {
     pane.closeButton = h('button', { class: 'btn on-dark icon inline', type: 'button' },
       svg(ICONS.close));
     pane.closeButton.onclick = () => closePane(pane);
-    pane.label.append(pane.progress, pane.heading, pane.groupLabel, pane.titleLabel,
+    pane.label.append(pane.icon.el, pane.heading, pane.groupLabel, pane.titleLabel,
       h('div', { class: 'terminal-actions' }, pane.splitMenu.el, pane.closeButton));
   }
   pane.splitButton.setAttribute('aria-label', t('terminal.split_pane'));
@@ -853,7 +914,7 @@ function renderPaneHeading(pane, row) {
   pane.closeButton.hidden = !!busy(row);
   pane.heading.textContent = paneTitle(pane.id, { shell: pane.shell ?? row?.shell });
   const { tone } = terminalProgress(row ?? {}, t, lastShown[pane.id]);
-  terminalProgressMark(h, tone, pane.progress);
+  pane.icon.update(row?.program, tone);
   sidebar.heading(pane.groupLabel, row?.group);
   pane.splitMenu.refresh();
   renderPaneTitle(pane);
@@ -878,41 +939,29 @@ function render() {
   const tabEls = layout.tabs.map((tab) => {
     const active = tab === activeTab;
     const id = tab.id;
-    let el = tabElements.get(id);
-    if (!el) {
-      el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id });
-      el.onclick = (event) => { if (!event.target.closest('button, .dropdown')) select(id); };
+    const display = tabDisplay(tab);
+    let view = tabElements.get(id);
+    if (!view) {
+      view = createTab(id, display);
       // A tab opened while the window is up arrives; the ones there when it opens are simply there.
-      if (tabsDrawn) playOnce(el, 'entering', 'tab-in');
-      tabElements.set(id, el);
+      if (tabsDrawn) playOnce(view.el, 'entering', 'tab-in');
+      tabElements.set(id, view);
+    } else if (!view.display.isEqualNode(display)) {
+      view.display.replaceChildren(...display.childNodes);
     }
-    el.setAttribute('aria-selected', String(active));
-    el.replaceChildren(tabLabel(tab));
-    if (active) {
-      const close = h('button', { class: 'btn on-dark icon inline', type: 'button', 'aria-label': t('terminal.close_tab') }, svg(ICONS.close));
-      close.onclick = () => closeTab(tab);
-      const split = h('button', { class: 'btn on-dark icon inline', id: 'split', type: 'button', 'aria-label': t('terminal.split') }, $('split-icon').content.cloneNode(true));
-      const menu = dropdown('split:' + tab.id, split, (item) => splitItems(item),
-        { floating: 'top-layer', align: 'start', verticalAnchor: titleBar, className: 'host-menu' });
-      menu.el.querySelector('.menu').id = 'split-menu';
-      el.append(h('div', { class: 'terminal-actions' }, menu.el, close));
-    }
-    return el;
+    setAttr(view.el, 'aria-selected', active);
+    setAttr(view.close, 'aria-label', t('terminal.close_tab'));
+    view.close.classList.toggle('on-dark', active);
+    return view.el;
   });
-  for (const id of [...tabElements.keys()]) if (!layout.tabs.some((tab) => tab.id === id)) tabElements.delete(id);
+  for (const id of tabElements.keys()) if (!layout.tabs.some((tab) => tab.id === id)) tabElements.delete(id);
   // Put back only when the order changed: a tab taken out of the page and put back starts over,
   // without its transition.
   const tabStrip = $('tabs');
   if (tabEls.length !== tabStrip.children.length || tabEls.some((el, i) => tabStrip.children[i] !== el)) tabStrip.replaceChildren(...tabEls);
-  const tabList = h('button', { class: 'btn icon compact', type: 'button', 'aria-label': t('terminal.all_tabs') }, svg(ICONS.chevron));
-  tabMenu = dropdown('tab-list', tabList, (item) => layout.tabs.map((tab) => {
-    const directory = status(tab.focus)?.cwd;
-    return item([tabLabel(tab), directory ? h('small', { class: 'tip-text' }, directory) : null], () => select(tab.id));
-  }), { floating: 'top-layer', verticalAnchor: titleBar, className: 'host-menu' });
-  tabMenu.el.id = 'tab-picker';
-  const previousPicker = $('tab-picker');
-  tabMenu.el.hidden = previousPicker.hidden;
-  previousPicker.replaceWith(tabMenu.el);
+  setAttr(tabList, 'aria-label', t('terminal.all_tabs'));
+  tabMenu.refresh();
+  tabPreview.refresh();
 
   const ids = activeTab ? leaves(treeView) : [];
   const visible = new Set(ids);
@@ -952,14 +1001,40 @@ function render() {
   if (untaken?.stream?.attached && !untaken.nameField && !document.querySelector('dialog[open]')) untaken.term.focus();
 }
 
+const tabStrip = $('tabs');
+const tabRail = $('tab-rail');
+let revealedTab, revealedWidth, revealedTabLeft, revealedTabWidth;
 function overflow() {
-  const tabs = $('tabs');
+  const tabs = tabStrip;
   const over = tabs.scrollWidth > tabs.clientWidth;
-  tabs.classList.toggle('overflow', over);
   $('tab-picker').hidden = !over;
-  if (!over) tabMenu?.close();
-  tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (!over) tabMenu.close();
+  const active = tabs.querySelector('[aria-selected="true"]');
+  if (active !== revealedTab || tabs.clientWidth !== revealedWidth
+      || active?.offsetLeft !== revealedTabLeft || active?.offsetWidth !== revealedTabWidth) {
+    revealedTab = active;
+    revealedWidth = tabs.clientWidth;
+    revealedTabLeft = active?.offsetLeft;
+    revealedTabWidth = active?.offsetWidth;
+    active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  updateTabScrollEdges();
 }
+
+function updateTabScrollEdges() {
+  tabRail.toggleAttribute('data-before', tabStrip.scrollLeft > 1);
+  tabRail.toggleAttribute('data-after', tabStrip.scrollWidth - tabStrip.clientWidth - tabStrip.scrollLeft > 1);
+}
+
+tabStrip.addEventListener('scroll', updateTabScrollEdges, { passive: true });
+tabStrip.addEventListener('wheel', (event) => {
+  const mode = event.deltaMode;
+  if (event.ctrlKey || event.deltaX || !event.deltaY || tabStrip.scrollWidth <= tabStrip.clientWidth) return;
+  const unit = mode === WheelEvent.DOM_DELTA_PAGE ? tabStrip.clientWidth
+    : mode === WheelEvent.DOM_DELTA_LINE ? parseFloat(getComputedStyle(tabStrip).lineHeight) : 1;
+  event.preventDefault();
+  tabStrip.scrollLeft += event.deltaY * unit;
+}, { passive: false });
 
 function reconcile() {
   if (!rows) return;
@@ -995,6 +1070,8 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
     $('panes').replaceChildren();
     $('tabs').replaceChildren();
     $('tab-picker').hidden = true;
+    tabMenu.close();
+    updateTabScrollEdges();
     message(locked ? 'terminal.window_locked' : 'terminal.window_unavailable');
     sidebar.render();
     return;
@@ -1055,8 +1132,31 @@ const shellPicker = settingsPicker('shell-label', (id) => {
 const historyPicker = settingsPicker('history-label', (lines) => { prefs.scrollback = lines; applyPreferences(); });
 const fontPicker = settingsPicker('font-label', (font) => { prefs.family = font; applyPreferences(); });
 const titlePicker = settingsPicker('title-mode-label', (mode) => { prefs.titleMode = mode; applyPreferences(); });
+let appearance = 'system';
+let frameTheme;
+function syncFrameTheme(dark) {
+  if (!mac || dark === frameTheme) return;
+  frameTheme = dark;
+  send({ cmd: 'frame-theme', dark });
+}
+const applyAppearance = hostAppearance(syncFrameTheme);
+const themePicker = settingsPicker('theme-label', (mode) => send({ cmd: 'appearance', mode }));
+const renderTheme = () => themePicker(appearanceOptions(t), appearance);
+window.setHostAppearance = (mode, saved = true) => {
+  appearance = mode;
+  applyAppearance(mode);
+  renderTheme();
+  $('appearance-warning').hidden = saved;
+};
 const sizeStepper = stepper(MIN_TEXT_SIZE, MAX_TEXT_SIZE, setSize);
 $('text-size-label').parentElement.append(sizeStepper.el);
+const confirmClose = $('confirm-terminal-close');
+const renderConfirmClose = () => setAttr(confirmClose, 'aria-checked', prefs.confirmTerminalClose);
+confirmClose.onclick = () => {
+  prefs.confirmTerminalClose = !prefs.confirmTerminalClose;
+  renderConfirmClose();
+  save();
+};
 
 function renderSettings() {
   for (const [id, action] of [['add', 'new_tab'], ['gear', 'settings'], ['window-close', 'close_window']]) {
@@ -1071,9 +1171,11 @@ function renderSettings() {
     font.toLowerCase() === shippedName.toLowerCase() ? t('terminal.installed_font', { font }) : font,
   ])], prefs.family);
   sizeStepper.update(prefs.size, t('terminal.smaller'), t('terminal.larger'));
+  renderConfirmClose();
   const number = new Intl.NumberFormat(lang() === 'zh-Hant' ? 'zh-TW' : lang());
   historyPicker(SCROLLBACK_VALUES.map((lines) => [lines, number.format(lines)]), prefs.scrollback);
   titlePicker([['program', t('terminal.title_program')], ['cwd', t('terminal.title_directory')]], prefs.titleMode);
+  renderTheme();
   $('sample').style.fontFamily = terminalFont(prefs.family, focused()?.shippedFont);
   $('sample').style.fontSize = prefs.size + 'px';
   const list = $('shortcuts');
@@ -1198,19 +1300,15 @@ function actionItem(item, action, run, disabled = false) {
   return item(actionName(action), run, { disabled, hint: label && h('small', { class: 'menu-hint' }, label) });
 }
 
-function splitItems(item, pane) {
-  return ['right', 'down'].map((action) => actionItem(item, action, () => shortcutActions[action](pane ?? focused())));
-}
-
 function paneSplitItems(item, submenu, pane) {
   const source = paneTab(layout, pane.id);
   const tabs = layout.tabs.filter((tab) => tab !== source);
   return [
-    ...splitItems(item, pane),
+    ...['right', 'down'].map((action) => actionItem(item, action, () => shortcutActions[action](pane))),
     actionItem(item, 'zoom_pane', () => { selectPane(pane); togglePaneZoom(); }, !source || typeof source.tree === 'number'),
     menuSeparator(),
     item(t('terminal.rename_pane'), () => renamePane(pane), { disabled: !pane.bound }),
-    submenu(t('terminal.merge_pane'), (choice) => tabs.map((tab) => choice(tabLabel(tab), () => {
+    submenu(t('terminal.merge_pane'), (choice) => tabs.map((tab) => choice(tabLabel(leaves(tab.tree)), () => {
       movePane({ type: 'move-to-tab', id: pane.id, tab: tab.id });
     })), { disabled: !tabs.length, popover: false }),
     item(t('terminal.detach_pane'), () => movePane({ type: 'move-to-new-tab', id: pane.id }),
@@ -1307,6 +1405,7 @@ $('restore').onclick = () => {
   recording = undefined;
   $('shortcut-warning').hidden = true;
   prefs = defaults(mac);
+  send({ cmd: 'appearance', mode: 'system' });
   sidebar.render();
   applyPreferences();
 };
@@ -1323,18 +1422,18 @@ for (const id of ['drag', 'brand']) {
   };
 }
 let sentRegions;
+const captionBlocked = () => settings.open || confirm.open || sidebar.dialogOpen || paneDrag;
 function hitRegions() {
   if (!prefs || mac) return;
   const rect = (id) => {
     const { x, y, width, height } = $(id).getBoundingClientRect();
     return [x, y, width, height];
   };
-  const modal = settings.open || confirm.open || sidebar.dialogOpen;
-  if (modal) window.setShellMaximizeHover(false);
   const empty = [0, 0, 0, 0];
-  const blocked = modal || paneDrag;
+  const blocked = captionBlocked();
+  if (blocked) window.setShellMaximizeHover(false);
   const regions = { cmd: 'regions', maximize: blocked ? empty : rect('maximize'),
-    drag: blocked ? [empty, empty] : [rect('drag'), rect('brand')] };
+    drag: blocked ? [empty, empty] : [rect('drag'), rect('brand')], viewport: innerWidth };
   const serialized = JSON.stringify(regions);
   if (sentRegions !== serialized) {
     sentRegions = serialized;
@@ -1342,7 +1441,6 @@ function hitRegions() {
   }
 }
 function alignTabs() {
-  const tabs = $('tabs');
   const sidebar = $('group-sidebar');
   const windowStyle = getComputedStyle(titleBar);
   const brand = $('brand');
@@ -1352,32 +1450,35 @@ function alignTabs() {
   const aligned = !sidebar.hidden && !sidebar.classList.contains('sidebar-compact') && sidebarEdge > brandEdge;
   if (aligned) {
     const gap = mac ? 0 : parseFloat(getComputedStyle(brand).marginRight) + parseFloat(windowStyle.columnGap);
-    tabs.style.setProperty('--sidebar-tab-offset', `${sidebarEdge - brandEdge - gap}px`);
+    tabRail.style.setProperty('--sidebar-tab-offset', `${sidebarEdge - brandEdge - gap}px`);
   }
-  tabs.classList.toggle('sidebar-aligned', aligned);
+  tabRail.classList.toggle('sidebar-aligned', aligned);
 }
 
 const layoutObserver = new ResizeObserver(() => {
   alignTabs();
   overflow();
   hitRegions();
-  for (const pane of panes.values()) fit(pane);
 });
-for (const id of ['panes', 'drag', 'brand', 'maximize', 'group-sidebar']) layoutObserver.observe($(id));
+for (const id of ['drag', 'brand', 'maximize', 'group-sidebar']) layoutObserver.observe($(id));
+new ResizeObserver(() => {
+  for (const pane of panes.values()) fit(pane);
+}).observe($('panes'));
 
 const resizeDirections = ['north', 'east', 'south', 'west', 'north-east', 'north-west', 'south-east', 'south-west'];
 const labelMaximize = () => maximize.setAttribute('aria-label',
   t(document.body.classList.contains('maximized') ? 'terminal.restore_down' : 'terminal.maximize'));
 window.setShellMaximized = (on) => {
+  if (document.body.classList.contains('maximized') !== on) closeDropdown();
   document.body.classList.toggle('maximized', on);
   maximizeIcon.toggleAttribute('hidden', on);
   restoreIcon.toggleAttribute('hidden', !on);
   labelMaximize();
   hitRegions();
 };
-window.setShellMaximizeHover = (on) => maximize.classList.toggle('is-hovered', on && !settings.open && !confirm.open);
+window.setShellMaximizeHover = (on) => maximize.classList.toggle('is-hovered', on && !captionBlocked());
 
-window.initShell = (isMac, installed, saved, inset, home, minWidth) => {
+window.initShell = (isMac, installed, saved, inset, home, minWidth, mode = 'system') => {
   fonts = installed;
   mac = isMac;
   homeDirectory = home;
@@ -1398,6 +1499,8 @@ window.initShell = (isMac, installed, saved, inset, home, minWidth) => {
   $('brand').hidden = windowButtons.hidden = mac;
   restored = saved?.version === 1 ? saved : undefined;
   prefs = preferences(restored?.prefs, mac, fonts);
+  window.setHostAppearance(mode);
+  syncFrameTheme(document.documentElement.dataset.hostTheme === 'dark');
   sidebar.setMinimumPaneWidth(minWidth);
   renderSettings();
   hitRegions();

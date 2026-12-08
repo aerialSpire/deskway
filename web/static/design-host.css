@@ -9,31 +9,33 @@
    Inactive tabs have their own outlines and share the current tab's text baseline. ---- */
 .tab {
   position: relative; display: inline-flex; align-items: center; align-self: flex-end; flex: none;
-  min-width: calc(2 * var(--h-compact)); padding: 0 var(--s3); white-space: nowrap; font-size: var(--fs-small);
+  min-width: calc(4 * var(--h-compact)); max-width: calc(7 * var(--h-compact));
+  padding-inline: calc(var(--s3) - 1px) calc(var(--s1) - 1px);
+  border: 1px solid transparent;
+  white-space: nowrap; font-size: var(--fs-small);
   transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
 .tab.entering { animation: tab-in .18s ease-out; }
 @keyframes tab-in { from { opacity: 0; transform: translateY(var(--s1)); } }
 .tab[aria-selected="true"] {
-  z-index: 1; height: calc(var(--h-compact) + var(--s1)); padding-inline-end: var(--s1);
-  border-radius: var(--r-box) var(--r-box) 0 0; color: var(--tab-page-ink); background: var(--tab-page);
-  box-shadow: var(--shadow-tab); clip-path: inset(-6px -6px 0 -6px);
+  z-index: 1; height: var(--current-tab-height);
+  border-radius: var(--r-pane) var(--r-pane) 0 0; color: var(--tab-page-ink); background: var(--tab-page);
+  box-shadow: var(--shadow-tab); clip-path: inset(-6px calc(-1 * var(--r-pane)) 0 calc(-1 * var(--r-pane)));
 }
 .tab[aria-selected="false"] {
-  height: var(--h-compact); margin-block-end: calc(var(--s1) / 2); color: var(--ink);
-  border-radius: var(--r-control); background: color-mix(in srgb, var(--surface) 46%, var(--frame));
+  height: calc(var(--current-tab-height) - 1px); margin-block-end: 1px; color: var(--ink);
+  border-radius: var(--r-pane); background: color-mix(in srgb, var(--surface) 46%, var(--frame));
   border: 1px solid var(--line);
 }
 .tab[aria-selected="true"]::before, .tab[aria-selected="true"]::after {
-  content: ""; position: absolute; bottom: 0; width: var(--r-box); height: var(--r-box); pointer-events: none; animation: tab-foot .15s ease;
-  --foot: transparent calc(var(--r-box) - .5px), var(--tab-page) var(--r-box);
+  content: ""; position: absolute; bottom: -1px; width: var(--r-pane); height: var(--r-pane); pointer-events: none; animation: tab-foot .15s ease;
+  --foot: transparent calc(var(--r-pane) - .5px), var(--tab-page) var(--r-pane);
 }
-.tab[aria-selected="true"]::before { left: calc(-1 * var(--r-box)); background: radial-gradient(circle at 0 0, var(--foot)); }
-.tab[aria-selected="true"]::after { right: calc(-1 * var(--r-box)); background: radial-gradient(circle at 100% 0, var(--foot)); }
+.tab[aria-selected="true"]::before { left: calc(-1 * var(--r-pane)); background: radial-gradient(circle at 0 0, var(--foot)); }
+.tab[aria-selected="true"]::after { right: calc(-1 * var(--r-pane)); background: radial-gradient(circle at 100% 0, var(--foot)); }
 @keyframes tab-foot { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tab, .tab::before, .tab::after { transition: none; animation: none; } }
 :where(:root:not([data-touch])) .tab[aria-selected="false"]:hover { background: var(--surface); border-color: var(--line-strong); }
-:where(:root:not([data-touch])) .tab[aria-selected="true"]:hover { background: color-mix(in srgb, var(--tab-page) 93%, var(--surface)); }
 
 /* ---- Host settings, notes and dialogs ---- */
 .sec { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
@@ -68,6 +70,7 @@
 .menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
 .menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
+.host-menu.compact { font-size: var(--fs-small); }
 .host-menu.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
 
 .menu-item:has(> .menu-hint) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
@@ -116,11 +119,26 @@
 .host-setup .mark { flex: none; width: var(--s4); height: var(--s4); display: flex; align-items: center; justify-content: center; }
 .host-setup .mark.ok { color: var(--ok); }
 /* ---- Terminal pane chrome ---- */
-.host-terminal { --shadow-terminal-surface: var(--shadow-terminal-pop); }
+.host-terminal {
+  --shadow-terminal-surface: var(--shadow-terminal-pop);
+  --shadow-pane-focus: 0 var(--s2) var(--s4) calc(-1 * var(--s2)) color-mix(in srgb, var(--accent) 52%, transparent);
+  --r-pane: calc(var(--r-box) + var(--r-control));
+}
 .host-terminal :is(.dialog, .menu) { box-shadow: var(--shadow-terminal-surface); }
-.host-terminal .pane-label { display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3); font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key); }
-.host-terminal .pane { position: relative; background: var(--screen); color: var(--dark-ink); border: 1px solid transparent; border-radius: var(--r-control); overflow: hidden; }
-.host-terminal .pane.focused { border-color: var(--accent); }
+.host-terminal .pane-label {
+  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3);
+  font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key-quiet);
+  background: var(--terminal-heading-fill);
+}
+.host-terminal .pane {
+  position: relative; background: var(--screen); color: var(--dark-ink);
+  border: 1px solid var(--dark-key-quiet); border-radius: var(--r-pane); overflow: hidden;
+}
+.host-terminal .pane.focused { box-shadow: var(--shadow-pane-focus); }
+.host-terminal .pane.focused::after {
+  content: ""; position: absolute; inset: auto 0 0; height: var(--s6); pointer-events: none;
+  background: radial-gradient(ellipse at bottom, color-mix(in srgb, var(--accent) 36%, transparent), transparent 72%);
+}
 .host-terminal .pane-body { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .host-terminal .pane-taken {
   position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;

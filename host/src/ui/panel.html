@@ -24,6 +24,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .status .ver { margin-inline-start: auto; flex: none; }
 /* The bar's buttons centre on the title's line. */
 .head > .window-buttons { margin-top: calc(var(--s1) + (var(--fs-title) * var(--lh-tight) - var(--h-compact)) / 2); }
+#appearance-tip {
+  position: fixed; z-index: 3; padding: var(--s1) var(--s2); white-space: nowrap; pointer-events: none;
+  translate: calc(-1 * var(--s2)) var(--s1);
+}
 #leave-error { flex: 1; min-height: 0; margin: 0; }
 .leave-confirm { flex: 1; }
 .leave-confirm .confirm { margin: 0; }
@@ -58,6 +62,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <h1 class="window-title" id="title" data-window-drag></h1>
     </div>
     <div class="window-buttons">
+      <div><button id="appearance" class="btn icon compact" type="button"></button></div>
       <div id="lang"></div>
     </div>
     <div class="status" id="status-line">
@@ -67,6 +72,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <span class="ver" id="version"></span>
     </div>
   </header>
+  <p id="appearance-tip" class="tip-surface" role="status" hidden></p>
   <div class="main thin-scrollbar">
     <div class="status-row" id="local-status" role="status" hidden>
       <span class="dot ok" id="local-dot" aria-hidden="true"></span><span class="spinner" id="local-spinner" aria-hidden="true"></span>
@@ -224,9 +230,12 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 
 <script type="module">
 import { hostLanguage } from './lang.js';
+import { appearanceOptions, hostAppearance } from './appearance.js';
 import { confirmation } from './confirmation.js';
 import { dialogKeys } from './js/confirmation.js';
+import { ICONS, svg } from './js/dom.js';
 import { passwordField } from './js/password-field.js';
+import { placeTip } from './js/views/tip.js';
 import { windowButton } from './window-buttons.js';
 
 const loginPassword = passwordField($('password'), t);
@@ -235,6 +244,35 @@ const close = windowButton('close', 'close', 'panel.close_aria', () => send({ cm
 document.querySelector('.window-buttons').append(close);
 window.setPanelTrafficInset = (inset) => document.body.style.setProperty('--traffic-inset', `${inset}px`);
 
+const appearanceButton = $('appearance');
+const appearanceTip = $('appearance-tip');
+const appearanceIcons = { system: ICONS.appearanceSystem, light: ICONS.sun, dark: ICONS.moon };
+const applyAppearance = hostAppearance();
+const positionAppearanceTip = () => {
+  if (!appearanceTip.hidden) placeTip(appearanceButton, appearanceTip, window.visualViewport);
+};
+let appearance = 'system', appearanceTimer;
+function renderAppearance() {
+  const name = appearanceOptions(t).find(([mode]) => mode === appearance)[1];
+  appearanceButton.setAttribute('aria-label', t('panel.appearance_label', { mode: name }));
+  return name;
+}
+window.setHostAppearance = (mode, announce = false, saved = true) => {
+  appearance = mode;
+  applyAppearance(mode);
+  appearanceButton.replaceChildren(svg(appearanceIcons[mode]));
+  const name = renderAppearance();
+  clearTimeout(appearanceTimer);
+  appearanceTip.hidden = !announce;
+  if (!announce) return;
+  appearanceTip.textContent = saved ? t('panel.appearance_changed', { mode: name }) : t('err.save_settings');
+  positionAppearanceTip();
+  appearanceTimer = setTimeout(() => { appearanceTip.hidden = true; }, 2400);
+};
+appearanceButton.onclick = () => send({ cmd: 'cycle-appearance' });
+window.addEventListener('resize', positionAppearanceTip);
+window.setHostAppearance(appearance);
+
 const confirmRemote = confirmation($('remote-dialog'), $('remote-no'), $('remote-yes'),
   (allow) => send({ cmd: 'remote-answer', allow }));
 const confirmQuit = confirmation($('quit-dialog'), $('quit-no'), $('quit-yes'),
@@ -242,6 +280,8 @@ const confirmQuit = confirmation($('quit-dialog'), $('quit-no'), $('quit-yes'),
 
 followLanguage(() => {
   loginPassword.translate();
+  renderAppearance();
+  appearanceTip.hidden = true;
   if (window.last) window.render(window.last);
   renderLocalServers();
 }, hostLanguage($('lang')));

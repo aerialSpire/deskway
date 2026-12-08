@@ -11,12 +11,19 @@ import { groupActions, groupCounts, groupHeader, groupHeaderName, groupMark, gro
 const DEFAULT_WIDTH = 240;
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
-const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start' };
+const statusLabels = new Map([
+  ['working', 'terminal.groupStatus.working'],
+  ['waiting', 'terminal.groupStatus.waiting'],
+  ['done', 'terminal.groupStatus.done'],
+  ['idle', 'terminal.groupStatus.idle'],
+]);
+const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start', compact: true };
 const glyph = (paths, size = 16) =>
   `<svg viewBox="0 0 ${size} ${size}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const sidebarIcon = glyph('<rect x="1.8" y="3" width="14.4" height="12" rx="2.2"/><path d="M7.1 3v12"/><path class="sidebar-arrow" d="m11 6.6 2.4 2.4-2.4 2.4"/>', 18);
-const groupIcon = glyph('<path d="M1.6 4.9a1.5 1.5 0 0 1 1.5-1.5h2.7l1.3 1.5h5.8a1.5 1.5 0 0 1 1.5 1.5v5.1a1.5 1.5 0 0 1-1.5 1.5H3.1a1.5 1.5 0 0 1-1.5-1.5Z"/>');
-const newGroupIcon = glyph('<path d="M14.3 7V6.3a1.5 1.5 0 0 0-1.5-1.5H7.2L5.9 3.3H3.1a1.5 1.5 0 0 0-1.5 1.5v6.5a1.5 1.5 0 0 0 1.5 1.5h4.2m4.1-4.4v5.2m-2.6-2.6h5.2"/>');
+const sidebarViewIcon = glyph('<circle cx="3.3" cy="4.2" r=".85"/><circle cx="3.3" cy="8" r=".85"/><circle cx="3.3" cy="11.8" r=".85"/><path d="M7 4.2h6m-6 3.8h6m-6 3.8h6"/>');
+const groupDisclosure = glyph('<circle cx="6" cy="6" r="1.85"/><line x1="7.85" y1="6" x2="11" y2="6"/>', 12);
+const groupIcon = glyph('<path d="M1.8 4.9a1.2 1.2 0 0 1 1.2-1.2h3l1.6 1.6h5.4a1.2 1.2 0 0 1 1.2 1.2V11a1.2 1.2 0 0 1-1.2 1.2H3a1.2 1.2 0 0 1-1.2-1.2Z"/>');
 const newTerminalIcon = glyph('<path d="M14.3 7.2V4.8a1.5 1.5 0 0 0-1.5-1.5H3.2a1.5 1.5 0 0 0-1.5 1.5v6.4a1.5 1.5 0 0 0 1.5 1.5h4.2m-2.9-6.5L6.5 8l-2 1.8m7.2-1.4v5.4M9 11h5.4"/>');
 const defaultTerminal = `<svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
   <rect x=".5" y=".5" width="27" height="27" rx="5.8" fill="#21272e" stroke="#181d23"/>
@@ -35,7 +42,47 @@ const badgeIcons = {
   accent: glyph('<circle cx="8" cy="8" r="3" fill="currentColor" stroke="none"/>'),
 };
 
-export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, save, preferences, defaultShell, focusedId, visibleIds, lastShown, open, select, drag }) {
+function statusOf(row) {
+  if (row.alert) return 'waiting';
+  const status = row.wire.status?.state;
+  return statusLabels.has(status) ? status : 'idle';
+}
+
+function elapsedOutput(t, unix, now) {
+  const minutes = Math.max(0, Math.floor((now - unix) / 60));
+  if (!minutes) return t('time.now');
+  if (minutes < 60) return t('terminal.sidebar_minutes', { minutes });
+  return t('terminal.sidebar_hours_minutes', { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+}
+
+export function terminalAppIcon() {
+  const badge = h('span', { class: 'sidebar-badge' });
+  const el = h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, svg(defaultTerminal), badge);
+  let image;
+  return { el, update(program, tone) {
+    const source = programIcons.get(program);
+    if (image !== source) {
+      image = source;
+      el.firstElementChild.replaceWith(image ? h('img', { src: image, alt: '' }) : svg(defaultTerminal));
+    }
+    if (badge.dataset.tone !== tone) {
+      badge.dataset.tone = tone;
+      badge.replaceChildren(tone === 'working' ? terminalProgressMark(h, tone) : svg(badgeIcons[tone]));
+    }
+  } };
+}
+
+export function terminalSummaryCard(t) {
+  const icon = terminalAppIcon();
+  const content = terminalRowContent(h, t);
+  const el = h('div', { class: 'terminal-summary terminal-summary-card' }, icon.el, content.el);
+  return { el, update({ row, options }) {
+    icon.update(row.wire.program, row.tone);
+    content.update(row, { ...options, titleTarget: null });
+  } };
+}
+
+export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPaneWidth, ask, save, preferences, defaultShell, focusedId, visibleIds, lastShown, open, select, drag }) {
   let rows, groups, groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
@@ -43,26 +90,47 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   const scrollBox = $('group-sidebar-scroll');
   const viewport = scrollBox.parentElement;
   const sidebarList = $('group-sidebar-list');
-  const toolbar = sidebar.querySelector('.group-sidebar-tools');
+  const sidebarAdd = $('group-sidebar-add');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let widthMotion, controlMotions = [];
   const toggle = iconButton(sidebarIcon, {
     size: 'compact',
     id: 'group-toggle', class: 'terminal-group-toggle', 'aria-controls': sidebarList.id,
     onclick: toggleSidebar,
   });
-  const create = iconButton(newGroupIcon, {
-    size: 'compact',
-    id: 'group-create', 'data-i18n-attr': 'aria-label=terminal.groupCreate',
-    onclick: () => sidebarActions().create(),
+  const createLabel = h('span', { class: 'name' });
+  const createFolder = svg(groupIcon);
+  const createPlus = svg(ICONS.plus);
+  createFolder.classList.add('group-create-folder');
+  createPlus.classList.add('group-create-plus');
+  const create = h('button', {
+    id: 'group-create', type: 'button', class: 'btn group-sidebar-create',
+    onclick: () => {
+      closeDropdown();
+      sidebarActions().create();
+    },
+  }, createFolder, createPlus, createLabel);
+  const mode = iconButton(sidebarViewIcon, {
+    size: 'compact', id: 'group-view-mode', 'aria-controls': sidebarList.id,
+    onclick: () => {
+      closeDropdown();
+      editing?.cancel();
+      const prefs = preferences();
+      prefs.groupSidebarMode = prefs.groupSidebarMode === 'status' ? 'groups' : 'status';
+      renderSidebar();
+      save();
+    },
   });
-  toolbar.append(h('div', { class: 'terminal-actions' }, create, toggle));
+  sidebar.querySelector('.group-sidebar-footer').append(mode, toggle);
   const ungroupedList = h('div', { class: 'group-sidebar-ungrouped' });
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
+  const statusViews = keyedViews(createStatusSection);
   let groupNodes;
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
-  const tipContent = terminalRowContent(h, t);
-  const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface group-sidebar-tip', role: 'tooltip', hidden: true },
+  const tipContent = terminalSummaryCard(t);
+  const chipTip = h('div', { id: 'group-chip-tip', class: 'tip-surface terminal-preview', role: 'tooltip', hidden: true },
     tipContent.el);
   const dropNote = h('div', { id: 'group-drop-note', class: 'tip-surface group-sidebar-tip', role: 'status', hidden: true });
   document.body.append(chipTip, dropNote);
@@ -94,6 +162,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
 
   dragDivider(divider, {
     start(event) {
+      finishWidthMotion();
       startX = event.clientX;
       startWidth = sidebar.getBoundingClientRect().width;
     },
@@ -145,10 +214,14 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   }
 
   function editName(group, color, run) {
-    const name = group ? groupNodes.get(group.id)?.label : groupHeaderName(h, 'group-sidebar-name');
+    const name = group ? groupNodes?.get(group.id)?.label : groupHeaderName(h, 'group-sidebar-name');
     if (!name) return;
     if (!group) name.update({ kind: 'custom', name: '', color });
-    const draft = group ? null : h('div', { class: 'group-sidebar-header' }, name.el);
+    const popup = !group && !isExpanded();
+    const draft = group ? null : h('div', {
+      class: popup ? 'group-sidebar-card group-sidebar-header group-sidebar-draft-popup' : 'group-sidebar-card group-sidebar-header',
+      popover: popup ? 'auto' : null,
+    }, name.el);
     const label = name.text;
     editing?.cancel();
     const editor = inlineRename(h, label, {
@@ -166,13 +239,21 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
           [...sidebarList.querySelectorAll('section')].find((section) => section.dataset.group === group.id)
             ?.querySelector('.group-sidebar-header .terminal-actions .dropdown > button')?.focus({ preventScroll: true });
         } else {
-          $('group-create').focus({ preventScroll: true });
+          create.focus({ preventScroll: true });
         }
       },
     });
-    editing = { ...editor, label, draft, id: group?.id };
+    editing = { ...editor, label, draft, popup, id: group?.id };
     renderSidebar();
-    label.scrollIntoView({ block: 'nearest' });
+    if (popup) {
+      draft.addEventListener('toggle', (event) => {
+        if (event.newState !== 'closed' || editing?.draft !== draft) return;
+        editing.cancel();
+        renderSidebar();
+      });
+      draft.showPopover();
+      placeTip(create, draft, window.visualViewport, 'right');
+    } else label.scrollIntoView({ block: 'nearest' });
     editing.field.focus({ preventScroll: true });
     editing.field.select();
   }
@@ -185,7 +266,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   }
 
   function dropTarget(element, terminal, y) {
-    if (sidebar.hidden || !isExpanded() || groupRequest || !sidebarList.contains(element)) return;
+    if (sidebar.hidden || !isExpanded() || preferences()?.groupSidebarMode === 'status' || groupRequest || !sidebarList.contains(element)) return;
     const surface = element.closest('section[data-group], .group-sidebar-ungrouped');
     const row = rows.find(({ id }) => id === terminal);
     if (!surface || !row) return;
@@ -211,7 +292,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     const edge = next ? anchor.box.top : anchor.box.bottom;
     const { left, width } = anchor.el.querySelector('.terminal-row-content').getBoundingClientRect();
     const viewport = scrollBox.getBoundingClientRect();
-    const top = Math.max(toolbar.getBoundingClientRect().bottom, Math.min(edge - 1, viewport.bottom - 2));
+    const top = Math.max(viewport.top, Math.min(edge - 1, viewport.bottom - 2));
     return { surface, membership: { ...membership, before: next?.id },
       rect: new DOMRect(left, top, width, 2), insertion: true };
   }
@@ -225,7 +306,10 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     dropNote.hidden = !noteAnchor;
     if (noteAnchor) {
       setText(dropNote, t(noteKey));
-      placeTip(noteAnchor, dropNote, window.visualViewport, 'right');
+      const row = noteAnchor.getBoundingClientRect();
+      const card = surface?.getBoundingClientRect();
+      const bounds = card ? new DOMRect(card.left, row.top, card.width, row.height) : row;
+      placeTip({ getBoundingClientRect: () => bounds }, dropNote, window.visualViewport, 'right');
     }
   }
 
@@ -269,6 +353,9 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     viewport.toggleAttribute('data-above', scrollBox.scrollTop > 1);
     viewport.toggleAttribute('data-below', scrollBox.scrollHeight - scrollBox.clientHeight - scrollBox.scrollTop > 1);
     positionChipTip();
+    if (editing?.popup && editing.draft.matches(':popover-open')) {
+      placeTip(create, editing.draft, window.visualViewport, 'right');
+    }
   }
 
   function updateChipTip() {
@@ -280,8 +367,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
       view?.button.setAttribute('aria-describedby', chipTip.id);
     }
     if (!view) return;
-    tipContent.update({ ...view.row, heading: view.row.name || view.row.shell || t('terminal.unnamed'), name: '' },
-      { showMark: false, showShell: false });
+    tipContent.update(summary(view.row, view.group));
     positionChipTip();
   }
 
@@ -304,14 +390,13 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   window.visualViewport?.addEventListener('scroll', positionChipTip);
 
   function createRow(id) {
-    const badge = h('span', { class: 'sidebar-badge' });
-    const icon = h('span', { class: 'sidebar-app-icon', 'aria-hidden': 'true' }, svg(defaultTerminal), badge);
+    const icon = terminalAppIcon();
     const content = terminalRowContent(h, t);
     const button = h('button', { type: 'button', 'data-group-terminal': id,
       onclick: () => select(view.row.wire), onpointerdown: (event) => drag(event, id) });
     const el = h('div', { class: 'group-sidebar-row' }, button);
     const menu = withMenu(el, 'sidebar-row:' + id, (...args) => sidebarActions().row(view.row, view.group)(...args));
-    const view = { el, button, icon, badge, content, menu };
+    const view = { el, button, icon, content, menu };
     return view;
   }
 
@@ -319,38 +404,54 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     view.row = row;
     view.group = group;
     setAttr(view.el, 'data-visible', visible.has(row.id) ? '' : null);
-    setAttr(view.button, 'class', 'btn text compact ' + (expanded ? 'group-sidebar-terminal' : 'group-sidebar-chip'));
+    setAttr(view.button, 'class', 'btn text compact ' + (expanded ? 'group-sidebar-terminal terminal-summary' : 'group-sidebar-chip'));
     setAttr(view.button, 'aria-current', selected === row.id ? 'true' : null);
     setAttr(view.button, 'data-keyboard-focus', '');
     setAttr(view.button, 'aria-label', expanded ? null : t('terminal.sidebar_terminal', {
       terminal: row.name || row.heading, state: row.state,
     }));
     view.menu.setVisible(expanded);
-    const image = programIcons.get(row.wire.program);
-    if (view.image !== image) {
-      view.image = image;
-      view.icon.firstElementChild.replaceWith(image ? h('img', { src: image, alt: '' }) : svg(defaultTerminal));
-    }
-    if (view.badge.dataset.tone !== row.tone) {
-      view.badge.dataset.tone = row.tone;
-      view.badge.replaceChildren(row.tone === 'working' ? terminalProgressMark(h, row.tone) : svg(badgeIcons[row.tone]));
-    }
+    view.icon.update(row.wire.program, row.tone);
     if (expanded) {
-      view.content.update(row, { titleTarget: view.button, showShell: row.shell !== defaultShell(),
-        showMark: false, nameFirst: true, statusLabel: row.state });
+      const { row: details, options } = summary(row, group);
+      view.content.update(details, { ...options, titleTarget: view.button });
       view.menu.setName(row.heading);
-      syncChildren(view.button, [view.icon, view.content.el]);
+      syncChildren(view.button, [view.icon.el, view.content.el]);
     } else {
       setAttr(view.button, 'title', null);
       chips.set(String(row.id), view);
-      syncChildren(view.button, [view.icon]);
+      syncChildren(view.button, [view.icon.el]);
     }
+  }
+
+  function summary(row, group) {
+    const activity = preferences()?.groupSidebarMode === 'status';
+    const name = row.name || (activity && row.wire.program ? row.title : undefined);
+    const title = row.notice || row.bell || (row.title !== name ? row.title : undefined);
+    const state = statusOf(row);
+    const statusKey = state === 'idle' && row.tone === 'accent' ? 'terminal.groupStatus.unseen' : statusLabels.get(state);
+    return {
+      row: { ...row, name, title },
+      options: { showMark: false, nameFirst: true, shellOnDetail: true, showShell: row.shell !== defaultShell(),
+        statusLabel: activity ? (group?.name || t('terminal.groupUngrouped')) : t(statusKey),
+        timeLabel: row.elapsed },
+    };
+  }
+
+  function describeRows(list) {
+    const ago = (time) => agoText(time, { seen: false, language: lang(), now: t('time.now') });
+    const now = Date.now() / 1000;
+    return list.map((row) => ({
+      id: row.id, number: '#' + row.id, group: row.group,
+      elapsed: row.last_output ? elapsedOutput(t, row.last_output, now) : undefined,
+      ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), wire: row,
+    }));
   }
 
   function createGroup(id) {
     const members = h('div');
     const body = h('div', { id: 'group-sidebar-section-' + id, class: 'group-sidebar-body' }, members);
-    const control = groupToggle(iconButton, glyph('<path d="m6.25 4.5 3.5 3.5-3.5 3.5"/>'), { bodyId: body.id, toggle: () => {
+    const control = groupToggle(iconButton, groupDisclosure, { bodyId: body.id, toggle: () => {
       const prefs = preferences();
       prefs.expandedGroups = body.inert ? [...prefs.expandedGroups, id] : prefs.expandedGroups.filter((groupId) => groupId !== id);
       renderSidebar();
@@ -360,7 +461,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     label.el.prepend(svg(groupIcon));
     const counts = groupCounts(h, t);
     const header = groupHeader(h, 'group-sidebar-header', control, label.el, counts.el);
-    const el = h('section', { 'data-group': id }, header, body);
+    const el = h('section', { class: 'group-sidebar-card', 'data-group': id }, header, body);
     const add = iconButton(newTerminalIcon, { size: 'compact' });
     add.onclick = () => sidebarActions().open(id);
     const menu = withMenu(header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args), add);
@@ -372,7 +473,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     view.group = group;
     const custom = group.kind === 'custom';
     const renaming = editing?.label === view.label.text;
-    setAttr(view.el, 'class', custom ? 'terminal-group-mark' : null);
+    view.el.classList.toggle('terminal-group-mark', custom);
     setAttr(view.el, 'data-color', group.color);
     setAttr(view.header, 'hidden', expanded ? null : '');
     setAttr(view.header, 'aria-current', !open && rows.some(({ id }) => id === focusedId()) ? 'true' : null);
@@ -388,11 +489,69 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     setAttr(view.add, 'aria-label', t('terminal.groupNewTerminal'));
   }
 
+  function createStatusSection(state) {
+    const label = h('h3', { class: 'group-sidebar-status-title' });
+    const members = h('div', { class: 'group-sidebar-status-rows' });
+    return { label, members, el: h('section', { 'data-status': state }, label, members) };
+  }
+
+  function arrangeStatuses(rows, showRows) {
+    const buckets = new Map(Array.from(statusLabels.keys(), (state) => [state, []]));
+    const byId = new Map(groups.filter((group) => group.kind !== 'other').map((group) => [group.id, group]));
+    for (const row of rows) buckets.get(statusOf(row)).push(row);
+    const sections = statusViews(Array.from(buckets.keys()).filter((state) => buckets.get(state).length));
+    for (const [state, view] of sections) {
+      const label = t(statusLabels.get(state));
+      setText(view.label, label);
+      setAttr(view.el, 'aria-label', label);
+      showRows(view.members, buckets.get(state), (row) => byId.get(row.group));
+    }
+    return Array.from(sections.values(), ({ el }) => el);
+  }
+
+  function arrangeGroups(presented, expanded, expandedGroups, showRows) {
+    const { ungrouped, sections: allSections } = groupSections(groups, presented);
+    const sections = expanded ? allSections : allSections.filter(({ rows }) => rows.length);
+    groupNodes = groupViews(sections.map(({ group }) => group.id));
+    showRows(ungroupedList, ungrouped, () => undefined);
+    for (const section of sections) {
+      const view = groupNodes.get(section.group.id);
+      updateGroup(view, section, expanded, expandedGroups.includes(section.group.id));
+      showRows(view.members, section.rows, () => section.group);
+    }
+    return [ungroupedList, ...Array.from(groupNodes.values(), ({ el }) => el)];
+  }
+
+  function stopControlMotions() {
+    for (const motion of controlMotions) motion.cancel();
+    controlMotions = [];
+  }
+
+  function finishWidthMotion() {
+    const motion = widthMotion;
+    widthMotion = undefined;
+    motion?.cancel();
+    stopControlMotions();
+    holdPaneWidth(false);
+  }
+
   function toggleSidebar() {
     if (sidebar.hidden || !canExpand()) return;
+    const start = getComputedStyle(sidebar).flexBasis;
+    if (!reducedMotion.matches) holdPaneWidth(true);
+    widthMotion?.cancel();
+    stopControlMotions();
     const prefs = preferences();
     prefs.groupsExpanded = !isExpanded();
     renderSidebar();
+    if (!reducedMotion.matches) {
+      const end = getComputedStyle(sidebar).flexBasis;
+      const timing = { duration: 240, easing: 'cubic-bezier(.2, .7, .25, 1)' };
+      const motion = widthMotion = sidebar.animate({ flexBasis: [start, end] }, timing);
+      controlMotions = [create, mode, toggle].map((button) => button.animate({ opacity: [1, .35, 1] }, timing));
+      const finish = () => { if (widthMotion === motion) finishWidthMotion(); };
+      motion.finished.then(finish, finish);
+    } else finishWidthMotion();
     save();
   }
 
@@ -401,48 +560,43 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     const wasVisible = !sidebar.hidden;
     sidebar.hidden = !rows || !groups || !prefs;
     const expanded = isExpanded();
-    if (!expanded || sidebar.hidden || (editing?.id && !groups.some(({ id }) => id === editing.id))) editing?.cancel();
+    if (sidebar.hidden || (!expanded && !editing?.popup) || (editing?.id && !groups.some(({ id }) => id === editing.id))) editing?.cancel();
     chips.clear();
     if (expanded || sidebar.hidden) hoveredChip = undefined;
     if (sidebar.hidden) {
+      finishWidthMotion();
       if (wasVisible) closeDropdown();
       updateChipTip();
       return;
     }
     sidebar.classList.toggle('sidebar-compact', !expanded);
+    const activity = prefs.groupSidebarMode === 'status';
+    setAttr(sidebar, 'data-view', prefs.groupSidebarMode);
     updateWidth();
     setAttr(toggle, 'aria-expanded', expanded);
     const toggleLabel = t(expanded ? 'terminal.collapse_groups' : 'terminal.expand_groups');
     setAttr(toggle, 'aria-label', toggleLabel);
     setAttr(toggle, 'title', toggleLabel);
+    const modeLabel = t(activity ? 'terminal.statusView' : 'terminal.groupView');
+    setAttr(mode, 'aria-pressed', activity);
+    setAttr(mode, 'aria-label', modeLabel);
+    setAttr(mode, 'title', modeLabel);
     create.disabled = !!groupRequest;
-    create.title = t('terminal.groupCreate');
-    $('group-warning').hidden = !groupFailed || !expanded;
+    setText(createLabel, t('terminal.groupCreate'));
+    setAttr(create, 'aria-label', t('terminal.groupCreate'));
+    $('group-warning').hidden = !groupFailed;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
-    const ago = (time) => agoText(time, { seen: false, language: lang(), now: t('time.now') });
-    const presented = rows.map((row) => ({
-      id: row.id, number: '#' + row.id, group: row.group,
-      ...terminalRowDetails(row, t, ago, { lastShown: lastShown(row.id) }), wire: row,
-    }));
-    const { ungrouped, sections: allSections } = groupSections(groups, presented);
-    const sections = expanded ? allSections : allSections.filter(({ rows }) => rows.length);
+    const presented = describeRows(rows);
     const nodes = rowViews(presented.map(({ id }) => id));
-    groupNodes = groupViews(sections.map(({ group }) => group.id));
-    const selected = focusedId();
-    const visible = new Set(visibleIds());
-    const state = { expanded, selected, visible };
-    const showRows = (parent, members, group) => syncChildren(parent, members.map((row) => {
+    const state = { expanded, selected: focusedId(), visible: new Set(visibleIds()) };
+    const showRows = (parent, members, groupFor) => syncChildren(parent, members.map((row) => {
       const view = nodes.get(row.id);
-      updateRow(view, row, group, state);
+      updateRow(view, row, groupFor(row), state);
       return view.el;
     }));
-    showRows(ungroupedList, ungrouped);
-    for (const section of sections) {
-      const view = groupNodes.get(section.group.id);
-      updateGroup(view, section, expanded, prefs.expandedGroups.includes(section.group.id));
-      showRows(view.members, section.rows, section.group);
-    }
-    syncChildren(sidebarList, [ungroupedList, editing?.draft, ...Array.from(groupNodes.values(), ({ el }) => el)]);
+    const sections = activity ? arrangeStatuses(presented, showRows) : arrangeGroups(presented, expanded, prefs.expandedGroups, showRows);
+    syncChildren(sidebarAdd, [editing?.popup ? create : editing?.draft ?? create, editing?.popup && editing.draft]);
+    syncChildren(sidebarList, sections);
     updateChipTip();
     updateScrollEdges();
   }
@@ -452,8 +606,12 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
   });
   window.addEventListener('resize', () => {
     if (sidebar.hidden) return;
+    finishWidthMotion();
     if (sidebar.classList.contains('sidebar-compact') === isExpanded()) renderSidebar();
     else { updateWidth(); positionChipTip(); }
+  });
+  reducedMotion.addEventListener('change', () => {
+    if (reducedMotion.matches) finishWidthMotion();
   });
 
   return {
@@ -462,6 +620,9 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, ask, s
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
     setStatus(list, definitions) { rows = list; groups = definitions; },
     render: renderSidebar,
+    summaries(list) {
+      return describeRows(list).map((row) => summary(row, groups?.find((group) => group.id === row.group && group.kind !== 'other')));
+    },
     toggle: toggleSidebar,
     dropTarget,
     showDrop,

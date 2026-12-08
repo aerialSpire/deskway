@@ -716,10 +716,18 @@ pub(crate) fn terminal_screens(window: &Window) -> Vec<crate::ui::terminal_geome
         let key = monitor.name()?;
         let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
         if !unsafe { GetMonitorInfoW(HMONITOR(monitor.hmonitor() as _), &mut info) }.as_bool() { return None; }
+        // The outer frame stored by Windows includes an invisible resize border. Snap zones
+        // align the visible frame to the work area, so the saved outer rectangle can exceed it.
+        let dpi = (monitor.scale_factor() * 96.0).round() as u32;
+        let metric = |index| unsafe { GetSystemMetricsForDpi(index, dpi) };
+        let padding = metric(SM_CXPADDEDBORDER);
+        let border_x = metric(SM_CXSIZEFRAME) + padding;
+        let border_y = metric(SM_CYSIZEFRAME) + padding;
         let r = info.rcWork;
         let id = ids.get(&key).cloned().unwrap_or_else(|| key.clone());
         Some(crate::ui::terminal_geometry::Screen { key, id,
-            work_area: [r.left, r.top, r.right - r.left, r.bottom - r.top].map(f64::from) })
+            restorable_bounds: [r.left - border_x, r.top - border_y,
+                r.right - r.left + 2 * border_x, r.bottom - r.top + 2 * border_y].map(f64::from) })
     }).collect()
 }
 
@@ -792,128 +800,4 @@ pub fn terminal_fonts() -> Vec<String> {
     }
 }
 
-
-#[derive(Default)]
-pub struct ShellHitRegions {
-    pub maximize: [f64; 4],
-    pub drag: [[f64; 4]; 2],
-}
-
-/// The WebView and frame use the same hit regions, scaled to the current monitor.
-/// Passing the non-client regions through the WebView lets Windows own the resize,
-/// caption double-click and maximize hover.
-pub struct ShellChrome {
-    window: HWND,
-    state: Box<ShellRegions>,
-}
-
-struct ShellRegions {
-    window: HWND,
-    regions: std::cell::RefCell<ShellHitRegions>,
-    maximize_hovered: std::cell::Cell<bool>,
-    on_maximize_hover: Box<dyn Fn(bool)>,
-}
-
-impl ShellChrome {
-    pub fn new(window: &Window, on_maximize_hover: impl Fn(bool) + 'static) -> Result<Self> {
-        use windows::Win32::UI::Shell::SetWindowSubclass;
-        let hwnd = HWND(window.hwnd() as _);
-        let state = Box::new(ShellRegions {
-            window: hwnd, regions: Default::default(), maximize_hovered: Default::default(),
-            on_maximize_hover: Box::new(on_maximize_hover),
-        });
-        let address = (&*state as *const ShellRegions) as usize;
-        anyhow::ensure!(unsafe { SetWindowSubclass(hwnd, Some(shell_frame), address, address) }.as_bool(), "terminal frame subclass");
-        let chrome = Self { window: hwnd, state };
-        app_window_frame(window);
-        unsafe {
-            SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)?;
-        }
-        Ok(chrome)
-    }
-
-    pub fn set_regions(&self, regions: ShellHitRegions) {
-        self.state.regions.replace(regions);
-        let address = (&*self.state as *const ShellRegions) as usize;
-        unsafe { let _ = EnumChildWindows(Some(self.window), Some(shell_child), LPARAM(address as isize)); }
-    }
-}
-
-impl Drop for ShellChrome {
-    fn drop(&mut self) {
-        use windows::Win32::UI::Shell::RemoveWindowSubclass;
-        let address = (&*self.state as *const ShellRegions) as usize;
-        unsafe {
-            let _ = EnumChildWindows(Some(self.window), Some(remove_shell_child), LPARAM(address as isize));
-            let _ = RemoveWindowSubclass(self.window, Some(shell_frame), address);
-        }
-    }
-}
-
-unsafe extern "system" fn shell_child(window: HWND, data: LPARAM) -> windows::core::BOOL {
-    use windows::Win32::UI::Shell::SetWindowSubclass;
-    let address = data.0 as usize;
-    let _ = SetWindowSubclass(window, Some(shell_frame), address, address);
-    true.into()
-}
-
-unsafe extern "system" fn remove_shell_child(window: HWND, data: LPARAM) -> windows::core::BOOL {
-    use windows::Win32::UI::Shell::RemoveWindowSubclass;
-    let _ = RemoveWindowSubclass(window, Some(shell_frame), data.0 as usize);
-    true.into()
-}
-
-unsafe extern "system" fn shell_frame(window: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, data: usize) -> LRESULT {
-    use windows::Win32::Foundation::POINT;
-    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST, ScreenToClient};
-    use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT};
-    use windows::Win32::UI::Shell::DefSubclassProc;
-
-    let state = &*(data as *const ShellRegions);
-    let root = window == state.window;
-    if root && matches!(message, WM_NCMOUSEMOVE | WM_NCMOUSELEAVE) {
-        let hovered = message == WM_NCMOUSEMOVE && w.0 == HTMAXBUTTON as usize;
-        if state.maximize_hovered.replace(hovered) != hovered {
-            if hovered {
-                let mut track = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                    dwFlags: TME_LEAVE | TME_NONCLIENT, hwndTrack: window, dwHoverTime: 0 };
-                let _ = TrackMouseEvent(&mut track);
-            }
-            (state.on_maximize_hover)(hovered);
-        }
-    }
-    if message == WM_NCCALCSIZE && root && w.0 != 0 {
-        if IsZoomed(window).as_bool() {
-            // The monitor of the rectangle the window is about to have. Coming back from
-            // minimized, the window itself is still parked off screen, nearest the primary
-            // monitor: a window maximized on another one then got the primary's work area and
-            // its content was drawn off its own frame, black.
-            let params = &mut *(l.0 as *mut NCCALCSIZE_PARAMS);
-            let monitor = MonitorFromRect(&params.rgrc[0], MONITOR_DEFAULTTONEAREST);
-            let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-            if GetMonitorInfoW(monitor, &mut info).as_bool() {
-                params.rgrc[0] = info.rcWork;
-            }
-        }
-        return LRESULT(0);
-    }
-    if message == WM_NCHITTEST {
-        let screen = POINT { x: l.0 as i16 as i32, y: (l.0 >> 16) as i16 as i32 };
-        let dpi = GetDpiForWindow(state.window).max(96);
-        let mut point = screen;
-        let _ = ScreenToClient(state.window, &mut point);
-        let x = f64::from(point.x) * 96.0 / f64::from(dpi);
-        let y = f64::from(point.y) * 96.0 / f64::from(dpi);
-        let in_rect = |[left, top, width, height]: [f64; 4]| {
-            x >= left && y >= top && x < left + width && y < top + height
-        };
-        let regions = state.regions.borrow();
-        let hit = if in_rect(regions.maximize) { HTMAXBUTTON }
-            else if regions.drag.into_iter().any(in_rect) { HTCAPTION }
-            else { HTCLIENT };
-        if hit != HTCLIENT {
-            return LRESULT(if root { hit as isize } else { HTTRANSPARENT as isize });
-        }
-    }
-    DefSubclassProc(window, message, w, l)
-}
+pub use super::shell_chrome::{ShellChrome, ShellHitRegions};

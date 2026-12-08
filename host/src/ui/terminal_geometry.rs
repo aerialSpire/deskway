@@ -13,7 +13,7 @@ pub(crate) type Frame = [f64; 4];
 pub(crate) struct Screen {
     pub key: String,
     pub id: String,
-    pub work_area: Frame,
+    pub restorable_bounds: Frame,
 }
 
 #[derive(Clone, PartialEq, Deserialize, Serialize)]
@@ -29,7 +29,7 @@ fn fits([x, y, w, h]: Frame, [sx, sy, sw, sh]: Frame) -> bool {
 }
 
 fn is_restorable(saved: &SavedFrame, screens: &[Screen]) -> bool {
-    screens.iter().any(|screen| screen.id == saved.screen && fits(saved.frame, screen.work_area))
+    screens.iter().any(|screen| screen.id == saved.screen && fits(saved.frame, screen.restorable_bounds))
 }
 
 pub(super) struct Placement {
@@ -118,7 +118,7 @@ mod tests {
 
     #[test]
     fn reconnecting_a_different_screen_does_not_restore_its_predecessors_frame() {
-        let screen = |id: &str| Screen { key: "display-2".into(), id: id.into(), work_area: [-1920.0, 0.0, 1920.0, 1040.0] };
+        let screen = |id: &str| Screen { key: "display-2".into(), id: id.into(), restorable_bounds: [-1920.0, 0.0, 1920.0, 1040.0] };
         let saved = SavedFrame { screen: "external".into(), frame: [-1880.0, 0.0, 1000.0, 800.0], maximized: true };
         assert!(is_restorable(&saved, &[screen("external")]));
         assert!(!is_restorable(&saved, &[screen("replacement")]));
