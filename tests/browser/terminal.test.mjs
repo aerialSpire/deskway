@@ -5750,9 +5750,10 @@ test('host window components', { timeout: 90000 }, async (t) => {
     const link = await terminalConfirmation();
     await page.eval("window.confirm = () => { window.linkConfirmation = true; return false; };");
     const osc = (url, name) => '\x1b]8;;' + url + '\x07' + name + '\x1b]8;;\x07';
+    const write = (text) => page.eval(`terminalMessage(${lit(link)}, true, ${lit(Buffer.from(text).toString('base64'))})`);
     const output = ['https://example.com/plain.', osc('http://example.com/osc', 'OSC-link'),
       osc('file:///private/file', 'File-link')].join('\r\n');
-    await page.eval(`terminalMessage(${lit(link)}, true, ${lit(Buffer.from(output).toString('base64'))})`);
+    await write(output);
     await page.until("document.querySelector('.xterm-rows')?.textContent.includes('File-link')", 'link output');
     const point = (row) => page.eval(`(() => {
       const r = document.querySelector('.xterm-rows > div:nth-child(${row})').getBoundingClientRect();
@@ -5775,6 +5776,48 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await hover([x, y], 1);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
     assert.deepEqual(await opened(), ['https://example.com/plain', 'http://example.com/osc']);
+
+    await write(mouseReporting + '\r\n' + osc('https://user@example.com/path', 'Rejected link') + '\r\nPlain text');
+    await page.until("document.querySelector('.xterm-rows')?.textContent.includes('Plain text')", 'mouse reporting output');
+    const reports = () => page.eval("bridge.filter(m => m.cmd === 'send' && m.binary).map(m => atob(m.data)).join('')");
+    const expected = ['https://example.com/plain', 'http://example.com/osc'];
+    for (const row of [1, 2, 4, 5]) {
+      const at = await point(row);
+      await hover(at);
+      await click(page, at);
+    }
+    assert.deepEqual(await opened(), [...expected, ...expected]);
+    const clicks = await reports();
+    assert.match(clicks, /^\x1b\[<0;(\d+);4M\x1b\[<0;\1;4m\x1b\[<0;(\d+);5M\x1b\[<0;\2;5m$/);
+
+    await hover([x, y]);
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+    await hover([x + 18, y], 1);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + 18, y, button: 'left', clickCount: 1 });
+    assert.match((await reports()).slice(clicks.length), /^\x1b\[<0;\d+;1M\x1b\[<32;(\d+);1M\x1b\[<0;\1;1m$/);
+
+    const beforeRedraw = await reports();
+    await hover([x, y]);
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+    await write('\x1b[1;1H\x1b[2KReplaced link');
+    await page.until("document.querySelector('.xterm-rows > div')?.textContent.trimEnd() === 'Replaced link'", 'link replaced during the press');
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    assert.match((await reports()).slice(beforeRedraw.length), /^\x1b\[<0;(\d+);1M\x1b\[<0;\1;1m$/);
+    assert.deepEqual(await opened(), [...expected, ...expected]);
+  });
+
+  await t.test('a status refresh between press and release preserves a tab click', async () => {
+    await loadSettings('en', 800, 500);
+    const rows = [1, 2].map((id) => ({ id, here: true, attached: true }));
+    const update = () => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch')`);
+    await update();
+    await tabsSettled();
+    const [x, y] = await centre(page, '#tabs [data-tab-id="2"] .tab-title');
+    const mouse = { x, y, button: 'left', clickCount: 1 };
+    await page.send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed' });
+    await update();
+    await page.send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased' });
+    assert.equal(await page.eval("document.querySelector('#tabs .tab[aria-selected=true]').dataset.tabId"), '2');
   });
 
   await t.test('a pane left alone after a split fills the window again', async () => {

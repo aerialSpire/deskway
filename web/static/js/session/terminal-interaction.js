@@ -37,7 +37,7 @@ function logicalLine(term, y) {
   return { text, positions };
 }
 
-function links(term, y, activate) {
+function links(term, y, activate, hoverHandlers) {
   const { text, positions } = logicalLine(term, y);
   const found = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)) {
@@ -46,22 +46,31 @@ function links(term, y, activate) {
     if (!url) continue;
     const start = positions[match.index];
     const end = positions[match.index + value.length - 1];
-    if (start.y <= y && y <= end.y) found.push({ text: value, range: { start, end }, activate: (event) => activate(event, url, value) });
+    if (start.y <= y && y <= end.y) found.push({
+      text: value, range: { start, end }, activate: (event) => activate(event, url, value), ...hoverHandlers,
+    });
   }
   return found;
 }
 
 export function installTerminalLinks(term, activate) {
   const previous = term.options.linkHandler;
+  let hovered = false;
+  const hoverHandlers = {
+    hover: (_event, value) => { hovered = terminalUrl(value) !== null; },
+    leave: () => { hovered = false; },
+  };
   const handler = {
+    ...hoverHandlers,
     activate: (event, value) => {
       const url = terminalUrl(value);
       if (url) activate(event, url, value);
     },
   };
   term.options.linkHandler = handler;
-  const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line, activate)) });
+  const provider = term.registerLinkProvider({ provideLinks: (line, done) => done(links(term, line, activate, hoverHandlers)) });
   return {
+    get hasHoveredLink() { return hovered; },
     dispose() {
       provider.dispose();
       if (term.options.linkHandler === handler) term.options.linkHandler = previous;

@@ -39,6 +39,7 @@ body {
 :is(.pane-label, .tab) .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
 .tab > .terminal-actions { margin-inline-start: var(--s2); }
 .tab-title, .pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab > .tab-title { pointer-events: none; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
 /* A terminal keeps its width until it is fitted again: neither may take its width from that. */
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
