@@ -2743,7 +2743,7 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   assert.equal(await page.eval("$('group-chip-tip').hidden"), true);
 
   await setStatus(row);
-  await page.eval('document.activeElement.blur()');
+  await page.eval("$('group-create').focus()");
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   assert.equal(await page.eval(`document.activeElement.matches('${chip}:focus-visible')`), true);
@@ -3425,8 +3425,7 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
           const section = document.querySelector(selector);
           const button = section.querySelector('.terminal-group-toggle');
           const body = document.getElementById(button.getAttribute('aria-controls'));
-          window.fold = { selector, section, button, body, row: body.querySelector('[data-group-terminal]'),
-            circle: button.querySelector('svg > circle'), stem: button.querySelector('svg > line') };
+          window.fold = { selector, section, button, body, row: body.querySelector('[data-group-terminal]') };
         })();`);
       const state = `(() => {
         const { selector, section, button, body, row } = fold;
@@ -3434,41 +3433,31 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
           button.getAttribute('aria-expanded'), body.inert, body.clientHeight];
       })()`;
       assert.deepEqual(await page.eval(state), [true, true, 'false', true, 0]);
-      const icon = `(() => {
-        const { circle, stem } = fold;
-        const point = (el, x, y) => new DOMPoint(x.baseVal.value, y.baseVal.value).matrixTransform(el.getScreenCTM());
-        const centre = point(circle, circle.cx, circle.cy);
-        const tip = point(stem, stem.x2, stem.y2);
-        return { centre: [centre.x, centre.y], direction: [tip.x - centre.x, tip.y - centre.y] };
-      })()`;
-      const closed = await page.eval(icon);
-      const [reach, vertical] = closed.direction;
-      assert.ok(reach > 0 && Math.abs(vertical) < .01);
+      assert.equal(await page.eval("fold.button.querySelectorAll('svg').length"), 1, 'the folder is the only disclosure icon');
       for (const opening of [true, false]) {
         const motion = await page.eval(`(() => {
           fold.button.click();
           fold.body.getBoundingClientRect();
-          return [fold.body, fold.stem].map(el => el.getAnimations().map(animation => animation.transitionProperty));
+          return fold.body.getAnimations().map(animation => animation.transitionProperty);
         })()`);
-        assert.deepEqual(motion, reduced ? [[], []] : [['grid-template-rows', 'opacity'], ['transform']]);
+        assert.deepEqual(motion, reduced ? [] : ['grid-template-rows', 'opacity']);
         const height = opening ? 'fold.body.firstElementChild.scrollHeight' : '0';
-        await page.until(`fold.body.clientHeight === ${height} && !fold.body.getAnimations().length && !fold.stem.getAnimations().length`,
+        await page.until(`fold.body.clientHeight === ${height} && !fold.body.getAnimations().length`,
           opening ? 'unfolded body' : 'folded body');
         const settled = await page.eval(state);
         assert.deepEqual(settled.slice(0, 4), [true, true, String(opening), !opening]);
         assert.equal(settled[4] > 0, opening);
-        const { centre, direction } = await page.eval(icon);
-        assert.deepEqual(centre, closed.centre);
-        const expected = opening ? [0, reach] : [reach, 0];
-        assert.ok(direction.every((position, i) => Math.abs(position - expected[i]) < .01));
-        if (opening) assert.equal(await page.eval(`(() => {
-          const outline = fold.section.querySelector('.group-sidebar-name svg path');
-          const start = outline.getBBox().x - parseFloat(getComputedStyle(outline).strokeWidth) / 2;
-          const folderLeft = new DOMPoint(start, 0).matrixTransform(outline.getScreenCTM()).x;
-          const cardLeft = fold.row.closest('.group-sidebar-row').getBoundingClientRect().left;
-          return Math.abs(cardLeft - folderLeft) < .2 &&
-            fold.body.firstElementChild.getBoundingClientRect().left < ${closed.centre[0]};
-        })()`), true);
+        if (opening) assert.deepEqual(await page.eval(`(() => {
+          const section = fold.section.getBoundingClientRect();
+          const card = fold.row.closest('.group-sidebar-row').getBoundingClientRect();
+          const folder = fold.section.querySelector('.group-sidebar-name > svg').getBoundingClientRect();
+          const add = $('group-create').querySelector('.group-create-folder').getBoundingClientRect();
+          const name = fold.section.querySelector('.group-sidebar-name > bdi').getBoundingClientRect();
+          return [card.left - section.left, section.right - card.right,
+            getComputedStyle(fold.body.firstElementChild).borderInlineStartWidth,
+            folder.left === add.left, name.left === $('group-create').querySelector('.name').getBoundingClientRect().left,
+            Math.abs((folder.left - section.left) - (folder.top - section.top)) <= 1];
+        })()`), [5, 5, '0px', true, true, true]);
         assert.deepEqual(await page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state.prefs.expandedGroups"), opening ? [group.id] : []);
       }
       const border = "getComputedStyle($('group-toggle')).borderTopColor";
@@ -3566,12 +3555,13 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   })()`), 'the submenu label, chevron and first item align with the trigger');
   await page.clickText('.host-menu.submenu:popover-open button', HOST_TEXTS.en['terminal.groupCreateMenu'], { exact: true });
   const draft = '.group-sidebar-name input';
-  assert.equal(await page.eval(`document.activeElement.matches(${lit(draft)})`), true);
+  assert.equal(await page.eval("$('group-name-dialog').matches(':modal') && document.activeElement === $('group-name-field')"), true);
   await page.eval(`(() => {
-    const field = document.querySelector(${lit(draft)});
+    const field = $('group-name-field');
     field.value = ' Nightly ';
-    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    field.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
+  await click(page, await centre(page, '#group-name-confirm'));
   const { id: groupRequestId, request } = await page.eval("bridge.findLast((message) => message.cmd === 'control')");
   assert.deepEqual(request, { t: 'terminal-group', seq: groupRequestId, op: { kind: 'create', name: 'Nightly', color: 'blue', terminal: 2 } });
   await page.eval(`terminalControlReply(${lit(groupRequestId)}, ${lit(lit({ t: 'terminal-group-result', seq: groupRequestId, ok: true }))})`);
@@ -3760,15 +3750,18 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     const button = $('group-create');
     const before = button.getBoundingClientRect().top;
     button.click();
-    const popup = document.querySelector('.group-sidebar-draft-popup:popover-open');
-    const input = popup.querySelector('input');
+    const input = $('group-name-field');
     const paste = new KeyboardEvent('keydown', { code: 'KeyV', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
     input.dispatchEvent(paste);
-    const outcome = [button === $('group-sidebar-add').firstElementChild,
-      button.getBoundingClientRect().top === before, popup.getAttribute('role'), document.activeElement === input, !paste.defaultPrevented];
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    return outcome;
-  })()`), [true, true, 'dialog', true, true]);
+    input.value = '   ';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return [button === $('group-sidebar-add').firstElementChild, button.getBoundingClientRect().top === before,
+      $('group-name-dialog').matches(':modal'), document.activeElement === input, !paste.defaultPrevented,
+      $('group-name-cancel').textContent, $('group-name-confirm').textContent, $('group-name-confirm').disabled];
+  })()`), [true, true, true, true, true, 'Cancel', 'Confirm', true]);
+  await click(page, await centre(page, '#group-name-cancel'));
+  assert.equal(await page.eval("$('group-name-dialog').open"), false);
+  assert.equal(await page.eval("bridge.some(m => m.cmd === 'control' && m.request.t === 'terminal-group')"), false);
   const paletteAndLayout = await page.eval(`(() => {
     const tab = getComputedStyle(document.querySelector('#tabs [aria-selected="true"]'));
     const pane = getComputedStyle(document.querySelector('.pane-label'));
@@ -3793,6 +3786,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
       status: row.querySelector('.terminal-row-status-text').textContent,
       title: row.querySelector('.terminal-row-label').textContent,
       detail: row.querySelector('.terminal-row-title').textContent,
+      statusInset: getComputedStyle(row.querySelector('.terminal-row-status')).insetBlockStart,
       sizes: ['.terminal-row-label', '.terminal-row-number', '.terminal-row-status-text', '.terminal-row-time',
         '.terminal-row-title', '.terminal-row-detail > .tag'].map(selector => getComputedStyle(row.querySelector(selector)).fontSize),
     };
@@ -3809,6 +3803,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.equal(paletteAndLayout.status, 'Working');
   assert.equal(paletteAndLayout.title, 'Review 1');
   assert.equal(paletteAndLayout.detail, 'C:/Work/site');
+  assert.equal(paletteAndLayout.statusInset, '-1px');
   assert.deepEqual(paletteAndLayout.sizes, ['13px', '11px', '11px', '11px', '11px', '11px']);
   await page.eval("$('group-view-mode').click()");
   const persisted = await page.eval("bridge.findLast(m => m.cmd === 'save').state.prefs.groupSidebarMode");
@@ -3838,12 +3833,11 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     row.querySelector('.dropdown > button').click();
     row.querySelector('.submenu-trigger').click();
     row.querySelector('.submenu:popover-open button').click();
-    const draft = document.querySelector('.group-sidebar-draft-popup:popover-open');
-    const input = draft.querySelector('input');
-    const visible = getComputedStyle(draft).visibility === 'visible' && document.activeElement === input;
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    return visible;
+    return $('group-name-dialog').matches(':modal') && document.activeElement === $('group-name-field');
   })()`), true, 'moving a terminal to a new group opens a visible editor in status mode');
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await page.until("!$('group-name-dialog').open", 'escape closes the dialog');
   const fades = await page.eval(`(() => {
     $('group-toggle').click();
     return ['group-create', 'group-view-mode', 'group-toggle'].map(id =>
@@ -3855,11 +3849,25 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     const working = document.querySelector('[data-status="working"]');
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
     const bar = $('group-sidebar').getBoundingClientRect(), chip = working.querySelector('.group-sidebar-chip').getBoundingClientRect();
-    return [getComputedStyle(working.querySelector('h3')).display, getComputedStyle(working, '::before').width,
+    return [getComputedStyle(working.querySelector('h3')).display,
       $('group-sidebar-add').hidden, a.bottom <= b.top, chip.top - bar.top, bar.bottom - b.bottom];
-  })()`), ['none', '2px', true, true, 16, 12]);
+  })()`), ['none', true, true, 16, 12]);
+  const dividers = () => page.eval(`(() => {
+    const sections = [...$('group-sidebar-list').children].filter(section => section.querySelector('.group-sidebar-chip'));
+    return [getComputedStyle(sections[0], '::before').content, ...sections.slice(1).map((section, index) => {
+      const line = getComputedStyle(section, '::before');
+      const start = section.getBoundingClientRect().top + parseFloat(line.top);
+      const end = start + parseFloat(line.height);
+      const prev = [...sections[index].querySelectorAll('.group-sidebar-chip')].at(-1).getBoundingClientRect();
+      const next = section.querySelector('.group-sidebar-chip').getBoundingClientRect();
+      return [line.width, line.height, start - prev.bottom, next.top - end];
+    })];
+  })()`);
+  const divider = ['24px', '1px', 8, 8];
+  assert.deepEqual(await dividers(), ['none', divider, divider, divider]);
   await page.eval("$('group-view-mode').click()");
   assert.equal(await page.eval("$('group-sidebar').dataset.view"), 'groups');
+  assert.deepEqual(await dividers(), ['none', divider]);
   await mount(640, { groupSidebarMode: persisted });
   assert.equal(await page.eval("$('group-sidebar').dataset.view"), 'status');
   await page.eval(`$('gear').click(); $('sidebar-mode-label-value').closest('button').click();
@@ -3868,11 +3876,12 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     $('group-sidebar-add').hidden, bridge.findLast(m => m.cmd === 'save').state.prefs.groupSidebarMode]`), ['groups', 'By group', false, 'groups']);
   await page.eval("$('settings').close()");
   await page.eval(`$('group-create').click();
-    const input = document.querySelector('.group-sidebar-draft-popup:popover-open input');
+    const input = $('group-name-field');
     input.value = 'New project';
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));`);
+    input.dispatchEvent(new Event('input', { bubbles: true }));`);
+  await click(page, await centre(page, '#group-name-confirm'));
   assert.equal(await page.eval("bridge.findLast(m => m.cmd === 'control').request.op.name"), 'New project');
-  assert.equal(await page.eval("!!document.querySelector('.group-sidebar-draft-popup:popover-open')"), false);
+  assert.equal(await page.eval("$('group-name-dialog').open"), false);
   assert.deepEqual(page.errors, []);
 });
 
@@ -6844,9 +6853,10 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await loadSettings('en', 1024, 600);
     const workspace = `setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup])})`;
     await page.eval(`${workspace}; $('group-create').click();
-      const input = document.querySelector('.group-sidebar-name input');
+      const input = $('group-name-field');
       input.value = 'Nightly';
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      $('group-name-confirm').click();
       $('gear').click();`);
     const requests = await controlRequests();
     assert.deepEqual(requests.map(({ request }) => request.t), ['shells', 'terminal-group']);

@@ -33,6 +33,7 @@ pub struct ShellChrome {
 struct ShellRegions {
     window: HWND,
     button: HWND,
+    hand: Option<HCURSOR>,
     thread: u32,
     regions: Cell<ShellHitRegions>,
     button_rect: Cell<Option<RECT>>,
@@ -65,6 +66,7 @@ impl ShellChrome {
             state: Box::new(ShellRegions {
                 window: hwnd,
                 button,
+                hand: unsafe { LoadCursorW(None, IDC_HAND).ok() },
                 thread: unsafe { GetWindowThreadProcessId(hwnd, None) },
                 regions: Cell::default(),
                 button_rect: Cell::default(),
@@ -229,6 +231,12 @@ unsafe extern "system" fn maximize_button(
     let state = &*(address as *const ShellRegions);
     match message {
         WM_NCHITTEST => return LRESULT(HTMAXBUTTON as isize),
+        WM_SETCURSOR if u32::from(l.0 as u16) == HTMAXBUTTON => {
+            if let Some(cursor) = state.hand {
+                SetCursor(Some(cursor));
+                return LRESULT(1);
+            }
+        }
         WM_ERASEBKGND => return LRESULT(1),
         WM_PAINT => {
             let _ = ValidateRect(Some(window), None);

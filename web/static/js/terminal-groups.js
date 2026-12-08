@@ -150,9 +150,9 @@ export function groupSections(groups, rows) {
   return { ungrouped, sections };
 }
 
-export function groupToggle(iconButton, chevron, { bodyId, toggle }) {
-  return iconButton(chevron, {
-    size: 'compact', class: 'terminal-group-toggle terminal-group-disclosure', 'aria-controls': bodyId, 'data-keyboard-focus': true, onclick: toggle,
+export function groupToggle(button, { bodyId, toggle }) {
+  return button({
+    'aria-controls': bodyId, 'data-keyboard-focus': true, onclick: toggle,
     onkeydown: (event) => {
       if (event.isComposing || !['Enter', ' '].includes(event.key)) return;
       event.preventDefault();
@@ -172,13 +172,15 @@ export function groupMark(h, color) {
   return h('span', { class: 'dot terminal-group-mark', 'data-color': color, 'aria-hidden': 'true' });
 }
 
-export function groupHeaderName(h, extraClass = '') {
+export function groupHeaderName(h, extraClass = '', { showMark = true } = {}) {
   const text = h('bdi', { class: 'name' });
-  const mark = groupMark(h);
+  const mark = showMark ? groupMark(h) : null;
   const el = h('span', { class: `list-name terminal-group-name ${extraClass}`.trimEnd() }, text, mark);
   return { el, text, update(group, { title = group.name, editing = false } = {}) {
-    setAttr(mark, 'hidden', group.kind === 'custom' ? null : '');
-    setAttr(mark, 'data-color', group.color);
+    if (mark) {
+      setAttr(mark, 'hidden', group.kind === 'custom' ? null : '');
+      setAttr(mark, 'data-color', group.color);
+    }
     if (!editing) {
       setText(text, group.name);
       setAttr(text, 'title', title);
@@ -187,8 +189,8 @@ export function groupHeaderName(h, extraClass = '') {
 }
 
 export function groupActions({ h, t, groups, edit, open, input, directory, confirm }) {
-  const create = (terminal) => input(undefined, groupColors[0],
-    (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }), terminal);
+  const create = (terminal) => input(undefined,
+    (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
   const custom = groups.filter((group) => group.kind === 'custom');
   const backLabel = t('common.back');
   const assign = (id, member) => edit({ kind: 'assign', id, ...member });
@@ -212,7 +214,7 @@ export function groupActions({ h, t, groups, edit, open, input, directory, confi
       }
       if (group.kind === 'custom') {
         commands.push(separator(),
-          item(t('terminal.groupRenameMenu'), () => input(group, group.color,
+          item(t('terminal.groupRenameMenu'), () => input(group,
             (name) => edit({ kind: 'update', id: group.id, name }))),
           submenu(t('terminal.groupColor'), (choice) => groupColors.map((color) =>
             choice(t('terminal.groupColor.' + color), () => edit({ kind: 'update', id: group.id, color }),

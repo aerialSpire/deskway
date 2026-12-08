@@ -128,7 +128,9 @@ export class TerminalList {
 
   createTerminalSection(id) {
     const body = h('div', { id: 'terminal-section-' + id, class: 'list-rows terminal-group-body' });
-    const control = groupToggle(iconButton, ICONS.chevron, { bodyId: body.id, toggle: () => {
+    const control = groupToggle((attrs) => iconButton(ICONS.chevron, {
+      size: 'compact', class: 'terminal-group-toggle terminal-group-disclosure', ...attrs,
+    }), { bodyId: body.id, toggle: () => {
       if (!this.expandedGroups.delete(id)) this.expandedGroups.add(id);
       store.set(this.groupKey, JSON.stringify([...this.expandedGroups]));
       this.refreshPanel();
@@ -165,7 +167,7 @@ export class TerminalList {
   terminalGroupActions(open) {
     return groupActions({ h, t, groups: this.groups, open,
       edit: (change) => this.editTerminalGroup(change),
-      input: (group, _color, run) => {
+      input: (group, run) => {
         const title = t(group ? 'terminal.groupRename' : 'terminal.groupCreate');
         const field = h('input', { class: 'input', required: true, value: group?.name ?? '' });
         formDialog(title, null, [h('label', { class: 'field-label' }, t('common.name'), field)], t('common.save'), () => {

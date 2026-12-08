@@ -187,9 +187,10 @@ status badge on the front icon. In each terminal card the title bar shows its pr
 and a glow at the bottom identifies the focused card. Terminal numbers in use elsewhere use the
 warning color.
 A group organizes shells independently of the tabs that display them. The sidebar can show workspace
-groups or gather terminals by activity. The collapsed sidebar uses application icons with status badges
-and a rail for each group. In group view, the add-group button stays above the scrolling list and opens
-a separate editor. The footer and the Shell settings share the same saved display mode. Edge shading indicates
+groups or gather terminals by activity. The collapsed sidebar uses application icons with status badges and a
+short, centered divider between groups in either mode. In group view, the add-group button stays above the
+scrolling list and opens a dialog with a group name field. The footer and the Shell settings share the same saved
+display mode. Edge shading indicates
 more content in the scroll direction on the tab strip and in either sidebar state.
 The Host panel and Shell share one appearance setting, which defaults to **Follow system**. The panel
 control next to the language button cycles through system, light, and dark. Open Shell windows and

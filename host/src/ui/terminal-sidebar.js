@@ -22,7 +22,6 @@ const glyph = (paths, size = 16) =>
   `<svg viewBox="0 0 ${size} ${size}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const sidebarIcon = glyph('<rect x="1.8" y="3" width="14.4" height="12" rx="2.2"/><path d="M7.1 3v12"/><path class="sidebar-arrow" d="m11 6.6 2.4 2.4-2.4 2.4"/>', 18);
 const sidebarViewIcon = glyph('<circle cx="3.3" cy="4.2" r=".85"/><circle cx="3.3" cy="8" r=".85"/><circle cx="3.3" cy="11.8" r=".85"/><path d="M7 4.2h6m-6 3.8h6m-6 3.8h6"/>');
-const groupDisclosure = glyph('<circle cx="6" cy="6" r="1.85"/><line x1="7.85" y1="6" x2="11" y2="6"/>', 12);
 const groupIcon = glyph('<path d="M1.8 4.9a1.2 1.2 0 0 1 1.2-1.2h3l1.6 1.6h5.4a1.2 1.2 0 0 1 1.2 1.2V11a1.2 1.2 0 0 1-1.2 1.2H3a1.2 1.2 0 0 1-1.2-1.2Z"/>');
 const newTerminalIcon = glyph('<path d="M14.3 7.2V4.8a1.5 1.5 0 0 0-1.5-1.5H3.2a1.5 1.5 0 0 0-1.5 1.5v6.4a1.5 1.5 0 0 0 1.5 1.5h4.2m-2.9-6.5L6.5 8l-2 1.8m7.2-1.4v5.4M9 11h5.4"/>');
 const defaultTerminal = `<svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
@@ -104,11 +103,8 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
   createFolder.classList.add('group-create-folder');
   createPlus.classList.add('group-create-plus');
   const create = h('button', {
-    id: 'group-create', type: 'button', class: 'btn group-sidebar-create', 'aria-haspopup': 'dialog',
-    onclick: () => {
-      closeDropdown();
-      sidebarActions().create();
-    },
+    id: 'group-create', type: 'button', class: 'btn group-sidebar-create', 'aria-haspopup': 'dialog', 'data-keyboard-focus': true,
+    onclick: () => sidebarActions().create(),
   }, createFolder, createPlus, createLabel);
   sidebarAdd.append(create);
   const mode = iconButton(sidebarViewIcon, {
@@ -121,6 +117,9 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
   const groupViews = keyedViews(createGroup);
   const statusViews = keyedViews(createStatusSection);
   let groupNodes;
+  const nameDialog = $('group-name-dialog');
+  const nameField = $('group-name-field');
+  const confirmName = $('group-name-confirm');
   const directoryDialog = $('group-directory');
   const directoryField = $('group-directory-field');
   const tipContent = terminalSummaryCard(t);
@@ -175,6 +174,26 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
   });
   divider.ondblclick = () => saveWidth(null);
 
+  function promptGroupName(run) {
+    if (nameDialog.open || groupRequest) return;
+    closeDropdown();
+    nameField.value = '';
+    confirmName.disabled = true;
+    $('group-name-form').onsubmit = (event) => {
+      event.preventDefault();
+      const name = nameField.value.trim();
+      if (!name) return;
+      nameDialog.close();
+      run(name);
+    };
+    showDialog(nameDialog);
+    hitRegions();
+  }
+
+  nameField.oninput = () => { confirmName.disabled = !nameField.value.trim(); };
+  $('group-name-cancel').onclick = () => nameDialog.close();
+  nameDialog.addEventListener('close', () => hitRegions());
+
   function editDirectory(group, run) {
     closeDropdown();
     directoryField.value = group.directory ?? '';
@@ -207,56 +226,37 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     renderSidebar();
   }
 
-  function editName(group, color, run, terminal) {
-    const name = group ? groupNodes?.get(group.id)?.label : groupHeaderName(h, 'group-sidebar-name');
-    if (!name) return;
-    if (!group) name.update({ kind: 'custom', name: '', color });
-    const draft = group ? null : h('div', {
-      class: 'group-sidebar-card group-sidebar-header group-sidebar-draft-popup', popover: 'auto',
-      role: 'dialog', 'aria-label': t('terminal.groupCreate'),
-    }, name.el);
-    const anchor = terminal === undefined ? create : sidebarList.querySelector(`[data-group-terminal="${terminal}"]`) ?? mode;
-    const label = name.text;
+  function renameGroup(group, run) {
+    const view = groupNodes?.get(group.id);
+    if (!view) return;
+    const label = view.label.text;
     editing?.cancel();
+    // The text field is a sibling of the disclosure button during a rename.
+    view.control.before(view.label.el);
     const editor = inlineRename(h, label, {
-      value: group?.name ?? '', maxLength: 40, name: t(group ? 'terminal.groupRename' : 'terminal.groupCreate'),
+      value: group.name, maxLength: 40, name: t('terminal.groupRename'),
       saveOnBlur: false,
       submit(value) {
         const name = value.trim();
-        if (name && name !== group?.name) run(name);
+        if (name && name !== group.name) run(name);
       },
       done(interactive) {
-        draft?.remove();
         editing = undefined;
         if (!interactive) return;
         renderSidebar();
-        if (group) {
-          [...sidebarList.querySelectorAll('section')].find((section) => section.dataset.group === group.id)
-            ?.querySelector('.group-sidebar-header .terminal-actions .dropdown > button')?.focus({ preventScroll: true });
-        } else {
-          anchor.focus({ preventScroll: true });
-        }
+        view.control.focus({ preventScroll: true });
       },
     });
-    editing = { ...editor, label, draft, anchor, id: group?.id };
+    editing = { ...editor, id: group.id };
     renderSidebar();
-    if (draft) {
-      sidebar.append(draft);
-      draft.addEventListener('toggle', (event) => {
-        if (event.newState !== 'closed' || editing?.draft !== draft) return;
-        editing.cancel();
-        renderSidebar();
-      });
-      draft.showPopover();
-      positionDraft();
-    } else label.scrollIntoView({ block: 'nearest' });
-    editing.field.focus({ preventScroll: true });
-    editing.field.select();
+    label.scrollIntoView({ block: 'nearest' });
+    editor.field.focus({ preventScroll: true });
+    editor.field.select();
   }
 
   function sidebarActions() {
     return groupActions({ h, t, groups, edit: editGroup, open,
-      input: editName, directory: editDirectory,
+      input: (group, run) => group ? renameGroup(group, run) : promptGroupName(run), directory: editDirectory,
       confirm: (title, label, run) => ask(title, '', label, run, true),
     });
   }
@@ -349,17 +349,6 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     viewport.toggleAttribute('data-above', scrollBox.scrollTop > 1);
     viewport.toggleAttribute('data-below', scrollBox.scrollHeight - scrollBox.clientHeight - scrollBox.scrollTop > 1);
     positionChipTip();
-    positionDraft();
-  }
-
-  function positionDraft() {
-    if (!editing?.draft?.matches(':popover-open')) return;
-    if (!editing.anchor.isConnected) {
-      editing.cancel();
-      mode.focus({ preventScroll: true });
-      return;
-    }
-    placeTip(editing.anchor, editing.draft, window.visualViewport, 'right');
   }
 
   function updateChipTip() {
@@ -472,16 +461,18 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
   function createGroup(id) {
     const members = h('div');
     const body = h('div', { id: 'group-sidebar-section-' + id, class: 'group-sidebar-body' }, members);
-    const control = groupToggle(iconButton, groupDisclosure, { bodyId: body.id, toggle: () => {
+    const label = groupHeaderName(h, 'group-sidebar-name', { showMark: false });
+    label.el.prepend(svg(groupIcon));
+    const control = groupToggle((attrs) => h('button', {
+      type: 'button', class: 'btn text compact terminal-group-toggle group-sidebar-toggle', ...attrs,
+    }, label.el), { bodyId: body.id, toggle: () => {
       const prefs = preferences();
       prefs.expandedGroups = body.inert ? [...prefs.expandedGroups, id] : prefs.expandedGroups.filter((groupId) => groupId !== id);
       renderSidebar();
       save();
     } });
-    const label = groupHeaderName(h, 'group-sidebar-name');
-    label.el.prepend(svg(groupIcon));
     const counts = groupCounts(h, t);
-    const header = groupHeader(h, 'group-sidebar-header', control, label.el, counts.el);
+    const header = groupHeader(h, 'group-sidebar-header', control, counts.el);
     const el = h('section', { class: 'group-sidebar-card', 'data-group': id }, header, body);
     const add = iconButton(newTerminalIcon, { size: 'compact' });
     add.onclick = () => sidebarActions().open(id);
@@ -492,14 +483,13 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
 
   function updateGroup(view, { group, rows, alerts }, expanded, open) {
     view.group = group;
-    const custom = group.kind === 'custom';
-    const renaming = editing?.label === view.label.text;
-    view.el.classList.toggle('terminal-group-mark', custom);
-    setAttr(view.el, 'data-color', group.color);
+    const renaming = editing?.id === group.id;
     setAttr(view.header, 'hidden', expanded ? null : '');
     setAttr(view.header, 'aria-current', !open && rows.some(({ id }) => id === focusedId()) ? 'true' : null);
     setAttr(view.control, 'aria-label', group.name);
     setAttr(view.control, 'aria-expanded', open);
+    view.control.hidden = renaming;
+    if (!renaming && view.label.el.parentElement !== view.control) view.control.append(view.label.el);
     setAttr(view.body, 'inert', expanded && !open ? '' : null);
     view.label.update(group, { title: group.directory ?? group.name, editing: renaming });
     view.counts.update(rows, alerts);
@@ -582,7 +572,8 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     const wasVisible = !sidebar.hidden;
     sidebar.hidden = !rows || !groups || !prefs;
     const expanded = isExpanded();
-    if (sidebar.hidden || (!expanded && !editing?.draft) || (editing?.id && !groups.some(({ id }) => id === editing.id))) editing?.cancel();
+    if (editing && (sidebar.hidden || !expanded || !groups.some(({ id }) => id === editing.id))) editing.cancel();
+    if (sidebar.hidden && nameDialog.open) nameDialog.close();
     chips.clear();
     if (expanded || sidebar.hidden) hoveredChip = undefined;
     if (sidebar.hidden) {
@@ -637,7 +628,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
   });
 
   return {
-    get dialogOpen() { return directoryDialog.open; },
+    get dialogOpen() { return nameDialog.open || directoryDialog.open; },
     get pendingControlId() { return groupRequest; },
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
     setStatus(list, definitions) { rows = list; groups = definitions; },

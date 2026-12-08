@@ -106,8 +106,6 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   --sidebar-chip-size: 35px;
   --sidebar-toggle-size: 28px;
   --sidebar-top-padding: var(--s4);
-  --group-disclosure-size: var(--s3);
-  --group-rail-inset: calc(var(--s1) / 2);
   --group-card-hover: color-mix(in srgb, var(--shell-group-surface) 90%, var(--ink));
   --group-fold: .22s cubic-bezier(.2, .7, .25, 1);
   --sidebar-focus: color-mix(in srgb, var(--accent) 90%, var(--ink));
@@ -166,15 +164,16 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 .group-sidebar-ungrouped:empty { order: 1; flex: 1; min-height: var(--h-compact); }
 .sidebar-compact .group-sidebar-ungrouped:empty { display: none; }
 #group-warning { margin: var(--s1) var(--s2); }
-.group-sidebar-header { min-height: var(--h-compact); gap: var(--s1); padding-inline: 0 calc(var(--s2) + 1px); border-radius: var(--r-pane); }
+.group-sidebar-header { min-height: var(--h-compact); gap: var(--s1); padding-inline: var(--s2) calc(var(--s2) + 1px); border-radius: var(--r-pane); }
 #group-sidebar:not(.sidebar-compact) .group-sidebar-card {
   position: relative; border: 1px solid var(--group-card-border); border-radius: var(--r-pane);
   background: var(--shell-group-surface);
 }
+.group-sidebar-card .terminal-group-count { font-size: var(--fs-caption); }
 .group-sidebar-card .terminal-group-count[title] { color: var(--warn); }
 .group-sidebar-create {
   min-height: calc(var(--h-compact) + 2px); padding-block: 0;
-  padding-inline: calc(var(--group-disclosure-size) + var(--s1)) var(--s2); gap: var(--s1);
+  padding-inline: var(--s2); gap: var(--s1);
   justify-content: flex-start; font: inherit;
   background: var(--shell-item-surface); border: 1px solid var(--group-card-border); border-radius: var(--r-pane);
 }
@@ -184,24 +183,14 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 }
 .sidebar-compact .group-sidebar-create :is(.name, .group-create-folder) { display: none; }
 .sidebar-compact .group-sidebar-create .group-create-plus { display: block; width: var(--h-inline-icon); height: var(--h-inline-icon); fill: none; }
-.group-sidebar-draft-popup:not(:popover-open) { display: none; }
-.group-sidebar-draft-popup:popover-open {
-  position: fixed; inset: auto; margin: 0; width: min(230px, calc(100vw - var(--s4)));
-  background: var(--shell-group-surface); border: 1px solid var(--group-card-border); border-radius: var(--r-pane);
-  padding: var(--s1) var(--s2); box-shadow: var(--shadow-pop);
-}
-.group-sidebar-card.group-sidebar-header { padding-inline-start: var(--s2); }
 .group-sidebar-header[aria-current="true"] { background: color-mix(in srgb, var(--shell-group-surface) 82%, var(--accent)); }
-#group-sidebar .terminal-group-disclosure { width: var(--group-disclosure-size); }
-#group-sidebar .terminal-group-disclosure > svg {
-  width: var(--group-disclosure-size); height: var(--group-disclosure-size); transform: none;
+.group-sidebar-toggle {
+  --btn-pad: 0; --btn-text: var(--ink);
+  flex: 1; min-inline-size: 0; justify-content: flex-start; border: 0; text-align: start; font-size: inherit;
 }
-#group-sidebar .terminal-group-disclosure > svg > line {
-  transform-box: view-box; transform-origin: center; transition: transform var(--group-fold);
-}
-#group-sidebar .terminal-group-disclosure[aria-expanded="true"] > svg > line { transform: rotate(90deg); }
+:where(:root:not([data-touch])) .group-sidebar-toggle:enabled:hover:not(:focus-visible),
+.group-sidebar-toggle:enabled:active { background: transparent; }
 .group-sidebar-name { gap: var(--s1); }
-.group-sidebar-name > .dot { display: none; }
 :is(.group-sidebar-name, .group-sidebar-create) > svg {
   width: 15px; height: 15px; flex: none; color: var(--quiet);
   fill: color-mix(in srgb, currentColor 13%, transparent);
@@ -212,13 +201,7 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 }
 .group-sidebar-body[inert] { grid-template-rows: 0fr; opacity: 0; }
 .group-sidebar-body > div { min-height: 0; overflow: hidden; }
-#group-sidebar:not(.sidebar-compact) .group-sidebar-body > div {
-  margin-inline-start: var(--group-rail-inset);
-  margin-inline-end: var(--s1);
-  /* The rail border puts the card at the visible left edge of the folder outline. */
-  padding-inline-start: calc(var(--group-disclosure-size) + var(--s1) - var(--group-rail-inset));
-  border-inline-start: 1px solid color-mix(in srgb, var(--group-color, var(--quiet)) 45%, var(--line));
-}
+#group-sidebar:not(.sidebar-compact) .group-sidebar-body > div { margin-inline: var(--s1); }
 #group-sidebar:not(.sidebar-compact) .group-sidebar-body .group-sidebar-row:first-child { margin-block-start: var(--s1); }
 #group-sidebar:not(.sidebar-compact) .group-sidebar-body .group-sidebar-row:last-child { margin-block-end: var(--s1); }
 #group-sidebar:not(.sidebar-compact) :is(.group-sidebar-body > div, .group-sidebar-ungrouped:not(:empty), .group-sidebar-status-rows) {
@@ -231,13 +214,8 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 #group-sidebar.sidebar-compact :is(.group-sidebar-body > div, .group-sidebar-status-rows, .group-sidebar-ungrouped:not(:empty)) {
   display: grid; gap: calc(var(--s1) / 2);
 }
-#group-sidebar [data-status="working"] { --group-color: var(--accent); }
-#group-sidebar [data-status="waiting"] { --group-color: var(--warn); }
-#group-sidebar [data-status="done"] { --group-color: var(--ok); }
-#group-sidebar [data-status="idle"] { --group-color: var(--quiet); }
 @media (prefers-reduced-motion: reduce) {
   #group-toggle .sidebar-arrow,
-  #group-sidebar .terminal-group-disclosure > svg > line,
   #group-sidebar:not(.sidebar-compact) .group-sidebar-body { transition: none; }
 }
 .pane-group > bdi { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -281,7 +259,7 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 .terminal-summary :is(.terminal-row-status, .terminal-row-title) {
   color: var(--quiet); font-size: var(--fs-mini); line-height: var(--lh-tight);
 }
-.terminal-summary .terminal-row-status { justify-content: space-between; gap: var(--s1); }
+.terminal-summary .terminal-row-status { position: relative; inset-block-start: -1px; justify-content: space-between; gap: var(--s1); }
 .terminal-summary .terminal-row-time {
   flex: none; margin-inline-start: auto; color: inherit; font: inherit; font-variant-numeric: tabular-nums;
 }
@@ -298,16 +276,11 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 }
 
 .sidebar-compact #group-sidebar-list { padding-inline: 0; }
-.sidebar-compact #group-sidebar-list > section { position: relative; }
-.sidebar-compact #group-sidebar-list > section:is([data-color], [data-status])::before {
-  content: ""; position: absolute; inset-block: 10px 5px; inset-inline-start: 2px; width: 2px; border-radius: var(--r-inline-icon);
-  background: color-mix(in srgb, var(--group-color) 69%, var(--ground));
-}
 .sidebar-compact #group-sidebar-list > :is(.group-sidebar-ungrouped:not(:empty), section) + section {
-  margin-inline: 0; border-top: 0; margin-top: var(--s2); padding-top: var(--s1);
+  position: relative; margin-block-start: var(--s2); padding-block-start: calc(var(--s2) + 1px);
 }
-.sidebar-compact #group-sidebar-list > :is(.group-sidebar-ungrouped:not(:empty), section) + section::after {
-  content: ""; position: absolute; inset: 0 7px auto; height: 1px; background: var(--line);
+.sidebar-compact #group-sidebar-list > :is(.group-sidebar-ungrouped:not(:empty), section) + section::before {
+  content: ""; position: absolute; inset-block-start: 0; inset-inline: var(--s3); height: 1px; background: var(--line);
 }
 .sidebar-compact .group-sidebar-row { justify-content: center; min-height: var(--sidebar-chip-size); }
 #group-sidebar.sidebar-compact :is(.group-sidebar-chip, .group-sidebar-create) {
@@ -606,6 +579,21 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
     <button class="btn compact" id="confirm-cancel" type="button" data-i18n="common.cancel"></button>
     <button class="btn primary compact" id="confirm-action" type="button"></button>
   </div>
+</dialog>
+<dialog id="group-name-dialog" class="dialog" aria-labelledby="group-name-title">
+  <h2 id="group-name-title" data-i18n="terminal.groupCreate"></h2>
+  <form id="group-name-form" method="dialog">
+    <div class="fields">
+      <label class="field-label">
+        <span data-i18n="terminal.groupName"></span>
+        <input id="group-name-field" class="input" type="text" maxlength="40" required autofocus>
+      </label>
+    </div>
+    <div class="dialog-actions">
+      <button id="group-name-cancel" class="btn compact" type="button" data-i18n="common.cancel" data-keyboard-focus></button>
+      <button id="group-name-confirm" class="btn primary compact" type="submit" data-i18n="common.confirm" data-keyboard-focus></button>
+    </div>
+  </form>
 </dialog>
 <dialog id="group-directory" class="dialog compact" aria-labelledby="group-directory-title">
   <div class="dialog-head">
