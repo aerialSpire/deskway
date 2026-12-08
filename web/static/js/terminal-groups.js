@@ -122,7 +122,7 @@ export function terminalRowContent(h, t) {
       nameFirst ? number : row.name && separator, !nameFirst && row.name && name,
       !shellOnDetail && shellTag, row.lastUsed && last]);
     if (shellOnDetail) syncChildren(detail, [row.title && title, shellTag]);
-    const footer = shellOnDetail ? (detail.childElementCount && detail) : (row.title && title);
+    const footer = shellOnDetail ? detail : (row.title && title);
     syncChildren(el, [heading, (description || showMark || timeLabel) && status, footer]);
   } };
 }
@@ -188,7 +188,7 @@ export function groupHeaderName(h, extraClass = '') {
 
 export function groupActions({ h, t, groups, edit, open, input, directory, confirm }) {
   const create = (terminal) => input(undefined, groupColors[0],
-    (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }));
+    (name) => edit({ kind: 'create', color: groupColors[0], name, terminal }), terminal);
   const custom = groups.filter((group) => group.kind === 'custom');
   const backLabel = t('common.back');
   const assign = (id, member) => edit({ kind: 'assign', id, ...member });

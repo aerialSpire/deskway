@@ -36,6 +36,7 @@ use sampler::{Sample as SampleResult, Target as SampleTarget};
 pub(in crate::session) use tests::{fake_pty, fake_pty_with_shell, seed_replay};
 
 const RETURN_GRACE: Duration = Duration::from_secs(60);
+const PRESENTATION_INTERVAL: Duration = Duration::from_millis(250);
 
 pub struct Registry {
     shared: Arc<Shared>,
@@ -378,7 +379,7 @@ impl Shared {
                 }
                 state.presentation_pending |= more;
                 let presentation = state.presentation_pending.then(|| {
-                    state.presentation_at.map_or(now, |last| last + Duration::from_secs(1))
+                    state.presentation_at.map_or(now, |last| last + PRESENTATION_INTERVAL)
                 });
                 let presentation_deadline = match presentation {
                     Some(at) if at <= now => {

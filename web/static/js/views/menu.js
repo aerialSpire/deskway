@@ -45,8 +45,11 @@ export function dropdown(key, button, items, {
     const rect = trigger.getBoundingClientRect();
     const width = panel.offsetWidth;
     const left = rect.right + width <= document.documentElement.clientWidth ? rect.right : rect.left - width;
+    const first = panel.querySelector('.menu-item')?.getBoundingClientRect();
+    const top = first ? rect.top + (rect.height - first.height) / 2 -
+      (first.top - panel.getBoundingClientRect().top + panel.scrollTop) : rect.top;
     panel.style.left = `${Math.max(0, left)}px`;
-    panel.style.top = `${Math.max(0, Math.min(rect.top, innerHeight - panel.offsetHeight))}px`;
+    panel.style.top = `${Math.max(0, Math.min(top, innerHeight - panel.offsetHeight))}px`;
   }
 
   function closeBranch() {
@@ -75,7 +78,7 @@ export function dropdown(key, button, items, {
   function submenu(label, choices, { disabled = false, backLabel = label, popover = true } = {}) {
     const trigger = h('button', { class: 'menu-item submenu-trigger', type: 'button', role: 'menuitem',
       disabled, 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
-    h('span', {}, label), h('span', { 'aria-hidden': 'true' }, '›'));
+    h('span', {}, label), svg(ICONS.chevron));
     const panel = h('div', { class: ['menu', 'submenu', className].filter(Boolean).join(' '),
       role: 'menu', 'aria-label': label, hidden: true, popover: popover ? 'manual' : null });
     const group = h('div', {}, trigger, panel);

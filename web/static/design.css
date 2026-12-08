@@ -662,7 +662,8 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .menu-item[aria-checked="true"] { font-weight: 400; }
 .menu-item[aria-checked="true"] svg { color: var(--accent); }
-.menu-item.submenu-trigger { display: flex; justify-content: space-between; gap: var(--s3); }
+.menu-item.submenu-trigger { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.menu-item.submenu-trigger > svg { flex: none; transform: rotate(-90deg); }
 .submenu-trigger[aria-expanded="true"]:where(:has(+ .submenu[popover])) { background: var(--hover); }
 .menu.submenu { max-height: 100dvh; }
 .menu-item:is(.submenu-back, :has(> .terminal-group-mark)) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }

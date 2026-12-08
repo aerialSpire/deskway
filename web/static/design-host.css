@@ -8,9 +8,10 @@
 /* ---- Deskway Shell tabs. The current tab meets its pane through curved feet.
    Inactive tabs have their own outlines and share the current tab's text baseline. ---- */
 .tab {
+  --tab-close-inset: calc((var(--current-tab-height) - var(--h-inline-icon)) / 2 - 1px);
   position: relative; display: inline-flex; align-items: center; align-self: flex-end; flex: none;
   min-width: calc(4 * var(--h-compact)); max-width: calc(7 * var(--h-compact));
-  padding-inline: calc(var(--s3) - 1px) calc(var(--s1) - 1px);
+  padding-inline: calc(var(--s3) - 1px) var(--tab-close-inset);
   border: 1px solid transparent;
   white-space: nowrap; font-size: var(--fs-small);
   transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;

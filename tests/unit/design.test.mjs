@@ -130,7 +130,7 @@ const BOXES = new Map(Object.entries({
   'group-sidebar-create': 'the fixed Deskway Shell group creation card',
   'group-sidebar-draft-popup': 'the compact sidebar group name editor',
   'group-sidebar-chip': 'a terminal in the collapsed sidebar',
-  'group-sidebar-terminal': 'the extended press feedback in an expanded group row',
+  'group-sidebar-row': 'a terminal card in the sidebar or tab preview',
   'terminal-preview': 'the Shell terminal hover card', 'terminal-summary-card': 'a terminal inside a Shell hover card',
   'terminal-summary': 'the terminal summary’s detail label in the sidebar and previews',
   'sidebar-badge': 'the state glyph on a Shell sidebar application icon',

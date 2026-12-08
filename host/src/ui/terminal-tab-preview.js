@@ -1,27 +1,22 @@
 import { h } from './js/dom.js';
 import { placeTip } from './js/views/tip.js';
 import { keyedViews, setText, syncChildren } from '../../../web/static/js/terminal-groups.js';
-import { terminalSummaryCard } from './terminal-sidebar.js';
 
 const hoverDelay = 280;
 const anchorSelector = '#tabs > [data-tab-id], #tab-picker [data-preview-tab]';
 
-export function terminalTabPreview(t, details) {
-  const heading = h('div', { class: 'terminal-preview-heading' });
+export function terminalTabPreview(makeItem, details) {
+  const heading = h('div', { id: 'tab-preview-heading', class: 'terminal-preview-heading' });
   const list = h('div', { class: 'terminal-preview-rows', role: 'list' });
-  const card = h('div', { id: 'tab-preview', class: 'tip-surface terminal-preview', role: 'tooltip', popover: 'manual' },
+  const card = h('div', { id: 'tab-preview', class: 'tip-surface terminal-preview', role: 'dialog', 'aria-labelledby': heading.id, popover: 'manual' },
     heading, list);
   document.body.append(card);
-  const views = keyedViews(() => {
-    const view = terminalSummaryCard(t);
-    view.el.setAttribute('role', 'listitem');
-    return view;
-  });
+  const views = keyedViews((id) => makeItem(id, dismiss));
   let anchor, id, fromMenu, timer;
 
   function dismiss() {
     clearTimeout(timer);
-    anchor?.removeAttribute('aria-describedby');
+    anchor?.removeAttribute('aria-details');
     anchor = undefined;
     if (card.matches(':popover-open')) card.hidePopover();
   }
@@ -39,7 +34,7 @@ export function terminalTabPreview(t, details) {
     const members = views(preview.rows.map(({ row }) => row.id));
     for (const item of preview.rows) members.get(item.row.id).update(item);
     syncChildren(list, Array.from(members.values(), ({ el }) => el));
-    anchor.setAttribute('aria-describedby', card.id);
+    anchor.setAttribute('aria-details', card.id);
     placeTip(anchor, card, window.visualViewport, fromMenu ? 'right' : 'below');
   }
 

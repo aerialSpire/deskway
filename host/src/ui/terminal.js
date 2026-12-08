@@ -583,6 +583,7 @@ function selectGroupTerminal(row) {
 const sidebar = terminalSidebar({
   $, t, lang, send, nextLink: () => ++serial, hitRegions, holdPaneWidth, ask, save,
   preferences: () => prefs,
+  onViewChange: () => renderSidebarMode(),
   defaultShell: () => shellSnapshot?.current?.name,
   focusedId: () => focused()?.id,
   visibleIds: () => selected() ? leaves(presentedTree(selected())) : [],
@@ -629,12 +630,12 @@ function tabPickerItem(item, tab) {
 }
 
 const tabList = h('button', { class: 'btn icon compact', type: 'button' }, svg(ICONS.chevron));
-const tabPreview = terminalTabPreview(t, (id) => {
+const tabPreview = terminalTabPreview(sidebar.previewItem, (id) => {
   const tab = layout.tabs.find((entry) => entry.id === id);
   if (!tab) return;
   const ids = leaves(tab.tree);
   return { title: tabLabel(ids).textContent,
-    rows: sidebar.summaries(ids.map((id) => status(id) ?? { id, shell: panes.get(id)?.shell })) };
+    rows: sidebar.previewRows(ids.map((id) => status(id) ?? { id, shell: panes.get(id)?.shell })) };
 });
 const tabMenu = dropdown('tab-list', tabList, (item) => layout.tabs.map((tab) => tabPickerItem(item, tab)),
   { floating: 'top-layer', verticalAnchor: titleBar, className: 'host-menu', compact: true });
@@ -1132,6 +1133,10 @@ const shellPicker = settingsPicker('shell-label', (id) => {
 const historyPicker = settingsPicker('history-label', (lines) => { prefs.scrollback = lines; applyPreferences(); });
 const fontPicker = settingsPicker('font-label', (font) => { prefs.family = font; applyPreferences(); });
 const titlePicker = settingsPicker('title-mode-label', (mode) => { prefs.titleMode = mode; applyPreferences(); });
+const sidebarModePicker = settingsPicker('sidebar-mode-label', sidebar.setMode);
+function renderSidebarMode() {
+  sidebarModePicker([['groups', t('terminal.sidebar_by_group')], ['status', t('terminal.sidebar_by_status')]], prefs.groupSidebarMode);
+}
 let appearance = 'system';
 let frameTheme;
 function syncFrameTheme(dark) {
@@ -1172,6 +1177,7 @@ function renderSettings() {
   ])], prefs.family);
   sizeStepper.update(prefs.size, t('terminal.smaller'), t('terminal.larger'));
   renderConfirmClose();
+  renderSidebarMode();
   const number = new Intl.NumberFormat(lang() === 'zh-Hant' ? 'zh-TW' : lang());
   historyPicker(SCROLLBACK_VALUES.map((lines) => [lines, number.format(lines)]), prefs.scrollback);
   titlePicker([['program', t('terminal.title_program')], ['cwd', t('terminal.title_directory')]], prefs.titleMode);
@@ -1339,7 +1345,7 @@ window.terminalPaste = (id, text) => {
 };
 
 window.addEventListener('keydown', (event) => {
-  if (event.target.closest?.('.pane-title input, #group-directory') || event.isComposing) return;
+  if (event.target.closest?.('.editing input, #group-directory') || event.isComposing) return;
   if (event.key === 'Escape' && paneDrag) {
     event.preventDefault();
     event.stopPropagation();

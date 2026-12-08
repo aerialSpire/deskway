@@ -2718,7 +2718,7 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   const lines = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector + ' .terminal-row-content > *')}),
     (line) => [line.textContent, line.getBoundingClientRect().height])`);
   await page.eval("$('group-toggle').click()");
-  await page.until("$('group-sidebar').offsetWidth === 44", 'collapsed sidebar at rest');
+  await page.until("$('group-sidebar').offsetWidth === 48", 'collapsed sidebar at rest');
   const inspectTip = async () => {
     const tip = await lines('#group-chip-tip');
     assert.equal(tip.length, 3);
@@ -2757,11 +2757,13 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   const mixedIds = [7, 42, 128].map((id) => ({ ...row, id }));
   const showIds = (rows) => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group])})`);
   await showIds(mixedIds);
-  assert.equal(singleDigitWidth, 44);
-  assert.equal(await compactWidth(), 44);
-  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip'), (chip) =>
-    [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon').offsetWidth])`),
-  [[7, '', 26], [42, '', 26], [128, '', 26]]);
+  assert.equal(singleDigitWidth, 48);
+  assert.equal(await compactWidth(), 48);
+  assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip'), (chip) => {
+    const bounds = chip.getBoundingClientRect(), rail = $('group-sidebar').getBoundingClientRect();
+    return [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon').offsetWidth,
+      bounds.left - rail.left, rail.right - bounds.right];
+  })`), [[7, '', 26, 6.5, 6.5], [42, '', 26, 6.5, 6.5], [128, '', 26, 6.5, 6.5]]);
   assert.deepEqual(page.errors, []);
 });
 
@@ -2794,8 +2796,15 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
   await page.until(visible, 'tab strip hover opens the summary');
   const expected = [['Task 1', 'Idle', 'Output 1', 'Git Bash'], ['Task 2', 'Idle', 'Output 2', 'Git Bash']];
   assert.deepEqual(await summaries(), expected);
-  await hover('#panes');
-  await page.until(`!${visible}`, 'moving away dismisses the hover card');
+  const pickPreview = async (id) => {
+    const [x, y] = await centre(page, `#tab-preview [data-group-terminal="${id}"]`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    await page.until(`!${visible} && $('panes').querySelector('.pane.focused')?.dataset.paneId === '${id}'`,
+      'the preview item focuses the matching pane');
+  };
+  await pickPreview(2);
   await page.eval(`document.querySelector(${lit(picker)}).click()`);
   await hover(entry);
   await page.until(visible, 'overflow entry opens the summary above its menu');
@@ -2803,12 +2812,12 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
   rows[1].notice = { text: 'Waiting for approval', at: 12 };
   await status();
   assert.deepEqual(await summaries(), [expected[0], ['Task 2', 'Waiting', 'Waiting for approval', 'Git Bash']]);
-  assert.equal(await page.eval(`document.querySelector(${lit(entry)}).getAttribute('aria-describedby')`), 'tab-preview');
+  assert.equal(await page.eval(`document.querySelector(${lit(entry)}).getAttribute('aria-details')`), 'tab-preview');
   await page.eval("$('tab-preview').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
   assert.equal(await page.eval(visible), true);
   assert.equal(await page.eval("$('tab-picker').querySelector('.menu').matches(':popover-open')"), true);
-  await page.eval(`document.querySelector(${lit(picker)}).click()`);
-  await page.until(`!${visible}`, 'closing the overflow menu dismisses its preview');
+  await pickPreview(1);
+  assert.equal(await page.eval("$('tab-picker').querySelector('.menu').matches(':popover-open')"), false);
   assert.equal(await page.eval("$('tabs').querySelector('[aria-selected=true]').dataset.tabId"), '1');
 });
 
@@ -2860,7 +2869,15 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
     return [handle.getBoundingClientRect().width, getComputedStyle(handle).cursor];
   })()`), [5, 'ew-resize']);
   const [x, y] = await centre(page, divider);
+  const handleStyle = `(() => {
+    const handle = document.querySelector('${divider}');
+    return [getComputedStyle(handle).cursor, getComputedStyle(handle).backgroundColor, getComputedStyle(handle).boxShadow];
+  })()`;
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await page.until(`document.querySelector('${divider}').matches(':hover')`, 'resize pointer is over the divider');
+  assert.deepEqual(await page.eval(handleStyle), ['ew-resize', 'rgba(0, 0, 0, 0)', 'none']);
   await pointer('mousePressed', [x, y]);
+  assert.deepEqual(await page.eval(handleStyle), ['ew-resize', 'rgba(0, 0, 0, 0)', 'none']);
   const beforeDrag = await saves();
   for (const [delta, width] of [[160, 400], [-150, 180], [400, 480]]) {
     await pointer('mouseMoved', [x + delta, y]);
@@ -3361,7 +3378,7 @@ test('controller terminal lists preserve host member order through revisions', {
   await saveDropShot(page, 'p16-controller-order', width, height, measure);
 });
 
-test('an expanded sidebar row paints its pressed state halfway toward the selection line', { timeout: 30000 }, async (t) => {
+test('an expanded sidebar row shows one full-card fill for hover and press', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   await loadHost('terminal', 'en', 1060, 540);
   await page.eval(`initShell(false, [], null, 0, null, 640);
@@ -3370,31 +3387,24 @@ test('an expanded sidebar row paints its pressed state halfway toward the select
     const selector = `[data-group-terminal="${id}"]`;
     const [x, y] = await centre(page, selector);
     const pointer = { button: 'left', x, y, clickCount: 1 };
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    const [untouched, covered] = await page.eval(`(() => {
-      const button = document.querySelector(${lit(selector)});
-      const buttonLeft = button.getBoundingClientRect().left;
-      const row = button.parentElement;
-      const indicatorEnd = row.getBoundingClientRect().left + parseFloat(getComputedStyle(row).borderLeftWidth)
-        + parseFloat(getComputedStyle(row).getPropertyValue('--terminal-row-indicator-width'));
-      return [Math.floor(indicatorEnd), Math.floor(buttonLeft - 2)];
+    const edges = await page.eval(`(() => {
+      const row = document.querySelector(${lit(selector)}).parentElement.getBoundingClientRect();
+      return [Math.floor(row.left + 4), Math.floor(row.right - 3)];
     })()`);
-    const sample = (x) => screenshotPixel(page, { x, y: Math.floor(y), width: 1, height: 1, scale: 1 });
-    const before = [await sample(untouched), await sample(covered)];
+    const sample = async () => {
+      const colors = [];
+      for (const x of edges) colors.push(await screenshotPixel(page, { x, y: Math.floor(y), width: 1, height: 1, scale: 1 }));
+      return colors;
+    };
+    const [outsideX, outsideY] = await centre(page, '#panes');
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: outsideX, y: outsideY });
+    const idle = await sample();
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    const hover = await sample();
+    assert.ok(hover.every((color, index) => color !== idle[index]));
     await page.send('Input.dispatchMouseEvent', { ...pointer, type: 'mousePressed' });
-    assert.deepEqual(await page.eval(`(() => {
-      const button = document.querySelector(${lit(selector)});
-      const row = button.parentElement;
-      const rowStyle = getComputedStyle(row);
-      const buttonLeft = button.getBoundingClientRect().left;
-      const indicatorEnd = row.getBoundingClientRect().left + parseFloat(rowStyle.borderLeftWidth)
-        + parseFloat(rowStyle.getPropertyValue('--terminal-row-indicator-width'));
-      const pressedLeft = buttonLeft + parseFloat(getComputedStyle(button).borderLeftWidth)
-        + parseFloat(getComputedStyle(button, '::before').left);
-      return [button.matches(':active'), pressedLeft === (buttonLeft + indicatorEnd) / 2];
-    })()`), [true, true]);
-    assert.equal(await sample(untouched), before[0]);
-    assert.notEqual(await sample(covered), before[1]);
+    assert.equal(await page.eval(`document.querySelector(${lit(selector)}).matches(':active')`), true);
+    assert.deepEqual(await sample(), hover);
     await page.send('Input.dispatchMouseEvent', { ...pointer, type: 'mouseReleased' });
   }
   assert.deepEqual(page.errors, []);
@@ -3463,7 +3473,7 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
       }
       const border = "getComputedStyle($('group-toggle')).borderTopColor";
       const move = ([x, y]) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      for (const width of [44, 240]) {
+      for (const width of [48, 240]) {
         await move([4, 4]);
         await page.until(`${border} === 'rgba(0, 0, 0, 0)'`, 'unframed sidebar toggle');
         await move(await centre(page, '#group-toggle'));
@@ -3535,19 +3545,25 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.equal(await page.eval(`!!sidebarMenu && sidebarMenu === document.querySelector(${lit(menu)})`), true);
   assert.equal(await compactMenu(menu), true);
   await page.eval("sidebarButton.closest('.group-sidebar-row').querySelector('.terminal-actions .dropdown > button').click()");
-  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' .terminal-row-title')}).textContent === 'Build updated'`, 'sidebar redraw after menu closes');
+  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' .terminal-row-label')})?.textContent === 'Build updated'`, 'sidebar redraw after menu closes');
   // Let this fixture keep focus on the button under the host's text-field focus policy.
   await page.eval(`window.sidebarButton = document.querySelector(${lit(sidebarRow(2))});
     sidebarButton.setAttribute('data-typing-target', ''); sidebarButton.focus()`);
   await tick('Build again');
   assert.equal(await page.eval('sidebarButton === document.activeElement && sidebarButton.isConnected'), true);
   await page.eval('sidebarButton.blur()');
-  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' .terminal-row-title')}).textContent === 'Build again'`, 'sidebar redraw after focus leaves');
+  await page.until(`document.querySelector(${lit(sidebarRow(2) + ' .terminal-row-label')})?.textContent === 'Build again'`, 'sidebar redraw after focus leaves');
   const pointMenu = '#group-sidebar-list .point-menu:popover-open';
   await page.eval(`document.querySelector(${lit(sidebarRow(2))}).dispatchEvent(
     new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }));`);
   await page.eval(`document.querySelector(${lit(pointMenu + ' .submenu-trigger')}).click()`);
   assert.equal(await compactMenu('.host-menu.submenu:popover-open'), true);
+  assert.ok(await page.eval(`(() => {
+    const trigger = document.querySelector(${lit(pointMenu + ' .submenu-trigger')});
+    const first = document.querySelector('.host-menu.submenu:popover-open .menu-item');
+    const middle = (el) => { const { top, height } = el.getBoundingClientRect(); return top + height / 2; };
+    return [trigger.querySelector('span'), trigger.querySelector('svg'), first].every(el => Math.abs(middle(el) - middle(trigger)) <= 1);
+  })()`), 'the submenu label, chevron and first item align with the trigger');
   await page.clickText('.host-menu.submenu:popover-open button', HOST_TEXTS.en['terminal.groupCreateMenu'], { exact: true });
   const draft = '.group-sidebar-name input';
   assert.equal(await page.eval(`document.activeElement.matches(${lit(draft)})`), true);
@@ -3693,7 +3709,7 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     await keys('Digit2', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     assert.deepEqual(await rendered(), [3]);
     await keys('KeyB', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
-    await page.until("$('group-sidebar').offsetWidth === 44", 'collapsed sidebar at rest');
+    await page.until("$('group-sidebar').offsetWidth === 48", 'collapsed sidebar at rest');
     assert.equal(await page.eval("$('group-sidebar-list').querySelectorAll('section').length"), 1);
     assert.deepEqual(await page.eval("[...document.querySelectorAll('#group-sidebar .sidebar-app-icon img')].map(icon => icon.getAttribute('src'))"),
       ['./terminal-icons/codex.png', './terminal-icons/claude-code.svg']);
@@ -3719,7 +3735,8 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   const last = Math.floor(Date.now() / 1000) - (2 * 60 + 15) * 60;
   const rows = ['working', 'idle', 'done', 'waiting', 'working'].map((state, i) => ({
     id: i + 1, here: true, attached: true, group: i === 4 ? 'other' : groups[1].id, program: 'codex',
-    title: 'Review ' + (i + 1), shell: 'Git Bash', last_output: last,
+    title: 'Review ' + (i + 1), last_output: last,
+    ...(i === 4 ? {} : { cwd: 'C:/Work/site', shell: 'Git Bash' }),
     status: { plugin: 'Codex', state },
     ...(i === 3 ? { notice: { text: 'Approve build' } } : {}),
   }));
@@ -3733,10 +3750,25 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     const button = $('group-create');
     const footer = $('group-toggle').parentElement;
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
-    const spacing = $('group-sidebar-scroll').getBoundingClientRect().top - button.getBoundingClientRect().bottom;
+    const bar = $('group-sidebar').getBoundingClientRect(), bounds = button.getBoundingClientRect();
+    const spacing = $('group-sidebar-scroll').getBoundingClientRect().top - bounds.bottom;
     return [button === $('group-sidebar-add').firstElementChild && spacing > 0, button.textContent, footer.className,
-      a.right <= b.left && a.top === b.top, getComputedStyle(button.querySelector('.group-create-plus')).display];
-  })()`), [true, 'New group', 'group-sidebar-footer', true, 'none']);
+      a.right <= b.left && a.top === b.top, getComputedStyle(button.querySelector('.group-create-plus')).display,
+      bounds.top - bar.top, bar.bottom - b.bottom];
+  })()`), [true, 'New group', 'group-sidebar-footer', true, 'none', 16, 12]);
+  assert.deepEqual(await page.eval(`(() => {
+    const button = $('group-create');
+    const before = button.getBoundingClientRect().top;
+    button.click();
+    const popup = document.querySelector('.group-sidebar-draft-popup:popover-open');
+    const input = popup.querySelector('input');
+    const paste = new KeyboardEvent('keydown', { code: 'KeyV', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
+    input.dispatchEvent(paste);
+    const outcome = [button === $('group-sidebar-add').firstElementChild,
+      button.getBoundingClientRect().top === before, popup.getAttribute('role'), document.activeElement === input, !paste.defaultPrevented];
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    return outcome;
+  })()`), [true, true, 'dialog', true, true]);
   const paletteAndLayout = await page.eval(`(() => {
     const tab = getComputedStyle(document.querySelector('#tabs [aria-selected="true"]'));
     const pane = getComputedStyle(document.querySelector('.pane-label'));
@@ -3759,6 +3791,10 @@ test('the host sidebar cycles group and status views and keeps the compact contr
       selectionInsideCorners: ['Top', 'Bottom'].every((side) => parseFloat(selection[side.toLowerCase()]) +
         parseFloat(rowStyle['border' + side + 'Width']) >= parseFloat(rowStyle['border' + side + 'LeftRadius'])),
       status: row.querySelector('.terminal-row-status-text').textContent,
+      title: row.querySelector('.terminal-row-label').textContent,
+      detail: row.querySelector('.terminal-row-title').textContent,
+      sizes: ['.terminal-row-label', '.terminal-row-number', '.terminal-row-status-text', '.terminal-row-time',
+        '.terminal-row-title', '.terminal-row-detail > .tag'].map(selector => getComputedStyle(row.querySelector(selector)).fontSize),
     };
   })()`);
   assert.equal(paletteAndLayout.groupFill, paletteAndLayout.viewFill);
@@ -3771,40 +3807,66 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.equal(paletteAndLayout.metadataAligned, true);
   assert.equal(paletteAndLayout.selectionInsideCorners, true);
   assert.equal(paletteAndLayout.status, 'Working');
+  assert.equal(paletteAndLayout.title, 'Review 1');
+  assert.equal(paletteAndLayout.detail, 'C:/Work/site');
+  assert.deepEqual(paletteAndLayout.sizes, ['13px', '11px', '11px', '11px', '11px', '11px']);
   await page.eval("$('group-view-mode').click()");
   const persisted = await page.eval("bridge.findLast(m => m.cmd === 'save').state.prefs.groupSidebarMode");
   assert.equal(persisted, 'status');
+  assert.deepEqual(await page.eval("[$('sidebar-mode-label-value').textContent, $('group-sidebar-add').hidden]"), ['By status', true]);
   assert.deepEqual(await page.eval(`[...$('group-sidebar-list').querySelectorAll('[data-status]')].map(section =>
     [section.querySelector('h3').textContent, [...section.querySelectorAll('[data-group-terminal]')].map(row => Number(row.dataset.groupTerminal))])`),
   [['Working', [1, 5]], ['Waiting', [4]], ['Done', [3]], ['Idle', [2]]]);
   assert.deepEqual(await page.eval(`(() => {
     const working = $('group-sidebar-list').querySelector('[data-status="working"] [data-group-terminal]');
     const waiting = $('group-sidebar-list').querySelector('[data-status="waiting"] [data-group-terminal]');
+    const noDetail = $('group-sidebar-list').querySelector('[data-group-terminal="5"]');
     return [working.querySelector('.terminal-row-label').textContent, working.querySelector('.terminal-row-status-text').textContent,
-      working.querySelector('.terminal-row-time').textContent, waiting.querySelector('.terminal-row-title').textContent,
+      working.querySelector('.terminal-row-time').textContent, working.querySelector('.terminal-row-title').textContent,
+      waiting.querySelector('.terminal-row-title').textContent,
       waiting.querySelector('.terminal-row-detail > .tag').textContent,
       getComputedStyle(waiting.closest('.group-sidebar-row')).backgroundColor,
-      waiting.closest('.group-sidebar-card') === null];
-  })()`), ['Review 1', 'site', '2h 15m', 'Approve build', 'Git Bash', paletteAndLayout.itemFill, true]);
+      waiting.closest('.group-sidebar-card') === null,
+      ['.terminal-row-label', '.terminal-row-number', '.terminal-row-status-text', '.terminal-row-time',
+        '.terminal-row-title', '.terminal-row-detail > .tag'].map(selector => getComputedStyle(working.querySelector(selector)).fontSize),
+      noDetail.querySelector('.terminal-row-detail').textContent,
+      [...$('group-sidebar-list').querySelectorAll('.group-sidebar-row')].every(row => row.offsetHeight === working.closest('.group-sidebar-row').offsetHeight)];
+  })()`), [paletteAndLayout.title, 'site', '2h 15m', paletteAndLayout.detail, 'Approve build', 'Git Bash', paletteAndLayout.itemFill, true,
+    paletteAndLayout.sizes, '', true]);
+  assert.equal(await page.eval(`(() => {
+    const row = $('group-sidebar-list').querySelector('[data-status="working"] .group-sidebar-row');
+    row.querySelector('.dropdown > button').click();
+    row.querySelector('.submenu-trigger').click();
+    row.querySelector('.submenu:popover-open button').click();
+    const draft = document.querySelector('.group-sidebar-draft-popup:popover-open');
+    const input = draft.querySelector('input');
+    const visible = getComputedStyle(draft).visibility === 'visible' && document.activeElement === input;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    return visible;
+  })()`), true, 'moving a terminal to a new group opens a visible editor in status mode');
   const fades = await page.eval(`(() => {
     $('group-toggle').click();
     return ['group-create', 'group-view-mode', 'group-toggle'].map(id =>
       $(id).getAnimations().some(motion => motion.effect.getKeyframes().some(frame => Number(frame.opacity) < 1)));
   })()`);
-  assert.deepEqual(fades, [true, true, true]);
-  await page.until("$('group-sidebar').offsetWidth === 44 && !$('group-sidebar').getAnimations().length", 'compact status sidebar');
+  assert.deepEqual(fades, [false, true, true]);
+  await page.until("$('group-sidebar').offsetWidth === 48 && !$('group-sidebar').getAnimations().length", 'compact status sidebar');
   assert.deepEqual(await page.eval(`(() => {
     const working = document.querySelector('[data-status="working"]');
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
-    const create = $('group-create').getBoundingClientRect(), chip = working.querySelector('.group-sidebar-chip').getBoundingClientRect();
+    const bar = $('group-sidebar').getBoundingClientRect(), chip = working.querySelector('.group-sidebar-chip').getBoundingClientRect();
     return [getComputedStyle(working.querySelector('h3')).display, getComputedStyle(working, '::before').width,
-      getComputedStyle($('group-create').querySelector('.group-create-plus')).display,
-      a.bottom <= b.top, create.width === chip.width && create.height === chip.height];
-  })()`), ['none', '2px', 'block', true, true]);
+      $('group-sidebar-add').hidden, a.bottom <= b.top, chip.top - bar.top, bar.bottom - b.bottom];
+  })()`), ['none', '2px', true, true, 16, 12]);
   await page.eval("$('group-view-mode').click()");
   assert.equal(await page.eval("$('group-sidebar').dataset.view"), 'groups');
   await mount(640, { groupSidebarMode: persisted });
   assert.equal(await page.eval("$('group-sidebar').dataset.view"), 'status');
+  await page.eval(`$('gear').click(); $('sidebar-mode-label-value').closest('button').click();
+    [...$('sidebar-mode-label').parentElement.querySelectorAll('.menu-item')].find(item => item.textContent === 'By group').click();`);
+  assert.deepEqual(await page.eval(`[$('group-sidebar').dataset.view, $('sidebar-mode-label-value').textContent,
+    $('group-sidebar-add').hidden, bridge.findLast(m => m.cmd === 'save').state.prefs.groupSidebarMode]`), ['groups', 'By group', false, 'groups']);
+  await page.eval("$('settings').close()");
   await page.eval(`$('group-create').click();
     const input = document.querySelector('.group-sidebar-draft-popup:popover-open input');
     input.value = 'New project';
@@ -3878,14 +3940,20 @@ test('the Shell follows system appearance and keeps the add button outside sideb
   await page.eval("$('gear').click()");
   assert.deepEqual(await page.eval(`(() => {
     const themeRow = $('theme-label').parentElement;
-    const form = document.querySelector('.settings-columns > div');
+    const form = $('settings-fields');
     const closeRow = $('confirm-close-row');
-    const style = getComputedStyle(closeRow);
+    const size = $('sample').parentElement;
+    const separator = document.querySelector('.settings-column-divider');
+    const picker = $('sidebar-mode-label').parentElement;
     return [themeRow === form.firstElementChild, themeRow.nextElementSibling.contains($('shell-label')),
-      $('theme-label-value').textContent, closeRow === form.lastElementChild,
-      style.borderTopWidth, style.borderBottomWidth,
+      $('theme-label-value').textContent, size.contains($('text-size-label')), size.nextElementSibling === closeRow,
+      getComputedStyle($('text-size-label').parentElement).borderBottomWidth, getComputedStyle(size).borderBottomWidth,
+      getComputedStyle(closeRow).borderBottomWidth, picker === form.lastElementChild, getComputedStyle(form).overflowY,
+      getComputedStyle(form).overflowX, form.scrollWidth <= form.clientWidth,
+      separator.getBoundingClientRect().left - form.getBoundingClientRect().right,
+      getComputedStyle(separator).borderInlineStartWidth,
       $('confirm-terminal-close').matches('.switch[role="switch"][aria-checked="true"]')];
-  })()`), [true, true, 'Follow system', true, '1px', '1px', true]);
+  })()`), [true, true, 'Follow system', true, true, '0px', '1px', '1px', true, 'auto', 'hidden', true, 4, '1px', true]);
   await page.eval("$('confirm-close-label').click()");
   assert.equal(await page.eval("$('confirm-terminal-close').getAttribute('aria-checked')"), 'false');
   await page.eval("$('confirm-terminal-close').click()");
@@ -3947,9 +4015,10 @@ test('the terminal view has a gray frame and only joins the left corner to the f
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const rows = [1, 2].map((id) => ({ id, here: true, attached: true }));
   for (const mac of [false, true]) {
-    await loadHost('terminal', 'en', 1120, 620);
+    await loadHost('terminal', 'en', 1120, 620, mac ? 1 : 1.5);
     await page.eval(`initShell(${mac}, [], null, ${mac ? 76 : 0}, null, 640);
       setTerminalStatus(${lit(rows)}, false, 'frame', ${lit([otherGroup])});`);
+    await page.until("$('tab-rail').matches('.sidebar-aligned:not([data-before])')", 'first tab aligns to the view edge');
     for (const id of [1, 2]) {
       const frame = await page.eval(`(() => {
         const tab = $('tabs').querySelector('[data-tab-id="${id}"]');
@@ -3959,11 +4028,14 @@ test('the terminal view has a gray frame and only joins the left corner to the f
         const title = document.querySelector('.hbar');
         const gray = getComputedStyle(title).backgroundColor;
         const sample = (x, y) => ({ x: Math.floor(x), y: Math.floor(y), width: 1, height: 1, scale: 1 });
+        const tabBounds = tab.getBoundingClientRect();
+        const x = (tabBounds.left + tabBounds.right) / 2;
         return { gray, dark: style.backgroundColor, clip: sample(bounds.left + 1, bounds.top + 1),
+          seam: [-1, 0, 1].map(offset => sample(x, tabBounds.bottom + offset)),
           right: sample(bounds.right, bounds.top + bounds.height / 2),
           bottom: sample(bounds.left + bounds.width / 2, bounds.bottom),
           radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius],
-          aligned: tab.getBoundingClientRect().bottom === bounds.top,
+          overlap: tabBounds.bottom - bounds.top,
           sidebarGray: getComputedStyle($('group-sidebar')).backgroundColor === gray,
           headerLine: getComputedStyle(title, '::after').borderBottomWidth,
           footerLine: getComputedStyle(document.querySelector('.group-sidebar-footer')).borderTopWidth,
@@ -3971,7 +4043,8 @@ test('the terminal view has a gray frame and only joins the left corner to the f
           tabFill: getComputedStyle(tab).backgroundColor };
       })()`);
       assert.deepEqual(frame.frameWidth, [1, 1]);
-      assert.equal(frame.sidebarGray && frame.aligned, true);
+      assert.ok(frame.sidebarGray);
+      assert.equal(frame.overlap, 1);
       assert.equal(frame.tabFill, frame.dark);
       assert.deepEqual([frame.headerLine, frame.footerLine], ['0px', '0px']);
       assert.equal(parseFloat(frame.radii[0]) === 0, id === 1);
@@ -3979,7 +4052,16 @@ test('the terminal view has a gray frame and only joins the left corner to the f
       assert.equal(await screenshotPixel(page, frame.clip), id === 1 ? frame.dark : frame.gray);
       assert.equal(await screenshotPixel(page, frame.right), frame.gray);
       assert.equal(await screenshotPixel(page, frame.bottom), frame.gray);
+      const fill = frame.dark.match(/\d+/g).map(Number);
+      for (const clip of frame.seam) {
+        const pixel = (await screenshotPixel(page, clip)).match(/\d+/g).map(Number);
+        assert.ok(pixel.every((channel, index) => Math.abs(channel - fill[index]) <= 2),
+          `tab ${id} joins the view at ${JSON.stringify(clip)} (${pixel})`);
+      }
     }
+    await page.eval("$('group-toggle').click(); $('tabs').querySelector('[data-tab-id=\"1\"]').click()");
+    await page.until("$('group-sidebar').classList.contains('sidebar-compact') && " +
+      "getComputedStyle($('pane-area')).borderTopLeftRadius === '10px'", 'compact sidebar keeps a rounded view beside the first tab');
   }
 });
 
@@ -5873,7 +5955,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       [['Copy', 'Ctrl+Alt+K', true], ['Paste', 'Ctrl+Shift+V', false], ['Search', 'Ctrl+Shift+F', false],
         'separator', ['Split right', 'Alt+Shift+D', false], ['Split down', 'Alt+Shift+E', false],
         ['Zoom or restore pane', 'Alt+Shift+Z', true],
-        'separator', ['Rename', 'Rename', false], ['Move to another tab›', true], ['Move to a new tab', 'Move to a new tab', true],
+        'separator', ['Rename', 'Rename', false], ['Move to another tab', true], ['Move to a new tab', 'Move to a new tab', true],
         'separator', ['Close pane', 'Alt+Shift+W', false]]);
     const separators = await page.eval(`[...document.querySelectorAll(${lit(terminalMenu + ' .menu-sep')})]
       .map((el) => el.getBoundingClientRect().height)`);
@@ -6395,7 +6477,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await page.until("!$('pane-area').hasAttribute('data-sidebar-motion')", 'frozen width released');
       await paint();
       assert.equal((await resizes()).length, before + 1);
-      assert.equal(await page.eval("$('panes').offsetWidth"), 1199 - (collapsing ? 44 : 240));
+      assert.equal(await page.eval("$('panes').offsetWidth"), 1199 - (collapsing ? 48 : 240));
     }
   });
 
@@ -6453,7 +6535,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.deepEqual([split.shape.width, split.shape.height], [9.75, 9.75]);
     near(Math.hypot(paneClose.shape.width, paneClose.shape.height), split.shape.width, 'pane close stroke length');
     const [{ box: close }] = tab.buttons;
-    assert.deepEqual([display.left - tab.row.left, close.left - display.right, tab.row.right - close.right], [12, 8, 4]);
+    assert.deepEqual([display.left - tab.row.left, close.left - display.right, tab.row.right - close.right], [12, 4, 9]);
     near(centerY(label), centerY(tab.row), 'tab label centered in row');
     assert.ok(tab.row.width >= 128 && label.left > display.left);
     assert.ok(label.width >= labelWidth, 'a single terminal title fits beside the close button');
@@ -6526,15 +6608,21 @@ test('host window components', { timeout: 90000 }, async (t) => {
       const offCentre = [...items].filter((item) => Math.abs(centre(item.getBoundingClientRect()) - centre(box)) > 1)
         .map((item) => item.id || item.tagName);
       const inTab = [...bar.querySelectorAll('.tab-title, .tab button')].map((item) => item.getBoundingClientRect());
+      const closeInsetMatches = [...bar.querySelectorAll('.tab')].every((item) => {
+        const bounds = item.getBoundingClientRect();
+        const icon = item.querySelector('.tab-close svg').getBoundingClientRect();
+        return Math.abs((icon.top - bounds.top) - (bounds.right - icon.right)) <= .5;
+      });
       return {
         // The current tab stands on the strip's bottom line, its title and buttons centred in it.
         onBottomLine: bottom === 0 && top > 0,
         titleCentred: inTab.every((rect) => Math.abs(centre(rect) - centre(tab)) <= 1),
+        closeInsetMatches,
         // The strip leaves room for the current tab's feet on both sides, so nothing clips them.
         feetInside: ['paddingLeft', 'paddingRight'].every((side) => parseFloat(getComputedStyle(bar.querySelector('#tabs'))[side]) >= parseFloat(getComputedStyle(bar).getPropertyValue('--r-box'))),
         offCentre,
       };
-    })()`), { onBottomLine: true, titleCentred: true, feetInside: true, offCentre: [] });
+    })()`), { onBottomLine: true, titleCentred: true, closeInsetMatches: true, feetInside: true, offCentre: [] });
     await page.until("$('tab-rail').matches('[data-after]:not([data-before])')", 'a right edge hint at the start of the tabs');
     assert.equal(await page.eval("getComputedStyle($('tab-rail'), '::after').pointerEvents"), 'none');
     assert.match(await page.eval("getComputedStyle($('tab-rail'), '::after').backgroundImage"), /linear-gradient/);
@@ -6623,7 +6711,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       const menu = document.querySelector(${lit(menu(name))});
       const a = document.querySelector(${lit(button(name))}).getBoundingClientRect();
       const b = menu.getBoundingClientRect();
-      return b.left === a.left && b.top >= a.bottom && b.width >= a.width &&
+      return b.left === a.left && (b.top >= a.bottom || b.bottom <= a.top) && b.width >= a.width &&
         b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight &&
         (${lit(name)} !== 'font' || (menu.scrollHeight > menu.clientHeight && getComputedStyle(menu).scrollbarWidth === 'thin'));
     })()`), true);
@@ -6834,7 +6922,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
       }
       await evalClick('gear');
       assert.deepEqual(await controls(), [
-        'theme-label', 'shell-label', 'history-label', 'font-label', 'title-mode-label', 'text-size-label', 'sample', 'confirm-close-label', 'shortcuts',
+        'theme-label', 'shell-label', 'history-label', 'font-label', 'title-mode-label', 'text-size-label', 'sample',
+        'confirm-close-label', 'sidebar-mode-label', 'shortcuts',
       ]);
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
       await page.eval('document.fonts.ready.then(() => true)');

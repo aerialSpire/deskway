@@ -14,6 +14,9 @@ body {
   --resize-strip: var(--s1);
   --pane-heading-height: calc(max(var(--h-inline-icon), var(--fs-small) * var(--lh-body)) + 2 * var(--s1) + 1px);
   --terminal-row-hover: color-mix(in srgb, var(--frame) 94%, var(--accent));
+  --group-card-border: var(--line-strong);
+  --group-item-hover: color-mix(in srgb, var(--shell-item-surface) 90%, var(--ink));
+  --group-action-size: 22px;
   --pane-spectrum: linear-gradient(115deg, var(--shell-spectrum-rose), var(--shell-spectrum-amber),
     var(--shell-spectrum-mint), var(--shell-spectrum-sky), var(--shell-spectrum-violet));
   --pane-prism-motion: pane-prism-drift 11s ease-in-out infinite alternate;
@@ -48,7 +51,6 @@ body {
 .tabs { --tab-page: var(--shell-gutter); --tab-page-ink: var(--dark-ink); }
 :where(:root:not([data-touch])) .window-buttons #window-close:hover { background: var(--danger); color: var(--on-accent); }
 :where(:root:not([data-touch])) .pane-label:hover { background: color-mix(in srgb, var(--screen) 90%, var(--surface)); }
-:where(:root:not([data-touch])) .gap:hover { background: var(--accent-line); }
 .pane-label > .terminal-actions {
   --terminal-action-gap: calc(var(--s1) / 2);
   position: relative; inset-block-start: .5px;
@@ -57,7 +59,7 @@ body {
   width: var(--h-inline-icon); height: var(--h-inline-icon); min-width: 0; min-height: 0; padding: 0;
 }
 :is(.pane-label, .tab) .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
-.tab > .tab-close { position: relative; inset-block-start: .5px; margin-inline-start: var(--s2); }
+.tab > .tab-close { align-self: flex-start; margin-block-start: var(--tab-close-inset); margin-inline-start: var(--s1); }
 .tab-title, .pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-display { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .tab > .tab-display { flex: 1; pointer-events: none; }
@@ -83,8 +85,10 @@ body {
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
 #pane-area {
   position: relative; overflow: clip; border-radius: var(--r-pane); background: var(--shell-gutter);
+  /* Cover the fractional device pixel at the title bar seam. */
+  margin-block-start: -1px;
 }
-body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-start-start-radius: 0; }
+body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-start-start-radius: 0; }
 #pane-area[data-sidebar-motion] > #panes {
   flex: 0 0 var(--held-panes-width);
   /* Center in growing space. When the sidebar covers it, keep the right edge fixed. */
@@ -92,21 +96,19 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
   margin-inline-start: min(var(--pane-room), calc(var(--pane-room) / 2));
 }
 .terminal-workspace {
-  display: flex; flex: 1; min-height: 0; --gap-size: 5px;
+  display: flex; flex: 1; min-height: 0;
   background: var(--frame);
   border-inline-end: 1px solid var(--frame); border-block-end: 1px solid var(--frame);
   --terminal-card-gap: calc(var(--s2) * 2 / 3);
 }
 #group-sidebar {
-  --sidebar-compact-width: 44px;
+  --sidebar-compact-width: 48px;
   --sidebar-chip-size: 35px;
   --sidebar-toggle-size: 28px;
+  --sidebar-top-padding: var(--s4);
   --group-disclosure-size: var(--s3);
   --group-rail-inset: calc(var(--s1) / 2);
-  --group-card-border: var(--line-strong);
   --group-card-hover: color-mix(in srgb, var(--shell-group-surface) 90%, var(--ink));
-  --group-item-hover: color-mix(in srgb, var(--shell-item-surface) 90%, var(--ink));
-  --group-action-size: 22px;
   --group-fold: .22s cubic-bezier(.2, .7, .25, 1);
   --sidebar-focus: color-mix(in srgb, var(--accent) 90%, var(--ink));
   position: relative; display: flex; flex-direction: column; flex: none; min-width: 0;
@@ -119,10 +121,10 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
   container: terminal-group-headers / inline-size;
 }
 .sidebar-compact #group-sidebar-divider { display: none; }
-#group-sidebar-divider { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--gap-size); }
+#group-sidebar-divider { position: absolute; inset-block: 0; inset-inline-end: 0; width: 5px; cursor: ew-resize; touch-action: none; }
 .group-sidebar-footer, .group-sidebar-header, .group-sidebar-row { display: flex; align-items: center; min-width: 0; }
 .group-sidebar-footer {
-  flex: none; justify-content: flex-end; gap: var(--s1); padding: var(--s1) var(--s2);
+  flex: none; justify-content: flex-end; gap: var(--s1); padding: var(--s1) var(--s2) var(--s3);
 }
 .sidebar-compact .group-sidebar-footer { flex-direction: column; padding-inline: 0; }
 #group-sidebar .terminal-actions { --terminal-action-gap: calc(var(--s1) / 2); }
@@ -141,7 +143,7 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
 
 #group-sidebar-add {
   flex: none; display: flex; flex-direction: column;
-  padding: calc((var(--s1) + var(--s2)) / 2) var(--s2) var(--s2);
+  padding: var(--sidebar-top-padding) var(--s2) var(--s2);
 }
 .sidebar-compact #group-sidebar-add { padding-inline: 0; }
 .group-sidebar-viewport { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; isolation: isolate; }
@@ -158,6 +160,7 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
 }
 #group-sidebar-scroll::-webkit-scrollbar { display: none; }
 #group-sidebar-list { display: flex; flex: 1 0 auto; flex-direction: column; padding: 0 var(--s2) var(--s2); }
+#group-sidebar[data-view="status"] #group-sidebar-list { padding-block-start: var(--sidebar-top-padding); }
 #group-sidebar-list > * { flex: none; }
 #group-sidebar:not(.sidebar-compact) #group-sidebar-list { gap: var(--s2); }
 .group-sidebar-ungrouped:empty { order: 1; flex: 1; min-height: var(--h-compact); }
@@ -241,39 +244,34 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
 .group-sidebar-row {
   --row-fill: var(--shell-item-surface);
   --row-border: var(--group-card-border);
-  --terminal-row-inset: var(--s2);
   --terminal-row-indicator-width: 2px;
   gap: 1px; border-radius: var(--r-pane);
 }
-#group-sidebar:not(.sidebar-compact) .group-sidebar-row {
-  position: relative; min-height: 62px; padding-inline: var(--terminal-row-inset) var(--s1);
+.group-sidebar-row:has(> .group-sidebar-terminal) {
+  display: flex; align-items: center; min-width: 0;
+  position: relative; min-height: 62px; padding-inline: var(--s2) var(--s1);
   border: 1px solid var(--row-border); background: var(--row-fill);
 }
 .group-sidebar-row[data-visible] { --row-border: color-mix(in srgb, var(--line-strong) 65%, var(--accent)); }
 .group-sidebar-row:has([aria-current="true"]) { --row-border: var(--accent-line); }
-#group-sidebar:not(.sidebar-compact) .group-sidebar-row:has([aria-current="true"])::before {
+.group-sidebar-row:has(> .group-sidebar-terminal[aria-current="true"])::before {
   position: absolute; inset-block: calc(var(--r-pane) - 1px); inset-inline-start: 0; width: var(--terminal-row-indicator-width);
   content: ""; background: var(--accent);
 }
-#group-sidebar .group-sidebar-terminal {
-  --btn-fs: var(--fs-body); --btn-text: var(--ink); --btn-pad: 0; --w-text: 400;
+.group-sidebar-row .group-sidebar-terminal {
+  --btn-text: var(--ink); --btn-pad: 0; --w-text: 400;
   position: relative; isolation: isolate; gap: var(--s2); justify-content: flex-start;
   align-self: stretch; align-items: flex-start; flex: 1; min-width: 0;
   padding-block: var(--s1); touch-action: pan-y;
 }
 .terminal-summary > .sidebar-app-icon { align-self: center; }
 .group-sidebar-row > .terminal-actions { position: absolute; inset-block-start: calc(var(--s1) + 1px); inset-inline-end: var(--s1); }
-#group-sidebar .group-sidebar-terminal:enabled:active { background: transparent; }
-:where(body:not(.pane-dragging)) .group-sidebar-terminal:enabled:active::before {
-  content: ""; position: absolute; z-index: -1; inset: -1px;
-  inset-inline-start: calc(-1px - (var(--terminal-row-inset) - var(--terminal-row-indicator-width)) / 2);
-  border-radius: var(--r-pane); background: var(--press); pointer-events: none;
-}
+.group-sidebar-row .group-sidebar-terminal:enabled:active { background: transparent; }
 .terminal-summary { --quiet: var(--shell-summary-quiet); }
-.terminal-summary .terminal-row-content { min-width: 0; flex: 1; gap: calc(var(--s1) / 2); }
+.terminal-summary .terminal-row-content { min-width: 0; flex: 1; gap: calc(var(--s1) / 2); font-size: var(--fs-small); }
 .terminal-summary .terminal-row-heading { line-height: var(--lh-tight); gap: var(--s1); }
-.group-sidebar-terminal .terminal-row-heading {
-  min-height: var(--group-action-size);
+.group-sidebar-terminal .terminal-row-heading { min-height: var(--group-action-size); }
+.group-sidebar-row:has(> .terminal-actions) .group-sidebar-terminal .terminal-row-heading {
   padding-inline-end: calc(var(--group-action-size) + var(--s1));
 }
 .terminal-summary .terminal-row-heading > .terminal-row-label { font-weight: var(--w-text); }
@@ -281,7 +279,7 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
   color: var(--quiet); font-size: var(--fs-mini); font-variant-numeric: tabular-nums;
 }
 .terminal-summary :is(.terminal-row-status, .terminal-row-title) {
-  color: var(--quiet); font-size: var(--fs-caption); line-height: var(--lh-tight);
+  color: var(--quiet); font-size: var(--fs-mini); line-height: var(--lh-tight);
 }
 .terminal-summary .terminal-row-status { justify-content: space-between; gap: var(--s1); }
 .terminal-summary .terminal-row-time {
@@ -289,13 +287,14 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
 }
 .terminal-summary .terminal-row-detail {
   display: flex; align-items: center; gap: var(--s1); min-inline-size: 0;
+  min-block-size: calc(var(--fs-mini) * var(--lh-tight));
 }
 .terminal-summary .terminal-row-title {
   padding-inline: var(--s1); border-radius: var(--r-inline-icon); background: var(--hover);
 }
 .terminal-summary .terminal-row-detail > .tag {
   flex: none; display: block; margin-inline-start: auto; min-height: 0; max-width: 50%; padding-inline: var(--s1);
-  overflow: hidden; text-overflow: ellipsis;
+  font-size: var(--fs-mini); overflow: hidden; text-overflow: ellipsis;
 }
 
 .sidebar-compact #group-sidebar-list { padding-inline: 0; }
@@ -354,7 +353,7 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
 .terminal-summary-card {
   --row-fill: var(--shell-item-surface);
   display: flex; align-items: center; gap: var(--s2); padding: var(--s2);
-  background: var(--row-fill); font-size: var(--fs-body);
+  background: var(--row-fill);
   border: 1px solid var(--line-strong); border-radius: var(--r-pane);
 }
 @container terminal-group-headers (max-width: 200px) {
@@ -363,7 +362,7 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
   .group-sidebar-header .terminal-group-stats { position: absolute; clip-path: inset(50%); }
 }
 @media (pointer: coarse) {
-  #group-sidebar { --sidebar-compact-width: 48px; --sidebar-chip-size: 44px; }
+  #group-sidebar { --sidebar-compact-width: 52px; --sidebar-chip-size: 44px; }
 }
 :where(:root:not([data-touch])) #group-sidebar :is(.group-sidebar-card, .group-sidebar-row) .icon-button-compact:enabled:hover {
   background: var(--hover);
@@ -373,8 +372,10 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
 :where(:root:not([data-touch])) .group-sidebar-header[aria-current="true"]:hover {
   background: color-mix(in srgb, var(--group-card-hover) 82%, var(--accent));
 }
-:where(:root:not([data-touch])) #group-sidebar:not(.sidebar-compact) .group-sidebar-row:hover { --row-fill: var(--group-item-hover); }
-:where(:root:not([data-touch])) #group-sidebar.sidebar-compact .group-sidebar-chip:hover { --row-fill: var(--group-item-hover); }
+:where(:root:not([data-touch])) .group-sidebar-row:has(> .group-sidebar-terminal):hover,
+:where(body:not(.pane-dragging)) .group-sidebar-row:has(> .group-sidebar-terminal:enabled:active),
+:where(:root:not([data-touch])) #group-sidebar.sidebar-compact .group-sidebar-chip:hover,
+#group-sidebar.sidebar-compact .group-sidebar-chip:enabled:active { --row-fill: var(--group-item-hover); }
 :where(:root:not([data-touch])) .group-sidebar-terminal:enabled:hover { background: transparent; }
 #group-sidebar :is(.group-sidebar-terminal, .group-sidebar-chip, .icon-button-compact):focus-visible {
   outline: 2px solid var(--sidebar-focus); outline-offset: -2px;
@@ -390,8 +391,7 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
 #pane-area > .terminal-search { top: var(--s2); right: var(--s3); max-width: calc(100% - var(--s3)); }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
-.gap { flex: 0 0 var(--gap-size); cursor: ew-resize; touch-action: none; background: var(--dark-key-quiet); }
-.split > .gap { position: relative; flex-basis: var(--terminal-card-gap); background: transparent; }
+.split > .gap { position: relative; flex: 0 0 var(--terminal-card-gap); cursor: ew-resize; touch-action: none; }
 .split > .gap::after {
   content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; pointer-events: none;
   background: var(--pane-spectrum) 0 0 / 200% 200%;
@@ -399,7 +399,6 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
   animation: var(--seam-motion, none);
 }
 .split.down > .gap::after { inset: 50% 0 auto; width: auto; height: 1px; }
-:where(:root:not([data-touch])) .split > .gap:hover { background: transparent; }
 :where(:root:not([data-touch])) .split > .gap:hover,
 .pane-dragging .split > .gap, .split > .gap:active {
   --seam-opacity: .8; --seam-motion: var(--pane-prism-motion);
@@ -486,20 +485,25 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
 /* Keep the shortcut list scrollable alongside the appearance settings. */
 #settings { width: 810px; }
 .mac #settings { --shadow-terminal-surface: var(--shadow-pop); }
+#settings[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
 .settings-columns {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: var(--s4); min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1.15fr);
+  gap: var(--s3); min-height: 0;
 }
-.settings-columns > div { min-width: 0; }
+.settings-columns > .thin-scrollbar { min-width: 0; min-height: 0; max-height: min(390px, 57vh); overflow-y: auto; }
+#settings-fields { margin-inline-end: calc(-1 * var(--s2)); padding-inline-end: var(--s2); overflow-x: hidden; }
+#settings-fields .setting-row > span { min-width: 0; overflow-wrap: anywhere; }
+.settings-column-divider { border-inline-start: 1px solid var(--line); }
 .setting-row > .dropdown, .setting-row > .stepper { flex: none; width: 132px; }
 .setting-row > .stepper output { flex: 1; }
-#shortcuts { max-height: min(390px, 57vh); overflow-y: auto; padding-inline-end: var(--s2); }
+#shortcuts { padding-inline-end: var(--s2); }
 #shortcuts section + section { margin-block-start: var(--s2); }
 #shortcuts h3 { margin: var(--s1) 0; font-size: var(--fs-caption); color: var(--quiet); }
 #shortcuts .setting-row { gap: var(--s2); min-height: var(--h-compact); border-top: 1px solid var(--line); }
 #shortcuts .btn { padding-inline: var(--s2); white-space: nowrap; font-size: var(--fs-caption); }
 #sample { display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--screen); color: var(--dark-ink); overflow: hidden; }
-#confirm-close-row { border-block: 1px solid var(--line); }
+.settings-text-size { padding-block-end: var(--s2); border-block-end: 1px solid var(--line); }
+#confirm-close-row { border-block-end: 1px solid var(--line); }
 .windows:not(.maximized) { padding-block-start: var(--resize-strip); background: var(--frame); }
 #resize-strips { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
 .maximized #resize-strips, body:has(dialog[open]) #resize-strips { display: none; }
@@ -550,7 +554,7 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
       </div>
     </div>
     <div class="group-sidebar-footer"></div>
-    <div id="group-sidebar-divider" class="gap" aria-hidden="true"></div>
+    <div id="group-sidebar-divider" aria-hidden="true"></div>
   </aside>
   <main id="pane-area"><div id="panes"></div></main>
 </div>
@@ -561,19 +565,23 @@ body:has(#tabs > .tab:first-child[aria-selected="true"]) #pane-area { border-sta
     <h2 id="settings-title" data-i18n="terminal.settings"></h2>
   </div>
   <div class="dialog-content settings-columns">
-    <div>
+    <div id="settings-fields" class="thin-scrollbar">
       <div class="setting-row dense"><span id="theme-label" data-i18n="terminal.theme"></span></div>
       <div class="setting-row dense"><span id="shell-label" data-i18n="terminal.new_shell"></span></div>
       <div class="setting-row dense"><span id="history-label" data-i18n="terminal.scrollback"></span></div>
       <div class="setting-row dense"><span id="font-label" data-i18n="terminal.font"></span></div>
       <div class="setting-row dense"><span id="title-mode-label" data-i18n="terminal.title_mode"></span></div>
-      <div class="setting-row dense"><span id="text-size-label" data-i18n="terminal.text_size"></span></div>
-      <pre id="sample">$ git status  0Oo1lI</pre>
+      <div class="settings-text-size">
+        <div class="setting-row dense"><span id="text-size-label" data-i18n="terminal.text_size"></span></div>
+        <pre id="sample">$ git status  0Oo1lI</pre>
+      </div>
       <label id="confirm-close-row" class="setting-row dense">
         <span id="confirm-close-label" data-i18n="terminal.confirm_close"></span>
         <button id="confirm-terminal-close" class="switch" type="button" role="switch" aria-labelledby="confirm-close-label" data-keyboard-focus><span></span></button>
       </label>
+      <div class="setting-row dense"><span id="sidebar-mode-label" data-i18n="terminal.sidebar_view"></span></div>
     </div>
+    <span class="settings-column-divider" aria-hidden="true"></span>
     <div id="shortcuts" class="thin-scrollbar" role="group" data-i18n-attr="aria-label=terminal.shortcuts"></div>
   </div>
   <form method="dialog" class="dialog-actions">
