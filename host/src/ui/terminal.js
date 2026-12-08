@@ -231,27 +231,47 @@ function paneError(pane, why) {
 function localTerminalLinks(screen, term) {
   const listeners = new AbortController();
   const options = { capture: true, signal: listeners.signal };
+  const bubble = { signal: listeners.signal };
+  const grid = term.element.querySelector('.xterm-screen');
   let press;
-  screen.addEventListener('pointerdown', (event) => {
-    press = event.isPrimary && event.button === 0
-      ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
-  }, options);
-  const moved = (event) => {
-    if (press?.id === event.pointerId && (event.clientX !== press.x || event.clientY !== press.y)) press = null;
-  };
-  screen.addEventListener('pointermove', moved, options);
-  screen.addEventListener('pointerup', moved, options);
-  for (const type of ['pointerleave', 'pointercancel']) {
-    screen.addEventListener(type, (event) => {
-      if (event.target === screen && press?.id === event.pointerId) press = null;
-    }, options);
-  }
   const provider = installTerminalLinks(term, (event, url) => {
     if (!press || event.button !== 0 || event.detail !== 1) return;
     press = null;
     event.preventDefault();
     send({ cmd: 'open-url', url: url.href });
   });
+  function forwardPress() {
+    const down = press?.down;
+    press = null;
+    if (down) term.element.dispatchEvent(new MouseEvent('mousedown', down));
+  }
+  screen.addEventListener('pointerdown', (event) => {
+    press = event.isPrimary && event.button === 0
+      ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  }, options);
+  // The grid records the link press before xterm's outer element reports it to the program.
+  grid.addEventListener('mousedown', (event) => {
+    const forceSelection = mac ? event.altKey && term.options.macOptionClickForcesSelection : event.shiftKey;
+    if (!press || event.button !== 0 || event.detail !== 1 || term.modes.mouseTrackingMode === 'none'
+        || forceSelection || !provider.hasHoveredLink) return;
+    press.down = event;
+    event.preventDefault();
+    event.stopPropagation();
+  }, bubble);
+  screen.addEventListener('mouseup', (event) => {
+    if (event.button === 0 && press?.down) forwardPress();
+  }, bubble);
+  const moved = (event) => {
+    if (press?.id === event.pointerId && (event.clientX !== press.x || event.clientY !== press.y)) forwardPress();
+  };
+  screen.addEventListener('pointermove', moved, options);
+  screen.addEventListener('pointerup', moved, options);
+  screen.addEventListener('pointerleave', (event) => {
+    if (event.target === screen && press?.id === event.pointerId) forwardPress();
+  }, options);
+  screen.addEventListener('pointercancel', (event) => {
+    if (press?.id === event.pointerId) press = null;
+  }, options);
   return {
     dispose() {
       listeners.abort();
