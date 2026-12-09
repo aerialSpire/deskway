@@ -195,8 +195,10 @@ and keep their text position when folded. The expanded sidebar uses one 4 px gap
 An expanded group shows its count and new-terminal action on hover or keyboard focus. A folded header keeps
 them visible. Sidebar items draw their card on hover or selection. Every item in a tab preview draws the same
 card and uses the sidebar hover color. When the sidebar is expanded in group view, a New group text button
-follows the last group. The footer and the Shell settings share the same saved
-display mode. Edge shading indicates
+follows the last group. Compact mode shows the pane heading on a single line, with the row menu at the end.
+The footer and Shell settings share the saved grouping, row density, and collapsed sidebar preferences.
+Double-clicking a pane heading switches the saved title display between the program title and working directory.
+Edge shading indicates
 more content in the scroll direction on the tab strip and in either sidebar state.
 The Host panel and Shell share one appearance setting, which defaults to **Follow system**. The panel
 control next to the language button cycles through system, light, and dark. Open Shell windows and

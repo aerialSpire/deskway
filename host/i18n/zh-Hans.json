@@ -385,6 +385,7 @@
   "terminal.sidebar_view": "侧栏显示方式",
   "terminal.sidebar_by_group": "按分组显示",
   "terminal.sidebar_by_status": "按状态显示",
+  "terminal.sidebar_single_line": "精简模式",
   "terminal.groupUngrouped": "未分组",
   "terminal.sidebar_minutes": "{minutes}分钟",
   "terminal.sidebar_hours_minutes": "{hours}小时{minutes}分",

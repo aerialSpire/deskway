@@ -4062,6 +4062,75 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.deepEqual(page.errors, []);
 });
 
+test('single-line sidebar rows use the pane title and share their controls with Settings', async (t) => {
+  const { page, loadHost } = await launch(t);
+  const group = { id: 'custom:build', name: 'Build', kind: 'custom', color: 'teal' };
+  const row = { id: 1, here: true, group: group.id, shell: 'Git Bash', title: 'A long program title '.repeat(5).trim(), cwd: 'C:/Work/repo' };
+  const mount = async (prefs) => {
+    await loadHost('terminal', 'en', 1150, 620);
+    await page.eval(`initShell(false, [], ${lit({ version: 1, prefs })}, 0, 'C:/Work', 640);
+      setTerminalStatus(${lit([row])}, false, 'epoch', ${lit([otherGroup, group])});`);
+  };
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await mount({ groupsExpanded: true, expandedGroups: [group.id] });
+  assert.deepEqual(await page.eval(`[...document.querySelector('.group-sidebar-footer').children].map(el => el.id)`),
+    ['group-view-mode', 'group-single-line', 'group-toggle']);
+  await page.eval(`window.rowMenu = document.querySelector('.group-sidebar-row .terminal-actions button');
+    window.recapHeight = rowMenu.closest('.group-sidebar-row').offsetHeight;
+    $('group-single-line').click()`);
+  const matchesHeading = () => page.eval(`(() => {
+    const row = document.querySelector('.group-sidebar-row[data-single-line]');
+    const line = row.querySelector('.terminal-summary-line');
+    const pane = document.querySelector('.pane-label');
+    return [line.querySelector('b').textContent === pane.querySelector('b').textContent,
+      line.querySelector('.terminal-line-group').textContent === pane.querySelector('.pane-group').textContent,
+      line.querySelector('.terminal-line-detail').textContent.trim() === pane.querySelector('.pane-title').textContent,
+      row.offsetHeight < recapHeight, !row.querySelector('.terminal-row-status, .terminal-row-detail')];
+  })()`);
+  assert.deepEqual(await matchesHeading(), [true, true, true, true, true]);
+  assert.deepEqual(await page.eval(`(() => {
+    const line = document.querySelector('.terminal-summary-line');
+    const menu = document.querySelector('.group-sidebar-row .terminal-actions button');
+    return [line.scrollWidth > line.clientWidth, line.getBoundingClientRect().right < menu.getBoundingClientRect().left,
+      menu === rowMenu, getComputedStyle(line).whiteSpace, getComputedStyle(line).textOverflow,
+      !!line.parentElement.getAttribute('aria-description')];
+  })()`), [true, true, true, 'nowrap', 'clip', true]);
+  await click(page, await centre(page, '.group-sidebar-row .terminal-actions button'));
+  assert.equal(await page.eval(`document.querySelector('.group-sidebar-row [role=menu]:popover-open .submenu-trigger').textContent`), 'Move to');
+  await page.eval("rowMenu.click(); $('gear').click()");
+  assert.deepEqual(await page.eval(`[$('sidebar-single-line').ariaChecked, $('sidebar-collapse').ariaChecked]`), ['true', 'false']);
+  await page.eval("$('sidebar-collapse-label').click()");
+  assert.deepEqual(await page.eval(`[$('sidebar-collapse').ariaChecked, $('group-toggle').ariaExpanded,
+    $('group-single-line').hidden, !!document.querySelector('.group-sidebar-chip')]`), ['true', 'false', true, true]);
+  await page.eval("$('sidebar-collapse-label').click(); $('sidebar-single-line-label').click()");
+  assert.deepEqual(await page.eval(`[$('group-toggle').ariaExpanded, $('group-single-line').ariaPressed,
+    !!document.querySelector('.group-sidebar-terminal .terminal-row-status')]`), ['true', 'false', true]);
+  await page.eval("$('sidebar-single-line-label').click(); $('settings').close(); $('group-view-mode').click()");
+  assert.deepEqual(await matchesHeading(), [true, true, true, true, true]);
+  const heading = await centre(page, '.pane-label b');
+  await click(page, heading);
+  assert.equal(await page.eval("$('title-mode-label-value').textContent"), 'Program title');
+  await click(page, heading, 'left', 2);
+  assert.deepEqual(await page.eval(`[
+    document.querySelector('.terminal-line-detail').textContent.trim(), document.querySelector('.pane-title').textContent,
+    $('title-mode-label-value').textContent
+  ]`), ['· ~\\repo', '· ~\\repo', 'Current folder']);
+  const prefs = await page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state.prefs");
+  assert.deepEqual([prefs.groupsExpanded, prefs.groupSidebarMode, prefs.groupSidebarSingleLine, prefs.titleMode], [true, 'status', true, 'cwd']);
+  await mount(prefs);
+  assert.deepEqual(await page.eval(`[$('group-toggle').ariaExpanded, $('group-single-line').ariaPressed,
+    !!document.querySelector('[data-status] .terminal-summary-line'), document.querySelector('.terminal-line-detail').textContent.trim()]`),
+  ['true', 'true', true, '· ~\\repo']);
+  await page.eval("$('gear').click()");
+  await page.metrics(780, 620, false);
+  await page.until("$('sidebar-collapse').disabled && $('group-toggle').ariaExpanded === 'false'", 'the window now requires a collapsed sidebar');
+  assert.equal(await page.eval("$('sidebar-collapse').ariaChecked"), 'true');
+  await page.metrics(1150, 620, false);
+  await page.until("!$('sidebar-collapse').disabled && $('group-toggle').ariaExpanded === 'true'", 'the saved expanded layout returns');
+  assert.equal(await page.eval("$('sidebar-collapse').ariaChecked"), 'false');
+  assert.deepEqual(page.errors, []);
+});
+
 test('the Shell follows system appearance and scrolls to the add-group action', async (t) => {
   const { page, loadHost } = await launch(t);
   const group = { id: 'custom:review', name: 'Review', kind: 'custom' };
@@ -4139,10 +4208,13 @@ test('the Shell follows system appearance and scrolls to the add-group action', 
     const size = $('sample').parentElement;
     const separator = document.querySelector('.settings-column-divider');
     const picker = $('sidebar-mode-label').parentElement;
+    const density = $('sidebar-single-line').parentElement;
+    const collapse = $('sidebar-collapse').parentElement;
     return [themeRow === form.firstElementChild, themeRow.nextElementSibling.contains($('shell-label')),
       $('theme-label-value').textContent, size.contains($('text-size-label')), size.nextElementSibling === closeRow,
       getComputedStyle($('text-size-label').parentElement).borderBottomWidth, getComputedStyle(size).borderBottomWidth,
-      getComputedStyle(closeRow).borderBottomWidth, picker === form.lastElementChild, getComputedStyle(form).overflowY,
+      getComputedStyle(closeRow).borderBottomWidth, picker.nextElementSibling === density && density.nextElementSibling === collapse
+        && collapse === form.lastElementChild, getComputedStyle(form).overflowY,
       getComputedStyle(form).overflowX, form.scrollWidth <= form.clientWidth,
       separator.getBoundingClientRect().left - form.getBoundingClientRect().right,
       getComputedStyle(separator).borderInlineStartWidth,
@@ -6354,12 +6426,20 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.equal(await shownTitle(), '· Build 🚀');
     assert.equal(await page.eval("document.querySelector('.pane-label b').textContent"), 'Terminal 1 · Git Bash');
 
+    const paneHeading = await centre(page, '.pane-label b');
+    await click(page, paneHeading, 'left', 2);
+    assert.equal(await shownTitle(), '· ~\\repo');
+    assert.equal((await saved()).titleMode, 'cwd');
+    await click(page, paneHeading, 'left', 2);
+    assert.equal(await shownTitle(), '· Build 🚀');
+    assert.equal((await saved()).titleMode, 'program');
+
     await evalClick('gear');
     await mouseClick(button('title-mode'));
     assert.equal(await choose('title-mode', 'Current folder'), true);
     assert.equal((await saved()).titleMode, 'cwd');
     await evalClick('settings-close');
-    assert.equal(await shownTitle(), '· Build 🚀');
+    assert.equal(await shownTitle(), '· ~\\repo');
 
     await edit();
     assert.equal(await value(), 'Build 🚀');
@@ -7227,7 +7307,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await evalClick('gear');
       assert.deepEqual(await controls(), [
         'theme-label', 'shell-label', 'history-label', 'font-label', 'title-mode-label', 'text-size-label', 'sample',
-        'confirm-close-label', 'sidebar-mode-label', 'shortcuts',
+        'confirm-close-label', 'sidebar-mode-label', 'sidebar-single-line-label', 'sidebar-collapse-label', 'shortcuts',
       ]);
       assert.equal(await page.eval(`getComputedStyle(document.getElementById(${lit('resize-strips')})).display`), 'none');
       await page.eval('document.fonts.ready.then(() => true)');

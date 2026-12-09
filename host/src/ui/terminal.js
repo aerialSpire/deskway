@@ -24,6 +24,7 @@ import { terminalTabPreview } from './terminal-tab-preview.js';
 import { outputTimes, recordShownOutput, setAttr, terminalProgress } from '../../../web/static/js/terminal-groups.js';
 
 const encoder = new TextEncoder();
+const PANE_HEADING_CONTROLS = '.dropdown, button, input';
 const panes = new Map();
 const links = new Map();
 const closing = new Set();
@@ -81,6 +82,9 @@ function paneTitle(id, { shell, compact = false } = {}) {
     : compact ? String(id) : t('terminal.window_tab', { id });
   return shell ? `${title} · ${shell}` : title;
 }
+
+const paneHeadingLabel = (id, row) => paneTitle(id, { shell: panes.get(id)?.shell ?? row?.shell });
+const terminalTitle = (row) => formatPaneTitle(row, prefs.titleMode, homeDirectory, !mac);
 
 function withoutProvisionalPanes(layout) {
   return layout.tabs.flatMap(({ tree }) => leaves(tree)).filter(isProvisional)
@@ -447,6 +451,9 @@ function connect(id, target) {
   });
   button.onclick = () => take(pane);
   label.onpointerdown = (event) => startPaneDrag(event, pane);
+  label.ondblclick = (event) => {
+    if (!event.target.closest(PANE_HEADING_CONTROLS)) setTitleMode(prefs.titleMode === 'program' ? 'cwd' : 'program');
+  };
   el.onpointerdown = (event) => {
     if (!event.defaultPrevented && !event.target.closest('button')) selectPane(pane);
   };
@@ -624,10 +631,11 @@ function selectGroupTerminal(row) {
 const sidebar = terminalSidebar({
   $, t, lang, send, nextLink: () => ++serial, hitRegions, holdPaneWidth, ask, save,
   preferences: () => prefs,
-  onViewChange: () => renderSidebarMode(),
+  onViewChange: () => renderSidebarSettings(),
   defaultShell: () => shellSnapshot?.current?.name,
   focusedId: () => focused()?.id,
   lastShown: (id) => lastShown[id],
+  describeHeading: (row) => ({ label: paneHeadingLabel(row.id, row), detail: terminalTitle(row).text }),
   open: (group) => open(undefined, focused(), group),
   select: selectGroupTerminal,
   drag: startSidebarDrag,
@@ -725,7 +733,7 @@ const PANE_DROP_LABELS = {
 };
 
 function startPaneDrag(event, pane) {
-  if (pane.id == null || paneDrag || !event.isPrimary || event.button !== 0 || event.target.closest('.dropdown, button, input')) return;
+  if (pane.id == null || paneDrag || !event.isPrimary || event.button !== 0 || event.target.closest(PANE_HEADING_CONTROLS)) return;
   capturePaneDrag(event, pane, false);
 }
 
@@ -737,8 +745,6 @@ function startSidebarDrag(event, id) {
 function capturePaneDrag(event, pane, sidebar) {
   paneDrag = { pane, sidebar, pointer: event.pointerId, x: event.clientX, y: event.clientY,
     tab: layout.selected, origin: layout.selected };
-  // This element stays attached when the panes are replaced during a tab preview.
-  if (!sidebar) paneArea.setPointerCapture(event.pointerId);
   hitRegions();
 }
 
@@ -782,7 +788,8 @@ function trackPaneDrag(event) {
   if (drag?.pointer !== event.pointerId) return;
   if (!drag.active) {
     if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) <= PANE_DRAG_THRESHOLD) return;
-    if (drag.sidebar) paneArea.setPointerCapture(event.pointerId);
+    // Capture only after a drag starts so an ordinary double-click still reaches the heading.
+    paneArea.setPointerCapture(event.pointerId);
     drag.active = true;
     closeDropdown();
     search.close();
@@ -901,7 +908,7 @@ function splitView(tree, tab, path = []) {
   return root;
 }
 
-const displayedTitle = (pane) => formatPaneTitle(status(pane.id), prefs.titleMode, homeDirectory, !mac);
+const displayedTitle = (pane) => terminalTitle(status(pane.id));
 
 function renderPaneTitle(pane) {
   const label = pane.titleLabel;
@@ -919,7 +926,7 @@ function renamePane(pane) {
   if (pane.nameField) return pane.nameField.focus();
   selectPane(pane);
   const { field } = inlineRename(h, pane.titleLabel, {
-    value: displayedTitle(pane).text, maxLength: 64, name: t('terminal.rename_pane'),
+    value: status(pane.id)?.custom_name ?? displayedTitle(pane).text, maxLength: 64, name: t('terminal.rename_pane'),
     prefix: h('span', { 'aria-hidden': 'true' }, '·'),
     submit(name) {
       if (pane.channel.readyState === 'open') pane.channel.send(JSON.stringify({ t: PaneMsg.RENAME, name }));
@@ -958,7 +965,7 @@ function renderPaneHeading(pane, row) {
   pane.closeButton.setAttribute('aria-label', t('terminal.close_pane'));
   pane.closeButton.title = actionTitle('close_pane');
   pane.closeButton.hidden = !!busy(row);
-  pane.heading.textContent = paneTitle(pane.id, { shell: pane.shell ?? row?.shell });
+  pane.heading.textContent = paneHeadingLabel(pane.id, row);
   const { tone } = terminalProgress(row ?? {}, t, lastShown[pane.id]);
   pane.icon.update(row?.program, tone);
   sidebar.heading(pane.groupLabel, row?.group);
@@ -1188,10 +1195,28 @@ const shellPicker = settingsPicker('shell-label', (id) => {
 });
 const historyPicker = settingsPicker('history-label', (lines) => { prefs.scrollback = lines; applyPreferences(); });
 const fontPicker = settingsPicker('font-label', (font) => { prefs.family = font; applyPreferences(); });
-const titlePicker = settingsPicker('title-mode-label', (mode) => { prefs.titleMode = mode; applyPreferences(); });
+const titlePicker = settingsPicker('title-mode-label', setTitleMode);
+function renderTitleMode() {
+  titlePicker([['program', t('terminal.title_program')], ['cwd', t('terminal.title_directory')]], prefs.titleMode);
+}
+function setTitleMode(mode) {
+  if (prefs.titleMode === mode) return;
+  prefs.titleMode = mode;
+  for (const pane of panes.values()) renderPaneTitle(pane);
+  sidebar.render();
+  renderTitleMode();
+  save();
+}
 const sidebarModePicker = settingsPicker('sidebar-mode-label', sidebar.setMode);
-function renderSidebarMode() {
+const singleLineSetting = $('sidebar-single-line');
+const collapseSetting = $('sidebar-collapse');
+singleLineSetting.onclick = () => sidebar.setSingleLine(!prefs.groupSidebarSingleLine);
+collapseSetting.onclick = sidebar.toggle;
+function renderSidebarSettings() {
   sidebarModePicker([['groups', t('terminal.sidebar_by_group')], ['status', t('terminal.sidebar_by_status')]], prefs.groupSidebarMode);
+  setAttr(singleLineSetting, 'aria-checked', prefs.groupSidebarSingleLine);
+  setAttr(collapseSetting, 'aria-checked', !sidebar.expanded);
+  collapseSetting.disabled = !sidebar.expandable;
 }
 let appearance = 'system';
 let frameTheme;
@@ -1233,10 +1258,10 @@ function renderSettings() {
   ])], prefs.family);
   sizeStepper.update(prefs.size, t('terminal.smaller'), t('terminal.larger'));
   renderConfirmClose();
-  renderSidebarMode();
+  renderSidebarSettings();
   const number = new Intl.NumberFormat(lang() === 'zh-Hant' ? 'zh-TW' : lang());
   historyPicker(SCROLLBACK_VALUES.map((lines) => [lines, number.format(lines)]), prefs.scrollback);
-  titlePicker([['program', t('terminal.title_program')], ['cwd', t('terminal.title_directory')]], prefs.titleMode);
+  renderTitleMode();
   renderTheme();
   $('sample').style.fontFamily = terminalFont(prefs.family, focused()?.shippedFont);
   $('sample').style.fontSize = prefs.size + 'px';
@@ -1260,6 +1285,7 @@ function renderSettings() {
 }
 
 function applyPreferences() {
+  sidebar.render();
   for (const pane of panes.values()) {
     renderPaneTitle(pane);
     if (!pane.term) continue;
@@ -1470,7 +1496,6 @@ $('restore').onclick = () => {
   $('shortcut-warning').hidden = true;
   prefs = defaults(mac);
   send({ cmd: 'appearance', mode: 'system' });
-  sidebar.render();
   applyPreferences();
 };
 // Moving the window takes the mouse until the button is up, so the page never sees a double

@@ -23,6 +23,7 @@ const glyph = (paths, size = 16) =>
   `<svg viewBox="0 0 ${size} ${size}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const sidebarIcon = glyph('<rect x="1.8" y="3" width="14.4" height="12" rx="2.2"/><path d="M7.1 3v12"/><path class="sidebar-arrow" d="m11 6.6 2.4 2.4-2.4 2.4"/>', 18);
 const sidebarViewIcon = glyph('<circle cx="3.3" cy="4.2" r=".85"/><circle cx="3.3" cy="8" r=".85"/><circle cx="3.3" cy="11.8" r=".85"/><path d="M7 4.2h6m-6 3.8h6m-6 3.8h6"/>');
+const sidebarSingleLineIcon = glyph('<rect x="2.3" y="5.1" width="11.4" height="5.8" rx="1.4"/><path d="M5 8h6"/>');
 const newTerminalIcon = glyph('<path d="M14.3 7.2V4.8a1.5 1.5 0 0 0-1.5-1.5H3.2a1.5 1.5 0 0 0-1.5 1.5v6.4a1.5 1.5 0 0 0 1.5 1.5h4.2m-2.9-6.5L6.5 8l-2 1.8m7.2-1.4v5.4M9 11h5.4"/>');
 const defaultTerminal = `<svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
   <rect x=".5" y=".5" width="27" height="27" rx="5.8" fill="#21272e" stroke="#181d23"/>
@@ -82,7 +83,28 @@ function terminalSummaryCard(t, attributes) {
   } };
 }
 
-export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, defaultShell, focusedId, lastShown, open, select, drag }) {
+function updateGroupLabel(label, group) {
+  label.hidden = !group;
+  if (!group) return;
+  if (!label.firstElementChild) label.append(groupMark(h, group.color), h('bdi'));
+  setAttr(label.firstElementChild, 'data-color', group.color);
+  setText(label.lastElementChild, group.name);
+  setAttr(label, 'title', group.directory ?? group.name);
+}
+
+function terminalTitleLine() {
+  const name = h('b');
+  const groupLabel = h('span', { class: 'terminal-line-group' });
+  const detailLabel = h('span', { class: 'terminal-line-detail' });
+  const el = h('span', { class: 'terminal-row-content terminal-summary-line' }, name, groupLabel, detailLabel);
+  return { el, update({ label, detail }, group) {
+    setText(name, label);
+    updateGroupLabel(groupLabel, group);
+    setText(detailLabel, detail ? ' · ' + detail : '');
+  } };
+}
+
+export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, defaultShell, focusedId, lastShown, describeHeading, open, select, drag }) {
   let rows, groups, groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
@@ -108,7 +130,12 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     size: 'compact', id: 'group-view-mode', 'aria-controls': sidebarList.id,
     onclick: () => setMode(preferences().groupSidebarMode === 'status' ? 'groups' : 'status'),
   });
-  sidebar.querySelector('.group-sidebar-footer').append(mode, toggle);
+  const density = iconButton(sidebarSingleLineIcon, {
+    size: 'compact', id: 'group-single-line', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
+    onclick: () => setSingleLine(!preferences().groupSidebarSingleLine),
+  });
+  const controls = [mode, density, toggle];
+  sidebar.querySelector('.group-sidebar-footer').append(...controls);
   const ungroupedList = h('div', { class: 'group-sidebar-ungrouped group-sidebar-items' });
   const rowViews = keyedViews(createRow);
   const groupViews = keyedViews(createGroup);
@@ -130,7 +157,8 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
   const maximumWidth = () => Math.min(MAX_WIDTH, sidebar.parentElement.clientWidth - minimumPaneWidth);
   // Keep enough room for a terminal when even the smallest expanded sidebar would crowd it.
   const canExpand = () => maximumWidth() >= MIN_WIDTH;
-  const isExpanded = () => canExpand() && (preferences()?.groupsExpanded ?? (innerWidth >= 900));
+  const preferredExpanded = () => preferences()?.groupsExpanded ?? (innerWidth >= 900);
+  const isExpanded = () => canExpand() && preferredExpanded();
   const clampWidth = (width) => Math.max(MIN_WIDTH, Math.min(maximumWidth(), width));
 
   function updateWidth() {
@@ -414,22 +442,32 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     return view;
   }
 
-  function updateRow(view, row, group, { expanded, selected }) {
+  function updateRow(view, row, group, { expanded, selected, singleLine = false }) {
     view.row = row;
     view.group = group;
+    view.el.toggleAttribute('data-single-line', singleLine);
     setAttr(view.button, 'class', 'btn text compact ' + (expanded ? 'group-sidebar-terminal terminal-summary' : 'group-sidebar-chip'));
     setAttr(view.button, 'aria-current', selected === row.id ? 'true' : null);
     setAttr(view.button, 'data-keyboard-focus', '');
     setAttr(view.button, 'aria-label', expanded ? null : t('terminal.sidebar_terminal', {
       terminal: row.name || row.heading, state: row.state,
     }));
+    setAttr(view.button, 'aria-description', singleLine ? row.state : null);
     view.menu?.setVisible(expanded);
     view.icon.update(row.wire.program, row.tone);
     if (expanded) {
-      const { row: details, options } = summary(row, group);
-      view.content.update(details, { ...options, titleTarget: view.menu ? view.button : null });
       view.menu?.setName(row.heading);
-      syncChildren(view.button, [view.icon.el, view.content.el]);
+      let content = view.content;
+      if (singleLine) {
+        content = view.line ??= terminalTitleLine();
+        const title = describeHeading(row.wire);
+        content.update(title, group);
+        setAttr(view.button, 'title', [title.label, group?.name, title.detail].filter(Boolean).join(' · '));
+      } else {
+        const { row: details, options } = summary(row, group);
+        content.update(details, { ...options, titleTarget: view.menu ? view.button : null });
+      }
+      syncChildren(view.button, [view.icon.el, content.el]);
     } else {
       setAttr(view.button, 'title', null);
       chips.set(String(row.id), view);
@@ -475,6 +513,16 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     closeDropdown();
     editing?.cancel();
     prefs.groupSidebarMode = view;
+    renderSidebar();
+    onViewChange();
+    save();
+  }
+
+  function setSingleLine(on) {
+    const prefs = preferences();
+    if (prefs.groupSidebarSingleLine === on) return;
+    closeDropdown();
+    prefs.groupSidebarSingleLine = on;
     renderSidebar();
     onViewChange();
     save();
@@ -575,22 +623,28 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
   }
 
   function toggleSidebar() {
-    if (sidebar.hidden || !canExpand()) return;
-    const start = getComputedStyle(sidebar).flexBasis;
-    if (!reducedMotion.matches) holdPaneWidth(true);
+    if (canExpand()) setExpanded(!isExpanded());
+  }
+
+  function setExpanded(expanded) {
+    const prefs = preferences();
+    if (prefs.groupsExpanded === expanded) return;
+    const animated = !reducedMotion.matches && !sidebar.hidden && canExpand() && expanded !== isExpanded();
+    const start = animated && getComputedStyle(sidebar).flexBasis;
+    if (animated) holdPaneWidth(true);
     widthMotion?.cancel();
     stopControlMotions();
-    const prefs = preferences();
-    prefs.groupsExpanded = !isExpanded();
+    prefs.groupsExpanded = expanded;
     renderSidebar();
-    if (!reducedMotion.matches) {
+    if (animated) {
       const end = getComputedStyle(sidebar).flexBasis;
       const timing = { duration: 240, easing: 'cubic-bezier(.2, .7, .25, 1)' };
       const motion = widthMotion = sidebar.animate({ flexBasis: [start, end] }, timing);
-      controlMotions = [mode, toggle].map((button) => button.animate({ opacity: [1, .35, 1] }, timing));
+      controlMotions = controls.filter((button) => !button.hidden).map((button) => button.animate({ opacity: [1, .35, 1] }, timing));
       const finish = () => { if (widthMotion === motion) finishWidthMotion(); };
       motion.finished.then(finish, finish);
     } else finishWidthMotion();
+    onViewChange();
     save();
   }
 
@@ -621,13 +675,17 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     setAttr(mode, 'aria-pressed', activity);
     setAttr(mode, 'aria-label', modeLabel);
     setAttr(mode, 'title', modeLabel);
+    density.hidden = !expanded;
+    setAttr(density, 'aria-pressed', prefs.groupSidebarSingleLine);
+    setAttr(density, 'aria-label', t('terminal.sidebar_single_line'));
+    setAttr(density, 'title', t('terminal.sidebar_single_line'));
     create.disabled = !!groupRequest;
     setText(create, t('terminal.groupCreate'));
     $('group-warning').hidden = !groupFailed;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
     const presented = describeRows(rows);
     const nodes = rowViews(presented.map(({ id }) => id));
-    const state = rowState(expanded);
+    const state = { ...rowState(expanded), singleLine: expanded && prefs.groupSidebarSingleLine };
     const showRows = (parent, members, groupFor) => syncChildren(parent, members.map((row) => {
       const view = nodes.get(row.id);
       updateRow(view, row, groupFor(row), state);
@@ -645,6 +703,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     if (!sidebar.hidden) renderSidebar();
   });
   window.addEventListener('resize', () => {
+    if (preferences()) onViewChange();
     if (sidebar.hidden) return;
     finishWidthMotion();
     if (sidebar.classList.contains('sidebar-compact') === isExpanded()) renderSidebar();
@@ -657,10 +716,13 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
   return {
     get dialogOpen() { return nameDialog.open || directoryDialog.open; },
     get pendingControlId() { return groupRequest; },
+    get expanded() { return isExpanded(); },
+    get expandable() { return canExpand(); },
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
     setStatus(list, definitions) { rows = list; groups = definitions; },
     render: renderSidebar,
     setMode,
+    setSingleLine,
     previewRows(list) {
       const state = rowState(true);
       return describeRows(list).map((row) => ({ row, state, group: namedGroup(row.group) }));
@@ -687,12 +749,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
       hide() { dragContent.el.hidden = true; },
     },
     heading(label, id) {
-      const group = namedGroup(id);
-      label.hidden = !group;
-      if (group) {
-        label.replaceChildren(groupMark(h, group.color), h('bdi', {}, group.name));
-        label.title = group.directory ?? group.name;
-      }
+      updateGroupLabel(label, namedGroup(id));
     },
     controlReply(id, reply) {
       if (id !== groupRequest) return;

@@ -96,8 +96,8 @@ body {
   margin-inline-start: calc(-1 * var(--h-mini) + var(--s2));
   background: color-mix(in srgb, var(--frame) 72%, var(--depth-edge));
 }
-:is(.tab-icons, .pane-label) .sidebar-badge { width: 10px; height: 10px; }
-:is(.tab-icons, .pane-label) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
+:is(.tab-icons, .pane-label, .group-sidebar-row[data-single-line]) .sidebar-badge { width: 10px; height: 10px; }
+:is(.tab-icons, .pane-label, .group-sidebar-row[data-single-line]) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
 .tab-icons .sidebar-badge { --row-fill: var(--surface); }
 .tab-icons > :not(:first-child) > .sidebar-badge { display: none; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
@@ -160,7 +160,7 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 #group-sidebar .group-sidebar-footer .icon-button-compact {
   width: var(--sidebar-toggle-size); height: var(--sidebar-toggle-size); color: var(--ink);
 }
-#group-sidebar #group-view-mode[aria-pressed="true"] { background: var(--accent-soft); }
+#group-sidebar .group-sidebar-footer > [aria-pressed="true"] { background: var(--accent-soft); }
 :where(:root:not([data-touch])) #group-sidebar .group-sidebar-footer .icon-button-compact:enabled:hover {
   background: var(--terminal-row-hover); border-color: var(--line-strong);
 }
@@ -288,6 +288,18 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   flex: none; display: block; margin-inline-start: auto; min-height: 0; max-width: 50%; padding-inline: var(--s1);
   font-size: var(--fs-mini); overflow: hidden; text-overflow: ellipsis;
 }
+.group-sidebar-row[data-single-line] { min-height: var(--h-compact); }
+#group-sidebar .group-sidebar-row[data-single-line] > .group-sidebar-terminal {
+  align-items: center; padding-block: var(--s1);
+  padding-inline-end: calc(var(--sidebar-action-inset) + var(--group-action-size) + var(--s1));
+}
+#group-sidebar .group-sidebar-row[data-single-line] > .terminal-actions { inset-block-start: 50%; translate: 0 -50%; }
+.group-sidebar-row[data-single-line] .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); }
+.terminal-summary .terminal-summary-line {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: clip; font-size: var(--fs-caption);
+}
+.terminal-summary-line :is(.terminal-line-group, .terminal-line-detail) { color: var(--quiet); }
+.terminal-line-group > .terminal-group-mark { display: inline-block; margin-inline: var(--s1); vertical-align: 1px; }
 
 .sidebar-compact #group-sidebar-list { padding-inline: 0; }
 .sidebar-compact #group-sidebar-list > :is(.group-sidebar-ungrouped:not(:empty), section) + section {
@@ -399,7 +411,8 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 .pane-label .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); --row-fill: var(--screen); }
 .pane-label > .terminal-actions { margin-inline-start: auto; }
 .pane-label > :is(b, .pane-group, .pane-title) { translate: 0 1px; }
-.pane-label > b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+:is(.pane-label, .terminal-summary-line) > b { font-weight: 500; }
+.pane-label > b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-title { flex: 1; min-width: 0; color: var(--dark-quiet); }
 .pane-title[data-directory] { text-overflow: clip; }
 :is(.pane-title, .group-sidebar-name > .name).editing { display: flex; align-items: center; gap: var(--s1); overflow: visible; }
@@ -508,7 +521,7 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 #shortcuts .btn { padding-inline: var(--s2); white-space: nowrap; font-size: var(--fs-caption); }
 #sample { display: flex; align-items: center; margin: 0; padding: 0 var(--s3); background: var(--screen); color: var(--dark-ink); overflow: hidden; }
 .settings-text-size { padding-block-end: var(--s2); border-block-end: 1px solid var(--line); }
-#confirm-close-row { border-block-end: 1px solid var(--line); }
+#settings-fields > .setting-row:not(:last-child) { border-block-end: 1px solid var(--line); }
 .windows:not(.maximized) { padding-block-start: var(--resize-strip); background: var(--frame); }
 #resize-strips { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
 .maximized #resize-strips, body:has(dialog[open]) #resize-strips { display: none; }
@@ -584,6 +597,14 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
         <button id="confirm-terminal-close" class="switch" type="button" role="switch" aria-labelledby="confirm-close-label" data-keyboard-focus><span></span></button>
       </label>
       <div class="setting-row dense"><span id="sidebar-mode-label" data-i18n="terminal.sidebar_view"></span></div>
+      <label class="setting-row dense">
+        <span id="sidebar-single-line-label" data-i18n="terminal.sidebar_single_line"></span>
+        <button id="sidebar-single-line" class="switch" type="button" role="switch" aria-labelledby="sidebar-single-line-label" data-keyboard-focus><span></span></button>
+      </label>
+      <label class="setting-row dense">
+        <span id="sidebar-collapse-label" data-i18n="terminal.collapse_groups"></span>
+        <button id="sidebar-collapse" class="switch" type="button" role="switch" aria-labelledby="sidebar-collapse-label" data-keyboard-focus><span></span></button>
+      </label>
     </div>
     <span class="settings-column-divider" aria-hidden="true"></span>
     <div id="shortcuts" class="thin-scrollbar" role="group" data-i18n-attr="aria-label=terminal.shortcuts"></div>

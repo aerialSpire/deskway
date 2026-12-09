@@ -385,6 +385,7 @@
   "terminal.sidebar_view": "Sidebar view",
   "terminal.sidebar_by_group": "By group",
   "terminal.sidebar_by_status": "By status",
+  "terminal.sidebar_single_line": "Compact mode",
   "terminal.groupUngrouped": "Ungrouped",
   "terminal.sidebar_minutes": "{minutes}m",
   "terminal.sidebar_hours_minutes": "{hours}h {minutes}m",

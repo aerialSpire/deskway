@@ -1,7 +1,6 @@
 export function paneTitle(row, mode, home, windows) {
-  if (row?.custom_name) return { text: row.custom_name };
-  if (mode !== 'cwd') return { text: row?.title ?? '' };
-  if (!row?.cwd) return { text: '' };
+  if (mode !== 'cwd') return { text: row?.custom_name || row?.title || '' };
+  if (!row?.cwd) return { text: row?.custom_name || '' };
 
   const native = (path) => windows ? path.replaceAll('/', '\\') : path;
   const compare = (path) => windows ? path.toLowerCase() : path;
