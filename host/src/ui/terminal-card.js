@@ -13,9 +13,19 @@ export const terminalStatuses = new Map([
   ['idle', 'terminal.groupStatus.idle'],
 ]);
 
+// Program artwork. A one-colour mark (`ink`) is drawn in the text colour where it appears, so it
+// follows the window's appearance as the text does.
 const programIcons = new Map([
-  ['claude-code', './terminal-icons/claude-code.svg'], ['codex', './terminal-icons/codex.png'],
+  ['claude-code', { src: './terminal-icons/claude-code.svg' }],
+  ['codex', { src: './terminal-icons/codex.svg', ink: true }],
 ]);
+
+function programArt({ src, ink }) {
+  if (!ink) return h('img', { src, alt: '' });
+  const art = h('span', { class: 'sidebar-app-mark' });
+  art.style.setProperty('--mark', `url("${new URL(src, location.href)}")`);
+  return art;
+}
 // Artwork, like the program icons above: its colours do not follow the window's appearance.
 const defaultIcon = `<svg viewBox="0 0 28 28" fill="none" aria-hidden="true">
   <rect x=".5" y=".5" width="27" height="27" rx="5.8" fill="#21272e" stroke="#181d23"/>
@@ -55,7 +65,7 @@ export function terminalAppIcon() {
     const source = programIcons.get(program);
     if (image !== source) {
       image = source;
-      el.firstElementChild.replaceWith(image ? h('img', { src: image, alt: '' }) : svg(defaultIcon));
+      el.firstElementChild.replaceWith(image ? programArt(image) : svg(defaultIcon));
     }
     if (mark.dataset.tone !== tone) {
       mark.dataset.tone = tone;

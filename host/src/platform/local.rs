@@ -116,7 +116,8 @@ impl Local {
 
 /// Whatever drove this platform is gone (the Windows network service stopped, or the host it
 /// ran for ended) without ending the session: the session ends here, and "lock when it ends"
-/// still holds.
+/// still holds as far as it can. On Windows this is the SYSTEM agent, which Windows may not let
+/// lock the person's session; it never disconnects the session instead.
 impl Drop for Local {
     fn drop(&mut self) {
         let (owner, auto_lock) = {
@@ -238,7 +239,6 @@ impl Forward for Local {
                 let _ = self.files.send(transfer::Command::Data(data.0));
             }
 
-            Call::Lock {} => super::lock_screen(),
             Call::AutoLock { on } => s.auto_lock = on,
             Call::AutoStart { on } => {
                 if let Err(e) = super::set_autostart(on) {

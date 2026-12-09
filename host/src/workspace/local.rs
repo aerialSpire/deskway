@@ -37,6 +37,11 @@ impl Workspace for Local {
             Op::ProcList => Ok(self.procs.list()),
             Op::StopAll => self.procs.stop_all(),
             Op::ClearAccount => self.procs.clear_account(),
+            Op::LockScreen => {
+                #[cfg(desktop_host)]
+                crate::platform::lock_screen();
+                Ok(serde_json::Value::Null)
+            }
             Op::FsList { path } => files::list(&path),
             Op::FsStat { path } => files::stat(&path),
             Op::FsRead { path, offset, length } => files::read(&path, offset, length),
