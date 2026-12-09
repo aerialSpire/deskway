@@ -310,7 +310,7 @@ async function showHostGroup(page, loadHost, { mac = false, width = 1180, sideba
   await page.until("document.querySelector('.group-sidebar-row')?.getBoundingClientRect().height > 0", 'expanded host sidebar');
 }
 
-test('P11 and P17 group labels and the add-group row align in both host chrome variants', { timeout: 30000 }, async (t) => {
+test('P11 and P17 group labels and footer actions align in both host chrome variants', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   for (const mac of [false, true]) {
     for (const [width, sidebarWidth] of [[1180, 240], [850, 180]]) {
@@ -318,6 +318,9 @@ test('P11 and P17 group labels and the add-group row align in both host chrome v
       const geometry = await page.eval(`(() => {
         const bounds = (el) => el.getBoundingClientRect();
         const button = $('group-create');
+        const footer = button.parentElement;
+        const first = bounds(button);
+        const toggle = bounds($('group-toggle'));
         const heading = document.querySelector('.group-sidebar-header');
         const rowMenu = document.querySelector('.group-sidebar-row .terminal-actions button');
         const add = heading.querySelector('.group-sidebar-heading-actions button');
@@ -334,8 +337,9 @@ test('P11 and P17 group labels and the add-group row align in both host chrome v
         };
         const terminal = document.querySelector('.group-sidebar-terminal');
         return {
-          create: [button.children.length, button.textContent, bounds(button).left === bounds(heading.querySelector('.group-sidebar-toggle')).left,
-            button.closest('.group-sidebar-create') === $('group-sidebar-list').lastElementChild],
+          create: [button.ariaLabel, first.left === bounds(footer).left + parseFloat(getComputedStyle(footer).paddingInlineStart),
+            first.top === toggle.top && first.width === toggle.width && first.height === toggle.height,
+            bounds(button.querySelector('svg')).width === bounds($('group-toggle').querySelector('svg')).width],
           group: heading.querySelector('.group-sidebar-toggle').textContent,
           actions: heading.querySelectorAll('.group-sidebar-heading-actions button').length,
           actionAligned: Math.abs(centerX(plus) - centerX(dots)) <= .25 && Math.abs(center(plus) - center(bounds(count))) <= 1,
@@ -343,7 +347,7 @@ test('P11 and P17 group labels and the add-group row align in both host chrome v
           insets: [insets($('group-sidebar-list')), insets(heading), insets(terminal), insets(document.querySelector('.pane-label'))],
         };
       })()`);
-      assert.deepEqual(geometry, { create: [0, 'New group', true, true], group: 'Workbench', actions: 1, actionAligned: true, similarWidth: true,
+      assert.deepEqual(geometry, { create: ['New group', true, true, true], group: 'Workbench', actions: 1, actionAligned: true, similarWidth: true,
         insets: [['7px', '7px'], ['3px', '8px'], ['5px', '5px'], ['8px', '8px']] });
     }
   }

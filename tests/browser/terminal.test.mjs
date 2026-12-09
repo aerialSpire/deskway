@@ -4006,13 +4006,12 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
     const bar = $('group-sidebar').getBoundingClientRect();
     const firstSection = $('group-sidebar-list').firstElementChild.getBoundingClientRect();
-    const heading = document.querySelector('.group-sidebar-header');
     const brand = $('brand'), brandIcon = brand.querySelector('svg').getBoundingClientRect();
-    return [button.closest('.group-sidebar-heading') === $('group-sidebar-list').lastElementChild, button.textContent, footer.className,
+    return [button === footer.firstElementChild, button.ariaLabel, footer.className,
       a.right <= b.left && a.top === b.top, button.childElementCount,
-      firstSection.top - bar.top, button.closest('.group-sidebar-heading').offsetHeight === heading.offsetHeight, bar.bottom - b.bottom,
+      firstSection.top - bar.top, button.offsetHeight === $('group-toggle').offsetHeight, bar.bottom - b.bottom,
       getComputedStyle(brand).fontSize, brandIcon.width];
-  })()`), [true, 'New group', 'group-sidebar-footer', true, 0, 4, true, 12, '18px', 22]);
+  })()`), [true, 'New group', 'group-sidebar-footer', true, 1, 4, true, 12, '18px', 22]);
   assert.deepEqual(await page.eval(`(() => {
     const button = $('group-create');
     const before = button.getBoundingClientRect().top;
@@ -4022,7 +4021,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     input.dispatchEvent(paste);
     input.value = '   ';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    return [button === $('group-sidebar-list').lastElementChild.querySelector('button'), button.getBoundingClientRect().top === before,
+    return [button === $('group-toggle').parentElement.firstElementChild, button.getBoundingClientRect().top === before,
       $('group-name-dialog').matches(':modal'), document.activeElement === input, !paste.defaultPrevented,
       $('group-name-cancel').textContent, $('group-name-confirm').textContent, $('group-name-confirm').disabled];
   })()`), [true, true, true, true, true, 'Cancel', 'Confirm', true]);
@@ -4101,7 +4100,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   await page.eval("$('group-view-mode').click()");
   const persisted = await page.eval("bridge.findLast(m => m.cmd === 'save').state.prefs.groupSidebarMode");
   assert.equal(persisted, 'status');
-  assert.deepEqual(await page.eval("[$('sidebar-mode-label-value').textContent, $('group-create') === null]"), ['By status', true]);
+  assert.deepEqual(await page.eval("[$('sidebar-mode-label-value').textContent, $('group-create').hidden]"), ['By status', true]);
   assert.deepEqual(await page.eval(`[...$('group-sidebar-list').querySelectorAll('[data-status]')].map(section =>
     [section.querySelector('h3').textContent, [...section.querySelectorAll('[data-group-terminal]')].map(row => Number(row.dataset.groupTerminal))])`),
   [['Working', [1, 5]], ['Waiting', [4]], ['Done', [3]], ['Idle', [2]]]);
@@ -4173,7 +4172,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
     const bar = $('group-sidebar').getBoundingClientRect(), chip = working.querySelector('.group-sidebar-chip').getBoundingClientRect();
     return [working.querySelector('h3').getClientRects().length,
-      $('group-create') === null, a.bottom <= b.top, chip.top - bar.top, bar.bottom - b.bottom];
+      $('group-create').hidden, a.bottom <= b.top, chip.top - bar.top, bar.bottom - b.bottom];
   })()`), [0, true, true, 4, 12]);
   const dividers = () => page.eval(`(() => {
     const sections = [...$('group-sidebar-list').children].filter(section => section.querySelector('.group-sidebar-chip'));
@@ -4193,14 +4192,20 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.deepEqual(await dividers(), ['none', divider]);
   assert.deepEqual(await page.eval(`(() => {
     const first = document.querySelector('.group-sidebar-chip').getBoundingClientRect();
-    return [$('group-create'), first.top - $('group-sidebar').getBoundingClientRect().top];
-  })()`), [null, 4]);
+    const add = $('group-create').getBoundingClientRect();
+    const mode = $('group-view-mode').getBoundingClientRect();
+    return [!$('group-create').hidden, add.bottom <= mode.top, add.left === mode.left,
+      first.top - $('group-sidebar').getBoundingClientRect().top];
+  })()`), [true, true, true, 4]);
+  await click(page, await centre(page, '#group-create'));
+  assert.equal(await page.eval("$('group-name-dialog').matches(':modal')"), true);
+  await click(page, await centre(page, '#group-name-cancel'));
   await mount(1200, { groupSidebarMode: persisted });
   assert.equal(await page.eval("$('group-sidebar').dataset.view"), 'status');
   await page.eval(`$('gear').click(); $('sidebar-mode-label-value').closest('button').click();
     [...$('sidebar-mode-label').parentElement.querySelectorAll('.menu-item')].find(item => item.textContent === 'By group').click();`);
   assert.deepEqual(await page.eval(`[$('group-sidebar').dataset.view, $('sidebar-mode-label-value').textContent,
-    $('group-create').textContent, bridge.findLast(m => m.cmd === 'save').state.prefs.groupSidebarMode]`), ['groups', 'By group', 'New group', 'groups']);
+    $('group-create').ariaLabel, bridge.findLast(m => m.cmd === 'save').state.prefs.groupSidebarMode]`), ['groups', 'By group', 'New group', 'groups']);
   await page.eval("$('settings').close()");
   await page.eval(`$('group-create').click();
     const input = $('group-name-field');
@@ -4294,7 +4299,7 @@ test('single-line sidebar rows use the pane title and share their controls with 
   assert.deepEqual(page.errors, []);
 });
 
-test('the Shell follows system appearance and scrolls to the add-group action', async (t) => {
+test('the Shell follows system appearance and keeps the add-group action outside the scrolling list', async (t) => {
   const { page, loadHost } = await launch(t);
   const group = { id: 'custom:review', name: 'Review', kind: 'custom' };
   const rows = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, here: true, attached: true, group: group.id }));
@@ -4339,7 +4344,7 @@ test('the Shell follows system appearance and scrolls to the add-group action', 
     const before = button.getBoundingClientRect().bottom;
     scroll.scrollTop = scroll.scrollHeight;
     const after = button.getBoundingClientRect().bottom;
-    return [scroll.scrollTop > 0, before - after === scroll.scrollTop, after <= scroll.getBoundingClientRect().bottom];
+    return [scroll.scrollTop > 0, before === after, button.getBoundingClientRect().top >= scroll.getBoundingClientRect().bottom];
   })()`), [true, true, true]);
 
   await media('dark');

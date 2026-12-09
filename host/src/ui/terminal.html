@@ -182,6 +182,7 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 .group-sidebar-footer {
   flex: none; justify-content: flex-end; gap: var(--s1); padding: var(--s1) var(--s2) var(--s3);
 }
+#group-sidebar:not(.sidebar-compact) .group-sidebar-footer > #group-create { margin-inline-end: auto; }
 .sidebar-compact .group-sidebar-footer { flex-direction: column; padding-inline: 0; }
 #group-sidebar .terminal-actions { --terminal-action-gap: calc(var(--s1) / 2); }
 #group-sidebar .icon-button-compact { width: var(--group-action-size); height: var(--group-action-size); border-radius: var(--r-control); }
@@ -213,7 +214,7 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 #group-sidebar-scroll::-webkit-scrollbar { display: none; }
 #group-sidebar-list { display: flex; flex: 1 0 auto; flex-direction: column; padding: var(--s1) var(--sidebar-list-inset) var(--s2); }
 #group-sidebar-list > * { flex: none; }
-#group-sidebar:not(.sidebar-compact) #group-sidebar-list > :where(.group-sidebar-ungrouped:not(:empty), section) + :is(section, .group-sidebar-create) {
+#group-sidebar:not(.sidebar-compact) #group-sidebar-list > :where(.group-sidebar-ungrouped:not(:empty), section) + section {
   margin-block-start: var(--s1);
 }
 .group-sidebar-ungrouped:empty { order: 1; flex: 1; min-height: var(--h-compact); }

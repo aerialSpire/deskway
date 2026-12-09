@@ -104,13 +104,11 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     id: 'group-toggle', class: 'terminal-group-toggle', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
     onclick: toggleSidebar,
   });
-  const create = h('button', {
-    type: 'button', class: 'btn text compact group-sidebar-toggle', id: 'group-create',
+  const create = iconButton(chromeIcon('newGroup'), {
+    size: 'compact', id: 'group-create',
     'aria-haspopup': 'dialog', 'data-keyboard-focus': true,
     onclick: () => sidebarActions().create(),
   });
-  const addGroupRow = h('div', { class: 'group-sidebar-heading group-sidebar-create' },
-    h('div', { class: 'group-sidebar-title' }, create));
   const mode = iconButton(chromeIcon('sidebarMode'), {
     size: 'compact', id: 'group-view-mode', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
     onclick: () => setMode(preferences().groupSidebarMode === 'status' ? 'groups' : 'status'),
@@ -119,7 +117,7 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     size: 'compact', id: 'group-single-line', 'aria-controls': sidebarList.id, 'data-keyboard-focus': true,
     onclick: () => setSingleLine(!preferences().groupSidebarSingleLine),
   });
-  const controls = [mode, density, toggle];
+  const controls = [create, mode, density, toggle];
   sidebar.querySelector('.group-sidebar-footer').append(...controls);
   const ungroupedList = h('div', { class: 'group-sidebar-ungrouped group-sidebar-items' });
   const rowViews = keyedViews(createRow);
@@ -658,8 +656,11 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     setAttr(density, 'aria-pressed', prefs.groupSidebarSingleLine);
     setAttr(density, 'aria-label', t('terminal.sidebar_single_line'));
     setAttr(density, 'title', t('terminal.sidebar_single_line'));
+    create.hidden = activity;
     create.disabled = !!groupRequest;
-    setText(create, t('terminal.groupCreate'));
+    const createLabel = t('terminal.groupCreate');
+    setAttr(create, 'aria-label', createLabel);
+    setAttr(create, 'title', createLabel);
     $('group-warning').hidden = !groupFailed;
     setText($('group-warning'), groupFailed ? t('terminal.groupFailed') : '');
     const presented = describeRows(rows);
@@ -672,7 +673,6 @@ export function terminalSidebar({ $, t, lang, send, nextLink, hitRegions, holdPa
     }));
     const sections = activity ? arrangeStatuses(presented, expanded, prefs.collapsedStatuses, showRows)
       : arrangeGroups(presented, expanded, prefs.expandedGroups, showRows);
-    if (expanded && !activity) sections.push(addGroupRow);
     syncChildren(sidebarList, sections);
     updateRowTip();
     updateScrollEdges();
