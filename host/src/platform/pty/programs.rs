@@ -4,14 +4,12 @@ use std::collections::HashMap;
 use std::io;
 
 #[cfg(windows)]
-use std::collections::HashSet;
-#[cfg(windows)]
-use crate::platform::windows::processes::{self, Process};
+use crate::platform::windows::processes;
 
 pub enum ProgramSource {
     Empty,
     #[cfg(windows)]
-    Shell(u32),
+    Windows(Box<dyn FnOnce() -> io::Result<Vec<u32>> + Send>),
     #[cfg(unix)]
     Foreground(libc::pid_t),
 }
@@ -22,9 +20,17 @@ impl ProgramSource {
         match self {
             Self::Empty => Some(Vec::new()),
             #[cfg(windows)]
-            Self::Shell(pid) => sample.descendants(pid),
+            Self::Windows(query) => sample.process_names(query().ok()?),
             #[cfg(unix)]
             Self::Foreground(group) => sample.foreground(group),
+        }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn process_ids(self) -> io::Result<Vec<u32>> {
+        match self {
+            Self::Empty => Ok(Vec::new()),
+            Self::Windows(query) => query(),
         }
     }
 }
@@ -32,50 +38,19 @@ impl ProgramSource {
 #[derive(Default)]
 pub struct ProgramSample {
     #[cfg(windows)]
-    tree: Option<io::Result<ProcessTree>>,
+    processes: Option<io::Result<HashMap<u32, String>>>,
     #[cfg(unix)]
     groups: Option<io::Result<HashMap<libc::pid_t, Vec<libc::pid_t>>>>,
 }
 
 #[cfg(windows)]
 impl ProgramSample {
-    pub(super) fn descendants(&mut self, shell: u32) -> Option<Vec<String>> {
-        let tree = self.tree.get_or_insert_with(|| processes::snapshot().map(ProcessTree::new)).as_ref().ok()?;
-        Some(tree.descendants(shell))
-    }
-}
-
-#[cfg(windows)]
-struct ProcessTree {
-    present: HashSet<u32>,
-    children: HashMap<u32, Vec<Process>>,
-}
-
-#[cfg(windows)]
-impl ProcessTree {
-    fn new(processes: Vec<Process>) -> Self {
-        let mut tree = Self { present: HashSet::new(), children: HashMap::new() };
-        for process in processes {
-            tree.present.insert(process.pid);
-            tree.children.entry(process.parent).or_default().push(process);
-        }
-        tree
-    }
-
-    fn descendants(&self, shell: u32) -> Vec<String> {
-        if !self.present.contains(&shell) { return Vec::new(); }
-        let mut names = Vec::new();
-        let mut visited = HashSet::from([shell]);
-        let mut parents = vec![shell];
-        while let Some(parent) = parents.pop() {
-            for child in self.children.get(&parent).into_iter().flatten() {
-                if visited.insert(child.pid) {
-                    names.push(child.name.clone());
-                    parents.push(child.pid);
-                }
-            }
-        }
-        names
+    fn process_names(&mut self, pids: Vec<u32>) -> Option<Vec<String>> {
+        if pids.is_empty() { return Some(Vec::new()); }
+        let processes = self.processes.get_or_insert_with(|| processes::snapshot().map(|entries| {
+            entries.into_iter().map(|process| (process.pid, process.name)).collect()
+        })).as_ref().ok()?;
+        Some(pids.into_iter().filter_map(|pid| processes.get(&pid).cloned()).collect())
     }
 }
 
@@ -115,22 +90,6 @@ fn program_name(pid: libc::pid_t) -> Option<String> {
     if length <= 0 { return None; }
     let end = name.iter().position(|&byte| byte == 0).unwrap_or(name.len());
     Some(String::from_utf8_lossy(&name[..end]).into_owned())
-}
-
-#[cfg(all(test, windows))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn one_tree_supplies_each_shells_descendants_without_its_siblings() {
-        let tree = ProcessTree::new([
-            (1, 3, "shell.exe"), (2, 1, "wrapper.cmd"), (3, 2, "Codex.exe"),
-            (4, 0, "other-shell.exe"), (5, 4, "claude.exe"), (7, 6, "orphan.exe"),
-        ].into_iter().map(|(pid, parent, name)| Process { pid, parent, name: name.into() }).collect());
-        assert_eq!(tree.descendants(1), ["wrapper.cmd", "Codex.exe"]);
-        assert_eq!(tree.descendants(4), ["claude.exe"]);
-        assert!(tree.descendants(6).is_empty());
-    }
 }
 
 #[cfg(all(test, unix))]

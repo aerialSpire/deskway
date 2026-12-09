@@ -6,7 +6,6 @@ use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Pr
 
 pub(crate) struct Process {
     pub pid: u32,
-    pub parent: u32,
     pub name: String,
 }
 
@@ -20,7 +19,7 @@ pub(crate) fn snapshot() -> io::Result<Vec<Process>> {
             loop {
                 let len = entry.szExeFile.iter().position(|&unit| unit == 0).unwrap_or(entry.szExeFile.len());
                 processes.push(Process {
-                    pid: entry.th32ProcessID, parent: entry.th32ParentProcessID,
+                    pid: entry.th32ProcessID,
                     name: String::from_utf16_lossy(&entry.szExeFile[..len]),
                 });
                 if Process32NextW(handle, &mut entry).is_err() { break; }

@@ -76,9 +76,9 @@ export const area = {
         vitals: { ...x.vitals, disks: [] } } : x) } : m)`);
     await a.v(redraw);
     const anchor = `document.querySelector(${lit(sub)})`;
-    const tip = `document.getElementById(${anchor}?.getAttribute('aria-describedby'))`;
-    const open = `${tip}?.hidden === false`;
-    await a.until(`${anchor}?.hasAttribute('aria-describedby')`, 'narrow CPU text has a tip');
+    const tip = "document.getElementById('clip-tip')";
+    const open = `${tip}?.hidden === false && ${anchor}?.getAttribute('aria-describedby') === 'clip-tip'`;
+    await a.until(`${anchor} && ${anchor}.scrollWidth > ${anchor}.clientWidth`, 'narrow CPU text is clipped');
     h.check('narrow CPU text takes one line and ends with an ellipsis', await a.eval(`(() => {
       const text = ${anchor}, style = getComputedStyle(text);
       return text.scrollWidth > text.clientWidth && text.clientHeight < 2 * parseFloat(style.lineHeight)
@@ -115,7 +115,7 @@ export const area = {
     h.check('clicking elsewhere closes the tip', await a.eval(`${tip}?.hidden === true`));
 
     await a.metrics(1280, 1050);
-    await a.until(`${anchor} && !${anchor}.hasAttribute('aria-describedby')`, 'CPU text fits after resize');
+    await a.until(`${anchor} && ${anchor}.scrollWidth === ${anchor}.clientWidth`, 'CPU text fits after resize');
     h.check('fitting text has no tip, focus stop, or pointer cursor', await a.eval(`(() => {
       const text = ${anchor};
       return text.scrollWidth === text.clientWidth && !text.hasAttribute('aria-describedby')

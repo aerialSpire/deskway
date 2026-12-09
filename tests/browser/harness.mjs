@@ -9,7 +9,7 @@ const hostRoot = fileURLToPath(new URL('../../host/', import.meta.url));
 const hostPages = new Set(['panel', 'setup', 'terminal', 'overlay']);
 const hostPage = (name) => '/host/src/ui/' + name + '.html';
 const staticRoot = fileURLToPath(new URL('../../web/static/', import.meta.url));
-const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
+const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const chrome = process.env.CHROME || {
   win32: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -46,10 +46,10 @@ export async function serveFixtures() {
         ${url.searchParams.has('transfer') ? 'window.deskwayTransfer = true;' : ''}
         const LANGUAGES = ${lit(languages)};`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page.replace('<!--design-->', () => `<style>${design}\n${hostDesign}</style>`)
-        .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script><script type="module">import { installFocusRule } from "./js/focus.js"; installFocusRule();</script><script type="module" src="./page-context.js"></script>`));
+        .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script><script type="module">import { installFocusRule } from "./js/focus.js"; import { installClipTips } from "./js/views/tip.js"; installFocusRule(); installClipTips();</script><script type="module" src="./page-context.js"></script>`));
       return;
     }
-    const native = url.pathname.match(/^\/host\/src\/ui\/((?:lang|confirmation|page-context|window-buttons|terminal(?:-layout|-settings|-title|-sidebar)?)\.js)$/);
+    const native = url.pathname.match(/^\/host\/src\/ui\/((?:appearance|lang|confirmation|page-context|window-buttons|terminal(?:-card|-gutters|-layout|-settings|-sidebar|-tab-preview|-title|-zoom)?)\.js|terminal-icons\/(?:claude-code\.svg|codex\.png))$/);
     const asset = url.pathname.replace(/^\/host\/src\/ui\/(?=fonts\/|js\/|vendor\/)/, '/').replace(/^\/web\/static\//, '/');
     const path = native ? join(hostRoot, 'src/ui', native[1]) : files.get(asset);
     const bytes = path && await readFile(path).catch(() => null);
@@ -114,9 +114,15 @@ export async function launch(t, { webgl = false } = {}) {
   };
   return {
     page, loadHost,
+    // The Shell window, started with `initShell(shell)`, showing `rows` in `groups` when given.
+    async loadShell({ lang = 'en', width, height, scale, shell = {}, rows, groups, epoch = 'epoch' }) {
+      await loadHost('terminal', lang, width, height, scale);
+      await page.eval(`initShell(${lit(shell)});
+        ${rows ? `setTerminalStatus(${lit(rows)}, false, ${lit(epoch)}${groups ? `, ${lit(groups)}` : ''});` : ''}`);
+    },
     async loadSettings(lang, w, h, scale) {
       await loadHost('terminal', lang, w, h, scale);
-      await page.eval(`initShell(false, ${lit(['Consolas', 'Cascadia Mono'])}, null, 0)`);
+      await page.eval(`initShell({ fonts: ${lit(['Consolas', 'Cascadia Mono'])} })`);
     },
     async load({ attach = false, lang = 'en', os = 'windows' } = {}) {
       // A new Preferences tab can leave this one hidden and xterm waiting to render.

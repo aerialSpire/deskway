@@ -14,12 +14,12 @@ function hideRevealed(matches) {
 
 function watchRevealed() {
   if (!viewObserver) {
-    viewObserver = new MutationObserver(() => hideRevealed((input) => !input.isConnected || input.closest('[hidden]')));
+    viewObserver = new MutationObserver(() => hideRevealed((input) => !input.isConnected || input.closest('[hidden], [inert]')));
     document.addEventListener('submit', (event) => hideRevealed((input) => input.form === event.target), true);
     window.addEventListener('pagehide', () => hideRevealed(() => true));
   }
   if (!revealed.size) {
-    viewObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+    viewObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'inert'] });
   }
 }
 

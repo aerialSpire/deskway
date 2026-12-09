@@ -642,6 +642,7 @@ export class TerminalView {
     emulator.onScroll(() => this.updateEarlierOutput());
     emulator.buffer?.onBufferChange((buffer) => {
       if (buffer.type === 'alternate') this.search?.close(this.search.el.contains(document.activeElement));
+      this.interaction?.scrollPosition();
       this.updateEarlierOutput();
       this.s.workspace?.terminalList?.refreshPanel();
     });

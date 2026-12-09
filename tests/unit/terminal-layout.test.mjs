@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyLayout, leaves, reduceLayout } from '../../host/src/ui/terminal-layout.js';
-import { chord, defaults, preferences, shellSelection } from '../../host/src/ui/terminal-settings.js';
+import { emptyLayout, leaves, paneDivider, paneInDirection, reduceLayout } from '../../host/src/ui/terminal-layout.js';
+import { chord, defaults, preferences, shellSelection, shortcutFor } from '../../host/src/ui/terminal-settings.js';
 
 test('external shells append without focus and busy panes return after their tab closes', () => {
   let layout = reduceLayout(emptyLayout(), { type: 'open', id: 1 });
@@ -78,8 +78,46 @@ test('settings normalize recorded shortcuts and fall back to the shipped font', 
     assert.equal(chord({ ...key, code: 'KeyF' }), edit + '+KeyF');
     assert.equal(original.bindings.search, edit + '+KeyF');
     assert.equal(chord({ ...key, code: 'KeyF', isComposing: true }), '');
-    assert.deepEqual(preferences({ family: 'Removed', bindings: { ...original.bindings, copy: original.bindings.search } }, mac, ['A Mono']), original);
+    const old = { family: 'Removed', bindings: { right: 'Alt+Shift+KeyD', search: original.bindings.new_tab } };
+    const restored = preferences(old, mac, ['A Mono']);
+    assert.equal(restored.family, null);
+    assert.equal(restored.bindings.right, old.bindings.right);
+    assert.equal(restored.bindings.search, old.bindings.search);
+    assert.equal(restored.bindings.new_tab, null);
+    assert.equal(restored.bindings.next_tab, original.bindings.next_tab);
+    assert.equal(preferences({ bindings: restored.bindings }, mac, []).bindings.new_tab, null);
   }
+});
+
+test('saved physical shortcuts take priority over the alternative font size keys', () => {
+  for (const mac of [false, true]) {
+    const modifiers = mac ? { metaKey: true } : { ctrlKey: true };
+    const plus = { ...modifiers, code: 'Equal', key: '+', shiftKey: true };
+    const keypadPlus = { ...modifiers, code: 'NumpadAdd', key: '+' };
+    const keypadMinus = { ...modifiers, code: 'NumpadSubtract', key: '-' };
+    const { bindings } = defaults(mac);
+    assert.equal(shortcutFor(plus, bindings), 'larger');
+    assert.equal(shortcutFor(keypadPlus, bindings), 'larger');
+    assert.equal(shortcutFor(keypadMinus, bindings), 'smaller');
+    const saved = { bindings: { copy: chord(plus), paste: chord(keypadPlus), search: chord(keypadMinus) } };
+    const restored = preferences(saved, mac, []).bindings;
+    assert.equal(shortcutFor(plus, restored), 'copy');
+    assert.equal(shortcutFor(keypadPlus, restored), 'paste');
+    assert.equal(shortcutFor(keypadMinus, restored), 'search');
+    assert.equal(shortcutFor({ ...modifiers, code: 'Equal', key: '=' }, restored), 'larger');
+  }
+});
+
+test('directional pane commands use adjacent rectangles and the nearest matching split', () => {
+  const tree = split('right', split('down', 1, 2, .3), split('down', 3, 4, .5));
+  assert.equal(paneInDirection(tree, 1, 'right'), 3);
+  assert.equal(paneInDirection(tree, 2, 'right'), 4);
+  assert.equal(paneInDirection(tree, 4, 'left'), 2);
+  assert.equal(paneInDirection(tree, 1, 'down'), 2);
+  assert.equal(paneInDirection(tree, 3, 'up'), undefined);
+  assert.deepEqual(paneDivider(tree, 2, 'up'), { path: ['first'], ratio: .3 });
+  assert.deepEqual(paneDivider(tree, 2, 'left'), { path: [], ratio: .5 });
+  assert.equal(paneDivider(1, 1, 'right'), undefined);
 });
 
 test('the shell select shows the last read choice until a new snapshot arrives', () => {

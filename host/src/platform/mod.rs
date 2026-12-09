@@ -66,6 +66,20 @@ pub enum PowerState {
     Battery(u8),
 }
 
+/// A window rectangle `[x, y, width, height]` in the platform's own units: physical pixels from the
+/// top left on Windows, points from the bottom left on macOS.
+#[cfg(desktop_host)]
+pub type WindowFrame = [f64; 4];
+
+/// A screen a window can be placed on: `key` names it while connected, `id` across reconnections,
+/// and a saved frame must fit `restorable_bounds` to be restored there.
+#[cfg(desktop_host)]
+pub struct WindowScreen {
+    pub key: String,
+    pub id: String,
+    pub restorable_bounds: WindowFrame,
+}
+
 #[cfg(windows)]
 pub mod remote;
 #[cfg(windows)]

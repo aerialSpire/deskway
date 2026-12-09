@@ -160,7 +160,6 @@ impl Desk {
         self.capture_unavailable = false;
         self.capture_generation = self.capture_generation.wrapping_add(1);
         self.platform.video_start(self.id.clone(), self.capture_generation, crate::video::Constraints { w, h, max_w, max_h, fps, level: self.level }, self.display.clone(), self.rate.video(), self.rate.held());
-        cx.desktop_video(true);
         // A browser can request its cursor before it starts unified video. Each new
         // capture resets the platform cursor mode.
         if self.local_cursor {
@@ -188,7 +187,6 @@ impl Desk {
                 self.platform.release_all(&self.id);
                 self.update_sound(cx);
                 self.platform.video_pause(&self.id);
-                cx.desktop_video(false);
             }
             self.video_state(cx, DesktopVideoState::Paused);
         }

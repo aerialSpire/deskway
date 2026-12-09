@@ -109,6 +109,20 @@
   --surface: #FFFFFF;
   --frame: #E7E9EC;
   --screen: #1E2226;
+  --shell-screen: #0E1116;
+  --shell-black: #131619;
+  --shell-gutter: var(--shell-black);
+  --shell-group-surface: #F4F5F7;
+  --shell-item-surface: #DDE2E8;
+  --shell-card-stroke: var(--line-strong);
+  --shell-card-shadow-ink: color-mix(in srgb, var(--shell-black) 35%, transparent);
+  --shell-preview-surface: var(--surface);
+  --shell-summary-quiet: #424B56;
+  --shell-spectrum-rose: #F47697;
+  --shell-spectrum-amber: #FFC578;
+  --shell-spectrum-mint: #75DCAC;
+  --shell-spectrum-sky: #6DC5FF;
+  --shell-spectrum-violet: #BB9AF8;
   /* Colour: text */
   --ink: #272B30;
   --quiet: #5C636B;
@@ -120,6 +134,12 @@
   --press: rgba(22, 26, 30, .12);
   --scrim: rgba(22, 26, 30, .20);
   --switch-off: #C9CDD2;
+  /* Scroll depth behind the clipped contents of the Shell's sidebar. */
+  --depth-rim: #526174;
+  --depth-edge: #758496;
+  --depth-near: #96A4B4;
+  --depth-middle: #B7C2CE;
+  --depth-far: #D4DDE5;
   /* Colour: meaning */
   --accent: #2563EB;
   --accent-soft: rgba(37, 99, 235, .10);
@@ -204,10 +224,31 @@
   --shadow-card-focus: 0 1px 2px rgba(22, 26, 30, .04), 0 8px 24px rgba(22, 26, 30, .06), 0 0 0 3px var(--accent-line);
   --shadow-card-hover: 0 1px 2px rgba(22, 26, 30, .05), 0 14px 34px rgba(22, 26, 30, .10);
   --shadow-pop: 0 2px 4px rgba(22, 26, 30, .06), 0 24px 60px rgba(22, 26, 30, .18);
+  --shadow-menu: var(--shadow-pop);
   --shadow-float: 0 2px 10px rgba(0, 0, 0, .28);
   --shadow-terminal-pop: 0 0 0 1px rgba(255, 255, 255, .18), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
-  --shadow-tab: 0 0 0 1px rgba(22, 26, 30, .08), 0 -1px 4px rgba(22, 26, 30, .10);
+  --shadow-tab: 0 -1px 4px color-mix(in srgb, var(--shell-black) 22%, transparent);
+  --shadow-tab-view: inset 0 -2px 5px color-mix(in srgb, var(--shell-black) 48%, transparent);
   --shadow-button: 0 1px 2px rgba(22, 26, 30, .12), inset 0 1px 0 rgba(255, 255, 255, .14);
+  --shadow-dialog: 0 0 0 1px var(--line-strong), 0 2px 7px rgba(22, 26, 30, .14), 0 18px 42px rgba(22, 26, 30, .18);
+  --motion-enter: 120ms;
+  --motion-leave: 150ms;
+  --motion-press: 70ms;
+  --motion-control-properties: color, background-color, border-color, box-shadow;
+  --motion-pop-in: 160ms ease-out;
+  --motion-pop-out: 110ms ease-in;
+  --motion-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-enter: 0s;
+    --motion-leave: 0s;
+    --motion-press: 0s;
+    --motion-pop-in: 0s linear;
+    --motion-pop-out: 0s linear;
+    --motion-offset: 0px;
+  }
 }
 
 :root:lang(en) {
@@ -222,6 +263,47 @@
 }
 
 .xterm { font-variant-ligatures: none; }
+
+/* The host windows theme their controls independently of the terminal screen. */
+:root[data-host-theme="dark"] {
+  color-scheme: dark;
+  --ground: #292D33;
+  --surface: #2B3037;
+  --frame: var(--shell-black);
+  --shell-gutter: #36383A;
+  --ink: #F1F3F6;
+  --quiet: #B9C1CB;
+  --faint: #8994A1;
+  --line: rgba(241, 243, 246, .09);
+  --line-strong: rgba(241, 243, 246, .17);
+  --hover: rgba(241, 243, 246, .11);
+  --press: rgba(241, 243, 246, .19);
+  --scrim: rgba(8, 10, 14, .46);
+  --switch-off: #596370;
+  --depth-rim: #05070A;
+  --depth-edge: #080B0F;
+  --depth-near: #0C1015;
+  --depth-middle: #101318;
+  --depth-far: #121518;
+  --accent: #8BADFF;
+  --accent-soft: rgba(139, 173, 255, .15);
+  --accent-line: rgba(139, 173, 255, .55);
+  --on-accent: #162238;
+  --ok: #71CEA3;
+  --ok-soft: rgba(113, 206, 163, .15);
+  --warn: #F3C37A;
+  --warn-soft: #423522;
+  --danger: #FFA99C;
+  --danger-soft: #442C2A;
+  --danger-line: rgba(255, 169, 156, .50);
+  --shadow-dialog: 0 0 0 1px var(--line-strong), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
+  --shell-group-surface: var(--shell-gutter);
+  --shell-item-surface: color-mix(in srgb, var(--screen) 95%, var(--dark-ink));
+  --shell-card-stroke: var(--dark-key-quiet);
+  --shell-card-shadow-ink: var(--shell-black);
+  --shell-preview-surface: var(--shell-gutter);
+  --shell-summary-quiet: #CBD3DE;
+}
 
 /* ---- Base ---- */
 * { box-sizing: border-box; }
@@ -318,13 +400,15 @@ button { cursor: pointer; }
 }
 
 /* ---- Setting rows: the label (and its .sub line), then the control. 64 high on pages, .dense 44
-   in windows and panels. Inside a .list the list draws the lines. ---- */
+   in windows and panels. Inside a .list the list draws the lines. A label marked .tip-text stays
+   on one line; its .sub or .note line wraps. ---- */
 .setting-row {
   min-height: var(--h-list); padding: var(--s3) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
   border-bottom: 1px solid var(--line); line-height: var(--lh-tight);
 }
 .setting-row:last-of-type { border-bottom: 0; }
 .setting-row.dense { min-height: var(--h-control); padding: var(--s2) 0; gap: var(--s3); }
+.setting-row > :first-child { min-width: 0; }
 .setting-row .sub { display: block; margin-top: var(--s1); color: var(--quiet); font-size: var(--fs-small); }
 .list > .setting-row { padding-inline: var(--s4); border-bottom: 0; }
 
@@ -502,7 +586,6 @@ button { cursor: pointer; }
   .terminal-group-alerts { display: none; }
   .terminal-group-count[title] { color: var(--warn); }
 }
-.group-sidebar-number { flex: none; white-space: nowrap; }
 .dot.terminal-group-mark { background: var(--group-color, var(--faint)); }
 .terminal-group-mark[data-color="blue"] { --group-color: var(--accent); }
 .terminal-group-mark[data-color="teal"] { --group-color: color-mix(in srgb, var(--accent) 35%, var(--ok)); }
@@ -526,10 +609,12 @@ button { cursor: pointer; }
 /* ---- Tags ---- */
 .tag {
   display: inline-flex; align-items: center; min-height: 20px; padding: 0 var(--s2); border-radius: var(--r-control);
-  background: var(--hover); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-tight); white-space: nowrap;
+  background: var(--hover); color: var(--quiet);
+  font-size: var(--fs-caption); font-weight: 400; line-height: var(--lh-tight); white-space: nowrap;
 }
 .tag.accent { background: var(--accent-soft); color: var(--accent); }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.terminal-shell-tag { flex: none; min-height: 0; padding-inline: var(--s1); font-size: var(--fs-mini); }
 
 /* ---- Spinner ---- */
 .spinner {
@@ -546,10 +631,32 @@ button { cursor: pointer; }
 .dialog {
   width: 100%; max-width: 420px; max-height: calc(100% - var(--s4)); overflow-y: auto;
   padding: var(--s5); --input-h: var(--h-compact);
-  border: 0; border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
+  border: 0; border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-dialog);
 }
 dialog.dialog { margin: auto; width: calc(100% - 2 * var(--s4)); color: var(--ink); overflow-wrap: anywhere; }
 dialog.dialog::backdrop { background: var(--scrim); }
+.overlay, dialog.dialog, dialog.dialog::backdrop, .menu {
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--motion-pop-out), translate var(--motion-pop-out),
+    display var(--motion-pop-out) allow-discrete, overlay var(--motion-pop-out) allow-discrete;
+}
+:is(dialog.dialog, .overlay > .dialog, .menu:not(.point-menu, .submenu, :has(.submenu))) { translate: 0 var(--motion-offset); }
+.overlay > .dialog { transition: translate var(--motion-pop-out); }
+.overlay.dialog-leaving { z-index: 39; animation: dialog-fade-out var(--motion-pop-out) both; }
+.overlay.dialog-leaving > .dialog { animation: dialog-slide-out var(--motion-pop-out) both; }
+@keyframes dialog-fade-out { from { opacity: var(--dialog-leave-opacity, 1); } to { opacity: 0; } }
+@keyframes dialog-slide-out { from { translate: var(--dialog-leave-offset, none); } to { translate: 0 var(--motion-offset); } }
+.overlay:not([hidden], .dialog-leaving), dialog.dialog[open], dialog.dialog[open]::backdrop, .menu:not([hidden]) {
+  opacity: 1; pointer-events: auto;
+  transition: opacity var(--motion-pop-in), translate var(--motion-pop-in);
+}
+.overlay:not([hidden], .dialog-leaving) > .dialog, dialog.dialog[open], .menu:not([hidden]) { translate: none; }
+.overlay:not([hidden], .dialog-leaving) > .dialog { transition: translate var(--motion-pop-in); }
+@starting-style {
+  .overlay:not([hidden], .dialog-leaving), dialog.dialog[open], dialog.dialog[open]::backdrop, .menu:not([hidden]) { opacity: 0; }
+  .overlay:not([hidden], .dialog-leaving) > .dialog, dialog.dialog[open],
+  .menu:not([hidden], .point-menu, .submenu, :has(.submenu)) { translate: 0 var(--motion-offset); }
+}
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .dialog h2 { font-size: var(--fs-subtitle); line-height: var(--lh-tight); }
 /* A wide dialog has three direct children: .dialog-head, .dialog-content and
@@ -571,6 +678,43 @@ dialog.dialog::backdrop { background: var(--scrim); }
 /* A dialog asks and answers in compact buttons (docs/design.md, Button): a taller button is for a
    page's main action. A finger still gets 44 high. */
 .dialog-actions { margin-top: var(--s4); display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
+.dialog-actions > .btn {
+  --dialog-button-fill: var(--surface);
+  --dialog-button-hover: color-mix(in srgb, var(--dialog-button-fill) 94%, var(--ink));
+  --dialog-button-press: color-mix(in srgb, var(--dialog-button-fill) 88%, var(--ink));
+  background: var(--dialog-button-fill);
+  box-shadow: 0 1px 1px color-mix(in srgb, var(--shell-black) 10%, transparent);
+  font-weight: 450;
+}
+.dialog-actions > .btn.primary {
+  --dialog-button-fill: var(--accent);
+  --dialog-button-hover: color-mix(in srgb, var(--dialog-button-fill) 93%, white);
+  --dialog-button-press: color-mix(in srgb, var(--dialog-button-fill) 92%, black);
+  box-shadow: var(--shadow-button);
+}
+.dialog-actions > .btn.danger.primary {
+  --dialog-button-fill: var(--danger);
+  color: var(--dialog-danger-ink, white);
+}
+:root[data-host-theme="dark"] { --dialog-danger-ink: #2C1512; }
+:where(:root:not([data-touch])) .dialog-actions > .btn:enabled:hover {
+  background: var(--dialog-button-hover); filter: none;
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--shell-black) 18%, transparent);
+}
+.dialog-actions > .btn:enabled:active {
+  background: var(--dialog-button-press); filter: none;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--shell-black) 20%, transparent);
+}
+[data-keys] .dialog-actions > .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.dialog-actions > .btn, .menu-item {
+  transition-property: var(--motion-control-properties);
+  transition-duration: var(--control-motion, var(--motion-leave)); transition-timing-function: ease-out;
+}
+:where(:root:not([data-touch])) :is(.btn, .menu-item):hover {
+  --control-motion: var(--motion-enter);
+}
+:is(.btn, .menu-item):active { --control-motion: var(--motion-press); }
 @media (pointer: coarse) {
   .dialog-actions > .btn.compact { position: relative; }
   .dialog-actions > .btn.compact::after { content: ""; position: absolute; inset: calc((var(--h-compact) - var(--h-control)) / 2 - 1px) 0; }
@@ -586,7 +730,7 @@ dialog.dialog::backdrop { background: var(--scrim); }
   width: max-content; min-width: min(var(--menu-anchor-width, 0px), var(--menu-viewport-width, 100vw));
   max-width: min(320px, calc(100vw - var(--s8)), var(--menu-viewport-width, 100vw));
   overflow-wrap: anywhere;
-  padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-pop);
+  padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-box); background: var(--surface); box-shadow: var(--shadow-menu);
 }
 .menu.point-menu, .menu.terminal-group-menu[popover], .menu.submenu { position: fixed; inset: auto; margin: 0; overflow: auto; }
 .menu-item[role="menuitemradio"] > svg { flex: none; }
@@ -597,13 +741,16 @@ dialog.dialog::backdrop { background: var(--scrim); }
 :where(:root:not([data-touch])) .menu-item:enabled:hover { background: var(--hover); }
 .menu-item:enabled:active { background: var(--press); }
 .menu-item:disabled { color: var(--quiet); opacity: .55; cursor: default; }
+.menu-item[aria-current="true"] { background: var(--accent-soft); }
 .menu-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--line); }
 .menu-item.danger { color: var(--danger); }
+:where(:root:not([data-touch])) .menu-item.danger:enabled:hover { background: var(--danger-soft); }
 /* A checked choice in a menu (the language): its words, then the mark in the accent. */
 .menu-item[role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .menu-item[aria-checked="true"] { font-weight: 400; }
 .menu-item[aria-checked="true"] svg { color: var(--accent); }
-.menu-item.submenu-trigger { display: flex; justify-content: space-between; gap: var(--s3); }
+.menu-item.submenu-trigger { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.menu-item.submenu-trigger > svg { flex: none; transform: rotate(-90deg); }
 .submenu-trigger[aria-expanded="true"]:where(:has(+ .submenu[popover])) { background: var(--hover); }
 .menu.submenu { max-height: 100dvh; }
 .menu-item:is(.submenu-back, :has(> .terminal-group-mark)) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); }
@@ -613,5 +760,12 @@ dialog.dialog::backdrop { background: var(--scrim); }
 .tip-surface { border-radius: var(--r-box); background: var(--surface); color: var(--ink); font-size: var(--fs-caption); box-shadow: var(--shadow-float); }
 /* ---- Text that can truncate ---- */
 .tip-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The shared tip with the full text of a clipped line (views/tip.js); a click pins it on static text. */
+[data-clipped] { cursor: pointer; }
+.text-tip {
+  position: fixed; z-index: 21; inset: 0 auto auto 0; width: max-content;
+  max-width: min(320px, var(--tip-viewport-width)); max-height: var(--tip-viewport-height);
+  padding: var(--s1) var(--s2); line-height: var(--lh-tight); white-space: normal; overflow: auto; overflow-wrap: anywhere;
+}
 /* ---- A bar's menus (the language, the account): text buttons in the ink ---- */
 .bar-btn { min-width: 0; max-width: 100%; padding: 0 var(--s3); color: var(--ink); }

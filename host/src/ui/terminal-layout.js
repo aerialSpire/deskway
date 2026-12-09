@@ -2,6 +2,49 @@ export const emptyLayout = () => ({ tabs: [], selected: null, waiting: [] });
 
 export const leaves = (tree) => typeof tree === 'number' ? [tree] : [...leaves(tree.first), ...leaves(tree.second)];
 export const paneTab = (layout, id) => layout.tabs.find(({ tree }) => leaves(tree).includes(id));
+export const isSplit = (tab) => !!tab && typeof tab.tree !== 'number';
+
+export function paneInDirection(tree, id, direction) {
+  const boxes = [];
+  function measure(node, left, top, width, height) {
+    if (typeof node === 'number') {
+      boxes.push({ id: node, left, top, right: left + width, bottom: top + height });
+    } else if (node.direction === 'right') {
+      const split = width * node.ratio;
+      measure(node.first, left, top, split, height);
+      measure(node.second, left + split, top, width - split, height);
+    } else {
+      const split = height * node.ratio;
+      measure(node.first, left, top, width, split);
+      measure(node.second, left, top + split, width, height - split);
+    }
+  }
+  measure(tree, 0, 0, 1, 1);
+  const from = boxes.find((box) => box.id === id);
+  if (!from) return;
+  const horizontal = direction === 'left' || direction === 'right';
+  const forward = direction === 'right' || direction === 'down';
+  const [start, end, low, high] = horizontal ? ['left', 'right', 'top', 'bottom'] : ['top', 'bottom', 'left', 'right'];
+  const center = (from[low] + from[high]) / 2;
+  // Compare only panes across the intended edge. Prefer the one along the same sight line.
+  return boxes.filter((box) => box.id !== id
+    && (forward ? box[start] >= from[end] - 1e-9 : box[end] <= from[start] + 1e-9)
+    && Math.min(box[high], from[high]) - Math.max(box[low], from[low]) > 1e-9)
+    .map((box) => ({ id: box.id, distance: Math.abs(forward ? box[start] - from[end] : from[start] - box[end]),
+      lateral: Math.max(0, box[low] - center, center - box[high]),
+      center: Math.abs((box[low] + box[high]) / 2 - center) }))
+    .sort((a, b) => a.distance - b.distance || a.lateral - b.lateral || a.center - b.center)[0]?.id;
+}
+
+export function paneDivider(tree, id, direction) {
+  const axis = direction === 'left' || direction === 'right' ? 'right' : 'down';
+  function find(node, path, divider) {
+    if (typeof node === 'number') return node === id ? divider : undefined;
+    if (node.direction === axis) divider = { path, ratio: node.ratio };
+    return find(node.first, [...path, 'first'], divider) ?? find(node.second, [...path, 'second'], divider);
+  }
+  return find(tree, [], undefined);
+}
 
 function newTab(pane, tabs) {
   // A tab can keep its ID after the pane it was named for moves away.

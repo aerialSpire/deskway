@@ -56,3 +56,10 @@ export class Element extends EventTarget {
 export function dispatch(target, type, fields) {
   target.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), fields));
 }
+
+export function createElement(tag) {
+  const element = new Element(tag);
+  element.dataset = {};
+  if (tag === 'template') element.content = { firstChild: new Element('svg') };
+  return element;
+}

@@ -62,13 +62,7 @@ pub trait Pty: Write + Send {
     fn shell_choice(&self) -> Option<&wire::types::ShellChoice> { None }
     fn launch_directory(&self) -> Option<&std::path::Path> { None }
     fn directory_use(&self) -> Option<Arc<super::shells::DirectoryUse>> { None }
-    #[cfg(windows)]
-    fn shell_pid(&self) -> Option<u32> { None }
-    fn program_source(&self) -> Option<ProgramSource> {
-        #[cfg(windows)]
-        if let Some(pid) = self.shell_pid() { return Some(ProgramSource::Shell(pid)); }
-        Some(ProgramSource::Empty)
-    }
+    fn program_source(&self) -> Option<ProgramSource> { Some(ProgramSource::Empty) }
     fn listen(&mut self, events: PtyEvents) -> io::Result<()>;
     fn consumed(&mut self) {}
     #[cfg(desktop_host)]

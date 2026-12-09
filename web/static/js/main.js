@@ -25,12 +25,15 @@ import { locate } from './here.js';
 import { onAudit } from './views/audit.js';
 import { installAppFeel } from './app-feel.js';
 import { installFocusRule } from './focus.js';
+import { installClipTips } from './views/tip.js';
 import { PROTOCOL_VERSION, Signal } from './proto.js';
 import { finishOwnLaunch, startOwnLaunch } from './own-launch.js';
 
 const setupLink = captureSetupLink();
 installAppFeel();
 installFocusRule();
+// In the browser only the texts made by tipText show their full text.
+installClipTips('.tip-text');
 startPwa(() => { if (!currentSession() && state.view !== 'login') render(); });
 registerPage('list', renderList);
 registerPage('detail', renderDetail);

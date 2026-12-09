@@ -23,6 +23,9 @@ export const HAS_MOUSE = () => matchMedia('(any-pointer: fine)').matches;
 export const HAS_TOUCH = COARSE || matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 // This device is a Mac (not an iPad, which reports itself as one).
 export const CONTROLLER_MAC = /Mac/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '') && navigator.maxTouchPoints < 2;
+// The person asked for less motion: animations end at once or are skipped. The query reports changes.
+export const reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+export const reducedMotion = () => reducedMotionQuery.matches;
 // Floating panels remember their place per orientation.
 export const orientation = () => (matchMedia('(orientation: portrait)').matches ? 'portrait' : 'landscape');
 

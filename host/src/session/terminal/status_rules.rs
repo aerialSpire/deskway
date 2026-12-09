@@ -155,6 +155,9 @@ impl StatusTracker {
     }
 
     pub fn progress(&self) -> Option<TerminalProgress> { self.tracker.progress(&self.rules) }
+    pub fn program(&self) -> Option<&str> {
+        self.tracker.active.map(|index| self.rules.0[index].id.as_str())
+    }
     pub fn is_active(&self) -> bool { self.tracker.is_active() }
 
     pub fn update_programs(&mut self, programs: &[String], presentation: &Presentation) -> bool {

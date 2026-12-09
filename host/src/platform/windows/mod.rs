@@ -15,6 +15,7 @@ mod power;
 mod server_root;
 pub(crate) mod processes;
 mod programs;
+mod shell_chrome;
 pub mod ui;
 mod user;
 pub(crate) mod workspace;

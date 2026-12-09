@@ -5,37 +5,54 @@
 .window-buttons { flex: none; display: flex; align-items: center; gap: var(--s1); }
 .window-buttons .btn.icon.is-hovered { background: var(--hover); }
 
-/* ---- Window tabs (Deskway Shell), drawn like a browser's: on the strip's frame colour the current
-   tab rises in the colour of what it shows (--tab-page, the surface unless set), rounded at the top,
-   outlined and lit from above, over the strip's bottom line, and runs on into its page through
-   curved feet; the others lie flat in the quiet colour, a hairline between two of them, and fill
-   under the pointer. Becoming current fades; a new tab rises in. The strip that holds them leaves
-   --r-box on each side for the feet. ---- */
+/* ---- Deskway Shell tabs. The selected tab and viewport share one surface. ---- */
 .tab {
-  /* It reaches down to the strip's bottom line; its contents are centred in it. */
-  position: relative; display: inline-flex; align-items: center; gap: var(--s2); align-self: flex-end;
-  height: calc(var(--h-compact) + var(--s1)); padding: 0 var(--s3); border-radius: var(--r-box) var(--r-box) 0 0; color: var(--quiet); font-size: var(--fs-small);
-  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+  --tab-close-inset: calc((var(--current-tab-height) - var(--h-inline-icon)) / 2 - 1px);
+  position: relative; display: inline-flex; align-items: center; align-self: flex-end; flex: none;
+  min-width: calc(4 * var(--h-compact) + var(--tab-stack-width, 0px)); max-width: calc(7 * var(--h-compact));
+  padding-inline: calc(var(--s3) - 1px) var(--tab-close-inset);
+  border: 1px solid transparent;
+  background: var(--tab-face, transparent); white-space: nowrap; font-size: var(--fs-small);
 }
-.tab.entering { animation: tab-in .18s ease-out; }
+.tab:has(.tab-icon-tile:nth-child(2)) { --tab-stack-width: var(--s2); }
+.tab:has(.tab-icon-tile:nth-child(3)) { --tab-stack-width: calc(2 * var(--s2)); }
+.tab.entering > .tab-display { animation: tab-in .18s ease-out; }
 @keyframes tab-in { from { opacity: 0; transform: translateY(var(--s1)); } }
-.tab[aria-selected="true"] { z-index: 1; background: var(--tab-page, var(--surface)); color: var(--tab-page-ink, var(--ink)); box-shadow: var(--shadow-tab); clip-path: inset(-6px -6px 0 -6px); }
-.tab:not([aria-selected="true"]) + .tab:not([aria-selected="true"])::before {
-  content: ""; position: absolute; left: calc(-1 * var(--s1) / 2 - 1px); top: var(--s2); bottom: calc(var(--s2) + var(--s1)); width: 1px; background: var(--line-strong);
+.tab[aria-selected="true"] {
+  --tab-face: var(--tab-page);
+  --tab-feet: "";
+  z-index: 1; height: var(--current-tab-height);
+  border-radius: var(--r-pane) var(--r-pane) 0 0; color: var(--tab-page-ink);
+  box-shadow: var(--shadow-tab); clip-path: inset(-6px calc(-1 * var(--r-pane)) 0 calc(-1 * var(--r-pane)));
 }
-/* The current tab's feet curve out into its page, as a browser's do. */
-.tab[aria-selected="true"]::before, .tab[aria-selected="true"]::after {
-  content: ""; position: absolute; bottom: 0; width: var(--r-box); height: var(--r-box); pointer-events: none; animation: tab-foot .15s ease;
-  --foot: transparent calc(var(--r-box) - .5px), var(--tab-page, var(--surface)) var(--r-box);
+.tab[aria-selected="false"] {
+  height: calc(var(--current-tab-height) - 1px); margin-block-end: 1px; color: var(--ink);
+  border-radius: var(--r-pane) var(--r-pane) 0 0;
 }
-.tab[aria-selected="true"]::before { left: calc(-1 * var(--r-box)); background: radial-gradient(circle at 0 0, var(--foot)); }
-.tab[aria-selected="true"]::after { right: calc(-1 * var(--r-box)); background: radial-gradient(circle at 100% 0, var(--foot)); }
-@keyframes tab-foot { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .tab, .tab::before, .tab::after { transition: none; animation: none; } }
-:where(:root:not([data-touch])) .tab:not([aria-selected="true"]):hover { background: var(--hover); }
-/* A lit tab drops the hairlines on its two sides, as the current one does. */
-:where(:root:not([data-touch])) .tab:not([aria-selected="true"]):hover::before,
-:where(:root:not([data-touch])) .tab:not([aria-selected="true"]):hover + .tab:not([aria-selected="true"])::before { display: none; }
+.tab[aria-selected="false"] + .tab[aria-selected="false"]::before,
+.hbar:has(.tab) > #add::before {
+  content: ""; position: absolute; inset-block-start: 50%;
+  width: 1px; height: var(--s4); translate: 0 -50%; border-radius: var(--r-inline-icon);
+  pointer-events: none; background: var(--line-strong);
+}
+.tab[aria-selected="false"] + .tab[aria-selected="false"]::before { inset-inline-start: calc(-1px - var(--s1) / 2); }
+.tab::after {
+  --foot: transparent calc(var(--r-pane) - .5px), var(--tab-face) var(--r-pane);
+  content: var(--tab-feet, none); position: absolute; inset: auto calc(-1 * var(--r-pane)) -1px;
+  height: var(--r-pane); pointer-events: none;
+  background: var(--tab-left-foot, radial-gradient(circle at 0 0, var(--foot))) left / var(--r-pane) 100% no-repeat,
+    radial-gradient(circle at 100% 0, var(--foot)) right / var(--r-pane) 100% no-repeat;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab { transition: none; }
+  .tab.entering > .tab-display { animation: none; }
+}
+:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover {
+  --tab-face: var(--tab-hover-face);
+  --tab-feet: "";
+}
+:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover::before,
+:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover + .tab[aria-selected="false"]::before { opacity: 0; }
 
 /* ---- Host settings, notes and dialogs ---- */
 .sec { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
@@ -70,6 +87,7 @@
 .menu-trigger { width: 100%; justify-content: space-between; text-align: start; --btn-pad: var(--s2); }
 .menu-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
+.host-menu.compact { font-size: var(--fs-small); }
 .host-menu.compact .menu-item { min-height: var(--h-compact); padding-block: var(--s1); }
 
 .menu-item:has(> .menu-hint) { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
@@ -118,10 +136,67 @@
 .host-setup .mark { flex: none; width: var(--s4); height: var(--s4); display: flex; align-items: center; justify-content: center; }
 .host-setup .mark.ok { color: var(--ok); }
 /* ---- Terminal pane chrome ---- */
-.host-terminal :is(.dialog, .menu) { box-shadow: var(--shadow-terminal-pop); }
-.host-terminal .pane-label { display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3); font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key); }
-.host-terminal .pane { position: relative; background: var(--screen); color: var(--dark-ink); border: 1px solid transparent; border-radius: var(--r-control); overflow: hidden; }
-.host-terminal .pane.focused { border-color: var(--accent); }
+.host-terminal {
+  --screen: var(--shell-screen);
+  --shadow-menu: var(--shadow-terminal-pop);
+  --shadow-shell-card-state: none;
+  --r-pane: calc(var(--r-box) + var(--r-control));
+}
+.host-terminal :is(.btn, .tab, .group-sidebar-heading, .group-sidebar-row) {
+  transition-property: var(--motion-control-properties);
+  transition-duration: var(--control-motion, var(--motion-leave)); transition-timing-function: ease-out;
+}
+:where(:root:not([data-touch])) .host-terminal :is(.tab, .group-sidebar-heading, .group-sidebar-row):hover {
+  --control-motion: var(--motion-enter);
+}
+.host-terminal :is(.tab, .group-sidebar-row):active { --control-motion: var(--motion-press); }
+.host-terminal .tab[aria-selected="true"] { transition-property: color, border-color, box-shadow; }
+.host-terminal .window-buttons .btn.is-hovered { --control-motion: var(--motion-enter); }
+.host-terminal.pane-dragging :is(.group-sidebar-row, .group-sidebar-heading, .group-sidebar-terminal) { transition: none; }
+.host-terminal :is(.pane, .group-sidebar-heading, .group-sidebar-chip, .terminal-summary-card, .group-sidebar-row:has(> .group-sidebar-terminal)) {
+  --shadow-shell-card: 0 1px 2px color-mix(in srgb, var(--shell-card-shadow-ink) 34%, transparent);
+  border: 1px solid var(--shell-card-outline, transparent); border-radius: var(--r-pane);
+  background: var(--shell-card-fill, transparent); box-shadow: var(--shadow-shell-card-state);
+}
+.host-terminal :where(.pane, #tab-preview .group-sidebar-row, .terminal-summary-card, .group-sidebar-chip[aria-current="true"],
+    .group-sidebar-row:has(> .group-sidebar-terminal[aria-current="true"]),
+    .group-sidebar-header[data-folded]),
+:where(:root:not([data-touch])) .host-terminal :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip):hover,
+.host-terminal :where(.group-sidebar-row:has(> .group-sidebar-terminal:enabled:active), .group-sidebar-chip:enabled:active) {
+  --shell-card-outline: var(--shell-card-stroke);
+  --shadow-shell-card-state: var(--shadow-shell-card);
+  --shell-card-fill: var(--shell-card-base-fill, var(--shell-item-surface));
+}
+.host-terminal .terminal-summary-card { --shadow-shell-card-state: var(--shadow-shell-card), var(--shadow-float); }
+:where(:root:not([data-touch])) .host-terminal :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip):hover,
+:where(:root:not([data-touch])) .host-terminal .group-sidebar-header[data-folded]:hover,
+.host-terminal :where(.group-sidebar-row:has(> .group-sidebar-terminal:enabled:active), .group-sidebar-chip:enabled:active) {
+  --shell-card-base-fill: color-mix(in srgb, var(--shell-item-surface) 90%, var(--ink));
+}
+.host-terminal .pane-label {
+  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s2);
+  font-size: var(--fs-caption); background: var(--screen);
+}
+.host-terminal .pane {
+  --shell-card-stroke: var(--dark-key-quiet);
+  --shell-card-shadow-ink: var(--shell-black);
+  --shell-card-base-fill: var(--screen);
+  position: relative; color: var(--dark-ink);
+  overflow: hidden; container: shell-pane / inline-size;
+  --pane-glow: transparent;
+  --shadow-pane: var(--shadow-shell-card), 0 0 5px 0 color-mix(in srgb, var(--pane-glow) 65%, transparent),
+    0 2px 6px -1px color-mix(in srgb, var(--pane-glow) 95%, transparent);
+  --shadow-shell-card-state: var(--shadow-pane);
+  transition: box-shadow var(--motion-leave) ease-out;
+}
+.host-terminal .pane.focused { --pane-glow: var(--dark-accent); transition-duration: var(--motion-enter); }
+.host-terminal .pane::after {
+  content: ""; position: absolute; inset: auto 0 0; height: var(--s6); pointer-events: none;
+  background: radial-gradient(ellipse at bottom, color-mix(in srgb, var(--dark-accent) 36%, transparent), transparent 72%);
+  opacity: 0; transition: opacity var(--motion-leave) ease-out;
+}
+.host-terminal .pane.focused::after { opacity: 1; transition-duration: var(--motion-enter); }
+.host-terminal .chrome-icon > :is(path, rect) { stroke-width: 1; vector-effect: non-scaling-stroke; }
 .host-terminal .pane-body { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .host-terminal .pane-taken {
   position: absolute; inset: 0; z-index: 10; display: grid; place-items: center;

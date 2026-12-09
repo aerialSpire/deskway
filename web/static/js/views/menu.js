@@ -17,7 +17,7 @@ document.defaultView?.addEventListener('keydown', (event) => {
 // or use the top layer to appear inside a modal dialog. With no button, open({ x, y }) places the menu at that point.
 // A floating menu can choose upward placement each time it is positioned.
 export function dropdown(key, button, items, {
-  floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, preferAbove, className = '',
+  floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, preferAbove, className = '', keyboard = false,
 } = {}) {
   const topLayer = !button || floating === 'top-layer';
   const viewport = floating ? window.visualViewport : null;
@@ -29,6 +29,7 @@ export function dropdown(key, button, items, {
     class: danger ? 'menu-item danger' : 'menu-item',
     type: 'button',
     role: checked === null ? 'menuitem' : 'menuitemradio',
+    'data-keyboard-focus': keyboard,
     'aria-checked': checked === null ? null : String(checked),
     lang,
     disabled,
@@ -45,8 +46,11 @@ export function dropdown(key, button, items, {
     const rect = trigger.getBoundingClientRect();
     const width = panel.offsetWidth;
     const left = rect.right + width <= document.documentElement.clientWidth ? rect.right : rect.left - width;
+    const first = panel.querySelector('.menu-item')?.getBoundingClientRect();
+    const top = first ? rect.top + (rect.height - first.height) / 2 -
+      (first.top - panel.getBoundingClientRect().top + panel.scrollTop) : rect.top;
     panel.style.left = `${Math.max(0, left)}px`;
-    panel.style.top = `${Math.max(0, Math.min(rect.top, innerHeight - panel.offsetHeight))}px`;
+    panel.style.top = `${Math.max(0, Math.min(top, innerHeight - panel.offsetHeight))}px`;
   }
 
   function closeBranch() {
@@ -73,9 +77,9 @@ export function dropdown(key, button, items, {
   }
 
   function submenu(label, choices, { disabled = false, backLabel = label, popover = true } = {}) {
-    const trigger = h('button', { class: 'menu-item submenu-trigger', type: 'button', role: 'menuitem',
+    const trigger = h('button', { class: 'menu-item submenu-trigger', type: 'button', role: 'menuitem', 'data-keyboard-focus': keyboard,
       disabled, 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
-    h('span', {}, label), h('span', { 'aria-hidden': 'true' }, '›'));
+    h('span', {}, label), svg(ICONS.chevron));
     const panel = h('div', { class: ['menu', 'submenu', className].filter(Boolean).join(' '),
       role: 'menu', 'aria-label': label, hidden: true, popover: popover ? 'manual' : null });
     const group = h('div', {}, trigger, panel);
@@ -86,7 +90,7 @@ export function dropdown(key, button, items, {
       trigger.setAttribute('aria-expanded', 'true');
       const children = choices(entry).filter(Boolean);
       if (inPlace) {
-        const backItem = h('button', { class: 'menu-item submenu-back', type: 'button', role: 'menuitem', onclick: back },
+        const backItem = h('button', { class: 'menu-item submenu-back', type: 'button', role: 'menuitem', 'data-keyboard-focus': keyboard, onclick: back },
           svg(ICONS.chevron), h('span', {}, backLabel));
         menu.replaceChildren(backItem, menuSeparator(), ...children);
         place();
@@ -117,7 +121,7 @@ export function dropdown(key, button, items, {
       event.preventDefault();
       back();
     };
-    if (popover && restoreTrigger?.label === label) restoreTrigger.apply = () => {
+    if (restoreTrigger?.label === label) restoreTrigger.apply = () => {
       if (restoreTrigger.focus) trigger.focus({ preventScroll: true });
       else show(restoreTrigger.inPlace);
     };
@@ -228,9 +232,16 @@ export function dropdown(key, button, items, {
   function refresh() {
     if (menu.hidden) return;
     if (!placeable()) { close(); return; }
+    const focused = menu.contains(document.activeElement) ? document.activeElement.closest('.menu-item') : null;
+    const label = focused?.querySelector('span')?.textContent;
     if (!build(current.branch())) { close(); return; }
     place();
     applyRestore();
+    if (focused && !menu.contains(document.activeElement)) {
+      const choices = [...menu.querySelectorAll('.menu-item:enabled')].filter((choice) => choice.getClientRects().length);
+      const next = choices.find((choice) => choice.querySelector('span')?.textContent === label) ?? choices[0] ?? button;
+      next?.focus({ preventScroll: true });
+    }
   }
 
   button?.setAttribute('aria-haspopup', 'menu');

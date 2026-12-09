@@ -36,6 +36,7 @@ use sampler::{Sample as SampleResult, Target as SampleTarget};
 pub(in crate::session) use tests::{fake_pty, fake_pty_with_shell, seed_replay};
 
 const RETURN_GRACE: Duration = Duration::from_secs(60);
+const PRESENTATION_INTERVAL: Duration = Duration::from_millis(250);
 
 pub struct Registry {
     shared: Arc<Shared>,
@@ -378,7 +379,7 @@ impl Shared {
                 }
                 state.presentation_pending |= more;
                 let presentation = state.presentation_pending.then(|| {
-                    state.presentation_at.map_or(now, |last| last + Duration::from_secs(1))
+                    state.presentation_at.map_or(now, |last| last + PRESENTATION_INTERVAL)
                 });
                 let presentation_deadline = match presentation {
                     Some(at) if at <= now => {
@@ -442,6 +443,7 @@ impl LocalTerminals {
         let rows = state.ordered_terminals().map(|(id, kept)| {
             let terminal = kept.present(kept.status(id), None, &state.groups);
             LocalStatus { terminal, holder_rev: kept.holder_rev, cwd: kept.shell.cwd().cloned(),
+                program: kept.shell.status.program().map(str::to_owned),
                 workspace_group: kept.workspace.as_ref().map(|workspace| workspace.id.clone()) }
         }).collect();
         Ok((self.0.epoch.clone(), rows, state.group_definitions(true)))
@@ -455,6 +457,8 @@ pub struct LocalStatus {
     pub holder_rev: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workspace_group: Option<String>,
 }
@@ -1578,8 +1582,10 @@ mod tests {
         assert!(shell.samples_programs(now + Duration::from_secs(9)));
         assert!(!shell.samples_programs(now + Duration::from_secs(10)));
         assert!(shell.status.update_programs(&["builder.exe".into()], &shell.presentation));
+        assert_eq!(shell.status.program(), Some("builder"));
         assert!(shell.samples_programs(now + Duration::from_secs(60)));
         assert!(shell.status.update_programs(&[], &shell.presentation));
+        assert_eq!(shell.status.program(), None);
         assert!(!shell.samples_programs(now + Duration::from_secs(60)));
     }
 
