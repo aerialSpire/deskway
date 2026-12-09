@@ -2817,7 +2817,7 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   assert.equal(await page.eval("$('group-chip-tip').hidden"), true);
 
   await setStatus(row);
-  await page.eval("$('group-view-mode').focus()");
+  await page.eval("$('group-create').focus()");
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', modifiers: 8, windowsVirtualKeyCode: 9 });
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', modifiers: 8, windowsVirtualKeyCode: 9 });
   assert.equal(await page.eval(`document.activeElement.matches('${chip}:focus-visible')`), true);
@@ -2835,9 +2835,9 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   assert.equal(await compactWidth(), 48);
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip'), (chip) => {
     const bounds = chip.getBoundingClientRect(), rail = $('group-sidebar').getBoundingClientRect();
-    return [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon').offsetWidth,
+    return [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon > svg').getBoundingClientRect().width,
       bounds.left - rail.left, rail.right - bounds.right];
-  })`), [[7, '', 26, 6.5, 6.5], [42, '', 26, 6.5, 6.5], [128, '', 26, 6.5, 6.5]]);
+  })`), [[7, '', 18, 6.5, 6.5], [42, '', 18, 6.5, 6.5], [128, '', 18, 6.5, 6.5]]);
   assert.deepEqual(page.errors, []);
 });
 
