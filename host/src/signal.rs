@@ -2193,6 +2193,8 @@ mod tests {
         control: Wake<Control>,
         shown: Arc<Mutex<Vec<Status>>>,
         dir: std::path::PathBuf,
+        // Only the Windows overview test reads the platform calls back.
+        #[cfg_attr(not(windows), allow(dead_code))]
         calls: Arc<Calls>,
     }
 

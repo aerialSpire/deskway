@@ -159,8 +159,10 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   --workspace-top-overlap: 1px;
 }
 #group-sidebar {
-  --sidebar-compact-width: 48px;
-  --sidebar-chip-size: 35px;
+  /* A collapsed terminal is its icon tile; the rail keeps the same margin on both sides of it. */
+  --sidebar-chip-size: var(--h-mini);
+  --sidebar-chip-margin: 6.5px;
+  --sidebar-compact-width: calc(var(--sidebar-chip-size) + 2 * var(--sidebar-chip-margin));
   --sidebar-toggle-size: 28px;
   --sidebar-list-inset: calc(var(--s2) - 1px);
   --sidebar-item-inset: calc(var(--terminal-item-inset) - 1px);
@@ -335,12 +337,12 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   position: relative; margin-block-start: var(--s2); padding-block-start: calc(var(--s2) + 1px);
 }
 .sidebar-compact #group-sidebar-list > :is(.group-sidebar-ungrouped:not(:empty), section) + section::before {
-  content: ""; position: absolute; inset-block-start: 0; inset-inline: var(--s3); height: 1px; background: var(--line);
+  content: ""; position: absolute; inset-block-start: 0; inset-inline: var(--sidebar-chip-margin); height: 1px; background: var(--line);
 }
 .sidebar-compact .group-sidebar-row { justify-content: center; min-height: var(--sidebar-chip-size); }
 #group-sidebar.sidebar-compact .group-sidebar-chip {
   --btn-pad: 0; width: var(--sidebar-chip-size); height: var(--sidebar-chip-size);
-  border-radius: var(--r-pane); touch-action: pan-y;
+  border-radius: var(--r-box); touch-action: pan-y;
 }
 .sidebar-app-icon { position: relative; flex: none; display: block; width: 28px; height: 28px; }
 .sidebar-app-icon > :is(svg, img) { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -394,7 +396,8 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   .group-sidebar-terminal .sidebar-app-icon { width: 26px; height: 26px; }
 }
 @media (pointer: coarse) {
-  #group-sidebar { --sidebar-compact-width: 52px; --sidebar-chip-size: 44px; }
+  #group-sidebar { --sidebar-chip-size: 44px; --sidebar-chip-margin: var(--s1); }
+  #group-sidebar.sidebar-compact .group-sidebar-chip { border-radius: var(--r-pane); }
 }
 :where(:root:not([data-touch])) #group-sidebar .icon-button-compact:enabled:hover {
   background: var(--hover);

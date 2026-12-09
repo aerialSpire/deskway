@@ -185,6 +185,8 @@ const domRows = "document.querySelector('.terminal-emulator .xterm-rows')";
 const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
 const chineseOutput = Buffer.from('中').toString('base64');
 const otherGroup = { id: 'other', name: 'Other', kind: 'other' };
+// The collapsed sidebar: a 24 px terminal tile with 6.5 px on each side.
+const COMPACT_RAIL = 37;
 const terminalList = (rev, terminals) => ({ t: 'terminal-list', rev, more: false, groups: [otherGroup],
   terminals: terminals.map((row) => ({ group: 'other', ...row })) });
 
@@ -2782,7 +2784,7 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   const lines = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector + ' .terminal-row-content > *')}),
     (line) => [line.textContent, line.getBoundingClientRect().height])`);
   await page.eval("$('group-toggle').click()");
-  await page.until("$('group-sidebar').offsetWidth === 48", 'collapsed sidebar at rest');
+  await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL}`, 'collapsed sidebar at rest');
   const inspectTip = async () => {
     const tip = await lines('#group-chip-tip');
     assert.equal(tip.length, 3);
@@ -2822,8 +2824,8 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   const mixedIds = [7, 42, 128].map((id) => ({ ...row, id }));
   const showIds = (rows) => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group])})`);
   await showIds(mixedIds);
-  assert.equal(singleDigitWidth, 48);
-  assert.equal(await compactWidth(), 48);
+  assert.equal(singleDigitWidth, COMPACT_RAIL);
+  assert.equal(await compactWidth(), COMPACT_RAIL);
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip'), (chip) => {
     const bounds = chip.getBoundingClientRect(), rail = $('group-sidebar').getBoundingClientRect();
     return [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon > svg').getBoundingClientRect().width,
@@ -3550,7 +3552,7 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
         assert.deepEqual(await page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state.prefs.expandedGroups"), opening ? [group.id] : []);
       }
       const border = "getComputedStyle($('group-toggle')).borderTopColor";
-      for (const width of [48, 240]) {
+      for (const width of [COMPACT_RAIL, 240]) {
         await hover(page, [4, 4]);
         await page.until(`${border} === 'rgba(0, 0, 0, 0)'`, 'unframed sidebar toggle');
         await hover(page, '#group-toggle');
@@ -3912,7 +3914,7 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     assert.deepEqual(await rendered(), [1, 2]);
     await keys('Digit2', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     await keys('KeyB', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
-    await page.until("$('group-sidebar').offsetWidth === 48", 'collapsed sidebar at rest');
+    await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL}`, 'collapsed sidebar at rest');
     assert.equal(await page.eval("$('group-sidebar-list').querySelectorAll('section').length"), 1);
     assert.equal(await page.eval("document.querySelectorAll('#group-sidebar .sidebar-app-icon img').length"), 2);
     assert.equal(await page.eval(`(() => {
@@ -3921,7 +3923,7 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
       const width = (parent, selector) => parent.querySelector(selector).getBoundingClientRect().width;
       return width(chip, '.sidebar-app-icon > img') === width(tab, '.tab-icon-tile > img') &&
         width(chip, '.sidebar-badge') === width(tab, '.sidebar-badge') &&
-        chip.getBoundingClientRect().width > width(chip, '.sidebar-app-icon');
+        chip.getBoundingClientRect().width > width(chip, '.sidebar-app-icon > img');
     })()`), true, 'the compact rail matches the tab artwork and badge with a larger hit target');
     await page.until(`${scrollEdge}.hasAttribute('data-below')`, 'bottom edge of the compact list');
     assert.deepEqual(await depth(), ['80px', 'none', '1']);
@@ -4113,7 +4115,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
       $(id).getAnimations().some(motion => motion.effect.getKeyframes().some(frame => Number(frame.opacity) < 1)));
   })()`);
   assert.deepEqual(fades, [true, true]);
-  await page.until("$('group-sidebar').offsetWidth === 48 && !$('group-sidebar').getAnimations().length", 'compact status sidebar');
+  await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL} && !$('group-sidebar').getAnimations().length`, 'compact status sidebar');
   assert.deepEqual(await page.eval(`(() => {
     const working = document.querySelector('[data-status="working"]');
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
@@ -6907,7 +6909,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await status(1);
     const single = await cardLayout();
     assert.ok(Math.abs(single.widths[0] - single.available) < .05);
-    assert.deepEqual([single.inset, single.radius, single.focused], [split.inset, split.radius, 1]);
+    // A pane alone has nothing to tell apart from: no focus glow.
+    assert.deepEqual([single.inset, single.radius, single.focused], [split.inset, split.radius, 0]);
   });
 
   await t.test('folding the sidebar fits the terminal only when the animation ends', async () => {
@@ -6943,7 +6946,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await page.until("!$('pane-area').hasAttribute('data-sidebar-motion')", 'frozen width released');
       await paint();
       assert.equal((await resizes()).length, before + 1);
-      assert.equal(await page.eval("$('panes').offsetWidth"), 1199 - (collapsing ? 48 : 240));
+      assert.equal(await page.eval("$('panes').offsetWidth"), 1199 - (collapsing ? COMPACT_RAIL : 240));
     }
   });
 
