@@ -7046,6 +7046,34 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await key('Escape');
   });
 
+  await t.test('a clipped setting label shows its full text on hover, focus and tap', async () => {
+    await loadSettings('en', 640, 480);
+    await evalClick('gear');
+    const label = '#shell-label';
+    const full = HOST_TEXTS.en['terminal.new_shell'];
+    const tip = "(() => { const tip = $('clip-tip'); return tip.hidden ? null : tip.textContent; })()";
+    assert.deepEqual(await page.eval(`(() => {
+      const text = document.querySelector(${lit(label)}), style = getComputedStyle(text);
+      return [text.textContent, text.scrollWidth > text.clientWidth, style.whiteSpace, style.textOverflow];
+    })()`), [full, true, 'nowrap', 'ellipsis']);
+    await hover(page, label);
+    assert.equal(await page.eval(tip), full);
+    await hover(page, [4, 4]);
+    assert.equal(await page.eval(tip), null);
+    await tap(page, await centre(page, label));
+    await page.until(`${tip} === ${lit(full)}`, 'a tap pins the full text');
+    await tap(page, await centre(page, '#settings-title'));
+    await page.until(`${tip} === null`, 'a tap elsewhere closes the tip');
+    // Inside a row that toggles its switch, a tap keeps toggling and does not pin a tip.
+    await page.eval("$('confirm-close-label').style.maxWidth = '40px'; $('confirm-close-label').scrollIntoView({ block: 'center' })");
+    const before = await page.eval("$('confirm-terminal-close').ariaChecked");
+    await tap(page, await centre(page, '#confirm-close-label'));
+    await page.until(`$('confirm-terminal-close').ariaChecked !== ${lit(before)}`, 'a tap on the label still toggles its switch');
+    assert.equal(await page.eval(tip), null);
+    await hover(page, '#confirm-close-label');
+    assert.equal(await page.eval(tip), HOST_TEXTS.en['terminal.confirm_close']);
+  });
+
   await t.test('a press outside the settings closes them; one inside does not', async () => {
     await loadSettings('en', 640, 480);
     const open = () => page.eval(`document.getElementById(${lit('settings')}).open`);
@@ -7462,7 +7490,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
           wrappedLabels: [...dialog.querySelectorAll('.setting-row')].flatMap((row) => {
             const text = document.createRange();
             text.selectNodeContents(row.firstElementChild);
-            return text.getClientRects().length === 1 ? [] : [row.firstElementChild.textContent];
+            // A clipped line ends in an ellipsis as several boxes on the same line.
+            return new Set([...text.getClientRects()].map((box) => Math.round(box.top))).size === 1 ? [] : [row.firstElementChild.textContent];
           }),
         };
       })()`);
@@ -7471,8 +7500,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       assert.deepEqual(geometry.overflow, [0, 0], lang);
       assert.ok(geometry.scrollable && geometry.closeInside, lang);
       assert.deepEqual([geometry.groups, ...geometry.display], [4, 'auto', 'grid'], lang);
-      // At the narrowest window, two English labels take a second line.
-      if (width >= 800) assert.deepEqual(geometry.wrappedLabels, [], `${lang} ${width} × ${height}`);
+      assert.deepEqual(geometry.wrappedLabels, [], `${lang} ${width} × ${height}`);
       await page.eval(`document.querySelector('#shortcuts [data-shortcut-action=right]').click();
         document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'KeyE', altKey: true, shiftKey: true }))`);
       assert.equal(await page.eval("$('shortcut-warning').hidden"), false);

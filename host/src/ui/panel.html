@@ -99,10 +99,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         </div>
       </section>
       <div class="fields">
-        <label><span data-i18n="login.server"></span><input class="input" id="server" required></label>
-        <label><span data-i18n="login.user"></span><input class="input" id="user" autocomplete="username" required></label>
+        <label><span class="tip-text" data-i18n="login.server"></span><input class="input" id="server" required></label>
+        <label><span class="tip-text" data-i18n="login.user"></span><input class="input" id="user" autocomplete="username" required></label>
         <div class="password-entry">
-          <label for="password" data-i18n="login.password"></label>
+          <label for="password" class="tip-text" data-i18n="login.password"></label>
           <input class="input" id="password" type="password" autocomplete="current-password" required>
         </div>
       </div>
@@ -125,13 +125,13 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <p class="note" id="ai-stop-warning" role="status" hidden></p>
       <button class="btn primary block" id="start-service" type="button" hidden data-i18n="panel.start_service"></button>
       <div class="status-row" id="terminal-row" hidden>
-        <span class="text"><span data-i18n="panel.terminal"></span><span class="note" id="terminal-count" hidden></span></span>
+        <span class="text"><span class="tip-text" data-i18n="panel.terminal"></span><span class="note" id="terminal-count" hidden></span></span>
         <button class="btn compact" id="open-terminal" type="button" data-i18n="panel.terminal_open"></button>
       </div>
       <h2 class="sec" data-i18n="panel.settings"></h2>
       <!-- Windows: the services' start type. macOS: the login item. -->
       <div id="autostart-row" class="setting-row dense" hidden>
-        <span><span id="autostart-label" data-i18n="panel.autostart"></span><span class="note" id="autostart-note" role="status"></span>
+        <span><span id="autostart-label" class="tip-text" data-i18n="panel.autostart"></span><span class="note" id="autostart-note" role="status"></span>
           <button class="btn text compact" id="login-settings" type="button" hidden data-i18n="mac.login_settings"></button>
         </span>
         <button class="switch" id="autostart" type="button" role="switch" data-i18n-attr="aria-label=panel.autostart" aria-describedby="autostart-note"><span></span></button>
@@ -141,10 +141,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="actions"><button class="btn compact" id="autostart-no" type="button" data-i18n="common.cancel"></button><button class="btn compact danger primary" id="autostart-yes" type="button" data-i18n="panel.autostart_off"></button></div>
       </div>
       <!-- Directly under starting with the computer, on every platform. -->
-      <div id="prevent-sleep-row" class="setting-row dense" hidden><span><span data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
-      <div id="lock-row" class="setting-row dense"><span data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
-      <div id="privacy-row" class="setting-row dense" hidden><span><span data-i18n="panel.privacy"></span><span class="note" id="privacy-note" data-i18n="panel.privacy_note"></span></span><button class="switch" id="privacy" type="button" role="switch" data-i18n-attr="aria-label=panel.privacy" aria-describedby="privacy-note"><span></span></button></div>
-      <div id="sound-row" class="setting-row dense" hidden><span><span data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
+      <div id="prevent-sleep-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
+      <div id="lock-row" class="setting-row dense"><span class="tip-text" data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
+      <div id="privacy-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.privacy"></span><span class="note" id="privacy-note" data-i18n="panel.privacy_note"></span></span><button class="switch" id="privacy" type="button" role="switch" data-i18n-attr="aria-label=panel.privacy" aria-describedby="privacy-note"><span></span></button></div>
+      <div id="sound-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
 
     </div>
 
@@ -167,7 +167,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="setting-row dense" id="full-disk-access" role="group" aria-labelledby="full-disk-access-label">
           <div>
             <div class="permission-row">
-              <span id="full-disk-access-label" data-i18n="mac.full_disk_access"></span>
+              <span id="full-disk-access-label" class="tip-text" data-i18n="mac.full_disk_access"></span>
             </div>
             <div id="full-disk-access-offer">
               <p class="note" data-i18n="mac.full_disk_access_hint"></p>

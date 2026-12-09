@@ -638,6 +638,7 @@ function tabPickerItem(item, tab) {
   display.update(leaves(tab.tree));
   const entry = item(display.el, () => select(tab.id));
   entry.dataset.previewTab = tab.id;
+  entry.dataset.ownTip = '';
   setAttr(entry, 'aria-current', tab.id === layout.selected ? 'true' : null);
   return entry;
 }
@@ -667,7 +668,8 @@ function createTab(id) {
     if (layout.selected !== id) select(id);
     closeTab(layout.tabs.find((tab) => tab.id === id));
   };
-  const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id }, display.el, close);
+  // The tab preview shows the full text of a tab's terminals.
+  const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id, 'data-own-tip': true }, display.el, close);
   el.onclick = (event) => { if (!event.target.closest('button')) select(id); };
   return { el, display, close };
 }
@@ -1286,7 +1288,7 @@ function renderSettings() {
       $('shortcut-warning').hidden = true;
       renderSettings();
     };
-    return h('div', { class: 'setting-row dense' }, h('span', {}, actionName(action)), button);
+    return h('div', { class: 'setting-row dense' }, h('span', { class: 'tip-text' }, actionName(action)), button);
   };
   list.replaceChildren(...shortcutGroups.map(([group, entries]) =>
     h('section', {}, h('h3', {}, t(group)), ...entries.map(([action]) => row(action)))));

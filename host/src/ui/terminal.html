@@ -571,7 +571,6 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 }
 .settings-columns > .thin-scrollbar { min-width: 0; min-height: 0; max-height: min(390px, 57vh); overflow-y: auto; }
 #settings-fields { margin-inline-end: calc(-1 * var(--s2)); padding-inline-end: var(--s2); overflow-x: hidden; }
-#settings-fields .setting-row > span { min-width: 0; overflow-wrap: anywhere; }
 .settings-column-divider { border-inline-start: 1px solid var(--line); }
 .setting-row > .dropdown, .setting-row > .stepper { flex: none; width: 132px; }
 .setting-row > .stepper output { flex: 1; }
@@ -644,26 +643,26 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   </div>
   <div class="dialog-content settings-columns">
     <div id="settings-fields" class="thin-scrollbar">
-      <div class="setting-row dense"><span id="theme-label" data-i18n="terminal.theme"></span></div>
-      <div class="setting-row dense"><span id="shell-label" data-i18n="terminal.new_shell"></span></div>
-      <div class="setting-row dense"><span id="history-label" data-i18n="terminal.scrollback"></span></div>
-      <div class="setting-row dense"><span id="font-label" data-i18n="terminal.font"></span></div>
-      <div class="setting-row dense"><span id="title-mode-label" data-i18n="terminal.title_mode"></span></div>
+      <div class="setting-row dense"><span id="theme-label" class="tip-text" data-i18n="terminal.theme"></span></div>
+      <div class="setting-row dense"><span id="shell-label" class="tip-text" data-i18n="terminal.new_shell"></span></div>
+      <div class="setting-row dense"><span id="history-label" class="tip-text" data-i18n="terminal.scrollback"></span></div>
+      <div class="setting-row dense"><span id="font-label" class="tip-text" data-i18n="terminal.font"></span></div>
+      <div class="setting-row dense"><span id="title-mode-label" class="tip-text" data-i18n="terminal.title_mode"></span></div>
       <div class="settings-text-size">
-        <div class="setting-row dense"><span id="text-size-label" data-i18n="terminal.text_size"></span></div>
+        <div class="setting-row dense"><span id="text-size-label" class="tip-text" data-i18n="terminal.text_size"></span></div>
         <pre id="sample">$ git status  0Oo1lI</pre>
       </div>
       <label id="confirm-close-row" class="setting-row dense">
-        <span id="confirm-close-label" data-i18n="terminal.confirm_close"></span>
+        <span id="confirm-close-label" class="tip-text" data-i18n="terminal.confirm_close"></span>
         <button id="confirm-terminal-close" class="switch" type="button" role="switch" aria-labelledby="confirm-close-label" data-keyboard-focus><span></span></button>
       </label>
-      <div class="setting-row dense"><span id="sidebar-mode-label" data-i18n="terminal.sidebar_view"></span></div>
+      <div class="setting-row dense"><span id="sidebar-mode-label" class="tip-text" data-i18n="terminal.sidebar_view"></span></div>
       <label class="setting-row dense">
-        <span id="sidebar-single-line-label" data-i18n="terminal.sidebar_single_line"></span>
+        <span id="sidebar-single-line-label" class="tip-text" data-i18n="terminal.sidebar_single_line"></span>
         <button id="sidebar-single-line" class="switch" type="button" role="switch" aria-labelledby="sidebar-single-line-label" data-keyboard-focus><span></span></button>
       </label>
       <label class="setting-row dense">
-        <span id="sidebar-collapse-label" data-i18n="terminal.collapse_groups"></span>
+        <span id="sidebar-collapse-label" class="tip-text" data-i18n="terminal.collapse_groups"></span>
         <button id="sidebar-collapse" class="switch" type="button" role="switch" aria-labelledby="sidebar-collapse-label" data-keyboard-focus><span></span></button>
       </label>
     </div>
@@ -693,7 +692,7 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   <form id="group-name-form" method="dialog">
     <div class="fields">
       <label class="field-label">
-        <span data-i18n="terminal.groupName"></span>
+        <span class="tip-text" data-i18n="terminal.groupName"></span>
         <input id="group-name-field" class="input" type="text" maxlength="40" required autofocus>
       </label>
     </div>
@@ -710,7 +709,7 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   <form id="group-directory-form" method="dialog" class="dialog-content">
     <div class="fields">
       <label class="field-label">
-        <span data-i18n="terminal.groupDirectoryField"></span>
+        <span class="tip-text" data-i18n="terminal.groupDirectoryField"></span>
         <input id="group-directory-field" class="input" type="text" autofocus>
       </label>
     </div>

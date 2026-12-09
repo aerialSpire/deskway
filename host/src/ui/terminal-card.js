@@ -153,7 +153,8 @@ export function terminalCards({ t, lang, lastShown, describeTitle, statusView })
   function item(id, { onSelect, onPointerDown, preview = false }) {
     const icon = terminalAppIcon();
     const lines = summaryLines();
-    const button = h('button', { type: 'button', 'data-group-terminal': id,
+    // The summary card or tab preview shows the full text.
+    const button = h('button', { type: 'button', 'data-group-terminal': id, 'data-own-tip': true,
       onclick: () => onSelect(view.row.wire), onpointerdown: onPointerDown });
     const el = h('div', { class: 'group-sidebar-row', role: preview ? 'listitem' : null }, button);
     const view = { el, button, update(row, { expanded, selected, singleLine = false }) {

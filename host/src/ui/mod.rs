@@ -77,7 +77,7 @@ pub(crate) fn designed(page: &'static std::sync::OnceLock<String>, html: &str) -
         });
         let languages: Vec<&str> = i18n::Lang::ALL.iter().map(|l| l.code()).collect();
         html.replacen(DESIGN_MARK, design, 1)
-            .replacen(PAGE_MARK, &format!("<script>\nconst LANGUAGES = {};\n{PAGE_JS}</script><script type=\"module\">import {{ installFocusRule }} from \"./js/focus.js\"; installFocusRule();</script><script type=\"module\" src=\"./page-context.js\"></script>", json!(languages)), 1)
+            .replacen(PAGE_MARK, &format!("<script>\nconst LANGUAGES = {};\n{PAGE_JS}</script><script type=\"module\">import {{ installFocusRule }} from \"./js/focus.js\"; import {{ installClipTips }} from \"./js/views/tip.js\"; installFocusRule(); installClipTips();</script><script type=\"module\" src=\"./page-context.js\"></script>", json!(languages)), 1)
     })
 }
 

@@ -118,7 +118,7 @@ strip's document with a transfer flag.
 | Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/terminal-search.js`. | Browser terminal, terminal | `design.css` |
 | Tab and pane | A tab is a `.btn.text.compact` with `aria-selected`, under the one selected rule. Pane headers use `.btn.on-dark.icon.inline` actions and an accent outline marks the focused pane. | Terminal | `design-host.css` |
 | Scrollbar | Dialogs use the shared thin neutral scrollbar. `.thin-scrollbar` and `.host-menu` apply it to the host panel and menus. | Browser, panel, setup, terminal | `design.css`, `design-host.css` |
-| Code and text tips | `.tip-text` truncates long labels. `.code` supplies a mono typeface. The browser uses `.text-tip` and `.tip-surface` for supplemental text. | Browser, terminal | `design.css`, `style.css` |
+| Code and text tips | `.tip-text` keeps a label on one line with an ellipsis. `.text-tip` is the shared tip with a clipped line's full text. `.tip-surface` styles supplemental text. `.code` supplies a mono typeface. | All | `design.css` |
 | Icons | `ICONS` in `dom.js` holds every icon in content: close, chevron, forward, ⋯, the Deskway mark, a folder, a file, a link and the rest. Window buttons and the Shell's toolbar keep their own thin glyphs (`window-buttons.js`), drawn like the system's caption buttons. Terminal app icons and their state badges are artwork in `terminal-card.js` and `terminal-icons/`. | All | — |
 | Keyboard focus | `app-feel.js` marks the page (`html[data-keys]`) when Tab, an arrow, Home or End is pressed, and clears the mark on any pointer press. A field always shows where typing goes (accent border, soft ring). Under the mark, rows and menu items take the hover fill, and buttons, switches, options and cards a 3 px accent ring. In the browser, Tab moves between fields only (`focus.js`), as on a Mac. | All | `design.css` |
 | Hover and press | Hover (`--hover`, `--dark-hover`) is drawn while a mouse, trackpad or pen is in use: `app-feel.js` marks the page (`html[data-touch]`) while a finger is, and every `:hover` rule sits under `:where(:root:not([data-touch]))`, never under a hover media query (a laptop with a touch screen reports no hover to those). Pressed controls take `--press` / `--dark-press`, by finger too. | All | `design.css` |
@@ -238,8 +238,15 @@ A title in a bar or a section heading stays on one line. A name too long
 to fit ends in …, while a count after it (· 12) is always shown in full. Titles should be written
 short enough not to need truncation.
 
-Gauge sub-lines on a computer's detail page also stay on one line and end in an ellipsis when
-truncated. Hover, click, tap, or use keyboard focus to show the full text in a tip. Escape closes it.
+Labels stay on one line: a setting's label, a field's label, a shortcut's name, a title, a tab and a
+pane name. A label too long to fit ends in an ellipsis (`.tip-text` or another one-line rule).
+Explanations under a label, notes, warnings and dialog text wrap instead. `installClipTips` in
+`views/tip.js` shows a clipped line's full text in one shared tip while the mouse rests on it or the
+keyboard focuses it. A click or tap pins the tip on static text. Inside a control the click keeps
+its own action. Escape closes the tip. Host windows apply this to every clipped line. The browser
+applies it only to `.tip-text` lines, such as the gauge sub-lines on a computer's detail page. Text
+with a native title, or inside a surface marked `data-own-tip` that shows its own card (tabs,
+sidebar terminals), is left alone.
 
 Each thing has one name across both apps, as listed in the glossary in `docs/i18n.md`.
 

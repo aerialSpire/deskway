@@ -46,7 +46,7 @@ export async function serveFixtures() {
         ${url.searchParams.has('transfer') ? 'window.deskwayTransfer = true;' : ''}
         const LANGUAGES = ${lit(languages)};`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page.replace('<!--design-->', () => `<style>${design}\n${hostDesign}</style>`)
-        .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script><script type="module">import { installFocusRule } from "./js/focus.js"; installFocusRule();</script><script type="module" src="./page-context.js"></script>`));
+        .replace('<!--page-->', () => `<script>${bridge}${pageScript}</script><script type="module">import { installFocusRule } from "./js/focus.js"; import { installClipTips } from "./js/views/tip.js"; installFocusRule(); installClipTips();</script><script type="module" src="./page-context.js"></script>`));
       return;
     }
     const native = url.pathname.match(/^\/host\/src\/ui\/((?:appearance|lang|confirmation|page-context|window-buttons|terminal(?:-card|-gutters|-layout|-settings|-sidebar|-tab-preview|-title|-zoom)?)\.js|terminal-icons\/(?:claude-code\.svg|codex\.png))$/);

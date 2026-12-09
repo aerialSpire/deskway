@@ -43,15 +43,6 @@
 .menu-head { padding: var(--s2) var(--s3); display: flex; flex-direction: column; font-weight: 400; line-height: var(--lh-tight); }
 .menu-head span { color: var(--quiet); font-size: var(--fs-caption); font-weight: var(--w-text); }
 
-/* ---- Tips ---- */
-
-.tip-text[aria-describedby] { cursor: pointer; }
-.text-tip {
-  position: fixed; z-index: 21; inset: 0 auto auto 0; width: max-content;
-  max-width: min(320px, var(--tip-viewport-width)); max-height: var(--tip-viewport-height);
-  padding: var(--s1) var(--s2); line-height: var(--lh-tight); white-space: normal; overflow: auto; overflow-wrap: anywhere;
-}
-
 .bar-btn > .bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name-btn > svg { flex: none; }
 
