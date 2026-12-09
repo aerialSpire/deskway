@@ -4059,7 +4059,8 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.equal(paletteAndLayout.detailInset, -2);
   assert.deepEqual(paletteAndLayout.rightInsets, [2, 2, 2]);
   assert.equal(paletteAndLayout.selectionMarker, 'none');
-  assert.ok(Math.abs(paletteAndLayout.textSpacing[1] - paletteAndLayout.textSpacing[0] - 7) <= 1, JSON.stringify(paletteAndLayout.textSpacing));
+  // Cards in a group sit 6 px apart, which puts their text 9 px further apart than the group name and its first card.
+  assert.ok(Math.abs(paletteAndLayout.textSpacing[1] - paletteAndLayout.textSpacing[0] - 9) <= 1, JSON.stringify(paletteAndLayout.textSpacing));
   assert.equal(paletteAndLayout.status, 'Working');
   assert.equal(paletteAndLayout.title, 'Review 1');
   assert.equal(paletteAndLayout.detail, 'C:/Work/site');

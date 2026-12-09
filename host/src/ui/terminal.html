@@ -263,7 +263,7 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   margin: calc(-1 * var(--s1)) calc(-1 * var(--sidebar-list-inset)); padding: var(--s1) var(--sidebar-list-inset);
 }
 .group-sidebar-body > .group-sidebar-items > .group-sidebar-row { pointer-events: auto; }
-.group-sidebar-items { display: grid; align-content: start; gap: var(--s1); }
+.group-sidebar-items { display: grid; align-content: start; gap: calc(var(--s1) * 3 / 2); }
 .sidebar-compact .group-sidebar-heading { display: none; }
 .sidebar-compact .group-sidebar-items { gap: calc(var(--s1) / 2); }
 @media (prefers-reduced-motion: reduce) {
