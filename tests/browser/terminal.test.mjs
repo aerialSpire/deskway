@@ -2829,8 +2829,8 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip'), (chip) => {
     const bounds = chip.getBoundingClientRect(), rail = $('group-sidebar').getBoundingClientRect();
     return [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon > svg').getBoundingClientRect().width,
-      bounds.left - rail.left, rail.right - bounds.right];
-  })`), [[7, '', 18, 6.5, 6.5], [42, '', 18, 6.5, 6.5], [128, '', 18, 6.5, 6.5]]);
+      [bounds.width, bounds.height], bounds.left - rail.left, rail.right - bounds.right];
+  })`), [7, 42, 128].map((id) => [id, '', 18, [24, 24], 6.5, 6.5]));
   assert.deepEqual(page.errors, []);
 });
 
@@ -3932,10 +3932,12 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
       const chip = document.querySelector('#group-sidebar .group-sidebar-chip');
       const tab = document.querySelector('#tabs .tab-icons');
       const width = (parent, selector) => parent.querySelector(selector).getBoundingClientRect().width;
-      return width(chip, '.sidebar-app-icon > img') === width(tab, '.tab-icon-tile > img') &&
+      const size = (el) => { const { width, height } = el.getBoundingClientRect(); return width + 'x' + height; };
+      return size(chip) === size(tab.querySelector('.tab-icon-tile')) &&
+        width(chip, '.sidebar-app-icon > img') === width(tab, '.tab-icon-tile > img') &&
         width(chip, '.sidebar-badge') === width(tab, '.sidebar-badge') &&
         chip.getBoundingClientRect().width > width(chip, '.sidebar-app-icon > img');
-    })()`), true, 'the compact rail matches the tab artwork and badge with a larger hit target');
+    })()`), true, 'a collapsed terminal is the same tile as a stacked tab icon, artwork and badge included');
     await page.until(`${scrollEdge}.hasAttribute('data-below')`, 'bottom edge of the compact list');
     assert.deepEqual(await depth(), ['80px', 'none', '1']);
     const footer = await page.eval("document.querySelector('.group-sidebar-footer').getBoundingClientRect().top");

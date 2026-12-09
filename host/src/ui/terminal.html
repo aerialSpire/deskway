@@ -162,8 +162,8 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   --workspace-top-overlap: 1px;
 }
 #group-sidebar {
-  /* A collapsed terminal is its icon tile, with a mouse or a touch screen alike; the rail keeps the
-     same margin on both sides of it. */
+  /* A collapsed terminal is the same tile as a tab's stacked icon, with a mouse or a touch screen
+     alike; the rail keeps the same margin on both sides of it. */
   --sidebar-chip-size: var(--h-mini);
   --sidebar-chip-margin: 6.5px;
   --sidebar-compact-width: calc(var(--sidebar-chip-size) + 2 * var(--sidebar-chip-margin));
@@ -347,7 +347,7 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 }
 .sidebar-compact .group-sidebar-row { justify-content: center; min-height: var(--sidebar-chip-size); }
 #group-sidebar.sidebar-compact .group-sidebar-chip {
-  --btn-pad: 0; width: var(--sidebar-chip-size); height: var(--sidebar-chip-size);
+  --btn-pad: 0; --btn-h: var(--sidebar-chip-size); width: var(--sidebar-chip-size); height: var(--sidebar-chip-size);
   border-radius: var(--r-box); touch-action: pan-y;
 }
 .sidebar-app-icon { position: relative; flex: none; display: block; width: 28px; height: 28px; }
