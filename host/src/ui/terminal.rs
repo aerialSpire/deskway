@@ -25,18 +25,15 @@ static PAGE: OnceLock<String> = OnceLock::new();
 const CONFIG_LIMIT: usize = 128 * 1024;
 const IPC_LIMIT: usize = 16 * 1024 * 1024;
 
-pub(super) fn saved_layout(dir: &std::path::Path) -> Option<serde_json::Value> {
-    std::fs::read(dir.join("terminal-window.json")).ok()
-        .filter(|bytes| bytes.len() <= CONFIG_LIMIT)
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-}
-
 fn asset(path: &str) -> Option<Asset> {
     Some(match path {
         "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
         "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
+        "/terminal-card.js" => ("text/javascript", include_bytes!("terminal-card.js")),
+        "/terminal-gutters.js" => ("text/javascript", include_bytes!("terminal-gutters.js")),
         "/terminal-sidebar.js" => ("text/javascript", include_bytes!("terminal-sidebar.js")),
         "/terminal-tab-preview.js" => ("text/javascript", include_bytes!("terminal-tab-preview.js")),
+        "/terminal-zoom.js" => ("text/javascript", include_bytes!("terminal-zoom.js")),
         "/web/static/js/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-groups.js")),
         "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
         "/terminal-title.js" => ("text/javascript", include_bytes!("terminal-title.js")),
@@ -364,7 +361,10 @@ impl TerminalWindow {
                         self.disconnect_all();
                         self.ready = true;
                         self.relabel();
-                        let state = crate::config::dir().ok().and_then(|dir| saved_layout(&dir));
+                        let state = crate::config::dir().ok()
+                            .and_then(|dir| std::fs::read(dir.join("terminal-window.json")).ok())
+                            .filter(|bytes| bytes.len() <= CONFIG_LIMIT)
+                            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
                         #[cfg(target_os = "macos")]
                         let inset = {
                             native::center_traffic_lights(&self.window, &self.view, bar_height / 2.0);
@@ -388,9 +388,8 @@ impl TerminalWindow {
                         }
                     }
                     Request::Disconnect { id } => self.disconnect(id),
-                    Request::Save { mut state } if self.ready && text.len() <= CONFIG_LIMIT && state["version"] == 1 => {
+                    Request::Save { state } if self.ready && text.len() <= CONFIG_LIMIT && state["version"] == 1 => {
                         let result = crate::config::dir().and_then(|dir| {
-                            appearance.preserve_legacy(&dir, &mut state);
                             crate::config::write_private(&dir.join("terminal-window.json"), &serde_json::to_vec(&state)?)
                         });
                         if let Err(error) = result { eprintln!("terminal preferences: {error:#}"); }

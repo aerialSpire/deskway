@@ -135,7 +135,6 @@
   "terminal.shortcut_group.edit": "剪貼簿與搜尋",
   "terminal.end_terminal": "結束終端機",
   "terminal.sidebar_terminal": "{terminal} · {state}",
-  "terminal.unnamed": "終端機",
   "terminal.tab_close_detail.one": "將結束此分頁中的 {count} 個終端機，執行中的程式也會停止。",
   "terminal.tab_close_detail.other": "將結束此分頁中的 {count} 個終端機，執行中的程式也會停止。",
   "terminal.window_stays": "#{id} 正在 {device} 上使用，會保持開啟。",

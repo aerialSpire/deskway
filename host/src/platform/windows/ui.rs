@@ -210,7 +210,7 @@ pub fn app_window_frame(window: &Window) {
     let hwnd = HWND(window.hwnd() as _);
     let policy = DWMNCRP_ENABLED;
     let corners = DWMWCP_ROUND;
-    // WM_NCCALCSIZE removes the standard frame. A one-pixel extension gives DWM
+    // Undecorated, the window has no standard frame. A one-pixel extension gives DWM
     // an edge to compose without changing the client rectangle or its hit regions.
     let margins = MARGINS { cyTopHeight: 1, ..Default::default() };
     unsafe {

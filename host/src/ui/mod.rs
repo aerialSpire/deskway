@@ -388,17 +388,20 @@ struct App {
 }
 
 impl App {
-    fn set_appearance(&mut self, mode: Appearance, panel: &Panel, terminal: Option<&TerminalWindow>, announce: bool) {
-        let result = if mode == self.appearance { Ok(()) }
-            else { crate::config::dir().and_then(|dir| mode.save(&dir)) };
-        if let Err(error) = &result {
-            eprintln!("cannot save window appearance: {error:#}");
-        } else {
-            self.appearance = mode;
-        }
-        panel.show_appearance(self.appearance, announce, result.is_ok());
+    /// Applies an appearance to both windows. The panel announces a choice made there; a save that
+    /// fails is reported by the window where the choice was made.
+    fn set_appearance(&mut self, mode: Appearance, panel: &Panel, terminal: Option<&TerminalWindow>, from_panel: bool) {
+        let saved = mode == self.appearance || match crate::config::dir().and_then(|dir| mode.save(&dir)) {
+            Ok(()) => true,
+            Err(error) => {
+                eprintln!("cannot save window appearance: {error:#}");
+                false
+            }
+        };
+        if saved { self.appearance = mode; }
+        panel.show_appearance(self.appearance, from_panel, saved);
         if let Some(terminal) = terminal {
-            terminal.show_appearance(self.appearance, announce || result.is_ok());
+            terminal.show_appearance(self.appearance, saved || from_panel);
         }
     }
 

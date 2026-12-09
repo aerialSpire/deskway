@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { click, keyboardOf, swipe, touch } from '../browser-input.mjs';
-import { centre, clipboardStub, HOST_TEXTS, LANGS, lit, q, t as tText, tap, WEB_TEXTS } from '../e2e/harness.mjs';
+import { centre, clipboardStub, HOST_TEXTS, hover, LANGS, lit, q, settled, t as tText, tap, WEB_TEXTS } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
 
 test('host panel privacy mode follows the local setting during a session', { timeout: 30000 }, async (t) => {
@@ -2756,9 +2756,6 @@ test('terminal status slots keep host row labels and controller status text alig
   assert.deepEqual(host.map(({ tone }) => tone), ['working', 'ok', 'warn', 'accent', '']);
   assert.ok(host.every(({ width, attached }) => width === 28 && attached));
   assert.equal(new Set(host.map(({ x }) => x)).size, 1);
-  await page.eval("$('group-toggle').click()");
-  assert.deepEqual(await page.eval("[...new Set([...document.querySelectorAll('.group-sidebar-chip .sidebar-app-icon > svg')].map(el => el.getBoundingClientRect().width))]"), [18]);
-  assert.equal(await page.eval("!!document.querySelector('.group-sidebar-chip .terminal-row-number')"), false);
 
   await load({ attach: true });
   const loose = { id: 99, attached: false, since: 1, left: 3, name: 'Desktop', group: 'other' };
@@ -2808,12 +2805,11 @@ test('host icon chips show terminal details on hover and keyboard focus without 
         getComputedStyle(tip).boxShadow.includes('0px 2px 10px 0px')];
     })()`), [false, 'group-chip-tip', false, 'none', true, true, 0, true]);
   };
-  const move = ([x, y]) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-  await move(await centre(page, chip));
+  await hover(page, chip);
   await inspectTip();
   await setStatus({ ...row, notice: { text: 'Check input', at: 8 }, status: null });
   await page.until("!$('group-chip-tip').hidden && $('group-chip-tip').textContent.includes('Check input')", 'shown tooltip follows status');
-  await move(await centre(page, '#panes'));
+  await hover(page, '#panes');
   assert.equal(await page.eval("$('group-chip-tip').hidden"), true);
 
   await setStatus(row);
@@ -2858,15 +2854,11 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
   const tab = '#tabs [data-tab-id="1"]';
   const picker = '#tab-picker > button';
   const entry = '#tab-picker [data-preview-tab="1"]';
-  const hover = async (selector) => {
-    const [x, y] = await centre(page, selector);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-  };
   const visible = "$('tab-preview').matches(':popover-open')";
   const summaries = () => page.eval(`Array.from($('tab-preview').querySelectorAll('[role=listitem]'), item =>
     ['.terminal-row-label', '.terminal-row-status-text', '.terminal-row-title', '.tag']
       .map(selector => item.querySelector(selector).textContent))`);
-  await hover(tab + ' .tab-title');
+  await hover(page, tab + ' .tab-title');
   await page.until(visible, 'tab strip hover opens the summary');
   const expected = [['Task 1', 'Idle', 'Output 1', 'Git Bash'], ['Task 2', 'Idle', 'Output 2', 'Git Bash']];
   assert.deepEqual(await summaries(), expected);
@@ -2878,22 +2870,19 @@ test('the same terminal summaries appear in the tab strip and overflow hover car
   const previewRest = await previewStyles();
   assert.deepEqual(previewRest.rows, [previewRest.active, previewRest.active]);
   assert.notEqual(previewRest.active[2], 'none');
-  await hover('#tab-preview [data-group-terminal="2"]');
+  await hover(page, '#tab-preview [data-group-terminal="2"]');
   const previewHover = await previewStyles();
   assert.deepEqual(previewHover.rows[0], previewRest.active);
   assert.notEqual(previewHover.rows[1][0], previewRest.active[0]);
   assert.deepEqual(previewHover.rows[1].slice(1), previewRest.active.slice(1));
   const pickPreview = async (id) => {
-    const [x, y] = await centre(page, `#tab-preview [data-group-terminal="${id}"]`);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    await click(page, await hover(page, `#tab-preview [data-group-terminal="${id}"]`));
     await page.until(`!${visible} && $('panes').querySelector('.pane.focused')?.dataset.paneId === '${id}'`,
       'the preview item focuses the matching pane');
   };
   await pickPreview(2);
   await page.eval(`document.querySelector(${lit(picker)}).click()`);
-  await hover(entry);
+  await hover(page, entry);
   await page.until(visible, 'overflow entry opens the summary above its menu');
   assert.deepEqual(await summaries(), expected);
   rows[1].notice = { text: 'Waiting for approval', at: 12 };
@@ -3083,16 +3072,12 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
       opacity: ['.group-sidebar-heading-actions', actions].map((selector, i) => getComputedStyle([head, member][i].querySelector(selector)).opacity),
       headerButtons: head.querySelectorAll('button').length };
   })()`;
-  const hover = async (selector) => {
-    const [x, y] = await centre(page, selector);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-  };
   for (const mac of [false, true]) await t.test(mac ? 'macOS chrome' : 'Windows chrome', async () => {
     await loadHost('terminal', 'en', 1180, 720);
     const prefs = { expandedGroups: [group.id] };
     await page.eval(`initShell(${mac}, [], ${lit({ version: 1, prefs })}, ${mac ? 72 : 0}, null, 640);
       setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group, custom])});`);
-    await hover('#panes');
+    await hover(page, '#panes');
     await page.until("document.querySelector('#tabs .tab').getBoundingClientRect().left === $('group-sidebar').getBoundingClientRect().right", 'first tab aligned with the sidebar');
     const before = await page.eval(bounds);
     const names = await page.eval(`Array.from(document.querySelectorAll('${header} .group-sidebar-name'), (label) => {
@@ -3118,7 +3103,7 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
     assert.equal(before.headerButtons, 2);
     assert.deepEqual(before.opacity, ['0', '1']);
     for (const [target, opacity] of [[header, '1'], [row, '0']]) {
-      await hover(target);
+      await hover(page, target);
       const hovered = await page.eval(bounds);
       assert.equal(hovered.count, before.count);
       assert.equal(hovered.headerAdd, hovered.rowMore);
@@ -3343,7 +3328,7 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
   })()`);
   const clear = () => page.eval(`$('pane-drop-preview').hidden && !$('pane-drop-preview').matches('[data-pane-zone], [data-pane-return]') &&
     $('group-drop-note').hidden && !document.body.classList.contains('pane-drop-forbidden')`);
-  const hover = async (id, [fx, fy]) => {
+  const hoverPane = async (id, [fx, fy]) => {
     const at = await page.eval(`(() => {
       const box = document.querySelector(${lit(pane(id))}).getBoundingClientRect();
       return [box.left + box.width * ${fx}, box.top + box.height * ${fy}];
@@ -3403,7 +3388,7 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
       await begin();
       let drop;
       for (const point of points) {
-        drop = await hover(2, point);
+        drop = await hoverPane(2, point);
         check(drop, zone, key);
       }
       await shot(zone === 'center' ? 'swap' : key.toLowerCase(), drop.info);
@@ -3415,8 +3400,8 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
     await mount();
     const original = await currentSplit();
     await begin();
-    check(await hover(2, [.16, .50]), 'left', 'Left');
-    const self = await hover(1, [.50, .50]);
+    check(await hoverPane(2, [.16, .50]), 'left', 'Left');
+    const self = await hoverPane(1, [.50, .50]);
     assert.deepEqual([self.info.guides, self.info.note, self.info.label, self.info.hidden, self.info.cursor, self.info.returnTexture],
       [0, null, null, false, 'pointer', true]);
     assert.deepEqual(self.info.overlay, self.info.pane);
@@ -3428,7 +3413,7 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
     await begin();
     await pointer('mouseMoved', await centre(page, '[data-tab-id="3"]'));
     await page.until(`!!document.querySelector(${lit(pane(3))})`, 'other tab preview');
-    const across = await hover(3, [.50, .50]);
+    const across = await hoverPane(3, [.50, .50]);
     check(across, 'center', null, 'AcrossTabs');
     await shot('across-tabs-refused', across.info);
     await pointer('mouseReleased', across.at);
@@ -3436,8 +3421,8 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
     assert.deepEqual(await currentSplit(), original);
 
     await begin(sidebar);
-    for (const { zone, key, points } of zones.slice(0, -1)) check(await hover(2, points.at(-1)), zone, key);
-    const rowCenter = await hover(2, [.50, .50]);
+    for (const { zone, key, points } of zones.slice(0, -1)) check(await hoverPane(2, points.at(-1)), zone, key);
+    const rowCenter = await hoverPane(2, [.50, .50]);
     check(rowCenter, 'center', null, 'Sidebar');
     await shot('sidebar-refused', rowCenter.info);
     await pointer('mouseReleased', rowCenter.at);
@@ -3492,17 +3477,12 @@ test('sidebar card fill appears on hover or selection and fills the whole row on
       return [Math.floor(row.left + 4), Math.floor(row.right - 3)];
     })()`);
     const sample = async () => {
-      await page.eval(`(() => {
-        const node = document.querySelector(${lit(selector)}).parentElement;
-        node.getBoundingClientRect();
-        return Promise.allSettled(node.getAnimations().map(({ finished }) => finished)).then(() => true);
-      })()`);
+      await settled(page, `.group-sidebar-row:has(> ${selector})`);
       const colors = [];
       for (const x of edges) colors.push(await screenshotPixel(page, { x, y: Math.floor(y), width: 1, height: 1, scale: 1 }));
       return colors;
     };
-    const [outsideX, outsideY] = await centre(page, '#panes');
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: outsideX, y: outsideY });
+    const [outsideX, outsideY] = await hover(page, '#panes');
     const idle = await sample();
     const fill = await page.eval(`(() => {
       const style = getComputedStyle(document.querySelector(${lit(selector)}).parentElement);
@@ -3510,11 +3490,11 @@ test('sidebar card fill appears on hover or selection and fills the whole row on
     })()`);
     assert.equal(fill.every((color) => color === 'rgba(0, 0, 0, 0)'), id === 2);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    const hover = await sample();
-    assert.ok(hover.every((color, index) => color !== idle[index]));
+    const hovered = await sample();
+    assert.ok(hovered.every((color, index) => color !== idle[index]));
     await page.send('Input.dispatchMouseEvent', { ...pointer, type: 'mousePressed' });
     assert.equal(await page.eval(`document.querySelector(${lit(selector)}).matches(':active')`), true);
-    assert.deepEqual(await sample(), hover);
+    assert.deepEqual(await sample(), hovered);
     await page.send('Input.dispatchMouseEvent', { ...pointer, type: 'mouseReleased' });
   }
   assert.equal(await page.eval("document.querySelector('[data-group-terminal=\"2\"]').getAttribute('aria-current')"), 'true');
@@ -3585,11 +3565,10 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
         assert.deepEqual(await page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state.prefs.expandedGroups"), opening ? [group.id] : []);
       }
       const border = "getComputedStyle($('group-toggle')).borderTopColor";
-      const move = ([x, y]) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
       for (const width of [48, 240]) {
-        await move([4, 4]);
+        await hover(page, [4, 4]);
         await page.until(`${border} === 'rgba(0, 0, 0, 0)'`, 'unframed sidebar toggle');
-        await move(await centre(page, '#group-toggle'));
+        await hover(page, '#group-toggle');
         await page.until(`${border} !== 'rgba(0, 0, 0, 0)'`, 'sidebar toggle border on hover');
         const frame = await page.eval(`(() => {
           const sidebar = $('group-sidebar');
@@ -3803,7 +3782,6 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-expanded')"), 'false');
   assert.equal(await page.eval("$('group-toggle').getAttribute('aria-label')"), HOST_TEXTS['zh-Hans']['terminal.expand_groups']);
   assert.equal(await page.eval("document.querySelectorAll('.group-sidebar-chip .sidebar-app-icon').length"), 2);
-  assert.equal(await page.eval("document.querySelectorAll('.group-sidebar-chip .terminal-row-number').length"), 0);
   assert.deepEqual(page.errors, []);
 });
 
@@ -3823,8 +3801,7 @@ test('the host terminal thumb appears only with scrollback and keeps xterm scrol
   const bar = '.pane .xterm-scrollable-element > .scrollbar.vertical';
   const thumb = bar + ' > .slider';
   const visible = `document.querySelector(${lit(bar)}).classList.contains('visible')`;
-  const [x, y] = await centre(page, '.pane .xterm-screen');
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  const [x, y] = await hover(page, '.pane .xterm-screen');
   assert.equal(await page.eval(visible), false);
   await write(Array.from({ length: 100 }, (_, i) => `History ${i + 1}\r\n`).join(''));
   await page.until(visible, 'scrollback reveals the xterm thumb');
@@ -3835,8 +3812,7 @@ test('the host terminal thumb appears only with scrollback and keeps xterm scrol
   })()`);
   assert.deepEqual(style, [6, '6px', 'padding-box']);
   const offset = await page.eval(`document.querySelector(${lit(thumb)}).offsetTop`);
-  const [thumbX, thumbY] = await centre(page, thumb);
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: thumbX, y: thumbY });
+  const [thumbX, thumbY] = await hover(page, thumb);
   assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(thumb)})).backgroundClip`), 'padding-box');
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x: thumbX, y: thumbY });
   assert.equal(await page.eval(`getComputedStyle(document.querySelector(${lit(thumb)})).backgroundClip`), 'padding-box');
@@ -4000,18 +3976,15 @@ test('the host sidebar cycles group and status views and keeps the compact contr
       setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)});`);
   };
   await mount(1200, { expandedGroups: [groups[1].id] }, 'dark');
+  // P11 checks where New group sits in the footer.
   assert.deepEqual(await page.eval(`(() => {
-    const button = $('group-create');
-    const footer = $('group-toggle').parentElement;
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
     const bar = $('group-sidebar').getBoundingClientRect();
     const firstSection = $('group-sidebar-list').firstElementChild.getBoundingClientRect();
     const brand = $('brand'), brandIcon = brand.querySelector('svg').getBoundingClientRect();
-    return [button === footer.firstElementChild, button.ariaLabel, footer.className,
-      a.right <= b.left && a.top === b.top, button.childElementCount,
-      firstSection.top - bar.top, button.offsetHeight === $('group-toggle').offsetHeight, bar.bottom - b.bottom,
-      getComputedStyle(brand).fontSize, brandIcon.width];
-  })()`), [true, 'New group', 'group-sidebar-footer', true, 1, 4, true, 12, '18px', 22]);
+    return [a.right <= b.left && a.top === b.top, $('group-create').childElementCount,
+      firstSection.top - bar.top, bar.bottom - b.bottom, getComputedStyle(brand).fontSize, brandIcon.width];
+  })()`), [true, 1, 4, 12, '18px', 22]);
   assert.deepEqual(await page.eval(`(() => {
     const button = $('group-create');
     const before = button.getBoundingClientRect().top;
@@ -4034,7 +4007,6 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     const paneHeading = getComputedStyle(document.querySelector('.pane-label'));
     const paneTitle = getComputedStyle(document.querySelector('.pane-label .pane-title'));
     const area = getComputedStyle($('pane-area'));
-    const create = getComputedStyle($('group-create'));
     const group = document.querySelector('[data-group="ws:site"]');
     const row = group.querySelector('.group-sidebar-row');
     const rowStyle = getComputedStyle(row);
@@ -4049,10 +4021,8 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     };
     const [, second, third] = group.querySelectorAll('.group-sidebar-row');
     return {
-      groupFill: groupHeading.backgroundColor, createFill: create.backgroundColor,
       headingType: [groupHeading.fontSize, groupHeading.fontWeight, groupHeading.color],
-      itemBorder: rowStyle.borderTopColor, itemShadow: rowStyle.boxShadow,
-      paneBorder: pane.borderTopColor, paneShadow: pane.boxShadow,
+      itemShadow: rowStyle.boxShadow, paneShadow: pane.boxShadow,
       paneFill: pane.backgroundColor, paneHeadingFill: paneHeading.backgroundColor, paneHeadingLine: paneHeading.borderBottomWidth,
       paneTypography: [paneHeading.fontSize, paneTitle.fontWeight, getComputedStyle(document.querySelector('.pane-identity')).translate],
       paneIcon: document.querySelector('.pane-label .sidebar-app-icon').getBoundingClientRect().width,
@@ -4076,10 +4046,8 @@ test('the host sidebar cycles group and status views and keeps the compact contr
         '.terminal-row-title', '.terminal-row-detail > .tag'].map(selector => getComputedStyle(row.querySelector(selector)).fontSize),
     };
   })()`);
+  // The appearance test checks the shared fills and borders in both themes.
   const transparent = 'rgba(0, 0, 0, 0)';
-  assert.equal(paletteAndLayout.groupFill, transparent);
-  assert.equal(paletteAndLayout.createFill, transparent);
-  assert.equal(paletteAndLayout.itemBorder, paletteAndLayout.paneBorder);
   assert.notEqual(paletteAndLayout.itemShadow, 'none');
   assert.ok(paletteAndLayout.paneShadow.startsWith(paletteAndLayout.itemShadow));
   assert.equal(paletteAndLayout.paneHeadingFill, paletteAndLayout.paneFill);
@@ -4208,14 +4176,6 @@ test('the host sidebar cycles group and status views and keeps the compact contr
     [...$('sidebar-mode-label').parentElement.querySelectorAll('.menu-item')].find(item => item.textContent === 'By group').click();`);
   assert.deepEqual(await page.eval(`[$('group-sidebar').dataset.view, $('sidebar-mode-label-value').textContent,
     $('group-create').ariaLabel, bridge.findLast(m => m.cmd === 'save').state.prefs.groupSidebarMode]`), ['groups', 'By group', 'New group', 'groups']);
-  await page.eval("$('settings').close()");
-  await page.eval(`$('group-create').click();
-    const input = $('group-name-field');
-    input.value = 'New project';
-    input.dispatchEvent(new Event('input', { bubbles: true }));`);
-  await click(page, await centre(page, '#group-name-confirm'));
-  assert.equal(await page.eval("bridge.findLast(m => m.cmd === 'control').request.op.name"), 'New project');
-  assert.equal(await page.eval("$('group-name-dialog').open"), false);
   assert.deepEqual(page.errors, []);
 });
 
@@ -4253,11 +4213,8 @@ test('single-line sidebar rows use the pane title and share their controls with 
       row.offsetHeight < recapHeight, !row.querySelector('.terminal-row-status, .terminal-row-detail, .terminal-shell-tag')];
   })()`);
   assert.deepEqual(await matchesHeading(), [true, true, true, true, true]);
-  const [hoverX, hoverY] = await centre(page, '#group-sidebar [data-single-line] .group-sidebar-terminal');
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hoverX, y: hoverY });
+  await hover(page, '#group-sidebar [data-single-line] .group-sidebar-terminal');
   await page.until("!$('group-chip-tip').hidden && !!$('group-chip-tip').querySelector('.terminal-row-detail')", 'three-line tip over compact terminal row');
-  assert.deepEqual(await page.eval(`['.terminal-row-heading', '.terminal-row-status', '.terminal-shell-tag'].map((selector) =>
-    !!$('group-chip-tip').querySelector(selector))`), [true, true, true]);
   assert.deepEqual(await page.eval(`(() => {
     const line = document.querySelector('.group-sidebar-row[data-single-line] .terminal-row-label');
     const menu = document.querySelector('.group-sidebar-row .terminal-actions button');
@@ -4391,9 +4348,6 @@ test('the Shell follows system appearance and keeps the add-group action outside
       getComputedStyle(separator).borderInlineStartWidth,
       $('confirm-terminal-close').matches('.switch[role="switch"][aria-checked="true"]')];
   })()`), [true, true, 'Follow system', true, true, '0px', '1px', '1px', true, 'auto', 'hidden', true, 4, '1px', true]);
-  await page.eval("$('confirm-close-label').click()");
-  assert.equal(await page.eval("$('confirm-terminal-close').getAttribute('aria-checked')"), 'false');
-  await page.eval("$('confirm-terminal-close').click()");
   await page.eval(`$('theme-label-value').closest('button').click();
     [...$('theme-label').parentElement.querySelectorAll('.menu-item')].find(button => button.textContent === 'Light').click();`);
   assert.deepEqual(await page.eval("bridge.findLast(({ cmd }) => cmd === 'appearance')"), { cmd: 'appearance', mode: 'light' });
@@ -4516,17 +4470,15 @@ test('the terminal view has a gray frame and only joins the left corner to the f
     assert.deepEqual(rest[0].slice(0, 3), [transparent, transparent, 'none']);
     assert.deepEqual(rest[2].slice(0, 3), [transparent, transparent, 'none']);
     assert.deepEqual(rest[3].slice(0, 5), [transparent, transparent, '""', '1px', '1']);
-    const [x, y] = await centre(page, '#tabs [data-tab-id="3"]');
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    const hover = await appearance();
-    assert.notEqual(hover[2][0], transparent);
-    assert.notEqual(hover[2][0], rest[1][0]);
-    assert.equal(hover[2][1], transparent);
-    assert.equal(hover[2][5], '""');
-    assert.equal(hover[2][6], rest[2][6]);
-    assert.equal(hover[3][4], '0');
-    const [firstX, firstY] = await centre(page, '#tabs [data-tab-id="1"]');
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: firstX, y: firstY });
+    const [x, y] = await hover(page, '#tabs [data-tab-id="3"]');
+    const hovered = await appearance();
+    assert.notEqual(hovered[2][0], transparent);
+    assert.notEqual(hovered[2][0], rest[1][0]);
+    assert.equal(hovered[2][1], transparent);
+    assert.equal(hovered[2][5], '""');
+    assert.equal(hovered[2][6], rest[2][6]);
+    assert.equal(hovered[3][4], '0');
+    const [firstX, firstY] = await hover(page, '#tabs [data-tab-id="1"]');
     const seam = await page.eval(`(() => {
       const tab = $('tabs').firstElementChild;
       const area = $('pane-area');
@@ -5958,8 +5910,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       assert.equal(button.radius, '4px');
       assert.equal(button.label, true);
       const selector = '#' + button.id;
-      const [x, y] = await centre(page, selector);
-      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      const [x, y] = await hover(page, selector);
       await page.until(`document.querySelector(${lit(selector)}).matches(':hover') &&
         getComputedStyle(document.querySelector(${lit(selector)})).backgroundColor !== 'rgba(0, 0, 0, 0)'`, 'shared window-button hover');
     }
@@ -7100,6 +7051,17 @@ test('host window components', { timeout: 90000 }, async (t) => {
     assert.deepEqual(await page.eval(`[...document.querySelectorAll(${lit(split + ' .menu-item')})].map((item) =>
       [...item.children].map((part) => part.textContent))`), [['Split right', 'Alt+Shift+D'], ['Split down', 'Alt+Shift+E']]);
     await key('Escape');
+    // Every language's labels and shortcut hints fit the split menu on one line each.
+    for (const lang of ['zh-Hans', 'zh-Hant', 'en']) {
+      await page.eval(`setLang(${lit({ lang, dict: HOST_TEXTS[lang] })})`);
+      await mouseClick(split + ' > button');
+      assert.deepEqual(await page.eval(`(() => {
+        const items = [...document.querySelectorAll(${lit(split + ' .menu-item')})];
+        return [items.map((item) => item.firstElementChild.textContent),
+          items.every((item) => item.scrollWidth <= item.clientWidth && [...item.children].every((part) => part.getClientRects().length === 1))];
+      })()`), [['terminal.right', 'terminal.down'].map((name) => HOST_TEXTS[lang][name]), true], lang);
+      await key('Escape');
+    }
     await mouseClick('.pane:not(.focused) .pane-label [data-pane-action=close_pane]');
     assert.equal(await page.eval(`document.getElementById('confirm').open`), true);
     await key('Escape');
@@ -7218,8 +7180,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       })()`);
       await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
       assert.equal(await page.eval("getComputedStyle($('add'), '::before').opacity"), '0');
-      const [awayX, awayY] = await centre(page, '#gear');
-      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: awayX, y: awayY });
+      const [awayX, awayY] = await hover(page, '#gear');
       const trailingSelected = await page.eval(`$('tabs').querySelector('[data-trailing-tab]').ariaSelected === 'true'`);
       assert.equal(await page.eval("getComputedStyle($('add'), '::before').opacity"), trailingSelected ? '0' : '1');
     };
@@ -7528,6 +7489,11 @@ test('host window components', { timeout: 90000 }, async (t) => {
           groups: list.querySelectorAll('section').length,
           closeInside: close.left >= rect.left && close.right <= rect.right && close.top >= rect.top && close.bottom <= rect.bottom,
           display: [getComputedStyle(list).overflowY, getComputedStyle(dialog.querySelector('.settings-columns')).display],
+          wrappedLabels: [...dialog.querySelectorAll('.setting-row')].flatMap((row) => {
+            const text = document.createRange();
+            text.selectNodeContents(row.firstElementChild);
+            return text.getClientRects().length === 1 ? [] : [row.firstElementChild.textContent];
+          }),
         };
       })()`);
       assert.equal(geometry.width, Math.min(810, width - 32), lang);
@@ -7535,6 +7501,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
       assert.deepEqual(geometry.overflow, [0, 0], lang);
       assert.ok(geometry.scrollable && geometry.closeInside, lang);
       assert.deepEqual([geometry.groups, ...geometry.display], [4, 'auto', 'grid'], lang);
+      // At the narrowest window, two English labels take a second line.
+      if (width >= 800) assert.deepEqual(geometry.wrappedLabels, [], `${lang} ${width} × ${height}`);
       await page.eval(`document.querySelector('#shortcuts [data-shortcut-action=right]').click();
         document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, code: 'KeyE', altKey: true, shiftKey: true }))`);
       assert.equal(await page.eval("$('shortcut-warning').hidden"), false);

@@ -134,7 +134,6 @@
   "terminal.shortcut_group.edit": "Clipboard and search",
   "terminal.end_terminal": "End terminal",
   "terminal.sidebar_terminal": "{terminal} · {state}",
-  "terminal.unnamed": "Terminal",
   "terminal.tab_close_detail.one": "This will end {count} terminal and stop its running programs.",
   "terminal.tab_close_detail.other": "This will end {count} terminals and stop their running programs.",
   "terminal.window_stays": "#{id} is in use on {device} and will stay open.",

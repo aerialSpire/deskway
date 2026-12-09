@@ -1,19 +1,23 @@
 import { h } from './js/dom.js';
-import { draggable } from './js/session/floating.js';
 import { placeTip } from './js/views/tip.js';
-import { chromeIcon } from './window-buttons.js';
-import { keyedViews, setAttr, setText, syncChildren } from '../../../web/static/js/terminal-groups.js';
+import { keyedViews, setText, syncChildren } from '../../../web/static/js/terminal-groups.js';
 
 const hoverDelay = 280;
 const anchorSelector = '#tabs > [data-tab-id], #tab-picker [data-preview-tab]';
 
-export function terminalTabPreview(makeItem, details) {
+// The terminals of a tab, shown as the sidebar shows them while the pointer rests on the tab or on
+// its entry in the tab list. Pinned, it lists the panes a zoom hides. `details(id, pinned)` gives
+// { title, rows, selected } or nothing.
+export function terminalTabPreview(cards, select, details) {
   const heading = h('div', { id: 'tab-preview-heading', class: 'terminal-preview-heading' });
   const list = h('div', { class: 'terminal-preview-rows', role: 'list' });
   const card = h('div', { id: 'tab-preview', class: 'tip-surface terminal-preview', role: 'dialog', 'aria-labelledby': heading.id, popover: 'manual' },
     heading, list);
   document.body.append(card);
-  const views = keyedViews((id) => makeItem(id, dismiss));
+  const views = keyedViews((id) => cards.item(id, { preview: true, onSelect: (wire) => {
+    dismiss();
+    select(wire);
+  } }));
   let anchor, id, fromMenu, pinned, timer;
 
   function dismiss() {
@@ -35,8 +39,8 @@ export function terminalTabPreview(makeItem, details) {
     const preview = details(id, pinned);
     if (!preview) { dismiss(); return; }
     setText(heading, preview.title);
-    const members = views(preview.rows.map(({ row }) => row.id));
-    for (const item of preview.rows) members.get(item.row.id).update(item);
+    const members = views(preview.rows.map((row) => row.id));
+    for (const row of preview.rows) members.get(row.id).update(row, { expanded: true, selected: preview.selected });
     syncChildren(list, Array.from(members.values(), ({ el }) => el));
     anchor.setAttribute('aria-details', card.id);
     position();
@@ -110,54 +114,4 @@ export function terminalTabPreview(makeItem, details) {
   return { refresh, dismiss, toggleHiddenPanes, reposition(trigger) {
     if (trigger === anchor && card.matches(':popover-open')) position();
   } };
-}
-
-export function terminalZoomDock(area, { preview, restore, reposition }) {
-  const grip = h('span', { class: 'terminal-zoom-grip', 'aria-hidden': 'true' }, chromeIcon('grip'));
-  const peek = h('button', {
-    class: 'btn text mini terminal-zoom-peek', type: 'button', 'data-keyboard-focus': true,
-    'aria-haspopup': 'dialog', 'aria-controls': 'tab-preview', 'aria-expanded': 'false',
-  });
-  const reset = h('button', { class: 'btn icon mini', type: 'button', 'data-keyboard-focus': true },
-    chromeIcon('restorePane'));
-  const dock = h('div', { id: 'terminal-zoom-dock', class: 'tip-surface', hidden: true }, grip, peek, reset);
-  area.append(dock);
-  peek.onclick = () => preview(peek);
-  reset.onclick = restore;
-
-  let position, start;
-  function place() {
-    if (dock.hidden) return;
-    if (position) {
-      const inset = 4;
-      const clamp = (value, limit) => Math.max(inset, Math.min(value, limit - inset));
-      const x = clamp(position.x, area.clientWidth - dock.offsetWidth);
-      const y = clamp(position.y, area.clientHeight - dock.offsetHeight);
-      dock.style.left = x + 'px';
-      dock.style.top = y + 'px';
-      dock.style.right = dock.style.bottom = 'auto';
-    }
-    reposition(peek);
-  }
-  draggable(dock, {
-    ignore: (event) => !event.isPrimary || event.button !== 0 || !!event.target.closest('button'), slop: 4,
-    start: () => { start = { x: dock.offsetLeft, y: dock.offsetTop }; },
-    move: (dx, dy) => { position = { x: start.x + dx, y: start.y + dy }; place(); },
-  });
-  const size = new ResizeObserver(place);
-  size.observe(area);
-  size.observe(dock);
-
-  return {
-    update(icons, peekLabel, restoreLabel, restoreHint) {
-      dock.hidden = !icons;
-      if (!icons) return;
-      if (!peek.firstChild?.isEqualNode(icons)) peek.replaceChildren(icons);
-      setAttr(peek, 'aria-label', peekLabel);
-      setAttr(peek, 'title', peekLabel);
-      setAttr(reset, 'aria-label', restoreLabel);
-      setAttr(reset, 'title', restoreHint);
-      place();
-    },
-  };
 }

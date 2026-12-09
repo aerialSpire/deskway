@@ -135,7 +135,6 @@
   "terminal.shortcut_group.edit": "剪贴板和查找",
   "terminal.end_terminal": "结束终端",
   "terminal.sidebar_terminal": "{terminal} · {state}",
-  "terminal.unnamed": "终端",
   "terminal.tab_close_detail.one": "将结束此标签页中的 {count} 个终端，正在运行的程序也会停止。",
   "terminal.tab_close_detail.other": "将结束此标签页中的 {count} 个终端，正在运行的程序也会停止。",
   "terminal.window_stays": "#{id} 正在 {device} 上使用，不会关闭。",

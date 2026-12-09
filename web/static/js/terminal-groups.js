@@ -89,46 +89,45 @@ export function terminalRowDetails(row, t, ago, { lastShown, useHere = false } =
     name: custom_name, title, shell, lastOutput, bell: bellText, notice: notice?.text };
 }
 
+// The pieces every terminal row shows. Each surface arranges them in its own lines;
+// `fill` returns the full status, which surfaces show as text or as a title.
+export function terminalRowParts(h) {
+  const parts = {
+    number: h('span', { class: 'name terminal-row-number' }),
+    name: h('bdi', { class: 'terminal-row-label' }),
+    shell: h('span', { class: 'tag terminal-shell-tag' }),
+    heading: h('span', { class: 'list-name terminal-row-heading' }),
+    statusText: h('bdi', { class: 'terminal-row-status-text' }),
+    status: h('small', { class: 'list-sub terminal-row-status' }),
+    title: h('small', { class: 'list-sub terminal-row-title' }),
+    el: h('span', { class: 'list-text text terminal-row-content' }),
+    fill(row) {
+      setText(parts.number, row.heading);
+      setText(parts.name, row.name);
+      setText(parts.shell, row.shell);
+      setAttr(parts.shell, 'title', row.shell || null);
+      setText(parts.title, row.title);
+      return [row.state, row.holder].filter(Boolean).join(' · ');
+    },
+  };
+  return parts;
+}
+
 export function terminalRowContent(h, t) {
-  const number = h('span', { class: 'name terminal-row-number' });
+  const parts = terminalRowParts(h);
   const separator = h('span', { class: 'list-sub', 'aria-hidden': 'true' }, '·');
-  const name = h('bdi', { class: 'terminal-row-label' });
-  const shell = h('span', { class: 'tag terminal-shell-tag' });
   const last = h('span', { class: 'tag' });
-  const heading = h('span', { class: 'list-name terminal-row-heading' }, number);
   const mark = terminalProgressMark(h, '');
-  const statusText = h('bdi', { class: 'terminal-row-status-text' });
-  const time = h('small', { class: 'list-sub terminal-row-time' });
-  const status = h('small', { class: 'list-sub terminal-row-status' }, mark, statusText);
-  const title = h('small', { class: 'list-sub terminal-row-title' });
-  const detail = h('span', { class: 'terminal-row-detail' });
-  const el = h('span', { class: 'list-text text terminal-row-content' }, heading, status);
-  return { el, update(row, { showShell = true, showMark = true, nameFirst = false, shellOnDetail = false,
-    statusLabel, timeLabel, titleTarget = el, singleLine = false } = {}) {
-    const fullStatus = [row.state, row.holder].filter(Boolean).join(' · ');
-    if (titleTarget) setAttr(titleTarget, 'title', fullStatus);
-    setText(number, row.heading);
-    setText(name, row.name);
-    const shellTag = showShell && row.shell && shell;
-    setText(shell, row.shell);
-    setAttr(shell, 'title', row.shell || null);
+  return { el: parts.el, update(row, { showShell = true, titleTarget = parts.el } = {}) {
+    const fullStatus = parts.fill(row);
+    setAttr(titleTarget, 'title', fullStatus);
     if (row.lastUsed) setText(last, t('terminal.lastUsed'));
-    syncChildren(heading, [nameFirst ? row.name && name : number,
-      nameFirst ? number : row.name && separator, !nameFirst && row.name && name,
-      !shellOnDetail && shellTag, row.lastUsed && last]);
-    if (singleLine) {
-      syncChildren(el, [heading]);
-      return;
-    }
-    const description = statusLabel ?? fullStatus;
-    setText(statusText, description);
-    if (timeLabel) setText(time, timeLabel);
-    setText(title, row.title);
-    if (showMark) terminalProgressMark(h, row.tone, mark);
-    syncChildren(status, [showMark && mark, statusText, timeLabel && time]);
-    if (shellOnDetail) syncChildren(detail, [row.title && title, shellTag]);
-    const footer = shellOnDetail ? detail : (row.title && title);
-    syncChildren(el, [heading, (description || showMark || timeLabel) && status, footer]);
+    setText(parts.statusText, fullStatus);
+    terminalProgressMark(h, row.tone, mark);
+    syncChildren(parts.heading, [parts.number, row.name && separator, row.name && parts.name,
+      showShell && row.shell && parts.shell, row.lastUsed && last]);
+    syncChildren(parts.status, [mark, parts.statusText]);
+    syncChildren(parts.el, [parts.heading, parts.status, row.title && parts.title]);
   } };
 }
 

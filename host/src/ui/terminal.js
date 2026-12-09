@@ -3,6 +3,7 @@ import { FitAddon } from './vendor/addon-fit.mjs';
 import { SCROLLBACK_VALUES } from '../../../web/static/js/terminal-scrollback.js';
 import { DEFAULT_TEXT_SIZE, MAX_TEXT_SIZE, MIN_TEXT_SIZE, textSize } from '../../../web/static/js/terminal-text-size.js';
 import { svg, ICONS } from './js/dom.js';
+import { reducedMotion } from './js/env.js';
 import { loadTerminalFont, terminalFont } from './js/terminal-font.js';
 import { TerminalImeAnchor } from './js/terminal-ime-anchor.js';
 import { TerminalSearch } from './js/terminal-search.js';
@@ -16,12 +17,15 @@ import { dialogKeys, showDialog } from './js/confirmation.js';
 import { chromeIcon, windowButton } from './window-buttons.js';
 import { appearanceOptions, hostAppearance } from './appearance.js';
 import { stepper } from './js/views/stepper.js';
-import { clampRatio, dragDivider, emptyLayout, leaves, paneDivider, paneInDirection, paneTab, reduceLayout } from './terminal-layout.js';
+import { clampRatio, dragDivider, emptyLayout, isSplit, leaves, paneDivider, paneInDirection, paneTab, reduceLayout } from './terminal-layout.js';
 import { actions, chord, chordLabel, defaults, preferences, shellSelection, shortcutFor, shortcutGroups } from './terminal-settings.js';
 import { fitDirectory, inlineRename, paneTitle as formatPaneTitle, textWidthFor } from './terminal-title.js';
-import { terminalAppIcon, terminalSidebar } from './terminal-sidebar.js';
-import { terminalTabPreview, terminalZoomDock } from './terminal-tab-preview.js';
-import { outputTimes, recordShownOutput, setAttr, setText, terminalProgress } from '../../../web/static/js/terminal-groups.js';
+import { terminalAppIcon, terminalCards, terminalIconStack } from './terminal-card.js';
+import { terminalSidebar } from './terminal-sidebar.js';
+import { terminalTabPreview } from './terminal-tab-preview.js';
+import { paneZoom } from './terminal-zoom.js';
+import { paintTerminalGutters } from './terminal-gutters.js';
+import { outputTimes, recordShownOutput, setAttr, setText } from '../../../web/static/js/terminal-groups.js';
 
 const encoder = new TextEncoder();
 const PANE_HEADING_CONTROLS = '.dropdown, button, input';
@@ -63,11 +67,9 @@ let menuPane, paneDrag;
 // Each tab's element, kept from one render to the next so that becoming current moves (CSS
 // transitions) instead of jumping; the tab shown last, to fade its panes in when another is chosen.
 const tabElements = new Map();
-let tabsDrawn = false, shownTab, zoomedPane, shownZoom;
-let zoomMotion = [];
+let tabsDrawn = false, shownTab;
 const selected = () => layout.tabs.find(({ id }) => id === (paneDrag?.tab ?? layout.selected));
 const focused = () => panes.get(selected()?.focus);
-const presentedTree = (tab) => tab && (zoomedPane === tab.focus ? tab.focus : tab.tree);
 const searchLabels = () => ({ search: t('terminal.search'), previous: t('terminal.previous'), next: t('terminal.next'), close: t('common.close') });
 const search = new TerminalSearch(searchLabels(), () => focused()?.term?.focus());
 const status = (id) => rows?.find((row) => row.id === id);
@@ -311,46 +313,6 @@ function localTerminalLinks(screen, term) {
       provider.dispose();
     },
   };
-}
-
-function terminalGutterColor(slot, cell) {
-  const inverse = cell?.isInverse();
-  let palette = '', background = '';
-  if (inverse && cell.isFgDefault()) {
-    // The DOM renderer uses this palette entry for the default foreground under inverse video.
-    palette = 'xterm-bg-257';
-  } else if (cell && (inverse || !cell.isBgDefault())) {
-    const color = inverse ? cell.getFgColor() : cell.getBgColor();
-    if (inverse ? cell.isFgRGB() : cell.isBgRGB()) background = `#${color.toString(16).padStart(6, '0')}`;
-    else palette = `xterm-bg-${color}`;
-  }
-  if (slot.className !== palette) slot.className = palette;
-  slot.style.backgroundColor = background;
-}
-
-function paintTerminalGutters(term) {
-  if (!term.element.querySelector('.xterm-rows')) return;
-  const [left, right] = ['start', 'end'].map((edge) => h('div', {
-    class: 'terminal-gutter', 'data-edge': edge, 'aria-hidden': 'true',
-  }));
-  term.element.querySelector('.xterm-screen').append(left, right);
-  const cell = term.buffer.active.getNullCell();
-  term.onRender(({ start, end }) => {
-    if (left.childElementCount !== term.rows) {
-      for (const edge of [left, right]) edge.replaceChildren(...Array.from({ length: term.rows }, () => h('span')));
-      start = 0;
-      end = term.rows - 1;
-    }
-    const buffer = term.buffer.active;
-    const last = term.cols - 1;
-    for (let y = start; y <= end; y++) {
-      const line = buffer.getLine(buffer.viewportY + y);
-      terminalGutterColor(left.children[y], line?.getCell(0, cell));
-      const lastCell = line?.getCell(last, cell);
-      // A wide glyph's background is set on the cell where it begins.
-      terminalGutterColor(right.children[y], last > 0 && lastCell?.getWidth() === 0 ? line.getCell(last - 1, cell) : lastCell);
-    }
-  });
 }
 
 function mount(pane) {
@@ -606,8 +568,8 @@ window.terminalEnded = (id, why) => {
 
 function open(direction, pane = focused(), group) {
   if (!rows || pending) return;
-  if (direction && zoomedPane !== undefined) {
-    zoomedPane = undefined;
+  if (direction && zoom.pane !== undefined) {
+    zoom.clear();
     render();
   }
   const tab = pane ? paneTab(layout, pane.id) : selected();
@@ -628,13 +590,17 @@ function selectGroupTerminal(row) {
   else pane?.term?.focus();
 }
 
+const cards = terminalCards({
+  t, lang, lastShown: (id) => lastShown[id], describeTitle: terminalTitle,
+  statusView: () => prefs?.groupSidebarMode === 'status',
+});
+const dragCard = cards.dragCard();
 const sidebar = terminalSidebar({
-  $, t, lang, send, nextLink: () => ++serial, hitRegions, holdPaneWidth, ask, save,
+  $, t, send, nextLink: () => ++serial, hitRegions, holdPaneWidth, ask, save,
   preferences: () => prefs,
   onViewChange: () => renderSidebarSettings(),
   focusedId: () => focused()?.id,
-  lastShown: (id) => lastShown[id],
-  describeTitle: terminalTitle,
+  cards, dragCard,
   open: (group) => open(undefined, focused(), group),
   select: selectGroupTerminal,
   drag: startSidebarDrag,
@@ -654,37 +620,36 @@ function select(id) {
   focused()?.term?.focus();
 }
 
-function tabIcons(ids) {
-  return h('span', { class: 'tab-icons', 'aria-hidden': 'true' }, ...ids.slice(0, 3).map((id) => {
-    const terminal = status(id) ?? {};
-    const icon = terminalAppIcon();
-    icon.el.classList.add('tab-icon-tile');
-    icon.update(terminal.program, terminalProgress(terminal, t, lastShown[id]).tone);
-    return icon.el;
-  }));
-}
+// A tab's terminals as the tab strip and the tab list show them: their icons, then their numbers.
+const iconsOf = (ids) => ids.map((id) => cards.iconOf(status(id) ?? { id }));
 
-function tabDisplay(tab) {
-  const ids = leaves(tab.tree);
-  return h('span', { class: 'tab-display' }, tabIcons(ids), tabLabel(ids));
+function tabDisplay() {
+  const icons = terminalIconStack();
+  const el = h('span', { class: 'tab-display' }, icons.el, h('span', { class: 'tab-title' }));
+  return { el, update(ids) {
+    icons.update(iconsOf(ids));
+    const label = tabLabel(ids);
+    if (!el.lastElementChild.isEqualNode(label)) el.lastElementChild.replaceWith(label);
+  } };
 }
 
 function tabPickerItem(item, tab) {
-  const entry = item(tabDisplay(tab), () => select(tab.id));
+  const display = tabDisplay();
+  display.update(leaves(tab.tree));
+  const entry = item(display.el, () => select(tab.id));
   entry.dataset.previewTab = tab.id;
   setAttr(entry, 'aria-current', tab.id === layout.selected ? 'true' : null);
   return entry;
 }
 
 const tabList = h('button', { class: 'btn icon compact', type: 'button' }, svg(ICONS.chevron));
-const hiddenPanes = (tab) => tab && tab.focus === zoomedPane ? leaves(tab.tree).filter((id) => id !== zoomedPane) : [];
-const tabPreview = terminalTabPreview(sidebar.previewItem, (id, onlyHidden) => {
+const tabPreview = terminalTabPreview(cards, selectGroupTerminal, (id, onlyHidden) => {
   const tab = layout.tabs.find((entry) => entry.id === id);
   if (!tab) return;
-  const ids = onlyHidden ? hiddenPanes(tab) : leaves(tab.tree);
+  const ids = onlyHidden ? zoom.hidden(tab) : leaves(tab.tree);
   if (!ids.length) return;
-  return { title: onlyHidden ? t('terminal.zoom_hidden') : tabLabel(ids).textContent,
-    rows: sidebar.previewRows(ids.map((id) => status(id) ?? { id, shell: panes.get(id)?.shell })) };
+  return { title: onlyHidden ? t('terminal.zoom_hidden') : tabLabel(ids).textContent, selected: focused()?.id,
+    rows: cards.describe(ids.map((id) => status(id) ?? { id, shell: panes.get(id)?.shell })) };
 });
 const tabMenu = dropdown('tab-list', tabList, (item) => layout.tabs.map((tab) => tabPickerItem(item, tab)),
   { floating: 'top-layer', verticalAnchor: titleBar, className: 'host-menu', compact: true });
@@ -695,20 +660,21 @@ tabMenu.el.querySelector('[role="menu"]').addEventListener('beforetoggle', (even
 });
 $('tab-picker').replaceWith(tabMenu.el);
 
-function createTab(id, display) {
+function createTab(id) {
+  const display = tabDisplay();
   const close = h('button', { class: 'btn icon inline tab-close', type: 'button' }, chromeIcon('close'));
   close.onclick = () => {
     if (layout.selected !== id) select(id);
     closeTab(layout.tabs.find((tab) => tab.id === id));
   };
-  const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id }, display, close);
+  const el = h('div', { class: 'tab', role: 'tab', 'data-tab-id': id }, display.el, close);
   el.onclick = (event) => { if (!event.target.closest('button')) select(id); };
   return { el, display, close };
 }
 
 function selectPane(pane) {
   if (!pane.id || paneDrag?.active || focused() === pane) return;
-  if (zoomedPane !== undefined) change({ type: 'focus', id: pane.id });
+  if (zoom.pane !== undefined) change({ type: 'focus', id: pane.id });
   else {
     layout = reduceLayout(layout, { type: 'focus', id: pane.id });
     showFocus();
@@ -718,7 +684,8 @@ function selectPane(pane) {
 }
 
 const paneArea = $('pane-area');
-const zoomDock = terminalZoomDock(paneArea, {
+const zoom = paneZoom(paneArea, {
+  paneElement: (id) => panes.get(id)?.el,
   preview(trigger) {
     closeDropdown();
     tabPreview.toggleHiddenPanes(trigger, selected()?.id);
@@ -805,7 +772,7 @@ function trackPaneDrag(event) {
     tabPreview.dismiss();
     document.body.classList.add('pane-dragging');
     const { id, shell } = drag.pane;
-    sidebar.dragItem.show(status(id) ?? { id, shell });
+    dragCard.show(status(id) ?? { id, shell });
   }
   drag.point = { clientX: event.clientX, clientY: event.clientY };
   updatePaneDrop(drag);
@@ -814,7 +781,7 @@ function trackPaneDrag(event) {
 function updatePaneDrop(drag) {
   const target = terminalDropTarget(drag.point);
   const { action, rect, tab, forbidden, insertion, zone, labelKey, returnToPane } = target;
-  sidebar.dragItem.move(drag.point.clientX, drag.point.clientY);
+  dragCard.move(drag.point.clientX, drag.point.clientY);
   sidebar.showDrop(target);
   document.body.classList.toggle('pane-drop-forbidden', !!forbidden);
   if (tab !== drag.hover) {
@@ -850,7 +817,7 @@ function endPaneDrag(event) {
   setAttr(dropPreview, 'data-pane-zone', null);
   setAttr(dropPreview, 'data-drop-label', null);
   dropPreview.removeAttribute('data-pane-return');
-  sidebar.dragItem.hide();
+  dragCard.hide();
   sidebar.showDrop();
   document.body.classList.remove('pane-dragging', 'pane-drop-forbidden');
   hitRegions();
@@ -991,11 +958,11 @@ function renderPaneHeading(pane, row) {
     pane.label.append(pane.icon.el, h('span', { class: 'pane-identity' }, pane.titleLabel, pane.number),
       pane.groupLabel, pane.shellTag, pane.actions.el);
   }
-  const { buttons, close, zoom, menus } = pane.actions;
-  const zoomed = zoomedPane === pane.id;
-  zoom.hidden = !hasMultiplePanes(paneTab(layout, pane.id));
-  zoom.firstElementChild.toggleAttribute('hidden', zoomed);
-  zoom.lastElementChild.toggleAttribute('hidden', !zoomed);
+  const { buttons, close, zoom: zoomButton, menus } = pane.actions;
+  const zoomed = zoom.pane === pane.id;
+  zoomButton.hidden = !isSplit(paneTab(layout, pane.id));
+  zoomButton.firstElementChild.toggleAttribute('hidden', zoomed);
+  zoomButton.lastElementChild.toggleAttribute('hidden', !zoomed);
   close.hidden = !!busy(row);
   for (const button of buttons) {
     const action = button.dataset.paneAction;
@@ -1007,16 +974,16 @@ function renderPaneHeading(pane, row) {
   setText(pane.shellTag, pane.shell ?? row?.shell);
   pane.shellTag.hidden = !pane.shellTag.textContent;
   setAttr(pane.shellTag, 'title', pane.shellTag.textContent || null);
-  const { tone } = terminalProgress(row ?? {}, t, lastShown[pane.id]);
-  pane.icon.update(row?.program, tone);
-  sidebar.heading(pane.groupLabel, row?.group);
+  const icon = cards.iconOf(row ?? { id: pane.id });
+  pane.icon.update(icon.program, icon.tone);
+  cards.groupLabel(pane.groupLabel, row?.group);
   for (const menu of menus) menu.refresh();
   renderPaneTitle(pane);
 }
 
 // Remove the entrance class when its own animation ends or is interrupted by a quick tab switch.
 function playOnce(el, cls, name) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (reducedMotion()) return;
   el.classList.add(cls);
   const ended = (event) => {
     if (event.animationName !== name) return;
@@ -1030,25 +997,19 @@ function playOnce(el, cls, name) {
 
 function render() {
   const activeTab = selected();
-  if (zoomedPane !== activeTab?.focus || !hasMultiplePanes(activeTab)) zoomedPane = undefined;
-  const zoomChanged = shownZoom !== zoomedPane;
-  if (zoomChanged || activeTab?.id !== shownTab) cancelZoomMotion();
-  const animateZoom = activeTab && zoomChanged && activeTab.id === shownTab && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const from = animateZoom && panes.get(zoomedPane)?.el.getBoundingClientRect();
-  const treeView = presentedTree(activeTab);
+  const zoomChange = zoom.begin(activeTab, activeTab?.id === shownTab);
+  const treeView = zoom.tree(activeTab);
   const tabEls = layout.tabs.map((tab) => {
     const active = tab === activeTab;
     const id = tab.id;
-    const display = tabDisplay(tab);
     let view = tabElements.get(id);
     if (!view) {
-      view = createTab(id, display);
+      view = createTab(id);
       // A tab opened while the window is up arrives; the ones there when it opens are simply there.
       if (tabsDrawn) playOnce(view.el, 'entering', 'tab-in');
       tabElements.set(id, view);
-    } else if (!view.display.isEqualNode(display)) {
-      view.display.replaceChildren(...display.childNodes);
     }
+    view.display.update(leaves(tab.tree));
     setAttr(view.el, 'aria-selected', active);
     setAttr(view.close, 'aria-label', t('terminal.close_tab'));
     view.close.classList.toggle('on-dark', active);
@@ -1091,15 +1052,10 @@ function render() {
     // Another tab chosen: its terminals fade in rather than snap.
     if (tabsDrawn && activeTab && activeTab.id !== shownTab) playOnce($('panes').firstElementChild, 'arriving', 'panes-in');
   }
-  const view = $('panes').firstElementChild;
-  if (view && from?.width && from.height) zoomMotion = [revealZoomedPane(view, from)];
-  if (view && animateZoom && zoomedPane === undefined) {
-    zoomMotion = fadeRestoredPanes(view, panes.get(shownZoom)?.el);
-  }
-  shownZoom = zoomedPane;
-  const hidden = hiddenPanes(activeTab);
-  zoomDock.update(hidden.length ? tabIcons(hidden) : null, t('terminal.zoom_show_hidden', { count: hidden.length }),
-    actionName('zoom_pane_out'), actionTitle('zoom_pane_out', 'zoom_pane'));
+  zoom.finish($('panes').firstElementChild, zoomChange);
+  const hidden = zoom.hidden(activeTab);
+  zoom.showDock(iconsOf(hidden), { peekLabel: t('terminal.zoom_show_hidden', { count: hidden.length }),
+    restoreLabel: actionName('zoom_pane_out'), restoreHint: actionTitle('zoom_pane_out', 'zoom_pane') });
   tabPreview.refresh();
   shownTab = activeTab?.id;
   tabsDrawn = true;
@@ -1177,12 +1133,10 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
   const previous = rows;
   rows = list;
   sidebar.setStatus(list, definitions);
+  cards.setGroups(definitions);
   $('add').disabled = !list;
   if (!list) {
-    zoomedPane = undefined;
-    cancelZoomMotion();
-    shownZoom = undefined;
-    zoomDock.update(null);
+    zoom.reset();
     tabPreview.dismiss();
     endPaneDrag();
     if (!settings.open) closeDropdown();
@@ -1269,10 +1223,10 @@ function setTitleMode(mode) {
   renderTitleMode();
   save();
 }
-const sidebarModePicker = settingsPicker('sidebar-mode-label', sidebar.setMode);
+const sidebarModePicker = settingsPicker('sidebar-mode-label', (mode) => sidebar.setView('groupSidebarMode', mode));
 const singleLineSetting = $('sidebar-single-line');
 const collapseSetting = $('sidebar-collapse');
-singleLineSetting.onclick = () => sidebar.setSingleLine(!prefs.groupSidebarSingleLine);
+singleLineSetting.onclick = () => sidebar.setView('groupSidebarSingleLine', !prefs.groupSidebarSingleLine);
 collapseSetting.onclick = sidebar.toggle;
 function renderSidebarSettings() {
   sidebarModePicker([['groups', t('terminal.sidebar_by_group')], ['status', t('terminal.sidebar_by_status')]], prefs.groupSidebarMode);
@@ -1309,9 +1263,6 @@ confirmClose.onclick = () => {
 function renderSettings() {
   for (const [id, action] of [['add', 'new_tab'], ['gear', 'settings'], ['window-close', 'close_window']]) {
     $(id).title = actionTitle(action);
-  }
-  for (const { closeButton } of panes.values()) {
-    if (closeButton) closeButton.title = actionTitle('close_pane');
   }
   updateCloseTab();
   renderShellSelection();
@@ -1403,7 +1354,7 @@ function shiftTab(offset) {
 
 function focusDirection(direction) {
   const tab = selected();
-  if (!tab || typeof tab.tree === 'number') return;
+  if (!isSplit(tab)) return;
   const pane = panes.get(paneInDirection(tab.tree, tab.focus, direction));
   if (pane) {
     selectPane(pane);
@@ -1414,7 +1365,7 @@ function focusDirection(direction) {
 
 function resizeDirection(direction) {
   const tab = selected();
-  if (!tab || zoomedPane !== undefined) return;
+  if (!tab || zoom.pane !== undefined) return;
   const divider = paneDivider(tab.tree, tab.focus, direction);
   if (!divider) return;
   const ratio = clampRatio(divider.ratio + (direction === 'left' || direction === 'up' ? -.05 : .05));
@@ -1424,40 +1375,14 @@ function resizeDirection(direction) {
   }
 }
 
-function hasMultiplePanes(tab) {
-  return !!tab && typeof tab.tree !== 'number';
-}
-
-function cancelZoomMotion() {
-  for (const animation of zoomMotion) animation.cancel();
-  zoomMotion = [];
-}
-
-function revealZoomedPane(view, start) {
-  const full = view.getBoundingClientRect();
-  const insets = [start.top - full.top, full.right - start.right, full.bottom - start.bottom, start.left - full.left];
-  // The new layout and PTY sizes are already in place. Reveal that view without resizing it again.
-  const edge = insets.map((inset) => Math.max(0, inset) + 'px').join(' ');
-  return view.animate([{ clipPath: `inset(${edge} round var(--r-pane))` }, { clipPath: 'inset(-8px round var(--r-pane))' }],
-    { duration: 180, easing: 'ease-out' });
-}
-
-function fadeRestoredPanes(view, previousPane) {
-  // Keep the pane the user was reading visible. Only returning panes and dividers fade in,
-  // at their final size, so no terminal needs to reflow during the animation.
-  return [...view.querySelectorAll('.pane, .gap')]
-    .filter((element) => element !== previousPane)
-    .map((element) => element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' }));
-}
-
-const zoomAction = (pane) => zoomedPane === pane.id ? 'zoom_pane_out' : 'zoom_pane_in';
+const zoomAction = (pane) => zoom.pane === pane.id ? 'zoom_pane_out' : 'zoom_pane_in';
 
 function togglePaneZoom(pane = focused()) {
   const tab = paneTab(layout, pane?.id);
-  if (!hasMultiplePanes(tab) || layout.selected !== tab.id) return;
+  if (!isSplit(tab) || layout.selected !== tab.id) return;
   const previous = layout;
   if (tab.focus !== pane.id) layout = reduceLayout(layout, { type: 'focus', id: pane.id });
-  zoomedPane = zoomedPane === pane.id ? undefined : pane.id;
+  zoom.toggle(pane.id);
   render();
   if (layout !== previous) save();
   if (pane.screen.inert) pane.button.focus();
@@ -1495,7 +1420,7 @@ function paneMoreItems(item, submenu, pane) {
       movePane({ type: 'move-to-tab', id: pane.id, tab: tab.id });
     })), { disabled: !tabs.length, popover: false }),
     item(t('terminal.detach_pane'), () => movePane({ type: 'move-to-new-tab', id: pane.id }),
-      { disabled: !hasMultiplePanes(source) }),
+      { disabled: !isSplit(source) }),
   ];
 }
 
@@ -1508,7 +1433,7 @@ function movePane(event) {
 function paneLayoutItems(item, submenu, pane) {
   return [
     ...paneSplitItems(item, pane),
-    actionItem(item, zoomAction(pane), () => togglePaneZoom(pane), !hasMultiplePanes(paneTab(layout, pane.id)), 'zoom_pane'),
+    actionItem(item, zoomAction(pane), () => togglePaneZoom(pane), !isSplit(paneTab(layout, pane.id)), 'zoom_pane'),
     menuSeparator(), ...paneMoreItems(item, submenu, pane), menuSeparator(),
     actionItem(item, 'close_pane', () => closePane(pane), !!busy(status(pane.id))),
   ];

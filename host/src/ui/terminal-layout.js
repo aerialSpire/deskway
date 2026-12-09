@@ -2,6 +2,7 @@ export const emptyLayout = () => ({ tabs: [], selected: null, waiting: [] });
 
 export const leaves = (tree) => typeof tree === 'number' ? [tree] : [...leaves(tree.first), ...leaves(tree.second)];
 export const paneTab = (layout, id) => layout.tabs.find(({ tree }) => leaves(tree).includes(id));
+export const isSplit = (tab) => !!tab && typeof tab.tree !== 'number';
 
 export function paneInDirection(tree, id, direction) {
   const boxes = [];
