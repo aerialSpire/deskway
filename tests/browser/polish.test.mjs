@@ -323,11 +323,10 @@ test('P11 and P17 group labels and footer actions align in both host chrome vari
         const heading = document.querySelector('.group-sidebar-header');
         const rowMenu = document.querySelector('.group-sidebar-row .terminal-actions button');
         const add = heading.querySelector('.group-sidebar-heading-actions button');
+        const groupMenu = heading.querySelector('.group-sidebar-heading-actions .dropdown > button');
         const count = heading.querySelector('.terminal-group-count');
-        const addPath = add.querySelector('path');
-        const plus = bounds(addPath);
+        const plus = bounds(add.querySelector('path'));
         const dots = bounds(rowMenu.querySelector('svg'));
-        const stroke = parseFloat(getComputedStyle(addPath).strokeWidth);
         const center = ({ top, height }) => top + height / 2;
         const centerX = ({ left, width }) => left + width / 2;
         const insets = (el) => {
@@ -340,13 +339,15 @@ test('P11 and P17 group labels and footer actions align in both host chrome vari
             first.top === toggle.top && first.width === toggle.width && first.height === toggle.height,
             bounds(button.querySelector('svg')).width === bounds($('group-toggle').querySelector('svg')).width],
           group: heading.querySelector('.group-sidebar-toggle').textContent,
-          actions: heading.querySelectorAll('.group-sidebar-heading-actions button').length,
-          actionAligned: Math.abs(centerX(plus) - centerX(dots)) <= .25 && Math.abs(center(plus) - center(bounds(count))) <= 1,
-          similarWidth: Math.abs(plus.width + stroke - dots.width) <= .25,
+          actions: [...heading.querySelectorAll('.group-sidebar-heading-actions button')].map((action) => action === groupMenu),
+          // The group's ⋯ sits over its terminals' ⋯ and matches the New terminal button beside it.
+          actionAligned: Math.abs(centerX(bounds(groupMenu)) - centerX(bounds(rowMenu))) <= .25 && Math.abs(center(plus) - center(bounds(count))) <= 1,
+          sameAsAdd: ['width', 'height'].every((side) => bounds(groupMenu)[side] === bounds(add)[side])
+            && bounds(groupMenu.querySelector('svg')).width === bounds(add.querySelector('svg')).width,
           insets: [insets($('group-sidebar-list')), insets(heading), insets(terminal), insets(document.querySelector('.pane-label'))],
         };
       })()`);
-      assert.deepEqual(geometry, { create: ['New group', true, true, true], group: 'Workbench', actions: 1, actionAligned: true, similarWidth: true,
+      assert.deepEqual(geometry, { create: ['New group', true, true, true], group: 'Workbench', actions: [false, true], actionAligned: true, sameAsAdd: true,
         insets: [['7px', '7px'], ['3px', '8px'], ['5px', '5px'], ['8px', '8px']] });
     }
   }
@@ -819,7 +820,7 @@ test('P30 host sidebar aligns actions through scrolling', async (t) => {
       const header = scroll.querySelector('.group-sidebar-header');
       const row = scroll.querySelector('.group-sidebar-row');
       const x = (el) => el.getBoundingClientRect().left;
-      return { header: x(header.querySelector('.group-sidebar-heading-actions button')), row: x(row.querySelector('.terminal-actions button')),
+      return { header: x(header.querySelector('.group-sidebar-heading-actions .dropdown > button')), row: x(row.querySelector('.terminal-actions button')),
         top: $('group-create').getBoundingClientRect().top,
         headerTop: header.getBoundingClientRect().top, scroll: scroll.scrollTop, gutter: scroll.offsetWidth - scroll.clientWidth,
         excess: scroll.scrollHeight - scroll.clientHeight };

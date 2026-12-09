@@ -3061,7 +3061,7 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
     const newTerminal = head.querySelector('.group-sidebar-heading-actions > button').getBoundingClientRect();
     return { boxes, count: count.x,
       countGap: newTerminal.left - count.right,
-      headerAdd: newTerminal.x,
+      headerMore: head.querySelector('.group-sidebar-heading-actions .dropdown > button').getBoundingClientRect().x,
       rowMore: member.querySelector(more).getBoundingClientRect().x,
       opacity: ['.group-sidebar-heading-actions', actions].map((selector, i) => getComputedStyle([head, member][i].querySelector(selector)).opacity),
       headerButtons: head.querySelectorAll('button').length };
@@ -3091,14 +3091,14 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
       }
     }
     assert.equal(before.countGap, 4);
-    assert.equal(before.headerAdd, before.rowMore);
-    assert.equal(before.headerButtons, 2);
+    assert.equal(before.headerMore, before.rowMore, "the group's ⋯ sits over its terminals' ⋯");
+    assert.equal(before.headerButtons, 3);
     assert.deepEqual(before.opacity, ['0', '1']);
     for (const [target, opacity] of [[header, '1'], [row, '0']]) {
       await hover(page, target);
       const hovered = await page.eval(bounds);
       assert.equal(hovered.count, before.count);
-      assert.equal(hovered.headerAdd, hovered.rowMore);
+      assert.equal(hovered.headerMore, hovered.rowMore);
       assert.deepEqual(hovered.opacity, [opacity, '1']);
     }
     assert.deepEqual(page.errors, []);
@@ -3670,6 +3670,15 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await page.eval(`document.querySelector(${lit(customHeader)}).dispatchEvent(new MouseEvent('contextmenu',
     { bubbles: true, cancelable: true, clientX: 45, clientY: 95 }));`);
   assert.equal(await compactMenu(customHeader + ' .menu:popover-open'), true);
+  // The group's ⋯ opens the same menu as a right-click on the group.
+  const groupMenuItems = () => page.eval(`[...document.querySelectorAll(${lit(customHeader + ' .menu:popover-open > .menu-item, ' + customHeader + ' .menu:popover-open > div > .menu-item')})]
+    .map((item) => item.textContent.trim())`);
+  const fromRightClick = await groupMenuItems();
+  await page.eval('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))');
+  await click(page, await centre(page, customHeader + ' .group-sidebar-heading-actions .dropdown > button'));
+  assert.equal(await page.eval(`document.querySelector(${lit(customHeader + ' .group-sidebar-heading-actions .dropdown > button')}).getAttribute('aria-expanded')`), 'true');
+  assert.deepEqual(await groupMenuItems(), fromRightClick);
+  assert.ok(fromRightClick.includes(HOST_TEXTS.en['terminal.groupRenameMenu']));
   await page.clickText(customHeader + ' [role=menuitem]', HOST_TEXTS.en['terminal.groupRenameMenu'], { exact: true });
   const heading = await centre(page, '#panes .pane-label .pane-number');
   const dragPoint = [heading[0] + 20, heading[1] + 20];

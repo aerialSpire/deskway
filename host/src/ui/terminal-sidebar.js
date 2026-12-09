@@ -252,16 +252,20 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
     sidebarActions().assign(group, { terminal, before });
   }
 
-  function withMenu(surface, key, items, { contextOnly = false } = {}) {
-    const button = contextOnly ? null : iconButton(chromeIcon('more'), { size: 'compact' });
-    const anchored = button ? dropdown(key, button, items, menuOptions) : null;
-    const point = dropdown(key, null, items, { ...menuOptions, keyboard: contextOnly });
-    const actions = anchored ? h('div', { class: 'terminal-actions' }, anchored.el) : null;
+  // A ⋯ button for the surface's menu, which a right-click on the surface opens as well. The button
+  // goes `into` a heading's actions, or into actions of its own on a row. A heading's menu also
+  // opens on a touch hold and from the keyboard's menu key (`hold`).
+  function withMenu(surface, key, items, { into, hold = false } = {}) {
+    const button = iconButton(chromeIcon('more'), { size: 'compact', 'data-keyboard-focus': hold || undefined });
+    const anchored = dropdown(key, button, items, menuOptions);
+    const point = dropdown(key, null, items, { ...menuOptions, keyboard: hold });
+    const actions = into ? null : h('div', { class: 'terminal-actions' });
+    (into ?? actions).append(anchored.el);
     if (actions) surface.append(actions);
     surface.append(point.el);
     let enabled = true;
     const allows = (event) => enabled && !event.target.closest('.menu, input, .group-sidebar-heading-actions');
-    if (contextOnly) {
+    if (hold) {
       holdToOpen(surface, point, { allows, touchOnly: true });
       surface.addEventListener('keydown', (event) => {
         if (!allows(event) || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
@@ -279,14 +283,13 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
     }
     return {
       setName(name) {
-        if (!button) return;
         const label = t('terminal.groupMenu', { name });
         setAttr(button, 'aria-label', label);
         setAttr(button, 'title', label);
       },
       setVisible(visible) {
         enabled = visible;
-        if (!visible) { anchored?.close(); point.close(); }
+        if (!visible) { anchored.close(); point.close(); }
         if (actions) actions.hidden = !visible;
       },
     };
@@ -387,7 +390,8 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
     const add = iconButton(chromeIcon('newTerminal'), { size: 'compact', 'data-keyboard-focus': true, onclick: () => open(id) });
     const tools = h('div', { class: 'group-sidebar-heading-actions' }, counts.el, add);
     view.header.append(tools);
-    const menu = withMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args), { contextOnly: true });
+    const menu = withMenu(view.header, 'sidebar-group:' + id, (...args) => sidebarActions().section(view.group)(...args),
+      { into: tools, hold: true });
     return Object.assign(view, { tools, counts, menu, add });
   }
 
@@ -410,6 +414,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
     view.counts.update(rows, alerts);
     view.tools.hidden = renaming;
     view.menu.setVisible(expanded && !renaming);
+    view.menu.setName(group.name);
     setAttr(view.add, 'title', t('terminal.groupNewTerminal'));
     setAttr(view.add, 'aria-label', t('terminal.groupNewTerminal'));
   }
