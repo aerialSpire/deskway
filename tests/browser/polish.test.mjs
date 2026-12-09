@@ -340,10 +340,10 @@ test('P11 and P17 group labels and footer actions align in both host chrome vari
             bounds(button.querySelector('svg')).width === bounds($('group-toggle').querySelector('svg')).width],
           group: heading.querySelector('.group-sidebar-toggle').textContent,
           actions: [...heading.querySelectorAll('.group-sidebar-heading-actions button')].map((action) => action === groupMenu),
-          // The group's ⋯ sits over its terminals' ⋯ and matches the New terminal button beside it.
+          // The group's ⋯ sits over its terminals' ⋯, draws the same dots, and takes the New terminal button's box.
           actionAligned: Math.abs(centerX(bounds(groupMenu)) - centerX(bounds(rowMenu))) <= .25 && Math.abs(center(plus) - center(bounds(count))) <= 1,
           sameAsAdd: ['width', 'height'].every((side) => bounds(groupMenu)[side] === bounds(add)[side])
-            && bounds(groupMenu.querySelector('svg')).width === bounds(add.querySelector('svg')).width,
+            && bounds(groupMenu.querySelector('svg')).width === bounds(rowMenu.querySelector('svg')).width,
           insets: [insets($('group-sidebar-list')), insets(heading), insets(terminal), insets(document.querySelector('.pane-label'))],
         };
       })()`);

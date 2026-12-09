@@ -3037,15 +3037,17 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
   ];
   const header = '.group-sidebar-header';
   const row = '[data-group="ws:app"] .group-sidebar-row';
+  // Each set of buttons, its button size and its glyph size. Every ⋯ in the sidebar draws 14 px dots.
   const actionSizes = [
-    ['.pane-label > .terminal-actions', 18, 12],
-    ['.group-sidebar-row > .terminal-actions', 22, 14],
-    ['.group-sidebar-heading-actions', 22, 16],
-    ['.group-sidebar-footer', 28, 18],
+    ['.pane-label > .terminal-actions > button, .pane-label > .terminal-actions > .dropdown > button', 18, 12],
+    ['.group-sidebar-row > .terminal-actions .dropdown > button', 22, 14],
+    ['.group-sidebar-heading-actions > button', 22, 16],
+    ['.group-sidebar-heading-actions > .dropdown > button', 22, 14],
+    ['.group-sidebar-footer > button', 28, 18],
   ];
   const bounds = `(() => {
     const boxes = ${lit(actionSizes.map(([selector]) => selector))}.map((selector) => {
-      const buttons = document.querySelectorAll(selector + ' > button, ' + selector + ' > .dropdown > button');
+      const buttons = document.querySelectorAll(selector);
       return Array.from(buttons).filter((button) => button.getClientRects().length).map((button) => {
         const rect = button.getBoundingClientRect();
         const svg = button.querySelector('svg:not([hidden])').getBoundingClientRect();

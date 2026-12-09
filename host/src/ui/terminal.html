@@ -112,9 +112,12 @@ body {
 .tab-icons > :first-child { z-index: 2; }
 .tab-icons > :nth-child(2) { z-index: 1; }
 .tab-icons > .tab-icon-tile:not(:first-child) {
+  --tab-stack-fill: color-mix(in srgb, var(--frame) 72%, var(--depth-edge));
   margin-inline-start: calc(-1 * var(--h-mini) + var(--s2));
-  background: color-mix(in srgb, var(--frame) 72%, var(--depth-edge));
+  background: var(--tab-stack-fill);
 }
+/* Each tile further back in the stack is a step deeper. */
+.tab-icons > .tab-icon-tile:nth-child(3) { background: color-mix(in srgb, var(--tab-stack-fill) 90%, var(--depth-edge)); }
 :is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge { width: 10px; height: 10px; }
 :is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
 .tab-icons .sidebar-badge { --row-fill: var(--surface); }
@@ -159,7 +162,8 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   --workspace-top-overlap: 1px;
 }
 #group-sidebar {
-  /* A collapsed terminal is its icon tile; the rail keeps the same margin on both sides of it. */
+  /* A collapsed terminal is its icon tile, with a mouse or a touch screen alike; the rail keeps the
+     same margin on both sides of it. */
   --sidebar-chip-size: var(--h-mini);
   --sidebar-chip-margin: 6.5px;
   --sidebar-compact-width: calc(var(--sidebar-chip-size) + 2 * var(--sidebar-chip-margin));
@@ -290,7 +294,8 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 #group-sidebar .group-sidebar-row > .terminal-actions {
   position: absolute; inset-block-start: var(--s1); inset-inline-end: var(--sidebar-action-inset);
 }
-#group-sidebar .group-sidebar-row .terminal-actions .icon-button-compact > svg { width: 14px; height: 14px; }
+/* Every ⋯ in the sidebar draws the same dots, on a row or a group heading. */
+#group-sidebar :is(.group-sidebar-row .terminal-actions, .group-sidebar-heading-actions .dropdown) .icon-button-compact > svg { width: 14px; height: 14px; }
 .terminal-summary { --quiet: var(--shell-summary-quiet); --fs-terminal-number: calc(var(--fs-mini) - 1px); }
 .terminal-summary .terminal-row-content { min-width: 0; flex: 1; gap: calc(var(--s1) / 2); font-size: var(--fs-small); }
 .terminal-summary :is(.terminal-row-heading, .terminal-row-status) { margin-inline-end: calc(var(--s1) / 2); }
@@ -395,10 +400,6 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 @container terminal-group-headers (max-width: 200px) {
   .group-sidebar-terminal { gap: calc((var(--s1) + var(--s2)) / 2); }
   .group-sidebar-terminal .sidebar-app-icon { width: 26px; height: 26px; }
-}
-@media (pointer: coarse) {
-  #group-sidebar { --sidebar-chip-size: 44px; --sidebar-chip-margin: var(--s1); }
-  #group-sidebar.sidebar-compact .group-sidebar-chip { border-radius: var(--r-pane); }
 }
 :where(:root:not([data-touch])) #group-sidebar .icon-button-compact:enabled:hover {
   background: var(--hover);
