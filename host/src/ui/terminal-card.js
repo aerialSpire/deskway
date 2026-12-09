@@ -14,7 +14,7 @@ export const terminalStatuses = new Map([
 ]);
 
 const programIcons = new Map([
-  ['claude-code', './terminal-icons/claude-code.svg'], ['codex', './terminal-icons/codex.png'],
+  ['claude-code', './terminal-icons/claude-code.svg'], ['codex', './terminal-icons/codex.svg'],
 ]);
 // Artwork, like the program icons above: its colours do not follow the window's appearance.
 const defaultIcon = `<svg viewBox="0 0 28 28" fill="none" aria-hidden="true">

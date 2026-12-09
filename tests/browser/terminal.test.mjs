@@ -3723,7 +3723,7 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
     const header = document.querySelector('.pane.focused .pane-label');
     return [header.querySelector('.sidebar-app-icon img').getAttribute('src'),
       header.querySelector('.sidebar-app-icon .sidebar-badge').dataset.tone];
-  })()`), ['./terminal-icons/codex.png', '']);
+  })()`), ['./terminal-icons/codex.svg', '']);
   await page.eval(`setTerminalStatus(${lit([rows[0], { ...rows[1], last_output: 6 }])}, false, 'epoch', ${lit(groups)})`);
   assert.equal(await seen(), '');
   assert.equal(await saves(), beforeReplay);
@@ -3932,12 +3932,10 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
       const chip = document.querySelector('#group-sidebar .group-sidebar-chip');
       const tab = document.querySelector('#tabs .tab-icons');
       const width = (parent, selector) => parent.querySelector(selector).getBoundingClientRect().width;
-      const size = (el) => { const { width, height } = el.getBoundingClientRect(); return width + 'x' + height; };
-      return size(chip) === size(tab.querySelector('.tab-icon-tile')) &&
-        width(chip, '.sidebar-app-icon > img') === width(tab, '.tab-icon-tile > img') &&
+      return width(chip, '.sidebar-app-icon > img') === width(tab, '.tab-icon-tile > img') &&
         width(chip, '.sidebar-badge') === width(tab, '.sidebar-badge') &&
         chip.getBoundingClientRect().width > width(chip, '.sidebar-app-icon > img');
-    })()`), true, 'a collapsed terminal is the same tile as a stacked tab icon, artwork and badge included');
+    })()`), true, 'the compact rail matches the tab artwork and badge with a larger hit target');
     await page.until(`${scrollEdge}.hasAttribute('data-below')`, 'bottom edge of the compact list');
     assert.deepEqual(await depth(), ['80px', 'none', '1']);
     const footer = await page.eval("document.querySelector('.group-sidebar-footer').getBoundingClientRect().top");
