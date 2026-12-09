@@ -719,7 +719,6 @@ mod tests {
             Call::ReleaseAll { session: "s1".into() },
             Call::FileMessage { session: "s1".into(), text: r#"{"t":"put"}"#.into() },
             Call::FileData { session: "s1".into(), data: Bytes((0..=255).collect()) },
-            Call::Lock {},
             Call::AutoLock { on: true },
             Call::AutoStart { on: false },
             Call::Language { code: Some("zh-Hant".into()) },
@@ -742,17 +741,17 @@ mod tests {
                 Call::LocalCursor { .. } => 4, Call::ChooseDisplay { .. } => 5, Call::Thumbnails { .. } => 6,
                 Call::MouseMove { .. } => 7, Call::MouseButton { .. } => 8, Call::Wheel { .. } => 9, Call::Key { .. } => 10,
                 Call::Text { .. } => 11, Call::PointerDisplay { .. } => 12, Call::ReleaseAll { .. } => 13,
-                Call::FileMessage { .. } => 14, Call::FileData { .. } => 15, Call::Lock {} => 16,
-                Call::AutoLock { .. } => 17, Call::AutoStart { .. } => 18, Call::Language { .. } => 19,
-                Call::MouseMoveBy { .. } => 20, Call::Char { .. } => 21, Call::SyncKeys { .. } => 22,
-                Call::ViewConstraints { .. } => 23, Call::ClipboardShare { .. } => 24,
-                Call::ClipboardAnnounce { .. } => 25, Call::ClipboardProvide { .. } => 26, Call::ClipboardRead { .. } => 27,
-                Call::NetworkBehind { .. } => 28, Call::AiSession { .. } => 29, Call::Snapshot { .. } => 30,
-                Call::InputDone { .. } => 31, Call::SyncServerRoot {} => 32, Call::Audio { .. } => 33,
-                Call::DeskClaim { .. } => 34, Call::VideoPause { .. } => 35,
+                Call::FileMessage { .. } => 14, Call::FileData { .. } => 15,
+                Call::AutoLock { .. } => 16, Call::AutoStart { .. } => 17, Call::Language { .. } => 18,
+                Call::MouseMoveBy { .. } => 19, Call::Char { .. } => 20, Call::SyncKeys { .. } => 21,
+                Call::ViewConstraints { .. } => 22, Call::ClipboardShare { .. } => 23,
+                Call::ClipboardAnnounce { .. } => 24, Call::ClipboardProvide { .. } => 25, Call::ClipboardRead { .. } => 26,
+                Call::NetworkBehind { .. } => 27, Call::AiSession { .. } => 28, Call::Snapshot { .. } => 29,
+                Call::InputDone { .. } => 30, Call::SyncServerRoot {} => 31, Call::Audio { .. } => 32,
+                Call::DeskClaim { .. } => 33, Call::VideoPause { .. } => 34,
             })
             .collect();
-        assert_eq!(seen.len(), 36);
+        assert_eq!(seen.len(), 35);
         calls.iter().for_each(round_trip);
 
         let events = vec![

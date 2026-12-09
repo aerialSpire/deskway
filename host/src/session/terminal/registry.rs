@@ -82,7 +82,7 @@ impl Registry {
             .inspect_err(|error| eprintln!("read terminal group settings: {error:#}"))
             .ok().map(|config| config.terminal_groups)).unwrap_or_default();
         let rules = Arc::new(super::status_loader::load(settings.as_ref().map(|settings| settings.directory())));
-        let state = Mutex::new(State { workspace: Some(initial), groups, ..State::default() });
+        let state = Mutex::new(State { workspace: Some(initial), owner: initial.user, groups, ..State::default() });
         let shared = Arc::new(Shared {
             ptys, settings, access, view_only, updates, state, wake, sample_wake, rules,
             #[cfg(any(desktop_host, test))]
@@ -171,14 +171,15 @@ impl Registry {
 
     pub fn workspace_changed(&self, next: WorkspaceState) {
         let mut state = self.shared.state.lock().unwrap();
-        let previous_user = state.workspace.and_then(|workspace| workspace.user);
         if let Some(permit) = &state.desk_permit {
             if let Some(user) = next.user { let _ = permit.user.set(user); }
             if permit.user.get().copied() != next.user {
                 permit.unlocked.store(false, std::sync::atomic::Ordering::Release);
             }
         }
-        let reason = if previous_user.is_some() && previous_user != next.user {
+        let owner = state.owner;
+        if next.user.is_some() { state.owner = next.user; }
+        let reason = if owner.is_some() && next.user.is_some() && owner != next.user {
             state.close_all(Closed::UserChanged);
             None
         } else {
@@ -964,6 +965,10 @@ impl Lease {
 #[derive(Default)]
 struct State {
     workspace: Option<WorkspaceState>,
+    /// The person whose shells these are: the last user the workspace reported. While nobody is
+    /// signed in (a sign-in screen, a disconnected session) the shells wait for them; a different
+    /// person ends them.
+    owner: Option<u64>,
     workspace_revision: u64,
     seat: Option<String>,
     desk_permit: Option<Arc<DeskPermit>>,
@@ -2202,7 +2207,7 @@ mod tests {
     fn seat_changes_keep_here_attached_and_workspace_changes_revoke_it() {
         for (next, remaining) in [
             (WorkspaceState { user: Some(0), locked: true }, 2),
-            (WorkspaceState::NO_USER, 0),
+            (WorkspaceState::NO_USER, 2),
             (WorkspaceState { user: Some(1), locked: false }, 0),
         ] {
             let (updates, _) = Waker::default().channel();
@@ -2251,9 +2256,12 @@ mod tests {
     }
 
     #[test]
-    fn taking_the_seat_detaches_the_shell_and_user_change_closes_all_shells() {
+    fn taking_the_seat_detaches_the_shell_and_another_user_closes_all_shells() {
         let (updates, _) = Waker::default().channel();
-        for next in [WorkspaceState::NO_USER, WorkspaceState { user: Some(2), locked: false }] {
+        // Nobody signed in for a while, as when the console session is disconnected, keeps the
+        // shells for the person who comes back; another person ends them.
+        for gaps in [&[][..], &[WorkspaceState::NO_USER, WorkspaceState::READY, WorkspaceState::NO_USER]] {
+            let next = WorkspaceState { user: Some(2), locked: false };
             let state = Arc::new(Mutex::new(WorkspaceState::READY));
             let processes = [Arc::new(Mutex::new(Process::default())), Arc::new(Mutex::new(Process::default()))];
             let open = Mutex::new(processes.clone().into_iter());
@@ -2279,6 +2287,11 @@ mod tests {
             registry.end("two", Release::Explicit(Reason::Locked));
             assert_eq!(registry.status()[0].name, "Laptop");
             assert!(processes.iter().all(|process| process.lock().unwrap().drops == 0));
+            for &gap in gaps {
+                *state.lock().unwrap() = gap;
+                registry.workspace_changed(gap);
+                assert_eq!(registry.status().len(), 2);
+            }
             *state.lock().unwrap() = next;
             registry.workspace_changed(next);
             assert!(registry.status().is_empty());

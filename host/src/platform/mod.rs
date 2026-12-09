@@ -253,7 +253,6 @@ platform! {
     fn snapshot(id: String, display: Option<String>, max: u32) => Snapshot;
 
     // ---- desktop ----
-    fn lock() => Lock;
     /// Lock by itself if the controlling side disappears during a session.
     fn auto_lock(on: bool) => AutoLock, keep auto_lock;
 

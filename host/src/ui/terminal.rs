@@ -38,7 +38,7 @@ fn asset(path: &str) -> Option<Asset> {
         "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
         "/terminal-title.js" => ("text/javascript", include_bytes!("terminal-title.js")),
         "/terminal-icons/claude-code.svg" => ("image/svg+xml", include_bytes!("terminal-icons/claude-code.svg")),
-        "/terminal-icons/codex.png" => ("image/png", include_bytes!("terminal-icons/codex.png")),
+        "/terminal-icons/codex.svg" => ("image/svg+xml", include_bytes!("terminal-icons/codex.svg")),
         "/vendor/xterm.css" => ("text/css", include_bytes!("../../../web/static/vendor/xterm.css")),
         "/vendor/xterm.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/xterm.mjs")),
         "/vendor/addon-search.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-search.mjs")),

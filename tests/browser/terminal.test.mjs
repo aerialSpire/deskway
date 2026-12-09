@@ -185,6 +185,8 @@ const domRows = "document.querySelector('.terminal-emulator .xterm-rows')";
 const chineseGlyph = "[...document.querySelectorAll('.xterm-rows span')].find((span) => span.textContent === '中')";
 const chineseOutput = Buffer.from('中').toString('base64');
 const otherGroup = { id: 'other', name: 'Other', kind: 'other' };
+// The collapsed sidebar: a 24 px terminal tile with 6.5 px on each side.
+const COMPACT_RAIL = 37;
 const terminalList = (rev, terminals) => ({ t: 'terminal-list', rev, more: false, groups: [otherGroup],
   terminals: terminals.map((row) => ({ group: 'other', ...row })) });
 
@@ -2782,7 +2784,7 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   const lines = (selector) => page.eval(`Array.from(document.querySelectorAll(${lit(selector + ' .terminal-row-content > *')}),
     (line) => [line.textContent, line.getBoundingClientRect().height])`);
   await page.eval("$('group-toggle').click()");
-  await page.until("$('group-sidebar').offsetWidth === 48", 'collapsed sidebar at rest');
+  await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL}`, 'collapsed sidebar at rest');
   const inspectTip = async () => {
     const tip = await lines('#group-chip-tip');
     assert.equal(tip.length, 3);
@@ -2822,13 +2824,13 @@ test('host icon chips show terminal details on hover and keyboard focus without 
   const mixedIds = [7, 42, 128].map((id) => ({ ...row, id }));
   const showIds = (rows) => page.eval(`setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group])})`);
   await showIds(mixedIds);
-  assert.equal(singleDigitWidth, 48);
-  assert.equal(await compactWidth(), 48);
+  assert.equal(singleDigitWidth, COMPACT_RAIL);
+  assert.equal(await compactWidth(), COMPACT_RAIL);
   assert.deepEqual(await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-chip'), (chip) => {
     const bounds = chip.getBoundingClientRect(), rail = $('group-sidebar').getBoundingClientRect();
     return [Number(chip.dataset.groupTerminal), chip.textContent.trim(), chip.querySelector('.sidebar-app-icon > svg').getBoundingClientRect().width,
-      bounds.left - rail.left, rail.right - bounds.right];
-  })`), [[7, '', 18, 6.5, 6.5], [42, '', 18, 6.5, 6.5], [128, '', 18, 6.5, 6.5]]);
+      [bounds.width, bounds.height], bounds.left - rail.left, rail.right - bounds.right];
+  })`), [7, 42, 128].map((id) => [id, '', 18, [24, 24], 6.5, 6.5]));
   assert.deepEqual(page.errors, []);
 });
 
@@ -3035,15 +3037,17 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
   ];
   const header = '.group-sidebar-header';
   const row = '[data-group="ws:app"] .group-sidebar-row';
+  // Each set of buttons, its button size and its glyph size. Every ⋯ in the sidebar draws 14 px dots.
   const actionSizes = [
-    ['.pane-label > .terminal-actions', 18, 12],
-    ['.group-sidebar-row > .terminal-actions', 22, 14],
-    ['.group-sidebar-heading-actions', 22, 16],
-    ['.group-sidebar-footer', 28, 18],
+    ['.pane-label > .terminal-actions > button, .pane-label > .terminal-actions > .dropdown > button', 18, 12],
+    ['.group-sidebar-row > .terminal-actions .dropdown > button', 22, 14],
+    ['.group-sidebar-heading-actions > button', 22, 16],
+    ['.group-sidebar-heading-actions > .dropdown > button', 22, 14],
+    ['.group-sidebar-footer > button', 28, 18],
   ];
   const bounds = `(() => {
     const boxes = ${lit(actionSizes.map(([selector]) => selector))}.map((selector) => {
-      const buttons = document.querySelectorAll(selector + ' > button, ' + selector + ' > .dropdown > button');
+      const buttons = document.querySelectorAll(selector);
       return Array.from(buttons).filter((button) => button.getClientRects().length).map((button) => {
         const rect = button.getBoundingClientRect();
         const svg = button.querySelector('svg:not([hidden])').getBoundingClientRect();
@@ -3059,7 +3063,7 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
     const newTerminal = head.querySelector('.group-sidebar-heading-actions > button').getBoundingClientRect();
     return { boxes, count: count.x,
       countGap: newTerminal.left - count.right,
-      headerAdd: newTerminal.x,
+      headerMore: head.querySelector('.group-sidebar-heading-actions .dropdown > button').getBoundingClientRect().x,
       rowMore: member.querySelector(more).getBoundingClientRect().x,
       opacity: ['.group-sidebar-heading-actions', actions].map((selector, i) => getComputedStyle([head, member][i].querySelector(selector)).opacity),
       headerButtons: head.querySelectorAll('button').length };
@@ -3089,14 +3093,14 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
       }
     }
     assert.equal(before.countGap, 4);
-    assert.equal(before.headerAdd, before.rowMore);
-    assert.equal(before.headerButtons, 2);
+    assert.equal(before.headerMore, before.rowMore, "the group's ⋯ sits over its terminals' ⋯");
+    assert.equal(before.headerButtons, 3);
     assert.deepEqual(before.opacity, ['0', '1']);
     for (const [target, opacity] of [[header, '1'], [row, '0']]) {
       await hover(page, target);
       const hovered = await page.eval(bounds);
       assert.equal(hovered.count, before.count);
-      assert.equal(hovered.headerAdd, hovered.rowMore);
+      assert.equal(hovered.headerMore, hovered.rowMore);
       assert.deepEqual(hovered.opacity, [opacity, '1']);
     }
     assert.deepEqual(page.errors, []);
@@ -3550,7 +3554,7 @@ test('the host sidebar folds groups in place and respects reduced motion', { tim
         assert.deepEqual(await page.eval("bridge.findLast(({ cmd }) => cmd === 'save').state.prefs.expandedGroups"), opening ? [group.id] : []);
       }
       const border = "getComputedStyle($('group-toggle')).borderTopColor";
-      for (const width of [48, 240]) {
+      for (const width of [COMPACT_RAIL, 240]) {
         await hover(page, [4, 4]);
         await page.until(`${border} === 'rgba(0, 0, 0, 0)'`, 'unframed sidebar toggle');
         await hover(page, '#group-toggle');
@@ -3668,6 +3672,15 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await page.eval(`document.querySelector(${lit(customHeader)}).dispatchEvent(new MouseEvent('contextmenu',
     { bubbles: true, cancelable: true, clientX: 45, clientY: 95 }));`);
   assert.equal(await compactMenu(customHeader + ' .menu:popover-open'), true);
+  // The group's ⋯ opens the same menu as a right-click on the group.
+  const groupMenuItems = () => page.eval(`[...document.querySelectorAll(${lit(customHeader + ' .menu:popover-open > .menu-item, ' + customHeader + ' .menu:popover-open > div > .menu-item')})]
+    .map((item) => item.textContent.trim())`);
+  const fromRightClick = await groupMenuItems();
+  await page.eval('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))');
+  await click(page, await centre(page, customHeader + ' .group-sidebar-heading-actions .dropdown > button'));
+  assert.equal(await page.eval(`document.querySelector(${lit(customHeader + ' .group-sidebar-heading-actions .dropdown > button')}).getAttribute('aria-expanded')`), 'true');
+  assert.deepEqual(await groupMenuItems(), fromRightClick);
+  assert.ok(fromRightClick.includes(HOST_TEXTS.en['terminal.groupRenameMenu']));
   await page.clickText(customHeader + ' [role=menuitem]', HOST_TEXTS.en['terminal.groupRenameMenu'], { exact: true });
   const heading = await centre(page, '#panes .pane-label .pane-number');
   const dragPoint = [heading[0] + 20, heading[1] + 20];
@@ -3708,9 +3721,16 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await page.until(`document.querySelector(${lit(progress)})?.dataset.tone === ''`, 'unseen output clears after replay');
   assert.deepEqual(await page.eval(`(() => {
     const header = document.querySelector('.pane.focused .pane-label');
-    return [header.querySelector('.sidebar-app-icon img').getAttribute('src'),
+    // Codex's one-colour mark takes the pane's light ink on its dark screen.
+    const mark = getComputedStyle(header.querySelector('.sidebar-app-icon > .sidebar-app-mark'));
+    const sample = document.createElement('i');
+    sample.style.color = 'var(--dark-ink)';
+    header.append(sample);
+    const ink = getComputedStyle(sample).color;
+    sample.remove();
+    return [mark.maskImage.includes('/terminal-icons/codex.svg'), mark.backgroundColor === ink,
       header.querySelector('.sidebar-app-icon .sidebar-badge').dataset.tone];
-  })()`), ['./terminal-icons/codex.png', '']);
+  })()`), [true, true, '']);
   await page.eval(`setTerminalStatus(${lit([rows[0], { ...rows[1], last_output: 6 }])}, false, 'epoch', ${lit(groups)})`);
   assert.equal(await seen(), '');
   assert.equal(await saves(), beforeReplay);
@@ -3912,16 +3932,17 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     assert.deepEqual(await rendered(), [1, 2]);
     await keys('Digit2', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     await keys('KeyB', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
-    await page.until("$('group-sidebar').offsetWidth === 48", 'collapsed sidebar at rest');
+    await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL}`, 'collapsed sidebar at rest');
     assert.equal(await page.eval("$('group-sidebar-list').querySelectorAll('section').length"), 1);
-    assert.equal(await page.eval("document.querySelectorAll('#group-sidebar .sidebar-app-icon img').length"), 2);
+    assert.equal(await page.eval("document.querySelectorAll('#group-sidebar .sidebar-app-icon > :is(img, .sidebar-app-mark)').length"), 2);
     assert.equal(await page.eval(`(() => {
       const chip = document.querySelector('#group-sidebar .group-sidebar-chip');
       const tab = document.querySelector('#tabs .tab-icons');
       const width = (parent, selector) => parent.querySelector(selector).getBoundingClientRect().width;
-      return width(chip, '.sidebar-app-icon > img') === width(tab, '.tab-icon-tile > img') &&
+      const art = ':is(img, .sidebar-app-mark)';
+      return width(chip, '.sidebar-app-icon > ' + art) === width(tab, '.tab-icon-tile > ' + art) &&
         width(chip, '.sidebar-badge') === width(tab, '.sidebar-badge') &&
-        chip.getBoundingClientRect().width > width(chip, '.sidebar-app-icon');
+        chip.getBoundingClientRect().width > width(chip, '.sidebar-app-icon > ' + art);
     })()`), true, 'the compact rail matches the tab artwork and badge with a larger hit target');
     await page.until(`${scrollEdge}.hasAttribute('data-below')`, 'bottom edge of the compact list');
     assert.deepEqual(await depth(), ['80px', 'none', '1']);
@@ -4038,7 +4059,8 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.equal(paletteAndLayout.detailInset, -2);
   assert.deepEqual(paletteAndLayout.rightInsets, [2, 2, 2]);
   assert.equal(paletteAndLayout.selectionMarker, 'none');
-  assert.ok(Math.abs(paletteAndLayout.textSpacing[1] - paletteAndLayout.textSpacing[0] - 7) <= 1, JSON.stringify(paletteAndLayout.textSpacing));
+  // Cards in a group sit 6 px apart, which puts their text 9 px further apart than the group name and its first card.
+  assert.ok(Math.abs(paletteAndLayout.textSpacing[1] - paletteAndLayout.textSpacing[0] - 9) <= 1, JSON.stringify(paletteAndLayout.textSpacing));
   assert.equal(paletteAndLayout.status, 'Working');
   assert.equal(paletteAndLayout.title, 'Review 1');
   assert.equal(paletteAndLayout.detail, 'C:/Work/site');
@@ -4113,7 +4135,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
       $(id).getAnimations().some(motion => motion.effect.getKeyframes().some(frame => Number(frame.opacity) < 1)));
   })()`);
   assert.deepEqual(fades, [true, true]);
-  await page.until("$('group-sidebar').offsetWidth === 48 && !$('group-sidebar').getAnimations().length", 'compact status sidebar');
+  await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL} && !$('group-sidebar').getAnimations().length`, 'compact status sidebar');
   assert.deepEqual(await page.eval(`(() => {
     const working = document.querySelector('[data-status="working"]');
     const a = $('group-view-mode').getBoundingClientRect(), b = $('group-toggle').getBoundingClientRect();
@@ -4408,7 +4430,8 @@ test('the terminal view has a gray frame and only joins the left corner to the f
       })()`);
       assert.deepEqual(frame.frameWidth, [1, 1]);
       const [left, right, top, bottom] = frame.cardInsets;
-      assert.ok(Math.abs(left - right) < .03 && Math.abs(top - bottom) < .03 && Math.abs(top - left - 2) < .03, frame.cardInsets.join(', '));
+      // The view keeps the same visible inset around its cards on every side.
+      assert.ok([right, top, bottom].every((inset) => Math.abs(inset - left) < .03), frame.cardInsets.join(', '));
       assert.ok(frame.sidebarGray);
       assert.equal(frame.overlap, 1);
       assert.equal(frame.tabFill, frame.dark);
@@ -6907,7 +6930,8 @@ test('host window components', { timeout: 90000 }, async (t) => {
     await status(1);
     const single = await cardLayout();
     assert.ok(Math.abs(single.widths[0] - single.available) < .05);
-    assert.deepEqual([single.inset, single.radius, single.focused], [split.inset, split.radius, 1]);
+    // A pane alone has nothing to tell apart from: no focus glow.
+    assert.deepEqual([single.inset, single.radius, single.focused], [split.inset, split.radius, 0]);
   });
 
   await t.test('folding the sidebar fits the terminal only when the animation ends', async () => {
@@ -6943,7 +6967,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       await page.until("!$('pane-area').hasAttribute('data-sidebar-motion')", 'frozen width released');
       await paint();
       assert.equal((await resizes()).length, before + 1);
-      assert.equal(await page.eval("$('panes').offsetWidth"), 1199 - (collapsing ? 48 : 240));
+      assert.equal(await page.eval("$('panes').offsetWidth"), 1199 - (collapsing ? COMPACT_RAIL : 240));
     }
   });
 
@@ -7198,7 +7222,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       const tab = document.querySelector('#tabs .tab');
       const single = tab.nextElementSibling;
       return [entry.querySelector('.tab-title').textContent,
-        entry.querySelectorAll('.tab-icons img').length,
+        entry.querySelectorAll('.tab-icons :is(img, .sidebar-app-mark)').length,
         !entry.querySelector('.terminal-actions, .terminal-row-content'),
         entry.querySelector('.tab-display').isEqualNode(tab.querySelector('.tab-display')),
         entry.nextElementSibling.querySelectorAll('.tab-icon-tile').length,

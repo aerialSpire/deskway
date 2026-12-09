@@ -102,6 +102,9 @@ pub enum Op {
     /// End every program in the workspace when remote access is disabled.
     StopAll,
     ClearAccount,
+    /// Lock the person's session: Windows locks a session only for a process of that person on
+    /// their desktop, which the user workspace is.
+    LockScreen,
     FsList { path: String },
     FsStat { path: String },
     /// `length` bytes from `offset`; text when they are UTF-8, else base64.
