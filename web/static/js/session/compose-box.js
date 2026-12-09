@@ -1,4 +1,4 @@
-import { h } from '../dom.js';
+import { h, ICONS, svg } from '../dom.js';
 import { store } from '../env.js';
 import { t } from '../i18n.js';
 
@@ -17,9 +17,9 @@ export class ComposeBox {
     this.input.addEventListener('input', () => this.save());
     this.input.addEventListener('focus', () => this.s.osk.composeFocus(true));
     this.input.addEventListener('blur', () => this.s.osk.composeFocus(false));
-    this.closeButton = h('button', { class: 'btn on-dark text compact', type: 'button',
+    this.closeButton = h('button', { class: 'btn on-dark compact compose-close', type: 'button',
       'aria-label': t('terminal.closeCompose'), title: t('terminal.closeCompose'), onclick: () => this.close(true),
-    }, '×');
+    }, svg(ICONS.close));
     this.actionButtons = [];
     this.actionRow = h('div', { class: 'compose-actions' }, this.closeButton);
     this.el = h('div', { class: 'compose-box', hidden: true }, this.input, this.actionRow);
@@ -56,7 +56,7 @@ export class ComposeBox {
       class: action.primary ? 'btn on-dark primary compact' : 'btn on-dark compact',
       type: 'button', onclick: () => this.send(action),
     }, t(action.label)));
-    this.actionRow.replaceChildren(...this.actionButtons, this.closeButton);
+    this.actionRow.replaceChildren(this.closeButton, ...this.actionButtons);
     this.input.value = this.drafts.get(this.id) ?? '';
     this.updateButtons();
     this.el.hidden = false;

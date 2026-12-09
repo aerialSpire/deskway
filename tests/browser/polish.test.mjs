@@ -366,6 +366,11 @@ test('P12 host sidebar icons have one color and actions use the pointer', { time
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
     return point;
   };
+  const settle = (selector) => page.eval(`(() => {
+    const node = document.querySelector(${lit(selector)});
+    node.getBoundingClientRect();
+    return Promise.allSettled(node.getAnimations().map(({ finished }) => finished)).then(() => true);
+  })()`);
   const createStyle = () => page.eval(`(() => {
     const css = getComputedStyle($('group-create'));
     return { fill: css.backgroundColor, border: css.borderColor, color: css.color };
@@ -373,10 +378,12 @@ test('P12 host sidebar icons have one color and actions use the pointer', { time
   await moveTo('#pane-area');
   const rest = await createStyle();
   const point = await moveTo('#group-create');
+  await settle('#group-create');
   const hover = await createStyle();
   assert.deepEqual([hover.fill, hover.border], [rest.fill, rest.border]);
   assert.notEqual(hover.color, rest.color);
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
+  await settle('#group-create');
   const press = await createStyle();
   assert.deepEqual([press.fill, press.border], [rest.fill, rest.border]);
   assert.equal(press.color, hover.color);
@@ -389,6 +396,7 @@ test('P12 host sidebar icons have one color and actions use the pointer', { time
     })()`);
     assert.deepEqual(await style(), [rest.color, rest.fill, '0px']);
     await moveTo(heading);
+    await settle(heading + ' .group-sidebar-toggle');
     assert.deepEqual(await style(), [hover.color, rest.fill, '0px']);
     await moveTo('#pane-area');
   };
@@ -412,12 +420,14 @@ test('P12 host sidebar icons have one color and actions use the pointer', { time
   })()`);
   const menuRest = await menuLook();
   const menuPoint = await moveTo(menu);
+  await settle(menu);
   const menuHover = await menuLook();
   assert.deepEqual(menuHover.slice(0, 2), menuRest.slice(0, 2));
   assert.notEqual(menuHover[2], menuRest[2]);
   for (const type of ['mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...menuPoint });
   }
+  await settle(menu);
   const menuOpen = await menuLook();
   assert.deepEqual(menuOpen.slice(0, 2), menuRest.slice(0, 2));
   assert.notEqual(menuOpen[2], menuHover[2]);
@@ -497,7 +507,7 @@ test('P14 terminal details fit all three lines and host chip tooltips match thei
   const controller = await measure('.terminal-group-body .view-row:last-child');
   await showHostGroup(page, loadHost);
   const host = await measure('.group-sidebar-body .group-sidebar-row:last-child');
-  assert.match(controller.text[0], /Terminal 2.*Review console.*bash/);
+  assert.match(controller.text[0], /#2.*Review console.*bash/);
   assert.match(controller.text[1], /Alex’s laptop is using it/);
   assert.equal(controller.text[2], 'Review queued changes');
   assert.deepEqual(host.text, ['Review console#2', 'Idle', 'Review queued changesbash']);

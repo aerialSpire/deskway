@@ -25,7 +25,8 @@ export const svg = (markup) => {
 
 export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } = {}) {
   const style = size === 'compact' ? 'btn text icon inline icon-button-compact' : 'btn more';
-  return h('button', { class: extra ? `${style} ${extra}` : style, type: 'button', ...attrs }, svg(icon));
+  return h('button', { class: extra ? `${style} ${extra}` : style, type: 'button', ...attrs },
+    typeof icon === 'string' ? svg(icon) : icon);
 }
 
 // The part of the layout viewport the browser currently shows.

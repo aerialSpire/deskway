@@ -58,6 +58,8 @@
 html, body { height: 100%; }
 /* A page that scrolls keeps the same width as one that does not: the top bar never moves. */
 html { scrollbar-gutter: stable; }
+/* A session fills the viewport and scrolls inside its own views. */
+html:has(#app > .session) { scrollbar-gutter: auto; overflow: hidden; }
 body { background: var(--ground); }
 
 /* A computer's window paints this background while its session is getting ready. */
@@ -826,13 +828,25 @@ html[data-own-launch] #own-launch {
 .compose-box { position: absolute; display: grid; gap: var(--s2); margin: var(--s2); padding: var(--s2); border-radius: var(--r-box); }
 .compose-box[hidden] { display: none; }
 .compose-box textarea { width: 100%; min-height: 0; max-height: 22dvh; resize: vertical; font-size: var(--fs-subtitle); }
-.compose-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
+.compose-box textarea::placeholder {
+  font-size: var(--fs-body); color: color-mix(in srgb, var(--dark-quiet) 86%, transparent); opacity: 1;
+}
+.compose-actions { display: flex; gap: var(--s2); }
+.btn.compose-close { flex: none; width: var(--btn-h, var(--h-compact)); margin-inline-end: auto; padding: 0; }
 
 /* Keep xterm's canvas and decoration layers below the terminal tools. */
 .terminal-emulator { flex: 1; min-height: 0; touch-action: none; isolation: isolate; }
 /* Keep the box measurable for fitting, and outside the surface so xterm pauses rendering. */
 .terminal-emulator.pending { transform: translateX(calc(100% + 1px)); }
 .terminal-emulator.unrendered { visibility: hidden; }
+/* Paint the terminal's own draggable slider and keep it visible when viewing earlier output. */
+.terminal-emulator .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  border-inline: calc(var(--s1) + 2px) solid transparent; border-radius: var(--r-box);
+  background: var(--accent) padding-box;
+}
+.terminal-surface:has(> .terminal-bottom:not([hidden])) .xterm-scrollable-element > .scrollbar.vertical.invisible {
+  opacity: 1; pointer-events: auto; z-index: 11;
+}
 @media (pointer: coarse) { .terminal-search .input { font-size: var(--fs-subtitle); } }
 .terminal-selection {
   position: absolute; z-index: 4; inset: 0; display: flex; flex-direction: column; align-items: flex-start;
@@ -847,7 +861,6 @@ html[data-own-launch] #own-launch {
 .terminal-selection-cell { display: inline-block; vertical-align: top; letter-spacing: normal; }
 .terminal-selection-actions { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
 .terminal-send-note .terminal-send-files { display: grid; gap: var(--s1); max-height: 7rem; overflow: auto; white-space: normal; overflow-wrap: anywhere; }
-.terminal-scroll-mark { position: absolute; z-index: 2; right: 0; width: 2px; height: 10%; border-radius: var(--r-control); background: var(--accent); pointer-events: none; }
 .terminal-bottom { position: absolute; z-index: 2; right: var(--s3); bottom: var(--s3); }
 .menu.terminal-url-menu { z-index: 3; top: auto; right: auto; max-width: min(22rem, 100%); }
 .terminal-url-destination { padding: var(--s2) var(--s3); color: var(--quiet); font-size: var(--fs-caption); overflow-wrap: anywhere; }

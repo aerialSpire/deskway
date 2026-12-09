@@ -93,7 +93,7 @@ export function terminalRowContent(h, t) {
   const number = h('span', { class: 'name terminal-row-number' });
   const separator = h('span', { class: 'list-sub', 'aria-hidden': 'true' }, '·');
   const name = h('bdi', { class: 'terminal-row-label' });
-  const shell = h('span', { class: 'tag' });
+  const shell = h('span', { class: 'tag terminal-shell-tag' });
   const last = h('span', { class: 'tag' });
   const heading = h('span', { class: 'list-name terminal-row-heading' }, number);
   const mark = terminalProgressMark(h, '');
@@ -104,23 +104,28 @@ export function terminalRowContent(h, t) {
   const detail = h('span', { class: 'terminal-row-detail' });
   const el = h('span', { class: 'list-text text terminal-row-content' }, heading, status);
   return { el, update(row, { showShell = true, showMark = true, nameFirst = false, shellOnDetail = false,
-    statusLabel, timeLabel, titleTarget = el } = {}) {
+    statusLabel, timeLabel, titleTarget = el, singleLine = false } = {}) {
     const fullStatus = [row.state, row.holder].filter(Boolean).join(' · ');
     if (titleTarget) setAttr(titleTarget, 'title', fullStatus);
-    setText(number, nameFirst && row.name ? row.number : row.heading);
+    setText(number, row.heading);
     setText(name, row.name);
+    const shellTag = showShell && row.shell && shell;
     setText(shell, row.shell);
+    setAttr(shell, 'title', row.shell || null);
     if (row.lastUsed) setText(last, t('terminal.lastUsed'));
+    syncChildren(heading, [nameFirst ? row.name && name : number,
+      nameFirst ? number : row.name && separator, !nameFirst && row.name && name,
+      !shellOnDetail && shellTag, row.lastUsed && last]);
+    if (singleLine) {
+      syncChildren(el, [heading]);
+      return;
+    }
     const description = statusLabel ?? fullStatus;
     setText(statusText, description);
     if (timeLabel) setText(time, timeLabel);
     setText(title, row.title);
     if (showMark) terminalProgressMark(h, row.tone, mark);
-    const shellTag = showShell && row.shell && shell;
     syncChildren(status, [showMark && mark, statusText, timeLabel && time]);
-    syncChildren(heading, [nameFirst ? row.name && name : number,
-      nameFirst ? number : row.name && separator, !nameFirst && row.name && name,
-      !shellOnDetail && shellTag, row.lastUsed && last]);
     if (shellOnDetail) syncChildren(detail, [row.title && title, shellTag]);
     const footer = shellOnDetail ? detail : (row.title && title);
     syncChildren(el, [heading, (description || showMark || timeLabel) && status, footer]);

@@ -121,7 +121,7 @@ export function dropdown(key, button, items, {
       event.preventDefault();
       back();
     };
-    if (popover && restoreTrigger?.label === label) restoreTrigger.apply = () => {
+    if (restoreTrigger?.label === label) restoreTrigger.apply = () => {
       if (restoreTrigger.focus) trigger.focus({ preventScroll: true });
       else show(restoreTrigger.inPlace);
     };
@@ -232,9 +232,16 @@ export function dropdown(key, button, items, {
   function refresh() {
     if (menu.hidden) return;
     if (!placeable()) { close(); return; }
+    const focused = menu.contains(document.activeElement) ? document.activeElement.closest('.menu-item') : null;
+    const label = focused?.querySelector('span')?.textContent;
     if (!build(current.branch())) { close(); return; }
     place();
     applyRestore();
+    if (focused && !menu.contains(document.activeElement)) {
+      const choices = [...menu.querySelectorAll('.menu-item:enabled')].filter((choice) => choice.getClientRects().length);
+      const next = choices.find((choice) => choice.querySelector('span')?.textContent === label) ?? choices[0] ?? button;
+      next?.focus({ preventScroll: true });
+    }
   }
 
   button?.setAttribute('aria-haspopup', 'menu');

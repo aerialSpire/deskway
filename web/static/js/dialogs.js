@@ -44,6 +44,17 @@ function restoreTypingFocus() {
 }
 
 export function closeDialogs() {
+  const overlay = $dialogs.firstElementChild;
+  if (overlay?.getAnimations && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    overlay.style.setProperty('--dialog-leave-opacity', getComputedStyle(overlay).opacity);
+    overlay.style.setProperty('--dialog-leave-offset', getComputedStyle(overlay.firstElementChild).translate);
+    overlay.inert = true;
+    overlay.setAttribute('aria-hidden', 'true');
+    // Move the outgoing surface out of the active layer before restoring focus or opening its successor.
+    $dialogs.after(overlay);
+    overlay.classList.add('dialog-leaving');
+    Promise.allSettled(overlay.getAnimations().map(({ finished }) => finished)).then(() => overlay.remove());
+  }
   $dialogs.replaceChildren();
   restoreTypingFocus();
 }

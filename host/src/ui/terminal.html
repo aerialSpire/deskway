@@ -66,6 +66,7 @@ body {
 }
 #add::before { inset-inline-start: calc(var(--s1) / 2 - var(--r-pane)); }
 .tab-rail[data-after] + #add::before { inset-inline-start: 0; }
+.tab-rail:has(.tab[data-trailing-tab][aria-selected="true"]) + #add::before,
 :where(:root:not([data-touch])) .tab-rail:has(.tab[data-trailing-tab]:hover) + #add::before { opacity: 0; }
 .hbar :is(#add, .tab-close, .window-buttons > button) { color: var(--caption-icon-ink); }
 :where(:root:not([data-touch])) .window-buttons #window-close:hover { background: var(--danger); color: var(--on-accent); }
@@ -73,12 +74,28 @@ body {
   --terminal-action-gap: calc(var(--s1) / 2);
   position: relative; inset-block-start: .5px;
 }
+.pane-label .terminal-actions > .pane-split-picker { display: none; }
+@container shell-pane (max-width: 280px) {
+  .pane-label { gap: var(--s1); padding-inline: var(--s1); }
+  .pane-label :is([data-pane-action="right"], [data-pane-action="down"]) { display: none; }
+  .pane-label .terminal-actions > .pane-split-picker { display: flex; }
+}
+@container shell-pane (max-width: 192px) {
+  .pane-label :is(.pane-group, .pane-shell, [data-pane-action="zoom_pane"], [data-pane-action="close_pane"]),
+  .pane-label .terminal-actions > .pane-split-picker { display: none; }
+  .pane-label > .terminal-actions { --pane-actions-overflow: 1; margin-inline-start: auto; }
+}
+@container shell-pane (max-width: 72px) {
+  .pane-label > .sidebar-app-icon { display: none; }
+}
 :is(.pane-label, .tab) .btn.icon.inline {
   width: var(--h-inline-icon); height: var(--h-inline-icon); min-width: 0; min-height: 0; padding: 0;
 }
 :is(.pane-label, .tab) .btn.icon.inline svg { width: var(--s3); height: var(--s3); }
 .tab > .tab-close { align-self: flex-start; margin-block-start: var(--tab-close-inset); margin-inline-start: var(--s1); }
-.tab-close svg > path { scale: .84; transform-origin: center; vector-effect: non-scaling-stroke; }
+.tab-close svg > path, .pane-label [data-pane-action="close_pane"] svg > path {
+  scale: .84; transform-origin: center; vector-effect: non-scaling-stroke;
+}
 .tab-title, .pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-display { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .tab-display > .tab-title { translate: 0 1px; }
@@ -89,15 +106,17 @@ body {
   border: 1px solid color-mix(in srgb, var(--ink) 38%, var(--line-strong));
   border-radius: var(--r-box); background: var(--surface);
 }
-.tab-icons .tab-icon-tile > :is(img, svg) { width: calc(100% - var(--s1)); height: calc(100% - var(--s1)); }
+:is(.tab-icons .tab-icon-tile, .group-sidebar-chip > .sidebar-app-icon) > :is(img, svg) {
+  width: calc(var(--h-mini) - var(--s1) - 2px); height: calc(var(--h-mini) - var(--s1) - 2px);
+}
 .tab-icons > :first-child { z-index: 2; }
 .tab-icons > :nth-child(2) { z-index: 1; }
 .tab-icons > .tab-icon-tile:not(:first-child) {
   margin-inline-start: calc(-1 * var(--h-mini) + var(--s2));
   background: color-mix(in srgb, var(--frame) 72%, var(--depth-edge));
 }
-:is(.tab-icons, .pane-label, .group-sidebar-row[data-single-line]) .sidebar-badge { width: 10px; height: 10px; }
-:is(.tab-icons, .pane-label, .group-sidebar-row[data-single-line]) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
+:is(.tab-icons, .pane-label, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge { width: 10px; height: 10px; }
+:is(.tab-icons, .pane-label, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
 .tab-icons .sidebar-badge { --row-fill: var(--surface); }
 .tab-icons > :not(:first-child) > .sidebar-badge { display: none; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
@@ -105,6 +124,7 @@ body {
 #pane-area, #panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
 #pane-area {
   position: relative; overflow: clip; border-radius: var(--r-pane); background: var(--shell-gutter);
+  --pane-switch-time: 160ms;
   /* Cover the fractional device pixel at the title bar seam. */
   margin-block-start: calc(-1 * var(--workspace-top-overlap));
 }
@@ -122,6 +142,15 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   --pane-room: calc(100% - var(--held-panes-width));
   margin-inline-start: min(var(--pane-room), calc(var(--pane-room) / 2));
 }
+#terminal-zoom-dock {
+  position: absolute; z-index: 2; inset: auto var(--s4) var(--s4) auto;
+  display: flex; align-items: center; gap: var(--s1); padding: var(--s1);
+  border: 1px solid var(--line-strong); touch-action: none; cursor: move;
+}
+#terminal-zoom-dock:not([hidden]) { animation: zoom-dock-in var(--motion-pop-in) both; }
+@keyframes zoom-dock-in { from { opacity: 0; translate: 0 var(--motion-offset); } }
+.terminal-zoom-grip { display: grid; place-items: center; width: var(--s3); color: var(--quiet); }
+.terminal-zoom-peek { --btn-pad: 0; }
 .terminal-workspace {
   display: flex; flex: 1; min-height: 0;
   background: var(--frame);
@@ -165,8 +194,9 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   background: var(--terminal-row-hover); border-color: var(--line-strong);
 }
 #group-sidebar .group-sidebar-footer .icon-button-compact > svg { width: 18px; height: 18px; }
-#group-toggle .sidebar-arrow { transform-origin: 12px 9px; transition: transform var(--group-fold); }
+#group-toggle .sidebar-arrow { transform-origin: 8px 6px; transition: transform var(--group-fold); }
 #group-toggle[aria-expanded="true"] .sidebar-arrow { transform: rotate(180deg); }
+#group-single-line[aria-pressed="true"] .chrome-icon path { d: path("M2.4 6h7.2"); }
 
 .group-sidebar-viewport { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; isolation: isolate; }
 .group-sidebar-viewport::before, .group-sidebar-viewport::after {
@@ -251,6 +281,8 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 }
 #group-sidebar .group-sidebar-terminal { padding-inline: var(--sidebar-item-inset); }
 .terminal-summary > .sidebar-app-icon { align-self: center; }
+.group-sidebar-row:not([data-single-line]) > .terminal-summary > .sidebar-app-icon,
+.terminal-summary-card > .sidebar-app-icon { translate: 0 -10%; }
 #group-sidebar .group-sidebar-row > .terminal-actions {
   position: absolute; inset-block-start: var(--s1); inset-inline-end: var(--sidebar-action-inset);
 }
@@ -277,16 +309,17 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   flex: none; margin-inline-start: auto; color: inherit; font: inherit; font-variant-numeric: tabular-nums;
 }
 .terminal-summary .terminal-row-detail {
-  display: flex; align-items: center; gap: var(--s1); min-inline-size: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) fit-content(calc(100% - var(--s4)));
+  align-items: center; gap: var(--s1); min-inline-size: 0;
   min-block-size: calc(var(--fs-mini) * var(--lh-tight));
 }
 .terminal-summary .terminal-row-title {
+  justify-self: start; max-inline-size: 100%;
   margin-inline-start: calc(-1 * var(--s1) / 2);
   padding-inline: var(--s1); border-radius: var(--r-inline-icon); background: var(--hover);
 }
-.terminal-summary .terminal-row-detail > .tag {
-  flex: none; display: block; margin-inline-start: auto; min-height: 0; max-width: 50%; padding-inline: var(--s1);
-  font-size: var(--fs-mini); overflow: hidden; text-overflow: ellipsis;
+.terminal-summary .terminal-row-detail > .terminal-shell-tag {
+  grid-column: 2; min-inline-size: 0; display: block; overflow: hidden; text-overflow: ellipsis;
 }
 .group-sidebar-row[data-single-line] { min-height: var(--h-compact); }
 #group-sidebar .group-sidebar-row[data-single-line] > .group-sidebar-terminal {
@@ -295,11 +328,6 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 }
 #group-sidebar .group-sidebar-row[data-single-line] > .terminal-actions { inset-block-start: 50%; translate: 0 -50%; }
 .group-sidebar-row[data-single-line] .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); }
-.terminal-summary .terminal-summary-line {
-  display: block; overflow: hidden; white-space: nowrap; text-overflow: clip; font-size: var(--fs-caption);
-}
-.terminal-summary-line :is(.terminal-line-group, .terminal-line-detail) { color: var(--quiet); }
-.terminal-line-group > .terminal-group-mark { display: inline-block; margin-inline: var(--s1); vertical-align: 1px; }
 
 .sidebar-compact #group-sidebar-list { padding-inline: 0; }
 .sidebar-compact #group-sidebar-list > :is(.group-sidebar-ungrouped:not(:empty), section) + section {
@@ -315,7 +343,9 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 }
 .sidebar-app-icon { position: relative; flex: none; display: block; width: 28px; height: 28px; }
 .sidebar-app-icon > :is(svg, img) { display: block; width: 100%; height: 100%; object-fit: contain; }
-.group-sidebar-chip > .sidebar-app-icon { width: 26px; height: 26px; }
+.group-sidebar-chip > .sidebar-app-icon {
+  display: grid; place-items: center; width: var(--h-mini); height: var(--h-mini);
+}
 .sidebar-badge {
   position: absolute; inset-inline-end: -2px; inset-block-end: -2px; display: grid; place-items: center;
   width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--row-fill); color: var(--on-accent);
@@ -385,11 +415,23 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 .pane-group { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; max-width: 28%; color: var(--dark-quiet); }
 .pane-group > .dot:not([data-color]) { background: currentColor; }
 .pane-group[hidden] { display: none; }
-#panes:has(.pane) { padding: var(--terminal-card-gap); }
-/* Another tab's terminals fade in. */
-#panes > .arriving { animation: panes-in .16s ease-out; }
+#panes:has(.pane) {
+  padding: var(--terminal-card-gap);
+  /* Fade the cast light before it reaches the seam between the selected tab and its view. */
+  mask-image: linear-gradient(to bottom, transparent var(--s1), var(--shell-black) var(--terminal-card-gap));
+}
+/* A little of the split guide's color appears behind the entering panes. */
+#panes > .arriving { animation: panes-in var(--pane-switch-time) ease-out; }
+#pane-area:has(> #panes > .arriving)::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: var(--pane-spectrum);
+  animation: pane-switch-light var(--pane-switch-time) ease-out;
+}
 @keyframes panes-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #panes > .arriving { animation: none; } }
+@keyframes pane-switch-light { from { opacity: .18; } }
+@media (prefers-reduced-motion: reduce) {
+  #panes > .arriving, #pane-area:has(> #panes > .arriving)::before { animation: none; }
+}
 #pane-area > .terminal-search { top: var(--s2); right: var(--s3); max-width: calc(100% - var(--s3)); }
 .split, .pane { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.down, .pane { flex-direction: column; }
@@ -409,16 +451,28 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 :is(.pane-label, .group-sidebar-header, .group-sidebar-row) { cursor: pointer; }
 .pane-label { min-height: var(--pane-heading-height); touch-action: none; }
 .pane-label .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); --row-fill: var(--screen); }
-.pane-label > .terminal-actions { margin-inline-start: auto; }
-.pane-label > :is(b, .pane-group, .pane-title) { translate: 0 1px; }
-:is(.pane-label, .terminal-summary-line) > b { font-weight: 500; }
-.pane-label > b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pane-title { flex: 1; min-width: 0; color: var(--dark-quiet); }
+.pane-label > :is(.pane-identity, .pane-group, .pane-shell) { translate: 0 1px; }
+.pane-identity { display: flex; align-items: center; min-width: 0; }
+.pane-identity:has(.editing) { flex: 1; }
+.pane-title { min-width: 0; font-weight: 500; }
+.pane-title:not(:empty) { margin-inline-end: var(--s1); }
+.pane-number { flex: none; color: var(--dark-quiet); font-size: var(--fs-mini); font-variant-numeric: tabular-nums; }
+.pane-title:empty + .pane-number { color: inherit; font: inherit; }
+.pane-shell {
+  margin-inline-start: auto; display: block; max-inline-size: 25%; overflow: hidden; text-overflow: ellipsis;
+  color: var(--dark-quiet); background: var(--dark-hover);
+}
+.pane-shell[hidden] + .terminal-actions { margin-inline-start: auto; }
 .pane-title[data-directory] { text-overflow: clip; }
 :is(.pane-title, .group-sidebar-name > .name).editing { display: flex; align-items: center; gap: var(--s1); overflow: visible; }
 .group-sidebar-name > .name.editing { flex: 1; }
 :is(.pane-title, .group-sidebar-name) .input { flex: 1; min-width: 0; height: var(--s5); padding-inline: var(--s1); cursor: text; touch-action: auto; }
 .xterm.xterm-cursor-pointer, .xterm .xterm-cursor-pointer, .xterm .xterm-scrollable-element > .scrollbar > .scra { cursor: default; }
+/* Keep xterm's draggable area while painting a narrower thumb on the terminal surface. */
+#panes .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  border-inline: var(--s1) solid transparent; border-radius: var(--r-box); background-clip: padding-box;
+  transition: background-color var(--motion-enter) ease-out;
+}
 .pane-drop-forbidden { --pane-drag-cursor: not-allowed; }
 .pane-dragging, .pane-dragging :is(.pane-label, .group-sidebar-header, .group-sidebar-row, [role="tab"], button, .xterm) {
   cursor: var(--pane-drag-cursor, pointer);
@@ -502,7 +556,6 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 #detail { white-space: pre-line; }
 /* Keep the shortcut list scrollable alongside the appearance settings. */
 #settings { width: 810px; }
-.mac #settings { --shadow-terminal-surface: var(--shadow-pop); }
 #settings[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
 .settings-columns {
   display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1.15fr);
@@ -619,11 +672,6 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
     <button class="btn primary compact" data-i18n="terminal.done"></button>
   </form>
 </dialog>
-<template id="split-icon">
-  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
-    <rect x="1.125" y="1.125" width="9.75" height="9.75" rx="1"/><path d="M6 1.125v9.75"/>
-  </svg>
-</template>
 <dialog id="confirm" autofocus class="dialog" aria-labelledby="question" aria-describedby="detail">
   <h2 id="question"></h2>
   <p id="detail"></p>
