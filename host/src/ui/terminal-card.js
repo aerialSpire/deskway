@@ -106,8 +106,8 @@ function summaryLines() {
 // directory title; `statusView` says whether the sidebar sorts by status, so the status line names
 // the group instead.
 export function terminalCards({ t, lang, lastShown, describeTitle, statusView }) {
-  let groups = [];
-  const namedGroup = (id) => groups.find((group) => group.id === id && group.kind !== 'other');
+  let groups;
+  const namedGroup = (id) => groups?.find((group) => group.id === id && group.kind !== 'other');
 
   function describe(list) {
     const ago = (time) => agoText(time, { seen: false, language: lang(), now: t('time.now') });
@@ -213,7 +213,9 @@ export function terminalCards({ t, lang, lastShown, describeTitle, statusView })
   }
 
   return {
-    setGroups(definitions) { groups = definitions ?? []; },
+    // The group definitions of the terminal list, for every surface.
+    get groups() { return groups; },
+    setGroups(definitions) { groups = definitions; },
     namedGroup, describe, card, item, iconOf, groupLabel, dragCard,
   };
 }

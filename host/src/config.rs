@@ -87,6 +87,11 @@ pub fn use_dir(path: PathBuf) {
     let _ = DIR.set(path);
 }
 
+/// A small JSON file, or nothing when it is missing, larger than `limit` bytes or not a `T`.
+pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path, limit: usize) -> Option<T> {
+    std::fs::read(path).ok().filter(|bytes| bytes.len() <= limit).and_then(|bytes| serde_json::from_slice(&bytes).ok())
+}
+
 /// Writes through a temporary file and a rename, so a crash never leaves half a file. The
 /// folder's permissions decide who can read it.
 ///

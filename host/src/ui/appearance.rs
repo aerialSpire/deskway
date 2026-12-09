@@ -24,15 +24,7 @@ impl Appearance {
     }
 
     pub(super) fn restore(dir: &Path) -> Self {
-        match std::fs::read(dir.join(FILE)) {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
-            Err(error) => {
-                if error.kind() != std::io::ErrorKind::NotFound {
-                    eprintln!("cannot read window appearance: {error:#}");
-                }
-                Self::default()
-            }
-        }
+        crate::config::read_json(&dir.join(FILE), 64).unwrap_or_default()
     }
 
     pub(super) fn save(self, dir: &Path) -> Result<()> {

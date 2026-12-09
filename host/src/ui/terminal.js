@@ -67,6 +67,7 @@ let menuPane, paneDrag;
 // Each tab's element, kept from one render to the next so that becoming current moves (CSS
 // transitions) instead of jumping; the tab shown last, to fade its panes in when another is chosen.
 const tabElements = new Map();
+const tabStrip = $('tabs');
 let tabsDrawn = false, shownTab;
 const selected = () => layout.tabs.find(({ id }) => id === (paneDrag?.tab ?? layout.selected));
 const focused = () => panes.get(selected()?.focus);
@@ -184,8 +185,7 @@ function updateCloseTab() {
 }
 
 function closeTab(tab) {
-  if (!tab) return;
-  if (!canCloseTab(tab)) return;
+  if (!tab || !canCloseTab(tab)) return;
   const ids = leaves(tab.tree);
   const held = ids.map((id) => [id, panes.get(id)?.stream])
     .filter(([id, stream]) => stream?.attached && !busy(status(id)));
@@ -1018,7 +1018,6 @@ function render() {
   for (const id of tabElements.keys()) if (!layout.tabs.some((tab) => tab.id === id)) tabElements.delete(id);
   // Put back only when the order changed: a tab taken out of the page and put back starts over,
   // without its transition.
-  const tabStrip = $('tabs');
   if (tabEls.length !== tabStrip.children.length || tabEls.some((el, i) => tabStrip.children[i] !== el)) tabStrip.replaceChildren(...tabEls);
   setAttr(tabList, 'aria-label', t('terminal.all_tabs'));
   tabMenu.refresh();
@@ -1066,20 +1065,18 @@ function render() {
   if (untaken?.stream?.attached && !untaken.nameField && !document.querySelector('dialog[open]')) untaken.term.focus();
 }
 
-const tabStrip = $('tabs');
 const tabRail = $('tab-rail');
 let revealedTab, revealedWidth, revealedTabLeft, revealedTabWidth;
 let trailingTab;
 function overflow() {
-  const tabs = tabStrip;
-  const over = tabs.scrollWidth > tabs.clientWidth;
+  const over = tabStrip.scrollWidth > tabStrip.clientWidth;
   $('tab-picker').hidden = !over;
   if (!over) tabMenu.close();
-  const active = tabs.querySelector('[aria-selected="true"]');
-  if (active !== revealedTab || tabs.clientWidth !== revealedWidth
+  const active = tabStrip.querySelector('[aria-selected="true"]');
+  if (active !== revealedTab || tabStrip.clientWidth !== revealedWidth
       || active?.offsetLeft !== revealedTabLeft || active?.offsetWidth !== revealedTabWidth) {
     revealedTab = active;
-    revealedWidth = tabs.clientWidth;
+    revealedWidth = tabStrip.clientWidth;
     revealedTabLeft = active?.offsetLeft;
     revealedTabWidth = active?.offsetWidth;
     active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1132,8 +1129,8 @@ function reconcile() {
 window.setTerminalStatus = (list, locked, incarnation, definitions) => {
   const previous = rows;
   rows = list;
-  sidebar.setStatus(list, definitions);
   cards.setGroups(definitions);
+  sidebar.setStatus(list);
   $('add').disabled = !list;
   if (!list) {
     zoom.reset();
@@ -1146,7 +1143,7 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
     shellSnapshot = undefined;
     disconnectPanes();
     $('panes').replaceChildren();
-    $('tabs').replaceChildren();
+    tabStrip.replaceChildren();
     $('tab-picker').hidden = true;
     tabMenu.close();
     updateTabScrollEdges();
@@ -1597,7 +1594,10 @@ window.setShellMaximized = (on) => {
 };
 window.setShellMaximizeHover = (on) => maximize.classList.toggle('is-hovered', on && !captionBlocked());
 
-window.initShell = (isMac, installed, saved, inset, home, minWidth, mode = 'system') => {
+// The window's facts from the host: platform, installed fonts, saved layout, the macOS title-bar
+// inset, the home folder, the narrowest pane, and the shared appearance.
+window.initShell = ({ mac: isMac = false, fonts: installed = [], saved = null, inset = 0, home = null,
+  minWidth = 0, appearance: mode = 'system' } = {}) => {
   fonts = installed;
   mac = isMac;
   homeDirectory = home;

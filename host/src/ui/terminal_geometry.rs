@@ -44,8 +44,7 @@ impl Placement {
     pub(super) fn restore(window: &Window) -> Self {
         let path = crate::config::dir().ok().map(|dir| dir.join("terminal-window-frame.json"));
         let screens = native::terminal_screens(window);
-        let saved: Option<SavedFrame> = path.as_ref().and_then(|path| std::fs::read(path).ok())
-            .filter(|bytes| bytes.len() <= 4096).and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let saved: Option<SavedFrame> = path.as_ref().and_then(|path| crate::config::read_json(path, 4096));
         let normal = saved.clone().filter(|saved| is_restorable(saved, &screens))
             .filter(|saved| native::set_terminal_frame(window, saved.frame));
         let restore_maximized = normal.as_ref().is_some_and(|frame| frame.maximized);

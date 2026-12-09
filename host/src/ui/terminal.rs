@@ -362,9 +362,7 @@ impl TerminalWindow {
                         self.ready = true;
                         self.relabel();
                         let state = crate::config::dir().ok()
-                            .and_then(|dir| std::fs::read(dir.join("terminal-window.json")).ok())
-                            .filter(|bytes| bytes.len() <= CONFIG_LIMIT)
-                            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+                            .and_then(|dir| crate::config::read_json::<serde_json::Value>(&dir.join("terminal-window.json"), CONFIG_LIMIT));
                         #[cfg(target_os = "macos")]
                         let inset = {
                             native::center_traffic_lights(&self.window, &self.view, bar_height / 2.0);
@@ -373,8 +371,10 @@ impl TerminalWindow {
                         #[cfg(windows)]
                         let inset = 0.0;
                         let home = std::env::home_dir().map(|path| path.to_string_lossy().into_owned());
-                        self.script(&format!("initShell({}, {}, {}, {inset}, {}, {}, {})", cfg!(target_os = "macos"),
-                            json!(native::terminal_fonts()), json!(state), json!(home), Self::MIN_WIDTH, json!(appearance)));
+                        self.script(&format!("initShell({})", json!({
+                            "mac": cfg!(target_os = "macos"), "fonts": native::terminal_fonts(), "saved": state, "inset": inset,
+                            "home": home, "minWidth": Self::MIN_WIDTH, "appearance": appearance,
+                        })));
                         self.sync_window_chrome();
                         self.update(status);
                     }

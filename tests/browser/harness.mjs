@@ -114,9 +114,15 @@ export async function launch(t, { webgl = false } = {}) {
   };
   return {
     page, loadHost,
+    // The Shell window, started with `initShell(shell)`, showing `rows` in `groups` when given.
+    async loadShell({ lang = 'en', width, height, scale, shell = {}, rows, groups, epoch = 'epoch' }) {
+      await loadHost('terminal', lang, width, height, scale);
+      await page.eval(`initShell(${lit(shell)});
+        ${rows ? `setTerminalStatus(${lit(rows)}, false, ${lit(epoch)}, ${lit(groups)});` : ''}`);
+    },
     async loadSettings(lang, w, h, scale) {
       await loadHost('terminal', lang, w, h, scale);
-      await page.eval(`initShell(false, ${lit(['Consolas', 'Cascadia Mono'])}, null, 0)`);
+      await page.eval(`initShell({ fonts: ${lit(['Consolas', 'Cascadia Mono'])} })`);
     },
     async load({ attach = false, lang = 'en', os = 'windows' } = {}) {
       // A new Preferences tab can leave this one hidden and xterm waiting to render.

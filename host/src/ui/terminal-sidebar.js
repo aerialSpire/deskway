@@ -1,4 +1,5 @@
 import { h, iconButton } from './js/dom.js';
+import { reducedMotion } from './js/env.js';
 import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
 import { holdToOpen } from './js/views/hold-menu.js';
@@ -16,14 +17,14 @@ const MAX_WIDTH = 480;
 const menuOptions = { floating: 'top-layer', className: 'host-menu', align: 'start', compact: true };
 
 export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidth, ask, save, preferences, onViewChange, focusedId, cards, dragCard, open, select, drag }) {
-  let rows, groups, groupRequest, groupFailed = false, editing;
+  let rows, groupRequest, groupFailed = false, editing;
   let minimumPaneWidth = 0, dragWidth, startX, startWidth;
   const sidebar = $('group-sidebar');
   const divider = $('group-sidebar-divider');
   const scrollBox = $('group-sidebar-scroll');
   const viewport = scrollBox.parentElement;
   const sidebarList = $('group-sidebar-list');
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   let widthMotion, controlMotions = [];
   const toggle = iconButton(chromeIcon('sidebar'), {
     size: 'compact',
@@ -188,7 +189,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   }
 
   function sidebarActions() {
-    return groupActions({ h, t, groups, edit: editGroup, open, showMoveMarks: false,
+    return groupActions({ h, t, groups: cards.groups, edit: editGroup, open, showMoveMarks: false,
       input: (group, run) => group ? renameGroup(group, run) : promptGroupName(run), directory: editDirectory,
       confirm: (title, label, run) => ask(title, '', label, run, true),
     });
@@ -199,7 +200,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
     const surface = element.closest('section[data-group], .group-sidebar-ungrouped');
     const row = rows.find(({ id }) => id === terminal);
     if (!surface || !row) return;
-    const group = groups.find(({ id }) => id === surface.dataset.group);
+    const group = cards.groups.find(({ id }) => id === surface.dataset.group);
     const header = surface.querySelector('.group-sidebar-header');
     if (group?.kind === 'workspace' && group.id !== row.workspace_group) {
       return { surface, forbidden: true, noteKey: 'terminal.groupWorkspaceDrop',
@@ -430,7 +431,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   }
 
   function arrangeGroups(presented, expanded, expandedGroups, showRows) {
-    const { ungrouped, sections: allSections } = groupSections(groups, presented);
+    const { ungrouped, sections: allSections } = groupSections(cards.groups, presented);
     const sections = expanded ? allSections : allSections.filter(({ rows }) => rows.length);
     groupNodes = groupViews(sections.map(({ group }) => group.id));
     showRows(ungroupedList, ungrouped);
@@ -462,7 +463,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   function setExpanded(expanded) {
     const prefs = preferences();
     if (prefs.groupsExpanded === expanded) return;
-    const animated = !reducedMotion.matches && !sidebar.hidden && canExpand() && expanded !== isExpanded();
+    const animated = !reducedMotion() && !sidebar.hidden && canExpand() && expanded !== isExpanded();
     const start = animated && getComputedStyle(sidebar).flexBasis;
     if (animated) holdPaneWidth(true);
     widthMotion?.cancel();
@@ -484,9 +485,9 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   function renderSidebar() {
     const prefs = preferences();
     const wasVisible = !sidebar.hidden;
-    sidebar.hidden = !rows || !groups || !prefs;
+    sidebar.hidden = !rows || !cards.groups || !prefs;
     const expanded = isExpanded();
-    if (editing && (sidebar.hidden || !expanded || !groups.some(({ id }) => id === editing.id))) editing.cancel();
+    if (editing && (sidebar.hidden || !expanded || !cards.groups.some(({ id }) => id === editing.id))) editing.cancel();
     if (sidebar.hidden && nameDialog.open) nameDialog.close();
     tipRows.clear();
     if (sidebar.hidden) hoveredRow = undefined;
@@ -544,8 +545,9 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
     if (sidebar.classList.contains('sidebar-compact') === isExpanded()) renderSidebar();
     else { updateWidth(); positionRowTip(); }
   });
-  reducedMotion.addEventListener('change', () => {
-    if (reducedMotion.matches) finishWidthMotion();
+  // A motion already running stops when the person asks for less motion.
+  motionPreference.addEventListener('change', () => {
+    if (reducedMotion()) finishWidthMotion();
   });
 
   return {
@@ -554,7 +556,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
     get expanded() { return isExpanded(); },
     get expandable() { return canExpand(); },
     setMinimumPaneWidth(width = 0) { minimumPaneWidth = width; },
-    setStatus(list, definitions) { rows = list; groups = definitions; },
+    setStatus(list) { rows = list; },
     render: renderSidebar,
     setView,
     toggle: toggleSidebar,

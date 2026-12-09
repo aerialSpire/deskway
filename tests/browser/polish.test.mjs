@@ -281,7 +281,7 @@ const actionGeometry = `(() => {
 })()`;
 
 test('P7 and P8 terminal actions share geometry and color', { timeout: 30000 }, async (t) => {
-  const { page, load } = await launch(t);
+  const { page, load, loadShell } = await launch(t);
   await showTerminalGroup(page, load);
   const [header, current, other] = await page.eval(actionGeometry);
   assert.equal(header.length, 2);
@@ -302,19 +302,18 @@ test('P7 and P8 terminal actions share geometry and color', { timeout: 30000 }, 
   }
 });
 
-async function showHostGroup(page, loadHost, { mac = false, width = 1180, sidebarWidth } = {}) {
-  await loadHost('terminal', 'en', width, 670);
+async function showHostGroup(page, loadShell, { mac = false, width = 1180, sidebarWidth } = {}) {
   const saved = { version: 1, prefs: { expandedGroups: [group.id], groupsExpanded: true, groupSidebarWidth: sidebarWidth } };
-  await page.eval(`initShell(${lit(mac)}, [], ${lit(saved)}, ${lit(mac ? 72 : 0)}, null, 640);
-    setTerminalStatus(${lit(terminals)}, false, 'fixture', ${lit([group])});`);
+  await loadShell({ width, height: 670, shell: { mac, saved, inset: mac ? 72 : 0, minWidth: 640 },
+    rows: terminals, groups: [group], epoch: 'fixture' });
   await page.until("document.querySelector('.group-sidebar-row')?.getBoundingClientRect().height > 0", 'expanded host sidebar');
 }
 
 test('P11 and P17 group labels and footer actions align in both host chrome variants', { timeout: 30000 }, async (t) => {
-  const { page, loadHost } = await launch(t);
+  const { page, loadShell } = await launch(t);
   for (const mac of [false, true]) {
     for (const [width, sidebarWidth] of [[1180, 240], [850, 180]]) {
-      await showHostGroup(page, loadHost, { mac, width, sidebarWidth });
+      await showHostGroup(page, loadShell, { mac, width, sidebarWidth });
       const geometry = await page.eval(`(() => {
         const bounds = (el) => el.getBoundingClientRect();
         const button = $('group-create');
@@ -354,8 +353,8 @@ test('P11 and P17 group labels and footer actions align in both host chrome vari
 });
 
 test('P12 host sidebar icons have one color and actions use the pointer', { timeout: 30000 }, async (t) => {
-  const { page, loadHost } = await launch(t);
-  await showHostGroup(page, loadHost);
+  const { page, loadShell } = await launch(t);
+  await showHostGroup(page, loadShell);
   const icons = '#group-sidebar :is(.terminal-actions, .group-sidebar-heading-actions) .icon-button-compact';
   const colors = () => page.eval(`Array.from(document.querySelectorAll(${lit(icons)}), (button) =>
     getComputedStyle(button).color)`);
@@ -431,10 +430,10 @@ test('P12 host sidebar icons have one color and actions use the pointer', { time
 });
 
 test('P13 the group heading folds in both surfaces and action clicks stay separate', { timeout: 30000 }, async (t) => {
-  const { page, load, loadHost } = await launch(t);
+  const { page, load, loadShell } = await launch(t);
   for (const host of [false, true]) {
     if (host) {
-      await showHostGroup(page, loadHost);
+      await showHostGroup(page, loadShell);
       const custom = { id: 'custom:team', kind: 'custom', name: 'Review team' };
       await page.eval(`setTerminalStatus(${lit(terminals)}, false, 'fixture', ${lit([group, custom])});`);
     } else await showTerminalGroup(page, load);
@@ -482,7 +481,7 @@ test('P13 the group heading folds in both surfaces and action clicks stay separa
 });
 
 test('P14 terminal details fit all three lines on both surfaces', { timeout: 30000 }, async (t) => {
-  const { page, load, loadHost } = await launch(t);
+  const { page, load, loadShell } = await launch(t);
   await showTerminalGroup(page, load);
   await page.eval('fixture.enableShellTags(); fixture.openPanel()');
   const measure = (selector) => page.eval(`(() => {
@@ -500,7 +499,7 @@ test('P14 terminal details fit all three lines on both surfaces', { timeout: 300
     };
   })()`);
   const controller = await measure('.terminal-group-body .view-row:last-child');
-  await showHostGroup(page, loadHost);
+  await showHostGroup(page, loadShell);
   const host = await measure('.group-sidebar-body .group-sidebar-row:last-child');
   assert.match(controller.text[0], /#2.*Review console.*bash/);
   assert.match(controller.text[1], /Alex’s laptop is using it/);
@@ -514,12 +513,12 @@ test('P14 terminal details fit all three lines on both surfaces', { timeout: 300
 });
 
 test('P21 terminal status truncates a single text run from the end', { timeout: 30000 }, async (t) => {
-  const { page, load, loadHost } = await launch(t);
+  const { page, load, loadShell } = await launch(t);
   const sample = { ...terminals[1], status: { plugin: 'Build', state: 'working' } };
   for (const host of [false, true]) {
     const selector = host ? '[data-group-terminal="2"]' : '.terminal-group-body .view-row:last-child';
     if (host) {
-      await showHostGroup(page, loadHost);
+      await showHostGroup(page, loadShell);
       await page.eval(`setTerminalStatus(${lit([terminals[0], sample])}, false, 'fixture', ${lit([group])})`);
     } else {
       await showTerminalGroup(page, load);
@@ -565,9 +564,9 @@ test('P21 terminal status truncates a single text run from the end', { timeout: 
 });
 
 test('P19 terminal title updates keep the row and host layout stable', { timeout: 30000 }, async (t) => {
-  const { page, load, loadHost } = await launch(t);
+  const { page, load, loadShell } = await launch(t);
   for (const host of [false, true]) {
-    if (host) await showHostGroup(page, loadHost);
+    if (host) await showHostGroup(page, loadShell);
     else await showTerminalGroup(page, load);
     const selector = host ? '[data-group-terminal="2"]' : '.terminal-group-body .view-row:last-child';
     const element = `document.querySelector(${lit(selector)})`;
@@ -810,10 +809,10 @@ test('P29 terminal panel search is available only while the terminal is visible'
 });
 
 test('P30 host sidebar aligns actions through scrolling', async (t) => {
-  const { page, loadHost } = await launch(t);
+  const { page, loadShell } = await launch(t);
   const rows = Array.from({ length: 24 }, (_, i) => ({ ...terminals[i % 2], id: i + 1 }));
   for (const mac of [false, true]) {
-    await showHostGroup(page, loadHost, { mac });
+    await showHostGroup(page, loadShell, { mac });
     await page.eval(`setTerminalStatus(${lit(rows)}, false, 'fixture', ${lit([group])});`);
     const measure = () => page.eval(`(() => {
       const scroll = $('group-sidebar-scroll');
