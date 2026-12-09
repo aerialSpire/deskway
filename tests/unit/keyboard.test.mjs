@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAPS } from '../../web/static/js/proto.js';
-import { Element, dispatch } from './dom.mjs';
+import { createElement, Element, dispatch } from './dom.mjs';
 
-globalThis.document = { getElementById: () => null, createElement: () => new Element(), addEventListener() {} };
+globalThis.document = { getElementById: () => null, createElement, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 
 const { Desktop } = await import('../../web/static/js/session/desktop.js');

@@ -92,7 +92,6 @@ export class TerminalInteraction {
     this.el.append(this.bottom);
     this.subscriptions = [
       term.onScroll(() => this.scrollPosition()), term.onRender(() => this.scrollPosition()),
-      term.buffer.onBufferChange(() => this.scrollPosition()),
       installTerminalLinks(term, (event, url, value) => this.link(event, url, value)),
     ];
     const options = { signal: this.listeners.signal, passive: false };
