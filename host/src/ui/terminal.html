@@ -421,10 +421,10 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 .pane-group > .dot:not([data-color]) { background: currentColor; }
 .pane-group[hidden] { display: none; }
 #panes:has(.pane) {
-  /* Allow for the cast shadow along the horizontal edges and the overlap at the tab seam. */
-  --pane-padding-bottom: calc(var(--terminal-card-gap) + var(--s1) / 2);
-  --pane-padding-top: calc(var(--pane-padding-bottom) + var(--workspace-top-overlap));
-  padding: var(--pane-padding-top) var(--terminal-card-gap) var(--pane-padding-bottom);
+  /* The same visible inset on every side, as between two panes; the top also covers the overlap
+     at the tab seam. */
+  --pane-padding-top: calc(var(--terminal-card-gap) + var(--workspace-top-overlap));
+  padding: var(--pane-padding-top) var(--terminal-card-gap) var(--terminal-card-gap);
   /* Fade the cast light before it reaches the seam between the selected tab and its view. */
   mask-image: linear-gradient(to bottom, transparent var(--s1), var(--shell-black) var(--pane-padding-top));
 }

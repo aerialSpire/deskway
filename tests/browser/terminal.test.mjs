@@ -4419,7 +4419,8 @@ test('the terminal view has a gray frame and only joins the left corner to the f
       })()`);
       assert.deepEqual(frame.frameWidth, [1, 1]);
       const [left, right, top, bottom] = frame.cardInsets;
-      assert.ok(Math.abs(left - right) < .03 && Math.abs(top - bottom) < .03 && Math.abs(top - left - 2) < .03, frame.cardInsets.join(', '));
+      // The view keeps the same visible inset around its cards on every side.
+      assert.ok([right, top, bottom].every((inset) => Math.abs(inset - left) < .03), frame.cardInsets.join(', '));
       assert.ok(frame.sidebarGray);
       assert.equal(frame.overlap, 1);
       assert.equal(frame.tabFill, frame.dark);
