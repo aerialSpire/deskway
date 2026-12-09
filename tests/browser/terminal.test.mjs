@@ -3019,13 +3019,21 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
   ];
   const header = '.group-sidebar-header';
   const row = '[data-group="ws:app"] .group-sidebar-row';
+  const actionSizes = [
+    ['.pane-label > .terminal-actions', 18, 12],
+    ['.group-sidebar-row > .terminal-actions', 22, 14],
+    ['.group-sidebar-heading-actions', 22, 16],
+    ['.group-sidebar-footer', 28, 18],
+  ];
   const bounds = `(() => {
-    const buttons = [...document.querySelectorAll('.terminal-actions > button, .terminal-actions > .dropdown > button, .group-sidebar-heading-actions > button, .group-sidebar-footer > button')];
-    const box = buttons.map((button) => {
-      const rect = button.getBoundingClientRect();
-      const svg = button.firstElementChild.getBoundingClientRect();
-      return [rect.width, rect.height, svg.width, svg.height,
-        2 * (svg.x - rect.x) + svg.width - rect.width, 2 * (svg.y - rect.y) + svg.height - rect.height];
+    const boxes = ${lit(actionSizes.map(([selector]) => selector))}.map((selector) => {
+      const buttons = document.querySelectorAll(selector + ' > button, ' + selector + ' > .dropdown > button');
+      return Array.from(buttons, (button) => {
+        const rect = button.getBoundingClientRect();
+        const svg = button.firstElementChild.getBoundingClientRect();
+        return [rect.width, rect.height, svg.width, svg.height,
+          2 * (svg.x - rect.x) + svg.width - rect.width, 2 * (svg.y - rect.y) + svg.height - rect.height];
+      });
     });
     const head = document.querySelector('${header}');
     const member = document.querySelector('${row}');
@@ -3033,7 +3041,7 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
     const more = actions + ' .dropdown > button';
     const count = head.querySelector('.terminal-group-count').getBoundingClientRect();
     const newTerminal = head.querySelector('.group-sidebar-heading-actions > button').getBoundingClientRect();
-    return { box, count: count.x,
+    return { boxes, count: count.x,
       countGap: newTerminal.left - count.right,
       headerAdd: newTerminal.x,
       rowMore: member.querySelector(more).getBoundingClientRect().x,
@@ -3063,11 +3071,12 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
       const count = document.querySelector('${header} .terminal-group-count');
       return [count.textContent, count.getAttribute('aria-label')];
     })()`), ['1/1', '1 terminal, 1 working']);
-    assert.ok(before.box.length >= 6);
-    assert.ok(before.box.some(([w, h, sw, sh]) => w === 28 && h === 28 && sw === 18 && sh === 18));
-    for (const [w, h, sw, sh, dx, dy] of before.box) {
-      assert.ok([[18,12],[22,16],[28,18]].some(([box, icon]) => w === box && h === box && sw === icon && sh === icon));
-      assert.ok(Math.abs(dx) <= 1 && Math.abs(dy) <= 1);
+    for (const [index, [selector, buttonSize, iconSize]] of actionSizes.entries()) {
+      assert.ok(before.boxes[index].length > 0, selector);
+      for (const [w, h, sw, sh, dx, dy] of before.boxes[index]) {
+        assert.deepEqual([w, h, sw, sh], [buttonSize, buttonSize, iconSize, iconSize], selector);
+        assert.ok(Math.abs(dx) <= 1 && Math.abs(dy) <= 1, selector);
+      }
     }
     assert.equal(before.countGap, 4);
     assert.equal(before.headerAdd, before.rowMore);
