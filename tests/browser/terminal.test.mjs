@@ -3721,9 +3721,16 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
   await page.until(`document.querySelector(${lit(progress)})?.dataset.tone === ''`, 'unseen output clears after replay');
   assert.deepEqual(await page.eval(`(() => {
     const header = document.querySelector('.pane.focused .pane-label');
-    return [header.querySelector('.sidebar-app-icon img').getAttribute('src'),
+    // Codex's one-colour mark takes the pane's light ink on its dark screen.
+    const mark = getComputedStyle(header.querySelector('.sidebar-app-icon > .sidebar-app-mark'));
+    const sample = document.createElement('i');
+    sample.style.color = 'var(--dark-ink)';
+    header.append(sample);
+    const ink = getComputedStyle(sample).color;
+    sample.remove();
+    return [mark.maskImage.includes('/terminal-icons/codex.svg'), mark.backgroundColor === ink,
       header.querySelector('.sidebar-app-icon .sidebar-badge').dataset.tone];
-  })()`), ['./terminal-icons/codex.svg', '']);
+  })()`), [true, true, '']);
   await page.eval(`setTerminalStatus(${lit([rows[0], { ...rows[1], last_output: 6 }])}, false, 'epoch', ${lit(groups)})`);
   assert.equal(await seen(), '');
   assert.equal(await saves(), beforeReplay);
@@ -3927,14 +3934,15 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
     await keys('KeyB', isMac ? { metaKey: true } : { ctrlKey: true, shiftKey: true });
     await page.until(`$('group-sidebar').offsetWidth === ${COMPACT_RAIL}`, 'collapsed sidebar at rest');
     assert.equal(await page.eval("$('group-sidebar-list').querySelectorAll('section').length"), 1);
-    assert.equal(await page.eval("document.querySelectorAll('#group-sidebar .sidebar-app-icon img').length"), 2);
+    assert.equal(await page.eval("document.querySelectorAll('#group-sidebar .sidebar-app-icon > :is(img, .sidebar-app-mark)').length"), 2);
     assert.equal(await page.eval(`(() => {
       const chip = document.querySelector('#group-sidebar .group-sidebar-chip');
       const tab = document.querySelector('#tabs .tab-icons');
       const width = (parent, selector) => parent.querySelector(selector).getBoundingClientRect().width;
-      return width(chip, '.sidebar-app-icon > img') === width(tab, '.tab-icon-tile > img') &&
+      const art = ':is(img, .sidebar-app-mark)';
+      return width(chip, '.sidebar-app-icon > ' + art) === width(tab, '.tab-icon-tile > ' + art) &&
         width(chip, '.sidebar-badge') === width(tab, '.sidebar-badge') &&
-        chip.getBoundingClientRect().width > width(chip, '.sidebar-app-icon > img');
+        chip.getBoundingClientRect().width > width(chip, '.sidebar-app-icon > ' + art);
     })()`), true, 'the compact rail matches the tab artwork and badge with a larger hit target');
     await page.until(`${scrollEdge}.hasAttribute('data-below')`, 'bottom edge of the compact list');
     assert.deepEqual(await depth(), ['80px', 'none', '1']);
@@ -7213,7 +7221,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
       const tab = document.querySelector('#tabs .tab');
       const single = tab.nextElementSibling;
       return [entry.querySelector('.tab-title').textContent,
-        entry.querySelectorAll('.tab-icons img').length,
+        entry.querySelectorAll('.tab-icons :is(img, .sidebar-app-mark)').length,
         !entry.querySelector('.terminal-actions, .terminal-row-content'),
         entry.querySelector('.tab-display').isEqualNode(tab.querySelector('.tab-display')),
         entry.nextElementSibling.querySelectorAll('.tab-icon-tile').length,

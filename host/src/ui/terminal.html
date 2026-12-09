@@ -106,7 +106,7 @@ body {
   border: 1px solid color-mix(in srgb, var(--ink) 38%, var(--line-strong));
   border-radius: var(--r-box); background: var(--surface);
 }
-:is(.tab-icons .tab-icon-tile, .group-sidebar-chip > .sidebar-app-icon) > :is(img, svg) {
+:is(.tab-icons .tab-icon-tile, .group-sidebar-chip > .sidebar-app-icon) > :is(img, svg, .sidebar-app-mark) {
   width: calc(var(--h-mini) - var(--s1) - 2px); height: calc(var(--h-mini) - var(--s1) - 2px);
 }
 .tab-icons > :first-child { z-index: 2; }
@@ -351,7 +351,10 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
   border-radius: var(--r-box); touch-action: pan-y;
 }
 .sidebar-app-icon { position: relative; flex: none; display: block; width: 28px; height: 28px; }
-.sidebar-app-icon > :is(svg, img) { display: block; width: 100%; height: 100%; object-fit: contain; }
+.sidebar-app-icon > :is(svg, img, .sidebar-app-mark) { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* A one-colour program mark: black or white with the window's appearance, light on a pane's screen. */
+.sidebar-app-mark { background: var(--ink); mask: var(--mark) center / contain no-repeat; }
+.pane-label .sidebar-app-mark { background: var(--dark-ink); }
 .group-sidebar-chip > .sidebar-app-icon {
   display: grid; place-items: center; width: var(--h-mini); height: var(--h-mini);
 }
