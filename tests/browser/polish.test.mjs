@@ -375,33 +375,38 @@ test('P12 host sidebar icons have one color and actions use the pointer', { time
     node.getBoundingClientRect();
     return Promise.allSettled(node.getAnimations().map(({ finished }) => finished)).then(() => true);
   })()`);
-  const createStyle = () => page.eval(`(() => {
-    const css = getComputedStyle($('group-create'));
+  const footerStyle = (selector) => page.eval(`(() => {
+    const css = getComputedStyle(document.querySelector(${lit(selector)}));
     return { fill: css.backgroundColor, border: css.borderColor, color: css.color };
   })()`);
-  await moveTo('#pane-area');
-  const rest = await createStyle();
-  const point = await moveTo('#group-create');
-  await settle('#group-create');
-  const hover = await createStyle();
-  assert.deepEqual([hover.fill, hover.border], [rest.fill, rest.border]);
-  assert.notEqual(hover.color, rest.color);
-  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
-  await settle('#group-create');
-  const press = await createStyle();
-  assert.deepEqual([press.fill, press.border], [rest.fill, rest.border]);
-  assert.equal(press.color, hover.color);
-  const away = await moveTo('#pane-area');
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...away });
+  const footerStates = async (selector) => {
+    await moveTo('#pane-area');
+    const rest = await footerStyle(selector);
+    const point = await moveTo(selector);
+    await settle(selector);
+    const hover = await footerStyle(selector);
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
+    await settle(selector);
+    const press = await footerStyle(selector);
+    const away = await moveTo('#pane-area');
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...away });
+    return [rest, hover, press];
+  };
+  const create = await footerStates('#group-create');
+  assert.notEqual(create[0].fill, create[1].fill);
+  assert.deepEqual(create, await footerStates('#group-view-mode'));
   const checkHeading = async (heading) => {
     const style = () => page.eval(`(() => {
       const title = document.querySelector(${lit(heading + ' .group-sidebar-toggle')});
       return [getComputedStyle(title).color, getComputedStyle(title).backgroundColor, getComputedStyle(title).borderTopWidth];
     })()`);
-    assert.deepEqual(await style(), [rest.color, rest.fill, '0px']);
+    const [restColor, fill, border] = await style();
+    assert.deepEqual([fill, border], ['rgba(0, 0, 0, 0)', '0px']);
     await moveTo(heading);
     await settle(heading + ' .group-sidebar-toggle');
-    assert.deepEqual(await style(), [hover.color, rest.fill, '0px']);
+    const [hoverColor, hoverFill, hoverBorder] = await style();
+    assert.notEqual(hoverColor, restColor);
+    assert.deepEqual([hoverFill, hoverBorder], [fill, border]);
     await moveTo('#pane-area');
   };
   await checkHeading('[data-group] .group-sidebar-heading');
@@ -854,7 +859,7 @@ test('P30 host sidebar aligns actions through scrolling and keeps the folded tit
     await page.eval("$('group-sidebar-scroll').scrollTop = 54");
     const scrolled = await measure();
     assert.equal(scrolled.scroll, 54);
-    assert.equal(initial.top - scrolled.top, 54);
+    assert.equal(initial.top, scrolled.top);
     assert.equal(initial.headerTop - scrolled.headerTop, 54);
     assert.deepEqual(initial.header, scrolled.header);
     for (const sample of [initial, scrolled]) assert.equal(sample.row, sample.header);

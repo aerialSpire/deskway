@@ -115,8 +115,8 @@ body {
   margin-inline-start: calc(-1 * var(--h-mini) + var(--s2));
   background: color-mix(in srgb, var(--frame) 72%, var(--depth-edge));
 }
-:is(.tab-icons, .pane-label, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge { width: 10px; height: 10px; }
-:is(.tab-icons, .pane-label, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
+:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge { width: 10px; height: 10px; }
+:is(.tab-icons, .group-sidebar-row[data-single-line], .group-sidebar-chip) .sidebar-badge :is(svg, .terminal-progress) { width: 6px; height: 6px; }
 .tab-icons .sidebar-badge { --row-fill: var(--surface); }
 .tab-icons > :not(:first-child) > .sidebar-badge { display: none; }
 #drag { align-self: stretch; flex: 1; min-width: 12px; }
@@ -417,9 +417,12 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 .pane-group > .dot:not([data-color]) { background: currentColor; }
 .pane-group[hidden] { display: none; }
 #panes:has(.pane) {
-  padding: var(--terminal-card-gap);
+  /* Allow for the cast shadow along the horizontal edges and the overlap at the tab seam. */
+  --pane-padding-bottom: calc(var(--terminal-card-gap) + var(--s1) / 2);
+  --pane-padding-top: calc(var(--pane-padding-bottom) + var(--workspace-top-overlap));
+  padding: var(--pane-padding-top) var(--terminal-card-gap) var(--pane-padding-bottom);
   /* Fade the cast light before it reaches the seam between the selected tab and its view. */
-  mask-image: linear-gradient(to bottom, transparent var(--s1), var(--shell-black) var(--terminal-card-gap));
+  mask-image: linear-gradient(to bottom, transparent var(--s1), var(--shell-black) var(--pane-padding-top));
 }
 /* A little of the split guide's color appears behind the entering panes. */
 #panes > .arriving { animation: panes-in var(--pane-switch-time) ease-out; }
@@ -451,7 +454,11 @@ body:has(.tab-rail.sidebar-aligned:not([data-before]) #tabs > .tab:first-child[a
 .down > .gap { cursor: ns-resize; }
 :is(.pane-label, .group-sidebar-header, .group-sidebar-row) { cursor: pointer; }
 .pane-label { min-height: var(--pane-heading-height); touch-action: none; }
-.pane-label .sidebar-app-icon { width: var(--h-inline-icon); height: var(--h-inline-icon); --row-fill: var(--screen); }
+.pane-label .sidebar-app-icon {
+  width: calc(1em + var(--s1) / 2); height: calc(1em + var(--s1) / 2); --row-fill: var(--screen);
+}
+.pane-label .sidebar-badge { inset-inline-end: -1px; inset-block-end: -1px; width: var(--s2); height: var(--s2); }
+.pane-label .sidebar-badge :is(svg, .terminal-progress) { width: var(--s1); height: var(--s1); }
 .pane-label > :is(.pane-identity, .pane-group, .pane-shell) { translate: 0 1px; }
 .pane-identity { display: flex; align-items: center; min-width: 0; }
 .pane-identity:has(.editing) { flex: 1; }

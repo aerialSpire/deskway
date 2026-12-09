@@ -4055,6 +4055,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
       paneBorder: pane.borderTopColor, paneShadow: pane.boxShadow,
       paneFill: pane.backgroundColor, paneHeadingFill: paneHeading.backgroundColor, paneHeadingLine: paneHeading.borderBottomWidth,
       paneTypography: [paneHeading.fontSize, paneTitle.fontWeight, getComputedStyle(document.querySelector('.pane-identity')).translate],
+      paneIcon: document.querySelector('.pane-label .sidebar-app-icon').getBoundingClientRect().width,
       radii: [tab.borderTopLeftRadius, area.borderBottomLeftRadius, groupHeading.borderTopLeftRadius,
         pane.borderTopLeftRadius, rowStyle.borderTopLeftRadius],
       menuInFirstLine: Math.abs((title.top + title.bottom) / 2 - (menu.top + menu.bottom) / 2) <= 1,
@@ -4084,6 +4085,7 @@ test('the host sidebar cycles group and status views and keeps the compact contr
   assert.equal(paletteAndLayout.paneHeadingFill, paletteAndLayout.paneFill);
   assert.equal(paletteAndLayout.paneHeadingLine, '0px');
   assert.deepEqual(paletteAndLayout.paneTypography, ['12px', '500', '0px 1px']);
+  assert.equal(paletteAndLayout.paneIcon, parseFloat(paletteAndLayout.paneTypography[0]) + 2);
   assert.equal(paletteAndLayout.radii[0], '10px');
   assert.equal(new Set(paletteAndLayout.radii).size, 1);
   assert.equal(paletteAndLayout.menuInFirstLine, true);
@@ -4230,7 +4232,7 @@ test('single-line sidebar rows use the pane title and share their controls with 
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await mount({ groupsExpanded: true, expandedGroups: [group.id] });
   assert.deepEqual(await page.eval(`[...document.querySelector('.group-sidebar-footer').children].map(el => el.id)`),
-    ['group-view-mode', 'group-single-line', 'group-toggle']);
+    ['group-create', 'group-view-mode', 'group-single-line', 'group-toggle']);
   await page.eval(`window.rowMenu = document.querySelector('.group-sidebar-row .terminal-actions button');
     window.recapHeight = rowMenu.closest('.group-sidebar-row').offsetHeight;
     window.firstRowHeading = document.querySelector('.group-sidebar-row .terminal-row-heading');`);
@@ -4461,6 +4463,7 @@ test('the terminal view has a gray frame and only joins the left corner to the f
         const area = $('pane-area');
         const bounds = area.getBoundingClientRect(), style = getComputedStyle(area);
         const title = document.querySelector('.hbar');
+        const pane = document.querySelector('#panes .pane').getBoundingClientRect();
         const gray = getComputedStyle(title).backgroundColor;
         const sample = (x, y) => ({ x: Math.floor(x), y: Math.floor(y), width: 1, height: 1, scale: 1 });
         const tabBounds = tab.getBoundingClientRect();
@@ -4475,9 +4478,13 @@ test('the terminal view has a gray frame and only joins the left corner to the f
           headerLine: getComputedStyle(title, '::after').borderBottomWidth,
           footerLine: getComputedStyle(document.querySelector('.group-sidebar-footer')).borderTopWidth,
           frameWidth: [innerWidth - bounds.right, innerHeight - bounds.bottom],
+          cardInsets: [pane.left - bounds.left, bounds.right - pane.right,
+            pane.top - title.getBoundingClientRect().bottom, bounds.bottom - pane.bottom],
           tabFill: getComputedStyle(tab).backgroundColor, viewShadow: getComputedStyle(area, '::after').boxShadow };
       })()`);
       assert.deepEqual(frame.frameWidth, [1, 1]);
+      const [left, right, top, bottom] = frame.cardInsets;
+      assert.ok(Math.abs(left - right) < .03 && Math.abs(top - bottom) < .03 && Math.abs(top - left - 2) < .03, frame.cardInsets.join(', '));
       assert.ok(frame.sidebarGray);
       assert.equal(frame.overlap, 1);
       assert.equal(frame.tabFill, frame.dark);
