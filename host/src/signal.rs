@@ -1273,10 +1273,8 @@ impl Host {
                 }
             }
             // Locking follows the person's session only.
-            if seat == Seat::Desk && was_controller && self.auto_lock && !self.quit {
-                if let Some(desk) = &self.desktop {
-                    desk.platform.lock();
-                }
+            if seat == Seat::Desk && was_controller && self.auto_lock && !self.quit && self.desktop.is_some() {
+                self.lock_session();
             }
         }
     }
@@ -1428,6 +1426,16 @@ impl Host {
         if let Some(desk) = &self.desktop {
             desk.platform.thumbnails(false);
         }
+    }
+
+    /// Locks the person's session from their own workspace, the process Windows lets lock it.
+    fn lock_session(&self) {
+        let Some(workspace) = self.workspace.clone() else { return };
+        std::thread::spawn(move || {
+            if let Err(e) = workspace.call(Op::LockScreen) {
+                eprintln!("cannot lock: {:?}", e.message);
+            }
+        });
     }
 
     fn set_remote_access(&mut self, on: bool) {
@@ -2380,6 +2388,14 @@ mod tests {
         }
 
         /// A session holding `seat`, established, from the device `cred`, and what it is told.
+        /// Records workspace operations instead of carrying them out, so a lock never locks the
+        /// computer running the tests.
+        fn workspace_ops(&mut self) -> Receiver<Op> {
+            let (tx, rx) = channel();
+            self.host.workspace = Some(Arc::new(WorkspaceCalls(tx)));
+            rx
+        }
+
         fn seated(&mut self, seat: Seat, id: &str, cred: &str) -> Receiver<SessionEvent> {
             let (tx, rx) = channel();
             self.host.sessions.of_mut(seat).start(Entry { id: id.into(), name: cred.into(), user: "u".into(), controller: cred.into(), since: 0, handle: tx });
@@ -2692,6 +2708,7 @@ mod tests {
 
             // A data seat ends, while desktop sessions are unaffected by this signal.
             t.host.auto_lock = true;
+            let ops = t.workspace_ops();
             for (why, next) in [
                 (Reason::Locked, WorkspaceState { user: Some(0), locked: true }),
                 (Reason::NoUserSession, WorkspaceState::NO_USER),
@@ -2711,8 +2728,8 @@ mod tests {
                 t.host.on_control(Control::WorkspaceChanged(next));
                 assert_eq!(reason(&rx), Some(why));
                 t.host.on_ended("desk");
-                assert!(!t.calls.0.lock().unwrap().contains(&Call::Lock {}));
             }
+            assert!(ops.recv_timeout(Duration::from_millis(100)).is_err(), "a session that never controlled locks nothing");
         }
     }
 
@@ -2755,6 +2772,7 @@ mod tests {
             });
             let phone = t.controller_key();
             t.host.auto_lock = true;
+            let ops = t.workspace_ops();
             let rx = t.seated(Seat::Desk, "old", PHONE);
             t.host.terminal.as_ref().unwrap().admit("old".into(), "browser".into(), PHONE.into());
             t.control.send(Control::WorkspaceChanged(revoked)).unwrap();
@@ -2763,7 +2781,7 @@ mod tests {
             assert!(reason(&rx).is_some());
             assert_eq!(t.host.sessions.of(Seat::Desk).current().unwrap().id, "next");
             t.host.on_ended("old");
-            assert!(!t.calls.0.lock().unwrap().contains(&Call::Lock {}));
+            assert!(ops.recv_timeout(Duration::from_millis(100)).is_err(), "a replaced session does not lock");
             assert!(t.host.terminal.as_ref().unwrap().holds("next"));
         }
     }
@@ -3362,11 +3380,13 @@ mod tests {
 
         let mut t = Test::new("ai-lock", true, true);
         t.host.auto_lock = true;
+        let ops = t.workspace_ops();
         let _ai = t.seated(Seat::Ai, "a1", CLAUDE);
         let _person = t.seated(Seat::Desk, "d1", PHONE);
         t.host.on_update(SessionUpdate::Ended("a1".into()));
-        assert!(!t.calls.0.lock().unwrap().contains(&Call::Lock {}), "an AI client leaving never locks the person out");
+        assert!(ops.recv_timeout(Duration::from_millis(100)).is_err(), "an AI client leaving never locks the person out");
         t.host.on_update(SessionUpdate::Ended("d1".into()));
-        assert!(t.calls.0.lock().unwrap().contains(&Call::Lock {}), "the person's session ending locks, as set");
+        assert_eq!(ops.recv_timeout(Duration::from_secs(1)).unwrap(), Op::LockScreen,
+            "the person's session ending locks their session from their workspace, as set");
     }
 }

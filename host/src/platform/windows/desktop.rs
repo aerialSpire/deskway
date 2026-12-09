@@ -43,22 +43,12 @@ thread_local! {
     static ATTACHED: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
 }
 
-/// Locks the console. LockWorkStation only works for the signed-in user's own processes, so
-/// as SYSTEM the console session is disconnected instead, which shows the lock screen and
-/// keeps every program running.
+/// Locks the session of the person running this process: the user workspace calls it for them.
+/// Disconnecting the session instead would show a sign-in screen with nobody signed in, and the
+/// computer would refuse every remote connection until someone signed in at it.
 pub fn lock() {
-    unsafe {
-        if crate::service::ipc::running_as_system() {
-            let mut session = 0u32;
-            if windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(std::process::id(), &mut session).is_ok()
-                && windows::Win32::System::RemoteDesktop::WTSDisconnectSession(None, session, false).is_ok()
-            {
-                return;
-            }
-        }
-        if let Err(e) = windows::Win32::System::Shutdown::LockWorkStation() {
-            eprintln!("cannot lock: {e}");
-        }
+    if let Err(e) = unsafe { windows::Win32::System::Shutdown::LockWorkStation() } {
+        eprintln!("cannot lock: {e}");
     }
 }
 
