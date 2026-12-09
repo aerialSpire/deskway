@@ -85,12 +85,11 @@ export class TerminalInteraction {
     this.el = view.el;
     this.points = new Map();
     this.listeners = new AbortController();
-    this.mark = h('span', { class: 'terminal-scroll-mark', 'aria-hidden': 'true', hidden: true });
     this.bottom = h('button', {
       class: 'btn on-dark compact terminal-bottom', type: 'button', hidden: true,
       onclick: () => { this.cancelMotion(); this.term.scrollToBottom(); },
     }, t('terminal.latest'));
-    this.el.append(this.mark, this.bottom);
+    this.el.append(this.bottom);
     this.subscriptions = [
       term.onScroll(() => this.scrollPosition()), term.onRender(() => this.scrollPosition()),
       installTerminalLinks(term, (event, url, value) => this.link(event, url, value)),
@@ -129,14 +128,14 @@ export class TerminalInteraction {
 
   scrollPosition() {
     const buffer = this.term.buffer.active;
-    const up = buffer.type === 'normal' && buffer.viewportY < buffer.baseY;
-    this.mark.hidden = this.bottom.hidden = !up;
-    if (up) this.mark.style.top = 'calc(' + (100 * buffer.viewportY / buffer.baseY) + '% * .9)';
+    this.bottom.hidden = buffer.type !== 'normal' || buffer.viewportY >= buffer.baseY;
   }
 
   down(event) {
     if (event.pointerType !== 'touch' || !this.term.element.contains(event.target)) return;
     this.cancelMotion();
+    // xterm captures a touch on the scrollbar for its own drag.
+    if (event.defaultPrevented) return;
     this.points.set(event.pointerId, { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY });
     if (this.points.size === 1) {
       this.drag = {
@@ -330,7 +329,6 @@ export class TerminalInteraction {
     this.cancel();
     this.listeners.abort();
     for (const subscription of this.subscriptions) subscription.dispose();
-    this.mark.remove();
     this.bottom.remove();
   }
 }

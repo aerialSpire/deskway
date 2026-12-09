@@ -9,7 +9,7 @@ export const isTypingPlace = (el) => el?.matches?.(typingPlaces);
 
 export function activeDialog() {
   return [...document.querySelectorAll('dialog:modal')].at(-1) ?? [...document.querySelectorAll('[aria-modal="true"]')]
-    .findLast((el) => el.getClientRects().length && !el.closest('[hidden]'));
+    .findLast((el) => el.getClientRects().length && !el.closest('[hidden], [inert]'));
 }
 
 export function installFocusRule() {

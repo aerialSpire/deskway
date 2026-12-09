@@ -118,8 +118,8 @@ strip's document with a transfer flag.
 | Terminal search | `.terminal-search` styles the input and compact actions above a terminal pane. The search state lives in `js/terminal-search.js`. | Browser terminal, terminal | `design.css` |
 | Tab and pane | A tab is a `.btn.text.compact` with `aria-selected`, under the one selected rule. Pane headers use `.btn.on-dark.icon.inline` actions and an accent outline marks the focused pane. | Terminal | `design-host.css` |
 | Scrollbar | Dialogs use the shared thin neutral scrollbar. `.thin-scrollbar` and `.host-menu` apply it to the host panel and menus. | Browser, panel, setup, terminal | `design.css`, `design-host.css` |
-| Code and text tips | `.tip-text` truncates long labels. `.code` supplies a mono typeface. The browser uses `.text-tip` and `.tip-surface` for supplemental text. | Browser, terminal | `design.css`, `style.css` |
-| Icons | `ICONS` in `dom.js` holds every icon in content: close, chevron, forward, ⋯, the Deskway mark, a folder, a file, a link and the rest. Window buttons keep their own thin glyphs (`window-buttons.js`), drawn like the system's caption buttons. | All | — |
+| Code and text tips | `.tip-text` keeps a label on one line with an ellipsis. `.text-tip` is the shared tip with a clipped line's full text. `.tip-surface` styles supplemental text. `.code` supplies a mono typeface. | All | `design.css` |
+| Icons | `ICONS` in `dom.js` holds every icon in content: close, chevron, forward, ⋯, the Deskway mark, a folder, a file, a link and the rest. Window buttons and the Shell's toolbar keep their own thin glyphs (`window-buttons.js`), drawn like the system's caption buttons. Terminal app icons and their state badges are artwork in `terminal-card.js` and `terminal-icons/`. | All | — |
 | Keyboard focus | `app-feel.js` marks the page (`html[data-keys]`) when Tab, an arrow, Home or End is pressed, and clears the mark on any pointer press. A field always shows where typing goes (accent border, soft ring). Under the mark, rows and menu items take the hover fill, and buttons, switches, options and cards a 3 px accent ring. In the browser, Tab moves between fields only (`focus.js`), as on a Mac. | All | `design.css` |
 | Hover and press | Hover (`--hover`, `--dark-hover`) is drawn while a mouse, trackpad or pen is in use: `app-feel.js` marks the page (`html[data-touch]`) while a finger is, and every `:hover` rule sits under `:where(:root:not([data-touch]))`, never under a hover media query (a laptop with a touch screen reports no hover to those). Pressed controls take `--press` / `--dark-press`, by finger too. | All | `design.css` |
 | Setup steps | The mark, enrollment information (a callout) and progress steps use the common status tokens. | Setup | `design-host.css` |
@@ -180,14 +180,38 @@ An active or failed service shows its status and actions at the top of the conte
 
 The host panel puts **Terminal** last among its activity rows. Deskway Shell uses the panel’s inset window buttons on Windows and native traffic lights on
 macOS. The Windows title bar supports dragging and double-clicking to maximize or restore. Its
-maximize button uses the native Windows hit region for Snap Layouts. A tab contains one shell or a split
-layout. The focused pane is outlined, and terminal numbers in use elsewhere use the warning
-color. The overflow menu shows each tab and its focused pane’s directory. The **Groups** sidebar shares
-terminal rows, group headings and progress marks with the browser. Pane drops use left and right
-columns and the thirds of the centre column, and the preview labels the split or swap. A pane taken by
-another device offers **Take over** in that pane. Settings lets the user choose a monospace
-font, adjust text size, and record the six supported shortcuts. Terminal text defaults to 12 px in
-Deskway Shell and the browser client. Each uses its saved size when available.
+maximize button uses a native hit region so Windows 11 can open Snap Layouts. Tab width follows its content
+and stays steady when selected. Idle tabs have a short divider, including next to the add button. Hovering the
+adjacent tab hides the divider. The selected tab joins the viewport through curved lower corners. A hovered tab
+at the aligned left edge also meets the viewport. Each tab has a close action and contains one shell or a
+split layout. The tab strip and its overflow menu share the title and stacked program icons, with a
+status badge on the front icon. Each terminal card uses one dark surface for its title and canvas,
+with a recessed edge. A glow at the top and bottom identifies the focused card. Terminal numbers in use
+elsewhere use the warning color.
+A group organizes shells independently of the tabs that display them. The sidebar can show workspace
+groups or gather terminals by activity. The collapsed sidebar uses application icons with status badges and a
+short, centered divider between groups in either mode. Group and activity headings share the same typography
+and keep their text position when folded. The expanded sidebar uses one 4 px gap between sections.
+An expanded group shows its count and new-terminal action on hover or keyboard focus. A folded header keeps
+them visible. Sidebar items draw their card on hover or selection. Every item in a tab preview draws the same
+card and uses the sidebar hover color. When the sidebar is expanded in group view, a New group text button
+follows the last group. Compact mode shows the pane heading on a single line, with the row menu at the end.
+The footer and Shell settings share the saved grouping, row density, and collapsed sidebar preferences.
+Double-clicking a pane heading switches the saved title display between the program title and working directory.
+Edge shading indicates
+more content in the scroll direction on the tab strip and in either sidebar state.
+The Host panel and Shell share one appearance setting, which defaults to **Follow system**. The panel
+control next to the language button cycles through system, light, and dark. Open Shell windows and
+their settings update immediately. Both palettes use the same dark terminal canvas. The text and cursor sit
+inside a horizontal gutter. ANSI cell backgrounds at the edge of the grid extend through that gutter.
+The dragged terminal's summary card follows the pointer and uses the same floating shadow as the collapsed
+sidebar's terminal tooltip. A subtle texture marks the original pane, where releasing the terminal keeps it in place. Pane drops use left and right columns and
+the thirds of the centre column, and the overlay labels the split or swap. A pane taken by another
+device offers **Take over** in that pane. Settings lets the user choose a monospace font, adjust text
+size, and record keyboard shortcuts for tabs, panes, appearance and editing. Terminal text defaults
+to 12 px in Deskway Shell and the browser client. Each uses its saved size when available.
+Closing a Shell window leaves its terminals running. Reopening it restores its layout and uses the
+saved window placement when the original display can still fit it.
 
 The globe on every browser top bar opens the language menu. Its accessible name includes the
 current language, and the menu lists each language in its own name. Panel and setup pass the host language catalog through `host/src/ui/lang.js` to the shared menu.
@@ -214,8 +238,15 @@ A title in a bar or a section heading stays on one line. A name too long
 to fit ends in …, while a count after it (· 12) is always shown in full. Titles should be written
 short enough not to need truncation.
 
-Gauge sub-lines on a computer's detail page also stay on one line and end in an ellipsis when
-truncated. Hover, click, tap, or use keyboard focus to show the full text in a tip. Escape closes it.
+Labels stay on one line: a setting's label, a field's label, a shortcut's name, a title, a tab and a
+pane name. A label too long to fit ends in an ellipsis (`.tip-text` or another one-line rule).
+Explanations under a label, notes, warnings and dialog text wrap instead. `installClipTips` in
+`views/tip.js` shows a clipped line's full text in one shared tip while the mouse rests on it or the
+keyboard focuses it. A click or tap pins the tip on static text. Inside a control the click keeps
+its own action. Escape closes the tip. Host windows apply this to every clipped line. The browser
+applies it only to `.tip-text` lines, such as the gauge sub-lines on a computer's detail page. Text
+with a native title, or inside a surface marked `data-own-tip` that shows its own card (tabs,
+sidebar terminals), is left alone.
 
 Each thing has one name across both apps, as listed in the glossary in `docs/i18n.md`.
 

@@ -25,7 +25,8 @@ export const svg = (markup) => {
 
 export function iconButton(icon, { size = 'page', class: extra = '', ...attrs } = {}) {
   const style = size === 'compact' ? 'btn text icon inline icon-button-compact' : 'btn more';
-  return h('button', { class: extra ? `${style} ${extra}` : style, type: 'button', ...attrs }, svg(icon));
+  return h('button', { class: extra ? `${style} ${extra}` : style, type: 'button', ...attrs },
+    typeof icon === 'string' ? svg(icon) : icon);
 }
 
 // The part of the layout viewport the browser currently shows.
@@ -83,6 +84,9 @@ export const ICONS = {
   more: '<svg width="16" height="4" viewBox="0 0 16 4" fill="currentColor" aria-hidden="true"><circle cx="1.6" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="14.4" cy="2" r="1.6"/></svg>',
   check: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 7.2l3 3 6-6.4"/></svg>',
   globe: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.7 1.8 2.6 3.9 2.6 6.2S9.7 12.4 8 14.2C6.3 12.4 5.4 10.3 5.4 8S6.3 3.6 8 1.8z"/></svg>',
+  appearanceSystem: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><rect x="1.6" y="2.6" width="12.8" height="8.2" rx="1.3"/><path d="M8 10.8v2.7M5.1 13.5h5.8"/></svg>',
+  sun: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.7"/><path d="M8 1.5v1.4m0 10.2v1.4M1.5 8h1.4m10.2 0h1.4M3.4 3.4l1 1m7.2 7.2 1 1m0-9.2-1 1m-7.2 7.2-1 1"/></svg>',
+  moon: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M13.7 9.3A5.8 5.8 0 0 1 6.7 2.3a5.9 5.9 0 1 0 7 7Z"/></svg>',
   qr: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2" y="2" width="4.5" height="4.5"/><rect x="9.5" y="2" width="4.5" height="4.5"/><rect x="2" y="9.5" width="4.5" height="4.5"/><path d="M9.5 9.5h2v2M14 9.5v1.5M9.5 14h1.5M12.5 12.5H14V14"/></svg>',
   chevron: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>',
   close: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5L9.5 9.5 M9.5 2.5L2.5 9.5"/></svg>',

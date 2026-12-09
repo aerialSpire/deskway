@@ -24,6 +24,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .status .ver { margin-inline-start: auto; flex: none; }
 /* The bar's buttons centre on the title's line. */
 .head > .window-buttons { margin-top: calc(var(--s1) + (var(--fs-title) * var(--lh-tight) - var(--h-compact)) / 2); }
+#appearance-tip {
+  position: fixed; z-index: 3; padding: var(--s1) var(--s2); white-space: nowrap; pointer-events: none;
+  translate: calc(-1 * var(--s2)) var(--s1);
+}
 #leave-error { flex: 1; min-height: 0; margin: 0; }
 .leave-confirm { flex: 1; }
 .leave-confirm .confirm { margin: 0; }
@@ -58,6 +62,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <h1 class="window-title" id="title" data-window-drag></h1>
     </div>
     <div class="window-buttons">
+      <div><button id="appearance" class="btn icon compact" type="button"></button></div>
       <div id="lang"></div>
     </div>
     <div class="status" id="status-line">
@@ -67,6 +72,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <span class="ver" id="version"></span>
     </div>
   </header>
+  <p id="appearance-tip" class="tip-surface" role="status" hidden></p>
   <div class="main thin-scrollbar">
     <div class="status-row" id="local-status" role="status" hidden>
       <span class="dot ok" id="local-dot" aria-hidden="true"></span><span class="spinner" id="local-spinner" aria-hidden="true"></span>
@@ -93,10 +99,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         </div>
       </section>
       <div class="fields">
-        <label><span data-i18n="login.server"></span><input class="input" id="server" required></label>
-        <label><span data-i18n="login.user"></span><input class="input" id="user" autocomplete="username" required></label>
+        <label><span class="tip-text" data-i18n="login.server"></span><input class="input" id="server" required></label>
+        <label><span class="tip-text" data-i18n="login.user"></span><input class="input" id="user" autocomplete="username" required></label>
         <div class="password-entry">
-          <label for="password" data-i18n="login.password"></label>
+          <label for="password" class="tip-text" data-i18n="login.password"></label>
           <input class="input" id="password" type="password" autocomplete="current-password" required>
         </div>
       </div>
@@ -119,13 +125,13 @@ body { display: flex; flex-direction: column; overflow: hidden; }
       <p class="note" id="ai-stop-warning" role="status" hidden></p>
       <button class="btn primary block" id="start-service" type="button" hidden data-i18n="panel.start_service"></button>
       <div class="status-row" id="terminal-row" hidden>
-        <span class="text"><span data-i18n="panel.terminal"></span><span class="note" id="terminal-count" hidden></span></span>
+        <span class="text"><span class="tip-text" data-i18n="panel.terminal"></span><span class="note" id="terminal-count" hidden></span></span>
         <button class="btn compact" id="open-terminal" type="button" data-i18n="panel.terminal_open"></button>
       </div>
       <h2 class="sec" data-i18n="panel.settings"></h2>
       <!-- Windows: the services' start type. macOS: the login item. -->
       <div id="autostart-row" class="setting-row dense" hidden>
-        <span><span id="autostart-label" data-i18n="panel.autostart"></span><span class="note" id="autostart-note" role="status"></span>
+        <span><span id="autostart-label" class="tip-text" data-i18n="panel.autostart"></span><span class="note" id="autostart-note" role="status"></span>
           <button class="btn text compact" id="login-settings" type="button" hidden data-i18n="mac.login_settings"></button>
         </span>
         <button class="switch" id="autostart" type="button" role="switch" data-i18n-attr="aria-label=panel.autostart" aria-describedby="autostart-note"><span></span></button>
@@ -135,10 +141,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="actions"><button class="btn compact" id="autostart-no" type="button" data-i18n="common.cancel"></button><button class="btn compact danger primary" id="autostart-yes" type="button" data-i18n="panel.autostart_off"></button></div>
       </div>
       <!-- Directly under starting with the computer, on every platform. -->
-      <div id="prevent-sleep-row" class="setting-row dense" hidden><span><span data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
-      <div id="lock-row" class="setting-row dense"><span data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
-      <div id="privacy-row" class="setting-row dense" hidden><span><span data-i18n="panel.privacy"></span><span class="note" id="privacy-note" data-i18n="panel.privacy_note"></span></span><button class="switch" id="privacy" type="button" role="switch" data-i18n-attr="aria-label=panel.privacy" aria-describedby="privacy-note"><span></span></button></div>
-      <div id="sound-row" class="setting-row dense" hidden><span><span data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
+      <div id="prevent-sleep-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.prevent_sleep"></span><span class="note" id="prevent-sleep-note"></span></span><button class="switch" id="prevent-sleep" type="button" role="switch" data-i18n-attr="aria-label=panel.prevent_sleep" aria-describedby="prevent-sleep-note"><span></span></button></div>
+      <div id="lock-row" class="setting-row dense"><span class="tip-text" data-i18n="panel.lock"></span><button class="switch" id="lock" type="button" role="switch" data-i18n-attr="aria-label=panel.lock"><span></span></button></div>
+      <div id="privacy-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.privacy"></span><span class="note" id="privacy-note" data-i18n="panel.privacy_note"></span></span><button class="switch" id="privacy" type="button" role="switch" data-i18n-attr="aria-label=panel.privacy" aria-describedby="privacy-note"><span></span></button></div>
+      <div id="sound-row" class="setting-row dense" hidden><span><span class="tip-text" data-i18n="panel.sound"></span><span class="note" id="sound-note" data-i18n="panel.sound_note"></span></span><button class="switch" id="sound" type="button" role="switch" data-i18n-attr="aria-label=panel.sound" aria-describedby="sound-note"><span></span></button></div>
 
     </div>
 
@@ -161,7 +167,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <div class="setting-row dense" id="full-disk-access" role="group" aria-labelledby="full-disk-access-label">
           <div>
             <div class="permission-row">
-              <span id="full-disk-access-label" data-i18n="mac.full_disk_access"></span>
+              <span id="full-disk-access-label" class="tip-text" data-i18n="mac.full_disk_access"></span>
             </div>
             <div id="full-disk-access-offer">
               <p class="note" data-i18n="mac.full_disk_access_hint"></p>
@@ -224,9 +230,12 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 
 <script type="module">
 import { hostLanguage } from './lang.js';
+import { appearanceOptions, hostAppearance } from './appearance.js';
 import { confirmation } from './confirmation.js';
 import { dialogKeys } from './js/confirmation.js';
+import { ICONS, svg } from './js/dom.js';
 import { passwordField } from './js/password-field.js';
+import { placeTip } from './js/views/tip.js';
 import { windowButton } from './window-buttons.js';
 
 const loginPassword = passwordField($('password'), t);
@@ -235,6 +244,35 @@ const close = windowButton('close', 'close', 'panel.close_aria', () => send({ cm
 document.querySelector('.window-buttons').append(close);
 window.setPanelTrafficInset = (inset) => document.body.style.setProperty('--traffic-inset', `${inset}px`);
 
+const appearanceButton = $('appearance');
+const appearanceTip = $('appearance-tip');
+const appearanceIcons = { system: ICONS.appearanceSystem, light: ICONS.sun, dark: ICONS.moon };
+const applyAppearance = hostAppearance();
+const positionAppearanceTip = () => {
+  if (!appearanceTip.hidden) placeTip(appearanceButton, appearanceTip, window.visualViewport);
+};
+let appearance = 'system', appearanceTimer;
+function renderAppearance() {
+  const name = appearanceOptions(t).find(([mode]) => mode === appearance)[1];
+  appearanceButton.setAttribute('aria-label', t('panel.appearance_label', { mode: name }));
+  return name;
+}
+window.setHostAppearance = (mode, announce = false, saved = true) => {
+  appearance = mode;
+  applyAppearance(mode);
+  appearanceButton.replaceChildren(svg(appearanceIcons[mode]));
+  const name = renderAppearance();
+  clearTimeout(appearanceTimer);
+  appearanceTip.hidden = !announce;
+  if (!announce) return;
+  appearanceTip.textContent = saved ? t('panel.appearance_changed', { mode: name }) : t('err.save_settings');
+  positionAppearanceTip();
+  appearanceTimer = setTimeout(() => { appearanceTip.hidden = true; }, 2400);
+};
+appearanceButton.onclick = () => send({ cmd: 'cycle-appearance' });
+window.addEventListener('resize', positionAppearanceTip);
+window.setHostAppearance(appearance);
+
 const confirmRemote = confirmation($('remote-dialog'), $('remote-no'), $('remote-yes'),
   (allow) => send({ cmd: 'remote-answer', allow }));
 const confirmQuit = confirmation($('quit-dialog'), $('quit-no'), $('quit-yes'),
@@ -242,6 +280,8 @@ const confirmQuit = confirmation($('quit-dialog'), $('quit-no'), $('quit-yes'),
 
 followLanguage(() => {
   loginPassword.translate();
+  renderAppearance();
+  appearanceTip.hidden = true;
   if (window.last) window.render(window.last);
   renderLocalServers();
 }, hostLanguage($('lang')));

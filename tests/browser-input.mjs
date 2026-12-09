@@ -15,8 +15,8 @@ export function keyboardOf(p) {
 }
 
 // Real pointer input through DevTools, at points [x, y] in the page.
-export async function click(p, [x, y], button = 'left') {
-  for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 });
+export async function click(p, [x, y], button = 'left', clickCount = 1) {
+  for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount });
 }
 
 // Every finger on the glass after the change, one point each (their ids are their places in the

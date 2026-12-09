@@ -33,6 +33,13 @@ reservation. The host UI persists split geometry and shell IDs with the registry
 and stores font and shortcut preferences in the interactive user's configuration. The WebView
 holds output scrollback while its renderer is alive.
 
+The Shell page's modules each have one role. `terminal.js` owns the window, tabs, panes and
+shortcuts. `terminal-card.js` draws a terminal wherever it appears: sidebar rows, the compact
+rail's hover card, tab previews, the zoom dock and the drag card. `terminal-sidebar.js`,
+`terminal-tab-preview.js` and `terminal-zoom.js` arrange those cards. `terminal-layout.js` holds
+the pure split-tree operations, and `terminal-gutters.js` paints the gutters beside the text.
+`js/terminal-groups.js` is shared with the browser: the row parts, group headings and actions.
+
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
 retains the desk lease when capture is paused. The unified and data-only roles share dispatch for
 the workspace channels, including file jobs and content streams. The browser keeps the Files

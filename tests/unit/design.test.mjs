@@ -106,7 +106,6 @@ const HOMES = new Map([
 const LOOK = new Set(['background', 'background-color', 'border', 'border-color', 'border-radius', 'box-shadow', 'color']);
 // Places that draw a shared component differently on purpose, each with its reason.
 const REDRAWN = new Map([
-  ['.host-terminal :is(.dialog, .menu)', 'Over a dark terminal pane, dialogs and menus need the outlined shadow.'],
   ['.window-buttons .btn.icon.is-hovered', 'Windows Snap Layouts take the pointer from the page: the native hover is mirrored.'],
 ]);
 // Every other box the stylesheets draw (a filled shape with rounded corners) is one of these:
@@ -120,9 +119,21 @@ const BOXES = new Map(Object.entries({
   'g-track': 'a gauge', 'g-fill': 'a gauge', 'files-surface': 'the files view', 'preview-pane': 'a file preview',
   'toolbar-tab': 'the session toolbar', 'tool-ai': 'the session toolbar', 'tool-badge': 'the session toolbar',
   'view-segments': 'the session view switch', 'mousepad': 'the mouse panel', 'pad-scroll': 'the mouse panel',
-  'pad-grip': 'a grip', 'compose-box': 'the compose box', 'terminal-scroll-mark': 'the terminal scroll mark',
+  'pad-grip': 'a grip', 'compose-box': 'the compose box',
+  'terminal-emulator': 'the xterm viewport and its history slider',
   'text-box': 'the composing text over the picture', 'pane': 'a Deskway Shell pane',
   '#pane-drop-preview': 'where a dragged Deskway Shell pane will land',
+  '#pane-area': 'the recessed Deskway Shell tab view',
+  'tab': 'an unselected Deskway Shell tab',
+  '#group-sidebar-list': 'the separators between collapsed terminal groups',
+  'group-sidebar-heading': 'a Deskway Shell section heading that draws a card when folded',
+  'group-sidebar-header': 'the shared card outline for a folded Shell group',
+  'group-sidebar-chip': 'a terminal in the collapsed sidebar',
+  'group-sidebar-row': 'a terminal card in the sidebar or tab preview',
+  'terminal-preview': 'the Shell terminal hover card', 'terminal-summary-card': 'a terminal inside a Shell hover card',
+  'terminal-summary': 'the terminal summary’s detail label in the sidebar and previews',
+  'sidebar-badge': 'the state glyph on a Shell sidebar application icon',
+  'tab-icon-tile': 'the application icon in the Shell tab strip and overflow menu',
 }));
 const parts = (selector) => selector.split(/,(?![^()]*\))/).map((part) => part.trim());
 // The classes of the element a selector styles: its last compound, without pseudo-classes.

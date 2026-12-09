@@ -281,6 +281,21 @@ export function spawnHeadlessChrome(chrome, profile, port, args = []) {
 // The middle of the first element matching `selector`, as [x, y].
 export const centre = (p, selector) => p.eval(`(() => { const r = document.querySelector(${lit(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
 
+// The mouse moved, no button down, to a point [x, y] or the middle of the element matching a
+// selector. Returns the point.
+export async function hover(p, at) {
+  const [x, y] = typeof at === 'string' ? await centre(p, at) : at;
+  await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  return [x, y];
+}
+
+// Resolves once the animations and transitions of the element matching `selector` have finished.
+export const settled = (p, selector) => p.eval(`(() => {
+  const node = document.querySelector(${lit(selector)});
+  node.getBoundingClientRect();
+  return Promise.allSettled(node.getAnimations().map(({ finished }) => finished)).then(() => true);
+})()`);
+
 // One finger down at `at` and up again after `hold` ms. `during`: an expression (with `d` and
 // `s`, as Page.v) the page runs while the finger is down, as if the server spoke meanwhile.
 export async function tap(p, at, { hold = 0, during = null } = {}) {

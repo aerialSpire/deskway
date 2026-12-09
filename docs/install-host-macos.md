@@ -126,8 +126,9 @@ cannot change this macOS behavior.
 
 Settings and the sign-in token are stored in `~/Library/Application Support/Deskway/host.json`.
 
-**Privacy mode** in the host panel is off by default. During a person's remote desktop session,
-it covers every local display while the remote viewer still sees the desktop. The host panel,
+**Privacy mode** in the host panel is off by default. While a person is connected to Screen,
+Terminal, or Files, it covers every local display and the controller can keep using those views.
+AI-only sessions do not trigger the cover. The host panel,
 its confirmations and the control strip stay visible locally. The terminal window stays under the
 cover. Mouse and keyboard input still works, including input at the Mac. The cover cannot appear
 on the macOS login or lock screen.

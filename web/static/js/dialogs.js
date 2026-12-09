@@ -1,6 +1,7 @@
 // Dialogs: one at a time, in the dialog layer over the page (or over the session in full
 // screen). When one closes, whatever waits for the layer (an approval) gets its turn.
 import { $dialogs, copyableCode, h, svg } from './dom.js';
+import { reducedMotion } from './env.js';
 import { t } from './i18n.js';
 import { dialogKeys } from './confirmation.js';
 import { isTextField, isTypingPlace } from './focus.js';
@@ -44,6 +45,17 @@ function restoreTypingFocus() {
 }
 
 export function closeDialogs() {
+  const overlay = $dialogs.firstElementChild;
+  if (overlay?.getAnimations && !reducedMotion()) {
+    overlay.style.setProperty('--dialog-leave-opacity', getComputedStyle(overlay).opacity);
+    overlay.style.setProperty('--dialog-leave-offset', getComputedStyle(overlay.firstElementChild).translate);
+    overlay.inert = true;
+    overlay.setAttribute('aria-hidden', 'true');
+    // Move the outgoing surface out of the active layer before restoring focus or opening its successor.
+    $dialogs.after(overlay);
+    overlay.classList.add('dialog-leaving');
+    Promise.allSettled(overlay.getAnimations().map(({ finished }) => finished)).then(() => overlay.remove());
+  }
   $dialogs.replaceChildren();
   restoreTypingFocus();
 }

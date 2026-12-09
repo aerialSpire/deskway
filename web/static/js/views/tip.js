@@ -1,8 +1,5 @@
-// A one-line label with a floating explanation when its text is clipped.
+// Floating tips: placement beside an anchor, and the full text of clipped one-line text.
 import { h } from '../dom.js';
-
-let current = null;
-let nextId = 0;
 
 export function placeTip(text, tip, viewport, side = 'below') {
   const x = viewport?.offsetLeft ?? 0;
@@ -25,77 +22,98 @@ export function placeTip(text, tip, viewport, side = 'below') {
     ? 'hidden' : '';
 }
 
-// A redraw hands off an open tip to the new text with the same key.
-export function tipText(key, value, className) {
-  const text = h('span', { class: `tip-text ${className}` }, value);
-  queueMicrotask(() => {
-    if (!text.isConnected) return;
-    const id = `text-tip-${++nextId}`;
-    const tip = h('span', { class: 'tip-surface text-tip', id, role: 'tooltip', hidden: true }, value);
-    const viewport = window.visualViewport;
-    const position = () => placeTip(text, tip, viewport);
-    const contains = (target) => text.contains(target) || tip.contains(target);
-    const isOpen = () => current?.text === text;
-    const close = () => {
-      if (!isOpen()) return;
-      tip.hidden = true;
-      current.listeners.abort();
-      current = null;
-    };
-    const leave = (target) => {
-      if (isOpen() && !current.pinned && !contains(target)) close();
-    };
-    const open = (pinned = false) => {
-      if (!text.hasAttribute('aria-describedby') || isOpen()) return;
-      current?.close();
-      const listeners = new AbortController();
-      const { signal } = listeners;
-      current = { key, text, pinned, close, listeners };
-      tip.hidden = false;
-      position();
-      document.addEventListener('pointerdown', (e) => { if (!contains(e.target)) close(); }, { capture: true, signal });
-      // The replacement text may never receive a pointerleave after a redraw under the mouse.
-      document.addEventListener('pointermove', (e) => {
-        if (e.pointerType === 'mouse') leave(e.target);
-      }, { capture: true, passive: true, signal });
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); }, { signal });
-      window.addEventListener('scroll', position, { capture: true, passive: true, signal });
-      window.addEventListener('resize', position, { signal });
-      viewport?.addEventListener('scroll', position, { signal });
-      viewport?.addEventListener('resize', position, { signal });
-    };
+// Text that ends in an ellipsis shows its full text in a tip: while the mouse rests on it or the
+// keyboard focuses it, and pinned by a click or tap when it is static text. Inside a control, or a
+// surface marked `data-tip-hover` whose clicks act, a click keeps its own action. `scope` limits the texts that take part; a page installs this once.
+// A redraw hands an open tip to the new text with the same `data-tip-key`. Text with a native title,
+// or inside a surface marked `data-own-tip` that shows its own details card, is left alone.
+const interactive = 'button, a[href], label, input, select, textarea, summary, [contenteditable], '
+  + '[role="button"], [role="menuitem"], [role="menuitemradio"], [role="tab"], [role="switch"], [data-tip-hover]';
+let installed = false;
 
-    text.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') open(); });
-    text.addEventListener('pointerleave', (e) => leave(e.relatedTarget));
-    tip.addEventListener('pointerleave', (e) => leave(e.relatedTarget));
-    text.addEventListener('click', () => {
-      if (!isOpen()) open(true);
-      else if (current.pinned) close();
-      else current.pinned = true;
-    });
-
-    const measure = () => {
-      if (text.scrollWidth > text.clientWidth) {
-        if (!tip.isConnected) text.after(tip);
-        text.setAttribute('aria-describedby', id);
-        if (isOpen()) position();
-      } else {
-        close();
-        text.removeAttribute('aria-describedby');
-        tip.remove();
-      }
-    };
-    measure();
-    const previous = current;
-    if (previous?.key === key && !previous.text.isConnected) {
-      previous.close();
-      open(previous.pinned);
-    }
-    const observer = new ResizeObserver(() => {
-      if (text.isConnected) measure();
-      else { observer.disconnect(); close(); }
-    });
-    observer.observe(text);
+export function installClipTips(scope = '*') {
+  if (installed) return;
+  installed = true;
+  const tip = h('span', { class: 'tip-surface text-tip', id: 'clip-tip', role: 'tooltip', hidden: true });
+  document.body.append(tip);
+  const viewport = window.visualViewport;
+  let anchor = null, pinned = false, hovered = null;
+  const watch = new MutationObserver(() => {
+    if (anchor?.isConnected) return;
+    const key = anchor?.dataset.tipKey;
+    const next = key && document.querySelector(`[data-tip-key="${CSS.escape(key)}"]`);
+    if (next && clipped(next)) show(next, pinned);
+    else close();
   });
-  return text;
+
+  function clipped(el) {
+    return el.matches(scope) && !el.closest('[title], [data-own-tip], .xterm') && getComputedStyle(el).textOverflow === 'ellipsis'
+      && el.scrollWidth > el.clientWidth;
+  }
+  // The clipped text at or around an element: itself, an ancestor, or for a focused control the
+  // first clipped text inside it.
+  function textAt(el, inside = false) {
+    for (let node = el; node instanceof Element; node = node.parentElement) if (clipped(node)) return node;
+    return inside ? [...el.querySelectorAll('*')].find(clipped) : undefined;
+  }
+  function position() {
+    if (anchor) placeTip(anchor, tip, viewport);
+  }
+  function show(text, pin) {
+    if (anchor !== text) {
+      anchor?.removeAttribute('aria-describedby');
+      anchor = text;
+      anchor.setAttribute('aria-describedby', tip.id);
+    }
+    pinned = pin;
+    tip.textContent = text.textContent;
+    tip.hidden = false;
+    position();
+    watch.observe(document.body, { childList: true, subtree: true });
+  }
+  function close() {
+    watch.disconnect();
+    anchor?.removeAttribute('aria-describedby');
+    anchor = null;
+    pinned = false;
+    tip.hidden = true;
+  }
+  const owns = (target) => anchor?.contains(target) || tip.contains(target);
+
+  document.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    const text = textAt(event.target);
+    if (hovered !== text) {
+      // A static clipped text under the mouse shows that a click pins its tip.
+      hovered?.removeAttribute('data-clipped');
+      hovered = text;
+      hovered?.toggleAttribute('data-clipped', !hovered.closest(interactive));
+    }
+    if (text && !pinned) show(text, false);
+    else if (!pinned && !owns(event.target)) close();
+  }, { capture: true, passive: true });
+  document.addEventListener('pointerdown', (event) => {
+    if (!owns(event.target)) close();
+  }, { capture: true });
+  document.addEventListener('click', (event) => {
+    const text = textAt(event.target);
+    if (!text || text.closest(interactive)) return;
+    if (anchor === text && pinned) close();
+    else show(text, true);
+  });
+  document.addEventListener('focusin', (event) => {
+    const text = event.target.matches?.(':focus-visible') && textAt(event.target, true);
+    if (text) show(text, false);
+  });
+  document.addEventListener('focusout', () => { if (!pinned) close(); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
+  window.addEventListener('scroll', position, { capture: true, passive: true });
+  window.addEventListener('resize', position);
+  viewport?.addEventListener('scroll', position);
+  viewport?.addEventListener('resize', position);
+}
+
+// A one-line text whose full value shows in the shared tip when it is clipped.
+export function tipText(key, value, className) {
+  return h('span', { class: `tip-text ${className}`, 'data-tip-key': key }, value);
 }

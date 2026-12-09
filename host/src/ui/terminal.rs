@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{mpsc, Arc, OnceLock};
+use std::time::Instant;
 
 use anyhow::Result;
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -17,6 +18,8 @@ use crate::session::terminal::local::{Connection, Frame};
 use crate::signal::Status;
 
 use super::{designed, native, page_builder, Asset, Backend, UiEvent};
+use super::terminal_geometry::Placement;
+use super::appearance::Appearance;
 
 static PAGE: OnceLock<String> = OnceLock::new();
 const CONFIG_LIMIT: usize = 128 * 1024;
@@ -26,10 +29,16 @@ fn asset(path: &str) -> Option<Asset> {
     Some(match path {
         "/terminal.js" => ("text/javascript", include_bytes!("terminal.js")),
         "/terminal-layout.js" => ("text/javascript", include_bytes!("terminal-layout.js")),
+        "/terminal-card.js" => ("text/javascript", include_bytes!("terminal-card.js")),
+        "/terminal-gutters.js" => ("text/javascript", include_bytes!("terminal-gutters.js")),
         "/terminal-sidebar.js" => ("text/javascript", include_bytes!("terminal-sidebar.js")),
+        "/terminal-tab-preview.js" => ("text/javascript", include_bytes!("terminal-tab-preview.js")),
+        "/terminal-zoom.js" => ("text/javascript", include_bytes!("terminal-zoom.js")),
         "/web/static/js/terminal-groups.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-groups.js")),
         "/terminal-settings.js" => ("text/javascript", include_bytes!("terminal-settings.js")),
         "/terminal-title.js" => ("text/javascript", include_bytes!("terminal-title.js")),
+        "/terminal-icons/claude-code.svg" => ("image/svg+xml", include_bytes!("terminal-icons/claude-code.svg")),
+        "/terminal-icons/codex.png" => ("image/png", include_bytes!("terminal-icons/codex.png")),
         "/vendor/xterm.css" => ("text/css", include_bytes!("../../../web/static/vendor/xterm.css")),
         "/vendor/xterm.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/xterm.mjs")),
         "/vendor/addon-search.mjs" => ("text/javascript", include_bytes!("../../../web/static/vendor/addon-search.mjs")),
@@ -39,10 +48,12 @@ fn asset(path: &str) -> Option<Asset> {
         "/js/terminal-font.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-font.js")),
         "/js/terminal-ime-anchor.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-ime-anchor.js")),
         "/js/terminal-search.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-search.js")),
+        "/js/views/hold-menu.js" => ("text/javascript", include_bytes!("../../../web/static/js/views/hold-menu.js")),
         "/js/terminal-unicode.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-unicode.js")),
         "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-scrollback.js")),
         "/web/static/js/terminal-text-size.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-text-size.js")),
         "/js/session/credit.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/credit.js")),
+        "/js/session/floating.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/floating.js")),
         "/js/session/terminal-channel.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-channel.js")),
         "/js/session/terminal-interaction.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-interaction.js")),
         "/js/session/terminal-path.js" => ("text/javascript", include_bytes!("../../../web/static/js/session/terminal-path.js")),
@@ -127,6 +138,9 @@ enum Request {
         bar_height: f64,
     },
     Save { state: serde_json::Value },
+    Appearance { mode: Appearance },
+    #[cfg(target_os = "macos")]
+    FrameTheme { dark: bool },
     Copy { text: String },
     Paste { id: u64 },
     OpenUrl { url: String },
@@ -134,7 +148,7 @@ enum Request {
     #[cfg(windows)]
     Resize { direction: ResizeDirection },
     #[cfg(windows)]
-    Regions { maximize: [f64; 4], drag: [[f64; 4]; 2] },
+    Regions { maximize: [f64; 4], drag: [[f64; 4]; 2], viewport: f64 },
     ToggleMaximize,
     Minimize,
     Close,
@@ -171,6 +185,7 @@ pub(super) struct TerminalWindow {
     #[cfg(windows)]
     chrome: native::ShellChrome,
     view: WebView,
+    placement: Placement,
     pub window: Window,
     pub generation: u64,
     proxy: EventLoopProxy<UiEvent>,
@@ -194,16 +209,11 @@ impl TerminalWindow {
             use tao::platform::windows::WindowBuilderExtWindows;
             use tao::window::Icon;
             let icon = |size| Icon::from_rgba(crate::icon::terminal_rgba(size), size, size).ok();
-            builder.with_window_icon(icon(32)).with_taskbar_icon(icon(64))
+            builder.with_decorations(false).with_window_icon(icon(32)).with_taskbar_icon(icon(64))
         };
         let window = builder.build(target)?;
-        #[cfg(windows)]
-        let chrome = {
-            let proxy = proxy.clone();
-            native::ShellChrome::new(&window, move |hovered| {
-                let _ = proxy.send_event(UiEvent::Terminal(generation, Event::MaximizeHover(hovered)));
-            })?
-        };
+        #[cfg(target_os = "macos")]
+        native::terminal_background(&window, window.theme() == tao::window::Theme::Dark);
         let ipc = proxy.clone();
         let builder = page_builder(ctx, "deskway-terminal", designed(&PAGE, include_str!("terminal.html")), Some(asset))
             .with_ipc_handler(move |message| {
@@ -212,10 +222,18 @@ impl TerminalWindow {
                 }
             });
         let view = builder.build(&window)?;
+        #[cfg(windows)]
+        let chrome = {
+            let proxy = proxy.clone();
+            native::ShellChrome::new(&window, move |hovered| {
+                let _ = proxy.send_event(UiEvent::Terminal(generation, Event::MaximizeHover(hovered)));
+            })?
+        };
+        let placement = Placement::restore(&window);
         Ok(Self {
             #[cfg(windows)]
             chrome,
-            view, window, generation, proxy, ready: false, streams: BTreeMap::new(),
+            view, placement, window, generation, proxy, ready: false, streams: BTreeMap::new(),
         })
     }
 
@@ -246,10 +264,32 @@ impl TerminalWindow {
         }
     }
 
-    #[cfg(windows)]
-    pub fn window_changed(&self) {
+    pub(super) fn show_appearance(&self, mode: Appearance, saved: bool) {
         if self.ready {
+            self.script(&format!("setHostAppearance({}, {saved})", json!(mode)));
+        }
+    }
+
+    pub fn window_changed(&mut self) {
+        self.placement.sample(&self.window);
+        self.sync_window_chrome();
+    }
+
+    fn sync_window_chrome(&self) {
+        #[cfg(windows)]
+        if self.ready {
+            self.chrome.refresh();
             self.script(&format!("setShellMaximized({})", self.window.is_maximized()));
+        }
+    }
+
+    pub fn screens_changed(&mut self) { self.placement.screens_changed(&self.window); }
+
+    pub fn placement_deadline(&self) -> Option<Instant> { self.placement.deadline() }
+
+    pub fn save_placement_if_due(&mut self, now: Instant) {
+        if self.placement.deadline().is_some_and(|deadline| deadline <= now) {
+            self.placement.flush();
         }
     }
 
@@ -312,19 +352,17 @@ impl TerminalWindow {
         }
     }
 
-    pub fn event(&mut self, event: Event, status: Option<&Status>, backend: &impl Backend) {
+    pub(super) fn event(&mut self, event: Event, status: Option<&Status>, backend: &impl Backend, appearance: Appearance) -> Option<Appearance> {
         match event {
             Event::Ipc(text) => {
-                let Ok(message) = serde_json::from_str(&text) else { return };
+                let Ok(message) = serde_json::from_str(&text) else { return None };
                 match message {
                     Request::Ready { #[cfg(target_os = "macos")] bar_height } => {
                         self.disconnect_all();
                         self.ready = true;
                         self.relabel();
                         let state = crate::config::dir().ok()
-                            .and_then(|dir| std::fs::read(dir.join("terminal-window.json")).ok())
-                            .filter(|bytes| bytes.len() <= CONFIG_LIMIT)
-                            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+                            .and_then(|dir| crate::config::read_json::<serde_json::Value>(&dir.join("terminal-window.json"), CONFIG_LIMIT));
                         #[cfg(target_os = "macos")]
                         let inset = {
                             native::center_traffic_lights(&self.window, &self.view, bar_height / 2.0);
@@ -333,9 +371,11 @@ impl TerminalWindow {
                         #[cfg(windows)]
                         let inset = 0.0;
                         let home = std::env::home_dir().map(|path| path.to_string_lossy().into_owned());
-                        self.script(&format!("initShell({}, {}, {}, {inset}, {}, {})", cfg!(target_os = "macos"), json!(native::terminal_fonts()), json!(state), json!(home), Self::MIN_WIDTH));
-                        #[cfg(windows)]
-                        self.window_changed();
+                        self.script(&format!("initShell({})", json!({
+                            "mac": cfg!(target_os = "macos"), "fonts": native::terminal_fonts(), "saved": state, "inset": inset,
+                            "home": home, "minWidth": Self::MIN_WIDTH, "appearance": appearance,
+                        })));
+                        self.sync_window_chrome();
                         self.update(status);
                     }
                     Request::Connect { id } if self.ready && status.is_some_and(|s| s.terminals.is_some()) => {
@@ -354,8 +394,13 @@ impl TerminalWindow {
                         });
                         if let Err(error) = result { eprintln!("terminal preferences: {error:#}"); }
                     }
+                    Request::Appearance { mode } if self.ready => return Some(mode),
+                    #[cfg(target_os = "macos")]
+                    Request::FrameTheme { dark } if self.ready => native::terminal_background(&self.window, dark),
                     #[cfg(windows)]
-                    Request::Regions { maximize, drag } => self.chrome.set_regions(native::ShellHitRegions { maximize, drag }),
+                    Request::Regions { maximize, drag, viewport } if self.ready => {
+                        self.chrome.set_regions(native::ShellHitRegions { maximize, drag, viewport });
+                    }
                     Request::Copy { text } if self.ready && !text.is_empty() => {
                         crate::platform::set_clipboard_text(&text);
                     }
@@ -377,8 +422,8 @@ impl TerminalWindow {
                         let _ = self.window.drag_resize_window(direction.into());
                     }
                     Request::ToggleMaximize => {
+                        self.placement.sample(&self.window);
                         self.window.set_maximized(!self.window.is_maximized());
-                        #[cfg(windows)]
                         self.window_changed();
                     }
                     Request::Minimize => self.window.set_minimized(true),
@@ -415,11 +460,14 @@ impl TerminalWindow {
             }
             _ => {}
         }
+        None
     }
 }
 
 impl Drop for TerminalWindow {
     fn drop(&mut self) {
+        self.placement.sample(&self.window);
+        self.placement.flush();
         self.disconnect_all();
     }
 }

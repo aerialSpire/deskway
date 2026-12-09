@@ -3,18 +3,13 @@ import assert from 'node:assert/strict';
 import { Terminal } from '../../web/static/vendor/xterm.mjs';
 import { enableUnicode11 } from '../../web/static/js/terminal-unicode.js';
 import { selectedBufferText, selectionColumn, selectionRow } from '../../web/static/js/session/terminal-selection-buffer.js';
-import { Element } from './dom.mjs';
+import { createElement, Element } from './dom.mjs';
 import { DEFAULT_TEXT_SIZE } from '../../web/static/js/terminal-text-size.js';
 
 globalThis.window = new EventTarget();
 globalThis.document = {
   getElementById: () => null,
-  createElement(tag) {
-    const el = new Element(tag);
-    el.dataset = {};
-    if (tag === 'template') el.content = { firstChild: new Element('svg') };
-    return el;
-  },
+  createElement,
   createTextNode: (textContent) => ({ textContent }),
   addEventListener() {},
 };
