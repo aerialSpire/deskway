@@ -7,14 +7,7 @@ use serde::{Deserialize, Serialize};
 use tao::window::Window;
 
 use super::native;
-
-pub(crate) type Frame = [f64; 4];
-
-pub(crate) struct Screen {
-    pub key: String,
-    pub id: String,
-    pub restorable_bounds: Frame,
-}
+use crate::platform::{WindowFrame as Frame, WindowScreen as Screen};
 
 #[derive(Clone, PartialEq, Deserialize, Serialize)]
 struct SavedFrame {

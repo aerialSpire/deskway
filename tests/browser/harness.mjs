@@ -118,7 +118,7 @@ export async function launch(t, { webgl = false } = {}) {
     async loadShell({ lang = 'en', width, height, scale, shell = {}, rows, groups, epoch = 'epoch' }) {
       await loadHost('terminal', lang, width, height, scale);
       await page.eval(`initShell(${lit(shell)});
-        ${rows ? `setTerminalStatus(${lit(rows)}, false, ${lit(epoch)}, ${lit(groups)});` : ''}`);
+        ${rows ? `setTerminalStatus(${lit(rows)}, false, ${lit(epoch)}${groups ? `, ${lit(groups)}` : ''});` : ''}`);
     },
     async loadSettings(lang, w, h, scale) {
       await loadHost('terminal', lang, w, h, scale);

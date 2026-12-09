@@ -331,18 +331,18 @@ fn screen_id(screen: &NSScreen) -> Option<u32> {
         .downcast::<NSNumber>().ok().map(|number| number.unsignedIntValue())
 }
 
-pub(crate) fn terminal_screens(_window: &Window) -> Vec<crate::ui::terminal_geometry::Screen> {
+pub(crate) fn terminal_screens(_window: &Window) -> Vec<crate::platform::WindowScreen> {
     let Some(mtm) = MainThreadMarker::new() else { return Vec::new() };
     NSScreen::screens(mtm).iter().filter_map(|screen| {
         let display = screen_id(&screen)?;
         let id = super::displays::uuid(display)?;
         let area = screen.visibleFrame();
-        Some(crate::ui::terminal_geometry::Screen { key: display.to_string(), id,
+        Some(crate::platform::WindowScreen { key: display.to_string(), id,
             restorable_bounds: [area.origin.x, area.origin.y, area.size.width, area.size.height] })
     }).collect()
 }
 
-pub(crate) fn terminal_frame(window: &Window) -> Option<(String, crate::ui::terminal_geometry::Frame)> {
+pub(crate) fn terminal_frame(window: &Window) -> Option<(String, crate::platform::WindowFrame)> {
     let window = native(window);
     let screen = window.screen()?;
     let key = screen_id(&screen)?.to_string();
@@ -350,7 +350,7 @@ pub(crate) fn terminal_frame(window: &Window) -> Option<(String, crate::ui::term
     Some((key, [frame.origin.x, frame.origin.y, frame.size.width, frame.size.height]))
 }
 
-pub(crate) fn set_terminal_frame(window: &Window, [x, y, w, h]: crate::ui::terminal_geometry::Frame) -> bool {
+pub(crate) fn set_terminal_frame(window: &Window, [x, y, w, h]: crate::platform::WindowFrame) -> bool {
     native(window).setFrame_display(NSRect::new(NSPoint::new(x, y), NSSize::new(w, h)), false);
     true
 }

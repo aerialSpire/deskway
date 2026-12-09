@@ -708,7 +708,7 @@ pub fn place_indicator(window: &Window, w: f64, h: f64, display: Option<&Display
     window.set_visible(true);
 }
 
-pub(crate) fn terminal_screens(window: &Window) -> Vec<crate::ui::terminal_geometry::Screen> {
+pub(crate) fn terminal_screens(window: &Window) -> Vec<crate::platform::WindowScreen> {
     use tao::platform::windows::MonitorHandleExtWindows;
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
     let ids = super::displays::stable_ids();
@@ -725,20 +725,20 @@ pub(crate) fn terminal_screens(window: &Window) -> Vec<crate::ui::terminal_geome
         let border_y = metric(SM_CYSIZEFRAME) + padding;
         let r = info.rcWork;
         let id = ids.get(&key).cloned().unwrap_or_else(|| key.clone());
-        Some(crate::ui::terminal_geometry::Screen { key, id,
+        Some(crate::platform::WindowScreen { key, id,
             restorable_bounds: [r.left - border_x, r.top - border_y,
                 r.right - r.left + 2 * border_x, r.bottom - r.top + 2 * border_y].map(f64::from) })
     }).collect()
 }
 
-pub(crate) fn terminal_frame(window: &Window) -> Option<(String, crate::ui::terminal_geometry::Frame)> {
+pub(crate) fn terminal_frame(window: &Window) -> Option<(String, crate::platform::WindowFrame)> {
     let key = window.current_monitor()?.name()?;
     let pos = window.outer_position().ok()?;
     let size = window.outer_size();
     Some((key, [pos.x.into(), pos.y.into(), size.width.into(), size.height.into()]))
 }
 
-pub(crate) fn set_terminal_frame(window: &Window, [x, y, w, h]: crate::ui::terminal_geometry::Frame) -> bool {
+pub(crate) fn set_terminal_frame(window: &Window, [x, y, w, h]: crate::platform::WindowFrame) -> bool {
     let hwnd = HWND(window.hwnd() as _);
     let place = || unsafe {
         SetWindowPos(hwnd, None, x as i32, y as i32, w as i32, h as i32, SWP_NOACTIVATE | SWP_NOZORDER).is_ok()

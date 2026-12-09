@@ -1,5 +1,5 @@
 import { h, iconButton } from './js/dom.js';
-import { reducedMotion } from './js/env.js';
+import { reducedMotion, reducedMotionQuery } from './js/env.js';
 import { Control } from './js/proto.js';
 import { closeDropdown, dropdown } from './js/views/menu.js';
 import { holdToOpen } from './js/views/hold-menu.js';
@@ -24,7 +24,6 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
   const scrollBox = $('group-sidebar-scroll');
   const viewport = scrollBox.parentElement;
   const sidebarList = $('group-sidebar-list');
-  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   let widthMotion, controlMotions = [];
   const toggle = iconButton(chromeIcon('sidebar'), {
     size: 'compact',
@@ -546,7 +545,7 @@ export function terminalSidebar({ $, t, send, nextLink, hitRegions, holdPaneWidt
     else { updateWidth(); positionRowTip(); }
   });
   // A motion already running stops when the person asks for less motion.
-  motionPreference.addEventListener('change', () => {
+  reducedMotionQuery.addEventListener('change', () => {
     if (reducedMotion()) finishWidthMotion();
   });
 

@@ -610,11 +610,14 @@ impl Worker {
         if let Operation::Step { resource, step } = op {
             let resource = self.resources.lock().unwrap().get(&resource)
                 .map(|open| open.resource.clone()).ok_or_else(invalid)?;
-            let mut resource = resource.lock().unwrap();
-            // Sampling can run alongside input and must not change the PTY's write authorization.
-            if let Resource::Pty(pty) = &mut *resource {
-                if !matches!(step, Step::PtyProcessIds) { pty.set_workspace_unlock(unlocked); }
+            // A program sample skips a terminal whose write is blocked rather than wait behind it,
+            // and leaves the PTY's write authorization as it is.
+            if matches!(step, Step::PtyProcessIds) {
+                let Ok(mut resource) = resource.try_lock() else { return value(Err::<Vec<u32>, _>(PtyError::Wait)); };
+                return resource.step(step, &allowed);
             }
+            let mut resource = resource.lock().unwrap();
+            if let Resource::Pty(pty) = &mut *resource { pty.set_workspace_unlock(unlocked); }
             return resource.step(step, &allowed);
         }
         if let Operation::Close { resource } = op {
@@ -819,6 +822,11 @@ mod tests {
         let mut pty = ((browser.ptys)(0, false).unwrap().open)(PtyRequest { preferred: None, start: None, rows: 24, cols: 80, unlocked: false, token: [0; 16] }).unwrap();
         let pty_processes = |pty: &dyn Pty| pty.program_source().unwrap().process_ids();
         assert_eq!(pty_processes(&*pty).unwrap(), [42]);
+        let opened = worker.resources.lock().unwrap().values()
+            .find(|open| matches!(*open.resource.lock().unwrap(), Resource::Pty(_))).unwrap().resource.clone();
+        let writing = opened.lock().unwrap();
+        assert_eq!(pty_processes(&*pty).unwrap_err().kind(), io::ErrorKind::WouldBlock, "a blocked write skips the sample");
+        drop(writing);
         let (listener, events) = crate::platform::pty::test_events();
         pty.listen(listener).unwrap();
         assert_eq!(pty.write(b"pty bytes").unwrap(), 9);

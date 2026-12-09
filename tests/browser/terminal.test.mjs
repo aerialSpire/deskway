@@ -2555,7 +2555,7 @@ test('host pane errors stay in the pane and support retry and close', { timeout:
 });
 
 test('a host pane waits for its last write before handling a dropped link', { timeout: 30000 }, async (t) => {
-  const { page, loadHost } = await launch(t);
+  const { page, loadHost, loadShell } = await launch(t);
   const group = { id: 'custom:docs', name: 'Docs', kind: 'custom', color: 'teal' };
   const groups = [group, otherGroup];
   const reply = (id, frame) => page.eval(`terminalMessage(${lit(id)}, false, ${lit(lit(frame))})`);
@@ -2564,9 +2564,8 @@ test('a host pane waits for its last write before handling a dropped link', { ti
   const connect = (id) => page.eval(`terminalConnected(${lit(id)})`);
   const click = (selector) => page.eval(`document.querySelector(${lit(selector)}).click()`);
   const notice = '#panes .terminal-pane-notice';
-  await loadHost('terminal', 'en', 1180, 720);
   const rows = [{ id: 1, attached: true, here: true, group: 'other' }];
-  await page.eval(`initShell({ minWidth: 640 }); setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)})`);
+  await loadShell({ width: 1180, height: 720, shell: { minWidth: 640 }, rows, groups });
   const add = '[data-group="' + group.id + '"] button[aria-label="' + HOST_TEXTS.en['terminal.groupNewTerminal'] + '"]';
   await click(add);
   const id = await link();
@@ -2688,15 +2687,13 @@ test('terminal status ticks keep keyed rows, group headers, and animations', { t
 });
 
 test('the working icon badge keeps its centered ring and respects reduced motion', { timeout: 30000 }, async (t) => {
-  const { page, loadHost } = await launch(t);
+  const { page, loadHost, loadShell } = await launch(t);
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   const rows = [
     { id: 1, attached: true, here: true, group: 'other', status: { plugin: 'Build', state: 'done' } },
     { id: 2, attached: true, here: true, group: 'other', status: { plugin: 'Build', state: 'working' } },
   ];
-  await loadHost('terminal', 'en', 1180, 720);
-  await page.eval(`initShell({ minWidth: 640 });
-    setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup])});`);
+  await loadShell({ width: 1180, height: 720, shell: { minWidth: 640 }, rows, groups: [otherGroup] });
   const result = await page.eval(`(async () => {
     const slots = [...document.querySelectorAll('.group-sidebar-terminal .sidebar-badge')];
     const [check, ring] = [slots[0].querySelector('svg'), slots[1].querySelector('.terminal-progress-ring')];
@@ -2733,7 +2730,7 @@ test('the working icon badge keeps its centered ring and respects reduced motion
 });
 
 test('terminal status slots keep host row labels and controller status text aligned', { timeout: 30000 }, async (t) => {
-  const { page, loadHost, load } = await launch(t);
+  const { page, loadHost, load, loadShell } = await launch(t);
   const group = { id: 'custom:build', name: 'Build', kind: 'custom', color: 'teal' };
   const groups = [otherGroup, group];
   const rows = [
@@ -2743,10 +2740,8 @@ test('terminal status slots keep host row labels and controller status text alig
     { id: 10, last_output: 10 },
     { id: 12 },
   ].map((row) => ({ ...row, attached: false, since: 1, left: 2, name: 'Desktop', group: group.id, title: 'Shell' }));
-  await loadHost('terminal', 'zh-Hans', 1180, 720);
-  const prefs = { expandedGroups: [group.id] };
-  await page.eval(`initShell({ saved: ${lit({ version: 1, prefs })}, minWidth: 640 });
-    setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)});`);
+  await loadShell({ lang: 'zh-Hans', width: 1180, height: 720,
+    shell: { saved: { version: 1, prefs: { expandedGroups: [group.id] } }, minWidth: 640 }, rows, groups });
   const host = await page.eval(`Array.from(document.querySelectorAll('.group-sidebar-terminal'), (row) => {
     const icon = row.querySelector('.sidebar-app-icon').getBoundingClientRect();
     const badge = row.querySelector('.sidebar-badge');
@@ -3031,7 +3026,7 @@ test('the host group sidebar resizes with aligned tabs and remembers its width',
 });
 
 test('host terminal row actions share their box, spacing and alignment', { timeout: 30000 }, async (t) => {
-  const { page, loadHost } = await launch(t);
+  const { page, loadHost, loadShell } = await launch(t);
   const group = { id: 'ws:app', name: 'App', kind: 'workspace' };
   const custom = { id: 'custom:build', name: 'Build', kind: 'custom', color: 'teal' };
   const rows = [
@@ -3070,10 +3065,8 @@ test('host terminal row actions share their box, spacing and alignment', { timeo
       headerButtons: head.querySelectorAll('button').length };
   })()`;
   for (const mac of [false, true]) await t.test(mac ? 'macOS chrome' : 'Windows chrome', async () => {
-    await loadHost('terminal', 'en', 1180, 720);
-    const prefs = { expandedGroups: [group.id] };
-    await page.eval(`initShell({ mac: ${mac}, saved: ${lit({ version: 1, prefs })}, inset: ${mac ? 72 : 0}, minWidth: 640 });
-      setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group, custom])});`);
+    await loadShell({ width: 1180, height: 720, shell: { mac, saved: { version: 1, prefs: { expandedGroups: [group.id] } },
+      inset: mac ? 72 : 0, minWidth: 640 }, rows, groups: [otherGroup, group, custom] });
     await hover(page, '#panes');
     await page.until("document.querySelector('#tabs .tab').getBoundingClientRect().left === $('group-sidebar').getBoundingClientRect().right", 'first tab aligned with the sidebar');
     const before = await page.eval(bounds);
@@ -3298,7 +3291,7 @@ test('host terminal drags show and send positional group drops from both sources
 });
 
 test('host pane drop zones use thirds, label the outcome and explain refused drops', { timeout: 120000 }, async (t) => {
-  const { page, loadHost } = await launch(t);
+  const { page, loadHost, loadShell } = await launch(t);
   const width = 1180, height = 760;
   const rows = [1, 2, 3].map((id) => ({ id, here: true, attached: true, group: 'other', title: `Terminal ${id}` }));
   const layout = { selected: 1, waiting: [], tabs: [
@@ -3355,10 +3348,9 @@ test('host pane drop zones use thirds, label the outcome and explain refused dro
     const dict = HOST_TEXTS[lang];
     const shot = (name, info) => saveDropShot(page, `d6-${chrome}-${name}`, width, height, info);
     const mount = async () => {
-      await loadHost('terminal', lang, width, height, dropShots ? 2 : 1);
-      await page.eval(`initShell({ mac: ${lit(mac)}, saved: ${lit({ version: 1, epoch: 'epoch', layout })}, inset: ${mac ? 72 : 0} });
-        setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup])});
-        window.dropOverlay = $('pane-drop-preview');`);
+      await loadShell({ lang, width, height, scale: dropShots ? 2 : 1,
+        shell: { mac, saved: { version: 1, epoch: 'epoch', layout }, inset: mac ? 72 : 0 }, rows, groups: [otherGroup] });
+      await page.eval("window.dropOverlay = $('pane-drop-preview')");
     };
     const check = ({ info }, zone, key, reason) => {
       const context = `${chrome} ${zone} ${key ?? reason}`;
@@ -3461,10 +3453,8 @@ test('controller terminal lists preserve host member order through revisions', {
 });
 
 test('sidebar card fill appears on hover or selection and fills the whole row on press', { timeout: 30000 }, async (t) => {
-  const { page, loadHost } = await launch(t);
-  await loadHost('terminal', 'en', 1060, 540);
-  await page.eval(`initShell({ minWidth: 640 });
-    setTerminalStatus([{ id: 1, here: true }, { id: 2, here: true }], false, 'epoch', []);`);
+  const { page, loadHost, loadShell } = await launch(t);
+  await loadShell({ width: 1060, height: 540, shell: { minWidth: 640 }, rows: [{ id: 1, here: true }, { id: 2, here: true }], groups: [] });
   for (const id of [1, 2]) {
     const selector = `[data-group-terminal="${id}"]`;
     const [x, y] = await centre(page, selector);
@@ -3499,16 +3489,14 @@ test('sidebar card fill appears on hover or selection and fills the whole row on
 });
 
 test('the host sidebar folds groups in place and respects reduced motion', { timeout: 30000 }, async (t) => {
-  const { page, loadHost } = await launch(t);
+  const { page, loadHost, loadShell } = await launch(t);
   const group = { id: 'custom:build', name: 'Build', kind: 'custom', color: 'teal' };
   const rows = [1, 2].map(id => ({ id, attached: true, here: true, group: group.id, title: 'Build ' + id }));
   for (const [mac, reduced] of [[false, false], [true, true]]) {
     await t.test(reduced ? 'reduced motion' : 'animated', async () => {
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }] });
-      await loadHost('terminal', 'en', 1200, 760);
-      await page.eval(`initShell({ mac: ${mac}, inset: ${mac ? 72 : 0}, minWidth: 640 });
-        setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit([otherGroup, group])});
-        (() => {
+      await loadShell({ width: 1200, height: 760, shell: { mac, inset: mac ? 72 : 0, minWidth: 640 }, rows, groups: [otherGroup, group] });
+      await page.eval(`(() => {
           const selector = '[data-group="${group.id}"]';
           const section = document.querySelector(selector);
           const button = section.querySelector('.terminal-group-toggle');
@@ -3783,12 +3771,10 @@ test('the host group sidebar opens tabs, drops rows onto panes and saves visibil
 });
 
 test('the host terminal thumb appears only with scrollback and keeps xterm scrolling', { timeout: 30000 }, async (t) => {
-  const { page, loadHost } = await launch(t);
+  const { page, loadHost, loadShell } = await launch(t);
   const rows = [{ id: 1, here: true, attached: true }];
   const layout = { selected: 1, waiting: [], tabs: [{ id: 1, focus: 1, tree: 1 }] };
-  await loadHost('terminal', 'en', 800, 600);
-  await page.eval(`initShell({ saved: ${lit({ version: 1, epoch: 'epoch', layout })} });
-    setTerminalStatus(${lit(rows)}, false, 'epoch');`);
+  await loadShell({ width: 800, height: 600, shell: { saved: { version: 1, epoch: 'epoch', layout } }, rows });
   const link = await page.eval("bridge.find((message) => message.cmd === 'connect').id");
   await page.eval(`terminalConnected(${lit(link)})`);
   for (const frame of [{ t: 'bound', id: 1 }, { t: 'attach-ready', id: 1 }, { t: 'opened', id: 1, replay: 0 }]) {
@@ -3824,7 +3810,7 @@ test('the host terminal thumb appears only with scrollback and keeps xterm scrol
 });
 
 test('the host uses grouped shortcuts and keeps the split layout when zooming a pane', { timeout: 30000 }, async (t) => {
-  const { page, loadHost } = await launch(t);
+  const { page, loadHost, loadShell } = await launch(t);
   const groups = [{ id: 'custom:work', name: 'Work', kind: 'custom', color: 'teal' },
     { id: 'custom:empty', name: 'Empty', kind: 'custom' }, otherGroup];
   const rows = Array.from({ length: 18 }, (_, i) => ({ id: i + 1, here: true, group: groups[0].id,
@@ -3853,9 +3839,7 @@ test('the host uses grouped shortcuts and keeps the split layout when zooming a 
   };
 
   for (const isMac of [false, true]) {
-    await loadHost('terminal', 'en', 1060, 480);
-    await page.eval(`initShell({ mac: ${isMac}, saved: ${lit(saved)}, minWidth: 640 });
-      setTerminalStatus(${lit(rows)}, false, 'epoch', ${lit(groups)});`);
+    await loadShell({ width: 1060, height: 480, shell: { mac: isMac, saved, minWidth: 640 }, rows, groups });
     const scrollEdge = "$('group-sidebar-scroll').parentElement";
     const depth = () => page.eval(`(() => {
       const edge = getComputedStyle(${scrollEdge}, '::after');
@@ -4389,13 +4373,12 @@ test('host appearance feedback and an open terminal settings dialog use the same
 });
 
 test('the terminal view has a gray frame and only joins the left corner to the first tab', async (t) => {
-  const { page, loadHost } = await launch(t);
+  const { page, loadHost, loadShell } = await launch(t);
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const rows = [1, 2, 3, 4].map((id) => ({ id, here: true, attached: true }));
   for (const mac of [false, true]) {
-    await loadHost('terminal', 'en', 1120, 620, mac ? 1 : 1.5);
-    await page.eval(`initShell({ mac: ${mac}, inset: ${mac ? 76 : 0}, minWidth: 640 });
-      setTerminalStatus(${lit(rows)}, false, 'frame', ${lit([otherGroup])});`);
+    await loadShell({ width: 1120, height: 620, scale: mac ? 1 : 1.5, shell: { mac, inset: mac ? 76 : 0, minWidth: 640 },
+      rows, groups: [otherGroup], epoch: 'frame' });
     await page.until("$('tab-rail').matches('.sidebar-aligned:not([data-before])')", 'first tab aligns to the view edge');
     for (const id of [1, 2]) {
       const frame = await page.eval(`(() => {

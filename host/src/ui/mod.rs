@@ -36,7 +36,7 @@ mod indicator;
 mod local;
 mod privacy;
 mod terminal;
-pub(crate) mod terminal_geometry;
+mod terminal_geometry;
 #[cfg(target_os = "macos")]
 mod inprocess;
 #[cfg(windows)]
