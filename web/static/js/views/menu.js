@@ -17,7 +17,7 @@ document.defaultView?.addEventListener('keydown', (event) => {
 // or use the top layer to appear inside a modal dialog. With no button, open({ x, y }) places the menu at that point.
 // A floating menu can choose upward placement each time it is positioned.
 export function dropdown(key, button, items, {
-  floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, preferAbove, className = '',
+  floating = false, align = 'end', compact = false, minAnchorWidth = false, verticalAnchor, preferAbove, className = '', keyboard = false,
 } = {}) {
   const topLayer = !button || floating === 'top-layer';
   const viewport = floating ? window.visualViewport : null;
@@ -29,6 +29,7 @@ export function dropdown(key, button, items, {
     class: danger ? 'menu-item danger' : 'menu-item',
     type: 'button',
     role: checked === null ? 'menuitem' : 'menuitemradio',
+    'data-keyboard-focus': keyboard,
     'aria-checked': checked === null ? null : String(checked),
     lang,
     disabled,
@@ -76,7 +77,7 @@ export function dropdown(key, button, items, {
   }
 
   function submenu(label, choices, { disabled = false, backLabel = label, popover = true } = {}) {
-    const trigger = h('button', { class: 'menu-item submenu-trigger', type: 'button', role: 'menuitem',
+    const trigger = h('button', { class: 'menu-item submenu-trigger', type: 'button', role: 'menuitem', 'data-keyboard-focus': keyboard,
       disabled, 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
     h('span', {}, label), svg(ICONS.chevron));
     const panel = h('div', { class: ['menu', 'submenu', className].filter(Boolean).join(' '),
@@ -89,7 +90,7 @@ export function dropdown(key, button, items, {
       trigger.setAttribute('aria-expanded', 'true');
       const children = choices(entry).filter(Boolean);
       if (inPlace) {
-        const backItem = h('button', { class: 'menu-item submenu-back', type: 'button', role: 'menuitem', onclick: back },
+        const backItem = h('button', { class: 'menu-item submenu-back', type: 'button', role: 'menuitem', 'data-keyboard-focus': keyboard, onclick: back },
           svg(ICONS.chevron), h('span', {}, backLabel));
         menu.replaceChildren(backItem, menuSeparator(), ...children);
         place();

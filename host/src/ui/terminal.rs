@@ -51,6 +51,7 @@ fn asset(path: &str) -> Option<Asset> {
         "/js/terminal-font.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-font.js")),
         "/js/terminal-ime-anchor.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-ime-anchor.js")),
         "/js/terminal-search.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-search.js")),
+        "/js/views/hold-menu.js" => ("text/javascript", include_bytes!("../../../web/static/js/views/hold-menu.js")),
         "/js/terminal-unicode.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-unicode.js")),
         "/web/static/js/terminal-scrollback.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-scrollback.js")),
         "/web/static/js/terminal-text-size.js" => ("text/javascript", include_bytes!("../../../web/static/js/terminal-text-size.js")),

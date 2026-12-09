@@ -313,13 +313,53 @@ function localTerminalLinks(screen, term) {
   };
 }
 
+function terminalGutterColor(slot, cell) {
+  const inverse = cell?.isInverse();
+  let palette = '', background = '';
+  if (inverse && cell.isFgDefault()) {
+    // The DOM renderer uses this palette entry for the default foreground under inverse video.
+    palette = 'xterm-bg-257';
+  } else if (cell && (inverse || !cell.isBgDefault())) {
+    const color = inverse ? cell.getFgColor() : cell.getBgColor();
+    if (inverse ? cell.isFgRGB() : cell.isBgRGB()) background = `#${color.toString(16).padStart(6, '0')}`;
+    else palette = `xterm-bg-${color}`;
+  }
+  if (slot.className !== palette) slot.className = palette;
+  slot.style.backgroundColor = background;
+}
+
+function paintTerminalGutters(term) {
+  if (!term.element.querySelector('.xterm-rows')) return;
+  const [left, right] = ['start', 'end'].map((edge) => h('div', {
+    class: 'terminal-gutter', 'data-edge': edge, 'aria-hidden': 'true',
+  }));
+  term.element.querySelector('.xterm-screen').append(left, right);
+  const cell = term.buffer.active.getNullCell();
+  term.onRender(({ start, end }) => {
+    if (left.childElementCount !== term.rows) {
+      for (const edge of [left, right]) edge.replaceChildren(...Array.from({ length: term.rows }, () => h('span')));
+      start = 0;
+      end = term.rows - 1;
+    }
+    const buffer = term.buffer.active;
+    const last = term.cols - 1;
+    for (let y = start; y <= end; y++) {
+      const line = buffer.getLine(buffer.viewportY + y);
+      terminalGutterColor(left.children[y], line?.getCell(0, cell));
+      const lastCell = line?.getCell(last, cell);
+      // A wide glyph's background is set on the cell where it begins.
+      terminalGutterColor(right.children[y], last > 0 && lastCell?.getWidth() === 0 ? line.getCell(last - 1, cell) : lastCell);
+    }
+  });
+}
+
 function mount(pane) {
   if (search.term === pane.term) search.close();
   pane.stream?.dispose();
   pane.terminalLinks?.dispose();
   pane.term?.dispose();
-  // New panes and background tabs can mount before their elements enter the document.
-  const css = getComputedStyle(document.documentElement);
+  // Read the Shell palette even when a new pane is mounted before it enters the document.
+  const css = getComputedStyle(document.body);
   const color = (name) => css.getPropertyValue(name).trim();
   const fontFamily = terminalFont(prefs.family, pane.shippedFont);
   $('sample').style.fontFamily = fontFamily;
@@ -333,6 +373,7 @@ function mount(pane) {
   term.loadAddon(fitter);
   enableUnicode11(term);
   term.open(pane.screen);
+  paintTerminalGutters(term);
   term.loadAddon(new TerminalImeAnchor());
   Object.assign(pane, { term, fit: fitter, terminalLinks: localTerminalLinks(pane.screen, term) });
   pane.stream = new TerminalChannel(pane.channel, (data, done) => term.write(data, done), (event) => {
@@ -586,7 +627,6 @@ const sidebar = terminalSidebar({
   onViewChange: () => renderSidebarMode(),
   defaultShell: () => shellSnapshot?.current?.name,
   focusedId: () => focused()?.id,
-  visibleIds: () => selected() ? leaves(presentedTree(selected())) : [],
   lastShown: (id) => lastShown[id],
   open: (group) => open(undefined, focused(), group),
   select: selectGroupTerminal,
@@ -647,7 +687,7 @@ tabMenu.el.querySelector('[role="menu"]').addEventListener('beforetoggle', (even
 $('tab-picker').replaceWith(tabMenu.el);
 
 function createTab(id, display) {
-  const close = h('button', { class: 'btn icon inline tab-close', type: 'button' }, svg(ICONS.close));
+  const close = h('button', { class: 'btn icon inline tab-close', type: 'button' }, windowIcon('close'));
   close.onclick = () => {
     if (layout.selected !== id) select(id);
     closeTab(layout.tabs.find((tab) => tab.id === id));
@@ -685,7 +725,7 @@ const PANE_DROP_LABELS = {
 };
 
 function startPaneDrag(event, pane) {
-  if (paneDrag || !event.isPrimary || event.button !== 0 || event.target.closest('.dropdown, button, input')) return;
+  if (pane.id == null || paneDrag || !event.isPrimary || event.button !== 0 || event.target.closest('.dropdown, button, input')) return;
   capturePaneDrag(event, pane, false);
 }
 
@@ -709,15 +749,15 @@ function terminalDropTarget(event) {
   if (groupTarget) return groupTarget;
   const tab = el?.closest('[data-tab-id]');
   if (tab) return { tab: Number(tab.dataset.tabId) };
-  const add = $('add').getBoundingClientRect();
-  const tabEnd = $('tabs').getBoundingClientRect().right;
-  if (!paneDrag.sidebar && (el === $('drag') || (el === titleBar && clientX >= tabEnd && clientX < add.left))) {
+  if (!paneDrag.sidebar && (el === $('drag') || el?.closest('#add'))) {
+    const add = $('add').getBoundingClientRect();
     return { action: { type: 'move-to-new-tab' }, rect: new DOMRect(add.left - 3, add.top, 2, add.height) };
   }
   const pane = el?.closest('.pane');
   if (!pane) return {};
   const target = Number(pane.dataset.paneId);
   const rect = pane.getBoundingClientRect();
+  if (target === paneDrag.pane.id) return { rect, returnToPane: true };
   const x = (clientX - rect.left) / rect.width;
   const y = (clientY - rect.top) / rect.height;
   let side;
@@ -728,11 +768,9 @@ function terminalDropTarget(event) {
   const zone = side ?? 'center';
   const acrossTabs = paneDrag.sidebar ? paneTab(layout, paneDrag.pane.id)?.id !== paneDrag.tab : paneDrag.tab !== paneDrag.origin;
   let noteKey;
-  if (target === paneDrag.pane.id) noteKey = 'terminal.paneDropSame';
-  else if (!side && paneDrag.sidebar) noteKey = 'terminal.paneDropSidebar';
+  if (!side && paneDrag.sidebar) noteKey = 'terminal.paneDropSidebar';
   else if (!side && acrossTabs) noteKey = 'terminal.paneDropAcrossTabs';
-  if (noteKey) return { rect, zone, forbidden: true, noteKey,
-    noteAnchor: { getBoundingClientRect: () => new DOMRect(clientX, clientY, 8) } };
+  if (noteKey) return { rect, zone, forbidden: true, noteKey, noteByPointer: true };
 
   const action = side ? { type: acrossTabs ? 'move-to-tab' : 'move-pane', tab: paneDrag.tab, target, side }
     : { type: 'swap-panes', target };
@@ -748,7 +786,10 @@ function trackPaneDrag(event) {
     drag.active = true;
     closeDropdown();
     search.close();
+    tabPreview.dismiss();
     document.body.classList.add('pane-dragging');
+    const { id, shell } = drag.pane;
+    sidebar.dragItem.show(status(id) ?? { id, shell });
   }
   drag.point = { clientX: event.clientX, clientY: event.clientY };
   updatePaneDrop(drag);
@@ -756,7 +797,8 @@ function trackPaneDrag(event) {
 
 function updatePaneDrop(drag) {
   const target = terminalDropTarget(drag.point);
-  const { action, rect, tab, forbidden, insertion, zone, labelKey } = target;
+  const { action, rect, tab, forbidden, insertion, zone, labelKey, returnToPane } = target;
+  sidebar.dragItem.move(drag.point.clientX, drag.point.clientY);
   sidebar.showDrop(target);
   document.body.classList.toggle('pane-drop-forbidden', !!forbidden);
   if (tab !== drag.hover) {
@@ -772,6 +814,7 @@ function updatePaneDrop(drag) {
   }
   setAttr(dropPreview, 'data-pane-zone', zone);
   setAttr(dropPreview, 'data-drop-label', labelKey ? t(labelKey) : null);
+  dropPreview.toggleAttribute('data-pane-return', !!returnToPane);
   dropPreview.hidden = !rect;
   if (rect) {
     dropPreview.classList.toggle('tab-insertion', action?.type === 'move-to-new-tab');
@@ -790,6 +833,8 @@ function endPaneDrag(event) {
   dropPreview.hidden = true;
   setAttr(dropPreview, 'data-pane-zone', null);
   setAttr(dropPreview, 'data-drop-label', null);
+  dropPreview.removeAttribute('data-pane-return');
+  sidebar.dragItem.hide();
   sidebar.showDrop();
   document.body.classList.remove('pane-dragging', 'pane-drop-forbidden');
   hitRegions();
@@ -1005,6 +1050,7 @@ function render() {
 const tabStrip = $('tabs');
 const tabRail = $('tab-rail');
 let revealedTab, revealedWidth, revealedTabLeft, revealedTabWidth;
+let trailingTab;
 function overflow() {
   const tabs = tabStrip;
   const over = tabs.scrollWidth > tabs.clientWidth;
@@ -1023,8 +1069,17 @@ function overflow() {
 }
 
 function updateTabScrollEdges() {
-  tabRail.toggleAttribute('data-before', tabStrip.scrollLeft > 1);
-  tabRail.toggleAttribute('data-after', tabStrip.scrollWidth - tabStrip.clientWidth - tabStrip.scrollLeft > 1);
+  const { scrollLeft, scrollWidth, clientWidth } = tabStrip;
+  const rightEdge = scrollLeft + clientWidth;
+  tabRail.toggleAttribute('data-before', scrollLeft > 1);
+  tabRail.toggleAttribute('data-after', scrollWidth - rightEdge > 1);
+  let next = tabStrip.lastElementChild;
+  while (next && next.offsetLeft >= rightEdge) next = next.previousElementSibling;
+  if (next !== trailingTab) {
+    trailingTab?.removeAttribute('data-trailing-tab');
+    next?.setAttribute('data-trailing-tab', '');
+    trailingTab = next;
+  }
 }
 
 tabStrip.addEventListener('scroll', updateTabScrollEdges, { passive: true });
@@ -1094,6 +1149,7 @@ window.setTerminalStatus = (list, locked, incarnation, definitions) => {
     restored = undefined;
   }
   const live = new Set(list.map(({ id }) => id));
+  if (paneDrag?.sidebar && !live.has(paneDrag.pane.id)) endPaneDrag();
   for (const id of Object.keys(lastShown)) if (!live.has(Number(id))) {
     delete lastShown[id];
     shownOutputDirty = true;
@@ -1345,13 +1401,14 @@ window.terminalPaste = (id, text) => {
 };
 
 window.addEventListener('keydown', (event) => {
-  if (event.target.closest?.('.editing input, #group-directory') || event.isComposing) return;
+  if (event.isComposing) return;
   if (event.key === 'Escape' && paneDrag) {
     event.preventDefault();
     event.stopPropagation();
     endPaneDrag();
     return;
   }
+  if (event.target.closest?.('.editing input, #group-directory')) return;
   if (!prefs || event.defaultPrevented) return;
   if (recording && settings.open) {
     const candidate = chord(event);
@@ -1383,6 +1440,7 @@ window.addEventListener('keydown', (event) => {
   }
 }, true);
 
+$('add').append(windowIcon('plus'));
 $('add').onclick = () => open();
 function openSettings() {
   closeDropdown();

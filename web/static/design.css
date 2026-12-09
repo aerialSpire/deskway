@@ -109,11 +109,13 @@
   --surface: #FFFFFF;
   --frame: #E7E9EC;
   --screen: #1E2226;
+  --shell-screen: #0E1116;
   --shell-black: #131619;
   --shell-gutter: var(--shell-black);
-  --terminal-heading-fill: color-mix(in srgb, var(--screen) 95%, var(--dark-ink));
   --shell-group-surface: #F4F5F7;
   --shell-item-surface: #DDE2E8;
+  --shell-card-stroke: var(--line-strong);
+  --shell-card-shadow-ink: color-mix(in srgb, var(--shell-black) 35%, transparent);
   --shell-preview-surface: var(--surface);
   --shell-summary-quiet: #424B56;
   --shell-spectrum-rose: #F47697;
@@ -224,7 +226,8 @@
   --shadow-pop: 0 2px 4px rgba(22, 26, 30, .06), 0 24px 60px rgba(22, 26, 30, .18);
   --shadow-float: 0 2px 10px rgba(0, 0, 0, .28);
   --shadow-terminal-pop: 0 0 0 1px rgba(255, 255, 255, .18), 0 3px 10px rgba(0, 0, 0, .32), 0 20px 48px rgba(0, 0, 0, .32);
-  --shadow-tab: 0 0 0 1px rgba(22, 26, 30, .08), 0 -1px 4px rgba(22, 26, 30, .10);
+  --shadow-tab: 0 -1px 4px color-mix(in srgb, var(--shell-black) 22%, transparent);
+  --shadow-tab-view: inset 0 -2px 5px color-mix(in srgb, var(--shell-black) 48%, transparent);
   --shadow-button: 0 1px 2px rgba(22, 26, 30, .12), inset 0 1px 0 rgba(255, 255, 255, .14);
 }
 
@@ -274,7 +277,9 @@
   --danger-soft: #442C2A;
   --danger-line: rgba(255, 169, 156, .50);
   --shell-group-surface: var(--shell-gutter);
-  --shell-item-surface: var(--terminal-heading-fill);
+  --shell-item-surface: color-mix(in srgb, var(--screen) 95%, var(--dark-ink));
+  --shell-card-stroke: var(--dark-key-quiet);
+  --shell-card-shadow-ink: var(--shell-black);
   --shell-preview-surface: var(--shell-gutter);
   --shell-summary-quiet: #CBD3DE;
 }

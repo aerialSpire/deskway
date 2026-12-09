@@ -1,6 +1,7 @@
 import { h, svg } from './js/dom.js';
 
 const shapes = {
+  plus: '<path d="M1 6h10M6 1v10"/>',
   close: '<path d="M1 1l10 10M11 1L1 11"/>',
   minimize: '<path d="M1 6h10"/>',
   maximize: '<rect x="1.5" y="1.5" width="9" height="9" rx="1"/>',

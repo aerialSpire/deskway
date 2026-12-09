@@ -77,6 +77,7 @@ export function defaults(mac) {
     groupSidebarMode: 'groups',
     groupSidebarWidth: null,
     expandedGroups: [],
+    collapsedStatuses: [],
     bindings: Object.fromEntries(shortcutGroups.flatMap(([, entries]) => entries.map(([action, win, apple]) => [action, mac ? apple : win]))),
   };
 }
@@ -114,6 +115,7 @@ export function preferences(saved, mac, fonts) {
     groupSidebarMode: saved?.groupSidebarMode === 'status' ? 'status' : base.groupSidebarMode,
     groupSidebarWidth: Number.isFinite(saved?.groupSidebarWidth) ? saved.groupSidebarWidth : base.groupSidebarWidth,
     expandedGroups: Array.isArray(saved?.expandedGroups) ? saved.expandedGroups.filter((id) => typeof id === 'string') : base.expandedGroups,
+    collapsedStatuses: Array.isArray(saved?.collapsedStatuses) ? saved.collapsedStatuses.filter((id) => typeof id === 'string') : base.collapsedStatuses,
     bindings,
   };
 }

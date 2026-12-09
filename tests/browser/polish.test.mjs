@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { touch } from '../browser-input.mjs';
 import { lit, words } from '../e2e/harness.mjs';
 import { launch } from './harness.mjs';
 import { CAPS, PROTOCOL_VERSION } from '../../web/static/js/proto.js';
@@ -309,24 +310,41 @@ async function showHostGroup(page, loadHost, { mac = false, width = 1180, sideba
   await page.until("document.querySelector('.group-sidebar-row')?.getBoundingClientRect().height > 0", 'expanded host sidebar');
 }
 
-test('P11 and P17 sidebar group and create labels align in both host chrome variants', { timeout: 30000 }, async (t) => {
+test('P11 and P17 group labels and the add-group row align in both host chrome variants', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   for (const mac of [false, true]) {
     for (const [width, sidebarWidth] of [[1180, 240], [850, 180]]) {
       await showHostGroup(page, loadHost, { mac, width, sidebarWidth });
       const geometry = await page.eval(`(() => {
-        const x = (el) => el.getBoundingClientRect().left;
-        const buttons = (selector) => [...document.querySelector(selector).querySelectorAll('.terminal-actions button')].map(x);
+        const bounds = (el) => el.getBoundingClientRect();
+        const button = $('group-create');
+        const heading = document.querySelector('.group-sidebar-header');
+        const rowMenu = document.querySelector('.group-sidebar-row .terminal-actions button');
+        const add = heading.querySelector('.group-sidebar-heading-actions button');
+        const count = heading.querySelector('.terminal-group-count');
+        const addPath = add.querySelector('path');
+        const plus = bounds(addPath);
+        const dots = bounds(rowMenu.querySelector('svg'));
+        const stroke = parseFloat(getComputedStyle(addPath).strokeWidth);
+        const center = ({ top, height }) => top + height / 2;
+        const centerX = ({ left, width }) => left + width / 2;
+        const insets = (el) => {
+          const style = getComputedStyle(el);
+          return [style.paddingInlineStart, style.paddingInlineEnd];
+        };
+        const terminal = document.querySelector('.group-sidebar-terminal');
         return {
-          create: ['.group-create-folder', '.name'].map(selector => x($('group-create').querySelector(selector))),
-          group: ['svg', 'bdi'].map(selector => x(document.querySelector('.group-sidebar-name').querySelector(selector))),
-          header: buttons('.group-sidebar-header'), row: buttons('.group-sidebar-row'),
+          create: [button.children.length, button.textContent, bounds(button).left === bounds(heading.querySelector('.group-sidebar-toggle')).left,
+            button.closest('.group-sidebar-create') === $('group-sidebar-list').lastElementChild],
+          group: heading.querySelector('.group-sidebar-toggle').textContent,
+          actions: heading.querySelectorAll('.group-sidebar-heading-actions button').length,
+          actionAligned: Math.abs(centerX(plus) - centerX(dots)) <= .25 && Math.abs(center(plus) - center(bounds(count))) <= 1,
+          similarWidth: Math.abs(plus.width + stroke - dots.width) <= .25,
+          insets: [insets($('group-sidebar-list')), insets(heading), insets(terminal), insets(document.querySelector('.pane-label'))],
         };
       })()`);
-      assert.deepEqual(geometry.create, geometry.group);
-      assert.equal(geometry.header.length, 2);
-      assert.equal(geometry.row.length, 1);
-      assert.deepEqual(geometry.row, geometry.header.slice(-1));
+      assert.deepEqual(geometry, { create: [0, 'New group', true, true], group: 'Workbench', actions: 1, actionAligned: true, similarWidth: true,
+        insets: [['7px', '7px'], ['3px', '8px'], ['5px', '5px'], ['8px', '8px']] });
     }
   }
 });
@@ -334,11 +352,11 @@ test('P11 and P17 sidebar group and create labels align in both host chrome vari
 test('P12 host sidebar icons have one color and actions use the pointer', { timeout: 30000 }, async (t) => {
   const { page, loadHost } = await launch(t);
   await showHostGroup(page, loadHost);
-  const icons = '#group-sidebar .terminal-actions .icon-button-compact';
+  const icons = '#group-sidebar :is(.terminal-actions, .group-sidebar-heading-actions) .icon-button-compact';
   const colors = () => page.eval(`Array.from(document.querySelectorAll(${lit(icons)}), (button) =>
     getComputedStyle(button).color)`);
   const before = await colors();
-  assert.ok(before.length >= 4);
+  assert.ok(before.length >= 3);
   assert.equal(new Set(before).size, 1);
   const moveTo = async (selector) => {
     const point = await page.eval(`(() => {
@@ -346,12 +364,35 @@ test('P12 host sidebar icons have one color and actions use the pointer', { time
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     })()`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+    return point;
   };
-  const background = () => page.eval("getComputedStyle(document.querySelector('#group-create')).backgroundColor");
+  const createStyle = () => page.eval(`(() => {
+    const css = getComputedStyle($('group-create'));
+    return { fill: css.backgroundColor, border: css.borderColor, color: css.color };
+  })()`);
   await moveTo('#pane-area');
-  const rest = await background();
-  await moveTo('#group-create');
-  assert.notEqual(await background(), rest);
+  const rest = await createStyle();
+  const point = await moveTo('#group-create');
+  const hover = await createStyle();
+  assert.deepEqual([hover.fill, hover.border], [rest.fill, rest.border]);
+  assert.notEqual(hover.color, rest.color);
+  await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
+  const press = await createStyle();
+  assert.deepEqual([press.fill, press.border], [rest.fill, rest.border]);
+  assert.equal(press.color, hover.color);
+  const away = await moveTo('#pane-area');
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...away });
+  const checkHeading = async (heading) => {
+    const style = () => page.eval(`(() => {
+      const title = document.querySelector(${lit(heading + ' .group-sidebar-toggle')});
+      return [getComputedStyle(title).color, getComputedStyle(title).backgroundColor, getComputedStyle(title).borderTopWidth];
+    })()`);
+    assert.deepEqual(await style(), [rest.color, rest.fill, '0px']);
+    await moveTo(heading);
+    assert.deepEqual(await style(), [hover.color, rest.fill, '0px']);
+    await moveTo('#pane-area');
+  };
+  await checkHeading('[data-group] .group-sidebar-heading');
   assert.deepEqual(await colors(), before);
   const cursors = await page.eval(`(() => {
     const cursor = (el) => getComputedStyle(el).cursor;
@@ -361,22 +402,43 @@ test('P12 host sidebar icons have one color and actions use the pointer', { time
         .filter((el) => el.getClientRects().length).map(cursor),
       seam: cursor(document.querySelector('#group-sidebar-divider')) };
   })()`);
-  assert.ok(cursors.sidebar.length > 7);
+  assert.ok(cursors.sidebar.length >= 7);
   assert.ok([...cursors.sidebar, ...cursors.panes].every((cursor) => cursor === 'pointer'));
   assert.equal(cursors.seam, 'ew-resize');
+  const menu = '.group-sidebar-row .terminal-actions button';
+  const menuLook = () => page.eval(`(() => {
+    const style = getComputedStyle(document.querySelector(${lit(menu)}));
+    return [style.backgroundColor, style.borderColor, style.color];
+  })()`);
+  const menuRest = await menuLook();
+  const menuPoint = await moveTo(menu);
+  const menuHover = await menuLook();
+  assert.deepEqual(menuHover.slice(0, 2), menuRest.slice(0, 2));
+  assert.notEqual(menuHover[2], menuRest[2]);
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await page.send('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...menuPoint });
+  }
+  const menuOpen = await menuLook();
+  assert.deepEqual(menuOpen.slice(0, 2), menuRest.slice(0, 2));
+  assert.notEqual(menuOpen[2], menuHover[2]);
+  await page.eval("$('group-view-mode').click()");
+  await checkHeading('[data-status] .group-sidebar-heading');
 });
 
 test('P13 the group heading folds in both surfaces and action clicks stay separate', { timeout: 30000 }, async (t) => {
   const { page, load, loadHost } = await launch(t);
   for (const host of [false, true]) {
-    if (host) await showHostGroup(page, loadHost);
-    else await showTerminalGroup(page, load);
+    if (host) {
+      await showHostGroup(page, loadHost);
+      const custom = { id: 'custom:team', kind: 'custom', name: 'Review team' };
+      await page.eval(`setTerminalStatus(${lit(terminals)}, false, 'fixture', ${lit([group, custom])});`);
+    } else await showTerminalGroup(page, load);
     const header = host ? '.group-sidebar-header' : '.terminal-group-header';
     const press = (selector) => page.eval(`document.querySelector(${lit(header + ' ' + selector)}).click()`);
     const toggle = `document.querySelector(${lit(header + ' .terminal-group-toggle')})`;
     const body = `document.getElementById(${toggle}.getAttribute('aria-controls'))`;
     await page.until(`${body}.getBoundingClientRect().height > 0`, 'group open');
-    const count = await page.eval(`${toggle}.parentElement.querySelector('.terminal-group-count').getBoundingClientRect().width`);
+    const count = await page.eval(`${toggle}.closest(${lit(header)}).querySelector('.terminal-group-count').getBoundingClientRect().width`);
     assert.ok(count > 0);
     await press('.terminal-group-count');
     await page.until(`${body}.getBoundingClientRect().height === 0`, 'group folds from count click');
@@ -385,7 +447,30 @@ test('P13 the group heading folds in both surfaces and action clicks stay separa
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await page.until(`${body}.getBoundingClientRect().height > 0`, 'group unfolds from Enter');
-    await press('.terminal-actions .dropdown > button');
+    if (host) {
+      const menu = `document.querySelector(${lit(header + ' [role=menu]:popover-open')})`;
+      const f10 = { key: 'F10', code: 'F10', windowsVirtualKeyCode: 121, modifiers: 8 };
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...f10 });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...f10 });
+      await page.until(`!!${menu} && ${menu}.contains(document.activeElement)`, 'Shift+F10 opens and focuses the group menu');
+      const key = async (name, code, text) => {
+        await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name, windowsVirtualKeyCode: code, text });
+        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code });
+      };
+      await key('Tab', 9);
+      await page.until("document.activeElement.matches('.submenu-trigger')", 'keyboard reaches the workspace submenu');
+      await key('ArrowRight', 39);
+      await page.until("document.activeElement.matches('.submenu:popover-open .menu-item')", 'keyboard enters the submenu');
+      await key('Enter', 13, '\r');
+      await page.until("bridge.some(m => m.cmd === 'control' && m.request.t === 'terminal-group')", 'Enter applies the submenu choice');
+      assert.deepEqual(await page.eval("bridge.findLast(m => m.cmd === 'control' && m.request.t === 'terminal-group').request.op"),
+        { kind: 'assign', id: 'custom:team', workspace: group.id });
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+      const at = await page.eval(`(() => { const r = ${toggle}.getBoundingClientRect(); return [r.left + 8, (r.top + r.bottom) / 2]; })()`);
+      await touch(page, 'touchStart', [at]);
+      await page.until(`!!${menu}`, 'touch hold opens the group menu');
+      await touch(page, 'touchEnd', []);
+    } else await press('.terminal-actions .dropdown > button');
     assert.equal(await page.eval(`${toggle}.getAttribute('aria-expanded')`), 'true');
     assert.ok(await page.eval("document.querySelector('[role=menu]:popover-open').getBoundingClientRect().height > 0"));
   }
@@ -742,31 +827,28 @@ test('P30 host sidebar aligns actions through scrolling and keeps the folded tit
       const scroll = $('group-sidebar-scroll');
       const header = scroll.querySelector('.group-sidebar-header');
       const row = scroll.querySelector('.group-sidebar-row');
-      const folder = header.querySelector('.group-sidebar-name > svg').getBoundingClientRect();
       const name = header.querySelector('.group-sidebar-name > bdi').getBoundingClientRect();
-      const x = (el) => [...el.querySelectorAll('.terminal-actions button')].map((button) => button.getBoundingClientRect().left);
-      return { header: x(header), row: x(row), top: $('group-create').getBoundingClientRect().top,
+      const x = (el) => el.getBoundingClientRect().left;
+      return { header: x(header.querySelector('.group-sidebar-heading-actions button')), row: x(row.querySelector('.terminal-actions button')),
+        top: $('group-create').getBoundingClientRect().top,
         headerTop: header.getBoundingClientRect().top, scroll: scroll.scrollTop, gutter: scroll.offsetWidth - scroll.clientWidth,
-        excess: scroll.scrollHeight - scroll.clientHeight, folder: [folder.left, folder.right], name: name.left };
+        excess: scroll.scrollHeight - scroll.clientHeight, name: name.left };
     })()`);
     await page.until("$('group-sidebar-scroll').scrollHeight > $('group-sidebar-scroll').clientHeight", 'sidebar overflows');
     const initial = await measure();
     assert.ok(initial.gutter === 0 && initial.excess > 54, JSON.stringify(initial));
-    assert.equal(initial.header.length, 2);
-    assert.equal(initial.row.length, 1);
     await page.eval("$('group-sidebar-scroll').scrollTop = 54");
     const scrolled = await measure();
     assert.equal(scrolled.scroll, 54);
-    assert.equal(scrolled.top, initial.top);
+    assert.equal(initial.top - scrolled.top, 54);
     assert.equal(initial.headerTop - scrolled.headerTop, 54);
     assert.deepEqual(initial.header, scrolled.header);
-    for (const sample of [initial, scrolled]) assert.deepEqual(sample.row, sample.header.slice(-1));
+    for (const sample of [initial, scrolled]) assert.equal(sample.row, sample.header);
 
     await page.eval("$('group-sidebar-scroll').scrollTop = 0; document.querySelector('.group-sidebar-toggle').click()");
     await page.until("document.querySelector('.group-sidebar-body').getBoundingClientRect().height === 0", 'group folded');
     const folded = await measure();
     assert.deepEqual(folded.header, initial.header);
-    assert.deepEqual(folded.folder, initial.folder);
     assert.equal(folded.name, initial.name);
   }
 });

@@ -181,22 +181,30 @@ An active or failed service shows its status and actions at the top of the conte
 The host panel puts **Terminal** last among its activity rows. Deskway Shell uses the panel’s inset window buttons on Windows and native traffic lights on
 macOS. The Windows title bar supports dragging and double-clicking to maximize or restore. Its
 maximize button uses a native hit region so Windows 11 can open Snap Layouts. Tab width follows its content
-and stays steady when selected. Each tab has a close action and contains one shell or a
+and stays steady when selected. Idle tabs have a short divider, including next to the add button. Hovering the
+adjacent tab hides the divider. The selected tab joins the viewport through curved lower corners. A hovered tab
+at the aligned left edge also meets the viewport. Each tab has a close action and contains one shell or a
 split layout. The tab strip and its overflow menu share the title and stacked program icons, with a
-status badge on the front icon. In each terminal card the title bar shows its program and status,
-and a glow at the bottom identifies the focused card. Terminal numbers in use elsewhere use the
-warning color.
+status badge on the front icon. Each terminal card uses one dark surface for its title and canvas,
+with a recessed edge. A glow at the top and bottom identifies the focused card. Terminal numbers in use
+elsewhere use the warning color.
 A group organizes shells independently of the tabs that display them. The sidebar can show workspace
 groups or gather terminals by activity. The collapsed sidebar uses application icons with status badges and a
-short, centered divider between groups in either mode. In group view, the add-group button stays above the
-scrolling list and opens a dialog with a group name field. The footer and the Shell settings share the same saved
+short, centered divider between groups in either mode. Group and activity headings share the same typography
+and keep their text position when folded. The expanded sidebar uses one 4 px gap between sections.
+An expanded group shows its count and new-terminal action on hover or keyboard focus. A folded header keeps
+them visible. Sidebar items draw their card on hover or selection. Every item in a tab preview draws the same
+card and uses the sidebar hover color. When the sidebar is expanded in group view, a New group text button
+follows the last group. The footer and the Shell settings share the same saved
 display mode. Edge shading indicates
 more content in the scroll direction on the tab strip and in either sidebar state.
 The Host panel and Shell share one appearance setting, which defaults to **Follow system**. The panel
 control next to the language button cycles through system, light, and dark. Open Shell windows and
-their settings update immediately. Both palettes use the same dark terminal canvas.
-Pane drops use left and right columns and
-the thirds of the centre column, and the preview labels the split or swap. A pane taken by another
+their settings update immediately. Both palettes use the same dark terminal canvas. The text and cursor sit
+inside a horizontal gutter. ANSI cell backgrounds at the edge of the grid extend through that gutter.
+The dragged terminal's summary card follows the pointer and uses the same floating shadow as the collapsed
+sidebar's terminal tooltip. A subtle texture marks the original pane, where releasing the terminal keeps it in place. Pane drops use left and right columns and
+the thirds of the centre column, and the overlay labels the split or swap. A pane taken by another
 device offers **Take over** in that pane. Settings lets the user choose a monospace font, adjust text
 size, and record keyboard shortcuts for tabs, panes, appearance and editing. Terminal text defaults
 to 12 px in Deskway Shell and the browser client. Each uses its saved size when available.

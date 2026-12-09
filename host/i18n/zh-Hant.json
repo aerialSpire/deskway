@@ -356,7 +356,6 @@
   "terminal.paneDropAbove": "放在上方",
   "terminal.paneDropBelow": "放在下方",
   "terminal.paneDropSwap": "交換位置",
-  "terminal.paneDropSame": "原位置",
   "terminal.paneDropSidebar": "側欄項目無法交換，拖曳至邊緣可分割畫面",
   "terminal.paneDropAcrossTabs": "不同分頁無法交換，拖曳至邊緣可分割畫面",
   "terminal.groupSidebar": "群組",

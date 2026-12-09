@@ -5,38 +5,53 @@
 .window-buttons { flex: none; display: flex; align-items: center; gap: var(--s1); }
 .window-buttons .btn.icon.is-hovered { background: var(--hover); }
 
-/* ---- Deskway Shell tabs. The current tab meets its pane through curved feet.
-   Inactive tabs have their own outlines and share the current tab's text baseline. ---- */
+/* ---- Deskway Shell tabs. The selected tab and viewport share one surface. ---- */
 .tab {
   --tab-close-inset: calc((var(--current-tab-height) - var(--h-inline-icon)) / 2 - 1px);
   position: relative; display: inline-flex; align-items: center; align-self: flex-end; flex: none;
   min-width: calc(4 * var(--h-compact)); max-width: calc(7 * var(--h-compact));
   padding-inline: calc(var(--s3) - 1px) var(--tab-close-inset);
   border: 1px solid transparent;
-  white-space: nowrap; font-size: var(--fs-small);
-  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+  background: var(--tab-face, transparent); white-space: nowrap; font-size: var(--fs-small);
+  transition: color .15s ease;
 }
-.tab.entering { animation: tab-in .18s ease-out; }
+.tab.entering > .tab-display { animation: tab-in .18s ease-out; }
 @keyframes tab-in { from { opacity: 0; transform: translateY(var(--s1)); } }
 .tab[aria-selected="true"] {
+  --tab-face: var(--tab-page);
+  --tab-feet: "";
   z-index: 1; height: var(--current-tab-height);
-  border-radius: var(--r-pane) var(--r-pane) 0 0; color: var(--tab-page-ink); background: var(--tab-page);
+  border-radius: var(--r-pane) var(--r-pane) 0 0; color: var(--tab-page-ink);
   box-shadow: var(--shadow-tab); clip-path: inset(-6px calc(-1 * var(--r-pane)) 0 calc(-1 * var(--r-pane)));
 }
 .tab[aria-selected="false"] {
   height: calc(var(--current-tab-height) - 1px); margin-block-end: 1px; color: var(--ink);
-  border-radius: var(--r-pane); background: color-mix(in srgb, var(--surface) 46%, var(--frame));
-  border: 1px solid var(--line);
+  border-radius: var(--r-pane) var(--r-pane) 0 0;
 }
-.tab[aria-selected="true"]::before, .tab[aria-selected="true"]::after {
-  content: ""; position: absolute; bottom: -1px; width: var(--r-pane); height: var(--r-pane); pointer-events: none; animation: tab-foot .15s ease;
-  --foot: transparent calc(var(--r-pane) - .5px), var(--tab-page) var(--r-pane);
+.tab[aria-selected="false"] + .tab[aria-selected="false"]::before,
+.hbar:has(.tab) > #add::before {
+  content: ""; position: absolute; inset-block-start: 50%;
+  width: 1px; height: var(--s4); translate: 0 -50%; border-radius: var(--r-inline-icon);
+  pointer-events: none; background: var(--line-strong);
 }
-.tab[aria-selected="true"]::before { left: calc(-1 * var(--r-pane)); background: radial-gradient(circle at 0 0, var(--foot)); }
-.tab[aria-selected="true"]::after { right: calc(-1 * var(--r-pane)); background: radial-gradient(circle at 100% 0, var(--foot)); }
-@keyframes tab-foot { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .tab, .tab::before, .tab::after { transition: none; animation: none; } }
-:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover { background: var(--surface); border-color: var(--line-strong); }
+.tab[aria-selected="false"] + .tab[aria-selected="false"]::before { inset-inline-start: calc(-1px - var(--s1) / 2); }
+.tab::after {
+  --foot: transparent calc(var(--r-pane) - .5px), var(--tab-face) var(--r-pane);
+  content: var(--tab-feet, none); position: absolute; inset: auto calc(-1 * var(--r-pane)) -1px;
+  height: var(--r-pane); pointer-events: none;
+  background: var(--tab-left-foot, radial-gradient(circle at 0 0, var(--foot))) left / var(--r-pane) 100% no-repeat,
+    radial-gradient(circle at 100% 0, var(--foot)) right / var(--r-pane) 100% no-repeat;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab { transition: none; }
+  .tab.entering > .tab-display { animation: none; }
+}
+:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover {
+  --tab-face: var(--tab-hover-face);
+  --tab-feet: "";
+}
+:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover::before,
+:where(:root:not([data-touch])) .tab[aria-selected="false"]:hover + .tab[aria-selected="false"]::before { opacity: 0; }
 
 /* ---- Host settings, notes and dialogs ---- */
 .sec { margin-top: var(--s4); color: var(--quiet); font-size: var(--fs-caption); font-weight: 400; }
@@ -121,24 +136,50 @@
 .host-setup .mark.ok { color: var(--ok); }
 /* ---- Terminal pane chrome ---- */
 .host-terminal {
+  --screen: var(--shell-screen);
   --shadow-terminal-surface: var(--shadow-terminal-pop);
-  --shadow-pane-focus: 0 var(--s2) var(--s4) calc(-1 * var(--s2)) color-mix(in srgb, var(--accent) 52%, transparent);
+  --shadow-shell-card-state: none;
+  --shadow-pane-focus: 0 var(--s2) var(--s4) calc(-1 * var(--s2)) color-mix(in srgb, var(--dark-accent) 52%, transparent);
   --r-pane: calc(var(--r-box) + var(--r-control));
 }
 .host-terminal :is(.dialog, .menu) { box-shadow: var(--shadow-terminal-surface); }
+.host-terminal :is(.pane, .group-sidebar-heading, .group-sidebar-chip, .terminal-summary-card, .group-sidebar-row:has(> .group-sidebar-terminal)) {
+  --shadow-shell-card: 0 1px 2px color-mix(in srgb, var(--shell-card-shadow-ink) 34%, transparent);
+  border: 1px solid var(--shell-card-outline, transparent); border-radius: var(--r-pane);
+  background: var(--shell-card-fill, transparent); box-shadow: var(--shadow-shell-card-state);
+}
+.host-terminal :where(.pane, #tab-preview .group-sidebar-row, .terminal-summary-card, .group-sidebar-chip[aria-current="true"],
+    .group-sidebar-row:has(> .group-sidebar-terminal[aria-current="true"]),
+    .group-sidebar-header[data-folded]),
+:where(:root:not([data-touch])) .host-terminal :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip):hover,
+.host-terminal :where(.group-sidebar-row:has(> .group-sidebar-terminal:enabled:active), .group-sidebar-chip:enabled:active) {
+  --shell-card-outline: var(--shell-card-stroke);
+  --shadow-shell-card-state: var(--shadow-shell-card);
+  --shell-card-fill: var(--shell-card-base-fill, var(--shell-item-surface));
+}
+.host-terminal .terminal-summary-card { --shadow-shell-card-state: var(--shadow-shell-card), var(--shadow-float); }
+:where(:root:not([data-touch])) .host-terminal :is(.group-sidebar-row:has(> .group-sidebar-terminal), .group-sidebar-chip):hover,
+:where(:root:not([data-touch])) .host-terminal .group-sidebar-header[data-folded]:hover,
+.host-terminal :where(.group-sidebar-row:has(> .group-sidebar-terminal:enabled:active), .group-sidebar-chip:enabled:active) {
+  --shell-card-base-fill: color-mix(in srgb, var(--shell-item-surface) 90%, var(--ink));
+}
 .host-terminal .pane-label {
-  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s3);
-  font-size: var(--fs-small); border-bottom: 1px solid var(--dark-key-quiet);
-  background: var(--terminal-heading-fill);
+  display: flex; gap: var(--s2); min-width: 0; align-items: center; padding: var(--s1) var(--s2);
+  font-size: var(--fs-caption); background: var(--screen);
 }
 .host-terminal .pane {
-  position: relative; background: var(--screen); color: var(--dark-ink);
-  border: 1px solid var(--dark-key-quiet); border-radius: var(--r-pane); overflow: hidden;
+  --shell-card-stroke: var(--dark-key-quiet);
+  --shell-card-shadow-ink: var(--shell-black);
+  --shell-card-base-fill: var(--screen);
+  position: relative; color: var(--dark-ink);
+  overflow: hidden;
 }
-.host-terminal .pane.focused { box-shadow: var(--shadow-pane-focus); }
+.host-terminal .pane.focused { --shadow-shell-card-state: var(--shadow-shell-card), var(--shadow-pane-focus); }
 .host-terminal .pane.focused::after {
-  content: ""; position: absolute; inset: auto 0 0; height: var(--s6); pointer-events: none;
-  background: radial-gradient(ellipse at bottom, color-mix(in srgb, var(--accent) 36%, transparent), transparent 72%);
+  --pane-focus-glow: color-mix(in srgb, var(--dark-accent) 36%, transparent);
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at top, var(--pane-focus-glow), transparent 72%) top / 100% var(--s6) no-repeat,
+    radial-gradient(ellipse at bottom, var(--pane-focus-glow), transparent 72%) bottom / 100% var(--s6) no-repeat;
 }
 .host-terminal .pane-body { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .host-terminal .pane-taken {

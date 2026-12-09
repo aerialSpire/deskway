@@ -356,7 +356,6 @@
   "terminal.paneDropAbove": "Place above",
   "terminal.paneDropBelow": "Place below",
   "terminal.paneDropSwap": "Swap positions",
-  "terminal.paneDropSame": "Original position",
   "terminal.paneDropSidebar": "Sidebar rows can’t swap panes. Drag to an edge to split.",
   "terminal.paneDropAcrossTabs": "Panes in different tabs can’t swap. Drag to an edge to split.",
   "terminal.groupSidebar": "Groups",

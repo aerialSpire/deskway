@@ -356,7 +356,6 @@
   "terminal.paneDropAbove": "放在上方",
   "terminal.paneDropBelow": "放在下方",
   "terminal.paneDropSwap": "交换位置",
-  "terminal.paneDropSame": "原位置",
   "terminal.paneDropSidebar": "侧栏条目不能交换位置，拖到边缘可在旁边分屏显示",
   "terminal.paneDropAcrossTabs": "不同标签页的窗格不能交换位置，拖到边缘可在旁边分屏显示",
   "terminal.groupSidebar": "分组",
