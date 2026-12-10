@@ -1038,7 +1038,7 @@ mod tests {
                     opened = true;
                     super::super::send_message(rtc, control, &Control::Shells {});
                     if !expected { super::super::send_message(rtc, control, &set); }
-                    assert!(rtc.channel(id).unwrap().write(false, br#"{"t":"open","rows":24,"cols":80}"#).unwrap());
+                    assert!(rtc.channel(id).unwrap().write(false, br#"{"t":"open","new":true,"rows":24,"cols":80}"#).unwrap());
                 }
                 row_seen && (!expected || replies.len() >= 2)
             });
