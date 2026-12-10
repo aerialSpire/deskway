@@ -75,8 +75,8 @@ const connectWorkspace = () => new WorkspaceChannel(s.connection, { notify: (eve
 s.control = Object.assign(connectWorkspace(), { caps, access: {} });
 s.osk = Session.prototype.createOnscreenKeyboard.call(s);
 const terminal = new TerminalView(s, undefined, { ended: (id) => data.terminalEnded(id) });
-const channel = {
-  readyState: attach ? 'connecting' : 'open',
+const createTerminalChannel = (readyState = attach ? 'connecting' : 'open') => ({
+  readyState,
   send(data) {
     if (typeof data !== 'string') {
       sent.push(decoder.decode(data));
@@ -88,7 +88,7 @@ const channel = {
     if (frame.t === 'open' || frame.t === 'resize') sizes.push([frame.rows, frame.cols]);
   },
   close() { this.readyState = 'closed'; this.onclose?.(); },
-};
+});
 const receive = (data) => terminal.stream.channel.onmessage({ data: data instanceof ArrayBuffer ? data
   : typeof data === 'string' ? encoder.encode(data).buffer : JSON.stringify(data) });
 const data = Object.assign(Object.create(DataView.prototype), {
@@ -106,7 +106,7 @@ terminal.bind();
 Session.prototype.bindPage.call(s);
 // The test page navigates between cases without a connected session to leave.
 window.removeEventListener('beforeunload', s.onLeavePage);
-s.connection.pc.createDataChannel = () => channel;
+s.connection.pc.createDataChannel = () => createTerminalChannel();
 terminal.resume();
 if (attach) {
   s.onFirstContent = () => { root.dataset.laidOut = ''; };
@@ -382,15 +382,19 @@ window.fixture = {
     finally { stage.prepend(terminal.el); }
     terminal.revealOutput(terminal.attachment);
   },
-  openChannel() { channel.readyState = 'open'; channel.onopen(); },
+  openChannel() {
+    const { channel } = terminal.stream;
+    channel.readyState = 'open';
+    channel.onopen();
+  },
   takeover(allowed) { s.takeover = allowed; },
   returnTo(id) {
-    s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
+    s.connection.pc.createDataChannel = () => createTerminalChannel('open');
     terminal.select(id);
     terminal.resume();
   },
   switchTerminal(id) {
-    s.connection.pc.createDataChannel = () => ({ ...channel, readyState: 'open' });
+    s.connection.pc.createDataChannel = () => createTerminalChannel('open');
     terminal.select(id);
     receive({ t: 'released' });
     terminal.stream.channel.onmessage({ data: JSON.stringify({ t: 'opened', id }) });

@@ -343,7 +343,7 @@ test('unified and data links share replay, opening phases, retry, and readmissio
       const create = connection.pc.createDataChannel.bind(connection.pc);
       connection.pc.createDataChannel = (label) => {
         const channel = create(label);
-        if (label === CHANNEL.TERMINAL) terminals.push(channel);
+        if (label === CHANNEL.TERMINAL && terminals.push(channel) === 1) channel.close();
         return channel;
       };
     }
@@ -360,6 +360,10 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     });
     t.after(() => { stream.close(); connection.end('left'); });
     stream.update();
+    assert.equal(stream.openingPhase, 'failed');
+    assert.equal(terminals[0].readyState, 'closed');
+    stream.retry();
+    stream.update();
     const first = terminals.at(-1);
     assert.equal(stream.openingPhase, 'connecting');
     first.open();
@@ -372,7 +376,7 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     second.open();
     env.timers.advance(15_000);
     assert.equal(stream.openingPhase, 'failed');
-    assert.equal(terminals.length, 2);
+    assert.equal(terminals.length, 3);
     stream.retry();
     const third = terminals.at(-1);
     third.open();
