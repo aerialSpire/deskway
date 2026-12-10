@@ -138,6 +138,7 @@ export class TerminalStream {
 
   attach(workspace) {
     this.owner = workspace;
+    this.attachment = Symbol();
     this.drawn = false;
     this.refused = undefined;
     this.taken = false;
@@ -184,8 +185,8 @@ export class TerminalStream {
     });
   }
 
-  drawnFrame(channel) {
-    if (this.channel !== channel || this.switching || this.closed) return false;
+  drawnFrame(attachment) {
+    if (this.attachment !== attachment || !this.channel || this.switching || this.closed) return false;
     this.drawn = true;
     this.retried = false;
     this.historyAnchor = undefined;
@@ -210,7 +211,6 @@ export class TerminalStream {
     if (event === 'attached') {
       this.opened = true;
       this.target = message.id;
-      this.attachment = Symbol();
       this.bind(this.row ?? { id: message.id });
       this.events.attached?.(this.historyAnchor);
     } else if (event === 'ended' || event === 'taken') {

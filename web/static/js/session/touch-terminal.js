@@ -51,7 +51,13 @@ export class TouchTerminal {
     this.options.scrolled?.();
   }
 
-  reveal({ current, ready, anchor } = {}) {
+  revealOutput(stream, anchor, ready) {
+    const attachment = stream.attachment;
+    this.reveal({ anchor, current: () => !this.destroyed && stream.attachment === attachment && !stream.switching,
+      ready: () => { if (stream.drawnFrame(attachment)) ready?.(); } });
+  }
+
+  reveal({ current, ready, anchor }) {
     const { emulator } = this;
     if (!emulator || this.revealPhase !== 'pending') return;
     if (anchor !== undefined) emulator.scrollToLine(Math.max(0, emulator.buffer.active.length - anchor));

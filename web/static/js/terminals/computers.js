@@ -110,12 +110,12 @@ export class Computers {
     entry.link.stop();
   }
 
-  open({ id, group, computer, size }) {
+  open({ id, group, computer, size, shown }) {
     const identity = terminalIdentity(id ?? group);
     const entry = this.entries.get(identity?.computer ?? computer);
     if (!entry || (id != null && typeof identity?.id !== 'number') || (group != null && typeof identity?.id !== 'string')) return;
     const stream = new TerminalStream({ workspace: () => entry.link.channel,
-      connected: () => entry.link.state.state === 'ready', wanted: () => true,
+      connected: () => entry.link.state.state === 'ready', wanted: () => true, watching: shown,
       target: id == null ? null : identity.id, group: group == null ? undefined : identity.id,
       listed: true, epoch: identity?.epoch, timers: this.deps.timers,
       identify: ({ id, shell }) => ({ id: terminalId(entry.link.device.id, stream.epoch, id), number: id, shell }),

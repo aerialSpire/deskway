@@ -1022,6 +1022,9 @@ html[data-own-launch] #own-launch {
   transition: transform var(--motion-enter) ease, visibility 0s linear var(--motion-enter);
 }
 .terminal-portrait-title.shown { transform: none; visibility: visible; transition: transform var(--motion-enter) ease; }
+.terminal-tool[data-portrait-view="terminal"]:has(> .terminal-portrait-title.shown) .pane-terminal-notes {
+  --stack-top: calc(var(--h-control) + 2 * var(--s1) + var(--s2));
+}
 .terminal-portrait-identity { flex: 1; min-width: 0; justify-content: flex-start; padding-inline: 0; text-align: start; --btn-text: var(--ink); }
 .terminal-portrait-identity > span { min-width: 0; }
 .terminal-portrait-identity :is(bdi, small) { display: block; }

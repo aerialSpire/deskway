@@ -74,6 +74,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
   function fit(pane) {
     if (pane.touch?.holdingOutput || !fitTerminal(pane.screen, pane.fit)) return;
     pane.terminal?.resize({ rows: pane.term.rows, cols: pane.term.cols });
+    if (pane.touch?.revealPhase === 'rendering') pane.term.refresh(0, pane.term.rows - 1);
   }
 
   function paneNotice(pane, text, actions = []) {
@@ -149,7 +150,8 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         return mount(pane);
       });
     }
-    pane.terminal = source.open({ id: target ? null : id, group: target?.group, computer: target?.computer, size: prepare });
+    pane.terminal = source.open({ id: target ? null : id, group: target?.group, computer: target?.computer,
+      shown: () => pane.el.isConnected, size: prepare });
     pane.touch = env.paneCreated?.(pane, {
       fit: () => fit(pane), retry: () => pane.terminal.retry(), choose: () => env.chooseTerminal(pane),
       take: () => actions.take(pane),
@@ -176,14 +178,7 @@ export function terminalPanes({ source, env, root, sample, prefs, rowOf, describ
         clearError(pane);
         fit(pane);
         if (!pane.touch) { events.changed(pane, 'attached'); return; }
-        const terminal = pane.terminal, channel = terminal.channel;
-        pane.touch.reveal({ anchor,
-          current: () => !pane.closed && channel === terminal.channel && !terminal.switching,
-          ready: () => {
-            terminal.drawnFrame(channel);
-            events.changed(pane, 'attached');
-          },
-        });
+        pane.touch.revealOutput(pane.terminal, anchor, () => events.changed(pane, 'attached'));
       },
       taken() { clearError(pane); events.ended(pane, 'taken'); },
       ended() { clearError(pane); events.ended(pane); },

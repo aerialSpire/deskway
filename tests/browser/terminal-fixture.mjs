@@ -380,7 +380,7 @@ window.fixture = {
     terminal.el.remove();
     try { terminal.mountEmulator(); }
     finally { stage.prepend(terminal.el); }
-    terminal.revealOutput();
+    terminal.revealOutput(terminal.attachment);
   },
   openChannel() { channel.readyState = 'open'; channel.onopen(); },
   takeover(allowed) { s.takeover = allowed; },

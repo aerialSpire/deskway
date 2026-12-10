@@ -48,7 +48,9 @@ export class TerminalNotices {
       card.parent = parent;
     }
     const id = this.stream.target;
-    let text = t(phase === 'opening' && id != null ? 'terminal.openNumbered' : key, { id });
+    const label = phase === 'opening' && id != null ? 'terminal.openNumbered'
+      : phase === 'failed' && id == null ? 'terminal.error.' + this.stream.failure : key;
+    let text = t(label, { id });
     if (card.bar) {
       const { replayTotal, replayLeft } = this.stream.channel;
       const received = replayTotal - replayLeft;

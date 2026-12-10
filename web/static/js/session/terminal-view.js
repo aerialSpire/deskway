@@ -59,7 +59,7 @@ export class TerminalView extends TouchTerminal {
         attached: (anchor) => {
           this.lastUsed = this.selection;
           this.fit();
-          this.revealOutput(anchor);
+          this.revealOutput(this.attachment, anchor);
         },
         drain: (done) => this.drainOutput(done),
         taken: (id) => {
@@ -80,11 +80,11 @@ export class TerminalView extends TouchTerminal {
           if (why === 'close') s.ready();
           else {
             this.closeTerminalTools();
-            this.revealOutput();
+            this.revealOutput(this.attachment);
           }
           this.notices.showStatus(t(`terminal.error.${why}`));
         },
-        refused: () => { this.closeTerminalTools(); this.revealOutput(); this.updateReturnNotice(); },
+        refused: () => { this.closeTerminalTools(); this.revealOutput(this.attachment); this.updateReturnNotice(); },
         choose: () => this.chooseAnother(),
       },
     });
@@ -159,12 +159,6 @@ export class TerminalView extends TouchTerminal {
   dimensions() {
     this.fit();
     return { rows: this.emulator.rows, cols: this.emulator.cols };
-  }
-
-  revealOutput(anchor) {
-    const channel = this.stream;
-    this.reveal({ anchor, current: () => channel === this.stream && !this.switching && !this.s.closed,
-      ready: () => this.attachment.drawnFrame(channel) });
   }
 
   get canOpenUrl() {
