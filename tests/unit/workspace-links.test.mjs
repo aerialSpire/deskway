@@ -30,7 +30,7 @@ function fakeEnvironment() {
     input.message({ t: Control.WORKSPACE_ACCESS, ...access });
     return input;
   };
-  const list = (input, terminals, rev = 1) => input.message({ t: Control.TERMINAL_LIST, rev, terminals, groups, more: false });
+  const list = (input, terminals, rev = 1, epoch = 'run') => input.message({ t: Control.TERMINAL_LIST, epoch, rev, terminals, groups, more: false });
   return { deps, timers, sent, signal, open, list };
 }
 
@@ -179,7 +179,7 @@ test('aggregate maps computer rows, retains saved panes, and replaces each list 
   const one = pc('one'), two = pc('two');
   let report;
   const source = new Computers({ deps: env.deps, observeDevices: (fn) => { report = fn; return () => { report = undefined; }; } });
-  const kept = terminalId(one.id, null, 99);
+  const kept = terminalId(one.id, 'run', 99);
   source.retain([kept, 'invalid']);
   assert.deepEqual(source.rows.map(({ id, away }) => [id, away]), [[kept, true]]);
   source.start();
@@ -187,25 +187,25 @@ test('aggregate maps computer rows, retains saved panes, and replaces each list 
   const [a, b] = [one, two].map(({ id }) => source.entries.get(id).link);
   const input = await env.open(a.connection);
   const otherInput = await env.open(b.connection);
-  input.message({ t: Control.TERMINAL_LIST, rev: 1, terminals: [row(1)], groups: groups.slice(0, 1), more: true });
+  input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 1, terminals: [row(1)], groups: groups.slice(0, 1), more: true });
   assert.equal(source.rows[0].id, kept);
-  input.message({ t: Control.TERMINAL_LIST, rev: 1, terminals: [row(2, { group: 'project' })], groups: groups.slice(1), more: false });
+  input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 1, terminals: [row(2, { group: 'project' })], groups: groups.slice(1), more: false });
   env.list(otherInput, [row(1)]);
   assert.deepEqual(source.rows.map(({ id, number, group }) => [id, number, group]), [
-    [terminalId('one', null, 1), 1, terminalId('one', null, 'other')],
-    [terminalId('one', null, 2), 2, terminalId('one', null, 'project')],
-    [terminalId('two', null, 1), 1, terminalId('two', null, 'other')],
+    [terminalId('one', 'run', 1), 1, terminalId('one', 'run', 'other')],
+    [terminalId('one', 'run', 2), 2, terminalId('one', 'run', 'project')],
+    [terminalId('two', 'run', 1), 1, terminalId('two', 'run', 'other')],
   ]);
   assert.equal(new Set(source.groups.map(({ id }) => id)).size, 4);
-  const op = { kind: 'assign', id: terminalId('one', null, 'project'), terminal: terminalId('one', null, 1) };
-  assert.equal(await source.control({ kind: 'group', operation: { ...op, terminal: terminalId('two', null, 1) } }), false);
+  const op = { kind: 'assign', id: terminalId('one', 'run', 'project'), terminal: terminalId('one', 'run', 1) };
+  assert.equal(await source.control({ kind: 'group', operation: { ...op, terminal: terminalId('two', 'run', 1) } }), false);
   const control = source.control({ kind: 'group', operation: op });
   assert.deepEqual(input.sent.at(-1).op, { kind: 'assign', id: 'project', terminal: 1 });
   input.message({ t: Control.TERMINAL_GROUP_RESULT, seq: input.sent.at(-1).seq, ok: true });
   assert.equal(await control, true);
-  assert.equal(source.rename(terminalId('one', null, 2), 'Build'), true);
+  assert.equal(source.rename(terminalId('one', 'run', 2), 'Build'), true);
   assert.deepEqual(input.sent.at(-1), { t: Control.TERMINAL_RENAME, id: 2, name: 'Build' });
-  const end = source.end(terminalId('two', null, 1));
+  const end = source.end(terminalId('two', 'run', 1));
   assert.deepEqual(otherInput.sent.at(-1), { t: Control.END_TERMINAL, id: 1 });
   otherInput.message({ t: Control.END_TERMINAL_RESULT, id: 1, ok: true });
   assert.equal(await end, true);

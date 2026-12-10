@@ -390,7 +390,8 @@ channel opens and when the picture is shown. The browser shows it in the connect
 When the host advertises `reprobe`, the browser may send `reprobe{}` to start the bandwidth
 estimate afresh. The host accepts a request at most once every 10 seconds.
 
-The host sends authenticated `terminal-list{rev, more, terminals, groups}` frames below 16 KiB. A browser applies a revision when
+The host sends authenticated `terminal-list{epoch, rev, more, terminals, groups}` frames below 16 KiB. The epoch
+identifies the run of the host's terminal registry. Terminal IDs start over with a new one. A browser applies a revision when
 its final batch arrives. Rows may include a shell title, last output time in Unix seconds and
 a bell flag. Shell titles and directories stay within authenticated control and the local
 pane status. Signaling carries only the attachment status fields of each terminal. With `shells` in both live

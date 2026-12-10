@@ -458,6 +458,8 @@ pub struct LocalStatus {
 
 #[derive(PartialEq)]
 pub(in crate::session) struct PresentationList {
+    /// This run of the registry: terminal IDs start over with the next one.
+    pub epoch: String,
     pub terminals: Vec<TerminalPresentation>,
     pub groups: Vec<TerminalGroup>,
 }
@@ -691,7 +693,7 @@ impl Lease {
         let terminals = state.ordered_terminals().map(|(id, kept)| {
             kept.present(kept.status(id), Some(kept.closable_by(self.id(), now)), &state.groups)
         }).collect();
-        Some(PresentationList { terminals, groups: state.group_definitions(false) })
+        Some(PresentationList { epoch: self.shared.epoch.clone(), terminals, groups: state.group_definitions(false) })
     }
 
     pub(in crate::session) fn terminal_cwd(&self, id: u64) -> Option<PathBuf> {

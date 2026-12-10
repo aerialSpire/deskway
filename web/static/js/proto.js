@@ -153,7 +153,7 @@ export const CHANNELS = Object.freeze({
       'shell-settings': msg(H2B, { shells: '[ShellChoice]', current: 'ShellChoice?', directory: 's?' }),
       'set-shell': msg(B2H, { seq: 'i', id: 's' }),
       'set-shell-result': msg(H2B, { seq: 'i', ok: 'b' }),
-      'terminal-list': msg(H2B, { rev: 'i', more: 'b', terminals: '[TerminalPresentation]', groups: '[TerminalGroup]' }),
+      'terminal-list': msg(H2B, { epoch: 's', rev: 'i', more: 'b', terminals: '[TerminalPresentation]', groups: '[TerminalGroup]' }),
       'terminal-group': msg(B2H, { seq: 'i', op: 'TerminalGroupOp' }),
       'terminal-group-result': msg(H2B, { seq: 'i', ok: 'b' }),
       'terminal-send-offer': msg(H2B, { id: 'i', paths: '[s]' }),

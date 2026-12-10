@@ -109,13 +109,7 @@ export class Session {
       page: terminalReturn ? `${page}/${terminalReturn.session}/${terminalReturn.id}` : page,
       deps: this.deps,
     });
-    this.control = new WorkspaceChannel(this.connection, { workspace: !!this.workspace, notify: (event, value) => {
-      if (event === 'hello') this.onHello(value);
-      else if (event === 'access') this.workspace?.workspaceAccess(value);
-      else if (event === 'list') this.workspace?.terminalList.listChanged();
-      else if (event === Control.TERMINAL_SEND_OFFER) this.workspace?.terminalFiles.terminalSendOffer(value);
-      else if (event === Control.OPEN_TERMINAL_URL_RESULT) this.workspace?.terminal.urlResult(value);
-    } });
+    this.control = new WorkspaceChannel(this.connection, { workspace: !!this.workspace, notify: (event, value) => this.onWorkspace(event, value) });
     this.connection
       .on('channels', (c) => this.useChannels(c))
       .on('track', (e) => this.desktop?.track(e))
@@ -238,6 +232,14 @@ export class Session {
     } else if (state === 'connecting') {
       if (!this.workspace?.terminal.showWaiting()) this.setWaiting(t(cause === 'network' ? 'session.connecting' : AWAY_TEXT[cause]));
     }
+  }
+
+  onWorkspace(event, value) {
+    if (event === 'hello') this.onHello(value);
+    else if (event === 'access') this.workspace?.workspaceAccess(value);
+    else if (event === 'list') this.workspace?.terminalList.listChanged();
+    else if (event === Control.TERMINAL_SEND_OFFER) this.workspace?.terminalFiles.terminalSendOffer(value);
+    else if (event === Control.OPEN_TERMINAL_URL_RESULT) this.workspace?.terminal.urlResult(value);
   }
 
   onHostMessage(data) {

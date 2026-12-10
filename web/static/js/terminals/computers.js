@@ -77,7 +77,7 @@ export class Computers {
   changed(link, list) {
     const entry = this.entries.get(link.device.id);
     if (entry?.link !== link) return;
-    if (list) Object.assign(entry, computerList(link.device.id, list), { epoch: list.epoch ?? null });
+    if (list) Object.assign(entry, computerList(link.device.id, list), { epoch: list.epoch });
     for (const stream of entry.streams) stream.update();
     this.notify?.();
   }
@@ -91,7 +91,7 @@ export class Computers {
     const identity = terminalIdentity(id ?? group);
     const entry = this.entries.get(identity?.computer ?? computer);
     if (!entry || (id != null && typeof identity?.id !== 'number') || (group != null && typeof identity?.id !== 'string')) return;
-    const stream = new TerminalStream({ link: entry.link, epoch: identity?.epoch ?? entry.epoch ?? null,
+    const stream = new TerminalStream({ link: entry.link, epoch: identity?.epoch,
       number: id == null ? null : identity.id, group: group == null ? undefined : identity.id, size,
       remove: (stream) => entry.streams.delete(stream) });
     entry.streams.add(stream);
@@ -106,7 +106,7 @@ export class Computers {
       if (!identity || (computer && identity.computer !== computer)) return false;
       computer = identity.computer;
       const entry = this.entries.get(computer);
-      if (identity.epoch !== (entry?.epoch ?? null)) return false;
+      if (identity.epoch !== entry?.epoch) return false;
       op[key] = identity.id;
     }
     const link = this.entries.get(computer)?.link;

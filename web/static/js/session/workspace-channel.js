@@ -89,9 +89,9 @@ export class WorkspaceChannel {
     return false;
   }
 
-  receiveList({ rev, more, terminals, groups }) {
+  receiveList({ epoch, rev, more, terminals, groups }) {
     if (rev <= (this.snapshot?.rev ?? 0) || rev < (this.batch?.rev ?? 0)) return;
-    if (rev !== this.batch?.rev) this.batch = { rev, terminals: [], groups: [] };
+    if (rev !== this.batch?.rev) this.batch = { epoch, rev, terminals: [], groups: [] };
     this.batch.terminals.push(...terminals);
     this.batch.groups.push(...groups);
     if (more) return;

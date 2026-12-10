@@ -30,14 +30,12 @@ export class TerminalStream {
       if (this.number != null) this.failed = false;
       else if (this.startSent && !this.failed) this.fail('io');
     }
-    if (!this.ready || this.stream || this.failed || this.waitingFor === channel.snapshot) return;
+    if (!this.ready || !channel.snapshot || this.stream || this.failed || this.waitingFor === channel.snapshot) return;
+    this.epoch ??= channel.snapshot.epoch;
+    if (this.epoch !== channel.snapshot.epoch) { this.finish(); return; }
     if (this.number == null) { this.attach(); return; }
-    if (channel.snapshot && this.epoch !== (channel.snapshot.epoch ?? null)) { this.finish(); return; }
     const row = this.row;
-    if (!row) {
-      if (channel.snapshot) this.finish();
-      return;
-    }
+    if (!row) { this.finish(); return; }
     this.bind(row);
     if (this.stream || this.closed) return;
     if (row.attached) this.reportTaken();

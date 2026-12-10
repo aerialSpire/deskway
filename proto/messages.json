@@ -1013,6 +1013,7 @@
           "type": "terminal-list", "status": "new", "since": 5, "directions": ["host->browser"],
           "meaning": "An authenticated batch of one terminal status revision. Apply after its last batch.",
           "fields": {
+            "epoch": { "type": "string", "optional": false },
             "rev": { "type": "integer", "optional": false },
             "more": { "type": "boolean", "optional": false },
             "terminals": { "type": "array", "items": "TerminalPresentation", "optional": false },

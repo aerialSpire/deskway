@@ -1,4 +1,5 @@
-export const terminalId = (computer, epoch, id) => JSON.stringify([computer, epoch ?? null, id]);
+// A terminal or a group anywhere in the account. The epoch is the host's run: its numbers start over with the next one.
+export const terminalId = (computer, epoch, id) => JSON.stringify([computer, epoch, id]);
 
 export function terminalIdentity(id) {
   if (typeof id !== 'string') return;
@@ -6,7 +7,7 @@ export function terminalIdentity(id) {
   try { parts = JSON.parse(id); } catch { return; }
   if (!Array.isArray(parts) || parts.length !== 3) return;
   const [computer, epoch, hostId] = parts;
-  if (typeof computer !== 'string' || !computer || (epoch !== null && typeof epoch !== 'string' && !Number.isSafeInteger(epoch))) return;
+  if (typeof computer !== 'string' || !computer || typeof epoch !== 'string') return;
   if (typeof hostId !== 'string' && !Number.isSafeInteger(hostId)) return;
   return { computer, epoch, id: hostId };
 }

@@ -40,7 +40,7 @@
       {"t": "terminal-group", "seq": 7, "op": {"kind": "assign", "id": "custom:example", "terminal": 3, "before": 2}},
       { "t": "terminal-group-result", "seq": 2, "ok": true },
       {
-        "t": "terminal-list", "rev": 1, "more": false,
+        "t": "terminal-list", "epoch": "4f1d", "rev": 1, "more": false,
         "groups": [{ "id": "custom:example", "name": "Release", "kind": "custom", "color": "teal" }],
         "terminals": [{
           "id": 2, "since": 1, "attached": true, "name": "Controller", "group": "custom:example",
