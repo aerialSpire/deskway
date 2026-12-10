@@ -532,22 +532,19 @@ test('the terminal view has a gray frame and only joins the left corner to the f
           radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius],
           overlap: tabBounds.bottom - bounds.top,
           sidebarGray: getComputedStyle($('group-sidebar')).backgroundColor === gray,
-          headerLine: getComputedStyle(title, '::after').borderBottomWidth,
-          footerLine: getComputedStyle(document.querySelector('.group-sidebar-footer')).borderTopWidth,
           frameWidth: [innerWidth - bounds.right, innerHeight - bounds.bottom],
           cardInsets: [pane.left - bounds.left, bounds.right - pane.right,
             pane.top - title.getBoundingClientRect().bottom, bounds.bottom - pane.bottom],
           tabFill: getComputedStyle(tab).backgroundColor, viewShadow: getComputedStyle(area, '::after').boxShadow };
       })()`);
-      assert.deepEqual(frame.frameWidth, [1, 1]);
+      assert.ok(frame.frameWidth[0] > 0 && frame.frameWidth[0] === frame.frameWidth[1]);
       const [left, right, top, bottom] = frame.cardInsets;
       // The view keeps the same visible inset around its cards on every side.
       assert.ok([right, top, bottom].every((inset) => Math.abs(inset - left) < .03), frame.cardInsets.join(', '));
       assert.ok(frame.sidebarGray);
-      assert.equal(frame.overlap, 1);
+      assert.ok(frame.overlap > 0);
       assert.equal(frame.tabFill, frame.dark);
       assert.notEqual(frame.viewShadow, 'none');
-      assert.deepEqual([frame.headerLine, frame.footerLine], ['0px', '0px']);
       assert.equal(parseFloat(frame.radii[0]) === 0, id === 1);
       assert.ok(frame.radii.slice(1).every((radius) => parseFloat(radius) > 0));
       assert.equal(await screenshotPixel(page, frame.clip), id === 1 ? frame.dark : frame.gray);

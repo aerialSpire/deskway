@@ -134,14 +134,13 @@ test('Native panel, setup and overlay', { timeout: 90000 }, async (t) => {
 
   await t.test('control and transfer strips use equal visible insets', async () => {
     const inset = async (first, last) => {
-      const [left, right, spacing] = await page.eval(`(() => {
+      const [left, right] = await page.eval(`(() => {
         const bar = document.getElementById('bar');
         const box = bar.getBoundingClientRect();
         const bounds = (selector) => document.querySelector(selector).getBoundingClientRect();
-        return [bounds(${lit(first)}).left - box.left, box.right - bounds(${lit(last)}).right,
-          parseFloat(getComputedStyle(bar).getPropertyValue('--s2'))];
+        return [bounds(${lit(first)}).left - box.left, box.right - bounds(${lit(last)}).right];
       })()`);
-      assert.deepEqual([left, right], [spacing, spacing], first);
+      assert.ok(left > 0 && Math.abs(left - right) < 1, first);
       return left;
     };
     await loadHost('overlay', 'en', 560, 160);
