@@ -26,16 +26,9 @@ const WAIT: Duration = Duration::from_secs(30);
 #[derive(Default)]
 pub(crate) struct Registry(Vec<Arc<Mutex<Page>>>);
 
-pub(crate) struct PageKey<'a> {
-    pub device: &'a str,
-    pub handle: &'a str,
-    pub workspace: bool,
-}
-
 pub(crate) struct Page {
     device: String,
     owner: String,
-    workspace: bool,
     session: String,
     expires: Instant,
     attached: bool,
@@ -46,30 +39,21 @@ impl Registry {
     pub(crate) fn is_returning(&self, device: &str, owner: &str, session: &str) -> bool {
         self.0.iter().any(|page| {
             let page = page.lock().unwrap();
-            page.owns(&PageKey { device, handle: owner, workspace: false }) && page.session == session && page.record.is_some()
+            page.owns(device, owner) && page.session == session && page.record.is_some()
         })
     }
 
-    pub(crate) fn admit(&mut self, key: PageKey<'_>, session: &str, expires: Instant) -> Arc<Mutex<Page>> {
+    pub(crate) fn admit(&mut self, device: &str, owner: &str, session: &str, expires: Instant) -> Arc<Mutex<Page>> {
         self.expire(Instant::now());
-        if let Some(page) = self.0.iter().find(|page| page.lock().unwrap().owns(&key)) {
+        if let Some(page) = self.0.iter().find(|page| page.lock().unwrap().owns(device, owner)) {
             let mut current = page.lock().unwrap();
             current.session = session.into();
             current.attached = true;
             current.expires = expires;
             return page.clone();
         }
-        // Only one desk page can keep a transfer through a reconnect.
-        if !key.workspace {
-            self.0.retain(|page| {
-                let mut page = page.lock().unwrap();
-                if page.workspace { return true; }
-                page.record = None;
-                false
-            });
-        }
         let page = Arc::new(Mutex::new(Page {
-            device: key.device.into(), owner: key.handle.into(), workspace: key.workspace, session: session.into(), expires,
+            device: device.into(), owner: owner.into(), session: session.into(), expires,
             attached: true, record: None,
         }));
         self.0.push(page.clone());
@@ -135,8 +119,8 @@ impl Page {
         (!self.attached && self.record.is_some()).then_some(self.expires)
     }
 
-    fn owns(&self, key: &PageKey<'_>) -> bool {
-        self.device == key.device && self.owner == key.handle && self.workspace == key.workspace
+    fn owns(&self, device: &str, owner: &str) -> bool {
+        self.device == device && self.owner == owner
     }
 }
 
@@ -201,7 +185,7 @@ impl Transfers {
 
     pub fn content(files: FileTransfers, read: ReadContent, work: WorkContent, lease: Lease, wake: Sender<SessionEvent>) -> Self {
         let mut registry = Registry::default();
-        let page = registry.admit(PageKey { device: "", handle: "", workspace: false }, lease.id(), Instant::now());
+        let page = registry.admit("", "", lease.id(), Instant::now());
         let mut transfer = Self::new(files, page, lease, wake);
         transfer.content = Some(read);
         transfer.work_content = Some(work);
@@ -1171,7 +1155,7 @@ mod tests {
         let (wake, _) = mpsc::channel();
         let files: FileTransfers = Arc::new(|_, _| Ok((PathBuf::from("file"), StampedFile::Upload(Box::new(UnconfirmedUpload)))));
         let mut registry = Registry::default();
-        let page = registry.admit(PageKey { device: "device", handle: "page", workspace: false }, "desk", Instant::now() + WAIT);
+        let page = registry.admit("device", "page", "desk", Instant::now() + WAIT);
         let mut transfers = Transfers::new(files, page, lease, wake);
         assert!(transfers.offer(1, vec![], "file".into(), Direction::Upload(0), "stamp".into()));
         assert!(transfers.start());
@@ -1240,7 +1224,7 @@ mod tests {
             ("one", "page", true, false),
         ] {
             let mut registry = Registry::default();
-            let page = registry.admit(PageKey { device: "one", handle: "page", workspace: false }, "first", until);
+            let page = registry.admit("one", "page", "first", until);
             let lease = terminals.admit("first".into(), "browser".into(), "one".into());
             let mut transfer = Transfers::new(files.clone(), page.clone(), lease, wake.clone());
             assert!(transfer.offer(1, vec![], "file".into(), Direction::Upload(2), "stamp".into()));
@@ -1252,9 +1236,9 @@ mod tests {
             registry.expire(until - Duration::from_secs(1));
             assert!(page.lock().unwrap().record.is_some());
             let next = if restart {
-                Registry::default().admit(PageKey { device, handle: owner, workspace: false }, "second", until)
+                Registry::default().admit(device, owner, "second", until)
             } else {
-                registry.admit(PageKey { device, handle: owner, workspace: false }, "second", until)
+                registry.admit(device, owner, "second", until)
             };
             assert_eq!(next.lock().unwrap().record.is_some(), expected);
             if expected {
@@ -1275,7 +1259,7 @@ mod tests {
         for reason in [Some(Reason::Left), Some(Reason::Taken), Some(Reason::Failed), Some(Reason::Locked), None] {
             let mut registry = Registry::default();
             let deadline = Instant::now() + Duration::from_secs(60);
-            let page = registry.admit(PageKey { device: "one", handle: "page", workspace: false }, "first", deadline);
+            let page = registry.admit("one", "page", "first", deadline);
             let lease = terminals.admit("first".into(), "browser".into(), "one".into());
             let mut transfers = Transfers::new(files.clone(), page.clone(), lease, wake.clone());
             assert!(transfers.offer(1, vec![], "file".into(), Direction::Upload(2), "stamp".into()));

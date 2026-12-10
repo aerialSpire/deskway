@@ -69,6 +69,7 @@ pub struct Entry<T> {
     pub controller: String,
     /// Unix seconds: when it was admitted.
     pub since: u64,
+    /// The browser page it belongs to (its handle in the offer); empty for an AI client.
     pub page: String,
     pub handle: T,
 }

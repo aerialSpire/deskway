@@ -224,17 +224,17 @@ fn retry(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
 }
 
-fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, holder_rev: Option<u64>, takeover: bool) -> Option<Selection> {
+fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, holder_rev: Option<u64>) -> Option<Selection> {
     if let Some(revision) = holder_rev {
         return match (id, new, take) {
-            (Some(id), None, Some(true)) if takeover => Some(Selection::Take { id, revision }),
+            (Some(id), None, Some(true)) => Some(Selection::Take { id, revision }),
             _ => None,
         };
     }
     match (id, new, take) {
         (None, None, None) => Some(Selection::LatestOrNew),
         (Some(id), None, None) => Some(Selection::Id { id, take: false }),
-        (Some(id), None, Some(take)) if takeover => Some(Selection::Id { id, take }),
+        (Some(id), None, Some(take)) => Some(Selection::Id { id, take }),
         (None, Some(new), None) => Some(if new { Selection::New } else { Selection::LatestOrNew }),
         _ => None,
     }
@@ -243,7 +243,6 @@ fn selection(id: Option<u64>, new: Option<bool>, take: Option<bool>, holder_rev:
 pub struct Terminal {
     lease: Lease,
     notify: Notify,
-    takeover: bool,
     /// A browser confirms the release before its channel closes; the local pane does not.
     release_receipt: bool,
     replay_gzip: bool,
@@ -255,11 +254,10 @@ pub struct Terminal {
 
 impl Terminal {
     pub fn new(lease: Lease, notify: impl Fn() + Send + Sync + 'static) -> Self {
-        Self { lease, notify: Arc::new(notify), takeover: false, release_receipt: false, replay_gzip: false, attachment: None, stream: None, reply: None, done: false }
+        Self { lease, notify: Arc::new(notify), release_receipt: false, replay_gzip: false, attachment: None, stream: None, reply: None, done: false }
     }
 
-    pub(super) fn negotiate(&mut self, takeover: bool, release_receipt: bool, replay_gzip: bool) {
-        self.takeover = takeover;
+    pub(super) fn negotiate(&mut self, release_receipt: bool, replay_gzip: bool) {
         self.release_receipt = release_receipt;
         self.replay_gzip = replay_gzip;
     }
@@ -279,7 +277,7 @@ impl Terminal {
         // The receiver needs the terminal ID before it can report the loss.
         if !matches!(self.reply, Some(Msg::Opened { .. })) {
             self.attachment = None;
-            let reply = if self.takeover && reason == Reason::Taken {
+            let reply = if reason == Reason::Taken {
                 Msg::Detached { reason: DetachReason::Taken }
             } else {
                 Msg::Error { why: TerminalError::Io }
@@ -349,7 +347,7 @@ impl Terminal {
             Ok(Msg::Open { rows, cols, id, new, take, holder_rev, group, replay_limit })
                 if active && rows > 0 && cols > 0 && self.stream.is_none()
                     && replay_limit.is_none_or(|limit| (1..=REPLAY_HISTORY).contains(&limit)) => {
-                let target = selection(id, new, take, holder_rev, self.takeover).and_then(|target| match group {
+                let target = selection(id, new, take, holder_rev).and_then(|target| match group {
                     Some(group) if target == Selection::New => Some(Selection::Group(group)),
                     Some(_) => None,
                     None => Some(target),
@@ -520,25 +518,23 @@ mod tests {
     }
 
     #[test]
-    fn open_selections_require_the_peer_capability_only_for_explicit_fields() {
+    fn open_selections_accept_only_consistent_fields() {
         let returning = |take| Some(Selection::Id { id: 7, take });
-        for (id, new, take, takeover, expected) in [
-            (None, None, None, false, Some(Selection::LatestOrNew)),
-            (Some(7), None, None, false, returning(false)),
-            (None, Some(true), None, false, Some(Selection::New)),
-            (None, Some(false), None, false, Some(Selection::LatestOrNew)),
-            (Some(7), Some(true), None, false, None),
-            (Some(7), Some(false), None, false, None),
-            (Some(7), None, Some(true), false, None),
-            (Some(7), None, Some(true), true, returning(true)),
-            (Some(7), None, Some(false), true, returning(false)),
-            (None, None, Some(true), true, None),
-            (Some(7), Some(true), Some(true), true, None),
+        for (id, new, take, expected) in [
+            (None, None, None, Some(Selection::LatestOrNew)),
+            (Some(7), None, None, returning(false)),
+            (None, Some(true), None, Some(Selection::New)),
+            (None, Some(false), None, Some(Selection::LatestOrNew)),
+            (Some(7), Some(true), None, None),
+            (Some(7), Some(false), None, None),
+            (Some(7), None, Some(true), returning(true)),
+            (Some(7), None, Some(false), returning(false)),
+            (None, None, Some(true), None),
+            (Some(7), Some(true), Some(true), None),
         ] {
-            assert_eq!(selection(id, new, take, None, takeover), expected);
+            assert_eq!(selection(id, new, take, None), expected);
         }
-        assert_eq!(selection(Some(7), None, Some(true), Some(3), false), None);
-        assert_eq!(selection(Some(7), None, Some(true), Some(3), true),
+        assert_eq!(selection(Some(7), None, Some(true), Some(3)),
             Some(Selection::Take { id: 7, revision: 3 }));
     }
 

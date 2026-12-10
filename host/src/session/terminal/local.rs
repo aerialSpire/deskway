@@ -202,7 +202,7 @@ pub(crate) fn connect(lease: Lease) -> io::Result<Connection> {
             let notify = notify.clone();
             move || notify()
         });
-        terminal.negotiate(true, false, false);
+        terminal.negotiate(false, false);
 
         let mut bound = None;
         let mut announced = false;

@@ -75,7 +75,6 @@ pub struct Data {
     #[cfg(desktop_host)]
     sound_hello: Option<Control>,
     terminals: HashMap<ChannelId, Terminal>,
-    takeover: bool,
     replay_gzip: bool,
     transfers: Option<Transfers>,
     manager: Option<FileManager>,
@@ -115,7 +114,6 @@ impl Data {
             #[cfg(desktop_host)]
             sound_hello: None,
             terminals: HashMap::new(),
-            takeover: false,
             replay_gzip: false,
             manager: None,
             content: None,
@@ -401,14 +399,10 @@ impl Data {
             Control::Hello { caps, .. } => {
                 // The browser opens the shell after our hello, with its caps already known.
                 if let Some(greeting) = self.greeting.take() {
-                    let takeover = greeting.iter().any(|message| {
-                        matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == wire::caps::WORKSPACE))
-                    });
                     let both = |capability| caps.iter().any(|cap| cap == capability) && greeting.iter().any(|message| {
                         matches!(message, Control::Hello { caps, .. } if caps.iter().any(|cap| cap == capability))
                     });
                     self.shells = both(wire::caps::SHELLS);
-                    self.takeover = takeover;
                     self.replay_gzip = both(wire::caps::REPLAY_GZIP);
                     self.status = Some(StatusStream::default());
                     for message in greeting {
@@ -450,7 +444,7 @@ impl Data {
         if self.terminals.len() >= 32 { return false; }
         let own = self.own.clone();
         let mut terminal = Terminal::new(self.lease.clone(), move || { let _ = own.send(SessionEvent::TerminalReady); });
-        terminal.negotiate(self.takeover, true, self.replay_gzip);
+        terminal.negotiate(true, self.replay_gzip);
         self.terminals.insert(id, terminal);
         true
     }
@@ -747,7 +741,7 @@ mod tests {
             Arc::new(|| crate::platform::WorkspaceState::READY),
         );
         let page = super::super::file_transfer::Registry::default().admit(
-            super::super::file_transfer::PageKey { device: id, handle: "page", workspace: true }, id, Instant::now(),
+            id, "page", id, Instant::now(),
         );
         let workspace = crate::platform::WorkspaceSession { lease, browser, page,
             #[cfg(desktop_host)]
@@ -782,7 +776,6 @@ mod tests {
         };
         let new = || br#"{"t":"open","new":true,"rows":24,"cols":80}"#.to_vec();
         for (data, ids) in sessions.iter_mut().zip(&channels) {
-            data.takeover = true;
             for &channel in &ids[..2] {
                 assert!(data.open_terminal(channel));
                 open(data, channel, new());

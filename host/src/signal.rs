@@ -698,11 +698,8 @@ impl Host {
         }
         if matches!(end.reason, Reason::Taken | Reason::Ended) {
             let page = (cur.controller.clone(), cur.page.clone());
-            let shared_page = self.entries().any(|(_, entry)| {
-                entry.id != id && entry.controller == page.0 && entry.page == page.1
-            });
             self.transfers.forget_session(id);
-            if !shared_page { self.pages.remove(&page); }
+            self.pages.remove(&page);
         }
         let _ = handle.send(SessionEvent::End(end));
     }
@@ -1067,8 +1064,7 @@ impl Host {
                 id: session.clone(), name: name.clone(), cred: verified.controller.clone(),
                 page: verified.page.clone(), user: self.workspace_state.user,
             });
-            let page = self.transfers.admit(session::file_transfer::PageKey { device: &verified.controller, handle: &verified.page, workspace: workspace_session },
-                &session, verified.retain_until());
+            let page = self.transfers.admit(&verified.controller, &verified.page, &session, verified.retain_until());
             crate::platform::WorkspaceSession {
                 lease, page, browser: self.browser.as_ref().unwrap().clone(),
                 #[cfg(desktop_host)]

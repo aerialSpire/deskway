@@ -35,11 +35,9 @@ test('host panel privacy mode follows the local setting during a session', { tim
 
     const workspaces = [{ id: 'w1', name: 'Laptop' }, { id: 'w2', name: 'Tablet' }];
     await render({ workspaces });
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('#browser-sessions .text')].map(row => row.textContent)`), [
-      dict['status.controlled'].replace('{name}', 'Phone'),
-      ...workspaces.map(({ name }) => dict['panel.workspace_using'].replace('{name}', name)),
-    ]);
-    await page.eval(`document.querySelectorAll('#browser-sessions button')[2].click()`);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('#workspace-sessions .text')].map(row => row.textContent)`),
+      workspaces.map(({ name }) => dict['panel.workspace_using'].replace('{name}', name)));
+    await page.eval(`document.querySelectorAll('#workspace-sessions button')[1].click()`);
     assert.deepEqual(await page.eval(`bridge.at(-1)`), { cmd: 'disconnect-workspace', id: 'w2' });
   });
 });
@@ -5968,7 +5966,7 @@ test('host window components', { timeout: 90000 }, async (t) => {
         const head = document.querySelector('#home > .head');
         const last = [...head.children].filter((e) => e.getClientRects().length).at(-1).getBoundingClientRect().bottom;
         let el = shown(document.querySelector('#home .main'));
-        while (['login', 'running', 'mac-permissions', 'browser-sessions'].includes(el.id)) el = shown(el);
+        while (['login', 'running', 'mac-permissions', 'workspace-sessions'].includes(el.id)) el = shown(el);
         return el.getBoundingClientRect().top - last;
       })()`);
       assert.equal(gap, 16, name);

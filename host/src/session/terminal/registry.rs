@@ -121,7 +121,7 @@ impl Registry {
             user: user.map_or_else(Default::default, OnceLock::from),
             unlocked: Default::default(),
         });
-        state.browsers.insert(id.clone(), BrowserSession { page, lost_at: None, permit: permit.clone() });
+        state.browsers.insert(id.clone(), Admitted { page, lost_at: None, permit: permit.clone() });
         Lease { shared: self.shared.clone(), holder: Holder::Browser(id), identity, user: None, permit: Some(permit) }
     }
 
@@ -619,7 +619,7 @@ impl Lease {
     #[cfg_attr(not(desktop_host), allow(irrefutable_let_patterns))]
     fn refusal(&self, state: &State) -> Option<Reason> {
         if let Holder::Browser(id) = &self.holder {
-            if !state.browsers.get(id).is_some_and(|browser| self.permit.as_ref().is_some_and(|permit| Arc::ptr_eq(permit, &browser.permit))) { return Some(Reason::Taken); }
+            if !state.browsers.contains_key(id) { return Some(Reason::Taken); }
         }
         let reported = state.workspace.unwrap_or(WorkspaceState { user: None, locked: false });
         let unlocked = self.unlocked();
@@ -953,7 +953,8 @@ pub struct BrowserAdmission {
     pub user: Option<u64>,
 }
 
-struct BrowserSession {
+/// An admitted browser session, as the terminals know it.
+struct Admitted {
     page: String,
     lost_at: Option<Instant>,
     permit: Arc<BrowserPermit>,
@@ -967,7 +968,7 @@ struct State {
     /// person ends them.
     owner: Option<u64>,
     workspace_revision: u64,
-    browsers: BTreeMap<String, BrowserSession>,
+    browsers: BTreeMap<String, Admitted>,
     terminals: BTreeMap<u64, Kept>,
     groups: GroupSettings,
     last_id: u64,
@@ -1219,13 +1220,6 @@ impl State {
             }
         }
         true
-    }
-
-    #[cfg(test)]
-    fn held_by(&self, holder: &Holder) -> Option<u64> {
-        self.terminals.iter().find_map(|(&id, kept)| {
-            matches!(&kept.place, Place::Attached { holder: current, .. } if current == holder).then_some(id)
-        })
     }
 
     fn attached(&mut self, key: &AttachmentId) -> Option<&mut Shell> {
@@ -1921,8 +1915,14 @@ mod tests {
         Holder::Browser(id.into())
     }
 
+    fn held_by(state: &State, session: &str) -> Option<u64> {
+        state.terminals.iter().find_map(|(&id, kept)| {
+            matches!(&kept.place, Place::Attached { holder, .. } if *holder == desk(session)).then_some(id)
+        })
+    }
+
     fn key(state: &State, session: &str) -> AttachmentId {
-        let id = state.held_by(&desk(session)).unwrap();
+        let id = held_by(state, session).unwrap();
         let Place::Attached { key, .. } = &state.terminals[&id].place else { unreachable!() };
         key.clone()
     }
@@ -1939,7 +1939,7 @@ mod tests {
     }
 
     fn register(state: &mut State, session: &str) {
-        state.browsers.insert(session.into(), BrowserSession { page: String::new(), lost_at: None,
+        state.browsers.insert(session.into(), Admitted { page: String::new(), lost_at: None,
             permit: Arc::new(BrowserPermit { user: OnceLock::from(0), unlocked: Default::default() }) });
     }
 
@@ -2225,30 +2225,23 @@ mod tests {
     }
 
     #[test]
-    fn a_displaced_stream_reports_loss_with_the_negotiated_message() {
-        for (takeover, expected) in [
-            (false, serde_json::json!({"t":"error","why":"io"})),
-            (true, serde_json::json!({"t":"detached","reason":"taken"})),
-        ] {
-            let (updates, _) = Waker::default().channel();
-            let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
-            let desk = registry.admit("one".into(), "Phone".into(), "cred".into());
-            let mut terminal = Terminal::new(desk, || {});
-            terminal.negotiate(takeover, true, false);
-            terminal.open(24, 80, Selection::New, None);
-            let local = registry.local_handle();
-            let here = local.lease(local.user().unwrap()).unwrap();
-            assert!(here.attach(Selection::Id { id: 1, take: true }, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
+    fn a_displaced_stream_reports_that_it_was_taken() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(fake_pty()), updates);
+        let mut terminal = Terminal::new(registry.admit("one".into(), "Phone".into(), "cred".into()), || {});
+        terminal.open(24, 80, Selection::New, None);
+        let local = registry.local_handle();
+        let here = local.lease(local.user().unwrap()).unwrap();
+        assert!(here.attach(Selection::Id { id: 1, take: true }, 24, 80, Arc::new(|| {}), false, None).unwrap().is_some());
 
-            terminal.message(true, false, br#"{"t":"close"}"#.to_vec());
-            let mut port = FakePort::default();
-            while terminal.pump(&mut port).unwrap() {}
-            let messages: Vec<serde_json::Value> = port.writes.iter().map(|(binary, bytes)| {
-                assert!(!binary);
-                serde_json::from_slice(bytes).unwrap()
-            }).collect();
-            assert_eq!(messages, [serde_json::json!({"t":"opened","id":1}), expected]);
-        }
+        terminal.message(true, false, br#"{"t":"close"}"#.to_vec());
+        let mut port = FakePort::default();
+        while terminal.pump(&mut port).unwrap() {}
+        let messages: Vec<serde_json::Value> = port.writes.iter().map(|(binary, bytes)| {
+            assert!(!binary);
+            serde_json::from_slice(bytes).unwrap()
+        }).collect();
+        assert_eq!(messages, [serde_json::json!({"t":"opened","id":1}), serde_json::json!({"t":"detached","reason":"taken"})]);
     }
 
     #[test]
@@ -2483,7 +2476,7 @@ mod tests {
             } else {
                 assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
             }
-            assert!(state.held_by(&desk("one")).is_some());
+            assert!(held_by(&state, "one").is_some());
             assert_eq!(process.lock().unwrap().drops, 0);
             if !exited {
                 process.lock().unwrap().terminate_error = false;
@@ -2574,7 +2567,7 @@ mod tests {
             let lease = registry.admit("session".into(), "browser".into(), "device".into());
             let id = seed_replay(&lease, history);
             let mut terminal = Terminal::new(lease, || {});
-            terminal.negotiate(false, true, gzip);
+            terminal.negotiate(true, gzip);
             terminal.message(true, false, serde_json::to_vec(&Msg::Open {
                 rows: 24, cols: 80, id: Some(id), new: None, take: None, holder_rev: None, group: None, replay_limit,
             }).unwrap());
@@ -2626,7 +2619,7 @@ mod tests {
         let old = key(&state, "one");
         let (_, other) = open_fake(&mut state, now);
         assert!(state.end_browser("one", Release::Explicit(Reason::Taken), now, UNIX_EPOCH));
-        assert!(state.held_by(&desk("one")).is_none());
+        assert!(held_by(&state, "one").is_none());
         let detached = b'x';
         let live = b'y';
         let mode = b"\x1b[?2004h";

@@ -321,7 +321,7 @@ mod tests {
         if let Some(registry) = workspace {
             let lease = registry.admit("desk".into(), "browser".into(), "device".into());
             let browser = crate::workspace::local_browser(crate::platform::shells::BrowserPtys::testing(|_, _| unreachable!()), Arc::new(|| WorkspaceState::READY));
-            let page = file_transfer::Registry::default().admit(file_transfer::PageKey { device: "device", handle: "browser", workspace: false }, "desk", now + Duration::from_secs(30));
+            let page = file_transfer::Registry::default().admit("device", "browser", "desk", now + Duration::from_secs(30));
             let greeting = vec![Control::Hello {
                 version: wire::PROTOCOL_VERSION,
                 caps: vec![wire::caps::AUDIO.into()],
