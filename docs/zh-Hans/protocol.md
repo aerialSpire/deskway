@@ -2,7 +2,7 @@
 
 [English](../protocol.md) · 简体中文 · [繁體中文](../zh-Hant/protocol.md)
 
-信令使用 WebSocket，媒体与控制数据使用 WebRTC。当前信令协议为版本 14，服务端要求各端使用同一版本。凡是改动 AI 客户端使用的服务端 HTTP API 或信令，都必须提升协议版本。
+信令使用 WebSocket，媒体与控制数据使用 WebRTC。当前信令协议为版本 15，服务端要求各端使用同一版本。凡是改动 AI 客户端使用的服务端 HTTP API 或信令，都必须提升协议版本。
 
 ## 建立连接
 
