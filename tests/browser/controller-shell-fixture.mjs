@@ -132,8 +132,13 @@ const deps = {
       const peer = peers.find((entry) => !entry.host);
       peer.host = host;
       const control = peer.channels.control;
+      const full = query.get('example') === 'full' && device === 'first' && !host.session;
       Object.assign(host, { peer, control, rev: 0, session });
       queueMicrotask(() => {
+        if (full) {
+          connections.onSignal({ session, type: Signal.BYE, reason: 'full' });
+          return;
+        }
         control.open();
         control.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.SHELLS] });
         control.message({ t: Control.WORKSPACE_ACCESS });
