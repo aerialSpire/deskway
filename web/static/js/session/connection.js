@@ -3,7 +3,7 @@
 // Everything else in the session reads the state from here and asks this to end.
 //
 // Public surface:
-//   new Connection({ id, device, force, deps })   device: the device list entry, deps: see session.js
+//   new Connection({ id, device, force, deps })   device: the device list entry, deps: see connection-deps.js
 //   connection.start()                             challenge, offer, answer; connecting
 //   connection.end(reason)                         this side ends, however (a person, a
 //                                                  deadline, the peer connection or the control
@@ -24,6 +24,7 @@
 //
 // With a missing login key or a failed answer proof the page ends its attempt.
 import { CAPS, Control, Signal, REASONS, takeover } from '../proto.js';
+import { connections } from './connections.js';
 
 // 30 s to connect (from the challenge) and 30 s to recover (from entering recovering), the same
 // on both ends.
@@ -46,7 +47,7 @@ export class Connection {
     this.device = device.id;
     this.offersAudio = mode !== 'data' && device.caps?.includes(CAPS.AUDIO);
     if (device.caps?.includes(CAPS.DESK) && mode !== 'data') {
-      const wanted = deps.chosenDisplay(device.id);
+      const wanted = deps.chosenDisplay?.(device.id);
       if (wanted && device.displays?.some((d) => d.id === wanted)) this.display = wanted;
     }
     this.force = !!force;
@@ -118,7 +119,10 @@ export class Connection {
   // ---- negotiation ----
 
   async start() {
+    if (this.ended) return;
+    connections.add(this);
     this.setState('connecting');
+    if (this.ended) return;
     this.arm();
     // The server sends the session's ICE before it forwards each challenge to the computer;
     // the connect deadline bounds the wait.
@@ -143,7 +147,7 @@ export class Connection {
       if (this.offersAudio) this.audioTransceiver = pc.addTransceiver('audio', { direction: 'recvonly' });
     }
     this.channels = this.mode === 'data'
-      ? { input, terminal: pc.createDataChannel('terminal') }
+      ? { input }
       : { input, move: pc.createDataChannel('move', { ordered: false, maxRetransmits: 0 }), file: pc.createDataChannel('file') };
     this.emit('channels', this.channels);
     input.addEventListener('open', () => this.onChannelOpen());
@@ -162,7 +166,7 @@ export class Connection {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     this.offerSdp = pc.localDescription.sdp;
-    this.view = await this.deps.view();
+    this.view = await this.deps.view?.();
     await this.offer();
   }
 
@@ -427,6 +431,7 @@ export class Connection {
     if (this.waitNonce) { this.waitNonce(null); this.waitNonce = null; }
     const cause = this.cause;
     this.state = 'ended';
+    connections.remove(this);
     if (this.pc) {
       this.pc.onconnectionstatechange = null;
       this.pc.onicecandidate = null;

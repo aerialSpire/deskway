@@ -6,10 +6,8 @@ import { createElement, Element, dispatch } from './dom.mjs';
 globalThis.document = { getElementById: () => null, createElement, addEventListener() {} };
 globalThis.matchMedia = () => ({ matches: false });
 
-const { Desktop } = await import('../../web/static/js/session/desktop.js');
-const { Keyboard } = await import('../../web/static/js/session/keyboard.js');
-const { OnscreenKeyboard } = await import('../../web/static/js/session/onscreen-keyboard.js');
-const { Session } = await import('../../web/static/js/session/session.js');
+const { Desktop } = await import('../../web/static/js/views/session/desktop.js');
+const { Session } = await import('../../web/static/js/views/session/session.js');
 
 function desktop(caps) {
   const sent = [];
@@ -17,15 +15,15 @@ function desktop(caps) {
     device: { os: 'windows' },
     stage: new Element(),
     toolbar: { isFull: true },
-    caps: new Set([CAPS.INPUT, ...caps]),
+    control: { caps: new Set([CAPS.INPUT, ...caps]) },
     connection: { state: 'active' },
     inputChannel: { readyState: 'open', send: (wire) => sent.push(wire) },
     video: {},
   });
   s.content = Object.assign(Object.create(Desktop.prototype), { s });
-  s.osk = new OnscreenKeyboard(s);
+  s.osk = Session.prototype.createOnscreenKeyboard.call(s);
   s.osk.fingers = new Map();
-  s.keyboard = new Keyboard(s, s.content.keyboardSink());
+  s.keyboard = Session.prototype.createKeyboard.call(s, s.content.keyboardSink());
   s.keyboard.bind();
 
   const physical = (type, code, key, held = [], repeat = false) => dispatch(s.stage, type, {

@@ -1,11 +1,14 @@
 // Members and their account links. A new link is shown once with a message to copy.
-import { $app, h, iconButton, ICONS, loading, emptyState, listRow } from '../dom.js';
+import { $app } from '../page-roots.js';
+import { h } from '../dom.js';
+import { iconButton, ICONS, loading, emptyState, listRow } from '../ui/controls.js';
 import { t, agoText, dateText } from '../i18n.js';
 import { api, signedOut } from '../net.js';
 import { state, setView } from '../state.js';
-import { dialog, formDialog, gotIt, shownError } from '../dialogs.js';
+import { dialog, formDialog, gotIt } from '../views/page-dialogs.js';
+import { shownError } from '../ui/dialogs.js';
 import { pageHead, updateNote } from './common.js';
-import { dropdown, menuSeparator } from './menu.js';
+import { dropdown, menuSeparator } from '../ui/menu.js';
 import { accountMenu } from './account.js';
 
 let seq = 0;

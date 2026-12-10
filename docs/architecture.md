@@ -33,21 +33,65 @@ reservation. The host UI persists split geometry and shell IDs with the registry
 and stores font and shortcut preferences in the interactive user's configuration. The WebView
 holds output scrollback while its renderer is alive.
 
-The Shell page's modules each have one role. `terminal.js` owns the window, tabs, panes and
-shortcuts. `terminal-card.js` draws a terminal wherever it appears: sidebar rows, the compact
-rail's hover card, tab previews, the zoom dock and the drag card. `terminal-sidebar.js`,
-`terminal-tab-preview.js` and `terminal-zoom.js` arrange those cards. `terminal-layout.js` holds
-the pure split-tree operations, and `terminal-gutters.js` paints the gutters beside the text.
-`js/terminal-groups.js` is shared with the browser: the row parts, group headings and actions.
+The Shell window embeds the package in `web/static/js/ui/terminal/shell/` and its `shell.css`.
+`workspace.js` owns tab and pane selection, focus, and confirmation. It composes the tab strip,
+pane renderers, sidebar, drag previews, and settings. `layout.js` operates on opaque tab and
+pane IDs and uses the source's terminal order. `card.js` also supplies the terminal row in
+the browser's session panel. `js/ui/terminal/terminal-groups.js` supplies group headings and actions.
+
+`host/src/ui/terminal.js` starts the package with one source for this computer. `shell-bridge.js`
+translates source operations to native messages. It binds all panes and schedules replay for the
+visible panes first. Hidden panes replay one at a time when the visible panes finish, and
+selecting a waiting pane starts its replay immediately. User-created shells, retries and
+takeovers start immediately. The window supplies caption controls, saved state, clipboard access,
+links, appearance, and installed fonts. The Shell and browser use the same translation function and merge the
+shared texts with their own catalogs. The shared terminal emulator supplies the font, palette, Unicode support,
+fitting and IME anchor for the Shell workspace and the remote session's Terminal.
+
+The browser terminal tool opens from the computer list as a separate page at `?terminals`.
+The page owns its workspace links, saved layout, preferences and group folding. The landscape
+workspace and portrait pages share those links and the same live panes. Each terminal ID
+includes the computer and registry run. A group ID includes the computer and outlives the run. A lost connection keeps its pane and last rendered
+screen until the link returns. Putting a terminal back releases its attachment. The portrait
+overview reads open panes' emulator buffers and caches pictures of put-back panes while their
+terminal remains listed. The Files view uses the terminal's connection in
+either orientation. Browser Back dismisses one overlay or page at a time through `state.js`.
+
+`session/terminal-stream.js` opens a terminal over either workspace connection when its pane
+or page first appears. The terminal lists render from the computer's snapshots, including
+activity and output time. The registry records each terminal's launch folder and assigns its
+group before publishing the first snapshot. A launch that falls back to the user’s home folder
+uses that folder’s group. The live working directory can change independently. The stream requests 80 KiB of history, requests the retained history
+when asked, and reopens the same shell after readmission. A shown landscape pane keeps its
+attachment until closed. Returning from a portrait terminal page puts that terminal back.
+Workspace control requests time out after 30 seconds. Shell settings show a failure when a
+read or change is unanswered.
+
+`TerminalChannel` owns framing, credit and the channel's opening phase for the browser and
+the native bridge. `ui/terminal/terminal-opening.js` draws the shared opening card from that phase
+and the replay byte counts. The host keeps the emulator focusable and transparent until its
+replay writes finish. `ui/terminal/touch-terminal.js` supplies reveal after the first drawn frame,
+the keyboard sink, gestures, copy mode with held output, search, Compose and image sending.
+Both browser surfaces use it and `ui/terminal/terminal-notices.js` for opening, failure actions and
+loading earlier output. The remote session wraps them with session controls. The tool wraps them with Shell
+tabs and panes in landscape and its own title and menu in portrait. Mouse input in a Shell pane
+uses the native xterm controls and the Shell's context menu. The host Shell uses the native
+bridge and full replay. `ui/floating-bar.js` owns the reveal tab and the delay shared by
+the desktop toolbar and the portrait terminal title.
 
 A unified peer composes the desktop and workspace handlers under one desk seat. The session
-retains the desk lease when capture is paused. The unified and data-only roles share dispatch for
-the workspace channels, including file jobs and content streams. The browser keeps the Files
+retains the desk lease when capture is paused. A data-only browser takes a workspace slot.
+Both modes share workspace access, terminal channels, file jobs and content streams. The browser keeps the Files
 view and transfer strip mounted as it switches views. Capture updates carry the session and generation
 through the platform and Windows agent, so the desk role can discard stale updates. Shell
 presentation is produced from the PTY output scanner and published to the local pane and
 authenticated control channel. The shell routes scanned signals to its status tracker and
 pending file offers. Signaling and server state carry each terminal's status fields only.
+The local Shell window receives the terminal registry's incarnation. The browser's terminal
+list carries a revision scoped to its control channel.
+
+Each surface keeps its own list of folded groups. `terminal-groups.js` keeps the 256 most
+recent folds per list, including groups absent from the current snapshot.
 
 ## Processes
 
@@ -55,7 +99,7 @@ pending file offers. Signaling and server state carry each terminal's status fie
 |---|---|
 | Windows | `DeskwayNet` (network service, low privilege): signaling, sessions, WebRTC, AI clients' tool calls. `Deskway` agent (SYSTEM, in the console session): the `Platform` implementation. User worker (`deskway-host worker`, as the person signed in at the console, started by the `Deskway` service): the ordinary workspace (browser Terminal and Files, AI programs, files, clipboard text, apps and windows). Admin worker (`worker --admin`, the same with the person's elevated token, only while administrator rights are allowed). Panel/tray started by the `Deskway` service as the user signed in at the console. |
 | macOS | One process: everything, `Platform` and the workspace implemented in-process. |
-| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, the desk seat's terminals, and the AI seat with its in-process workspace for commands, files and tunnels. |
+| Linux | One host process, run as an ordinary user under systemd or in the foreground. It handles signaling, browser workspace sessions and the AI seat with its in-process workspace for commands, files and tunnels. |
 | AI client's machine | `deskway` (cli/): `login`, `mcp` for MCP over stdio, `gateway` for MCP over HTTP, and a proxy that holds the profile's sign-in and a link to each computer in use. Clients share the profile's proxy by default. A supervised gateway can own its proxy in-process. |
 
 Each platform has exactly one process model. The network service uses `platform::Remote` to send
@@ -65,9 +109,9 @@ call per slot and drops replay owned by desks that have ended before the next ag
 
 On installed Windows hosts, the signaling host combines the remote access switch with the
 console user and the matching panel's UI pipe connection. Panel joins and departures use the
-host control queue. Panel loss ends both seats and discards offers, nonces, page bindings,
+host control queue. Panel loss ends all remote sessions and discards offers, nonces, page bindings,
 reservations and transfers. The gate also covers previews, vitals and remote audit reads. Switching
-console users ends both seats before the new user's panel is considered. A signed-in, locked
+console users ends all remote sessions before the new user's panel is considered. A signed-in, locked
 desktop remains reachable with its panel connected.
 
 The agent service checks panel presence on the existing UI pipe, including before enrollment.
@@ -110,7 +154,7 @@ discovery.rs       on-demand mDNS browsing with mdns-sd and mapping advertisemen
                    server addresses. The Host panel and signaling own their browse lifetimes.
 settings.rs        what the panel asks (PanelRequest) and the settings the host carries out:
                    saved first, then applied (keep-awake, language, the signaling host)
-i18n.rs            the texts of host/i18n (en, zh-Hans, zh-Hant) and the language in use
+i18n.rs            the host and shared catalogs (en, zh-Hans, zh-Hant) and the language in use
 display.rs         the displays attached (the wire's Display), the one to capture
 auth/              computer key and update queue (enrollment.rs), AI switch and local Stop
                    (ai.rs), page admission (offers.rs), and the MCP transport key (mod.rs).
@@ -150,8 +194,8 @@ session/
   file_transfer.rs admitted page's transfer record and shared download pump for regular and ranged reads
   credit.rs        byte credit shared by terminal and file transfers
   terminal.rs      one PTY attachment's protocol, credit and resize over a transport port
-  terminal/        registry.rs: PTYs, desk and local holders, attachment IDs, pane bindings and transport-loss grace;
-                   sampler.rs: PTY process, working directory and workspace sampling;
+  terminal/        registry.rs: PTYs, browser and local holders, attachment IDs, pane bindings and transport-loss grace;
+                   sampler.rs: sampling of PTY processes and live working directories;
                    replay.rs: bounded recent output; local.rs: the bounded local stream runner
   ai.rs            the AI role, an AI client's deskway: control and ai channels (MCP in
                    frames, wire::mcp), no media. Decides when the AI seat is idle
@@ -174,9 +218,9 @@ input/             injector, key state, lock/modifier sync, key maps (full USB H
 clipboard/         shared clipboard state machine (pure logic), format model, PNG (image.rs)
 transfer/          file transfer (ids, offers, chunks) on the file channel
 power.rs           keep-awake policy
-signal.rs          server connection, host status, the two seats (signal/seats.rs: the desk
-                   seat for a person, the AI seat for an AI client, side by side; each a
-                   signal/registry.rs)
+signal.rs          server connection and host status. signal/seats.rs owns the two exclusive
+                   seats, each a signal/registry.rs. signal/workspaces.rs admits data-only
+                   browser sessions by login and page.
 vitals.rs          startup hardware and a short-lived worker for requested CPU, RAM and disk samples
 wake.rs            channel senders that wake the receiving thread's poller
 service/           Windows services, agent, IPC; the machine-wide folder; worker.rs, the user
@@ -215,14 +259,18 @@ verified file transfers to the existing service worker under `/__deskway_file/v1
 responses bypass the shell cache. Reusable media URLs are scoped to the page that registered
 them. Attachment and PDF navigation use one-shot tokens, and attachments hold the final chunk
 until verification. The service worker receives bytes from the page over a message port.
-Verified data-only and picture browser offers contend for the same desk seat. A picture offer to a Linux host receives
-`no_desktop`. A data-only browser offer to a host without terminal support receives `no_terminal`.
+Verified picture offers use the desk seat. A computer can also admit up to eight data-only
+browser sessions, counting those still connecting. A page can replace its own session by
+proving the same login and page handle. A picture offer to a Linux host receives `no_desktop`.
+A data-only browser offer to a host without terminal support receives `no_terminal`.
 The AI seat uses the same device proofs and signed AI switch on all hosts.
 
-The data-only role runs one file manager request and one transfer per session at a time, with at
-most two filesystem workers across the host. Before calling the workspace a worker checks the desk
-seat using the terminal registry's admission state. The workspace resolves the directory on
-the first page, selects each sorted page with bounded memory and applies filesystem changes.
+The workspace role runs one file manager request and one transfer per session at a time, with at
+most two filesystem workers across the host. Before calling the workspace a worker checks the
+session's admission in the terminal registry. If the file manager channel closes, the host keeps
+the workspace's file manager and the browser reopens the channel at the current folder. The workspace
+resolves the directory on the first page, selects each sorted page with bounded memory and applies
+filesystem changes.
 The browser uses the returned path and cursor for successive pages. The AI listing scans
 until it has up to 2,000 readable entries, with its own `more` field. The browser workspace
 checks access before describing each page entry and before each transfer filesystem step.
@@ -234,18 +282,17 @@ Publishing an upload waits up to five seconds under the registry guard for its r
 unanswered publish fails the transfer as unconfirmed and releases the guard. The Windows foreground host
 uses the same filesystem and ConPTY code in-process. On macOS and Linux the workspace uses
 the shared Unix PTY and filesystem metadata code.
-The host keeps the current transfer record and final reply in memory, keyed to the device and
-the authenticated login and page handle. A new channel takes over the same record after the prior
+The host keeps the current transfer record and final reply in memory by authenticated login
+and page handle. A new channel takes over the same record after the prior
 worker returns it. The workspace owns the staged upload, its write position, and the pinned
 download source and original metadata. The browser's session view owns its list, local source
 and destination, and the offsets and incremental digests used to resume. The browser hashes
 SHA-256 blocks incrementally as it sends or writes each chunk. Web Crypto's digest API takes
 the entire input.
 
-The host's terminal registry owns each PTY and its replay by terminal ID even with no desk
-session. The browser on the desk seat and the window at the computer can each attach to one
-PTY. A PTY has one attachment at a time. Taking it revokes the old attachment ID and wakes
-its driver. Desk seat changes leave the window's attachment in place. Each attachment uses
+The host's terminal registry owns each PTY and its replay by terminal ID. A browser session
+can open up to 32 terminal channels. Each PTY has one attachment at a time. Taking a terminal
+revokes the old attachment ID and wakes its driver. Each attachment uses
 a fresh stream with its own input queue and credit. The process that owns a PTY uses a
 blocking reader to deliver output followed by exit.
 Windows sends those events as notices over the workspace pipe with bounded frame credit. A local
@@ -258,10 +305,10 @@ status reports each terminal's creation, attachment and last holder, including w
 holder was the window at the computer. The registry drops a shell,
 its jobs and its replay when it closes,
 and drops all of them when the host stops or its workspace user changes. The signaling
-host processes queued workspace transitions before judging offers. A lock revokes the current
-data seat and releases it without auto-lock, and detaches the window at the computer. The
-workspace checks the live console state before
-attached output, input and filesystem calls.
+host processes queued workspace transitions before judging offers. A lock detaches local
+panes and pauses each browser session's workspace until it has an unlock permit for the
+signed-in user. The workspace checks the live console state before attached output, input
+and filesystem calls. Linux has no workspace lock.
 
 - Windows uses WTS session notifications for console lock and sign-in changes. The user worker
   checks for secure prompts when activity begins and every 100 ms while it is answering a
@@ -424,7 +471,7 @@ enabling requires administrator approval. On macOS the switch is in the Host pan
 user running the Host can run `deskway-host remote-access on` from the computer. The confirmation
 at sign-in sets the switch, and existing sign-ins without the field keep remote access enabled.
 
-Turning the switch off closes admission, clears page bindings and ends both seats with `remote_off`. It
+Turning the switch off closes admission, clears page bindings and ends all remote sessions with `remote_off`. It
 closes all Deskway terminals and stops programs started by AI clients. The Windows admin worker
 runs only while both remote access and the AI administrator setting allow it.
 
@@ -476,11 +523,11 @@ call may have taken effect.
 A computer has a desk seat (for a person's browser) and an AI seat (`signal/seats.rs`), each a
 `Registry`. The two seats do not exclude each other. On the AI seat, the same AI device always
 replaces its own session, any other AI device gets `busy`, and `force` and offers with media are
-refused. The status reports both holders (`holder`, `ai`). In the device list, `controller`
+refused. The status reports `holder`, `ai_session` and the list of `workspaces`. In the device list, `controller`
 describes only the desk seat and `Device.ai` the AI seat, so an AI client never triggers the
 takeover question. The page's toolbar says "{name} is also controlling this computer".
-**Disconnect** at the computer ends the desk seat, Stop ends the AI seat, and auto-lock follows only
-the desk seat. The host creates a fresh resume nonce on Stop and requires it in the MAC of every
+**Disconnect** in the panel ends that one session. Auto-lock follows the desk seat.
+Stop ends the AI seat. The host creates a fresh resume nonce on Stop and requires it in the MAC of every
 signed enable until the next Stop generates a new one. The host panel warns if saving the Stop
 fails, and the host retries on status changes.
 
@@ -651,7 +698,7 @@ blocks while sharing is off. The `NSPasteboardItemDataProvider` in `clipboard/pr
 dispatches Cocoa events while it waits for the browser's answer. A new announcement, or turning
 sharing off, revokes the promise. Large data is carried by `transfer/` under the clipboard's ids
 and generations. On the browser side the clipboard is implemented in
-`web/static/js/session/clipboard.js`, with its UI in `clipboard-ui.js`.
+`web/static/js/views/session/clipboard.js`, with its UI in `clipboard-ui.js`.
 
 ## Video
 
@@ -822,7 +869,10 @@ The source of truth is the viewer's constraints.
   of its stderr tail and waits five seconds before allowing the same profile to start again.
   A gateway that reports loss of its sign-in retires the grant.
 - The state file belongs to a single process. The store holds an OS lock on `state.json.lock`
-  while it is open and rewrites the whole file from memory. Account links live in
+  while it is open and rewrites the whole file from memory. A failed write restores the prior
+  records for changes that need a durable commit. A gateway sign-in that is already gone stays
+  revoked in memory and is removed from disk on the next successful write. Member removal ends
+  connections only after the removal is saved. Account links live in
   `state.json.links` with a separate OS lock held for each operation. `deskway-server admin-link`
   writes the fixed admin link record under the links lock. The server resolves that record to
   first setup or admin recovery under the store lock. A reset link is bound to the account and password epoch at issuance. The same-origin JSON redemption endpoint accepts the derived login credential and commits the new verifier and controller login. Reset also revokes earlier access and marks the computers for local sign-in.
@@ -894,91 +944,51 @@ on disconnect, reconnecting after network loss, and a long idle soak.
 
 The web client uses native ES modules, with no build step:
 
-```
-js/main.js           startup: pages, signaling messages, page events; loads js/test-api.js only
-                     under the test flag
-js/env.js            storage (local and per tab), device facts (pointer, touch, platform, an
-                     installed app)
-js/dom.js            element helpers, icons, iconButton(), visibleArea() and the spinner
-js/dialogs.js        dialogs, one at a time, and the form in a dialog
-js/i18n.js           language and catalogs; times, ages, sizes and file names as text
-js/net.js            api (a 401 signs out), signaling socket (reconnects itself)
-js/state.js          application state, views and their browser history, the current session
-js/proto.js          message types and constants (checked against proto/messages.json)
-js/auth-messages.js  the strings that are signed, MACed or hashed; pure, checked against
-                     proto/vectors.json
-js/host-key.js       password derivation and authenticated computer messages
-js/controller-login.js, js/login-keys.js  password sign-in and per-login key storage
-js/pwa.js            the offline shell's worker and the browser's install prompt
-js/windows.js        each computer in a window of its own, when the device chose so (?computer=
-                     <id>; the windows find each other over a BroadcastChannel)
-js/own-launch.js, js/own-window-head.js  that window's cover while its session opens, and its
-                     marking before the first paint
-js/app-feel.js       app behaviour: no text selection, dragging or long-press menus outside
-                     editable fields
-js/language.js       the browser's preferred languages, for the first choice
-js/here.js           which computer this browser runs on (mDNS names over a peer connection)
-js/ai-grants.js      signing AI grants and withdrawals for a computer
-js/mcp-approval.js   the remote MCP approval request, pure
-js/relay-check.js    probing a relay from this browser
-js/terminal-ui.js    shared terminal labels and row details
-js/terminal-groups.js  shared group headings, terminal rows, progress marks and drop positions
-js/views/            login, setup (one-time account links), list, detail,
-                     devices, preferences, menu, account (with installing), members (**Members**), relays
-                     (**Relays**), AI client setup (ai-client.js, with remote progress polling in ai-remote.js),
-                     computer, vitals (gauges and latency), AI approvals, takeover (opening a browser
-                     session and mapping end reasons to messages); common.js holds shared pieces
-js/session/          connection.js (the session's lifecycle: peer connection, negotiation,
-                     state, deadlines, attaching again, the end; the relay for this session on
-                     request, since ICE prefers a direct path whatever its quality, dropped
-                     when a lost path recovers), session.js (the session's
-                     parts put together), desktop.js (picture, controls, Compose Insert and
-                     clipboard image paste), terminal-view.js (emulator,
-                     layout, Compose paste and optional Enter, image cache uploads and path
-                     insertion), terminal-keys.js (keyboard input for the PTY),
-                     terminal-channel.js (byte stream and credit), terminal-interaction.js (links
-                     and selection), terminal-offers.js (terminal file and clipboard requests),
-                     data-view.js (the Desktop, Terminal and Files panel), terminal-list.js (the
-                     Terminal section), audio.js (desktop sound playback),
-                     files-view.js (listing, selection and folder operations over file-manager.js),
-                     file-actions.js (move, copy, delete, zip and their jobs), file-editor.js and
-                     file-preview.js (text editing and previews over file-content.js),
-                     file-relay.js (sending files to another computer), folder-upload.js,
-                     file-listing.js (name and metadata display), file-transfers.js (contents
-                     channel and queue), transfer-list.js (list and collision dialog),
-                     connection-stats.js and connection-details.js (the path, its numbers and
-                     the two actions: use the relay, measure again),
-                     folder-picker.js (choosing a folder on the computer), path-suggestions.js (folder
-                     suggestions through the file manager), file-chunks.js
-                     (reading a local file a frame at a time), virtual-file.js (verified
-                     downloads served to the page through the service worker),
-                     input-messages.js (input messages and their decisions, pure),
-                     ime-viewport.js (the on-screen keyboard's room), clipboard-preview.js
-                     (masking previews of sensitive text),
-                     sha256.js (incremental content hashing), download-file.js (browser save destinations),
-                     video, pointer, touch, mouse-pad, keyboard, onscreen-keyboard (the shared
-                     keyboard and its active input target), keyboard-layout.js (the on-screen
-                     US layout), text-box.js (live typing and IME), compose-box.js (shared
-                     draft and rendering of view-declared actions), image-send.js (shared picker and progress),
-                     image-preparation.js (bitmap resizing and PNG conversion), clipboard
-                     (state) and clipboard-ui, transfer, progress
-                     (the progress card), floating (dragging and remembered places), toolbar,
-                     displays (also their order and the remembered choice for the detail page),
-                     pip (picture in picture)
-js/test-api.js       a small, explicit surface for the e2e tests (only with a test flag)
-sw.js                the offline shell: network first, the kept copy only when the network
-                     fails; never the API or the signaling socket
-manifest.json, icons/  installable; the icons are host/src/icon.rs's drawing (its test writes
-                     and checks them)
-design.css           every design token and shared component (docs/design.md); the host builds
-                     the same file into its panel, setup window, terminal and in-session bar
-style.css            the client's page and session layout, in those tokens only
-fonts/               Inter Variable for the UI and four Maple Mono NL faces for Terminal;
-                     the host serves the same terminal faces from its embedded assets
-js/terminal-font.js  waits for regular and bold or returns the system stack, shared by both terminals
-vendor/              upstream xterm.js modules and stylesheet for Terminal, and qrcode-generator
-                     for the Scan to open dialog
-```
+| Layer | Modules | Dependencies |
+|---|---|---|
+| Pages | Controller startup and history, `js/views/`, `js/views/session/`, `js/terminals/` and `host/src/ui/` | The interface library and transport adapters |
+| Terminal interface | `js/ui/terminal/` covers Shell tabs, panes, groups and settings, the emulator, terminal input and notices, workspace access and buffer previews | The generic interface and browser primitives |
+| Generic interface | `js/ui/` covers controls, fields, menus, dialogs, tips, floating bars, dividers and child updates | The generic interface and browser primitives |
+| Browser primitives | `dom.js` builds and queries elements, `env.js` describes the browser and its storage, `key-modifiers.js` reads keyboard modifier state, and `i18n.js` and `language.js` resolve the language | Other browser primitives |
+| Transport | `js/session/` holds peer connections, workspace admission and channels, terminal streams, file requests, content and transfers. `net.js` provides HTTP and signaling. `proto.js` supplies the wire definitions. | Other technical modules and browser primitives |
+
+The controller owns the application and overlay roots in `page-roots.js`. File requests return
+codes and the view supplies the words. File transfer queues publish their state and solicit
+decisions through the view that owns the transfer list. Browser keyboard sinks translate input
+messages into local key events for the terminal interface. `tests/unit/ui-layers.test.mjs` checks
+static and dynamic imports among web modules.
+
+`design.css` supplies tokens and generic controls, `shell.css` supplies the terminal interface,
+and `style.css` and `design-host.css` supply browser and host page rules. The Host embeds its
+assets from explicit lists in `host/src/ui/mod.rs` and `host/src/ui/terminal.rs`. The server embeds
+`web/static`. The browser uses the service worker in `sw.js` and the test surface in
+`js/test-api.js`.
+
+`main.js` starts the controller, registers pages and routes signaling. `state.js` owns the device
+list, the active view and session, and browser history. `windows.js` reuses the controller's
+terminal and computer windows through a BroadcastChannel. `page-head.js` sets the initial theme
+and window markers before paint. `own-launch.js` covers a computer window while admission runs.
+The controller stores its appearance preference in the browser. The Host supplies its own preference.
+
+`controller-login.js` and `login-keys.js` own browser sign-in and per-login keys. `host-key.js`
+derives computer keys and authenticates computer messages with the transcripts in `auth-messages.js`.
+`here.js` matches this browser to a computer by mDNS. `ai-grants.js` signs grants and withdrawals.
+`relay-check.js` probes a relay from the browser.
+
+The shared session views assemble a desktop, terminal, and file browser over one authenticated
+connection. Files keep their listing and selection in `files-view.js`, jobs in `file-actions.js`,
+previews and drafts in `file-preview.js` and `file-editor.js`, and transfer presentation in
+`transfer-list.js`. The terminal tool owns computer selection, preferences, layout restoration and
+its portrait page stack in `js/terminals/`. The session and tool share terminal input, rendering,
+and terminal cards through the interface library.
+
+On the technical side, `connections.js` routes signaling and socket updates by connection.
+`connection.js` owns the peer, negotiation, deadlines, relay routing and restart. `workspace-channel.js`
+owns the greeting, snapshots and control requests. `workspace-link.js` and `workspace-state.js`
+handle data-only admission and readmission. `terminal-stream.js` owns terminal opening and replay
+over either kind of connection. `file-manager.js`, `file-content.js`, and `file-transfers.js` own
+their request and transfer lifetimes. `virtual-file.js` publishes verified streams through the
+service worker.
 
 ## Tests
 

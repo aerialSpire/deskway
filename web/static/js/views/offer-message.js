@@ -16,7 +16,7 @@ export function workspaceActions(d, t) {
   const notice = d.online ? workspaceNotice(d.workspace_access, t) : undefined;
   if (supportsUnified(d)) return { available: !!d.online, disabled: false };
   const available = !!d.online && (!notice || d.workspace_access === 'locked');
-  return { notice, available, disabled: Boolean(notice) };
+  return { notice, available, disabled: Boolean(notice) && d.workspace_access !== 'locked' };
 }
 
 export function workspaceNotice(reason, t) {

@@ -91,7 +91,7 @@ func (s *Store) renameLocked(user, name string) error {
 	if other := idOf(s.Users, name); other != "" && other != user {
 		return errNameTaken
 	}
-	return s.saveKeyChangesLocked(func() {
+	return s.commitLocked(func() {
 		next := *u
 		if next.Display == next.Name {
 			next.Display = name
@@ -131,8 +131,9 @@ func (s *Store) SetDisplay(user, name string) error {
 	if u == nil {
 		return errNoUser
 	}
-	u.Display = name
-	return s.saveLocked()
+	next := *u
+	next.Display = name
+	return s.commitLocked(func() { s.Users[user] = &next })
 }
 
 // IsAdmin says whether the account is the server's admin.
@@ -217,7 +218,7 @@ func (s *Store) relayIndexLocked(id string) int {
 func (s *Store) addRelay(r RelayRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.saveRelaysLocked(append(s.Relays, r))
+	return s.commitLocked(func() { s.Relays = append(s.Relays, r) })
 }
 
 func (s *Store) renameRelay(id, name string) error {
@@ -229,7 +230,7 @@ func (s *Store) renameRelay(id, name string) error {
 	}
 	next := slices.Clone(s.Relays)
 	next[i].Name = name
-	return s.saveRelaysLocked(next)
+	return s.commitLocked(func() { s.Relays = next })
 }
 
 func (s *Store) removeRelay(id string) error {
@@ -239,17 +240,7 @@ func (s *Store) removeRelay(id string) error {
 	if i < 0 {
 		return errNoRelay
 	}
-	return s.saveRelaysLocked(slices.Delete(slices.Clone(s.Relays), i, i+1))
-}
-
-func (s *Store) saveRelaysLocked(next []RelayRecord) error {
-	prev := s.Relays
-	s.Relays = next
-	if err := s.saveLocked(); err != nil {
-		s.Relays = prev
-		return err
-	}
-	return nil
+	return s.commitLocked(func() { s.Relays = slices.Delete(slices.Clone(s.Relays), i, i+1) })
 }
 
 // ---- computers ----
@@ -308,8 +299,9 @@ func (s *Store) Touch(device string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if d := s.Devices[device]; d != nil {
-		d.LastSeen = time.Now().Unix()
-		return s.saveLocked()
+		next := *d
+		next.LastSeen = time.Now().Unix()
+		return s.commitLocked(func() { s.Devices[device] = &next })
 	}
 	return nil
 }
@@ -322,8 +314,9 @@ func (s *Store) SetHostHello(device string, version int, app string, tools []str
 	if d == nil || (d.Version == version && d.App == app && slices.Equal(d.Tools, tools)) {
 		return nil
 	}
-	d.Version, d.App, d.Tools = version, app, slices.Clone(tools)
-	return s.saveLocked()
+	next := *d
+	next.Version, next.App, next.Tools = version, app, slices.Clone(tools)
+	return s.commitLocked(func() { s.Devices[device] = &next })
 }
 
 // RenameDevice renames a computer the account owns; false if it owns no such computer.
@@ -334,8 +327,10 @@ func (s *Store) RenameDevice(user, id, name string) (bool, error) {
 	if d == nil || d.Owner != user {
 		return false, nil
 	}
-	d.Name = name
-	return true, s.saveLocked()
+	next := *d
+	next.Name = name
+	err := s.commitLocked(func() { s.Devices[id] = &next })
+	return err == nil, err
 }
 
 // RemoveDevice takes a computer's record off. With a non-empty owner, only if that account
@@ -347,13 +342,8 @@ func (s *Store) RemoveDevice(owner, id string) (bool, error) {
 	if d == nil || (owner != "" && d.Owner != owner) {
 		return false, nil
 	}
-	s.retireHostLocked(id)
-	if err := s.saveLocked(); err != nil {
-		s.Devices[id] = d
-		delete(s.RetiredHosts, id)
-		return false, err
-	}
-	return true, nil
+	err := s.commitLocked(func() { s.retireHostLocked(id) })
+	return err == nil, err
 }
 
 func (s *Store) retireHostLocked(id string) {
@@ -438,9 +428,10 @@ func (s *Store) MarkAISeen(id string, now int64) error {
 	if rec == nil || rec.Role != proto.RoleAI || !rec.Approved {
 		return errNoBrowser
 	}
-	rec.LastSeen = now
-	rec.Pickup = false
-	return s.saveLocked()
+	next := *rec
+	next.LastSeen = now
+	next.Pickup = false
+	return s.commitLocked(func() { s.Browsers[id] = &next })
 }
 
 // AIClient tells what the server knows of the browser record as user's AI client: its key, and
@@ -460,17 +451,15 @@ func waitingBrowser(b *BrowserRecord) bool {
 	return b.Role == proto.RoleAI && b.Created != 0 && !b.Approved
 }
 
-// fullApprovalsLocked clears expired requests and finds the oldest remaining request if full.
-func (s *Store) fullApprovalsLocked(user, except string, now time.Time, ttl time.Duration, before map[string]*BrowserRecord) string {
+// fullApprovalsLocked finds expired requests and the oldest remaining request if full.
+func (s *Store) fullApprovalsLocked(user, except string, now time.Time, ttl time.Duration) (oldest string, expired []string) {
 	count := 0
-	oldest := ""
 	for id, b := range s.Browsers {
 		if b.Owner != user || !waitingBrowser(b) {
 			continue
 		}
 		if now.Sub(time.Unix(b.Created, 0)) > ttl {
-			before[id] = b
-			delete(s.Browsers, id)
+			expired = append(expired, id)
 			continue
 		}
 		if id == except {
@@ -482,27 +471,9 @@ func (s *Store) fullApprovalsLocked(user, except string, now time.Time, ttl time
 		}
 	}
 	if count < maxPendingPerUser {
-		return ""
+		oldest = ""
 	}
-	return oldest
-}
-
-// saveApprovalsLocked saves a request and its cleanup together, restoring records on failure.
-func (s *Store) saveApprovalsLocked(before map[string]*BrowserRecord) error {
-	if len(before) == 0 {
-		return nil
-	}
-	if err := s.saveLocked(); err != nil {
-		for id, b := range before {
-			if b == nil {
-				delete(s.Browsers, id)
-			} else {
-				s.Browsers[id] = b
-			}
-		}
-		return err
-	}
-	return nil
+	return oldest, expired
 }
 
 // AskApproval records a device waiting for approval. When the list is full, a new device request replaces the oldest request.
@@ -515,8 +486,8 @@ func (s *Store) AskApproval(id string, waiting BrowserRecord) error {
 		// Another browser may have approved it since the login checked.
 		return nil
 	}
-	before := make(map[string]*BrowserRecord)
-	oldest := s.fullApprovalsLocked(waiting.Owner, id, time.Now(), pendingBrowserTTL, before)
+	oldest, expired := s.fullApprovalsLocked(waiting.Owner, id, time.Now(), pendingBrowserTTL)
+	var result error
 	if current != nil && current.Owner == waiting.Owner && current.Role == waiting.Role {
 		if current.Created != 0 {
 			// Asking again keeps the key and restarts the wait.
@@ -524,22 +495,26 @@ func (s *Store) AskApproval(id string, waiting BrowserRecord) error {
 			waiting = *current
 			waiting.Created = created
 		} else if oldest != "" {
-			if err := s.saveApprovalsLocked(before); err != nil {
-				return err
-			}
-			return errTooMany
+			result = errTooMany
 		}
 	}
-	if oldest != "" {
-		before[oldest] = s.Browsers[oldest]
-		delete(s.Browsers, oldest)
+	if result != nil && len(expired) == 0 {
+		return result
 	}
-	before[id] = current
-	s.Browsers[id] = &waiting
-	if err := s.saveApprovalsLocked(before); err != nil {
+	if err := s.commitLocked(func() {
+		for _, expiredID := range expired {
+			delete(s.Browsers, expiredID)
+		}
+		if result == nil {
+			if oldest != "" {
+				delete(s.Browsers, oldest)
+			}
+			s.Browsers[id] = &waiting
+		}
+	}); err != nil {
 		return err
 	}
-	return nil
+	return result
 }
 
 // Pickup is what a waiting browser finds when it checks.
@@ -562,14 +537,18 @@ func (s *Store) CollectApproval(id string, ttl time.Duration) (Pickup, error) {
 	case !rec.Approved && rec.Created == 0:
 		return PickupGone, nil
 	case !rec.Approved && time.Since(time.Unix(rec.Created, 0)) > ttl:
-		delete(s.Browsers, id)
-		return PickupGone, s.saveLocked()
+		return PickupGone, s.commitLocked(func() { delete(s.Browsers, id) })
 	case !rec.Approved:
 		return PickupWaiting, nil
 	case rec.Pickup && time.Since(time.Unix(rec.Created, 0)) <= ttl:
-		rec.Pickup = false
-		rec.LastSeen = time.Now().Unix()
-		return PickupReady, s.saveLocked()
+		next := *rec
+		next.Pickup = false
+		next.LastSeen = time.Now().Unix()
+		err := s.commitLocked(func() { s.Browsers[id] = &next })
+		if err != nil {
+			return PickupGone, err
+		}
+		return PickupReady, nil
 	default:
 		return PickupGone, nil
 	}
@@ -612,7 +591,7 @@ func (s *Store) AttachAIKey(id string, key proto.BrowserKey, now int64) (string,
 		}
 		return rec.Owner, nil
 	}
-	err := s.saveKeyChangesLocked(func() {
+	err := s.commitLocked(func() {
 		next := *rec
 		next.Key = &key
 		s.Browsers[id] = &next
@@ -627,7 +606,7 @@ func (s *Store) RenameBrowser(user, id, name string) (bool, error) {
 	if b == nil || b.Owner != user || !b.Approved {
 		return false, nil
 	}
-	err := s.saveKeyChangesLocked(func() {
+	err := s.commitLocked(func() {
 		next := *b
 		next.Label = name
 		if b.Key != nil {

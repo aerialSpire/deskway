@@ -298,7 +298,7 @@ func (ss *Sessions) presenceLocked(device, host string) {
 	}
 }
 
-// Status takes the sessions the host says hold it (nil ones: none on that seat). Live records
+// Status takes the sessions the host says are admitted (nil ones: no holder). Live records
 // of that host it does not name are over; those it names are live (known again after a server
 // restart), and attaches waiting for this host are answered. Which seat a session holds is the
 // host's business: the server only follows who is named.

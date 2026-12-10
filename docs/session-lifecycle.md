@@ -19,8 +19,9 @@ it, and every case below has a test (see "Cases").
 4. There is no ghost control: a session that no longer exists stops being shown as controlling
    within 30 s.
 5. Reconnecting takes one tap and asks the right question. Nobody is ever taken over silently.
-6. Each seat of a computer has at most one session (the desk seat for a person, and the AI seat
-   next to it). Taking over always requires confirmation.
+6. The desk and AI seats each hold at most one session. A computer admits up to eight independent
+   workspace sessions beside them. Desk takeover requires confirmation. A workspace page can
+   replace its own connection, and each terminal is taken independently of its session.
 7. Held keys and buttons are released on both sides on every transition out of `active`.
 
 ## Owners
@@ -29,7 +30,7 @@ it, and every case below has a test (see "Cases").
 |---|---|---|
 | Browser | `Connection` (`web/static/js/session/connection.js`) | the peer connection, negotiation, the state and its deadlines, re-attaching, the end |
 | Server | `Sessions` (`internal/server/sessions.go`) | the session records: which browser each belongs to, which of its sockets carries it now, routing |
-| Host | `peer::state::Machine` (per session, the same on every end) and `signal::Host` with its `Registry` | the peer connection, the state and its deadlines, the end; which session controls the computer |
+| Host | `peer::state::Machine` (per session, the same on every end) and `signal::Host` with its seat registries and `Workspaces` | the peer connection, its state, deadlines and end, and admission to the computer |
 
 Everything else (video, input, clipboard, files, the toolbar, the pages) reads the state from its
 owner and asks the owner when it wants the session ended. Nothing else ends, restarts or times
@@ -76,23 +77,27 @@ exist are closed.
 - The host returns `auth` when the enrollment or proof fails validation and `sync_pending`
   while it synchronizes its keys. The browser can retry during synchronization. AI admission
   also checks the grant and the local AI switch, which can return `ai_off`.
-- If nobody holds the computer, the new session starts.
+- A browser offer with media uses the desk seat. A data-channel-only browser offer uses a
+  workspace slot. The same login and page handle can replace its own workspace session
+  with `failed`. A connecting session counts toward the limit of eight, and a ninth page is
+  refused with `full`. A data-only offer with `force` is refused with `forbidden`.
+- If the desk seat is free, the media session starts.
 - If a session of **the same device** holds it but is still connecting, the new session replaces
   it (this is the same person trying again).
 - For any other holder (another device that is connecting, or any established session,
   including one of the same device), the new session is refused with `busy` and a description of
   the holder, unless the offer was signed with `force`. A forced offer takes over, and the old
   session ends with `taken`.
-- A browser device that owns a session with transfers may be admitted again with the same
-  page handle covered by the offer MAC. Its own still-registered session ends with `failed`
-  and the offer can omit signed `force`.
+- A unified session resuming its transfers or terminal uses the same page handle covered by
+  the offer MAC. Its own still-registered desk session ends with `failed` and the offer can
+  omit signed `force`.
 
 ## Who controls, as the browser sees it
 
-The host's `status` names the holding session, its controller's device credential, its device
-name and account, and whether it is established. The server turns this into each browser's
-device list as `controller: { device, name, connecting }`, which is absent when nobody holds the
-computer. Only the account that owns a computer can reach it (docs/accounts.md), so the holder is
+The host's `status` names each admitted session, its device credential, device name and
+account, and whether it is established. The device list projects the desk seat as
+`controller: { device, name, connecting }`. The host panel lists the workspace sessions
+and provides a Disconnect button for each. Only the account that owns a computer can reach it (docs/accounts.md), so the holder is
 always a device of the browser's own account:
 
 - `device`: the holder is this browser's device (identified by its device key); otherwise it is
@@ -109,17 +114,16 @@ When the computer has a holder, the page asks one of these questions (`views/tak
   connecting, a question that says so).
 
 **Terminal**, **Return** and **Files** offers start without force, as do picture offers when the cached
-holder is this device. The host's current holder decides whether the page asks about taking
-over, including if another tab of this browser is connected. Both actions open the same
-kind of session on a unified host. The session panel changes sections when a tab is selected
+holder is this device. On a unified offer, the desk holder decides whether the page asks
+about taking over, including if another tab is connected. A data-only offer starts without a
+takeover question. The session panel changes sections when a tab is selected
 and switches views on the same connection when an item is chosen. An ICE restart preserves
 the file view and terminal attachment.
 
 Opening Files starts no shell. Entering Terminal with a current attachment returns to it directly.
 Without an attachment, Terminal opens the chooser when the computer has terminals and starts a shell
-when the list is empty. The chooser pins the last terminal used in this session above the group
-sections and labels it **Last used**. Groups start collapsed, and the browser remembers which
-groups were expanded for each computer. While the terminal
+when the list is empty. Groups start open, and the browser remembers which
+groups you fold for each computer. While the terminal
 channel is open and the browser is still preparing the terminal, the opening card shows
 **Preparing terminal**. A data-only session can keep the terminal attached in Files.
 In a unified session, switching away releases the attachment. Taking over
@@ -138,27 +142,27 @@ while Files is visible. Desk-seat takeover or leaving the view ends unfinished t
 list. The host unlinks a partial upload when its record is dropped, including when its resume
 window expires.
 
-When a Windows console or Mac screen locks, the browser keeps its desk seat and peer connection.
-The Terminal and Files views show a workspace access card and offer a return to Desktop. Kept
-shells and their jobs continue to run. Unlocking the computer locally or verifying the signed-in
-account's password in the card restores access within the same session. A paused transfer resumes
-at the receiver's recorded offset.
+A locked Windows console or Mac desktop admits workspace sessions. Unified and workspace
+sessions keep their peer connections when the computer locks. Terminal and Files show a workspace
+access card, and a unified session offers a return to Desktop. Shells and their jobs keep running.
+Verifying the signed-in user's password in the card grants access to that session alone.
+Unlocking the computer locally restores access to its workspace. Paused transfers resume at
+the receiver's recorded offset. Linux has no workspace lock.
 
 On Windows, sign-out and fast user switching end the previous user's shells and discard their
 transfer record. While the console is temporarily detached, Deskway reports the retained sign-in
 as locked. When nobody is signed in, the card says so and offers Desktop. A Mac reports its
 workspace as locked while fast user switching takes the host app's session off the console.
 Logging out of macOS ends the host and its workspace. Before login the Mac appears offline.
-Lock and sign-in revocations skip auto-lock. In view-only mode the workspace card explains why
-Terminal and Files are unavailable.
+Auto-lock follows the end of a desk session. In view-only mode, a data-only offer is
+refused and the unified workspace card explains why Terminal and Files are unavailable.
 
-The host keeps Deskway terminals independently of the desk session. Disconnecting, losing
+The host keeps Deskway terminals independently of browser sessions. Disconnecting, losing
 the channel or switching terminals leaves the shell and its jobs running. The computer's
 page offers **Terminal** and **Files**. In the Terminal view, the toolbar picker shows the attached
 terminal's ID when a shell is attached and **Terminal** otherwise. The authenticated list shows
-ungrouped terminals first, followed by workspace and custom group sections and the global
-**New terminal** action.
-Workspace and custom group headings have a **+** action. The controller rows, Shell sidebar and pane
+custom groups first, followed by folder groups in name order and the global **New terminal** action.
+Folder and custom group headings have a **+** action. The controller rows, Shell sidebar and pane
 headings use an orange dot for attention, a spinning ring for work, a green dot for completion, a blue
 dot for unseen output, and a grey dot otherwise. Each surface remembers which output it showed.
 The terminal list shows the holder and keeps notification text in the tooltip. Right-click a terminal row or
@@ -171,17 +175,20 @@ When status marks a departure at the computer, the panel describes it in the bro
 shows one opening card while the channel connects, the host answers, history arrives and the
 emulator draws. Each opening phase has a separate deadline. An existing terminal open that times
 out is retried once with a fresh channel. A second timeout offers **Retry** or **Choose another terminal**.
-A new-terminal timeout opens the chooser so a blind retry cannot start another shell. The controller requests up to 80 KiB of recent output on open. When more history is available and the
-terminal buffer is below the configured scrollback limit, scroll to the top and choose
+A new-terminal timeout opens the chooser so a blind retry cannot start another shell. The remote
+session and terminal tool share this opening flow. The tool connects to each online computer for
+its terminal list and attaches to a terminal only when its tab or page is shown. The controller
+requests up to 80 KiB of recent output on open. When more history is available and the terminal
+buffer is below the configured scrollback limit, scroll to the top and choose
 **Load earlier output** in the top-right notes to retrieve the retained history and keep the current line
 at the top of the viewport.
 An established connection that recovers in place continues its existing stream. Reconnecting
 after an end restores the selected terminal when it is still running and reopens the last view.
 
 Deskway Shell keeps one attachment per pane and each pane stays bound to its shell. Tabs can
-contain several panes. The resizable groups sidebar lists ungrouped terminals above the group sections
-and shows numbered chips when collapsed. Its groups start folded and remember their expansion
-independently from the controller. The host stores terminal order and applies it to both surfaces.
+contain several panes. The resizable sidebar lists the terminal groups and shows numbered chips when collapsed.
+Its groups start open. Deskway Shell, the terminal tool sidebar, portrait home, and the session panel
+each remember which groups you fold. The host stores terminal order and applies it across these views.
 A pane heading or sidebar row can move a shell into a group at an insertion point or split an
 existing pane. The left and right thirds split horizontally. In the middle column, the top and
 bottom thirds split vertically. The centre swaps panes within a tab.
@@ -351,11 +358,18 @@ are written `tests/e2e/area.test.mjs::"check"`.
 | A11 | The computer goes away while connecting | "The computer is offline for now"; back within the deadline: carries on; otherwise "Didn’t connect" | `connection.test.mjs::"A11 connecting: the computer back asks again…"`; `signal::tests::a_repeated_offer_goes_to_the_session_that_holds_the_computer`; `session::tests::each_epoch_is_answered_once_and_older_ones_are_not_this_negotiation` |
 | A12 | The server restarts while connecting | no nonce came yet: the challenge again on the new server (the same nonce), and the session carries on; attached once one came; an attach the computer's status does not place is answered `bye{gone}`: "Didn’t connect" with **Retry** at once | e2e `lifecycle.test.mjs::"A12 a server restart while connecting…"`; `sessions_test.go::TestSessionsAChallengeForAComputerNotHeardFromSinceTheServerStartedWaitsForIt`, `TestSessionsAttachForAnUnknownSessionWaitsForTheHostsFirstStatus` |
 | A13 | The person leaves (**Disconnect** / back) while connecting | ends at once; the computer is told | `connection.test.mjs::"B1 A13 ending here…"`; `peer::state::tests::a_bye_from_the_browser_ends_it_in_any_state` |
+| A14 | The same login and page return to a workspace, or a ninth page asks for admission | only that page's session is replaced, or the ninth is refused with `full` | `signal::workspaces::tests::admission_is_per_login_and_page_and_counts_connecting_sessions`, `signal::tests::readmission_replaces_only_the_workspace_with_that_login_and_page` |
+| A15 | A data-only offer arrives while the workspace is locked | admission succeeds and the workspace access card offers password verification | `signal::tests::workspace_status_admission_and_end_follow_the_console_user` |
 
 ### Connected
 
 | # | Situation | Behaviour; what the person sees | Test |
 |---|---|---|---|
+| W1 | Two workspace sessions open two terminals each and one takes a terminal | the other attachments stay open | `session::data::tests::two_workspace_sessions_hold_two_terminals_each_and_take_only_one` |
+| W2 | A browser takes the desk seat | workspace sessions stay admitted | `signal::tests::a_takeover_ends_the_holder_and_the_status_waits_for_its_goodbye` |
+| W3 | The host panel disconnects a workspace session | only that session ends, without auto-lock | `signal::tests::workspace_disconnection_leaves_the_other_page_and_never_locks` |
+| W4 | A browser verifies the operating system password while the workspace is locked | only that session can use Terminal and Files | `session::terminal::registry::tests::a_locked_workspace_unlock_is_per_session_and_sign_in` |
+| W5 | The host stops naming a workspace session in status | only the missing live session ends | `signaling_test.go::TestAttachAfterAServerRestart` |
 | B1 | **Disconnect** / back | `end{left}`; ends at once; back ends only its own session | `connection.test.mjs::"B1 A13 ending here…"`; e2e `takeover.test.mjs::"B1 going back ends the session"`, `"back after take-back keeps the new session"` |
 | B2 | Tab closed / app killed | `end{left}` if it can; otherwise the host ends it when consent fails (about 30 s) | `peer::state::tests::no_recovery_by_the_deadline_ends_failed_on_the_channel_and_through_the_server` (the host's side; the page's `pagehide` is `leave()`, as B1) |
 | B3 | The browser's network drops briefly | "Network interrupted; reconnecting"; input paused, keys released; restarted on the same peer connection | `connection.test.mjs::"B3 recovering…"`; e2e `lifecycle.test.mjs::"an ICE restart keeps the same session and its picture"` |

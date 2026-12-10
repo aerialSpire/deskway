@@ -13,12 +13,12 @@ globalThis.document = {
       this.content = { firstChild: Object.assign(new Element('svg'), { markup }) };
     },
   } : Object.assign(new Element(tag), { querySelectorAll: () => [] }),
-  documentElement: {},
+  documentElement: { dataset: {} },
   addEventListener() {},
   removeEventListener() {},
 };
-globalThis.matchMedia = () => ({ matches: false });
-globalThis.window = {};
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.window = { addEventListener() {} };
 globalThis.IntersectionObserver = globalThis.ResizeObserver = globalThis.MutationObserver = class {
   observe() {}
   disconnect() {}
@@ -31,7 +31,8 @@ const { state } = await import('../../web/static/js/state.js');
 const { showLogin } = await import('../../web/static/js/views/login.js');
 const { renderList } = await import('../../web/static/js/views/list.js');
 
-const english = JSON.parse(readFileSync(new URL('../../web/static/i18n/en.json', import.meta.url), 'utf8'));
+const english = Object.assign({}, ...['en.json', 'shared/en.json'].map((path) =>
+  JSON.parse(readFileSync(new URL('../../web/static/i18n/' + path, import.meta.url), 'utf8'))));
 
 test('Scan to open comes before the menus on signed-out and signed-in pages', async (t) => {
   let refreshed;
@@ -42,7 +43,7 @@ test('Scan to open comes before the menus on signed-out and signed-in pages', as
   const publicUrl = 'https://desk.example:18492/';
   const guideUrl = 'http://192.168.3.2:18498/';
   const lang = 'btn icon lang-btn';
-  const signedIn = [lang, 'btn text bar-btn name-btn'];
+  const signedIn = ['btn icon theme-btn', lang, 'btn text bar-btn name-btn'];
   for (const [me, draw, menus, url, leadKey] of [
     [null, showLogin, [lang], publicUrl, 'scanOpen.lead'],
     [{ display: 'Sean', local_mode: false }, renderList, signedIn, publicUrl, 'scanOpen.lead'],
@@ -55,7 +56,9 @@ test('Scan to open comes before the menus on signed-out and signed-in pages', as
     const page = app.firstElementChild;
     const header = me ? page.childNodes.find((el) => el.className === 'page-head').firstElementChild : page.firstElementChild;
     const [, end] = header.childNodes;
-    const [scan, ...dropdowns] = end.childNodes;
+    const [terminal, ...rest] = me ? end.childNodes : [null, ...end.childNodes];
+    if (terminal) assert.equal(terminal.getAttribute('aria-label'), english['terminal.label']);
+    const [scan, ...dropdowns] = rest;
     assert.equal(end.className, 'topbar-end');
     assert.equal(scan.tagName, 'button');
     assert.equal(scan.getAttribute('aria-label'), english['scanOpen.title']);

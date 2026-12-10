@@ -1,4 +1,14 @@
 {
+  "workspace_sessions": {
+    "status": {"type":"status","displays":[],"workspaces":[
+      {"session":"w1","cred":"phone","name":"Phone","user":"owner","established":true},
+      {"session":"w2","cred":"phone","name":"Phone","user":"owner","established":false}
+    ]},
+    "control": [
+      {"t":"terminal-rename","id":3,"name":"Release"},
+      {"t":"terminal-seen","id":3}
+    ]
+  },
   "terminal_send": {
     "resolve": {"t":"resolve-terminal-path","r":1,"id":3,"text":"./artifact.txt"},
     "offer": {"t":"terminal-send-offer","id":3,"paths":["/workspace/artifact.txt"]},
@@ -30,10 +40,11 @@
       {"t": "terminal-group", "seq": 7, "op": {"kind": "assign", "id": "custom:example", "terminal": 3, "before": 2}},
       { "t": "terminal-group-result", "seq": 2, "ok": true },
       {
-        "t": "terminal-list", "rev": 1, "more": false,
-        "groups": [{ "id": "custom:example", "name": "Release", "kind": "custom", "color": "teal" }],
+        "t": "terminal-list", "epoch": "4f1d", "rev": 1, "more": false,
+        "groups": [{ "id": "custom:example", "name": "Release", "kind": "custom", "color": "teal" },
+          { "id": "ws:example", "name": "release", "kind": "workspace" }],
         "terminals": [{
-          "id": 2, "since": 1, "attached": true, "name": "Controller", "group": "custom:example",
+          "id": 2, "since": 1, "attached": true, "name": "Controller", "group": "custom:example", "workspace_group": "ws:example",
           "status": { "state": "waiting", "plugin": "Builder" }, "notice": { "text": "Approve build", "at": 2 }
         }]
       }

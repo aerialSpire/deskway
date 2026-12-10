@@ -69,17 +69,19 @@ pub struct Entry<T> {
     pub controller: String,
     /// Unix seconds: when it was admitted.
     pub since: u64,
+    /// The browser page it belongs to (its handle in the offer); empty for an AI client.
+    pub page: String,
     pub handle: T,
 }
 
 /// The session that holds the computer, and whether it is established yet.
-struct Current<T> {
-    entry: Entry<T>,
-    established: bool,
+pub(super) struct Current<T> {
+    pub(super) entry: Entry<T>,
+    pub(super) established: bool,
 }
 
 impl<T> Current<T> {
-    fn holder(&self) -> Holder {
+    pub(super) fn holder(&self) -> Holder {
         let e = &self.entry;
         Holder { session: e.id.clone(), cred: Some(e.controller.clone()), name: e.name.clone(), user: e.user.clone(), established: self.established, since: Some(e.since) }
     }
@@ -185,7 +187,7 @@ mod tests {
     use super::*;
 
     fn entry(id: &str, device: &str) -> Entry<u32> {
-        Entry { id: id.into(), name: format!("{device}-name"), user: format!("{device}-account"), controller: device.into(), since: 7, handle: 0 }
+        Entry { id: id.into(), name: format!("{device}-name"), user: format!("{device}-account"), controller: device.into(), since: 7, page: String::new(), handle: 0 }
     }
 
     #[test]

@@ -2,7 +2,7 @@
 // follow the server (list, detail, devices) and the account's own (account, members) register here
 // and are redrawn by `render`; the other views ('login', 'waiting', 'setup', 'session') draw themselves.
 import { socket } from './net.js';
-import { closeDialogs, dialogOpen } from './dialogs.js';
+import { closeDialogs, dialogOpen } from './views/page-dialogs.js';
 import { Signal } from './proto.js';
 
 export const state = {
@@ -27,6 +27,19 @@ export const state = {
 };
 
 const pages = {};
+const deviceObservers = new Set();
+
+export function setDevices(devices) {
+  state.devices = devices;
+  state.devicesLoaded = true;
+  for (const notify of deviceObservers) notify(devices);
+}
+
+export function observeDevices(notify) {
+  deviceObservers.add(notify);
+  if (state.devicesLoaded) notify(state.devices);
+  return () => deviceObservers.delete(notify);
+}
 
 // `draw()` draws the page into the app root; `leave()` releases resources owned by it.
 export function registerPage(name, draw, leave) { pages[name] = { draw, leave }; }
@@ -71,6 +84,17 @@ export function restorePage({ state: entry }) {
     closeDialogs();
     setView(view, id);
   }
+}
+
+// An own window advances through its overlays before leaving the page. One history entry
+// catches the browser's Back gesture, including when a transient overlay has already closed.
+export function ownWindowHistory(name, back, signal) {
+  const guard = { deskway: name, user: state.me?.user };
+  const push = () => history.pushState(guard, '');
+  if (history.state?.deskway !== name) push();
+  window.addEventListener('popstate', ({ state: entry }) => {
+    if (entry?.deskway !== name && back()) push();
+  }, { signal });
 }
 
 export const device = () => state.devices.find((d) => d.id === state.deviceId);

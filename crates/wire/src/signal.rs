@@ -24,6 +24,8 @@ wire_enum! {
             "holder" holder: Option<Holder>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "ai_session" ai: Option<Holder>,
+            #[serde(default, skip_serializing_if = "Vec::is_empty")]
+            "workspaces" workspaces: Vec<Holder>,
             #[serde(skip_serializing_if = "Option::is_none")]
             "ai_state" ai_state: Option<AiState>,
             #[serde(skip_serializing_if = "Option::is_none")]

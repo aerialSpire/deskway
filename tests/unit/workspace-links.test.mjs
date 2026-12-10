@@ -1,0 +1,471 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CAPS, CHANNEL, Control, PROTOCOL_VERSION, REASONS, Signal } from '../../web/static/js/proto.js';
+import { terminalProgress } from '../../web/static/js/ui/terminal/terminal-groups.js';
+import { Connection } from '../../web/static/js/session/connection.js';
+import { TerminalStream } from '../../web/static/js/session/terminal-stream.js';
+import { WorkspaceChannel } from '../../web/static/js/session/workspace-channel.js';
+import { connections } from '../../web/static/js/session/connections.js';
+import { WorkspaceLink } from '../../web/static/js/session/workspace-link.js';
+import { endStates, workspaceState } from '../../web/static/js/session/workspace-state.js';
+import { Computers } from '../../web/static/js/terminals/computers.js';
+import { computerList, groupId, terminalId, terminalIdentity } from '../../web/static/js/terminals/terminal-ids.js';
+import { FakePeer, fakeTimers, settle } from './connection-fakes.mjs';
+
+const pc = (id, online = true) => ({ id, online, name: id.toUpperCase(), os: 'windows', caps: [CAPS.DESK, CAPS.WORKSPACE] });
+const row = (id, fields) => ({ id, since: 1, attached: false, name: '', group: 'home', workspace_group: 'home', ...fields });
+const groups = [{ id: 'home', name: 'Home', kind: 'workspace' }, { id: 'project', name: 'Project', kind: 'workspace' }];
+let serial = 0;
+
+function fakeEnvironment() {
+  const timers = fakeTimers();
+  const sent = [];
+  const deps = { timers, Peer: FakePeer, randomId: () => `session-${++serial}`, pageHandle: () => `page-${++serial}`,
+    socket: { send: (message) => sent.push(message), isOpen: () => true }, sign: async (offer) => ({ page: offer.page }),
+  };
+  const signal = (connection, message) => connections.onSignal({ session: connection.id, ...message });
+  const open = async (connection, access = {}) => {
+    signal(connection, { type: Signal.ICE, ice: [], epoch: 0 });
+    signal(connection, { type: Signal.NONCE, nonce: 'nonce' });
+    await settle();
+    const input = connection.channels.input;
+    input.open();
+    input.message({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [CAPS.WORKSPACE, CAPS.SHELLS] });
+    input.message({ t: Control.WORKSPACE_ACCESS, ...access });
+    return input;
+  };
+  const list = (input, terminals, rev = 1, epoch = 'run') => input.message({ t: Control.TERMINAL_LIST, epoch, rev, terminals, groups, more: false });
+  return { deps, timers, sent, signal, open, list };
+}
+
+test('workspace state maps every wire and page end reason', () => {
+  const page = ['unreachable', 'old', 'nokey', 'forged'];
+  assert.deepEqual(Object.keys(endStates).sort(), [...REASONS, ...page].sort());
+  for (const end of [...REASONS, ...page]) {
+    const state = ['failed', 'gone'].includes(end) ? 'reconnecting' : end === 'offline' ? 'offline' : 'unavailable';
+    assert.deepEqual(workspaceState({ online: true, end }), { state, reason: end }, end);
+  }
+  for (const [input, want] of [
+    [{ connection: 'connecting' }, { state: 'connecting' }],
+    [{ connection: 'connecting', retrying: true }, { state: 'reconnecting' }],
+    [{ connection: 'recovering' }, { state: 'reconnecting' }],
+    [{ connection: 'active' }, { state: 'connecting' }],
+    [{ connection: 'active', access: {} }, { state: 'ready' }],
+    [{ connection: 'active', access: { reason: 'locked', account: 'Alice' } }, { state: 'locked', account: 'Alice' }],
+    [{ connection: 'active', access: { reason: 'locked' } }, { state: 'unavailable', reason: 'locked' }],
+    [{ connection: 'active', access: { reason: 'no_user_session' } }, { state: 'unavailable', reason: 'no_user_session' }],
+    [{ connection: 'active', access: { reason: 'view_only' } }, { state: 'unavailable', reason: 'view_only' }],
+    [{ online: false, connection: 'recovering' }, { state: 'offline' }],
+  ]) assert.deepEqual(workspaceState({ online: true, ...input }), want);
+});
+
+test('registry routes signaling and socket changes while each connection lives', async () => {
+  const env = fakeEnvironment();
+  const one = new WorkspaceLink({ device: pc('one'), deps: env.deps });
+  const two = new WorkspaceLink({ device: pc('two'), deps: env.deps });
+  one.start();
+  two.start();
+  const a = one.connection, b = two.connection;
+  env.signal(a, { type: Signal.NONCE, nonce: 'one' });
+  connections.onSignal({ type: Signal.NONCE, session: 'missing', nonce: 'stale' });
+  assert.equal(a.nonce, 'one');
+  assert.equal(b.nonce, null);
+  connections.onSocketDown();
+  assert.equal(a.cause, 'server');
+  assert.equal(b.cause, 'server');
+  connections.onSocketUp();
+  assert.deepEqual(env.sent.slice(-2).map(({ type, session }) => [type, session]), [[Signal.ATTACH, a.id], [Signal.CHALLENGE, b.id]]);
+  one.stop();
+  connections.onSocketDown();
+  connections.onSocketUp();
+  assert.equal(env.sent.at(-1).session, b.id);
+  assert.equal(a.serverDown, false);
+  assert.equal(b.serverDown, false);
+  two.stop();
+});
+
+test('workspace retries on schedule and cancels or accelerates a pending retry', async () => {
+  const env = fakeEnvironment();
+  const device = pc('retry');
+  const link = new WorkspaceLink({ device, deps: env.deps });
+  link.start();
+  const page = link.page;
+  for (const delay of [1000, 2000, 5000, 10000, 30000, 30000]) {
+    const old = link.connection;
+    old.end('failed');
+    env.timers.advance(delay - 1);
+    assert.equal(link.connection, undefined);
+    env.timers.advance(1);
+    assert.notEqual(link.connection.id, old.id);
+    assert.equal(link.connection.page, page);
+  }
+  link.connection.end('gone');
+  link.updateDevice({ ...device, online: false });
+  env.timers.advance(120000);
+  assert.equal(link.connection, undefined);
+  assert.equal(link.state.state, 'offline');
+  link.updateDevice(device);
+  await env.open(link.connection);
+  link.connection.end('gone');
+  env.timers.advance(999);
+  assert.equal(link.connection, undefined);
+  link.retry();
+  const retried = link.connection;
+  env.timers.advance(1);
+  assert.equal(link.connection, retried);
+  link.connection.end('remote_off');
+  link.updateDevice({ ...device, online: false });
+  link.updateDevice(device);
+  env.timers.advance(120000);
+  assert.deepEqual(link.state, { state: 'unavailable', reason: 'remote_off' });
+  assert.equal(link.connection, undefined);
+  link.retry();
+  link.connection.end('failed');
+  link.stop();
+  env.timers.advance(120000);
+  assert.equal(link.connection, undefined);
+});
+
+test('workspace requests match their replies and settle on connection end', async () => {
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('requests'), deps: env.deps });
+  link.start();
+  const input = await env.open(link.connection, { reason: 'locked', account: 'Alice' });
+  assert.deepEqual(link.state, { state: 'locked', account: 'Alice' });
+  const unlock = link.unlock('password');
+  assert.deepEqual(input.sent.at(-1), { t: Control.WORKSPACE_UNLOCK, password: 'password' });
+  input.message({ t: Control.WORKSPACE_UNLOCK_RESULT, result: 'ok' });
+  assert.equal((await unlock).result, 'ok');
+  input.message({ t: Control.WORKSPACE_ACCESS });
+  const channel = link.channel;
+  const group = channel.request(Control.TERMINAL_GROUP, { op: { kind: 'delete', id: 'x' } });
+  const seq = input.sent.at(-1).seq;
+  input.message({ t: Control.TERMINAL_GROUP_RESULT, seq: seq + 1, ok: false });
+  input.message({ t: Control.TERMINAL_GROUP_RESULT, seq, ok: true });
+  assert.equal((await group).ok, true);
+  const pending = [channel.request(Control.TERMINAL_GROUP, { op: { kind: 'delete', id: 'y' } }),
+    channel.request(Control.SHELLS), channel.request(Control.SET_SHELL, { id: 'sh' }), channel.request(Control.END_TERMINAL, { id: 1 })];
+  link.connection.end('left');
+  assert.deepEqual(await Promise.all(pending), [null, null, null, null]);
+  link.stop();
+});
+
+test('a missing workspace reply releases the request at its deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('requests'), deps: env.deps });
+  link.start();
+  t.after(() => link.stop());
+  const input = await env.open(link.connection);
+  const channel = link.channel;
+  const pending = channel.request(Control.SHELLS);
+  assert.equal(channel.request(Control.SHELLS), pending);
+  t.mock.timers.tick(29_999);
+  assert.equal(channel.request(Control.SHELLS), pending);
+  t.mock.timers.tick(1);
+  assert.equal(await Promise.race([pending, Promise.resolve('pending')]), null);
+  const retry = channel.request(Control.SHELLS);
+  assert.notEqual(retry, pending);
+  input.message({ t: Control.SHELL_SETTINGS, shells: [] });
+  assert.deepEqual(await retry, { t: Control.SHELL_SETTINGS, shells: [] });
+});
+
+test('file relays open independent data links without readmission', async () => {
+  globalThis.matchMedia = () => ({ matches: false });
+  globalThis.document = { getElementById: () => null, addEventListener() {} };
+  const { openDestination } = await import('../../web/static/js/views/session/file-relay.js');
+  const env = fakeEnvironment();
+  const device = pc('destination');
+  const ready = [];
+  const ended = [];
+  const open = () => openDestination({ device, deps: env.deps, transfersReady: (result) => ready.push(result),
+    ended: (reason) => ended.push(reason) });
+  const first = open(), second = open();
+  assert.notEqual(first.page, second.page);
+  const input = await env.open(first.connection);
+  assert.equal(input.label, 'control');
+  assert.equal(env.sent.find(({ type }) => type === Signal.OFFER).mode, undefined);
+  const peer = first.connection.pc;
+  peer.channels[CHANNEL.FILE_MANAGER].open();
+  peer.channels[CHANNEL.FILE_TRANSFER].open();
+  assert.equal(ready.length, 1);
+  first.connection.end('failed');
+  assert.equal(first.connection, undefined);
+  assert.deepEqual(ended, ['failed']);
+  await env.open(second.connection, { reason: 'locked', account: 'Alice' });
+  assert.deepEqual(ended, ['failed', 'locked']);
+  env.timers.advance(30000);
+  assert.equal(first.connection, undefined);
+});
+
+test('aggregate maps computer rows, retains saved panes, and replaces each list on return', async () => {
+  const env = fakeEnvironment();
+  const one = pc('one'), two = pc('two');
+  let report;
+  const source = new Computers({ deps: env.deps, observeDevices: (fn) => { report = fn; return () => { report = undefined; }; } });
+  const kept = terminalId(one.id, 'run', 99);
+  source.retain([kept, 'invalid']);
+  assert.deepEqual(source.rows.map(({ id, away }) => [id, away]), [[kept, true]]);
+  source.start();
+  report([one, two]);
+  const [a, b] = [one, two].map(({ id }) => source.entries.get(id).link);
+  const input = await env.open(a.connection);
+  const otherInput = await env.open(b.connection);
+  input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 1, terminals: [row(1)], groups: groups.slice(0, 1), more: true });
+  assert.equal(source.rows[0].id, kept);
+  input.message({ t: Control.TERMINAL_LIST, epoch: 'run', rev: 1, terminals: [row(2, { group: 'project' })], groups: groups.slice(1), more: false });
+  env.list(otherInput, [row(1)]);
+  assert.deepEqual(source.rows.map(({ id, number, group }) => [id, number, group]), [
+    [terminalId('one', 'run', 1), 1, groupId('one', 'home')],
+    [terminalId('one', 'run', 2), 2, groupId('one', 'project')],
+    [terminalId('two', 'run', 1), 1, groupId('two', 'home')],
+  ]);
+  assert.equal(new Set(source.groups.map(({ id }) => id)).size, 4);
+  const op = { kind: 'assign', id: groupId('one', 'project'), terminal: terminalId('one', 'run', 1) };
+  assert.equal(await source.control({ kind: 'group', operation: { ...op, terminal: terminalId('two', 'run', 1) } }), false);
+  const control = source.control({ kind: 'group', operation: op });
+  assert.deepEqual(input.sent.at(-1).op, { kind: 'assign', id: 'project', terminal: 1 });
+  input.message({ t: Control.TERMINAL_GROUP_RESULT, seq: input.sent.at(-1).seq, ok: true });
+  assert.equal(await control, true);
+  assert.equal(source.rename(terminalId('one', 'run', 2), 'Build'), true);
+  assert.deepEqual(input.sent.at(-1), { t: Control.TERMINAL_RENAME, id: 2, name: 'Build' });
+  const end = source.end(terminalId('two', 'run', 1));
+  assert.deepEqual(otherInput.sent.at(-1), { t: Control.END_TERMINAL, id: 1 });
+  otherInput.message({ t: Control.END_TERMINAL_RESULT, id: 1, ok: true });
+  assert.equal(await end, true);
+  report([{ ...one, online: false, caps: undefined }, two]);
+  assert.deepEqual(source.rows.map(({ away }) => away), [true, true, undefined]);
+  assert.deepEqual(source.computers[0], { id: 'one', name: 'ONE', os: 'windows', state: { state: 'offline' }, terminals: 2 });
+  a.connection.end('gone');
+  report([{ ...one, caps: undefined }, two]);
+  const connection = a.connection;
+  report([one, two]);
+  assert.equal(a.connection, connection);
+  const returned = await env.open(a.connection);
+  assert.deepEqual(source.rows.map(({ away }) => away), [true, true, undefined]);
+  const oldId = terminalId('one', 'run', 2);
+  const sentBeforeList = returned.sent.length;
+  assert.equal(source.rename(oldId, 'Stale'), false);
+  assert.equal(await source.end(oldId), false);
+  assert.equal(await source.control({ kind: 'group', operation: { ...op, terminal: oldId } }), false);
+  assert.equal(returned.sent.length, sentBeforeList);
+  returned.message({ t: Control.TERMINAL_LIST, epoch: 'restarted', rev: 1, terminals: [row(2)], groups, more: false });
+  assert.equal(source.rename(oldId, 'Stale'), false);
+  assert.deepEqual(source.rows.map(({ computer, number, away }) => [computer, number, away]), [['one', 2, undefined], ['two', 1, undefined]]);
+  report([one]);
+  assert.equal(source.rows.length, 1);
+  assert.equal(b.connection, undefined);
+  source.stop();
+  assert.equal(a.connection, undefined);
+  assert.equal(report, undefined);
+});
+
+test('terminal identities include the host epoch, group identities outlive it', () => {
+  const snapshot = (epoch) => computerList('pc:with/slash', { epoch, terminals: [row(4, { group: '4' })], groups });
+  const first = snapshot('epoch1'), second = snapshot('epoch2');
+  assert.deepEqual(terminalIdentity(first.terminals[0].id), { computer: 'pc:with/slash', epoch: 'epoch1', id: 4 });
+  assert.deepEqual(terminalIdentity(first.terminals[0].group), { computer: 'pc:with/slash', id: '4' });
+  assert.notEqual(first.terminals[0].id, second.terminals[0].id);
+  assert.equal(first.groups[0].id, second.groups[0].id);
+});
+
+test('a shown terminal binds while occupied, takes on request, and reattaches when free or reconnected', async () => {
+  const env = fakeEnvironment();
+  const device = pc('stream');
+  const source = new Computers({ deps: env.deps, observeDevices: (report) => { report([device]); return () => {}; } });
+  source.start();
+  const link = source.entries.get(device.id).link;
+  const input = await env.open(link.connection);
+  env.list(input, [row(5, { attached: true, holder_rev: 7 })]);
+  const messages = [];
+  const id = source.rows[0].id;
+  const size = () => ({ rows: 24, cols: 80 });
+  const stream = source.open({ id, size });
+  stream.on({ bound: (row) => messages.push(['bound', row.id]), attached: () => messages.push('attached'),
+    taken: () => messages.push('taken'), ended: () => messages.push('ended'), failed: (why) => messages.push(why), output: (_, done) => done(),
+  });
+  const terminal = () => link.connection.pc.channels[CHANNEL.TERMINAL];
+  await settle();
+  assert.deepEqual(messages, [['bound', id], 'taken']);
+  stream.take(6);
+  assert.equal(terminal(), undefined);
+  stream.take(7);
+  terminal().open();
+  await settle();
+  assert.deepEqual(terminal().sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024, take: true, holder_rev: 7 }]);
+  terminal().message({ t: 'opened', id: 5 });
+  assert.equal(stream.running, true);
+  terminal().message({ t: 'detached', reason: 'taken' });
+  assert.equal(messages.at(-1), 'taken');
+  env.list(input, [row(5, { attached: true, holder_rev: 9 })], 2);
+  assert.equal(terminal().readyState, 'closed');
+  env.list(input, [row(5)], 3);
+  terminal().open();
+  await settle();
+  assert.deepEqual(terminal().sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024 }]);
+  terminal().message({ t: 'opened', id: 5 });
+  terminal().close();
+  link.connection.end('failed');
+  assert.equal(stream.running, false);
+  env.timers.advance(1000);
+  const returned = await env.open(link.connection);
+  env.list(returned, [row(5, { attached: true, holder_rev: 12 })]);
+  terminal().open();
+  await settle();
+  assert.deepEqual(terminal().sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024 }]);
+  terminal().message({ t: 'opened', id: 5 });
+  link.connection.end('failed');
+  env.timers.advance(1000);
+  const occupied = await env.open(link.connection);
+  env.list(occupied, [row(5, { attached: true, holder_rev: 15 })]);
+  const attempt = terminal();
+  attempt.open();
+  assert.deepEqual(attempt.sent, [{ t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024 }]);
+  attempt.message({ t: 'error', why: 'open' });
+  assert.equal(stream.refused, 5);
+  stream.update();
+  env.list(occupied, [row(5, { attached: true, holder_rev: 15 })], 2);
+  assert.equal(terminal(), attempt);
+  assert.equal(messages.at(-1), 'taken');
+  env.list(occupied, [row(5)], 3);
+  assert.equal(terminal(), attempt);
+  stream.close();
+  assert.deepEqual(messages, [['bound', id], 'taken', 'attached', 'taken', 'attached', 'io', 'attached', 'taken']);
+  source.stop();
+});
+
+
+test('terminal lists publish progress without creating any terminal channel', async () => {
+  const env = fakeEnvironment();
+  const devices = [pc('one'), pc('two')];
+  const source = new Computers({ deps: env.deps, observeDevices: (report) => { report(devices); return () => {}; } });
+  source.start();
+  const [first, second] = devices.map(({ id }) => source.link(id).connection);
+  const [one, two] = await Promise.all([env.open(first), env.open(second)]);
+  env.list(one, ['waiting', 'working', 'done'].map((state, i) => row(i + 1, { status: { plugin: 'codex', state } })));
+  env.list(two, [row(1, { bell: true }), row(2, { last_output: 22 })]);
+  assert.deepEqual(source.rows.map((row) => terminalProgress(row, (key) => key).tone), ['warn', 'working', 'ok', 'warn', 'accent']);
+  for (const connection of [first, second]) assert.equal(connection.pc.channels.terminal, undefined);
+  source.stop();
+});
+
+test('gzip replay requires both workspace hellos', (t) => {
+  const decoder = globalThis.DecompressionStream;
+  for (const [browser, host] of [[true, false], [false, true], [true, true]]) {
+    const peer = new FakePeer();
+    const input = peer.createDataChannel(CHANNEL.INPUT);
+    input.open();
+    const connection = { on() {}, channels: { input }, pc: peer };
+    const workspace = new WorkspaceChannel(connection);
+    t.mock.method(globalThis, 'DecompressionStream', browser ? decoder : function () { throw new Error('no gzip decoder'); });
+    workspace.hello();
+    t.mock.restoreAll();
+    const caps = [CAPS.WORKSPACE, ...(host ? [CAPS.REPLAY_GZIP] : [])];
+    workspace.dispatch({ t: Control.HELLO, version: PROTOCOL_VERSION, caps });
+    workspace.dispatch({ t: Control.WORKSPACE_ACCESS });
+    assert.deepEqual(input.sent[0].caps, browser ? [CAPS.SHELLS, CAPS.REPLAY_GZIP] : [CAPS.SHELLS]);
+    assert.equal(workspace.replayGzip, browser && host);
+    if (browser && host) continue;
+
+    const stream = new TerminalStream({ workspace: () => workspace, connected: () => true,
+      wanted: () => true, target: 5, timers: fakeTimers(), events: {
+        prepare: () => ({ rows: 24, cols: 80 }), output: () => assert.fail('unexpected replay output'),
+      },
+    });
+    t.after(() => stream.close());
+    stream.update();
+    const terminal = peer.channels[CHANNEL.TERMINAL];
+    terminal.open();
+    assert.equal(terminal.sent[0].t, 'open');
+    terminal.message({ t: 'opened', id: 5, replay: 40, encoding: 'gzip' });
+    assert.equal(stream.failure, 'protocol');
+  }
+});
+
+test('unified and data links share replay, opening phases, retry, and readmission', async (t) => {
+  for (const mode of ['unified', 'data']) await t.test(mode, async () => {
+    const env = fakeEnvironment();
+    const device = pc(mode);
+    let workspace, connection;
+    const terminals = [];
+    async function admit() {
+      connection = new Connection({ id: env.deps.randomId(), device, mode, deps: env.deps });
+      workspace = new WorkspaceChannel(connection);
+      connection.on('channels', ({ input }) => input.addEventListener('message', ({ data }) => workspace.receive(data)));
+      void connection.start();
+      const input = await env.open(connection);
+      env.list(input, [row(5)]);
+      const create = connection.pc.createDataChannel.bind(connection.pc);
+      connection.pc.createDataChannel = (label) => {
+        const channel = create(label);
+        if (label === CHANNEL.TERMINAL && terminals.push(channel) === 1) channel.close();
+        return channel;
+      };
+    }
+    await admit();
+    const phases = [];
+    let anchor;
+    const stream = new TerminalStream({ workspace: () => workspace, connected: () => connection.state === 'active',
+      wanted: () => true, listed: mode === 'data', target: 5, timers: env.timers,
+      events: {
+        prepare: () => ({ rows: 24, cols: 80 }), output: (_, done) => done(),
+        changed: () => phases.push(stream.openingPhase),
+        attached: (value) => { anchor = value; },
+      },
+    });
+    t.after(() => { stream.close(); connection.end('left'); });
+    stream.update();
+    assert.equal(stream.openingPhase, 'failed');
+    assert.equal(terminals[0].readyState, 'closed');
+    stream.retry();
+    stream.update();
+    const first = terminals.at(-1);
+    assert.equal(stream.openingPhase, 'connecting');
+    first.open();
+    assert.equal(stream.openingPhase, 'opening');
+    assert.deepEqual(first.sent[0], { t: 'open', id: 5, rows: 24, cols: 80, replay_limit: 80 * 1024 });
+    env.timers.advance(15_000);
+    assert.equal(first.readyState, 'closed');
+    assert.equal(stream.openingPhase, 'retrying');
+    const second = terminals.at(-1);
+    second.open();
+    env.timers.advance(15_000);
+    assert.equal(stream.openingPhase, 'failed');
+    assert.equal(terminals.length, 3);
+    stream.retry();
+    const third = terminals.at(-1);
+    third.open();
+    third.message({ t: 'opened', id: 5, replay: 1, truncated: true, holder_rev: 4 });
+    assert.equal(stream.openingPhase, 'receiving');
+    third.message(new Uint8Array([65]).buffer);
+    assert.equal(stream.openingPhase, 'drawing');
+    stream.drawnFrame(stream.attachment);
+    assert.equal(stream.openingPhase, undefined);
+    assert.ok(phases.includes('preparing'));
+
+    stream.loadEarlier({ length: 89, viewportY: 4 });
+    assert.deepEqual(third.sent.at(-1), { t: 'close' });
+    third.message({ t: 'released' });
+    const earlier = terminals.at(-1);
+    earlier.open();
+    assert.deepEqual(earlier.sent[0], { t: 'open', id: 5, rows: 24, cols: 80, take: true, holder_rev: 5 });
+    earlier.message({ t: 'opened', id: 5 });
+    assert.equal(anchor, 85);
+    stream.drawnFrame(stream.attachment);
+    connection.end('failed');
+    await admit();
+    stream.update();
+    const returned = terminals.at(-1);
+    returned.open();
+    assert.deepEqual(returned.sent[0], first.sent[0]);
+    returned.message({ t: 'opened', id: 5 });
+    env.timers.advance(15_000);
+    const redraw = terminals.at(-1);
+    assert.notEqual(redraw, returned);
+    redraw.open();
+    redraw.message({ t: 'opened', id: 5 });
+    env.timers.advance(15_000);
+    assert.equal(stream.openingPhase, 'failed');
+    assert.equal(terminals.at(-1), redraw);
+  });
+});

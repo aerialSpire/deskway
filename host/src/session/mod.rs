@@ -575,11 +575,6 @@ fn start<R: Role>(p: Params, role: R, tx: &Sender<SessionEvent>) -> Result<(Sess
         rtc.bwe().set_bitrate(Bitrate::bps(0), Bitrate::bps(b as u64));
     }
     let net = Net::start(&mut rtc, stun, turn, tx.clone())?;
-    let net = {
-        let mut net = net;
-        net.set_send_guard(role.send_guard());
-        net
-    };
 
     let release = role.releaser();
     let peer = Peer { session: session.clone(), out: out.clone(), updates, established: false, machine: Machine::new(Instant::now()), control: None, release, started: Instant::now(), lost_at: None };
@@ -601,6 +596,7 @@ enum Drained {
 
 /// Sends what str0m has to send and hands its events on, until it has nothing more for now.
 fn drain<R: Role>(s: &mut Session<R>, rtc: &mut Rtc, net: &mut Net<SessionEvent>) -> Result<Drained> {
+    net.set_send_guard(s.role.send_guard());
     let mut heard = false;
     loop {
         match rtc.poll_output().context("poll rtc")? {

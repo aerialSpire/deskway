@@ -6,11 +6,7 @@
 const $ = (id) => document.getElementById(id);
 const send = (m) => window.ipc.postMessage(JSON.stringify(m));
 
-const lang = () => (window.I18N && window.I18N.lang) || 'en';
-const t = (key, args) => {
-  const s = (window.I18N && window.I18N.dict[key]) ?? key;
-  return args ? s.replace(/\{(\w+)\}/g, (m, n) => (n in args ? String(args[n]) : m)) : s;
-};
+let t, lang, applyTexts, setPageCatalog;
 
 // h('p', { class: 'note', id: 'x' }, 'text', child, …): attributes that are false or null are
 // left out; children that are strings become text.
@@ -25,16 +21,6 @@ const h = (tag, attrs, ...children) => {
   return e;
 };
 
-// The page's texts in the current language: elements with data-i18n, attributes named in
-// data-i18n-attr ("attr=key,attr=key"), and the document's language.
-const applyTexts = () => {
-  document.documentElement.lang = lang();
-  for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = t(e.dataset.i18n);
-  for (const e of document.querySelectorAll('[data-i18n-attr]')) {
-    for (const pair of e.dataset.i18nAttr.split(',')) { const [attr, key] = pair.split('='); e.setAttribute(attr.trim(), t(key.trim())); }
-  }
-};
-
 // The host supplies new texts through window.setLang before the page redraws.
 const followLanguage = (redraw, updateMenu) => {
   const apply = () => {
@@ -42,7 +28,7 @@ const followLanguage = (redraw, updateMenu) => {
     updateMenu?.();
   };
   window.setLang = (data) => {
-    window.I18N = data;
+    setPageCatalog(data);
     apply();
     redraw();
   };

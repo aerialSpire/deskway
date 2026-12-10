@@ -74,6 +74,15 @@ test('audio control vectors carry the browser setting', () => {
   for (const m of vectors.control) assert.equal(proto.validate('control', m, { strict: true }), null);
 });
 
+test('workspace terminal controls match the protocol vectors', () => {
+  const { workspace_sessions: vectors } = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8'));
+  assert.deepEqual(vectors.control.map((m) => m.t), [proto.Control.TERMINAL_RENAME, proto.Control.TERMINAL_SEEN]);
+  for (const m of vectors.control) {
+    assert.equal(proto.validate('control', m, { strict: true, direction: 'browser->host' }), null);
+    assert.notEqual(proto.validate('control', m, { strict: true, direction: 'host->browser' }), null);
+  }
+});
+
 test('terminal group vectors validate on their channels', () => {
   const vectors = JSON.parse(fs.readFileSync(new URL('../../proto/vectors.json', import.meta.url), 'utf8')).terminal_groups;
   for (const [channel, frames] of Object.entries(vectors)) {

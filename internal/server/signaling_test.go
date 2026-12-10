@@ -407,9 +407,11 @@ func TestAttachAfterAServerRestart(t *testing.T) {
 	srv2 := httptest.NewServer(s2.Handler())
 	t.Cleanup(func() { srv2.Close(); s2.Shutdown() })
 
-	// The browser is back before the computer: its attach waits for the computer's status.
+	// The browser is back before the computer: its attaches wait for the computer's status.
 	b := f.browserSocket(srv2.URL, me)
-	b.send(proto.Msg{Type: proto.TypeAttach, Session: "S1", Device: "pc1"})
+	for _, id := range []string{"S1", "W1", "W2"} {
+		b.send(proto.Msg{Type: proto.TypeAttach, Session: id, Device: "pc1"})
+	}
 	b.none(proto.TypeBye, "S1")
 	h := f.hostSocket(srv2.URL, "pc1")
 	r := httptest.NewRequest("GET", srv2.URL, nil)
@@ -419,14 +421,43 @@ func TestAttachAfterAServerRestart(t *testing.T) {
 	_, login := s2.sessionOf(r)
 	status := holding("S1", f.id("me"))
 	status.Holder.Cred = login
+	status.Workspaces = []proto.Holder{*status.Holder, *status.Holder}
+	status.Workspaces[0].Session, status.Workspaces[1].Session = "W1", "W2"
 	h.send(status)
-	if a := b.next(proto.TypeAttached); a.Session != "S1" || a.Host != "online" {
-		t.Fatalf("%+v", a)
+	for _, id := range []string{"S1", "W1", "W2"} {
+		if a := b.next(proto.TypeAttached); a.Session != id || a.Host != "online" {
+			t.Fatalf("%+v", a)
+		}
 	}
-	b.send(proto.Msg{Type: proto.TypeRestart, Session: "S1", Epoch: epoch(1), SDP: "r"})
-	h.next(proto.TypeRestart)
-	h.send(proto.Msg{Type: proto.TypeAnswer, Session: "S1", Epoch: epoch(1), SDP: "a", Auth: json.RawMessage(`{}`)})
-	b.next(proto.TypeAnswer)
+
+	oversized := status
+	oversized.Workspaces = make([]proto.Holder, proto.MaxWorkspaces+1)
+	for i := range oversized.Workspaces {
+		oversized.Workspaces[i] = *status.Holder
+		oversized.Workspaces[i].Session = "extra" + strconv.Itoa(i)
+	}
+	s2.mu.Lock()
+	host := s2.hosts["pc1"]
+	s2.mu.Unlock()
+	s2.onStatus(host, oversized)
+	b.send(proto.Msg{Type: proto.TypeRestart, Session: "W1", Epoch: epoch(1), SDP: "r"})
+	if restart := h.next(proto.TypeRestart); restart.Session != "W1" {
+		t.Fatalf("%+v", restart)
+	}
+
+	status.Workspaces = status.Workspaces[1:]
+	h.send(status)
+	if bye := b.next(proto.TypeBye); bye.Session != "W1" || bye.Reason != "ended" {
+		t.Fatalf("%+v", bye)
+	}
+	for _, id := range []string{"S1", "W2"} {
+		b.send(proto.Msg{Type: proto.TypeRestart, Session: id, Epoch: epoch(1), SDP: "r"})
+		if restart := h.next(proto.TypeRestart); restart.Session != id {
+			t.Fatalf("%+v", restart)
+		}
+		h.send(proto.Msg{Type: proto.TypeAnswer, Session: id, Epoch: epoch(1), SDP: "a", Auth: json.RawMessage(`{}`)})
+		b.next(proto.TypeAnswer)
+	}
 
 	// The computer has reported what it runs: an attach for something else is gone at once.
 	b.send(proto.Msg{Type: proto.TypeAttach, Session: "S9", Device: "pc1"})

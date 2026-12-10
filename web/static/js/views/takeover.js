@@ -11,8 +11,8 @@
 import { t, timeText } from '../i18n.js';
 import { socket } from '../net.js';
 import { state, setView, navigate, currentSession, setCurrentSession, endCurrentSession, device } from '../state.js';
-import { Session } from '../session/session.js';
-import { dialog, dialogOpen, gotIt } from '../dialogs.js';
+import { Session } from './session/session.js';
+import { dialog, dialogOpen, gotIt } from '../views/page-dialogs.js';
 import { noDesktop, showNoDesktop } from './common.js';
 import { offerMessage, takeoverMessage, workspaceNotice } from './offer-message.js';
 import { CAPS } from '../proto.js';
@@ -43,7 +43,7 @@ export function press(d, again = false, view = 'desktop', target) {
 
 function offered(d, view) {
   if (view !== 'desktop') {
-    if (!supportsUnified(d) && workspaceNotice(d.workspace_access, t)) {
+    if (!supportsUnified(d) && d.workspace_access !== 'locked' && workspaceNotice(d.workspace_access, t)) {
       show(d, { reason: d.workspace_access }, view);
       return false;
     }
@@ -60,8 +60,7 @@ export function openSession(d, force, view = 'desktop', target) {
   // A delayed action may still run after a new connection has started on this page.
   if (currentSession()) return;
   // A delayed action uses the latest report from the online computer's current socket.
-  const deviceStatus = () => state.devices.find((x) => x.id === d.id);
-  const live = deviceStatus();
+  const live = state.devices.find((x) => x.id === d.id);
   if (!offered(live || d, view)) return;
   const launching = ownLaunchActive();
   // An offer can replace a session still starting under the cover. It uses the same back entry.
@@ -70,7 +69,7 @@ export function openSession(d, force, view = 'desktop', target) {
   const onFirstContent = launching ? () => finishOwnLaunch(() => {
     if (currentSession() === s && !s.stage.hidden && !dialogOpen()) s.stage.focus({ preventScroll: true });
   }) : null;
-  const s = new Session(live || d, { force, view, target, deviceStatus, onFirstContent, onEnd: (end) => ended(s, end) });
+  const s = new Session(live || d, { force, view, target, onFirstContent, onEnd: (end) => ended(s, end) });
   setCurrentSession(s);
   // The phone's back gesture (or the browser's back button) ends this session, like “Disconnect”.
   const entry = { deskway: 'session', id: s.id, deviceId: d.id, user: state.me?.user, back: true };

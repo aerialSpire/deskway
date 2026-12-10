@@ -10,12 +10,13 @@
 // Pressing the title opens it and asks; pressing the title again closes it (state.auditOpen).
 //
 // Public surface: auditSection(d), onAudit(m).
-import { h, svg, ICONS, emptyState } from '../dom.js';
+import { h, svg } from '../dom.js';
+import { ICONS, emptyState } from '../ui/controls.js';
 import { t } from '../i18n.js';
 import { socket } from '../net.js';
 import { Signal } from '../proto.js';
 import { state, device, render } from '../state.js';
-import { dropdown } from './menu.js';
+import { dropdown } from '../ui/menu.js';
 import { PER_PAGE, RANGES, auditQuery } from './audit-query.js';
 
 // The first page is asked for again this often while it is shown: new calls appear.

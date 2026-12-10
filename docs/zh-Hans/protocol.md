@@ -2,7 +2,7 @@
 
 [English](../protocol.md) · 简体中文 · [繁體中文](../zh-Hant/protocol.md)
 
-信令使用 WebSocket，媒体与控制数据使用 WebRTC。当前信令协议为版本 13，服务端要求各端使用同一版本。凡是改动 AI 客户端使用的服务端 HTTP API 或信令，都必须提升协议版本。
+信令使用 WebSocket，媒体与控制数据使用 WebRTC。当前信令协议为版本 15，服务端要求各端使用同一版本。凡是改动 AI 客户端使用的服务端 HTTP API 或信令，都必须提升协议版本。
 
 ## 建立连接
 
@@ -14,7 +14,11 @@ AI 客户端以 P-256 签名证明其身份。电脑检查对应的授权和本�
 
 电脑在注册信息或认证码校验失败时返回 `auth`，同步密钥期间返回 `sync_pending`，关闭 AI 控制时返回 `ai_off`。这些结果与其他结束原因一同用于信令的 `bye` 和控制通道的 `end`。
 
-在安装版 Windows 主机上，没有用户登录时使用 `no_user_session`，已登录用户的面板未连接时使用 `panel_unavailable`。切换 Windows 用户时，桌面和 AI 会话都以 `user_changed` 结束。`panel_unavailable` 仅用于 `bye` 和 `end`。
+在安装版 Windows 主机上，没有用户登录时使用 `no_user_session`，已登录用户的面板未连接时使用 `panel_unavailable`。切换 Windows 用户时，所有远程会话都以 `user_changed` 结束。`panel_unavailable` 仅用于 `bye` 和 `end`。
+
+仅使用数据通道的浏览器请求建立工作区会话。电脑最多接受八个，第九个会收到 `full`。同一登录和页面标识可替换原会话，带 `force` 的请求会收到 `forbidden`。`status` 的 `holder`、`ai_session` 和 `workspaces` 分别标识桌面会话、AI 会话和工作区会话。服务器为报告中的会话恢复路由，并结束报告中不再出现的会话。设备列表的 `controller` 只显示桌面会话。
+
+统一和工作区会话均使用 `workspace-access`、`workspace-unlock` 和 `workspace-unlock-result`。验证系统密码只解锁发起请求的会话。浏览器可用 `terminal-rename{id, name}` 为可列出的终端改名，或用 `terminal-seen{id}` 清除自己连接的终端的提醒。
 
 ## 终端分组
 

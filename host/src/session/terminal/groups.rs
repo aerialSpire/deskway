@@ -1,7 +1,6 @@
 //! Terminal group membership and settings.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -9,13 +8,13 @@ use wire::types::{GroupColor, GroupKind, TerminalGroup};
 
 const MAX_GROUPS: usize = 32;
 const MAX_RULES: usize = 64;
-pub(super) const OTHER: &str = "other";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct GroupSettings {
     custom: Vec<Custom>,
     workspaces: BTreeMap<String, String>,
+    #[serde(deserialize_with = "read_order")]
     order: BTreeMap<String, Vec<u64>>,
 }
 
@@ -32,12 +31,10 @@ struct Custom {
 pub(super) enum Assignment {
     #[default]
     Inherit,
-    Except(String),
+    Except,
     Custom(String),
-    Ungrouped,
 }
 
-#[derive(Clone)]
 pub(super) struct Workspace {
     pub id: String,
     pub root: PathBuf,
@@ -45,6 +42,7 @@ pub(super) struct Workspace {
 
 impl Workspace {
     pub(super) fn new(root: PathBuf) -> Self {
+        let root: PathBuf = root.components().collect();
         let path = root.to_string_lossy();
         let key = if cfg!(windows) { path.to_lowercase() } else { path.into_owned() };
         let digest = wire::crypto::sha256(key.as_bytes());
@@ -56,13 +54,10 @@ impl Workspace {
     }
 }
 
-pub(crate) fn repository_root(directory: &Path, has_git: impl Fn(&Path) -> io::Result<bool>) -> io::Result<Option<PathBuf>> {
-    if directory.is_absolute() {
-        for root in directory.ancestors() {
-            if has_git(&root.join(".git"))? { return Ok(Some(root.to_owned())); }
-        }
-    }
-    Ok(None)
+fn read_order<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<BTreeMap<String, Vec<u64>>, D::Error> {
+    let mut order = BTreeMap::deserialize(deserializer)?;
+    order.remove("other");
+    Ok(order)
 }
 
 pub(super) enum Change {
@@ -76,29 +71,23 @@ impl GroupSettings {
         self.custom.iter().find(|group| group.id == id)
     }
 
-    pub(super) fn group<'a>(&'a self, assignment: &'a Assignment, workspace: Option<&'a Workspace>) -> &'a str {
-        if *assignment == Assignment::Ungrouped { return OTHER; }
+    pub(super) fn group<'a>(&'a self, assignment: &'a Assignment, workspace: &'a Workspace) -> &'a str {
         if let Assignment::Custom(id) = assignment {
             if self.custom(id).is_some() { return id; }
         }
-        if let Some(workspace) = workspace {
-            if !matches!(assignment, Assignment::Except(id) if *id == workspace.id) {
-                if let Some(group) = self.workspaces.get(&workspace.id).filter(|group| self.custom(group).is_some()) {
-                    return group;
-                }
+        if *assignment != Assignment::Except {
+            if let Some(group) = self.workspaces.get(&workspace.id).filter(|group| self.custom(group).is_some()) {
+                return group;
             }
-            return &workspace.id;
         }
-        OTHER
+        &workspace.id
     }
 
     pub(super) fn start(&self, id: &str, workspace: Option<&Workspace>) -> Option<(Option<PathBuf>, Assignment)> {
         if let Some(group) = self.custom(id) {
             Some((group.directory.as_deref().map(PathBuf::from), Assignment::Custom(id.to_owned())))
-        } else if let Some(workspace) = workspace {
-            Some((Some(workspace.root.clone()), Assignment::Except(workspace.id.clone())))
         } else {
-            None
+            workspace.map(|workspace| (Some(workspace.root.clone()), Assignment::Except))
         }
     }
 
@@ -135,14 +124,12 @@ impl GroupSettings {
         Some(Change::Saved)
     }
 
-    pub(super) fn assign_terminal(&self, id: String, terminal: u64, current: &Assignment, workspace: Option<&Workspace>) -> Option<Change> {
+    pub(super) fn assign_terminal(&self, id: String, terminal: u64, current: &Assignment, workspace: &Workspace) -> Option<Change> {
         let assignment = if self.group(current, workspace) == id {
             current.clone()
         } else if self.custom(&id).is_some() {
             Assignment::Custom(id)
-        } else if id == OTHER {
-            Assignment::Ungrouped
-        } else if workspace.is_some_and(|workspace| workspace.id == id) {
+        } else if workspace.id == id {
             return Some(self.unassign(terminal, workspace));
         } else {
             return None;
@@ -150,12 +137,11 @@ impl GroupSettings {
         Some(Change::Terminal(terminal, assignment))
     }
 
-    pub(super) fn unassign(&self, terminal: u64, workspace: Option<&Workspace>) -> Change {
-        let assignment = match workspace {
-            Some(workspace) if self.group(&Assignment::Inherit, Some(workspace)) != workspace.id => {
-                Assignment::Except(workspace.id.clone())
-            }
-            _ => Assignment::Inherit,
+    pub(super) fn unassign(&self, terminal: u64, workspace: &Workspace) -> Change {
+        let assignment = if self.group(&Assignment::Inherit, workspace) == workspace.id {
+            Assignment::Inherit
+        } else {
+            Assignment::Except
         };
         Change::Terminal(terminal, assignment)
     }
@@ -239,7 +225,6 @@ impl GroupSettings {
         }).collect();
         definitions.sort_by_cached_key(|group| (group.name.to_lowercase(), group.name.clone(), group.id.clone()));
         groups.extend(definitions);
-        groups.push(TerminalGroup { id: OTHER.into(), name: "Other".into(), kind: GroupKind::Other, color: None, directory: None });
         groups
     }
 }
@@ -273,30 +258,32 @@ mod tests {
         for (id, name) in [("first", "  Zeta  "), ("second", "Alpha")] {
             assert!(matches!(settings.create(name, GroupColor::Blue, None, None, || id.into()), Some(Change::Saved)));
         }
-        assert!(matches!(settings.assign_workspace("first".into(), &a), Some(Change::Saved)));
-        assert!(matches!(settings.unassign(1, Some(&b)), Change::Terminal(1, Assignment::Inherit)));
-        assert!(matches!(settings.unassign(1, None), Change::Terminal(1, Assignment::Inherit)));
-        assert!(matches!(settings.assign_workspace("second".into(), &b), Some(Change::Saved)));
+        let home = Workspace::new(path("/home/person"));
+        let plain = Workspace::new(path("/tmp/folder"));
+        for (workspace, group) in [(&a, "first"), (&b, "second")] {
+            assert!(matches!(settings.assign_workspace(group.into(), workspace), Some(Change::Saved)));
+        }
         let encoded = serde_json::to_value(&settings).unwrap();
         assert_eq!(encoded["workspaces"], serde_json::json!({ (&a.id): "first", (&b.id): "second" }));
         let decoded: GroupSettings = serde_json::from_value(encoded).unwrap();
         assert_eq!(decoded, settings);
-        let Change::Terminal(1, unassigned) = decoded.unassign(1, Some(&a)) else { panic!("expected terminal assignment") };
+        let Change::Terminal(1, unassigned) = decoded.unassign(1, &a) else { panic!("expected terminal assignment") };
         for (assignment, workspace, group) in [
-            (Assignment::Custom("second".into()), Some(&a), "second"), (Assignment::Inherit, Some(&a), "first"),
-            (unassigned.clone(), Some(&a), a.id.as_str()),
-            (unassigned, Some(&b), "second"), (Assignment::Inherit, None, OTHER),
+            (Assignment::Custom("second".into()), &a, "second"), (Assignment::Inherit, &a, "first"),
+            (Assignment::Inherit, &b, "second"), (unassigned, &a, a.id.as_str()),
+            (Assignment::Inherit, &plain, plain.id.as_str()), (Assignment::Inherit, &home, home.id.as_str()),
         ] { assert_eq!(decoded.group(&assignment, workspace), group); }
-        let definitions = decoded.definitions([&b, &a, &b].into_iter(), false);
+        let definitions = decoded.definitions([&b, &a, &b, &home, &plain].into_iter(), false);
         assert_eq!(definitions.iter().map(|group| group.name.as_str()).collect::<Vec<_>>(),
-            ["Zeta", "Alpha", "app — work/a", "app — work/b", "Other"]);
+            ["Zeta", "Alpha", "app — work/a", "app — work/b", "folder", "person"]);
         assert!(definitions.iter().all(|group| group.directory.is_none()));
         let (directory, assignment) = decoded.start(&b.id, Some(&b)).unwrap();
         assert_eq!(directory, Some(b.root.clone()));
-        assert_eq!(decoded.group(&assignment, Some(&b)), b.id);
-        assert_eq!(decoded.group(&assignment, Some(&a)), "first");
+        assert_eq!(decoded.group(&assignment, &b), b.id);
         assert!(matches!(settings.delete("first".into()), Some(Change::Delete(_))));
-        assert_eq!(settings.group(&Assignment::Inherit, Some(&a)), a.id);
+        for assignment in [Assignment::Inherit, Assignment::Custom("first".into())] {
+            assert_eq!(settings.group(&assignment, &a), a.id);
+        }
     }
 
     #[test]
@@ -310,22 +297,24 @@ mod tests {
 
     #[test]
     fn manual_order_survives_serialization_and_forgets_ended_terminals() {
-        let mut settings: GroupSettings = serde_json::from_str(r#"{"custom":[],"workspaces":{}}"#).unwrap();
-        let members = [(1, OTHER), (2, OTHER), (3, OTHER), (4, "custom:build")];
-        assert!(settings.position(OTHER.into(), 3, Some(1), vec![1, 2, 3]));
+        let mut settings: GroupSettings = serde_json::from_str(r#"{"custom":[],"workspaces":{},"order":{"other":[42],"ws:home":[3,1,2]}}"#).unwrap();
+        let folder = "ws:home";
+        assert_eq!(settings.order, BTreeMap::from([(folder.into(), vec![3, 1, 2])]));
+        let members = [(1, folder), (2, folder), (3, folder), (4, "custom:build")];
+        assert!(settings.position(folder.into(), 3, Some(1), vec![1, 2, 3]));
         assert!(settings.position("custom:build".into(), 4, None, vec![4]));
         let encoded = serde_json::to_string(&settings).unwrap();
         let mut restored: GroupSettings = serde_json::from_str(&encoded).unwrap();
         assert_eq!(restored.ordered(members.into_iter()), [4, 3, 1, 2]);
-        assert!(!restored.position(OTHER.into(), 2, Some(4), vec![3, 1, 2]));
+        assert!(!restored.position(folder.into(), 2, Some(4), vec![3, 1, 2]));
         assert_eq!(restored, settings);
 
         assert!(restored.position("custom:build".into(), 1, Some(4), vec![4]));
-        restored.order.get_mut(OTHER).unwrap().push(2);
-        let live = [(1, "custom:build"), (2, OTHER), (4, "custom:build"), (5, OTHER), (6, "custom:build")];
+        restored.order.get_mut(folder).unwrap().push(2);
+        let live = [(1, "custom:build"), (2, folder), (4, "custom:build"), (5, folder), (6, "custom:build")];
         restored.reconcile_order(&live.into_iter().map(|(id, group)| (id, group.to_owned())).collect());
         assert_eq!(restored.ordered(live.into_iter()), [1, 4, 6, 2, 5]);
-        assert_eq!(restored.order[OTHER], [2, 5]);
+        assert_eq!(restored.order[folder], [2, 5]);
         assert_eq!(restored.order["custom:build"], [1, 4, 6]);
     }
 

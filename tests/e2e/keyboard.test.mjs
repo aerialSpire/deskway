@@ -60,9 +60,10 @@ export const area = {
     await a.v(`document.activeElement.blur()`);
     held.clear();
     await sleep(300);
-    h.check('leaving the window lets go of the keys held', await recorded() === JSON.stringify(['ControlLeft+', 'KeyC+', 'ControlLeft-', 'KeyC-']), await recorded());
+    const released = await recorded();
     await a.v(`(s.setRemoteOs('windows'), s.focus())`);
-    h.check('every key is let go after all that', await a.v(`s.info().pressed.length === 0`));
+    h.check('leaving the window lets go of the keys held',
+      released === JSON.stringify(['ControlLeft+', 'KeyC+', 'ControlLeft-', 'KeyC-']) && await a.v(`s.info().pressed.length === 0`), released);
     h.check('closing the tab during a session asks first (Ctrl+W outside full screen)', await a.v(`s.leavePageAsks()`));
 
     // A physical keyboard has been used here: the screen's focus is its text box, which asks

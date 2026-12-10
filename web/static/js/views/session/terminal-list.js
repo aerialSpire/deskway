@@ -1,0 +1,242 @@
+// Controller terminal list, group menus and revisioned presentation.
+import { dialog, formDialog } from '../page-dialogs.js';
+import { shownError } from '../../ui/dialogs.js';
+import { h } from '../../dom.js';
+import { iconButton, ICONS, notice } from '../../ui/controls.js';
+import { agoText, t } from '../../i18n.js';
+import { CAPS, Control } from '../../proto.js';
+import { terminalActions, terminalTakenNotice } from '../../ui/terminal/terminal-ui.js';
+import { dropdown } from '../../ui/menu.js';
+import { holdToOpen } from '../../ui/hold-menu.js';
+import { store } from '../../env.js';
+import { keyedViews, setAttr, setText, syncChildren } from '../../ui/dom-update.js';
+import { foldedIds, groupActions, groupCounts, groupHeader, groupHeaderName, groupSections, groupToggle, outputTimes, recordShownOutput, toggleFold } from '../../ui/terminal/terminal-groups.js';
+import { terminalRow } from '../../ui/terminal/shell/card.js';
+import { folderPicker } from './folder-picker.js';
+
+export class TerminalList {
+  constructor(view) {
+    this.view = view;
+    this.s = view.s;
+    this.rowViews = keyedViews((id) => this.createTerminalRow(id));
+    this.groupViews = keyedViews((id) => this.createTerminalSection(id));
+    this.groupList = h('div', { class: 'terminal-group-list' });
+  }
+
+  get groupKey() { return `deskway.terminalGroupsFolded.${this.s.device.id}`; }
+  get rows() { return this.s.control?.rows; }
+  get groups() { return this.s.control?.groups; }
+  get foldedGroups() {
+    if (!this.groupFolds) {
+      let saved;
+      try { saved = JSON.parse(store.get(this.groupKey)); }
+      catch { /* Ignore malformed saved state. */ }
+      this.groupFolds = foldedIds(saved);
+    }
+    return this.groupFolds;
+  }
+  get outputKey() { return `deskway.terminalLastShown.${this.s.device.id}`; }
+  get lastShown() {
+    if (!this.shownOutput) {
+      let saved;
+      try { saved = JSON.parse(store.get(this.outputKey)); }
+      catch { /* Ignore malformed saved state. */ }
+      this.shownOutput = outputTimes(saved);
+    }
+    return this.shownOutput;
+  }
+
+  recordCurrentOutput() {
+    const { terminal, currentView, choosingTerminal } = this.view;
+    if (document.hidden || currentView !== 'terminal' || choosingTerminal || !terminal.controlsReady || !terminal.terminalVisible) return;
+    const row = this.rows?.find(({ id }) => id === terminal.stream.id);
+    if (row && recordShownOutput(this.lastShown, row)) store.set(this.outputKey, JSON.stringify(this.lastShown));
+  }
+
+  terminalChoices({ stream, choose, shellMenu }) {
+    if (this.view.workspaceBlocked || !this.groups) return { empty: false, items: [] };
+    const terminals = this.rows.filter(({ id }) => !this.endedTerminals?.has(id));
+    const { rows, newTerminal } = terminalActions(terminals, {
+      t, ago: (since) => agoText(since, { seen: false }), open: choose,
+      current: stream?.attached ? stream.id : undefined, takeover: this.s.takeover, lastShown: this.lastShown,
+    });
+    const empty = this.view.choosingTerminal && !rows.length;
+    const newButton = h('button', { class: 'btn compact', type: 'button', onclick: newTerminal.run }, newTerminal.label);
+    if (empty) return { empty, items: [
+      h('div', { class: 'list-sub' }, t('terminal.empty')),
+      h('div', { class: 'terminal-create' }, newButton,
+        h('button', { class: 'btn compact', type: 'button', onclick: () => this.s.leave() }, t('tb.disconnect'))),
+    ] };
+    const actions = this.terminalGroupActions((group) => choose(null, false, group));
+    const sections = groupSections(this.groups, rows);
+    const nodes = this.rowViews(rows.map(({ id }) => id));
+    const members = (rows, group) => rows.map((row) => this.terminalRow(nodes.get(row.id), row, group, actions));
+    const groups = this.groupViews(sections.map(({ group }) => group.id));
+    syncChildren(this.groupList, sections.map((section) =>
+      this.terminalSection(groups.get(section.group.id), section, actions, members)));
+    return { empty, items: [
+      this.takenId === undefined ? null : notice(terminalTakenNotice(t, this.takenId)),
+      this.groupList,
+      this.s.hasCap(CAPS.WORKSPACE)
+        ? h('div', { class: 'terminal-create' }, newButton, this.s.connected ? h('button', { class: 'btn compact', type: 'button',
+          onclick: () => actions.create() }, t('terminal.groupCreateMenu')) : null, shellMenu) : null,
+      this.view.shellFailed ? h('small', { class: 'list-sub', role: 'status' }, t('terminal.shellSetFailed')) : null] };
+  }
+
+  createTerminalRow(id) {
+    const content = terminalRow();
+    const open = h('button', { class: 'btn compact', type: 'button', onclick: () => view.row.run() });
+    const end = iconButton(ICONS.close, { size: 'compact', 'aria-label': t('terminal.closeLabel', { id }),
+      onclick: () => this.confirmEndTerminal(id) });
+    const menu = this.groupMenu('terminal-row:' + id, (...args) => view.actions.row(view.row, view.group)(...args));
+    const el = h('div', { class: 'list-row dense view-row' }, content.el, open);
+    const buttons = h('div', { class: 'terminal-actions' });
+    const view = { el, content, open, end, menu, buttons };
+    holdToOpen(el, menu);
+    return view;
+  }
+
+  terminalRow(view, row, group, actions) {
+    const { id, closable, heading, label, disabled } = row;
+    Object.assign(view, { row, group, actions });
+    view.content.update(row, { showShell: this.s.hasCap(CAPS.SHELLS), titleTarget: view.el });
+    setText(view.open, label);
+    setAttr(view.open, 'aria-label', label + ' · ' + heading);
+    setAttr(view.open, 'disabled', disabled ? '' : null);
+    setAttr(view.end, 'aria-label', t('terminal.closeLabel', { id }));
+    setAttr(view.end, 'disabled', this.endingTerminals?.has(id) ? '' : null);
+    view.menu.setName(heading);
+    syncChildren(view.buttons, [this.s.connected && view.menu.el,
+      this.s.connected && closable && view.end]);
+    syncChildren(view.el, [view.content.el, view.open, view.buttons.childElementCount && view.buttons]);
+    return view.el;
+  }
+
+  groupMenu(id, items) {
+    const button = iconButton(ICONS.more, { size: 'compact' });
+    const menu = dropdown(id, button, items, { floating: 'top-layer', className: 'terminal-group-menu' });
+    return { ...menu, setName(name) { setAttr(button, 'aria-label', t('terminal.groupMenu', { name })); } };
+  }
+
+  refreshPanel() {
+    this.recordCurrentOutput();
+    this.s.toolbar.refreshPanel('views');
+  }
+
+  createTerminalSection(id) {
+    const body = h('div', { id: 'terminal-section-' + id, class: 'list-rows terminal-group-body' });
+    const control = groupToggle((attrs) => iconButton(ICONS.chevron, {
+      size: 'compact', class: 'terminal-group-toggle terminal-group-disclosure', ...attrs,
+    }), { bodyId: body.id, toggle: () => toggleFold(this.foldedGroups, id, () => {
+      store.set(this.groupKey, JSON.stringify(this.foldedGroups));
+      this.refreshPanel();
+    }) });
+    const label = groupHeaderName(h);
+    const counts = groupCounts(h, t);
+    const add = iconButton(ICONS.plus, { size: 'compact', onclick: () => view.actions.open(id) });
+    const menu = this.groupMenu('terminal-group:' + id, (...args) => view.actions.section(view.group)(...args));
+    const buttons = h('div', { class: 'terminal-actions' }, add, menu.el);
+    const header = groupHeader(h, 'list-row dense terminal-group-header', control, label.el, counts.el, buttons);
+    const el = h('section', { class: 'list terminal-group-section', 'data-group': id }, header, body);
+    const view = { el, body, control, label, counts, add, menu, buttons };
+    return view;
+  }
+
+  terminalSection(view, { group, rows, alerts }, actions, members) {
+    const { id, name } = group;
+    const expanded = !this.foldedGroups.includes(id);
+    const canCreate = this.s.connected;
+    Object.assign(view, { group, actions });
+    setAttr(view.control, 'aria-label', name);
+    setAttr(view.control, 'aria-expanded', expanded);
+    view.label.update(group);
+    view.counts.update(rows, alerts);
+    setAttr(view.add, 'aria-label', t('terminal.groupNewTerminal'));
+    setAttr(view.add, 'title', t('terminal.groupNewTerminal'));
+    setAttr(view.buttons, 'hidden', canCreate ? null : '');
+    view.menu.setName(name);
+    setAttr(view.body, 'hidden', expanded ? null : '');
+    syncChildren(view.body, expanded ? members(rows, group) : []);
+    return view.el;
+  }
+
+  terminalGroupActions(open) {
+    return groupActions({ h, t, groups: this.groups, open,
+      edit: (change) => this.editTerminalGroup(change),
+      input: (group, run) => {
+        const title = t(group ? 'terminal.groupRename' : 'terminal.groupCreate');
+        const field = h('input', { class: 'input', required: true, value: group?.name ?? '' });
+        formDialog(title, null, [h('label', { class: 'field-label' }, t('common.name'), field)], t('common.save'), () => {
+          const name = field.value.trim();
+          if (!name || [...name].length > 40) throw shownError('terminal.groupNameInvalid');
+          if (name !== group?.name) run(name);
+        });
+        field.select();
+      },
+      directory: (group, run) => dialog(t('terminal.groupDirectory'), group.directory,
+        [{ label: t('common.cancel') }, group.directory && { label: t('terminal.groupClearDirectory'), run: () => run('') },
+          { label: t('terminal.groupChooseDirectory'), primary: true, run: () => void this.chooseGroupDirectory(group, run) }]),
+      confirm: (title, label, run) => dialog(title, null, [{ label: t('common.cancel') }, { label, run, danger: true }]),
+    });
+  }
+
+  async chooseGroupDirectory(group, run) {
+    const manager = this.view.files.manager;
+    if (!manager?.ready) { this.s.note(t('terminal.groupFailed')); return; }
+    try {
+      const path = group.directory ? (await manager.request('resolve_dir', { text: group.directory }, 'directory').catch(() => null))?.dir.path : undefined;
+      const dir = await folderPicker(manager, { title: t('terminal.groupDirectory'), accept: t('common.save'), path, space: (volume) => this.view.files.space(volume) });
+      if (!dir || this.view.files.manager !== manager) return;
+      const { absolute } = await manager.request('resolve_dir', { dir }, 'directory');
+      if (this.view.files.manager !== manager) return;
+      if (!absolute) { this.s.note(t('terminal.groupFailed')); return; }
+      run(absolute);
+    } catch { this.s.note(t('terminal.groupFailed')); }
+  }
+
+  editTerminalGroup(change) {
+    if (this.view.workspaceBlocked || !this.s.connected || !this.groups) return;
+    const channel = this.s.control;
+    void channel.request(Control.TERMINAL_GROUP, { op: change }).then((reply) => {
+      if (!reply?.ok && !this.s.closed && this.s.control === channel && !this.view.workspaceBlocked) {
+        this.s.note(t('terminal.groupFailed'));
+      }
+    });
+  }
+
+  confirmEndTerminal(id) {
+    const connection = this.s.connection;
+    dialog(t('terminal.closeTitle', { id }), t('terminal.closeDetail'), [
+      { label: t('common.cancel') },
+      { label: t('common.close'), danger: true, run: () => {
+        if (this.s.closed || !this.s.connected || this.s.connection !== connection) return;
+        const pending = this.endingTerminals ??= new Set();
+        if (pending.has(id)) return;
+        pending.add(id);
+        this.refreshPanel();
+        void this.s.control.request(Control.END_TERMINAL, { id }).then((reply) => {
+          if (reply?.ok || this.s.closed || this.s.connection !== connection || !pending.delete(id)) return;
+          this.s.note(t('terminal.closeFailed', { id }));
+          this.refreshPanel();
+        });
+      } },
+    ]);
+  }
+
+  listChanged() {
+    this.view.terminal.updateReturnNotice(this.rows);
+    if (this.view.terminal.selection === undefined) this.view.terminal.resume();
+    for (const id of this.endingTerminals ?? []) {
+      if (!this.rows.some((row) => row.id === id)) this.endingTerminals.delete(id);
+    }
+    for (const id of this.endedTerminals ?? []) {
+      if (!this.rows.some((row) => row.id === id)) this.endedTerminals.delete(id);
+    }
+    this.view.updateControls();
+  }
+
+  reset() {
+    this.endingTerminals?.clear();
+    this.endedTerminals?.clear();
+  }
+}

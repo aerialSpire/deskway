@@ -5,7 +5,7 @@
 // [T] array of T, {T} map of T, a type name, s:x|y a string limited to those values; a
 // trailing ? marks an optional field.
 
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 15;
 export const MIN_VERSION = PROTOCOL_VERSION;
 
 // Capabilities. One exists only while some peer of the current protocol may leave it out.
@@ -68,7 +68,7 @@ export const TYPES = Object.freeze({
   FileEntry: { name: 's', kind: 's:folder|file|link|special', size: 'i', modified: 'i?', mode: 'i?', owner: 's?', attributes: '[s]?', target: 's?', opens: 'b?' },
   // here identifies the last holder at the computer, attached says whether it still holds the terminal.
   TerminalStatus: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?' },
-  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
+  TerminalPresentation: { id: 'i', since: 'i', attached: 'b', name: 's', cred: 's?', left: 'i?', here: 'b?', title: 's?', cwd: 's?', custom_name: 's?', last_output: 'i?', bell: 'b?', shell: 's?', closable: 'b?', holder_rev: 'i?', group: 's', workspace_group: 's', status: 'TerminalProgress?', notice: 'TerminalNotice?' },
   TerminalGroupOp: { discriminator: 'kind', variants: {
     create: [{ name: 's', color: 's:blue|teal|green|amber|rose|violet', directory: 's?', terminal: 'i?' }],
     update: [{ id: 's', name: 's?', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' }],
@@ -76,7 +76,7 @@ export const TYPES = Object.freeze({
     assign: [{ id: 's', terminal: 'i', before: 'i?' }, { id: 's', workspace: 's' }],
     unassign: [{ terminal: 'i' }],
   } },
-  TerminalGroup: { id: 's', name: 's', kind: 's:custom|workspace|other', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' },
+  TerminalGroup: { id: 's', name: 's', kind: 's:custom|workspace', color: 's:blue|teal|green|amber|rose|violet?', directory: 's?' },
   TerminalProgress: { state: 's:working|waiting|done', plugin: 's' },
   TerminalNotice: { text: 's', at: 'i' },
   ShellChoice: { id: 's', name: 's' },
@@ -153,10 +153,12 @@ export const CHANNELS = Object.freeze({
       'shell-settings': msg(H2B, { shells: '[ShellChoice]', current: 'ShellChoice?', directory: 's?' }),
       'set-shell': msg(B2H, { seq: 'i', id: 's' }),
       'set-shell-result': msg(H2B, { seq: 'i', ok: 'b' }),
-      'terminal-list': msg(H2B, { rev: 'i', more: 'b', terminals: '[TerminalPresentation]', groups: '[TerminalGroup]' }),
+      'terminal-list': msg(H2B, { epoch: 's', rev: 'i', more: 'b', terminals: '[TerminalPresentation]', groups: '[TerminalGroup]' }),
       'terminal-group': msg(B2H, { seq: 'i', op: 'TerminalGroupOp' }),
       'terminal-group-result': msg(H2B, { seq: 'i', ok: 'b' }),
       'terminal-send-offer': msg(H2B, { id: 'i', paths: '[s]' }),
+      'terminal-rename': msg(B2H, { id: 'i', name: 's' }),
+      'terminal-seen': msg(B2H, { id: 'i' }),
       'end-terminal': msg(B2H, { id: 'i' }),
       'end-terminal-result': msg(H2B, { id: 'i', ok: 'b' }),
       desk: msg(H2B, { v: 's' }),
@@ -265,7 +267,7 @@ export const CHANNELS = Object.freeze({
     discriminator: 't',
     messages: Object.freeze({
       open: msg(B2H, { rows: 'i', cols: 'i', id: 'i?', new: 'b?', take: 'b?', holder_rev: 'i?', group: 's?', replay_limit: 'i?' }),
-      opened: msg(H2B, { id: 'i?', replay: 'i?', encoding: 's:gzip?', truncated: 'b?' }),
+      opened: msg(H2B, { id: 'i?', replay: 'i?', encoding: 's:gzip?', truncated: 'b?', holder_rev: 'i?' }),
       resize: msg(B2H, { rows: 'i', cols: 'i' }),
       ack: msg(`${B2H},${H2B}`, { bytes: 'i' }),
       close: msg(B2H),
@@ -295,6 +297,7 @@ export const Control = Object.freeze({
   WORKSPACE_ACCESS: 'workspace-access', WORKSPACE_UNLOCK: 'workspace-unlock', WORKSPACE_UNLOCK_RESULT: 'workspace-unlock-result',
   TERMINAL_LIST: 'terminal-list', DESKTOP_VIDEO: 'desktop-video', DESKTOP_VIDEO_STATE: 'desktop-video-state', SEND_RATE: 'send-rate', REPROBE: 'reprobe',
   TERMINAL_GROUP: 'terminal-group', TERMINAL_GROUP_RESULT: 'terminal-group-result', TERMINAL_SEND_OFFER: 'terminal-send-offer',
+  TERMINAL_RENAME: 'terminal-rename', TERMINAL_SEEN: 'terminal-seen',
   END_TERMINAL: 'end-terminal', END_TERMINAL_RESULT: 'end-terminal-result',
   CURSOR_SHAPE: 'cs', LAYOUT: 'layout', CLIP_SHARE: 'clipshare', AUDIO: 'audio', CLIPBOARD: 'cb',
   CLIPBOARD_REQUEST: 'cbreq', CLIPBOARD_DATA: 'cbdata', CLIPBOARD_ERROR: 'cberr',

@@ -60,7 +60,7 @@ export const area = {
     for (let i = 0; i < size; ++i) expected[i] = (i * 31 + (i >>> 16)) & 255;
     const digest = createHash('sha256').update(expected).digest('hex');
     await page.eval(`(async () => {
-      const { FileTransfers } = await import('/js/session/file-transfers.js');
+      const { fileTransferView } = await import('/js/views/session/transfer-list.js');
       const { FILE_TRANSFER_HEADER: header, FILE_TRANSFER_FRAME: frame, FILE_TRANSFER_WINDOW: windowBytes } =
         await import('/js/proto.js');
       Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
@@ -94,7 +94,7 @@ export const area = {
           else this.text('error', m.id, ',"why":"io"');
         }
       }
-      const transfers = new FileTransfers(null, () => true, () => {}, () => {}, () => {});
+      const transfers = fileTransferView(null, { connected: () => true, update() {}, uploaded() {}, reopen() {} });
       transfers.attach(new DownloadPeer());
       transfers.download([], 'fixture', ${lit(filename)}, ${lit(filename)}, true);
       window.__streamDownload = transfers;
@@ -166,7 +166,7 @@ export const area = {
         rows: [{ entry, stamp: 'file', preview: 'text' }], volume: { label: 'C:', free: 123, total: 456 } }),
     };
     await page.eval(`(async () => {
-      const { FilesView } = await import('/js/session/files-view.js');
+      const { FilesView } = await import('/js/views/session/files-view.js');
       const replies = ${lit(replies)};
       class Channel extends EventTarget {
         constructor(label) { super(); this.label = label; this.readyState = 'open'; }
@@ -178,16 +178,17 @@ export const area = {
         }
         close() { this.readyState = 'closed'; this.dispatchEvent(new Event('close')); }
       }
-      const view = new FilesView({ connected: true, hasCap: () => true, firstContent() {} }, { ready: true, next() {} });
+      const view = new FilesView({ device: { id: 'fixture' }, connected: () => true, hasCap: () => true, transfers: { ready: true, next() {} } });
       const surface = document.createElement('div');
       surface.className = 'session files-session';
       surface.append(view.el);
       document.querySelector('#app').replaceChildren(surface);
-      view.connect({ createDataChannel(label) {
+      const open = (label) => {
         const channel = new Channel(label);
         queueMicrotask(() => channel.dispatchEvent(new Event('open')));
         return channel;
-      } });
+      };
+      view.connect({ openFileManager: () => open('file-manager'), openFileContent: () => open('file-content') });
       view.show(true);
       return true;
     })()`);

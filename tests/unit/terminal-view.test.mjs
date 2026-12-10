@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Terminal } from '../../web/static/vendor/xterm.mjs';
-import { enableUnicode11 } from '../../web/static/js/terminal-unicode.js';
-import { selectedBufferText, selectionColumn, selectionRow } from '../../web/static/js/session/terminal-selection-buffer.js';
+import { enableUnicode11 } from '../../web/static/js/ui/terminal/terminal-unicode.js';
+import { selectedBufferText, selectionColumn, selectionRow } from '../../web/static/js/ui/terminal/terminal-selection-buffer.js';
 import { createElement, Element } from './dom.mjs';
-import { DEFAULT_TEXT_SIZE } from '../../web/static/js/terminal-text-size.js';
+import { DEFAULT_TEXT_SIZE } from '../../web/static/js/ui/terminal/terminal-text-size.js';
 
 globalThis.window = new EventTarget();
 globalThis.document = {
@@ -15,9 +15,9 @@ globalThis.document = {
 };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.getComputedStyle = () => ({ fontSize: '14px', getPropertyValue: () => '' });
-const { DataView } = await import('../../web/static/js/session/data-view.js');
-const { TerminalView } = await import('../../web/static/js/session/terminal-view.js');
-const { TerminalList } = await import('../../web/static/js/session/terminal-list.js');
+const { DataView } = await import('../../web/static/js/views/session/data-view.js');
+const { TerminalView } = await import('../../web/static/js/views/session/terminal-view.js');
+const { TerminalList } = await import('../../web/static/js/views/session/terminal-list.js');
 const { imageSize } = await import('../../web/static/js/session/image-preparation.js');
 
 test('keyboard image sizing caps the longer edge and preserves aspect ratio', () => {
@@ -31,7 +31,8 @@ test('keyboard image sizing caps the longer edge and preserves aspect ratio', ()
 function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
-    stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {},
+    control: { access: {}, allowed: true, snapshot: {}, rows: [], groups: [], openTerminal: () => s.connection.pc.createDataChannel() },
+    stage: Object.assign(new Element('div'), { hidden: view === 'files', prepend() {} }), stack: new Element('div'), updateRemoteControls() {}, releaseAll() {},
     osk: {},
     get currentView() { return data.currentView; },
     toolbar: { refreshPanel() {} },
@@ -69,9 +70,14 @@ function setup(view = 'files', { queueWrites = false } = {}) {
     input(text) { terminal.stream.input(encoder.encode(text)); }
   }
   class Fitter { fit() {} }
-  const terminal = Object.assign(Object.create(TerminalView.prototype), {
-    s, status: new Element('div'), earlierOutput: new Element('div'), el: new Element('div'), screen: new Element('div'), fitter: new Fitter(), loading: Promise.resolve(),
-    font: DEFAULT_TEXT_SIZE, xterm: { Terminal: Emulator, FitAddon: Fitter, enableUnicode11 }, emulator: new Emulator({ rows: 31, cols: 93 }),
+  const terminal = Object.assign(new TerminalView(s), {
+    fitter: new Fitter(), loading: Promise.resolve(),
+    font: DEFAULT_TEXT_SIZE,
+    renderer: {
+      mountTerminal: (_screen, { dimensions }) => ({ term: new Emulator(dimensions), fitter: new Fitter() }),
+      fitTerminal: (screen, fitter) => !!(screen.clientWidth && screen.clientHeight && fitter),
+    },
+    emulator: new Emulator({ rows: 31, cols: 93 }),
   });
   Object.assign(terminal.screen, { clientWidth: 1, clientHeight: 1 });
   data.terminal = terminal;
@@ -91,7 +97,8 @@ function setup(view = 'files', { queueWrites = false } = {}) {
   };
   const connect = () => {
     const stream = makeChannel();
-    data.useChannels({ terminal: stream.channel });
+    s.connection = { pc: { createDataChannel: () => stream.channel } };
+    s.control = { ...s.control };
     data.active();
     return stream;
   };
@@ -106,7 +113,7 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   s.stage.hidden = false;
   data.currentView = 'terminal';
   data.active();
-  first.receive({ t: 'opened' });
+  first.receive({ t: 'opened', id: 7 });
   first.receive('earlier output');
   assert.equal(output(), 'earlier output');
 
@@ -116,7 +123,7 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   first.channel.onclose();
   assert.equal(data.hasTerminal, true);
   const second = connect();
-  assert.deepEqual(second.sent, [{ t: 'open', rows: 31, cols: 93, replay_limit: 80 * 1024 }]);
+  assert.deepEqual(second.sent, [{ t: 'open', id: 7, rows: 31, cols: 93, replay_limit: 80 * 1024 }]);
   second.receive({ t: 'opened', replay: 14 });
   second.receive('earlier output');
   assert.equal(data.canClose, true);
@@ -128,7 +135,7 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   assert.equal(output(), 'earlier output');
   assert.equal(terminal.controlsReady, false);
   terminal.emulator.render();
-  assert.equal(terminal.key({ t: 'x', v: 'echo current\r' }), true);
+  assert.equal(terminal.keyboardSink().send({ t: 'x', v: 'echo current\r' }), true);
   assert.deepEqual(second.sent.at(-1), encoder.encode('echo current\r'));
   second.receive(' current');
   assert.equal(output(), 'earlier output current');
@@ -136,40 +143,29 @@ test('fresh admission reattaches an open terminal from Files at its last size', 
   assert.equal(data.hasTerminal, false);
 });
 
-test('fresh admission uses a pending selection before the previous channel finishes closing', (t) => {
+test('readmission during a switch uses the pending selection and discards old writes', (t) => {
   for (const [target, selection] of [[9, { id: 9 }], [null, { new: true }]]) {
-    const { terminal, connect } = setup('terminal');
-    t.after(() => terminal.stream?.dispose());
+    const { terminal, connect, flushWrites, output } = setup('terminal', { queueWrites: true });
+    t.after(() => terminal.attachment.close());
     const first = connect();
     first.receive({ t: 'opened', id: 7 });
+    const replaced = terminal.emulator;
+    first.receive('old output');
     terminal.select(target);
     assert.equal(terminal.selection, target);
-    assert.equal(first.channel.readyState, 'closing');
+    assert.deepEqual(first.sent.at(-1), { t: 'close' });
     const lateClose = first.channel.onclose;
     const reconnected = connect();
     first.channel.readyState = 'closed';
     lateClose();
     assert.deepEqual(reconnected.sent, [{ t: 'open', rows: 31, cols: 93, replay_limit: 80 * 1024, ...selection }]);
+    reconnected.receive({ t: 'opened', id: target ?? 10 });
+    reconnected.receive('new output');
+    flushWrites();
+    assert.equal(replaced.disposed, true);
+    assert.equal(output(), 'new output');
+    assert.deepEqual(reconnected.sent.at(-1), { t: 'ack', bytes: 10 });
   }
-});
-
-test('readmission during a switch keeps queued writes out of the new terminal', () => {
-  const { terminal, connect, flushWrites, output } = setup('terminal', { queueWrites: true });
-  const first = connect();
-  first.receive({ t: 'opened', id: 7 });
-  const replaced = terminal.emulator;
-  first.receive('old output');
-  terminal.select(9);
-
-  const next = connect();
-  next.receive({ t: 'opened', id: 9 });
-  next.receive('new output');
-  flushWrites();
-
-  assert.equal(replaced.disposed, true);
-  assert.equal(output(), 'new output');
-  assert.deepEqual(first.sent.at(-1), { t: 'close' });
-  assert.deepEqual(next.sent.at(-1), { t: 'ack', bytes: 10 });
 });
 
 test('terminal switch progress clears at reveal only for the visible terminal', () => {
@@ -197,10 +193,9 @@ test('terminal switch progress clears at reveal only for the visible terminal', 
 
 test('opened refreshes the toolbar and a picker drawn before attachment', () => {
   const { s, data, connect } = setup('terminal');
-  let devices = {};
   let panel;
   Object.assign(data, {
-    terminalList: new TerminalList(data, () => devices),
+    terminalList: new TerminalList(data),
     viewText: { textContent: 'terminal.label' }, viewButton: new Element('button'),
   });
   s.toolbar = {
@@ -210,10 +205,11 @@ test('opened refreshes the toolbar and a picker drawn before attachment', () => 
   s.updateRemoteControls = () => data.updateControls();
 
   const first = connect();
-  devices = { terminals: [{ id: 7, attached: true }, { id: 9, attached: false }] };
+  s.control.groups = [{ id: 'home', name: 'Home', kind: 'workspace' }];
+  s.control.rows = [{ id: 7, attached: true, group: 'home' }, { id: 9, attached: false, group: 'home' }];
   data.refreshTerminalList();
   const firstAction = () => panel.childNodes.find((node) => node.className === 'session-section')
-    .childNodes.find((node) => node.className === 'list')
+    .childNodes.find((node) => node.className === 'terminal-group-list').childNodes[0].childNodes[1]
     .childNodes.find((row) => row.className === 'list-row dense view-row').childNodes[1];
   assert.equal(firstAction().getAttribute('disabled'), null);
   assert.equal(data.viewText.textContent, 'terminal.label');
@@ -257,14 +253,8 @@ test('copy offsets preserve wide and combined cells and skip unused wrap padding
     const read = (row) => rows[row];
     assert.equal(selectedBufferText(read, { row: 0, column: 4 }, { row: 2, column: 5 }), 'e中e\u0301\nend');
     assert.equal(selectedBufferText(read, { row: 1, column: 2 }, { row: 1, column: 3 }), 'e\u0301');
-  } finally {
-    term.dispose();
-  }
-});
-
-test('grouped CJK runs preserve cell boundaries in text selections', async () => {
-  const term = new Terminal({ cols: 24, rows: 2 });
-  try {
+    term.reset();
+    term.resize(24, 4);
     await new Promise((done) => term.write('a中ア한Ａ𠀀\x1b[31m日中\x1b[0m😀z', done));
     const row = selectionRow(term.buffer.active.getLine(0), {});
     assert.deepEqual(row.runs.map(({ parts }) => parts.filter((part) => part.doubleWidth).map(({ text }) => text)),

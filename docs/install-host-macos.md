@@ -160,6 +160,10 @@ In the Host panel, choose **Open** in the **Terminal** row to use Deskway Shell.
 create panes. Drag a divider to resize panes. Settings also lists installed monospace fonts
 and lets you adjust text size, change shortcuts, and restore defaults.
 
+Drag a tab along the strip to change its saved position. Hold it near an edge to scroll through
+more tabs, or press **Esc** to return it to its original position. **Ctrl+Shift+Page Up** and
+**Ctrl+Shift+Page Down** move the selected tab one position left or right.
+
 When more than one shell is available, **New terminals use** in **Settings** changes the shell for new tabs and panes.
 
 The **Groups** sidebar lists terminals by group. Drag its seam to change its width, or

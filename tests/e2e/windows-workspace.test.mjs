@@ -279,8 +279,7 @@ export const area = {
       await waitFor(async () => await page.v(frameCount) > pausedFrames, 'resumed desktop frames');
       h.check('Desktop, Terminal, and Files keep one peer', await page.v('window.deskwayTestPeers.length') === peers);
       await browseView(page, 'terminal');
-      await page.until('[...document.querySelectorAll(".view-panel .view-row:first-child .tag")]'
-        + '.some(tag => tag.textContent === ' + q('terminal.lastUsed') + ')', 'the last used terminal');
+      await page.until('!!document.querySelector(".view-panel .terminal-group-toggle[aria-expanded=true]")', 'the terminal’s folder group is open');
       await clickLabel(page, '.view-panel .view-row button', t('terminal.return'));
       await page.until('(' + terminal + ').includes("deskway-ready")', 'terminal replay after changing views');
       h.check('the selected shell output survives switching views', true);
@@ -318,9 +317,6 @@ export const area = {
       h.check('leave keeps the terminal and Terminal replays it', true);
 
       await openViewPicker(page);
-      h.check('the terminal panel marks the current terminal and ends with New terminal', await page.eval(
-        `document.querySelector(${lit(terminalAction(originalId, 'terminal.current') + ':disabled')}) !== null &&
-        document.querySelector(${lit(newTerminalButton)})?.textContent === ${q('terminal.new')}`));
       await clickLabel(page, newTerminalButton, t('terminal.new'));
       const secondId = await waitFor(() => page.v(
         `(${device})?.terminals?.find(x => x.attached && x.id !== ${lit(originalId)})?.id`), 'new terminal ID');

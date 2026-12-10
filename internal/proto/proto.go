@@ -11,9 +11,12 @@ import (
 // Version is the protocol version required on both signaling sockets. MinVersion is in
 // lockstep with it (docs/protocol.md, "Versions and capabilities").
 const (
-	Version    = 13
+	Version    = 15
 	MinVersion = Version
 )
+
+// MaxWorkspaces is the number of data-only sessions a host can admit.
+const MaxWorkspaces = 8
 
 // Signaling message types.
 const (
@@ -234,6 +237,7 @@ type Msg struct {
 	Same       bool            `json:"same,omitempty"`       // taken: the taker is the same device
 	Holder     *Holder         `json:"holder,omitempty"`     // status, and a host's busy bye
 	AIHolder   *Holder         `json:"ai_session,omitempty"` // status: the AI client on the AI seat
+	Workspaces []Holder        `json:"workspaces,omitempty"` // status: data-only browser sessions
 	AIState    string          `json:"ai_state,omitempty"`   // status: off, on or stopped
 	AIResume   string          `json:"ai_resume,omitempty"`  // status: nonce from the computer's local AI Stop
 	Controller *Controller     `json:"controller,omitempty"` // a busy bye to a browser

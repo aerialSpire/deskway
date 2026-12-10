@@ -37,8 +37,9 @@ pub enum PanelRequest {
     PreventSleep(bool),
     /// Start with the computer or not (Windows: the services' start type, set by the agent).
     AutoStart(bool),
-    /// End the session in progress.
+    /// End the desk session.
     Disconnect,
+    DisconnectWorkspace(String),
     /// Turn off remote access at this computer.
     DisableRemoteAccess,
     /// Stop AI control here, until a browser of the account allows it again.
@@ -150,6 +151,7 @@ impl Settings {
                 Control::SetAutoStart(on)
             }
             PanelRequest::Disconnect => Control::Disconnect,
+            PanelRequest::DisconnectWorkspace(id) => Control::DisconnectWorkspace(id),
             PanelRequest::DisableRemoteAccess => return self.change(|c| c.remote_access = false),
             PanelRequest::StopAi => Control::StopAi,
             #[cfg(desktop_host)]

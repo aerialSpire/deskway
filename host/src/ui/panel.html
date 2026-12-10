@@ -36,6 +36,8 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 /* The sign-in's fields start below its line, as the web's do below its title. */
 #login .fields { margin-top: var(--s5); }
 :where(#running) > .btn { margin-top: var(--s3); }
+:where(#workspace-sessions) { display: grid; gap: var(--s3); margin-top: var(--s3); }
+#workspace-sessions > .status-row { margin-top: 0; }
 .local-alternative { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--line); }
 .local-alternative .note { margin-top: var(--s2); line-height: var(--lh-body); }
 #local-stop-options { margin-top: var(--s4); }
@@ -121,6 +123,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
         <button class="btn compact" id="allow-remote" type="button" data-i18n="panel.allow_remote"></button>
       </div>
       <button class="btn primary block" id="end" type="button" hidden></button>
+      <div id="workspace-sessions" hidden></div>
       <div class="status-row" id="ai-row" hidden><span class="dot accent" id="ai-dot" aria-hidden="true"></span><span class="text" id="ai-line"></span><button class="btn compact" id="stop-ai" type="button"></button></div>
       <p class="note" id="ai-stop-warning" role="status" hidden></p>
       <button class="btn primary block" id="start-service" type="button" hidden data-i18n="panel.start_service"></button>
@@ -230,12 +233,14 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 
 <script type="module">
 import { hostLanguage } from './lang.js';
-import { appearanceOptions, hostAppearance } from './appearance.js';
-import { confirmation } from './confirmation.js';
-import { dialogKeys } from './js/confirmation.js';
-import { ICONS, svg } from './js/dom.js';
-import { passwordField } from './js/password-field.js';
-import { placeTip } from './js/views/tip.js';
+import { appearanceOptions, followAppearance } from './js/appearance.js';
+import { confirmation } from './js/ui/native-confirmation.js';
+import { dialogKeys } from './js/ui/confirmation.js';
+import { h, svg } from './js/dom.js';
+import { ICONS } from './js/ui/controls.js';
+import { keyedViews, setText, syncChildren } from './js/ui/dom-update.js';
+import { passwordField } from './js/ui/password-field.js';
+import { placeTip } from './js/ui/tip.js';
 import { windowButton } from './window-buttons.js';
 
 const loginPassword = passwordField($('password'), t);
@@ -247,19 +252,18 @@ window.setPanelTrafficInset = (inset) => document.body.style.setProperty('--traf
 const appearanceButton = $('appearance');
 const appearanceTip = $('appearance-tip');
 const appearanceIcons = { system: ICONS.appearanceSystem, light: ICONS.sun, dark: ICONS.moon };
-const applyAppearance = hostAppearance();
+const appearance = followAppearance();
 const positionAppearanceTip = () => {
   if (!appearanceTip.hidden) placeTip(appearanceButton, appearanceTip, window.visualViewport);
 };
-let appearance = 'system', appearanceTimer;
+let appearanceTimer;
 function renderAppearance() {
-  const name = appearanceOptions(t).find(([mode]) => mode === appearance)[1];
+  const name = appearanceOptions(t).find(([mode]) => mode === appearance.mode)[1];
   appearanceButton.setAttribute('aria-label', t('panel.appearance_label', { mode: name }));
   return name;
 }
 window.setHostAppearance = (mode, announce = false, saved = true) => {
-  appearance = mode;
-  applyAppearance(mode);
+  appearance.set(mode);
   appearanceButton.replaceChildren(svg(appearanceIcons[mode]));
   const name = renderAppearance();
   clearTimeout(appearanceTimer);
@@ -271,7 +275,7 @@ window.setHostAppearance = (mode, announce = false, saved = true) => {
 };
 appearanceButton.onclick = () => send({ cmd: 'cycle-appearance' });
 window.addEventListener('resize', positionAppearanceTip);
-window.setHostAppearance(appearance);
+window.setHostAppearance(appearance.mode);
 
 const confirmRemote = confirmation($('remote-dialog'), $('remote-no'), $('remote-yes'),
   (allow) => send({ cmd: 'remote-answer', allow }));
@@ -603,6 +607,7 @@ window.render = (s) => {
   $('version').textContent = s.version ? `v${s.version}` : '';
   $('end').hidden = !s.controller;
   $('end').textContent = s.controller ? t('panel.disconnect_name', { name: s.controller }) : '';
+  renderWorkspaceSessions(s.workspaces);
   // AI clients here: who controls this computer now (and Disconnect), or that they may (and Stop
   // AI control), or that they were stopped.
   const ai = s.ai_client ? t('panel.ai_using', { name: s.ai_client }) : s.ai_state === 'on' ? t('panel.ai_on') : s.ai_state === 'stopped' ? t('panel.ai_stopped') : '';
@@ -692,6 +697,27 @@ $('login').addEventListener('submit', (e) => {
   $('password').value = '';
 });
 $('end').addEventListener('click', () => send({ cmd: 'disconnect' }));
+// Each browser using terminals and files here, beside whoever controls the desktop.
+const workspaceRows = keyedViews((id) => {
+  const text = h('span', { class: 'text' });
+  const disconnect = h('button', { class: 'btn compact', type: 'button',
+    onclick: () => send({ cmd: 'disconnect-workspace', id }) });
+  return { text, disconnect, row: h('div', { class: 'status-row' },
+    h('span', { class: 'dot accent', 'aria-hidden': 'true' }), text, disconnect) };
+});
+
+function renderWorkspaceSessions(sessions) {
+  const list = $('workspace-sessions');
+  list.hidden = !sessions.length;
+  const rows = workspaceRows(sessions.map(({ id }) => id));
+  syncChildren(list, sessions.map(({ id, name }) => {
+    const { row, text, disconnect } = rows.get(id);
+    setText(text, t('panel.workspace_using', { name }));
+    setText(disconnect, t('overlay.disconnect'));
+    disconnect.setAttribute('aria-label', t('panel.disconnect_name', { name }));
+    return row;
+  }));
+}
 $('allow-remote').onclick = () => send({ cmd: 'allow-remote' });
 $('stop-ai').addEventListener('click', () => send({ cmd: 'stop-ai' }));
 $('sound').addEventListener('click', () => send({ cmd: 'sound', on: $('sound').getAttribute('aria-checked') !== 'true' }));
