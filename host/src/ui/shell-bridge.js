@@ -1,5 +1,5 @@
 import { Control, PaneMsg, TerminalMsg, validate } from './js/proto.js';
-import { TerminalChannel } from './js/session/terminal-channel.js';
+import { TerminalChannel, terminalEvent } from './js/session/terminal-channel.js';
 
 const rowFromHost = (row) => ({ ...row, id: String(row.id), number: row.id });
 const wireId = (id) => id == null ? id : Number(id);
@@ -115,24 +115,11 @@ class BridgeTerminal {
   resetStream() {
     this.attachment = Symbol();
     this.stream = new TerminalChannel(this.channel, this.events.output, (event) => {
-      switch (event.t) {
-        case TerminalMsg.OPENED:
-          this.failed = this.retrying = false;
-          this.events.attached();
-          break;
-        case TerminalMsg.DETACHED:
-          this.failed = false;
-          this.events.taken();
-          break;
-        case TerminalMsg.CLOSED:
-        case TerminalMsg.EXIT:
-          this.failed = false;
-          this.events.ended();
-          break;
-        case TerminalMsg.ERROR:
-          this.fail(event.why);
-          break;
-      }
+      const kind = terminalEvent(event);
+      if (kind === 'failed') { this.fail(event.why); return; }
+      this.failed = false;
+      if (kind === 'attached') this.retrying = false;
+      this.events[kind]();
     });
   }
 

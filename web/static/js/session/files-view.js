@@ -3,7 +3,7 @@ import { h, iconButton, ICONS, emptyState, openFilePicker } from '../dom.js';
 import { formDialog, shownError } from '../dialogs.js';
 import { store } from '../env.js';
 import { dateTimeText, fmtSize, numberText, t } from '../i18n.js';
-import { CAPS, CHANNEL } from '../proto.js';
+import { CAPS } from '../proto.js';
 import { dropdown } from '../views/menu.js';
 import { crumbs, decodeName, displayName, entryActions, permissions, safeText } from './file-listing.js';
 import { FileManager } from './file-manager.js';
@@ -87,19 +87,19 @@ export class FilesView {
     this.update();
   }
 
-  connect(pc) {
+  connect(workspace) {
     if (this.manager) return;
-    const manager = new FileManager(pc.createDataChannel(CHANNEL.FILE_MANAGER), () => {
+    const manager = new FileManager(workspace.openFileManager(), () => {
       if (this.manager !== manager) return;
       this.managerChanged();
     });
     this.manager = manager;
-    this.contentPC = pc;
+    this.workspace = workspace;
     this.createContent();
   }
 
   createContent() {
-    const channel = this.contentPC.createDataChannel(CHANNEL.FILE_CONTENT);
+    const channel = this.workspace.openFileContent();
     const content = new FileContent(channel);
     this.content = content;
     channel.addEventListener('open', () => {
@@ -115,7 +115,7 @@ export class FilesView {
   }
 
   async openContent() {
-    if (!this.contentPC || !this.manager?.ready) throw shownError('files.disconnected');
+    if (!this.workspace || !this.manager?.ready) throw shownError('files.disconnected');
     const content = this.content;
     return (content?.ready || content?.channel.readyState === 'connecting' ? content : this.createContent()).opened();
   }
@@ -330,7 +330,7 @@ export class FilesView {
     this.manager?.close();
     this.content?.channel.close();
     this.manager = this.content = null;
-    this.contentPC = null;
+    this.workspace = null;
     this.fail();
   }
 
@@ -515,7 +515,7 @@ export class FilesView {
     const name = displayName(entry.name);
     const actions = this.roots && !search ? ['open'] : entryActions(entry);
     const path = dir?.path || this.path;
-    const preview = managed?.preview && this.contentPC;
+    const preview = managed?.preview && this.workspace;
     if (managed && dir) managed.ref = { dir, entry: entry.name, stamp: managed.stamp };
     const open = () => this.open([...path, entry.name]);
     const button = iconButton(ICONS.more, { 'aria-label': t('files.entryActions', { name }) });
@@ -606,7 +606,7 @@ export class FilesView {
   }
 
   editable(row) {
-    return !!this.contentPC && row?.preview === 'text' && row.entry.size <= 1024 * 1024;
+    return !!this.workspace && row?.preview === 'text' && row.entry.size <= 1024 * 1024;
   }
 
   download(entry, path, stamp, shareImage = false) {

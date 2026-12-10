@@ -2,7 +2,7 @@
 import { dialog } from '../dialogs.js';
 import { h, ICONS, loading, svg } from '../dom.js';
 import { t } from '../i18n.js';
-import { CAPS, Control, validate, CHANNEL } from '../proto.js';
+import { CAPS, Control } from '../proto.js';
 import { keyedViews, setAttr, setText, syncChildren } from '../dom-update.js';
 import { dropdown } from '../views/menu.js';
 import { TerminalList } from './terminal-list.js';
@@ -19,7 +19,6 @@ export class DataView {
     this.s = s;
     this.terminalList = new TerminalList(this, deviceStatus);
     this.currentView = view;
-    this.access = null;
     this.accessCard = new WorkspaceAccessCard(s);
     s.stage.append(this.accessCard.el);
     this.choosingTerminal = target === 'choose';
@@ -48,6 +47,7 @@ export class DataView {
   }
 
   get terminalFiles() { return this.terminalOffers ??= new TerminalOffers(this); }
+  get access() { return this.s.control?.access ?? null; }
   get workspaceBlocked() { return this.access === null || !!this.access?.reason; }
   get filesVisible() { return this.currentView === 'files'; }
   get searchFocused() { return this.terminal.searchFocused; }
@@ -296,33 +296,30 @@ export class DataView {
   }
 
   readShellSettings() {
-    if (this.workspaceBlocked || !this.s.connected || !this.s.hasCap(CAPS.SHELLS) || this.shellPending !== undefined) return;
-    if (!this.shellReading) this.shellReading = this.s.send({ t: Control.SHELLS });
-    if (this.shellReading) this.shellReadOnOpen = false;
-  }
-
-  shellSettings(message) {
-    if (!this.s.hasCap(CAPS.SHELLS) || !this.shellReading || validate('control', message)) return;
-    this.shellReading = false;
-    this.shellSnapshot = message;
-    this.terminalList.refreshPanel();
+    if (this.workspaceBlocked || !this.s.connected || !this.s.hasCap(CAPS.SHELLS) || this.shellPending || this.shellReading) return;
+    const request = this.shellReading = this.s.control.request(Control.SHELLS);
+    this.shellReadOnOpen = false;
+    void request.then((message) => {
+      if (this.shellReading !== request) return;
+      this.shellReading = undefined;
+      if (message) this.shellSnapshot = message;
+      this.terminalList.refreshPanel();
+    });
   }
 
   setShell(id) {
-    if (!this.s.connected || !this.s.hasCap(CAPS.SHELLS) || this.shellReading || this.shellPending !== undefined
+    if (!this.s.connected || !this.s.hasCap(CAPS.SHELLS) || this.shellReading || this.shellPending
         || id === this.shellSnapshot?.current?.id) return;
-    const seq = this.shellSequence = ((this.shellSequence ?? 0) + 1) >>> 0;
-    this.shellFailed = !this.s.send({ t: Control.SET_SHELL, seq, id });
-    if (!this.shellFailed) this.shellPending = seq;
+    const request = this.shellPending = this.s.control.request(Control.SET_SHELL, { id });
+    this.shellFailed = false;
     this.terminalList.refreshPanel();
-  }
-
-  shellSetResult(message) {
-    if (!this.s.hasCap(CAPS.SHELLS) || validate('control', message) || message.seq !== this.shellPending) return;
-    this.shellPending = undefined;
-    this.shellFailed = !message.ok;
-    if (message.ok) this.readShellSettings();
-    this.terminalList.refreshPanel();
+    void request.then((message) => {
+      if (this.shellPending !== request) return;
+      this.shellPending = undefined;
+      this.shellFailed = !message?.ok;
+      if (message?.ok) this.readShellSettings();
+      this.terminalList.refreshPanel();
+    });
   }
 
   shellMenu() {
@@ -373,7 +370,6 @@ export class DataView {
   useChannels(channels) { if (channels.terminal) this.terminal.useChannels(channels); }
 
   applyCaps() {
-    if (!this.s.hasCap(CAPS.WORKSPACE)) { this.s.connection.end('no_terminal'); return; }
     if (!this.s.hasCap(CAPS.SHELLS)) this.clearShellSettings();
     this.readOpenedShellPanel();
     if (!this.workspaceBlocked) this.connectFiles();
@@ -381,16 +377,11 @@ export class DataView {
   }
 
   connectFiles() {
-    this.files.connect(this.s.connection.pc);
+    this.files.connect(this.s.control);
     this.openTransfers();
   }
 
-  workspaceAccess(message) {
-    if (validate('control', message)) return;
-    const { reason, account } = message;
-    if (this.access && this.access.reason === reason && this.access.account === account) return;
-    const wasReady = this.access !== null && !this.workspaceBlocked;
-    this.access = { reason, account };
+  workspaceAccess(wasReady) {
     if (wasReady) this.resetWorkspace();
     if (!this.workspaceBlocked) this.connectFiles();
     this.show(this.currentView);
@@ -418,17 +409,16 @@ export class DataView {
 
   openTransfers() {
     if (!this.workspaceBlocked && this.s.connected && this.s.hasCap(CAPS.WORKSPACE) && !this.transfers.channel) {
-      this.transfers.attach(this.s.connection.pc.createDataChannel(CHANNEL.FILE_TRANSFER));
+      this.transfers.attach(this.s.control.openTransfers());
     }
   }
 
   clearShellSettings() {
-    this.shellSnapshot = this.shellPending = undefined;
-    this.shellReading = this.shellFailed = this.shellReadOnOpen = false;
+    this.shellSnapshot = this.shellPending = this.shellReading = undefined;
+    this.shellFailed = this.shellReadOnOpen = false;
   }
 
   reconnect() {
-    this.access = null;
     this.resetWorkspace();
     this.show(this.currentView);
   }

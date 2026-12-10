@@ -27,6 +27,19 @@ export const state = {
 };
 
 const pages = {};
+const deviceObservers = new Set();
+
+export function setDevices(devices) {
+  state.devices = devices;
+  state.devicesLoaded = true;
+  for (const notify of deviceObservers) notify(devices);
+}
+
+export function observeDevices(notify) {
+  deviceObservers.add(notify);
+  if (state.devicesLoaded) notify(state.devices);
+  return () => deviceObservers.delete(notify);
+}
 
 // `draw()` draws the page into the app root; `leave()` releases resources owned by it.
 export function registerPage(name, draw, leave) { pages[name] = { draw, leave }; }

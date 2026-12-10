@@ -1,18 +1,13 @@
 import { h } from '../dom.js';
 import { dialog, shownError } from '../dialogs.js';
-import { randomId } from '../env.js';
-import { updateID } from '../host-key.js';
 import { fmtSize, t } from '../i18n.js';
-import { CAPS, Control, PROTOCOL_VERSION, CHANNEL } from '../proto.js';
 import { state } from '../state.js';
-import { Connection } from './connection.js';
+import { connectionDeps } from './connection-deps.js';
+import { supportsWorkspace, WorkspaceLink } from './workspace-link.js';
 import { FileManager } from './file-manager.js';
 import { FileTransfers } from './file-transfers.js';
 import { folderPicker } from './folder-picker.js';
 import { folderTargets } from './folder-upload.js';
-
-export const relayConnections = new Map();
-const support = (caps) => !!caps?.includes(CAPS.WORKSPACE);
 
 function computerPicker(source, signal) {
   if (signal.aborted) return Promise.resolve(null);
@@ -26,10 +21,10 @@ function computerPicker(source, signal) {
     const devices = state.devices.filter((device) => device.id !== source);
     const list = h('div', { class: 'list plain folder-list', role: 'list' }, devices.map((device) =>
       h('div', { class: 'list-row dense folder-choice', role: 'listitem' },
-        h('button', { class: 'btn text files-name', type: 'button', disabled: !device.online || !support(device.caps),
+        h('button', { class: 'btn text files-name', type: 'button', disabled: !device.online || !supportsWorkspace(device),
           onclick: () => finish(device),
         }, h('bdi', {}, device.name || device.machine?.name || device.id)),
-        h('span', {}, t(!device.online ? 'files.relayOffline' : support(device.caps) ? 'files.relayOnline' : 'files.relayUnsupported')))));
+        h('span', {}, t(!device.online ? 'files.relayOffline' : supportsWorkspace(device) ? 'files.relayOnline' : 'files.relayUnsupported')))));
     const overlay = dialog(t('files.send'), h('div', {},
       h('p', {}, t('files.relayExplanation')), list,
       devices.length ? null : h('p', {}, t('files.relayNoComputers')),
@@ -38,47 +33,30 @@ function computerPicker(source, signal) {
   });
 }
 
-export function openDestination(source, device, transfersReady, ended) {
-  const connection = new Connection({
-    id: randomId(), device, mode: 'data', page: `+${updateID()}`, deps: source.deps,
-  });
-  let manager, hello;
-  const uploads = new FileTransfers(null, () => connection.state === 'active', () => {
-    if (manager?.ready && uploads.ready) transfersReady({ manager, uploads });
-  }, () => {}, () => connection.end('failed'));
+export function openDestination({ device, transfersReady, ended, deps = connectionDeps() }) {
+  let manager;
+  const ready = () => { if (manager?.ready && uploads.ready) transfersReady({ manager, uploads }); };
+  const uploads = new FileTransfers(null, () => link.state.state === 'ready', ready, () => {}, () => link.stop('failed'));
   // Conflicts are displayed in the existing dialog layer even when this transfer list has no strip.
-  relayConnections.set(connection.id, connection);
-  connection.on('ended', (result) => {
-    relayConnections.delete(connection.id);
-    manager?.close();
-    uploads.destroy();
-    ended(result.reason);
-  });
-  connection.on('channels', ({ input }) => {
-    const sayHello = () => input.send(JSON.stringify({ t: Control.HELLO, version: PROTOCOL_VERSION, caps: [] }));
-    input.addEventListener('open', sayHello);
-    input.addEventListener('message', ({ data }) => {
-      let message;
-      try { message = JSON.parse(data); } catch { return; }
-      if (message.t === Control.HELLO) {
-        hello = message.version === PROTOCOL_VERSION && support(message.caps);
-        if (!hello) connection.end('failed');
-        return;
-      }
-      if (!hello || message.t !== Control.WORKSPACE_ACCESS || manager) return;
-      if (message.reason) {
-        connection.end(message.reason);
-        return;
-      }
-      manager = new FileManager(connection.pc.createDataChannel(CHANNEL.FILE_MANAGER), () => {
-        if (manager.ready && uploads.ready) transfersReady({ manager, uploads });
-        if (!manager.ready && !connection.ended) connection.end('failed');
+  const link = new WorkspaceLink({ device, deps, reconnect: false,
+    onChange({ state, channel }) {
+      if (!channel) return;
+      if (channel.access?.reason) { link.stop(channel.access.reason); return; }
+      if (state.state !== 'ready' || manager) return;
+      manager = new FileManager(channel.openFileManager(), () => {
+        if (manager.ready) ready();
+        else if (link.channel) link.stop('failed');
       });
-      uploads.attach(connection.pc.createDataChannel(CHANNEL.FILE_TRANSFER));
-    });
+      uploads.attach(channel.openTransfers());
+    },
+    onEnd({ reason }) {
+      manager?.close();
+      uploads.destroy();
+      ended(reason);
+    },
   });
-  void connection.start().catch(() => connection.end('failed'));
-  return connection;
+  link.start();
+  return link;
 }
 
 class RelayFile {
@@ -104,7 +82,7 @@ export async function sendToComputer(view, rows) {
   const title = t('files.send');
   let task;
   let manager;
-  let connection;
+  let destinationLink;
   let reader;
   let sourceMeta;
   let destination;
@@ -118,7 +96,7 @@ export async function sendToComputer(view, rows) {
     stop.abort();
     destination?.uploads.cancelBatch(batch);
     void reader?.cancel().catch(() => {});
-    connection?.end('closed');
+    destinationLink?.stop();
   };
   source.on('ended', cancel);
   try {
@@ -137,7 +115,7 @@ export async function sendToComputer(view, rows) {
     failure.catch(() => {});
     destination = await Promise.race([
       failure,
-      new Promise((resolve) => { connection = openDestination(source, device, resolve, aborted); }),
+      new Promise((resolve) => { destinationLink = openDestination({ device, transfersReady: resolve, ended: aborted }); }),
     ]);
     const dir = await Promise.race([failure, folderPicker(destination.manager, {
       title, signal: stop.signal, accept: t('files.sendHere'), space: (volume) => view.space(volume),
@@ -187,6 +165,6 @@ export async function sendToComputer(view, rows) {
     source.off('ended', cancel);
     if (reader) { await reader.cancel().catch(() => {}); reader.releaseLock(); }
     if (sourceMeta) void manager.request('content_close', { handle: sourceMeta.handle }).catch(() => {});
-    connection?.end('closed');
+    destinationLink?.stop();
   }
 }

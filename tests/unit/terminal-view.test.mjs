@@ -31,6 +31,7 @@ test('keyboard image sizing caps the longer edge and preserves aspect ratio', ()
 function setup(view = 'files', { queueWrites = false } = {}) {
   const s = {
     connected: true, hasCap: () => true, caps: new Set(), device: {}, waiting: null,
+    control: { access: {} },
     stage: { hidden: view === 'files' }, updateRemoteControls() {}, releaseAll() {},
     osk: {},
     get currentView() { return data.currentView; },
