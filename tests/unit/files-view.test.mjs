@@ -131,6 +131,34 @@ test('an upload refreshes the listing without closing the unsaved editor', async
   assert.equal(draft.input.value, 'unsaved draft');
 });
 
+test('a closed manager channel reopens on the same workspace and keeps the current folder', () => {
+  const { view } = filesView();
+  const channels = [];
+  const opened = [];
+  const content = {};
+  const path = [key('home')];
+  Object.assign(view, { path, started: true, transfers: { next() {} }, installManagerControls() {},
+    createContent() { this.content = content; }, open(folder) { opened.push(folder); } });
+  const workspace = { openFileManager() {
+    const channel = new EventTarget();
+    channel.readyState = 'connecting';
+    channels.push(channel);
+    return channel;
+  } };
+  view.connect(workspace);
+  channels[0].readyState = 'open';
+  channels[0].dispatchEvent(new Event('open'));
+  channels[0].readyState = 'closed';
+  channels[0].dispatchEvent(new Event('close'));
+  assert.equal(channels.length, 2);
+  assert.equal(view.content, content);
+  assert.equal(view.workspace, workspace);
+  channels[1].readyState = 'open';
+  channels[1].dispatchEvent(new Event('open'));
+  assert.equal(view.ready, true);
+  assert.deepEqual(opened, [path, path]);
+});
+
 test('an idle content stream releases its slot and a closed channel can reopen', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { view } = filesView();

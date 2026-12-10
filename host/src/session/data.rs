@@ -542,7 +542,7 @@ impl Role for Data {
         } else if let Some(manager) = self.manager.as_mut().filter(|m| m.channel == Some(d.id)) {
             if !manager.receive(d.binary, &d.data) {
                 cx.rtc.direct_api().close_data_channel(d.id);
-                self.manager = None;
+                manager.detach();
             }
         } else if let Some(content) = self.content.as_mut().filter(|t| t.channel() == Some(d.id)) {
             if !content.receive(d.data, d.binary) {
@@ -569,7 +569,7 @@ impl Role for Data {
                 self.shell_read_waiting = false;
             }
             if self.close_terminal(id, cx.lost_at().unwrap_or_else(Instant::now)) { return; }
-            if self.manager.as_ref().is_some_and(|m| m.channel == Some(id)) { self.manager = None; }
+            if let Some(manager) = self.manager.as_mut().filter(|m| m.channel == Some(id)) { manager.detach(); }
             if let Some(content) = self.content.as_mut().filter(|t| t.channel() == Some(id)) { content.ended(Reason::Left); }
             if let Some(transfer) = self.transfers.as_mut().filter(|t| t.channel() == Some(id)) {
                 transfer.detach();
@@ -597,8 +597,8 @@ impl Role for Data {
     }
 
     fn file_manager_reply(&mut self, channel: ChannelId, text: Vec<u8>) {
-        if let Some(manager) = self.manager.as_mut().filter(|manager| manager.channel == Some(channel)) {
-            manager.reply(text);
+        if let Some(manager) = self.manager.as_mut() {
+            manager.reply(channel, text);
         }
     }
 
@@ -759,6 +759,24 @@ mod tests {
         str0m::Rtc::builder().set_dtls_cert(str0m::config::DtlsCert {
             certificate: cert.der().to_vec(), private_key: signing_key.serialize_der(),
         }).build(Instant::now())
+    }
+
+    #[test]
+    fn file_manager_survives_a_channel_close() {
+        let (updates, _) = Waker::default().channel();
+        let registry = Registry::new(|_, _| Ok(terminal::registry::fake_pty()), updates);
+        let mut data = admitted(&registry, "session");
+        let browser = (data.live.browser.bind)(data.lease.user().unwrap(), false).unwrap();
+        data.bind_files(browser, data.live.page.clone());
+        let now = Instant::now();
+        let mut rtc = rtc_with_test_cert();
+        let mut peer = super::super::Peer { session: "session".into(), out: Waker::default().channel().0,
+            updates: Waker::default().channel().0, established: false, machine: peer::state::Machine::new(now),
+            control: None, release: Box::new(|| {}), started: now, lost_at: None };
+        let id = rtc.sdp_api().add_channel(wire::file_manager::CHANNEL.into());
+        data.manager.as_mut().unwrap().channel = Some(id);
+        data.rtc_event(&mut Cx { rtc: &mut rtc, peer: &mut peer }, Event::ChannelClose(id));
+        assert!(data.manager.as_ref().is_some_and(|manager| manager.channel.is_none()));
     }
 
     #[test]

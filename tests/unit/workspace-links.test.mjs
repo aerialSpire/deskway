@@ -150,6 +150,26 @@ test('workspace requests match their replies and settle on connection end', asyn
   link.stop();
 });
 
+test('a missing workspace reply releases the request at its deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const env = fakeEnvironment();
+  const link = new WorkspaceLink({ device: pc('requests'), deps: env.deps });
+  link.start();
+  t.after(() => link.stop());
+  const input = await env.open(link.connection);
+  const channel = link.channel;
+  const pending = channel.request(Control.SHELLS);
+  assert.equal(channel.request(Control.SHELLS), pending);
+  t.mock.timers.tick(29_999);
+  assert.equal(channel.request(Control.SHELLS), pending);
+  t.mock.timers.tick(1);
+  assert.equal(await Promise.race([pending, Promise.resolve('pending')]), null);
+  const retry = channel.request(Control.SHELLS);
+  assert.notEqual(retry, pending);
+  input.message({ t: Control.SHELL_SETTINGS, shells: [] });
+  assert.deepEqual(await retry, { t: Control.SHELL_SETTINGS, shells: [] });
+});
+
 test('file relays open independent data links without readmission', async () => {
   globalThis.matchMedia = () => ({ matches: false });
   globalThis.document = { getElementById: () => null, addEventListener() {} };
@@ -323,7 +343,7 @@ test('unified and data links share replay, opening phases, retry, and readmissio
       const create = connection.pc.createDataChannel.bind(connection.pc);
       connection.pc.createDataChannel = (label) => {
         const channel = create(label);
-        if (label === CHANNEL.TERMINAL) terminals.push(channel);
+        if (label === CHANNEL.TERMINAL && terminals.push(channel) === 1) channel.close();
         return channel;
       };
     }
@@ -340,6 +360,10 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     });
     t.after(() => { stream.close(); connection.end('left'); });
     stream.update();
+    assert.equal(stream.openingPhase, 'failed');
+    assert.equal(terminals[0].readyState, 'closed');
+    stream.retry();
+    stream.update();
     const first = terminals.at(-1);
     assert.equal(stream.openingPhase, 'connecting');
     first.open();
@@ -352,7 +376,7 @@ test('unified and data links share replay, opening phases, retry, and readmissio
     second.open();
     env.timers.advance(15_000);
     assert.equal(stream.openingPhase, 'failed');
-    assert.equal(terminals.length, 2);
+    assert.equal(terminals.length, 3);
     stream.retry();
     const third = terminals.at(-1);
     third.open();

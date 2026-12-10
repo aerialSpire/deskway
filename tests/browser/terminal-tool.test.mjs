@@ -228,8 +228,8 @@ test('terminal tool scopes its sidebar, preserves disconnected panes, opens File
   await click(page, '#group-sidebar .group-sidebar-row .terminal-actions button');
   assert.equal(await clickText('.menu:not([hidden]) .menu-item', 'End terminal'), true);
   await capture(page, 'end-confirmation');
-  assert.ok(await page.eval('document.querySelector("#dialog-root .danger")'));
-  await click(page, '#dialog-root .dialog-actions .danger');
+  assert.equal(await page.eval(visible('#confirm[open] #confirm-action.danger')), true);
+  await click(page, '#confirm-action');
   await page.until('!document.querySelector("#group-sidebar [data-group-terminal]")', 'terminal ended');
   assert.equal(await page.eval('controllerShell.events.some(([pc, m]) => pc === "second" && m.t === "end-terminal" && m.id === 1)'), true);
   await click(page, '.pane [data-pane-action="right"]');
@@ -420,6 +420,47 @@ test('portrait terminal pages keep the same attachment through Back layers and r
   assert.equal(await page.eval(opens), reopened);
 });
 
+test('portrait forgets cached pictures when their terminal, computer or run is gone', { timeout: 60000 }, async (t) => {
+  const { page, loadTerminalTool } = await launch(t);
+  const tile = '.terminal-portrait-tile[aria-label="Build"]';
+  const home = '[data-portrait-view="home"]';
+  const open = async (title) => {
+    assert.equal(await page.clickText('.terminal-portrait-row .list-row', title), true);
+    await page.until(visible('.pane.focused .emulator:not(.unrendered) .xterm'), 'terminal buffer drawn');
+  };
+  const back = async () => { await page.eval('history.back()'); };
+  await page.metrics(390, 844, true, 1);
+  await loadTerminalTool('en', { portrait: true });
+  await page.until(visible(home + ' .terminal-portrait-row'), 'portrait home');
+  for (const [change, restore] of [
+    ['controllerShell.list("first", { omit: 1 })', 'controllerShell.list("first")'],
+    ['controllerShell.list("first", { epoch: "other-run" })', 'controllerShell.list("first")'],
+    ['controllerShell.present("first", false)', 'controllerShell.present("first", true)'],
+  ]) {
+    await open('Build');
+    await back();
+    await page.until(visible(home), 'Build is put back');
+    await open('Run tests');
+    await click(page, '.terminal-portrait-identity');
+    assert.equal(await page.eval(visible(tile + ' pre')), true, 'putting it back keeps the picture');
+    await back();
+    await page.until(visible('[data-portrait-view="terminal"]'), 'back from overview');
+    await back();
+    await page.until(visible(home), 'Run tests is put back');
+    await page.eval(change);
+    await page.eval(restore);
+    await page.until('document.querySelector(".terminal-portrait-scroll").textContent.includes("Run tests")', 'list returned');
+    await open('Run tests');
+    await click(page, '.terminal-portrait-identity');
+    assert.equal(await page.eval(visible(tile)), true);
+    assert.equal(await page.eval(visible(tile + ' pre')), false, change);
+    await back();
+    await page.until(visible('[data-portrait-view="terminal"]'), 'back from overview');
+    await back();
+    await page.until(visible(home), 'back to portrait home');
+  }
+});
+
 test('portrait shows a taken terminal, takes it, and ends it after confirmation', { timeout: 45000 }, async (t) => {
   const { page, loadTerminalTool } = await launch(t);
   await page.metrics(390, 844, true, 1);
@@ -436,8 +477,12 @@ test('portrait shows a taken terminal, takes it, and ends it after confirmation'
   await click(page, '.terminal-tool > .toolbar-tab');
   await click(page, '.terminal-portrait-title [aria-haspopup="menu"]');
   await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
-  await page.until(visible('#dialog-root .dialog'), 'end confirmation');
-  await page.clickText('#dialog-root .btn.danger', 'End terminal');
+  assert.equal(await page.eval(visible('#confirm[open] #confirm-action.danger')), true);
+  await click(page, '#confirm-cancel');
+  assert.equal(await page.eval('controllerShell.events.some(([, event]) => event.t === "end-terminal")'), false);
+  await click(page, '.terminal-portrait-title [aria-haspopup="menu"]');
+  await page.clickText('.terminal-portrait-title .menu-item', 'End terminal');
+  await page.clickText('#confirm-action', 'End terminal');
   await page.until('controllerShell.events.some(([, event]) => event.t === "end-terminal" && event.id === 1)', 'end reaches the host');
 });
 

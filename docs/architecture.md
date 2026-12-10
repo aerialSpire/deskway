@@ -51,7 +51,8 @@ The page owns its workspace links, saved layout, preferences and group folding. 
 workspace and portrait pages share those links and the same live panes. Each terminal and group
 ID includes the computer and registry run. A lost connection keeps its pane and last rendered
 screen until the link returns. Putting a terminal back releases its attachment. The portrait
-overview reads open panes' emulator buffers. The Files view uses the terminal's connection in
+overview reads open panes' emulator buffers and caches pictures of put-back panes while their
+terminal remains listed. The Files view uses the terminal's connection in
 either orientation. Browser Back dismisses one overlay or page at a time through `state.js`.
 
 `session/terminal-stream.js` opens a terminal over either workspace connection when its pane
@@ -59,6 +60,8 @@ or page first appears. The terminal lists render from the computer's snapshots, 
 activity and output time. The stream requests 80 KiB of history, requests the retained history
 when asked, and reopens the same shell after readmission. A shown landscape pane keeps its
 attachment until closed. Returning from a portrait terminal page puts that terminal back.
+Workspace control requests time out after 30 seconds. Shell settings show a failure when a
+read or change is unanswered.
 
 `session/touch-terminal.js` supplies reveal after the first drawn frame, the keyboard sink,
 gestures, copy mode with held output, search, Compose and image sending. Both browser surfaces use
@@ -254,8 +257,10 @@ The AI seat uses the same device proofs and signed AI switch on all hosts.
 
 The workspace role runs one file manager request and one transfer per session at a time, with at
 most two filesystem workers across the host. Before calling the workspace a worker checks the
-session's admission in the terminal registry. The workspace resolves the directory on
-the first page, selects each sorted page with bounded memory and applies filesystem changes.
+session's admission in the terminal registry. If the file manager channel closes, the host keeps
+the workspace's file manager and the browser reopens the channel at the current folder. The workspace
+resolves the directory on the first page, selects each sorted page with bounded memory and applies
+filesystem changes.
 The browser uses the returned path and cursor for successive pages. The AI listing scans
 until it has up to 2,000 readable entries, with its own `more` field. The browser workspace
 checks access before describing each page entry and before each transfer filesystem step.
@@ -854,7 +859,8 @@ The source of truth is the viewer's constraints.
   of its stderr tail and waits five seconds before allowing the same profile to start again.
   A gateway that reports loss of its sign-in retires the grant.
 - The state file belongs to a single process. The store holds an OS lock on `state.json.lock`
-  while it is open and rewrites the whole file from memory. Account links live in
+  while it is open and rewrites the whole file from memory. A failed write restores the prior
+  records. Member removal ends connections only after the removal is saved. Account links live in
   `state.json.links` with a separate OS lock held for each operation. `deskway-server admin-link`
   writes the fixed admin link record under the links lock. The server resolves that record to
   first setup or admin recovery under the store lock. A reset link is bound to the account and password epoch at issuance. The same-origin JSON redemption endpoint accepts the derived login credential and commits the new verifier and controller login. Reset also revokes earlier access and marks the computers for local sign-in.

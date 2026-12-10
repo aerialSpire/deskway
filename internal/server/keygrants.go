@@ -46,7 +46,7 @@ func (s *Store) rejectKeyClient(account, approver, id string) error {
 	if !s.liveControllerLocked(account, approver) || b == nil || b.Owner != account || b.Approved || b.Role != proto.RoleAI {
 		return errNoBrowser
 	}
-	return s.saveKeyChangesLocked(func() { delete(s.Browsers, id) })
+	return s.commitLocked(func() { delete(s.Browsers, id) })
 }
 
 func (s *Store) approvalForLogin(account, login string) *proto.AIApproval {
@@ -140,7 +140,7 @@ func (s *Store) approveKeyClient(account, approver, id string, approval proto.AI
 	if err := s.validateGrantChangesLocked(account, approval, changes, proto.UpdateGrant); err != nil {
 		return err
 	}
-	return s.saveKeyChangesLocked(func() {
+	return s.commitLocked(func() {
 		authorized := *b
 		authorized.Approved, authorized.Pickup, authorized.Approval = true, true, &approval
 		s.Browsers[id] = &authorized
@@ -176,7 +176,7 @@ func (s *Store) removeKeyClient(account, approver, id string, changes grantChang
 		return nil, "", err
 	}
 	var profiles []string
-	err := s.saveKeyChangesLocked(func() {
+	err := s.commitLocked(func() {
 		delete(s.Browsers, id)
 		profiles = s.mcpRemoveLocked(map[string]bool{id: true})
 		s.queueGrantChangesLocked(changes)
@@ -212,7 +212,7 @@ func (s *Store) setKeySwitch(account, approver, host string, grantUpdates []prot
 		}
 		delete(active, update.Grant)
 	}
-	return s.saveKeyChangesLocked(func() {
+	return s.commitLocked(func() {
 		for _, update := range grantUpdates {
 			s.queueGrantChangesLocked(grantChanges{Updates: map[string]proto.KeyUpdate{host: update}})
 		}

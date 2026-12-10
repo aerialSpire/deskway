@@ -95,13 +95,17 @@ export class FilesView {
 
   connect(workspace) {
     if (this.manager) return;
-    const manager = new FileManager(workspace.openFileManager(), () => {
+    const channel = workspace.openFileManager();
+    const manager = new FileManager(channel, () => {
       if (this.manager !== manager) return;
+      const closed = channel.readyState === 'closed';
+      if (closed) this.manager = null;
       this.managerChanged();
+      if (closed && this.workspace === workspace && this.connected()) this.connect(workspace);
     });
     this.manager = manager;
     this.workspace = workspace;
-    this.createContent();
+    if (!this.content) this.createContent();
   }
 
   createContent() {
@@ -127,9 +131,10 @@ export class FilesView {
   }
 
   managerChanged() {
-    if (this.manager.ready) this.installManagerControls();
+    const ready = this.manager?.ready;
+    if (ready) this.installManagerControls();
     this.drawPath();
-    if (!this.manager.ready) {
+    if (!ready) {
       this.fail();
       if (!this.el.hidden) this.onContent();
     } else if (this.started) this.open(this.path, { restore: true });

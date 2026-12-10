@@ -65,8 +65,12 @@ export function shellChoiceRow({ id, label, control }) {
         warning = 'terminal.shell_set_failed';
         return;
       }
-      snapshot = await control({ kind: 'shells' });
-      if (!snapshot?.current) warning = 'terminal.shell_load_failed';
+      const result = await control({ kind: 'shells' });
+      if (result?.current) snapshot = result;
+      else {
+        snapshot ??= null;
+        warning = 'terminal.shell_load_failed';
+      }
     } finally {
       pending = false;
       render();

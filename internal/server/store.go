@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -215,6 +216,22 @@ func (s *Store) saveLocked() error {
 	return writeFileWithRename(s.path, b, replaceStateFile)
 }
 
+// commitLocked keeps the prior records until the state file is replaced. Changes replace
+// records and their nested data before writing to them so the snapshot stays intact.
+func (s *Store) commitLocked(change func()) error {
+	users, devices, browsers := maps.Clone(s.Users), maps.Clone(s.Devices), maps.Clone(s.Browsers)
+	grants, clients, pending := maps.Clone(s.MCPGrants), maps.Clone(s.MCPClients), maps.Clone(s.mcpPending)
+	retired, relays := maps.Clone(s.RetiredHosts), s.Relays
+	change()
+	if err := s.saveLocked(); err != nil {
+		s.Users, s.Devices, s.Browsers = users, devices, browsers
+		s.MCPGrants, s.MCPClients, s.mcpPending = grants, clients, pending
+		s.RetiredHosts, s.Relays = retired, relays
+		return err
+	}
+	return nil
+}
+
 // RemoveMember deletes a member and its account link, browsers and computers. It returns the
 // browsers and computers that went, for their connections to end.
 func (s *Store) RemoveMember(member string) (browsers, computers map[string]bool, profiles []string, err error) {
@@ -223,25 +240,40 @@ func (s *Store) RemoveMember(member string) (browsers, computers map[string]bool
 	if u := s.Users[member]; u == nil || u.Admin {
 		return nil, nil, nil, errNoUser
 	}
-	if err := s.revokeMemberLinkLocked(member); err != nil {
+	links, err := openLinks(s.path)
+	if err != nil {
 		return nil, nil, nil, err
 	}
-	delete(s.Users, member)
+	defer links.Close()
+	link, linked := links.records[member]
+	if err := links.revoke(member); err != nil {
+		return nil, nil, nil, err
+	}
 	browsers, computers = map[string]bool{}, map[string]bool{}
-	for id, b := range s.Browsers {
-		if b.Owner == member {
-			delete(s.Browsers, id)
-			browsers[id] = true
+	err = s.commitLocked(func() {
+		delete(s.Users, member)
+		for id, b := range s.Browsers {
+			if b.Owner == member {
+				delete(s.Browsers, id)
+				browsers[id] = true
+			}
 		}
-	}
-	for id, d := range s.Devices {
-		if d.Owner == member {
-			delete(s.Devices, id)
-			computers[id] = true
+		for id, d := range s.Devices {
+			if d.Owner == member {
+				delete(s.Devices, id)
+				computers[id] = true
+			}
 		}
+		profiles = s.mcpRemoveLocked(browsers)
+	})
+	if err != nil {
+		if linked {
+			links.records[member] = link
+			err = errors.Join(err, links.save())
+		}
+		return nil, nil, nil, err
 	}
-	profiles = s.mcpRemoveLocked(browsers)
-	return browsers, computers, profiles, s.saveLocked()
+	return browsers, computers, profiles, nil
 }
 
 func randomHex(n int) string {

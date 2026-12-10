@@ -573,7 +573,7 @@ export function shellWorkspace({ source, env }) {
     startTerminal: (computer, { group } = {}) => open({ chosen: computer, group }),
     release: (pane) => { if (pending && !panes.has(pending.id)) disconnect(pending); closePane(pane); },
     openPanes: () => layout.tabs.flatMap(({ tree }) => leaves(tree)).map((id) => panes.get(id)).filter(Boolean),
-    setSize, showSettings: settings.show, render,
+    ask, setSize, showSettings: settings.show, render,
     refresh: sourceChanged,
     destroy() {
       checkpoint();

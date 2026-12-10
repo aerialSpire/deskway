@@ -21,7 +21,8 @@ export class TerminalStream {
   get openingPhase() {
     const channel = this.channel;
     if (channel?.closing || this.taken || (this.refused !== undefined && !this.listed)) return;
-    if (this.failure === 'timeout' || (this.listed && (this.failure || this.refused !== undefined))) return 'failed';
+    if (this.failure === 'timeout' || (this.failure === 'io' && !this.startSent) ||
+        (this.listed && (this.failure || this.refused !== undefined))) return 'failed';
     if (this.ended || this.failure || this.drawn) return;
     if (this.retried && (this.switching || !channel || ['ready', 'opening'].includes(channel.phase))) return 'retrying';
     if (this.switching || !channel || channel.phase === 'ready') {
@@ -140,6 +141,7 @@ export class TerminalStream {
     this.owner = workspace;
     this.attachment = Symbol();
     this.drawn = false;
+    this.startSent = false;
     this.refused = undefined;
     this.taken = false;
     const data = workspace.openTerminal();
@@ -155,6 +157,7 @@ export class TerminalStream {
     data.onopen = () => { if (current()) this.update(); };
     this.changed();
     if (data.readyState === 'open') this.prepare(channel);
+    else if (data.readyState === 'closed' || data.readyState === 'closing') channel.channelClosed();
   }
 
   prepare(channel) {

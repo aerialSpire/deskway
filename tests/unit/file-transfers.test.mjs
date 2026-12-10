@@ -5,7 +5,7 @@ import { FILE_TRANSFER_FRAME as FRAME, FILE_TRANSFER_HEADER as HEADER, FILE_TRAN
 import { chooseDownload, DOWNLOAD_LIMIT } from '../../web/static/js/session/download-file.js';
 import { Sha256 } from '../../web/static/js/session/sha256.js';
 globalThis.matchMedia = () => ({ matches: false });
-globalThis.document = { getElementById: () => null };
+globalThis.document = { getElementById: () => null, createElement() {} };
 const { FileTransfers } = await import('../../web/static/js/session/file-transfers.js');
 
 const chunk = FRAME - HEADER;
@@ -370,6 +370,26 @@ test('a verified in-memory download asks for a Save click after sending done', a
   assert.equal(saved[0][1], 'name');
   card.close.run();
   assert.deepEqual(f.transfers.jobs, []);
+});
+
+test('a Blob download keeps its URL alive for one minute', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const link = { click: t.mock.fn() };
+  t.mock.method(document, 'createElement', () => link);
+  const url = 'blob:download';
+  t.mock.method(URL, 'createObjectURL', () => url);
+  const revoke = t.mock.method(URL, 'revokeObjectURL', () => {});
+  const fallback = await chooseDownload('log.txt', {});
+  const writer = fallback.open(1);
+  writer.write(new Uint8Array([97]));
+  writer.close().save();
+  assert.equal(link.download, 'log.txt');
+  assert.equal(link.href, url);
+  assert.equal(link.click.mock.callCount(), 1);
+  t.mock.timers.tick(59_999);
+  assert.equal(revoke.mock.callCount(), 0);
+  t.mock.timers.tick(1);
+  assert.deepEqual(revoke.mock.calls.map(({ arguments: args }) => args), [[url]]);
 });
 
 test('the download offer tells the host the Blob limit and a refusal starts no data', async () => {
