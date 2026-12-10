@@ -34,7 +34,7 @@ export class DataView {
     },
       (path) => this.files.uploaded(path), () => this.openTransfers(), () => {
         const manager = this.files.manager;
-        if (!s.hasCap(CAPS.WORKSPACE) || manager?.channel.readyState === 'closed') return null;
+        if (!s.hasCap(CAPS.WORKSPACE)) return null;
         return manager?.ready ? manager : undefined;
       }];
     this.transfers = new FileTransfers(...transferView);
@@ -404,6 +404,7 @@ export class DataView {
   active() {
     if (this.workspaceBlocked) return;
     this.readOpenedShellPanel();
+    if (this.files.workspace) this.files.connect(this.files.workspace);
     this.openTransfers();
     this.transfers.next();
     this.files.update();

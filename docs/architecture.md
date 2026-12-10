@@ -254,8 +254,10 @@ The AI seat uses the same device proofs and signed AI switch on all hosts.
 
 The workspace role runs one file manager request and one transfer per session at a time, with at
 most two filesystem workers across the host. Before calling the workspace a worker checks the
-session's admission in the terminal registry. The workspace resolves the directory on
-the first page, selects each sorted page with bounded memory and applies filesystem changes.
+session's admission in the terminal registry. If the file manager channel closes, the host keeps
+the workspace's file manager and the browser reopens the channel at the current folder. The workspace
+resolves the directory on the first page, selects each sorted page with bounded memory and applies
+filesystem changes.
 The browser uses the returned path and cursor for successive pages. The AI listing scans
 until it has up to 2,000 readable entries, with its own `more` field. The browser workspace
 checks access before describing each page entry and before each transfer filesystem step.

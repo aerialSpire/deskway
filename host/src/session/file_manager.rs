@@ -20,7 +20,7 @@ pub(super) struct FileManager {
     wake: Sender<SessionEvent>,
     queued: VecDeque<Request>,
     reply: Option<Vec<u8>>,
-    running: bool,
+    running: Option<ChannelId>,
     active: Arc<AtomicBool>,
 }
 
@@ -34,7 +34,7 @@ impl FileManager {
             wake,
             queued: VecDeque::new(),
             reply: None,
-            running: false,
+            running: None,
             active: Arc::new(AtomicBool::new(true)),
         }
     }
@@ -50,9 +50,16 @@ impl FileManager {
         true
     }
 
-    pub fn reply(&mut self, text: Vec<u8>) {
-        self.running = false;
-        self.reply = Some(text);
+    pub fn detach(&mut self) {
+        self.channel = None;
+        self.queued.clear();
+        self.reply = None;
+    }
+
+    pub fn reply(&mut self, id: ChannelId, text: Vec<u8>) {
+        if self.running != Some(id) { return; }
+        self.running = None;
+        if self.channel == Some(id) { self.reply = Some(text); }
     }
 
     pub fn poll(&mut self, cx: &mut Cx) -> Option<Instant> {
@@ -63,12 +70,12 @@ impl FileManager {
                 Ok(true) => self.reply = None,
                 Err(_) => {
                     cx.rtc.direct_api().close_data_channel(id);
-                    self.close();
+                    self.detach();
                     return None;
                 }
             }
         }
-        if self.running || self.queued.is_empty() {
+        if self.running.is_some() || self.queued.is_empty() {
             return None;
         }
         let Some(slot) = WorkerSlot::for_files() else {
@@ -80,7 +87,7 @@ impl FileManager {
         let wake = self.wake.clone();
         let lease = self.lease.clone();
         let active = self.active.clone();
-        self.running = true;
+        self.running = Some(id);
         if std::thread::Builder::new()
             .name("file-manager".into())
             .spawn(move || {
@@ -101,23 +108,19 @@ impl FileManager {
             })
             .is_err()
         {
-            self.reply(encode(r, Reply::Error { r, why: Error::Io }));
+            self.reply(id, encode(r, Reply::Error { r, why: Error::Io }));
             return Some(Instant::now());
         }
         None
     }
 
-    fn close(&self) {
-        if self.active.swap(false, Ordering::AcqRel) && self.channel.is_some() {
-            let close_manager = self.close_manager.clone();
-            std::thread::spawn(move || close_manager());
-        }
-    }
 }
 
 impl Drop for FileManager {
     fn drop(&mut self) {
-        self.close();
+        self.active.store(false, Ordering::Release);
+        let close_manager = self.close_manager.clone();
+        std::thread::spawn(move || close_manager());
     }
 }
 
